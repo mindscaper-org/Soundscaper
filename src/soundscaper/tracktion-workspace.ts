@@ -77,7 +77,7 @@ export async function readTracktionWorkspaceAfterClipEdit(
 	const localProject = target && projectWithEdit(workspace, result);
 	if (target && localProject) {
 		const localClips = target === source ? knownRemoval ?? applyClipPlacements(workspace.clips, result)
-			: applyPlacementToDestination(workspace, target, result, removedFromSource, sourceClips);
+			: await readPlacementDestination(bridge, workspace, target, result, removedFromSource, sourceClips);
 		if (localClips) return workspaceWithClipRows(workspace, localProject, target, localClips, sourceClips, true);
 	}
 	const project = await bridge.request({ kind: 'project', sessionId, offset: 0 });
@@ -87,16 +87,17 @@ export async function readTracktionWorkspaceAfterClipEdit(
 	return workspaceWithClipRows(workspace, project, target, clips, sourceClips, false);
 }
 
-function applyPlacementToDestination(
-	workspace: TracktionWorkspace, target: TracktionTrackView, result: TracktionEditResult,
+async function readPlacementDestination(
+	bridge: TracktionProjectBridge, workspace: TracktionWorkspace, target: TracktionTrackView, result: TracktionEditResult,
 	removedFromSource: string | undefined, sourceClips: readonly TracktionClipView[],
-): readonly TracktionClipView[] | undefined {
+): Promise<readonly TracktionClipView[] | undefined> {
 	const { placedClip, itemId } = result;
 	if (!workspace.selectedTrack || !placedClip || placedClip.clip.id !== (itemId ?? removedFromSource)) return undefined;
 	if (removedFromSource && sourceClips.length !== workspace.clips.length - 1) return undefined;
 	const destinationClips = target.clipCount === 0 ? [] : workspace.recentClips.find(({ trackId }) => trackId === target.id)?.clips;
-	if (destinationClips?.length !== target.clipCount) return undefined;
-	return placeEditedClip(destinationClips, placedClip, true);
+	if (destinationClips) return destinationClips.length === target.clipCount ? placeEditedClip(destinationClips, placedClip, true) : undefined;
+	const clips = await readTracktionClips(bridge, workspace.sessionId, result.revision, target.id).catch(() => undefined);
+	return clips?.length === target.clipCount + 1 && clips[placedClip.index]?.id === placedClip.clip.id ? clips : undefined;
 }
 
 function workspaceWithClipRows(

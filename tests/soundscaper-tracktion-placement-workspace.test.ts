@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { TracktionProjectBridge } from '../src/soundscaper/tracktion-project-contract.ts';
+import type {
+	TracktionClipPage, TracktionProjectBridge, TracktionProjectCommand, TracktionProjectPage, TracktionProjectReply,
+} from '../src/soundscaper/tracktion-project-contract.ts';
 import { readTracktionWorkspaceAfterClipEdit, type TracktionWorkspace } from '../src/soundscaper/tracktion-workspace.ts';
 
 const clip = { id: '1', name: 'Dialogue', start: 0, end: 16, sourceOffset: 3 };
@@ -54,6 +56,57 @@ void test('a cross-track Move updates cached source and destination rows from it
 	assert.deepEqual(updated.project.tracks, updated.tracks);
 	assert.equal(updated.selectedTrack, updated.tracks[1]);
 	assert.equal(updated.project.revision, 2);
+});
+
+for (const move of [true, false]) {
+	void test(`an acknowledged ${move ? 'Move' : 'Duplicate'} reads only the cold destination clips`, async () => {
+		const placed = { ...clip, id: move ? clip.id : '4', start: 64, end: 80 };
+		const requests: TracktionProjectCommand[] = [];
+		const bridge: TracktionProjectBridge = {
+			async request<Command extends TracktionProjectCommand>(command: Command): Promise<TracktionProjectReply<Command>> {
+				requests.push(command);
+				assert.equal(command.kind, 'clips');
+				const page: TracktionClipPage = { revision: 2, clips: [destinationClip, placed], nextOffset: null };
+				return page as TracktionProjectReply<Command>;
+			},
+		};
+		const updated = await readTracktionWorkspaceAfterClipEdit(bridge, { ...workspace, recentClips: [] }, {
+			revision: 2, itemId: move ? null : placed.id, history, placedClip: { clip: placed, index: 1 },
+		}, { trackId: target.id, removedFromSource: move ? clip.id : undefined });
+		assert.deepEqual(requests, [{ kind: 'clips', sessionId: 'session', revision: 2, trackId: target.id, offset: 0 }]);
+		assert.deepEqual(updated.clips, [destinationClip, placed]);
+		assert.deepEqual(updated.tracks, [move ? { ...source, clipCount: 1 } : source, { ...target, clipCount: 2 }]);
+		assert.deepEqual(updated.project.tracks, updated.tracks);
+		assert.equal(updated.project.revision, 2);
+		assert.deepEqual(updated.recentClips, [{ trackId: source.id, clips: move ? [remaining] : [clip, remaining] }]);
+	});
+}
+
+void test('a stale cold destination read refreshes the actual workspace revision', async () => {
+	const placed = { ...clip, id: '4', start: 64, end: 80 };
+	const newTracks = [source, { ...target, clipCount: 2 }];
+	const requests: TracktionProjectCommand[] = [];
+	const bridge: TracktionProjectBridge = {
+		async request<Command extends TracktionProjectCommand>(command: Command): Promise<TracktionProjectReply<Command>> {
+			requests.push(command);
+			if (command.kind === 'project') {
+				const page: TracktionProjectPage = { ...project, revision: 3, tracks: newTracks };
+				return page as TracktionProjectReply<Command>;
+			}
+			assert.equal(command.kind, 'clips');
+			if (command.revision === 2) throw new Error('The Tracktion project revision has changed');
+			assert.equal(command.revision, 3);
+			const page: TracktionClipPage = { revision: 3, clips: [destinationClip, placed], nextOffset: null };
+			return page as TracktionProjectReply<Command>;
+		},
+	};
+	const updated = await readTracktionWorkspaceAfterClipEdit(bridge, { ...workspace, recentClips: [] }, {
+		revision: 2, itemId: placed.id, history, placedClip: { clip: placed, index: 1 },
+	}, { trackId: target.id });
+	assert.deepEqual(requests.map((command) => command.kind), ['clips', 'project', 'clips']);
+	assert.equal(updated.project.revision, 3);
+	assert.deepEqual(updated.tracks, newTracks);
+	assert.deepEqual(updated.clips, [destinationClip, placed]);
 });
 
 void test('an acknowledged same-track Move uses the returned order and leaves the clip count stable', async () => {
