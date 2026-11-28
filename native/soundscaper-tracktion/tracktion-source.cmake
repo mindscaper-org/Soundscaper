@@ -23,6 +23,7 @@ endfunction()
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-warp-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-wave-rate-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-automation-splice.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-fade-source.cmake")
 
 function(soundscaper_prepare_tracktion_source source destination)
 	file(COPY "${source}/" DESTINATION "${destination}"
@@ -35,7 +36,6 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_Clip.h" EXCLUDE
 		PATTERN "tracktion_ClipEffects.cpp" EXCLUDE
 		PATTERN "tracktion_ClipEffects.h" EXCLUDE
-		PATTERN "tracktion_ClipOwner.cpp" EXCLUDE
 		PATTERN "tracktion_ClipOwner.h" EXCLUDE
 		PATTERN "tracktion_ClipTrack.cpp" EXCLUDE
 		PATTERN "tracktion_TrackUtils.h" EXCLUDE
@@ -54,7 +54,8 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_WaveAudioClip.cpp" EXCLUDE
 		PATTERN "tracktion_WaveNode.cpp" EXCLUDE
 		PATTERN "tracktion_WaveDeviceDescription.cpp" EXCLUDE
-		REGEX "tracktion_(AutomationCurve|AutomatableParameter)[.](cpp|h)$" EXCLUDE)
+		REGEX "tracktion_(AutomationCurve|AutomatableParameter)[.](cpp|h)$" EXCLUDE
+		REGEX "tracktion_(ClipOwner|EditNodeBuilder)[.]cpp$" EXCLUDE)
 	soundscaper_patch_tracktion_wave_rate("${source}" "${destination}")
 	soundscaper_patch_tracktion_automation_splice("${source}" "${destination}")
 
@@ -357,7 +358,7 @@ bool ClipOwner::hasAutoCrossfadeClips() const
 
 const juce::Array<Clip*>& ClipOwner::getClips() const]=]
 		code "${code}")
-	file(CONFIGURE OUTPUT "${destination}/${clip_owner}" CONTENT "${code}" @ONLY)
+	soundscaper_prepare_tracktion_split_fades("${source}" "${destination}" "${clip_owner}" "${code}")
 
 	# The collection listener only updates grouped clips. Skip lookups when a
 	# position change has no collection to update or an added clip has no group.
