@@ -11,10 +11,6 @@ import {
 	createFramescaperRateStretchMenuModel,
 	type FramescaperRateStretchMenuCopy,
 } from './framescaper-rate-stretch-menu-model.ts';
-import type {
-	FramescaperRollRippleTrimMenuCopy,
-	FramescaperRollRippleTrimMenuPlannerResult,
-} from './framescaper-roll-ripple-trim-menu-model.ts';
 import {
 	createFramescaperSlipSlideMenuItems,
 	createFramescaperSlipSlideMenuModel,
@@ -27,9 +23,13 @@ import type {
 
 export interface FramescaperVideoTrimApplicationMenuCopy
 	extends FramescaperVideoTrimMenuCopy,
-		FramescaperRollRippleTrimMenuCopy,
 		FramescaperSlipSlideMenuCopy,
-		FramescaperRateStretchMenuCopy {}
+		FramescaperRateStretchMenuCopy {
+	readonly rollLeftToPlayhead: string;
+	readonly rollRightToPlayhead: string;
+	readonly rippleLeftToPlayhead: string;
+	readonly rippleRightToPlayhead: string;
+}
 
 export interface FramescaperVideoTrimApplicationMenuInput {
 	readonly productId: string;
@@ -44,7 +44,7 @@ export interface FramescaperVideoTrimApplicationMenuActions {
 	commitVideoTrim(request: FrameCanonicalEdgeTrimRequest): unknown;
 	planVideoRollRippleTrim(
 		request: FrameCanonicalRollRippleTrimRequest,
-	): Readonly<FramescaperRollRippleTrimMenuPlannerResult>;
+	): Readonly<FramescaperVideoTrimMenuPlannerResult>;
 	commitVideoRollRippleTrim(request: FrameCanonicalRollRippleTrimRequest): unknown;
 	buildVideoSlipSlideStepRequest(
 		step: FrameCanonicalSlipSlideStep,
@@ -184,8 +184,7 @@ function livePlayheadSample(input: FramescaperVideoTrimApplicationMenuInput): nu
 
 function resolvePlan(
 	inert: boolean,
-	plan: () => Readonly<FramescaperVideoTrimMenuPlannerResult>
-		| Readonly<FramescaperRollRippleTrimMenuPlannerResult> | null,
+	plan: () => Readonly<FramescaperVideoTrimMenuPlannerResult> | null,
 ): Readonly<ApplicationMenuResolution> {
 	if (inert) return DISABLED_RESOLUTION;
 	try {
