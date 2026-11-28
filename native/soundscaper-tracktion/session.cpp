@@ -7,6 +7,8 @@
 #include <limits>
 #include <stdexcept>
 
+#include "tracktion-split-stretch.inc"
+
 namespace soundscaper::tracktion_backend
 {
 namespace
@@ -406,7 +408,9 @@ std::optional<IndexedClip> Session::trim(Revision expected, ClipId id, Frame sta
 	// Keep an unchanged edge at its original time, even when it rounds to the displayed frame.
 	const tracktion::TimeRange range{start == first ? current.getStart() : from, end == last ? current.getEnd() : until};
 	s.begin("Trim clip");
+	const auto stretchSpan = te::soundscaper_split_stretch::capture(clip);
 	clip.setPositionPreservingGainFades({range, current.offset + (range.getStart() - current.getStart())});
+	te::soundscaper_split_stretch::store(clip, stretchSpan);
 	s.commit();
 	return describeClipPlacement(track, clip, s.sampleRate);
 }

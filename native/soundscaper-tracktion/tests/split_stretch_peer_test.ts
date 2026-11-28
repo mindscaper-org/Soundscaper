@@ -18,7 +18,87 @@ const cases = [
 	{ name: 'plain audio', pitch: 0, speed: 1, offset: 0, start: 0, furtherEdits: false },
 ] as const;
 
-for (const { name, pitch, speed, offset, start, furtherEdits } of cases) void test(`Tracktion Split preserves rendered audio for ${name}`, async () => {
+type StretchCase = typeof cases[number];
+type StretchPeer = ReturnType<typeof launchTracktionPeer>;
+interface StretchFixture {
+	readonly peer: StretchPeer;
+	readonly trackId: string;
+	readonly clipId: string;
+	readonly end: number;
+	render: (peer: StretchPeer, revision: number, endFrame?: number) => Promise<Buffer>;
+}
+
+for (const fixture of cases) void test(`Tracktion Split preserves rendered audio for ${fixture.name}`, async () => {
+	const { start, offset, furtherEdits } = fixture;
+	await withStretchFixture(fixture, async ({ peer, trackId, clipId, end, render }) => {
+		let renderEnd = end;
+		const before = await render(peer, 0);
+		assert.ok(before.subarray((start + 10_000) * 4, (start + 12_000) * 4).some(sample => sample !== 0));
+		const frame = start + splitFrame;
+		const split = await peer.request({ kind: 'split', clipId, revision: 0, frame });
+		const { clips } = await peer.request({ kind: 'clips', offset: 0, trackId, revision: split.revision });
+		assert.deepEqual(clips.map(clip => [clip.start, clip.end, clip.sourceOffset]), [
+			[start, frame, offset], [frame, end, offset + splitFrame],
+		]);
+		assert.equal((await render(peer, split.revision)).equals(before), true, 'A split must retain both audible portions of the same processing window');
+		const undone = await peer.request({ kind: 'undo', revision: split.revision });
+		assert.equal((await render(peer, undone.revision)).equals(before), true);
+		const redone = await peer.request({ kind: 'redo', revision: undone.revision });
+		assert.equal((await render(peer, redone.revision)).equals(before), true);
+		let revision: number = redone.revision;
+		let expected = before;
+		if (furtherEdits) {
+			assert.ok(split.itemId);
+			const repeatedAt = frame + 11_967;
+			const repeated = await peer.request({ kind: 'split', clipId: split.itemId, revision, frame: repeatedAt });
+			assert.equal((await render(peer, repeated.revision)).equals(before), true);
+			const keptStart = frame + 539;
+			const trimmed = await peer.request({ kind: 'trim', clipId: split.itemId, revision: repeated.revision, start: keptStart, end: repeatedAt });
+			const moveStart = end + 4_096;
+			const moved = await peer.request({ kind: 'moveClip', clipId: split.itemId, trackId, revision: trimmed.revision, start: moveStart });
+			renderEnd = moveStart + repeatedAt - keptStart;
+			expected = Buffer.alloc(renderEnd * 4);
+			before.copy(expected, 0, 0, frame * 4);
+			before.copy(expected, repeatedAt * 4, repeatedAt * 4);
+			before.copy(expected, moveStart * 4, keptStart * 4, repeatedAt * 4);
+			assert.equal((await render(peer, moved.revision, renderEnd)).equals(expected), true, 'A later trim and move preserve the audible source interval');
+			revision = moved.revision;
+		}
+		return { expected, renderEnd, revision };
+	});
+});
+
+for (const fixture of cases) void test(`Tracktion Trim preserves rendered audio for ${fixture.name}`, async () => {
+	const { start, offset } = fixture;
+	await withStretchFixture(fixture, async ({ peer, trackId, clipId, end, render }) => {
+		const before = await render(peer, 0);
+		assert.ok(before.subarray((start + 10_000) * 4, (start + 12_000) * 4).some(sample => sample !== 0));
+		let revision: number = 0;
+		for (const [first, last] of [[start + 18_037, end], [start, end - 9121], [start + 997, end - 3333]] as const) {
+			const trimmed = await peer.request({ kind: 'trim', clipId, revision, start: first, end: last });
+			const { clips } = await peer.request({ kind: 'clips', offset: 0, trackId, revision: trimmed.revision });
+			assert.deepEqual(clips.map(clip => [clip.start, clip.end, clip.sourceOffset]), [[first, last, offset + first - start]]);
+			const expected = Buffer.alloc(last * 4);
+			before.copy(expected, first * 4, first * 4, last * 4);
+			assert.equal((await render(peer, trimmed.revision, last)).equals(expected), true, 'Trim retains every surviving sample');
+			const undone = await peer.request({ kind: 'undo', revision: trimmed.revision });
+			assert.equal((await render(peer, undone.revision)).equals(before), true);
+			const redone = await peer.request({ kind: 'redo', revision: undone.revision });
+			assert.equal((await render(peer, redone.revision, last)).equals(expected), true);
+			revision = (await peer.request({ kind: 'undo', revision: redone.revision })).revision;
+		}
+		const first = start + 18_037;
+		const result = await peer.request({ kind: 'trim', clipId, revision, start: first, end });
+		const expected = Buffer.alloc(before.byteLength);
+		before.copy(expected, first * 4, first * 4);
+		return { expected, renderEnd: end, revision: result.revision };
+	});
+});
+
+async function withStretchFixture(
+	{ pitch, speed, offset, start }: StretchCase,
+	exercise: (fixture: StretchFixture) => Promise<{ expected: Buffer; renderEnd: number; revision: number }>,
+): Promise<void> {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-split-stretch-'));
@@ -70,45 +150,13 @@ for (const { name, pitch, speed, offset, start, furtherEdits } of cases) void te
 		}
 
 		const peer = launchTracktionPeer({ ...options, mode: 'open' });
-		let expected: Buffer;
-		let renderEnd = end;
+		let proof: Awaited<ReturnType<typeof exercise>>;
 		try {
-			const before = await render(peer, 0);
-			assert.ok(before.subarray((start + 10_000) * 4, (start + 12_000) * 4).some(sample => sample !== 0));
-			const frame = start + splitFrame;
-			const split = await peer.request({ kind: 'split', clipId, revision: 0, frame });
-			const { clips } = await peer.request({ kind: 'clips', offset: 0, trackId, revision: split.revision });
-			assert.deepEqual(clips.map(clip => [clip.start, clip.end, clip.sourceOffset]), [
-				[start, frame, offset], [frame, end, offset + splitFrame],
-			]);
-			assert.equal((await render(peer, split.revision)).equals(before), true, 'A split must retain both audible portions of the same processing window');
-			const undone = await peer.request({ kind: 'undo', revision: split.revision });
-			assert.equal((await render(peer, undone.revision)).equals(before), true);
-			const redone = await peer.request({ kind: 'redo', revision: undone.revision });
-			assert.equal((await render(peer, redone.revision)).equals(before), true);
-			let revision: number = redone.revision;
-			expected = before;
-			if (furtherEdits) {
-				assert.ok(split.itemId);
-				const repeatedAt = frame + 11_967;
-				const repeated = await peer.request({ kind: 'split', clipId: split.itemId, revision, frame: repeatedAt });
-				assert.equal((await render(peer, repeated.revision)).equals(before), true);
-				const keptStart = frame + 539;
-				const trimmed = await peer.request({ kind: 'trim', clipId: split.itemId, revision: repeated.revision, start: keptStart, end: repeatedAt });
-				const moveStart = end + 4_096;
-				const moved = await peer.request({ kind: 'moveClip', clipId: split.itemId, trackId, revision: trimmed.revision, start: moveStart });
-				renderEnd = moveStart + repeatedAt - keptStart;
-				expected = Buffer.alloc(renderEnd * 4);
-				before.copy(expected, 0, 0, frame * 4);
-				before.copy(expected, repeatedAt * 4, repeatedAt * 4);
-				before.copy(expected, moveStart * 4, keptStart * 4, repeatedAt * 4);
-				assert.equal((await render(peer, moved.revision, renderEnd)).equals(expected), true, 'A later trim and move preserve the audible source interval');
-				revision = moved.revision;
-			}
-			await peer.request({ kind: 'save', revision });
+			proof = await exercise({ peer, trackId, clipId, end, render });
+			await peer.request({ kind: 'save', revision: proof.revision });
 		} finally { await peer.close(); }
 		const reopened = launchTracktionPeer({ ...options, mode: 'open' });
-		try { assert.equal((await render(reopened, 0, renderEnd)).equals(expected), true); }
+		try { assert.equal((await render(reopened, 0, proof.renderEnd)).equals(proof.expected), true); }
 		finally { await reopened.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
-});
+}
