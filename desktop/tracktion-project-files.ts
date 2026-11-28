@@ -4,12 +4,37 @@ import { constants, createWriteStream, type BigIntStats } from 'node:fs';
 import { lstat, open, type FileHandle } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 
+import { createScapeArchiveByteSource, type ScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
 import { MAX_DESKTOP_SAVE_BYTES } from './constants.js';
 import { AtomicSaveManager, SaveTargetStore } from './save-targets.js';
 
 // The imported WAV occupies one RIFF chunk with a 32-bit size.
 const MAXIMUM_WAVE_BYTES = 0xffff_ffff + 8;
 const WAVE_STAGING_CHUNK_BYTES = 1024 * 1024;
+
+export async function readTracktionLegacyProject(
+	path: string, operation: (source: ScapeArchiveByteSource) => Promise<void>,
+): Promise<void> {
+	await withSnapshot(path, MAX_DESKTOP_SAVE_BYTES, async (input, initial) => {
+		await operation(createScapeArchiveByteSource({
+			size: Number(initial.size), maximumReadBytes: WAVE_STAGING_CHUNK_BYTES,
+			async read({ offset, length, signal }) {
+				const buffer = new Uint8Array(length);
+				let read = 0;
+				while (read < length) {
+					signal?.throwIfAborted();
+					const { bytesRead } = await input.read(buffer, read, length - read, offset + read);
+					if (!bytesRead) throw new Error('The Soundscaper archive ended early.');
+					read += bytesRead;
+				}
+				return buffer;
+			},
+		}));
+		if (!sameSnapshot(initial, await input.stat({ bigint: true }))) {
+			throw new Error('The Soundscaper archive changed during conversion.');
+		}
+	});
+}
 
 export async function stageTracktionWave(source: string, destination: string, signal: AbortSignal): Promise<void> {
 	await withSnapshot(source, MAXIMUM_WAVE_BYTES, async (input, initial) => {

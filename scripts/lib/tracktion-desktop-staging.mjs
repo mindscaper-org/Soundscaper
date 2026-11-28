@@ -2,13 +2,14 @@
 
 import { execFile } from 'node:child_process';
 import { copyFile, mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { build } from 'esbuild';
 
 import { resolveNativeAddonPayloadTarget } from './native-addon-payload-manifest.mjs';
 
 export async function stageTracktionDesktopApplication(sourceRoot, applicationRoot) {
+	const desktop = resolve(sourceRoot);
 	await build({
 		entryPoints: {
 			main: join(sourceRoot, 'tracktion-main.ts'),
@@ -17,13 +18,19 @@ export async function stageTracktionDesktopApplication(sourceRoot, applicationRo
 		outdir: applicationRoot,
 		outExtension: { '.js': '.mjs' },
 		bundle: true,
+		splitting: true,
+		chunkNames: 'tracktion-[name]-[hash]',
 		platform: 'node',
 		format: 'esm',
 		target: 'node26',
-		external: [
-			'electron', 'electron/*', './constants.js', './protocol.js', './save-targets.js',
-			'./tracktion-installed-plugin-registration.mjs',
-		],
+		external: ['electron', 'electron/*'],
+		plugins: [{
+			name: 'staged-desktop-imports',
+			setup(build) {
+				build.onResolve({ filter: /^\.\/(?:constants\.js|protocol\.js|save-targets\.js|tracktion-installed-plugin-registration\.mjs)$/ },
+					(args) => args.resolveDir === desktop ? { path: args.path, external: true } : undefined);
+			},
+		}],
 	});
 }
 

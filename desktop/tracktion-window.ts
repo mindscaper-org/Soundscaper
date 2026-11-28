@@ -125,9 +125,10 @@ function projectDialogs(window: BrowserWindow): TracktionProjectDialogs {
 		return result.canceled ? null : result.filePaths[0] ?? null;
 	}
 	return {
-		chooseCreateDirectory: () => choose({ title: 'New project', properties: ['openDirectory', 'createDirectory'] }),
+		chooseCreateDirectory: (legacyCopy) => choose({ title: legacyCopy ? 'Choose a folder for the Tracktion copy' : 'New project',
+			properties: ['openDirectory', 'createDirectory'] }),
 		chooseOpenProject: () => choose({
-			title: 'Open project', properties: ['openFile'], filters: [{ name: 'Tracktion Edit', extensions: ['tracktionedit'] }],
+			title: 'Open project', properties: ['openFile'], filters: [{ name: 'Soundscaper projects', extensions: ['tracktionedit', 'sscape', 'scape'] }],
 		}),
 		chooseWave: () => choose({
 			title: 'Import audio', properties: ['openFile'], filters: [{ name: 'WAV', extensions: ['wav'] }],

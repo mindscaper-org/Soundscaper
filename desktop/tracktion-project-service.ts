@@ -9,6 +9,7 @@ import type {
 } from '../src/soundscaper/tracktion-project-contract.ts';
 import { startTracktionRecording } from '../src/soundscaper/tracktion-transport.ts';
 import type { TracktionAudioPreferences } from './tracktion-audio-preferences.ts';
+import { createTracktionLegacyCopy, isTracktionLegacyProject } from './tracktion-legacy-project.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import { TracktionRejectedCommand, type TracktionCommand, type TracktionReply } from './tracktion-peer-contract.ts';
 import { createTracktionExportWriter, stageTracktionWave } from './tracktion-project-files.ts';
@@ -34,7 +35,7 @@ interface Ports {
 	readonly audioPreferences?: TracktionAudioPreferences;
 	readonly pluginLibrary?: TracktionPluginLibrary;
 	readonly isOwnerCurrent: (owner: object) => boolean;
-	readonly chooseCreateDirectory: () => Promise<string | null>;
+	readonly chooseCreateDirectory: (legacyCopy?: boolean) => Promise<string | null>;
 	readonly chooseOpenProject: () => Promise<string | null>;
 	readonly chooseWave: () => Promise<string | null>;
 	readonly chooseExport: (format: 'wav' | 'zip') => Promise<string | null>;
@@ -252,14 +253,18 @@ export class TracktionProjectService {
 		this.#assertOwner(owner, signal);
 		if (selection === null) return null;
 
-		const directory = await selectedProjectDirectory(selection, command.kind);
-		const previous = this.#active;
-		const selectedEdit = command.kind === 'open' ? await readEditVersion(directory) : null;
+		const legacy = command.kind === 'open' && isTracktionLegacyProject(selection);
+		const parent = legacy ? await this.#ports.chooseCreateDirectory(true) : null;
 		this.#assertOwner(owner, signal);
-		if (selectedEdit !== null && previous?.owner === owner && previous.directory === directory
+		if (legacy && parent === null) return null;
+		const selectedDirectory = legacy ? null : await selectedProjectDirectory(selection, command.kind);
+		const previous = this.#active;
+		const selectedEdit = selectedDirectory !== null && command.kind === 'open' ? await readEditVersion(selectedDirectory) : null;
+		this.#assertOwner(owner, signal);
+		if (selectedDirectory !== null && selectedEdit !== null && previous?.owner === owner && previous.directory === selectedDirectory
 			&& previous.savedEdit === selectedEdit && this.#active === previous) {
 			const current = await describe(previous);
-			if (current.project.revision === previous.savedRevision && selectedEdit === await readEditVersion(directory)
+			if (current.project.revision === previous.savedRevision && selectedEdit === await readEditVersion(selectedDirectory)
 				&& this.#active === previous) return current;
 		}
 
@@ -268,7 +273,12 @@ export class TracktionProjectService {
 		const scratch = await mkdtemp(join(scratchRoot, 'edit-'));
 		const exchange = join(scratch, 'exchange');
 		let candidate: ActiveProject | null = null;
+		let legacyCopy: string | null = null;
 		try {
+			if (parent !== null) legacyCopy = await createTracktionLegacyCopy(selection, parent, signal);
+			const directory = legacyCopy ?? selectedDirectory;
+			if (!directory) throw new Error('No Tracktion project directory was selected.');
+			const initialEdit = legacyCopy === null ? selectedEdit : await readEditVersion(directory);
 			await Promise.all(['input', 'output'].map((direction) => mkdir(join(exchange, direction), { recursive: true, mode: 0o700 })));
 			this.#assertOwner(owner, signal);
 			if (this.#clipboard && this.#clipboard.owner !== owner) throw new Error('The Tracktion clipboard belongs to a different editor window.');
@@ -280,13 +290,13 @@ export class TracktionProjectService {
 				? { ...location, mode: 'create', sampleRate: command.sampleRate }
 				: { ...location, mode: 'open' });
 			candidate = { owner, directory, scratch, exchange, peer, audioPreferencesApplied: false,
-				savedRevision: 0, savedEdit: selectedEdit, id: randomBytes(16).toString('hex') };
+				savedRevision: 0, savedEdit: initialEdit, id: randomBytes(16).toString('hex') };
 			this.#assertOwner(owner, signal);
 			const opened = await describe(candidate);
 			this.#assertOwner(owner, signal);
 			if (command.kind === 'create') await saveNewProject(candidate);
 			const openedEdit = await readEditVersion(directory);
-			if (command.kind === 'open' && openedEdit !== selectedEdit) {
+			if (command.kind === 'open' && openedEdit !== initialEdit) {
 				throw new Error('The Tracktion project file changed while it was being opened. Open the project again.');
 			}
 			candidate.savedEdit = openedEdit;
@@ -303,8 +313,12 @@ export class TracktionProjectService {
 			this.#observeProjectExit(candidate);
 			return opened;
 		} catch (error) {
-			if (candidate) await this.#closeProject(candidate);
-			else await this.#removeEditScratch(scratch);
+			try {
+				if (candidate) await this.#closeProject(candidate);
+				else await this.#removeEditScratch(scratch);
+			} finally {
+				if (legacyCopy !== null) await rm(legacyCopy, { recursive: true, force: true });
+			}
 			throw error;
 		}
 	}

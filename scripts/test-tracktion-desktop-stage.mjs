@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import electron from 'electron';
 import { _electron } from 'playwright-core';
 
+import { legacySoundscaperArchive } from '../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
 import { waveData, wavFixture } from '../native/soundscaper-tracktion/tests/wave_fixture.ts';
 
 const stagedApplication = resolve(process.argv[2] ?? '.desktop-build/app');
@@ -149,7 +150,22 @@ try {
 	assert.equal(pasted.readInt16LE(20 * 4), 4096);
 	await fileCommand('Save project');
 	await window.getByText('All changes saved locally').waitFor();
-	console.log('The prepared Soundscaper entry saved Tracktion Edits and verified duplication, automation and cross-project clipboard PCM.');
+	const legacyArchive = join(scratch, 'Previous Mix.sscape');
+	const archive = await legacySoundscaperArchive();
+	await writeFile(legacyArchive, Buffer.from(await archive.arrayBuffer()));
+	await application.evaluate(({ dialog }, paths) => {
+		dialog.showOpenDialog = async (_window, options) => ({ canceled: false,
+			filePaths: [options.properties.includes('openDirectory') ? paths.scratch : paths.legacyArchive] });
+	}, { scratch, legacyArchive });
+	await fileCommand('Open projects');
+	await window.getByRole('heading', { name: 'Previous Mix (Tracktion)', exact: true }).waitFor();
+	await window.getByRole('list', { name: 'Audio clips' }).getByText('<Lead> (64–128)', { exact: true }).waitFor();
+	await fileCommand('Export mix (WAV)');
+	await window.locator('main[aria-busy="false"]').waitFor();
+	const converted = waveData(await readFile(output));
+	assert.equal(converted.length, 128 * 4);
+	assert.equal(converted.readInt16LE(64 * 4), 1536);
+	console.log('The prepared Soundscaper entry verified duplication, automation, cross-project clipboard PCM and opening a legacy project.');
 } finally {
 	try { await application?.close(); }
 	finally { await rm(scratch, { recursive: true, force: true }); }

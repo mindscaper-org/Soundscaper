@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { TracktionProjectService } from '../../../desktop/tracktion-project-service.ts';
+import { rewriteScapeManifest } from '../../../tests/helpers/scape-archive-rewrite.js';
+import { legacySoundscaperArchive } from './legacy_project_fixture.ts';
+import { waveData } from './wave_fixture.ts';
+
+test('desktop opens an editable legacy Soundscaper archive as a separate Tracktion project', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable, 'Build the Tracktion peer first.');
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-legacy-'));
+	const destination = join(root, 'projects');
+	const archive = join(root, 'Previous Mix.sscape');
+	const output = join(root, 'mix.wav');
+	let selected = archive;
+	const owner = {};
+	const service = new TracktionProjectService({
+		scratchRoot: join(root, 'scratch'), isOwnerCurrent: (caller) => caller === owner,
+		chooseCreateDirectory: async () => destination, chooseOpenProject: async () => selected,
+		chooseWave: async () => null, chooseExport: async () => output,
+		startPeer: async (options) => launchTracktionPeer({ ...options, executable }),
+	});
+	try {
+		await mkdir(destination);
+		const original = await legacySoundscaperArchive();
+		const originalBytes = Buffer.from(await original.arrayBuffer());
+		await writeFile(archive, originalBytes);
+
+		const opened = await service.request(owner, { kind: 'open' });
+		assert.ok(opened && 'sessionId' in opened);
+		assert.equal(opened.project.sampleRate, 48_000);
+		assert.deepEqual(opened.project.tracks.map(({ name, clipCount }) => [name, clipCount]), [['Drums & keys', 1], ['Second track', 1]]);
+		const track = opened.project.tracks[0];
+		assert.ok(track);
+		const clips = { kind: 'clips', trackId: track.id, offset: 0 } as const;
+		const before = await service.request(owner, { ...clips, sessionId: opened.sessionId, revision: 0 });
+		assert.ok(before && 'clips' in before);
+		const clip = before.clips[0];
+		assert.ok(clip);
+		assert.deepEqual([clip.name, clip.start, clip.end, clip.sourceOffset], ['<Lead>', 64, 128, 24]);
+		await service.request(owner, { kind: 'render', sessionId: opened.sessionId, revision: 0 });
+		const pcm = waveData(await readFile(output));
+		assert.equal(pcm.length, 128 * 4);
+		assert.deepEqual(pcm.subarray(0, 64 * 4), Buffer.alloc(64 * 4));
+		assert.ok(Math.abs(pcm.readInt16LE(64 * 4) - 1536) <= 1);
+		assert.ok(Math.abs(pcm.readInt16LE(64 * 4 + 2) + 8192) <= 1);
+		const moved = await service.request(owner, { kind: 'moveClip', sessionId: opened.sessionId, revision: 0,
+			trackId: track.id, clipId: clip.id, start: 80 });
+		assert.ok(moved && 'revision' in moved);
+		await service.request(owner, { kind: 'save', sessionId: opened.sessionId, revision: moved.revision });
+		await service.request(owner, { kind: 'close', sessionId: opened.sessionId });
+		const children = await readdir(destination);
+		assert.equal(children.length, 1);
+		assert.equal((await readdir(join(destination, opened.name, 'media'))).length, 1, 'Shared source is staged once.');
+		selected = join(destination, opened.name, 'project.tracktionedit');
+		const reopened = await service.request(owner, { kind: 'open' });
+		assert.ok(reopened && 'sessionId' in reopened);
+		const after = await service.request(owner, { ...clips, sessionId: reopened.sessionId, revision: 0 });
+		assert.ok(after && 'clips' in after);
+		assert.deepEqual(after.clips, [{ ...clip, start: 80, end: 144 }]);
+		assert.deepEqual(await readFile(archive), originalBytes);
+
+		const withPlugin = await legacySoundscaperArchive(true);
+		const withBadAudioDigest = await rewriteScapeManifest(original, (manifest: { assets: { sha256: string }[] }) => {
+			manifest.assets[0]!.sha256 = '0'.repeat(64);
+		});
+		for (const [file, message] of [[withPlugin, /plug-in or effect state/u], [withBadAudioDigest, /SHA-256 verification/u]] as const) {
+			selected = join(root, 'Refused.sscape');
+			await writeFile(selected, Buffer.from(await file.arrayBuffer()));
+			await assert.rejects(service.request(owner, { kind: 'open' }), message);
+			assert.deepEqual(await readdir(destination), children, 'A refused archive leaves no partial project.');
+			assert.deepEqual(await service.request(owner, { kind: 'project', sessionId: reopened.sessionId, offset: 0 }), reopened.project);
+		}
+	} finally {
+		try { await service.dispose(); }
+		finally { await rm(root, { recursive: true, force: true }); }
+	}
+});
