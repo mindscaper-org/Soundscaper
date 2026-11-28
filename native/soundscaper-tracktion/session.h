@@ -168,7 +168,7 @@ public:
 	std::vector<IndexedClip> pasteRange(Revision, RangePasteMode, TrackId, Frame start, const juce::File& clipboard);
 	bool undo(Revision);
 	bool redo(Revision);
-	void save(Revision);
+	void save(Revision, std::vector<std::string>* referencedMedia = nullptr);
 	void archive(Revision, const juce::File& output, ProjectArchiveLimits = projectArchiveExportLimits);
 
 	// The host opens its own device and supplies exactly one stereo block at a time.

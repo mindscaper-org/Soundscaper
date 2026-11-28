@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { TracktionAudioBuffers } from '../../../src/soundscaper/tracktion-audio-queue.ts';
-import type { TracktionBrowserPlaybackEnd, TracktionTransportObservation } from '../../../src/soundscaper/tracktion-project-contract.ts';
+import type { TracktionBrowserPlaybackEnd, TracktionEditResult, TracktionTransportObservation } from '../../../src/soundscaper/tracktion-project-contract.ts';
 import { requireTracktionWebUpload } from '../../../src/soundscaper/tracktion-web-upload.ts';
 
 import { TracktionHostedAudio, type HostedAudioRuntime } from './tracktion-hosted-audio.ts';
@@ -234,7 +234,12 @@ async function run(message: CommandMessage): Promise<WorkerReply> {
 		if (reply.error) return reply;
 		if (request.kind === 'copyRange' || request.kind === 'cutRange') hasClipboard = true;
 		if (request.kind === 'save' && activeProject) {
-			activeProject = await publishTracktionProject(runtime.FS, activeProject);
+			const { mediaNames, ...value } = reply.value as TracktionEditResult & Readonly<{ mediaNames?: unknown }>;
+			if (!Array.isArray(mediaNames) || !mediaNames.every((name): name is string => typeof name === 'string')) {
+				throw new Error('Tracktion did not return the media list for the saved Edit');
+			}
+			activeProject = await publishTracktionProject(runtime.FS, activeProject, mediaNames);
+			return { ...reply, value };
 		}
 		if (!exporting || !path) return reply;
 		// WASMFS normally returns a dedicated JavaScript buffer ready for transfer.

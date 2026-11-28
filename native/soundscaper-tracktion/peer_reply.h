@@ -48,6 +48,21 @@ inline juce::var applyHistoryEdit(Session& session, Revision revision, bool redo
 	return reply;
 }
 
+inline juce::var saveProject(Session& session, Revision revision)
+{
+#if JUCE_WASM
+	std::vector<std::string> referencedMedia;
+	session.save(revision, &referencedMedia);
+	juce::Array<juce::var> names;
+	names.ensureStorageAllocated(static_cast<int>(referencedMedia.size()));
+	for (const auto& name : referencedMedia) names.add(juce::String(name));
+	return record({{"revision", number(session.revision())}, {"itemId", juce::var()}, {"mediaNames", juce::var(names)}});
+#else
+	session.save(revision);
+	return record({{"revision", number(session.revision())}, {"itemId", juce::var()}});
+#endif
+}
+
 inline juce::var clipReply(const ClipView& clip)
 {
 	return record({

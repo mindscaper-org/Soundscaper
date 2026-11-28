@@ -71,7 +71,7 @@ bool hasReadableWaveFrames(const juce::File& file)
 	return reader && reader->lengthInSamples > 0;
 }
 
-void requireEditMedia(const te::Edit& edit, const char* failure)
+void requireEditMedia(const te::Edit& edit, const char* failure, std::vector<std::string>* referencedMedia)
 {
 	std::set<juce::String> checked;
 	for (auto* track : te::getAudioTracks(edit))
@@ -79,8 +79,10 @@ void requireEditMedia(const te::Edit& edit, const char* failure)
 		{
 			if (dynamic_cast<te::WaveAudioClip*>(clip) == nullptr) throw std::invalid_argument(failure);
 			const auto& source = clip->getSourceFileReference();
-			if (checked.insert(source.source.get()).second && !hasReadableWaveFrames(source.getFile()))
-				throw std::invalid_argument(failure);
+			if (!checked.insert(source.source.get()).second) continue;
+			const auto file = source.getFile();
+			if (!hasReadableWaveFrames(file)) throw std::invalid_argument(failure);
+			if (referencedMedia) referencedMedia->push_back(file.getFileName().toStdString());
 		}
 }
 }

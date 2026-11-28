@@ -120,10 +120,10 @@ async function savedProjectMissing(versions: IDBObjectStore, project: WorkingPro
 }
 
 export async function publishTracktionProject(
-	fs: TracktionVirtualFilesystem, project: WorkingProject,
+	fs: TracktionVirtualFilesystem, project: WorkingProject, mediaNames: readonly string[],
 ): Promise<WorkingProject> {
+	if (mediaNames.some((name) => !mediaName.test(name))) throw new Error('The Tracktion Edit contains an invalid saved media name');
 	const path = `/projects/${project.directory}`;
-	const mediaNames = fs.readdir(`${path}/media`).filter((name) => mediaName.test(name));
 	const retained = new Set(mediaNames);
 	const published = new Set(project.savedMedia);
 	const edit = fs.readFile(`${path}/${editName}`);
@@ -145,6 +145,11 @@ export async function publishTracktionProject(
 			const id = missing ? crypto.randomUUID().replaceAll('-', '') : project.id;
 			const generation = missing ? 1 : unchanged ? project.generation : project.generation + 1;
 			const projects = stores[projectStore];
+			const obsoleteMedia = missing ? [] : project.savedMedia.filter((name) => !retained.has(name));
+			for (let offset = 0; offset < obsoleteMedia.length; offset += mediaBatchSize) {
+				const batch = obsoleteMedia.slice(offset, offset + mediaBatchSize);
+				await Promise.all(batch.map((name) => request(projects.delete(mediaRecord(id, name)))));
+			}
 			// Committed media can be reused while the original library record exists.
 			const newMedia = missing || project.inlineMedia ? mediaNames : mediaNames.filter((name) => !published.has(name));
 			for (let offset = 0; offset < newMedia.length; offset += mediaBatchSize) {
@@ -152,11 +157,6 @@ export async function publishTracktionProject(
 				await Promise.all(batch.map(async (name) => await request(
 					projects.put(fs.readFile(`${path}/media/${name}`), mediaRecord(id, name)),
 				)));
-			}
-			if (!missing) {
-				for (const name of published) {
-					if (!retained.has(name)) await request(projects.delete(mediaRecord(id, name)));
-				}
 			}
 			const snapshot = { edit, mediaNames } satisfies SavedProjectManifest;
 			await Promise.all([

@@ -278,6 +278,21 @@ export async function verifyTracktionWebEditor(page: Page, origin: string, path 
 	await copiedTrack.waitFor({ state: 'detached' });
 	await fileCommand('Save project');
 	await page.getByRole('status').filter({ hasText: 'All changes saved locally' }).waitFor();
+	const savedWaves = await page.evaluate(async () => {
+		const database = await new Promise<IDBDatabase>((resolve, reject) => {
+			const open = indexedDB.open('soundscaper-tracktion-wasm', 1);
+			open.onsuccess = () => resolve(open.result);
+			open.onerror = () => reject(open.error);
+		});
+		try {
+			return await new Promise<number>((resolve, reject) => {
+				const keys = database.transaction('projects').objectStore('projects').getAllKeys();
+				keys.onsuccess = () => resolve(keys.result.filter((key) => typeof key === 'string' && key.includes('/')).length);
+				keys.onerror = () => reject(keys.error);
+			});
+		} finally { database.close(); }
+	});
+	assert.equal(savedWaves, 1, 'the saved Edit stores its imported WAV without the undone recordings');
 	const undonePcm = waveData(await readFile(await (await exportFile('Export mix (WAV)')).path()));
 	assert.equal(undonePcm.readInt16LE(4 * 4_096), 4096);
 	await editing.click();

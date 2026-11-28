@@ -480,7 +480,7 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	{
 		requireFields(request, {"revision"});
 		if (kind != "save") return peer_reply::applyHistoryEdit(session, revision, kind == "redo");
-		session.save(revision);
+		return peer_reply::saveProject(session, revision);
 	}
 	else if (kind == "render")
 	{
