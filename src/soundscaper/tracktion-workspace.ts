@@ -62,7 +62,24 @@ export async function readTracktionWorkspaceAfterHistoryEdit(
 	bridge: TracktionProjectBridge, workspace: TracktionWorkspace, result: TracktionEditResult,
 ): Promise<TracktionWorkspace> {
 	const project = result.timelineUnchanged === true ? projectWithEdit(workspace, result) : undefined;
-	return project ? { ...workspace, project } : await readTracktionWorkspace(bridge, workspace, workspace.selectedTrack?.id);
+	if (project) return { ...workspace, project };
+	const refreshed = await readTracktionWorkspace(bridge, workspace, workspace.selectedTrack?.id);
+	if (!workspace.clips.length || refreshed.selectedTrack?.id !== workspace.selectedTrack?.id) return refreshed;
+	return { ...refreshed, clips: reuseUnchangedClips(workspace.clips, refreshed.clips) };
+}
+
+function reuseUnchangedClips(
+	previous: readonly TracktionClipView[], current: readonly TracktionClipView[],
+): readonly TracktionClipView[] {
+	let previousById: Map<string, TracktionClipView> | undefined;
+	const clips = current.map((clip, index) => {
+		const atIndex = previous[index];
+		const matched = atIndex?.id === clip.id ? atIndex
+			: (previousById ??= new Map(previous.map((row) => [row.id, row]))).get(clip.id);
+		return matched && matched.start === clip.start && matched.end === clip.end
+			&& matched.sourceOffset === clip.sourceOffset && matched.name === clip.name ? matched : clip;
+	});
+	return clips.length === previous.length && clips.every((clip, index) => clip === previous[index]) ? previous : clips;
 }
 
 export async function readTracktionWorkspaceAfterClipEdit(
