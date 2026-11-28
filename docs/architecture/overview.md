@@ -232,9 +232,14 @@ saved loop and caps the Tracktion graph's output at the selection's exclusive
 end frame, accounting for graph latency. Play selected frequencies uses the
 same time bound and adds a filter to Tracktion's final device output stage.
 The filter is scoped to audition playback and leaves the Edit and offline
-render graph unchanged. The existing editor continues to own
-document editing, storage, and recording. It also plans and publishes audio
-exports.
+render graph unchanged. For supported projects, Cut Preview stages a disposable
+Edit with audio from the uppermost selected track and its mixer routes.
+Tracktion removes the gap before a single render, so effects and automation
+follow the joined audio.
+The existing transport plays the rendered buffer and maps its playhead back
+to the original timeline before and after the cut. The existing editor
+continues to own document editing, storage, and recording. It also plans
+and publishes audio exports.
 
 Opening a Soundscaper family-v1 `.sscape` or `.scape` archive creates a separate
 Tracktion Edit. The converter verifies the Scape document and audio digests,

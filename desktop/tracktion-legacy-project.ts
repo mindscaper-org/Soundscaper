@@ -26,7 +26,9 @@ export async function createTracktionLegacyCopy(path: string, parentPath: string
 	}
 }
 
-export async function stageTracktionLegacyDirectory(directory: string, source: ScapeProjectInput, signal: AbortSignal, maximumBytes?: number): Promise<void> {
+export async function stageTracktionLegacyDirectory(
+	directory: string, source: ScapeProjectInput, signal: AbortSignal, maximumBytes?: number, previewTrackId?: string,
+): Promise<void> {
 	const { stageLegacyTracktionArchive } = await import('../src/soundscaper/tracktion-legacy-archive.ts');
 	await mkdir(join(directory, 'media'), { recursive: true, mode: 0o700 });
 	await stageLegacyTracktionArchive(source, {
@@ -36,7 +38,7 @@ export async function stageTracktionLegacyDirectory(directory: string, source: S
 			try { await write((bytes) => file.writeFile(bytes, { signal })); }
 			finally { await file.close(); }
 		},
-	}, signal, maximumBytes);
+	}, signal, maximumBytes, previewTrackId);
 }
 
 async function createCopyDirectory(parent: string, name: string): Promise<string> {

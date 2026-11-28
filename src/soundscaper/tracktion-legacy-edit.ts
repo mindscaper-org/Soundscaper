@@ -10,6 +10,7 @@ import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/e
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { buildLegacyTracktionAutomation, legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
+import { legacyTracktionEffects } from './tracktion-legacy-effects.ts';
 import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } from './tracktion-legacy-midi.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 
@@ -22,10 +23,10 @@ function unsupported(feature: string): never {
 	throw new UnsupportedTracktionProjection(`This Soundscaper project uses ${feature}, which Tracktion project conversion does not support yet.`);
 }
 
-export function buildLegacyTracktionEdit(project: SoundscaperProject) {
+export function buildLegacyTracktionEdit(project: SoundscaperProject, previewTrackId?: string) {
 	const { sampleRate, master, tempo } = project;
 	if (project.masterChannels !== 2 || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
-	if (project.nativePluginStates.length || master.effects.length) unsupported('plug-in or effect state');
+	if (project.nativePluginStates.length) unsupported('plug-in state');
 	if (project.sequences.length !== 1 || project.trackFolders.length) unsupported('multiple sequences or track folders');
 	if (project.tempoMap.events.length !== 1 || !Array.isArray(project.signatureMap.events)
 		|| project.signatureMap.events.length !== 1) unsupported('tempo or time signature changes');
@@ -33,7 +34,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 		|| project.masteringSequences.length || project.assistanceAssets.length
 		|| project.featureRequirements.requirements.some(({ featureId }) =>
 			featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph && featureId !== MIDI_COMPACT_SCORE_FEATURE_ID
-			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation)
+			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation && featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioEffects)
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
 	if ([trackPlaylists, sessionSnapshots, subprojects].some((value) => Array.isArray(value) && value.length)) {
@@ -42,9 +43,12 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 
 	const tracks = project.tracks.map((track) => {
 		if (track.type !== 'audio') unsupported(`${track.type} tracks`);
-		if (track.effects.length || track.audioFreeze) unsupported('track effects or freeze state');
+		if (track.audioFreeze) unsupported('track freeze state');
 		return track;
 	});
+	if (previewTrackId !== undefined && !tracks.some(({ id }) => id === previewTrackId)) {
+		throw new Error('The Soundscaper preview track is unavailable.');
+	}
 	const routing = buildLegacyTracktionRouting(project, tracks);
 	const automation = buildLegacyTracktionAutomation(project);
 
@@ -61,14 +65,17 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 	const nextId = () => ++id;
 	const volume = (strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted = false, curves?: string) =>
 		element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(muted ? 0 : strip.gain), pan: strip.pan }, curves);
-	const stripPlugins = (source: MixerEndpointV21, strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>): string[] => {
+	const stripPlugins = (source: MixerEndpointV21, strip: Pick<AudioTrackLeaf, 'gain' | 'pan' | 'effectsActive'>
+		& { readonly effects: readonly Readonly<Record<string, unknown>>[] }): string[] => {
 		const sends = routing.sends(source);
 		const send = ({ bus, level, enabled }: (typeof sends)[number]) =>
 			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level) });
-		return [...sends.filter(({ position }) => position === 'pre-fader').map(send), volume(strip, false, automation(source)),
+		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId),
+			...sends.filter(({ position }) => position === 'pre-fader').map(send), volume(strip, false, automation(source)),
 			...sends.filter(({ position }) => position === 'post-fader').map(send)];
 	};
 	const masterVolume = element('MASTERVOLUME', {}, volume(master, master.mute));
+	const masterEffects = legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId);
 	const timeline = tracks.map((track) => {
 		const trackId = nextId();
 		const instrument = legacyMidiInstrument(track);
@@ -76,7 +83,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 		const synth = instrument ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
 		const source = { kind: 'track', id: track.id } as const;
 		const plugins = stripPlugins(source, track);
-		const trackClips = track.clipIds.map((clipId) => {
+		const trackClips = (previewTrackId === undefined || track.id === previewTrackId ? track.clipIds : []).map((clipId) => {
 			const clip = clips.get(clipId);
 			if (clip?.kind !== 'audio') return unsupported('non-audio clips');
 			return clip;
@@ -116,12 +123,13 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 		element('TRANSPORT', { looping: project.loop.enabled, loopPoint1: project.loop.startFrame / sampleRate,
 			loopPoint2: project.loop.endFrame / sampleRate }),
 		masterVolume,
+		...(masterEffects.length ? [element('MASTERPLUGINS', {}, masterEffects.join('\n'))] : []),
 		...(routing.auxNumbers.size ? [element('AUXBUSNAMES', {}, project.mixer.sends.map((bus, index) =>
 			element('NAME', { bus: index, name: bus.name })).join('\n'))] : []),
 		...timeline,
 		...buses,
 	].join('\n'));
-	return { edit, media, omitFallback: (sourceId: string) => midiFallbacks.has(sourceId) && !retainedSources.has(sourceId) };
+	return { edit, media, omitMedia: (sourceId: string) => (previewTrackId !== undefined || midiFallbacks.has(sourceId)) && !retainedSources.has(sourceId) };
 }
 
 function outputDevice(name: string): string {

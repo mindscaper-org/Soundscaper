@@ -3,17 +3,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudioEditorEngine } from '../src/common/editor/engine/runtime-class.ts';
+import type { EngineCutPreviewRenderer } from '../src/common/editor/engine/cut-preview.ts';
 import type { EngineAudioContext, EngineRenderMixOptions } from '../src/common/editor/engine/public-api.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
 import { createProject } from './helpers/audio-editor-runtime-harness.js';
 import { MockAudioBuffer, MockAudioContext } from './helpers/mock-audio-context.js';
 
-function fixture(multipleTracks = false, contextRate = 48_000) {
+function fixture(multipleTracks = false, contextRate = 48_000, cutPreviewRenderer?: EngineCutPreviewRenderer) {
 	const context = new MockAudioContext({ sampleRate: contextRate });
 	const project = createProject();
 	project.clips[0]!.durationFrames = 480_000;
 	if (multipleTracks) project.tracks.unshift({ ...project.tracks[0]!, id: 'upper-track' });
-	const engine = createAudioEditorEngine({ audioContextFactory: () => context as unknown as EngineAudioContext });
+	const engine = createAudioEditorEngine({
+		audioContextFactory: () => context as unknown as EngineAudioContext, cutPreviewRenderer: cutPreviewRenderer ?? null,
+	});
 	engine.loadProject(project as unknown as EngineProject, new Map([
 		['source-1', new MockAudioBuffer(1, 480_000, 48_000) as unknown as AudioBuffer],
 	]));
@@ -74,6 +77,32 @@ test('cut preview clamps at project edges and stopping during preparation cancel
 	await pending;
 	assert.equal(engine.getState().state, 'stopped');
 	await engine.dispose();
+});
+
+test('the product cut render gets the original gap and Stop aborts it before any audio can start', async () => {
+	let request: Parameters<EngineCutPreviewRenderer>[0] | undefined;
+	let complete: (() => void) | undefined;
+	const { context, engine, renders } = fixture(true, 48_000, (next) => {
+		request = next;
+		return new Promise((resolve) => {
+			complete = () => resolve({ channels: [new Float32Array(48_000)] });
+		});
+	});
+	try {
+		const preview = engine.playCutPreview({ startFrame: 0, endFrame: 144_000, trackIds: ['track-1', 'upper-track'] });
+		assert.ok(request && complete);
+		const { project: _project, signal, ...range } = request;
+		assert.deepEqual(range, { trackId: 'upper-track', beforeStart: 0, cutStart: 0, cutEnd: 144_000, afterEnd: 192_000 });
+		assert.equal(signal.aborted, false);
+		engine.stop();
+		assert.equal(signal.aborted, true);
+		complete();
+		await preview;
+		assert.deepEqual(renders, []);
+		assert.equal(context.bufferSources.length, 0);
+	} finally {
+		await engine.dispose();
+	}
 });
 
 test('cut preview auditions only the uppermost selected track regardless of selection ID order', async () => {

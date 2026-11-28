@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { clampFrame } from '../common/editor/engine/buffer-math.ts';
+import { cancelCutPreviewRender } from '../common/editor/engine/cut-preview.ts';
 import type { EngineRuntimeOptions } from '../common/editor/engine/lifecycle.ts';
 import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
@@ -16,7 +17,12 @@ export interface TracktionEditorPlayback extends TracktionProjectBridge {
 /** The editor's Play command, position and transport state share the Tracktion clock. */
 export function createTracktionEditorEngine(options: EngineRuntimeOptions, playback: TracktionEditorPlayback): EnginePublicApi {
 	let run: Readonly<{ state: 'playing' | 'paused'; origin: number | null }> | null = null;
+	let project: EngineProject | null = null;
+	const renderCutPreview = options.cutPreviewRenderer;
 	const engine = createAudioEditorEngine({ ...options,
+		// The detached Edit consumes the document snapshot. The shared engine adds
+		// transient clip and source fields for its own playback graph.
+		...(renderCutPreview && { cutPreviewRenderer: (request) => renderCutPreview({ ...request, project: project ?? request.project }) }),
 		onPosition: (frame, duration) => { if (run?.state !== 'playing') options.onPosition?.(frame, duration); },
 		onState: (state) => {
 			if (run?.state === 'playing') return;
@@ -27,10 +33,10 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	const existing = {
 		load: engine.loadProject.bind(engine), apply: engine.applyProject.bind(engine), dispose: engine.dispose.bind(engine),
 		position: engine.getPositionFrames.bind(engine), state: engine.getState.bind(engine),
+		play: engine.play.bind(engine),
 		seek: engine.seek.bind(engine), pause: engine.pause.bind(engine), stop: engine.stop.bind(engine),
 		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine), frequency: engine.setPlaybackFrequencyRange.bind(engine),
 	};
-	let project: EngineProject | null = null;
 	let active: Readonly<{ project: EngineProject; sessionId: string }> | null = null;
 	let start: AbortController | null = null;
 	let nextStart = Promise.resolve();
@@ -116,8 +122,10 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			await existing.apply(next, buffers, settings);
 			if (!settings?.signal?.aborted && settings?.isCurrent?.() !== false) replaceProject(next);
 		},
-		async play() {
+		async play(playOptions) {
 			if (!project || run?.state === 'playing') return;
+			cancelCutPreviewRender(engine);
+			if (!range && existing.state().cutPreview) return await existing.play(playOptions);
 			const selection = range;
 			const band = frequency;
 			const current = project;

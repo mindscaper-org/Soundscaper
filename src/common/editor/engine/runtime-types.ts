@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { ChunkStreamClientLike, ChunkAudioNodeFactory } from './clip-scheduler.ts';
+import type { EngineCutPreviewRenderer } from './cut-preview.ts';
 import type { NormalizedLoop, NormalizedPlayRange, PlanarPcm, PreparedSpeedPlayback } from './buffer-math.ts';
 import type {
 	EngineAudioContext,
@@ -88,6 +89,7 @@ export interface EngineRuntimeHost extends EnginePublicApi {
 	audioContextFactory: EngineRealtimeContextFactory | null;
 	offlineAudioContextFactory: EngineOfflineContextFactory | null;
 	softwareRenderer: EngineSoftwareRenderer | null;
+	cutPreviewRenderer: EngineCutPreviewRenderer | null;
 	audioWarpRealtimeAcceleration: boolean;
 	sourceResolver: EngineSourceResolver | null;
 	chunkStreamClient: (ChunkStreamClientLike & { dispose?(): void }) | null;

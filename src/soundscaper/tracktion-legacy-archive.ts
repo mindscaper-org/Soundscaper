@@ -17,7 +17,7 @@ interface LegacyProjectOutput {
 
 /** Write into the caller's unpublished project directory. The caller owns rollback. */
 export async function stageLegacyTracktionArchive(
-	input: ScapeProjectInput, output: LegacyProjectOutput, signal?: AbortSignal, maximumExpandedBytes?: number,
+	input: ScapeProjectInput, output: LegacyProjectOutput, signal?: AbortSignal, maximumExpandedBytes?: number, previewTrackId?: string,
 ): Promise<void> {
 	await withScapeProjectInput(input, signal, async (entries) => {
 		const limits = maximumExpandedBytes === undefined ? {} : { maximumExpandedBytes };
@@ -30,7 +30,7 @@ export async function stageLegacyTracktionArchive(
 		const project = parseScapeProjectDocument(projectText, { currentProjectSchemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY });
 		const { validateSoundscaperProject } = await import('./editor-project-validation.ts');
 		if (!validateSoundscaperProject(project)) throw new Error('The Soundscaper project is invalid.');
-		const { edit, media, omitFallback } = buildLegacyTracktionEdit(project);
+		const { edit, media, omitMedia } = buildLegacyTracktionEdit(project, previewTrackId);
 		const editBytes = encoder.encode(edit);
 		if (editBytes.length > 16 * 1024 * 1024) throw new Error('The converted Tracktion Edit exceeds 16 MiB.');
 		const assets = indexScapeProjectAssets(project, manifest);
@@ -42,8 +42,8 @@ export async function stageLegacyTracktionArchive(
 			if (!asset || !entry || asset.encoding !== 'audio-f32le-chunks-v1') {
 				throw new Error(`The Soundscaper archive must include the audio for ${source.name}.`);
 			}
-			if (omitFallback(id)) {
-				// Authenticate the original archive body even when inline notes replace its PCM.
+			if (omitMedia(id)) {
+				// Authenticate the source even when audition scope or inline notes leave it outside the Edit.
 				const extracted = await extractScapeAudio(entry, { write: async () => undefined }, source, signal, expandedByteBudget, audioChunkBudget);
 				verifyScapeExtractedAsset(asset, extracted.digest, extracted.size, source.name);
 				continue;

@@ -39,6 +39,7 @@ import type {
 	EngineSoftwareRenderer,
 } from './runtime-types.ts';
 import type { EngineAudioContext, EngineMeterSnapshot } from './public-api.ts';
+import type { EngineCutPreviewRenderer } from './cut-preview.ts';
 
 export class AudioEditorEngineDisposedError extends Error {
 	readonly code = 'ENGINE_DISPOSED';
@@ -53,6 +54,7 @@ export interface EngineRuntimeOptions {
 	readonly realtimeContextLease?: EngineRealtimeContextLease;
 	readonly offlineAudioContextFactory?: EngineOfflineContextFactory | null;
 	readonly softwareRenderer?: EngineSoftwareRenderer | null;
+	readonly cutPreviewRenderer?: EngineCutPreviewRenderer | null;
 	readonly audioWarpRealtimeAcceleration?: boolean;
 	readonly sourceResolver?: unknown;
 	readonly chunkStreamClient?: EngineRuntimeHost['chunkStreamClient'];
@@ -75,6 +77,7 @@ export function initializeEngineRuntime(
 		realtimeContextLease,
 		offlineAudioContextFactory,
 		softwareRenderer,
+		cutPreviewRenderer = null,
 		audioWarpRealtimeAcceleration,
 		sourceResolver,
 		chunkStreamClient,
@@ -96,6 +99,7 @@ export function initializeEngineRuntime(
 		? getOfflineAudioContextConstructor()
 		: offlineAudioContextFactory;
 	engine.softwareRenderer = softwareRenderer || null;
+	engine.cutPreviewRenderer = cutPreviewRenderer;
 	engine.audioWarpRealtimeAcceleration = audioWarpRealtimeAcceleration
 		?? hasNativeAudioWarpAcceleration(engine.audioContextFactory);
 	engine.sourceResolver = normalizeSourceResolver(sourceResolver);

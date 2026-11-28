@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { requireTracktionWebUpload } from '../../../src/soundscaper/tracktion-web-upload.ts';
+import { isTracktionCutPreviewTrack } from '../../../src/soundscaper/tracktion-snapshot-render-contract.ts';
 import type { TracktionVirtualFilesystem, WorkingProject } from './tracktion-project-store.ts';
 
 interface FileStream { readonly fd: number }
@@ -14,9 +15,12 @@ export interface TracktionLegacyFilesystem extends TracktionVirtualFilesystem {
 const maximumExpandedBytes = 64 * 1024 * 1024;
 
 export async function stageWebLegacyTracktionProject(
-	fs: TracktionLegacyFilesystem, project: WorkingProject, input: ArrayBuffer | undefined,
+	fs: TracktionLegacyFilesystem, project: WorkingProject, input: ArrayBuffer | undefined, previewTrackId?: unknown,
 ): Promise<void> {
 	if (!(input instanceof ArrayBuffer)) throw new Error('The Soundscaper import did not contain a file');
+	if (previewTrackId !== undefined && !isTracktionCutPreviewTrack(previewTrackId)) {
+		throw new Error('The Tracktion cut preview track is invalid.');
+	}
 	requireTracktionWebUpload(input.byteLength, 'Scape');
 	const url = new URL('tracktion-legacy-archive.js', globalThis.location.href);
 	const { stageLegacyTracktionArchive } = await import(url.href) as typeof import('../../../src/soundscaper/tracktion-legacy-archive.ts');
@@ -34,5 +38,5 @@ export async function stageWebLegacyTracktionProject(
 				});
 			} finally { fs.close(stream); }
 		},
-	}, undefined, maximumExpandedBytes);
+	}, undefined, maximumExpandedBytes, previewTrackId);
 }

@@ -2,7 +2,9 @@
 
 import type { ProductAudioMixRenderer } from '../common/editor/controller/export/export-snapshot-renderer.ts';
 import { FileSizeWarningRequiredError } from '../common/editor/controller/shared/file-size-warning.ts';
+import type { EngineCutPreviewRenderer } from '../common/editor/engine/cut-preview.ts';
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
+import { resolveRenderPreRollFrames } from '../common/editor/engine/rendering-range.ts';
 import { exportScapeProject } from '../common/editor/scape-project.js';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { inspectWavBlobPcm } from '../common/editor/wav-import.js';
@@ -11,7 +13,7 @@ import { validateSoundscaperProject, type SoundscaperProject } from './editor-pr
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import { buildLegacyTracktionEdit } from './tracktion-legacy-edit.ts';
 import {
-	isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
+	isTracktionCutPreviewTrack, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
 	type TracktionSnapshotRenderRange, type TracktionSnapshotRenderRequest,
 } from './tracktion-snapshot-render-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
@@ -22,28 +24,47 @@ interface TracktionDesktopRenderBridge {
 }
 
 type SnapshotRenderer = (archive: Blob, range: TracktionSnapshotRenderRange, signal?: AbortSignal) => Promise<ArrayBuffer>;
+type RenderRange = TracktionSnapshotRenderRange & { readonly discard: number };
 
 export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore, render: SnapshotRenderer = renderOnHost): ProductAudioMixRenderer {
 	return async (project, options, signal) => {
 		signal?.throwIfAborted();
 		const range = mixRange(options);
-		if (!range || !isSupportedProject(project)) return null;
-		let blob: Blob | null;
-		try {
-			({ blob } = await exportScapeProject(project, store, { signal, maximumBlobBytes: tracktionSnapshotPcmBytes }));
-		} catch (error) {
-			if (error instanceof FileSizeWarningRequiredError) return null;
-			throw error;
-		}
-		signal?.throwIfAborted();
-		if (!blob) throw new Error('Soundscaper could not stage the project for Tracktion export.');
-		const bytes = await render(blob, { start: range.start, end: range.end }, signal ?? undefined);
-		const channels = await readTracktionPcm(bytes, project.sampleRate, range, signal ?? undefined);
-		return { channels, sampleRate: project.sampleRate, frameCount: range.end - range.start - range.discard };
+		return range ? await renderProject(project, range, store, render, signal ?? undefined) : null;
 	};
 }
 
-function mixRange(options: EngineRenderMixOptions): (TracktionSnapshotRenderRange & { readonly discard: number }) | null {
+export function createTracktionCutPreviewRenderer(store: AudioEditorProjectStore): EngineCutPreviewRenderer {
+	return async ({ project, trackId, cutStart, cutEnd, beforeStart, afterEnd, signal }) => {
+		signal.throwIfAborted();
+		const discard = resolveRenderPreRollFrames(project, beforeStart, 0, { trackId, respectMuteSolo: true });
+		const start = beforeStart - discard;
+		const end = afterEnd - (cutEnd - cutStart);
+		if (cutEnd <= cutStart || !isTracktionCutPreviewTrack(trackId) || !isTracktionSnapshotRenderRange(start, end)) return null;
+		return await renderProject(project, { start, end, discard, cutPreview: { trackId, start: cutStart, end: cutEnd } },
+			store, renderOnHost, signal);
+	};
+}
+
+async function renderProject(project: unknown, range: RenderRange, store: AudioEditorProjectStore, render: SnapshotRenderer, signal?: AbortSignal) {
+	signal?.throwIfAborted();
+	const { discard, ...snapshot } = range;
+	if (!isSupportedProject(project, snapshot.cutPreview?.trackId)) return null;
+	let blob: Blob | null;
+	try {
+		({ blob } = await exportScapeProject(project, store, { signal, maximumBlobBytes: tracktionSnapshotPcmBytes }));
+	} catch (error) {
+		if (error instanceof FileSizeWarningRequiredError) return null;
+		throw error;
+	}
+	signal?.throwIfAborted();
+	if (!blob) throw new Error('Soundscaper could not stage audio for Tracktion rendering.');
+	const bytes = await render(blob, snapshot, signal);
+	const channels = await readTracktionPcm(bytes, project.sampleRate, range, signal);
+	return { channels, sampleRate: project.sampleRate, frameCount: range.end - range.start - discard };
+}
+
+function mixRange(options: EngineRenderMixOptions): RenderRange | null {
 	const { startFrame, endFrame, outputFrames, preRollFrames } = options;
 	if (options.trackId != null || options.joinedRanges || options.includeMaster === false
 		|| options.includeTrackPan === false || options.respectMuteSolo === false
@@ -55,14 +76,14 @@ function mixRange(options: EngineRenderMixOptions): (TracktionSnapshotRenderRang
 	return isTracktionSnapshotRenderRange(start, endFrame) ? { start, end: endFrame, discard } : null;
 }
 
-function isSupportedProject(project: unknown): project is SoundscaperProject {
+function isSupportedProject(project: unknown, previewTrackId?: string): project is SoundscaperProject {
 	try { if (!validateSoundscaperProject(project)) return false; }
 	catch (error) {
 		if (error instanceof TypeError || error instanceof RangeError) return false;
 		throw error;
 	}
 	try {
-		const { edit } = buildLegacyTracktionEdit(project);
+		const { edit } = buildLegacyTracktionEdit(project, previewTrackId);
 		return new TextEncoder().encode(edit).byteLength <= 16 * 1024 * 1024;
 	} catch (error) {
 		if (error instanceof UnsupportedTracktionProjection) return false;
@@ -87,7 +108,7 @@ async function renderOnHost(archive: Blob, range: TracktionSnapshotRenderRange, 
 	signal?.throwIfAborted();
 	signal?.addEventListener('abort', cancel, { once: true });
 	try {
-		const opened = await host.openPlaybackArchive(archive);
+		const opened = await host.openPlaybackArchive(archive, range.cutPreview?.trackId);
 		signal?.throwIfAborted();
 		return await host.renderSnapshot(opened, range);
 	} catch (error) { signal?.throwIfAborted(); throw error; }

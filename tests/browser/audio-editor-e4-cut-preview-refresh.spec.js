@@ -9,6 +9,12 @@ import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 test('adding a track retires a stale cut audition without replaying its gap', async ({ page }) => {
 	await page.addInitScript(() => {
 		globalThis.__selectionRefreshStarts = [];
+		globalThis.__selectionRefreshPlayback = [];
+		const postMessage = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...args) {
+			if (message?.request?.kind === 'play') globalThis.__selectionRefreshPlayback.push(message.request.frame);
+			return Reflect.apply(postMessage, this, [message, ...args]);
+		};
 		const start = AudioBufferSourceNode.prototype.start;
 		AudioBufferSourceNode.prototype.start = function (...args) {
 			if (this.context instanceof AudioContext && this.buffer?.length > 0) {
@@ -43,7 +49,9 @@ test('adding a track retires a stale cut audition without replaying its gap', as
 	await expect(editor.locator('[data-transport="play"]').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 	expect(await page.evaluate(() => globalThis.__selectionRefreshStarts.length)).toBe(before);
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => globalThis.__selectionRefreshStarts.at(-1).frames)).toBe(480_000);
+	await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+	await expect.poll(() => page.evaluate(() => globalThis.__selectionRefreshPlayback.length)).toBe(1);
+	expect(await page.evaluate(() => globalThis.__selectionRefreshStarts.length)).toBe(before);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	expect(errors).toEqual([]);
 });

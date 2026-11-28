@@ -46,7 +46,13 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 			projectRuntime: runtime, sessionController: runtime.createSessionController(), acquireProjectLock: runtime.acquireProjectLock,
 			playbackProjectService: createSoundscaperPlaybackProjectService(), scapeProjectRuntime: createSoundscaperScapeNativeRuntime(),
 			confirmMonoConversion: monoConfirmation.confirm, confirmFileSizeWarning: sizeConfirmation.confirm,
-			playbackEngineFactory: (options = {}) => engine = createTracktionEditorEngine(options, createTracktionEditorPlayback(store)),
+			playbackEngineFactory: (options = {}) => engine = createTracktionEditorEngine({
+				...options,
+				async cutPreviewRenderer(request) {
+					const { createTracktionCutPreviewRenderer } = await import('../tracktion-editor-render.ts');
+					return await createTracktionCutPreviewRenderer(store)(request);
+				},
+			}, createTracktionEditorPlayback(store)),
 			...(soundscaperTracktion?.openCapture && { recordingHardwareInput: {
 				async request(options) {
 					const { createTracktionDesktopRecordingInput } = await import('../tracktion-desktop-recording-input.ts');

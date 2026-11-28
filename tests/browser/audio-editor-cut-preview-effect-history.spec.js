@@ -34,6 +34,13 @@ for (const [wet, beforeGap] of [[false, false], [true, false], [true, true]]) {
 	test(`Cut Preview matches actual Cut then WAV with wet=${wet}, retained burst=${beforeGap}`, async ({ page }) => {
 		await page.addInitScript(() => {
 			globalThis.__cutPreviewBuffers = [];
+			globalThis.__cutPreviewCommands = [];
+			const postMessage = Worker.prototype.postMessage;
+			Worker.prototype.postMessage = function (message, ...args) {
+				const { kind, start, end } = message?.request ?? {};
+				if (kind === 'deleteRange' || kind === 'renderPcm') globalThis.__cutPreviewCommands.push({ kind, start, end });
+				return Reflect.apply(postMessage, this, [message, ...args]);
+			};
 			const start = AudioBufferSourceNode.prototype.start;
 			AudioBufferSourceNode.prototype.start = function (...args) {
 				if (this.context instanceof AudioContext && this.buffer) {
@@ -50,11 +57,16 @@ for (const [wet, beforeGap] of [[false, false], [true, false], [true, true]]) {
 		await waitForProjectActivation(editor);
 		const programme = await exportSamples(page, editor);
 		expect(programme.some(sample => Math.abs(sample) > .1), 'the original programme has a real audible burst').toBe(true);
+		const commandCount = await page.evaluate(() => globalThis.__cutPreviewCommands.length);
 		await editor.getByRole('button', { name: 'Play options', exact: true }).click();
 		await page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('menuitem', { name: 'Cut preview', exact: true }).click();
 		await expect.poll(() => page.evaluate(() => globalThis.__cutPreviewBuffers.length)).toBeGreaterThan(0);
 		const preview = await page.evaluate(() => globalThis.__cutPreviewBuffers.at(-1));
 		expect(preview.length).toBe(72_000);
+		expect(await page.evaluate((offset) => globalThis.__cutPreviewCommands.slice(offset), commandCount)).toEqual([
+			{ kind: 'deleteRange', start: 24_000, end: 48_000 },
+			{ kind: 'renderPcm', start: 0, end: 72_000 },
+		]);
 		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 		await chooseNestedCommandAction(page, editor, 'Edit', ['Cut', 'Cut']);
 		const cut = await exportSamples(page, editor);

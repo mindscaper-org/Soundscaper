@@ -13,8 +13,20 @@ import {
 } from './runtime-symbols.ts';
 import type { AudioNodeArray } from './audio-node-utils.ts';
 import type { ProjectGraph } from './project-graph.ts';
-import type { EngineAudioContext, EngineCutPreviewSelection } from './public-api.ts';
+import type { EngineAudioContext, EngineCutPreviewSelection, EnginePublicApi } from './public-api.ts';
 import type { EngineRuntimeHost, EngineRuntimeMethodMap } from './runtime-types.ts';
+import type { EngineProject } from './types.ts';
+import type { PlanarPcm } from './buffer-math.ts';
+
+export type EngineCutPreviewRenderer = (request: Readonly<{
+	project: EngineProject;
+	trackId: string;
+	cutStart: number;
+	cutEnd: number;
+	beforeStart: number;
+	afterEnd: number;
+	signal: AbortSignal;
+}>) => Promise<PlanarPcm | null>;
 
 interface CutPreviewData {
 	readonly project: EngineRuntimeHost['project'];
@@ -34,6 +46,12 @@ interface CutPreviewSession extends CutPreviewData {
 }
 
 const sessions = new WeakMap<EngineRuntimeHost, CutPreviewSession>();
+const renders = new WeakMap<EnginePublicApi, AbortController>();
+
+export function cancelCutPreviewRender(engine: EnginePublicApi): void {
+	renders.get(engine)?.abort();
+	renders.delete(engine);
+}
 
 function sessionFor(engine: EngineRuntimeHost): CutPreviewSession | undefined {
 	const session = sessions.get(engine);
@@ -195,17 +213,32 @@ export const engineCutPreviewMethods = {
 		const joinedRanges = [{ startFrame: beforeStart, endFrame: start }, { startFrame: end, endFrame: afterEnd }]
 			.filter(range => range.endFrame > range.startFrame);
 		const totalFrames = beforeFrames + afterFrames;
-		const rendered = await this.renderMix({ startFrame: joinedRanges[0]!.startFrame, endFrame: joinedRanges.at(-1)!.endFrame,
-			joinedRanges, outputFrames: totalFrames, trackId: track.id, includeTail: false, respectMuteSolo: true });
-		if (!current(this, project, generation)) return;
-		const channels = audioBufferChannels(rendered);
-		if (!channels.length || channels.some(channel => channel.length !== totalFrames)) throw new RangeError('Cut preview returned an inexact joined extent.');
-		const context = await this.getAudioContext();
-		if (!current(this, project, generation)) return;
-		await this[ENGINE_ENSURE_MASTER_LOUDNESS_METER](context);
-		if (!current(this, project, generation)) return;
-		const buffer = context.createBuffer(channels.length, totalFrames, this.sampleRate);
-		for (const [channel, samples] of channels.entries()) buffer.getChannelData(channel).set(samples);
-		startJoinedPreview(this, context, { project, buffer, beforeStart, beforeFrames, afterStart: afterFrames ? end : start, totalFrames });
+		const pending = new AbortController();
+		renders.set(this, pending);
+		const isCurrent = () => !pending.signal.aborted && current(this, project, generation);
+		try {
+			const native = this.cutPreviewRenderer ? await this.cutPreviewRenderer({
+				project, trackId: String(track.id), cutStart: start, cutEnd: end, beforeStart, afterEnd, signal: pending.signal,
+			}) : null;
+			if (!isCurrent()) return;
+			const rendered = native ?? await this.renderMix({ startFrame: joinedRanges[0]!.startFrame, endFrame: joinedRanges.at(-1)!.endFrame,
+				joinedRanges, outputFrames: totalFrames, trackId: track.id, includeTail: false,
+				respectMuteSolo: true, signal: pending.signal });
+			if (!isCurrent()) return;
+			const channels = audioBufferChannels(rendered);
+			if (!channels.length || channels.some(channel => channel.length !== totalFrames)) throw new RangeError('Cut preview returned an inexact joined extent.');
+			const context = await this.getAudioContext();
+			if (!isCurrent()) return;
+			await this[ENGINE_ENSURE_MASTER_LOUDNESS_METER](context);
+			if (!isCurrent()) return;
+			const buffer = context.createBuffer(channels.length, totalFrames, this.sampleRate);
+			for (const [channel, samples] of channels.entries()) buffer.getChannelData(channel).set(samples);
+			startJoinedPreview(this, context, { project, buffer, beforeStart, beforeFrames, afterStart: afterFrames ? end : start, totalFrames });
+		} catch (error) {
+			if (!isCurrent()) return;
+			throw error;
+		} finally {
+			if (renders.get(this) === pending) renders.delete(this);
+		}
 	},
 } satisfies EngineRuntimeMethodMap<'playCutPreview' | 'getCutPreviewSegments'>;

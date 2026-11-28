@@ -52,9 +52,8 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		const destination = edge.destination.kind === 'mixer-node' ? `track ${groupNumbers.get(edge.destination.id)!}` : '(default audio output)';
 		destinations.set(key, destination);
 	}
-	if (destinations.size !== tracks.length + buses.length + 1 || buses.some(({ channelCount, effects }) => (
-		channelCount !== project.masterChannels || effects.length > 0
-	))) throw unsupportedRouting();
+	if (destinations.size !== tracks.length + buses.length + 1
+		|| buses.some(({ channelCount }) => channelCount !== project.masterChannels)) throw unsupportedRouting();
 	return {
 		buses,
 		auxNumbers,

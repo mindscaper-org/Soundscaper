@@ -65,6 +65,10 @@ applying the selected output channel mapping, encoding, metadata, conformance,
 and publication. Streaming, loop delivery, effect tails, and unsupported
 project projections use the shared renderer until those paths are ported.
 
+Converted Soundscaper feedback delays use Tracktion's built-in Delay buffer
+with sample-rounded offsets, linear wet and dry gains, and the stored
+feedback ratio. The compatibility parameters apply in native and WASM Edits.
+
 The shared editor uses the automation model below.
 
 Each lane declares one timebase: `absolute-samples` stores nonnegative project

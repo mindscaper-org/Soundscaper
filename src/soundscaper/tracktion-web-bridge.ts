@@ -24,7 +24,7 @@ const nativeClipNameByteLimit = 512;
 const projectNameLimit = 128;
 
 export interface TracktionWebBridge extends TracktionProjectBridge {
-	openPlaybackArchive(archive: Blob): Promise<TracktionOpenedProject>;
+	openPlaybackArchive(archive: Blob, previewTrackId?: string): Promise<TracktionOpenedProject>;
 	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange): Promise<ArrayBuffer>;
 	dispose(): Promise<void>;
 }
@@ -230,15 +230,19 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 	}
 
 	return {
-		async openPlaybackArchive(archive) {
+		async openPlaybackArchive(archive, previewTrackId) {
 			requireTracktionWebUpload(archive.size, 'Scape');
 			const name = 'Soundscaper playback';
-			const reply = await send({ kind: 'openLegacyArchive', project: handle(), name }, () => archive.arrayBuffer());
+			const reply = await send({ kind: 'openLegacyArchive', project: handle(), name,
+				...(previewTrackId && { previewTrackId }) }, () => archive.arrayBuffer());
 			return await describeOpened(name, reply, true);
 		},
-		async renderSnapshot(opened, range) {
+		async renderSnapshot(opened, { start, end, cutPreview }) {
 			if (project?.sessionId !== opened.sessionId) throw new Error('This Tracktion project handle has expired');
-			const reply = await send({ kind: 'renderPcm', revision: opened.project.revision, asset: handle(), ...range });
+			let revision = opened.project.revision;
+			if (cutPreview) ({ revision } = await execute({ kind: 'deleteRange', sessionId: opened.sessionId, revision,
+				mode: 'allTracks', trackId: null, start: cutPreview.start, end: cutPreview.end }) as { revision: number });
+			const reply = await send({ kind: 'renderPcm', revision, asset: handle(), start, end });
 			if (!reply.output) throw new Error('The Tracktion browser worker did not return float PCM');
 			return reply.output;
 		},
