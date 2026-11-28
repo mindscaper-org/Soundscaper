@@ -15,10 +15,14 @@ export interface TracktionEditorPlayback extends TracktionProjectBridge {
 
 /** The editor's Play command, position and transport state share the Tracktion clock. */
 export function createTracktionEditorEngine(options: EngineRuntimeOptions, playback: TracktionEditorPlayback): EnginePublicApi {
-	let playing = false;
+	let run: Readonly<{ state: 'playing' | 'paused'; origin: number | null }> | null = null;
 	const engine = createAudioEditorEngine({ ...options,
-		onPosition: (frame, duration) => { if (!playing) options.onPosition?.(frame, duration); },
-		onState: (state) => { if (!playing) options.onState?.(state); },
+		onPosition: (frame, duration) => { if (run?.state !== 'playing') options.onPosition?.(frame, duration); },
+		onState: (state) => {
+			if (run?.state === 'playing') return;
+			if (state === 'playing') run = null;
+			options.onState?.(state);
+		},
 	});
 	const existing = {
 		load: engine.loadProject.bind(engine), apply: engine.applyProject.bind(engine), dispose: engine.dispose.bind(engine),
@@ -41,13 +45,14 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		options.onPosition?.(frame, existing.state().durationFrames);
 	}
 
-	function end(state: 'paused' | 'stopped'): void {
+	function end(state: 'paused' | 'stopped', frame = position): void {
 		clearInterval(timer);
 		timer = undefined;
-		if (!playing) return;
-		playing = false;
+		if (!run) return;
+		run = state === 'paused' ? { state, origin: run.origin } : null;
 		selectionRun = null;
-		existing.seek(position);
+		range = existing.range(null);
+		existing.seek(frame);
 		options.onState?.(state);
 	}
 
@@ -55,10 +60,12 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		start?.abort();
 		start = null;
 		const sessionId = active?.sessionId;
-		if (playing && sessionId) {
+		if (run?.state === 'playing' && sessionId) {
 			void playback.request({ kind: 'stop', sessionId }).catch(console.error);
-			end(state);
-		} else if (state === 'stopped') existing.stop();
+		}
+		if (run?.state === 'playing') end(state, state === 'stopped' ? run.origin ?? position : position);
+		else if (run?.state === 'paused' && state === 'stopped') end(state, run.origin ?? existing.position());
+		else if (state === 'stopped') { range = null; existing.stop(); }
 		else existing.pause();
 	}
 
@@ -69,26 +76,26 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	}
 
 	const unsubscribe = playback.onPlaybackEnded?.((sessionId, observation) => {
-		if (!playing || active?.sessionId !== sessionId) return;
-		report(observation.frame);
-		end('stopped');
+		if (run?.state !== 'playing' || active?.sessionId !== sessionId) return;
+		end('stopped', observation.frame);
 	});
 	const unsubscribeLoss = playback.onProjectLost?.((sessionId) => {
 		if (active?.sessionId !== sessionId) return;
 		active = null;
-		end('stopped');
+		if (run?.state === 'playing') end('stopped');
 	});
 
 	function observe(sessionId: string): void {
-		if (!playing || probing) return;
+		const observedRun = run;
+		if (observedRun?.state !== 'playing' || probing) return;
 		probing = true;
 		void playback.request({ kind: 'transportStatus', sessionId }).then((observation) => {
-			if (playing && active?.sessionId === sessionId) {
-				report(observation.frame);
-				if (!observation.playing) end('stopped');
+			if (run === observedRun && active?.sessionId === sessionId) {
+				if (observation.playing) report(observation.frame);
+				else end('stopped', observation.frame);
 			}
 		}).catch((error: unknown) => {
-			if (active?.sessionId === sessionId) { active = null; end('stopped'); }
+			if (run === observedRun && active?.sessionId === sessionId) { active = null; end('stopped'); }
 			console.error(error);
 		}).finally(() => { probing = false; });
 	}
@@ -103,7 +110,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			if (!settings?.signal?.aborted && settings?.isCurrent?.() !== false) replaceProject(next);
 		},
 		async play() {
-			if (!project) return;
+			if (!project || run?.state === 'playing') return;
 			if (range && !range.overrideLoop) throw new Error('Tracktion frequency selection playback is unavailable.');
 			const selection = range;
 			const current = project;
@@ -117,19 +124,22 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				const { sessionId } = active;
 				const { loop, durationFrames } = existing.state();
 				const from = existing.position();
-				if (loop.endFrame > loop.startFrame) await playback.request({ kind: 'setLoop', sessionId,
+				if (!selection && loop.endFrame > loop.startFrame) await playback.request({ kind: 'setLoop', sessionId,
 					enabled: loop.enabled, start: loop.startFrame, end: loop.endFrame });
 				const select = selection && {
 					start: from >= selection.startFrame && from < selection.endFrame ? from : selection.startFrame,
 					end: selection.endFrame,
 				};
-				if (!select) await playback.request({ kind: 'seek', sessionId, frame: from < durationFrames ? from : 0 });
+				const cursor = from < durationFrames ? from : 0;
+				const origin = select?.start ?? (loop.enabled && (cursor < loop.startFrame || cursor >= loop.endFrame)
+					? loop.startFrame : cursor);
+				if (!select) await playback.request({ kind: 'seek', sessionId, frame: origin });
 				if (abort.signal.aborted) return;
-				const started = await startTracktionPlayback(playback, sessionId, select ?? undefined);
+				await startTracktionPlayback(playback, sessionId, select ?? undefined);
 				if (abort.signal.aborted) { await playback.request({ kind: 'stop', sessionId }); return; }
 				selectionRun = select && selection && { from: select.start, start: selection.startFrame, end: select.end };
-				playing = true;
-				report(started.frame);
+				run = { state: 'playing', origin: run?.origin ?? origin };
+				report(origin);
 				options.onState?.('playing');
 				timer = setInterval(() => observe(sessionId), 50);
 			});
@@ -138,16 +148,20 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			catch (error) { if (!abort.signal.aborted) throw error; }
 			finally { if (start === abort) start = null; }
 		},
-		getPositionFrames: () => playing ? position : existing.position(),
-		getState: () => playing ? { ...existing.state(), state: 'playing', positionFrame: position,
-			...(selectionRun && { playbackStartFrame: selectionRun.from, playbackEndFrame: selectionRun.end }) } : existing.state(),
+		getPositionFrames: () => run?.state === 'playing' ? position : existing.position(),
+		getState() {
+			const snapshot = existing.state();
+			return run ? { ...snapshot, state: run.state,
+				...(selectionRun && { playbackStartFrame: selectionRun.from, playbackEndFrame: selectionRun.end }) } : snapshot;
+		},
 		// A Web Audio node cannot adopt a change on behalf of a Tracktion Edit.
 		configureMixerParameter: () => false,
 		pause: () => halt('paused'),
 		stop: () => halt('stopped'),
 		seek(frame) {
+			if (run?.state === 'paused') run = { state: 'paused', origin: null };
 			const next = existing.seek(selectionRun ? clampFrame(frame, selectionRun.start, selectionRun.end) : frame);
-			if (playing && active) {
+			if (run?.state === 'playing' && active) {
 				report(next);
 				void playback.request({ kind: 'seek', sessionId: active.sessionId, frame: next }).catch(console.error);
 			}
@@ -155,7 +169,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		},
 		setLoop(...loop) {
 			const normalized = existing.loop(...loop);
-			if (playing && active && normalized.endFrame > normalized.startFrame) {
+			if (run?.state === 'playing' && active && normalized.endFrame > normalized.startFrame) {
 				void playback.request({ kind: 'setLoop', sessionId: active.sessionId,
 					enabled: normalized.enabled, start: normalized.startFrame, end: normalized.endFrame }).catch(console.error);
 			}

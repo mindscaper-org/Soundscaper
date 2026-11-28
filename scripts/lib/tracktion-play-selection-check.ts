@@ -40,6 +40,7 @@ export async function verifyTracktionPlaySelection(page: Page, url?: URL): Promi
 		return current && current !== previous;
 	}, previousProject);
 	await editor.getByText('<Lead>', { exact: true }).first().waitFor();
+	await editor.and(page.locator(':not([data-project-activation-pending])')).waitFor();
 	await editor.evaluate((element) => {
 		const observer = new MutationObserver(() => {
 			if (element.querySelector('[data-transport="play"] button[aria-label="Pause"]')) {
@@ -58,6 +59,7 @@ export async function verifyTracktionPlaySelection(page: Page, url?: URL): Promi
 	await played.or(rejected).first().waitFor();
 	assert.deepEqual(await rejected.allTextContents(), [], 'The existing Play Selection command must reach Tracktion.');
 	await editor.getByRole('button', { name: 'Play', exact: true }).waitFor();
+	await editor.locator('[data-playhead][aria-valuenow="19203"]').waitFor();
 	if (url) {
 		await page.waitForFunction(() => (window as SelectionWindow).tracktionSelectionTest?.ended !== undefined);
 		const observed = await page.evaluate(() => (window as SelectionWindow).tracktionSelectionTest);

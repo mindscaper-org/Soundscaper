@@ -30,11 +30,17 @@ export async function verifyTracktionExistingUi(page: Page, webUrl?: URL): Promi
 	}
 	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
 	await editor.waitFor();
-	const archive = await legacySoundscaperArchive({ automation: 'hold' });
+	const archive = await legacySoundscaperArchive({ automation: 'hold', durationFrames: 192_000 });
 	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Tracktion transport.sscape', mimeType: 'application/zip',
 		buffer: Buffer.from(await archive.arrayBuffer()) });
 	await editor.getByText('<Lead>', { exact: true }).first().waitFor();
+	await editor.and(page.locator(':not([data-project-activation-pending])')).waitFor();
 	assert.equal(wasmRequests.length, 0, 'Loading the editor and its timeline defers Tracktion');
+	const playhead = editor.locator('[data-playhead]');
+	await playhead.press('Home');
+	await playhead.press('Shift+ArrowRight');
+	const origin = 4_800;
+	await playhead.and(page.locator(`[aria-valuenow="${origin}"]`)).waitFor();
 	const play = editor.getByRole('button', { name: 'Play', exact: true });
 	const pause = editor.getByRole('button', { name: 'Pause', exact: true });
 	await play.click();
@@ -49,7 +55,9 @@ export async function verifyTracktionExistingUi(page: Page, webUrl?: URL): Promi
 		assert.ok(wasmRequests.length, 'The existing transport started the WASM engine');
 	}
 	await pause.waitFor();
+	await page.waitForFunction((from) => Number(document.querySelector('[data-playhead]')?.getAttribute('aria-valuenow')) > from, origin);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	await play.waitFor();
+	assert.equal(Number(await playhead.getAttribute('aria-valuenow')), origin, 'Stop returns to the original editing cursor');
 	if (!webUrl) assert.equal(wasmRequests.length, 0, 'Electron uses the native peer');
 }
