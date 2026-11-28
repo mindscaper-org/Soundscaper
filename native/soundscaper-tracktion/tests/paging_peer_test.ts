@@ -224,6 +224,117 @@ test('Tracktion trims the leading edge while keeping the clip’s displayed end 
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion range deletion at the displayed clip end keeps exact PCM in every mode', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-range-edge-'));
+	const exchangeDirectory = join(root, 'exchange');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const launch = { executable, exchangeDirectory, projectDirectory: join(root, 'project'), stateDirectory: join(root, 'settings') };
+	const leadAsset = 'a'.repeat(32);
+	const markerAsset = 'b'.repeat(32);
+	const lead = wavFixture(210);
+	const source = wavFixture(2_048);
+	const marker = wavFixture();
+	for (let frame = 0; frame < 2_048; ++frame) {
+		source.writeInt16LE(frame * 7 - 3_000, 44 + frame * 4);
+		source.writeInt16LE(2_000 - frame * 5, 46 + frame * 4);
+	}
+	const start = 500;
+	const end = 2_258;
+	try {
+		await mkdir(input, { recursive: true });
+		await mkdir(output);
+		await writeFile(join(input, `${leadAsset}.wav`), lead);
+		await writeFile(join(input, `${asset}.wav`), source);
+		await writeFile(join(input, `${markerAsset}.wav`), marker);
+		const peer = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		let trackId: string;
+		let otherId: string;
+		let finalClips: TracktionClipPage['clips'] | undefined;
+		let finalMix: Buffer | undefined;
+		const render = async (active: typeof peer, revision: number, outputAsset: string) => {
+			await active.request({ kind: 'render', revision, asset: outputAsset });
+			return waveData(await readFile(join(output, `${outputAsset}.wav`)));
+		};
+		try {
+			const [track] = (await peer.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			trackId = track.id;
+			const { itemId } = await peer.request({ kind: 'addTrack', revision: 0, name: 'Other lane' });
+			assert.ok(itemId);
+			otherId = itemId;
+			await peer.request({ kind: 'importFile', revision: 1, trackId, asset: leadAsset, name: 'Lead', start: 0 });
+			await peer.request({ kind: 'importFile', revision: 2, trackId, asset, name: 'Audio', start: 210 });
+			await peer.request({ kind: 'importFile', revision: 3, trackId, asset: markerAsset, name: 'Later', start: 2_560 });
+			await peer.request({ kind: 'importFile', revision: 4, trackId: otherId, asset: markerAsset, name: 'Other', start: 3_072 });
+			const original = await readClipPages(peer, trackId, 5);
+			const other = await readClipPages(peer, otherId, 5);
+			assert.deepEqual(original.map(({ start: from, end: to }) => [from, to]), [[0, 210], [210, end], [2_560, 2_624]]);
+			const adjacent = { kind: 'deleteRange', mode: 'leaveGap', trackId, start, end: end - 1 } as const;
+			await peer.request({ ...adjacent, revision: 5 });
+			const survivingSample = (await readClipPages(peer, trackId, 6)).find(({ start: from }) => from === end - 1);
+			assert.ok(survivingSample);
+			assert.equal(survivingSample.end, end);
+			assert.equal(survivingSample.sourceOffset, 2_047);
+			let { revision } = await peer.request({ kind: 'undo', revision: 6 });
+			for (const [index, mode] of (['leaveGap', 'perClip', 'track', 'allTracks'] as const).entries()) {
+				({ revision } = await peer.request({ kind: 'deleteRange', mode, trackId: mode === 'allTracks' ? null : trackId, revision, start, end }));
+				const later = mode === 'track' || mode === 'allTracks' ? 802 : 2_560;
+				const otherStart = mode === 'allTracks' ? 1_314 : 3_072;
+				finalClips = await readClipPages(peer, trackId, revision);
+				assert.deepEqual(finalClips.map(({ start: from, end: to, sourceOffset }) => [from, to, sourceOffset]),
+					[[0, 210, 0], [210, start, 0], [later, later + 64, 0]], mode);
+				assert.deepEqual((await readClipPages(peer, otherId, revision)).map(({ start: from, end: to }) => [from, to]), [[otherStart, otherStart + 64]], mode);
+				finalMix = Buffer.alloc((otherStart + 64) * 4);
+				waveData(lead).copy(finalMix);
+				waveData(source).subarray(0, (start - 210) * 4).copy(finalMix, 210 * 4);
+				waveData(marker).copy(finalMix, later * 4);
+				waveData(marker).copy(finalMix, otherStart * 4);
+				assert.deepEqual(await render(peer, revision, `${index + 1}`.repeat(32)), finalMix, mode);
+				({ revision } = await peer.request({ kind: 'undo', revision }));
+				assert.deepEqual(await readClipPages(peer, trackId, revision), original, mode);
+				assert.deepEqual(await readClipPages(peer, otherId, revision), other, mode);
+				({ revision } = await peer.request({ kind: 'redo', revision }));
+				assert.deepEqual(await readClipPages(peer, trackId, revision), finalClips, mode);
+				if (mode !== 'allTracks') ({ revision } = await peer.request({ kind: 'undo', revision }));
+			}
+			await peer.request({ kind: 'save', revision });
+		} finally { await peer.close(); }
+		const reopened = launchTracktionPeer({ ...launch, mode: 'open' });
+		try {
+			assert.ok(finalClips && finalMix);
+			assert.deepEqual(await readClipPages(reopened, trackId, 0), finalClips);
+			assert.deepEqual(await render(reopened, 0, 'e'.repeat(32)), finalMix);
+		} finally { await reopened.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('Tracktion range deletion at a split clip’s displayed start discards the selected head', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-range-start-'));
+	const exchangeDirectory = join(root, 'exchange');
+	try {
+		await mkdir(join(exchangeDirectory, 'input'), { recursive: true });
+		await writeFile(join(exchangeDirectory, 'input', `${asset}.wav`), wavFixture(2_048));
+		const peer = launchTracktionPeer({ executable, exchangeDirectory, projectDirectory: join(root, 'project'),
+			stateDirectory: join(root, 'settings'), mode: 'create', sampleRate: 48_000 });
+		try {
+			const [track] = (await peer.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			const trackId = track.id;
+			const { itemId: clipId } = await peer.request({ kind: 'importFile', revision: 0, trackId, asset, name: 'Audio', start: 100 });
+			assert.ok(clipId);
+			await peer.request({ kind: 'split', revision: 1, clipId, frame: 289 });
+			const before = await readClipPages(peer, trackId, 2);
+			assert.deepEqual(before.map(({ start, end, sourceOffset }) => [start, end, sourceOffset]), [[100, 289, 0], [289, 2_148, 189]]);
+			await peer.request({ kind: 'deleteRange', revision: 2, mode: 'leaveGap', trackId, start: 289, end: 500 });
+			assert.deepEqual((await readClipPages(peer, trackId, 3)).map(({ start, end, sourceOffset }) => [start, end, sourceOffset]),
+				[[100, 289, 0], [500, 2_148, 400]]);
+			await peer.request({ kind: 'undo', revision: 3 });
+			assert.deepEqual(await readClipPages(peer, trackId, 4), before);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('a full Tracktion Edit survives a refused Add Track with its audio and history', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-track-limit-'));
 	const exchangeDirectory = join(root, 'exchange');

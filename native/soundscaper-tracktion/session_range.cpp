@@ -69,9 +69,15 @@ std::vector<ClipId> Session::State::deleteRange(RangeDeleteMode mode, std::optio
 		{
 			const auto previous = clip->getPosition();
 			const auto first = sample(previous.getStart());
-			const auto hasRight = sample(previous.getEnd()) > end;
+			const auto last = sample(previous.getEnd());
+			const auto hasRight = last > end;
 			const auto split = first < start && hasRight;
-			const auto fragments = te::deleteRegion(*clip, range);
+			// A selected clip edge is the same project frame even if its stored time differs.
+			const tracktion::TimeRange clipRange{
+				first == start ? previous.getStart() : range.getStart(),
+				last == end ? previous.getEnd() : range.getEnd(),
+			};
+			const auto fragments = te::deleteRegion(*clip, clipRange);
 			if (split && fragments.size() != 1)
 				throw std::invalid_argument("Tracktion could not split a clip in the selected time range");
 			if (hasRight && mode != RangeDeleteMode::leaveGap)
