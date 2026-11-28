@@ -185,6 +185,7 @@ public:
 	bool outputInterrupted() const;
 	bool isPlaying() const;
 	bool isRecording() const;
+	bool hasLoopOrPunchRecording() const;
 	std::optional<TrackId> recordingTrack() const;
 	std::optional<InterruptedTake> interruptedTake() const;
 	void play(Frame start);
@@ -194,7 +195,7 @@ public:
 	void stop();
 	// A supplied input block may be shorter at the end of a hosted take.
 	bool processPlaybackBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&, const float* monoInput = nullptr) noexcept;
-	void startRecording(Revision, TrackId, Frame);
+	void startRecording(Revision, TrackId, Frame, bool withoutLoopOrPunch = false);
 	std::optional<ClipId> finishRecording(Revision, bool discard);
 
 	Frame mixEnd() const;

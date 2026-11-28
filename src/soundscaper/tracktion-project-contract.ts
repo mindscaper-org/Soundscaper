@@ -95,6 +95,7 @@ export interface TracktionTransportObservation {
 	readonly recording: boolean;
 	readonly frame: number;
 	readonly outputInterrupted?: true;
+	readonly loopOrPunchRecording?: true;
 	readonly interruptedTake?: TracktionEditResult;
 }
 
@@ -108,7 +109,7 @@ export type TracktionTransportCommand =
 	| Readonly<{ kind: 'setLoop'; enabled: boolean; start: number; end: number }>;
 
 export type TracktionRecordingCommand =
-	| Readonly<{ kind: 'startRecording'; revision: number; trackId: string; frame: number }>
+	| Readonly<{ kind: 'startRecording'; revision: number; trackId: string; frame: number; withoutLoopOrPunch?: true }>
 	| Readonly<{ kind: 'finishRecording'; revision: number; discard: boolean }>;
 
 export type TracktionClipCommand =

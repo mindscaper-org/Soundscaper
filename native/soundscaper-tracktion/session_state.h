@@ -74,6 +74,8 @@ struct Session::State
 		bool native;
 		std::optional<juce::AudioDeviceManager::AudioDeviceSetup> outputSetup;
 		juce::String inputId;
+		bool restoreLoop;
+		bool restorePunch;
 	};
 
 	struct PlaybackSource

@@ -171,6 +171,7 @@ juce::var transportObservation(Session& session)
 		{"frame", number(std::max(Frame{}, session.playbackPosition()))},
 	});
 	if (session.outputInterrupted()) view.getDynamicObject()->setProperty("outputInterrupted", true);
+	if (session.hasLoopOrPunchRecording()) view.getDynamicObject()->setProperty("loopOrPunchRecording", true);
 	if (const auto take = session.interruptedTake())
 		view.getDynamicObject()->setProperty("interruptedTake", record({
 			{"revision", number(take->revision)},
@@ -278,8 +279,16 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	auto stoppedRecording = false;
 	if (kind == "startRecording")
 	{
-		requireFields(request, {"revision", "trackId", "frame"});
-		session.startRecording(revision, itemId(request, "trackId"), integer("frame"));
+		const auto singleTake = request.hasProperty("withoutLoopOrPunch");
+		if (singleTake)
+		{
+			requireFields(request, {"revision", "trackId", "frame", "withoutLoopOrPunch"});
+			const auto& enabled = request.getProperty("withoutLoopOrPunch");
+			if (!enabled.isBool() || !static_cast<bool>(enabled))
+				throw std::invalid_argument("Recording without loop or punch requires explicit opt-in");
+		}
+		else requireFields(request, {"revision", "trackId", "frame"});
+		session.startRecording(revision, itemId(request, "trackId"), integer("frame"), singleTake);
 		return transportView(session);
 	}
 	if (kind == "clips")

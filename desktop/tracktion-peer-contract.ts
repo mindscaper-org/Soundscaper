@@ -211,12 +211,12 @@ function readTracktionTrackMix(value: unknown): TracktionTrackMix {
 }
 
 const observationRequiredFields = ['playing', 'recording', 'frame'] as const;
-const observationFields = [...observationRequiredFields, 'interruptedTake', 'outputInterrupted'] as const;
+const observationFields = [...observationRequiredFields, 'interruptedTake', 'outputInterrupted', 'loopOrPunchRecording'] as const;
 const transportRequiredFields = ['ready', ...observationRequiredFields] as const;
 const transportFields = ['ready', ...observationFields] as const;
 
 function readTracktionTransport(value: unknown, includeReadiness: boolean): TracktionTransportObservation {
-	const { ready, playing, recording, frame, interruptedTake, outputInterrupted } = readClosedDomainRecord(
+	const { ready, playing, recording, frame, interruptedTake, outputInterrupted, loopOrPunchRecording } = readClosedDomainRecord(
 		value, 'Tracktion transport', includeReadiness ? transportFields : observationFields,
 		includeReadiness ? transportRequiredFields : observationRequiredFields,
 	);
@@ -224,8 +224,10 @@ function readTracktionTransport(value: unknown, includeReadiness: boolean): Trac
 		throw new TypeError('Invalid Tracktion transport state.');
 	}
 	if (outputInterrupted !== undefined && outputInterrupted !== true) throw new TypeError('Invalid Tracktion output state.');
+	if (loopOrPunchRecording !== undefined && loopOrPunchRecording !== true) throw new TypeError('Invalid Tracktion loop or punch recording state.');
 	const transport = { playing, recording, frame: nonnegativeInteger(frame), ...(typeof ready === 'boolean' ? { ready } : {}),
-		...(outputInterrupted ? { outputInterrupted: true as const } : {}) };
+		...(outputInterrupted ? { outputInterrupted: true as const } : {}),
+		...(loopOrPunchRecording === true ? { loopOrPunchRecording: true as const } : {}) };
 	if (interruptedTake === undefined) return Object.freeze(transport);
 	if (recording) throw new TypeError('An interrupted Tracktion recording is still armed.');
 	const { revision, itemId } = readClosedDomainRecord(interruptedTake, 'Interrupted Tracktion take', ['revision', 'itemId']);

@@ -389,6 +389,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 			const next = await bridge.request({
 				kind: 'startRecording', sessionId: workspace.sessionId, revision: workspace.project.revision,
 				trackId, frame: transport?.frame ?? 0,
+				...(transport?.loopOrPunchRecording ? { withoutLoopOrPunch: true } : {}),
 			});
 			setTransport(next);
 			if (next.outputInterrupted) setFailure(AUDIO_DEVICE_COPY_BY_LOCALE.en.audioHostDeviceLost);
@@ -503,7 +504,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 						{transportCopy.jumpStart}
 					</button>
 					{recordingInput && <button type="button" disabled={busy || recording || !workspace?.selectedTrack || transport?.playing} onClick={startRecording}>
-						{transportCopy.recordActiveTrack}
+						{transport?.loopOrPunchRecording ? transportCopy.recordWithoutLoopOrPunch : transportCopy.recordActiveTrack}
 					</button>}
 					{recording && <button type="button" disabled={busy} onClick={() => finishRecording(true)}>
 						{RECORDING_RECOVERY_COPY.ordinaryRecoveryDiscard}

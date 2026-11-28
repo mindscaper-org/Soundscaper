@@ -82,6 +82,11 @@ void Session::State::requireNoRecording() const
 
 bool Session::isRecording() const { return state->recording.has_value(); }
 
+bool Session::hasLoopOrPunchRecording() const
+{
+	return state->edit->getTransport().looping || state->edit->recordingPunchInOut;
+}
+
 std::optional<TrackId> Session::recordingTrack() const
 {
 	const auto& recording = state->recording;
@@ -107,6 +112,8 @@ void Session::State::releaseRecordingInput()
 
 	auto& behaviour = static_cast<SessionBehaviour&>(engine.getEngineBehaviour());
 	behaviour.recordingFile = juce::File{};
+	if (recording->restoreLoop) edit->getTransport().looping.setValue(true, nullptr);
+	if (recording->restorePunch) edit->recordingPunchInOut.setValue(true, nullptr);
 	auto& devices = engine.getDeviceManager();
 	if (recording->native)
 	{
@@ -127,7 +134,7 @@ void Session::State::releaseRecordingInput()
 	recording.reset();
 }
 
-void Session::startRecording(Revision expected, TrackId trackId, Frame frame)
+void Session::startRecording(Revision expected, TrackId trackId, Frame frame, bool withoutLoopOrPunch)
 {
 	auto& s = *state;
 	s.checkRevision(expected);
@@ -138,7 +145,7 @@ void Session::startRecording(Revision expected, TrackId trackId, Frame frame)
 		throw std::invalid_argument("Tracktion cannot record onto a full track");
 	const auto target = track.itemID;
 	auto& transport = s.edit->getTransport();
-	if (transport.isPlaying() || transport.looping || s.edit->recordingPunchInOut)
+	if (transport.isPlaying() || (!withoutLoopOrPunch && hasLoopOrPunchRecording()))
 		throw std::invalid_argument("Stop playback and turn off loop or punch recording before recording a take");
 	auto& devices = s.engine.getDeviceManager();
 	std::optional<juce::AudioDeviceManager::AudioDeviceSetup> outputSetup;
@@ -171,12 +178,15 @@ void Session::startRecording(Revision expected, TrackId trackId, Frame frame)
 	if (file.exists() || file.isSymbolicLink())
 		throw std::invalid_argument("Tracktion could not reserve a recording name");
 
-	s.recording.emplace(State::Recording{trackId, file, native, std::move(outputSetup), {}});
+	s.recording.emplace(State::Recording{trackId, file, native, std::move(outputSetup), {},
+		transport.looping.get(), s.edit->recordingPunchInOut.get()});
 	auto& behaviour = static_cast<SessionBehaviour&>(s.engine.getEngineBehaviour());
 	behaviour.recordingFile = file;
 	s.recoveredRecording.reset();
 	try
 	{
+		if (s.recording->restoreLoop) transport.looping.setValue(false, nullptr);
+		if (s.recording->restorePunch) s.edit->recordingPunchInOut.setValue(false, nullptr);
 		const auto channel = s.preferredAudioSetup ? s.preferredAudioSetup->inputChannel : 0;
 		if (s.recording->outputSetup) openSystemInput(devices, *s.recording->outputSetup, inputName, channel);
 		else if (native) s.openInputOnly();

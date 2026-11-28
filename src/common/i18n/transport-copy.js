@@ -27,6 +27,7 @@ export const TRANSPORT_COPY_BY_LOCALE = Object.freeze({
 			denominator: 'denominator',
 			record: 'Record onto the armed track',
 			recordActiveTrack: 'Record onto the active track',
+			recordWithoutLoopOrPunch: 'Record without loop or punch',
 			monitor: 'Monitor input',
 	}),
 });

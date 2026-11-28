@@ -13,6 +13,8 @@ import type { TracktionTransportObservation } from '../../../src/soundscaper/tra
 import { removePipeWireFixtureSink, restorePipeWireFixtureSink } from './pipewire_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
+import './recording_modes_peer_test.ts';
+
 test('Tracktion sustains PipeWire playback and can restart from the stopped playhead', {
 	skip: process.platform !== 'linux' || process.env.SOUNDSCAPER_TRACKTION_TEST_PIPEWIRE_OUTPUT !== '1',
 }, async () => {
