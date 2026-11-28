@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { createDigest as createScapeDigest, digestBytes as digestScapeBytes, hex as scapeHex } from '../media/bytes.ts';
+import { createDigest as createScapeDigest, hex as scapeHex } from '../media/bytes.ts';
 import { portableFileStem } from './portable-file-stem.ts';
 
 /**
@@ -36,38 +36,6 @@ export interface ArchiveManifestContext {
 	readonly projectTitle?: string | null;
 }
 
-export interface ArchiveMemberInput {
-	readonly id: string;
-	readonly path?: string;
-	readonly sourceId?: string | null;
-	readonly bytes: Uint8Array;
-}
-
-/** Build a manifest by digesting each member. Never trusts a caller-supplied digest. */
-export function createArchiveManifest(
-	members: readonly ArchiveMemberInput[],
-	context: ArchiveManifestContext = {},
-): ArchiveManifest {
-	const seen = new Set<string>();
-	const entries: ArchiveManifestMember[] = [];
-	for (const member of members ?? []) {
-		const id = admitMemberId(member?.id, seen);
-		if (!(member.bytes instanceof Uint8Array)) {
-			throw new TypeError(`Archive member ${id} must supply its bytes to be digested.`);
-		}
-		entries.push(Object.freeze({
-			id,
-			path: String(member.path ?? id),
-			byteLength: member.bytes.byteLength,
-			// Digested here rather than accepted from the caller: a manifest that
-			// repeats a digest it was handed proves only that it was handed one.
-			sha256: digestScapeBytes(member.bytes),
-			sourceId: member.sourceId ?? null,
-		}));
-	}
-	return assembleArchiveManifest(entries, context);
-}
-
 export interface ArchiveMemberStreamInput {
 	readonly id: string;
 	readonly path?: string;
@@ -77,12 +45,8 @@ export interface ArchiveMemberStreamInput {
 }
 
 /**
- * The same manifest, for members too large to hold.
- *
- * A reference-scale archive member does not fit in memory, and a manifest
- * builder that demanded one would be unusable at exactly the scale the archive
- * exists for. The rule that matters is unchanged: the digest is computed here,
- * from the bytes as they go past, and never accepted from a caller.
+ * Digest each member as it streams. Reference-scale archive members do not
+ * fit in memory, and a caller-supplied digest cannot verify the saved bytes.
  */
 export async function createArchiveManifestFromStreams(
 	members: AsyncIterable<ArchiveMemberStreamInput> | Iterable<ArchiveMemberStreamInput>,
@@ -165,32 +129,6 @@ export function serializeArchiveManifest(manifest: ArchiveManifest): SerializedA
 	});
 }
 
-export function parseArchiveManifest(text: string): ArchiveManifest {
-	const parsed = JSON.parse(String(text)) as Record<string, unknown>;
-	if (parsed?.kind !== 'archive-manifest') throw new TypeError('This document is not an archive manifest.');
-	if (parsed.manifestVersion !== ARCHIVE_MANIFEST_VERSION) {
-		throw new RangeError(`Unsupported archive manifest version: ${String(parsed.manifestVersion)}.`);
-	}
-	const members = (Array.isArray(parsed.members) ? parsed.members : []).map((entry) => {
-		const member = entry as Record<string, unknown>;
-		return Object.freeze({
-			id: nonEmpty(member.id, 'member id'),
-			path: String(member.path ?? member.id),
-			byteLength: nonNegativeInteger(member.byteLength, 'member byteLength'),
-			sha256: nonEmpty(member.sha256, 'member sha256'),
-			sourceId: member.sourceId == null ? null : String(member.sourceId),
-		});
-	});
-	return Object.freeze({
-		manifestVersion: ARCHIVE_MANIFEST_VERSION,
-		kind: 'archive-manifest' as const,
-		generatedAt: nonEmptyOrNull(parsed.generatedAt),
-		projectTitle: nonEmptyOrNull(parsed.projectTitle),
-		members: Object.freeze(members),
-		totalByteLength: nonNegativeInteger(parsed.totalByteLength ?? 0, 'totalByteLength'),
-	});
-}
-
 /** Save through the reserved `'report'` purpose, as the delivery report does. */
 export async function saveArchiveManifest(
 	manifest: ArchiveManifest,
@@ -225,12 +163,4 @@ function nonEmpty(value: unknown, label: string): string {
 
 function nonEmptyOrNull(value: unknown): string | null {
 	return typeof value === 'string' && value.trim() ? value.trim() : null;
-}
-
-function nonNegativeInteger(value: unknown, label: string): number {
-	const number = Number(value);
-	if (!Number.isSafeInteger(number) || number < 0) {
-		throw new RangeError(`${label} must be a non-negative safe integer.`);
-	}
-	return number;
 }
