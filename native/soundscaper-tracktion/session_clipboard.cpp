@@ -9,6 +9,8 @@
 #include <set>
 #include <stdexcept>
 
+#include "tracktion-split-stretch.inc"
+
 namespace soundscaper::tracktion_backend
 {
 namespace
@@ -289,8 +291,21 @@ std::vector<IndexedClip> Session::pasteRange(Revision expected, RangePasteMode m
 			const auto copy = te::ClipCopy::fromClipboardState(clip.state, false).withNewItemID(*s.edit);
 			auto* item = te::insertClipCopy(*tracks[firstTrack + clip.lane], copy);
 			if (!item) throw std::invalid_argument("Tracktion could not insert a clipboard clip");
-			const auto offset = item->getPosition().offset + tracktion::TimeDuration::fromSamples(clip.sourceTrim, rate);
-			item->setPositionPreservingGainFades({{s.position(start + clip.first), s.position(start + clip.last)}, offset});
+			const auto previous = item->getPosition();
+			tracktion::TimeRange range{s.position(start + clip.first), s.position(start + clip.last)};
+			const auto cropped = clip.sourceTrim != 0
+				|| tracktion::toSamples(previous.getLength(), s.sampleRate) > clip.last - clip.first;
+			const auto stretchSpan = cropped ? te::soundscaper_split_stretch::capture(*item) : std::nullopt;
+			const auto trim = tracktion::TimeDuration::fromSamples(clip.sourceTrim, rate);
+			if (stretchSpan)
+			{
+				// A rate conversion can round the retained tail up to the destination frame.
+				const auto tail = range.getStart() + (previous.getLength() - trim);
+				if (tail < range.getEnd() && tracktion::toSamples(tail, s.sampleRate) == start + clip.last)
+					range = range.withEnd(tail);
+			}
+			item->setPositionPreservingGainFades({range, previous.offset + trim});
+			te::soundscaper_split_stretch::store(*item, stretchSpan);
 			if (reportPlacements) inserted.add(item);
 		}
 		s.commit();

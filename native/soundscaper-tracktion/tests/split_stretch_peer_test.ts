@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { launchTracktionPeer, type TracktionLaunch } from '../../../desktop/tracktion-peer.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
 const sourceFrames = 48_000;
@@ -25,6 +25,7 @@ interface StretchFixture {
 	readonly trackId: string;
 	readonly clipId: string;
 	readonly end: number;
+	readonly files: Omit<TracktionLaunch, 'mode'> & { readonly clipboardDirectory: string };
 	render: (peer: StretchPeer, revision: number, endFrame?: number) => Promise<Buffer>;
 }
 
@@ -95,6 +96,105 @@ for (const fixture of cases) void test(`Tracktion Trim preserves rendered audio 
 	});
 });
 
+const pastes = [
+	{ fixture: cases[0], operation: 'copyRange', first: 18_037, tail: 2_000 },
+	{ fixture: cases[1], operation: 'cutRange', first: 18_037, tail: 2_000 },
+	{ fixture: cases[2], operation: 'copyRange', first: 997, tail: 3_333 },
+	{ fixture: cases[0], operation: 'copyRange', first: 0, tail: 0 },
+	{ fixture: cases[3], operation: 'copyRange', first: 18_037, tail: 2_000 },
+] as const;
+for (const { fixture, operation, first, tail } of pastes) {
+	const label = operation === 'cutRange' ? 'Cut' : 'Copy';
+	const selection = first || tail ? 'partial' : 'whole';
+	void test(`Tracktion ${label} then Paste retains a ${selection} clip with ${fixture.name}`, async () => {
+		await withStretchFixture(fixture, async ({ peer, trackId, end, render }) => {
+			const from = fixture.start + first;
+			const until = end - tail;
+			const destination = end + 8192;
+			const renderEnd = destination + until - from;
+			const original = await render(peer, 0);
+			const selected = original.subarray(from * 4, until * 4);
+			assert.ok(selected.some(sample => sample !== 0));
+			const copied = await peer.request({ kind: operation, mode: 'leaveGap', trackId, revision: 0, start: from, end: until });
+			const beforePaste = await render(peer, copied.revision, renderEnd);
+			const pasted = await peer.request({ kind: 'pasteRange', mode: 'overlap', trackId, revision: copied.revision, start: destination });
+			const expected = Buffer.from(beforePaste);
+			selected.copy(expected, destination * 4);
+			assert.equal((await render(peer, pasted.revision, renderEnd)).equals(expected), true, 'Paste retains the original processing of the selected samples');
+			const { clips } = await peer.request({ kind: 'clips', offset: 0, trackId, revision: pasted.revision });
+			const retained = clips.find(clip => clip.start === destination);
+			assert.equal(retained?.end, renderEnd);
+			assert.equal(retained?.sourceOffset, fixture.offset + first);
+			const undone = await peer.request({ kind: 'undo', revision: pasted.revision });
+			assert.equal((await render(peer, undone.revision, renderEnd)).equals(beforePaste), true);
+			const redone = await peer.request({ kind: 'redo', revision: undone.revision });
+			assert.equal((await render(peer, redone.revision, renderEnd)).equals(expected), true);
+			return { expected, renderEnd, revision: redone.revision };
+		});
+	});
+}
+
+void test('Tracktion Paste keeps a fractional stretched tail on the 44.1 kHz destination grid', async () => {
+	await withStretchFixture(cases[0], async ({ peer, trackId, end, render, files }) => {
+		const original = await render(peer, 0);
+		const sampleRate = 44_100;
+		const selected = 18_037;
+		const start = 2 * sampleRate;
+		const finish = start + Math.round((end - selected) * sampleRate / sourceFrames);
+		const sourceOffset = Math.round(selected * sampleRate / sourceFrames);
+		const copy = (from: number, to: number) => peer.request({ kind: 'copyRange', mode: 'leaveGap',
+			trackId, revision: 0, start: from, end: to });
+		const projectDirectory = join(files.projectDirectory, '..', 'cross-rate');
+		const destination = { ...files, projectDirectory, stateDirectory: join(files.stateDirectory, '..', 'cross-rate-state') };
+		await copy(0, end);
+		const created = launchTracktionPeer({ ...destination, mode: 'create', sampleRate });
+		let destinationTrack: string;
+		try {
+			const { tracks: [track] } = await created.request({ kind: 'project', offset: 0 });
+			assert.ok(track);
+			destinationTrack = track.id;
+			const whole = await created.request({ kind: 'pasteRange', revision: 0, mode: 'overlap', trackId: destinationTrack, start: start - sourceOffset });
+			await created.request({ kind: 'save', revision: whole.revision });
+		} finally { await created.close(); }
+
+		// The whole reference clip starts off the destination grid so the
+		// direct Trim selects the identical source-time interval as Paste.
+		const edit = join(projectDirectory, 'project.tracktionedit');
+		const xml = await readFile(edit, 'utf8');
+		const startTime = start / sampleRate - selected / sourceFrames;
+		const authored = xml.replace(/(<AUDIOCLIP\b[^>]*?\bstart=")[^"]+(")/u,
+			(_match, prefix: string, suffix: string) => prefix + startTime.toPrecision(17) + suffix);
+		assert.notEqual(authored, xml);
+		await writeFile(edit, authored);
+		const target = launchTracktionPeer({ ...destination, mode: 'open' });
+		let expected: Buffer;
+		try {
+			const clips = { kind: 'clips', trackId: destinationTrack, offset: 0 } as const;
+			const [whole] = (await target.request({ ...clips, revision: 0 })).clips;
+			assert.ok(whole);
+			assert.equal(whole.end, finish);
+			const direct = await target.request({ kind: 'trim', revision: 0, clipId: whole.id, start, end: finish });
+			expected = await render(target, direct.revision, finish);
+			assert.ok(expected.subarray(start * 4).some(sample => sample !== 0));
+			const removed = await target.request({ kind: 'deleteClip', revision: direct.revision, clipId: whole.id });
+			await copy(selected, end);
+			const selection = join(files.clipboardDirectory, 'selection.xml');
+			const originalClipboard = await readFile(selection, 'utf8');
+			assert.doesNotMatch(originalClipboard, /SOUNDSCAPERSTRETCHSPAN/u);
+			const pasted = await target.request({ kind: 'pasteRange', revision: removed.revision, mode: 'overlap', trackId: destinationTrack, start });
+			const [retained] = (await target.request({ ...clips, revision: pasted.revision })).clips;
+			assert.deepEqual([retained?.start, retained?.end, retained?.sourceOffset], [start, finish, sourceOffset]);
+			assert.equal((await render(target, pasted.revision, finish)).equals(expected), true);
+			assert.equal(await readFile(selection, 'utf8'), originalClipboard);
+			await target.request({ kind: 'save', revision: pasted.revision });
+		} finally { await target.close(); }
+		const reopened = launchTracktionPeer({ ...destination, mode: 'open' });
+		try { assert.equal((await render(reopened, 0, finish)).equals(expected), true); }
+		finally { await reopened.close(); }
+		return { expected: original, renderEnd: end, revision: 0 };
+	});
+});
+
 async function withStretchFixture(
 	{ pitch, speed, offset, start }: StretchCase,
 	exercise: (fixture: StretchFixture) => Promise<{ expected: Buffer; renderEnd: number; revision: number }>,
@@ -110,7 +210,9 @@ async function withStretchFixture(
 	const source = 'a'.repeat(32);
 	const mixAsset = 'b'.repeat(32);
 	const wave = join(output, mixAsset + '.wav');
-	const options = { executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state') };
+	const options = {
+		executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), clipboardDirectory: join(root, 'clipboard'),
+	};
 	const duration = Math.floor((sourceFrames - offset) / speed);
 	const end = start + duration;
 	const render = async (peer: ReturnType<typeof launchTracktionPeer>, revision: number, endFrame = end) => {
@@ -152,7 +254,7 @@ async function withStretchFixture(
 		const peer = launchTracktionPeer({ ...options, mode: 'open' });
 		let proof: Awaited<ReturnType<typeof exercise>>;
 		try {
-			proof = await exercise({ peer, trackId, clipId, end, render });
+			proof = await exercise({ peer, trackId, clipId, end, render, files: options });
 			await peer.request({ kind: 'save', revision: proof.revision });
 		} finally { await peer.close(); }
 		const reopened = launchTracktionPeer({ ...options, mode: 'open' });
