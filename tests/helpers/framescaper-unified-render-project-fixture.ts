@@ -2,6 +2,7 @@
 
 import { fingerprintNativeMediaPlan } from '../../src/common/editor/native-media-plan-canonical-form.ts';
 import { normalizeNativeMediaImageSequenceSourceV25 } from '../../src/common/editor/native-media-image-sequence-v25.ts';
+import type { OfxEffectStateV26 } from '../../src/common/editor/native-ofx-state-v26.ts';
 import { createUnreportedVideoSourceCharacteristicsV25 } from '../../src/common/editor/video-source-professional-characteristics-v25.ts';
 import type { VideoFreezeFallbackV1 } from '../../src/common/editor/video-freeze-v24.ts';
 import { createDefaultDissolveVideoTransitionV1 } from '../../src/common/editor/video-transition-registry.ts';
@@ -13,8 +14,17 @@ import { FRAMESCAPER_PROFESSIONAL_MEDIA_PROJECT_RUNTIME_PROFILE } from '../../sr
 import { FRAMESCAPER_OPENFX_PROJECT_CANDIDATE_PROFILE } from '../../src/framescaper/editor-domain-runtime-profile.ts';
 import { createFramescaperProjectTransitions, type FramescaperProjectTransitions } from '../../src/framescaper/editor-project-transitions.ts';
 import { createFramescaperProjectVisual, type FramescaperProjectVisual } from '../../src/framescaper/editor-project-visual.ts';
-import { createFramescaperProjectProfessionalMedia, type FramescaperProjectProfessionalMedia } from '../../src/framescaper/editor-project-professional-media.ts';
-import { createFramescaperProjectOpenFx } from '../../src/framescaper/editor-project-openfx.ts';
+import {
+	createFramescaperProjectProfessionalMedia,
+	type FramescaperProjectProfessionalMedia,
+	type FramescaperProjectProfessionalMediaOptions,
+} from '../../src/framescaper/editor-project-professional-media.ts';
+import { reconcileFramescaperProjectFeatureRequirementsOpenFx } from '../../src/framescaper/editor-project-feature-requirements-openfx.ts';
+import {
+	FRAMESCAPER_PROJECT_OPENFX_SCHEMA_VERSION,
+	validateFramescaperProjectOpenFx,
+	type FramescaperProjectOpenFx,
+} from '../../src/framescaper/editor-project-openfx-validation.ts';
 import { framescaperV20Options } from './framescaper-model-fixture.ts';
 
 export const UNIFIED_RENDER_SHA_A = 'aa'.repeat(32);
@@ -62,9 +72,7 @@ export function candidateTransitionProject(generation: 22 | 24 | 25 | 26): unkno
 	if (generation === 25) {
 		return createFramescaperProjectProfessionalMedia(FRAMESCAPER_PROFESSIONAL_MEDIA_PROJECT_RUNTIME_PROFILE, options);
 	}
-	return createFramescaperProjectOpenFx(FRAMESCAPER_OPENFX_PROJECT_CANDIDATE_PROFILE, {
-		...options, ofxEffects: [],
-	});
+	return createOpenFxFixtureProject(options);
 }
 
 export function candidateProfile(generation: 22 | 24 | 25 | 26): unknown {
@@ -152,24 +160,41 @@ export function professionalProject(): FramescaperProjectProfessionalMedia {
 }
 
 export function openFxProject(inputSourceId: string) {
-	return createFramescaperProjectOpenFx(FRAMESCAPER_OPENFX_PROJECT_CANDIDATE_PROFILE, {
+	return createOpenFxFixtureProject({
 		...framescaperV20Options(),
 		videoTransitionsByTrackId: { 'video-track': [] },
-		ofxEffects: [{
-			schemaVersion: 1, instanceId: 'ofx-instance', pluginId: 'net.example.Filter',
-			binarySha256: UNIFIED_RENDER_SHA_A, context: 'filter',
-			attachment: { kind: 'filter', targetId: 'video-clip' },
-			inputs: [{ name: 'Source', sourceRef: inputSourceId }],
-			parameters: [], customEncodings: {}, enabled: true,
-			freshness: {
-				authoredStateSha256: UNIFIED_RENDER_SHA_A,
-				inputIdentitiesSha256: UNIFIED_RENDER_SHA_B,
-				renderPlanFingerprintSha256: UNIFIED_RENDER_SHA_C,
-				nativeEffectFingerprintSha256: UNIFIED_RENDER_SHA_D,
-			},
-			frozenFallback: null,
-		}],
-	});
+	}, [{
+		schemaVersion: 1, instanceId: 'ofx-instance', pluginId: 'net.example.Filter',
+		binarySha256: UNIFIED_RENDER_SHA_A, context: 'filter',
+		attachment: { kind: 'filter', targetId: 'video-clip' },
+		inputs: [{ name: 'Source', sourceRef: inputSourceId }],
+		parameters: [], customEncodings: {}, enabled: true,
+		freshness: {
+			authoredStateSha256: UNIFIED_RENDER_SHA_A,
+			inputIdentitiesSha256: UNIFIED_RENDER_SHA_B,
+			renderPlanFingerprintSha256: UNIFIED_RENDER_SHA_C,
+			nativeEffectFingerprintSha256: UNIFIED_RENDER_SHA_D,
+		},
+		frozenFallback: null,
+	}]);
+}
+
+function createOpenFxFixtureProject(
+	options: FramescaperProjectProfessionalMediaOptions,
+	ofxEffects: readonly OfxEffectStateV26[] = [],
+): FramescaperProjectOpenFx {
+	const profile = FRAMESCAPER_OPENFX_PROJECT_CANDIDATE_PROFILE;
+	const candidate = {
+		...createFramescaperProjectProfessionalMedia(FRAMESCAPER_PROFESSIONAL_MEDIA_PROJECT_RUNTIME_PROFILE, options),
+		schemaVersion: FRAMESCAPER_PROJECT_OPENFX_SCHEMA_VERSION,
+		ofxEffects: structuredClone(ofxEffects),
+	};
+	const project = {
+		...candidate,
+		featureRequirements: reconcileFramescaperProjectFeatureRequirementsOpenFx(profile, candidate),
+	};
+	validateFramescaperProjectOpenFx(profile, project);
+	return project;
 }
 
 export function renderAuthority(

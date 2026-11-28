@@ -10,11 +10,17 @@
  */
 
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 import test from 'node:test';
 
 import { remapProjectSourceReferences } from '../src/common/editor/project-source-reference-remap.ts';
 import { rebindFramescaperSourceIdentities } from '../src/framescaper/editor-project-source-rebind.ts';
 import { openFxProject } from './helpers/framescaper-unified-render-project-fixture.ts';
+
+test('the retired OpenFX project constructor is absent', async () => {
+	const source = new URL('../src/framescaper/editor-project-openfx.ts', import.meta.url);
+	await assert.rejects(access(source), { code: 'ENOENT' });
+});
 
 interface ProjectSource { readonly id: string; readonly contentSha256?: string }
 interface OpenFxInput { readonly name: string; readonly sourceRef: string }
