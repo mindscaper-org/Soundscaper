@@ -51,6 +51,47 @@ void test('taking the Tracktion clip dialog off screen closes its native modal w
 	assert.deepEqual(closedInDocument, [true]);
 });
 
+void test('Tracktion clip dialogs share unchanged options and refresh a newly acknowledged clip row', async (context) => {
+	const { document, root } = await mountEditor(context);
+	let labelsRead = 0;
+	let optionBuilds = 0;
+	const source = Array.from({ length: 768 }, (_, index) => ({ id: String(index), start: index * 64, end: index * 64 + 64,
+		sourceOffset: 0, get name() { labelsRead += 1; return `Clip ${index}`; } }));
+	const clips = new Proxy(source, {
+		get(rows, property, receiver) {
+			if (property === 'map') optionBuilds += 1;
+			return Reflect.get(rows, property, receiver);
+		},
+	});
+	const tracks = [{ id: 'track', name: 'Voice', clipCount: clips.length }];
+	const open = async (kind: 'trim' | 'duplicateClip', rows = clips) => {
+		await act(async () => root.render(<TracktionClipEditDialog kind={kind} clips={rows}
+			tracks={tracks} sourceTrackId="track" busy={false} failure="" onApply={() => undefined} onDismiss={() => root.render(null)} />));
+		const select = document.querySelector<HTMLSelectElement>('dialog select');
+		assert.ok(select);
+		assert.equal(select.options.length, clips.length);
+		return select;
+	};
+	const close = async () => {
+		const cancel = document.querySelector<HTMLButtonElement>('dialog button[type="button"]');
+		assert.ok(cancel);
+		await act(async () => { cancel.click(); });
+	};
+	assert.equal((await open('trim')).options[767]?.textContent, 'Clip 767 (49088–49152)');
+	assert.equal(labelsRead, 768);
+	await close();
+	assert.equal((await open('duplicateClip')).options[767]?.textContent, 'Clip 767 (49088–49152)');
+	assert.equal(labelsRead, 768);
+	assert.equal(optionBuilds, 1);
+	await close();
+
+	const changed = clips.slice();
+	changed[767] = { id: '767', start: 49_088, end: 49_120, sourceOffset: 0,
+		get name() { labelsRead += 1; return 'Edited clip'; } };
+	assert.equal((await open('trim', changed)).options[767]?.textContent, 'Edited clip (49088–49120)');
+	assert.equal(labelsRead, 769);
+});
+
 for (const kind of ['moveClip', 'duplicateClip'] as const) void test(`the ${kind} dialog keeps the destination when changing clips and retrying`, async (context) => {
 	const { window, document, root } = await mountEditor(context);
 	let clipLabelsRead = 0;
