@@ -138,6 +138,7 @@ bool Session::playbackReady() const
 		for (auto* track : te::getAudioTracks(*s.edit))
 			for (auto* clip : track->getClips())
 			{
+				if (isInlineMidiClip(*clip)) continue;
 				const auto& owned = clip->getSourceFileReference();
 				const auto [reference, firstReference] = references.try_emplace(owned.source.get());
 				if (firstReference)

@@ -30,7 +30,7 @@ export async function stageLegacyTracktionArchive(
 		const project = parseScapeProjectDocument(projectText, { currentProjectSchemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY });
 		const { validateSoundscaperProject } = await import('./editor-project-validation.ts');
 		if (!validateSoundscaperProject(project)) throw new Error('The Soundscaper project is invalid.');
-		const { edit, media } = buildLegacyTracktionEdit(project);
+		const { edit, media, omitFallback } = buildLegacyTracktionEdit(project);
 		const editBytes = encoder.encode(edit);
 		if (editBytes.length > 16 * 1024 * 1024) throw new Error('The converted Tracktion Edit exceeds 16 MiB.');
 		const assets = indexScapeProjectAssets(project, manifest);
@@ -41,6 +41,12 @@ export async function stageLegacyTracktionArchive(
 			const entry = asset && entryByName.get(asset.entry);
 			if (!asset || !entry || asset.encoding !== 'audio-f32le-chunks-v1') {
 				throw new Error(`The Soundscaper archive must include the audio for ${source.name}.`);
+			}
+			if (omitFallback(id)) {
+				// Authenticate the original archive body even when inline notes replace its PCM.
+				const extracted = await extractScapeAudio(entry, { write: async () => undefined }, source, signal, expandedByteBudget, audioChunkBudget);
+				verifyScapeExtractedAsset(asset, extracted.digest, extracted.size, source.name);
+				continue;
 			}
 			await output.writeFile(path, async (append) => {
 				const wave = createWavStreamEncoder({ sampleRate: source.sampleRate, channelCount: source.channelCount,

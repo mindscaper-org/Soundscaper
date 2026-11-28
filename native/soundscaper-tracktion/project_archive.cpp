@@ -126,6 +126,7 @@ void Session::archive(Revision expected, const juce::File& output, ProjectArchiv
 	for (auto* track : te::getAudioTracks(*s.edit))
 		for (auto* clip : track->getClips())
 		{
+			if (isInlineMidiClip(*clip)) continue;
 			const auto& reference = clip->getSourceFileReference();
 			if (references.insert(reference.source.get()).second) sources.insert(reference.getFile());
 		}

@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { MIDI_COMPACT_SCORE_FEATURE_ID } from '../common/editor/midi-compact-score.ts';
+import { readMidiClip } from '../common/editor/midi-model.ts';
 import { PROJECT_FEATURE_CAPABILITY_IDS } from '../common/editor/project-feature-capabilities.ts';
 import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
+import { colour, element } from './tracktion-legacy-edit-xml.ts';
+import { legacyMidiClips, legacyMidiInstrumentPlugin, legacyMidiWaveform } from './tracktion-legacy-midi.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
-
-type Attributes = Readonly<Record<string, string | number | boolean>>;
 
 interface EditMedia {
 	readonly path: string;
@@ -26,7 +28,8 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 		|| project.signatureMap.events.length !== 1) unsupported('tempo or time signature changes');
 	if (project.takeGroups.length || project.projectBin.clips.length || project.timelineAnnotations.length
 		|| project.masteringSequences.length || project.assistanceAssets.length
-		|| project.featureRequirements.requirements.some(({ featureId }) => featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph)
+		|| project.featureRequirements.requirements.some(({ featureId }) =>
+			featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph && featureId !== MIDI_COMPACT_SCORE_FEATURE_ID)
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
 	if ([trackPlaylists, sessionSnapshots, subprojects].some((value) => Array.isArray(value) && value.length)) {
@@ -36,7 +39,6 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 	const tracks = project.tracks.map((track) => {
 		if (track.type !== 'audio') unsupported(`${track.type} tracks`);
 		if (track.effects.length || track.audioFreeze) unsupported('track effects or freeze state');
-		if (Object.keys(track.opaqueExtensions).length) unsupported('track extensions');
 		return track;
 	});
 	const routing = buildLegacyTracktionRouting(project, tracks);
@@ -48,6 +50,8 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 		if (Object.keys(source.opaqueExtensions).length) unsupported('audio source extensions');
 		return [source.id, { source, path: `media/${(index + 1).toString(16).padStart(32, '0')}.wav` }];
 	}));
+	const midiFallbacks = new Set<string>();
+	const retainedSources = new Set<string>();
 	let id = 0;
 	const nextId = () => ++id;
 	const volume = (strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted = false) =>
@@ -55,21 +59,32 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 	const masterVolume = element('MASTERVOLUME', {}, volume(master, master.mute));
 	const timeline = tracks.map((track) => {
 		const trackId = nextId();
+		const waveform = legacyMidiWaveform(track);
+		if (waveform === undefined && Object.keys(track.opaqueExtensions).length) unsupported('track extensions');
+		const instrument = waveform === undefined ? '' : legacyMidiInstrumentPlugin(waveform, nextId());
 		const fader = volume(track);
 		const trackClips = track.clipIds.map((clipId) => {
 			const clip = clips.get(clipId);
 			if (clip?.kind !== 'audio') return unsupported('non-audio clips');
 			return clip;
 		});
-		requireNonOverlappingAudio(trackClips);
-		const waves = trackClips.map((clip) => {
+		if (waveform === undefined) requireNonOverlappingAudio(trackClips);
+		const items = trackClips.flatMap((clip) => {
 			const item = media.get(clip.sourceId);
 			if (!item) throw new Error('The Soundscaper clip is missing its audio source.');
+			const score = readMidiClip(clip);
+			if (score) {
+				if (waveform === undefined) unsupported('MIDI clips without a supported instrument');
+				midiFallbacks.add(clip.sourceId);
+				return legacyMidiClips(project, clip, item.source, score, nextId);
+			}
+			if (waveform !== undefined) unsupported('audio clips on a MIDI instrument track');
+			retainedSources.add(clip.sourceId);
 			return waveClip(clip, item, sampleRate, nextId());
 		});
 		const destination = outputDevice(routing.destination({ kind: 'track', id: track.id }));
 		return element('TRACK', { id: trackId, name: track.name, mute: track.mute, solo: track.solo, ...colour(track.color) },
-			[fader, destination, ...waves].join('\n'));
+			[instrument, fader, destination, ...items].join('\n'));
 	});
 	const buses = project.mixer.groups.map((bus) => {
 		const destination = outputDevice(routing.destination({ kind: 'mixer-node', id: bus.id }));
@@ -87,7 +102,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 		...timeline,
 		...buses,
 	].join('\n'));
-	return { edit, media };
+	return { edit, media, omitFallback: (sourceId: string) => midiFallbacks.has(sourceId) && !retainedSources.has(sourceId) };
 }
 
 function outputDevice(name: string): string {
@@ -122,10 +137,6 @@ function requireNonOverlappingAudio(clips: readonly AudioClipLeaf[]): void {
 	}
 }
 
-function colour(color: string): Attributes {
-	return /^#[\da-f]{6}$/iu.test(color) ? { colour: `ff${color.slice(1)}` } : {};
-}
-
 function fadeType(frames: number, shape: number | undefined): number {
 	if (!frames || shape === undefined) return 1;
 	if (shape === 1) return 2;
@@ -135,24 +146,4 @@ function fadeType(frames: number, shape: number | undefined): number {
 // Tracktion VolumeAndPan stores the fader position rather than linear gain.
 function faderPosition(gain: number): number {
 	return gain === 0 ? 0 : Math.exp((20 * Math.log10(gain) - 6) / 20);
-}
-
-function element(tag: string, attributes: Attributes, content?: string): string {
-	const props = Object.entries(attributes).map(([key, value]) => {
-		const text = typeof value === 'boolean' ? String(Number(value)) : String(value);
-		return ` ${key}="${escapeAttribute(text)}"`;
-	}).join('');
-	return content === undefined ? `<${tag}${props}/>` : `<${tag}${props}>\n${content}\n</${tag}>`;
-}
-
-function escapeAttribute(text: string): string {
-	for (const character of text) {
-		const value = character.codePointAt(0)!;
-		if ((value < 32 && character !== '\t' && character !== '\r' && character !== '\n')
-			|| (value >= 0xd800 && value <= 0xdfff) || value === 0xfffe || value === 0xffff) {
-			throw new Error('A Soundscaper name contains a character that Tracktion cannot save.');
-		}
-	}
-	return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-		.replaceAll('\t', '&#9;').replaceAll('\n', '&#10;').replaceAll('\r', '&#13;');
 }

@@ -12,6 +12,7 @@ import { TracktionProjectService } from '../../../desktop/tracktion-project-serv
 import type { TracktionClipView } from '../../../src/soundscaper/tracktion-project-contract.ts';
 import { writeFileSizeLimitedPeer } from './file-size-limited-peer-fixture.ts';
 import './legacy_project_peer_test.ts';
+import './midi_peer_test.ts';
 import './mixed_rate_peer_test.ts';
 import './project_persistence_peer_test.ts';
 import './rf64_peer_test.ts';

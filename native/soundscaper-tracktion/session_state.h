@@ -23,6 +23,7 @@ inline void requireReopenableEditSize(juce::int64 size)
 }
 juce::File ownedMediaFile(const juce::File& directory, const juce::String& reference);
 bool hasReadableWaveFrames(const juce::File&);
+bool isInlineMidiClip(const te::Clip&);
 void copyOwnedWave(const juce::File& source, const juce::File& destination, const char* failure);
 te::AudioTrack* findActiveAudioTrack(const te::Edit&, te::EditItemID);
 ClipView summarizeClip(const te::Clip&, int sampleRate);

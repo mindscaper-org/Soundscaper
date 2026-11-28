@@ -71,6 +71,11 @@ bool hasReadableWaveFrames(const juce::File& file)
 	return reader && reader->lengthInSamples > 0;
 }
 
+bool isInlineMidiClip(const te::Clip& clip)
+{
+	return clip.state.hasType(te::IDs::MIDICLIP) && clip.state[te::IDs::source].toString().isEmpty();
+}
+
 namespace
 {
 std::vector<juce::String> collectMediaReferences(const te::Edit& edit, const char* failure)
@@ -80,7 +85,11 @@ std::vector<juce::String> collectMediaReferences(const te::Edit& edit, const cha
 	for (auto* track : te::getAudioTracks(edit))
 		for (auto* clip : track->getClips())
 		{
-			if (dynamic_cast<te::WaveAudioClip*>(clip) == nullptr) throw std::invalid_argument(failure);
+			if (dynamic_cast<te::WaveAudioClip*>(clip) == nullptr)
+			{
+				if (isInlineMidiClip(*clip)) continue;
+				throw std::invalid_argument(failure);
+			}
 			const auto& source = clip->getSourceFileReference().source.get();
 			if (seen.insert(source).second) references.push_back(source);
 		}

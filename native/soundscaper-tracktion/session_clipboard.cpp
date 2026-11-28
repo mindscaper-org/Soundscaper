@@ -115,6 +115,7 @@ std::vector<ClipId> Session::copyRange(Revision expected, RangeDeleteMode mode, 
 			const auto first = std::max(start, origin);
 			const auto last = std::min(end, tracktion::toSamples(position.getEnd(), s.sampleRate));
 			if (first >= last) continue;
+			if (isInlineMidiClip(*clip)) throw std::invalid_argument("The Tracktion time-range clipboard does not support MIDI clips");
 			const auto& sourceRef = clip->getSourceFileReference();
 			const auto [reference, inserted] = references.try_emplace(sourceRef.source.get());
 			if (inserted)
