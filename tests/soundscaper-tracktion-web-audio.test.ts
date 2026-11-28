@@ -163,6 +163,117 @@ test('recording reports a denied microphone while its new output context is stil
 	assert.equal(closed, 2);
 });
 
+test('recording reports a denied microphone while a previously used output is resuming', async (context) => {
+	context.mock.timers.enable({ apis: ['setTimeout'] });
+	const oldResume = deferred<void>();
+	const oldClose = deferred<void>();
+	const denied = new DOMException('Permission denied', 'NotAllowedError');
+	const modules: string[] = [];
+	const closed: number[] = [];
+	let created = 0;
+	let inputAttempts = 0;
+	let stops = 0;
+	const track = Object.assign(new EventTarget(), { readyState: 'live', stop: () => { stops += 1; } });
+	const stream = { getAudioTracks: () => [track], getTracks: () => [track] };
+	class BrowserAudioContext {
+		readonly number = ++created;
+		readonly sampleRate = 48_000;
+		readonly audioWorklet = { addModule: (url: string) => { modules.push(url); return Promise.resolve(); } };
+		state: AudioContextState = 'suspended';
+		resume(): Promise<void> {
+			if (this.number === 1 && this.wasSuspended) return oldResume.promise;
+			this.state = 'running';
+			return Promise.resolve();
+		}
+		wasSuspended = false;
+		suspend(): Promise<void> {
+			this.wasSuspended = true;
+			this.state = 'suspended';
+			return Promise.resolve();
+		}
+		createMediaStreamSource() { return { disconnect() {} }; }
+		close(): Promise<void> {
+			closed.push(this.number);
+			return this.number === 1 ? oldClose.promise : Promise.resolve();
+		}
+	}
+	replaceBrowserGlobal(context, 'AudioContext', BrowserAudioContext);
+	replaceBrowserGlobal(context, 'navigator', { mediaDevices: {
+		getUserMedia: () => ++inputAttempts === 1 ? Promise.reject(denied) : Promise.resolve(stream),
+	} });
+
+	const audio = new TracktionWebAudio();
+	await audio.prepare(48_000);
+	await audio.stop();
+	const recording = assert.rejects(audio.microphoneBuffers(48_000), (error) => error === denied);
+	assert.equal(await remainsPending(recording), false);
+	await recording;
+	assert.deepEqual(closed, [1]);
+	assert.throws(() => audio.outputBuffer(), /Prepare the browser audio output/u);
+
+	assert.ok((await audio.microphoneBuffers(48_000)).capture);
+	assert.deepEqual(modules, Array<string>(2).fill('/tracktion/tracktion-audio-worklet.js'));
+	oldResume.reject(new Error('The interrupted output eventually rejected resume'));
+	oldClose.reject(new Error('The interrupted output eventually rejected close'));
+	assert.ok(audio.outputBuffer().byteLength > 0);
+	assert.equal(stops, 0);
+	await audio.close();
+	assert.deepEqual(closed, [1, 2]);
+	assert.equal(stops, 1);
+});
+
+test('a stalled warm audio resume expires once for all callers and can retry', async (context) => {
+	context.mock.timers.enable({ apis: ['setTimeout'] });
+	const lateResume = deferred<void>();
+	const closed: number[] = [];
+	let created = 0;
+	let resumes = 0;
+	let workletLoads = 0;
+	class BrowserAudioContext {
+		readonly number = ++created;
+		readonly sampleRate = 48_000;
+		readonly audioWorklet = { addModule: () => { workletLoads += 1; return Promise.resolve(); } };
+		state: AudioContextState = 'suspended';
+		resume(): Promise<void> {
+			resumes += 1;
+			if (this.number === 1 && this.wasSuspended) return lateResume.promise;
+			this.state = 'running';
+			return Promise.resolve();
+		}
+		wasSuspended = false;
+		suspend(): Promise<void> {
+			this.wasSuspended = true;
+			this.state = 'suspended';
+			return Promise.resolve();
+		}
+		close(): Promise<void> { closed.push(this.number); return Promise.resolve(); }
+	}
+	replaceBrowserGlobal(context, 'AudioContext', BrowserAudioContext);
+
+	const audio = new TracktionWebAudio();
+	await audio.prepare(48_000);
+	await audio.stop();
+	const warming = Promise.all([
+		assert.rejects(audio.prepare(48_000), /audio.*timed out/iu),
+		assert.rejects(audio.prepare(48_000), /audio.*timed out/iu),
+	]);
+	context.mock.timers.tick(9_999);
+	assert.equal(await remainsPending(warming), true);
+	context.mock.timers.tick(1);
+	assert.equal(await remainsPending(warming), false);
+	await warming;
+	assert.equal(resumes, 2);
+	assert.equal(workletLoads, 1);
+	assert.deepEqual(closed, [1]);
+
+	await audio.prepare(48_000);
+	lateResume.resolve();
+	assert.equal(workletLoads, 2);
+	assert.ok(audio.outputBuffer().byteLength > 0);
+	await audio.close();
+	assert.deepEqual(closed, [1, 2]);
+});
+
 test('recording reports failed output while permission is pending and stops a later unused microphone', async (context) => {
 	context.mock.timers.enable({ apis: ['setTimeout'] });
 	const firstModule = deferred<void>();

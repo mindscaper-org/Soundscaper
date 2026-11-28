@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { raceAbortablePromise } from '../common/foundation/abort-race.ts';
+import { raceAbortablePromise, raceAbortableRead } from '../common/foundation/abort-race.ts';
 import { TracktionAudioQueue, type TracktionAudioBuffers } from './tracktion-audio-queue.ts';
 import { TracktionCaptureQueue } from './tracktion-capture-queue.ts';
 
@@ -9,6 +9,7 @@ type Microphone = Readonly<{
 	source: MediaStreamAudioSourceNode;
 	queue: TracktionCaptureQueue;
 }>;
+type AudioPreparation = Readonly<{ ready: Promise<void>; abort: AbortController; loadingWorklet: boolean }>;
 
 const audioStartupTimeoutMs = 10_000;
 const workletPath = '/tracktion/tracktion-audio-worklet.js';
@@ -20,7 +21,7 @@ function stopMicrophoneTracks(stream: MediaStream): void {
 
 export class TracktionWebAudio {
 	#context: AudioContext | undefined;
-	#preparing: Promise<readonly void[]> | undefined;
+	#preparing: AudioPreparation | undefined;
 	#node: AudioWorkletNode | undefined;
 	#microphone: Microphone | undefined;
 	#retryWorklet = false;
@@ -29,38 +30,33 @@ export class TracktionWebAudio {
 
 	async prepare(sampleRate: number): Promise<void> {
 		if (this.#preparing) {
-			await this.#preparing;
+			await this.#preparing.ready;
 			return;
 		}
-		if (this.#context) {
-			await this.#context.resume();
-			return;
-		}
-		const context = new AudioContext({ sampleRate });
+		const loadingWorklet = !this.#context;
+		const context = this.#context ?? new AudioContext({ sampleRate });
 		this.#context = context;
-		const timeout = new Error('Browser audio startup timed out. Try again.');
-		let deadline: ReturnType<typeof setTimeout> | undefined;
-		try {
+		const abort = new AbortController();
+		const deadline = setTimeout(() => abort.abort(new Error('Browser audio startup timed out. Try again.')), audioStartupTimeoutMs);
+		const ready = raceAbortableRead(async () => {
 			if (context.sampleRate !== sampleRate) throw new Error('The browser could not use the Tracktion project sample rate');
+			if (!loadingWorklet) {
+				await context.resume();
+				return;
+			}
 			// A failed request can remain in the browser cache after its context closes.
 			const module = this.#retryWorklet ? `${workletPath}?retry=${crypto.randomUUID()}` : workletPath;
-			this.#preparing = Promise.race([
-				Promise.all([context.resume(), context.audioWorklet.addModule(module)]),
-				new Promise<never>((_, reject) => {
-					deadline = setTimeout(() => reject(timeout), audioStartupTimeoutMs);
-				}),
-			]);
-			await this.#preparing;
+			await Promise.all([context.resume(), context.audioWorklet.addModule(module)]);
+		}, abort.signal, 'immediate');
+		const preparing = this.#preparing = { ready, abort, loadingWorklet };
+		try {
+			await ready;
 		} catch (error) {
-			if (this.#context === context) {
-				this.#retryWorklet = true;
-				// A stalled context cannot hold up retry or hide the startup error.
-				void this.close().catch(() => undefined);
-			}
+			this.#closeStartingOutput(context);
 			throw error;
 		} finally {
 			clearTimeout(deadline);
-			if (this.#context === context) this.#preparing = undefined;
+			if (this.#preparing === preparing) this.#preparing = undefined;
 		}
 	}
 
@@ -82,10 +78,9 @@ export class TracktionWebAudio {
 		});
 		const requesting = devices.getUserMedia({
 			audio: { channelCount: { ideal: 1 }, echoCancellation: false, autoGainControl: false, noiseSuppression: false },
-		}).catch(async (error: unknown) => {
+		}).catch((error: unknown) => {
 			microphoneRefused = true;
-			// A reused audio context can still be resuming before the bridge suspends it again.
-			if (!this.#closeStartingOutput(context)) await preparing.catch(() => undefined);
+			this.#closeStartingOutput(context);
 			throw error;
 		});
 		const disconnected = new Error(microphoneDisconnected);
@@ -115,11 +110,11 @@ export class TracktionWebAudio {
 		}
 	}
 
-	#closeStartingOutput(context: AudioContext | undefined): boolean {
-		if (this.#context !== context || !this.#preparing) return false;
-		this.#retryWorklet = true;
+	#closeStartingOutput(context: AudioContext | undefined): void {
+		if (this.#context !== context || !this.#preparing) return;
+		this.#retryWorklet ||= this.#preparing.loadingWorklet;
+		// An interrupted context can keep its resume promise pending after we abort startup.
 		void this.close().catch(() => undefined);
-		return true;
 	}
 
 	connect(buffers: TracktionAudioBuffers, onInterrupted?: () => void): void {
@@ -178,11 +173,13 @@ export class TracktionWebAudio {
 		}
 	}
 
-	async close(): Promise<void> {
+	async close(reason?: Error): Promise<void> {
 		this.#disconnect();
 		const context = this.#context;
+		const preparing = this.#preparing;
 		this.#context = undefined;
 		this.#preparing = undefined;
+		preparing?.abort.abort(reason);
 		if (context) await context.close();
 	}
 }

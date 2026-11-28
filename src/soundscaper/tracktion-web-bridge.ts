@@ -42,7 +42,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionP
 		if (!disposeWorker(opened, error)) return;
 		const lost = project;
 		project = undefined;
-		void audio.close().catch(() => undefined);
+		void audio.close(error).catch(() => undefined);
 		if (lost) {
 			for (const listener of projectLossListeners) listener(lost.sessionId, error.message);
 		}
