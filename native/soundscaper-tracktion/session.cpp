@@ -220,10 +220,10 @@ te::AudioTrack& Session::State::track(TrackId id) const
 
 std::pair<te::AudioTrack&, te::Clip&> Session::State::clip(ClipId id) const
 {
-	for (auto* track : te::getAudioTracks(*edit))
-		for (auto* item : track->getClips())
-			if (item->itemID.getRawID() == id)
-				return {*track, *item};
+	if (auto* item = edit->clipCache.findItem(te::EditItemID::fromRawID(id));
+	    item && item->state.getRoot() == edit->state)
+		if (auto* track = dynamic_cast<te::AudioTrack*>(item->getParent()); track && item->state.getParent() == track->state)
+			return {*track, *item};
 	throw std::invalid_argument("Unknown Tracktion clip");
 }
 

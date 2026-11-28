@@ -479,3 +479,46 @@ test('a variable clip page must advance by its returned rows and stay within the
 	assert.throws(() => read({ ...reply, clips: [], nextOffset: 64 }), /page cursor/u);
 	assert.throws(() => read({ ...reply, clips: Array.from({ length: 257 }, () => clip), nextOffset: null }), /Tracktion clips/u);
 });
+
+test('Tracktion clip edits follow track moves and history without accepting a removed clip ID', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-clip-ownership-'));
+	const exchangeDirectory = join(root, 'exchange');
+	try {
+		const input = join(exchangeDirectory, 'input');
+		await mkdir(input, { recursive: true });
+		await writeFile(join(input, asset + '.wav'), wavFixture(64));
+		const peer = launchTracktionPeer({ executable, mode: 'create', sampleRate: 48_000, exchangeDirectory,
+			projectDirectory: join(root, 'project'), stateDirectory: join(root, 'settings') });
+		try {
+			const { tracks: [source] } = await peer.request({ kind: 'project', offset: 0 });
+			assert.ok(source);
+			const added = await peer.request({ kind: 'addTrack', name: 'Destination', revision: 0 });
+			const destination = added.itemId;
+			assert.ok(destination);
+			const imported = await peer.request({ kind: 'importFile', revision: added.revision, trackId: source.id, asset, name: 'Tone', start: 0 });
+			const clipId = imported.itemId;
+			assert.ok(clipId);
+			const moved = await peer.request({ kind: 'moveClip', revision: imported.revision, clipId, trackId: destination, start: 128 });
+			const page = { kind: 'clips', trackId: destination, offset: 0 } as const;
+			const trim = { kind: 'trim', clipId, start: 132, end: 192 } as const;
+			const trimmed = await peer.request({ ...trim, revision: moved.revision });
+			assert.equal((await peer.request({ ...page, revision: trimmed.revision })).clips[0]?.start, 132);
+			assert.deepEqual((await peer.request({ ...page, trackId: source.id, revision: trimmed.revision })).clips, []);
+			const removed = await peer.request({ kind: 'deleteRange', mode: 'leaveGap', trackId: destination,
+				revision: trimmed.revision, start: 132, end: 192 });
+			await assert.rejects(peer.request({ ...trim, revision: removed.revision }), /Unknown Tracktion clip/u);
+			const undone = await peer.request({ kind: 'undo', revision: removed.revision });
+			const restored = await peer.request({ ...trim, start: 138, revision: undone.revision });
+			assert.deepEqual((await peer.request({ ...page, revision: restored.revision })).clips.map(({ id, start }) => [id, start]),
+				[[clipId, 138]]);
+			const duplicated = await peer.request({ kind: 'duplicateTrack', trackId: destination, revision: restored.revision });
+			const duplicatedTrack = duplicated.itemId;
+			assert.ok(duplicatedTrack);
+			const [duplicate] = (await peer.request({ ...page, trackId: duplicatedTrack, revision: duplicated.revision })).clips;
+			assert.ok(duplicate);
+			const trackUndone = await peer.request({ kind: 'undo', revision: duplicated.revision });
+			await assert.rejects(peer.request({ ...trim, clipId: duplicate.id, start: 140, revision: trackUndone.revision }),
+				/Unknown Tracktion clip/u);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
