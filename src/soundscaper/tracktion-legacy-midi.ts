@@ -72,7 +72,8 @@ export function legacyMidiClips(
 		sequenceFor(event.status & 0x0f).events.push(event);
 	}
 	if (!channels.size) sequenceFor(0);
-	const beatPerFrame = tempo.bpm / (60 * source.sampleRate);
+	// Tracktion's Edit counts denominator pulses. The source frames describe wall time.
+	const beatPerFrame = tempo.bpm * tempo.timeSignature.denominator / (240 * source.sampleRate);
 	return [...channels].map(([channel, { notes, events }]) => {
 		const items = notes.map((note) => element('NOTE', {
 			p: note.pitch, b: note.startFrame * beatPerFrame, l: note.durationFrames * beatPerFrame, v: note.velocity, c: 0,

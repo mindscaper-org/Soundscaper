@@ -8,7 +8,7 @@ import { exportScapeProject } from '../../../src/common/editor/scape-project.js'
 import { createProjectStore } from '../../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 
-export async function legacyMidiArchive({ pitchBend = false } = {}): Promise<Blob> {
+export async function legacyMidiArchive({ pitchBend = false, compoundMeter = false } = {}): Promise<Blob> {
 	const sampleRate = 48_000, frameCount = 36_000, chunkFrames = 12_000;
 	const source = createAudioSource({ id: 'notes-pcm', name: 'Archived MIDI fallback', storageKey: 'notes-pcm',
 		sampleRate, channelCount: 1, frameCount, chunkFrames });
@@ -21,7 +21,9 @@ export async function legacyMidiArchive({ pitchBend = false } = {}): Promise<Blo
 		} } : {}),
 		notes: [{ id: 'a', pitch: 69, startFrame: 12_000, durationFrames: 12_000, channel: 1, velocity: 100 }] });
 	const track = createMidiTrack({ id: 'keys', name: 'Legacy keys', instrument: 'sine', clipIds: [clip.id] });
-	const project = createSoundscaperProject({ title: 'Legacy MIDI', sources: [source], tracks: [track], clips: [clip] });
+	const project = createSoundscaperProject({ title: 'Legacy MIDI', sources: [source], tracks: [track], clips: [clip],
+		...(compoundMeter && { tempo: { bpm: 120, timeSignature: { numerator: 6, denominator: 8 } } }),
+	});
 	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: `tracktion-midi-${crypto.randomUUID()}` });
 	try {
 		const writer = await store.beginSourceWrite(source.id, {

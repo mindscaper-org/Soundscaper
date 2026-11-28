@@ -38,6 +38,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		|| project.featureRequirements.requirements.some(({ featureId }) =>
 			featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph && featureId !== MIDI_COMPACT_SCORE_FEATURE_ID
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation && featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioEffects
+			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.musicalTimeline
 			&& !(varispeed && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;

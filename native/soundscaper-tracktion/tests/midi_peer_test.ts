@@ -99,6 +99,16 @@ test('Tracktion opens legacy MIDI as native notes even when the archived PCM is 
 		assert.ok(pcm.subarray(0, 17_000 * 4).every((byte) => byte === 0), 'The trimmed source offset preserves the note onset.');
 		assertTone(pcm, 19_200, 4_800, 440);
 
+		selected = join(root, 'Compound meter.sscape');
+		await writeFile(selected, Buffer.from(await (await legacyMidiArchive({ compoundMeter: true })).arrayBuffer()));
+		const compound = await service.request(owner, { kind: 'open' });
+		assert.ok(compound && 'sessionId' in compound);
+		await service.request(owner, { kind: 'render', sessionId: compound.sessionId, revision: 0 });
+		const compoundPcm = waveData(await readFile(output));
+		assert.equal(compoundPcm.length, pcm.length);
+		assert.ok(compoundPcm.subarray(0, 17_000 * 4).every((byte) => byte === 0));
+		assertTone(compoundPcm, 19_200, 4_800, 440);
+
 		selected = join(root, 'MIDI expression.sscape');
 		await writeFile(selected, Buffer.from(await (await legacyMidiArchive({ pitchBend: true })).arrayBuffer()));
 		const expressive = await service.request(owner, { kind: 'open' });
