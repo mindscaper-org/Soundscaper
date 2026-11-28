@@ -128,6 +128,9 @@ async function verifyTrackKeyboardSelection(page: Page, nav: Locator, editing: L
 	await page.keyboard.press('ArrowDown');
 	await idle.waitFor();
 	assert.equal(await track.inputValue(), third);
+	await track.selectOption(source);
+	await item.waitFor();
+	await idle.waitFor();
 	await choose(editing, 'Move clip');
 	const move = page.getByRole('dialog', { name: 'Move clip', exact: true });
 	const destination = move.getByRole('combobox', { name: 'Destination track', exact: true });
