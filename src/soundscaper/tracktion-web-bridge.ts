@@ -67,17 +67,28 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionP
 		return opened;
 	}
 
-	async function send(request: Readonly<Record<string, unknown>>, input?: ArrayBuffer, buffers?: TracktionAudioBuffers): Promise<WorkerReply> {
+	async function send(
+		request: Readonly<Record<string, unknown>>,
+		input?: ArrayBuffer | (() => Promise<ArrayBuffer>),
+		buffers?: TracktionAudioBuffers,
+	): Promise<WorkerReply> {
 		const engine = worker ??= startWorker();
 		const id = ++sequence;
 		let deadline: number | undefined;
 		try {
 			return await new Promise((resolve, reject) => {
 				pending.set(id, { resolve, reject });
-				deadline = window.setTimeout(() => {
-					retireWorker(engine, new Error('The Tracktion browser worker did not respond'));
-				}, 60_000);
-				engine.postMessage({ id, request, input, audio: buffers }, input ? [input] : []);
+				const post = (bytes?: ArrayBuffer) => {
+					deadline = window.setTimeout(() => {
+						retireWorker(engine, new Error('The Tracktion browser worker did not respond'));
+					}, 60_000);
+					engine.postMessage({ id, request, input: bytes, audio: buffers }, bytes ? [bytes] : []);
+				};
+				if (typeof input === 'function') {
+					void input().then((bytes) => {
+						if (worker === engine && pending.has(id)) post(bytes);
+					}).catch(reject);
+				} else post(input);
 			});
 		} finally {
 			window.clearTimeout(deadline);
@@ -203,7 +214,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionP
 			const stem = archive.name.replace(/\.zip$/iu, '').slice(0, projectNameLimit);
 			// Truncation can leave half of a Unicode character at the end.
 			const name = stem.replace(/[\uD800-\uDBFF]$/u, '').trim() || copy.untitledProject;
-			const reply = await send({ kind: 'openArchive', project: handle(), name, asset: handle() }, await archive.arrayBuffer());
+			const reply = await send({ kind: 'openArchive', project: handle(), name, asset: handle() }, () => archive.arrayBuffer());
 			return await describeOpened(name, reply, true);
 		},
 	};
