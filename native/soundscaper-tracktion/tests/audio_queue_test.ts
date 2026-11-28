@@ -49,6 +49,37 @@ test('a full Tracktion audio queue waits for the consumer before writing again',
 	assert.equal(writer.writableBlocks(), 1);
 });
 
+test('the audio producer and consumer reuse their own cursors across blocks', (context) => {
+	const writer = new TracktionAudioQueue();
+	const reader = new TracktionAudioQueue(writer.shared);
+	const cursor = new Int32Array(writer.shared, 0, 2);
+	Atomics.store(cursor, 0, 0x7fffffc0);
+	Atomics.store(cursor, 1, 0x7fffffc0);
+	const load = context.mock.method(Atomics, 'load');
+	const planar = new Float32Array(TRACKTION_BLOCK_FRAMES * 2);
+	const left = new Float32Array(TRACKTION_BLOCK_FRAMES);
+	const right = new Float32Array(TRACKTION_BLOCK_FRAMES);
+	for (const sample of [0.125, 0.25, 0.5]) {
+		planar.fill(sample, 0, TRACKTION_BLOCK_FRAMES);
+		planar.fill(-sample, TRACKTION_BLOCK_FRAMES);
+		assert.equal(writer.writableBlocks(), 16);
+		writer.writeBlock(planar);
+		reader.read(left, right);
+		assert.ok(left.every((value) => value === sample));
+		assert.ok(right.every((value) => value === -sample));
+	}
+	assert.deepEqual(load.mock.calls.map(({ arguments: [, index] }) => index), [0, 1, 1, 0, 1, 0, 1, 0]);
+
+	const nextWriter = new TracktionAudioQueue(writer.shared);
+	const nextReader = new TracktionAudioQueue(writer.shared);
+	nextWriter.writeBlock(planar);
+	nextReader.read(left, right);
+	assert.ok(left.every((value) => value === 0.5));
+	assert.ok(right.every((value) => value === -0.5));
+	assert.equal(Atomics.load(cursor, 0), ((0x7fffffc0 + TRACKTION_BLOCK_FRAMES * 4) | 0));
+	assert.equal(Atomics.load(cursor, 1), Atomics.load(cursor, 0));
+});
+
 test('the Tracktion microphone queue preserves its prefix and partial last block across wrap', () => {
 	const producer = new TracktionCaptureQueue();
 	const consumer = new TracktionCaptureQueue(producer.shared);

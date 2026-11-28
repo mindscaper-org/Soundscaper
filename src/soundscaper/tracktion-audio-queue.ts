@@ -12,6 +12,9 @@ export class TracktionAudioQueue {
 	readonly shared: SharedArrayBuffer;
 	readonly #cursor: Int32Array;
 	readonly #samples: Float32Array;
+	// Each side owns its cursor until that producer or consumer retires.
+	#written: number | undefined;
+	#consumed: number | undefined;
 
 	constructor(shared = new SharedArrayBuffer(bufferBytes)) {
 		if (shared.byteLength !== bufferBytes) throw new RangeError('Invalid Tracktion audio queue size');
@@ -21,23 +24,24 @@ export class TracktionAudioQueue {
 	}
 
 	writableBlocks(): number {
-		const written = Atomics.load(this.#cursor, 0);
+		const written = this.#written ??= Atomics.load(this.#cursor, 0);
 		const consumed = Atomics.load(this.#cursor, 1);
 		return Math.floor((capacity - ((written - consumed) >>> 0)) / TRACKTION_BLOCK_FRAMES);
 	}
 
 	writeBlock(planar: Float32Array): void {
-		const written = Atomics.load(this.#cursor, 0);
+		const written = this.#written ??= Atomics.load(this.#cursor, 0);
 		for (let index = 0; index < TRACKTION_BLOCK_FRAMES; index += 1) {
 			const frame = ((written + index) & (capacity - 1)) * 2;
 			this.#samples[frame] = planar[index];
 			this.#samples[frame + 1] = planar[index + TRACKTION_BLOCK_FRAMES];
 		}
-		Atomics.store(this.#cursor, 0, written + TRACKTION_BLOCK_FRAMES);
+		this.#written = (written + TRACKTION_BLOCK_FRAMES) | 0;
+		Atomics.store(this.#cursor, 0, this.#written);
 	}
 
 	read(left: Float32Array, right: Float32Array): void {
-		const consumed = Atomics.load(this.#cursor, 1);
+		const consumed = this.#consumed ??= Atomics.load(this.#cursor, 1);
 		const written = Atomics.load(this.#cursor, 0);
 		const count = Math.min(left.length, right.length, (written - consumed) >>> 0);
 		for (let index = 0; index < count; index += 1) {
@@ -47,6 +51,7 @@ export class TracktionAudioQueue {
 		}
 		left.fill(0, count);
 		right.fill(0, count);
-		Atomics.store(this.#cursor, 1, consumed + count);
+		this.#consumed = (consumed + count) | 0;
+		Atomics.store(this.#cursor, 1, this.#consumed);
 	}
 }
