@@ -3,13 +3,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { fingerprintNativeMediaPlan } from '../src/common/editor/native-media-plan-canonical-form.ts';
 import {
+	assertNativeMediaPlanEnvelopeV2,
 	createNativeMediaPlanEnvelopeV2,
 } from '../src/common/editor/native-media-plan-envelope-v2.ts';
-import {
-	assertNativeMediaPlanEnvelopeV3,
-	createNativeMediaPlanEnvelopeV3,
-} from '../src/common/editor/native-media-plan-envelope-v3.ts';
 import {
 	FRAMESCAPER_IMAGE_SEQUENCE_COMPANION_AUDIO_FORMATS_V1,
 } from '../src/common/editor/unified-exact-render-delivery-v15.ts';
@@ -45,24 +43,20 @@ test('V15 seals one explicit mov_text caption delivery without changing V14 cust
 	assert.equal(plan.companionAudio, null);
 	assert.throws(() => createNativeMediaPlanEnvelopeV2(plan), /V13 and V14/u);
 
-	const envelope = createNativeMediaPlanEnvelopeV3(plan);
-	assert.equal(envelope.envelopeVersion, 3);
-	assert.equal(envelope.planVersion, 15);
-	assert.equal(envelope.strategy, 'framescaper-unified-exact-v15-delivery');
-	assert.equal(envelope.summary.captionDelivery?.trackId, 'caption-main');
-	assert.equal(envelope.summary.companionAudio, null);
-	assert.doesNotThrow(() => assertNativeMediaPlanEnvelopeV3(envelope));
+	const { canonical } = fingerprintNativeMediaPlan(plan);
+	assert.deepEqual(createUnifiedExactRenderPlan(JSON.parse(canonical)), plan);
 	assert.equal(Object.isFrozen(plan.captionDelivery), true);
 	assert.equal(Object.isFrozen(plan), true);
 });
 
-test('V15 keeps V14 envelopes executable with their original sidecar-only semantics', () => {
-	const envelope = createNativeMediaPlanEnvelopeV3(encodedPlan());
+test('envelope V2 keeps the exact V14 plan under native queue custody', () => {
+	const plan = encodedPlan();
+	const envelope = createNativeMediaPlanEnvelopeV2(plan);
+	assert.equal(envelope.envelopeVersion, 2);
 	assert.equal(envelope.planVersion, 14);
 	assert.equal(envelope.strategy, 'framescaper-unified-exact-v14-native');
-	assert.equal(envelope.summary.captionDelivery, null);
-	assert.equal(envelope.summary.companionAudio, null);
-	assert.doesNotThrow(() => assertNativeMediaPlanEnvelopeV3(envelope));
+	assert.deepEqual(envelope.plan, plan);
+	assert.doesNotThrow(() => assertNativeMediaPlanEnvelopeV2(envelope));
 });
 
 test('V15 image sequences bind one user-selected ordinary audio plan', () => {
@@ -84,7 +78,8 @@ test('V15 image sequences bind one user-selected ordinary audio plan', () => {
 	assert.equal(plan.companionAudio?.fileName, 'audio.wav');
 	assert.equal(plan.companionAudio?.planFingerprint, SHA_A);
 	assert.equal(plan.companionAudio?.authorityFingerprint, SHA_B);
-	assert.equal(createNativeMediaPlanEnvelopeV3(plan).summary.companionAudio?.formatId, 'bwf');
+	const { canonical } = fingerprintNativeMediaPlan(plan);
+	assert.deepEqual(createUnifiedExactRenderPlan(JSON.parse(canonical)), plan);
 });
 
 test('V15 refuses hidden caption substitutions and unclosed companion audio', () => {
