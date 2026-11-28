@@ -46,6 +46,42 @@ function(soundscaper_add_pipewire target)
 			&& atomic_load_explicit(&session->lost_frames, memory_order_relaxed) == 0u"
 		code "${code}")
 
+	# A negotiated input can remain idle. Require a block that can drive Tracktion's callback.
+	string(REPLACE [=[
+	for (uint32_t waited = 0u; waited < SOUNDSCAPER_PIPEWIRE_NEGOTIATION_MS;
+]=] [=[
+	const uint64_t capture_ready_by = monotonic_ms() + SOUNDSCAPER_PIPEWIRE_NEGOTIATION_MS;
+	for (uint32_t waited = 0u; waited < SOUNDSCAPER_PIPEWIRE_NEGOTIATION_MS;
+]=] configured "${code}")
+	if(configured STREQUAL code)
+		message(FATAL_ERROR "Requalify the Tracktion PipeWire startup deadline")
+	endif()
+	string(REPLACE [=[
+	/* The graph can run with a larger quantum than the transport packet. */
+]=] [=[
+	if (direction == SOUNDSCAPER_DEVICE_INPUT) {
+		const uint32_t initial_samples = period_frames * channel_count;
+		const struct timespec delay = { .tv_nsec = SOUNDSCAPER_PIPEWIRE_POLL_MS * 1000000L };
+		while (soundscaper_ring_available(&session->ring) < initial_samples
+			&& !atomic_load_explicit(&session->lost_device, memory_order_acquire)
+			&& atomic_load_explicit(&session->lost_frames, memory_order_acquire) == 0u
+			&& monotonic_ms() < capture_ready_by) {
+			nanosleep(&delay, NULL);
+		}
+		if (soundscaper_ring_available(&session->ring) < initial_samples
+			|| atomic_load_explicit(&session->lost_device, memory_order_acquire)
+			|| atomic_load_explicit(&session->lost_frames, memory_order_acquire) != 0u) {
+			soundscaper_pipewire_close(session);
+			set_text(granted->detail, "The PipeWire recording input did not deliver an initial audio block.");
+			return SOUNDSCAPER_AUDIO_OPEN_DEVICE_UNAVAILABLE;
+		}
+	}
+	/* The graph can run with a larger quantum than the transport packet. */
+]=] code "${configured}")
+	if(code STREQUAL configured)
+		message(FATAL_ERROR "Requalify the Tracktion PipeWire capture startup check")
+	endif()
+
 	string(APPEND code [=[
 
 uint32_t soundscaper_pipewire_buffered_frames(const soundscaper_pipewire_session *session)
