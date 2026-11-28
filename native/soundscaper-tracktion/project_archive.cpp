@@ -4,6 +4,7 @@
 #include "session_state.h"
 #include "staged_file_output.h"
 
+#include <algorithm>
 #include <set>
 #include <stdexcept>
 
@@ -60,20 +61,30 @@ void extractProjectArchive(const juce::File& archive, const juce::File& director
 	{
 		if (directory.getChildFile("media").createDirectory().failed())
 			throw std::runtime_error("Cannot create the Tracktion archive media directory");
+		constexpr int blockBytes = 128 * 1024;
+		juce::HeapBlock<char> buffer(blockBytes);
 		for (int index = 0; index < zip.getNumEntries(); ++index)
 		{
 			const auto& entry = *zip.getEntry(index);
 			std::unique_ptr<juce::InputStream> input(zip.createStreamForEntry(index));
 			const auto target = directory.getChildFile(entry.filename);
-			auto output = target.createOutputStream();
-			if (!input || !output)
+			juce::FileOutputStream output(target, 0);
+			if (!input || output.failedToOpen())
 				throw std::runtime_error("Cannot extract a Tracktion archive entry");
-			const auto written = output->writeFromInputStream(*input, entry.uncompressedSize);
+			for (auto bytes = entry.uncompressedSize; bytes > 0;)
+			{
+				const auto read = input->read(buffer.getData(), static_cast<int>(std::min<juce::int64>(bytes, blockBytes)));
+				if (read <= 0)
+					throw std::invalid_argument("The Tracktion archive entry does not match its declared size");
+				if (!output.write(buffer.getData(), static_cast<std::size_t>(read)))
+					throw std::runtime_error("Cannot write a Tracktion archive entry");
+				bytes -= read;
+			}
 			char trailing = 0;
-			if (written != entry.uncompressedSize || input->read(&trailing, 1) != 0)
+			if (input->read(&trailing, 1) != 0)
 				throw std::invalid_argument("The Tracktion archive entry does not match its declared size");
-			output->flush();
-			if (output->getStatus().failed())
+			output.flush();
+			if (output.getStatus().failed())
 				throw std::runtime_error("Cannot write a Tracktion archive entry");
 		}
 	}
