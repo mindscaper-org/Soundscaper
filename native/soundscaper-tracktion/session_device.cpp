@@ -67,6 +67,13 @@ juce::String selectedInput(juce::AudioIODeviceType& type, const AudioSetup& requ
 	return name;
 }
 
+bool hasDeviceRoute(const juce::AudioDeviceManager& manager, const juce::String& type, const Setup& setup)
+{
+	auto* device = manager.getCurrentAudioDevice();
+	return device != nullptr && device->isOpen() && device->getTypeName() == type
+		&& device->getActiveOutputChannels() == setup.outputChannels && device->getActiveInputChannels() == setup.inputChannels;
+}
+
 // Select the target JUCE backend and exact endpoints without opening its defaults first.
 bool openDevice(juce::AudioDeviceManager& manager, const juce::String& type, const Setup& setup)
 {
@@ -83,9 +90,7 @@ bool openDevice(juce::AudioDeviceManager& manager, const juce::String& type, con
 	manager.closeAudioDevice();
 	const auto error = manager.initialise(setup.inputChannels.countNumberOfSetBits(),
 	                                      setup.outputChannels.countNumberOfSetBits(), xml.get(), false);
-	auto* device = manager.getCurrentAudioDevice();
-	return error.isEmpty() && device != nullptr && device->isOpen() && device->getTypeName() == type
-		&& device->getActiveOutputChannels() == setup.outputChannels && device->getActiveInputChannels() == setup.inputChannels;
+	return error.isEmpty() && hasDeviceRoute(manager, type, setup);
 }
 
 void validateSetup(const AudioSetup& requested)
@@ -180,28 +185,36 @@ void Session::State::initialiseSystemDevices()
 
 void Session::State::openInputOnly()
 {
-	if (!preferredAudioSetup) throw std::invalid_argument("The Tracktion default audio output is unavailable");
-	const auto& selected = *preferredAudioSetup;
+	const auto selected = preferredAudioSetup.value_or(AudioSetup{});
 	auto& devices = engine.getDeviceManager();
 	auto& manager = devices.deviceManager;
-	auto& type = deviceType(manager, selected.hostId);
-	if (!type.hasSeparateInputsAndOutputs())
+	auto* type = preferredAudioSetup ? &deviceType(manager, selected.hostId) : manager.getCurrentDeviceTypeObject();
+	if (type == nullptr)
+		throw std::invalid_argument("The Tracktion recording input is unavailable");
+	if (!type->hasSeparateInputsAndOutputs())
 		throw std::invalid_argument("The selected Tracktion audio host requires playback and recording on the same device");
-	type.scanForDevices();
-	const auto input = selectedInput(type, selected, {});
-	const std::unique_ptr<juce::AudioIODevice> probe(input.isNotEmpty() ? type.createDevice({}, input) : nullptr);
+	type->scanForDevices();
+	const auto input = selectedInput(*type, selected, {});
+	const std::unique_ptr<juce::AudioIODevice> probe(input.isNotEmpty() ? type->createDevice({}, input) : nullptr);
 	if (!probe || probe->getLastError().isNotEmpty() || selected.inputChannel >= probe->getInputChannelNames().size())
 		throw std::invalid_argument("The selected Tracktion recording input or channel is unavailable");
 	checkFormat(*probe, selected);
 	Setup next;
 	next.inputDeviceName = input;
 	next.inputChannels.setBit(selected.inputChannel);
+	next.useDefaultInputChannels = false;
+	next.useDefaultOutputChannels = false;
 	next.sampleRate = selected.sampleRate;
 	next.bufferSize = selected.blockSize;
 	initialiseSystemDevices();
-	if (!openDevice(manager, type.getTypeName(), next) || !usesRequestedFormat(manager.getAudioDeviceSetup(), next))
+	// The default microphone is temporary. Leave the saved device state vacant
+	// so the next Play can open a stereo output when one becomes available.
+	const auto host = type->getTypeName();
+	const auto opened = preferredAudioSetup ? openDevice(manager, host, next)
+		: manager.setAudioDeviceSetup(next, false).isEmpty() && hasDeviceRoute(manager, host, next);
+	if (!opened || !usesRequestedFormat(manager.getAudioDeviceSetup(), next))
 		throw std::invalid_argument("Tracktion could not open the selected recording input");
-	outputWasInterrupted = true;
+	outputWasInterrupted = outputWasInterrupted || preferredAudioSetup.has_value();
 	systemOutput = false;
 	manager.dispatchPendingMessages();
 	devices.rescanWaveDeviceList();

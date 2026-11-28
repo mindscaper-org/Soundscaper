@@ -343,6 +343,69 @@ test('Tracktion records a separate take without dropping the opening of a cold e
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+void test('Tracktion records from the default microphone with no speakers or saved audio setup', {
+	skip: process.platform !== 'linux' || process.env.SOUNDSCAPER_TRACKTION_TEST_PIPEWIRE_OUTPUT !== '1',
+}, async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-default-input-'));
+	const exchangeDirectory = join(root, 'exchange');
+	const projectDirectory = join(root, 'project');
+	const options = { executable, exchangeDirectory, projectDirectory, stateDirectory: join(root, 'settings') };
+	await mkdir(join(exchangeDirectory, 'output'), { recursive: true });
+	const peer = launchTracktionPeer({ ...options, mode: 'create', sampleRate: 48_000 });
+	let sinkRemoved = false;
+	try {
+		const inventory = await peer.request({ kind: 'audioHosts' });
+		assert.equal(inventory.selected, null);
+		const host = inventory.hosts.find(({ name }) => name === 'PipeWire');
+		assert.ok(host);
+		const { inputs, outputs } = await peer.request({ kind: 'audioDevices', hostId: host.id });
+		assert.ok(inputs.some(({ name }) => name === 'tracktion.test.microphone'));
+		const speaker = outputs.find(({ name }) => name === 'tracktion.test.speakers');
+		assert.ok(speaker);
+		const [track] = (await peer.request({ kind: 'project', offset: 0 })).tracks;
+		assert.ok(track);
+
+		removePipeWireFixtureSink();
+		sinkRemoved = true;
+		assert.deepEqual((await peer.request({ kind: 'audioDevices', hostId: host.id })).outputs, []);
+		const started = await peer.request({ kind: 'startRecording', revision: 0, trackId: track.id, frame: 0 });
+		assert.equal(started.recording, true);
+		assert.equal(started.ready, false);
+		assert.equal(started.outputInterrupted, undefined, 'there is no previously selected output to disconnect');
+		await waitForTransport(() => peer.request({ kind: 'transportObservation' }),
+			(snapshot) => snapshot.recording && snapshot.frame >= 8192);
+		const take = await peer.request({ kind: 'finishRecording', revision: 0, discard: false });
+		assert.ok(take.itemId);
+		assert.equal((await peer.request({ kind: 'audioHosts' })).selected, null);
+		const asset = 'c'.repeat(32);
+		await peer.request({ kind: 'render', revision: take.revision, asset, start: 1024, end: 5120 });
+		const audio = waveData(await readFile(join(exchangeDirectory, 'output', `${asset}.wav`)));
+		assert.ok(audibleFrames(audio) > 2048, 'the standalone take contains real microphone audio');
+		await peer.request({ kind: 'save', revision: take.revision });
+
+		restorePipeWireFixtureSink();
+		sinkRemoved = false;
+		await waitForOutput(peer, host.id, speaker.id);
+		await peer.request({ kind: 'prepareOutput' });
+		await waitForTransport(() => peer.request({ kind: 'transportStatus' }), (snapshot) => snapshot.ready);
+		await peer.close();
+		const reopened = launchTracktionPeer({ ...options, mode: 'open' });
+		try {
+			const project = await reopened.request({ kind: 'project', offset: 0 });
+			const [saved] = (await reopened.request({ kind: 'clips', revision: project.revision, trackId: track.id, offset: 0 })).clips;
+			assert.equal(saved?.id, take.itemId);
+		} finally {
+			await reopened.close();
+		}
+	} finally {
+		if (sinkRemoved) restorePipeWireFixtureSink();
+		await peer.close();
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
 test('Tracktion keeps capture and playback independent when the named PipeWire sink disappears', {
 	skip: process.platform !== 'linux' || process.env.SOUNDSCAPER_TRACKTION_TEST_PIPEWIRE_OUTPUT !== '1',
 }, async () => {

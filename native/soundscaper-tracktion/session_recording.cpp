@@ -159,7 +159,7 @@ void Session::startRecording(Revision expected, TrackId trackId, Frame frame, bo
 		}
 		catch (const std::invalid_argument&)
 		{
-			if (!s.preferredAudioSetup) throw;
+			// A separate microphone can still record when stereo output cannot open.
 		}
 		if (s.hasSystemOutput())
 		{
