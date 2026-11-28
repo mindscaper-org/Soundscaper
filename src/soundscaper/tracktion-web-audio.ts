@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { raceAbortablePromise, raceAbortableRead } from '../common/foundation/abort-race.ts';
-import { TracktionAudioQueue, type TracktionAudioBuffers } from './tracktion-audio-queue.ts';
+import { createTracktionOutputBuffer, type TracktionAudioBuffers } from './tracktion-audio-queue.ts';
 import { TracktionCaptureQueue } from './tracktion-capture-queue.ts';
 
 type Microphone = Readonly<{
@@ -25,6 +25,7 @@ export class TracktionWebAudio {
 	#node: AudioWorkletNode | undefined;
 	#microphone: Microphone | undefined;
 	#retryWorklet = false;
+	#outputLatency = 0;
 
 	get playing(): boolean { return this.#node !== undefined; }
 
@@ -61,8 +62,12 @@ export class TracktionWebAudio {
 	}
 
 	outputBuffer(): SharedArrayBuffer {
-		if (!this.#context) throw new Error('Prepare the browser audio output before playing');
-		return new TracktionAudioQueue().shared;
+		const context = this.#context;
+		if (!context) throw new Error('Prepare the browser audio output before playing');
+		// Resume can temporarily report zero before the browser output clock restarts.
+		const latency = context.outputLatency;
+		if (Number.isFinite(latency)) this.#outputLatency = Math.max(this.#outputLatency, latency);
+		return createTracktionOutputBuffer(context.sampleRate, this.#outputLatency);
 	}
 
 	async microphoneBuffers(sampleRate: number): Promise<TracktionAudioBuffers> {
@@ -178,6 +183,7 @@ export class TracktionWebAudio {
 		const context = this.#context;
 		const preparing = this.#preparing;
 		this.#context = undefined;
+		this.#outputLatency = 0;
 		this.#preparing = undefined;
 		preparing?.abort.abort(reason);
 		if (context) await context.close();

@@ -15,6 +15,30 @@ function replaceBrowserGlobal(context: TestContext, key: string, value: unknown)
 	});
 }
 
+test('a high-rate output queue keeps the context latency when restarting after Stop', async (context) => {
+	let latency = 0.24;
+	class BrowserAudioContext {
+		readonly sampleRate = 192_000;
+		readonly audioWorklet = { addModule: () => Promise.resolve() };
+		state: AudioContextState = 'suspended';
+		get outputLatency(): number { return latency; }
+		resume(): Promise<void> { this.state = 'running'; return Promise.resolve(); }
+		suspend(): Promise<void> { this.state = 'suspended'; latency = 0; return Promise.resolve(); }
+		close(): Promise<void> { this.state = 'closed'; return Promise.resolve(); }
+	}
+	replaceBrowserGlobal(context, 'AudioContext', BrowserAudioContext);
+	const audio = new TracktionWebAudio();
+	await audio.prepare(192_000);
+	assert.equal(audio.outputBuffer().byteLength, 8 + 32_768 * 8);
+	await audio.stop();
+	await audio.prepare(192_000);
+	assert.equal(audio.outputBuffer().byteLength, 8 + 32_768 * 8);
+	await audio.close();
+	await audio.prepare(192_000);
+	assert.equal(audio.outputBuffer().byteLength, 8 + 8_192 * 8);
+	await audio.close();
+});
+
 test('a stalled browser audio startup expires for all callers and can retry', async (context) => {
 	context.mock.timers.enable({ apis: ['setTimeout'] });
 	const firstModule = deferred<void>();

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { TRACKTION_BLOCK_FRAMES, TracktionAudioQueue } from '../../../src/soundscaper/tracktion-audio-queue.ts';
+import { createTracktionOutputBuffer, TRACKTION_BLOCK_FRAMES, TracktionAudioQueue } from '../../../src/soundscaper/tracktion-audio-queue.ts';
 import { TracktionCaptureQueue } from '../../../src/soundscaper/tracktion-capture-queue.ts';
 
 import { TracktionHostedAudio } from '../wasm/tracktion-hosted-audio.ts';
@@ -32,6 +32,39 @@ test('the Tracktion audio queue preserves stereo order through cursor wrap and u
 	assert.ok(left.subarray(TRACKTION_BLOCK_FRAMES).every((sample) => sample === 0));
 	assert.ok(right.subarray(TRACKTION_BLOCK_FRAMES).every((sample) => sample === 0));
 	assert.equal(Atomics.load(cursor, 0), Atomics.load(cursor, 1));
+});
+
+test('a larger bounded Tracktion output queue preserves the same shared stereo cursor protocol', () => {
+	const shared = new SharedArrayBuffer(8 + 32_768 * 8);
+	const writer = new TracktionAudioQueue(shared);
+	const reader = new TracktionAudioQueue(shared);
+	const cursor = new Int32Array(shared, 0, 2);
+	Atomics.store(cursor, 0, 0x7fffffc0);
+	Atomics.store(cursor, 1, 0x7fffffc0);
+	assert.equal(writer.writableBlocks(), 256);
+	const planar = new Float32Array(TRACKTION_BLOCK_FRAMES * 2);
+	planar.fill(0.125, 0, TRACKTION_BLOCK_FRAMES);
+	planar.fill(-0.0625, TRACKTION_BLOCK_FRAMES);
+	writer.writeBlock(planar);
+	const left = new Float32Array(TRACKTION_BLOCK_FRAMES);
+	const right = new Float32Array(TRACKTION_BLOCK_FRAMES);
+	reader.read(left, right);
+	assert.deepEqual(left, planar.subarray(0, TRACKTION_BLOCK_FRAMES));
+	assert.deepEqual(right, planar.subarray(TRACKTION_BLOCK_FRAMES));
+	assert.equal(writer.writableBlocks(), 256);
+	for (const bytes of [8, 8 + 3_072 * 8, 8 + 32_768 * 8 + 1, 8 + 65_536 * 8]) {
+		assert.throws(() => new TracktionAudioQueue(new SharedArrayBuffer(bytes)), /Invalid Tracktion audio queue size/u);
+	}
+});
+
+test('browser playback keeps standard-rate latency and uses a bounded power of two for high-rate output', () => {
+	const available = (rate: number, latency: number) => new TracktionAudioQueue(createTracktionOutputBuffer(rate, latency)).writableBlocks();
+	assert.equal(available(8_000, 0.24), 16);
+	assert.equal(available(48_000, 0.24), 16);
+	assert.equal(available(96_000, 0.06), 64);
+	assert.equal(available(192_000, Number.NaN), 64);
+	assert.equal(available(192_000, 0.216), 256);
+	assert.equal(available(192_000, 100), 256);
 });
 
 test('a full Tracktion audio queue waits for the consumer before writing again', () => {
