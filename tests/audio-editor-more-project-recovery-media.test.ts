@@ -7,16 +7,17 @@ import { digestMediaContent } from '../src/common/media/content-digest.ts';
 import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
-import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 
 for (const linked of [false, true]) test(`MP52: File Recover Project preserves intact ${linked ? 'linked' : 'managed'} video and verified timing`, async context => {
-	const { store, controller, recovery, project, source } = await fixture(context, linked);
-	assert.ok((await recovery.list()).some(row => row.id === project.id));
-	const inspection = await recovery.inspect(project.id);
-	const restored = await recovery.recover(inspection, 0);
+	const { store, controller, project, source } = await fixture(context, linked);
+	assert.ok((await store.listProjectRecoverySummaries()).some(row => row.id === project.id));
+	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+	const restored = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+	await controller.actions.project.open(restored.project);
 	assert.equal(controller.project?.id, restored.project.id);
 	assert.notEqual(restored.project.id, project.id);
 	assert.equal(restored.project.sources[0]?.storageKey, source.storageKey);
@@ -28,24 +29,25 @@ for (const linked of [false, true]) test(`MP52: File Recover Project preserves i
 });
 
 for (const damage of ['missing', 'body', 'timing'] as const) test(`MP52: recovery reports confirmed ${damage} video damage without retaining an unusable clip`, async context => {
-	const { store, recovery, project, source } = await fixture(context);
+	const { store, controller, project, source } = await fixture(context);
 	const load = store.loadMediaAsset.bind(store);
 	const damagedKey = damage === 'timing' ? source.timingAsset?.storageKey : source.storageKey; assert.ok(damagedKey);
 	store.loadMediaAsset = async key => key === damagedKey
 		? damage === 'missing' ? null : new Blob(['corrupt']) : load(key);
-	const inspection = await recovery.inspect(project.id);
+	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
 	assert.equal(inspection.candidates[0]?.status, 'repairable');
-	const restored = await recovery.recover(inspection, 0);
+	const restored = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+	await controller.actions.project.open(restored.project);
 	assert.equal(restored.project.clips.length, 0);
 	assert.equal(restored.project.sources.length, 0);
 	assert.deepEqual(await store.loadProject(project.id), project);
 });
 
 test('MP52: unavailable video storage blocks recovery instead of silently deleting its media', async context => {
-	const { store, recovery, project } = await fixture(context);
+	const { store, project } = await fixture(context);
 	const failure = new DOMException('The media database is unavailable.', 'InvalidStateError');
 	store.loadMediaAsset = () => Promise.reject(failure);
-	await assert.rejects(recovery.inspect(project.id), error => error === failure);
+	await assert.rejects(inspectSoundscaperProjectRecovery(store, project.id), error => error === failure);
 	assert.deepEqual(await store.loadProject(project.id), project);
 });
 
@@ -77,6 +79,5 @@ async function fixture(context: TestContext, linked = false) {
 	if (linked) await store.bindLinkedVideoOriginal(project.id, source, 'a'.repeat(48));
 	else await store.writeMediaAsset(source.storageKey, body, { kind: 'video' });
 	await store.saveProject(project);
-	const recovery = bindSoundscaperProjectRecovery(store, recovered => controller.actions.project.open(recovered));
-	return { store, controller, recovery, project, source };
+	return { store, controller, project, source };
 }

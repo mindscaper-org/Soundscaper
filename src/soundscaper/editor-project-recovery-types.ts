@@ -36,8 +36,3 @@ export interface SoundscaperProjectRecoveryStore extends SoundscaperRecoveryVide
 	createScapeProjectIfAbsent?(project: ProjectDocument): PromiseLike<ProjectDocument | null>;
 	readonly linkedOriginalStoreService: Pick<LinkedOriginalStoreService, 'duplicateProject'>;
 }
-export interface SoundscaperProjectRecoveryActions {
-	list(): Promise<readonly ProjectRecoverySummary[]>;
-	inspect(projectId: string): Promise<SoundscaperProjectRecoveryInspection>;
-	recover(inspection: SoundscaperProjectRecoveryInspection, candidateIndex: number): Promise<SoundscaperProjectRecoveryResult>;
-}

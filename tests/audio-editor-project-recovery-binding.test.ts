@@ -3,66 +3,57 @@
 import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import test from 'node:test';
-import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
 import { withProjectOpenRecovery } from '../src/common/editor/controller/document/project-open-recovery.ts';
-import { inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
+import { createStoredProjectOpenActions } from '../src/common/editor/controller/document/stored-project-open-actions.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper/editor-project-recovery-media.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { copyOrdinaryRecordingRecoveryToProject } from '../src/common/editor/storage/recording-recovery-journal-copy.ts';
 import { RecordingRecoveryJournalRepository } from '../src/common/editor/storage/recording-recovery-journal-repository.ts';
 import { createOrdinaryRecordingRecoveryService } from '../src/common/editor/controller/recording/internal/ordinary-recording-recovery-service.ts';
-import { deferred } from './helpers/async-test-control.ts';
+
+test('the retired Soundscaper recovery activation binding is absent', async () => {
+	await assert.rejects(access(new URL('../src/soundscaper/editor-project-recovery-binding.ts', import.meta.url)), { code: 'ENOENT' });
+});
 
 test('the retired Soundscaper recovery evidence module is absent', async () => {
 	await assert.rejects(access(new URL('../src/soundscaper/editor-project-recovery-evidence.ts', import.meta.url)), { code: 'ENOENT' });
 });
 
-test('activation failure retries the published recovery copy without publishing a second copy', async (context) => {
+test('retrying stored activation after failure opens the existing recovery copy', async context => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
 	context.after(async () => { await store.close(); });
-	const original = createSoundscaperProject({ id: 'binding-original', title: 'Original' });
+	const original = createSoundscaperProject({ id: 'recovery-open-original', title: 'Original' });
 	await store.saveProject(original);
 	const saved = await store.loadProject(original.id);
 	const before = (await store.listProjectRecoverySummaries()).length;
+	const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
+	const { project: recovered } = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+	assert.notEqual(recovered.id, original.id);
 	const failure = new Error('Project activation interrupted.');
-	const opened: string[] = [];
-	const binding = bindSoundscaperProjectRecovery(store, (project) => {
-		opened.push(project.id);
-		if (opened.length === 1) throw failure;
+	let attempts = 0;
+	const opener = createStoredProjectOpenActions({
+		copy: { projectNotFound: 'Project not found' },
+		state: { recentProjectIds: [], projects: [] },
+		store,
+		sessionTab: () => null,
+		switchProject: () => assert.fail('The recovery copy is not already open.'),
+		openProject(project) {
+			assert.deepEqual(project, recovered);
+			attempts += 1;
+			if (attempts === 1) throw failure;
+			return project;
+		},
 	});
-	const inspection = await binding.inspect(original.id);
-	await assert.rejects(binding.recover(inspection, 0), (error) => error === failure);
+	await assert.rejects(opener.openById(recovered.id), (error) => error === failure);
 	assert.equal((await store.listProjectRecoverySummaries()).length, before + 1);
-	const result = await binding.recover(inspection, 0);
-	assert.deepEqual(opened, [result.project.id, result.project.id]);
+	await assert.rejects(createSoundscaperProjectRecoveryCopy(store, inspection, 0), /current recovery inspection/u);
+	assert.deepEqual(await opener.openById(recovered.id), recovered);
+	assert.equal(attempts, 2);
 	assert.equal((await store.listProjectRecoverySummaries()).length, before + 1);
-	assert.notEqual(result.project.id, original.id);
 	assert.deepEqual(await store.loadProject(original.id), saved);
-});
-
-test('concurrent recovery and activation requests join one publication and one opening', async (context) => {
-	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
-	context.after(async () => { await store.close(); });
-	const original = createSoundscaperProject({ id: 'binding-concurrent-original' });
-	await store.saveProject(original);
-	const before = (await store.listProjectRecoverySummaries()).length;
-	const started = deferred<void>(), release = deferred<void>();
-	let opens = 0;
-	const binding = bindSoundscaperProjectRecovery(store, async () => {
-		opens += 1; started.resolve(); await release.promise;
-	});
-	const inspection = await binding.inspect(original.id);
-	const first = binding.recover(inspection, 0);
-	const duplicate = binding.recover(inspection, 0);
-	assert.equal(first, duplicate);
-	const refusedCandidate = assert.rejects(binding.recover(inspection, 1), /different recovery candidate/u);
-	await started.promise;
-	assert.equal(opens, 1);
-	assert.equal((await store.listProjectRecoverySummaries()).length, before + 1);
-	release.resolve();
-	const [result, repeated] = await Promise.all([first, duplicate, refusedCandidate]);
-	assert.equal(result, repeated);
 });
 
 test('the shared recovery entry propagates blocked or unrelated failures', async () => {
@@ -117,11 +108,10 @@ test('recovery inspection reports lost or corrupt PCM and retains healthy media'
 			const chunk = [...store.memory.sourceChunks.values()][0] as { channels: ArrayBuffer[] };
 			chunk.channels[0] = new ArrayBuffer(0);
 		}
-		const binding = bindSoundscaperProjectRecovery(store, () => undefined);
-		const inspection = await binding.inspect(project.id);
+		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
 		assert.equal(inspection.candidates[0]?.status, condition === 'healthy' ? 'usable' : 'repairable', condition);
 		if (condition !== 'healthy') {
-			const result = await binding.recover(inspection, 0);
+			const result = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
 			assert.equal(result.project.clips.length, 0);
 			assert.equal(result.project.sources.length, 0);
 			assert.deepEqual(await store.loadProject(project.id), project);
@@ -168,11 +158,10 @@ test('repairing a damaged project reconnects its durable recording checkpoints t
 	store.memory.projects.set(original.id, corrupted);
 	await assert.rejects(store.loadProject(original.id));
 	const originalCandidates = await store.readProjectRecoveryCandidates(original.id);
-	let activeProjectId: string | null = null;
-	const binding = bindSoundscaperProjectRecovery(store, (project) => { activeProjectId = project.id; });
-	const inspection = await binding.inspect(original.id);
-	const result = await binding.recover(inspection, 0);
-	assert.equal(activeProjectId, result.project.id);
+	const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
+	const result = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+	await copyOrdinaryRecordingRecoveryToProject(store.analysisRepository, original.id, result.project);
+	assert.deepEqual(await store.loadProject(result.project.id), result.project);
 	assert.equal(result.project.tracks[0]?.id, track.id);
 	const reconnected = await repository.load(result.project.id);
 	assert.ok(reconnected);
@@ -183,7 +172,7 @@ test('repairing a damaged project reconnects its durable recording checkpoints t
 	assert.deepEqual(store.memory.projects.get(original.id), corrupted);
 	assert.deepEqual(await store.readProjectRecoveryCandidates(original.id), originalCandidates);
 	const restartedRecording = createOrdinaryRecordingRecoveryService({
-		repository, getProjectId: () => activeProjectId, assertWritable: () => undefined,
+		repository, getProjectId: () => result.project.id, assertWritable: () => undefined,
 		loadProject: (projectId) => store.loadProject(projectId),
 		prepareTarget: () => assert.fail('Inspection must not publish recording audio.'),
 		saveIfCurrent: () => assert.fail('Inspection must not publish project state.'),

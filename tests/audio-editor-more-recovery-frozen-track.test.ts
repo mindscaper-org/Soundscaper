@@ -7,7 +7,7 @@ import { normalizeAudioTrackFreezeV1 } from '../src/common/editor/audio-track-fr
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
-import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
 import { createSoundscaperAudioFreezeActions } from '../src/soundscaper/editor-audio-track-freeze-actions.ts';
 import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundscaper/editor-audio-track-freeze-playback.ts';
@@ -50,10 +50,10 @@ for (const damage of ['metadata', 'missing-render', 'changed-rack'] as const) te
 		};
 	}
 	store.memory.projects.set(original.id, damaged);
-	const recovery = bindSoundscaperProjectRecovery(store, recovered => controller.actions.project.open(recovered));
-	const inspection = await recovery.inspect(original.id);
+	const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
 	const index = inspection.candidates.findIndex(row => row.kind === 'current'); assert.ok(index >= 0);
-	const restored = await recovery.recover(inspection, index);
+	const restored = await createSoundscaperProjectRecoveryCopy(store, inspection, index);
+	await controller.actions.project.open(restored.project);
 	assert.deepEqual(restored.project.tracks[0]?.audioFreeze, damage === 'missing-render' ? undefined : savedFreeze);
 	assert.equal(restored.project.featureRequirements.requirements.some(requirement =>
 		requirement.disposition === 'rendered-fallback' && requirement.fallback?.sourceId === savedFreeze.derivedSourceId), damage === 'metadata');

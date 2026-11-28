@@ -11,7 +11,7 @@ import { encodeWav } from '../src/common/editor/wav.js';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
-import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 
@@ -45,10 +45,10 @@ for (const editedCopy of [false, true]) test(`NP002: File Recover preserves ${ed
 	const origin = controller.project; assert.ok(origin);
 	if (editedCopy) assert.throws(() => createExportPlan(origin, encoding), /project-revision-changed/u);
 	else assert.equal(createExportPlan(origin, encoding).adm?.mode, 'passthrough');
-	const recovery = bindSoundscaperProjectRecovery(store, recovered => controller.actions.project.open(recovered), controller);
-	const inspection = await recovery.inspect(origin.id);
+	const inspection = await inspectSoundscaperProjectRecovery(store, origin.id);
 	const index = inspection.candidates.findIndex(candidate => candidate.kind === 'current'); assert.ok(index >= 0);
-	const result = await recovery.recover(inspection, index);
+	const result = await createSoundscaperProjectRecoveryCopy(store, inspection, index);
+	await controller.actions.project.open(result.project);
 	assert.equal(controller.project?.id, result.project.id);
 	if (editedCopy) assert.throws(() => createExportPlan(result.project, encoding), /project-revision-changed/u);
 	else assert.equal(createExportPlan(result.project, encoding).adm?.mode, 'passthrough');

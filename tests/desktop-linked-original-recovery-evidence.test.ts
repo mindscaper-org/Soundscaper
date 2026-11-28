@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { DesktopLinkedVideoLocatorStore, type DesktopLinkedVideoReadCapabilityStore } from '../desktop/linked-video-locator-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createProjectStore } from '../src/common/editor/storage.js';
 import { encodeWav } from '../src/common/editor/wav.js';
@@ -21,16 +21,16 @@ for (const failure of ['healthy', 'ENOENT', 'ENOTDIR', 'EACCES', 'EIO', 'ENETDOW
 		if (failure === 'revoked') fixture.native.revokeOwner(fixture.owner);
 		if (failure === 'retired') await fixture.native.release(fixture.locator.locatorId, { owner: fixture.owner, expectedRevision: fixture.locator.locatorRevision, expectedKind: 'audio' });
 		if (failure === 'healthy' || failure === 'ENOENT' || failure === 'ENOTDIR' || failure === 'changed-after') {
-			const inspection = await fixture.recovery.inspect(fixture.project.id);
+			const inspection = await inspectSoundscaperProjectRecovery(fixture.store, fixture.project.id);
 			assert.equal(inspection.candidates[0]?.status, failure === 'healthy' ? 'usable' : 'repairable');
-			const restored = await fixture.recovery.recover(inspection, 0);
+			const restored = await createSoundscaperProjectRecoveryCopy(fixture.store, inspection, 0);
 			assert.deepEqual(restored.project.sources.map(source => source.id), failure === 'healthy' ? ['linked', 'peer'] : ['peer']);
 			for await (const chunk of fixture.store.readSourceChunks('peer')) assert.deepEqual(chunk.channels[0], PCM);
 		} else {
 			try {
-				const inspection = await fixture.recovery.inspect(fixture.project.id);
+				const inspection = await inspectSoundscaperProjectRecovery(fixture.store, fixture.project.id);
 				assert.equal(inspection.candidates[0]?.status, 'unrecoverable', 'a failed native read must never become a salvageable missing source');
-				await assert.rejects(fixture.recovery.recover(inspection, 0), /cannot be restored/u);
+				await assert.rejects(createSoundscaperProjectRecoveryCopy(fixture.store, inspection, 0), /cannot be restored/u);
 			} catch (error) {
 				if (!(error instanceof Error) || error.name !== 'InvalidStateError') throw error;
 			}
@@ -89,7 +89,7 @@ async function setup(context: test.TestContext) {
 	const binding = await store.bindLinkedAudioOriginal(project.id, linked, locator.locatorId, { expectedSnapshot: body, expectedLocatorRevision: locator.locatorRevision });
 	const writer = await store.beginSourceWrite(peer.storageKey, peer); await writer.write([PCM]); await writer.commit();
 	await store.saveProject(project); registrations = 0; releases = 0;
-	return { store, native, locator, owner, path, body, binding, project, recovery: createSoundscaperProjectRecoveryActions(store),
+	return { store, native, locator, owner, path, body, binding, project,
 		get registrations() { return registrations; }, get releases() { return releases; },
 		set failure(value: Failure) { failure = value; } };
 }

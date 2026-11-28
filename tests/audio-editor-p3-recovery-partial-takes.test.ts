@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
-import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 import { createCycleProducedTakeFixture } from './helpers/cycle-produced-take-fixture.ts';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
@@ -38,9 +38,9 @@ for (const unavailable of ['a', 'b', 'both', 'neither'] as const) {
 			}, source);
 		}
 		await store.saveProject(original);
-		const recovery = bindSoundscaperProjectRecovery(store, project => controller.actions.project.open(project), controller);
-		const inspection = await recovery.inspect(original.id);
-		const restored = await recovery.recover(inspection, 0);
+		const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
+		const restored = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+		await controller.actions.project.open(restored.project);
 		assert.equal(controller.project?.id, restored.project.id);
 		assert.notEqual(restored.project.id, original.id);
 		assert.equal(controller.getSnapshot().readOnly, false);

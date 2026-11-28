@@ -4,7 +4,7 @@ import test from 'node:test';
 import { assertPcmSamplesEqual } from './helpers/assert-pcm-samples.ts';
 import { readFile } from 'node:fs/promises';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack, createVideoSource } from '../src/common/editor/project-media-factory.ts';
 import { createProjectStore } from '../src/common/editor/storage.js';
 import { encodeWav } from '../src/common/editor/wav.js';
@@ -18,9 +18,9 @@ for (const ranged of [false, true]) for (const failure of ['healthy', 'missing',
 	test(`Recover salvages a healthy peer beside ${failure} linked PCM (${ranged ? 'range' : 'Blob'})`, async context => {
 		const fixture = await setup(context, ranged);
 		fixture.failure = failure;
-		const inspection = await fixture.recovery.inspect(fixture.project.id);
+		const inspection = await inspectSoundscaperProjectRecovery(fixture.store, fixture.project.id);
 		assert.equal(inspection.candidates[0]?.status, failure === 'healthy' ? 'usable' : 'repairable');
-		const restored = await fixture.recovery.recover(inspection, 0);
+		const restored = await createSoundscaperProjectRecoveryCopy(fixture.store, inspection, 0);
 		assert.deepEqual(restored.project.sources.map(source => source.id), failure === 'healthy' ? ['linked', 'peer'] : ['peer']);
 		assert.equal(restored.project.clips.length, failure === 'healthy' ? 2 : 1);
 		const chunks = [];
@@ -38,11 +38,11 @@ for (const ranged of [false, true]) for (const failure of ['permission', 'storag
 		const fixture = await setup(context, ranged);
 		fixture.failure = failure;
 		if (failure === 'permission') {
-			await assert.rejects(fixture.recovery.inspect(fixture.project.id), error => error === fixture.error);
+			await assert.rejects(inspectSoundscaperProjectRecovery(fixture.store, fixture.project.id), error => error === fixture.error);
 		} else {
-			const inspection = await fixture.recovery.inspect(fixture.project.id);
+			const inspection = await inspectSoundscaperProjectRecovery(fixture.store, fixture.project.id);
 			assert.equal(inspection.candidates[0]?.status, 'unrecoverable');
-			await assert.rejects(fixture.recovery.recover(inspection, 0), /cannot be restored/u);
+			await assert.rejects(createSoundscaperProjectRecoveryCopy(fixture.store, inspection, 0), /cannot be restored/u);
 		}
 		assert.deepEqual(await fixture.store.loadProject(fixture.project.id), fixture.project);
 		assert.equal((await fixture.store.listProjects()).length, 1, 'no destructive partial copy is published');
@@ -51,10 +51,10 @@ for (const ranged of [false, true]) for (const failure of ['permission', 'storag
 
 for (const failure of ['read-error', 'cleanup'] as const) test(`Recovery retains range ${failure} failures as unrecoverable`, async context => {
 	const fixture = await setup(context, true); fixture.failure = failure;
-	const inspection = await fixture.recovery.inspect(fixture.project.id);
+	const inspection = await inspectSoundscaperProjectRecovery(fixture.store, fixture.project.id);
 	assert.equal(inspection.candidates[0]?.status, 'unrecoverable');
 	assert.equal(fixture.releases, 2, 'both inspected versions release their failed lease');
-	await assert.rejects(fixture.recovery.recover(inspection, 0), /cannot be restored/u);
+	await assert.rejects(createSoundscaperProjectRecoveryCopy(fixture.store, inspection, 0), /cannot be restored/u);
 	assert.deepEqual(await fixture.store.loadProject(fixture.project.id), fixture.project);
 	assert.equal((await fixture.store.listProjects()).length, 1);
 });
@@ -76,9 +76,9 @@ for (const missing of [false, true]) test(`The same confirmed absence authority 
 	const binding = await store.bindLinkedVideoOriginal(project.id, video, 'camera_locator_0000001', { expectedSnapshot: body });
 	const writer = await store.beginSourceWrite(peer.storageKey, peer); await writer.write([PCM]); await writer.commit();
 	await store.saveProject(project); unavailable = missing;
-	const recovery = createSoundscaperProjectRecoveryActions(store), inspection = await recovery.inspect(project.id);
+	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
 	assert.equal(inspection.candidates[0]?.status, missing ? 'repairable' : 'usable');
-	const result = await recovery.recover(inspection, 0);
+	const result = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
 	assert.deepEqual(result.project.sources.map(source => source.id), missing ? ['peer'] : ['camera', 'peer']);
 	assert.deepEqual(await store.loadProject(project.id), project);
 	assert.deepEqual(await store.getLinkedVideoOriginalBinding(project.id, video.id), binding);
@@ -131,8 +131,7 @@ async function setup(context: test.TestContext, ranged: boolean) {
 	const binding = await store.bindLinkedAudioOriginal(project.id, source, 'original_locator_00001', { expectedSnapshot: original });
 	const writer = await store.beginSourceWrite(peer.storageKey, peer); await writer.write([PCM]); await writer.commit();
 	await store.saveProject(project);
-	const recovery = createSoundscaperProjectRecoveryActions(store);
-	return { store, recovery, project, binding, get error() { return error; }, get releases() { return releases; },
+	return { store, project, binding, get error() { return error; }, get releases() { return releases; },
 		set failure(value: Failure) { failure = value; } };
 }
 

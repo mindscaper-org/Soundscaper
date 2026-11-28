@@ -11,12 +11,12 @@ import { repairSoundscaperProject, type SoundscaperProjectRepair } from './edito
 import { readSoundscaperRecoveryAvailableMediaSources } from './editor-project-recovery-media.ts';
 import { isProjectOpenRecoveryBlocked } from '../common/editor/controller/document/project-open-recovery.ts';
 import type {
-	SoundscaperProjectRecoveryActions, SoundscaperProjectRecoveryInspection,
+	SoundscaperProjectRecoveryInspection,
 	SoundscaperProjectRecoveryResult, SoundscaperProjectRecoveryStore,
 } from './editor-project-recovery-types.ts';
 
 export type { SoundscaperProjectRecoveryInspection, SoundscaperProjectRecoveryResult,
-	SoundscaperProjectRecoveryStore, SoundscaperProjectRecoveryActions } from './editor-project-recovery-types.ts';
+	SoundscaperProjectRecoveryStore } from './editor-project-recovery-types.ts';
 
 interface InspectionAuthority {
 	readonly store: SoundscaperProjectRecoveryStore;
@@ -101,14 +101,6 @@ function complete(inspection: SoundscaperProjectRecoveryInspection, created: Pro
 	validateSoundscaperProject(created);
 	INSPECTIONS.delete(inspection);
 	return Object.freeze({ project: cloneSoundscaperProject(created), sourceRevision, changes });
-}
-
-export function createSoundscaperProjectRecoveryActions(store: SoundscaperProjectRecoveryStore): SoundscaperProjectRecoveryActions {
-	return Object.freeze({
-		list: async () => store.listProjectRecoverySummaries(),
-		inspect: (projectId: string) => inspectSoundscaperProjectRecovery(store, projectId),
-		recover: (inspection: SoundscaperProjectRecoveryInspection, index: number) => createSoundscaperProjectRecoveryCopy(store, inspection, index),
-	});
 }
 
 async function prepare(store: SoundscaperProjectRecoveryStore, row: ProjectRecoveryCandidate, availability = new Map<string, boolean>()): Promise<SoundscaperProjectRepair> {

@@ -5,7 +5,7 @@ import test from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createDigest as createScapeDigest, hex as scapeHex } from '../src/common/media/bytes.ts';
 import { scapeAudioSourceStream } from '../src/common/editor/scape-archive-media.ts';
-import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
@@ -41,11 +41,11 @@ for (const changed of [false, true]) test(`MP58: File Recover verifies ${changed
 			}
 		};
 	}
-	const recovery = bindSoundscaperProjectRecovery(store, recovered => controller.actions.project.open(recovered));
-	const inspection = await recovery.inspect(project.id);
+	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
 	const index = inspection.candidates.findIndex(row => row.kind === 'current'); assert.ok(index >= 0);
 	assert.equal(inspection.candidates[index]?.status, changed ? 'repairable' : 'usable');
-	const restored = await recovery.recover(inspection, index);
+	const restored = await createSoundscaperProjectRecoveryCopy(store, inspection, index);
+	await controller.actions.project.open(restored.project);
 	assert.equal(controller.project?.id, restored.project.id);
 	assert.equal(restored.project.clips.length, changed ? 0 : 1);
 	assert.deepEqual(await store.loadProject(project.id), project, 'the damaged original remains untouched');

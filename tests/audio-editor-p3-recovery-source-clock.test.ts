@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
-import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { COPY, createAudioEditorController, createMemoryEngine, createProjectStore } from './helpers/audio-editor-controller-harness.js';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
-import { inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 
 type Options = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 for (const physicalRate of [48_000, 768_000]) for (const damaged of [false, true]) {
@@ -33,10 +32,11 @@ for (const physicalRate of [48_000, 768_000]) for (const damaged of [false, true
 		assert.ok(Array.isArray(stored.sources)); const source: unknown = stored.sources[0]; assert.ok(record(source));
 		if (damaged) source.sampleRate = physicalRate === 48_000 ? 96_000 : 384_000;
 		stored.revision = 100; store.memory.projects.set(original.id, stored);
-		const recovery = bindSoundscaperProjectRecovery(store, project => controller.actions.project.open(project), controller);
-		const inspection = await recovery.inspect(original.id);
+		const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
 		assert.equal(inspection.candidates[0]?.status, damaged ? 'repairable' : 'usable');
-		const result = await recovery.recover(inspection, 0); assert.ok(validateSoundscaperProject(result.project));
+		const result = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+		await controller.actions.project.open(result.project);
+		assert.ok(validateSoundscaperProject(result.project));
 		assert.equal(controller.project?.id, result.project.id); assert.equal(controller.getSnapshot().readOnly, false);
 		assert.deepEqual(result.project.sources, damaged ? [sources[1]] : sources);
 		assert.deepEqual(result.project.clips, damaged ? [clips[1]] : clips);
@@ -44,10 +44,12 @@ for (const physicalRate of [48_000, 768_000]) for (const damaged of [false, true
 		const bytes: number[] = [];
 		for await (const chunk of store.readSourceChunks('clock')) bytes.push(...chunk.channels[0]!);
 		assert.deepEqual(bytes, [.25, -.25, .5, -.5], 'recovery never deletes the original PCM');
-		const retained = await recovery.inspect(original.id);
+		const retained = await inspectSoundscaperProjectRecovery(store, original.id);
 		const goodIndex = retained.candidates.findIndex(candidate => candidate.kind === 'revision' && candidate.revision === 0);
 		assert.ok(goodIndex >= 0); assert.equal(retained.candidates[goodIndex]?.status, 'usable', 'a bad current clock cannot poison the retained revision availability cache');
-		const prior = await recovery.recover(retained, goodIndex); assert.deepEqual(prior.project.sources, sources);
+		const prior = await createSoundscaperProjectRecoveryCopy(store, retained, goodIndex);
+		await controller.actions.project.open(prior.project);
+		assert.deepEqual(prior.project.sources, sources);
 	});
 }
 

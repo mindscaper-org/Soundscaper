@@ -6,7 +6,7 @@ import { createAudioSource, createAudioTrack, createVideoSource, createVideoTrac
 import { digestMediaContent } from '../src/common/media/content-digest.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
-import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
@@ -44,11 +44,11 @@ for (const damage of ['metadata', 'missing-picture', 'broken-sound'] as const) t
 		store.loadMediaAsset = key => key === picture.storageKey ? Promise.resolve(null) : load(key);
 	}
 	store.memory.projects.set(original.id, damaged);
-	const recovery = bindSoundscaperProjectRecovery(store, recovered => controller.actions.project.open(recovered));
-	const inspection = await recovery.inspect(original.id);
+	const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
 	const index = inspection.candidates.findIndex(row => row.kind === 'current'); assert.ok(index >= 0);
 	assert.notEqual(inspection.candidates[index]?.status, 'unrecoverable', inspection.candidates[index]?.error ?? 'No candidate error');
-	const restored = await recovery.recover(inspection, index);
+	const restored = await createSoundscaperProjectRecoveryCopy(store, inspection, index);
+	await controller.actions.project.open(restored.project);
 	assert.equal(validateSoundscaperProject(restored.project), true);
 	assert.deepEqual(restored.project.clips.map(clip => [clip.id, clip.avLinkId]), damage === 'metadata'
 		? [['picture-clip', 'camera-link'], ['sound-clip', 'camera-link']]
