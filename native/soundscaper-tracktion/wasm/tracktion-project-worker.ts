@@ -156,10 +156,10 @@ async function openProject(runtime: WasmRuntime, message: CommandMessage): Promi
 			const previous = activeProject;
 			activeProject = next;
 			if (previous) discardWorkingProject(runtime.FS, previous);
-			// Warm the native graph while opening the project. The AudioContext
-			// remains owned by the renderer and still starts on the Play gesture.
-			const prepared = await submit(runtime, { id: message.id, request: { kind: 'prepareOutput' } }).catch(() => undefined);
-			if (prepared && !prepared.error) return { ...reply, transport: prepared.value as TracktionTransportObservation };
+			// Playback preparation starts on demand. Until then, edits can apply
+			// without rebuilding a playback graph for each change.
+			const observed = await submit(runtime, { id: message.id, request: { kind: 'transportStatus' } }).catch(() => undefined);
+			if (observed && !observed.error) return { ...reply, transport: observed.value as TracktionTransportObservation };
 		}
 		return reply;
 	} finally {

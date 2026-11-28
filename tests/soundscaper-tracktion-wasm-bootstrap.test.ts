@@ -12,25 +12,48 @@ import { buildTracktionProjectWorker } from '../scripts/lib/tracktion-editor-bui
 function bootWorker(code: string, ready: boolean) {
 	const events = new EventTarget();
 	const messages: unknown[] = [];
+	const commands: string[] = [];
 	const scope = {
 		AbortController,
 		URL,
 		TextDecoder,
 		TextEncoder,
+		crypto: globalThis.crypto,
 		location: { href: 'https://soundscaper.test/tracktion/tracktion-project-worker.js' },
-		Module: undefined as { HEAPU8?: Uint8Array; tracktionReady(): void } | undefined,
+		Module: undefined as { tracktionReady(): void; tracktionCompleted(id: number, pointer: number): void } | undefined,
+		onmessage: null as ((event: { data: unknown }) => void) | null,
 		addEventListener: events.addEventListener.bind(events),
 		postMessage: (message: unknown) => messages.push(message),
 		importScripts: (url: string) => {
 			assert.equal(url, 'https://soundscaper.test/tracktion/edit-core.js');
 			if (!ready) return;
-			assert.ok(scope.Module);
-			scope.Module.HEAPU8 = new Uint8Array(128);
-			scope.Module.tracktionReady();
+			const module = scope.Module;
+			assert.ok(module);
+			const heap = new Uint8Array(512);
+			let response = '';
+			Object.assign(module, {
+				HEAPU8: heap,
+				_malloc: () => 1,
+				_free: () => undefined,
+				UTF8ToString: () => response,
+				_soundscaper_submit: (id: number, pointer: number, length: number) => {
+					const { kind } = JSON.parse(new TextDecoder().decode(heap.subarray(pointer, pointer + length))) as { kind: string };
+					commands.push(kind);
+					response = JSON.stringify({ value: kind === 'create' ? { sampleRate: 48000 }
+						: { ready: kind === 'prepareOutput', frame: 38, playing: false, recording: false } });
+					module.tracktionCompleted(id, 1);
+					return 1;
+				},
+			});
+			module.tracktionReady();
 		},
 	};
 	runInNewContext(code, scope);
-	return { events, messages };
+	return { events, messages, commands, async dispatch(data: unknown) {
+		assert.ok(scope.onmessage);
+		scope.onmessage({ data });
+		await new Promise<void>((resolve) => { setImmediate(resolve); });
+	} };
 }
 
 test('the Tracktion worker reports a failed WASM fetch during startup', async (context) => {
@@ -49,4 +72,18 @@ test('the Tracktion worker reports a failed WASM fetch during startup', async (c
 	const ready = bootWorker(code, true);
 	assert.equal(ready.events.dispatchEvent(rejectFetch()), true);
 	assert.equal(ready.messages.length, 0);
+});
+
+test('the Tracktion worker reports the initial position and prepares audio on request', async (context) => {
+	const directory = await mkdtemp(join(tmpdir(), 'tracktion-wasm-transport-'));
+	context.after(async () => { await rm(directory, { force: true, recursive: true }); });
+	await buildTracktionProjectWorker(directory);
+	const worker = bootWorker(await readFile(join(directory, 'tracktion-project-worker.js'), 'utf8'), true);
+	const transport = { ready: false, frame: 38, playing: false, recording: false };
+	await worker.dispatch({ id: 1, request: { kind: 'create', project: 'a'.repeat(32), sampleRate: 48000 } });
+	assert.deepEqual(worker.commands, ['create', 'transportStatus']);
+	assert.deepEqual(structuredClone(worker.messages), [{ id: 1, value: { sampleRate: 48000 }, transport }]);
+	await worker.dispatch({ id: 2, request: { kind: 'prepareOutput' } });
+	assert.deepEqual(worker.commands, ['create', 'transportStatus', 'prepareOutput']);
+	assert.deepEqual(structuredClone(worker.messages[1]), { id: 2, value: { ...transport, ready: true } });
 });
