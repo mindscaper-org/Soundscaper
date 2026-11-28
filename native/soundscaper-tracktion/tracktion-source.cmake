@@ -22,6 +22,7 @@ endfunction()
 
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-warp-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-wave-rate-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-automation-splice.cmake")
 
 function(soundscaper_prepare_tracktion_source source destination)
 	file(COPY "${source}/" DESTINATION "${destination}"
@@ -52,8 +53,10 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_WarpTimeRenderJob.h" EXCLUDE
 		PATTERN "tracktion_WaveAudioClip.cpp" EXCLUDE
 		PATTERN "tracktion_WaveNode.cpp" EXCLUDE
-		PATTERN "tracktion_WaveDeviceDescription.cpp" EXCLUDE)
+		PATTERN "tracktion_WaveDeviceDescription.cpp" EXCLUDE
+		REGEX "tracktion_(AutomationCurve|AutomatableParameter)[.](cpp|h)$" EXCLUDE)
 	soundscaper_patch_tracktion_wave_rate("${source}" "${destination}")
+	soundscaper_patch_tracktion_automation_splice("${source}" "${destination}")
 
 	# An ordinary wave already plays from its source. Reserve the proxy timer
 	# for derived audio, unresolved media and retiring a previous proxy.
