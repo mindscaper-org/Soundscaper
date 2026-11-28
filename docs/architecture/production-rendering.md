@@ -59,8 +59,10 @@ submix, and auxiliary dependencies before creating it.
 
 The shared Export Audio dialog uses Tracktion for offline stereo mixes that a
 Tracktion Edit can represent. Each export stages an Edit isolated from the
-live playback session. The renderer returns project-rate
-float PCM with the planned pre-roll. Soundscaper discards that pre-roll before
+live playback session. Desktop uploads the input archive in bounded chunks,
+and the browser worker reads its archive by range. Both use the same archive
+staging code as playback. The renderer returns project-rate float PCM with the
+planned pre-roll. Soundscaper discards that pre-roll before
 applying the selected output channel mapping, encoding, metadata, conformance,
 and publication. Streaming, loop delivery, effect tails, and unsupported
 project projections use the shared renderer until those paths are ported.

@@ -5,13 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { legacySoundscaperArchive } from '../../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
+import { tracktionExportSelection, verifySelectedTracktionWav } from '../../scripts/lib/tracktion-export-audio-check.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor } from './audio-editor-test-helpers.js';
 
-test('Play stages a 72 MB project in the browser Tracktion worker and reuses the Edit', async ({ page }) => {
-	test.setTimeout(90_000);
+test('Play and Export Audio use Tracktion for a 72 MB browser project', async ({ page }) => {
+	test.setTimeout(120_000);
 	await page.addInitScript(() => {
-		const observed = { archives: [], plays: 0 };
+		Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
+		const observed = { archives: [], plays: 0, renders: [] };
 		globalThis.tracktionLargePlayback = observed;
 		window.Worker = new Proxy(window.Worker, { construct(target, args) {
 			const worker = Reflect.construct(target, args);
@@ -23,6 +25,7 @@ test('Play stages a 72 MB project in the browser Tracktion worker and reuses the
 					observed.archives.push(message.input instanceof Blob ? message.input.size : null);
 				}
 				if (message.request?.kind === 'play') plays.add(message.id);
+				if (message.request?.kind === 'renderPcm') observed.renders.push({ start: message.request.start, end: message.request.end });
 				post(message, transfer);
 			};
 			worker.addEventListener('message', ({ data }) => {
@@ -33,7 +36,7 @@ test('Play stages a 72 MB project in the browser Tracktion worker and reuses the
 	});
 	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-large-'));
 	try {
-		const archive = await legacySoundscaperArchive({ automation: 'hold', durationFrames: 9_000_000 });
+		const archive = await legacySoundscaperArchive({ automation: 'hold', durationFrames: 9_000_000, selection: tracktionExportSelection });
 		expect(archive.size).toBeGreaterThan(65 * 1024 * 1024);
 		const source = join(directory, 'Large mix.sscape');
 		await writeFile(source, new Uint8Array(await archive.arrayBuffer()));
@@ -57,11 +60,14 @@ test('Play stages a 72 MB project in the browser Tracktion worker and reuses the
 		const { archives } = await observed();
 		expect(archives).toHaveLength(1);
 		expect(archives[0]).toBeGreaterThan(65 * 1024 * 1024);
+		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+		await verifySelectedTracktionWav(page, true);
+		expect((await observed()).renders).toEqual([{ start: 0, end: tracktionExportSelection.endFrame }]);
 		if (canInspectScratch) await expect.poll(() => page.evaluate(async () => {
 			try {
 				const root = await navigator.storage.getDirectory();
 				const scratch = await root.getDirectoryHandle('audio-editor-exports');
-				for await (const name of scratch.keys()) if (name.endsWith('-tracktion-playback.sscape')) return false;
+				for await (const name of scratch.keys()) if (name.endsWith('-tracktion-project.sscape')) return false;
 				return true;
 			} catch (error) {
 				if (error.name === 'NotFoundError') return true;

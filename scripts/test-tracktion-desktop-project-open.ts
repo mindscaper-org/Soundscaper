@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { watch } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -16,6 +17,7 @@ import { inspectWavLayout } from '../src/common/editor/wav.js';
 import { createAup3Fixture } from '../tests/aup3-fixture.js';
 import { getMenuItem } from '../tests/browser/audio-editor-test-helpers.js';
 import { aup4NativeRichFixture } from '../tests/fixtures/aup4-native-rich.js';
+import { tracktionExportSelection, verifyReopenedTracktionExport } from './lib/tracktion-export-audio-check.ts';
 
 const target = resolve(process.argv[2] ?? '.desktop-build/app');
 const productionProfile = process.argv[3] === '--production-profile';
@@ -36,7 +38,7 @@ try {
 	const warmProject = await makeProject('Warm Mix');
 	const eventProject = await makeProject('Open Event Mix', 'scape');
 	const pickedFrames = 9_000_000;
-	const pickedProject = await makeProject('Picked Mix', 'sscape', pickedFrames);
+	const pickedProject = await makeProject('Picked Mix', 'sscape', pickedFrames, tracktionExportSelection);
 	const previousStagingLimit = 65 * 1024 * 1024;
 	assert.ok((await stat(pickedProject)).size > previousStagingLimit);
 	const aup3 = 'Legacy Audacity.aup3';
@@ -115,6 +117,14 @@ try {
 	await page.waitForFunction(frame => Number(document.querySelector('[data-playhead]')?.getAttribute('aria-valuenow')) > frame + 480, pausedFrame);
 	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('edit-')), [nativeEdit]);
 	console.log(`The regular editor played its 72 MB stereo source in native Tracktion after ${Math.round(playbackMilliseconds)} ms and resumed in ${Math.round(performance.now() - resumed)} ms.`);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+	let renderedByTracktion = false;
+	const sessions = watch(sessionRoot, (_event, name) => { if (name?.startsWith('render-') && !name.startsWith('render-archive-')) renderedByTracktion = true; });
+	try { await verifyReopenedTracktionExport(page); }
+	finally { sessions.close(); }
+	assert.ok(renderedByTracktion, 'Tracktion rendered the selection from the large project.');
+	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
+	console.log('Export Audio rendered the exact selected samples from the 72 MB source and released the temporary render.');
 } finally {
 	try {
 		if (app) {
@@ -125,9 +135,9 @@ try {
 	finally { await rm(scratch, { recursive: true, force: true }); }
 }
 
-async function makeProject(title: string, extension = 'sscape', durationFrames = 96_000): Promise<string> {
+async function makeProject(title: string, extension = 'sscape', durationFrames = 96_000, selection?: typeof tracktionExportSelection): Promise<string> {
 	const path = join(scratch, `${title}.${extension}`);
-	const archive = await legacySoundscaperArchive({ automation: 'hold', durationFrames, title });
+	const archive = await legacySoundscaperArchive({ automation: 'hold', durationFrames, title, selection });
 	await writeFile(path, new Uint8Array(await archive.arrayBuffer()));
 	return path;
 }

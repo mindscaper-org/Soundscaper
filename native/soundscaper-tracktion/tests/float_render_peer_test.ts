@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
-import { createTracktionSnapshotRenderService } from '../../../desktop/tracktion-snapshot-render.ts';
+import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels } from '../../../desktop/tracktion-snapshot-render.ts';
 import { inspectWavBlobPcm } from '../../../src/common/editor/wav-import.js';
 import { legacySoundscaperArchive } from './legacy_project_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
@@ -56,10 +56,16 @@ void test('Tracktion returns the exact stereo float mix for the requested frame 
 
 void test('Cancelling the desktop snapshot export closes its peer and removes the staged Edit', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-cancel-'));
-	const id = 'c'.repeat(32);
+	const owner = {};
+	const handlers = new Map<string, (event: unknown, request: unknown) => unknown>();
+	const invoke = async (channel: string, request: unknown) => {
+		const handler = handlers.get(channel);
+		assert.ok(handler);
+		return await handler(null, request);
+	};
 	let enteredRender!: () => void;
 	const waiting = new Promise<void>((resolve) => { enteredRender = resolve; });
-	const service = createTracktionSnapshotRenderService({
+	const service = registerTracktionSnapshotRenderIpc({
 		scratchRoot: root,
 		async startPeer() {
 			let abortRender!: (error: Error) => void;
@@ -69,13 +75,15 @@ void test('Cancelling the desktop snapshot export closes its peer and removes th
 				async close() { abortRender(new Error('The native render peer closed.')); },
 			};
 		},
-	});
+	}, { handle: (channel, handler) => { handlers.set(channel, handler); }, documentFor: () => owner });
 	try {
-		const archive = await (await legacySoundscaperArchive()).arrayBuffer();
-		const result = service.render({ id, archive, start: 64, end: 128 });
+		const bytes = new Uint8Array(await (await legacySoundscaperArchive()).arrayBuffer());
+		const { writeId } = await invoke(tracktionRenderArchiveChannels.begin,
+			{ maximumBytes: bytes.byteLength, start: 64, end: 128 }) as { writeId: string };
+		await invoke(tracktionRenderArchiveChannels.write, { writeId, offset: 0, bytes });
+		const result = invoke(tracktionRenderArchiveChannels.finish, writeId);
 		await Promise.race([waiting, result]);
-		service.cancel(id);
-		await assert.rejects(result, /native render peer closed/u);
+		await Promise.all([assert.rejects(result, /native render peer closed/u), invoke(tracktionRenderArchiveChannels.abort, writeId)]);
 		assert.deepEqual(await readdir(root), []);
 	} finally {
 		await service.dispose();

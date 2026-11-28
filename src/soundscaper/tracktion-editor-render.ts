@@ -1,38 +1,40 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { ProductAudioMixRenderer } from '../common/editor/controller/export/export-snapshot-renderer.ts';
-import { FileSizeWarningRequiredError } from '../common/editor/controller/shared/file-size-warning.ts';
 import type { EngineCutPreviewRenderer } from '../common/editor/engine/cut-preview.ts';
 import type { EngineSpeedMixRenderer } from '../common/editor/engine/prepared-speed-render.ts';
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import { resolveRenderPreRollFrames } from '../common/editor/engine/rendering-range.ts';
-import { exportScapeProject } from '../common/editor/scape-project.js';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { inspectWavBlobPcm } from '../common/editor/wav-import.js';
 import { createWavBlobPcmChunkReader } from '../common/editor/wav-pcm-chunk-reader.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
+import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionEdit } from './tracktion-legacy-edit.ts';
 import {
 	isTracktionCutPreviewTrack, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
-	type TracktionSnapshotRenderRange, type TracktionSnapshotRenderRequest,
+	type TracktionSnapshotRenderRange,
 } from './tracktion-snapshot-render-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
 
+type RenderUpload = TracktionDesktopArchiveUpload<ArrayBuffer>;
 interface TracktionDesktopRenderBridge {
-	renderSnapshot(request: TracktionSnapshotRenderRequest): Promise<ArrayBuffer>;
-	cancelSnapshotRender(id: string): Promise<void>;
+	beginRenderArchive(request: TracktionSnapshotRenderRange & Readonly<{ maximumBytes: number }>): ReturnType<RenderUpload['begin']>;
+	writeRenderArchive: RenderUpload['write'];
+	finishRenderArchive: RenderUpload['finish'];
+	abortRenderArchive: RenderUpload['abort'];
 }
 
-type SnapshotRenderer = (archive: Blob, range: TracktionSnapshotRenderRange, signal?: AbortSignal) => Promise<ArrayBuffer>;
 type RenderRange = TracktionSnapshotRenderRange & { readonly discard: number };
+const serializeDesktopRenders = serializeTracktionOperations();
 
-export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore, render: SnapshotRenderer = renderOnHost): ProductAudioMixRenderer {
+export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore): ProductAudioMixRenderer {
 	return async (project, options, signal) => {
 		signal?.throwIfAborted();
 		const range = mixRange(options);
-		return range ? await renderProject(project, range, store, render, signal ?? undefined) : null;
+		return range ? await renderProject(project, range, store, signal ?? undefined) : null;
 	};
 }
 
@@ -44,32 +46,24 @@ export function createTracktionCutPreviewRenderer(store: AudioEditorProjectStore
 		const end = afterEnd - (cutEnd - cutStart);
 		if (cutEnd <= cutStart || !isTracktionCutPreviewTrack(trackId) || !isTracktionSnapshotRenderRange(start, end)) return null;
 		return await renderProject(project, { start, end, discard, cutPreview: { trackId, start: cutStart, end: cutEnd } },
-			store, renderOnHost, signal);
+			store, signal);
 	};
 }
 
 export function createTracktionSpeedMixRenderer(store: AudioEditorProjectStore): EngineSpeedMixRenderer {
 	return async ({ project, endFrame, signal }) => {
 		return isTracktionSnapshotRenderRange(0, endFrame)
-			? await renderProject(project, { start: 0, end: endFrame, discard: 0 }, store, renderOnHost, signal ?? undefined)
+			? await renderProject(project, { start: 0, end: endFrame, discard: 0 }, store, signal ?? undefined)
 			: null;
 	};
 }
 
-async function renderProject(project: unknown, range: RenderRange, store: AudioEditorProjectStore, render: SnapshotRenderer, signal?: AbortSignal) {
+async function renderProject(project: unknown, range: RenderRange, store: AudioEditorProjectStore, signal?: AbortSignal) {
 	signal?.throwIfAborted();
 	const { discard, ...snapshot } = range;
 	if (!canStageTracktionEdit(project, snapshot.cutPreview && { previewTrackId: snapshot.cutPreview.trackId })) return null;
-	let blob: Blob | null;
-	try {
-		({ blob } = await exportScapeProject(project, store, { signal, maximumBlobBytes: tracktionSnapshotPcmBytes }));
-	} catch (error) {
-		if (error instanceof FileSizeWarningRequiredError) return null;
-		throw error;
-	}
-	signal?.throwIfAborted();
-	if (!blob) throw new Error('Soundscaper could not stage audio for Tracktion rendering.');
-	const bytes = await render(blob, snapshot, signal);
+	const bytes = await renderOnHost(project, store, snapshot, signal);
+	if (!bytes) return null;
 	const channels = await readTracktionPcm(bytes, project.sampleRate, range, signal);
 	return { channels, sampleRate: project.sampleRate, frameCount: range.end - range.start - discard };
 }
@@ -101,18 +95,21 @@ export function canStageTracktionEdit(project: unknown, projection?: TracktionEd
 	}
 }
 
-async function renderOnHost(archive: Blob, range: TracktionSnapshotRenderRange, signal?: AbortSignal): Promise<ArrayBuffer> {
+async function renderOnHost(project: SoundscaperProject, store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange,
+	signal?: AbortSignal): Promise<ArrayBuffer | null> {
 	const { soundscaperTracktion } = globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopRenderBridge };
 	if (soundscaperTracktion) {
-		const id = crypto.randomUUID().replaceAll('-', '');
-		const bytes = await archive.arrayBuffer();
-		signal?.throwIfAborted();
-		const cancel = () => { void soundscaperTracktion.cancelSnapshotRender(id).catch(console.error); };
-		signal?.addEventListener('abort', cancel, { once: true });
-		try { return await soundscaperTracktion.renderSnapshot({ id, archive: bytes, ...range }); }
-		catch (error) { signal?.throwIfAborted(); throw error; }
-		finally { signal?.removeEventListener('abort', cancel); }
+		return await serializeDesktopRenders(() => uploadDesktopTracktionArchive({
+			begin: (maximumBytes) => soundscaperTracktion.beginRenderArchive({ ...range, maximumBytes }),
+			write: soundscaperTracktion.writeRenderArchive, finish: soundscaperTracktion.finishRenderArchive,
+			abort: soundscaperTracktion.abortRenderArchive,
+		}, project, store, signal));
 	}
+	const { withWebTracktionArchive } = await import('./tracktion-web-project-archive.ts');
+	return await withWebTracktionArchive(project, store, signal, (archive) => renderWebArchive(archive, range, signal));
+}
+
+async function renderWebArchive(archive: Blob, range: TracktionSnapshotRenderRange, signal?: AbortSignal): Promise<ArrayBuffer> {
 	const host = createTracktionWebBridge(() => new Worker('/tracktion/tracktion-project-worker.js'));
 	const cancel = () => { void host.dispose().catch(console.error); };
 	signal?.throwIfAborted();

@@ -5,15 +5,22 @@ import { lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
+import type { ScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
 import {
-	isTracktionCutPreviewTrack, isTracktionSnapshotRenderRange, tracktionSnapshotArchiveBytes, tracktionSnapshotPcmBytes,
+	isTracktionCutPreviewTrack, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
 	type TracktionSnapshotRenderRange,
 } from '../src/soundscaper/tracktion-snapshot-render-contract.ts';
+import { createTracktionArchiveUploads } from './tracktion-archive-uploads.ts';
 import { stageTracktionLegacyDirectory } from './tracktion-legacy-project.ts';
 import type { TracktionCommand, TracktionReply } from './tracktion-peer-contract.ts';
+import { registerTracktionArchiveIpc, type TracktionIpcScope } from './tracktion-project-ipc.ts';
 
-export const TRACKTION_RENDER_SNAPSHOT = 'soundscaper-tracktion:render-snapshot';
-export const TRACKTION_CANCEL_SNAPSHOT_RENDER = 'soundscaper-tracktion:cancel-snapshot-render';
+export const tracktionRenderArchiveChannels = {
+	begin: 'soundscaper-tracktion:render-archive:begin',
+	write: 'soundscaper-tracktion:render-archive:write',
+	finish: 'soundscaper-tracktion:render-archive:finish',
+	abort: 'soundscaper-tracktion:render-archive:abort',
+} as const;
 
 interface Peer {
 	request<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>>;
@@ -25,44 +32,21 @@ interface RenderPorts {
 	startPeer(location: Readonly<{ mode: 'open'; projectDirectory: string; exchangeDirectory: string; stateDirectory: string }>): Promise<Peer>;
 }
 
-export function createTracktionSnapshotRenderService(ports: RenderPorts) {
-	const active = new Map<string, { controller: AbortController; result: Promise<ArrayBuffer> }>();
-	let disposed = false;
-
-	async function render(input: unknown): Promise<ArrayBuffer> {
-		const required = ['id', 'archive', 'start', 'end'];
-		const { id, archive, start, end, cutPreview } = readClosedDomainRecord(input, 'Tracktion snapshot render',
-			[...required, 'cutPreview'], required);
-		if (disposed || !isHandle(id) || active.has(id) || !(archive instanceof ArrayBuffer)
-			|| archive.byteLength === 0 || archive.byteLength > tracktionSnapshotArchiveBytes
-			|| typeof start !== 'number' || typeof end !== 'number' || !isTracktionSnapshotRenderRange(start, end)) {
-			throw new TypeError('The Tracktion snapshot render request is invalid.');
-		}
-		const range = cutPreview === undefined ? { start, end } : { start, end, cutPreview: readCutPreview(cutPreview, start, end) };
-		const controller = new AbortController();
-		const result = renderSnapshot(ports, archive, range, controller.signal);
-		active.set(id, { controller, result });
-		try { return await result; }
-		finally { active.delete(id); }
-	}
-
-	function cancel(id: unknown): void {
-		if (!isHandle(id)) throw new TypeError('The Tracktion snapshot render handle is invalid.');
-		active.get(id)?.controller.abort();
-	}
-
-	async function dispose(): Promise<void> {
-		disposed = true;
-		const operations = [...active.values()];
-		for (const { controller } of operations) controller.abort();
-		await Promise.allSettled(operations.map(({ result }) => result));
-	}
-
-	return { render, cancel, dispose };
+export function registerTracktionSnapshotRenderIpc(ports: RenderPorts, scope: Pick<TracktionIpcScope, 'handle' | 'documentFor'>) {
+	const archives = createTracktionArchiveUploads<TracktionSnapshotRenderRange, ArrayBuffer>(ports.scratchRoot, 'render');
+	registerTracktionArchiveIpc(scope, tracktionRenderArchiveChannels, archives, readAdmission,
+		() => (source, range, signal) => renderSnapshot(ports, source, range, signal));
+	return { dispose: archives.dispose, revokeOwner: archives.revokeOwner };
 }
 
-function isHandle(value: unknown): value is string {
-	return typeof value === 'string' && /^[a-f0-9]{32}$/u.test(value);
+function readAdmission(input: unknown) {
+	const required = ['maximumBytes', 'start', 'end'];
+	const { maximumBytes, start, end, cutPreview } = readClosedDomainRecord(input, 'Tracktion snapshot render', [...required, 'cutPreview'], required);
+	if (typeof start !== 'number' || typeof end !== 'number' || !isTracktionSnapshotRenderRange(start, end)) {
+		throw new TypeError('The Tracktion snapshot render range is invalid.');
+	}
+	const context = cutPreview === undefined ? { start, end } : { start, end, cutPreview: readCutPreview(cutPreview, start, end) };
+	return { maximumBytes, context };
 }
 
 function readCutPreview(value: unknown, from: number, until: number) {
@@ -74,7 +58,7 @@ function readCutPreview(value: unknown, from: number, until: number) {
 	return { trackId, start, end };
 }
 
-async function renderSnapshot(ports: RenderPorts, archive: ArrayBuffer, range: TracktionSnapshotRenderRange, signal: AbortSignal): Promise<ArrayBuffer> {
+async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSource, range: TracktionSnapshotRenderRange, signal: AbortSignal): Promise<ArrayBuffer> {
 	await mkdir(ports.scratchRoot, { recursive: true, mode: 0o700 });
 	signal.throwIfAborted();
 	const scratch = await mkdtemp(join(ports.scratchRoot, 'render-'));
@@ -82,7 +66,7 @@ async function renderSnapshot(ports: RenderPorts, archive: ArrayBuffer, range: T
 		const projectDirectory = join(scratch, 'project');
 		const exchangeDirectory = join(scratch, 'exchange');
 		const { start, end, cutPreview } = range;
-		await stageTracktionLegacyDirectory(projectDirectory, new Blob([archive]), signal, tracktionSnapshotPcmBytes,
+		await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
 			{ timelineOnly: true, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
 		await Promise.all(['input', 'output'].map((name) => mkdir(join(exchangeDirectory, name), { recursive: true, mode: 0o700 })));
 		signal.throwIfAborted();

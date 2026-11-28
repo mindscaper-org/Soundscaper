@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path';
 
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess } from 'electron/main';
 
-import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
+import type { TracktionOpenedProject, TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
+import { createTracktionArchiveUploads } from './tracktion-archive-uploads.ts';
 import { IPC, READ_CAPABILITY_PREFIX } from './constants.js';
 import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
 import { DesktopMainWindowClose } from './main-window-recovery.ts';
@@ -16,12 +17,11 @@ import type { TracktionLinkedMedia } from './tracktion-linked-media.ts';
 import type { TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
 import type { TracktionLaunch } from './tracktion-peer.ts';
 import { createTracktionPendingProjects, type TracktionPendingProjects } from './tracktion-pending-projects.ts';
-import { createTracktionPlaybackArchives } from './tracktion-playback-archives.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import { registerTracktionProjectIpc, TRACKTION_PROJECT_LOST, TRACKTION_PROJECT_REQUEST, tracktionPlaybackArchiveChannels } from './tracktion-project-ipc.ts';
 import type { TracktionProjectLibrary } from './tracktion-project-library.ts';
 import { TracktionProjectService } from './tracktion-project-service.ts';
-import { createTracktionSnapshotRenderService, TRACKTION_CANCEL_SNAPSHOT_RENDER, TRACKTION_RENDER_SNAPSHOT } from './tracktion-snapshot-render.ts';
+import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels } from './tracktion-snapshot-render.ts';
 import { startTracktionUtilitySession } from './tracktion-utility-session.ts';
 
 // Chromium identifies IndexedDB and OPFS by both the session partition and origin.
@@ -98,8 +98,7 @@ export async function openTracktionWindow(options: {
 		utilityProcess.fork, options.utilityEntry ?? resolve(import.meta.dirname, 'tracktion-utility-process.ts'), { ...launch, executable },
 		options.pluginLibrary ?? options.offlineEffects,
 	);
-	const renders = createTracktionSnapshotRenderService({ scratchRoot: options.scratchRoot, startPeer });
-	const archives = createTracktionPlaybackArchives(options.scratchRoot);
+	const archives = createTracktionArchiveUploads<number, TracktionOpenedProject>(options.scratchRoot, 'playback');
 	const audioPreferences = tracktionAudioPreferences(join(app.getPath('userData'), 'Tracktion Audio Setup.json'));
 	const capture = createTracktionLiveInputService({ scratchRoot: options.scratchRoot, preferences: audioPreferences, startPeer });
 	const service = new TracktionProjectService({
@@ -127,6 +126,7 @@ export async function openTracktionWindow(options: {
 	});
 	let documentOwner = {};
 	const ownerFor = () => documentOwner;
+	const renders = registerTracktionSnapshotRenderIpc({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
 	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
 	const libraryIpc = options.projectLibrary.registerRenderer({
 		handle, removeHandler, ownerFor,
@@ -144,15 +144,14 @@ export async function openTracktionWindow(options: {
 		const retired = documentOwner;
 		documentOwner = {};
 		pendingProjects.retire(retired);
-		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired), archives.revokeOwner(retired)]).catch(console.error);
+		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
+			archives.revokeOwner(retired), renders.revokeOwner(retired)]).catch(console.error);
 	}
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
 		if (isMainFrame && !isSameDocument) retireDocumentOwner();
 	});
 	window.webContents.on('render-process-gone', retireDocumentOwner);
 	registerTracktionProjectIpc({ handle, ownerFor: () => window, documentFor: ownerFor, service, archives });
-	handle(TRACKTION_RENDER_SNAPSHOT, (_event, value) => renders.render(value));
-	handle(TRACKTION_CANCEL_SNAPSHOT_RENDER, (_event, value) => renders.cancel(value));
 	handle(tracktionLiveInputChannels.open, (_event, value) => capture.open(value));
 	handle(tracktionLiveInputChannels.read, (_event, value) => capture.read(value));
 	handle(tracktionLiveInputChannels.close, (_event, value) => capture.close(value));
@@ -164,9 +163,9 @@ export async function openTracktionWindow(options: {
 		ipcMain.removeHandler(IPC.respondToClose);
 		pendingProjects.detach();
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
-		for (const channel of Object.values(tracktionPlaybackArchiveChannels)) ipcMain.removeHandler(channel);
-		ipcMain.removeHandler(TRACKTION_RENDER_SNAPSHOT);
-		ipcMain.removeHandler(TRACKTION_CANCEL_SNAPSHOT_RENDER);
+		for (const channels of [tracktionPlaybackArchiveChannels, tracktionRenderArchiveChannels]) {
+			for (const channel of Object.values(channels)) ipcMain.removeHandler(channel);
+		}
 		for (const channel of Object.values(tracktionLiveInputChannels)) ipcMain.removeHandler(channel);
 		browserSession.protocol.unhandle(scheme);
 		browserSession.unregisterPreloadScript(libraryPreload);

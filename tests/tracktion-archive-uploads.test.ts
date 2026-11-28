@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 
-import { createTracktionPlaybackArchives } from '../desktop/tracktion-playback-archives.ts';
+import { createTracktionArchiveUploads } from '../desktop/tracktion-archive-uploads.ts';
 import type { TracktionOpenedProject } from '../src/soundscaper/tracktion-project-contract.ts';
 import { deferred } from './helpers/async-test-control.ts';
 
@@ -28,7 +28,7 @@ test('a bounded sequential upload opens with the requested varispeed and release
 		assert.equal(source.size, 4);
 		assert.deepEqual(await source.read({ offset: 1, length: 2, signal }), Uint8Array.of(2, 3));
 		return edit;
-	}), { opened: edit, byteLength: 4 });
+	}), { result: edit, byteLength: 4 });
 	assert.deepEqual(await readdir(root), []);
 	await assert.rejects(archive.finish(owner, writeId, async () => edit), /unknown/u);
 });
@@ -58,7 +58,7 @@ test('renderer retirement cancels an in-flight native open and removes its priva
 
 async function fixture(t: TestContext) {
 	const root = await mkdtemp(join(tmpdir(), 'tracktion-playback-test-'));
-	const archive = createTracktionPlaybackArchives(root);
+	const archive = createTracktionArchiveUploads<number, TracktionOpenedProject>(root, 'playback');
 	t.after(async () => {
 		try { await archive.dispose(); }
 		finally { await rm(root, { force: true, recursive: true }); }
