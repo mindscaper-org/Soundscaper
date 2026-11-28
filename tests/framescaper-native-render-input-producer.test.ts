@@ -15,10 +15,8 @@ import {
 	fingerprintNativeMediaPlan,
 	NativeMediaPlanViolationError,
 } from '../src/common/editor/native-media-plan-canonical-form.ts';
-import type {
-	FramescaperNativeRenderInputV1,
-} from '../src/common/editor/ui/framescaper-native-services-lifecycle-bridge.ts';
-import type { UnifiedExactRenderPlanV14 } from '../src/common/editor/unified-exact-render-plan.ts';
+import { nativeRgbaFramePackV1ByteLength } from '../src/common/editor/native-rgba-frame-pack-v1-contract.ts';
+import { inspectWavLayout } from '../src/common/editor/wav.js';
 import {
 	FRAMESCAPER_NATIVE_MEDIA_PROJECT_RUNTIME_PROFILE as PROFILE,
 } from '../src/framescaper/editor-domain-runtime-profile.ts';
@@ -28,7 +26,6 @@ import {
 import {
 	FRAMESCAPER_NATIVE_RENDER_INPUT_PRODUCER_DEPENDENCIES_NATIVE_MEDIA as DEFAULTS,
 	createFramescaperNativeCarrierFrameSourceNativeMedia as createFrameSource,
-	createFramescaperNativeRenderInputProducerNativeMedia as createProducer,
 	resolveFramescaperNativeRenderInputProducerDependenciesNativeMedia as resolveDependencies,
 	streamFramescaperNativeRenderCarrierNativeMedia as streamCarrier,
 	type FramescaperNativeRenderInputProducerAuthorityNativeMedia as ProducerAuthority,
@@ -36,6 +33,9 @@ import {
 	type FramescaperNativeRenderInputRequestNativeMedia as InputRequest,
 	type NativeRenderInputStoreNativeMedia as Store,
 } from '../src/framescaper/editor-native-render-input-producer.ts';
+import {
+	createFramescaperNativeRenderInputStreamProducerNativeMedia as createProducer,
+} from '../src/framescaper/editor-native-render-input-stream-core.ts';
 import {
 	framescaperProjectFinishingFoundationShapeNativeMedia as foundationShape,
 } from '../src/framescaper/editor-project-native-media-foundation.ts';
@@ -50,29 +50,28 @@ import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';
 
 type Data = Record<string, unknown>;
 
-const CARRIER_SHA = 'a1'.repeat(32);
-const AUDIO_SHA = 'b2'.repeat(32);
-
 /** One 2x2, single-frame video project: the smallest plan the V14 authority mints. */
-function projectOptions(): Data {
+function projectOptions(includeAudio: boolean): Data {
 	const options = framescaperV20Options();
-	options.sources = (options.sources as Data[]).filter(({ kind }) => kind === 'video').map((source) => ({
-		...source, width: 2, height: 2, sourceFrameCount: 1, frameRate: { num: 1, den: 1 },
-		timingDecision: { mode: 'conform-cfr-at-ingest', rate: { num: 1, den: 1 } },
-	}));
-	options.clips = (options.clips as Data[]).filter(({ kind }) => kind === 'video')
-		.map((clip) => ({ ...clip, sequenceFrameCount: 1, sourceFrameCount: 1 }));
+	options.sources = (options.sources as Data[]).filter(({ kind }) => kind === 'video' || includeAudio)
+		.map((source) => source.kind !== 'video' ? source : ({
+			...source, width: 2, height: 2, sourceFrameCount: 1, frameRate: { num: 1, den: 1 },
+			timingDecision: { mode: 'conform-cfr-at-ingest', rate: { num: 1, den: 1 } },
+		}));
+	options.clips = (options.clips as Data[]).filter(({ kind }) => kind === 'video' || includeAudio)
+		.map((clip) => clip.kind !== 'video' ? clip : ({ ...clip, sequenceFrameCount: 1, sourceFrameCount: 1 }));
 	options.projectBin = {
 		clips: (options.projectBin as { clips: Data[] }).clips
 			.map((clip) => ({ ...clip, sequenceFrameCount: 1, sourceFrameCount: 1 })),
 	};
-	options.tracks = (options.tracks as Data[]).filter(({ type }) => type === 'video');
-	options.sequences = [{ id: 'main-sequence', rate: { num: 1, den: 1 }, trackIds: ['video-track'] }];
+	const tracks = (options.tracks as Data[]).filter(({ type }) => type === 'video' || includeAudio);
+	options.tracks = tracks;
+	options.sequences = [{ id: 'main-sequence', rate: { num: 1, den: 1 }, trackIds: tracks.map(({ id }) => id) }];
 	return options;
 }
 
-function fixture(mutate: (options: Data) => void = () => undefined) {
-	const options = projectOptions();
+function fixture(mutate: (options: Data) => void = () => undefined, includeAudio = false) {
+	const options = projectOptions(includeAudio);
 	mutate(options);
 	const project = createFramescaperProjectNativeMedia(PROFILE, options);
 	const plan = createFramescaperProjectUnifiedExactRenderPlanNativeMedia(
@@ -119,7 +118,7 @@ function authorityDouble(operation: ProductNativeRenderInputOperation) {
 	}) as ProducerAuthority };
 }
 
-/** The four required ports the producer never reaches once its carrier is injected. */
+/** The render ports reserved until the admitted stream starts. */
 function unusedPorts(): Dependencies {
 	const refuse = (name: string) => () => { throw new Error(`${name} is not reached by this test.`); };
 	return {
@@ -128,19 +127,6 @@ function unusedPorts(): Dependencies {
 		createResolver: refuse('resolver') as unknown as Dependencies['createResolver'],
 		createRenderer: refuse('renderer') as unknown as Dependencies['createRenderer'],
 	};
-}
-
-function carrierBytes() {
-	return Object.freeze({
-		byteLength: 4, sha256: CARRIER_SHA, bytes: new Blob([Uint8Array.of(7, 7, 7, 7)]),
-	});
-}
-
-function audioInput(): FramescaperNativeRenderInputV1 {
-	return Object.freeze({
-		role: 'staged-audio-mix' as const, byteLength: 2, sha256: AUDIO_SHA,
-		bytes: new Blob([Uint8Array.of(1, 2)]),
-	});
 }
 
 function producerFor(
@@ -154,8 +140,6 @@ function producerFor(
 		double, authority,
 		produce: createProducer(PROFILE, authority.value, {
 			...unusedPorts(),
-			produceCarrier: (async () => carrierBytes()) as unknown as Dependencies['produceCarrier'],
-			produceAudio: (async () => null) as unknown as Dependencies['produceAudio'],
 			...overrides,
 		}),
 	};
@@ -168,27 +152,25 @@ function leasedTiming(release: (lease: VideoExportTimingIndexLease) => void): De
 	}) as Dependencies['acquireTiming'];
 }
 
-test('complete carrier dependencies resolve to a frozen record that fills in both producers', () => {
+test('complete streaming dependencies resolve to a frozen record', () => {
 	const ports = unusedPorts();
 
 	const resolved = resolveDependencies(ports);
 
 	assert.equal(Object.isFrozen(resolved), true);
-	assert.equal(typeof resolved.produceCarrier, 'function');
-	assert.equal(typeof resolved.produceAudio, 'function');
 	assert.equal(resolved.acquireTiming, ports.acquireTiming);
 	assert.equal(resolved.createCanvas, ports.createCanvas);
 	assert.equal(resolved.createImageSequenceResolver, undefined);
 });
 
-test('supplied carrier and audio producers survive dependency resolution unreplaced', () => {
-	const produceCarrier = (async () => carrierBytes()) as unknown as Dependencies['produceCarrier'];
-	const produceAudio = (async () => null) as unknown as Dependencies['produceAudio'];
+test('supplied native image dependencies survive dependency resolution unreplaced', () => {
+	const createImageSequenceResolver = DEFAULTS.createImageSequenceResolver;
+	const resolveNativeBridge = () => null;
 
-	const resolved = resolveDependencies({ ...unusedPorts(), produceCarrier, produceAudio });
+	const resolved = resolveDependencies({ ...unusedPorts(), createImageSequenceResolver, resolveNativeBridge });
 
-	assert.equal(resolved.produceCarrier, produceCarrier);
-	assert.equal(resolved.produceAudio, produceAudio);
+	assert.equal(resolved.createImageSequenceResolver, createImageSequenceResolver);
+	assert.equal(resolved.resolveNativeBridge, resolveNativeBridge);
 });
 
 test('the default dependency bundle refuses a host without a document and uses one when present', (t: TestContext) => {
@@ -212,39 +194,36 @@ test('the default dependency bundle refuses a host without a document and uses o
 	assert.deepEqual(created, ['canvas']);
 });
 
-test('a produced render input pairs the frozen evaluated carrier with the staged audio mix', async () => {
-	const { project, request } = fixture();
-	const seen: { plan?: UnifiedExactRenderPlanV14; project?: FramescaperProjectNativeMedia } = {};
-	const { produce, double, authority } = producerFor(project, {
-		produceCarrier: (async (plan: UnifiedExactRenderPlanV14, carried: FramescaperProjectNativeMedia) => {
-			seen.plan = plan; seen.project = carried; return carrierBytes();
-		}) as unknown as Dependencies['produceCarrier'],
-		produceAudio: (async () => audioInput()) as unknown as Dependencies['produceAudio'],
-	});
+test('a plan with audio reserves the exact picture pack and staged float WAV mix', async () => {
+	const { project, plan, request } = fixture(() => undefined, true);
+	const { produce, double, authority } = producerFor(project);
 
-	const inputs = await produce(request);
-
-	assert.equal(Object.isFrozen(inputs), true);
-	assert.deepEqual(inputs.map(({ role }) => role), ['evaluated-rgba-frame-pack', 'staged-audio-mix']);
-	assert.equal(inputs[0]?.sha256, CARRIER_SHA);
-	assert.equal(inputs[0]?.byteLength, 4);
-	assert.equal(Object.isFrozen(inputs[0]), true);
-	assert.equal(inputs[1]?.sha256, AUDIO_SHA);
-	assert.equal(seen.plan?.version, 14);
-	assert.equal(seen.project?.id, project.id);
-	assert.notEqual(seen.project, project, 'the producer carries its own admitted project clone');
+	const input = await produce(request);
+	assert.equal(plan.output.includeAudio, true);
+	assert.equal(Object.isFrozen(input), true);
+	assert.equal(input.carrierByteLength, nativeRgbaFramePackV1ByteLength({
+		width: plan.output.canvas.width, height: plan.output.canvas.height, frameCount: plan.output.frameCount,
+	}));
+	assert.ok(input.audio);
+	assert.equal(Object.isFrozen(input.audio), true);
+	assert.equal(input.audio.role, 'staged-audio-mix');
+	assert.equal(input.audio.byteLength, inspectWavLayout({
+		sampleRate: 48_000, channelCount: 2, totalFrames: 48_000, bitDepth: 32, float: true,
+	}).byteLength);
 	assert.equal(authority.calls.begin, 1);
 	assert.equal(double.calls.finish, 1);
 });
 
-test('a plan that carries no audio yields the evaluated carrier alone', async () => {
-	const { project, request } = fixture();
+test('a plan without audio reserves only the evaluated picture pack', async () => {
+	const { project, plan, request } = fixture();
 	const { produce, double } = producerFor(project);
 
-	const inputs = await produce(request);
+	const input = await produce(request);
 
-	assert.equal(inputs.length, 1);
-	assert.equal(inputs[0]?.role, 'evaluated-rgba-frame-pack');
+	assert.equal(input.audio, null);
+	assert.equal(input.carrierByteLength, nativeRgbaFramePackV1ByteLength({
+		width: plan.output.canvas.width, height: plan.output.canvas.height, frameCount: plan.output.frameCount,
+	}));
 	assert.equal(double.calls.finish, 1);
 });
 
@@ -299,31 +278,37 @@ test('a plan minted for a different project no longer matches its current projec
 	assert.equal(double.calls.finish, 1);
 });
 
-test('a cancelled operation refuses production with its own abort reason before the carrier runs', async () => {
+test('cancellation preserves the abort reason before reservations and streaming', async () => {
 	const { project, request } = fixture();
 	const reason = new Error('the controller moved on');
 	let carrierCalls = 0;
 	const { produce, double } = producerFor(project, {
-		produceCarrier: (async () => {
-			carrierCalls += 1; return carrierBytes();
-		}) as unknown as Dependencies['produceCarrier'],
+		async acquireTiming() { carrierCalls += 1; throw new Error('cancelled timing was reached'); },
 	});
+	const input = await produce(request);
 	double.controller.abort(reason);
-
+	await assert.rejects(() => input.stream({ write: () => undefined }), (error: unknown) => error === reason);
 	await assert.rejects(() => produce(request), (error: unknown) => error === reason);
 	assert.equal(carrierCalls, 0);
-	assert.equal(double.calls.finish, 1);
+	assert.equal(double.calls.finish, 3);
 });
 
 test('a carrier failure is rethrown unchanged once the operation has been finished', async () => {
 	const { project, request } = fixture();
-	const failure = new Error('the frame pack could not be spooled');
-	const { produce, double } = producerFor(project, {
-		produceCarrier: (async () => { throw failure; }) as unknown as Dependencies['produceCarrier'],
+	const failure = new Error('the renderer could not acquire its timing lease');
+	const { produce, double, authority } = producerFor(project, {
+		async acquireTiming(exportProject) {
+			assert.notStrictEqual(exportProject, project);
+			throw failure;
+		},
 	});
 
-	await assert.rejects(() => produce(request), (error: unknown) => error === failure);
-	assert.equal(double.calls.finish, 1);
+	const input = await produce(request);
+	const sink = { write: () => undefined };
+	await assert.rejects(() => input.stream(sink), (error: unknown) => error === failure);
+	await assert.rejects(() => input.stream(sink), /one-shot/u);
+	assert.equal(authority.calls.begin, 2);
+	assert.equal(double.calls.finish, 2);
 });
 
 test('a cleanup failure on its own surfaces as the only render-input failure', async () => {
@@ -337,18 +322,21 @@ test('a cleanup failure on its own surfaces as the only render-input failure', a
 test('a carrier failure and a cleanup failure aggregate with the carrier failure as the cause', async () => {
 	const { project, request } = fixture();
 	const cleanupFailure = new Error('the authority lease would not close');
-	const carrierFailure = new Error('the frame pack could not be spooled');
-	const { produce } = producerFor(project, {
-		produceCarrier: (async () => { throw carrierFailure; }) as unknown as Dependencies['produceCarrier'],
-	}, () => { throw cleanupFailure; });
+	const carrierFailure = new Error('the renderer could not acquire its timing lease');
+	let finishes = 0;
+	const { produce, double } = producerFor(project, {
+		async acquireTiming() { throw carrierFailure; },
+	}, () => { if (++finishes === 2) throw cleanupFailure; });
 
-	await assert.rejects(() => produce(request), (error: unknown) => {
+	const input = await produce(request);
+	await assert.rejects(() => input.stream({ write: () => undefined }), (error: unknown) => {
 		assert.ok(error instanceof AggregateError);
 		assert.deepEqual(error.errors, [carrierFailure, cleanupFailure]);
 		assert.equal(error.cause, carrierFailure);
-		assert.match(error.message, /production and authority cleanup failed/u);
+		assert.match(error.message, /live carrier streaming and authority cleanup failed/u);
 		return true;
 	});
+	assert.equal(double.calls.finish, 2);
 });
 
 test('the carrier frame source clocks the plan canvas across the requested sample range', () => {

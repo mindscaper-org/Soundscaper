@@ -26,7 +26,6 @@ import {
 	resolveFramescaperNativeServicesBridge,
 	type FramescaperNativeServicesBridge,
 } from '../common/editor/ui/framescaper-native-services-bridge.ts';
-import type { FramescaperNativeRenderInputV1 } from '../common/editor/ui/framescaper-native-services-lifecycle-bridge.ts';
 import {
 	createVideoKeyframeOfflineHtmlVideoSourceResolver,
 } from '../common/editor/ui/video-keyframe-offline-html-video-source-resolver.ts';
@@ -46,20 +45,10 @@ import { findClip, findSource } from '../common/editor/project.js';
 import type { UnifiedExactRenderPlanV14 } from '../common/editor/unified-exact-render-plan.ts';
 import type { FramescaperSelectedOpenFxExecutionNativeMedia } from './selected-native-media-openfx-exact-planes.ts';
 import {
-	createFramescaperNativeRgbaFramePackV1,
 	streamFramescaperNativeRgbaFramePackV1,
 	type FramescaperNativeRgbaFramePackV1Sink,
 } from './native-render-frame-pack-v1.ts';
-import { createFramescaperNativeOpfsFramePackCollector } from './native-render-opfs-spool.ts';
-import { createFramescaperNativeAudioCarrierNativeMedia } from './editor-native-render-audio-carrier.ts';
-import {
-	admitFramescaperNativeRenderInputAuthorityNativeMedia,
-	admitFramescaperNativeRenderInputRequestNativeMedia,
-	assertFramescaperNativeRenderOperationCurrentNativeMedia,
-	currentFramescaperNativeRenderPlanNativeMedia,
-	currentFramescaperNativeRenderProjectNativeMedia,
-} from './editor-native-render-input-admission.ts';
-import { framescaperProjectFinishingFoundationShapeNativeMedia } from './editor-project-native-media-foundation.ts';
+import type { framescaperProjectFinishingFoundationShapeNativeMedia } from './editor-project-native-media-foundation.ts';
 import type { FramescaperProjectNativeMedia } from './editor-project-native-media.ts';
 import { FRAMESCAPER_FINISHING_PROJECT_RUNTIME_PROFILE } from './editor-domain-runtime-profile.ts';
 import {
@@ -108,8 +97,6 @@ export interface FramescaperNativeRenderInputProducerDependenciesNativeMedia {
 	readonly createImageSequenceResolver?: typeof createFramescaperNativeImageSequenceSourceResolver;
 	readonly resolveNativeBridge?: () => FramescaperNativeServicesBridge | null;
 	readonly createRenderer: typeof createVideoKeyframeOfflineRgbaRenderer;
-	readonly produceCarrier?: typeof renderCarrier;
-	readonly produceAudio?: typeof createFramescaperNativeAudioCarrierNativeMedia;
 	readonly openFxExecute?: FramescaperSelectedOpenFxExecutionNativeMedia['execute'];
 }
 
@@ -125,83 +112,7 @@ export const FRAMESCAPER_NATIVE_RENDER_INPUT_PRODUCER_DEPENDENCIES_NATIVE_MEDIA 
 	createImageSequenceResolver: createFramescaperNativeImageSequenceSourceResolver,
 	resolveNativeBridge: () => resolveFramescaperNativeServicesBridge(),
 	createRenderer: createVideoKeyframeOfflineRgbaRenderer,
-	produceCarrier: renderCarrier,
-	produceAudio: createFramescaperNativeAudioCarrierNativeMedia,
 });
-
-/** Produce the durable evaluated-RGBA carrier bound to the immutable selected V14 plan. */
-export function createFramescaperNativeRenderInputProducerNativeMedia(
-	profile: unknown,
-	authorityValue: FramescaperNativeRenderInputProducerAuthorityNativeMedia,
-	dependenciesValue: FramescaperNativeRenderInputProducerDependenciesNativeMedia =
-		FRAMESCAPER_NATIVE_RENDER_INPUT_PRODUCER_DEPENDENCIES_NATIVE_MEDIA,
-): (request: FramescaperNativeRenderInputRequestNativeMedia) => Promise<readonly FramescaperNativeRenderInputV1[]> {
-	const authority = admitFramescaperNativeRenderInputAuthorityNativeMedia(authorityValue);
-	const dependencies = resolveFramescaperNativeRenderInputProducerDependenciesNativeMedia(dependenciesValue);
-	return async (requestValue) => {
-		const request = admitFramescaperNativeRenderInputRequestNativeMedia(requestValue);
-		const operation = authority.authority.begin();
-		let result: readonly FramescaperNativeRenderInputV1[] | null = null;
-		let primary: unknown;
-		let hasPrimary = false;
-		try {
-			assertFramescaperNativeRenderOperationCurrentNativeMedia(operation);
-			const project = currentFramescaperNativeRenderProjectNativeMedia(profile, operation.project, request);
-			const plan = currentFramescaperNativeRenderPlanNativeMedia(profile, project, request);
-			const carrier = await dependencies.produceCarrier(
-				plan, project, authority.store, operation, dependencies,
-			);
-			const audio = await dependencies.produceAudio(
-				plan, framescaperProjectFinishingFoundationShapeNativeMedia(project), operation,
-			);
-			assertFramescaperNativeRenderOperationCurrentNativeMedia(operation);
-			result = Object.freeze([Object.freeze({
-				role: 'evaluated-rgba-frame-pack' as const,
-				byteLength: carrier.byteLength,
-				sha256: carrier.sha256,
-				bytes: carrier.bytes,
-			}), ...(audio ? [audio] : [])]);
-		} catch (error) {
-			primary = error;
-			hasPrimary = true;
-		}
-		let cleanupFailure: unknown;
-		let hasCleanupFailure = false;
-		try { operation.finish(); } catch (error) {
-			cleanupFailure = error;
-			hasCleanupFailure = true;
-		}
-		if (hasPrimary || hasCleanupFailure) {
-			if (hasPrimary && !hasCleanupFailure) throw primary;
-			if (!hasPrimary) throw cleanupFailure;
-			throw new AggregateError(
-				[primary, cleanupFailure],
-				'nativeMedia carrier production and authority cleanup failed.',
-				{ cause: primary },
-			);
-		}
-		if (!result) throw new Error('Selected nativeMedia carrier production returned no exact input.');
-		return result;
-	};
-}
-
-async function renderCarrier(
-	plan: UnifiedExactRenderPlanV14,
-	project: FramescaperProjectNativeMedia,
-	store: NativeRenderInputStoreNativeMedia,
-	operation: ProductNativeRenderInputOperation,
-	dependencies: FramescaperNativeRenderInputProducerDependenciesNativeMedia,
-) {
-	return executeCarrier(plan, project, store, operation, dependencies, (prepared) => (
-		createFramescaperNativeRgbaFramePackV1({
-			width: prepared.width, height: prepared.height, frameCount: prepared.frameCount,
-			frameRate: plan.output.frameRate, signal: operation.signal,
-			assertCurrent: operation.assertCurrent,
-			renderFrame: (ordinal, output) => prepared.render(ordinal, output),
-			createCollector: createFramescaperNativeOpfsFramePackCollector,
-		})
-	));
-}
 
 export async function streamFramescaperNativeRenderCarrierNativeMedia(
 	plan: UnifiedExactRenderPlanV14, project: FramescaperProjectNativeMedia,
@@ -488,13 +399,10 @@ export function resolveFramescaperNativeRenderInputProducerDependenciesNativeMed
 		|| typeof value.createResolver !== 'function' || typeof value.createRenderer !== 'function'
 		|| (value.createImageSequenceResolver !== undefined && typeof value.createImageSequenceResolver !== 'function')
 		|| (value.resolveNativeBridge !== undefined && typeof value.resolveNativeBridge !== 'function')
-		|| (value.produceCarrier !== undefined && typeof value.produceCarrier !== 'function')
-		|| (value.produceAudio !== undefined && typeof value.produceAudio !== 'function')
 		|| (value.openFxExecute !== undefined && typeof value.openFxExecute !== 'function')) {
 		throw new TypeError('Selected nativeMedia carrier dependencies are incomplete.');
 	}
-	return Object.freeze({ ...value, produceCarrier: value.produceCarrier ?? renderCarrier,
-		produceAudio: value.produceAudio ?? createFramescaperNativeAudioCarrierNativeMedia });
+	return Object.freeze({ ...value });
 }
 function exactBlobStore(store: NativeRenderInputStoreNativeMedia) {
 	return Object.freeze({ async loadMediaAsset(storageKey: string, options?: Readonly<{ signal?: AbortSignal }>) {

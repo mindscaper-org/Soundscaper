@@ -11,8 +11,11 @@ import {
 	admitFramescaperNativeRenderInputRequestNativeMedia as admitRequest,
 } from '../src/framescaper/editor-native-render-input-admission.ts';
 import {
-	createFramescaperNativeRenderInputProducerNativeMedia as createProducer,
+	FRAMESCAPER_NATIVE_RENDER_INPUT_PRODUCER_DEPENDENCIES_NATIVE_MEDIA as DEFAULTS,
 } from '../src/framescaper/editor-native-render-input-producer.ts';
+import {
+	createFramescaperNativeRenderInputStreamProducerNativeMedia as createProducer,
+} from '../src/framescaper/editor-native-render-input-stream-core.ts';
 import {
 	createFramescaperNativeRenderInputStreamProducer as createStreamProducer,
 } from '../src/framescaper/editor-native-render-input-stream-producer.ts';
@@ -36,6 +39,13 @@ function request(overrides: Data = {}): Data {
 		...overrides,
 	};
 }
+
+test('the render input module omits the retired whole-Blob producer and its defaults', async () => {
+	const producer = await import('../src/framescaper/editor-native-render-input-producer.ts');
+	assert.equal(Object.hasOwn(producer, 'createFramescaperNativeRenderInputProducerNativeMedia'), false);
+	assert.equal(Object.hasOwn(DEFAULTS, 'produceCarrier'), false);
+	assert.equal(Object.hasOwn(DEFAULTS, 'produceAudio'), false);
+});
 
 test('a complete render-input authority is admitted unchanged', () => {
 	const value = authority();
