@@ -1,15 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSoundscaperAutomationSession } from '../src/soundscaper/editor-automation-session.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectHistory, executeSoundscaperProjectCommand, redoSoundscaperProjectCommand,
 	undoSoundscaperProjectCommand } from '../src/soundscaper/editor-project-history.ts';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { stripParameterDescriptor } from '../src/common/editor/effect-parameter-descriptors.ts';
 import { evaluateAutomationLaneAtFrameV21 as evaluate, normalizeAutomationLaneV21, type AutomationLaneV21 } from '../src/common/editor/automation-lane-v21.ts';
-import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
 import { commitAutomationWriteModeV21, type AutomationWriteModeV21 } from '../src/common/editor/automation-write-mode-v21.ts';
+import { sampleFrameToBeat } from '../src/common/editor/timeline-tempo-inverse.ts';
 import type { InterpolationShape } from '../src/common/editor/interpolation-curve.ts';
 
 for (const musical of [false, true]) for (const kind of ['linear', 'hold', 'eased', 'bezier'] as const) {
@@ -35,12 +34,6 @@ for (const mode of ['trim', 'latch', 'write'] as const) test(`${mode} capture al
 	const fixture = createFixture(false, 'eased'), original = fixture.lane;
 	fixture.capture(mode);
 	assert.ok(Math.abs(fixture.value(fixture.lane, 72_000) - fixture.value(original, 72_000)) < 1e-9);
-});
-
-test('cancelling Touch retains the entire original lane and adds no history', () => {
-	const fixture = createFixture(true, 'bezier'), original = fixture.lane;
-	fixture.capture('touch', true);
-	assert.deepEqual(fixture.lane, original); assert.equal(fixture.history.undoStack.length, 0);
 });
 
 for (const musical of [false, true]) test(`unrepresentable ${musical ? 'musical' : 'sample'} Bézier shoulders refuse without changing the lane`, () => {
@@ -86,29 +79,33 @@ function createFixture(musical: boolean, kind: InterpolationShape['kind'], arbit
 			timebase: musical ? 'musical-beats' : 'absolute-samples',
 			points: [{ id: 'start', position: position(0), value: 1 }, { id: 'end', position: position(96_000), value: .2 }], segments: [shape] }] });
 	let history = createSoundscaperProjectHistory(project);
-	const authority = { projectId: project.id, projectRevision: project.revision, readOnly: false, lockReadOnly: false,
-		transportState: 'playing', positionFrame: 24_000, sampleRate: project.sampleRate, tempoMap: project.tempoMap };
 	const options = { sampleRate: project.sampleRate, tempoMap: project.tempoMap };
-	const session = createSoundscaperAutomationSession({ captureAuthority: () => authority,
-		resolveTarget: () => ({ lane: history.present.automationLanes[0]!,
-			descriptor: stripParameterDescriptor(history.present.automationLanes[0]!.address), controlValue: 1, locked: false }),
-		commit: command => {
-			history = executeSoundscaperProjectCommand(history, command as AudioEditorCommand);
-			authority.projectRevision = history.present.revision; return history.present;
-		} });
 	return {
 		get lane() { return history.present.automationLanes[0]!; }, get history() { return history; },
 		value: (lane: AutomationLaneV21, frame: number) => evaluate(lane, frame, options),
-		capture(mode: AutomationWriteModeV21, cancel = false) {
-			session.setMode(mode, 'voice-gain');
-			const token = session.beginGesture('voice-gain', evaluate(project.automationLanes[0]!, 24_000, options));
-			authority.positionFrame = 36_000; session.previewGesture(token, .3);
-			authority.positionFrame = 48_000;
-			if (cancel) { session.cancelGesture(token); return; }
-			session.releaseGesture(token, .3);
-			if (mode === 'latch' || mode === 'write') { authority.transportState = 'stopped'; session.synchronize(); }
+		capture(mode: AutomationWriteModeV21) {
+			const lane = history.present.automationLanes[0]!;
+			const startValue = evaluate(lane, 24_000, options);
+			const samples = [24_000, 36_000, 48_000].map((frame) => {
+				const controlValue = frame === 24_000 ? startValue : 0.3;
+				return {
+					id: `capture-${frame}`,
+					position: musical ? sampleFrameToBeat(frame, project.tempoMap, project.sampleRate) : frame,
+					phase: 'gesture' as const,
+					laneValue: evaluate(lane, frame, options),
+					controlValue,
+					trimDelta: controlValue - startValue,
+				};
+			});
+			const result = commitAutomationWriteModeV21(lane, mode, samples, {
+				descriptor: stripParameterDescriptor(lane.address), frameOptions: options,
+			});
+			assert.ok(result.capture);
+			history = executeSoundscaperProjectCommand(history, {
+				type: 'automation-lane/set', laneId: lane.id, expected: { ...lane }, lane: { ...result.capture },
+			});
 		},
-		undo() { history = undoSoundscaperProjectCommand(history); authority.projectRevision = history.present.revision; },
-		redo() { history = redoSoundscaperProjectCommand(history); authority.projectRevision = history.present.revision; },
+		undo() { history = undoSoundscaperProjectCommand(history); },
+		redo() { history = redoSoundscaperProjectCommand(history); },
 	};
 }

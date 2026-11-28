@@ -5,17 +5,15 @@ import test from 'node:test';
 import { createAudioEditorEngine } from '../src/common/editor/engine.js';
 import { startLiveChunkWindow } from '../src/common/editor/engine/clip-scheduler-live-chunks.ts';
 import type { EngineRuntimeHost } from '../src/common/editor/engine/runtime-types.ts';
-import { stripParameterDescriptor } from '../src/common/editor/effect-parameter-descriptors.ts';
-import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
-import { createSoundscaperAutomationSession } from '../src/soundscaper/editor-automation-session.ts';
-import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { MockAudioContext, MockNode } from './helpers/mock-audio-context.js';
 
 test('a streamed clip failure after priming stops playback and reports its cause', async () => {
 	const fixture = createFixture([0]);
-	const errors: unknown[] = [];
+	const states: string[] = [];
+	const errors: Array<readonly [string, unknown]> = [];
+	fixture.engine.subscribeState(state => { states.push(state); });
 	fixture.engine.subscribePlaybackErrors(() => { throw new Error('independent observer failed'); });
-	fixture.engine.subscribePlaybackErrors((error: unknown) => { errors.push(error); });
+	fixture.engine.subscribePlaybackErrors((error: unknown) => { errors.push([fixture.engine.getState().state, error]); });
 	try {
 		await fixture.engine.playAt(0, 0);
 		const graph = fixture.runtime.graph;
@@ -27,60 +25,9 @@ test('a streamed clip failure after priming stops playback and reports its cause
 		assert.equal(fixture.engine.getState().state, 'stopped');
 		assert.equal(fixture.runtime.graph, null);
 		assert.equal(graph?.sources.size, 0);
-		assert.deepEqual(errors, [failure]);
-	} finally {
-		await fixture.engine.dispose();
-	}
-});
-
-test('a stream failure discards in-progress Soundscaper write automation', async () => {
-	const fixture = createFixture([0]);
-	const project = createSoundscaperProject({
-		id: 'automation-stream-failure', title: 'Automation stream failure', now: '2026-09-24T00:00:00.000Z',
-		tracks: [createAudioTrack({ id: 'voice', name: 'Voice', clipIds: [] })],
-		sequences: [{ id: 'main-sequence', trackIds: ['voice'] }], primarySequenceId: 'main-sequence',
-		automationLanes: [{
-			id: 'voice-gain',
-			address: { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' },
-			timebase: 'absolute-samples',
-			points: [{ id: 'start', position: 0, value: 0.5 }, { id: 'end', position: 48_000, value: 0.5 }],
-			segments: [{ kind: 'linear' }],
-		}],
-	});
-	const lane = project.automationLanes[0]!;
-	let commits = 0;
-	const session = createSoundscaperAutomationSession({
-		captureAuthority: () => ({
-			projectId: project.id, projectRevision: project.revision,
-			readOnly: false, lockReadOnly: false, transportState: fixture.engine.getState().state,
-			positionFrame: fixture.engine.getPositionFrames(), sampleRate: project.sampleRate,
-		}),
-		resolveTarget: (id) => id === lane.id ? {
-			lane, descriptor: stripParameterDescriptor(lane.address), controlValue: 1, locked: false,
-		} : null,
-		commit: () => { commits += 1; },
-	});
-	const states: string[] = [];
-	const unsubscribe = fixture.engine.subscribeState((state: string) => {
-		states.push(state);
-		session.synchronize();
-	});
-	try {
-		session.setMode('write', 'voice-gain');
-		await fixture.engine.playAt(0, 0);
-		assert.equal(session.getSnapshot().active, true);
-		fixture.context.currentTime = 0.5;
-		session.synchronize();
-		fixture.streams.handles[0]!.fail(new Error('PCM read failed during automation write'));
-		await nextTurn();
 		assert.deepEqual(states.slice(-2), ['failed', 'stopped']);
-		assert.equal(fixture.engine.getState().state, 'stopped');
-		assert.equal(commits, 0, 'failed playback must not author a partial automation lane');
-		assert.equal(session.getSnapshot().active, false);
-		assert.equal(session.getSnapshot().mode, 'read');
+		assert.deepEqual(errors, [['stopped', failure]]);
 	} finally {
-		unsubscribe();
-		session.dispose();
 		await fixture.engine.dispose();
 	}
 });

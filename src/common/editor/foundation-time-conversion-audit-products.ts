@@ -76,12 +76,6 @@ export const FOUNDATION_TIME_CONVERSION_PRODUCT_SITES: readonly FoundationTimeCo
 		conversions: [{ helper: 'scaleSampleFrame', policies: ['point'] }],
 	},
 	{
-		id: 'soundscaper-automation-capture-position',
-		file: 'src/soundscaper/editor-automation-session.ts',
-		behavior: 'A musical-beat automation lane records each captured gesture point as the exact rational beat of the transport sample position under the authoritative tempo map, so the monotonicity comparison and a later tempo edit both keep the gesture; an absolute-sample lane stores the transport frame unconverted.',
-		conversions: [{ helper: 'sampleFrameToBeat', policies: ['exact'] }],
-	},
-	{
 		id: 'framescaper-v13-image-paste-placement',
 		file: 'src/framescaper/editor-session-clipboard-v13-paste.ts',
 		behavior: 'V13 image paste anchors at the nearest sequence frame to the paste sample position and converts the clip offsets, already rescaled from the clipboard rate to the destination rate, to nearest sequence frames, keeping the placed image at least one frame long.',
