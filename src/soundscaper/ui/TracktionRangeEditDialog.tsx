@@ -7,6 +7,7 @@ import { CLIP_INTERACTIONS_COPY_BY_LOCALE } from '../../common/i18n/editor-clip-
 import { PROJECT_COMMAND_COPY_BY_LOCALE } from '../../common/i18n/project-command-copy.js';
 import type { TracktionRangeCommand } from '../tracktion-project-contract.ts';
 import { TracktionEditForm } from './TracktionEditForm.tsx';
+import { useTracktionEditRetryFocus } from './useTracktionEditRetryFocus.ts';
 import { useTracktionModalDialog } from './useTracktionModalDialog.ts';
 
 const copy = EDIT_COMMAND_COPY_BY_LOCALE.en;
@@ -33,6 +34,7 @@ export function TracktionRangeEditDialog({ kind, trackId, busy, failure, onApply
 	readonly onDismiss: () => void;
 }) {
 	const dialog = useTracktionModalDialog();
+	const rememberFocusedField = useTracktionEditRetryFocus(dialog, busy, failure);
 	const [validation, setValidation] = useState('');
 	const { title, label, modes } = choices[kind];
 
@@ -46,6 +48,7 @@ export function TracktionRangeEditDialog({ kind, trackId, busy, failure, onApply
 		}
 		const mode = fields.get('mode') as TracktionRangeCommand['mode'];
 		const range = { kind, start, end };
+		rememberFocusedField();
 		onApply(mode === 'allTracks' ? { ...range, mode, trackId: null } : { ...range, mode, trackId });
 	}
 

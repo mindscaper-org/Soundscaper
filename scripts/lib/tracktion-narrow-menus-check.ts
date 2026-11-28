@@ -229,6 +229,7 @@ export async function verifyTracktionNarrowMenus(page: Page, site: URL): Promise
 	await verifyNarrowTrimDialog(page, nav, file, editing);
 	await verifyNarrowSavedChooser(page, nav, file, name);
 	await verifyNarrowMoveRetry(page, nav, editing);
+	await verifyNarrowRangeRetry(page, nav, editing);
 	await verifyNarrowMixerPrecision(page, nav, file, editing);
 	await verifyNarrowAutomationFocus(page, nav, editing);
 }
@@ -333,6 +334,27 @@ async function verifyNarrowMoveRetry(page: Page, nav: Locator, editing: Locator)
 	await page.keyboard.press('Enter');
 	await move.waitFor({ state: 'detached' });
 	await page.getByText(/TAKE_001 \(64–832\)$/u).waitFor();
+}
+
+async function verifyNarrowRangeRetry(page: Page, nav: Locator, editing: Locator): Promise<void> {
+	await editing.tap();
+	await nav.getByRole('button', { name: 'Copy', exact: true }).tap();
+	const copy = page.getByRole('dialog', { name: 'Copy', exact: true });
+	const start = copy.getByRole('spinbutton', { name: 'Start frame', exact: true });
+	const end = copy.getByRole('spinbutton', { name: 'End frame', exact: true });
+	await start.fill('2000');
+	await end.fill('2300');
+	await start.focus();
+	await page.keyboard.press('Enter');
+	await copy.getByRole('alert').getByText('The selected time range contains no audio', { exact: true }).waitFor();
+	await page.locator('.tracktion-editor main[aria-busy=false]').waitFor();
+	assert.equal(await start.evaluate((element) => element === element.ownerDocument.activeElement), true,
+		'the refused range edit keeps keyboard focus on its frame field');
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.type('100');
+	assert.equal(await end.inputValue(), '2300');
+	await page.keyboard.press('Enter');
+	await copy.waitFor({ state: 'detached' });
 }
 
 async function verifyNarrowTrimDialog(page: Page, nav: Locator, file: Locator, editing: Locator): Promise<void> {
