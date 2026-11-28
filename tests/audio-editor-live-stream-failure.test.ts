@@ -5,8 +5,9 @@ import test from 'node:test';
 import { createAudioEditorEngine } from '../src/common/editor/engine.js';
 import { startLiveChunkWindow } from '../src/common/editor/engine/clip-scheduler-live-chunks.ts';
 import type { EngineRuntimeHost } from '../src/common/editor/engine/runtime-types.ts';
+import { stripParameterDescriptor } from '../src/common/editor/effect-parameter-descriptors.ts';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
-import { createSoundscaperAutomationControllerBinding } from '../src/soundscaper/editor-automation-controller.ts';
+import { createSoundscaperAutomationSession } from '../src/soundscaper/editor-automation-session.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { MockAudioContext, MockNode } from './helpers/mock-audio-context.js';
 
@@ -46,25 +47,40 @@ test('a stream failure discards in-progress Soundscaper write automation', async
 			segments: [{ kind: 'linear' }],
 		}],
 	});
+	const lane = project.automationLanes[0]!;
 	let commits = 0;
-	const binding = createSoundscaperAutomationControllerBinding({
-		project,
-		engine: fixture.engine,
-		actions: { edit: { commit: () => { commits += 1; return project; } } },
-		getSnapshot: () => ({ transportState: fixture.engine.getState().state }),
-		subscribe: () => () => undefined,
+	const session = createSoundscaperAutomationSession({
+		captureAuthority: () => ({
+			projectId: project.id, projectRevision: project.revision,
+			readOnly: false, lockReadOnly: false, transportState: fixture.engine.getState().state,
+			positionFrame: fixture.engine.getPositionFrames(), sampleRate: project.sampleRate,
+		}),
+		resolveTarget: (id) => id === lane.id ? {
+			lane, descriptor: stripParameterDescriptor(lane.address), controlValue: 1, locked: false,
+		} : null,
+		commit: () => { commits += 1; },
+	});
+	const states: string[] = [];
+	const unsubscribe = fixture.engine.subscribeState((state: string) => {
+		states.push(state);
+		session.synchronize();
 	});
 	try {
-		binding.actions.setMode('write', 'voice-gain');
+		session.setMode('write', 'voice-gain');
 		await fixture.engine.playAt(0, 0);
-		assert.equal(binding.actions.getSnapshot().active, true);
+		assert.equal(session.getSnapshot().active, true);
+		fixture.context.currentTime = 0.5;
+		session.synchronize();
 		fixture.streams.handles[0]!.fail(new Error('PCM read failed during automation write'));
 		await nextTurn();
+		assert.deepEqual(states.slice(-2), ['failed', 'stopped']);
 		assert.equal(fixture.engine.getState().state, 'stopped');
 		assert.equal(commits, 0, 'failed playback must not author a partial automation lane');
-		assert.equal(binding.actions.getSnapshot().mode, 'read');
+		assert.equal(session.getSnapshot().active, false);
+		assert.equal(session.getSnapshot().mode, 'read');
 	} finally {
-		binding.dispose();
+		unsubscribe();
+		session.dispose();
 		await fixture.engine.dispose();
 	}
 });

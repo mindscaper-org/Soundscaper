@@ -3,22 +3,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { evaluateAutomationLaneAtFrameV21 } from '../src/common/editor/automation-lane-v21.ts';
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
 import { stripParameterDescriptor } from '../src/common/editor/effect-parameter-descriptors.ts';
 import {
 	createAudioTrack,
 } from '../src/common/editor/project-media-factory.ts';
 import {
-	createSoundscaperAutomationControllerBinding,
-	resolveSoundscaperAutomationTarget,
-} from '../src/soundscaper/editor-automation-controller.ts';
-import {
 	createSoundscaperAutomationSession,
 	type SoundscaperAutomationAuthority,
 	type SoundscaperAutomationGestureToken,
 	type SoundscaperAutomationSession,
 } from '../src/soundscaper/editor-automation-session.ts';
-import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import {
 	createSoundscaperProjectHistory,
 	executeSoundscaperProjectCommand,
@@ -169,73 +165,41 @@ test('every writing gesture mode creates exactly one real history transaction an
 	}
 });
 
-test('the product controller binding resolves exact targets and follows host lifecycle signals', () => {
-	let project = projectFixture();
-	let readOnly = false;
-	let positionFrame = 0;
-	let transportState = 'stopped';
-	let commitCount = 0;
-	const livePreviews: Array<readonly [unknown, number]> = [];
-	const documentListeners = new Set<() => void>();
-	const positionListeners = new Set<() => void>();
-	const stateListeners = new Set<() => void>();
-	const host = {
-		get project() { return project; },
-		engine: {
-			getPositionFrames: () => positionFrame,
-			getState: () => ({ state: transportState }),
-			previewScheduledParameter: (address: unknown, value: number) => {
-				livePreviews.push([address, value]);
-				return true;
-			},
-			subscribePosition: (listener: () => void) => {
-				positionListeners.add(listener);
-				return () => positionListeners.delete(listener);
-			},
-			subscribeState: (listener: () => void) => {
-				stateListeners.add(listener);
-				return () => stateListeners.delete(listener);
-			},
-		},
-		actions: { edit: { commit: (command: unknown) => {
-			commitCount += 1;
-			project = applySoundscaperProjectCommand(project, command as AudioEditorCommand, { now: NOW });
-			for (const listener of documentListeners) listener();
-			return project;
-		} } },
-		getSnapshot: () => ({ readOnly, lockReadOnly: false, transportState }),
-		subscribe: (listener: () => void) => {
-			documentListeners.add(listener);
-			return () => documentListeners.delete(listener);
-		},
-	};
-	const target = resolveSoundscaperAutomationTarget(project, 'voice-gain');
-	assert.equal(target?.controlValue, 1);
-	assert.deepEqual(target?.descriptor.address, target?.lane.address);
-	const binding = createSoundscaperAutomationControllerBinding(host);
-	binding.actions.setMode('touch', 'voice-gain');
-	transportState = 'playing';
-	for (const listener of stateListeners) listener();
-	positionFrame = 10;
-	const token = binding.actions.beginGesture('voice-gain', 0.5);
-	positionFrame = 20;
-	for (const listener of positionListeners) listener();
-	binding.actions.previewGesture(token, 0.25);
-	positionFrame = 30;
-	binding.actions.releaseGesture(token, 0.25);
-	assert.equal(commitCount, 1);
-	assert.equal(project.automationLanes[0]?.points.find(({ position }) => position === 30)?.value, 0.25);
-	assert.equal(project.automationLanes[0]?.points.at(-1)?.id, 'end');
-	assert.ok(livePreviews.length >= 4);
-	assert.deepEqual(livePreviews.at(-1), [project.automationLanes[0]?.address, 0.25]);
-	assert.equal(binding.actions.getSnapshot().mode, 'touch');
-	readOnly = true;
-	for (const listener of documentListeners) listener();
-	assert.equal(binding.actions.getSnapshot().mode, 'read');
-	binding.dispose();
-	assert.equal(documentListeners.size, 0);
-	assert.equal(positionListeners.size, 0);
-	assert.equal(stateListeners.size, 0);
+test('completing Touch reads the committed lane at the exact release frame', () => {
+	const f = createHistoryFixture();
+	const target = stripParameterDescriptor(ADDRESS);
+	assert.equal(target.defaultValue, 1);
+	assert.deepEqual(target.address, f.history.present.automationLanes[0]?.address);
+	const token = armWritingGesture(f, 'touch');
+	f.authority.positionFrame = 20;
+	f.coordinator.previewGesture(token, 0.25);
+	f.authority.positionFrame = 30;
+	assert.doesNotThrow(() => f.coordinator.releaseGesture(token, 0.25));
+
+	const lane = f.history.present.automationLanes[0];
+	assert.equal(f.commitCount, 1);
+	assert.equal(lane?.points.find(({ position }) => position === 30)?.value, 0.25);
+	assert.equal(lane?.points.at(-1)?.id, 'end');
+	assert.deepEqual(f.readback, [[ADDRESS, 0.25]]);
+	assert.equal(f.coordinator.getSnapshot().mode, 'touch');
+	f.authority.readOnly = true;
+	f.coordinator.synchronize();
+	assert.equal(f.coordinator.getSnapshot().mode, 'read');
+	f.coordinator.dispose();
+});
+
+test('cancelling Latch reads the original lane without an edit', () => {
+	const f = createHistoryFixture();
+	const original = f.history.present.automationLanes[0];
+	const token = armWritingGesture(f, 'latch');
+	f.authority.positionFrame = 15;
+	f.coordinator.previewGesture(token, 0.75);
+	assert.doesNotThrow(() => f.coordinator.cancelGesture(token));
+
+	assert.equal(f.commitCount, 0);
+	assert.equal(f.history.present.automationLanes[0], original);
+	assert.deepEqual(f.readback, [[ADDRESS, 0.5]]);
+	f.coordinator.dispose();
 });
 
 test('session disposal remains retired when readback restoration fails', () => {
@@ -334,6 +298,7 @@ function createHistoryFixture() {
 	const project = projectFixture();
 	let history = createSoundscaperProjectHistory(project);
 	let commitCount = 0;
+	const readback: Array<readonly [typeof ADDRESS, number]> = [];
 	const authority: MutableAuthority = {
 		projectId: project.id,
 		projectRevision: project.revision,
@@ -355,6 +320,13 @@ function createHistoryFixture() {
 				locked: false,
 			} : null;
 		},
+		restoreReadback: ({ id }) => {
+			const lane = history.present.automationLanes.find(candidate => candidate.id === id);
+			assert.ok(lane);
+			assert.deepEqual(lane.address, ADDRESS);
+			const value = evaluateAutomationLaneAtFrameV21(lane, authority.positionFrame, { sampleRate: authority.sampleRate });
+			readback.push([ADDRESS, value]);
+		},
 		commit: (command) => {
 			commitCount += 1;
 			history = executeSoundscaperProjectCommand(
@@ -370,6 +342,7 @@ function createHistoryFixture() {
 	return {
 		authority,
 		coordinator,
+		readback,
 		get history() { return history; },
 		get commitCount() { return commitCount; },
 		undo() {

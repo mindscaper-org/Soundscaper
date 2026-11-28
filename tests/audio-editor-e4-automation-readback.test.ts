@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 import test from 'node:test';
-import { createSoundscaperAutomationControllerBinding } from '../src/soundscaper/editor-automation-controller.ts';
+import { createSoundscaperAutomationSession } from '../src/soundscaper/editor-automation-session.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { stripParameterDescriptor } from '../src/common/editor/effect-parameter-descriptors.ts';
@@ -11,120 +12,124 @@ import { engineAutomationControlMethods } from '../src/common/editor/engine/auto
 import { ENGINE_ASSERT_ACTIVE } from '../src/common/editor/engine/runtime-symbols.ts';
 import type { EngineRuntimeHost } from '../src/common/editor/engine/runtime-types.ts';
 
+test('the legacy Soundscaper automation controller is absent', async () => {
+	await assert.rejects(access(new URL('../src/soundscaper/editor-automation-controller.ts', import.meta.url)), { code: 'ENOENT' });
+});
+
 for (const mode of ['touch', 'latch', 'write', 'trim'] as const) test(`cancelled ${mode} restores the future lane schedule without changing history`, () => {
 	const f = fixture();
-	f.binding.actions.setMode(mode, 'gain');
-	const token = f.binding.actions.beginGesture('gain', .7);
-	f.binding.actions.previewGesture(token, .9);
+	f.session.setMode(mode, 'gain');
+	const token = f.session.beginGesture('gain', .7);
+	f.session.previewGesture(token, .9);
 	f.context.currentTime = 1.5;
-	f.binding.actions.cancelGesture(token);
+	f.session.cancelGesture(token);
 	assert.equal(f.commits(), 0);
 	assert.ok(f.events.some(event => event.value === .8 && event.time === 4), 'restore the independently authored future gain step');
 	assert.equal(f.events.at(-1)?.time, 10);
-	assert.equal(f.binding.actions.getSnapshot().active, false);
-	f.binding.dispose();
+	assert.equal(f.session.getSnapshot().active, false);
+	f.session.dispose();
 });
 
 test('a no-gesture lane keeps its original future schedule', () => {
 	const f = fixture();
-	f.binding.actions.setMode('touch', 'gain');
+	f.session.setMode('touch', 'gain');
 	assert.ok(f.events.some(event => event.value === .8 && event.time === 4));
 	assert.equal(f.commits(), 0);
-	f.binding.dispose();
+	f.session.dispose();
 });
 
 test('cancellation restores every already-queued loop body, including a partial first iteration', () => {
 	for (const startFrame of [0, 96_000]) {
 		const f = fixture({ loop: true, startFrame });
-		f.binding.actions.setMode('touch', 'gain');
-		const token = f.binding.actions.beginGesture('gain', .7);
-		f.binding.actions.previewGesture(token, .9);
-		f.context.currentTime = 1.5; f.binding.actions.cancelGesture(token);
+		f.session.setMode('touch', 'gain');
+		const token = f.session.beginGesture('gain', .7);
+		f.session.previewGesture(token, .9);
+		f.context.currentTime = 1.5; f.session.cancelGesture(token);
 		const firstStep = (192_000 - startFrame) / 48_000;
 		for (const time of [firstStep, firstStep + 5, firstStep + 10]) {
 			assert.ok(f.events.some(event => event.value === .8 && event.time === time), `retained step at ${time}`);
 		}
 		assert.equal(f.events.at(-1)?.time, 15 - startFrame / 48_000);
-		assert.equal(f.commits(), 0); f.binding.dispose();
+		assert.equal(f.commits(), 0); f.session.dispose();
 	}
 });
 
 test('the current loop cursor resumes on the original input clock after multiple iterations', () => {
 	const f = fixture({ loop: true }); f.context.currentTime = 7;
-	f.binding.actions.setMode('latch', 'gain');
-	const token = f.binding.actions.beginGesture('gain', .7);
-	f.binding.actions.previewGesture(token, .9);
-	f.context.currentTime = 7.5; f.binding.actions.cancelGesture(token);
+	f.session.setMode('latch', 'gain');
+	const token = f.session.beginGesture('gain', .7);
+	f.session.previewGesture(token, .9);
+	f.context.currentTime = 7.5; f.session.cancelGesture(token);
 	for (const time of [9, 14]) assert.ok(f.events.some(event => event.value === .8 && event.time === time));
 	assert.equal(f.events.at(-1)?.time, 15);
-	f.binding.dispose();
+	f.session.dispose();
 });
 
 for (const sampleRate of [44_100, 48_000, 96_000]) test(`readback keeps project ${sampleRate} and native 48k clocks, speed and path latency`, () => {
 	const f = fixture({ sampleRate, playbackRate: 1.25, graphLatency: 256, targetLatency: 64 });
-	f.context.currentTime = .25; f.binding.actions.setMode('touch', 'gain');
-	const token = f.binding.actions.beginGesture('gain', .7);
-	f.binding.actions.previewGesture(token, .9);
-	f.context.currentTime = .5; f.binding.actions.cancelGesture(token);
+	f.context.currentTime = .25; f.session.setMode('touch', 'gain');
+	const token = f.session.beginGesture('gain', .7);
+	f.session.previewGesture(token, .9);
+	f.context.currentTime = .5; f.session.cancelGesture(token);
 	const expectedTime = 192_000 / (sampleRate * 1.25) + 64 / 48_000;
 	assert.ok(f.events.some(event => event.value === .8 && Math.abs(event.time - expectedTime) < 1e-12));
-	f.binding.dispose();
+	f.session.dispose();
 });
 
 test('readback scheduling failure preflights the queued-window work bound before replacing any events', () => {
 	const f = fixture({ loop: true });
-	f.binding.actions.setMode('touch', 'gain');
-	const token = f.binding.actions.beginGesture('gain', .7);
-	f.binding.actions.previewGesture(token, .9);
+	f.session.setMode('touch', 'gain');
+	const token = f.session.beginGesture('gain', .7);
+	f.session.previewGesture(token, .9);
 	const before = structuredClone(f.events);
 	f.engine.loopScheduleTime = 1e9;
-	assert.throws(() => f.binding.actions.cancelGesture(token), /bounded/iu);
+	assert.throws(() => f.session.cancelGesture(token), /bounded/iu);
 	assert.deepEqual(f.events, before);
-	assert.equal(f.commits(), 0); f.binding.dispose();
+	assert.equal(f.commits(), 0); f.session.dispose();
 });
 
 test('musical gain readback retains the authoritative beat clock and future step', () => {
 	const f = fixture({ musical: true });
-	f.binding.actions.setMode('touch', 'gain'); const token = f.binding.actions.beginGesture('gain', .7);
-	f.context.currentTime = 1.5; f.binding.actions.cancelGesture(token);
+	f.session.setMode('touch', 'gain'); const token = f.session.beginGesture('gain', .7);
+	f.context.currentTime = 1.5; f.session.cancelGesture(token);
 	assert.ok(f.events.some(event => event.value === .8 && event.time === 4));
-	f.binding.dispose();
+	f.session.dispose();
 });
 
 test('message targets receive a complete future continuation with their existing revision protocol', () => {
 	const f = fixture({ message: true });
-	f.binding.actions.setMode('touch', 'gain'); const token = f.binding.actions.beginGesture('gain', .7);
-	f.binding.actions.previewGesture(token, .9);
+	f.session.setMode('touch', 'gain'); const token = f.session.beginGesture('gain', .7);
+	f.session.previewGesture(token, .9);
 	const before = f.packets.at(-1)!;
-	f.context.currentTime = 1.5; f.binding.actions.cancelGesture(token);
+	f.context.currentTime = 1.5; f.session.cancelGesture(token);
 	const restored = f.packets.at(-1)!;
 	assert.ok(restored.revision > before.revision);
 	assert.equal(restored.contextStartTime, 1.5);
 	assert.ok(restored.events.some(event => event.value === .8 && event.frameOffset === 120_000));
-	assert.equal(f.commits(), 0); f.binding.dispose();
+	assert.equal(f.commits(), 0); f.session.dispose();
 });
 
 test('a retired graph target cannot publish queued loop continuation to its replacement', () => {
 	const f = fixture({ loop: true });
-	f.binding.actions.setMode('touch', 'gain'); const token = f.binding.actions.beginGesture('gain', .7);
+	f.session.setMode('touch', 'gain'); const token = f.session.beginGesture('gain', .7);
 	const incoming: number[] = [];
 	f.onWrite(() => {
 		f.registry.clear();
 		f.registry.registerMessageTarget(stripParameterDescriptor(f.lane.address), packet => { incoming.push(packet.revision); });
 	});
-	assert.throws(() => f.binding.actions.cancelGesture(token), /active graph/iu);
+	assert.throws(() => f.session.cancelGesture(token), /active graph/iu);
 	assert.deepEqual(incoming, []);
-	assert.equal(f.binding.actions.getSnapshot().active, false);
-	assert.equal(f.commits(), 0); f.binding.dispose();
+	assert.equal(f.session.getSnapshot().active, false);
+	assert.equal(f.commits(), 0); f.session.dispose();
 });
 
 test('retiring the graph before cancellation makes restoration inert', () => {
-	const f = fixture(); f.binding.actions.setMode('touch', 'gain');
-	const token = f.binding.actions.beginGesture('gain', .7), before = structuredClone(f.events);
+	const f = fixture(); f.session.setMode('touch', 'gain');
+	const token = f.session.beginGesture('gain', .7), before = structuredClone(f.events);
 	Reflect.set(f.engine, 'graph', null);
-	assert.doesNotThrow(() => f.binding.actions.cancelGesture(token));
+	assert.doesNotThrow(() => f.session.cancelGesture(token));
 	assert.deepEqual(f.events, before);
-	assert.equal(f.commits(), 0); f.binding.dispose();
+	assert.equal(f.commits(), 0); f.session.dispose();
 });
 
 interface Event { value: number; time: number }
@@ -169,25 +174,27 @@ function fixture(options: Readonly<{ loop?: boolean; startFrame?: number; sample
 			return options.loop ? elapsed < windowEnd - startFrame ? startFrame + elapsed
 				: (elapsed - (windowEnd - startFrame)) % windowEnd : Math.min(windowEnd, startFrame + elapsed);
 		},
-		getState: () => ({ state: 'playing' }),
-		subscribePosition: () => () => {}, subscribeState: () => () => {},
 		[ENGINE_ASSERT_ACTIVE]() {},
-		previewScheduledParameter(address: unknown, value: number) {
-			return engineAutomationControlMethods.previewScheduledParameter.call(engine as unknown as EngineRuntimeHost, address, value);
-		},
-		restoreScheduledAutomationLane(value: unknown) {
-			const methods = engineAutomationControlMethods as unknown as {
-				restoreScheduledAutomationLane?: (this: EngineRuntimeHost, lane: unknown) => boolean;
-			};
-			return methods.restoreScheduledAutomationLane?.call(engine as unknown as EngineRuntimeHost, value) ?? false;
-		},
 		get positionFrame() { return engine.getPositionFrames(); },
 	};
 	let commits = 0;
-	const binding = createSoundscaperAutomationControllerBinding({ project, engine,
-		actions: { edit: { commit: () => { commits++; throw new Error('Cancel must never publish a command.'); } } },
-		getSnapshot: () => ({ readOnly: false, lockReadOnly: false, transportState: 'playing' }),
-		subscribe: () => () => {},
+	const runtime = engine as unknown as EngineRuntimeHost;
+	const session = createSoundscaperAutomationSession({
+		captureAuthority: () => ({
+			projectId: project.id, projectRevision: project.revision,
+			readOnly: false, lockReadOnly: false, transportState: 'playing',
+			positionFrame: engine.getPositionFrames(), sampleRate, tempoMap: project.tempoMap,
+		}),
+		resolveTarget: (id) => id === lane.id ? {
+			lane, descriptor: stripParameterDescriptor(lane.address), controlValue: 1, locked: false,
+		} : null,
+		commit: () => { commits++; throw new Error('Cancel must never publish a command.'); },
+		preview: ({ value }) => {
+			engineAutomationControlMethods.previewScheduledParameter.call(runtime, lane.address, value);
+		},
+		restoreReadback: (authoredLane) => {
+			engineAutomationControlMethods.restoreScheduledAutomationLane.call(runtime, authoredLane);
+		},
 	});
-	return { binding, engine, context, events, packets, registry, lane, onWrite(callback: () => void) { onWrite = callback; }, commits: () => commits };
+	return { session, engine, context, events, packets, registry, lane, onWrite(callback: () => void) { onWrite = callback; }, commits: () => commits };
 }
