@@ -72,8 +72,9 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 	}
 	const rangedRender = kind === 'render' && (Object.hasOwn(value, 'start') || Object.hasOwn(value, 'end'));
 	const required = rangedRender ? renderRangeFields : fields[kind as keyof typeof fields];
-	const optIn = kind === 'startRecording' ? 'withoutLoopOrPunch' : kind === 'play' ? 'withoutLoop' : null;
-	const request = readClosedDomainRecord(value, 'Tracktion request', optIn ? [...required, optIn] : required, required);
+	const optional = kind === 'startRecording' ? 'withoutLoopOrPunch' : kind === 'play' ? 'withoutLoop'
+		: kind === 'playSelection' ? 'frequency' : null;
+	const request = readClosedDomainRecord(value, 'Tracktion request', optional ? [...required, optional] : required, required);
 
 	if ('sessionId' in request && (typeof request.sessionId !== 'string' || !SESSION_ID.test(request.sessionId))) {
 		throw new TypeError('Invalid Tracktion session handle.');
@@ -121,6 +122,14 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 		} else if (key === 'name') {
 			if (typeof field !== 'string' || !field.trim() || Buffer.byteLength(field) > 128 || field.includes('\0')) {
 				throw new TypeError('Invalid Tracktion track name.');
+			}
+		} else if (key === 'frequency') {
+			const { minimumFrequency, maximumFrequency } = readClosedDomainRecord(field, 'Tracktion playback frequency range',
+				['minimumFrequency', 'maximumFrequency']);
+			if (typeof minimumFrequency !== 'number' || typeof maximumFrequency !== 'number'
+				|| !Number.isFinite(minimumFrequency) || !Number.isFinite(maximumFrequency)
+				|| minimumFrequency < 0 || maximumFrequency <= minimumFrequency || maximumFrequency > 96_000) {
+				throw new RangeError('The Tracktion playback frequency range is invalid.');
 			}
 		} else if (key === 'withoutLoop') {
 			if (field !== true) throw new TypeError('Playing without the short loop requires explicit opt-in.');

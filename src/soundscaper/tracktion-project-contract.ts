@@ -10,6 +10,11 @@ export const TRACKTION_CLIP_PAGE_LIMIT = 256;
 export const TRACKTION_RANGE_REMOVAL_REPLY_LIMIT = 256;
 export const TRACKTION_PASTE_REPLY_LIMIT = 32;
 
+export interface TracktionPlaybackBand {
+	readonly minimumFrequency: number;
+	readonly maximumFrequency: number;
+}
+
 export interface TracktionTrackView {
 	readonly id: string;
 	readonly name: string;
@@ -101,7 +106,7 @@ export interface TracktionTransportView extends TracktionTransportObservation {
 export type TracktionTransportCommand =
 	| Readonly<{ kind: 'transportStatus' | 'prepareOutput' | 'stop' }>
 	| Readonly<{ kind: 'play'; frame: number; withoutLoop?: true }>
-	| Readonly<{ kind: 'playSelection'; start: number; end: number }>
+	| Readonly<{ kind: 'playSelection'; start: number; end: number; frequency?: TracktionPlaybackBand }>
 	| Readonly<{ kind: 'seek'; frame: number }>
 	| Readonly<{ kind: 'setLoop'; enabled: boolean; start: number; end: number }>;
 

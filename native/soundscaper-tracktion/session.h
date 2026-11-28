@@ -42,6 +42,12 @@ enum class AudioImportSource { borrowed, stagedUpload };
 enum class RangeDeleteMode { leaveGap, perClip, track, allTracks };
 enum class RangePasteMode { overlap, insertTracks, insertAll };
 
+struct PlaybackBand
+{
+	double minimumFrequency;
+	double maximumFrequency;
+};
+
 struct InterruptedTake
 {
 	Revision previousRevision;
@@ -217,7 +223,8 @@ public:
 	bool hasShortPlaybackLoop() const;
 	std::optional<TrackId> recordingTrack() const;
 	std::optional<InterruptedTake> interruptedTake() const;
-	void play(Frame start, bool withoutLoop = false, std::optional<Frame> selectionEnd = std::nullopt);
+	void play(Frame start, bool withoutLoop = false, std::optional<Frame> selectionEnd = std::nullopt,
+	          std::optional<PlaybackBand> band = std::nullopt);
 	void seek(Frame);
 	void setLoop(bool enabled, Frame start, Frame end);
 	Frame playbackPosition() const;

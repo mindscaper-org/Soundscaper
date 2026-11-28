@@ -177,6 +177,8 @@ struct Session::State
 	void openInputOnly(int channelCount = 1, bool liveInput = false);
 	juce::String recordingInputName() const;
 	bool hasSystemOutput() const;
+	void setPlaybackBand(std::optional<PlaybackBand>);
+	bool hasPlaybackBand = false;
 	std::optional<Recording> recording;
 #if ! JUCE_WASM
 	std::unique_ptr<LiveInput> liveInput;

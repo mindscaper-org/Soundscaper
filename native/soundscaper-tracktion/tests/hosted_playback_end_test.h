@@ -120,6 +120,28 @@ inline void verifyHostedPlaybackEnd(const juce::File& root)
 	session.completeHostedPlayback();
 	require(!session.isPlaying() && session.playbackPosition() == selectionEnd, "selection playback stops on its right edge");
 	require(session.hasShortPlaybackLoop(), "selection playback preserves an existing short loop");
+
+	constexpr int spectralEnd = 7'001;
+	session.play(selectionStart, false, spectralEnd, PlaybackBand{1'000.25, 4'000.5});
+	consumed = 0;
+	while (true)
+	{
+		const auto result = next();
+		require(result.frames > 0, "spectral playback supplies audio until its selection boundary");
+		if (consumed >= 2048)
+			require(audio.getMagnitude(0, blockFrames) < 0.001f, "spectral playback rejects a steady out-of-band signal");
+		consumed += result.frames;
+		if (result.endsPlayback) break;
+		require(consumed < spectralEnd - selectionStart, "spectral playback must finish at the selection boundary");
+	}
+	session.completeHostedPlayback();
+	require(consumed == spectralEnd - selectionStart && session.playbackPosition() == spectralEnd,
+	        "spectral playback uses the same exclusive selection end");
+	require(session.hasShortPlaybackLoop() && session.revision() == 3, "audition does not change the loop or Edit history");
+	session.setLoop(false, 0, frames);
+	session.play(selectionStart);
+	next();
+	require(std::abs(audio.getSample(0, afterStartupFade) - 0.375f) < 0.001f, "ordinary playback restores full-band output");
 }
 
 inline void verifyAudioClipEnd(const juce::File& root)

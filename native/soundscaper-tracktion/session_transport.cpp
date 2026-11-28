@@ -305,7 +305,7 @@ bool Session::hasShortPlaybackLoop() const
 	return te::soundscaperHasShortPlaybackLoop(state->edit->getTransport());
 }
 
-void Session::play(Frame start, bool withoutLoop, std::optional<Frame> selectionEnd)
+void Session::play(Frame start, bool withoutLoop, std::optional<Frame> selectionEnd, std::optional<PlaybackBand> band)
 {
 	auto& s = *state;
 	s.requireNoRecording();
@@ -321,6 +321,8 @@ void Session::play(Frame start, bool withoutLoop, std::optional<Frame> selection
 	const auto requested = s.position(start);
 	if (selectionEnd && *selectionEnd <= start)
 		throw std::invalid_argument("Playback selection must contain at least one frame");
+	if (band && !selectionEnd) throw std::invalid_argument("Spectral playback requires a time selection");
+	s.setPlaybackBand(band);
 	const auto endSeconds = selectionEnd ? s.position(*selectionEnd).inSeconds() : -1.0;
 	transport.soundscaperSelectionEndSeconds.store(endSeconds);
 	s.playbackSelectionEnd = selectionEnd;
@@ -390,6 +392,7 @@ void Session::stop()
 	state->edit->getTransport().stop(false, false, false);
 	state->edit->getTransport().soundscaperSelectionEndSeconds.store(-1.0);
 	state->playbackSelectionEnd.reset();
+	state->setPlaybackBand(std::nullopt);
 #if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
 	setPipeWirePlaybackActive(state->engine.getDeviceManager().deviceManager.getCurrentAudioDevice(), false);
 #endif

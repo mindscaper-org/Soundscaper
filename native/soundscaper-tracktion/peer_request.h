@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "session.h"
+
 #include <juce_core/juce_core.h>
 
 #include <charconv>
@@ -48,6 +50,25 @@ inline float mixerValue(const juce::DynamicObject& request, const char* field, d
 	if ((!value.isDouble() && !value.isInt() && !value.isInt64()) || !std::isfinite(number) || number < low || number > high)
 		throw std::invalid_argument("The Tracktion mixer value is out of range");
 	return static_cast<float>(number);
+}
+
+inline PlaybackBand playbackBand(const juce::DynamicObject& request)
+{
+	auto* band = request.getProperty("frequency").getDynamicObject();
+	if (!band || band->getProperties().size() != 2)
+		throw std::invalid_argument("The Tracktion playback frequency range is invalid");
+	const auto frequency = [&](const char* field)
+	{
+		const auto& value = band->getProperty(field);
+		const auto number = static_cast<double>(value);
+		if ((!value.isDouble() && !value.isInt() && !value.isInt64()) || !std::isfinite(number) || number < 0 || number > 96'000)
+			throw std::invalid_argument("The Tracktion playback frequency range is invalid");
+		return number;
+	};
+	const PlaybackBand result{frequency("minimumFrequency"), frequency("maximumFrequency")};
+	if (result.maximumFrequency <= result.minimumFrequency)
+		throw std::invalid_argument("The Tracktion playback frequency range is empty");
+	return result;
 }
 
 inline juce::String text(const juce::DynamicObject& request, const char* field, int maxBytes)

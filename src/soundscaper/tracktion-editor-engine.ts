@@ -5,7 +5,7 @@ import type { EngineRuntimeOptions } from '../common/editor/engine/lifecycle.ts'
 import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
-import type { TracktionProjectBridge } from './tracktion-project-contract.ts';
+import type { TracktionPlaybackBand, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { startTracktionPlayback } from './tracktion-transport.ts';
 
 export interface TracktionEditorPlayback extends TracktionProjectBridge {
@@ -28,7 +28,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		load: engine.loadProject.bind(engine), apply: engine.applyProject.bind(engine), dispose: engine.dispose.bind(engine),
 		position: engine.getPositionFrames.bind(engine), state: engine.getState.bind(engine),
 		seek: engine.seek.bind(engine), pause: engine.pause.bind(engine), stop: engine.stop.bind(engine),
-		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine),
+		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine), frequency: engine.setPlaybackFrequencyRange.bind(engine),
 	};
 	let project: EngineProject | null = null;
 	let active: Readonly<{ project: EngineProject; sessionId: string }> | null = null;
@@ -38,6 +38,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	let probing = false;
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let range: Parameters<EnginePublicApi['setPlayRange']>[0] = null;
+	let frequency: TracktionPlaybackBand | null = null;
 	let selectionRun: Readonly<{ from: number; start: number; end: number }> | null = null;
 
 	function report(frame: number): void {
@@ -50,15 +51,21 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		timer = undefined;
 		if (!run) return;
 		run = state === 'paused' ? { state, origin: run.origin } : null;
+		retireFrequency();
 		selectionRun = null;
 		range = existing.range(null);
 		existing.seek(frame);
 		options.onState?.(state);
 	}
 
+	function retireFrequency(): void {
+		if (frequency) frequency = existing.frequency(null);
+	}
+
 	function halt(state: 'paused' | 'stopped'): void {
 		start?.abort();
 		start = null;
+		retireFrequency();
 		const sessionId = active?.sessionId;
 		if (run?.state === 'playing' && sessionId) {
 			void playback.request({ kind: 'stop', sessionId }).catch(console.error);
@@ -111,8 +118,8 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		},
 		async play() {
 			if (!project || run?.state === 'playing') return;
-			if (range && !range.overrideLoop) throw new Error('Tracktion frequency selection playback is unavailable.');
 			const selection = range;
+			const band = frequency;
 			const current = project;
 			const abort = new AbortController();
 			start?.abort();
@@ -129,6 +136,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				const select = selection && {
 					start: from >= selection.startFrame && from < selection.endFrame ? from : selection.startFrame,
 					end: selection.endFrame,
+					...(band && { frequency: band }),
 				};
 				const cursor = from < durationFrames ? from : 0;
 				const origin = select?.start ?? (loop.enabled && (cursor < loop.startFrame || cursor >= loop.endFrame)
@@ -176,6 +184,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			return normalized;
 		},
 		setPlayRange(next) { return range = existing.range(next); },
+		setPlaybackFrequencyRange(next) { return frequency = existing.frequency(next); },
 		async dispose() {
 			halt('stopped');
 			unsubscribe?.();

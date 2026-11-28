@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { TracktionProjectBridge, TracktionTransportView } from './tracktion-project-contract.ts';
+import type { TracktionPlaybackBand, TracktionProjectBridge, TracktionTransportView } from './tracktion-project-contract.ts';
 
 const readinessTimeoutMs = 5000;
 const waitForReadiness = () => new Promise<void>((resolve) => setTimeout(resolve, 25));
@@ -8,7 +8,7 @@ const waitForReadiness = () => new Promise<void>((resolve) => setTimeout(resolve
 export async function startTracktionPlayback(
 	bridge: TracktionProjectBridge,
 	sessionId: string,
-	selection?: true | Readonly<{ start: number; end: number }>,
+	selection?: true | Readonly<{ start: number; end: number; frequency?: TracktionPlaybackBand }>,
 ): Promise<TracktionTransportView> {
 	let transport = await bridge.request({ kind: 'prepareOutput', sessionId });
 	const readyBy = performance.now() + readinessTimeoutMs;

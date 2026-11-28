@@ -194,11 +194,17 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	{
 		if (kind == "playSelection")
 		{
-			requireFields(request, {"start", "end"});
+			std::optional<PlaybackBand> band;
+			if (request.hasProperty("frequency"))
+			{
+				requireFields(request, {"start", "end", "frequency"});
+				band = peer_request::playbackBand(request);
+			}
+			else requireFields(request, {"start", "end"});
 			const auto start = integer("start");
 			const auto end = integer("end");
 			if (end <= start) throw std::invalid_argument("The Tracktion playback selection is empty");
-			if (session.playbackReady()) session.play(start, false, end);
+			if (session.playbackReady()) session.play(start, false, end, band);
 		}
 		else if (kind == "play" || kind == "seek")
 		{

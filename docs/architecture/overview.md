@@ -229,7 +229,10 @@ temporary Tracktion Edit. Desktop streams through the native peer, and the
 browser uses the WASM worker and its AudioWorklet. Repeated playback of the same
 document snapshot reuses the session. Play Selection temporarily overrides the
 saved loop and caps the Tracktion graph's output at the selection's exclusive
-end frame, accounting for graph latency. The existing editor continues to own
+end frame, accounting for graph latency. Play selected frequencies uses the
+same time bound and adds a filter to Tracktion's final device output stage.
+The filter is scoped to audition playback and leaves the Edit and offline
+render graph unchanged. The existing editor continues to own
 document editing, storage, and recording. It also plans and publishes audio
 exports.
 
