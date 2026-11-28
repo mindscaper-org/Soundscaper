@@ -15,6 +15,7 @@ import {
 	reconcileFramescaperProjectFeatureRequirements,
 } from '../src/framescaper/editor-project-feature-requirements.ts';
 import { FramescaperProjectRepository } from '../src/framescaper/editor-project-repository.ts';
+import * as sequenceRuntime from '../src/framescaper/editor-project-sequence-runtime.ts';
 import { bindFramescaperProxyDetachSession } from '../src/framescaper/editor-session-video-proxy-detach.ts';
 import { FRAMESCAPER_PROJECT_RUNTIME_PROFILE } from
 	'../src/framescaper/editor-project-runtime-profile.ts';
@@ -34,6 +35,11 @@ type ProjectSnapshot = Readonly<{
 
 const PROFILE = FRAMESCAPER_PROJECT_RUNTIME_PROFILE;
 const NOW = '2026-09-27T10:00:00.000Z';
+
+test('the sequence runtime omits retired projection and draft helpers', () => {
+	assert.equal(Object.hasOwn(sequenceRuntime, 'framescaperProjectForRuntimeConsumersSequence'), false);
+	assert.equal(Object.hasOwn(sequenceRuntime, 'prepareFramescaperPersistedProjectCommandDraftSequence'), false);
+});
 
 test('ordinary create and save refuse new timeline-image and proxy bodies', async () => {
 	const base = project();
@@ -63,8 +69,8 @@ test('ordinary create and save refuse new timeline-image and proxy bodies', asyn
 	assert.deepEqual(delegate.compareAndSwaps, []);
 });
 
-test('ordinary metadata save compares against the exact stored revision', async () => {
-	const base = project();
+test('ordinary metadata save retains attached sources and compares the exact stored revision', async () => {
+	const base = withProxyAttachment(project());
 	const renamed = applyFramescaperProjectCommand(
 		PROFILE,
 		base,
@@ -78,6 +84,7 @@ test('ordinary metadata save compares against the exact stored revision', async 
 	const saved = await repository.save(renamed, async () => { maintained += 1; });
 
 	assert.deepEqual(saved, renamed);
+	assert.deepEqual(renamed.sources, base.sources);
 	assert.equal(delegate.ordinarySaveCalls, 0);
 	assert.equal(delegate.compareAndSwaps.length, 1);
 	assert.deepEqual(delegate.compareAndSwaps[0]?.expected, base);
