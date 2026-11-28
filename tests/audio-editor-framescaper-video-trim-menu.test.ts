@@ -1,225 +1,146 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { access } from 'node:fs/promises';
+import test, { after, before } from 'node:test';
+import React from 'react';
 
+import type { FrameCanonicalEdgeTrimRequest } from '../src/common/editor/frame-canonical-edge-trim-domain.ts';
+import { renderApplicationMenuItem } from '../src/common/editor/ui/application-menu-items.jsx';
+import { materializeApplicationMenu } from '../src/common/editor/ui/application-menu-materialization.ts';
 import {
-	createFramescaperVideoTrimMenuItems,
-	createFramescaperVideoTrimMenuModel,
-	type FramescaperVideoTrimMenuPlanner,
-} from '../src/common/editor/ui/framescaper-video-trim-menu-model.ts';
+	createFramescaperVideoTrimApplicationMenuItems,
+	type FramescaperVideoTrimApplicationMenuActions,
+	type FramescaperVideoTrimApplicationMenuInput,
+	type FramescaperVideoTrimApplicationMenuItem,
+} from '../src/common/editor/ui/framescaper-video-trim-application-menu.ts';
+import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 
-const COPY = Object.freeze({
-	trimLeftToPlayhead: 'Trim left edge to playhead',
-	trimRightToPlayhead: 'Trim right edge to playhead',
+// The browser build supplies the React global used by the menu JSX.
+const priorReact = Object.getOwnPropertyDescriptor(globalThis, 'React');
+before(() => { Object.defineProperty(globalThis, 'React', { configurable: true, value: React }); });
+after(() => {
+	if (priorReact) Object.defineProperty(globalThis, 'React', priorReact);
+	else Reflect.deleteProperty(globalThis, 'React');
 });
 
 const PLAYHEAD_SAMPLE = 38_400;
+const REQUESTS = [
+	{ activeClipId: 'video-clip', edge: 'left', requestedBoundarySample: PLAYHEAD_SAMPLE },
+	{ activeClipId: 'video-clip', edge: 'right', requestedBoundarySample: PLAYHEAD_SAMPLE },
+] as const;
 
-test('Framescaper derives both enabled edge items from changed planner results', () => {
-	const requests: unknown[] = [];
-	const planner: FramescaperVideoTrimMenuPlanner = (request) => {
-		requests.push(request);
-		return changedPlan(request.edge);
-	};
-	const model = createFramescaperVideoTrimMenuModel(input(), { planTrim: planner });
-
-	assert.deepEqual(model, {
-		left: {
-			id: 'trim-left-edge-to-playhead',
-			label: 'Trim left edge to playhead',
-			disabled: false,
-			request: {
-				activeClipId: 'video-clip',
-				edge: 'left',
-				requestedBoundarySample: PLAYHEAD_SAMPLE,
-			},
-		},
-		right: {
-			id: 'trim-right-edge-to-playhead',
-			label: 'Trim right edge to playhead',
-			disabled: false,
-			request: {
-				activeClipId: 'video-clip',
-				edge: 'right',
-				requestedBoundarySample: PLAYHEAD_SAMPLE,
-			},
-		},
-	});
-	assert.deepEqual(requests, [
-		{
-			activeClipId: 'video-clip', edge: 'left', requestedBoundarySample: PLAYHEAD_SAMPLE,
-		},
-		{
-			activeClipId: 'video-clip', edge: 'right', requestedBoundarySample: PLAYHEAD_SAMPLE,
-		},
-	]);
+test('the retired frame-canonical edge-trim model is absent', async () => {
+	const source = new URL('../src/common/editor/ui/framescaper-video-trim-menu-model.ts', import.meta.url);
+	await assert.rejects(access(source), { code: 'ENOENT' });
 });
 
-test('writability, selection, and playhead gates keep the menu inert without planning', () => {
-	for (const [name, overrides] of [
-		['blocked', { editingBlocked: true }],
-		['missing selection', { selectedClipId: null }],
-		['empty selection', { selectedClipId: '' }],
-		['missing playhead', { playheadSample: null }],
-		['negative playhead', { playheadSample: -1 }],
-		['fractional playhead', { playheadSample: 1.5 }],
-		['unsafe playhead', { playheadSample: Number.MAX_SAFE_INTEGER + 1 }],
-	] as const) {
-		let calls = 0;
-		const model = createFramescaperVideoTrimMenuModel(input(overrides), {
-			planTrim: () => {
-				calls += 1;
-				return changedPlan('left');
+test('edge trim controls plan immutable requests and activate with the live playhead', () => {
+	let playhead = PLAYHEAD_SAMPLE;
+	const planned: FrameCanonicalEdgeTrimRequest[] = [];
+	const committed: FrameCanonicalEdgeTrimRequest[] = [];
+	const items = edgeItems({ currentPlayheadSample: () => playhead }, {
+		planVideoTrim: (request) => { planned.push(request); return { kind: 'transform' }; },
+		commitVideoTrim: (request) => { committed.push(request); return request.edge; },
+	});
+	assert.deepEqual(planned, []);
+
+	const menu = materializeApplicationMenu({ items });
+	assert.deepEqual(menu.items.map(({ id, label, disabled }) => ({ id, label, disabled })), [
+		{ id: 'trim-left-edge-to-playhead', label: 'Trim left edge to playhead', disabled: false },
+		{ id: 'trim-right-edge-to-playhead', label: 'Trim right edge to playhead', disabled: false },
+	]);
+	assert.deepEqual(planned, REQUESTS);
+	assert.ok(Object.isFrozen(menu.items));
+	assert.ok(menu.items.every((item) => Object.isFrozen(item)));
+
+	playhead += 1_600;
+	assert.deepEqual(menu.items.map((item) => menuControl(item).onClick?.()), ['left', 'right']);
+	assert.deepEqual(committed, REQUESTS.map((request) => ({ ...request, requestedBoundarySample: playhead })));
+	assert.notEqual(committed[0], committed[1]);
+	assert.ok([...planned, ...committed].every((request) => Object.isFrozen(request)));
+});
+
+for (const [name, outcomes, disabled] of [
+	['right no-op', ['transform', 'noop'], [false, true]],
+	['left refusal', ['refuse', 'transform'], [true, false]],
+	['no-op and refusal', ['noop', 'refuse'], [true, true]],
+] as const) {
+	test(`${name} disables exactly the affected controls and removes their activation`, () => {
+		const planned: FrameCanonicalEdgeTrimRequest[] = [];
+		const items = edgeItems({}, {
+			planVideoTrim: (request) => {
+				planned.push(request);
+				const outcome = request.edge === 'left' ? outcomes[0] : outcomes[1];
+				if (outcome === 'refuse') throw new RangeError('composition refuses the trim');
+				return { kind: outcome };
 			},
 		});
-		assert.equal(model.left?.disabled, true, name);
-		assert.equal(model.left?.request, null, name);
-		assert.equal(model.right?.disabled, true, name);
-		assert.equal(model.right?.request, null, name);
-		assert.equal(calls, 0, name);
+		const controls = materializeApplicationMenu({ items }).items.map(menuControl);
+		assert.deepEqual(planned, REQUESTS);
+		assert.deepEqual(controls.map((control) => control.disabled), disabled);
+		assert.deepEqual(controls.map((control) => typeof control.onClick),
+			disabled.map((inert) => inert ? 'undefined' : 'function'));
+	});
+}
+
+test('unwritable, unselected and invalid playhead contexts stay inert without planning', () => {
+	for (const context of [
+		{ editingBlocked: true },
+		{ selectedClipId: null },
+		{ selectedClipId: '' },
+		{ currentPlayheadSample: () => null },
+		{ currentPlayheadSample: () => -1 },
+		{ currentPlayheadSample: () => 1.5 },
+		{ currentPlayheadSample: () => Number.MAX_SAFE_INTEGER + 1 },
+	] satisfies Partial<FramescaperVideoTrimApplicationMenuInput>[]) {
+		let plans = 0;
+		const items = edgeItems(context, {
+			planVideoTrim: () => { plans += 1; return { kind: 'transform' }; },
+		});
+		for (const item of materializeApplicationMenu({ items }).items) {
+			const control = menuControl(item);
+			assert.equal(control.disabled, true);
+			assert.equal(control.onClick, undefined);
+		}
+		assert.equal(plans, 0);
 	}
 });
 
-test('no-op and refusal disable only the affected edge and never duplicate planner rules', () => {
-	const plannedEdges: string[] = [];
-	const noopRight = createFramescaperVideoTrimMenuModel(input(), {
-		planTrim: (request) => {
-			plannedEdges.push(request.edge);
-			return request.edge === 'left' ? changedPlan('left') : noopPlan('right');
-		},
-	});
-	assert.equal(noopRight.left?.disabled, false);
-	assert.deepEqual(noopRight.left?.request, {
-		activeClipId: 'video-clip', edge: 'left', requestedBoundarySample: PLAYHEAD_SAMPLE,
-	});
-	assert.equal(noopRight.right?.disabled, true);
-	assert.equal(noopRight.right?.request, null);
-	assert.deepEqual(plannedEdges, ['left', 'right']);
+test('Soundscaper exposes no edge-trim controls and does not consult geometry', () => {
+	let reads = 0;
+	let plans = 0;
+	const items = edgeItems({
+		productId: 'soundscaper', currentPlayheadSample: () => { reads += 1; return PLAYHEAD_SAMPLE; },
+	}, { planVideoTrim: () => { plans += 1; return { kind: 'transform' }; } });
 
-	const refusedLeft = createFramescaperVideoTrimMenuModel(input(), {
-		planTrim: (request) => {
-			if (request.edge === 'left') throw new RangeError('composition refuses the trim');
-			return changedPlan('right');
-		},
-	});
-	assert.equal(refusedLeft.left?.disabled, true);
-	assert.equal(refusedLeft.left?.request, null);
-	assert.equal(refusedLeft.right?.disabled, false);
-	assert.deepEqual(refusedLeft.right?.request, {
-		activeClipId: 'video-clip', edge: 'right', requestedBoundarySample: PLAYHEAD_SAMPLE,
-	});
+	assert.deepEqual(materializeApplicationMenu({ items }).items, []);
+	assert.equal(reads, 0);
+	assert.equal(plans, 0);
 });
 
-test('menu items are frozen and dispatch the exact request that was presented', () => {
-	const calls: unknown[] = [];
-	const actions = {
-		commitTrim: (request: unknown) => {
-			calls.push(request);
-			return `trim-${String((request as { edge?: unknown }).edge)}`;
-		},
-	};
-	const model = createFramescaperVideoTrimMenuModel(input(), {
-		planTrim: (request) => changedPlan(request.edge),
+function edgeItems(
+	context: Partial<FramescaperVideoTrimApplicationMenuInput> = {},
+	actions: Partial<FramescaperVideoTrimApplicationMenuActions> = {},
+) {
+	const input = Object.freeze({
+		productId: 'framescaper', selectedClipId: 'video-clip', editingBlocked: false,
+		currentPlayheadSample: () => PLAYHEAD_SAMPLE, copy: ENGLISH_COPY, ...context,
 	});
-	const items = createFramescaperVideoTrimMenuItems(
-		model,
-		actions,
-	);
-
-	assert.equal(items.left?.onClick(), 'trim-left');
-	assert.equal(items.right?.onClick(), 'trim-right');
-	assert.deepEqual(calls, [{
-		activeClipId: 'video-clip', edge: 'left', requestedBoundarySample: PLAYHEAD_SAMPLE,
-	}, {
-		activeClipId: 'video-clip', edge: 'right', requestedBoundarySample: PLAYHEAD_SAMPLE,
-	}]);
-	assert.notEqual(calls[0], calls[1]);
-	assert.ok(Object.isFrozen(items));
-	assert.ok(Object.isFrozen(items.left));
-	assert.ok(Object.isFrozen(items.right));
-});
-
-test('disabled no-op and refusal items do not dispatch', () => {
-	const calls: unknown[] = [];
-	const model = createFramescaperVideoTrimMenuModel(input(), {
-		planTrim: (request) => {
-			if (request.edge === 'left') return noopPlan('left');
-			throw new RangeError('source handles exhausted');
-		},
-	});
-	const items = createFramescaperVideoTrimMenuItems(model, {
-		commitTrim: (request: unknown) => calls.push(request),
-	});
-
-	assert.equal(items.left?.disabled, true);
-	assert.equal(items.right?.disabled, true);
-	assert.equal(items.left?.onClick(), undefined);
-	assert.equal(items.right?.onClick(), undefined);
-	assert.deepEqual(calls, []);
-});
-
-test('Soundscaper receives no trim menu model or bound items and never invokes the planner', () => {
-	let plannerCalls = 0;
-	const planner: FramescaperVideoTrimMenuPlanner = () => {
-		plannerCalls += 1;
-		return changedPlan('left');
-	};
-	const model = createFramescaperVideoTrimMenuModel(
-		input({ productId: 'soundscaper' }),
-		{ planTrim: planner },
-	);
-	const items = createFramescaperVideoTrimMenuItems(
-		model,
-		{ commitTrim: () => assert.fail('Soundscaper trim item dispatched') },
-	);
-
-	assert.deepEqual(model, { left: null, right: null });
-	assert.deepEqual(items, { left: null, right: null });
-	assert.equal(plannerCalls, 0);
-	assert.ok(Object.isFrozen(model));
-	assert.ok(Object.isFrozen(items));
-});
-
-test('models and nested requests are frozen without mutating menu input', () => {
-	const value = input();
-	const before = structuredClone(value);
-	const model = createFramescaperVideoTrimMenuModel(
-		value,
-		{ planTrim: (request) => changedPlan(request.edge) },
-	);
-
-	assert.deepEqual(value, before);
-	assert.ok(Object.isFrozen(model));
-	assert.ok(Object.isFrozen(model.left));
-	assert.ok(Object.isFrozen(model.left?.request));
-	assert.ok(Object.isFrozen(model.right));
-	assert.ok(Object.isFrozen(model.right?.request));
-});
-
-function input(overrides: Readonly<Record<string, unknown>> = {}) {
-	return {
-		productId: 'framescaper',
-		selectedClipId: 'video-clip',
-		playheadSample: PLAYHEAD_SAMPLE,
-		editingBlocked: false,
-		copy: COPY,
-		...overrides,
-	};
+	return createFramescaperVideoTrimApplicationMenuItems(input, {
+		planVideoTrim: unexpectedPort, commitVideoTrim: unexpectedPort,
+		planVideoRollRippleTrim: unexpectedPort, commitVideoRollRippleTrim: unexpectedPort,
+		buildVideoSlipSlideStepRequest: unexpectedPort, planVideoSlipSlide: unexpectedPort,
+		commitVideoSlipSlide: unexpectedPort, planVideoRateStretch: unexpectedPort,
+		commitVideoRateStretch: unexpectedPort, ...actions,
+	}).filter(({ id }) => id === 'trim-left-edge-to-playhead' || id === 'trim-right-edge-to-playhead');
 }
 
-function changedPlan(edge: 'left' | 'right') {
-	return Object.freeze({
-		kind: 'transform' as const,
-		edge,
-		transforms: Object.freeze([Object.freeze({ clipId: 'video-clip' })]),
-	});
+function menuControl(item: Omit<FramescaperVideoTrimApplicationMenuItem, 'resolve'>) {
+	const element = renderApplicationMenuItem(item, item.id, { closeMenu: () => undefined });
+	return element.props as { readonly disabled: boolean; readonly onClick?: () => unknown };
 }
 
-function noopPlan(edge: 'left' | 'right') {
-	return Object.freeze({
-		kind: 'noop' as const,
-		edge,
-		transforms: Object.freeze([]),
-	});
+function unexpectedPort(): never {
+	assert.fail('An unavailable or unrelated trim action ran.');
 }

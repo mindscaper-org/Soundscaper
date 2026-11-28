@@ -16,15 +16,10 @@ import {
 	createFramescaperSlipSlideMenuModel,
 	type FramescaperSlipSlideMenuCopy,
 } from './framescaper-slip-slide-menu-model.ts';
-import type {
-	FramescaperVideoTrimMenuCopy,
-	FramescaperVideoTrimMenuPlannerResult,
-} from './framescaper-video-trim-menu-model.ts';
-
 export interface FramescaperVideoTrimApplicationMenuCopy
-	extends FramescaperVideoTrimMenuCopy,
-		FramescaperSlipSlideMenuCopy,
-		FramescaperRateStretchMenuCopy {
+	extends FramescaperSlipSlideMenuCopy, FramescaperRateStretchMenuCopy {
+	readonly trimLeftToPlayhead: string;
+	readonly trimRightToPlayhead: string;
 	readonly rollLeftToPlayhead: string;
 	readonly rollRightToPlayhead: string;
 	readonly rippleLeftToPlayhead: string;
@@ -37,6 +32,10 @@ export interface FramescaperVideoTrimApplicationMenuInput {
 	readonly editingBlocked: boolean;
 	readonly copy: FramescaperVideoTrimApplicationMenuCopy;
 	currentPlayheadSample(): number | null;
+}
+
+interface FramescaperVideoTrimMenuPlannerResult {
+	readonly kind: 'noop' | 'transform';
 }
 
 export interface FramescaperVideoTrimApplicationMenuActions {
