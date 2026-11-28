@@ -247,15 +247,19 @@ void registerOfflineEffectPlugin(te::Engine& engine)
 	engine.getPluginManager().createBuiltInType<OfflineEffectPlugin>();
 }
 
-bool hasEnabledOfflineEffect(const te::Edit& edit)
+bool hasEnabledOfflineEffect(te::Edit& edit)
 {
-	return std::ranges::any_of(te::getAllPlugins(edit, false), [](auto* plugin)
+	const auto isEnabledOfflineEffect = [](auto* plugin)
 	{
 		return dynamic_cast<OfflineEffectPlugin*>(plugin) && plugin->isEnabled();
-	});
+	};
+	// The cache includes all instantiated effects, including ones retained for Undo.
+	// Only enumerate clip and track attachments when an enabled effect could be present.
+	if (!std::ranges::any_of(edit.getPluginCache().getPlugins(), isEnabledOfflineEffect)) return false;
+	return std::ranges::any_of(te::getAllPlugins(edit, false), isEnabledOfflineEffect);
 }
 
-void requireLiveEffectSupport(const te::Edit& edit)
+void requireLiveEffectSupport(te::Edit& edit)
 {
 	if (hasEnabledOfflineEffect(edit))
 		throw std::invalid_argument("This Tracktion Edit has an effect that requires offline rendering");

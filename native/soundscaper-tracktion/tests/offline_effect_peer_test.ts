@@ -28,6 +28,48 @@ const gainFixture = `
 	});
 `;
 
+test('Tracktion recognizes enabled offline effects on clips in opened Edits', { skip: process.platform !== 'linux' }, async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-clip-effect-'));
+	const projectDirectory = join(root, 'edit');
+	const options = { executable, projectDirectory, stateDirectory: join(root, 'state'), exchangeDirectory: join(root, 'exchange') };
+	const source = `${'1'.repeat(32)}.wav`;
+	const config = join(root, 'alsa.conf');
+	const previous = process.env.ALSA_CONFIG_PATH;
+	try {
+		await writeAlsaOutputFixture(config, join(root, 'output.raw'));
+		process.env.ALSA_CONFIG_PATH = config;
+		await mkdir(join(projectDirectory, 'media'), { recursive: true });
+		await writeFile(join(projectDirectory, 'media', source), wavFixture(48_000));
+		for (const enabled of [true, false]) {
+			await writeFile(join(projectDirectory, 'project.tracktionedit'), `<EDIT soundscaperProjectSampleRate="48000" alwaysUseRelativePaths="1">
+				<TRACK id="1003" name="Clip effect track">
+					<AUDIOCLIP id="1010" name="Affected clip" source="media/${source}" start="0" length="1" offset="0" sync="0">
+						<PLUGIN type="soundscaperOfflineEffect" id="1011" enabled="${enabled ? 1 : 0}" />
+					</AUDIOCLIP>
+				</TRACK>
+			</EDIT>`);
+			const peer = launchTracktionPeer({ ...options, mode: 'open' });
+			try {
+				const [track] = (await peer.request({ kind: 'project', offset: 0 })).tracks;
+				assert.equal(track?.clipCount, 1);
+				let transport = await peer.request({ kind: 'prepareOutput' });
+				for (let attempt = 0; attempt < 100 && !transport.ready; attempt += 1) {
+					await sleep(10);
+					transport = await peer.request({ kind: 'transportStatus' });
+				}
+				assert.equal(transport.ready, true);
+				const play = peer.request({ kind: 'play', frame: 0 });
+				if (enabled) await assert.rejects(play, /requires offline rendering/u);
+				else assert.equal((await play).playing, true);
+			} finally { await peer.close(); }
+		}
+	} finally {
+		if (previous === undefined) delete process.env.ALSA_CONFIG_PATH;
+		else process.env.ALSA_CONFIG_PATH = previous;
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
 test('the Tracktion peer renders an admitted effect through a separate process and releases it on refusal', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-effect-'));
 	const exchangeDirectory = join(root, 'exchange');

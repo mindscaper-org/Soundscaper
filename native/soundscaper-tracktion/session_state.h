@@ -30,8 +30,8 @@ ClipView summarizeClip(const te::Clip&, int sampleRate);
 std::optional<IndexedClip> describeClipPlacement(const te::AudioTrack&, te::Clip&, int sampleRate);
 
 void registerOfflineEffectPlugin(te::Engine&);
-bool hasEnabledOfflineEffect(const te::Edit&);
-void requireLiveEffectSupport(const te::Edit&);
+bool hasEnabledOfflineEffect(te::Edit&);
+void requireLiveEffectSupport(te::Edit&);
 std::array<te::AutomatableParameter*, 2> trackAutomationParameters(te::AudioTrack&);
 
 class SessionBehaviour final : public te::EngineBehaviour
