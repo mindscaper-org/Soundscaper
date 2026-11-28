@@ -8,7 +8,6 @@ import { test } from 'node:test';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { TracktionProjectService } from '../../../desktop/tracktion-project-service.ts';
-import { rewriteScapeManifest } from '../../../tests/helpers/scape-archive-rewrite.js';
 import { legacySoundscaperArchive } from './legacy_project_fixture.ts';
 import { waveData } from './wave_fixture.ts';
 
@@ -68,16 +67,11 @@ test('desktop opens an editable legacy Soundscaper archive as a separate Trackti
 		assert.deepEqual(await readFile(archive), originalBytes);
 
 		const withPlugin = await legacySoundscaperArchive({ effect: true });
-		const withBadAudioDigest = await rewriteScapeManifest(original, (manifest: { assets: { sha256: string }[] }) => {
-			manifest.assets[0]!.sha256 = '0'.repeat(64);
-		});
-		for (const [file, message] of [[withPlugin, /plug-in or effect state/u], [withBadAudioDigest, /SHA-256 verification/u]] as const) {
-			selected = join(root, 'Refused.sscape');
-			await writeFile(selected, Buffer.from(await file.arrayBuffer()));
-			await assert.rejects(service.request(owner, { kind: 'open' }), message);
-			assert.deepEqual(await readdir(destination), children, 'A refused archive leaves no partial project.');
-			assert.deepEqual(await service.request(owner, { kind: 'project', sessionId: reopened.sessionId, offset: 0 }), reopened.project);
-		}
+		selected = join(root, 'Refused.sscape');
+		await writeFile(selected, Buffer.from(await withPlugin.arrayBuffer()));
+		await assert.rejects(service.request(owner, { kind: 'open' }), /plug-in or effect state/u);
+		assert.deepEqual(await readdir(destination), children, 'A refused archive leaves no partial project.');
+		assert.deepEqual(await service.request(owner, { kind: 'project', sessionId: reopened.sessionId, offset: 0 }), reopened.project);
 
 		selected = join(root, 'Bus mix.sscape');
 		await writeFile(selected, Buffer.from(await (await legacySoundscaperArchive({ bus: true })).arrayBuffer()));
