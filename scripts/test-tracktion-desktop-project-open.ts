@@ -17,7 +17,7 @@ import { inspectWavLayout } from '../src/common/editor/wav.js';
 import { createAup3Fixture } from '../tests/aup3-fixture.js';
 import { closeDialog, getMenuItem } from '../tests/browser/audio-editor-test-helpers.js';
 import { aup4NativeRichFixture } from '../tests/fixtures/aup4-native-rich.js';
-import { verifyTracktionDesktopChapters } from './lib/tracktion-chapter-export-check.ts';
+import { verifyTracktionDesktopChapters, verifyTracktionDesktopMastering } from './lib/tracktion-chapter-export-check.ts';
 import { tracktionExportSelection, verifyEntireDesktopTracktionWav, verifyReopenedTracktionExport } from './lib/tracktion-export-audio-check.ts';
 import { verifyTracktionTailExports } from './lib/tracktion-export-tail-check.ts';
 import {
@@ -152,8 +152,11 @@ try {
 	for (const split of ['markers', 'labels'] as const) {
 		await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
 		await verifyNativeRenders(sessionRoot, () => verifyTracktionDesktopChapters(page, split));
-		console.log(`Tracktion rendered both chapters at the authored ${split} boundaries.`);
+		console.log(`Tracktion rendered both chapters from the authored ${split}.`);
 	}
+	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
+	await verifyNativeRenders(sessionRoot, () => verifyTracktionDesktopMastering(page));
+	console.log('Tracktion rendered each distinct mastering region and the delivered WAV kept the authored order and silence.');
 } finally {
 	try {
 		if (app) {

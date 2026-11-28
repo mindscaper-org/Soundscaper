@@ -22,14 +22,18 @@ export async function openTracktionStemExport(page: Page) {
 }
 
 export async function openArchiveExport(page: Page, archive: Blob, projectId: string, title: string, output: ArchiveOutput) {
+	const dialog = await openProjectExport(page, archive, projectId, title);
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Output', exact: true }), output);
+	return dialog;
+}
+
+export async function openProjectExport(page: Page, archive: Blob, projectId: string, title: string) {
 	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
 	await editor.locator('[data-aup4-input]').setInputFiles({ name: `${title}.sscape`, mimeType: 'application/zip',
 		buffer: Buffer.from(await archive.arrayBuffer()) });
 	await editor.and(page.locator(`[data-project-id="${projectId}"]`)).waitFor();
 	await waitForProjectActivation(editor);
-	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.getByRole('group', { name: 'Output', exact: true }), output);
-	return dialog;
+	return openExportDialog(page, editor);
 }
 
 export async function verifyDirectDesktopTracktionStems(page: Page) {

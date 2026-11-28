@@ -97,6 +97,10 @@ Timeline markers, regions, and label tracks are represented by Tracktion's
 marker clips. Chapter export uses the existing document ranges to request
 Tracktion renders and keeps the archive's chapter names and metadata.
 
+Mastering sequence delivery renders each distinct source range through
+Tracktion for supported projects. The delivery assembler reuses those samples
+for repeated regions and places them at the authored offsets and gaps.
+
 Converted Soundscaper feedback delays use Tracktion's built-in Delay buffer
 with sample-rounded offsets, linear wet and dry gains, and the stored
 feedback ratio. The compatibility parameters apply in native and WASM Edits.

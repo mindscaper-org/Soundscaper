@@ -2,6 +2,7 @@
 
 import { BlobReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js';
 import { changeWorkingProjectAfterArchiveSave } from './helpers/scape-archive-collision.typecheck.ts';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 
 import { parseRiffMarkers } from '../../src/common/editor/riff-markers.ts';
 import { expect, test, longTone } from './audio-editor-test-fixtures.js';
@@ -53,6 +54,7 @@ test.describe('Soundscaper mastering sequence delivery', () => {
 	test('saves an authored order and delivers its exact WAV length and cues after reopening', async ({ page }) => {
 		test.setTimeout(120_000);
 		await disableNativeSavePicker(page);
+		await observeTracktionRenders(page);
 		const errors = collectClientErrors(page);
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [longTone]);
@@ -140,6 +142,10 @@ test.describe('Soundscaper mastering sequence delivery', () => {
 		expect(wav.sampleRate).toBe(savedProject.sampleRate);
 		expect(wav.frames).toBe(expectedFrames);
 		expect(wav.cues).toEqual(expectedCues);
+		expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual(sequence.entries.map(({ annotationId }) => {
+			const { startFrame, endFrame } = regions.get(annotationId);
+			return { start: Math.max(0, startFrame - 10 * savedProject.sampleRate), end: endFrame };
+		}));
 		await closeDialog(exportDialog);
 
 		if (!await panel.isVisible()) {

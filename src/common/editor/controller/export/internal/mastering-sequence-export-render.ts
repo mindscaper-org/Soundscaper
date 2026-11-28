@@ -12,22 +12,25 @@ interface RenderedBuffer {
 	readonly sampleRate: number;
 }
 
+interface MasteringRegionRenderRange {
+	readonly endFrame: number;
+	readonly includeTail: number | false;
+	readonly outputFrames: number;
+	readonly preRollFrames: number;
+	readonly startFrame: number;
+}
+
 export interface MasteringSequenceExportRenderRuntime {
 	audioBufferChannels(buffer: unknown): readonly Float32Array[];
 	readonly copy: Readonly<Record<string, unknown>>;
 	renderSnapshot(
 		snapshot: RenderedBuffer,
-		range: Readonly<{
-			readonly endFrame: number;
-			readonly includeTail: number | false;
-			readonly outputFrames: number;
-			readonly preRollFrames: number;
-			readonly startFrame: number;
-		}>,
+		range: MasteringRegionRenderRange,
 		sourceMap: unknown,
 		signal: AbortSignal,
 		chunkSources: unknown | null,
 		prepareTimePitchCaches: boolean,
+		productRange?: MasteringRegionRenderRange,
 	): Awaitable<RenderedBuffer>;
 	resampleBuffer(
 		input: RenderedBuffer,
@@ -139,13 +142,14 @@ async function renderRegionIntoOutput(
 	const { audioBufferChannels, copy, renderSnapshot, resampleBuffer, throwIfAborted } = runtime;
 	const { deliveryPlan, outputSampleRate, renderSampleRate, signal, snapshot } = options;
 	const segment = entries[0]!;
-	const rendered = await renderSnapshot(snapshot, {
+	const range: MasteringRegionRenderRange = {
 		startFrame: segment.sourceStartFrame,
 		endFrame: segment.sourceEndFrame,
 		includeTail: false,
 		outputFrames: segment.sourceEndFrame - segment.sourceStartFrame,
 		preRollFrames: Math.min(segment.sourceStartFrame, renderSampleRate * 10),
-	}, options.sourceMap, signal, options.chunkSources, options.prepareTimePitchCaches);
+	};
+	const rendered = await renderSnapshot(snapshot, range, options.sourceMap, signal, options.chunkSources, options.prepareTimePitchCaches, range);
 	throwIfAborted(signal);
 	// Resampling to the delivered extent keeps the cue aligned with this region.
 	const delivered = rendered.sampleRate === outputSampleRate

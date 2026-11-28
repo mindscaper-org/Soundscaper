@@ -38,12 +38,13 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 	if (project.tempoMap.events.length !== 1 || !Array.isArray(project.signatureMap.events)
 		|| project.signatureMap.events.length !== 1) unsupported('tempo or time signature changes');
 	if (project.takeGroups.length || (!projectBinOutsideTimeline && project.projectBin.clips.length)
-		|| project.masteringSequences.length || project.assistanceAssets.length
+		|| (!timelineOnly && project.masteringSequences.length) || project.assistanceAssets.length
 		|| project.featureRequirements.requirements.some(({ featureId }) =>
 			featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph && featureId !== MIDI_COMPACT_SCORE_FEATURE_ID
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation && featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioEffects
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.musicalTimeline
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.timelineAnnotations
+			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.masteringSequences)
 			&& !(projectBinOutsideTimeline && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
