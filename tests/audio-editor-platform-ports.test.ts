@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -9,6 +10,11 @@ import {
 	createBoundedByteChunk,
 	createBoundedPortMessage,
 } from '../src/common/editor/platform/bounded-transfer.ts';
+
+test('the retired aggregate platform contract is absent', async () => {
+	const source = new URL('../src/common/editor/platform/contract-policy.ts', import.meta.url);
+	await assert.rejects(access(source), { code: 'ENOENT' });
+});
 
 test('bounded transfer factories reject oversized or malformed chunks and messages', () => {
 	const bytes = createBoundedByteChunk(new Uint8Array([1, 2, 3]), {
