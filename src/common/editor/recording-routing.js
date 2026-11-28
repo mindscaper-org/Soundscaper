@@ -142,31 +142,6 @@ export function assertRecordingRouteConflicts(routes = {}) {
 	return true;
 }
 
-export function recordingChannelOptions(track, availableChannels, routes = {}) {
-	const assigned = recordingTrackRoute(routes || {}, track?.id);
-	const current = assigned ? normalizeRecordingRoute(assigned) : null;
-	const channelCount = current?.channelCount ?? 1;
-	const maximum = nonNegativeInteger(availableChannels ?? 0, 'available recording channels');
-	const occupied = new Set();
-	for (const [trackId, input] of Object.entries(routes || {})) {
-		if (trackId === track?.id) continue;
-		const route = normalizeRecordingRoute(input);
-		for (let channel = route.channelStart; channel < route.channelStart + route.channelCount; channel += 1) {
-			occupied.add(`${recordingRouteSourceKey(route)}:${channel}`);
-		}
-	}
-	const sourceKey = current ? recordingRouteSourceKey(current) : null;
-	const options = [];
-	for (let channelStart = 0; channelStart + channelCount <= maximum; channelStart += 1) {
-		if (channelCount === 2 && channelStart % 2 !== 0) continue;
-		const disabled = sourceKey ? Array.from({ length: channelCount }, (_, index) => (
-			occupied.has(`${sourceKey}:${channelStart + index}`)
-		)).some(Boolean) : false;
-		options.push(Object.freeze({ channelStart, channelCount, disabled }));
-	}
-	return Object.freeze(options);
-}
-
 export function normalizeRecordingSourceOffset(value) {
 	return Math.max(-500, Math.min(500, Number(value) || 0));
 }

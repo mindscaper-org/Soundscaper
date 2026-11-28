@@ -9,7 +9,7 @@ import { exportScapeProject } from '../src/common/editor/scape-project.js';
 import { createTimedRecordingInputService, type TimedRecordingInputServiceRuntime } from '../src/common/editor/controller/recording/internal/timed-recording-input-service.ts';
 import { planRoutedRecordingSources } from '../src/common/editor/controller/recording/internal/routed-recording-source-plan.ts';
 import { snapshotTakeCycleRoutedRoutes } from '../src/common/editor/controller/recording/internal/take-cycle/take-cycle-routed-capture-validation.ts';
-import { normalizeRecordingRouting, recordingRouteSourceKey, recordingChannelOptions, recordingRoutingSettingKey, setRecordingTrackRoute } from '../src/common/editor/recording-routing.js';
+import { normalizeRecordingRouting, recordingRouteSourceKey, recordingRoutingSettingKey, recordingTrackRoute, setRecordingTrackRoute } from '../src/common/editor/recording-routing.js';
 import { COPY, createAudioEditorController, createMemoryEngine, createProjectStore } from './helpers/audio-editor-controller-harness.js';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 
@@ -48,9 +48,7 @@ test('P3-009: inherited dictionary names are not implicit recording assignments'
 	for (const id of ['__proto__', 'constructor', 'toString']) {
 		const routing = normalizeRecordingRouting({}, [{ id, type: 'audio' }]);
 		assert.deepEqual(Object.keys(routing.routes), []);
-		assert.deepEqual(recordingChannelOptions({ id, type: 'audio' }, 1, routing.routes), [
-			{ channelStart: 0, channelCount: 1, disabled: false },
-		]);
+		assert.equal(recordingTrackRoute(routing.routes, id), null);
 		const route = { kind: 'device', deviceId: 'default', channelStart: 0, channelCount: 1 };
 		const assigned = setRecordingTrackRoute(routing, { id, type: 'audio' }, route);
 		assert.deepEqual(Object.keys(assigned.routes), [id]);

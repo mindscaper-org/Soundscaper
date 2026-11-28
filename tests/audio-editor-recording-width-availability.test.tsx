@@ -73,6 +73,22 @@ test('hardware Mono2 remains an admitted channel choice', async context => {
 	assert.equal(fixture.routing.routes.track?.channelStart, 1);
 });
 
+test('the channel control lists mono inputs and adjacent stereo banks for the assigned width', async context => {
+	const fixture = await mount(context, 5, [1], 2);
+	const channelOptions = () => {
+		const control = fixture.dom.container.querySelectorAll('select')[2];
+		assert.ok(control);
+		return Array.from(control.options, option => [option.value, option.hasAttribute('disabled')]);
+	};
+	assert.deepEqual(channelOptions(), [['0', false], ['1', true], ['2', false], ['3', false], ['4', false]]);
+	const width = fixture.dom.container.querySelectorAll('select')[1];
+	assert.ok(width);
+	await act(async () => { reactProps(width).onChange?.({ currentTarget: { value: '2' } }); });
+	assert.deepEqual([fixture.routing.routes.track?.channelStart, fixture.routing.routes.track?.channelCount], [2, 2]);
+	await fixture.render();
+	assert.deepEqual(channelOptions(), [['0', true], ['2', false]]);
+});
+
 async function mount(context: TestContext, channels: number, occupied: readonly number[], start = 0, disabled = false, display = false) {
 	const dom = installReactTestDom();
 	const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -99,7 +115,7 @@ async function mount(context: TestContext, channels: number, occupied: readonly 
 		recordingInputs={{ routes: routing.routes, devices: [{ deviceId: 'mic', label: 'Interface', channelCount: channels, status: 'open' }] }}
 		track={track} copy={copy} run={(operation: () => unknown) => operation()} displayAudioSupported={false} disabled={disabled} />); }); };
 	await render();
-	return { dom, attempts, get routing() { return routing; }, async releasePeers() {
+	return { dom, attempts, render, get routing() { return routing; }, async releasePeers() {
 		routing = normalizeRecordingRouting({ routes: { track: routing.routes.track } }, tracks); await render();
 	} };
 }

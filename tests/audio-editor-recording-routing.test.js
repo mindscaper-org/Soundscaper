@@ -7,7 +7,6 @@ import {
 	normalizeRecordingRoute,
 	normalizeRecordingRouting,
 	normalizeRecordingSourceOffset,
-	recordingChannelOptions,
 	recordingRouteSourceKey,
 	recordingRoutingSettingKey,
 	setRecordingSourceOffset,
@@ -16,6 +15,11 @@ import {
 
 const MONO_TRACK = Object.freeze({ type: 'audio', id: 'mono' });
 const STEREO_TRACK = Object.freeze({ type: 'audio', id: 'stereo' });
+
+test('recording routing omits the retired channel option projector', async () => {
+	const routing = await import('../src/common/editor/recording-routing.js');
+	assert.equal(Object.hasOwn(routing, 'recordingChannelOptions'), false);
+});
 
 function deviceRoute(deviceId, channelStart, channelCount = 1) {
 	return { kind: 'device', deviceId, channelStart, channelCount };
@@ -85,36 +89,7 @@ test('normalizing local routes prunes deleted tracks, label tracks, malformed as
 	assert.deepEqual(afterDeletion.routes, {});
 });
 
-test('recording channel options use persisted route width instead of track format', () => {
-	const monoRoutes = { mono: deviceRoute('interface-a', 0, 1) };
-	const stereoRoutes = { stereo: deviceRoute('interface-a', 0, 2) };
-	assert.deepEqual(recordingChannelOptions(MONO_TRACK, 5, monoRoutes), [
-		{ channelStart: 0, channelCount: 1, disabled: false },
-		{ channelStart: 1, channelCount: 1, disabled: false },
-		{ channelStart: 2, channelCount: 1, disabled: false },
-		{ channelStart: 3, channelCount: 1, disabled: false },
-		{ channelStart: 4, channelCount: 1, disabled: false },
-	]);
-	assert.deepEqual(recordingChannelOptions(STEREO_TRACK, 5, stereoRoutes), [
-		{ channelStart: 0, channelCount: 2, disabled: false },
-		{ channelStart: 2, channelCount: 2, disabled: false },
-	]);
-	assert.deepEqual(recordingChannelOptions(STEREO_TRACK, 1, stereoRoutes), []);
-	assert.deepEqual(recordingChannelOptions(MONO_TRACK, 0, monoRoutes), []);
-});
-
-test('channel options and route setters prevent overlap on one source without blocking another device', () => {
-	const stereo = { ...STEREO_TRACK, id: 'stereo-current' };
-	const routes = {
-		'stereo-current': deviceRoute('interface-a', 2, 2),
-		'mono-a': deviceRoute('interface-a', 0),
-		'mono-b': deviceRoute('interface-b', 1),
-	};
-	assert.deepEqual(recordingChannelOptions(stereo, 4, routes), [
-		{ channelStart: 0, channelCount: 2, disabled: true },
-		{ channelStart: 2, channelCount: 2, disabled: false },
-	]);
-
+test('route setters prevent overlap on one source without blocking another device', () => {
 	let routing = setRecordingTrackRoute({}, STEREO_TRACK, deviceRoute('interface-a', 0, 2));
 	assert.throws(
 		() => setRecordingTrackRoute(routing, MONO_TRACK, deviceRoute('interface-a', 1)),
