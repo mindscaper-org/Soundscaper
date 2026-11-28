@@ -278,7 +278,8 @@ test('Tracktion range deletion at the displayed clip end keeps exact PCM in ever
 			assert.equal(survivingSample.sourceOffset, 2_047);
 			let { revision } = await peer.request({ kind: 'undo', revision: 6 });
 			for (const [index, mode] of (['leaveGap', 'perClip', 'track', 'allTracks'] as const).entries()) {
-				({ revision } = await peer.request({ kind: 'deleteRange', mode, trackId: mode === 'allTracks' ? null : trackId, revision, start, end }));
+				const scope = mode === 'allTracks' ? { mode, trackId: null } as const : { mode, trackId } as const;
+				({ revision } = await peer.request({ kind: 'deleteRange', ...scope, revision, start, end }));
 				const later = mode === 'track' || mode === 'allTracks' ? 802 : 2_560;
 				const otherStart = mode === 'allTracks' ? 1_314 : 3_072;
 				finalClips = await readClipPages(peer, trackId, revision);
