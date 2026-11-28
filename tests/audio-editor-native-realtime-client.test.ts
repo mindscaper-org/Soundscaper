@@ -20,7 +20,7 @@ import {
 	NATIVE_REALTIME_MAX_QUEUE_PACKETS,
 	NATIVE_REALTIME_PACKET_FRAMES,
 	NativeRealtimeProtocolError,
-} from '../src/common/editor/native-realtime-transport.ts';
+} from '../src/common/editor/native-realtime-protocol.ts';
 import { PLATFORM_TRANSFER_HARD_LIMITS } from '../src/common/editor/platform/bounded-transfer.ts';
 
 interface PortProbe {

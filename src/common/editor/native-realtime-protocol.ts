@@ -7,13 +7,8 @@ import {
 import { PLATFORM_TRANSFER_HARD_LIMITS } from './platform/bounded-transfer.ts';
 
 /**
- * The wire half of the milestone 5A real-time data plane: the vocabulary a
- * supervised native helper and an AudioWorklet agree on, and the closed-schema
- * validator that stands between them. It is separated from the pool and the
- * generation runtime in native-realtime-transport.ts, which re-exports
- * everything below, because a peer's first byte reaches this validator before
- * any state exists to corrupt. Nothing here reaches for SharedArrayBuffer: the
- * browser build ships without cross-origin isolation and 5A does not add it.
+ * Native real-time wire limits, message shapes, and validation. The broker
+ * and renderer share the closed-envelope checks when admitting device offers.
  */
 
 export const NATIVE_REALTIME_PROTOCOL_VERSION = 1;
@@ -76,8 +71,7 @@ const MESSAGE_KEYS = Object.freeze({
 	close: ['generation', 'kind', 'protocolVersion', 'reason'],
 } as const);
 
-// Built once, because a worklet decides key membership on every packet it is
-// handed and a set rebuilt per message would allocate on the audio thread.
+// Reuse these sets across packet validations.
 const MESSAGE_KEY_SETS: Readonly<Record<string, ReadonlySet<string>>> = Object.freeze({
 	open: new Set<string>(MESSAGE_KEYS.open), audio: new Set<string>(MESSAGE_KEYS.audio),
 	return: new Set<string>(MESSAGE_KEYS.return), close: new Set<string>(MESSAGE_KEYS.close),
