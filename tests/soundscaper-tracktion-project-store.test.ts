@@ -92,6 +92,68 @@ test('saving an edited Tracktion project reuses saved audio and updates only cha
 	assert.equal(reopened.files.has(`/projects/reopened/media/${firstName}`), false);
 });
 
+test('saving new Tracktion audio queues bounded groups and rolls back a failed media write', async (context) => {
+	const { fs, storage, name } = await setup(context);
+	const previous = await publishTracktionProject(fs, draft);
+	const previousRecords = storage.records(name, projects);
+	const previousGeneration = storage.records(name, generations);
+	const media = Array.from({ length: 19 }, (_, offset) => ({
+		name: `${(offset + 2).toString(16).padStart(32, '0')}.wav`, bytes: Uint8Array.of(offset + 1),
+	}));
+	const edit = Uint8Array.of(3, 6, 9);
+	fs.writeFile('/projects/original/project.tracktionedit', edit);
+	fs.unlink(`/projects/original/media/${firstName}`);
+	for (const file of media) fs.writeFile(`/projects/original/media/${file.name}`, file.bytes);
+
+	const failure = new DOMException('The browser has no more space for this WAV', 'QuotaExceededError');
+	let failMedia = true;
+	let submitted = 0;
+	let outstanding = 0;
+	let peakOutstanding = 0;
+	const db = await openTracktionProjectDatabase();
+	const begin = db.transaction.bind(db);
+	context.mock.method(db, 'transaction', (stores: string | string[], mode: IDBTransactionMode) => {
+		const transaction = begin(stores, mode);
+		const objectStore = transaction.objectStore.bind(transaction);
+		context.mock.method(transaction, 'objectStore', (storeName: string) => {
+			const store = objectStore(storeName);
+			if (storeName !== projects) return store;
+			const put = store.put.bind(store);
+			context.mock.method(store, 'put', (value: unknown, key?: IDBValidKey) => {
+				if (!String(key).startsWith(`${id}/`)) return put(value, key);
+				if (++submitted === 9 && failMedia) storage.failNextPutForStore(projects, failure);
+				peakOutstanding = Math.max(peakOutstanding, ++outstanding);
+				const pending = put(value, key);
+				queueMicrotask(() => { outstanding -= 1; });
+				return pending;
+			});
+			return store;
+		});
+		return transaction;
+	});
+	try {
+		await assert.rejects(publishTracktionProject(fs, previous), (error) => error === failure);
+		assert.deepEqual(storage.records(name, projects), previousRecords);
+		assert.deepEqual(storage.records(name, generations), previousGeneration);
+		failMedia = false;
+		submitted = 0;
+		peakOutstanding = 0;
+		const published = await publishTracktionProject(fs, previous);
+		assert.equal(published.generation, previous.generation + 1);
+		assert.equal(submitted, media.length);
+		assert.ok(peakOutstanding > 1, 'independent media writes are queued together');
+		assert.ok(peakOutstanding <= 8, 'the media write window is bounded');
+		assert.equal(storage.recordCount(name, projects), media.length + 1);
+		const reopened = new ProjectFilesystem();
+		await restoreTracktionProject(reopened, { ...draft, directory: 'reopened' });
+		assert.deepEqual(reopened.files.get('/projects/reopened/project.tracktionedit'), edit);
+		assert.equal(reopened.files.has(`/projects/reopened/media/${firstName}`), false);
+		for (const file of media) assert.deepEqual(reopened.files.get(`/projects/reopened/media/${file.name}`), file.bytes);
+	} finally {
+		db.close();
+	}
+});
+
 test('reopening saved Tracktion audio reads bounded groups before writing the Edit', async (context) => {
 	const { storage, name } = await setup(context);
 	const media = Array.from({ length: 19 }, (_, offset) => ({

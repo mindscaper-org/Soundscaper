@@ -39,7 +39,7 @@ export interface WorkingProject {
 
 const [projectStore, generationStore] = tracktionProjectStores;
 const mediaName = /^[0-9a-f]{32}\.wav$/;
-const restoreMediaBatchSize = 8;
+const mediaBatchSize = 8;
 const editName = 'project.tracktionedit';
 const editHeaderDecoder = new TextDecoder('windows-1252');
 const rootProjectId = /^((?:<\?xml\b[^?]*\?>\s*)?<EDIT(?=\s)[^>]*?\sprojectID=")(0\/[0-9a-f]{1,8})"/u;
@@ -79,8 +79,8 @@ export async function restoreTracktionProject(
 			let savedMedia: readonly string[];
 			const inlineMedia = !('mediaNames' in saved);
 			if (!inlineMedia) {
-				for (let offset = 0; offset < saved.mediaNames.length; offset += restoreMediaBatchSize) {
-					const batch = saved.mediaNames.slice(offset, offset + restoreMediaBatchSize);
+				for (let offset = 0; offset < saved.mediaNames.length; offset += mediaBatchSize) {
+					const batch = saved.mediaNames.slice(offset, offset + mediaBatchSize);
 					// Write each WAV as its read finishes and drain the group before a failed restore is cleaned up.
 					const results = await Promise.allSettled(batch.map(async (name) => {
 						if (!mediaName.test(name)) throw new Error('The saved Tracktion media name is invalid');
@@ -144,10 +144,13 @@ export async function publishTracktionProject(
 			const id = missing ? crypto.randomUUID().replaceAll('-', '') : project.id;
 			const generation = missing ? 1 : unchanged ? project.generation : project.generation + 1;
 			const projects = stores[projectStore];
-			for (const name of mediaNames) {
-				// Committed media can be reused while the original library record exists.
-				if (!missing && !project.inlineMedia && published.has(name)) continue;
-				await request(projects.put(fs.readFile(`${path}/media/${name}`), mediaRecord(id, name)));
+			// Committed media can be reused while the original library record exists.
+			const newMedia = missing || project.inlineMedia ? mediaNames : mediaNames.filter((name) => !published.has(name));
+			for (let offset = 0; offset < newMedia.length; offset += mediaBatchSize) {
+				const batch = newMedia.slice(offset, offset + mediaBatchSize);
+				await Promise.all(batch.map(async (name) => await request(
+					projects.put(fs.readFile(`${path}/media/${name}`), mediaRecord(id, name)),
+				)));
 			}
 			if (!missing) {
 				for (const name of published) {
