@@ -10,7 +10,6 @@ import {
 } from './editor-project-feature-requirements-retime.ts';
 import { FRAMESCAPER_COMPOSITION_PROJECT_RUNTIME_PROFILE } from './editor-domain-runtime-profile.ts';
 import {
-	cloneFramescaperProjectComposition,
 	createFramescaperProjectComposition,
 	type FramescaperProjectCompositionOptions,
 } from './editor-project-composition.ts';
@@ -20,7 +19,6 @@ import {
 } from './editor-domain-runtime-profile.ts';
 import {
 	FRAMESCAPER_PROJECT_RETIME_SCHEMA_VERSION,
-	framescaperProjectCompositionFoundationRetime,
 	validateFramescaperProjectRetime,
 	type FramescaperProjectRetime,
 } from './editor-project-retime-validation.ts';
@@ -51,27 +49,6 @@ export function createFramescaperProjectRetime(
 	foundation.featureRequirements = reconcileFramescaperProjectFeatureRequirementsRetime(profile, foundation);
 	validateFramescaperProjectRetime(profile, foundation);
 	return foundation as FramescaperProjectRetime;
-}
-
-/** Validate and detach an exact retime document, including nested curve values. */
-export function cloneFramescaperProjectRetime(
-	profile: FramescaperProjectRetimeProfile | unknown,
-	project: FramescaperProjectRetime | unknown,
-): FramescaperProjectRetime {
-	assertFramescaperProjectRetimeProfile(profile);
-	validateFramescaperProjectRetime(profile, project);
-	const canonical = project as FramescaperProjectRetime;
-	const keyframes = snapshotFramescaperProjectClipKeyframesRetime(canonical);
-	const foundation = framescaperProjectCompositionFoundationRetime(profile, canonical);
-	const clone = cloneFramescaperProjectComposition(
-		FRAMESCAPER_COMPOSITION_PROJECT_RUNTIME_PROFILE,
-		foundation,
-	) as unknown as Record<string, unknown>;
-	clone.schemaVersion = FRAMESCAPER_PROJECT_RETIME_SCHEMA_VERSION;
-	clone.featureRequirements = structuredClone(canonical.featureRequirements);
-	restoreFramescaperProjectClipKeyframesRetime(clone, keyframes);
-	validateFramescaperProjectRetime(profile, clone);
-	return clone as FramescaperProjectRetime;
 }
 
 /** Add contextual empty fields only while upgrading a fresh exact-composition factory result. */
@@ -116,59 +93,24 @@ export function normalizeFramescaperProjectClipKeyframesRetime(
 	for (const { clip, keyframes } of replacements) clip.videoKeyframes = keyframes;
 }
 
-type ClipScope = 'timeline' | 'project-bin';
-type KeyframeSnapshots = ReadonlyMap<string, VideoKeyframeCurves>;
-
-function snapshotFramescaperProjectClipKeyframesRetime(project: FramescaperProjectRetime): KeyframeSnapshots {
-	const snapshots = new Map<string, VideoKeyframeCurves>();
-	visitClipCollections(project as unknown as Record<string, unknown>, (clip, name, scope) => {
-		if (dataProperty(clip, 'kind', name) !== 'video') return;
-		const key = occurrenceKey(scope, dataProperty(clip, 'id', name));
-		if (snapshots.has(key)) throw new RangeError(`${name} has a duplicate occurrence identity.`);
-		snapshots.set(key, normalizeVideoKeyframeCurves(
-			dataProperty(clip, 'videoKeyframes', name),
-			normalizationOptions(clip, name),
-			`${name}.videoKeyframes`,
-		));
-	});
-	return snapshots;
-}
-
-function restoreFramescaperProjectClipKeyframesRetime(
-	project: Record<string, unknown>,
-	snapshots: KeyframeSnapshots,
-): void {
-	const remaining = new Map(snapshots);
-	visitClipCollections(project, (clip, name, scope) => {
-		if (dataProperty(clip, 'kind', name) !== 'video') return;
-		const key = occurrenceKey(scope, dataProperty(clip, 'id', name));
-		const keyframes = remaining.get(key);
-		if (!keyframes) throw new ReferenceError(`${name} has no detached retime keyframe snapshot.`);
-		clip.videoKeyframes = keyframes;
-		remaining.delete(key);
-	});
-	if (remaining.size > 0) throw new ReferenceError('The composition clone dropped a retime video occurrence.');
-}
-
 function visitClipCollections(
 	project: Record<string, unknown>,
-	visit: (clip: Record<string, unknown>, name: string, scope: ClipScope) => void,
+	visit: (clip: Record<string, unknown>, name: string) => void,
 ): void {
-	visitClipArray(dataProperty(project, 'clips', 'Framescaper project'), 'Framescaper project.clips', 'timeline', visit);
+	visitClipArray(dataProperty(project, 'clips', 'Framescaper project'), 'Framescaper project.clips', visit);
 	const projectBin = dataRecord(dataProperty(project, 'projectBin', 'Framescaper project'), 'Framescaper project.projectBin');
-	visitClipArray(dataProperty(projectBin, 'clips', 'Framescaper project.projectBin'), 'Framescaper project.projectBin.clips', 'project-bin', visit);
+	visitClipArray(dataProperty(projectBin, 'clips', 'Framescaper project.projectBin'), 'Framescaper project.projectBin.clips', visit);
 }
 
 function visitClipArray(
 	value: unknown,
 	name: string,
-	scope: ClipScope,
-	visit: (clip: Record<string, unknown>, name: string, scope: ClipScope) => void,
+	visit: (clip: Record<string, unknown>, name: string) => void,
 ): void {
 	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
 	for (let index = 0; index < value.length; index += 1) {
 		const item = arrayDataProperty(value, index, name);
-		visit(dataRecord(item, `${name}[${String(index)}]`), `${name}[${String(index)}]`, scope);
+		visit(dataRecord(item, `${name}[${String(index)}]`), `${name}[${String(index)}]`);
 	}
 }
 
@@ -186,10 +128,6 @@ function clipDuration(clip: Record<string, unknown>, name: string): Readonly<{ n
 		throw new RangeError(`${name}.sequenceFrameCount must be a positive safe integer.`);
 	}
 	return { num: value, den: 1 };
-}
-
-function occurrenceKey(scope: ClipScope, id: unknown): string {
-	return JSON.stringify([scope, String(id)]);
 }
 
 function arrayDataProperty(value: unknown[], index: number, name: string): unknown {

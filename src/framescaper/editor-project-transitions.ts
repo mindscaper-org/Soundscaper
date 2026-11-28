@@ -9,14 +9,12 @@ import {
 import { FRAMESCAPER_RETIME_PROJECT_RUNTIME_PROFILE } from './editor-domain-runtime-profile.ts';
 import { assertFramescaperProjectTransitionsCandidateProfile } from './editor-domain-runtime-profile.ts';
 import {
-	cloneFramescaperProjectRetime,
 	createFramescaperProjectRetime,
 	type FramescaperProjectRetimeOptions,
 } from './editor-project-retime.ts';
 import {
 	FRAMESCAPER_PROJECT_TRANSITIONS_SCHEMA_VERSION,
 	framescaperProjectProperOverlapsTransitions,
-	framescaperProjectRetimeFoundationTransitions,
 	validateFramescaperProjectTransitions,
 	type FramescaperProjectTransitions,
 } from './editor-project-transitions-validation.ts';
@@ -51,30 +49,6 @@ export function createFramescaperProjectTransitions(
 	project.featureRequirements = reconcileFramescaperProjectFeatureRequirementsTransitions(profile, project);
 	validateFramescaperProjectTransitions(profile, project);
 	return project as FramescaperProjectTransitions;
-}
-
-export function cloneFramescaperProjectTransitions(
-	profile: unknown,
-	project: unknown,
-): FramescaperProjectTransitions {
-	assertFramescaperProjectTransitionsCandidateProfile(profile);
-	validateFramescaperProjectTransitions(profile, project);
-	const source = project as FramescaperProjectTransitions;
-	const foundation = cloneFramescaperProjectRetime(
-		FRAMESCAPER_RETIME_PROJECT_RUNTIME_PROFILE,
-		framescaperProjectRetimeFoundationTransitions(profile, source),
-	) as unknown as Record<string, unknown>;
-	foundation.schemaVersion =  1;
-	foundation.featureRequirements = structuredClone(source.featureRequirements);
-	const transitions = new Map(source.tracks.filter((track) => track.type === 'video').map((track) => [
-		String(track.id), structuredClone(track.videoTransitions),
-	]));
-	for (const track of records(foundation.tracks, 'tracks')) {
-		if (track.type === 'video') track.videoTransitions = transitions.get(String(track.id)) ?? [];
-	}
-	normalizeFramescaperProjectTransitionsTransitions(foundation);
-	validateFramescaperProjectTransitions(profile, foundation);
-	return foundation as FramescaperProjectTransitions;
 }
 
 export function normalizeFramescaperProjectTransitionsTransitions(project: Record<string, unknown>): void {
