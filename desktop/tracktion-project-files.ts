@@ -9,11 +9,12 @@ import { AtomicSaveManager, SaveTargetStore } from './save-targets.js';
 
 // The imported WAV occupies one RIFF chunk with a 32-bit size.
 const MAXIMUM_WAVE_BYTES = 0xffff_ffff + 8;
+const WAVE_STAGING_CHUNK_BYTES = 1024 * 1024;
 
 export async function stageTracktionWave(source: string, destination: string, signal: AbortSignal): Promise<void> {
 	await withSnapshot(source, MAXIMUM_WAVE_BYTES, async (input, initial) => {
 		await pipeline(
-			input.createReadStream({ autoClose: false, end: Number(initial.size) - 1 }),
+			input.createReadStream({ autoClose: false, end: Number(initial.size) - 1, highWaterMark: WAVE_STAGING_CHUNK_BYTES }),
 			createWriteStream(destination, { flags: 'wx', mode: 0o600 }),
 			{ signal },
 		);
