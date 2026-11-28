@@ -7,6 +7,49 @@ import { TracktionHostedAudio, type HostedAudioRuntime } from '../native/soundsc
 import { TRACKTION_BLOCK_FRAMES, TracktionAudioQueue } from '../src/soundscaper/tracktion-audio-queue.ts';
 import { TracktionCaptureQueue } from '../src/soundscaper/tracktion-capture-queue.ts';
 
+test('hosted playback reserves queue space once per tick and wraps without dropping samples', (context) => {
+	context.mock.timers.enable({ apis: ['setInterval'] });
+	const available = context.mock.method(TracktionAudioQueue.prototype, 'writableBlocks');
+	const queue = new TracktionAudioQueue();
+	const memory = new Uint8Array(4096);
+	const address = Float32Array.BYTES_PER_ELEMENT;
+	const samples = new Float32Array(memory.buffer, address, TRACKTION_BLOCK_FRAMES * 2);
+	let rendered = 0;
+	const audio = new TracktionHostedAudio({
+		HEAPU8: memory,
+		_malloc: () => address,
+		_free: () => undefined,
+		_soundscaper_read_playback: () => {
+			rendered += 1;
+			samples.fill(rendered, 0, TRACKTION_BLOCK_FRAMES);
+			samples.fill(-rendered, TRACKTION_BLOCK_FRAMES);
+			return 1;
+		},
+	}, { output: queue.shared });
+	context.after(() => { audio.stop(); });
+	audio.start();
+	assert.equal(rendered, 16);
+	assert.equal(available.mock.callCount(), 1);
+
+	context.mock.timers.tick(4);
+	assert.equal(rendered, 16);
+	assert.equal(available.mock.callCount(), 2);
+
+	const left = new Float32Array(TRACKTION_BLOCK_FRAMES);
+	const right = new Float32Array(TRACKTION_BLOCK_FRAMES);
+	queue.read(left, right);
+	assert.ok(left.every((sample) => sample === 1));
+	assert.ok(right.every((sample) => sample === -1));
+	context.mock.timers.tick(4);
+	assert.equal(rendered, 17);
+	assert.equal(available.mock.callCount(), 3);
+	for (let block = 2; block <= 17; block += 1) {
+		queue.read(left, right);
+		assert.ok(left.every((sample) => sample === block));
+		assert.ok(right.every((sample) => sample === -block));
+	}
+});
+
 for (const recording of [false, true]) test(`hosted sample views follow the WASM heap only when it grows (recording: ${recording})`, (context) => {
 	context.mock.timers.enable({ apis: ['setInterval'] });
 	const original = Float32Array;
