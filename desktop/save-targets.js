@@ -152,7 +152,7 @@ export class AtomicSaveManager {
 		maximumSessions = MAX_SAVE_SESSIONS,
 		maximumSaveBytes = MAX_DESKTOP_SAVE_BYTES,
 		maximumAdmittedBytes = MAX_SAVE_ADMITTED_BYTES,
-		confirmFileSizeWarning,
+		confirmFileSizeWarning = /** @type {((warning: { fileName: string, byteLength: number, thresholdBytes: number }) => Promise<boolean>) | undefined} */ (undefined),
 	} = {}) {
 		if (!targets) throw new TypeError('A SaveTargetStore is required');
 		this.#targets = targets;

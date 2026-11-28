@@ -53,6 +53,7 @@
 		"../../scripts/lib/tracktion-web-editor-check.ts",
 		"../../scripts/test-tracktion-web-archives.ts",
 		"../../scripts/test-tracktion-desktop-project-open.ts",
+		"../../scripts/test-tracktion-desktop-project-save.ts",
 		"../../scripts/lib/ci-artifact-fetch.ts",
 		"../../scripts/lib/handbook-deploy.ts",
 		"../../scripts/docs-comparisons.ts",

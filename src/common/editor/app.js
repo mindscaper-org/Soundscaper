@@ -165,7 +165,7 @@ export function createAudioEditorController(_root = null, options = {}) {
 	const { state, effectsAccess, effectsStatePorts, recordingAccess, transportAccess,
 		recordingPort, reconcileRecordingRouting,
 	} = createControllerOwnedStateComposition({ document: documentState,
-		preferences: createAudioEditorPreferencesV1({ saving: { autoSaving: !fileService.isDesktop }, workspace: { activeId: product.defaultWorkspace }, performance: { optimizeFor: defaultOptimizationMode }, waveformDisplay: { renderer: defaultWaveformRenderer } }),
+		preferences: createAudioEditorPreferencesV1({ saving: { autoSaving: !(fileService.isDesktop || fileService.desktopProjectSavingAvailable) }, workspace: { activeId: product.defaultWorkspace }, performance: { optimizeFor: defaultOptimizationMode }, waveformDisplay: { renderer: defaultWaveformRenderer } }),
 		effectPresets: createAudioEditorEffectPresets(),
 		initialEffectType: audioSelectionEffectTypes()[0],
 		phase: lifetime.phase, signal: lifetime.signal,

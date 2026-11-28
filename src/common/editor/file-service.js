@@ -39,13 +39,16 @@ export function createAudioEditorFileService(options = {}) {
 	const scope = options.scope || globalThis;
 	const bridge = options.bridge === undefined ? resolveAudioEditorDesktopBridge(scope) : options.bridge;
 	const linkedMediaBridge = bridge ?? options.linkedMediaBridge ?? null;
+	const saveBridge = typeof linkedMediaBridge?.chooseSaveTarget === 'function' ? linkedMediaBridge : null;
+	const writerFor = (target) => bridge ?? (target?.id ? saveBridge : null);
 	const document = options.document === undefined ? scope.document : options.document;
 	const urlApi = options.urlApi || scope.URL;
 	const fetchFile = options.fetch || scope.fetch?.bind(scope);
 	const setTimer = options.setTimeout || scope.setTimeout?.bind(scope);
 	const isDesktop = Boolean(bridge);
 	const externalMediaFiles = createDesktopExternalMediaFiles(linkedMediaBridge, fetchFile);
-	const registerOriginal = (file, descriptor) => registerDesktopOriginalFile(file, descriptor.originalFile, (id) => bridge?.releaseOriginalFile?.(id));
+	const releaseOriginalFile = (id) => linkedMediaBridge?.releaseOriginalFile?.(id);
+	const registerOriginal = (file, descriptor) => registerDesktopOriginalFile(file, descriptor.originalFile, releaseOriginalFile);
 	const nativeTierControlsAvailable = typeof bridge?.readNativeTierControls === 'function'
 		&& typeof bridge?.applyNativeTierControl === 'function';
 	const readMaximumBytes = desktopReadMaximum(options.readMaximumBytes);
@@ -67,13 +70,14 @@ export function createAudioEditorFileService(options = {}) {
 		kind: isDesktop ? 'desktop' : 'browser',
 		isDesktop,
 		desktopProjectFilesAvailable: typeof linkedMediaBridge?.chooseProjectFiles === 'function',
+		desktopProjectSavingAvailable: Boolean(saveBridge),
 		signalProjectOpenReady: () => linkedMediaBridge?.signalProjectOpenReady?.(),
 		browserProjectPickerAvailable: !isDesktop && typeof scope.showOpenFilePicker === 'function',
 		chooseBrowserProjectFiles: async () => (await import('./browser-project-files.ts')).chooseBrowserProjectFiles(scope),
-		originalOverwriteAvailable: typeof bridge?.prepareOriginalOverwrite === 'function',
-		prepareOriginalOverwrite: async (id, allowProjectSavePicker = false) => { const target = await bridge?.prepareOriginalOverwrite?.(id, allowProjectSavePicker); return target ? Object.freeze({ ...target, originalOverwrite: true, originalFile: { id, name: target.name } }) : null; },
-		releaseSaveTarget: (target) => bridge?.releaseSaveTarget?.(target?.id),
-		releaseOriginalFile: (id) => bridge?.releaseOriginalFile?.(id),
+		originalOverwriteAvailable: typeof linkedMediaBridge?.prepareOriginalOverwrite === 'function',
+		prepareOriginalOverwrite: async (id, allowProjectSavePicker = false) => { const target = await linkedMediaBridge?.prepareOriginalOverwrite?.(id, allowProjectSavePicker); return target ? Object.freeze({ ...target, originalOverwrite: true, originalFile: { id, name: target.name } }) : null; },
+		releaseSaveTarget: (target) => writerFor(target)?.releaseSaveTarget?.(target?.id),
+		releaseOriginalFile,
 		externalMediaResolver: externalMediaFiles.resolve, captureExternalMediaFile: (file) => externalMediaFiles.capture(file),
 		bridge,
 		helperTimingProbe: createDesktopHelperVideoTimingProbe({ bridge }),
@@ -88,11 +92,11 @@ export function createAudioEditorFileService(options = {}) {
 		releaseLinkedAudioOriginal: linkedOriginals.releaseAudio,
 		cpuProfiler: bridge?.cpuProfiler,
 		getEnvironment: () => bridge?.getEnvironment?.() ?? null,
-		rememberProjectFile: (value) => bridge?.rememberProjectFile?.(value) ?? null,
-		restoreProjectFile: (value) => bridge?.restoreProjectFile?.(value) ?? null,
+		rememberProjectFile: (value) => linkedMediaBridge?.rememberProjectFile?.(value) ?? null,
+		restoreProjectFile: (value) => linkedMediaBridge?.restoreProjectFile?.(value) ?? null,
 		temporaryDataStatus: () => bridge?.temporaryDataStatus?.() ?? null,
 		chooseTemporaryDataFolder: () => bridge?.chooseTemporaryDataFolder?.() ?? null,
-		confirmProjectSave: (value) => bridge?.confirmProjectSave?.(value) ?? 'cancel',
+		confirmProjectSave: (value) => linkedMediaBridge?.confirmProjectSave?.(value) ?? 'cancel',
 		...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) ? {
 			readMcpStatus: () => bridge?.readMcpStatus?.() ?? null,
 			startMcp: () => bridge?.startMcp?.() ?? null,
@@ -152,15 +156,11 @@ export function createAudioEditorFileService(options = {}) {
 		onWindowStateChanged: (listener) => subscribeBridgeEvent(bridge, 'onWindowStateChanged', listener),
 	});
 	async function chooseFiles(request = {}) {
-		if (!bridge && request.purpose === 'project' && linkedMediaBridge?.chooseProjectFiles) {
-			const descriptors = await linkedMediaBridge.chooseProjectFiles();
-			return Array.isArray(descriptors) ? descriptors.filter(isReadDescriptor) : [];
-		}
-		if (!bridge?.chooseFiles) return [];
-		const descriptors = await bridge.chooseFiles({
-			purpose: normalizePurpose(request.purpose, ['project', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut']),
-			...(request.multiple ? { multiple: true } : {}),
-		});
+		const descriptors = !bridge && request.purpose === 'project' ? await linkedMediaBridge?.chooseProjectFiles?.()
+			: await bridge?.chooseFiles?.({
+				purpose: normalizePurpose(request.purpose, ['project', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut']),
+				...(request.multiple ? { multiple: true } : {}),
+			});
 		return Array.isArray(descriptors) ? descriptors.filter(isReadDescriptor) : [];
 	}
 	async function openReadDescriptor(descriptor, request = {}) {
@@ -169,7 +169,7 @@ export function createAudioEditorFileService(options = {}) {
 			throwIfAborted(request.signal);
 			return descriptor;
 		}
-		return withDesktopOriginalReadCleanup([descriptor], bridge?.releaseOriginalFile?.bind(bridge), () => withReadCleanup(uniqueReadIds([descriptor]), releaseRead, async () => {
+		return withDesktopOriginalReadCleanup([descriptor], releaseOriginalFile, () => withReadCleanup(uniqueReadIds([descriptor]), releaseRead, async () => {
 			if (!isReadDescriptor(descriptor)) throw new TypeError('A valid desktop read descriptor is required.');
 			assertDesktopMaterializedReadProfile(descriptor);
 			const blob = await materializeReadDescriptor(descriptor, request.signal);
@@ -180,7 +180,7 @@ export function createAudioEditorFileService(options = {}) {
 		if (!Array.isArray(descriptors)) throw new TypeError('Desktop read descriptors must be an array.');
 		if (typeof consume !== 'function') throw new TypeError('A desktop read consumer is required.');
 		const readIds = request.retainReads === true ? [] : uniqueReadIds(descriptors);
-		return withDesktopOriginalReadCleanup(descriptors, bridge?.releaseOriginalFile?.bind(bridge), () => withReadCleanup(readIds, releaseRead, async () => {
+		return withDesktopOriginalReadCleanup(descriptors, releaseOriginalFile, () => withReadCleanup(readIds, releaseRead, async () => {
 			let aggregateBytes = 0;
 			for (const descriptor of descriptors) {
 				if (!isReadDescriptor(descriptor)) throw new TypeError('A valid desktop read descriptor is required.');
@@ -213,7 +213,7 @@ export function createAudioEditorFileService(options = {}) {
 	}
 	async function withScapeReadDescriptor(descriptor, request = {}, consume) {
 		const readIds = uniqueReadIds([descriptor]);
-		return withDesktopOriginalReadCleanup([descriptor], bridge?.releaseOriginalFile?.bind(bridge), () => withReadCleanup(readIds, releaseRead, async () => {
+		return withDesktopOriginalReadCleanup([descriptor], releaseOriginalFile, () => withReadCleanup(readIds, releaseRead, async () => {
 			if (!isReadDescriptor(descriptor)) throw new TypeError('A valid desktop read descriptor is required.');
 			assertDesktopScapeReadProfile(descriptor, scapeReadMaximumBytes);
 			if (typeof consume !== 'function') throw new TypeError('A desktop Scape read consumer is required.');
@@ -243,8 +243,8 @@ export function createAudioEditorFileService(options = {}) {
 
 	async function protectProjectCopySource(input) {
 		const readId = desktopReadCapabilityIdFor(input);
-		if (!readId || !bridge?.chooseSaveTarget) return null;
-		const sourceId = await bridge.chooseSaveTarget({ kind: 'protect-project-copy-source', readId });
+		if (!readId || !saveBridge) return null;
+		const sourceId = await saveBridge.chooseSaveTarget({ kind: 'protect-project-copy-source', readId });
 		if (typeof sourceId !== 'string' || !/^[a-f0-9]{48}$/u.test(sourceId)) throw new TypeError('Invalid project copy source.');
 		return sourceId;
 	}
@@ -252,8 +252,8 @@ export function createAudioEditorFileService(options = {}) {
 	async function chooseSaveTarget(request = {}) {
 		const purpose = normalizePurpose(request.purpose, ['project', 'project-copy', 'aup3', 'aup4', 'audacity-recovery', 'audio-pcm-mix', 'audio', 'video', 'media', 'labels', 'preset', 'macro', 'report', 'attribution-csv', 'interchange', 'translation']);
 		const suggestedName = sanitizeSuggestedName(request.suggestedName || request.fileName);
-		if (bridge?.chooseSaveTarget) {
-			return bridge.chooseSaveTarget({
+		if (saveBridge && (bridge || purpose === 'project' || purpose === 'project-copy')) {
+			return saveBridge.chooseSaveTarget({
 				purpose,
 				suggestedName,
 				...(request.projectCopySourceId === undefined ? {} : { projectCopySourceId: request.projectCopySourceId }),
@@ -275,7 +275,8 @@ export function createAudioEditorFileService(options = {}) {
 		const blob = toBlob(input, request.mimeType);
 		const fileName = sanitizeSuggestedName(target?.name || request.suggestedName || request.fileName);
 		if (!target) return { cancelled: true, fileName, size: blob.size };
-		if (bridge) return writeDesktopFile(target, blob, fileName, request.signal, request.onProgress);
+		const writer = writerFor(target);
+		if (writer) return writeDesktopFile(writer, target, blob, fileName, request.signal, request.onProgress);
 		if (typeof target.createWritable === 'function') return writeFileSystemHandle(target, blob, fileName, request.signal);
 		return triggerBrowserDownload(blob, fileName, request.signal);
 	}
@@ -287,7 +288,7 @@ export function createAudioEditorFileService(options = {}) {
 		if (target === undefined) {
 			try {
 				target = await chooseSaveTarget({ ...request, suggestedName: fileName });
-				if (target && request.signal?.aborted) await bridge?.releaseSaveTarget?.(target.id);
+				if (target && request.signal?.aborted) await writerFor(target)?.releaseSaveTarget?.(target.id);
 				throwIfAborted(request.signal);
 			} catch (error) {
 				throwIfAborted(request.signal);
@@ -296,15 +297,16 @@ export function createAudioEditorFileService(options = {}) {
 			}
 		}
 		if (!target) return Object.freeze({ mode: 'cancelled', cancelled: true, fileName });
-		if (bridge) {
-			const prepared = withProjectFileTarget(createDesktopPreparedSave({ bridge, target, fileName, signal: request.signal }), target);
-			if (typeof bridge.releaseSaveTarget !== 'function') return prepared;
+		const writer = writerFor(target);
+		if (writer) {
+			const prepared = withProjectFileTarget(createDesktopPreparedSave({ bridge: writer, target, fileName, signal: request.signal }), target);
+			if (typeof writer.releaseSaveTarget !== 'function') return prepared;
 			return Object.freeze({
 				...prepared,
 				/** @param {unknown} [reason] */
 				async abort(reason) {
 					try { await prepared.abort(reason); }
-					finally { await bridge.releaseSaveTarget(target.id); }
+					finally { await writer.releaseSaveTarget(target.id); }
 				},
 			});
 		}
@@ -353,7 +355,7 @@ export function createAudioEditorFileService(options = {}) {
 		};
 	}
 
-	async function writeDesktopFile(target, blob, fileName, signal, onProgress) {
+	async function writeDesktopFile(bridge, target, blob, fileName, signal, onProgress) {
 		throwIfAborted(signal);
 		if (!target?.id || !bridge.beginWrite || !bridge.writeChunk || !bridge.finishWrite) {
 			throw new Error('Desktop file writing is unavailable.');

@@ -26,6 +26,7 @@ export interface ProjectFileSavingRuntime {
 }
 export interface ProjectFileSavingPort {
 	readonly isDesktop: boolean;
+	readonly desktopProjectSavingAvailable?: boolean;
 	releaseOriginalFile?(id: string): PromiseLike<unknown> | unknown;
 	prepareOriginalOverwrite?(id: string, allowProjectSavePicker?: boolean): PromiseLike<unknown> | unknown;
 	confirmProjectSave?(request: Record<string, string>): PromiseLike<unknown> | unknown;
@@ -42,13 +43,14 @@ export function bindProjectFileSaving(d: Readonly<{
 	write(project: NativeProjectDocument, target: unknown, assertWritable: () => void): Promise<NativeSavedFile>;
 }>) {
 	const runtime = d.runtime;
+	const desktop = d.fileService.isDesktop || d.fileService.desktopProjectSavingAvailable === true;
 	const service = createProjectFileSaving({
-		desktop: d.fileService.isDesktop, getProject: d.getProject,
+		desktop, getProject: d.getProject,
 		getOpenProjectIds: runtime?.getOpenProjectIds ?? (() => { const project = d.getProject(); return project ? [project.id] : []; }),
 		getProjects: runtime?.getProjects ?? (() => { const project = d.getProject(); return project ? [{ project, readOnly: false }] : []; }),
 		getWritableProject: runtime?.getWritableProject ?? (id => { const project = d.getProject(); return project?.id === id ? project : null; }),
 		isProjectWritable: runtime?.isProjectWritable ?? (id => d.getProject()?.id === id),
-		getPreferences: runtime?.getPreferences ?? (() => normalizeSavingPreferences(undefined, d.fileService.isDesktop)),
+		getPreferences: runtime?.getPreferences ?? (() => normalizeSavingPreferences(undefined, desktop)),
 		acquireInactiveWrite: runtime?.acquireInactiveWrite,
 		activate: id => runtime?.activate(id), discard: id => runtime?.discard(id), flushInternal: d.flush, write: d.write,
 		prepareOriginal: (original, allowProjectSavePicker) => d.fileService.prepareOriginalOverwrite?.(original.id, allowProjectSavePicker),

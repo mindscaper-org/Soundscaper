@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { registerFileCapabilityIpc } from '../desktop/main-file-capability-ipc.mjs';
+import { registerFileCapabilityIpc, registerFileSaveCapabilityIpc } from '../desktop/main-file-capability-ipc.mjs';
 
 const CHANNELS = Object.freeze({
 	chooseFiles: 'files:choose',
@@ -18,10 +18,12 @@ const CHANNELS = Object.freeze({
 
 type SaveDialogOptions = Readonly<{ title?: unknown; defaultPath?: unknown; filters?: unknown }>;
 
-function saveDialogFixture() {
+function saveDialogFixture(projectOnly = false) {
 	const handlers = new Map<string, (event: unknown, value: unknown) => unknown>();
 	const dialogs: SaveDialogOptions[] = [];
-	registerFileCapabilityIpc({
+	const register = projectOnly ? registerFileSaveCapabilityIpc : registerFileCapabilityIpc;
+	register({
+		projectOnly,
 		channels: CHANNELS,
 		desktopSmokeProbe: { resolveOpenPaths: () => null, resolveSavePath: async () => null },
 		dialog: {
@@ -45,6 +47,8 @@ function saveDialogFixture() {
 	const chooseSaveTarget = handlers.get(CHANNELS.chooseSaveTarget);
 	assert.ok(chooseSaveTarget, 'the save chooser registers on its channel');
 	return {
+		dialogs,
+		request: (purpose: string) => Promise.resolve(chooseSaveTarget({}, { purpose, suggestedName: 'untitled' })),
 		async choose(purpose: string): Promise<SaveDialogOptions> {
 			const before = dialogs.length;
 			await chooseSaveTarget({}, { purpose, suggestedName: 'untitled' });
@@ -76,4 +80,11 @@ test('every other save purpose keeps the generic export title', async () => {
 	const fixture = saveDialogFixture();
 	assert.equal((await fixture.choose('audio')).title, 'Export');
 	assert.equal((await fixture.choose('labels')).title, 'Export');
+});
+
+test('the scoped project writer declines unrelated export destinations before opening a dialog', async () => {
+	const fixture = saveDialogFixture(true);
+	await assert.rejects(fixture.request('audio'), /project save destination/u);
+	assert.deepEqual(fixture.dialogs, []);
+	assert.equal((await fixture.choose('project')).title, 'Save project');
 });

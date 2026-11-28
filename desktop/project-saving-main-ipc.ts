@@ -8,8 +8,8 @@ interface Options {
 	readonly ownerFor: (event: unknown) => object;
 	readonly channels: Readonly<Record<string, string>>;
 	readonly files: ProjectFileAssociations;
-	readonly storage: TemporaryProjectStorage;
-	readonly chooseFolder: (defaultPath: string) => Promise<string | null>;
+	readonly storage?: TemporaryProjectStorage;
+	readonly chooseFolder?: (defaultPath: string) => Promise<string | null>;
 	readonly prompt: (options: Readonly<{ title: string; message: string; buttons: string[]; defaultId: number; cancelId: number; type: 'question'; noLink: boolean }>) => Promise<{ response: number }>;
 }
 export function registerProjectSavingIpc(d: Options): void {
@@ -22,11 +22,14 @@ export function registerProjectSavingIpc(d: Options): void {
 		return d.files.remember(text(row.projectId, 256), row.originalId === null ? null : text(row.originalId, 48), text(row.baseline, 64), owner);
 	});
 	register('restoreProjectFile', (owner, value) => d.files.restore(text(value, 256), owner));
-	register('temporaryDataStatus', () => d.storage.status());
-	register('chooseTemporaryDataFolder', async () => {
-		const selected = await d.chooseFolder(d.storage.status().selectedFolder);
-		return selected ? d.storage.select(selected) : d.storage.status();
-	});
+	const { storage, chooseFolder } = d;
+	if (storage && chooseFolder) {
+		register('temporaryDataStatus', () => storage.status());
+		register('chooseTemporaryDataFolder', async () => {
+			const selected = await chooseFolder(storage.status().selectedFolder);
+			return selected ? storage.select(selected) : storage.status();
+		});
+	}
 	register('confirmProjectSave', async (_owner, value) => {
 		const row = value as Record<string, unknown>;
 		const result = await d.prompt({ type: 'question', title: text(row.title, 200), message: text(row.message, 1000),

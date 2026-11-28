@@ -144,7 +144,7 @@ export default function GeneralPreferencesPage({
 				</div>
 			</PreferencePanel>
 			<Separator />
-			<SavingPreferencesPanel controller={controller} preferences={snapshot.preferences.saving} copy={copy} desktop={fileService.isDesktop} run={run} />
+			<SavingPreferencesPanel controller={controller} preferences={snapshot.preferences.saving} copy={copy} desktop={fileService.isDesktop || fileService.desktopProjectSavingAvailable} run={run} />
 			{fileService.isDesktop && (
 				<>
 					<Separator />

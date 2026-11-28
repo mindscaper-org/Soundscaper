@@ -167,7 +167,7 @@ function hasPosixParentSegment(path) {
 }
 
 async function releaseDescriptor(release, descriptor, owner) {
-	if (!await release(descriptor.id, owner)) {
+	if (!await release(descriptor.id, owner, descriptor)) {
 		throw new Error('Pending project read capability was not released');
 	}
 }

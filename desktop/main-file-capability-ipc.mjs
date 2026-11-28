@@ -47,10 +47,6 @@ export function registerFileCapabilityIpc({
 	readCapabilities, saves, saveTargets, originalFiles = /** @type {OriginalFileCapabilityService | null} */ (null), sesxMediaSessions = null, windowFor,
 	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null),
 }) {
-	const macroBatchSave = createMacroBatchSaveRequestHandler({ targets: saveTargets, chooseDirectory: async () => {
-		const result = await dialog.showOpenDialog(windowFor(), { title: 'Macro output folder', properties: ['openDirectory', 'createDirectory'] });
-		return result.canceled ? null : result.filePaths[0] ?? null;
-	} });
 	async function chooseFiles(event, value) {
 		const owner = ownerFor(event);
 		const choice = validateFileChoice(value);
@@ -77,14 +73,48 @@ export function registerFileCapabilityIpc({
 		}
 	}
 
+	handle(channels.chooseFiles, (event, value) => chooseFiles(event, value));
+	handle(channels.releaseRead, (event, value) => {
+		const owner = ownerFor(event);
+		const id = opaqueId(value, 64);
+		sesxMediaSessions?.release(id, { owner });
+		return redispatchPendingProjectsAfterReadRelease(pendingOpenProjects, readCapabilities.release(id, { owner }));
+	});
+	if (sesxMediaSessions) {
+		handle(channels.sesxResolveMedia, (event, value) => sesxMediaSessions.resolve({
+			owner: ownerFor(event), sessionReadId: opaqueId(value?.sessionReadId, 64),
+			relativePath: value?.relativePath,
+			...(value?.mediaRootId === undefined ? {} : { mediaRootId: opaqueId(value.mediaRootId, 48) }),
+		}));
+		handle(channels.sesxChooseFolder, (event, value) => sesxMediaSessions.chooseFolder({
+			owner: ownerFor(event), sessionReadId: opaqueId(value?.sessionReadId, 64),
+		}));
+		handle(channels.sesxReleaseSession, (event, id) => sesxMediaSessions.release(opaqueId(id, 64), { owner: ownerFor(event) }));
+	}
+	registerFileSaveCapabilityIpc({ channels, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor,
+		readCapabilities, saves, saveTargets, originalFiles, windowFor, projectDirectory });
+}
+
+/** Register the native writer against capabilities scoped to the current document. */
+export function registerFileSaveCapabilityIpc({
+	channels, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor, readCapabilities, saves, saveTargets,
+	originalFiles = /** @type {OriginalFileCapabilityService | null} */ (null), windowFor,
+	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null), projectOnly = false,
+}) {
+	const macroBatchSave = !projectOnly && createMacroBatchSaveRequestHandler({ targets: saveTargets, chooseDirectory: async () => {
+		const result = await dialog.showOpenDialog(windowFor(), { title: 'Macro output folder', properties: ['openDirectory', 'createDirectory'] });
+		return result.canceled ? null : result.filePaths[0] ?? null;
+	} });
+
 	async function chooseSaveTarget(event, value) {
 		const owner = ownerFor(event);
-		if (typeof value?.kind === 'string' && value.kind.startsWith('macro-file-')) return macroBatchSave(owner, value);
+		if (macroBatchSave && typeof value?.kind === 'string' && value.kind.startsWith('macro-file-')) return macroBatchSave(owner, value);
 		if (value?.kind === 'protect-project-copy-source') {
 			if (!originalFiles) throw new Error('Project copy source protection is unavailable.');
 			return originalFiles.protectCopySource(opaqueId(value.readId, 64), { owner });
 		}
 		const choice = validateSaveChoice(value);
+		if (projectOnly && !['project', 'project-copy'].includes(choice.purpose)) throw new TypeError('Choose a project save destination.');
 		const copySourceId = value?.projectCopySourceId === undefined ? null : opaqueId(value.projectCopySourceId, 48);
 		if (copySourceId && (choice.purpose !== 'project-copy' || !originalFiles)) throw new TypeError('A protected project-copy destination is required.');
 		const register = async (path) => {
@@ -130,24 +160,6 @@ export function registerFileCapabilityIpc({
 		}
 	}
 
-	handle(channels.chooseFiles, (event, value) => chooseFiles(event, value));
-	handle(channels.releaseRead, (event, value) => {
-		const owner = ownerFor(event);
-		const id = opaqueId(value, 64);
-		sesxMediaSessions?.release(id, { owner });
-		return redispatchPendingProjectsAfterReadRelease(pendingOpenProjects, readCapabilities.release(id, { owner }));
-	});
-	if (sesxMediaSessions) {
-		handle(channels.sesxResolveMedia, (event, value) => sesxMediaSessions.resolve({
-			owner: ownerFor(event), sessionReadId: opaqueId(value?.sessionReadId, 64),
-			relativePath: value?.relativePath,
-			...(value?.mediaRootId === undefined ? {} : { mediaRootId: opaqueId(value.mediaRootId, 48) }),
-		}));
-		handle(channels.sesxChooseFolder, (event, value) => sesxMediaSessions.chooseFolder({
-			owner: ownerFor(event), sessionReadId: opaqueId(value?.sessionReadId, 64),
-		}));
-		handle(channels.sesxReleaseSession, (event, id) => sesxMediaSessions.release(opaqueId(id, 64), { owner: ownerFor(event) }));
-	}
 	handle(channels.chooseSaveTarget, (event, value) => chooseSaveTarget(event, value));
 	handle(channels.releaseSaveTarget, (event, id) => saveTargets.release(opaqueId(id, 48), { owner: ownerFor(event) }));
 	if (originalFiles) {

@@ -211,6 +211,8 @@ export interface NativeSesxReadDescriptor {
 
 export interface NativeProjectFileService extends ProjectFileSavingPort {
 	readonly isDesktop: boolean;
+	readonly desktopProjectFilesAvailable?: boolean;
+	readonly desktopProjectSavingAvailable?: boolean;
 	protectProjectCopySource?(input: object): Promise<string | null>;
 	externalMediaResolver?(input: object): ExternalMediaResolver;
 	resolveSesxMedia?(request: Readonly<{

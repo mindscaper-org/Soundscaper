@@ -2,11 +2,12 @@
 
 import { dialog, type BrowserWindow } from 'electron/main';
 
-import { IPC } from './constants.js';
+import { IPC, READ_PROFILE_SCAPE_RANGE_V1 } from './constants.js';
 import { registerExternalMediaIpc } from './external-media-ipc.ts';
 import { createPendingProjectDelivery } from './file-associations.js';
 import { throwAfterReadCapabilityRollback, type ReadCapabilityStore } from './file-capabilities.js';
-import { registerSelectedReadCapability } from './read-selection-service.js';
+import type { OriginalFileOverwriteStore } from './original-file-overwrite.ts';
+import { readProfileForSelectedPath, registerSelectedReadCapability } from './read-selection-service.js';
 import type { TracktionPendingProjects } from './tracktion-pending-projects.ts';
 import { acceptsFile, validateFileChoice } from './validation.js';
 
@@ -21,14 +22,23 @@ export interface TracktionFileRenderer {
 }
 
 export function registerTracktionProjectFiles({ handle, ownerFor, windowFor, editorOrigin, sendProjectOpen, pendingProjects }: TracktionFileRenderer,
-	reads: ReadCapabilityStore): void {
+	reads: ReadCapabilityStore, originals: OriginalFileOverwriteStore): void {
 	const relocate = <Descriptor extends { readonly url: string }>(descriptor: Descriptor): Descriptor => ({
 		...descriptor, url: editorOrigin + new URL(descriptor.url).pathname,
 	});
-	const register = async (filePath: string, owner: object) => relocate(await registerSelectedReadCapability(reads, filePath, { owner, purpose: 'project' }));
+	const register = async (filePath: string, owner: object) => relocate(await registerSelectedReadCapability(reads, filePath, {
+		owner, purpose: 'project',
+		...(readProfileForSelectedPath('project', filePath) === READ_PROFILE_SCAPE_RANGE_V1 && { originalFiles: originals }),
+	}));
 	// Admission and delivery share the error class in this Electron bundle.
 	pendingProjects.attach(ownerFor, (state) => createPendingProjectDelivery({
-		...state, register, release: (id: string, owner: object) => reads.release(id, { owner }), send: sendProjectOpen,
+		...state, register, send: sendProjectOpen,
+		async release(id: string, owner: object, descriptor: Awaited<ReturnType<typeof register>>) {
+			const release = reads.release(id, { owner });
+			try { if ('originalFile' in descriptor && descriptor.originalFile) originals.release(descriptor.originalFile.id, { owner }); }
+			finally { await release; }
+			return await release;
+		},
 		reportError: (error: unknown) => {
 			void dialog.showMessageBox(windowFor(), { type: 'error', title: 'Could not open project',
 				message: 'Soundscaper could not read the selected project.', detail: error instanceof Error ? error.message : String(error) }).catch(console.error);

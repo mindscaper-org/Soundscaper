@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { dirname } from 'node:path';
 import { dialog } from 'electron/main';
 
 import { APP_ORIGIN, IPC } from './constants.js';
@@ -10,17 +11,20 @@ import { DesktopLinkedVideoLocatorStore, type LoadedDesktopLinkedVideoLocator } 
 import { errorResponse, ProtocolError, serveCapability } from './protocol.js';
 import { createDesktopSaveSizeWarningConfirmation } from './save-size-warning-dialog.ts';
 import { registerTracktionProjectFiles, type TracktionFileRenderer } from './tracktion-desktop-file-open.ts';
+import { openTracktionProjectSaves } from './tracktion-desktop-file-save.ts';
 
 /** Reuse the existing on-disk bindings and owner-scoped media reads in the Tracktion window. */
-export async function openTracktionLinkedMedia(registryPath: string) {
+export async function openTracktionLinkedMedia(registryPath: string, configRoot = dirname(registryPath), projectDirectory?: () => Promise<string | null>) {
 	const reads = new ReadCapabilityStore({ confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation((options) => dialog.showMessageBox(options), 'loading') });
 	const locators = new DesktopLinkedVideoLocatorStore({
 		readCapabilities: reads,
 		registry: new FileDesktopLinkedVideoLocatorRegistry(registryPath),
 		confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation((options) => dialog.showMessageBox(options), 'linking'),
 	});
-	try { await locators.ready(); }
-	catch (error) { await reads.dispose(); throw error; }
+	const projectSaves = await locators.ready().then(() => openTracktionProjectSaves(reads, configRoot, projectDirectory)).catch(async (error: unknown) => {
+		await Promise.all([locators.dispose(), reads.dispose()]);
+		throw error;
+	});
 	const removeHandlers: (() => void)[] = [];
 	let disposal: Promise<void> | undefined;
 	return {
@@ -37,7 +41,8 @@ export async function openTracktionLinkedMedia(registryPath: string) {
 			};
 			registerDesktopLinkedAudioLocatorIpc({ dialog, handle, ownerFor: options.ownerFor,
 				windowFor: options.windowFor, releaseRead, store: locators });
-			registerTracktionProjectFiles({ ...options, handle }, reads);
+			registerTracktionProjectFiles({ ...options, handle }, reads, projectSaves.originals);
+			projectSaves.registerRenderer({ ...options, handle });
 		},
 		async serve(request: Request, url: URL): Promise<Response> {
 			try { return await serveCapability(request, url, reads); }
@@ -45,11 +50,11 @@ export async function openTracktionLinkedMedia(registryPath: string) {
 		},
 		async revokeOwner(owner: object): Promise<void> {
 			locators.revokeOwner(owner);
-			await reads.revokeOwner(owner);
+			await Promise.all([reads.revokeOwner(owner), projectSaves.revokeOwner(owner)]);
 		},
 		dispose(): Promise<void> {
 			for (const remove of removeHandlers.splice(0)) remove();
-			disposal ??= Promise.all([locators.dispose(), reads.dispose()]).then(() => undefined);
+			disposal ??= Promise.all([locators.dispose(), reads.dispose(), projectSaves.dispose()]).then(() => undefined);
 			return disposal;
 		},
 	};
