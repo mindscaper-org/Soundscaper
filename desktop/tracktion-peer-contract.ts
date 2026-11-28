@@ -71,7 +71,7 @@ export type TracktionReply<Command extends TracktionCommand> = Command extends {
 								: Command extends { kind: 'finishRecording' } ? TracktionRecordingResult : TracktionEditResult;
 
 const transportKinds = new Set<TracktionCommand['kind']>([
-	'transportStatus', 'prepareOutput', 'play', 'playSelection', 'stop', 'seek', 'setLoop', 'startRecording',
+	'transportStatus', 'prepareOutput', 'play', 'playSelection', 'stop', 'seek', 'setLoop', 'setPlaybackMonitoring', 'startRecording',
 ]);
 
 export class TracktionRejectedCommand extends Error {}

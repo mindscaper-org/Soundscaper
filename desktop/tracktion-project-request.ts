@@ -2,6 +2,7 @@
 
 import { readClosedDomainField, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import { isTracktionAutomationParameter, isTracktionAutomationValue, TRACKTION_AUTOMATION_RANGES } from '../src/soundscaper/tracktion-automation-contract.ts';
+import { isTracktionPlaybackRate } from '../src/soundscaper/tracktion-edit-projection.ts';
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
 import { readTracktionCompressor, readTracktionTrackOutput } from '../src/soundscaper/tracktion-routing-contract.ts';
 
@@ -59,6 +60,7 @@ const fields = {
 	stop: ['kind', 'sessionId'],
 	seek: ['kind', 'sessionId', 'frame'],
 	setLoop: ['kind', 'sessionId', 'enabled', 'start', 'end'],
+	setPlaybackMonitoring: ['kind', 'sessionId', 'enabled', 'gain', 'rate'],
 	startRecording: ['kind', 'sessionId', 'revision', 'trackId', 'frame'],
 	finishRecording: ['kind', 'sessionId', 'revision', 'discard'],
 	close: ['kind', 'sessionId'],
@@ -137,6 +139,12 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 			if (field !== true) throw new TypeError('Recording without loop or punch requires explicit opt-in.');
 		} else if (key === 'enabled' || key === 'discard' || key === 'muted' || key === 'solo') {
 			if (typeof field !== 'boolean') throw new TypeError('The Tracktion toggle must be a boolean.');
+		} else if (key === 'rate') {
+			if (!isTracktionPlaybackRate(field)) throw new RangeError('The Tracktion playback rate is out of range.');
+		} else if (key === 'gain') {
+			if (typeof field !== 'number' || !Number.isFinite(field) || field < 0 || field > 1) {
+				throw new RangeError('The Tracktion listening gain is out of range.');
+			}
 		} else if (key === 'gainDb' || key === 'pan') {
 			const low = key === 'gainDb' ? -100 : -1;
 			const high = key === 'gainDb' ? 6 : 1;

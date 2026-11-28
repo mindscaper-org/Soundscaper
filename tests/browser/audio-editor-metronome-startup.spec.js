@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { installLiveOutputObserver } from './helpers/live-output-observer.js';
+import { installTracktionListeningCapture, toggleVisibleMetronome } from './helpers/tracktion-listening-capture.js';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
@@ -64,18 +65,23 @@ async function observeActualClicks(page) {
 	});
 }
 
-for (const { name, lookahead, rate } of [
+for (const { name, lookahead, rate, signature, loopEnd } of [
 	{ name: 'dry selection', lookahead: 0, rate: 1 },
 	{ name: 'latency-compensated selection', lookahead: 100, rate: 1 },
 	{ name: 'double-speed playback', lookahead: 0, rate: 2 },
+	{ name: 'a 6/8 selection', lookahead: 0, rate: 1, signature: { numerator: 6, denominator: 8 } },
+	{ name: 'a loop with a non-beat end', lookahead: 0, rate: 1, loopEnd: 25_001 },
 ]) test(`metronome starts on the original frame-zero downbeat during ${name}`, async ({ page }) => {
-	await observeActualClicks(page);
+	if (lookahead) await observeActualClicks(page);
+	else await installTracktionListeningCapture(page);
 	const source = createAudioSource({ id: 'silence', sampleRate: 48_000, frameCount: 96_000, channelCount: 1 });
 	const project = createSoundscaperProject({ id: `initial-metronome-${lookahead}-${rate}`, sampleRate: 48_000, sources: [source],
+		...(signature && { tempo: { bpm: 120, timeSignature: signature } }),
+		...(loopEnd && { loop: { enabled: true, startFrame: 0, endFrame: loopEnd } }),
 		clips: [createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: source.frameCount, sourceDurationFrames: source.frameCount })],
 		tracks: [createAudioTrack({ id: 'track', name: 'Silent bed', clipIds: ['clip'],
 			effects: lookahead ? [{ id: 'compressor', type: 'audacity-compressor', enabled: true, params: { lookaheadMs: lookahead } }] : [] })],
-		selection: { startFrame: 0, endFrame: 19_200, trackIds: ['track'], clipIds: [] } });
+		selection: { startFrame: 0, endFrame: signature ? 48_000 : 19_200, trackIds: ['track'], clipIds: [] } });
 	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
 	let blob;
 	try {
@@ -89,31 +95,47 @@ for (const { name, lookahead, rate } of [
 	const editor = await bootEditor(page, '/embed/en/');
 	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Metronome.sscape', mimeType: 'application/zip', buffer: Buffer.from(await blob.arrayBuffer()) });
 	await expect(editor).toHaveAttribute('data-project-id', project.id); await waitForProjectActivation(editor);
-	await page.evaluate(() => Promise.all(globalThis.__selectionMetronome.contexts
+	if (lookahead) await page.evaluate(() => Promise.all(globalThis.__selectionMetronome.contexts
 		.filter(context => context.state !== 'closed').map(context => globalThis.__prepareLiveOutputObservation(context))));
-	await editor.getByRole('button', { name: 'Customize toolbar', exact: true }).click();
-	await page.getByRole('dialog', { name: 'Customize toolbar', exact: true }).getByRole('checkbox', { name: 'Metronome', exact: true }).click();
-	await page.keyboard.press('Escape'); await editor.getByRole('button', { name: 'Metronome', exact: true }).click();
+	await toggleVisibleMetronome(page, editor);
 	if (rate !== 1) {
 		await editor.getByRole('button', { name: 'Play options', exact: true }).click();
 		const slider = page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('slider', { name: 'Playback speed', exact: true });
-		await expect(slider).toHaveValue('1');
-		await slider.focus();
-		for (let step = 0; step < 100; step++) await page.keyboard.press('ArrowRight');
+		await slider.fill(String(rate));
 		await expect(slider).toHaveValue(String(rate));
 		await page.keyboard.press('Escape');
 		await editor.getByRole('button', { name: 'Play at speed', exact: true }).click();
+	} else if (loopEnd) {
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
 	} else {
 		await editor.getByRole('button', { name: 'Play options', exact: true }).click();
 		await page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('menuitem', { name: /^Play selection(?:\s|$)/u }).click();
+	}
+	if (!lookahead) {
+		const lastPulse = signature ? 36_000 : loopEnd ?? (rate === 2 ? 12_000 : 0);
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0)).toBeGreaterThan(lastPulse + 960);
+		const { streams: [pcm], settings, legacyClicks } = await page.evaluate(() => globalThis.__tracktionListening);
+		expect(settings[0]).toEqual({ kind: 'setPlaybackMonitoring', enabled: true, gain: 1, rate });
+		expect(legacyClicks).toBe(0);
+		expect(Math.max(...pcm.slice(0, 240).map(Math.abs))).toBeGreaterThan(.04);
+		if (lastPulse) expect(Math.max(...pcm.slice(lastPulse, lastPulse + 240).map(Math.abs))).toBeGreaterThan(.04);
+		if (signature) {
+			const correlate = (start, frequency) => Math.abs(pcm.slice(start, start + 960).reduce((total, value, index) =>
+				total + value * Math.sin(2 * Math.PI * frequency * index / 48_000), 0));
+			expect(correlate(12_000, 880)).toBeGreaterThan(2 * correlate(12_000, 1100));
+			expect(correlate(36_000, 1100)).toBeGreaterThan(2 * correlate(36_000, 880));
+		}
+		if (rate !== 1 || loopEnd) {
+			await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+		}
+		return;
 	}
 	await expect.poll(() => page.evaluate(() => globalThis.__selectionMetronome.starts.length)).toBeGreaterThan(0);
 	await expect.poll(() => page.evaluate(() => {
 		const observation = globalThis.__selectionMetronome;
 		return observation.context.currentTime - observation.starts[0];
 	})).toBeGreaterThan(1.1);
-	if (rate !== 1) await editor.getByRole('button', { name: 'Stop', exact: true }).click();
-	await expect(editor.getByRole('button', { name: rate === 1 ? 'Play' : 'Play at speed', exact: true })).toBeVisible();
+	await expect(editor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 	const { starts, clicks } = await page.evaluate(() => ({ starts: globalThis.__selectionMetronome.starts, clicks: globalThis.__selectionMetronome.clicks }));
 	const initial = clicks.find(click => Math.abs(click.time - starts[0] - lookahead / 1000) < 1 / 48_000);
 	expect(initial, 'the audio-clock frame-zero pulse must be queued before it becomes late').toBeDefined();

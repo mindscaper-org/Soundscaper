@@ -332,6 +332,8 @@ export function createEditorTransportService<Project extends TransportProject = 
 		const recordingAnchor = state.transportState === 'recording' ? state.metronomeAnchor : null;
 		stopMetronome();
 		state.metronomeAnchor = recordingAnchor;
+		const native = engine.setPlaybackMetronome?.(state.metronomeEnabled && !state.recorder);
+		if (native && state.transportState === 'playing') return;
 		if ((!state.metronomeEnabled && state.transportState !== 'recording') || !['playing', 'recording'].includes(state.transportState)) return;
 		void runMetronomeScheduler();
 	}

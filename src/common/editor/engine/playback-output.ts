@@ -54,10 +54,12 @@ export const enginePlaybackOutputMethods = {
 		return this.playbackGain;
 	},
 
+	setPlaybackMetronome() { return false; },
+
 	getPlaybackDestination() {
 		this[ENGINE_ASSERT_ACTIVE]();
 		if (!this.context) throw new Error('Open the audio context before connecting a preview.');
 		return playbackOutputDestination(this, this.context,
 			soundscaperNativeAudioDestination(this.context, this.context.destination));
 	},
-} satisfies EngineRuntimeMethodMap<'setPlaybackGain' | 'getPlaybackGain' | 'getPlaybackDestination'>;
+} satisfies EngineRuntimeMethodMap<'setPlaybackGain' | 'getPlaybackGain' | 'setPlaybackMetronome' | 'getPlaybackDestination'>;

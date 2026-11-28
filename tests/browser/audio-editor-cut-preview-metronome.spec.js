@@ -1,13 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture, toggleVisibleMetronome } from './helpers/tracktion-listening-capture.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 
+test.use({ bypassCSP: true });
+
 for (const mode of ['normal', 'long-gap', 'short-gap', 'phase-gap']) test(`metronome follows the audible timeline through ${mode}`, async ({ page }) => {
-	await page.addInitScript(() => {
+	if (mode === 'normal') await installTracktionListeningCapture(page);
+	else await page.addInitScript(() => {
 		globalThis.__metroClicks = [];
 		globalThis.__metroStarts = [];
 		const begin = AudioBufferSourceNode.prototype.start;
@@ -73,15 +77,18 @@ for (const mode of ['normal', 'long-gap', 'short-gap', 'phase-gap']) test(`metro
 	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Click programme.sscape', mimeType: 'application/zip',
 		buffer: Buffer.from(await blob.arrayBuffer()) });
 	await expect(editor).toHaveAttribute('data-project-id', project.id); await waitForProjectActivation(editor);
-	await editor.getByRole('button', { name: 'Customize toolbar', exact: true }).click();
-	await page.getByRole('dialog', { name: 'Customize toolbar', exact: true }).getByRole('checkbox', { name: 'Metronome', exact: true }).click();
-	await page.keyboard.press('Escape');
-	await editor.getByRole('button', { name: 'Metronome', exact: true }).click();
-	if (mode === 'normal') await editor.getByRole('button', { name: 'Play', exact: true }).click();
-	else {
-		await editor.getByRole('button', { name: 'Play options', exact: true }).click();
-		await page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('menuitem', { name: 'Cut preview', exact: true }).click();
+	await toggleVisibleMetronome(page, editor);
+	if (mode === 'normal') {
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0)).toBeGreaterThan(48_240);
+		const { streams: [pcm], legacyClicks } = await page.evaluate(() => globalThis.__tracktionListening);
+		for (const beat of [0, 24_000, 48_000]) expect(Math.max(...pcm.slice(beat, beat + 240).map(Math.abs))).toBeGreaterThan(.04);
+		expect(legacyClicks).toBe(0);
+		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+		return;
 	}
+	await editor.getByRole('button', { name: 'Play options', exact: true }).click();
+	await page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('menuitem', { name: 'Cut preview', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => {
 		const start = globalThis.__metroStarts[0]?.time;
 		return start === undefined ? 0 : globalThis.__metroClicks.filter(click => click.peak > .01 && click.time - start >= .475).length;
@@ -90,6 +97,6 @@ for (const mode of ['normal', 'long-gap', 'short-gap', 'phase-gap']) test(`metro
 	const data = await page.evaluate(() => ({ clicks: globalThis.__metroClicks, starts: globalThis.__metroStarts }));
 	const start = data.starts[0]; expect(start).toBeTruthy();
 	const times = data.clicks.filter(click => click.peak > .01).map(click => click.time - start.time);
-	const sourceTimes = times.map(time => mode === 'normal' || time < cutStart / 48_000 ? time : time + (cutEnd - cutStart) / 48_000);
+	const sourceTimes = times.map(time => time < cutStart / 48_000 ? time : time + (cutEnd - cutStart) / 48_000);
 	expect(sourceTimes.every(time => Math.abs(time / .5 - Math.round(time / .5)) < .02)).toBe(true);
 });

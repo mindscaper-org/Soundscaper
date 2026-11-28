@@ -251,6 +251,8 @@ export interface EnginePublicApi {
 	getOutputDeviceState(): EngineOutputDeviceState;
 	setPlaybackGain(gain: number): number;
 	getPlaybackGain(): number;
+	/** Set the listening preference and report whether the running backend supplies its own clicks. */
+	setPlaybackMetronome?(enabled: boolean): boolean;
 	/** Apply one existing live gain/pan target and adopt its static value without rebuilding processor history. */
 	configureMixerParameter(address: unknown, value: number): boolean;
 	/** Listening destination shared by transport and temporary audio auditions. */

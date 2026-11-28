@@ -190,7 +190,7 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		return projectPageReply(session.projectPage(offset, trackPageSize), offset);
 	}
 	if (kind == "transportStatus" || kind == "prepareOutput" || kind == "play" || kind == "playSelection"
-	    || kind == "stop" || kind == "seek" || kind == "setLoop")
+	    || kind == "stop" || kind == "seek" || kind == "setLoop" || kind == "setPlaybackMonitoring")
 	{
 		if (kind == "playSelection")
 		{
@@ -230,6 +230,15 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 			const auto end = integer("end");
 			if (end <= start) throw std::invalid_argument("The Tracktion loop range is empty");
 			session.setLoop(static_cast<bool>(enabled), start, end);
+		}
+		else if (kind == "setPlaybackMonitoring")
+		{
+			requireFields(request, {"enabled", "gain", "rate"});
+			const auto& enabled = request.getProperty("enabled");
+			if (!enabled.isBool()) throw std::invalid_argument("The Tracktion metronome setting must be a boolean");
+			const auto& rate = request.getProperty("rate");
+			if (!(rate.isDouble() || rate.isInt() || rate.isInt64())) throw std::invalid_argument("The Tracktion listening rate must be a number");
+			session.setPlaybackMonitoring(static_cast<bool>(enabled), mixerValue(request, "gain", 0, 1), static_cast<double>(rate));
 		}
 		else
 		{

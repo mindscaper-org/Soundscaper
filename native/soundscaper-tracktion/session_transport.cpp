@@ -4,6 +4,7 @@
 #include "tracktion-transport-loop.inc"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <iostream>
 #include <map>
@@ -381,6 +382,16 @@ void Session::setLoop(bool enabled, Frame start, Frame end)
 	if (s.playbackSelectionEnd) return;
 	s.hostedCompletedFrame.store(-1);
 	s.playbackEnd.store(te::soundscaperPlaybackLoops(transport) || !isPlaying() || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd());
+}
+
+void Session::setPlaybackMonitoring(bool metronome, float gain, double rate)
+{
+	if (!std::isfinite(gain) || gain < 0.0f || gain > 1.0f || !std::isfinite(rate) || rate < 0.01 || rate > 3.0)
+		throw std::invalid_argument("The Tracktion playback monitor setting is out of range");
+	auto& transport = state->edit->getTransport();
+	transport.soundscaperListeningGain.store(gain, std::memory_order_relaxed);
+	transport.soundscaperMetronomeEnabled.store(metronome, std::memory_order_relaxed);
+	transport.soundscaperMetronomeRate.store(rate, std::memory_order_release);
 }
 
 Frame Session::playbackPosition() const

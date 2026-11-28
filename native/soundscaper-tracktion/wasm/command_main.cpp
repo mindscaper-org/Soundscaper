@@ -92,7 +92,7 @@ juce::var execute(const juce::var& request)
 		return dispatch(*session, exchange, clipboard, juce::var(status.get()));
 	}
 	if (kind == "startRecording") prepareHostedDevice();
-	if (kind == "play" || kind == "playSelection" || kind == "seek" || kind == "stop" || kind == "setLoop" || kind == "completeHostedPlayback"
+	if (kind == "play" || kind == "playSelection" || kind == "seek" || kind == "stop" || kind == "setLoop" || kind == "setPlaybackMonitoring" || kind == "completeHostedPlayback"
 		|| kind == "startRecording" || kind == "finishRecording" || kind == "undo" || kind == "redo")
 	{
 		// These commands can replace the active timing state or graph used by a hosted block.

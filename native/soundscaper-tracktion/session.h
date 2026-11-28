@@ -227,6 +227,7 @@ public:
 	          std::optional<PlaybackBand> band = std::nullopt);
 	void seek(Frame);
 	void setLoop(bool enabled, Frame start, Frame end);
+	void setPlaybackMonitoring(bool metronome, float gain, double rate);
 	Frame playbackPosition() const;
 	void stop();
 	void completeHostedPlayback();

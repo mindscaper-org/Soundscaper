@@ -101,7 +101,7 @@ test('a Tracktion proxy becoming unready at Play is prepared again for the same 
 	const { engine, commands } = fixture({}, { refuseFirstSelection: true });
 	try {
 		assert.equal(await engine.scrub(25_000), 25_000);
-		assert.deepEqual(commands.map(({ kind }) => kind), ['prepareOutput', 'playSelection', 'prepareOutput', 'playSelection']);
+		assert.deepEqual(commands.map(({ kind }) => kind), ['setPlaybackMonitoring', 'prepareOutput', 'playSelection', 'prepareOutput', 'playSelection']);
 		const selections = commands.filter(({ kind }) => kind === 'playSelection');
 		assert.deepEqual(selections, [
 			{ kind: 'playSelection', sessionId, start: 25_000, end: 27_400 },
@@ -124,6 +124,30 @@ test('starting a scrub during Play stops the running device and preserves the sa
 		assert.equal(engine.endScrub(), 25_000);
 		assert.deepEqual(engine.getState().loop, { enabled: true, startFrame: 10_000, endFrame: 20_000 });
 		assert.deepEqual(rates, [undefined]);
+	} finally { await engine.dispose(); }
+});
+
+test('Tracktion owns the metronome and listening gain for rate-changed playback', async () => {
+	const { engine, commands } = fixture();
+	try {
+		assert.equal(engine.setPlaybackMetronome?.(true), false);
+		engine.setPlaybackGain(.4);
+		await engine.playAtSpeed(2, { clockedStart: true });
+		assert.equal(engine.getState().playbackMode, 'naive');
+		assert.equal(engine.setPlaybackMetronome?.(false), true);
+		engine.setPlaybackGain(0);
+		const settings = commands.filter(({ kind }) => kind === 'setPlaybackMonitoring');
+		assert.deepEqual(settings, [
+			{ kind: 'setPlaybackMonitoring', sessionId, enabled: true, gain: .4, rate: 2 },
+			{ kind: 'setPlaybackMonitoring', sessionId, enabled: false, gain: .4, rate: 2 },
+			{ kind: 'setPlaybackMonitoring', sessionId, enabled: false, gain: 0, rate: 2 },
+		]);
+		assert.ok(commands.indexOf(settings[0]!) < commands.findIndex(({ kind }) => kind === 'play'));
+		engine.pause();
+		assert.equal(engine.setPlaybackMetronome?.(true), false);
+		await engine.scrub(20_000);
+		assert.deepEqual(commands.filter(({ kind }) => kind === 'setPlaybackMonitoring').at(-1),
+			{ kind: 'setPlaybackMonitoring', sessionId, enabled: false, gain: 0, rate: 1 });
 	} finally { await engine.dispose(); }
 });
 

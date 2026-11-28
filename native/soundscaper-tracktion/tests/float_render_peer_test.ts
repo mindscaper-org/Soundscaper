@@ -29,6 +29,8 @@ void test('Tracktion returns the exact stereo float mix for the requested frame 
 			assert.ok(track);
 			await peer.request({ kind: 'importFile', revision: 0, trackId: track.id, asset, name: 'Reference', start: 64 });
 			await peer.request({ kind: 'setTrackMix', revision: 1, trackId: track.id, gainDb: -7, pan: 0, muted: false, solo: false });
+			// Listening settings leave both the Edit revision and exported samples intact.
+			assert.equal((await peer.request({ kind: 'setPlaybackMonitoring', enabled: true, gain: 0, rate: 1 })).playing, false);
 			await peer.request({ kind: 'renderPcm', revision: 2, start: 31, end: 117, asset });
 			const wav = await readFile(join(exchange, 'output', `${asset}.wav`));
 			const descriptor = await inspectWavBlobPcm(new Blob([Uint8Array.from(wav)]));

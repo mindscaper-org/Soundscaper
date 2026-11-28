@@ -115,6 +115,6 @@ bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
 	soundscaper_patch_tracktion_split_stretch_graph("${code}" code)
 	soundscaper_patch_tracktion_render_routing("${code}" code)
 	string(REPLACE "std::move (finalNode), audibleTimeToUpdate);"
-		"std::move (finalNode), audibleTimeToUpdate, epc.transport.soundscaperSelectionEndSeconds);" code "${code}")
+		"std::move (finalNode), audibleTimeToUpdate, epc.transport);" code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${node_builder}" CONTENT "${code}" @ONLY)
 endfunction()

@@ -35,6 +35,7 @@ export const ENGINE_PUBLIC_METHOD_NAMES = [
 	'getOutputDeviceState',
 	'setPlaybackGain',
 	'getPlaybackGain',
+	'setPlaybackMetronome',
 	'getPlaybackDestination',
 	'setPlaybackFrequencyRange',
 	'play',

@@ -108,7 +108,8 @@ export type TracktionTransportCommand =
 	| Readonly<{ kind: 'play'; frame: number; withoutLoop?: true }>
 	| Readonly<{ kind: 'playSelection'; start: number; end: number; frequency?: TracktionPlaybackBand }>
 	| Readonly<{ kind: 'seek'; frame: number }>
-	| Readonly<{ kind: 'setLoop'; enabled: boolean; start: number; end: number }>;
+	| Readonly<{ kind: 'setLoop'; enabled: boolean; start: number; end: number }>
+	| Readonly<{ kind: 'setPlaybackMonitoring'; enabled: boolean; gain: number; rate: number }>;
 
 export type TracktionRecordingCommand =
 	| Readonly<{ kind: 'startRecording'; revision: number; trackId: string; frame: number; withoutLoopOrPunch?: true }>

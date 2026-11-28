@@ -242,6 +242,12 @@ the clips, and the editor maps the playback clock back to the original
 timeline. Pitch-preserving playback prepares a Tracktion mix with its audible
 tail, then applies the existing StaffPad stretch.
 
+The existing metronome toggle controls Tracktion's click node during native
+playback. It uses the Edit's tempo, denominator and accent pattern on the same
+sample clock as the audio, including rate changes and loop wraps. Playback
+volume scales the final listening signal, including the click. Both settings
+are transient and offline renders use the project's own mixer settings.
+
 For supported projects, Cut Preview stages a disposable
 Edit with audio from the uppermost selected track and its mixer routes.
 Tracktion removes the gap before a single render, so effects and automation

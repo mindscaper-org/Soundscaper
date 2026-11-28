@@ -29,8 +29,11 @@ type TracktionRun = Readonly<{
 export function createTracktionEditorEngine(options: EngineRuntimeOptions, playback: TracktionEditorPlayback): EnginePublicApi {
 	let run: TracktionRun | null = null;
 	let project: EngineProject | null = null;
-	const scrubber = createTracktionEditorScrub(playback,
-		async (signal) => project && await openSession(project, undefined, signal), serialize);
+	const scrubber = createTracktionEditorScrub(playback, async (signal) => {
+		const sessionId = project && await openSession(project, undefined, signal);
+		if (sessionId && !signal.aborted) await configureMonitoring(sessionId, 1, false);
+		return sessionId;
+	}, serialize);
 	const renderCutPreview = options.cutPreviewRenderer;
 	const engine = createAudioEditorEngine({ ...options,
 		// The detached Edit consumes the document snapshot. The shared engine adds
@@ -49,11 +52,14 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		position: engine.getPositionFrames.bind(engine), state: engine.getState.bind(engine),
 		play: engine.play.bind(engine), speed: engine.playAtSpeed.bind(engine),
 		playAt: engine.playAt.bind(engine), cut: engine.playCutPreview.bind(engine),
+		gain: engine.setPlaybackGain.bind(engine),
 		scrub: engine.scrub.bind(engine), endScrub: engine.endScrub.bind(engine),
 		seek: engine.seek.bind(engine), pause: engine.pause.bind(engine), stop: engine.stop.bind(engine),
 		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine), frequency: engine.setPlaybackFrequencyRange.bind(engine),
 	};
 	let active: Readonly<{ project: EngineProject; sessionId: string; rate: number }> | null = null;
+	let monitoring: Readonly<{ sessionId: string; rate: number; enabled: boolean; gain: number; pending: Promise<void> }> | null = null;
+	let metronomeEnabled = false;
 	let start: AbortController | null = null;
 	let nextStart = Promise.resolve();
 	let position = 0;
@@ -76,6 +82,19 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		const sessionId = await playback.open(current, signal, rate);
 		if (sessionId) active = { project: current, sessionId, rate: speed };
 		return sessionId;
+	}
+
+	function configureMonitoring(sessionId: string, rate: number, enabled: boolean): Promise<void> {
+		const gain = engine.getPlaybackGain();
+		if (monitoring?.sessionId === sessionId && monitoring.rate === rate && monitoring.enabled === enabled && monitoring.gain === gain) {
+			return monitoring.pending;
+		}
+		const pending = playback.request({ kind: 'setPlaybackMonitoring', sessionId, rate, enabled, gain }).then(() => undefined, (error: unknown) => {
+			if (monitoring?.pending === pending) monitoring = null;
+			throw error;
+		});
+		monitoring = { sessionId, rate, enabled, gain, pending };
+		return pending;
 	}
 
 	function report(frame: number): void {
@@ -144,6 +163,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	const unsubscribeLoss = playback.onProjectLost?.((sessionId) => {
 		if (active?.sessionId !== sessionId) return;
 		scrubber.end(false);
+		monitoring = null;
 		active = null;
 		if (run?.state === 'playing') end('stopped');
 	});
@@ -197,6 +217,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				? loop.startFrame : cursor);
 			if (!select) await playback.request({ kind: 'seek', sessionId, frame: tracktionPlaybackFrame(origin, rate) });
 			if (abort.signal.aborted) return true;
+			await configureMonitoring(sessionId, rate, metronomeEnabled);
 			await startTracktionPlayback(playback, sessionId, select ?? undefined, abort.signal);
 			if (abort.signal.aborted) { await playback.request({ kind: 'stop', sessionId }); return true; }
 			selectionRun = select && selection && { from: select.start, start: selection.startFrame, end: select.end };
@@ -238,19 +259,34 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		async play(playOptions) {
 			if (!project || engine.getState().state === 'playing') return;
 			finishScrub();
-			if (!range && existing.state().cutPreview) return await existing.play(playOptions);
+			if (playOptions?.onBeforeStart || (!range && existing.state().cutPreview)) return await existing.play(playOptions);
+			metronomeEnabled = playOptions?.clockedStart ?? metronomeEnabled;
 			if (!await beginPlayback(1, 'normal')) await existing.play(playOptions);
 		},
 		async playAtSpeed(rate, playOptions) {
 			if (engine.getState().state === 'playing') return;
 			finishScrub();
 			if (!project) return await existing.speed(rate, playOptions);
+			metronomeEnabled = playOptions?.clockedStart ?? metronomeEnabled;
 			const speed = normalizePlayAtSpeedRate(rate);
 			const { loop } = existing.state();
-			if (playOptions?.preservePitch || playOptions?.clockedStart || playOptions?.onBeforeStart || needsSharedLoop(loop, speed)
+			if (playOptions?.preservePitch || playOptions?.onBeforeStart || needsSharedLoop(loop, speed)
 				|| !await beginPlayback(speed, 'naive', playOptions?.signal)) {
 				await existing.speed(speed, playOptions);
 			}
+		},
+		setPlaybackMetronome(enabled) {
+			metronomeEnabled = enabled;
+			if (run?.state !== 'playing' || !active) return false;
+			void configureMonitoring(active.sessionId, run.rate, enabled).catch(console.error);
+			return true;
+		},
+		setPlaybackGain(value) {
+			const gain = existing.gain(value);
+			if (monitoring && active?.sessionId === monitoring.sessionId) {
+				void configureMonitoring(monitoring.sessionId, monitoring.rate, monitoring.enabled).catch(console.error);
+			}
+			return gain;
 		},
 		playAt(...args) {
 			finishScrub();
