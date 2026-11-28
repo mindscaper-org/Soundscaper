@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { waveData, wavFixture } from './wave_fixture.ts';
+
+const sourceFrames = 48_000;
+const splitFrame = 18_037;
+const cases = [
+	{ name: 'static pitch shift', pitch: 12, speed: 1, offset: 0, start: 0, furtherEdits: true },
+	{ name: 'pitch shift after a source offset', pitch: -7, speed: 1, offset: 1_536, start: 4_096, furtherEdits: false },
+	{ name: 'uniform time stretch', pitch: 0, speed: 1.25, offset: 0, start: 0, furtherEdits: false },
+	{ name: 'plain audio', pitch: 0, speed: 1, offset: 0, start: 0, furtherEdits: false },
+] as const;
+
+for (const { name, pitch, speed, offset, start, furtherEdits } of cases) void test(`Tracktion Split preserves rendered audio for ${name}`, async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-split-stretch-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const edit = join(projectDirectory, 'project.tracktionedit');
+	const source = 'a'.repeat(32);
+	const mixAsset = 'b'.repeat(32);
+	const wave = join(output, mixAsset + '.wav');
+	const options = { executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state') };
+	const duration = Math.floor((sourceFrames - offset) / speed);
+	const end = start + duration;
+	const render = async (peer: ReturnType<typeof launchTracktionPeer>, revision: number, endFrame = end) => {
+		await rm(wave, { force: true });
+		await peer.request({ kind: 'render', asset: mixAsset, revision, start: 0, end: endFrame });
+		return waveData(await readFile(wave));
+	};
+	try {
+		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
+		const original = wavFixture(sourceFrames);
+		for (let frame = 0; frame < sourceFrames; ++frame) {
+			const sample = Math.round(Math.sin(frame * Math.PI / 24) * 8_192);
+			original.writeInt16LE(sample, 44 + frame * 4);
+			original.writeInt16LE(Math.round(-sample / 2), 46 + frame * 4);
+		}
+		await writeFile(join(input, source + '.wav'), original);
+		const created = launchTracktionPeer({ ...options, mode: 'create', sampleRate: 48_000 });
+		let trackId: string;
+		let clipId: string;
+		try {
+			const { tracks: [track] } = await created.request({ kind: 'project', offset: 0 });
+			assert.ok(track);
+			trackId = track.id;
+			const imported = await created.request({ kind: 'import', revision: 0, trackId, asset: source, start, sourceOffset: offset, frames: duration, name: 'Tone' });
+			assert.ok(imported.itemId);
+			clipId = imported.itemId;
+			await created.request({ kind: 'save', revision: imported.revision });
+		} finally { await created.close(); }
+		if (pitch || speed !== 1) {
+			const xml = await readFile(edit, 'utf8');
+			const authored = xml.replace(/<AUDIOCLIP\b[^>]*>/u, tag => {
+				const unchanged = tag.replace(/\s+(?:speed|pitchChange|elastiqueMode)="[^"]*"/gu, '');
+				return unchanged.slice(0, -1) + ` speed="${speed}" pitchChange="${pitch}" elastiqueMode="15">`;
+			});
+			assert.notEqual(authored, xml);
+			await writeFile(edit, authored);
+		}
+
+		const peer = launchTracktionPeer({ ...options, mode: 'open' });
+		let expected: Buffer;
+		let renderEnd = end;
+		try {
+			const before = await render(peer, 0);
+			assert.ok(before.subarray((start + 10_000) * 4, (start + 12_000) * 4).some(sample => sample !== 0));
+			const frame = start + splitFrame;
+			const split = await peer.request({ kind: 'split', clipId, revision: 0, frame });
+			const { clips } = await peer.request({ kind: 'clips', offset: 0, trackId, revision: split.revision });
+			assert.deepEqual(clips.map(clip => [clip.start, clip.end, clip.sourceOffset]), [
+				[start, frame, offset], [frame, end, offset + splitFrame],
+			]);
+			assert.equal((await render(peer, split.revision)).equals(before), true, 'A split must retain both audible portions of the same processing window');
+			const undone = await peer.request({ kind: 'undo', revision: split.revision });
+			assert.equal((await render(peer, undone.revision)).equals(before), true);
+			const redone = await peer.request({ kind: 'redo', revision: undone.revision });
+			assert.equal((await render(peer, redone.revision)).equals(before), true);
+			let revision: number = redone.revision;
+			expected = before;
+			if (furtherEdits) {
+				assert.ok(split.itemId);
+				const repeatedAt = frame + 11_967;
+				const repeated = await peer.request({ kind: 'split', clipId: split.itemId, revision, frame: repeatedAt });
+				assert.equal((await render(peer, repeated.revision)).equals(before), true);
+				const keptStart = frame + 539;
+				const trimmed = await peer.request({ kind: 'trim', clipId: split.itemId, revision: repeated.revision, start: keptStart, end: repeatedAt });
+				const moveStart = end + 4_096;
+				const moved = await peer.request({ kind: 'moveClip', clipId: split.itemId, trackId, revision: trimmed.revision, start: moveStart });
+				renderEnd = moveStart + repeatedAt - keptStart;
+				expected = Buffer.alloc(renderEnd * 4);
+				before.copy(expected, 0, 0, frame * 4);
+				before.copy(expected, repeatedAt * 4, repeatedAt * 4);
+				before.copy(expected, moveStart * 4, keptStart * 4, repeatedAt * 4);
+				assert.equal((await render(peer, moved.revision, renderEnd)).equals(expected), true, 'A later trim and move preserve the audible source interval');
+				revision = moved.revision;
+			}
+			await peer.request({ kind: 'save', revision });
+		} finally { await peer.close(); }
+		const reopened = launchTracktionPeer({ ...options, mode: 'open' });
+		try { assert.equal((await render(reopened, 0, renderEnd)).equals(expected), true); }
+		finally { await reopened.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});

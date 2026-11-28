@@ -78,6 +78,7 @@ bool containsAnyMIDIClips]=] code "${code}")
 }
 
 bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
+	soundscaper_patch_tracktion_split_stretch_owner("${code}" code)
 	file(CONFIGURE OUTPUT "${destination}/${clip_owner}" CONTENT "${code}" @ONLY)
 
 	set(node_builder "modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp")
@@ -111,5 +112,6 @@ bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
         const auto fadeOut = retained.fadeOut ? *retained.fadeOut + mediaOrigin
                                               : TimeRange (pos.getEnd() - (speedOut ? juce::jmin (TimeDuration::fromSeconds (0.003), fOut) : fOut), pos.getEnd());
         node = makeNode<FadeInOutNode> (std::move (node), params.processState, fadeIn, fadeOut,]=] code "${code}")
+	soundscaper_patch_tracktion_split_stretch_graph("${code}" code)
 	file(CONFIGURE OUTPUT "${destination}/${node_builder}" CONTENT "${code}" @ONLY)
 endfunction()

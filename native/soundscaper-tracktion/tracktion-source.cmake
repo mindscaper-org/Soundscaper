@@ -24,6 +24,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/tracktion-warp-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-wave-rate-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-automation-splice.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-fade-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-stretch-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-edit-file-source.cmake")
 
 function(soundscaper_prepare_tracktion_source source destination)
@@ -52,6 +53,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_TimeStretch.cpp" EXCLUDE
 		PATTERN "tracktion_TimeStretch.h" EXCLUDE
 		PATTERN "tracktion_WarpTimeRenderJob.h" EXCLUDE
+		PATTERN "tracktion_AudioSegmentList.cpp" EXCLUDE
 		PATTERN "tracktion_WaveAudioClip.cpp" EXCLUDE
 		PATTERN "tracktion_WaveNode.cpp" EXCLUDE
 		PATTERN "tracktion_WaveDeviceDescription.cpp" EXCLUDE
@@ -59,6 +61,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		REGEX "tracktion_(ClipOwner|EditNodeBuilder)[.]cpp$" EXCLUDE)
 	soundscaper_patch_tracktion_wave_rate("${source}" "${destination}")
 	soundscaper_patch_tracktion_automation_splice("${source}" "${destination}")
+	soundscaper_prepare_tracktion_stretch_segments("${source}" "${destination}")
 
 	# An ordinary wave already plays from its source. Reserve the proxy timer
 	# for derived audio, unresolved media and retiring a previous proxy.
@@ -107,6 +110,7 @@ void AudioClipBase::createNewProxyAsync()
             return;
     }]=] code "${code}")
 	soundscaper_patch_tracktion_warp_segments("${code}" code)
+	soundscaper_patch_tracktion_split_stretch_proxy("${code}" code)
 	file(CONFIGURE OUTPUT "${destination}/${audio_clip}" CONTENT "${code}" @ONLY)
 	soundscaper_patch_tracktion_source("${source}" "${destination}"
 		"modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h"
