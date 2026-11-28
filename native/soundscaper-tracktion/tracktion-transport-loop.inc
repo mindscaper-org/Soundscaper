@@ -12,6 +12,7 @@ inline bool soundscaperHasShortPlaybackLoop (const TransportControl& transport)
 
 inline bool soundscaperPlaybackLoops (const TransportControl& transport)
 {
-    return transport.looping && ! soundscaperHasShortPlaybackLoop (transport);
+    return transport.soundscaperSelectionEndSeconds.load (std::memory_order_relaxed) < 0.0
+        && transport.looping && ! soundscaperHasShortPlaybackLoop (transport);
 }
 }

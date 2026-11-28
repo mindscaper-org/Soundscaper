@@ -177,6 +177,7 @@ struct Session::State
 	std::optional<InterruptedTake> recoveredRecording;
 	std::unique_ptr<juce::Timer> deviceLossMonitor;
 	std::atomic<Frame> playbackEnd {-1};
+	std::optional<Frame> playbackSelectionEnd;
 	std::atomic<Frame> hostedCompletedFrame {-1};
 	std::optional<BrowserSavedEdit> savedBrowserEdit;
 };

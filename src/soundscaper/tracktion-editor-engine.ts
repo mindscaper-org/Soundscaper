@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { clampFrame } from '../common/editor/engine/buffer-math.ts';
 import type { EngineRuntimeOptions } from '../common/editor/engine/lifecycle.ts';
 import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
@@ -33,6 +34,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	let probing = false;
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let range: Parameters<EnginePublicApi['setPlayRange']>[0] = null;
+	let selectionRun: Readonly<{ from: number; start: number; end: number }> | null = null;
 
 	function report(frame: number): void {
 		position = frame;
@@ -44,6 +46,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		timer = undefined;
 		if (!playing) return;
 		playing = false;
+		selectionRun = null;
 		existing.seek(position);
 		options.onState?.(state);
 	}
@@ -101,7 +104,8 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		},
 		async play() {
 			if (!project) return;
-			if (range) throw new Error('Tracktion selection playback is unavailable.');
+			if (range && !range.overrideLoop) throw new Error('Tracktion frequency selection playback is unavailable.');
+			const selection = range;
 			const current = project;
 			const abort = new AbortController();
 			start?.abort();
@@ -115,10 +119,15 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				const from = existing.position();
 				if (loop.endFrame > loop.startFrame) await playback.request({ kind: 'setLoop', sessionId,
 					enabled: loop.enabled, start: loop.startFrame, end: loop.endFrame });
-				await playback.request({ kind: 'seek', sessionId, frame: from < durationFrames ? from : 0 });
+				const select = selection && {
+					start: from >= selection.startFrame && from < selection.endFrame ? from : selection.startFrame,
+					end: selection.endFrame,
+				};
+				if (!select) await playback.request({ kind: 'seek', sessionId, frame: from < durationFrames ? from : 0 });
 				if (abort.signal.aborted) return;
-				const started = await startTracktionPlayback(playback, sessionId);
+				const started = await startTracktionPlayback(playback, sessionId, select ?? undefined);
 				if (abort.signal.aborted) { await playback.request({ kind: 'stop', sessionId }); return; }
+				selectionRun = select && selection && { from: select.start, start: selection.startFrame, end: select.end };
 				playing = true;
 				report(started.frame);
 				options.onState?.('playing');
@@ -130,13 +139,14 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			finally { if (start === abort) start = null; }
 		},
 		getPositionFrames: () => playing ? position : existing.position(),
-		getState: () => playing ? { ...existing.state(), state: 'playing', positionFrame: position } : existing.state(),
+		getState: () => playing ? { ...existing.state(), state: 'playing', positionFrame: position,
+			...(selectionRun && { playbackStartFrame: selectionRun.from, playbackEndFrame: selectionRun.end }) } : existing.state(),
 		// A Web Audio node cannot adopt a change on behalf of a Tracktion Edit.
 		configureMixerParameter: () => false,
 		pause: () => halt('paused'),
 		stop: () => halt('stopped'),
 		seek(frame) {
-			const next = existing.seek(frame);
+			const next = existing.seek(selectionRun ? clampFrame(frame, selectionRun.start, selectionRun.end) : frame);
 			if (playing && active) {
 				report(next);
 				void playback.request({ kind: 'seek', sessionId: active.sessionId, frame: next }).catch(console.error);

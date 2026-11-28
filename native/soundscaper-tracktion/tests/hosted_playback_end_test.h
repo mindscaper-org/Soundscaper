@@ -96,6 +96,30 @@ inline void verifyHostedPlaybackEnd(const juce::File& root)
 	session.completeHostedPlayback();
 	require(session.isPlaying(), "an explicit loop ignores hosted completion");
 	session.stop();
+
+	constexpr int selectionStart = 1025, selectionEnd = 2043;
+	session.setLoop(true, 800, 1000);
+	session.play(selectionStart, false, selectionEnd);
+	consumed = 0;
+	ended = false;
+	for (auto block = 0; block <= (selectionEnd - selectionStart) / blockFrames; ++block)
+	{
+		const auto result = next();
+		for (auto index = 0; index < result.frames; ++index)
+			if (consumed + index >= afterStartupFade)
+				require(std::abs(audio.getSample(0, index) - 0.375f) < 0.001f, "the selection plays audio from its start");
+		consumed += result.frames;
+		if (result.endsPlayback)
+		{
+			require(audio.getMagnitude(result.frames, blockFrames - result.frames) == 0.0f, "samples beyond the selection are silent");
+			ended = true;
+			break;
+		}
+	}
+	require(ended && consumed == selectionEnd - selectionStart, "selection playback emits exactly the selected frames");
+	session.completeHostedPlayback();
+	require(!session.isPlaying() && session.playbackPosition() == selectionEnd, "selection playback stops on its right edge");
+	require(session.hasShortPlaybackLoop(), "selection playback preserves an existing short loop");
 }
 
 inline void verifyAudioClipEnd(const juce::File& root)

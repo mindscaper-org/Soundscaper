@@ -208,7 +208,7 @@ public:
 	bool hasShortPlaybackLoop() const;
 	std::optional<TrackId> recordingTrack() const;
 	std::optional<InterruptedTake> interruptedTake() const;
-	void play(Frame start, bool withoutLoop = false);
+	void play(Frame start, bool withoutLoop = false, std::optional<Frame> selectionEnd = std::nullopt);
 	void seek(Frame);
 	void setLoop(bool enabled, Frame start, Frame end);
 	Frame playbackPosition() const;

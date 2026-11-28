@@ -139,10 +139,11 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			const [, reply] = await Promise.all([audio.prepare(current.sampleRate), sendToProject(request)]);
 			return reply.value;
 		}
-		if (request.kind === 'play' || (request.kind === 'seek' && audio.playing)) {
+		const startsPlayback = request.kind === 'play' || request.kind === 'playSelection';
+		if (startsPlayback || (request.kind === 'seek' && audio.playing)) {
 			const buffers = { output: audio.outputBuffer() };
 			const { id, value } = await sendToProject(request, undefined, buffers).catch(async (error: unknown) => {
-				if (request.kind === 'play' && project === current && !audio.playing) await audio.stop().catch(() => undefined);
+				if (startsPlayback && project === current && !audio.playing) await audio.stop().catch(() => undefined);
 				throw error;
 			});
 			try {

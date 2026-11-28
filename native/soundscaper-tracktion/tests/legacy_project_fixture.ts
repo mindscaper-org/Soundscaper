@@ -6,11 +6,12 @@ import { exportScapeProject } from '../../../src/common/editor/scape-project.js'
 import { createProjectStore } from '../../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 
-export async function legacySoundscaperArchive({ effect = false, bus = false, aux, automation }: {
+export async function legacySoundscaperArchive({ effect = false, bus = false, aux, automation, selection }: {
 	readonly effect?: boolean;
 	readonly bus?: boolean;
 	readonly aux?: MixerEdgePositionV21;
 	readonly automation?: 'hold' | 'linear';
+	readonly selection?: Readonly<{ startFrame: number; endFrame: number }>;
 } = {}): Promise<Blob> {
 	const frames = automation ? 48_000 : 128;
 	const clipStart = automation ? 0 : 64;
@@ -19,6 +20,7 @@ export async function legacySoundscaperArchive({ effect = false, bus = false, au
 		channelCount: 2, chunkFrames: frames, frameCount: frames });
 	const project = createSoundscaperProject({
 		title: 'Previous Mix', sources: [source],
+		...(selection && { selection: { ...selection, trackIds: ['one'], clipIds: [] } }),
 		...(effect ? { master: { effects: [{ id: 'effect', type: 'audacity-invert', enabled: true, params: {} }] } } : {}),
 		...(bus ? { mixer: drumBus() } : aux ? { mixer: auxBus(aux) } : {}),
 		...(automation ? { automationLanes: [{

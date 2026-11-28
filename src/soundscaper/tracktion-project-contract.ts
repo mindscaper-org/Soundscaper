@@ -101,6 +101,7 @@ export interface TracktionTransportView extends TracktionTransportObservation {
 export type TracktionTransportCommand =
 	| Readonly<{ kind: 'transportStatus' | 'prepareOutput' | 'stop' }>
 	| Readonly<{ kind: 'play'; frame: number; withoutLoop?: true }>
+	| Readonly<{ kind: 'playSelection'; start: number; end: number }>
 	| Readonly<{ kind: 'seek'; frame: number }>
 	| Readonly<{ kind: 'setLoop'; enabled: boolean; start: number; end: number }>;
 

@@ -211,7 +211,7 @@ bool Session::isPlaying() const { return state->edit->getTransport().isPlaying()
 
 void Session::State::refreshPlaybackEnd()
 {
-	if (playbackEnd.load() >= 0 && hostedCompletedFrame.load() < 0)
+	if (!playbackSelectionEnd && playbackEnd.load() >= 0 && hostedCompletedFrame.load() < 0)
 		playbackEnd.store(mixEnd());
 }
 
@@ -300,7 +300,7 @@ bool Session::hasShortPlaybackLoop() const
 	return te::soundscaperHasShortPlaybackLoop(state->edit->getTransport());
 }
 
-void Session::play(Frame start, bool withoutLoop)
+void Session::play(Frame start, bool withoutLoop, std::optional<Frame> selectionEnd)
 {
 	auto& s = *state;
 	s.requireNoRecording();
@@ -309,15 +309,21 @@ void Session::play(Frame start, bool withoutLoop)
 		throw std::invalid_argument("Prepare the Tracktion playback device before playing");
 	auto& transport = s.edit->getTransport();
 	const auto shortLoop = hasShortPlaybackLoop();
-	if (shortLoop && !withoutLoop)
+	if (shortLoop && !withoutLoop && !selectionEnd)
 		throw std::invalid_argument("The saved loop is too short for playback. Choose Play once to hear the project without looping.");
 	if (withoutLoop && !shortLoop)
 		throw std::invalid_argument("Play once is available when the saved loop is too short.");
 	const auto requested = s.position(start);
-	const auto end = te::soundscaperPlaybackLoops(transport) || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd();
+	if (selectionEnd && *selectionEnd <= start)
+		throw std::invalid_argument("Playback selection must contain at least one frame");
+	const auto endSeconds = selectionEnd ? s.position(*selectionEnd).inSeconds() : -1.0;
+	transport.soundscaperSelectionEndSeconds.store(endSeconds);
+	s.playbackSelectionEnd = selectionEnd;
+	const auto end = selectionEnd ? *selectionEnd
+		: (te::soundscaperPlaybackLoops(transport) || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd());
 	s.hostedCompletedFrame.store(-1);
 	s.playbackEnd.store(end);
-	transport.setPosition(end > 0 && start >= end ? tracktion::TimePosition{} : requested);
+	transport.setPosition(!selectionEnd && end > 0 && start >= end ? tracktion::TimePosition{} : requested);
 	transport.play(false);
 #if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
 	setPipeWirePlaybackActive(s.engine.getDeviceManager().deviceManager.getCurrentAudioDevice(), transport.isPlaying());
@@ -355,6 +361,7 @@ void Session::setLoop(bool enabled, Frame start, Frame end)
 		transport.setLoopRange({from, until});
 	}
 	transport.looping = enabled;
+	if (s.playbackSelectionEnd) return;
 	s.hostedCompletedFrame.store(-1);
 	s.playbackEnd.store(te::soundscaperPlaybackLoops(transport) || !isPlaying() || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd());
 }
@@ -376,6 +383,8 @@ void Session::stop()
 	state->hostedCompletedFrame.store(-1);
 	if (state->deviceLossMonitor) state->deviceLossMonitor->stopTimer();
 	state->edit->getTransport().stop(false, false, false);
+	state->edit->getTransport().soundscaperSelectionEndSeconds.store(-1.0);
+	state->playbackSelectionEnd.reset();
 #if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
 	setPipeWirePlaybackActive(state->engine.getDeviceManager().deviceManager.getCurrentAudioDevice(), false);
 #endif

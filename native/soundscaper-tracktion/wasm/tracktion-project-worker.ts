@@ -224,7 +224,7 @@ async function run(message: CommandMessage): Promise<WorkerReply> {
 			}
 		}
 		if (request.kind === 'openArchive') return await openProject(runtime, message);
-		if (request.kind === 'stop' || request.kind === 'seek' || request.kind === 'play' || request.kind === 'close'
+		if (request.kind === 'stop' || request.kind === 'seek' || request.kind === 'play' || request.kind === 'playSelection' || request.kind === 'close'
 			|| request.kind === 'startRecording' || request.kind === 'finishRecording') {
 			const transportReply = await runTransport(runtime, message);
 			if (request.kind !== 'close' || transportReply.error) return transportReply;

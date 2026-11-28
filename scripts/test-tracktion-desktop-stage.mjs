@@ -12,6 +12,7 @@ import { legacySoundscaperArchive } from '../native/soundscaper-tracktion/tests/
 import { sidechainProjectEntries } from '../native/soundscaper-tracktion/tests/sidechain_fixture.ts';
 import { waveData, wavFixture } from '../native/soundscaper-tracktion/tests/wave_fixture.ts';
 import { verifyTracktionExistingUi } from './lib/tracktion-existing-ui-check.ts';
+import { verifyTracktionPlaySelection } from './lib/tracktion-play-selection-check.ts';
 import { assertTracktionRoutingMix, verifyTracktionRoutingControls } from './lib/tracktion-routing-check.ts';
 
 const probe = process.argv.includes('--probe');
@@ -37,6 +38,7 @@ try {
 	if (probe) await verifyProbeEditor(application, window);
 	else {
 		await verifyTracktionExistingUi(window);
+		await verifyTracktionPlaySelection(window);
 		console.log('The existing Soundscaper editor drove the native Tracktion transport.');
 	}
 } finally {

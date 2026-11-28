@@ -20,7 +20,15 @@ void test('Tracktion only accepts an explicit opt-in for Play once', () => {
 	assert.throws(() => readTracktionProjectRequest({ ...play, kind: 'seek', withoutLoop: true }), /unsupported field/u);
 });
 
-void test('Tracktion keeps a saved short loop while explicitly playing the Edit once', {
+void test('Tracktion admits a positive playback selection with exact frame bounds', () => {
+	const selection = { sessionId: 'a'.repeat(32), kind: 'playSelection', start: 100, end: 101 } as const;
+	assert.equal(readTracktionProjectRequest(selection).kind, 'playSelection');
+	assert.throws(() => readTracktionProjectRequest({ ...selection, end: 100 }), /range is empty/u);
+	assert.throws(() => readTracktionProjectRequest({ ...selection, start: 0.5 }), /nonnegative safe integer/u);
+	assert.throws(() => readTracktionProjectRequest({ ...selection, withoutLoop: true }), /unsupported field/u);
+});
+
+void test('Tracktion keeps a saved short loop during Play Selection and Play once', {
 	skip: process.platform !== 'linux' || process.env.SOUNDSCAPER_TRACKTION_TEST_PIPEWIRE_OUTPUT !== '1',
 }, async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
@@ -72,17 +80,30 @@ void test('Tracktion keeps a saved short loop while explicitly playing the Edit 
 			const initial = await peer.request({ kind: 'transportObservation' });
 			assert.equal(initial.playing, false);
 			assert.equal(initial.frame, 0);
+			async function stoppedTransport() {
+				const stoppedBy = performance.now() + 3_000;
+				let state = await peer.request({ kind: 'transportObservation' });
+				while (state.playing && performance.now() < stoppedBy) {
+					await sleep(20);
+					state = await peer.request({ kind: 'transportObservation' });
+				}
+				assert.equal(state.playing, false);
+				return state;
+			}
+			const selected = { start: 4_101, end: 19_203 };
+			const selectionBefore = monitor.frameCount();
+			assert.equal((await peer.request({ kind: 'playSelection', ...selected })).playing, true);
+			const selectionStop = await stoppedTransport();
+			assert.equal(selectionStop.frame, selected.end);
+			assert.equal(selectionStop.shortPlaybackLoop, true);
+			const selectionFrames = monitor.frameCount() - selectionBefore;
+			assert.ok(selectionFrames > selected.end - selected.start - 256 && selectionFrames <= selected.end - selected.start,
+				`Play Selection must stop at the exclusive end frame, observed ${selectionFrames} matching frames`);
 			const heardBefore = monitor.frameCount();
 			const started = await peer.request({ ...play, withoutLoop: true });
 			assert.equal(started.playing, true);
 			await peer.request({ kind: 'save', revision: 0 });
-			const stoppedBy = performance.now() + 3_000;
-			let state = await peer.request({ kind: 'transportObservation' });
-			while (state.playing && performance.now() < stoppedBy) {
-				await sleep(20);
-				state = await peer.request({ kind: 'transportObservation' });
-			}
-			assert.equal(state.playing, false);
+			const state = await stoppedTransport();
 			assert.equal(state.frame, 48_000);
 			assert.equal(state.shortPlaybackLoop, true);
 			assert.equal(state.loopOrPunchRecording, true);

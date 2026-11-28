@@ -175,9 +175,18 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		const auto offset = arrayIndex(request, "offset");
 		return projectPageReply(session.projectPage(offset, trackPageSize), offset);
 	}
-	if (kind == "transportStatus" || kind == "prepareOutput" || kind == "play" || kind == "stop" || kind == "seek" || kind == "setLoop")
+	if (kind == "transportStatus" || kind == "prepareOutput" || kind == "play" || kind == "playSelection"
+	    || kind == "stop" || kind == "seek" || kind == "setLoop")
 	{
-		if (kind == "play" || kind == "seek")
+		if (kind == "playSelection")
+		{
+			requireFields(request, {"start", "end"});
+			const auto start = integer("start");
+			const auto end = integer("end");
+			if (end <= start) throw std::invalid_argument("The Tracktion playback selection is empty");
+			if (session.playbackReady()) session.play(start, false, end);
+		}
+		else if (kind == "play" || kind == "seek")
 		{
 			const auto withoutLoop = kind == "play" && request.hasProperty("withoutLoop");
 			if (withoutLoop)

@@ -55,6 +55,7 @@ const fields = {
 	transportObservation: ['kind', 'sessionId'],
 	prepareOutput: ['kind', 'sessionId'],
 	play: ['kind', 'sessionId', 'frame'],
+	playSelection: ['kind', 'sessionId', 'start', 'end'],
 	stop: ['kind', 'sessionId'],
 	seek: ['kind', 'sessionId', 'frame'],
 	setLoop: ['kind', 'sessionId', 'enabled', 'start', 'end'],
@@ -140,7 +141,7 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 	if (kind === 'create' && (Number(request.sampleRate) < 8_000 || Number(request.sampleRate) > 192_000)) {
 		throw new TypeError('Invalid Tracktion sample rate.');
 	}
-	if ((range || rangedRender || kind === 'trim' || kind === 'setLoop') && Number(request.start) >= Number(request.end)) {
+	if ((range || rangedRender || kind === 'trim' || kind === 'setLoop' || kind === 'playSelection') && Number(request.start) >= Number(request.end)) {
 		throw new RangeError('The Tracktion range is empty.');
 	}
 	return request as TracktionProjectCommand;

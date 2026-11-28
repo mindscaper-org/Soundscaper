@@ -2,6 +2,11 @@
 
 function(soundscaper_prepare_tracktion_transport source destination)
 	set(playback "modules/tracktion_engine/playback")
+	soundscaper_patch_tracktion_source("${source}" "${destination}" "${playback}/tracktion_TransportControl.h"
+		"cefb2d47961b0e2e36151415f552af0d5b88827bbf5c3813d4d1374ac4c8b0ec"
+		"    juce::CachedValue<bool> snapToTimecode, looping;"
+		"    juce::CachedValue<bool> snapToTimecode, looping;\n    std::atomic<double> soundscaperSelectionEndSeconds { -1.0 };")
+	soundscaper_prepare_tracktion_selection_output("${source}" "${destination}" "${playback}/graph/tracktion_PlayHeadPositionNode.h")
 	set(transport "${playback}/tracktion_TransportControl.cpp")
 	soundscaper_read_tracktion_source("${source}" "${transport}"
 		"07f46651b67377e32bd962204c27e3f1fe57e819f21cde4e65e1f884d35eb6c0" code)
@@ -45,4 +50,37 @@ function(soundscaper_prepare_tracktion_transport source destination)
 	string(REPLACE "        if (! looping || isPlaying())"
 		"        if (! soundscaperPlaybackLoops (*this) || isPlaying())" code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${transport}" CONTENT "${code}" @ONLY)
+endfunction()
+
+function(soundscaper_prepare_tracktion_selection_output source destination node)
+	soundscaper_read_tracktion_source("${source}" "${node}"
+		"33bfe55182e46d6bd25ca9d43b72ff670988b5410869b289f41e822a7bc88d33" code)
+	string(REPLACE "std::atomic<double>& playHeadTimeToUpdate)"
+		"std::atomic<double>& playHeadTimeToUpdate, const std::atomic<double>& selectionEndSeconds)" code "${code}")
+	string(REPLACE "playHeadTime (playHeadTimeToUpdate)"
+		"playHeadTime (playHeadTimeToUpdate), selectionEnd (selectionEndSeconds)" code "${code}")
+	string(REPLACE "AllocateAudioBuffer::no" "AllocateAudioBuffer::yes" code "${code}")
+	string(REPLACE "    std::atomic<double>& playHeadTime;"
+		"    std::atomic<double>& playHeadTime;\n    const std::atomic<double>& selectionEnd;" code "${code}")
+	string(REPLACE "        setAudioOutput (input.get(), sourceBuffers.audio);" [=[        auto output = pc.buffers.audio;
+        const auto seconds = selectionEnd.load (std::memory_order_relaxed);
+        if (seconds >= 0.0 && getPlayHead().isPlaying())
+        {
+            const auto end = tracktion::graph::timeToSample (seconds, getSampleRate());
+            const auto first = getPlayHead().referenceSamplePositionToTimelinePosition (pc.referenceSampleRange.getStart())
+                             - latencyNumSamples;
+            const auto frames = output.getNumFrames();
+            const auto retained = static_cast<choc::buffer::FrameCount> (std::clamp<int64_t> (end - first, 0, frames));
+            if (retained < frames)
+            {
+                if (retained > 0)
+                    copy (output.getFrameRange ({ 0, retained }), sourceBuffers.audio.getFrameRange ({ 0, retained }));
+                output.getFrameRange ({ retained, frames }).clear();
+            }
+            else
+                setAudioOutput (input.get(), sourceBuffers.audio);
+        }
+        else
+            setAudioOutput (input.get(), sourceBuffers.audio);]=] code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${node}" CONTENT "${code}" @ONLY)
 endfunction()

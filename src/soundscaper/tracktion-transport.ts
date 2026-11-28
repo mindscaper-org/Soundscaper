@@ -8,7 +8,7 @@ const waitForReadiness = () => new Promise<void>((resolve) => setTimeout(resolve
 export async function startTracktionPlayback(
 	bridge: TracktionProjectBridge,
 	sessionId: string,
-	withoutLoop?: true,
+	selection?: true | Readonly<{ start: number; end: number }>,
 ): Promise<TracktionTransportView> {
 	let transport = await bridge.request({ kind: 'prepareOutput', sessionId });
 	const readyBy = performance.now() + readinessTimeoutMs;
@@ -17,7 +17,9 @@ export async function startTracktionPlayback(
 		transport = await bridge.request({ kind: 'transportStatus', sessionId });
 	}
 	if (!transport.ready) throw new Error('Tracktion could not prepare the project audio for playback.');
-	const started = await bridge.request({ kind: 'play', sessionId, frame: transport.frame, ...(withoutLoop ? { withoutLoop } : {}) });
+	const started = selection && selection !== true
+		? await bridge.request({ kind: 'playSelection', sessionId, ...selection })
+		: await bridge.request({ kind: 'play', sessionId, frame: transport.frame, ...(selection === true ? { withoutLoop: true } : {}) });
 	if (!started.playing) throw new Error('Tracktion could not start playback.');
 	return started;
 }

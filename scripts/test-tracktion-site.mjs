@@ -7,6 +7,7 @@ import { verifyTracktionClipEffectPlayback } from './lib/tracktion-clip-effect-p
 import { verifyTracktionExistingUi } from './lib/tracktion-existing-ui-check.ts';
 import { verifyTracktionWebLegacyProject } from './lib/tracktion-legacy-project-check.ts';
 import { verifyTracktionNarrowMenus, verifyTracktionScrollableMenus } from './lib/tracktion-narrow-menus-check.ts';
+import { verifyTracktionPlaySelection } from './lib/tracktion-play-selection-check.ts';
 import { verifyTracktionWebRouting } from './lib/tracktion-routing-check.ts';
 import { verifyTracktionWebEditor } from './lib/tracktion-web-editor-check.ts';
 
@@ -96,6 +97,7 @@ for (const browserType of [chromium, firefox, webkit]) {
 	try {
 		if (!probe) {
 			await verifyTracktionExistingUi(await browser.newPage(), site);
+			await verifyTracktionPlaySelection(await browser.newPage(), site);
 			console.log(`${browserType.name()} played through Tracktion from the Soundscaper editor.`);
 			continue;
 		}

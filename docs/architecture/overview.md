@@ -224,11 +224,13 @@ analyzers. The separate audio-device helper is available in the Framescaper
 desktop composition, which also owns the existing project-library bridge.
 
 Soundscaper mounts the shared timeline and workspace in both builds. Its Play
-command stages the supported document and source audio in a temporary Tracktion
-Edit. Desktop streams through the native peer, and the browser uses the WASM
-worker and its AudioWorklet. Repeated playback of the same document snapshot
-reuses the session. The existing editor continues to own document editing,
-storage, recording, and export while those paths are migrated.
+and Play Selection commands stage the supported document and source audio in a
+temporary Tracktion Edit. Desktop streams through the native peer, and the
+browser uses the WASM worker and its AudioWorklet. Repeated playback of the same
+document snapshot reuses the session. Play Selection temporarily overrides the
+saved loop and caps the Tracktion graph's output at the selection's exclusive
+end frame, accounting for graph latency. The existing editor continues to own
+document editing, storage, recording, and export while those paths are migrated.
 
 Opening a Soundscaper family-v1 `.sscape` or `.scape` archive creates a separate
 Tracktion Edit. The converter verifies the Scape document and audio digests,
