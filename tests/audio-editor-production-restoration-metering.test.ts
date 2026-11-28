@@ -6,9 +6,7 @@ import {
 	METER_SESSION_POLICY,
 	createSessionStripMeterStore,
 } from '../src/common/editor/production-audio/strip-meter-session.ts';
-import {
-	createSessionLoudnessHistory,
-} from '../src/common/editor/production-audio/loudness-history-session.ts';
+import { createEbuR128Meter } from '../src/common/editor/ebu-r128.js';
 import {
 	createStripAnalysisScheduler,
 } from '../src/common/editor/production-audio/strip-analysis-scheduler.ts';
@@ -105,30 +103,36 @@ test('per-strip meter state is bounded, lifecycle-resettable, and rejects malfor
 	assert.deepEqual(meters.snapshot(), []);
 });
 
-test('EBU R128 loudness history is bounded session state and reset clears both meter and history', () => {
+test('the loudness history contract omits the retired PCM history producer', async () => {
+	const contract = await import('../src/common/editor/production-audio/loudness-history-session.ts');
+	assert.equal(Object.hasOwn(contract, 'createSessionLoudnessHistory'), false);
+});
+
+test('the engine publishes real EBU R128 readings and clears session history on reset', () => {
+	const owner = {};
+	const project = {};
 	const sampleRate = 8_000;
-	const history = createSessionLoudnessHistory({ sampleRate, channelCount: 1, capacity: 3 });
+	const meter = createEbuR128Meter({ sampleRate, channelCount: 1, running: true });
 	const tone = Float32Array.from({ length: sampleRate }, (_, frame) => (
 		0.1 * Math.sin(2 * Math.PI * 1_000 * frame / sampleRate)
 	));
-	history.push([tone]);
-	let snapshot = history.snapshot();
-	assert.equal(snapshot.history.length, 3);
-	assert.deepEqual(snapshot.history.map(({ sequence }) => sequence), [8, 9, 10]);
-	assert.equal(snapshot.history[2]?.measuredSeconds, 1);
-	assert.ok(Number.isFinite(snapshot.history[2]?.momentaryLufs));
-	assert.ok(Number.isFinite(snapshot.history[2]?.integratedLufs));
+	meter.push([tone], (reading: unknown) => { sampleProductionMeterSessionV21(owner, project, null, reading); });
+	const snapshot = sampleProductionMeterSessionV21(owner, project, null, null).productionLoudnessHistory;
+	assert.ok(snapshot);
+	assert.equal(snapshot.history.length, 10);
+	assert.deepEqual(snapshot.history.slice(-3).map(({ sequence }) => sequence), [8, 9, 10]);
+	const last = snapshot.history.at(-1);
+	assert.ok(last);
+	assert.equal(last.measuredSeconds, 1);
+	assert.ok(Number.isFinite(last.momentaryLufs));
+	assert.ok(Number.isFinite(last.integratedLufs));
 	assert.equal(snapshot.policy, METER_SESSION_POLICY);
 
-	history.reset();
-	snapshot = history.snapshot();
-	assert.deepEqual(snapshot.history, []);
-	assert.equal(snapshot.current.loudness.integratedLufs, null);
-	assert.equal(snapshot.current.loudness.measuredSeconds, 0);
-	assert.throws(() => history.push([new Float32Array(65_537)]), /at most 65536/iu);
-	assert.throws(() => createSessionLoudnessHistory({
-		sampleRate, channelCount: 1, capacity: 36_001,
-	}), /through 36000/iu);
+	resetProductionMeterSessionV21(owner);
+	assert.equal(sampleProductionMeterSessionV21(owner, project, null, null).productionLoudnessHistory, undefined);
+	meter.reset();
+	assert.equal(meter.snapshot().loudness.integratedLufs, null);
+	assert.equal(meter.snapshot().loudness.measuredSeconds, 0);
 });
 
 test('one deterministic budgeted scheduler covers 128 strips without analyzing hidden idle strips', () => {

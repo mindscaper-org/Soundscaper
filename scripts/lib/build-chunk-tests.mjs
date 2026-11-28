@@ -119,7 +119,7 @@ export const EDITOR_VAMP_ANALYZER_CHUNK_TEST = new RegExp(
 
 /** Shared session-only production metering used by the engine and product UI. */
 export const EDITOR_PRODUCTION_METER_CHUNK_TEST = new RegExp(
-	`${editorPath}production-audio[\\\\/](?:loudness-history-session|strip-analysis-scheduler|strip-meter-session)\\.ts$`,
+	`${editorPath}production-audio[\\\\/](?:strip-analysis-scheduler|strip-meter-session)\\.ts$`,
 );
 
 /** Only the lazy import service and import dialogs read these preparation modules. */

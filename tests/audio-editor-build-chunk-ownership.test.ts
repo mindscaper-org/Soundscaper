@@ -376,8 +376,8 @@ test('the shell, controller, and storage groups keep the flat modules they name'
 });
 
 test('production meter session helpers have a shared non-recursive owner', () => {
+	assert.equal(EDITOR_PRODUCTION_METER_CHUNK_TEST.test('src/common/editor/production-audio/loudness-history-session.ts'), false);
 	for (const path of [
-		'src/common/editor/production-audio/loudness-history-session.ts',
 		'src/common/editor/production-audio/strip-analysis-scheduler.ts',
 		'src/common/editor/production-audio/strip-meter-session.ts',
 	]) {
