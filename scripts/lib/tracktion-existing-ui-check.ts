@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import type { Page } from 'playwright-core';
+
+import { legacySoundscaperArchive } from '../../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
+
+type PlaybackWindow = Window & { tracktionOutputAnalyser?: AnalyserNode };
+
+export async function verifyTracktionExistingUi(page: Page, webUrl?: URL): Promise<void> {
+	const wasmRequests: string[] = [];
+	page.on('request', (request) => {
+		if (new URL(request.url()).pathname === '/tracktion/edit-core.wasm') wasmRequests.push(request.url());
+	});
+	if (webUrl) {
+		await page.addInitScript(() => {
+			Object.defineProperty(window, 'AudioWorkletNode', { value: new Proxy(window.AudioWorkletNode, {
+				construct(target, args) {
+					const node = Reflect.construct(target, args) as AudioWorkletNode;
+					if (args[1] === 'soundscaper-tracktion-output') {
+						const analyser = node.context.createAnalyser();
+						node.connect(analyser);
+						(window as PlaybackWindow).tracktionOutputAnalyser = analyser;
+					}
+					return node;
+				},
+			}) });
+		});
+		await page.goto(webUrl.href);
+	}
+	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
+	await editor.waitFor();
+	const archive = await legacySoundscaperArchive({ automation: 'hold' });
+	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Tracktion transport.sscape', mimeType: 'application/zip',
+		buffer: Buffer.from(await archive.arrayBuffer()) });
+	await editor.getByText('<Lead>', { exact: true }).first().waitFor();
+	assert.equal(wasmRequests.length, 0, 'Loading the editor and its timeline defers Tracktion');
+	const play = editor.getByRole('button', { name: 'Play', exact: true });
+	const pause = editor.getByRole('button', { name: 'Pause', exact: true });
+	await play.click();
+	if (webUrl) {
+		await page.waitForFunction(() => {
+			const analyser = (window as PlaybackWindow).tracktionOutputAnalyser;
+			if (!analyser) return false;
+			const samples = new Float32Array(analyser.fftSize);
+			analyser.getFloatTimeDomainData(samples);
+			return samples.some((sample) => Math.abs(sample) > 0.035);
+		});
+		assert.ok(wasmRequests.length, 'The existing transport started the WASM engine');
+	}
+	await pause.waitFor();
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+	await play.waitFor();
+	if (!webUrl) assert.equal(wasmRequests.length, 0, 'Electron uses the native peer');
+}

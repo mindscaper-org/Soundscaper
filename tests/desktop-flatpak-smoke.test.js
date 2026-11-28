@@ -79,7 +79,7 @@ import { writeFileSync } from 'node:fs';
 writeFileSync(process.env.SMOKE_TEST_INVOCATION, JSON.stringify(process.argv.slice(2)));
 console.log('SOUNDSCAPER_TRACKTION_DESKTOP_SMOKE ' + process.env.SMOKE_TEST_PAYLOAD);
 `, { mode: 0o755 });
-	const payload = { arch: 'x64', platform: 'linux', title: 'Soundscaper Tracktion',
+	const payload = { arch: 'x64', platform: 'linux', title: 'Soundscaper', existingEditor: true,
 		url: 'soundscaper-tracktion-app://bundle/index.html' };
 	const env = {
 		...process.env,

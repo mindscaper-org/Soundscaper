@@ -34,8 +34,21 @@ export async function probeTracktionDesktop(
 		throw new Error('Tracktion did not save the smoke track in its native Edit.');
 	}
 	const { webContents } = editor.window;
+	const existingEditor = await webContents.executeJavaScript(`new Promise((resolve) => {
+		const bound = () => document.querySelector('#kw-audio-editor-design-system[data-audio-editor-bound="true"]') !== null;
+		if (bound()) { resolve(true); return; }
+		const observer = new MutationObserver(() => {
+			if (!bound()) return;
+			clearTimeout(timeout);
+			observer.disconnect();
+			resolve(true);
+		});
+		const timeout = setTimeout(() => { observer.disconnect(); resolve(false); }, 10000);
+		observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+	})`);
+	if (existingEditor !== true) throw new Error('The desktop Soundscaper workspace did not mount.');
 	console.log('SOUNDSCAPER_TRACKTION_DESKTOP_SMOKE ' + JSON.stringify({
-		url: webContents.getURL(), title: webContents.getTitle(), savedNativeEdit: true,
+		url: webContents.getURL(), title: webContents.getTitle(), savedNativeEdit: true, existingEditor,
 		platform: process.platform, arch: process.arch,
 	}));
 }

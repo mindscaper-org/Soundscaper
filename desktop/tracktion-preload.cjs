@@ -5,6 +5,7 @@ const projectLostChannel = 'soundscaper-tracktion:project-lost';
 
 contextBridge.exposeInMainWorld('soundscaperTracktion', Object.freeze({
 	request: (command) => ipcRenderer.invoke('soundscaper-tracktion:project-request', command),
+	openPlayback: (archive) => ipcRenderer.invoke('soundscaper-tracktion:open-playback', archive),
 	onProjectLost: (listener) => {
 		const receive = (_event, sessionId, message) => {
 			// The main process retains the window's clipboard after a peer exits.

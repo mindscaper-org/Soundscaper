@@ -1,17 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { readFile, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess } from 'electron/main';
 
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
 import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
-import { resolveStaticFile, securityHeaders } from './protocol.js';
+import { serveStaticFile } from './protocol.js';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
 import type { TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
-import { registerTracktionProjectIpc, TRACKTION_PROJECT_LOST, TRACKTION_PROJECT_REQUEST } from './tracktion-project-ipc.ts';
+import { registerTracktionProjectIpc, TRACKTION_OPEN_PLAYBACK, TRACKTION_PROJECT_LOST, TRACKTION_PROJECT_REQUEST } from './tracktion-project-ipc.ts';
 import { TracktionProjectService } from './tracktion-project-service.ts';
 import { startTracktionUtilitySession } from './tracktion-utility-session.ts';
 
@@ -19,17 +19,12 @@ const SCHEME = 'soundscaper-tracktion-app';
 const PARTITION = 'persist:soundscaper-tracktion';
 const ORIGIN = `${SCHEME}://bundle`;
 const EDITOR_URL = `${ORIGIN}/index.html`;
-const ASSETS = new Map<string, readonly [string, string]>([
-	[EDITOR_URL, ['index.html', 'text/html; charset=utf-8']],
-	[`${ORIGIN}/editor.js`, ['editor.js', 'text/javascript; charset=utf-8']],
-	[`${ORIGIN}/editor.css`, ['editor.css', 'text/css; charset=utf-8']],
-]);
 
 type ProjectPorts = ConstructorParameters<typeof TracktionProjectService>[0];
 type TracktionProjectDialogs = Pick<ProjectPorts, 'chooseCreateDirectory' | 'chooseOpenProject' | 'chooseWave' | 'chooseExport'>;
 
 export function registerTracktionScheme(): void {
-	protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true } }]);
+	protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 }
 
 export async function openTracktionWindow(options: {
@@ -89,6 +84,7 @@ export async function openTracktionWindow(options: {
 	function dispose(): Promise<void> {
 		if (disposal) return disposal;
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
+		ipcMain.removeHandler(TRACKTION_OPEN_PLAYBACK);
 		browserSession.protocol.unhandle(SCHEME);
 		disposal = service.dispose();
 		return disposal;
@@ -105,15 +101,11 @@ export async function openTracktionWindow(options: {
 }
 
 async function serveEditorAsset(root: string, request: Request): Promise<Response> {
-	const asset = ASSETS.get(request.url);
-	if (request.method !== 'GET' || !asset) return new Response(null, { status: 404 });
-	const [name, contentType] = asset;
+	const url = new URL(request.url);
+	if ((request.method !== 'GET' && request.method !== 'HEAD') || url.protocol !== SCHEME + ':'
+		|| url.hostname !== 'bundle' || url.port || url.username || url.password) return new Response(null, { status: 404 });
 	try {
-		const file = await resolveStaticFile(root, name);
-		const bytes = await readFile(file.path);
-		return new Response(new Uint8Array(bytes), {
-			headers: { ...securityHeaders(), 'Content-Type': contentType },
-		});
+		return await serveStaticFile(request, root, url.pathname.slice(1), { productId: 'soundscaper', editorDocument: url.href === EDITOR_URL });
 	} catch {
 		return new Response(null, { status: 404 });
 	}

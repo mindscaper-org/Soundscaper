@@ -9,7 +9,7 @@ import type {
 } from '../src/soundscaper/tracktion-project-contract.ts';
 import { startTracktionRecording } from '../src/soundscaper/tracktion-transport.ts';
 import type { TracktionAudioPreferences } from './tracktion-audio-preferences.ts';
-import { createTracktionLegacyCopy, isTracktionLegacyProject } from './tracktion-legacy-project.ts';
+import { createTracktionLegacyCopy, isTracktionLegacyProject, stageTracktionLegacyDirectory } from './tracktion-legacy-project.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import { TracktionRejectedCommand, type TracktionCommand, type TracktionReply } from './tracktion-peer-contract.ts';
 import { createTracktionExportWriter, stageTracktionWave } from './tracktion-project-files.ts';
@@ -85,14 +85,28 @@ export class TracktionProjectService {
 
 	async request(owner: object, value: unknown): Promise<Reply> {
 		const command = readTracktionProjectRequest(value);
+		return await this.#run(owner, 'sessionId' in command ? command.sessionId : null,
+			(signal) => this.#execute(owner, command, signal));
+	}
+
+	async openPlayback(owner: object, value: unknown): Promise<TracktionOpenedProject> {
+		if (!(value instanceof ArrayBuffer) || value.byteLength === 0 || value.byteLength > 65 * 1024 * 1024) {
+			throw new TypeError('The Tracktion playback archive is invalid or exceeds 65 MiB.');
+		}
+		const archive = new Blob([value]);
+		const opened = await this.#run(owner, null, (signal) => this.#open(owner, { kind: 'open' }, signal, archive));
+		if (!opened || !('sessionId' in opened)) throw new Error('Tracktion could not open the playback project.');
+		return opened;
+	}
+
+	async #run(owner: object, sessionId: string | null, execute: (signal: AbortSignal) => Promise<Reply>): Promise<Reply> {
 		this.#assertOwner(owner);
 		if (this.#operation) throw new Error('A Tracktion project command is already in progress.');
 
 		const controller = new AbortController();
 		const operation = {
-			owner, controller,
-			sessionId: 'sessionId' in command ? command.sessionId : null,
-			result: Promise.resolve().then(() => this.#execute(owner, command, controller.signal)),
+			owner, controller, sessionId,
+			result: Promise.resolve().then(() => execute(controller.signal)),
 		};
 		this.#operation = operation;
 		try {
@@ -242,22 +256,39 @@ export class TracktionProjectService {
 			this.#assertOwner(owner, signal);
 			return active.peer.request(withoutSession(command));
 		});
+		if (command.kind === 'prepareOutput') return this.#prepareOutput(active, signal);
 
 		return active.peer.request(withoutSession(command));
 	}
 
-	async #open(owner: object, command: OpeningCommand, signal: AbortSignal): Promise<TracktionOpenedProject | null> {
-		const selection = command.kind === 'create'
+	async #prepareOutput(active: ActiveProject, signal: AbortSignal) {
+		try { return await active.peer.request({ kind: 'prepareOutput' }); }
+		catch (error) {
+			if (process.platform !== 'linux' || !(error instanceof TracktionRejectedCommand) || await this.#ports.audioPreferences?.read()) throw error;
+			this.#assertOwner(active.owner, signal);
+			const { hosts } = await active.peer.request({ kind: 'audioHosts' });
+			const pipewire = hosts.find(({ name }) => name === 'PipeWire');
+			if (!pipewire) throw error;
+			const { sampleRate } = await active.peer.request({ kind: 'project', offset: 0 });
+			await active.peer.request({ kind: 'useAudioProfile', hostId: pipewire.id, inputId: '', outputId: '',
+				inputChannel: 0, outputChannel: 0, sampleRate, blockSize: 256 });
+			this.#assertOwner(active.owner, signal);
+			return await active.peer.request({ kind: 'prepareOutput' });
+		}
+	}
+
+	async #open(owner: object, command: OpeningCommand, signal: AbortSignal, projection?: Blob): Promise<TracktionOpenedProject | null> {
+		const selection = projection ? null : command.kind === 'create'
 			? await this.#ports.chooseCreateDirectory()
 			: await this.#ports.chooseOpenProject();
 		this.#assertOwner(owner, signal);
-		if (selection === null) return null;
+		if (selection === null && !projection) return null;
 
-		const legacy = command.kind === 'open' && isTracktionLegacyProject(selection);
+		const legacy = selection !== null && command.kind === 'open' && isTracktionLegacyProject(selection);
 		const parent = legacy ? await this.#ports.chooseCreateDirectory(true) : null;
 		this.#assertOwner(owner, signal);
 		if (legacy && parent === null) return null;
-		const selectedDirectory = legacy ? null : await selectedProjectDirectory(selection, command.kind);
+		const selectedDirectory = legacy || selection === null ? null : await selectedProjectDirectory(selection, command.kind);
 		const previous = this.#active;
 		const selectedEdit = selectedDirectory !== null && command.kind === 'open' ? await readEditVersion(selectedDirectory) : null;
 		this.#assertOwner(owner, signal);
@@ -275,10 +306,11 @@ export class TracktionProjectService {
 		let candidate: ActiveProject | null = null;
 		let legacyCopy: string | null = null;
 		try {
-			if (parent !== null) legacyCopy = await createTracktionLegacyCopy(selection, parent, signal);
-			const directory = legacyCopy ?? selectedDirectory;
+			if (parent !== null && selection !== null) legacyCopy = await createTracktionLegacyCopy(selection, parent, signal);
+			const directory = projection ? join(scratch, 'project') : legacyCopy ?? selectedDirectory;
 			if (!directory) throw new Error('No Tracktion project directory was selected.');
-			const initialEdit = legacyCopy === null ? selectedEdit : await readEditVersion(directory);
+			if (projection) await stageTracktionLegacyDirectory(directory, projection, signal, 64 * 1024 * 1024);
+			const initialEdit = legacyCopy === null && !projection ? selectedEdit : await readEditVersion(directory);
 			await Promise.all(['input', 'output'].map((direction) => mkdir(join(exchange, direction), { recursive: true, mode: 0o700 })));
 			this.#assertOwner(owner, signal);
 			if (this.#clipboard && this.#clipboard.owner !== owner) throw new Error('The Tracktion clipboard belongs to a different editor window.');

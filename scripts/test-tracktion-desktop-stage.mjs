@@ -11,9 +11,11 @@ import { _electron } from 'playwright-core';
 import { legacySoundscaperArchive } from '../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
 import { sidechainProjectEntries } from '../native/soundscaper-tracktion/tests/sidechain_fixture.ts';
 import { waveData, wavFixture } from '../native/soundscaper-tracktion/tests/wave_fixture.ts';
+import { verifyTracktionExistingUi } from './lib/tracktion-existing-ui-check.ts';
 import { assertTracktionRoutingMix, verifyTracktionRoutingControls } from './lib/tracktion-routing-check.ts';
 
-const stagedApplication = resolve(process.argv[2] ?? '.desktop-build/app');
+const probe = process.argv.includes('--probe');
+const stagedApplication = resolve(process.argv.slice(2).find((arg) => arg !== '--probe') ?? '.desktop-build/app');
 const scratch = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-stage-'));
 const projectDirectory = join(scratch, 'Project');
 const input = join(scratch, 'reference.wav');
@@ -32,6 +34,17 @@ try {
 		env,
 	});
 	const window = await application.firstWindow();
+	if (probe) await verifyProbeEditor(application, window);
+	else {
+		await verifyTracktionExistingUi(window);
+		console.log('The existing Soundscaper editor drove the native Tracktion transport.');
+	}
+} finally {
+	try { await application?.close(); }
+	finally { await rm(scratch, { recursive: true, force: true }); }
+}
+
+async function verifyProbeEditor(application, window) {
 	await window.getByRole('heading', { name: 'Soundscaper Tracktion' }).waitFor();
 	assert.equal(new URL(window.url()).protocol, 'soundscaper-tracktion-app:');
 	assert.equal(await window.evaluate(() => typeof require), 'undefined');
@@ -184,7 +197,4 @@ try {
 	await window.locator('main[aria-busy="false"]').waitFor();
 	assertTracktionRoutingMix(waveData(await readFile(output)));
 	console.log('Staged Electron verified Tracktion routing, automation, clipboard PCM, and legacy import.');
-} finally {
-	try { await application?.close(); }
-	finally { await rm(scratch, { recursive: true, force: true }); }
 }

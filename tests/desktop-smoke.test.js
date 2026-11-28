@@ -367,10 +367,11 @@ test('packaged desktop smoke isolates Chromium and project files', async () => {
 test('Tracktion package smoke requires a native Edit and the requested target', () => {
 	const expected = { platform: 'linux', arch: 'arm64' };
 	const result = { ...expected, url: 'soundscaper-tracktion-app://bundle/index.html',
-		title: 'Soundscaper Tracktion', savedNativeEdit: true };
+		title: 'Soundscaper', savedNativeEdit: true, existingEditor: true };
 	assert.doesNotThrow(() => assertTracktionDesktopSmokePayload(result, expected));
 	assert.throws(() => assertTracktionDesktopSmokePayload({ ...result, arch: 'x64' }, expected), /unexpected target/u);
 	assert.throws(() => assertTracktionDesktopSmokePayload({ ...result, savedNativeEdit: false }, expected), /native Edit/u);
+	assert.throws(() => assertTracktionDesktopSmokePayload({ ...result, existingEditor: false }, expected), /Soundscaper workspace/u);
 });
 
 function evaluatePreload(source, argv = ['electron']) {

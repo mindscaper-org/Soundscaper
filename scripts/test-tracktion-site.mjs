@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { chromium, firefox, webkit } from 'playwright-core';
 
 import { verifyTracktionClipEffectPlayback } from './lib/tracktion-clip-effect-playback-check.ts';
+import { verifyTracktionExistingUi } from './lib/tracktion-existing-ui-check.ts';
 import { verifyTracktionWebLegacyProject } from './lib/tracktion-legacy-project-check.ts';
 import { verifyTracktionNarrowMenus, verifyTracktionScrollableMenus } from './lib/tracktion-narrow-menus-check.ts';
 import { verifyTracktionWebRouting } from './lib/tracktion-routing-check.ts';
@@ -88,10 +89,16 @@ async function verifyTracktionEmbeddedMicrophonePolicy(browser, site) {
 	}
 }
 
-const site = new URL(process.argv[2] ?? 'http://127.0.0.1:4321/en/');
+const probe = process.argv.includes('--probe');
+const site = new URL(process.argv.slice(2).find((arg) => arg !== '--probe') ?? 'http://127.0.0.1:4321/en/');
 for (const browserType of [chromium, firefox, webkit]) {
 	const browser = await browserType.launch();
 	try {
+		if (!probe) {
+			await verifyTracktionExistingUi(await browser.newPage(), site);
+			console.log(`${browserType.name()} played through Tracktion from the Soundscaper editor.`);
+			continue;
+		}
 		if (browserType === chromium) await verifyTracktionEmbeddedMicrophonePolicy(browser, site);
 		const context = await browser.newContext();
 		const page = await context.newPage();

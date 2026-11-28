@@ -224,7 +224,7 @@ export function parseSingleRange(header, size) {
 	return { start, end, length: end - start + 1 };
 }
 
-async function serveStaticFile(request, root, pathname, policy) {
+export async function serveStaticFile(request, root, pathname, policy) {
 	const file = await resolveStaticFile(root, pathname);
 	const extension = extname(file.path).toLowerCase();
 	const isHtml = extension === '.html';

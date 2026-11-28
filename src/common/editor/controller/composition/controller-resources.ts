@@ -39,6 +39,7 @@ export interface ControllerResourceOptions {
 	readonly mixRenderMemoryLimitBytes?: number;
 	readonly sessionController?: ReturnType<typeof createAudioEditorSessionController>;
 	readonly engine?: EnginePublicApi;
+	readonly playbackEngineFactory?: typeof createAudioEditorEngine;
 	readonly engineFactory?: typeof createAudioEditorEngine;
 	readonly clipTimePitchCache?: ControllerTimePitchCache;
 	readonly staffPadRenderClient?: Pick<StaffPadRenderClient, 'render'>;
@@ -73,7 +74,7 @@ export function createControllerResources(options: ControllerResourceOptions, ca
 	const sourcePeaks = new Map<string, unknown>();
 	const stagedProjectBinSourceIds = new Set<string>();
 	const sessionController = options.sessionController || createAudioEditorSessionController();
-	const engine = options.engine || createAudioEditorEngine({
+	const engine = options.engine || (options.playbackEngineFactory ?? createAudioEditorEngine)({
 		onPosition: callbacks.onPosition, onMeter: callbacks.onMeter, onState: callbacks.onState,
 	});
 	if (options.productId === 'soundscaper') enableParallelProductionMeterSessionV21(engine);

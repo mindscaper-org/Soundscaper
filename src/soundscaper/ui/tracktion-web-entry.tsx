@@ -2,8 +2,11 @@
 
 import { createRoot } from 'react-dom/client';
 
-import SoundscaperAudioEditorBootstrap from './SoundscaperAudioEditorBootstrap.tsx';
+import { createTracktionWebBridge } from '../tracktion-web-bridge.ts';
+import { TracktionEditor } from './TracktionEditor.tsx';
+import './tracktion-editor.css';
 
 const element = document.getElementById('root');
 if (!element) throw new Error('The Soundscaper editor root is missing.');
-createRoot(element).render(<SoundscaperAudioEditorBootstrap />);
+const bridge = createTracktionWebBridge(() => new Worker('/tracktion/tracktion-project-worker.js'));
+createRoot(element).render(<TracktionEditor bridge={bridge} />);

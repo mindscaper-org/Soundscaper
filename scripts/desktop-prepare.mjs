@@ -20,7 +20,6 @@ import { yabridgeRequired, stageYabridgePayload } from './lib/yabridge-staging.m
 import { prepareDesktopAssistanceRuntimeSet } from './lib/desktop-assistance-runtime-preparation.mjs';
 import { generateProductWindowIcon } from './lib/offline-application-shell.mjs';
 import { stageTracktionDesktopPeer } from './lib/tracktion-desktop-staging.mjs';
-import { buildTracktionEditor } from './lib/tracktion-editor-build.mjs';
 import { stageTracktionNotices } from './lib/tracktion-licenses.mjs';
 import { listTranslationCatalogLocales, readTranslationCatalog } from './i18n-ai/catalog.mjs';
 import { buildSourceMapsRequested } from './lib/build-source-map-relocation.mjs';
@@ -370,12 +369,6 @@ export async function buildRenderer({
 	environment: inheritedEnvironment = process.env, runBuild = run, buildSmoke = buildDesktopRendererSmokeBundle,
 	audit = auditDesktopRendererCodecComposition,
 } = {}) {
-	if (productId === 'soundscaper') {
-		await buildTracktionEditor(rendererRoot);
-		await generateProductWindowIcon({ outputRoot: rendererRoot, repositoryRoot, productId });
-		await audit({ root: rendererRoot });
-		return;
-	}
 	const vite = resolve(repositoryRoot, 'node_modules/vite/bin/vite.js');
 	const environment = { ...inheritedEnvironment };
 	delete environment.PUBLIC_FFMPEG_CORE_BASE_URL;
@@ -387,11 +380,8 @@ export async function buildRenderer({
 		},
 	});
 	await generateProductWindowIcon({ outputRoot: rendererRoot, repositoryRoot, productId });
-	await buildSmoke({
-		repositoryRoot,
-		rendererRoot,
-		productId,
-		sourceMaps: buildSourceMapsRequested(inheritedEnvironment),
+	if (productId !== 'soundscaper') await buildSmoke({
+		repositoryRoot, rendererRoot, productId, sourceMaps: buildSourceMapsRequested(inheritedEnvironment),
 	});
 	await audit({ root: rendererRoot });
 	await assertFile(resolve(rendererRoot, 'index.html'), 'desktop editor document');

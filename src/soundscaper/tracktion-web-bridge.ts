@@ -22,7 +22,12 @@ const handle = () => crypto.randomUUID().replaceAll('-', '');
 const nativeClipNameByteLimit = 512;
 const projectNameLimit = 128;
 
-export function createTracktionWebBridge(createWorker: () => Worker): TracktionProjectBridge {
+export interface TracktionWebBridge extends TracktionProjectBridge {
+	openPlaybackArchive(archive: Blob): Promise<TracktionOpenedProject>;
+	dispose(): Promise<void>;
+}
+
+export function createTracktionWebBridge(createWorker: () => Worker): TracktionWebBridge {
 	const pending = new Map<number, Readonly<{ resolve(reply: WorkerReply): void; reject(error: Error): void }>>();
 	const audio = new TracktionWebAudio();
 	let project: Readonly<{ sessionId: string; name: string; sampleRate: number }> | undefined;
@@ -222,6 +227,18 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionP
 	}
 
 	return {
+		async openPlaybackArchive(archive) {
+			requireTracktionWebUpload(archive.size, 'Scape');
+			const name = 'Soundscaper playback';
+			const reply = await send({ kind: 'openLegacyArchive', project: handle(), name }, () => archive.arrayBuffer());
+			return await describeOpened(name, reply, true);
+		},
+		async dispose() {
+			if (worker) disposeWorker(worker, new Error('The Tracktion playback session closed'));
+			project = undefined;
+			playbackId = undefined;
+			await audio.close();
+		},
 		async request<Command extends TracktionProjectCommand>(command: Command): Promise<TracktionProjectReply<Command>> {
 			return await execute(command) as Reply as TracktionProjectReply<Command>;
 		},
