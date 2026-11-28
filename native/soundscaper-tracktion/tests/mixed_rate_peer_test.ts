@@ -137,3 +137,65 @@ test('Tracktion imports mixed-rate WAVs using project frames and preserves their
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+test('Tracktion keeps integer-rate WAV audio on its source grid through trim and split', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-integer-rate-'));
+	const exchangeDirectory = join(root, 'exchange');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const asset = 'a'.repeat(32);
+	const mix = 'b'.repeat(32);
+	const position = 31;
+	try {
+		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
+		for (const sourceRate of [96_000, 192_000]) {
+			const wave = toneAtRate(sourceRate);
+			const pcm = waveData(wave);
+			const stride = sourceRate / 48_000;
+			const expected = Buffer.alloc((position + 48_000) * 4);
+			for (let frame = 0; frame < 48_000; ++frame)
+				pcm.copy(expected, (position + frame) * 4, frame * stride * 4, (frame * stride + 1) * 4);
+			await writeFile(join(input, `${asset}.wav`), wave);
+			const launch = { executable, exchangeDirectory, projectDirectory: join(root, String(sourceRate)),
+				stateDirectory: join(root, 'settings') };
+			const render = async (peer: ReturnType<typeof launchTracktionPeer>, revision: number) => {
+				const file = join(output, `${mix}.wav`);
+				await rm(file, { force: true });
+				await peer.request({ kind: 'render', revision, asset: mix });
+				return waveData(await readFile(file));
+			};
+			const peer = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+			try {
+				const { tracks: [track] } = await peer.request({ kind: 'project', offset: 0 });
+				assert.ok(track);
+				const imported = await peer.request({ kind: 'importFile', revision: 0, trackId: track.id,
+					asset, start: position, name: 'Tone' });
+				assert.ok(imported.itemId);
+				const before = await render(peer, imported.revision);
+				const at = 10_013;
+				const split = await peer.request({ kind: 'split', revision: imported.revision, clipId: imported.itemId, frame: at });
+				assert.ok((await render(peer, split.revision)).equals(before), `${sourceRate} Hz split changes PCM`);
+				assert.ok(before.equals(expected), `${sourceRate} Hz render drifts from its source frames`);
+				const undo = await peer.request({ kind: 'undo', revision: split.revision });
+				const trim = await peer.request({ kind: 'trim', revision: undo.revision, clipId: imported.itemId,
+					start: 1234, end: position + 48_000 });
+				expected.fill(0, 0, 1234 * 4);
+				assert.ok((await render(peer, trim.revision)).equals(expected), `${sourceRate} Hz trim changed the retained source frames`);
+				const splitTrim = await peer.request({ kind: 'split', revision: trim.revision, clipId: imported.itemId, frame: at });
+				const edits = await peer.request({ kind: 'clips', revision: splitTrim.revision, trackId: track.id, offset: 0 });
+				assert.deepEqual(edits.clips.map(({ start, end, sourceOffset }) => [start, end, sourceOffset]), [
+					[1234, at, 1234 - position], [at, position + 48_000, at - position],
+				]);
+				const undone = await peer.request({ kind: 'undo', revision: splitTrim.revision });
+				const redone = await peer.request({ kind: 'redo', revision: undone.revision });
+				assert.ok((await render(peer, redone.revision)).equals(expected), `${sourceRate} Hz trimmed split changes PCM`);
+				await peer.request({ kind: 'save', revision: redone.revision });
+			} finally { await peer.close(); }
+			const reopened = launchTracktionPeer({ ...launch, mode: 'open' });
+			try { assert.ok((await render(reopened, 0)).equals(expected), `${sourceRate} Hz project reopened with different PCM`); }
+			finally { await reopened.close(); }
+		}
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
