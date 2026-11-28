@@ -385,10 +385,9 @@ audio, timing, envelopes, track state and project/track extensions. The
 compatibility report identifies the omitted native-only clip XML and source
 block-boundary hints. Writable Audacity imports also apply the existing Scape
 binary limits to optional Audacity XML records and report any omissions.
-Desktop Soundscaper moves its own native plug-in state to plug-in storage
-before this step and removes its duplicate bytes from the positional XML
-template. The browser keeps that state as a complete, inactive XML record
-when it fits. The original Audacity file still holds every omitted record.
+Native plug-in state carried by Audacity is retained as a complete, inactive
+XML record when it fits. The original Audacity file still holds every omitted
+record.
 
 Soundscaper Scape recovery reads the owning-family document through the bounded
 archive reader, verifies its digest, and streams media verification before

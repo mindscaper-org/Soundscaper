@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { createHash } from 'node:crypto';
 import {
 	aup4NativeRichFixture,
 	expect,
@@ -17,8 +16,7 @@ import {
 } from './audio-editor-test-helpers.js';
 import { decodeAudacityBinaryXml, encodeAudacityBinaryXml } from '../../src/common/editor/audacity-binary-xml.js';
 import { readAup4Document } from '../../src/common/editor/aup4-database.js';
-import { embedSoundscaperNativePluginStatesInAup4 } from '../../src/soundscaper/editor-native-plugin-state-aup4.ts';
-import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
+import { createAup4OpaqueNativeStateFixture } from '../helpers/aup4-opaque-native-state-fixture.ts';
 
 test.describe('Audacity project worker client workflows', () => {
 	test('opens streamed AUP4 audio with opaque binary state and exports through the File menu', async ({ page }) => {
@@ -198,24 +196,12 @@ async function aup4FixtureWithOpaqueBinary(length = 4) {
 		const { root } = decodeAudacityBinaryXml(dictionary, document);
 		const value = new Uint8Array(length);
 		value.set([0, 1, 128, 255]);
-		root.content.push({ kind: 'blob', name: 'opaque-state', value }, await nativePluginStateFixture());
+		root.content.push({ kind: 'blob', name: 'opaque-state', value }, createAup4OpaqueNativeStateFixture());
 		writeAup4Document(database, encodeAudacityBinaryXml(root), { autosave: false, now: 0 });
 		return Buffer.from(database.export());
 	} finally {
 		database.close();
 	}
-}
-
-async function nativePluginStateFixture() {
-	const bytes = Uint8Array.of(1, 7, 128, 255);
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
-	const project = createSoundscaperProject({ nativePluginStates: [{
-		instanceId: 'test-insert', format: 'vst3', stablePluginId: 'com.example.test', binarySha256: 'ab'.repeat(32),
-		stateBody: { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength: bytes.byteLength, sha256 },
-		enabled: true, bypassed: false, continuity: 'live', latencySamples: 0,
-	}] });
-	const carrier = await embedSoundscaperNativePluginStatesInAup4(project, { loadNativePluginStateBody: () => bytes });
-	return carrier.opaqueExtensions.aup4UnknownNodes[0];
 }
 
 async function installAup4BrowserProbe(page) {

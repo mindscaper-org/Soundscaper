@@ -1,150 +1,62 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
-import test from 'node:test'
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { access } from 'node:fs/promises';
+import test from 'node:test';
 
 import {
 	audacityXmlChildren,
+	createAudacityXmlNode,
 	decodeAudacityBinaryXml,
 	encodeAudacityBinaryXml,
-} from '../src/common/editor/audacity-binary-xml.js'
-import { decodeAup4ProjectTree } from '../src/common/editor/aup4-conversion.js'
-import { createAup4ProjectTree } from '../src/common/editor/aup4-profile.js'
-import {
-	embedSoundscaperNativePluginStatesInAup4,
-	recoverSoundscaperNativePluginStatesFromAup4,
-	SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE,
-} from '../src/soundscaper/editor-native-plugin-state-aup4.ts'
-import { importSoundscaperAudacityProject } from '../src/soundscaper/editor-audacity-project-import.ts'
-import {
-	createSoundscaperProject,
-	validateSoundscaperProject,
-} from '../src/soundscaper/editor-project.ts'
+} from '../src/common/editor/audacity-binary-xml.js';
+import { SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE } from '../src/common/editor/audacity-binary-xml-values.ts';
+import { decodeAup4ProjectTree } from '../src/common/editor/aup4-conversion.js';
+import { createAup4ProjectTree } from '../src/common/editor/aup4-profile.js';
+import { fitAudacityOpaqueBinary } from '../src/common/editor/controller/document/internal/native-project/audacity-import-opaque-budget.ts';
+import { createAup4OpaqueNativeStateFixture } from './helpers/aup4-opaque-native-state-fixture.ts';
 
-const xmlChildren = audacityXmlChildren as unknown as (node: unknown, name: string) => readonly unknown[]
+const xmlChildren = audacityXmlChildren as unknown as (
+	node: unknown, name?: string,
+) => readonly { readonly name: string }[];
 
-function body(bytes: Uint8Array) {
-	const sha256 = createHash('sha256').update(bytes).digest('hex')
-	return Object.freeze({
-		kind: 'native-plugin-state' as const,
-		bodyId: `native-plugin-state:${sha256}`,
-		byteLength: bytes.byteLength,
-		sha256,
-	})
+test('the retired AUP4 native-state adapter is absent', async () => {
+	const source = new URL('../src/soundscaper/editor-native-plugin-state-aup4.ts', import.meta.url);
+	await assert.rejects(access(source), { code: 'ENOENT' });
+});
+
+test('the browser fixture keeps its authored native-state XML bytes', () => {
+	const project = createAudacityXmlNode('project', [], [createAup4OpaqueNativeStateFixture()]);
+	const { dictionary, document } = encodeAudacityBinaryXml(project);
+	// Capture both hashes from the original browser fixture's XML before replacing its producer.
+	assert.equal(createHash('sha256').update(dictionary).digest('hex'),
+		'a24b7cfefcd0225aec03e1af7832abec7136cf62b5b5c14d6faac9773946a7b9');
+	assert.equal(createHash('sha256').update(document).digest('hex'),
+		'cc9e5101076abcd37660b2c4a1d1c7d34ade6741273f53d6a0098ddeb9e937b4');
+});
+
+for (const format of ['vst3', 'vst2'] as const) {
+	test(`AUP4 import and export preserve opaque ${format} state and its position beside the master rack`, async () => {
+		const extension = createAup4OpaqueNativeStateFixture(format);
+		const tree = createAudacityXmlNode('project', [
+			{ kind: 'attribute', name: 'version', type: 'string', value: '2.0.0' },
+			{ kind: 'attribute', name: 'audacityversion', type: 'string', value: '4.0.0' },
+		], [extension, { kind: 'node', node: createAudacityXmlNode('effects') }]);
+		const { dictionary, document } = encodeAudacityBinaryXml(tree);
+		const { root } = decodeAudacityBinaryXml(dictionary, document);
+		const decoded = await decodeAup4ProjectTree(root, () => null);
+		const { project, omission } = fitAudacityOpaqueBinary(decoded.project);
+
+		assert.equal(omission, null);
+		const exported = createAup4ProjectTree(project);
+		const originalState = xmlChildren(root, SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE);
+		assert.equal(originalState.length, 1);
+		assert.deepEqual(xmlChildren(exported, SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE), originalState);
+
+		const exportedOrder = xmlChildren(exported).map(node => node.name);
+		const stateIndex = exportedOrder.indexOf(SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE);
+		const effectsIndex = exportedOrder.indexOf('effects');
+		assert.ok(stateIndex >= 0 && effectsIndex > stateIndex);
+	});
 }
-
-function state(instanceId: string, stateBody: ReturnType<typeof body>, format: 'vst3' | 'vst2' = 'vst3') {
-	return Object.freeze({
-		instanceId,
-		format,
-		stablePluginId: 'com.example.eq',
-		binarySha256: 'ab'.repeat(32),
-		stateBody,
-		enabled: true,
-		bypassed: false,
-		continuity: 'live' as const,
-		latencySamples: 64,
-	})
-}
-
-for (const format of ['vst3', 'vst2'] as const) test(`AUP4 V29 restores ${format} instances and deduplicated opaque bodies through binary XML`, async () => {
-	const bytes = Uint8Array.from([0, 7, 13, 255])
-	const stateBody = body(bytes)
-	const original = createSoundscaperProject({
-		id: 'aup4-native-state-v29',
-		title: 'AUP4 native state',
-		now: '2026-08-24T00:00:00.000Z',
-		nativePluginStates: [state('insert-01', stateBody, format), state('insert-02', stateBody, format)],
-	} as never)
-	const portable = await embedSoundscaperNativePluginStatesInAup4(original, {
-		loadNativePluginStateBody: (bodyId) => bodyId === stateBody.bodyId ? bytes : null,
-	})
-	const tree = createAup4ProjectTree(portable)
-	const content = tree.content as { kind: string; node?: { name: string } }[]
-	const ownedIndex = content.findIndex((entry) => entry.node?.name === SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE)
-	assert.ok(ownedIndex >= 0)
-	const [extension] = content.splice(ownedIndex, 1)
-	const masterIndex = content.findIndex((entry) => entry.node?.name === 'effects')
-	assert.ok(masterIndex >= 0 && extension)
-	content.splice(masterIndex, 0, extension)
-	const encoded = encodeAudacityBinaryXml(tree)
-	const reparsed = decodeAudacityBinaryXml(encoded.dictionary, encoded.document).root
-	const decoded = await decodeAup4ProjectTree(reparsed, async () => null, {
-		idFactory: (prefix: string) => `${prefix}-reopened`,
-	})
-	const imported = importSoundscaperAudacityProject(decoded.project)
-	const browserProject = await recoverSoundscaperNativePluginStatesFromAup4(imported, {})
-	assert.deepEqual(browserProject.nativePluginStates, [])
-	const browserExport = await embedSoundscaperNativePluginStatesInAup4(browserProject, {})
-	assert.deepEqual(
-		xmlChildren(createAup4ProjectTree(browserExport), SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE),
-		xmlChildren(reparsed, SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE),
-	)
-	const persisted = new Map<string, Uint8Array>()
-	const recovered = await recoverSoundscaperNativePluginStatesFromAup4(imported, {
-		persistNativePluginStateBody: (value, expected) => {
-			persisted.set(expected.bodyId, Uint8Array.from(value))
-			return expected
-		},
-	})
-
-	assert.equal(validateSoundscaperProject(recovered), true)
-	assert.deepEqual(recovered.nativePluginStates, original.nativePluginStates)
-	assert.deepEqual(persisted.get(stateBody.bodyId), bytes)
-	const recoveredExtensions = recovered.opaqueExtensions as Readonly<Record<string, unknown>>
-	const unknownNodes = recoveredExtensions.aup4UnknownNodes as readonly Readonly<Record<string, unknown>>[]
-	assert.equal(unknownNodes.some((entry) => (
-		entry.kind === 'node'
-		&& (entry.node as Readonly<Record<string, unknown>>)?.name
-			=== SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE
-	)), false, 'persisted bodies must not remain duplicated inside the project document')
-	const recoveredTree = createAup4ProjectTree(recovered)
-	assert.equal(xmlChildren(recoveredTree, SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE).length, 0)
-	assert.equal(xmlChildren(recoveredTree, 'effects').length, 1)
-	const reembedded = await embedSoundscaperNativePluginStatesInAup4(recovered, {
-		loadNativePluginStateBody: (bodyId) => persisted.get(bodyId) ?? null,
-	})
-	assert.equal(xmlChildren(createAup4ProjectTree(reembedded), SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE).length, 1)
-})
-
-test('AUP4 V29 refuses missing, drifted, duplicate and ambiguous native-state custody', async () => {
-	const bytes = Uint8Array.from([1, 2, 3])
-	const stateBody = body(bytes)
-	const original = createSoundscaperProject({
-		id: 'aup4-native-state-faults',
-		title: 'AUP4 native faults',
-		now: '2026-08-24T00:00:00.000Z',
-		nativePluginStates: [state('insert-01', stateBody)],
-	} as never)
-	await assert.rejects(
-		() => embedSoundscaperNativePluginStatesInAup4(original, {
-			loadNativePluginStateBody: () => null,
-		}),
-		/unavailable/iu,
-	)
-	await assert.rejects(
-		() => embedSoundscaperNativePluginStatesInAup4(original, {
-			loadNativePluginStateBody: () => Uint8Array.from([9, 9, 9]),
-		}),
-		/SHA-256/iu,
-	)
-
-	const portable = await embedSoundscaperNativePluginStatesInAup4(original, {
-		loadNativePluginStateBody: () => bytes,
-	})
-	const portableExtensions = portable.opaqueExtensions as Readonly<Record<string, unknown>>
-	const extension = (portableExtensions.aup4UnknownNodes as readonly unknown[]).at(-1)
-	const ambiguous = structuredClone(portable) as unknown as Record<string, unknown>
-	ambiguous.nativePluginStates = []
-	ambiguous.opaqueExtensions = {
-		...portableExtensions,
-		aup4UnknownNodes: [extension, structuredClone(extension)],
-	}
-	await assert.rejects(
-		() => recoverSoundscaperNativePluginStatesFromAup4(ambiguous as never, {
-			persistNativePluginStateBody: (_value, expected) => expected,
-		}),
-		/ambiguous/iu,
-	)
-})
