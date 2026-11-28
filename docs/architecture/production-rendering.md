@@ -49,6 +49,10 @@ track ordering share one undo transaction. Tracktion serializes the explicit
 parameter values alongside live automation without adding a history entry
 during export or save.
 
+On the Tracktion branch, the full-mix render processes tracks with their output
+set to None so their sidechain and send signals remain available. The render
+graph routes their direct audio to a sink, matching live playback.
+
 The shared editor uses the automation model below.
 
 Each lane declares one timebase: `absolute-samples` stores nonnegative project

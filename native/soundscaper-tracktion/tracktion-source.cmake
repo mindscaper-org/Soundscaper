@@ -28,6 +28,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-stretch-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-transport-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-edit-file-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-audio-end-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-render-routing-source.cmake")
 
 function(soundscaper_prepare_tracktion_source source destination)
 	file(COPY "${source}/" DESTINATION "${destination}"

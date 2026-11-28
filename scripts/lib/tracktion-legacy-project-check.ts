@@ -2,13 +2,15 @@
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { zipSync } from 'fflate';
 import type { Page } from 'playwright-core';
 
 import { legacySoundscaperArchive } from '../../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
 import { assertTone, legacyMidiArchive } from '../../native/soundscaper-tracktion/tests/midi_fixture.ts';
+import { assertSidechainRender, sidechainProjectEntries } from '../../native/soundscaper-tracktion/tests/sidechain_fixture.ts';
 import { waveData } from '../../native/soundscaper-tracktion/tests/wave_fixture.ts';
 
-type PlaybackWindow = Window & { legacyMidiAnalyser?: AnalyserNode };
+type PlaybackWindow = Window & { tracktionTestAnalyser?: AnalyserNode };
 
 export async function verifyTracktionWebLegacyProject(page: Page, site: URL): Promise<void> {
 	const name = 'Previous Mix';
@@ -42,7 +44,7 @@ export async function verifyTracktionWebLegacyProject(page: Page, site: URL): Pr
 				const node = Reflect.construct(target, argumentsList) as AudioWorkletNode;
 				const analyser = node.context.createAnalyser();
 				node.connect(analyser);
-				(window as PlaybackWindow).legacyMidiAnalyser = analyser;
+				(window as PlaybackWindow).tracktionTestAnalyser = analyser;
 				return node;
 			},
 		});
@@ -100,16 +102,17 @@ export async function verifyTracktionWebLegacyProject(page: Page, site: URL): Pr
 
 	await fileAction('Save project');
 	await page.getByRole('status').filter({ hasText: 'All changes saved locally' }).waitFor();
-	await openArchive('MIDI session', await legacyMidiArchive());
+	await openArchive('MIDI session', await legacyMidiArchive({ pitchBend: true }));
 	await clips.getByText('Editable notes (12000–42000)', { exact: true }).waitFor();
 	const midiMix = await renderMix();
 	assert.equal(midiMix.length, 42_000 * 4);
 	assert.ok(midiMix.subarray(0, 17_000 * 4).every((byte) => byte === 0));
 	assertTone(midiMix, 19_200, 4_800, 440);
+	assertTone(midiMix, 25_200, 4_800, 493.88);
 	await page.getByText('Playback and recording', { exact: true }).click();
 	await button('Play').click();
 	await page.waitForFunction(() => {
-		const analyser = (window as PlaybackWindow).legacyMidiAnalyser;
+		const analyser = (window as PlaybackWindow).tracktionTestAnalyser;
 		if (!analyser) return false;
 		const samples = new Float32Array(analyser.fftSize);
 		analyser.getFloatTimeDomainData(samples);
@@ -126,4 +129,23 @@ export async function verifyTracktionWebLegacyProject(page: Page, site: URL): Pr
 	assert.equal(reopenedMidiMix.length, midiMix.length);
 	assert.ok(reopenedMidiMix.subarray(0, 17_000 * 4).every((byte) => byte === 0));
 	assertTone(reopenedMidiMix, 19_200, 4_800, 440);
+	assertTone(reopenedMidiMix, 25_200, 4_800, 493.88);
+
+	const archive = Buffer.from(zipSync(sidechainProjectEntries()));
+	const picked = page.waitForEvent('filechooser').then((chooser) => chooser.setFiles({
+		name: 'Sidechain.zip', mimeType: 'application/zip', buffer: archive,
+	}));
+	await Promise.all([picked, fileAction('Open project archive (ZIP)')]);
+	await page.getByRole('heading', { name: 'Sidechain', exact: true }).waitFor();
+	assertSidechainRender(await renderMix());
+	await page.evaluate(() => { delete (window as PlaybackWindow).tracktionTestAnalyser; });
+	await page.getByText('Playback and recording', { exact: true }).click();
+	await button('Play').click();
+	await page.waitForFunction(() => {
+		const analyser = (window as PlaybackWindow).tracktionTestAnalyser;
+		if (!analyser) return false;
+		const samples = new Float32Array(analyser.fftSize);
+		analyser.getFloatTimeDomainData(samples);
+		return samples.every((sample) => sample > 0.015 && sample < 0.020);
+	});
 }

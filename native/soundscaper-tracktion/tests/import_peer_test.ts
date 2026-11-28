@@ -16,6 +16,7 @@ import './midi_peer_test.ts';
 import './mixed_rate_peer_test.ts';
 import './project_persistence_peer_test.ts';
 import './rf64_peer_test.ts';
+import './sidechain_peer_test.ts';
 import { wavFixture } from './wave_fixture.ts';
 
 test('Tracktion ripple keeps aligned clip durations and rounds fractional project clips', async () => {

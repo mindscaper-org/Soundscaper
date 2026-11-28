@@ -113,5 +113,6 @@ bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
                                               : TimeRange (pos.getEnd() - (speedOut ? juce::jmin (TimeDuration::fromSeconds (0.003), fOut) : fOut), pos.getEnd());
         node = makeNode<FadeInOutNode> (std::move (node), params.processState, fadeIn, fadeOut,]=] code "${code}")
 	soundscaper_patch_tracktion_split_stretch_graph("${code}" code)
+	soundscaper_patch_tracktion_render_routing("${code}" code)
 	file(CONFIGURE OUTPUT "${destination}/${node_builder}" CONTENT "${code}" @ONLY)
 endfunction()
