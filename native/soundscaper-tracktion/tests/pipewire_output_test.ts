@@ -196,7 +196,8 @@ test('Tracktion restores PipeWire audio after undoing a deletion with temporaril
 	}
 });
 
-test('Tracktion plays built-in clip effects from a fresh Edit and after WAV export', {
+const derivedClipCases = [['built-in clip effects', false], ['a single reversed clip', true]] as const;
+for (const [description, reversed] of derivedClipCases) test(`Tracktion plays ${description} from a fresh Edit and after WAV export`, {
 	skip: process.platform !== 'linux' || process.env.SOUNDSCAPER_TRACKTION_TEST_PIPEWIRE_OUTPUT !== '1',
 }, async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
@@ -208,22 +209,26 @@ test('Tracktion plays built-in clip effects from a fresh Edit and after WAV expo
 	const launch = { executable, exchangeDirectory, projectDirectory, stateDirectory: join(root, 'settings') };
 	const asset = 'a'.repeat(32);
 	const output = 'b'.repeat(32);
+	const wave = wavFixture(48_000);
+	if (reversed) wave.fill(0, 44, 44 + 24_000 * 4);
 	try {
 		await mkdir(join(exchangeDirectory, 'input'), { recursive: true });
 		await mkdir(join(exchangeDirectory, 'output'));
-		await writeFile(join(exchangeDirectory, 'input', `${asset}.wav`), wavFixture(48_000));
+		await writeFile(join(exchangeDirectory, 'input', `${asset}.wav`), wave);
 		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
 		try {
 			const [track] = (await created.request({ kind: 'project', offset: 0 })).tracks;
 			assert.ok(track);
-			await created.request({ kind: 'importFile', revision: 0, trackId: track.id, asset, name: 'Effects', start: 0 });
+			await created.request({ kind: 'importFile', revision: 0, trackId: track.id, asset, name: 'Source', start: 0 });
 			await created.request({ kind: 'save', revision: 1 });
 		} finally { await created.close(); }
 		const original = await readFile(edit, 'utf8');
-		const authored = original.replace('</AUDIOCLIP>', '<EFFECTS><EFFECT type="invert"/></EFFECTS></AUDIOCLIP>');
+		const authored = reversed
+			? original.replace('<AUDIOCLIP ', '<AUDIOCLIP isReversed="1" ')
+			: original.replace('</AUDIOCLIP>', '<EFFECTS><EFFECT type="invert"/></EFFECTS></AUDIOCLIP>');
 		assert.notEqual(authored, original);
 		await writeFile(edit, authored);
-		const monitor = monitorPipeWireOutput(-0.125, 0.0625);
+		const monitor = reversed ? monitorPipeWireOutput() : monitorPipeWireOutput(-0.125, 0.0625);
 		const attachedBy = performance.now() + 3_000;
 		while (monitor.receivedFrames() < 65_536 && performance.now() < attachedBy) await sleep(20);
 		const peer = launchTracktionPeer({ ...launch, mode: 'open' });
@@ -243,9 +248,15 @@ test('Tracktion plays built-in clip effects from a fresh Edit and after WAV expo
 				await waitForTransport(status, (snapshot) => snapshot.ready, 5_000);
 				const before = monitor.frameCount();
 				assert.equal((await peer.request({ kind: 'play', frame: 0 })).playing, true);
+				if (reversed) {
+					await waitForTransport(status, (snapshot) => snapshot.playing && snapshot.frame >= 12_000);
+					assert.ok(monitor.frameCount() - before > 8_000, `${label}: audio from the end of the source plays first`);
+				}
 				await waitForTransport(status, (snapshot) => snapshot.playing && snapshot.frame >= 50_000);
 				const heard = monitor.frameCount() - before;
-				assert.ok(heard > 40_000, `${label}: the sink received ${heard} of the clip's 48,000 inverted frames`);
+				const audible = reversed ? 24_000 : 48_000;
+				const minimumAudible = reversed ? 20_000 : 40_000;
+				assert.ok(heard > minimumAudible, `${label}: the sink received ${heard} of the clip's ${audible} audible frames`);
 				await peer.request({ kind: 'stop' });
 			};
 			await play('first Play');
@@ -256,7 +267,7 @@ test('Tracktion plays built-in clip effects from a fresh Edit and after WAV expo
 			const moved = `${owned}.moved`;
 			await rename(owned, moved);
 			await symlink(moved, owned);
-			assert.equal((await status()).ready, false, 'a cached effect output cannot replace an owned source');
+			assert.equal((await status()).ready, false, 'a cached derived output cannot replace an owned source');
 			await unlink(owned);
 			await rename(moved, owned);
 			await peer.request({ kind: 'render', revision: 0, asset: output });

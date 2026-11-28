@@ -120,7 +120,7 @@ bool Session::playbackReady() const
 		std::map<juce::File, bool> files;
 		std::map<juce::String, decltype(files)::iterator> references;
 		te::Clip::Array restoredSources;
-		juce::ReferenceCountedArray<te::WaveAudioClip> effects;
+		juce::ReferenceCountedArray<te::WaveAudioClip> derived;
 		for (auto* track : te::getAudioTracks(*s.edit))
 			for (auto* clip : track->getClips())
 			{
@@ -135,8 +135,7 @@ bool Session::playbackReady() const
 						return false;
 					reference->second = source;
 				}
-				auto* wave = dynamic_cast<te::WaveAudioClip*>(clip);
-			if (wave && wave->effectsEnabled() && wave->canHaveEffects()) effects.add(wave);
+				if (auto* wave = dynamic_cast<te::WaveAudioClip*>(clip); wave && wave->needsRender()) derived.add(wave);
 				else reference->second->second = true;
 				if (clip->getCurrentSourceFile() == juce::File{}) restoredSources.add(clip);
 			}
@@ -151,13 +150,13 @@ bool Session::playbackReady() const
 			s.edit->restartPlayback();
 			s.edit->dispatchPendingUpdatesSynchronously();
 		}
-		// Start the effect jobs before waiting for the graph to open their output.
-		for (auto* wave : effects) wave->updateSourceFile();
+		// Start source renders before waiting for the graph to open their output.
+		for (auto* wave : derived) wave->updateSourceFile();
 		s.playbackMedia.clear();
 		s.playbackMedia.reserve(files.size());
 		for (const auto& [file, direct] : files) s.playbackMedia.push_back({te::AudioFile(s.engine, file), direct});
-		s.playbackEffectGraphPending = !effects.isEmpty();
-		s.playbackEffectClips = std::move(effects);
+		s.playbackDerivedGraphPending = !derived.isEmpty();
+		s.playbackDerivedClips = std::move(derived);
 		s.playbackMediaRevision = s.revision;
 	}
 	if (s.playbackMedia.empty()) return true;
@@ -171,21 +170,21 @@ bool Session::playbackReady() const
 		return !file.isSymbolicLink() && file.existsAsFile()
 			&& (!source.needsDirectReader || cache.hasMappedReader(source.ownedFile, 0));
 	})) return false;
-	if (s.playbackEffectGraphPending)
+	if (s.playbackDerivedGraphPending)
 	{
-		if (!s.edit->getTransport().isAllowedToReallocate() || !std::ranges::all_of(s.playbackEffectClips, [](auto* clip)
+		if (!s.edit->getTransport().isAllowedToReallocate() || !std::ranges::all_of(s.playbackDerivedClips, [](auto* clip)
 		{
 			const auto source = clip->getAudioFile();
 			const auto& file = source.getFile();
 			return file != clip->getOriginalFile() && file.existsAsFile() && !file.isSymbolicLink() && source.isValid();
 		})) return false;
-		// The first graph can be built before the effect file has an audio format or channels.
+		// Rebuild if the first graph opened before the derived WAV was available.
 		s.edit->restartPlayback();
 		s.edit->dispatchPendingUpdatesSynchronously();
-		s.playbackEffectGraphPending = false;
+		s.playbackDerivedGraphPending = false;
 	}
-	// An effect clip's graph reads its generated WAV. The original above still belongs to the project.
-	return std::ranges::all_of(s.playbackEffectClips, [&](auto* clip)
+	// The graph reads the generated WAV while the original remains owned by the project.
+	return std::ranges::all_of(s.playbackDerivedClips, [&](auto* clip)
 	{
 		const auto playback = clip->getPlaybackFile();
 		const auto& file = playback.getFile();
