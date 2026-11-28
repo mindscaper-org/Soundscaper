@@ -24,10 +24,11 @@ std::mutex playbackMutex;
 bool playbackPrepared = false;
 std::unique_ptr<Session> session;
 
-void prepareHostedDevice()
+void prepareHostedDevice(bool primeStoppedPlayback = false)
 {
 	const std::scoped_lock lock(playbackMutex);
 	if (!playbackPrepared) session->preparePlayback(blockFrames, true);
+	else if (primeStoppedPlayback) session->primeHostedPlayback();
 	playbackPrepared = true;
 }
 
@@ -85,7 +86,7 @@ juce::var execute(const juce::var& request)
 	{
 		if (object->getProperties().size() != 1)
 			throw std::invalid_argument("The Tracktion playback command is invalid");
-		prepareHostedDevice();
+		prepareHostedDevice(true);
 		juce::DynamicObject::Ptr status = new juce::DynamicObject();
 		status->setProperty("kind", "transportStatus");
 		return dispatch(*session, exchange, clipboard, juce::var(status.get()));

@@ -63,6 +63,16 @@ void Session::preparePlayback(int blockFrames, bool monoInput)
 	s.playback = &playback;
 }
 
+void Session::primeHostedPlayback()
+{
+	auto& s = *state;
+	auto& transport = s.edit->getTransport();
+	if (!s.playback || s.recording || transport.isPlaying() || !transport.isAllowedToReallocate() || playbackReady()) return;
+	// While stopped the hosted device supplies no blocks to move a long WAV's mapped reader.
+	transport.freePlaybackContext();
+	transport.ensureContextAllocated();
+}
+
 bool Session::State::hasSystemOutput() const
 {
 	auto& manager = engine.getDeviceManager().deviceManager;

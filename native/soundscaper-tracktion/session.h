@@ -175,6 +175,7 @@ public:
 	// Setup and transport commands run on the message thread. The host stops
 	// delivering blocks at the start and end of recording and before teardown.
 	void preparePlayback(int blockFrames, bool monoInput = false);
+	void primeHostedPlayback();
 	void prepareSystemOutput();
 	AudioHosts audioHosts();
 	AudioDevices audioDevices(const std::string& hostId);
