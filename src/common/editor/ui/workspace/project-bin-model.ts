@@ -262,26 +262,3 @@ export function projectBinPeakRanges(
 	}
 	return clip.reversed ? ranges.reverse() : ranges;
 }
-
-export function aggregateProjectBinRanges(
-	minimums: ArrayLike<number>,
-	maximums: ArrayLike<number>,
-	start: number,
-	end: number,
-	maximumColumns: number,
-): ProjectBinRange[] {
-	const columns = Math.max(1, Math.min(maximumColumns, end - start));
-	const ranges: ProjectBinRange[] = [];
-	for (let column = 0; column < columns; column += 1) {
-		const rangeStart = Math.floor(start + column * (end - start) / columns);
-		const rangeEnd = Math.max(rangeStart + 1, Math.ceil(start + (column + 1) * (end - start) / columns));
-		let minimum = 1;
-		let maximum = -1;
-		for (let index = rangeStart; index < rangeEnd; index += 1) {
-			minimum = Math.min(minimum, Number(minimums[index]) || 0);
-			maximum = Math.max(maximum, Number(maximums[index]) || 0);
-		}
-		ranges.push({ minimum, maximum });
-	}
-	return ranges;
-}
