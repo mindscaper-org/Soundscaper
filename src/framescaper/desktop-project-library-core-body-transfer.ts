@@ -52,12 +52,6 @@ export interface FramescaperDesktopCoreBodyStore {
 	): Promise<OwnedMediaAssetWriter>;
 }
 
-export interface FramescaperDesktopCoreBodyBridge {
-	writePublicationChunk(request: Readonly<{
-		publicationId: string; bodyIndex: number; offset: number; bytes: Uint8Array;
-	}>): Promise<unknown>;
-}
-
 export interface FramescaperDesktopCorePreparedBody {
 	readonly descriptor: Readonly<FramescaperDesktopCoreBodyDescriptor>;
 	readonly blob: Blob | null;
@@ -117,52 +111,6 @@ export async function prepareFramescaperDesktopCorePublicationBodies(
 		}));
 	}
 	return Object.freeze(prepared);
-}
-
-/** Upload an already-preflighted inventory through exact sequential acknowledgements. */
-export async function uploadFramescaperDesktopCorePublicationBodies(
-	publicationId: string,
-	prepared: readonly Readonly<FramescaperDesktopCorePreparedBody>[],
-	bridge: Pick<FramescaperDesktopCoreBodyBridge, 'writePublicationChunk'>,
-	store: Pick<FramescaperDesktopCoreBodyStore, 'getMediaAssetMetadata'>,
-	signal?: AbortSignal,
-): Promise<void> {
-	for (const [bodyIndex, body] of prepared.entries()) {
-		if (body.blob === null) continue;
-		const digest = sha256.create();
-		for (let offset = 0; offset < body.descriptor.byteLength;) {
-			throwIfScapeAborted(signal);
-			const nextOffset = Math.min(
-				body.descriptor.byteLength,
-				offset + FRAMESCAPER_DESKTOP_CORE_MAXIMUM_BODY_CHUNK_BYTES,
-			);
-			const buffer = await body.blob.slice(offset, nextOffset).arrayBuffer();
-			throwIfScapeAborted(signal);
-			if (!(buffer instanceof ArrayBuffer) || buffer.byteLength !== nextOffset - offset) {
-				throw new Error(`Managed desktop core ${body.descriptor.kind} body emitted an inexact chunk.`);
-			}
-			const bytes = new Uint8Array(buffer);
-			digest.update(bytes);
-			const acknowledgement = closedRecord(
-				await bridge.writePublicationChunk({ publicationId, bodyIndex, offset, bytes }),
-				['bodyIndex', 'nextOffset', 'complete'] as const,
-				'Framescaper desktop core body acknowledgement',
-			);
-			if (acknowledgement.bodyIndex !== bodyIndex || acknowledgement.nextOffset !== nextOffset
-				|| acknowledgement.complete !== (nextOffset === body.descriptor.byteLength)) {
-				throw new Error('Framescaper desktop core body acknowledgement changed its sequential write.');
-			}
-			offset = nextOffset;
-		}
-		if (bytesToHex(digest.digest()) !== body.descriptor.sha256) {
-			throw new Error(`Managed desktop core ${body.descriptor.kind} body changed during upload.`);
-		}
-		const current = await store.getMediaAssetMetadata(body.descriptor.storageKey);
-		if (metadataIdentity(trustedMetadata(descriptorReference(body.descriptor), current))
-			!== body.metadataIdentity) {
-			throw new Error(`Managed desktop core ${body.descriptor.kind} metadata changed during upload.`);
-		}
-	}
 }
 
 /** Validate one bundle inventory solely against its exact retime document and project digest. */
@@ -347,12 +295,6 @@ function assertDescriptorMatches(reference: BodyReference, body: FramescaperDesk
 		|| body.bindingId !== reference.bindingId) {
 		throw new Error(`Framescaper desktop desktop core ${reference.kind} descriptor changed its project binding.`);
 	}
-}
-
-function descriptorReference(body: FramescaperDesktopCoreBodyDescriptor): BodyReference {
-	return {
-		...body, name: body.storageKey, required: true, timing: null,
-	};
 }
 
 function metadataIdentity(metadata: TrustedMetadata): string {

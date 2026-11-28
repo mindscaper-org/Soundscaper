@@ -12,7 +12,6 @@ import {
 import {
 	FRAMESCAPER_DESKTOP_CORE_MAXIMUM_BODY_CHUNK_BYTES as MAXIMUM_CHUNK_BYTES,
 	prepareFramescaperDesktopCorePublicationBodies as prepareBodies,
-	uploadFramescaperDesktopCorePublicationBodies as uploadBodies,
 	validateFramescaperDesktopCoreBodies as validateBodies,
 	type FramescaperDesktopCoreBodyDescriptor, type FramescaperDesktopCoreBodyStore,
 	type FramescaperDesktopCorePreparedBody,
@@ -368,106 +367,9 @@ test('a descriptor field served by an accessor is refused', async () => {
 	assert.equal(reads, 0);
 });
 
-function uploadFixture(bytes: Uint8Array, overrides: Partial<Descriptor> = {}): Prepared {
-	const sha256 = digestOf(bytes);
-	return {
-		descriptor: {
-			kind: 'video-original', encoding: 'framescaper-video-original-v1',
-			sourceId: ORIGINAL_KEY, storageKey: ORIGINAL_KEY, mimeType: 'video/mp4',
-			byteLength: bytes.byteLength, sha256, ...overrides,
-		},
-		blob: new Blob([bytes as Uint8Array<ArrayBuffer>]),
-		metadataIdentity: identityOf(ORIGINAL_KEY, 'video/mp4', bytes.byteLength, sha256),
-	};
-}
-
-function uploadStore({ descriptor }: Prepared, overrides: Data = {}) {
-	return {
-		getMediaAssetMetadata: () => ({ sourceId: descriptor.storageKey, mimeType: descriptor.mimeType,
-			size: descriptor.byteLength, sha256: descriptor.sha256, ...overrides }),
-	};
-}
-
-function acknowledgingBridge(calls: Data[], acknowledge?: (request: Data) => unknown) {
-	return {
-		async writePublicationChunk(request: Readonly<{
-			publicationId: string; bodyIndex: number; offset: number; bytes: Uint8Array;
-		}>) {
-			calls.push({ ...request, byteLength: request.bytes.byteLength });
-			if (acknowledge) return acknowledge({ ...request });
-			return { bodyIndex: request.bodyIndex, complete: true,
-				nextOffset: request.offset + request.bytes.byteLength };
-		},
-	};
-}
-
-test('upload writes one acknowledged chunk per selected body and re-reads its metadata', async () => {
-	const prepared = uploadFixture(ORIGINAL_BYTES);
-	const calls: Data[] = [];
-	let metadataReads = 0;
-	const store = uploadStore(prepared);
-	await uploadBodies('publication-1', [prepared], acknowledgingBridge(calls), {
-		getMediaAssetMetadata: () => { metadataReads += 1; return store.getMediaAssetMetadata(); },
-	});
-	assert.deepEqual(calls, [{ publicationId: 'publication-1', bodyIndex: 0, offset: 0,
-		bytes: ORIGINAL_BYTES, byteLength: ORIGINAL_BYTES.byteLength }]);
-	assert.equal(metadataReads, 1);
-});
-
-test('upload splits a body wider than one chunk into exact sequential writes', async () => {
-	const bytes = new Uint8Array(MAXIMUM_CHUNK_BYTES + 16).fill(7);
-	const prepared = uploadFixture(bytes);
-	const calls: Data[] = [];
-	const completions: boolean[] = [];
-	await uploadBodies('publication-2', [prepared], acknowledgingBridge(calls, (request) => {
-		const nextOffset = Number(request.offset) + (request.bytes as Uint8Array).byteLength;
-		const complete = nextOffset === bytes.byteLength;
-		completions.push(complete);
-		return { bodyIndex: request.bodyIndex, nextOffset, complete };
-	}), uploadStore(prepared));
-	assert.deepEqual(calls.map((call) => call.offset), [0, MAXIMUM_CHUNK_BYTES]);
-	assert.deepEqual(calls.map((call) => call.byteLength), [MAXIMUM_CHUNK_BYTES, 16]);
-	assert.deepEqual(completions, [false, true]);
-});
-
-test('upload skips a body whose bytes were never selected', async () => {
-	const prepared = { ...uploadFixture(ORIGINAL_BYTES), blob: null };
-	const calls: Data[] = [];
-	await uploadBodies('publication-3', [prepared], acknowledgingBridge(calls), {
-		getMediaAssetMetadata: () => { throw new Error('an unselected body is never re-read'); },
-	});
-	assert.deepEqual(calls, []);
-});
-
-test('upload refuses an acknowledgement that is not a closed record', async () => {
-	const prepared = uploadFixture(ORIGINAL_BYTES);
-	await assert.rejects(uploadBodies('publication-4', [prepared],
-		acknowledgingBridge([], () => null), uploadStore(prepared)), /must be a plain record/u);
-	await assert.rejects(uploadBodies('publication-4', [prepared],
-		acknowledgingBridge([], () => ({ bodyIndex: 0 })), uploadStore(prepared)),
-	/missing or unsupported fields/u);
-});
-
-test('upload refuses an acknowledgement that renumbers its sequential write', async () => {
-	const prepared = uploadFixture(ORIGINAL_BYTES);
-	for (const acknowledgement of [
-		{ bodyIndex: 1, nextOffset: ORIGINAL_BYTES.byteLength, complete: true },
-		{ bodyIndex: 0, nextOffset: 1, complete: true },
-		{ bodyIndex: 0, nextOffset: ORIGINAL_BYTES.byteLength, complete: false },
-	]) {
-		await assert.rejects(uploadBodies('publication-5', [prepared],
-			acknowledgingBridge([], () => acknowledgement), uploadStore(prepared)),
-		/acknowledgement changed its sequential write/u);
-	}
-});
-
-test('upload refuses a body whose bytes or metadata drifted after preflight', async () => {
-	const drifted = uploadFixture(ORIGINAL_BYTES, { sha256: 'cd'.repeat(32) });
-	await assert.rejects(uploadBodies('publication-7', [drifted], acknowledgingBridge([]),
-		uploadStore(drifted)), /video-original body changed during upload/u);
-	const prepared = uploadFixture(ORIGINAL_BYTES);
-	await assert.rejects(uploadBodies('publication-8', [prepared], acknowledgingBridge([]),
-		uploadStore(prepared, { sourceId: 'moved' })), /metadata conflicts with its project binding/u);
+test('the core body module omits the retired standalone uploader', async () => {
+	const core = await import('../src/framescaper/desktop-project-library-core-body-transfer.ts');
+	assert.equal(Object.hasOwn(core, 'uploadFramescaperDesktopCorePublicationBodies'), false);
 });
 
 test('acquisition leaves an already retained inventory untouched', async () => {
@@ -535,16 +437,13 @@ test('a rollback failure is reported as an aggregate error around the original r
 	assert.deepEqual(setup.log.aborted, [ORIGINAL_KEY]);
 });
 
-test('preflight, upload and acquisition all stop at an already aborted signal', async () => {
+test('preflight and acquisition stop at an already aborted signal', async () => {
 	const assets = retainedAssets();
 	const setup = await acquisitionSetup({ retained: assets });
-	const prepared = uploadFixture(ORIGINAL_BYTES);
 	const controller = new AbortController();
 	const aborted = { name: 'AbortError' };
 	controller.abort();
 	await assert.rejects(prepareBodies(projectOf(videoSource()), PROJECT_SHA256,
 		assetStore(assets), controller.signal), aborted);
-	await assert.rejects(uploadBodies('publication-9', [prepared], acknowledgingBridge([]),
-		uploadStore(prepared), controller.signal), aborted);
 	await assert.rejects(acquire(setup, controller.signal), aborted);
 });

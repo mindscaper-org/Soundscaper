@@ -360,6 +360,7 @@ test('upload writes one acknowledged chunk per prepared body and re-reads each b
 	assert.deepEqual(calls.map((call) => [call.publicationId, call.bodyIndex, call.offset]),
 		BODY_KEYS.map((_key, index) => ['publication-1', index, 0]));
 	assert.deepEqual(calls.map((call) => call.byteLength), BODY_LENGTHS);
+	assert.deepEqual(calls.map((call) => call.bytes), BODY_KEYS.map((key) => assets.get(key)?.bytes));
 	assert.deepEqual(reread, BODY_KEYS);
 });
 
