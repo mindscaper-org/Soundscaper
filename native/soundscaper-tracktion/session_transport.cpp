@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <functional>
 #include <iostream>
-#include <set>
+#include <map>
 #include <stdexcept>
 
 #if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
@@ -117,21 +117,27 @@ bool Session::playbackReady() const
 		return false;
 	if (s.playbackMediaRevision != s.revision)
 	{
-		std::set<juce::String> references;
-		std::set<juce::File> files;
+		std::map<juce::File, bool> files;
+		std::map<juce::String, decltype(files)::iterator> references;
 		te::Clip::Array restoredSources;
+		juce::ReferenceCountedArray<te::WaveAudioClip> effects;
 		for (auto* track : te::getAudioTracks(*s.edit))
 			for (auto* clip : track->getClips())
 			{
-				const auto& reference = clip->getSourceFileReference();
-				if (references.insert(reference.source.get()).second)
+				const auto& owned = clip->getSourceFileReference();
+				const auto [reference, firstReference] = references.try_emplace(owned.source.get());
+				if (firstReference)
 				{
-					auto file = reference.getFile();
+					auto file = owned.getFile();
 					if (file == juce::File{}) return false;
-					const auto [source, inserted] = files.insert(std::move(file));
-					if (inserted && ownedMediaFile(s.directory, juce::String(mediaDirectory) + "/" + source->getFileName()) != *source)
+					const auto [source, inserted] = files.try_emplace(std::move(file), false);
+					if (inserted && ownedMediaFile(s.directory, juce::String(mediaDirectory) + "/" + source->first.getFileName()) != source->first)
 						return false;
+					reference->second = source;
 				}
+				auto* wave = dynamic_cast<te::WaveAudioClip*>(clip);
+				if (wave && wave->effectsEnabled() && wave->needsRender()) effects.add(wave);
+				else reference->second->second = true;
 				if (clip->getCurrentSourceFile() == juce::File{}) restoredSources.add(clip);
 			}
 		// Undo can initialise a clip while its source is absent, leaving the playback graph silent after the file returns.
@@ -147,7 +153,8 @@ bool Session::playbackReady() const
 		}
 		s.playbackMedia.clear();
 		s.playbackMedia.reserve(files.size());
-		for (const auto& file : files) s.playbackMedia.emplace_back(s.engine, file);
+		for (const auto& [file, direct] : files) s.playbackMedia.push_back({te::AudioFile(s.engine, file), direct});
+		s.playbackEffectClips = std::move(effects);
 		s.playbackMediaRevision = s.revision;
 	}
 	if (s.playbackMedia.empty()) return true;
@@ -155,10 +162,18 @@ bool Session::playbackReady() const
 	// become symlinks without an Edit. Check the common directory once per poll.
 	if (s.directory.getChildFile(mediaDirectory).isSymbolicLink()) return false;
 	auto& cache = s.engine.getAudioFileManager().cache;
-	return std::ranges::all_of(s.playbackMedia, [&](const auto& source)
+	if (!std::ranges::all_of(s.playbackMedia, [&](const auto& source)
 	{
-		const auto& file = source.getFile();
-		return !file.isSymbolicLink() && file.existsAsFile() && cache.hasMappedReader(source, 0);
+		const auto& file = source.ownedFile.getFile();
+		return !file.isSymbolicLink() && file.existsAsFile()
+			&& (!source.needsDirectReader || cache.hasMappedReader(source.ownedFile, 0));
+	})) return false;
+	// An effect clip's graph reads its generated WAV. The original above still belongs to the project.
+	return std::ranges::all_of(s.playbackEffectClips, [&](auto* clip)
+	{
+		const auto playback = clip->getPlaybackFile();
+		const auto& file = playback.getFile();
+		return file.existsAsFile() && !file.isSymbolicLink() && cache.hasMappedReader(playback, 0);
 	});
 }
 

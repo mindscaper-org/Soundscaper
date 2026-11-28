@@ -76,13 +76,20 @@ struct Session::State
 		juce::String inputId;
 	};
 
+	struct PlaybackSource
+	{
+		te::AudioFile ownedFile;
+		bool needsDirectReader;
+	};
+
 	juce::File directory;
 	juce::File editFile;
 	te::Engine engine;
 	std::unique_ptr<te::Edit> edit;
 	Revision revision = 0;
 	std::optional<Revision> playbackMediaRevision;
-	std::vector<te::AudioFile> playbackMedia;
+	std::vector<PlaybackSource> playbackMedia;
+	juce::ReferenceCountedArray<te::WaveAudioClip> playbackEffectClips;
 	int sampleRate = 0;
 	te::HostedAudioDeviceInterface* playback = nullptr;
 	int playbackBlockFrames = 0;

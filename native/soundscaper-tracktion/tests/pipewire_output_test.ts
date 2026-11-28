@@ -194,21 +194,96 @@ test('Tracktion restores PipeWire audio after undoing a deletion with temporaril
 	}
 });
 
-function monitorPipeWireOutput(): { frameCount: () => number; close: () => Promise<void> } {
+test('Tracktion plays built-in clip effects from a fresh Edit and after WAV export', {
+	skip: process.platform !== 'linux' || process.env.SOUNDSCAPER_TRACKTION_TEST_PIPEWIRE_OUTPUT !== '1',
+}, async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable, 'build the Tracktion peer first');
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-pipewire-clip-effects-'));
+	const exchangeDirectory = join(root, 'exchange');
+	const projectDirectory = join(root, 'project');
+	const edit = join(projectDirectory, 'project.tracktionedit');
+	const launch = { executable, exchangeDirectory, projectDirectory, stateDirectory: join(root, 'settings') };
+	const asset = 'a'.repeat(32);
+	const output = 'b'.repeat(32);
+	try {
+		await mkdir(join(exchangeDirectory, 'input'), { recursive: true });
+		await mkdir(join(exchangeDirectory, 'output'));
+		await writeFile(join(exchangeDirectory, 'input', `${asset}.wav`), wavFixture(48_000));
+		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		try {
+			const [track] = (await created.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			await created.request({ kind: 'importFile', revision: 0, trackId: track.id, asset, name: 'Effects', start: 0 });
+			await created.request({ kind: 'save', revision: 1 });
+		} finally { await created.close(); }
+		const original = await readFile(edit, 'utf8');
+		const authored = original.replace('</AUDIOCLIP>', '<EFFECTS><EFFECT type="invert"/></EFFECTS></AUDIOCLIP>');
+		assert.notEqual(authored, original);
+		await writeFile(edit, authored);
+		const peer = launchTracktionPeer({ ...launch, mode: 'open' });
+		const monitor = monitorPipeWireOutput(-0.125, 0.0625);
+		try {
+			const { hosts } = await peer.request({ kind: 'audioHosts' });
+			const host = hosts.find(({ name }) => name === 'PipeWire');
+			assert.ok(host);
+			const { outputs } = await peer.request({ kind: 'audioDevices', hostId: host.id });
+			const sink = outputs.find(({ name }) => name === 'tracktion.test.speakers');
+			assert.ok(sink);
+			await peer.request({ kind: 'setAudioSetup', hostId: host.id, inputId: '', outputId: sink.id,
+				inputChannel: 0, outputChannel: 0, sampleRate: 48_000, blockSize: 256 });
+			const status = () => peer.request({ kind: 'transportStatus' });
+			const play = async () => {
+				await peer.request({ kind: 'prepareOutput' });
+				await waitForTransport(status, (snapshot) => snapshot.ready, 5_000);
+				// Let the private PipeWire monitor settle before judging the first audible block.
+				await waitForTransport(status, () => monitor.receivedFrames() >= 65_536);
+				const before = monitor.frameCount();
+				assert.equal((await peer.request({ kind: 'play', frame: 0 })).playing, true);
+				await waitForTransport(status, (snapshot) => snapshot.playing && snapshot.frame >= 24_000);
+				const heard = monitor.frameCount() - before;
+				assert.ok(heard > 8_192, `the sink received ${heard} frames of inverted PCM`);
+				await peer.request({ kind: 'stop' });
+			};
+			await play();
+			const media = join(projectDirectory, 'media');
+			const [name] = await readdir(media);
+			assert.ok(name);
+			const owned = join(media, name);
+			const moved = `${owned}.moved`;
+			await rename(owned, moved);
+			await symlink(moved, owned);
+			assert.equal((await status()).ready, false, 'a cached effect output cannot replace an owned source');
+			await unlink(owned);
+			await rename(moved, owned);
+			await peer.request({ kind: 'render', revision: 0, asset: output });
+			await play();
+		} finally {
+			await monitor.close();
+			await peer.close();
+		}
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
+function monitorPipeWireOutput(left = 0.125, right = -0.0625): {
+	frameCount: () => number; receivedFrames: () => number; close: () => Promise<void>;
+} {
 	const monitor = spawn('pw-record', ['--target', 'tracktion.test.speakers', '--properties', '{"stream.capture.sink":true}',
 		'--rate', '48000', '--channels', '2', '--format', 'f32', '--latency', '256', '-'], { stdio: ['ignore', 'pipe', 'inherit'] });
 	const closed = new Promise<void>((resolve) => { monitor.once('close', () => resolve()); });
 	let frames = 0;
+	let received = 0;
 	let partial: Buffer = Buffer.alloc(0);
 	monitor.stdout.on('data', (samples: Buffer) => {
 		const data = partial.length ? Buffer.concat([partial, samples]) : samples;
 		const completeBytes = data.length - data.length % 8;
+		received += completeBytes / 8;
 		for (let offset = 0; offset < completeBytes; offset += 8)
-			if (Math.abs(data.readFloatLE(offset) - 0.125) < 0.002 && Math.abs(data.readFloatLE(offset + 4) + 0.0625) < 0.002)
+			if (Math.abs(data.readFloatLE(offset) - left) < 0.002 && Math.abs(data.readFloatLE(offset + 4) - right) < 0.002)
 				frames += 1;
 		partial = data.subarray(completeBytes);
 	});
-	return { frameCount: () => frames, close: async () => { monitor.kill('SIGTERM'); await closed; } };
+	return { frameCount: () => frames, receivedFrames: () => received, close: async () => { monitor.kill('SIGTERM'); await closed; } };
 }
 
 test('Tracktion keeps capture and playback independent when the named PipeWire sink disappears', {
