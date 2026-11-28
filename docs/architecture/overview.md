@@ -232,7 +232,13 @@ saved loop and caps the Tracktion graph's output at the selection's exclusive
 end frame, accounting for graph latency. Play selected frequencies uses the
 same time bound and adds a filter to Tracktion's final device output stage.
 The filter is scoped to audition playback and leaves the Edit and offline
-render graph unchanged. For supported projects, Cut Preview stages a disposable
+render graph unchanged. For supported varispeed playback, the temporary Edit
+scales clip timing, fades, automation, and loop marks. Tracktion resamples
+the clips, and the editor maps the playback clock back to the original
+timeline. Pitch-preserving playback prepares a Tracktion mix with its audible
+tail, then applies the existing StaffPad stretch.
+
+For supported projects, Cut Preview stages a disposable
 Edit with audio from the uppermost selected track and its mixer routes.
 Tracktion removes the gap before a single render, so effects and automation
 follow the joined audio.

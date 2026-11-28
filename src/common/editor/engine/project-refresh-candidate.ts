@@ -3,13 +3,14 @@ import { stagePlaybackOutput } from './playback-graph-output.ts';
 import { inheritParallelStackPlayback } from './parallel-stack-playback.ts';
 import { inheritPlaybackSourceResolver } from './playback-source-resolver.ts';
 import { disposePlaybackFrequencyOutput } from './playback-frequency-range.ts';
+import { engineProjectLoadingMethods } from './project-loading.ts';
 import { ENGINE_START_TICKER, ENGINE_SCHEDULE_LOOP_AHEAD, ENGINE_CANCEL_SCRUB, ENGINE_HALT_GRAPH } from './runtime-symbols.ts';
 import type { EngineLoadProjectOptions, EngineSourceBufferInput } from './public-api.ts';
 import type { EngineRuntimeHost } from './runtime-types.ts';
 import type { EngineProject } from './types.ts';
 
 const committedKeys = [
-	'project', 'projectGraphSelection', 'sources', 'chunkSources', 'sourceResolver', 'chunkStreamClient',
+	'project', 'documentProject', 'projectGraphSelection', 'sources', 'chunkSources', 'sourceResolver', 'chunkStreamClient',
 	'durationFrames', 'playbackDurationFrames', 'positionFrame', 'playbackStartFrame', 'playbackStartTime',
 	'playEndFrame', 'loopScheduleTime', 'playbackRate', 'playbackMode', 'preparedSpeedPlayback',
 	'preparedAudioWarpPlayback', 'audioWarpPlaybackPreparation', 'loop', 'playRange', 'graph',
@@ -34,7 +35,7 @@ export function createProjectRefreshCandidate(engine: EngineRuntimeHost, project
 		set: (_target, key, value) => Reflect.set(promoted ? engine : target, key, value),
 	});
 	inheritPlaybackSourceResolver(engine, candidate);
-	candidate.loadProject(project, sources, options);
+	engineProjectLoadingMethods.loadProject.call(candidate, project, sources, options);
 	candidate.context = engine.context;
 	candidate.scrubGeneration = engine.scrubGeneration;
 	candidate.masterLoudnessMeter = engine.masterLoudnessMeter;

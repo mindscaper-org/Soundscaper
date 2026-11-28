@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, open, realpath, rm } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join } from 'node:path';
 
 import type { ScapeProjectInput } from '../src/common/editor/scape-project-input.ts';
+import type { TracktionEditProjection } from '../src/soundscaper/tracktion-edit-projection.ts';
 import { readTracktionLegacyProject } from './tracktion-project-files.ts';
 
 export function isTracktionLegacyProject(path: string): boolean {
@@ -27,7 +28,7 @@ export async function createTracktionLegacyCopy(path: string, parentPath: string
 }
 
 export async function stageTracktionLegacyDirectory(
-	directory: string, source: ScapeProjectInput, signal: AbortSignal, maximumBytes?: number, previewTrackId?: string,
+	directory: string, source: ScapeProjectInput, signal: AbortSignal, maximumBytes?: number, projection?: TracktionEditProjection,
 ): Promise<void> {
 	const { stageLegacyTracktionArchive } = await import('../src/soundscaper/tracktion-legacy-archive.ts');
 	await mkdir(join(directory, 'media'), { recursive: true, mode: 0o700 });
@@ -38,7 +39,7 @@ export async function stageTracktionLegacyDirectory(
 			try { await write((bytes) => file.writeFile(bytes, { signal })); }
 			finally { await file.close(); }
 		},
-	}, signal, maximumBytes, previewTrackId);
+	}, signal, maximumBytes, projection);
 }
 
 async function createCopyDirectory(parent: string, name: string): Promise<string> {

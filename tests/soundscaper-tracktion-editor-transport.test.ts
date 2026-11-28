@@ -3,17 +3,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { EngineRuntimeOptions } from '../src/common/editor/engine/lifecycle.ts';
+import type { EngineProject } from '../src/common/editor/engine/types.ts';
 import { createTracktionEditorEngine, type TracktionEditorPlayback } from '../src/soundscaper/tracktion-editor-engine.ts';
 import type { TracktionProjectCommand, TracktionTransportObservation } from '../src/soundscaper/tracktion-project-contract.ts';
 import { createProject } from './helpers/audio-editor-runtime-harness.js';
+import { MockAudioContext } from './helpers/mock-audio-context.js';
 
 const sessionId = 'tracktion-transport';
 
-function fixture() {
+function fixture(options: EngineRuntimeOptions = {}) {
 	let cursor = 0;
 	let playing = false;
 	let playbackEnded: ((session: string, observation: TracktionTransportObservation) => void) | undefined;
 	const commands: TracktionProjectCommand[] = [];
+	const rates: (number | undefined)[] = [];
 	const request = async (command: TracktionProjectCommand) => {
 		commands.push(command);
 		if (command.kind === 'seek' || command.kind === 'play') cursor = command.frame;
@@ -25,19 +29,101 @@ function fixture() {
 	};
 	const playback: TracktionEditorPlayback = {
 		request: request as TracktionEditorPlayback['request'],
-		open: async () => sessionId,
+		open: async (_project, _signal, rate) => { rates.push(rate); return sessionId; },
 		dispose: async () => {},
 		onPlaybackEnded(listener) { playbackEnded = listener; return () => { playbackEnded = undefined; }; },
 	};
 	const states: string[] = [];
-	const engine = createTracktionEditorEngine({ onState: (state) => { states.push(state); } }, playback);
-	engine.loadProject(createProject() as unknown as Parameters<typeof engine.loadProject>[0], new Map());
-	return { engine, commands, states, end(frame: number) {
+	const engine = createTracktionEditorEngine({ ...options, onState: (state) => { states.push(state); } }, playback);
+	const project = createProject() as unknown as Parameters<typeof engine.loadProject>[0];
+	engine.loadProject(project, new Map());
+	return { engine, commands, rates, states, project, end(frame: number) {
 		cursor = frame;
 		playing = false;
 		playbackEnded?.(sessionId, { frame, playing, recording: false });
 	} };
 }
+
+test('varispeed maps loops, seek, pause, stop and natural completion to the authored timeline', async () => {
+	const { engine, commands, rates, end } = fixture();
+	try {
+		engine.setLoop({ enabled: true, startFrame: 12_000, endFrame: 24_000 });
+		await engine.playAtSpeed(0.75);
+		assert.equal(engine.getState().playbackMode, 'naive');
+		assert.equal(engine.getState().playbackRate, 0.75);
+		assert.deepEqual(commands.find(({ kind }) => kind === 'setLoop'), {
+			kind: 'setLoop', sessionId, enabled: true, start: 16_000, end: 32_000,
+		});
+		engine.seek(18_000);
+		engine.pause();
+		assert.equal(engine.getPositionFrames(), 18_000);
+		await engine.playAtSpeed(0.75);
+		engine.stop();
+		assert.equal(engine.getPositionFrames(), 12_000);
+		assert.deepEqual(commands.flatMap((command) => command.kind === 'play' ? [command.frame] : []), [16_000, 24_000]);
+		assert.deepEqual(rates, [0.75], 'Pause reuses the projected Edit');
+		engine.setLoop({ enabled: false, startFrame: 12_000, endFrame: 24_000 });
+		await engine.playAtSpeed(3);
+		const duration = engine.getState().durationFrames;
+		end(Math.round(duration / 3));
+		assert.equal(engine.getPositionFrames(), duration);
+		await engine.play();
+		assert.equal(engine.getState().playbackMode, 'normal');
+		assert.deepEqual(rates, [0.75, 3, undefined], 'a different rate stages a new playback Edit');
+	} finally { await engine.dispose(); }
+});
+
+test('Play at Speed at unity still requests speed projection admission', async () => {
+	const { engine, rates } = fixture();
+	try {
+		await engine.playAtSpeed(1);
+		assert.deepEqual(rates, [1]);
+	} finally { await engine.dispose(); }
+});
+
+test('an edit during Tracktion varispeed stages the new mix at the same rate and cursor', async () => {
+	const { engine, commands, rates, project } = fixture();
+	try {
+		assert.ok(project);
+		engine.seek(12_000);
+		await engine.playAtSpeed(1.5);
+		engine.seek(18_000);
+		await engine.applyProject({ ...project, master: { ...project.master, gain: 0.5 } }, new Map());
+		assert.equal(engine.getState().state, 'playing');
+		assert.equal(engine.getState().playbackRate, 1.5);
+		assert.equal(engine.getPositionFrames(), 18_000);
+		assert.deepEqual(rates, [1.5, 1.5]);
+		assert.deepEqual(commands.flatMap((command) => command.kind === 'play' ? [command.frame] : []), [8_000, 12_000]);
+		engine.stop();
+		assert.equal(engine.getPositionFrames(), 12_000);
+	} finally { await engine.dispose(); }
+});
+
+test('an edit during pitch-preserving playback gives Tracktion the new document for the replacement mix', async () => {
+	const context = new MockAudioContext();
+	const rendered: EngineProject[] = [];
+	const { engine, project } = fixture({
+		audioContextFactory: () => context as unknown as AudioContext,
+		speedMixRenderer: async ({ project: document, endFrame }) => {
+			rendered.push(document);
+			return { channels: [new Float32Array(endFrame), new Float32Array(endFrame)] };
+		},
+	});
+	try {
+		assert.ok(project);
+		const replacement = { ...project, master: { ...project.master, gain: 0.5 } };
+		await engine.playAtSpeed(2, {
+			preservePitch: true,
+			pitchPreserver: async (channels) => channels.map((channel) => new Float32Array(Math.ceil(channel.length / 2))),
+		});
+		context.currentTime = 0.2;
+		await engine.applyProject(replacement, new Map());
+		assert.equal(engine.getState().state, 'playing');
+		assert.equal(engine.getState().playbackMode, 'staffpad');
+		assert.equal(rendered[0], project);
+		assert.equal(rendered[1], replacement);
+	} finally { await engine.dispose(); }
+});
 
 test('Stop from the Soundscaper editor returns to the Tracktion play origin after pause and resume', async () => {
 	const { engine, commands, states } = fixture();

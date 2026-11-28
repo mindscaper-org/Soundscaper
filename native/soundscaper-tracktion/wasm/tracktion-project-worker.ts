@@ -182,7 +182,7 @@ async function openProject(runtime: WasmRuntime, message: CommandMessage): Promi
 	try {
 		if (request.kind === 'open') next = await restoreTracktionProject(runtime.FS, next);
 		const legacy = request.kind === 'openLegacyArchive';
-		if (legacy) await stageWebLegacyTracktionProject(runtime.FS, next, message.input, request.previewTrackId);
+		if (legacy) await stageWebLegacyTracktionProject(runtime.FS, next, message.input, request.projection);
 		const nativeRequest = legacy ? { kind: 'open', project: next.directory } : { ...native, project: next.directory };
 		const reply = await submit(runtime, { ...message, request: nativeRequest });
 		if (!reply.error) {

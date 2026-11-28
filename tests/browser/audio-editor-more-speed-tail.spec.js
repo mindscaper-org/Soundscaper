@@ -10,6 +10,12 @@ test.use({ browserCoverage: false });
 test('pitch-preserving playback includes the audible rack release after the recording ends', async ({ page }) => {
 	await page.addInitScript(() => {
 		globalThis.__speedTailBodies = [];
+		globalThis.__tracktionSpeedRenders = [];
+		const post = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...ports) {
+			if (message?.request?.kind === 'renderPcm') globalThis.__tracktionSpeedRenders.push(message.request.end);
+			return Reflect.apply(post, this, [message, ...ports]);
+		};
 		const start = AudioBufferSourceNode.prototype.start;
 		AudioBufferSourceNode.prototype.start = function (...args) {
 			if (this.context instanceof AudioContext && this.buffer) {
@@ -40,10 +46,12 @@ test('pitch-preserving playback includes the audible rack release after the reco
 	if (await preserve.getAttribute('aria-checked') !== 'true') await preserve.click();
 	await editor.getByRole('slider', { name: 'Playback speed', exact: true }).fill('2');
 	await page.keyboard.press('Escape');
+	const priorRenders = await page.evaluate(() => globalThis.__tracktionSpeedRenders.length);
 	await editor.getByRole('button', { name: 'Play at speed', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => globalThis.__speedTailBodies.length)).toBeGreaterThan(0);
 	const prepared = await page.evaluate(() => globalThis.__speedTailBodies.at(-1));
 	expect(prepared.duration).toBeGreaterThan(.9);
 	expect(prepared.tail).toBeGreaterThan(.01);
+	expect(await page.evaluate((offset) => globalThis.__tracktionSpeedRenders.slice(offset), priorRenders)).toEqual([rendered.length]);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 });

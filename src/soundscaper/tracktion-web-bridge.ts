@@ -3,6 +3,7 @@
 import { PROJECT_COMMAND_COPY_BY_LOCALE } from '../common/i18n/project-command-copy.js';
 
 import type { TracktionAudioBuffers } from './tracktion-audio-queue.ts';
+import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import type {
 	TracktionBrowserPlaybackEnd, TracktionOpenedProject, TracktionProjectBridge, TracktionProjectCommand, TracktionProjectPage, TracktionProjectReply,
 	TracktionTransportObservation, TracktionTransportView,
@@ -24,7 +25,7 @@ const nativeClipNameByteLimit = 512;
 const projectNameLimit = 128;
 
 export interface TracktionWebBridge extends TracktionProjectBridge {
-	openPlaybackArchive(archive: Blob, previewTrackId?: string): Promise<TracktionOpenedProject>;
+	openPlaybackArchive(archive: Blob, projection?: TracktionEditProjection): Promise<TracktionOpenedProject>;
 	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange): Promise<ArrayBuffer>;
 	dispose(): Promise<void>;
 }
@@ -230,11 +231,11 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 	}
 
 	return {
-		async openPlaybackArchive(archive, previewTrackId) {
+		async openPlaybackArchive(archive, projection) {
 			requireTracktionWebUpload(archive.size, 'Scape');
 			const name = 'Soundscaper playback';
 			const reply = await send({ kind: 'openLegacyArchive', project: handle(), name,
-				...(previewTrackId && { previewTrackId }) }, () => archive.arrayBuffer());
+				...(projection && { projection }) }, () => archive.arrayBuffer());
 			return await describeOpened(name, reply, true);
 		},
 		async renderSnapshot(opened, { start, end, cutPreview }) {

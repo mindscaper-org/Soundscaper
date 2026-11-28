@@ -3,8 +3,16 @@
 import { createAbortError, throwIfAborted } from './async-utils.ts';
 import { assertPlayAtSpeedStaffPadMemorySafe, audioBufferChannels, normalizePreparedSpeedPlayback } from './buffer-math.ts';
 import { resolveRenderTailSeconds } from './rendering-range.ts';
+import type { PlanarPcm } from './buffer-math.ts';
 import type { EnginePitchPreserver, EngineProgress } from './public-api.ts';
 import type { EngineRuntimeHost } from './runtime-types.ts';
+import type { EngineProject } from './types.ts';
+
+export type EngineSpeedMixRenderer = (request: Readonly<{
+	project: EngineProject;
+	endFrame: number;
+	signal: AbortSignal | null;
+}>) => Promise<PlanarPcm | null>;
 
 /** Listening includes the same bounded audible release as an ordinary mix render. */
 export function preparedSpeedTimelineFrames(engine: EngineRuntimeHost): number {
@@ -20,7 +28,11 @@ export async function prepareSpeedRender(engine: EngineRuntimeHost, speed: numbe
 	signal: AbortSignal | null, onProgress: ((progress: EngineProgress) => void) | null, assertCurrent: () => void): Promise<void> {
 	if (engine.preparedSpeedPlayback?.playbackRate === speed) return;
 	const project = engine.project;
-	const rendered = await engine.renderMix({ startFrame: 0, endFrame: engine.durationFrames, includeTail: true, signal, onProgress });
+	const document = engine.documentProject;
+	const mix = document && engine.speedMixRenderer
+		? await engine.speedMixRenderer({ project: document, endFrame: preparedSpeedTimelineFrames(engine), signal }) : null;
+	throwIfAborted(signal); assertCurrent();
+	const rendered = mix ?? await engine.renderMix({ startFrame: 0, endFrame: engine.durationFrames, includeTail: true, signal, onProgress });
 	throwIfAborted(signal); assertCurrent();
 	const channels = audioBufferChannels(rendered);
 	const frames = channels[0]!.length;

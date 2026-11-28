@@ -3,6 +3,7 @@
 import type { ProductAudioMixRenderer } from '../common/editor/controller/export/export-snapshot-renderer.ts';
 import { FileSizeWarningRequiredError } from '../common/editor/controller/shared/file-size-warning.ts';
 import type { EngineCutPreviewRenderer } from '../common/editor/engine/cut-preview.ts';
+import type { EngineSpeedMixRenderer } from '../common/editor/engine/prepared-speed-render.ts';
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import { resolveRenderPreRollFrames } from '../common/editor/engine/rendering-range.ts';
 import { exportScapeProject } from '../common/editor/scape-project.js';
@@ -11,6 +12,7 @@ import { inspectWavBlobPcm } from '../common/editor/wav-import.js';
 import { createWavBlobPcmChunkReader } from '../common/editor/wav-pcm-chunk-reader.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
+import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionEdit } from './tracktion-legacy-edit.ts';
 import {
 	isTracktionCutPreviewTrack, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
@@ -46,10 +48,18 @@ export function createTracktionCutPreviewRenderer(store: AudioEditorProjectStore
 	};
 }
 
+export function createTracktionSpeedMixRenderer(store: AudioEditorProjectStore): EngineSpeedMixRenderer {
+	return async ({ project, endFrame, signal }) => {
+		return isTracktionSnapshotRenderRange(0, endFrame)
+			? await renderProject(project, { start: 0, end: endFrame, discard: 0 }, store, renderOnHost, signal ?? undefined)
+			: null;
+	};
+}
+
 async function renderProject(project: unknown, range: RenderRange, store: AudioEditorProjectStore, render: SnapshotRenderer, signal?: AbortSignal) {
 	signal?.throwIfAborted();
 	const { discard, ...snapshot } = range;
-	if (!isSupportedProject(project, snapshot.cutPreview?.trackId)) return null;
+	if (!canStageTracktionEdit(project, snapshot.cutPreview && { previewTrackId: snapshot.cutPreview.trackId })) return null;
 	let blob: Blob | null;
 	try {
 		({ blob } = await exportScapeProject(project, store, { signal, maximumBlobBytes: tracktionSnapshotPcmBytes }));
@@ -76,14 +86,14 @@ function mixRange(options: EngineRenderMixOptions): RenderRange | null {
 	return isTracktionSnapshotRenderRange(start, endFrame) ? { start, end: endFrame, discard } : null;
 }
 
-function isSupportedProject(project: unknown, previewTrackId?: string): project is SoundscaperProject {
+export function canStageTracktionEdit(project: unknown, projection?: TracktionEditProjection): project is SoundscaperProject {
 	try { if (!validateSoundscaperProject(project)) return false; }
 	catch (error) {
 		if (error instanceof TypeError || error instanceof RangeError) return false;
 		throw error;
 	}
 	try {
-		const { edit } = buildLegacyTracktionEdit(project, previewTrackId);
+		const { edit } = buildLegacyTracktionEdit(project, projection);
 		return new TextEncoder().encode(edit).byteLength <= 16 * 1024 * 1024;
 	} catch (error) {
 		if (error instanceof UnsupportedTracktionProjection) return false;
@@ -108,7 +118,7 @@ async function renderOnHost(archive: Blob, range: TracktionSnapshotRenderRange, 
 	signal?.throwIfAborted();
 	signal?.addEventListener('abort', cancel, { once: true });
 	try {
-		const opened = await host.openPlaybackArchive(archive, range.cutPreview?.trackId);
+		const opened = await host.openPlaybackArchive(archive, range.cutPreview && { previewTrackId: range.cutPreview.trackId });
 		signal?.throwIfAborted();
 		return await host.renderSnapshot(opened, range);
 	} catch (error) { signal?.throwIfAborted(); throw error; }

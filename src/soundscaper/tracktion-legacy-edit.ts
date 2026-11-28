@@ -8,6 +8,7 @@ import type { MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { PROJECT_FEATURE_CAPABILITY_IDS } from '../common/editor/project-feature-capabilities.ts';
 import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
+import { isTracktionPlaybackRate, type TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionAutomation, legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionEffects } from './tracktion-legacy-effects.ts';
@@ -23,18 +24,21 @@ function unsupported(feature: string): never {
 	throw new UnsupportedTracktionProjection(`This Soundscaper project uses ${feature}, which Tracktion project conversion does not support yet.`);
 }
 
-export function buildLegacyTracktionEdit(project: SoundscaperProject, previewTrackId?: string) {
+export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewTrackId, playbackRate = 1 }: TracktionEditProjection = {}) {
 	const { sampleRate, master, tempo } = project;
+	if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
+	const varispeed = playbackRate !== 1;
 	if (project.masterChannels !== 2 || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
 	if (project.nativePluginStates.length) unsupported('plug-in state');
 	if (project.sequences.length !== 1 || project.trackFolders.length) unsupported('multiple sequences or track folders');
 	if (project.tempoMap.events.length !== 1 || !Array.isArray(project.signatureMap.events)
 		|| project.signatureMap.events.length !== 1) unsupported('tempo or time signature changes');
-	if (project.takeGroups.length || project.projectBin.clips.length || project.timelineAnnotations.length
+	if (project.takeGroups.length || (!varispeed && project.projectBin.clips.length) || project.timelineAnnotations.length
 		|| project.masteringSequences.length || project.assistanceAssets.length
 		|| project.featureRequirements.requirements.some(({ featureId }) =>
 			featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph && featureId !== MIDI_COMPACT_SCORE_FEATURE_ID
-			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation && featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioEffects)
+			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation && featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioEffects
+			&& !(varispeed && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
 	if ([trackPlaylists, sessionSnapshots, subprojects].some((value) => Array.isArray(value) && value.length)) {
@@ -50,7 +54,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, previewTra
 		throw new Error('The Soundscaper preview track is unavailable.');
 	}
 	const routing = buildLegacyTracktionRouting(project, tracks);
-	const automation = buildLegacyTracktionAutomation(project);
+	const automation = buildLegacyTracktionAutomation(project, playbackRate);
 
 	const clips = new Map(project.clips.map((clip) => [clip.id, clip]));
 	const media = new Map(project.sources.map((source, index): [string, EditMedia] => {
@@ -79,6 +83,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, previewTra
 	const timeline = tracks.map((track) => {
 		const trackId = nextId();
 		const instrument = legacyMidiInstrument(track);
+		if (varispeed && instrument) unsupported('MIDI instrument varispeed');
 		if (!instrument && Object.keys(track.opaqueExtensions).length) unsupported('track extensions');
 		const synth = instrument ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
 		const source = { kind: 'track', id: track.id } as const;
@@ -100,7 +105,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, previewTra
 			}
 			if (instrument) unsupported('audio clips on a MIDI instrument track');
 			retainedSources.add(clip.sourceId);
-			return waveClip(clip, item, sampleRate, nextId());
+			return waveClip(clip, item, sampleRate, playbackRate, nextId());
 		});
 		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id: trackId, name: track.name, mute: track.mute, solo: track.solo, ...colour(track.color) },
@@ -120,8 +125,8 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, previewTra
 			element('TEMPO', { startBeat: 0, bpm: tempo.bpm, curve: 1 }),
 			element('TIMESIG', { startBeat: 0, ...tempo.timeSignature }),
 		].join('\n')),
-		element('TRANSPORT', { looping: project.loop.enabled, loopPoint1: project.loop.startFrame / sampleRate,
-			loopPoint2: project.loop.endFrame / sampleRate }),
+		element('TRANSPORT', { looping: project.loop.enabled, loopPoint1: project.loop.startFrame / sampleRate / playbackRate,
+			loopPoint2: project.loop.endFrame / sampleRate / playbackRate }),
 		masterVolume,
 		...(masterEffects.length ? [element('MASTERPLUGINS', {}, masterEffects.join('\n'))] : []),
 		...(routing.auxNumbers.size ? [element('AUXBUSNAMES', {}, project.mixer.sends.map((bus, index) =>
@@ -129,26 +134,30 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, previewTra
 		...timeline,
 		...buses,
 	].join('\n'));
-	return { edit, media, omitMedia: (sourceId: string) => (previewTrackId !== undefined || midiFallbacks.has(sourceId)) && !retainedSources.has(sourceId) };
+	return { edit, media, omitMedia: (sourceId: string) => (previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
+		&& !retainedSources.has(sourceId) };
 }
 
 function outputDevice(name: string): string {
 	return element('OUTPUTDEVICES', {}, element('DEVICE', { name }));
 }
 
-function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: number, id: number): string {
+function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: number, playbackRate: number, id: number): string {
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (clip.anchor !== 'sample' || durationFrames === undefined || timelineStartFrame === undefined
 		|| clip.warpMap || clip.stretchToTempo || clip.speedRatio !== 1 || clip.pitchCents !== 0
 		|| durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate) unsupported('musical or retimed audio clips');
 	if (clip.inverted || clip.envelope.length || clip.effects?.length || clip.groupId || clip.avLinkId || clip.binItemId
 		|| Object.keys(clip.opaqueExtensions).length) unsupported('audio clip processing or links');
+	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
+		unsupported('a playback timeline longer than 48 hours');
+	}
 	const offset = clip.reversed ? source.frameCount - clip.sourceStartFrame - clip.sourceDurationFrames : clip.sourceStartFrame;
 	return element('AUDIOCLIP', {
-		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate, length: durationFrames / sampleRate,
-		offset: offset / source.sampleRate, sync: 1, isReversed: clip.reversed, elastiqueMode: 0,
+		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
+		offset: offset / source.sampleRate / playbackRate, speed: playbackRate, sync: 1, isReversed: clip.reversed, elastiqueMode: 0,
 		mute: gain === 0, gain: gain === 0 ? 0 : 20 * Math.log10(gain),
-		fadeIn: clip.fadeInFrames / sampleRate, fadeOut: clip.fadeOutFrames / sampleRate,
+		fadeIn: clip.fadeInFrames / sampleRate / playbackRate, fadeOut: clip.fadeOutFrames / sampleRate / playbackRate,
 		fadeInType: fadeType(clip.fadeInFrames, clip.fadeInShape), fadeOutType: fadeType(clip.fadeOutFrames, clip.fadeOutShape),
 		...colour(clip.color),
 	});

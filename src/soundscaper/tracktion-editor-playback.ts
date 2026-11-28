@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
+import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import type { TracktionEditorPlayback } from './tracktion-editor-engine.ts';
 import type { TracktionOpenedProject, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
 
 interface DesktopPlaybackBridge extends TracktionProjectBridge {
-	openPlayback(archive: ArrayBuffer): Promise<TracktionOpenedProject>;
+	openPlayback(archive: ArrayBuffer, playbackRate?: number): Promise<TracktionOpenedProject>;
 }
 
 export function createTracktionEditorPlayback(store: AudioEditorProjectStore): TracktionEditorPlayback {
@@ -14,12 +15,20 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 	const host = desktop ? desktopPlayback(desktop) : createTracktionWebBridge(() => new Worker('/tracktion/tracktion-project-worker.js'));
 	return {
 		...host,
-		async open(project, signal) {
+		async open(project, signal, rate) {
+			const projection = rate === undefined ? undefined : { playbackRate: rate };
+			if (projection && !(await import('./tracktion-editor-render.ts')).canStageTracktionEdit(project, projection)) return null;
 			const { exportScapeProject } = await import('../common/editor/scape-project.js');
-			const { blob } = await exportScapeProject(project, store, { signal, maximumBlobBytes: 65 * 1024 * 1024 });
+			let blob: Blob | null;
+			try { ({ blob } = await exportScapeProject(project, store, { signal, maximumBlobBytes: 65 * 1024 * 1024 })); }
+			catch (error) {
+				const { FileSizeWarningRequiredError } = await import('../common/editor/controller/shared/file-size-warning.ts');
+				if (projection && error instanceof FileSizeWarningRequiredError) return null;
+				throw error;
+			}
 			signal.throwIfAborted();
 			if (!blob) throw new Error('Soundscaper could not stage the project for Tracktion playback.');
-			return (await host.openPlaybackArchive(blob)).sessionId;
+			return (await host.openPlaybackArchive(blob, projection)).sessionId;
 		},
 	};
 }
@@ -39,8 +48,8 @@ function desktopPlayback(desktop: DesktopPlaybackBridge) {
 			if (sessionId === id) sessionId = null;
 			listener(id, message, clipboard);
 		}) }),
-		openPlaybackArchive: (archive: Blob) => serialize(async () => {
-			const opened = await desktop.openPlayback(await archive.arrayBuffer());
+		openPlaybackArchive: (archive: Blob, projection?: TracktionEditProjection) => serialize(async () => {
+			const opened = await desktop.openPlayback(await archive.arrayBuffer(), projection?.playbackRate);
 			sessionId = opened.sessionId;
 			return opened;
 		}),

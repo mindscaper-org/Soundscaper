@@ -7,20 +7,35 @@ test.use({ browserCoverage: false });
 for (const shortcut of [false, true]) test(`native play-at-speed ${shortcut ? 'configured shortcut' : 'toolbar'} retires the audible Bin owner`, async ({ page }) => {
 	await page.addInitScript(() => {
 		globalThis.__round7SpeedOutputs = [];
+		globalThis.__tracktionVarispeedRates = [];
+		const post = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...ports) {
+			if (message?.request?.kind === 'openLegacyArchive' && message.request.projection?.playbackRate !== undefined) {
+				globalThis.__tracktionVarispeedRates.push(message.request.projection.playbackRate);
+			}
+			return Reflect.apply(post, this, [message, ...ports]);
+		};
 		const connect = AudioNode.prototype.connect;
 		AudioNode.prototype.connect = function (destination, ...ports) {
 			const result = Reflect.apply(connect, this, [destination, ...ports]);
 			if (destination === this.context.destination && this.context instanceof AudioContext) {
 				const analyser = this.context.createAnalyser(); analyser.fftSize = 2048;
 				Reflect.apply(connect, this, [analyser, ...ports]);
-				const output = { context: this.context, peak: 0, blocks: 0 };
+				const output = { context: this.context, peak: 0, blocks: 0, frequency: 0 };
 				globalThis.__round7SpeedOutputs.push(output);
 				const samples = new Float32Array(analyser.fftSize);
 				const interval = setInterval(() => {
 					if (this.context.state === 'closed') { clearInterval(interval); return; }
 					analyser.getFloatTimeDomainData(samples);
 					output.peak = samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
-					if (output.peak > .05) output.blocks++;
+					if (output.peak > .05) {
+						output.blocks++;
+						let crossings = 0;
+						for (let index = 1; index < samples.length; index++) {
+							if (samples[index - 1] <= 0 && samples[index] > 0) crossings++;
+						}
+						output.frequency = crossings * this.context.sampleRate / samples.length;
+					}
 				}, 20);
 			}
 			return result;
@@ -57,7 +72,10 @@ for (const shortcut of [false, true]) test(`native play-at-speed ${shortcut ? 'c
 	if (shortcut) await page.keyboard.press('Control+Alt+P');
 	else await editor.getByRole('button', { name: 'Play at speed', exact: true }).click();
 	await expect(editor.getByRole('button', { name: 'Pause play at speed', exact: true })).toBeVisible();
+	expect(await page.evaluate(() => globalThis.__tracktionVarispeedRates)).toEqual([1.25]);
 	await expect.poll(() => page.evaluate(index => globalThis.__round7SpeedOutputs.some((output, position) => position !== index && output.peak > .05), binOutput)).toBe(true);
+	await expect.poll(() => page.evaluate(index => globalThis.__round7SpeedOutputs.some((output, position) =>
+		position !== index && output.peak > .05 && Math.abs(output.frequency - 550) < 30), binOutput)).toBe(true);
 	await expect.poll(() => page.evaluate(index => globalThis.__round7SpeedOutputs[index].peak, binOutput)).toBeLessThan(.001);
 	await expect(card.getByRole('button', { name: /^Play:/u })).toBeVisible();
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();

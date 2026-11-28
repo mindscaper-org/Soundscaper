@@ -40,6 +40,7 @@ import type {
 } from './runtime-types.ts';
 import type { EngineAudioContext, EngineMeterSnapshot } from './public-api.ts';
 import type { EngineCutPreviewRenderer } from './cut-preview.ts';
+import type { EngineSpeedMixRenderer } from './prepared-speed-render.ts';
 
 export class AudioEditorEngineDisposedError extends Error {
 	readonly code = 'ENGINE_DISPOSED';
@@ -55,6 +56,7 @@ export interface EngineRuntimeOptions {
 	readonly offlineAudioContextFactory?: EngineOfflineContextFactory | null;
 	readonly softwareRenderer?: EngineSoftwareRenderer | null;
 	readonly cutPreviewRenderer?: EngineCutPreviewRenderer | null;
+	readonly speedMixRenderer?: EngineSpeedMixRenderer | null;
 	readonly audioWarpRealtimeAcceleration?: boolean;
 	readonly sourceResolver?: unknown;
 	readonly chunkStreamClient?: EngineRuntimeHost['chunkStreamClient'];
@@ -78,6 +80,7 @@ export function initializeEngineRuntime(
 		offlineAudioContextFactory,
 		softwareRenderer,
 		cutPreviewRenderer = null,
+		speedMixRenderer = null,
 		audioWarpRealtimeAcceleration,
 		sourceResolver,
 		chunkStreamClient,
@@ -100,6 +103,7 @@ export function initializeEngineRuntime(
 		: offlineAudioContextFactory;
 	engine.softwareRenderer = softwareRenderer || null;
 	engine.cutPreviewRenderer = cutPreviewRenderer;
+	engine.speedMixRenderer = speedMixRenderer;
 	engine.audioWarpRealtimeAcceleration = audioWarpRealtimeAcceleration
 		?? hasNativeAudioWarpAcceleration(engine.audioContextFactory);
 	engine.sourceResolver = normalizeSourceResolver(sourceResolver);
@@ -107,6 +111,7 @@ export function initializeEngineRuntime(
 	engine.chunkStreamClientFactory = chunkStreamClientFactory || (() => new ChunkStreamClient());
 	engine.chunkAudioNodeFactory = chunkAudioNodeFactory || createChunkStreamAudioNode;
 	engine.project = null;
+	engine.documentProject = null;
 	engine.projectGraphSelection = null;
 	engine.sources = new Map();
 	engine.chunkSources = new Map();
@@ -387,6 +392,7 @@ async [ENGINE_DISPOSE_RESOURCES]() {
 		this[ENGINE_CANCEL_SCRUB]();
 		this[ENGINE_HALT_GRAPH]();
 		this.project = null;
+		this.documentProject = null;
 		this.projectGraphSelection = null;
 		this.sources.clear();
 		this.chunkSources.clear();

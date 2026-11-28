@@ -26,6 +26,7 @@ loadProject(project, sourceBuffers = new Map(), options = {}) {
 			? inheritTrackFolderMediaStateProjectionV12(mediaProject, resolvedProject)
 			: resolvedProject;
 		this.project = runtimeProject || null;
+		this.documentProject = project ?? null;
 		capturePlaybackSourceResolver(this);
 		// One builder per session. Resolved here, and only here, so a scheduler,
 		// a scrub and a render of this project can never disagree about it.

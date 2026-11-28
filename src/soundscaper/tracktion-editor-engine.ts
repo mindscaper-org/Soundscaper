@@ -1,22 +1,32 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { clampFrame } from '../common/editor/engine/buffer-math.ts';
+import { clampFrame, normalizePlayAtSpeedRate } from '../common/editor/engine/buffer-math.ts';
 import { cancelCutPreviewRender } from '../common/editor/engine/cut-preview.ts';
 import type { EngineRuntimeOptions } from '../common/editor/engine/lifecycle.ts';
 import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
+import { tracktionPlaybackFrame } from './tracktion-edit-projection.ts';
 import type { TracktionPlaybackBand, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { startTracktionPlayback } from './tracktion-transport.ts';
 
 export interface TracktionEditorPlayback extends TracktionProjectBridge {
-	open(project: EngineProject, signal: AbortSignal): Promise<string>;
+	open(project: EngineProject, signal: AbortSignal, rate?: number): Promise<string | null>;
 	dispose(): Promise<void>;
 }
 
+type PlaybackMode = 'normal' | 'naive';
+type TracktionRun = Readonly<{
+	state: 'playing' | 'paused';
+	origin: number | null;
+	from: number;
+	rate: number;
+	mode: PlaybackMode;
+}>;
+
 /** The editor's Play command, position and transport state share the Tracktion clock. */
 export function createTracktionEditorEngine(options: EngineRuntimeOptions, playback: TracktionEditorPlayback): EnginePublicApi {
-	let run: Readonly<{ state: 'playing' | 'paused'; origin: number | null }> | null = null;
+	let run: TracktionRun | null = null;
 	let project: EngineProject | null = null;
 	const renderCutPreview = options.cutPreviewRenderer;
 	const engine = createAudioEditorEngine({ ...options,
@@ -33,15 +43,16 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	const existing = {
 		load: engine.loadProject.bind(engine), apply: engine.applyProject.bind(engine), dispose: engine.dispose.bind(engine),
 		position: engine.getPositionFrames.bind(engine), state: engine.getState.bind(engine),
-		play: engine.play.bind(engine),
+		play: engine.play.bind(engine), speed: engine.playAtSpeed.bind(engine),
 		seek: engine.seek.bind(engine), pause: engine.pause.bind(engine), stop: engine.stop.bind(engine),
 		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine), frequency: engine.setPlaybackFrequencyRange.bind(engine),
 	};
-	let active: Readonly<{ project: EngineProject; sessionId: string }> | null = null;
+	let active: Readonly<{ project: EngineProject; sessionId: string; rate: number }> | null = null;
 	let start: AbortController | null = null;
 	let nextStart = Promise.resolve();
 	let position = 0;
 	let probing = false;
+	let transportRevision = 0;
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let range: Parameters<EnginePublicApi['setPlayRange']>[0] = null;
 	let frequency: TracktionPlaybackBand | null = null;
@@ -52,11 +63,22 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		options.onPosition?.(frame, existing.state().durationFrames);
 	}
 
+	function timelineFrame(frame: number, rate: number): number {
+		const { durationFrames } = existing.state();
+		return frame === tracktionPlaybackFrame(durationFrames, rate) ? durationFrames : Math.round(frame * rate);
+	}
+
+	function needsSharedLoop(loop: ReturnType<EnginePublicApi['setLoop']>, rate: number): boolean {
+		const sampleRate = project?.sampleRate ?? 48_000;
+		return loop.enabled && ((loop.endFrame - loop.startFrame) / rate < 0.01 * sampleRate
+			|| loop.endFrame / rate > 48 * 3600 * sampleRate);
+	}
+
 	function end(state: 'paused' | 'stopped', frame = position): void {
 		clearInterval(timer);
 		timer = undefined;
 		if (!run) return;
-		run = state === 'paused' ? { state, origin: run.origin } : null;
+		run = state === 'paused' ? { ...run, state } : null;
 		retireFrequency();
 		selectionRun = null;
 		range = existing.range(null);
@@ -69,6 +91,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	}
 
 	function halt(state: 'paused' | 'stopped'): void {
+		transportRevision += 1;
 		start?.abort();
 		start = null;
 		retireFrequency();
@@ -90,7 +113,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 
 	const unsubscribe = playback.onPlaybackEnded?.((sessionId, observation) => {
 		if (run?.state !== 'playing' || active?.sessionId !== sessionId) return;
-		end('stopped', observation.frame);
+		end('stopped', timelineFrame(observation.frame, run.rate));
 	});
 	const unsubscribeLoss = playback.onProjectLost?.((sessionId) => {
 		if (active?.sessionId !== sessionId) return;
@@ -104,13 +127,69 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		probing = true;
 		void playback.request({ kind: 'transportStatus', sessionId }).then((observation) => {
 			if (run === observedRun && active?.sessionId === sessionId) {
-				if (observation.playing) report(observation.frame);
-				else end('stopped', observation.frame);
+				const frame = timelineFrame(observation.frame, observedRun.rate);
+				if (observation.playing) report(frame);
+				else end('stopped', frame);
 			}
 		}).catch((error: unknown) => {
 			if (run === observedRun && active?.sessionId === sessionId) { active = null; end('stopped'); }
 			console.error(error);
 		}).finally(() => { probing = false; });
+	}
+
+	async function beginPlayback(rate: number, mode: PlaybackMode, signal?: AbortSignal | null): Promise<boolean> {
+		const current = project;
+		if (!current || run?.state === 'playing' || signal?.aborted) return true;
+		transportRevision += 1;
+		cancelCutPreviewRender(engine);
+		const selection = mode === 'normal' ? range : null;
+		const band = frequency;
+		const abort = new AbortController();
+		const cancel = () => abort.abort();
+		start?.abort();
+		start = abort;
+		signal?.addEventListener('abort', cancel, { once: true });
+		const operation = nextStart.then(async () => {
+			if (abort.signal.aborted) return true;
+			if (active?.project !== current || active.rate !== rate) {
+				const sessionId = await playback.open(current, abort.signal, mode === 'naive' ? rate : undefined);
+				if (!sessionId) return abort.signal.aborted;
+				active = { project: current, sessionId, rate };
+			}
+			if (abort.signal.aborted) return true;
+			const { sessionId } = active;
+			const { loop, durationFrames } = existing.state();
+			const from = existing.position();
+			const startFrame = tracktionPlaybackFrame(loop.startFrame, rate);
+			const endFrame = tracktionPlaybackFrame(loop.endFrame, rate);
+			if (!selection && endFrame > startFrame) await playback.request({ kind: 'setLoop', sessionId,
+				enabled: loop.enabled, start: startFrame, end: endFrame });
+			const select = selection && {
+				start: from >= selection.startFrame && from < selection.endFrame ? from : selection.startFrame,
+				end: selection.endFrame,
+				...(band && { frequency: band }),
+			};
+			const cursor = from < durationFrames ? from : 0;
+			const origin = select?.start ?? (loop.enabled && (cursor < loop.startFrame || cursor >= loop.endFrame)
+				? loop.startFrame : cursor);
+			if (!select) await playback.request({ kind: 'seek', sessionId, frame: tracktionPlaybackFrame(origin, rate) });
+			if (abort.signal.aborted) return true;
+			await startTracktionPlayback(playback, sessionId, select ?? undefined);
+			if (abort.signal.aborted) { await playback.request({ kind: 'stop', sessionId }); return true; }
+			selectionRun = select && selection && { from: select.start, start: selection.startFrame, end: select.end };
+			run = { state: 'playing', origin: run?.origin ?? origin, from: origin, rate, mode };
+			report(origin);
+			options.onState?.('playing');
+			timer = setInterval(() => observe(sessionId), 50);
+			return true;
+		});
+		nextStart = operation.then(() => undefined, () => undefined);
+		try { return await operation; }
+		catch (error) { if (!abort.signal.aborted) throw error; return true; }
+		finally {
+			signal?.removeEventListener('abort', cancel);
+			if (start === abort) start = null;
+		}
 	}
 
 	const methods: Partial<EnginePublicApi> = {
@@ -119,55 +198,42 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			return existing.load(next, buffers, settings);
 		},
 		async applyProject(next, buffers, settings) {
-			await existing.apply(next, buffers, settings);
-			if (!settings?.signal?.aborted && settings?.isCurrent?.() !== false) replaceProject(next);
+			const resume = !settings?.signal?.aborted && run?.state === 'playing' && run.mode === 'naive' && next !== project
+				&& next && project && next.id === project.id && next.sampleRate === project.sampleRate ? run : null;
+			if (resume) halt('paused');
+			const applied = existing.apply(next, buffers, settings);
+			const revision = transportRevision;
+			await applied;
+			if (settings?.signal?.aborted || settings?.isCurrent?.() === false) return;
+			const resumeCurrent = revision === transportRevision ? resume : null;
+			if (run || start) replaceProject(next);
+			else project = next;
+			if (resumeCurrent) {
+				run = { ...resumeCurrent, state: 'paused' };
+				await engine.playAtSpeed(resumeCurrent.rate, settings?.signal ? { signal: settings.signal } : undefined);
+			}
 		},
 		async play(playOptions) {
 			if (!project || run?.state === 'playing') return;
-			cancelCutPreviewRender(engine);
 			if (!range && existing.state().cutPreview) return await existing.play(playOptions);
-			const selection = range;
-			const band = frequency;
-			const current = project;
-			const abort = new AbortController();
-			start?.abort();
-			start = abort;
-			const operation = nextStart.then(async () => {
-				if (abort.signal.aborted) return;
-				if (active?.project !== current) active = { project: current, sessionId: await playback.open(current, abort.signal) };
-				if (abort.signal.aborted) return;
-				const { sessionId } = active;
-				const { loop, durationFrames } = existing.state();
-				const from = existing.position();
-				if (!selection && loop.endFrame > loop.startFrame) await playback.request({ kind: 'setLoop', sessionId,
-					enabled: loop.enabled, start: loop.startFrame, end: loop.endFrame });
-				const select = selection && {
-					start: from >= selection.startFrame && from < selection.endFrame ? from : selection.startFrame,
-					end: selection.endFrame,
-					...(band && { frequency: band }),
-				};
-				const cursor = from < durationFrames ? from : 0;
-				const origin = select?.start ?? (loop.enabled && (cursor < loop.startFrame || cursor >= loop.endFrame)
-					? loop.startFrame : cursor);
-				if (!select) await playback.request({ kind: 'seek', sessionId, frame: origin });
-				if (abort.signal.aborted) return;
-				await startTracktionPlayback(playback, sessionId, select ?? undefined);
-				if (abort.signal.aborted) { await playback.request({ kind: 'stop', sessionId }); return; }
-				selectionRun = select && selection && { from: select.start, start: selection.startFrame, end: select.end };
-				run = { state: 'playing', origin: run?.origin ?? origin };
-				report(origin);
-				options.onState?.('playing');
-				timer = setInterval(() => observe(sessionId), 50);
-			});
-			nextStart = operation.catch(() => undefined);
-			try { await operation; }
-			catch (error) { if (!abort.signal.aborted) throw error; }
-			finally { if (start === abort) start = null; }
+			await beginPlayback(1, 'normal');
+		},
+		async playAtSpeed(rate, playOptions) {
+			if (run?.state === 'playing') return;
+			if (!project) return await existing.speed(rate, playOptions);
+			const speed = normalizePlayAtSpeedRate(rate);
+			const { loop } = existing.state();
+			if (playOptions?.preservePitch || playOptions?.clockedStart || playOptions?.onBeforeStart || needsSharedLoop(loop, speed)
+				|| !await beginPlayback(speed, 'naive', playOptions?.signal)) {
+				await existing.speed(speed, playOptions);
+			}
 		},
 		getPositionFrames: () => run?.state === 'playing' ? position : existing.position(),
 		getState() {
 			const snapshot = existing.state();
 			return run ? { ...snapshot, state: run.state,
+				playbackRate: run.rate, playbackMode: run.mode,
+				...(run.mode === 'naive' && { playbackStartFrame: run.from, playbackEndFrame: snapshot.durationFrames }),
 				...(selectionRun && { playbackStartFrame: selectionRun.from, playbackEndFrame: selectionRun.end }) } : snapshot;
 		},
 		// A Web Audio node cannot adopt a change on behalf of a Tracktion Edit.
@@ -175,19 +241,27 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		pause: () => halt('paused'),
 		stop: () => halt('stopped'),
 		seek(frame) {
-			if (run?.state === 'paused') run = { state: 'paused', origin: null };
+			transportRevision += 1;
+			if (run?.state === 'paused') run = { ...run, origin: null };
 			const next = existing.seek(selectionRun ? clampFrame(frame, selectionRun.start, selectionRun.end) : frame);
 			if (run?.state === 'playing' && active) {
 				report(next);
-				void playback.request({ kind: 'seek', sessionId: active.sessionId, frame: next }).catch(console.error);
+				void playback.request({ kind: 'seek', sessionId: active.sessionId, frame: tracktionPlaybackFrame(next, run.rate) }).catch(console.error);
 			}
 			return next;
 		},
 		setLoop(...loop) {
 			const normalized = existing.loop(...loop);
 			if (run?.state === 'playing' && active && normalized.endFrame > normalized.startFrame) {
+				if (run.mode === 'naive' && needsSharedLoop(normalized, run.rate)) {
+					const { rate } = run;
+					halt('paused');
+					void engine.playAtSpeed(rate).catch(console.error);
+					return normalized;
+				}
 				void playback.request({ kind: 'setLoop', sessionId: active.sessionId,
-					enabled: normalized.enabled, start: normalized.startFrame, end: normalized.endFrame }).catch(console.error);
+					enabled: normalized.enabled, start: tracktionPlaybackFrame(normalized.startFrame, run.rate),
+					end: tracktionPlaybackFrame(normalized.endFrame, run.rate) }).catch(console.error);
 			}
 			return normalized;
 		},

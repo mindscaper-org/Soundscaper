@@ -9,6 +9,7 @@ import type {
 	EnginePublicApi,
 } from './public-api.ts';
 import type { ProjectGraph } from './project-graph.ts';
+import type { EngineSpeedMixRenderer } from './prepared-speed-render.ts';
 import type { ProjectGraphSelection } from './project-graph-selection.ts';
 import type { EngineChunkSource, EngineProject, EngineSourceResolver } from './types.ts';
 import {
@@ -90,12 +91,14 @@ export interface EngineRuntimeHost extends EnginePublicApi {
 	offlineAudioContextFactory: EngineOfflineContextFactory | null;
 	softwareRenderer: EngineSoftwareRenderer | null;
 	cutPreviewRenderer: EngineCutPreviewRenderer | null;
+	speedMixRenderer: EngineSpeedMixRenderer | null;
 	audioWarpRealtimeAcceleration: boolean;
 	sourceResolver: EngineSourceResolver | null;
 	chunkStreamClient: (ChunkStreamClientLike & { dispose?(): void }) | null;
 	chunkStreamClientFactory: () => ChunkStreamClientLike & { dispose?(): void };
 	chunkAudioNodeFactory: ChunkAudioNodeFactory;
 	project: EngineProject | null;
+	documentProject: EngineProject | null;
 	/** The builder every graph in this session compiles through; null while empty. */
 	projectGraphSelection: ProjectGraphSelection | null;
 	sources: Map<unknown, AudioBuffer>;

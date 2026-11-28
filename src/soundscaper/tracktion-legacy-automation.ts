@@ -7,7 +7,7 @@ import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 
-export function buildLegacyTracktionAutomation(project: SoundscaperProject): (source: MixerEndpointV21) => string | undefined {
+export function buildLegacyTracktionAutomation(project: SoundscaperProject, playbackRate = 1): (source: MixerEndpointV21) => string | undefined {
 	const curves = new Map<string, string>();
 	const tracks = new Set(project.tracks.map(({ id }) => id));
 	const buses = new Set([...project.mixer.groups, ...project.mixer.sends].map(({ id }) => id));
@@ -21,10 +21,10 @@ export function buildLegacyTracktionAutomation(project: SoundscaperProject): (so
 		const gain = address.parameterId === 'gain';
 		if (!lane.segments.every(({ kind }) => kind === 'hold' || (!gain && kind === 'linear'))) throw unsupported('interpolation');
 		const points = lane.points.map(({ position, value }, index) => {
-			if (typeof position !== 'number' || position > 48 * 3600 * project.sampleRate) throw unsupported('position');
+			if (typeof position !== 'number' || position / playbackRate > 48 * 3600 * project.sampleRate) throw unsupported('position');
 			const valid = gain ? value === 0 || (value >= 0.00001 && value <= 10 ** (6 / 20)) : value >= -1 && value <= 1;
 			if (!valid) throw unsupported('value');
-			return element('POINT', { t: position / project.sampleRate, v: gain ? legacyFaderPosition(value) : value,
+			return element('POINT', { t: position / project.sampleRate / playbackRate, v: gain ? legacyFaderPosition(value) : value,
 				c: lane.segments[index]?.kind === 'hold' ? 1 : 0 });
 		});
 		const key = mixerEndpointKeyV21(address.strip);
