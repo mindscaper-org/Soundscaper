@@ -6,6 +6,7 @@ import type { MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { PROJECT_FEATURE_CAPABILITY_IDS } from '../common/editor/project-feature-capabilities.ts';
 import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
+import { buildLegacyTracktionAutomation, legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
 import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } from './tracktion-legacy-midi.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
@@ -23,14 +24,14 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 	const { sampleRate, master, tempo } = project;
 	if (project.masterChannels !== 2 || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
 	if (project.nativePluginStates.length || master.effects.length) unsupported('plug-in or effect state');
-	if (project.automationLanes.length) unsupported('automation lanes');
 	if (project.sequences.length !== 1 || project.trackFolders.length) unsupported('multiple sequences or track folders');
 	if (project.tempoMap.events.length !== 1 || !Array.isArray(project.signatureMap.events)
 		|| project.signatureMap.events.length !== 1) unsupported('tempo or time signature changes');
 	if (project.takeGroups.length || project.projectBin.clips.length || project.timelineAnnotations.length
 		|| project.masteringSequences.length || project.assistanceAssets.length
 		|| project.featureRequirements.requirements.some(({ featureId }) =>
-			featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph && featureId !== MIDI_COMPACT_SCORE_FEATURE_ID)
+			featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph && featureId !== MIDI_COMPACT_SCORE_FEATURE_ID
+			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation)
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
 	if ([trackPlaylists, sessionSnapshots, subprojects].some((value) => Array.isArray(value) && value.length)) {
@@ -43,6 +44,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 		return track;
 	});
 	const routing = buildLegacyTracktionRouting(project, tracks);
+	const automation = buildLegacyTracktionAutomation(project);
 
 	const clips = new Map(project.clips.map((clip) => [clip.id, clip]));
 	const media = new Map(project.sources.map((source, index): [string, EditMedia] => {
@@ -55,13 +57,13 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 	const retainedSources = new Set<string>();
 	let id = 0;
 	const nextId = () => ++id;
-	const volume = (strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted = false) =>
-		element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: faderPosition(muted ? 0 : strip.gain), pan: strip.pan });
+	const volume = (strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted = false, curves?: string) =>
+		element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(muted ? 0 : strip.gain), pan: strip.pan }, curves);
 	const stripPlugins = (source: MixerEndpointV21, strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>): string[] => {
 		const sends = routing.sends(source);
 		const send = ({ bus, level, enabled }: (typeof sends)[number]) =>
-			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: faderPosition(level) });
-		return [...sends.filter(({ position }) => position === 'pre-fader').map(send), volume(strip),
+			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level) });
+		return [...sends.filter(({ position }) => position === 'pre-fader').map(send), volume(strip, false, automation(source)),
 			...sends.filter(({ position }) => position === 'post-fader').map(send)];
 	};
 	const masterVolume = element('MASTERVOLUME', {}, volume(master, master.mute));
@@ -156,9 +158,4 @@ function fadeType(frames: number, shape: number | undefined): number {
 	if (!frames || shape === undefined) return 1;
 	if (shape === 1) return 2;
 	return unsupported('custom fade curves');
-}
-
-// Tracktion VolumeAndPan stores the fader position rather than linear gain.
-function faderPosition(gain: number): number {
-	return gain === 0 ? 0 : Math.exp((20 * Math.log10(gain) - 6) / 20);
 }

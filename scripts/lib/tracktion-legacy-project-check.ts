@@ -131,6 +131,15 @@ export async function verifyTracktionWebLegacyProject(page: Page, site: URL): Pr
 	assertTone(reopenedMidiMix, 19_200, 4_800, 440);
 	assertTone(reopenedMidiMix, 25_200, 4_800, 493.88);
 
+	await openArchive('Automated session', await legacySoundscaperArchive({ automation: 'hold' }));
+	await page.getByRole('heading', { name: 'Automated session', exact: true }).waitFor();
+	const automated = await renderMix();
+	assert.equal(automated.length, 48_000 * 4);
+	assert.ok(Math.abs(automated.readInt16LE(12_000 * 4) - 4096) <= 1);
+	assert.ok(Math.abs(automated.readInt16LE(36_000 * 4) - 2048) <= 1);
+	await fileAction('Save project');
+	await page.getByRole('status').filter({ hasText: 'All changes saved locally' }).waitFor();
+
 	const archive = Buffer.from(zipSync(sidechainProjectEntries()));
 	const picked = page.waitForEvent('filechooser').then((chooser) => chooser.setFiles({
 		name: 'Sidechain.zip', mimeType: 'application/zip', buffer: archive,

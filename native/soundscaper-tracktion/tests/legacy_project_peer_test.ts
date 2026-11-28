@@ -108,6 +108,32 @@ test('desktop opens an editable legacy Soundscaper archive as a separate Trackti
 			assert.ok(Math.abs(wet.readInt16LE(64 * 4) - 1536 * multiplier) <= 1);
 			assert.ok(Math.abs(wet.readInt16LE(64 * 4 + 2) + 8192 * multiplier) <= 1);
 		}
+
+		selected = join(root, 'Automated mix.sscape');
+		await writeFile(selected, Buffer.from(await (await legacySoundscaperArchive({ automation: 'hold' })).arrayBuffer()));
+		const automated = await service.request(owner, { kind: 'open' });
+		assert.ok(automated && 'sessionId' in automated);
+		const [voice, muted] = automated.project.tracks;
+		assert.ok(voice && muted);
+		const lane = await service.request(owner, { kind: 'trackAutomation', sessionId: automated.sessionId, trackId: voice.id,
+			revision: 0, parameter: 'gainDb', offset: 0 });
+		assert.ok(lane && 'points' in lane);
+		assert.deepEqual(lane.points.map(({ frame, value, curve }) => [frame, Math.round(value * 100), curve]),
+			[[0, -602, 1], [24_000, -1204, 0]]);
+		const pan = await service.request(owner, { kind: 'trackAutomation', sessionId: automated.sessionId, trackId: muted.id,
+			revision: 0, parameter: 'pan', offset: 0 });
+		assert.ok(pan && 'points' in pan);
+		assert.deepEqual(pan.points.map(({ frame, value, curve }) => [frame, value, curve]), [[0, -0.5, 0], [24_000, 0.5, 0]]);
+		await service.request(owner, { kind: 'render', sessionId: automated.sessionId, revision: 0 });
+		const automatedMix = waveData(await readFile(output));
+		assert.equal(automatedMix.length, 48_000 * 4);
+		assert.ok(Math.abs(automatedMix.readInt16LE(12_000 * 4) - 4096) <= 1);
+		assert.ok(Math.abs(automatedMix.readInt16LE(36_000 * 4) - 2048) <= 1);
+
+		selected = join(root, 'Linear gain.sscape');
+		await writeFile(selected, Buffer.from(await (await legacySoundscaperArchive({ automation: 'linear' })).arrayBuffer()));
+		await assert.rejects(service.request(owner, { kind: 'open' }), /automation interpolation/u);
+		assert.deepEqual(await service.request(owner, { kind: 'project', sessionId: automated.sessionId, offset: 0 }), automated.project);
 	} finally {
 		try { await service.dispose(); }
 		finally { await rm(root, { recursive: true, force: true }); }

@@ -226,7 +226,9 @@ desktop composition, which also owns the existing project-library bridge.
 Opening a Soundscaper family-v1 `.sscape` or `.scape` archive creates a separate
 Tracktion Edit. The converter verifies the Scape document and audio digests,
 streams canonical PCM into owned WAVs, and maps supported clips, strip settings,
-group assignments and auxiliary sends into Tracktion state. Supported legacy
+group assignments and auxiliary sends into Tracktion state. Sample-based hold
+automation for gain and pan, and linear pan automation, use native curves on
+the converted track and bus faders. Supported legacy
 MIDI scores open as inline Tracktion notes and channel controllers with its
 built-in oscillator instrument. The converter verifies the archived fallback
 PCM and stages WAVs only for sources used by audio clips or retained as ordinary
