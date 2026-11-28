@@ -91,3 +91,62 @@ for (const kind of ['copyRange', 'cutRange'] as const) test(`Tracktion ${kind} p
 		} finally { await peer.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('Tracktion Paste reuses identical WAVs and keeps same-sized sources that differ at the last frame', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-paste-match-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const clipboardDirectory = join(root, 'clipboard');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const media = join(projectDirectory, 'media');
+	const launch = { executable, projectDirectory, exchangeDirectory, clipboardDirectory, stateDirectory: join(root, 'settings') };
+	const frames = 70_007;
+	const original = wavFixture(frames);
+	const changed = Buffer.from(original);
+	changed.writeInt16LE(-10_752, changed.length - 4);
+	changed.writeInt16LE(7_424, changed.length - 2);
+	const asset = 'a'.repeat(32);
+	try {
+		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(input, asset + '.wav'), original);
+		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		let owned: string;
+		let trackId: string;
+		try {
+			const { tracks: [track] } = await created.request({ kind: 'project', offset: 0 });
+			assert.ok(track);
+			trackId = track.id;
+			await created.request({ kind: 'importFile', trackId, revision: 0, asset, name: 'Source', start: 0 });
+			const [first] = await readdir(media);
+			assert.ok(first);
+			owned = first;
+			await created.request({ kind: 'copyRange', mode: 'leaveGap', revision: 1, trackId, start: 0, end: frames });
+			const copied = await created.request({ kind: 'pasteRange', mode: 'overlap', revision: 1, trackId, start: frames });
+			assert.deepEqual(await readdir(media), [owned]);
+			const undone = await created.request({ kind: 'undo', revision: copied.revision });
+			await created.request({ kind: 'save', revision: undone.revision });
+		} finally { await created.close(); }
+		await writeFile(join(media, owned), changed);
+
+		const reopened = launchTracktionPeer({ ...launch, mode: 'open' });
+		try {
+			const pasted = await reopened.request({ kind: 'pasteRange', mode: 'overlap', revision: 0, trackId, start: frames });
+			const files = await readdir(media);
+			assert.equal(files.length, 2);
+			const different = files.find((file) => file !== owned);
+			assert.ok(different);
+			assert.deepEqual(await readFile(join(media, owned)), changed);
+			assert.deepEqual(await readFile(join(media, different)), original);
+			await reopened.request({ kind: 'save', revision: pasted.revision });
+		} finally { await reopened.close(); }
+		const saved = launchTracktionPeer({ ...launch, mode: 'open' });
+		try {
+			await saved.request({ kind: 'render', revision: 0, asset });
+			const mix = waveData(await readFile(join(output, asset + '.wav')));
+			assert.deepEqual(mix, Buffer.concat([waveData(changed), waveData(original)]));
+		} finally { await saved.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});

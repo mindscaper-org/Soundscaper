@@ -4,6 +4,7 @@
 #include "staged_file_output.h"
 
 #include <algorithm>
+#include <cstring>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -46,6 +47,32 @@ Frame frameField(const juce::ValueTree& state, const juce::Identifier& name)
 juce::String mediaReference(const juce::File& file)
 {
 	return juce::String(mediaDirectory) + "/" + file.getFileName();
+}
+
+bool matchingWaveContent(const juce::File& existing, const juce::File& staged)
+{
+	auto remaining = existing.getSize();
+	if (remaining <= 0 || remaining != staged.getSize() || !existing.existsAsFile() || !staged.existsAsFile())
+		return false;
+
+	juce::FileInputStream existingInput(existing), stagedInput(staged);
+	if (!existingInput.openedOk() || !stagedInput.openedOk()) return false;
+
+	constexpr juce::int64 maximumChunk = 256 * 1024;
+	const auto chunk = std::min(remaining, maximumChunk);
+	juce::HeapBlock<char> existingBytes(static_cast<std::size_t>(chunk)), stagedBytes(static_cast<std::size_t>(chunk));
+	while (remaining > 0)
+	{
+		const auto bytes = static_cast<int>(std::min(remaining, chunk));
+		if (existingInput.read(existingBytes, bytes) != bytes || stagedInput.read(stagedBytes, bytes) != bytes
+		    || std::memcmp(existingBytes.getData(), stagedBytes.getData(), static_cast<std::size_t>(bytes)) != 0)
+			return false;
+		remaining -= bytes;
+	}
+	// Require both streams to finish at the compared size, even if a file changed after the size check.
+	char trailing = 0;
+	return existingInput.read(&trailing, 1) == 0 && stagedInput.read(&trailing, 1) == 0
+	    && existingInput.getStatus().wasOk() && stagedInput.getStatus().wasOk();
 }
 
 struct PasteClip
@@ -211,7 +238,7 @@ std::vector<IndexedClip> Session::pasteRange(Revision expected, RangePasteMode m
 				if (ownedMediaFile(mediaRoot, mediaReference(clip.source)) != clip.source)
 					throw std::invalid_argument(invalidClip);
 				auto target = media.getChildFile(clip.source.getFileName());
-				if (target.isSymbolicLink() || !target.hasIdenticalContentTo(clip.source))
+				if (target.isSymbolicLink() || !matchingWaveContent(target, clip.source))
 				{
 					while (target.exists() || target.isSymbolicLink()) target = media.getChildFile(juce::Uuid().toString() + ".wav");
 					addedFiles.push_back(target);
