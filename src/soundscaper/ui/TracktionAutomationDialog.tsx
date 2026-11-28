@@ -27,22 +27,23 @@ export function TracktionAutomationDialog({ track, onDismiss, failure, ...editor
 	readonly onDismiss: () => void;
 }) {
 	const dialog = useTracktionModalDialog();
-	const submittedField = useRef<string | undefined>(undefined);
+	const focusedField = useRef<string | undefined>(undefined);
 	useLayoutEffect(() => {
 		if (editor.busy) return;
-		const name = submittedField.current;
-		submittedField.current = undefined;
+		const name = focusedField.current;
+		focusedField.current = undefined;
 		const modal = dialog.current;
 		if (!modal || !name) return;
 		const { activeElement, body } = modal.ownerDocument;
 		if (activeElement !== body && activeElement !== modal) return;
-		const field = Array.from(modal.querySelectorAll<HTMLInputElement>('input[type="number"]')).find((input) => input.name === name);
+		const controls = modal.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input[type="number"], select[name="parameter"]');
+		const field = Array.from(controls).find((control) => control.name === name);
 		field?.focus({ preventScroll: true });
 	}, [dialog, editor.busy, editor.page]);
 
 	function editPoint(edit: TracktionAutomationEdit): void {
 		if (editor.busy) return;
-		if (edit.kind === 'setAutomationPoint') submittedField.current = dialog.current?.querySelector<HTMLInputElement>('input:focus')?.name;
+		if (edit.kind === 'setAutomationPoint') focusedField.current = dialog.current?.querySelector<HTMLInputElement>('input:focus')?.name;
 		editor.onEdit(edit);
 	}
 
@@ -53,9 +54,11 @@ export function TracktionAutomationDialog({ track, onDismiss, failure, ...editor
 		<h2>{copy.tracktionAutomation}</h2>
 		<fieldset disabled={editor.busy}>
 			<legend>{track}</legend>
-			<p><label>{copy.tracktionAutomationParameter} <select value={editor.parameter} onChange={(event) => {
-				const parameter = event.currentTarget.value;
-				if (isTracktionAutomationParameter(parameter)) editor.onPage(parameter, 0);
+			<p><label>{copy.tracktionAutomationParameter} <select name="parameter" value={editor.parameter} onChange={(event) => {
+				const control = event.currentTarget;
+				if (editor.busy || !isTracktionAutomationParameter(control.value)) return;
+				focusedField.current = control === control.ownerDocument.activeElement ? control.name : undefined;
+				editor.onPage(control.value, 0);
 			}}>
 				<option value="gainDb">{copy.gain} (dB)</option>
 				<option value="pan">{copy.pan}</option>

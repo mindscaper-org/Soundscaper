@@ -264,6 +264,16 @@ async function verifyNarrowAutomationFocus(page: Page, nav: Locator, editing: Lo
 	await page.keyboard.press('Enter');
 	await option('192 · -9.000').waitFor({ state: 'attached' });
 	assert.equal(await value.evaluate((element) => element === element.ownerDocument.activeElement), true);
+	const parameter = dialog.getByRole('combobox', { name: 'Parameter', exact: true });
+	const idle = page.locator('.tracktion-editor main[aria-busy=false]');
+	await parameter.focus();
+	await page.keyboard.press('ArrowDown');
+	await idle.waitFor();
+	assert.equal(await parameter.inputValue(), 'pan');
+	await page.keyboard.press('ArrowUp');
+	await idle.waitFor();
+	assert.equal(await parameter.inputValue(), 'gainDb', 'the keyboard can switch parameters again after loading the points');
+	await option('192 · -9.000').waitFor({ state: 'attached' });
 	await page.keyboard.press('Escape');
 	await dialog.waitFor({ state: 'detached' });
 }
