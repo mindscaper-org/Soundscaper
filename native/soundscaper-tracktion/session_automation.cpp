@@ -66,14 +66,22 @@ std::size_t Session::setAutomationPoint(Revision expected, TrackId track, TrackP
 	const auto slot = index ? static_cast<int>(*index) : -1;
 	const auto sameFrame = index && tracktion::toSamples(curve.getPointTime(slot), s.sampleRate) == point.frame;
 	if (sameFrame && curve.getPointValue(slot) == value && curve.getPointCurve(slot) == point.curve) return *index;
+	auto pointIndex = sameFrame ? slot : 0;
 	if (!sameFrame)
-		for (int i = 0; i < curve.getNumPoints(); ++i)
-			if (tracktion::toSamples(curve.getPointTime(i), s.sampleRate) == point.frame)
+	{
+		// Check display-frame collisions and select the same insertion point as Tracktion.
+		for (int i = 0; i < static_cast<int>(count); ++i)
+		{
+			const auto existing = curve.getPointTime(i);
+			if (tracktion::toSamples(existing, s.sampleRate) == point.frame)
 				throw std::invalid_argument("A Tracktion automation point already exists at this frame");
+			if (i != slot && existing <= time) pointIndex = i + 1;
+		}
+		if (index && slot < pointIndex) --pointIndex;
+	}
 
 	s.begin(index ? "Update automation point" : "Add automation point");
 	auto* undo = &s.edit->getUndoManager();
-	auto pointIndex = slot;
 	if (sameFrame)
 	{
 		curve.setPointValue(slot, value, undo);
@@ -82,7 +90,7 @@ std::size_t Session::setAutomationPoint(Revision expected, TrackId track, TrackP
 	else
 	{
 		if (index) curve.removePoint(slot, undo);
-		pointIndex = curve.addPoint(te::EditPosition(time), value, point.curve, undo);
+		curve.addPointAtIndex(pointIndex, time, value, point.curve, undo);
 	}
 	s.commit(true);
 	return static_cast<std::size_t>(pointIndex);

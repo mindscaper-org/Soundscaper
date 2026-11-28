@@ -39,6 +39,12 @@ function(soundscaper_patch_tracktion_automation_splice source destination)
 		[=[    std::optional<RetainedSegment> getSourceSegment (int index) const;
     void shiftSplicePoints (int first, std::int64_t frames, TimeDuration, double sampleRate, juce::UndoManager*);
     EditPosition createPosition (double) const;]=])
+	# The host validates rounded frame collisions and holds Tracktion's insertion index.
+	set(time_point_insert "    void addPointAtIndex (int index, TimePosition, float v, float c, juce::UndoManager*);")
+	soundscaper_replace_automation_source(curve_class "${time_point_insert}\n" "")
+	soundscaper_replace_automation_source(curve_class
+		"    int addPoint (EditPosition, float value, float curve, juce::UndoManager*);"
+		"    int addPoint (EditPosition, float value, float curve, juce::UndoManager*);\n${time_point_insert}")
 	file(CONFIGURE OUTPUT "${destination}/${curve_header}" CONTENT "${curve_class}" @ONLY)
 
 	set(curve_impl "${model}/tracktion_AutomationCurve.cpp")

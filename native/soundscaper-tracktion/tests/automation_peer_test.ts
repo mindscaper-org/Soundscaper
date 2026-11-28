@@ -288,3 +288,46 @@ test('the peer only admits timeline reuse for an applied Undo or Redo with histo
 	assert.throws(() => read({ revision: 4, itemId: null, timelineUnchanged: true }), /history timeline acknowledgement/u);
 	assert.throws(() => inspectTracktionReply({ ok: true, value: applied }, { kind: 'save', revision: 3 }), /unsupported field/u);
 });
+
+test('Tracktion point insertion respects non-aligned saved point frames and moved indices', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-saved-automation-order-'));
+	const projectDirectory = join(root, 'project');
+	const launch = { executable, projectDirectory, exchangeDirectory: root, stateDirectory: join(root, 'state') };
+	try {
+		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		let trackId: string;
+		try {
+			const [track] = (await created.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			trackId = track.id;
+			for (const [revision, frame] of [48, 96, 144].entries()) {
+				await created.request({ kind: 'setAutomationPoint', trackId, parameter: 'gainDb',
+					revision, index: null, frame, value: -6, curve: 0 });
+			}
+			await created.request({ kind: 'save', revision: 3 });
+		} finally { await created.close(); }
+		const file = join(projectDirectory, 'project.tracktionedit');
+		const edit = await readFile(file, 'utf8');
+		const [first, second, third, extra] = [...edit.matchAll(/<POINT\s[^>]*\/>/gu)].map(([point]) => point);
+		assert.ok(first && second && third && !extra);
+		const nonAligned = second.replace(/\bt="[^"]+"/u, 't="0.002004"');
+		assert.notEqual(nonAligned, second);
+		await writeFile(file, edit.replace(second, nonAligned));
+		const reopened = launchTracktionPeer({ ...launch, mode: 'open' });
+		try {
+			const lane = { trackId, parameter: 'gainDb' } as const;
+			const page = async (revision: number) => (await reopened.request({ ...lane, kind: 'trackAutomation', revision, offset: 0 })).points.map(({ frame }) => frame);
+			assert.deepEqual(await page(0), [48, 96, 144]);
+			const point = { ...lane, kind: 'setAutomationPoint', index: null, value: -9, curve: 0 } as const;
+			await assert.rejects(reopened.request({ ...point, revision: 0, frame: 96 }), /already exists/u);
+			const applied = await reopened.request({ ...point, revision: 0, frame: 120 });
+			assert.equal(applied.pointIndex, 2);
+			assert.deepEqual(await page(applied.revision), [48, 96, 120, 144]);
+			const moved = await reopened.request({ ...point, revision: applied.revision, index: 0, frame: 132 });
+			assert.equal(moved.pointIndex, 2);
+			assert.deepEqual(await page(moved.revision), [96, 120, 132, 144]);
+			const undone = await reopened.request({ kind: 'undo', revision: moved.revision });
+			assert.deepEqual(await page(undone.revision), [48, 96, 120, 144]);
+		} finally { await reopened.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
