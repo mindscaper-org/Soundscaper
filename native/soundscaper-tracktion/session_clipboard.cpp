@@ -117,7 +117,10 @@ std::vector<ClipId> Session::copyRange(Revision expected, RangeDeleteMode mode, 
 	{
 		if (ownedMediaFile(s.directory, mediaReference(source)) != source)
 			throw std::invalid_argument("The Tracktion clipboard requires project-owned audio");
-		copyOwnedWave(source, media.getChildFile(source.getFileName()), "Cannot preserve Tracktion clipboard media");
+		const auto stagedWave = media.getChildFile(source.getFileName());
+		copyOwnedWave(source, stagedWave, "Cannot preserve Tracktion clipboard media");
+		if (!hasReadableWaveFrames(stagedWave))
+			throw std::invalid_argument("The Tracktion clipboard requires complete project audio");
 	}
 	const juce::TemporaryFile staged(clipboard.getChildFile(selectionName));
 	if (!stageSelection(selection, staged.getFile()))
