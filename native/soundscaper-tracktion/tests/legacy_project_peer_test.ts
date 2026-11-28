@@ -96,6 +96,18 @@ test('desktop opens an editable legacy Soundscaper archive as a separate Trackti
 		assert.ok(coldRouting && 'sessionId' in coldRouting);
 		await service.request(owner, { kind: 'render', sessionId: coldRouting.sessionId, revision: 0 });
 		assert.deepEqual(waveData(await readFile(output)), pcm, 'Tracktion reopens the bus and applies its independently edited fader.');
+		for (const [aux, multiplier] of [['pre-fader', 1.5], ['post-fader', 1.25]] as const) {
+			selected = join(root, `Parallel ${aux}.sscape`);
+			await writeFile(selected, Buffer.from(await (await legacySoundscaperArchive({ aux })).arrayBuffer()));
+			const parallel = await service.request(owner, { kind: 'open' });
+			assert.ok(parallel && 'sessionId' in parallel);
+			assert.equal(parallel.project.tracks[2]?.name, 'Parallel return');
+			await service.request(owner, { kind: 'render', sessionId: parallel.sessionId, revision: 0 });
+			const wet = waveData(await readFile(output));
+			assert.equal(wet.length, 128 * 4);
+			assert.ok(Math.abs(wet.readInt16LE(64 * 4) - 1536 * multiplier) <= 1);
+			assert.ok(Math.abs(wet.readInt16LE(64 * 4 + 2) + 8192 * multiplier) <= 1);
+		}
 	} finally {
 		try { await service.dispose(); }
 		finally { await rm(root, { recursive: true, force: true }); }

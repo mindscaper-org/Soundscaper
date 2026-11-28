@@ -2,6 +2,7 @@
 
 import { MIDI_COMPACT_SCORE_FEATURE_ID } from '../common/editor/midi-compact-score.ts';
 import { readMidiClip } from '../common/editor/midi-model.ts';
+import type { MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { PROJECT_FEATURE_CAPABILITY_IDS } from '../common/editor/project-feature-capabilities.ts';
 import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
@@ -56,13 +57,21 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 	const nextId = () => ++id;
 	const volume = (strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted = false) =>
 		element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: faderPosition(muted ? 0 : strip.gain), pan: strip.pan });
+	const stripPlugins = (source: MixerEndpointV21, strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>): string[] => {
+		const sends = routing.sends(source);
+		const send = ({ bus, level, enabled }: (typeof sends)[number]) =>
+			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: faderPosition(level) });
+		return [...sends.filter(({ position }) => position === 'pre-fader').map(send), volume(strip),
+			...sends.filter(({ position }) => position === 'post-fader').map(send)];
+	};
 	const masterVolume = element('MASTERVOLUME', {}, volume(master, master.mute));
 	const timeline = tracks.map((track) => {
 		const trackId = nextId();
 		const waveform = legacyMidiWaveform(track);
 		if (waveform === undefined && Object.keys(track.opaqueExtensions).length) unsupported('track extensions');
 		const instrument = waveform === undefined ? '' : legacyMidiInstrumentPlugin(waveform, nextId());
-		const fader = volume(track);
+		const source = { kind: 'track', id: track.id } as const;
+		const plugins = stripPlugins(source, track);
 		const trackClips = track.clipIds.map((clipId) => {
 			const clip = clips.get(clipId);
 			if (clip?.kind !== 'audio') return unsupported('non-audio clips');
@@ -82,14 +91,18 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 			retainedSources.add(clip.sourceId);
 			return waveClip(clip, item, sampleRate, nextId());
 		});
-		const destination = outputDevice(routing.destination({ kind: 'track', id: track.id }));
+		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id: trackId, name: track.name, mute: track.mute, solo: track.solo, ...colour(track.color) },
-			[instrument, fader, destination, ...items].join('\n'));
+			[instrument, ...plugins, destination, ...items].join('\n'));
 	});
-	const buses = project.mixer.groups.map((bus) => {
-		const destination = outputDevice(routing.destination({ kind: 'mixer-node', id: bus.id }));
-		return element('TRACK', { id: nextId(), name: bus.name, mute: bus.mute, solo: bus.solo, ...colour(bus.color) },
-			[volume(bus), destination].join('\n'));
+	const buses = routing.buses.map((bus) => {
+		const id = nextId();
+		const source = { kind: 'mixer-node', id: bus.id } as const;
+		const auxiliary = routing.auxNumbers.get(bus.id);
+		const input = auxiliary === undefined ? '' : element('PLUGIN', { type: 'auxreturn', id: nextId(), enabled: true, busNum: auxiliary });
+		const destination = outputDevice(routing.destination(source));
+		return element('TRACK', { id, name: bus.name, mute: bus.mute, solo: bus.solo, ...colour(bus.color) },
+			[input, ...stripPlugins(source, bus), destination].join('\n'));
 	});
 	const edit = element('EDIT', { soundscaperProjectSampleRate: sampleRate, alwaysUseRelativePaths: true }, [
 		element('TEMPOSEQUENCE', {}, [
@@ -99,6 +112,8 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 		element('TRANSPORT', { looping: project.loop.enabled, loopPoint1: project.loop.startFrame / sampleRate,
 			loopPoint2: project.loop.endFrame / sampleRate }),
 		masterVolume,
+		...(routing.auxNumbers.size ? [element('AUXBUSNAMES', {}, project.mixer.sends.map((bus, index) =>
+			element('NAME', { bus: index, name: bus.name })).join('\n'))] : []),
 		...timeline,
 		...buses,
 	].join('\n'));
