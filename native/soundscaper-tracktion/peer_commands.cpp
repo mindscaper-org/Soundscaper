@@ -25,6 +25,8 @@ using peer_reply::indexedClipReply;
 using peer_reply::number;
 using peer_reply::pageCursor;
 using peer_reply::record;
+using peer_reply::transportObservation;
+using peer_reply::transportView;
 
 void requireFields(const juce::DynamicObject& request, std::initializer_list<const char*> fields)
 {
@@ -164,29 +166,7 @@ juce::var projectPageReply(const ProjectPage& project, size_t offset)
 	});
 }
 
-juce::var transportObservation(Session& session)
-{
-	auto view = record({
-		{"playing", session.isPlaying()}, {"recording", session.isRecording()},
-		{"frame", number(std::max(Frame{}, session.playbackPosition()))},
-	});
-	if (session.outputInterrupted()) view.getDynamicObject()->setProperty("outputInterrupted", true);
-	if (session.hasLoopOrPunchRecording()) view.getDynamicObject()->setProperty("loopOrPunchRecording", true);
-	if (const auto take = session.interruptedTake())
-		view.getDynamicObject()->setProperty("interruptedTake", record({
-			{"revision", number(take->revision)},
-			{"itemId", take->item ? juce::var(juce::String(std::to_string(*take->item))) : juce::var{}},
-		}));
-	return view;
-}
 
-juce::var transportView(Session& session)
-{
-	const auto ready = session.playbackReady();
-	auto view = transportObservation(session);
-	view.getDynamicObject()->setProperty("ready", ready);
-	return view;
-}
 }
 
 juce::var dispatch(Session& session, const juce::File& exchange, const juce::File& clipboard, const juce::var& value,
@@ -251,10 +231,18 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	{
 		if (kind == "play" || kind == "seek")
 		{
-			requireFields(request, {"frame"});
+			const auto withoutLoop = kind == "play" && request.hasProperty("withoutLoop");
+			if (withoutLoop)
+			{
+				requireFields(request, {"frame", "withoutLoop"});
+				const auto& enabled = request.getProperty("withoutLoop");
+				if (!enabled.isBool() || !static_cast<bool>(enabled))
+					throw std::invalid_argument("Playing without the short loop requires explicit opt-in");
+			}
+			else requireFields(request, {"frame"});
 			const auto frame = integer("frame");
 			if (kind == "seek") session.seek(frame);
-			else if (session.playbackReady()) session.play(frame);
+			else if (session.playbackReady()) session.play(frame, withoutLoop);
 		}
 		else if (kind == "setLoop")
 		{

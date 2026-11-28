@@ -368,11 +368,11 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 		run(async () => setAudioSetup(await bridge.request({ kind: 'audioHosts', sessionId })));
 	}
 
-	function controlPlayback(kind: 'play' | 'stop' | 'seek'): void {
+	function controlPlayback(kind: 'play' | 'stop' | 'seek', withoutLoop?: true): void {
 		if (!workspace) return;
 		const { sessionId } = workspace;
 		run(async () => {
-			const next = kind === 'play' ? await startTracktionPlayback(bridge, sessionId)
+			const next = kind === 'play' ? await startTracktionPlayback(bridge, sessionId, withoutLoop)
 				: await bridge.request(kind === 'seek' ? { kind, sessionId, frame: 0 } : { kind, sessionId });
 			setTransport(next);
 			if (!next.playing) setStatus('Stopped');
@@ -491,6 +491,9 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 					<button type="button" disabled={busy || recording || !workspace || transport?.playing} onClick={() => controlPlayback('play')}>
 						{transportCopy.play}
 					</button>
+					{transport?.shortPlaybackLoop && <button type="button" disabled={busy || recording || transport.playing} onClick={() => controlPlayback('play', true)}>
+						{transportCopy.playOnce}
+					</button>}
 					<button type="button" disabled={busy || (!recording && !transport?.playing)} onClick={() => {
 						if (recording) finishRecording(false);
 						else controlPlayback('stop');

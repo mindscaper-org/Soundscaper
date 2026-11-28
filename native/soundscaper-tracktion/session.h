@@ -187,9 +187,10 @@ public:
 	bool isPlaying() const;
 	bool isRecording() const;
 	bool hasLoopOrPunchRecording() const;
+	bool hasShortPlaybackLoop() const;
 	std::optional<TrackId> recordingTrack() const;
 	std::optional<InterruptedTake> interruptedTake() const;
-	void play(Frame start);
+	void play(Frame start, bool withoutLoop = false);
 	void seek(Frame);
 	void setLoop(bool enabled, Frame start, Frame end);
 	Frame playbackPosition() const;

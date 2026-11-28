@@ -14,6 +14,7 @@ import { waveData, wavFixture } from './wave_fixture.ts';
 
 import './recording_missing_guide_peer_test.ts';
 import './recording_modes_peer_test.ts';
+import './short_loop_peer_test.ts';
 
 test('Tracktion sustains PipeWire playback and can restart from the stopped playhead', {
 	skip: process.platform !== 'linux' || process.env.SOUNDSCAPER_TRACKTION_TEST_PIPEWIRE_OUTPUT !== '1',

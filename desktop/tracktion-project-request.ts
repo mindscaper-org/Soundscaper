@@ -67,8 +67,8 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 	}
 	const rangedRender = kind === 'render' && (Object.hasOwn(value, 'start') || Object.hasOwn(value, 'end'));
 	const required = rangedRender ? renderRangeFields : fields[kind as keyof typeof fields];
-	const request = readClosedDomainRecord(value, 'Tracktion request',
-		kind === 'startRecording' ? [...required, 'withoutLoopOrPunch'] : required, required);
+	const optIn = kind === 'startRecording' ? 'withoutLoopOrPunch' : kind === 'play' ? 'withoutLoop' : null;
+	const request = readClosedDomainRecord(value, 'Tracktion request', optIn ? [...required, optIn] : required, required);
 
 	if ('sessionId' in request && (typeof request.sessionId !== 'string' || !SESSION_ID.test(request.sessionId))) {
 		throw new TypeError('Invalid Tracktion session handle.');
@@ -115,6 +115,8 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 			if (typeof field !== 'string' || !field.trim() || Buffer.byteLength(field) > 128 || field.includes('\0')) {
 				throw new TypeError('Invalid Tracktion track name.');
 			}
+		} else if (key === 'withoutLoop') {
+			if (field !== true) throw new TypeError('Playing without the short loop requires explicit opt-in.');
 		} else if (key === 'withoutLoopOrPunch') {
 			if (field !== true) throw new TypeError('Recording without loop or punch requires explicit opt-in.');
 		} else if (key === 'enabled' || key === 'discard' || key === 'muted' || key === 'solo') {

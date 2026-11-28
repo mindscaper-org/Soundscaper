@@ -4,6 +4,7 @@
 
 #include "session.h"
 
+#include <algorithm>
 #include <initializer_list>
 #include <memory>
 #include <utility>
@@ -61,6 +62,31 @@ inline juce::var saveProject(Session& session, Revision revision)
 	session.save(revision);
 	return record({{"revision", number(session.revision())}, {"itemId", juce::var()}});
 #endif
+}
+
+inline juce::var transportObservation(Session& session)
+{
+	auto view = record({
+		{"playing", session.isPlaying()}, {"recording", session.isRecording()},
+		{"frame", number(std::max(Frame{}, session.playbackPosition()))},
+	});
+	if (session.outputInterrupted()) view.getDynamicObject()->setProperty("outputInterrupted", true);
+	if (session.hasLoopOrPunchRecording()) view.getDynamicObject()->setProperty("loopOrPunchRecording", true);
+	if (session.hasShortPlaybackLoop()) view.getDynamicObject()->setProperty("shortPlaybackLoop", true);
+	if (const auto take = session.interruptedTake())
+		view.getDynamicObject()->setProperty("interruptedTake", record({
+			{"revision", number(take->revision)},
+			{"itemId", take->item ? juce::var(juce::String(std::to_string(*take->item))) : juce::var{}},
+		}));
+	return view;
+}
+
+inline juce::var transportView(Session& session)
+{
+	const auto ready = session.playbackReady();
+	auto view = transportObservation(session);
+	view.getDynamicObject()->setProperty("ready", ready);
+	return view;
 }
 
 inline juce::var clipReply(const ClipView& clip)

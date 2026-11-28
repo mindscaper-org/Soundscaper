@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "session_state.h"
+#include "tracktion-transport-loop.inc"
 
 #include <algorithm>
 #include <functional>
@@ -290,7 +291,12 @@ void Session::watchAudioDevice()
 	s.deviceLossMonitor->startTimer(40);
 }
 
-void Session::play(Frame start)
+bool Session::hasShortPlaybackLoop() const
+{
+	return te::soundscaperHasShortPlaybackLoop(state->edit->getTransport());
+}
+
+void Session::play(Frame start, bool withoutLoop)
 {
 	auto& s = *state;
 	s.requireNoRecording();
@@ -298,8 +304,13 @@ void Session::play(Frame start)
 	if (s.playback == nullptr && !s.hasSystemOutput())
 		throw std::invalid_argument("Prepare the Tracktion playback device before playing");
 	auto& transport = s.edit->getTransport();
+	const auto shortLoop = hasShortPlaybackLoop();
+	if (shortLoop && !withoutLoop)
+		throw std::invalid_argument("The saved loop is too short for playback. Choose Play once to hear the project without looping.");
+	if (withoutLoop && !shortLoop)
+		throw std::invalid_argument("Play once is available when the saved loop is too short.");
 	const auto requested = s.position(start);
-	const auto end = transport.looping || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd();
+	const auto end = te::soundscaperPlaybackLoops(transport) || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd();
 	s.hostedCompletedFrame.store(-1);
 	s.playbackEnd.store(end);
 	transport.setPosition(end > 0 && start >= end ? tracktion::TimePosition{} : requested);
@@ -322,7 +333,7 @@ void Session::seek(Frame frame)
 	// Setting the stored position to its existing value leaves the active graph's playhead unchanged.
 	if (!sameActivePosition) return;
 	const auto loop = transport.getLoopRange();
-	const auto target = transport.looping ? std::clamp(position, loop.getStart(), loop.getEnd()) : position;
+	const auto target = te::soundscaperPlaybackLoops(transport) ? std::clamp(position, loop.getStart(), loop.getEnd()) : position;
 	transport.setPosition(target, target);
 }
 
@@ -341,7 +352,7 @@ void Session::setLoop(bool enabled, Frame start, Frame end)
 	}
 	transport.looping = enabled;
 	s.hostedCompletedFrame.store(-1);
-	s.playbackEnd.store(enabled || !isPlaying() || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd());
+	s.playbackEnd.store(te::soundscaperPlaybackLoops(transport) || !isPlaying() || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd());
 }
 
 Frame Session::playbackPosition() const

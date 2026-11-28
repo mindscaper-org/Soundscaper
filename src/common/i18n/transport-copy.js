@@ -6,6 +6,7 @@ export const TRANSPORT_COPY_BY_LOCALE = Object.freeze({
 			transport: 'Playback and recording',
 			jumpStart: 'Jump to project start',
 			play: 'Play',
+			playOnce: 'Play once',
 			pause: 'Pause',
 			resumePlayback: 'Resume playback',
 			playCutPreview: 'Cut preview',

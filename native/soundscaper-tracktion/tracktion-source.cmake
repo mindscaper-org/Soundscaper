@@ -25,6 +25,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/tracktion-wave-rate-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-automation-splice.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-fade-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-stretch-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-transport-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-edit-file-source.cmake")
 
 function(soundscaper_prepare_tracktion_source source destination)
@@ -436,17 +437,7 @@ const juce::Array<Clip*>& ClipOwner::getClips() const]=]
 		"    int numPreRenderBlocks = 0;"
 		"    int numPreRenderBlocks = 0;\n    bool waitDuringPreroll = true;")
 
-	# Preserve an explicitly chosen start sample even within the first 5 ms.
-	soundscaper_patch_tracktion_source("${source}" "${destination}"
-		"modules/tracktion_engine/playback/tracktion_TransportControl.cpp"
-		"07f46651b67377e32bd962204c27e3f1fe57e819f21cde4e65e1f884d35eb6c0"
-		[=[
-                else
-                {
-                    if (abs (transportState->startTime) < 0.005s)
-                        transportState->startTime = 0s;
-                }
-]=] "")
+	soundscaper_prepare_tracktion_transport("${source}" "${destination}")
 
 	# Complete the route change before recording. Otherwise its queued update
 	# can stop and re-punch the very take that used the new route.

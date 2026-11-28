@@ -96,6 +96,7 @@ export interface TracktionTransportObservation {
 	readonly frame: number;
 	readonly outputInterrupted?: true;
 	readonly loopOrPunchRecording?: true;
+	readonly shortPlaybackLoop?: true;
 	readonly interruptedTake?: TracktionEditResult;
 }
 
@@ -105,7 +106,8 @@ export interface TracktionTransportView extends TracktionTransportObservation {
 
 export type TracktionTransportCommand =
 	| Readonly<{ kind: 'transportStatus' | 'prepareOutput' | 'stop' }>
-	| Readonly<{ kind: 'play' | 'seek'; frame: number }>
+	| Readonly<{ kind: 'play'; frame: number; withoutLoop?: true }>
+	| Readonly<{ kind: 'seek'; frame: number }>
 	| Readonly<{ kind: 'setLoop'; enabled: boolean; start: number; end: number }>;
 
 export type TracktionRecordingCommand =
