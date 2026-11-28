@@ -58,10 +58,39 @@ async function verifyTracktionChooserHeldEnter(page, site) {
 	await page.getByRole('heading', { name: 'Clipboard destination', exact: true }).waitFor();
 }
 
+async function verifyTracktionEmbeddedMicrophonePolicy(browser, site) {
+	const page = await browser.newPage();
+	try {
+		const host = new URL('/__tracktion-microphone-policy-test', site);
+		await page.route(host.href, (route) => route.fulfill({
+			contentType: 'text/html',
+			headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' },
+			body: `<iframe title="Soundscaper" src="/embed${site.pathname}" width="1050" height="650"
+				sandbox="allow-scripts allow-same-origin" allow="microphone 'none'; cross-origin-isolated"></iframe>`,
+		}));
+		await page.goto(host.href);
+		const frame = page.frameLocator('iframe');
+		await frame.getByRole('heading', { name: 'Soundscaper Tracktion', exact: true }).waitFor();
+		assert.equal(await frame.locator('html').evaluate((element) => element.ownerDocument.featurePolicy.allowsFeature('microphone')), false);
+		await frame.getByText('File', { exact: true }).click();
+		await frame.getByRole('button', { name: 'New project', exact: true }).click();
+		const dialog = frame.getByRole('dialog', { name: 'New project', exact: true });
+		await dialog.getByRole('textbox').fill('Host disallows recording');
+		await dialog.getByRole('button', { name: 'New project', exact: true }).click();
+		await frame.getByRole('heading', { name: 'Host disallows recording', exact: true }).waitFor();
+		await frame.getByText('Playback and recording', { exact: true }).click();
+		assert.equal(await frame.getByRole('button', { name: 'Record onto the active track', exact: true }).count(), 0);
+		assert.equal(await frame.getByRole('button', { name: 'Play', exact: true }).isEnabled(), true);
+	} finally {
+		await page.close();
+	}
+}
+
 const site = new URL(process.argv[2] ?? 'http://127.0.0.1:4321/en/');
 for (const browserType of [chromium, firefox, webkit]) {
 	const browser = await browserType.launch();
 	try {
+		if (browserType === chromium) await verifyTracktionEmbeddedMicrophonePolicy(browser, site);
 		const context = await browser.newContext();
 		const page = await context.newPage();
 		const engineRequests = [];
