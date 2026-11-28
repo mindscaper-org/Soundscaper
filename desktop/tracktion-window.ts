@@ -8,6 +8,7 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess 
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
 import { IPC, READ_CAPABILITY_PREFIX } from './constants.js';
 import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
+import { DesktopMainWindowClose } from './main-window-recovery.ts';
 import { serveStaticFile } from './protocol.js';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
 import { createTracktionLiveInputService, tracktionLiveInputChannels } from './tracktion-live-input.ts';
@@ -78,8 +79,15 @@ export async function openTracktionWindow(options: {
 	});
 	window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 	window.webContents.on('will-navigate', (event) => event.preventDefault());
+	const windowClose = new DesktopMainWindowClose();
+	let closeReady = false;
+	const beginQuit = () => windowClose.beginQuit();
+	app.on('before-quit', beginQuit);
+	window.on('close', (event) => {
+		windowClose.intercept(event, closeReady, (request) => window.webContents.send(IPC.closeRequested, request));
+	});
 	window.webContents.on('will-prevent-unload', (event) => {
-		if (dialog.showMessageBoxSync(window, {
+		if (windowClose.isIntentionalShutdown || dialog.showMessageBoxSync(window, {
 			type: 'question', message: 'Close the current project and discard unsaved changes?',
 			buttons: ['Cancel', 'Discard changes'], defaultId: 0, cancelId: 0,
 		}) === 1) event.preventDefault();
@@ -109,6 +117,12 @@ export async function openTracktionWindow(options: {
 		ipcMain, windowFor: () => window.isDestroyed() ? null : window,
 		assertDocumentUrl: (url) => { if (url !== editorUrl) throw new Error('The Tracktion editor document is invalid.'); },
 	});
+	handle(IPC.windowCloseReady, () => { closeReady = true; });
+	handle(IPC.respondToClose, (_event, value) => {
+		const reason = windowClose.respond(value as Parameters<DesktopMainWindowClose['respond']>[0]);
+		if (reason === 'quit') app.quit();
+		else if (reason === 'window-close') window.close();
+	});
 	let documentOwner = {};
 	const ownerFor = () => documentOwner;
 	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
@@ -123,6 +137,8 @@ export async function openTracktionWindow(options: {
 		},
 	});
 	function retireDocumentOwner() {
+		closeReady = false;
+		windowClose.retireRenderer();
 		const retired = documentOwner;
 		documentOwner = {};
 		pendingProjects.retire(retired);
@@ -141,6 +157,9 @@ export async function openTracktionWindow(options: {
 	let disposal: Promise<void> | undefined;
 	function dispose(): Promise<void> {
 		if (disposal) return disposal;
+		app.removeListener('before-quit', beginQuit);
+		ipcMain.removeHandler(IPC.windowCloseReady);
+		ipcMain.removeHandler(IPC.respondToClose);
 		pendingProjects.detach();
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
 		ipcMain.removeHandler(TRACKTION_OPEN_PLAYBACK);

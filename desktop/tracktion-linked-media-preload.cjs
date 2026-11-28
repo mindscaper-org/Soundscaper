@@ -3,6 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const projectOpen = 'soundscaper:v1:event:project-open';
+const closeRequested = 'soundscaper:v1:event:close-requested';
 
 contextBridge.exposeInMainWorld('soundscaperLinkedMediaDesktop', Object.freeze({
 	chooseLinkedAudioOriginal: () => ipcRenderer.invoke('soundscaper:v1:linked-audio:choose'),
@@ -24,7 +25,15 @@ contextBridge.exposeInMainWorld('soundscaperLinkedMediaDesktop', Object.freeze({
 	restoreProjectFile: (id) => ipcRenderer.invoke('soundscaper:v1:project-saving:restoreProjectFile', id),
 	confirmProjectSave: (request) => ipcRenderer.invoke('soundscaper:v1:project-saving:confirmProjectSave', request),
 	signalProjectOpenReady: () => ipcRenderer.invoke('soundscaper:v1:renderer:ready'),
+	signalReady: () => ipcRenderer.invoke('soundscaper:v1:close:ready'),
+	respondToClose: (value) => ipcRenderer.invoke('soundscaper:v1:close:respond', { requestId: value?.requestId, allow: value?.allow === true }),
 	resolveExternalMedia: (request) => ipcRenderer.invoke('soundscaper:v1:external-media:resolve', request),
+	onCloseRequested(listener) {
+		if (typeof listener !== 'function') throw new TypeError('A close listener is required.');
+		const handler = (_event, request) => listener(request);
+		ipcRenderer.on(closeRequested, handler);
+		return () => { ipcRenderer.removeListener(closeRequested, handler); };
+	},
 	onOpenProject(listener) {
 		if (typeof listener !== 'function') throw new TypeError('A project-open listener is required.');
 		const handler = (_event, descriptor) => listener(descriptor,

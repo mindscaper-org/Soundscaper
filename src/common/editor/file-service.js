@@ -71,6 +71,7 @@ export function createAudioEditorFileService(options = {}) {
 		isDesktop,
 		desktopProjectFilesAvailable: typeof linkedMediaBridge?.chooseProjectFiles === 'function',
 		desktopProjectSavingAvailable: Boolean(saveBridge),
+		desktopWindowClosingAvailable: typeof linkedMediaBridge?.onCloseRequested === 'function',
 		signalProjectOpenReady: () => linkedMediaBridge?.signalProjectOpenReady?.(),
 		browserProjectPickerAvailable: !isDesktop && typeof scope.showOpenFilePicker === 'function',
 		chooseBrowserProjectFiles: async () => (await import('./browser-project-files.ts')).chooseBrowserProjectFiles(scope),
@@ -122,8 +123,8 @@ export function createAudioEditorFileService(options = {}) {
 		writeFile,
 		saveFile,
 		createDownload,
-		signalReady: () => bridge?.signalReady?.(),
-		respondToClose: (request) => bridge?.respondToClose?.(request),
+		signalReady: () => linkedMediaBridge?.signalReady?.(),
+		respondToClose: (request) => linkedMediaBridge?.respondToClose?.(request),
 		setLocale: (locale) => bridge?.setLocale?.(locale),
 		getExternalFfmpegStatus: () => bridge?.getExternalFfmpegStatus?.() ?? null,
 		chooseExternalFfmpeg: () => bridge?.chooseExternalFfmpeg?.() ?? null,
@@ -152,7 +153,7 @@ export function createAudioEditorFileService(options = {}) {
 		editText: (command) => bridge?.editText?.(command),
 		onOpenProject: (listener) => subscribeBridgeEvent(linkedMediaBridge, 'onOpenProject', listener),
 		onMenuCommand: (listener) => subscribeBridgeEvent(bridge, 'onMenuCommand', listener),
-		onCloseRequested: (listener) => subscribeBridgeEvent(bridge, 'onCloseRequested', listener),
+		onCloseRequested: (listener) => subscribeBridgeEvent(linkedMediaBridge, 'onCloseRequested', listener),
 		onWindowStateChanged: (listener) => subscribeBridgeEvent(bridge, 'onWindowStateChanged', listener),
 	});
 	async function chooseFiles(request = {}) {

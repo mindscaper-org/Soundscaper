@@ -299,6 +299,7 @@ export const IPC = Object.freeze({
 	openFreesoundAuthorization: 'soundscaper:v1:freesound:authorize', openAudiocomAuthorization: 'soundscaper:v1:audiocom:authorize', openAudiocomLink: 'soundscaper:v1:audiocom:link',
 	editText: 'soundscaper:v1:text:edit',
 	rendererReady: 'soundscaper:v1:renderer:ready',
+	windowCloseReady: 'soundscaper:v1:close:ready',
 	respondToClose: 'soundscaper:v1:close:respond',
 	openProject: 'soundscaper:v1:event:project-open',
 	menuCommand: 'soundscaper:v1:event:menu-command',

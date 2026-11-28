@@ -241,6 +241,9 @@ File → Save and Save As use the desktop atomic publisher. The main process
 records the verified file identity and publication baseline in the existing
 profile, then restores the association when the project reopens. Saving to a
 file that has changed on disk requires choosing a destination again.
+Closing the window or quitting waits for the editor's active-work checks and
+its Save, Discard, or Cancel decision. An approved close drains the desktop
+services and releases the project library before process exit.
 
 The Tracktion utility process supervises the native peer, which owns the Edit,
 audio transport, and render. The desktop plug-in processes handle scanning,

@@ -120,8 +120,13 @@ async function start(): Promise<void> {
 		return;
 	}
 	mainWindow = running.window;
-	app.on('window-all-closed', () => {
-		void running.dispose().finally(() => plugins?.dispose()).then(() => app.quit(), (error: unknown) => {
+	app.on('window-all-closed', () => app.quit());
+	let shuttingDown = false;
+	app.on('will-quit', (event) => {
+		event.preventDefault();
+		if (shuttingDown) return;
+		shuttingDown = true;
+		void running.dispose().finally(() => plugins?.dispose()).then(() => app.exit(0), (error: unknown) => {
 			console.error(error);
 			app.exit(1);
 		});

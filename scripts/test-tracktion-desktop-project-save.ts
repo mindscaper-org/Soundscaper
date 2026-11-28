@@ -69,6 +69,27 @@ try {
 	assert.equal(await archiveTitle(original), 'After restart', 'Save As left the former original intact.');
 	assert.equal(await pickerCalls(app), 1, 'Save now targets the file chosen by Save As.');
 
+	await renameProject(page, 'Keep editing');
+	await installClosePrompt(app, 2);
+	await app.evaluate(({ BrowserWindow }) => {
+		const window = BrowserWindow.getAllWindows()[0];
+		window?.close();
+		window?.close();
+	});
+	await expectClosePrompt(app, 'Keep editing');
+	await answerClosePrompt(app);
+	await activeTitle(page, 'Keep editing');
+	assert.equal(await archiveTitle(alternate), 'Alternate edit', 'Cancel left the last saved archive in place.');
+	await renameProject(page, 'Save on quit');
+	await installClosePrompt(app, 0);
+	await closeApplication(app, 'quit', 'Save on quit');
+	app = undefined;
+	assert.equal(await archiveTitle(alternate), 'Save on quit', 'Quit waited for the changed project file to publish.');
+	await waitForAssociation(alternate);
+	app = await launch();
+	page = await app.firstWindow();
+	await activeTitle(page, 'Save on quit');
+
 	const externalChange = 'A different process replaced the file.';
 	await writeFile(alternate, externalChange);
 	await chooseDestination(app, null);
@@ -76,9 +97,26 @@ try {
 	await fileCommand(page, 'save-project');
 	await poll(async () => await pickerCalls(app!) === 1, 'Saving a replaced file did not ask for a new destination.');
 	assert.equal(await readFile(alternate, 'utf8'), externalChange);
-	console.log('Save retargeted the opened file across restart, Save As changed the destination, and a replaced file was preserved.');
+	await installClosePrompt(app, 0);
+	await requestApplicationClose(app, 'quit');
+	await expectClosePrompt(app, 'Unsaved editor change');
+	await answerClosePrompt(app);
+	await poll(async () => await pickerCalls(app!) === 2, 'Save on quit did not offer a new destination for the replaced file.');
+	await activeTitle(page, 'Unsaved editor change');
+	assert.equal(await readFile(alternate, 'utf8'), externalChange, 'Canceling the Save on quit destination preserved the replacement.');
+	await renameProject(page, 'Discard this edit');
+	await installClosePrompt(app, 1);
+	await closeApplication(app, 'window-close', 'Discard this edit');
+	app = undefined;
+	assert.equal(await readFile(alternate, 'utf8'), externalChange, 'Discard left the externally replaced file in place.');
+	console.log('Save retained the original across restart. Save As, Cancel, Save on quit and Discard preserved the correct archive.');
 } finally {
-	try { await app?.close(); }
+	try {
+		if (app) {
+			await app.evaluate(({ app }) => { setImmediate(() => app.exit()); }).catch(() => undefined);
+			await app.close();
+		}
+	}
 	finally { await rm(scratch, { recursive: true, force: true }); }
 }
 
@@ -97,6 +135,65 @@ async function chooseDestination(app: ElectronApplication, path: string | null):
 
 function pickerCalls(app: ElectronApplication): Promise<number> {
 	return app.evaluate(() => (globalThis as typeof globalThis & { tracktionSaveFixture: { calls: number } }).tracktionSaveFixture.calls);
+}
+
+interface CapturedClosePrompt {
+	readonly message: string;
+	readonly buttons: readonly string[];
+}
+
+interface CloseFixture {
+	readonly prompts: CapturedClosePrompt[];
+	answer?: () => void;
+}
+
+async function installClosePrompt(app: ElectronApplication, response: 0 | 1 | 2): Promise<void> {
+	await app.evaluate(({ dialog }, response) => {
+		const fixture: CloseFixture = { prompts: [] };
+		Object.assign(globalThis, { tracktionCloseFixture: fixture });
+		dialog.showMessageBox = (windowOrOptions: Electron.BaseWindow | Electron.MessageBoxOptions, options?: Electron.MessageBoxOptions) => {
+			const prompt = options ?? ('message' in windowOrOptions ? windowOrOptions : undefined);
+			fixture.prompts.push({ message: prompt?.message ?? '', buttons: prompt?.buttons ?? [] });
+			return new Promise(resolve => { fixture.answer = () => resolve({ response, checkboxChecked: false }); });
+		};
+		dialog.showMessageBoxSync = () => 0;
+	}, response);
+}
+
+async function expectClosePrompt(app: ElectronApplication, title: string): Promise<void> {
+	const readPrompts = () => app.evaluate(() => (globalThis as typeof globalThis & { tracktionCloseFixture: CloseFixture }).tracktionCloseFixture.prompts);
+	await poll(async () => (await readPrompts()).length > 0, 'Closing did not open the native Save, Discard and Cancel prompt.');
+	const prompts = await readPrompts();
+	assert.equal(prompts.length, 1, 'Repeated close attempts shared one prompt.');
+	assert.ok(prompts[0]?.message.includes(title));
+	assert.deepEqual(prompts[0].buttons, ['Save', 'Discard', 'Cancel']);
+}
+
+async function answerClosePrompt(app: ElectronApplication): Promise<void> {
+	await app.evaluate(() => {
+		const { answer } = (globalThis as typeof globalThis & { tracktionCloseFixture: CloseFixture }).tracktionCloseFixture;
+		setImmediate(() => answer?.());
+	});
+}
+
+async function requestApplicationClose(app: ElectronApplication, reason: 'quit' | 'window-close'): Promise<void> {
+	await app.evaluate(({ app, BrowserWindow }, reason) => {
+		setImmediate(() => {
+			if (reason === 'quit') app.quit();
+			else BrowserWindow.getAllWindows()[0]?.close();
+		});
+	}, reason);
+}
+
+async function closeApplication(app: ElectronApplication, reason: 'quit' | 'window-close', title: string): Promise<void> {
+	const electronProcess = app.process();
+	const closed = app.waitForEvent('close', { timeout: 15_000 });
+	void closed.catch(() => undefined);
+	await requestApplicationClose(app, reason);
+	await expectClosePrompt(app, title);
+	await answerClosePrompt(app);
+	await closed;
+	assert.equal(electronProcess.exitCode, 0);
 }
 
 async function openFileMenu(page: Page) {

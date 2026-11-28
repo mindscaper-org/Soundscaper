@@ -60,7 +60,7 @@ export function useDesktopEditorBridge({
 		return () => { disposed = true; port?.dispose(); };
 	}, [controller, fileService, onError]);
 	useEffect(() => {
-		if (!fileService.isDesktop) return undefined;
+		if (!fileService.isDesktop && !fileService.desktopWindowClosingAvailable) return undefined;
 		let active = true;
 		const handleMenuCommand = ({ command } = {}) => {
 			const edit = (action) => isDesktopTextEditingElement(document.activeElement, action)
