@@ -253,7 +253,7 @@ std::vector<IndexedClip> Session::pasteRange(Revision expected, RangePasteMode m
 					const auto last = tracktion::toSamples(curve.getLength(), s.sampleRate);
 					if (last < start) continue;
 					static_cast<void>(s.position(last + width));
-					curve.insertSpace(*parameter, at, tracktion::TimeDuration::fromSamples(width, s.sampleRate));
+					curve.insertTimePreservingShape(*parameter, at, width, s.sampleRate, &s.edit->getUndoManager());
 				}
 			}
 		}

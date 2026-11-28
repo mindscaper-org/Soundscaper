@@ -11,11 +11,14 @@ endfunction()
 function(soundscaper_patch_tracktion_automation_splice source destination)
 	set(model "modules/tracktion_engine/model/automation")
 	set(curve_header "${model}/tracktion_AutomationCurve.h")
-	soundscaper_patch_tracktion_source("${source}" "${destination}" "${curve_header}"
+	soundscaper_read_tracktion_source("${source}" "${curve_header}"
 		"8c4e204fbe62d04c17d957f4d45a8838a2fdd4427fa343ef8c58dab32a8e164b"
+		curve_class)
+	soundscaper_replace_automation_source(curve_class
 		"    void removePointsAndCloseGap (AutomatableParameter&, EditTimeRange, juce::UndoManager*);"
 		[=[    void removePointsAndCloseGap (AutomatableParameter&, EditTimeRange, juce::UndoManager*);
     void removeTimeRangePreservingShape (AutomatableParameter&, TimeRange, double sampleRate, juce::UndoManager*);
+    void insertTimePreservingShape (AutomatableParameter&, TimePosition, std::int64_t frames, double sampleRate, juce::UndoManager*);
 
     struct RetainedSegment
     {
@@ -31,6 +34,12 @@ function(soundscaper_patch_tracktion_automation_splice source destination)
     void clearRetainedSegment (int index, juce::UndoManager*);
     void updateRippleJoinValue (int index, float value, juce::UndoManager*);
 ]=])
+	soundscaper_replace_automation_source(curve_class
+		"    EditPosition createPosition (double) const;"
+		[=[    std::optional<RetainedSegment> getSourceSegment (int index) const;
+    void shiftSplicePoints (int first, std::int64_t frames, TimeDuration, double sampleRate, juce::UndoManager*);
+    EditPosition createPosition (double) const;]=])
+	file(CONFIGURE OUTPUT "${destination}/${curve_header}" CONTENT "${curve_class}" @ONLY)
 
 	set(curve_impl "${model}/tracktion_AutomationCurve.cpp")
 	soundscaper_read_tracktion_source("${source}" "${curve_impl}"

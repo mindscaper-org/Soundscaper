@@ -12,6 +12,13 @@ juce::String exactSeconds (double seconds)
     return juce::String (seconds, std::numeric_limits<double>::max_digits10, true);
 }
 
+juce::ValueTree splicePoint (TimePosition time, float value, float curve = 0.0f)
+{
+    auto point = AutomationCurve::AutomationPoint (EditPosition (time), value, curve).toValueTree();
+    point.setProperty (IDs::t, exactSeconds (time.inSeconds()), nullptr);
+    return point;
+}
+
 void writeRetainedSegment (juce::ValueTree point, const AutomationCurve::RetainedSegment& shape, juce::UndoManager* undo)
 {
     if (auto previous = point.getChildWithName (retainedSegmentType); previous.isValid())
@@ -113,6 +120,38 @@ void AutomationCurve::updateRippleJoinValue (int index, float value, juce::UndoM
         point.setProperty (rippleJoinProperty, value, undo);
 }
 
+std::optional<AutomationCurve::RetainedSegment> AutomationCurve::getSourceSegment (int index) const
+{
+    if (index < 0 || index + 1 >= getNumPoints())
+        return std::nullopt;
+
+    if (auto previous = getRetainedSegment (index))
+        return previous;
+
+    const auto start = getPointTime (index).inSeconds();
+    const auto end = getPointTime (index + 1).inSeconds();
+    if (start >= end)
+        return std::nullopt;
+
+    return RetainedSegment { start, end, start, getPointValue (index), getPointValue (index + 1), getPointCurve (index) };
+}
+
+void AutomationCurve::shiftSplicePoints (int first, std::int64_t frames, TimeDuration duration,
+                                         double sampleRate, juce::UndoManager* undo)
+{
+    const auto count = getNumPoints();
+    for (auto offset = 0; offset < count - first; ++offset)
+    {
+        // Shift in timeline order when removing time and in reverse order when inserting it.
+        const auto index = frames < 0 ? first + offset : count - 1 - offset;
+        const auto previous = getPointTime (index);
+        const auto frame = toSamples (previous, sampleRate);
+        const auto onGrid = sameRippleTime (previous.inSeconds(), TimePosition::fromSamples (frame, sampleRate).inSeconds());
+        const auto shifted = onGrid ? TimePosition::fromSamples (frame + frames, sampleRate) : previous + duration;
+        state.getChild (index).setProperty (IDs::t, exactSeconds (shifted.inSeconds()), undo);
+    }
+}
+
 void AutomationCurve::removeTimeRangePreservingShape (AutomatableParameter& param, TimeRange range, double sampleRate,
                                                       juce::UndoManager* undo)
 {
@@ -151,39 +190,15 @@ void AutomationCurve::removeTimeRangePreservingShape (AutomatableParameter& para
     const auto firstValue = getPointValue (0);
     const auto followingValue = suffix == count ? getPointValue (count - 1) : joinValue;
 
-    const auto readSegment = [this, count] (int left) -> std::optional<RetainedSegment>
-    {
-        if (left < 0 || left + 1 >= count)
-            return std::nullopt;
-
-        if (auto previous = getRetainedSegment (left))
-            return previous;
-
-        const auto start = getPointTime (left).inSeconds();
-        const auto end = getPointTime (left + 1).inSeconds();
-        if (start >= end)
-            return std::nullopt;
-
-        return RetainedSegment { start, end, start, getPointValue (left), getPointValue (left + 1), getPointCurve (left) };
-    };
-    const auto left = readSegment (prefix - 1);
+    const auto left = getSourceSegment (prefix - 1);
     const auto precedingValue = left ? left->valueAt (from.inSeconds(), getPointTime (prefix - 1).inSeconds()) : firstValue;
-    auto right = readSegment (suffix - 1);
+    auto right = getSourceSegment (suffix - 1);
     if (right)
         right->origin = juce::jlimit (right->start, right->end,
                                      right->origin + (to - getPointTime (suffix - 1)).inSeconds());
 
     const auto removedFrames = toSamples (to, sampleRate) - toSamples (from, sampleRate);
-    // Keep existing sub-sample timing and keep sample-aligned points on the project grid.
-    for (auto index = suffix; index < count; ++index)
-    {
-        const auto previous = getPointTime (index);
-        const auto frame = toSamples (previous, sampleRate);
-        const auto onGrid = sameRippleTime (previous.inSeconds(), TimePosition::fromSamples (frame, sampleRate).inSeconds());
-        const auto shifted = onGrid ? TimePosition::fromSamples (frame - removedFrames, sampleRate)
-                                    : previous - range.getLength();
-        state.getChild (index).setProperty (IDs::t, exactSeconds (shifted.inSeconds()), undo);
-    }
+    shiftSplicePoints (suffix, -removedFrames, -range.getLength(), sampleRate, undo);
 
     if (suffix == 0)
         return;
@@ -204,17 +219,72 @@ void AutomationCurve::removeTimeRangePreservingShape (AutomatableParameter& para
 
     if (from > TimePosition{} && precedingValue != followingValue)
     {
-        auto leftAnchor = AutomationPoint (EditPosition (from), precedingValue, 0.0f).toValueTree();
-        leftAnchor.setProperty (IDs::t, exactSeconds (from.inSeconds()), nullptr);
-        state.addChild (leftAnchor, spliceIndex++, undo);
+        state.addChild (splicePoint (from, precedingValue), spliceIndex++, undo);
     }
 
-    auto splice = AutomationPoint (EditPosition (from), followingValue, right ? right->curve : 0.0f).toValueTree();
-    splice.setProperty (IDs::t, exactSeconds (from.inSeconds()), nullptr);
+    auto splice = splicePoint (from, followingValue, right ? right->curve : 0.0f);
     splice.setProperty (rippleJoinProperty, joinValue, nullptr);
     if (right)
         writeRetainedSegment (splice, *right, nullptr);
     state.addChild (splice, spliceIndex, undo);
     checkParenthoodStatus (undo);
+}
+
+void AutomationCurve::insertTimePreservingShape (AutomatableParameter& param, TimePosition time, std::int64_t frames,
+                                                 double sampleRate, juce::UndoManager* undo)
+{
+    if (frames <= 0 || getNumPoints() == 0)
+        return;
+    const auto duration = TimeDuration::fromSamples (frames, sampleRate);
+    if (timeBase != TimeBase::time)
+    {
+        insertSpace (param, time, duration);
+        return;
+    }
+
+    const auto next = nextIndexAfter (time);
+    if (next == getNumPoints())
+        return;
+
+    AutomationIterator original (edit, *this);
+    original.setPosition (EditPosition (time));
+    const auto value = original.getCurrentValue();
+    const auto insideSegment = time < getPointTime (next);
+    const auto canShiftFirstPoint = next == 0 && (insideSegment || value == getPointValue (0));
+    const auto before = getSourceSegment (next - 1);
+    const auto incomingValue = before ? before->valueAt (time.inSeconds(), getPointTime (next - 1).inSeconds())
+                                      : getPointValue (0);
+    const auto isWholeStep = before && std::abs (before->curve) == 1.0f && incomingValue == value
+                             && ! getRetainedSegment (next - 1);
+
+    shiftSplicePoints (next, frames, duration, sampleRate, undo);
+    if (canShiftFirstPoint || isWholeStep)
+        return;
+
+    if (before)
+        writeRetainedSegment (state.getChild (next - 1), *before, undo);
+
+    const auto end = TimePosition::fromSamples (toSamples (time, sampleRate) + frames, sampleRate);
+    auto held = splicePoint (time, value);
+    if (incomingValue != value)
+        held.setProperty (rippleJoinProperty, value, nullptr);
+    if (insideSegment && before)
+    {
+        auto resumed = *before;
+        resumed.origin = juce::jlimit (resumed.start, resumed.end,
+                                       resumed.origin + (time - getPointTime (next - 1)).inSeconds());
+        auto right = splicePoint (end, value, resumed.curve);
+        writeRetainedSegment (right, resumed, nullptr);
+        state.addChild (right, next, undo);
+    }
+    else if (getPointValue (next) != value)
+    {
+        // The exact inserted value can precede a step at the next existing point.
+        writeRetainedSegment (held, { time.inSeconds(), end.inSeconds(), time.inSeconds(), value, value, 0.0f }, nullptr);
+    }
+    auto position = next;
+    if (next == 0 && time > TimePosition{} && incomingValue != value)
+        state.addChild (splicePoint (time, incomingValue), position++, undo);
+    state.addChild (held, position, undo);
 }
 }
