@@ -51,7 +51,7 @@ void test('taking the Tracktion clip dialog off screen closes its native modal w
 	assert.deepEqual(closedInDocument, [true]);
 });
 
-void test('the clip edit dialog reuses its options while changing selection and retrying', async (context) => {
+for (const kind of ['moveClip', 'duplicateClip'] as const) void test(`the ${kind} dialog keeps the destination when changing clips and retrying`, async (context) => {
 	const { window, document, root } = await mountEditor(context);
 	let clipLabelsRead = 0;
 	let trackLabelsRead = 0;
@@ -62,14 +62,17 @@ void test('the clip edit dialog reuses its options while changing selection and 
 	const commands: TracktionClipCommand[] = [];
 	const onApply = (command: TracktionClipCommand) => { commands.push(command); };
 	const onDismiss = () => assert.fail('The dialog should remain open');
-	const render = (busy: boolean, failure = '') => act(async () => root.render(<TracktionClipEditDialog kind="moveClip"
+	const render = (busy: boolean, failure = '') => act(async () => root.render(<TracktionClipEditDialog kind={kind}
 		clips={clips} tracks={tracks} sourceTrackId="source" busy={busy} failure={failure} onApply={onApply} onDismiss={onDismiss} />));
 	await render(false);
 	assert.equal(clipLabelsRead, 768);
 	assert.equal(trackLabelsRead, 2);
 	const picker = document.querySelector<HTMLSelectElement>('select');
-	assert.ok(picker);
+	const initialDestination = document.querySelector<HTMLSelectElement>('select[name="track"]');
+	assert.ok(picker && initialDestination);
 	assert.equal(picker.options.length, 768);
+	assert.equal(initialDestination.value, 'source');
+	initialDestination.value = 'destination';
 	await act(async () => {
 		picker.value = '767';
 		picker.dispatchEvent(new window.Event('change', { bubbles: true }));
@@ -79,10 +82,10 @@ void test('the clip edit dialog reuses its options while changing selection and 
 	const form = document.querySelector('form');
 	const submit = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
 	assert.ok(start && destination && form && submit);
-	assert.equal(start.value, String(767 * 128));
+	assert.equal(destination.value, 'destination');
+	assert.equal(start.value, String(kind === 'duplicateClip' ? clips[767].end : clips[767].start));
 	start.value = '100000';
-	destination.value = 'destination';
-	const command = { kind: 'moveClip', clipId: '767', trackId: 'destination', start: 100000 };
+	const command = { kind, clipId: '767', trackId: 'destination', start: 100000 };
 	const submitForm = async () => {
 		await act(async () => { form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); });
 	};

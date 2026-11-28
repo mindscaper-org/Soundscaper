@@ -81,6 +81,9 @@ export function TracktionClipEditDialog({ kind, clips, tracks, sourceTrackId, bu
 			<p><label>{copy.tracktionClip} <select value={clip.id} disabled={busy} onChange={(event) => { setId(event.currentTarget.value); }}>
 				{clipOptions}
 			</select></label></p>
+			{placing && <p><label>{copy.tracktionDestinationTrack} <select name="track" defaultValue={sourceTrackId} disabled={busy}>
+				{destinationOptions}
+			</select></label></p>}
 			<div key={clip.id}>
 				{kind === 'split' && <p><label>{copy.tracktionSplitFrame} <input type="number" name="frame" required step="1" disabled={busy}
 					min={clip.start + 1} max={clip.end - 1} defaultValue={clip.start + Math.floor((clip.end - clip.start) / 2)} />
@@ -91,13 +94,8 @@ export function TracktionClipEditDialog({ kind, clips, tracks, sourceTrackId, bu
 					<p><label>{copy.tracktionEndFrame} <input type="number" name="end" required step="1" disabled={busy}
 						min={clip.start + 1} max={clip.end} defaultValue={clip.end} /></label></p>
 				</>}
-				{placing && <>
-					<p><label>{copy.tracktionDestinationTrack} <select name="track" defaultValue={sourceTrackId} disabled={busy}>
-						{destinationOptions}
-					</select></label></p>
-					<p><label>{copy.tracktionStartFrame} <input type="number" name="start" required step="1" min="0" disabled={busy}
-						defaultValue={kind === 'duplicateClip' ? clip.end : clip.start} /></label></p>
-				</>}
+				{placing && <p><label>{copy.tracktionStartFrame} <input type="number" name="start" required step="1" min="0" disabled={busy}
+					defaultValue={kind === 'duplicateClip' ? clip.end : clip.start} /></label></p>}
 			</div>
 			{(validation || failure) && <p role="alert">{validation || failure}</p>}
 			<button type="submit" disabled={busy}>{CLIP_INTERACTIONS_COPY_BY_LOCALE.en.apply}</button>{' '}
