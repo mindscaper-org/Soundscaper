@@ -46,6 +46,9 @@ void Session::preparePlayback(int blockFrames, bool monoInput)
 	if (s.systemOutput || s.playback != nullptr || blockFrames < 32 || blockFrames > 4096)
 		throw std::invalid_argument("Tracktion playback requires one device block size from 32 to 4096");
 	auto& devices = s.engine.getDeviceManager();
+	// Hosted callbacks are paced by the output queue. JUCE reports load up to
+	// 1.0, so the device CPU limiter must not insert silent timeline stalls here.
+	devices.setCpuLimitBeforeMuting(1.0);
 	auto& playback = devices.getHostedAudioDeviceInterface();
 	te::HostedAudioDeviceInterface::Parameters format;
 	format.sampleRate = s.sampleRate;

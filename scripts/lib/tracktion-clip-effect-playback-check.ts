@@ -173,6 +173,40 @@ export async function verifyTracktionActiveJump(browser: Browser, site: URL): Pr
 	}
 }
 
+async function simulateHostedCallbackLoadOnReplay(page: Page): Promise<void> {
+	await page.route('**/tracktion/tracktion-project-worker.js', async (route) => {
+		const response = await route.fetch();
+		const worker = await response.text();
+		await route.fulfill({ response, body: worker + `
+{
+	const onMessage = self.onmessage;
+	let playCount = 0;
+	let readPlayback;
+	self.onmessage = (event) => {
+		const { kind } = event.data.request;
+		if (kind === 'play' && ++playCount === 2) {
+			const runtime = self.Module;
+			readPlayback = runtime._soundscaper_read_playback;
+			const now = self.performance.now;
+			runtime._soundscaper_read_playback = (...args) => {
+				// Report an expensive callback without slowing playback or changing the graph clock.
+				let elapsed = 0;
+				Object.defineProperty(self.performance, 'now', {
+					configurable: true,
+					value: () => now.call(self.performance) + (elapsed += 5),
+				});
+				try { return readPlayback(...args); }
+				finally { Reflect.deleteProperty(self.performance, 'now'); }
+			};
+		}
+		if (kind === 'startRecording' && readPlayback) self.Module._soundscaper_read_playback = readPlayback;
+		onMessage(event);
+	};
+}
+` });
+	});
+}
+
 export async function verifyTracktionPlaybackEnd(browser: Browser, site: URL): Promise<void> {
 	const frames = 12_013;
 	const partial = frames % 128;
@@ -181,8 +215,9 @@ export async function verifyTracktionPlaybackEnd(browser: Browser, site: URL): P
 		waveform.writeInt16LE(9_216, 44 + frame * 4);
 		waveform.writeInt16LE(6_144, 46 + frame * 4);
 	}
-	const page = await browser.newPage();
+	const page = await browser.newPage({ serviceWorkers: 'block' });
 	try {
+		await simulateHostedCallbackLoadOnReplay(page);
 		await page.addInitScript(() => {
 			const observed = window as ObservedOutput;
 			window.AudioWorkletNode = class extends AudioWorkletNode {
