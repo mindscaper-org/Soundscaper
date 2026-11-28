@@ -47,6 +47,43 @@ public:
 	juce::File recordingFile;
 };
 
+class BrowserSavedEdit final : private juce::ValueTree::Listener
+{
+public:
+	explicit BrowserSavedEdit(const juce::ValueTree& tree) : editState(tree) { editState.addListener(this); }
+	~BrowserSavedEdit() override { editState.removeListener(this); }
+
+	bool canReuse(te::Edit& edit, const juce::File& file)
+	{
+		if (changed || identifier == 0 || file.isSymbolicLink() || !file.hasWriteAccess()
+		    || file.getFileIdentifier() != identifier || file.getSize() != length || file.getLastModificationTime() != modified)
+			return false;
+		// Tracktion can flush plugin and track state outside the editor revision.
+		edit.flushState();
+		return !changed;
+	}
+
+	void published(const juce::File& file)
+	{
+		identifier = file.getFileIdentifier();
+		length = file.getSize();
+		modified = file.getLastModificationTime();
+		changed = false;
+	}
+
+private:
+	void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&) override { changed = true; }
+	void valueTreeChildAdded(juce::ValueTree&, juce::ValueTree&) override { changed = true; }
+	void valueTreeChildRemoved(juce::ValueTree&, juce::ValueTree&, int) override { changed = true; }
+	void valueTreeChildOrderChanged(juce::ValueTree&, int, int) override { changed = true; }
+
+	juce::ValueTree editState;
+	juce::uint64 identifier = 0;
+	juce::int64 length = 0;
+	juce::Time modified;
+	std::atomic_bool changed {true};
+};
+
 struct Session::State
 {
 	State(const juce::File& directory, const juce::File& stateDirectory, OpenMode, int sampleRate);
@@ -114,5 +151,6 @@ struct Session::State
 	std::unique_ptr<juce::Timer> deviceLossMonitor;
 	std::atomic<Frame> playbackEnd {-1};
 	std::atomic<Frame> hostedCompletedFrame {-1};
+	std::optional<BrowserSavedEdit> savedBrowserEdit;
 };
 }

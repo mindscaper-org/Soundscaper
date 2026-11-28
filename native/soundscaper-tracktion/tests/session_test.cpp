@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#include "browser_save_reuse_test.h"
 #include "hosted_playback_end_test.h"
 #include "project_archive.h"
 #include "session_test_support.h"
@@ -524,6 +525,7 @@ int main()
 		verifyClipPlacement(root);
 		verifyHostedAutomation(root);
 		soundscaper::tracktion_backend::test::verifyHostedPlaybackEnd(root);
+		soundscaper::tracktion_backend::test::verifyBrowserSaveReuse(root);
 		verifyRangeDelete(root);
 		verifyHostedRecording(root);
 		verifyOfflineEffect(root);

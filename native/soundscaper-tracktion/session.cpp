@@ -517,9 +517,18 @@ void Session::save(Revision expected, std::vector<std::string>* referencedMedia)
 	state->checkRevision(expected);
 	std::vector<std::string> names;
 	requireEditMedia(*state->edit, "The Tracktion project media is unavailable", referencedMedia ? &names : nullptr);
-	te::EditFileOperations files(*state->edit);
-	if (!files.writeToFile(state->editFile, false, requireReopenableEditSize))
-		throw std::invalid_argument("Cannot save the Tracktion Edit");
+	auto& saved = state->savedBrowserEdit;
+	if (!referencedMedia || !saved || !saved->canReuse(*state->edit, state->editFile))
+	{
+		te::EditFileOperations files(*state->edit);
+		if (!files.writeToFile(state->editFile, false, requireReopenableEditSize))
+			throw std::invalid_argument("Cannot save the Tracktion Edit");
+		if (referencedMedia)
+		{
+			if (!saved) saved.emplace(state->edit->state);
+			saved->published(state->editFile);
+		}
+	}
 	if (referencedMedia)
 	{
 		std::sort(names.begin(), names.end());
