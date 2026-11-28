@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { strToU8, zipSync } from 'fflate';
 import type { Locator, Page } from 'playwright-core';
 
 import { wavFixture, waveData } from '../../native/soundscaper-tracktion/tests/wave_fixture.ts';
@@ -232,6 +233,7 @@ export async function verifyTracktionNarrowMenus(page: Page, site: URL): Promise
 	await verifyNarrowRangeRetry(page, nav, editing);
 	await verifyNarrowMixerPrecision(page, nav, file, editing);
 	await verifyNarrowAutomationFocus(page, nav, editing);
+	await verifyNarrowMixerRetry(page, nav, file, editing);
 }
 
 async function verifyNarrowAutomationFocus(page: Page, nav: Locator, editing: Locator): Promise<void> {
@@ -318,6 +320,55 @@ async function verifyNarrowMixerPrecision(page: Page, nav: Locator, file: Locato
 	await page.keyboard.type('0');
 	await apply.tap();
 	assert.notDeepEqual(await render(), precise, 'expressly entering zero changes the fractional gain');
+}
+
+async function verifyNarrowMixerRetry(page: Page, nav: Locator, file: Locator, editing: Locator): Promise<void> {
+	const button = (name: string) => nav.getByRole('button', { name, exact: true });
+	const sourcePath = `media/${'a'.repeat(32)}.wav`;
+	const archive = Buffer.from(zipSync({
+		'project.tracktionedit': strToU8(`<EDIT projectID="0/13b96c2" soundscaperProjectSampleRate="48000" alwaysUseRelativePaths="1">
+			<TRACK id="1003" name="Authored track">
+				<AUDIOCLIP id="1010" name="Tone" source="${sourcePath}" start="0" length="${512 / 48_000}" offset="0" sync="0" />
+			</TRACK>
+		</EDIT>`),
+		[sourcePath]: wavFixture(512),
+	}));
+	await file.tap();
+	await button('Save project').tap();
+	await page.getByRole('status').getByText('All changes saved locally', { exact: true }).waitFor();
+	await file.tap();
+	await Promise.all([
+		page.waitForEvent('filechooser').then((picker) => picker.setFiles({
+			name: 'Authored mixer.zip', mimeType: 'application/zip', buffer: archive,
+		})),
+		button('Open project archive (ZIP)').tap(),
+	]);
+	await page.getByRole('heading', { name: 'Authored mixer', exact: true }).waitFor();
+	await page.getByText('Tone (0–512)', { exact: true }).waitFor();
+	await editing.tap();
+	await button('Mixer').tap();
+	const mixer = page.getByRole('dialog', { name: 'Mixer', exact: true });
+	const gain = mixer.getByRole('spinbutton', { name: /Gain/u });
+	const mute = mixer.getByRole('checkbox', { name: 'Mute', exact: true });
+	await mute.check();
+	await gain.fill('-6');
+	await page.keyboard.press('Enter');
+	const refusal = page.getByRole('alert').getByText('This Tracktion track has no volume and pan plugin', { exact: true });
+	await refusal.waitFor();
+	assert.equal(await mixer.isVisible(), true, 'a refused mixer change leaves the draft open');
+	assert.equal(await gain.inputValue(), '-6');
+	assert.equal(await mute.isChecked(), true);
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.type('0');
+	assert.equal(await gain.inputValue(), '0');
+	await page.keyboard.press('Enter');
+	await mixer.waitFor({ state: 'detached' });
+	await page.locator('.tracktion-editor main[aria-busy=false]').waitFor();
+	assert.equal(await refusal.count(), 0);
+	await editing.tap();
+	await button('Mixer').tap();
+	assert.equal(await mute.isChecked(), true);
+	await mixer.getByRole('button', { name: 'Cancel', exact: true }).tap();
 }
 
 async function verifyNarrowMoveRetry(page: Page, nav: Locator, editing: Locator): Promise<void> {

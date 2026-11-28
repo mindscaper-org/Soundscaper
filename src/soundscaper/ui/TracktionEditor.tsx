@@ -316,11 +316,11 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 	}
 
 	function applyMixer(mix: TracktionTrackMix): void {
-		setMixer(null);
 		if (!workspace?.selectedTrack) return;
 		const trackId = workspace.selectedTrack.id;
 		run(async () => {
 			const result = await bridge.request({ ...mix, kind: 'setTrackMix', trackId, sessionId: workspace.sessionId, revision: workspace.project.revision });
+			setMixer(null);
 			setWorkspace(await readTracktionWorkspaceWithCachedTracks(bridge, workspace, result));
 		});
 	}
@@ -526,7 +526,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 		{pasteFrame !== null && workspace?.selectedTrack && <TracktionPasteDialog trackId={workspace.selectedTrack.id} position={pasteFrame}
 			busy={busy} failure={failure} onApply={applyTimelineEdit} onDismiss={() => { setPasteFrame(null); setFailure(''); }} />}
 		{mixer && workspace?.selectedTrack && <TracktionMixerDialog track={workspace.selectedTrack.name}
-			mix={mixer} onApply={applyMixer} onDismiss={() => setMixer(null)} />}
+			mix={mixer} busy={busy} failure={failure} onApply={applyMixer} onDismiss={() => { setMixer(null); setFailure(''); }} />}
 		{automation && workspace?.selectedTrack && <TracktionAutomationDialog track={workspace.selectedTrack.name} {...automation}
 			busy={busy} failure={failure} onPage={showAutomation} onEdit={applyAutomation} onDismiss={() => { setAutomation(null); setFailure(''); }} />}
 		{effects && workspace?.selectedTrack && <TracktionEffectsDialog track={workspace.selectedTrack.name} {...effects}
@@ -535,7 +535,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 		<main aria-busy={busy}>
 			<h1>{workspace?.name ?? 'Soundscaper Tracktion'}</h1>
 			{visibleStatus && <p role="status">{visibleStatus}</p>}
-			{failure && !automation && !rangeEdit && !clipEdit && pasteFrame === null && <p role="alert">{failure}</p>}
+			{failure && !automation && !rangeEdit && !clipEdit && !mixer && pasteFrame === null && <p role="alert">{failure}</p>}
 			{workspace && <>
 				<TracktionTrackSelector label={trackCopy.track} value={workspace.selectedTrack?.id ?? ''} disabled={busy || recording}
 					onSelect={selectTrack}>{trackOptions}</TracktionTrackSelector>
