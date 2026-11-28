@@ -78,7 +78,6 @@ export const DESKTOP_SMOKE_EXPECTED_BRIDGE = Object.freeze([
 	'openNativePluginVendorUi',
 	'patchFinalPrefix',
 	'persistNativePluginState',
-	'persistentDelivery',
 	'planBatchSaveOutputs', 'prepareBatchSaveTarget', 'prepareOriginalOverwrite',
 	'probeHelperAvailability',
 	'pushNativeVampAnalyzerPcm',
@@ -155,7 +154,7 @@ export const SOUNDSCAPER_DESKTOP_SMOKE_EXPECTED_BRIDGE = Object.freeze(
 export const FRAMESCAPER_DESKTOP_SMOKE_EXPECTED_BRIDGE = Object.freeze([
 	...DESKTOP_SMOKE_EXPECTED_BRIDGE.filter((name) => ![
 		'blender',
-		'persistentDelivery', 'onMcpRequest', 'readMcpStatus', 'respondMcpRequest', 'startMcp', 'stopMcp',
+		'onMcpRequest', 'readMcpStatus', 'respondMcpRequest', 'startMcp', 'stopMcp',
 		'openFreesoundAuthorization', 'openAudiocomAuthorization', 'openAudiocomLink',
 	].includes(name)),
 	'projectLibrary',

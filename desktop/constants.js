@@ -305,18 +305,6 @@ export const IPC = Object.freeze({
 	mcpStatus: 'soundscaper:v1:mcp:status', mcpStart: 'soundscaper:v1:mcp:start', mcpStop: 'soundscaper:v1:mcp:stop', mcpResponse: 'soundscaper:v1:mcp:response', mcpRequest: 'soundscaper:v1:event:mcp-request',
 	closeRequested: 'soundscaper:v1:event:close-requested',
 	windowStateChanged: 'soundscaper:v1:event:window-state-changed',
-	deliverySelect: 'soundscaper:v1:delivery:root:select',
-	deliveryReauthorize: 'soundscaper:v1:delivery:root:reauthorize',
-	deliveryProjectIdentity: 'soundscaper:v1:delivery:project:identity',
-	deliveryEnqueueBatch: 'soundscaper:v1:delivery:queue:enqueue-batch',
-	deliveryList: 'soundscaper:v1:delivery:queue:list',
-	deliveryEvents: 'soundscaper:v1:delivery:queue:events',
-	deliveryPause: 'soundscaper:v1:delivery:queue:pause',
-	deliveryResume: 'soundscaper:v1:delivery:queue:resume',
-	deliveryReorder: 'soundscaper:v1:delivery:queue:reorder',
-	deliveryCancel: 'soundscaper:v1:delivery:queue:cancel',
-	deliveryRetry: 'soundscaper:v1:delivery:queue:retry',
-	deliveryWorkerPort: 'soundscaper:v1:delivery:worker:port',
 });
 
 // Mirrors the published handbook languages in documentation-links.ts. The

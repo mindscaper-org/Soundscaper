@@ -90,7 +90,6 @@ test('desktop smoke pins the complete sorted preload v1 bridge contract', () => 
 		'openNativePluginVendorUi',
 		'patchFinalPrefix',
 		'persistNativePluginState',
-		'persistentDelivery',
 		'planBatchSaveOutputs', 'prepareBatchSaveTarget', 'prepareOriginalOverwrite',
 		'probeHelperAvailability',
 		'pushNativeVampAnalyzerPcm',
@@ -140,17 +139,13 @@ test('desktop smoke bridge inventory equals the sandbox preload surface', async 
 	const source = await readDesktopPreloadSource();
 	const { bridge, framescaperBridge } = evaluatePreload(source);
 	assert.deepEqual(Object.keys(bridge).sort(), DESKTOP_SMOKE_EXPECTED_BRIDGE);
-	assert.deepEqual(Object.keys(bridge.persistentDelivery).sort(), [
-		'cancel', 'currentProjectIdentity', 'enqueueBatch', 'events', 'list', 'pause',
-		'reauthorizeDestination', 'reorder', 'resume', 'retry', 'selectDestination',
-	]);
 	assert.equal(Object.isFrozen(FRAMESCAPER_DESKTOP_SMOKE_EXPECTED_BRIDGE), true);
 	assert.deepEqual(Object.keys(framescaperBridge).sort(), FRAMESCAPER_DESKTOP_SMOKE_EXPECTED_BRIDGE);
 	assert.equal(Object.hasOwn(framescaperBridge, 'persistentDelivery'), false);
 	assert.deepEqual(FRAMESCAPER_DESKTOP_SMOKE_EXPECTED_BRIDGE, [
 		...DESKTOP_SMOKE_EXPECTED_BRIDGE.filter((name) => ![
 			'blender',
-			'persistentDelivery', 'onMcpRequest', 'readMcpStatus', 'respondMcpRequest', 'startMcp', 'stopMcp',
+			'onMcpRequest', 'readMcpStatus', 'respondMcpRequest', 'startMcp', 'stopMcp',
 			'openFreesoundAuthorization', 'openAudiocomAuthorization', 'openAudiocomLink',
 		].includes(name)),
 		'projectLibrary',

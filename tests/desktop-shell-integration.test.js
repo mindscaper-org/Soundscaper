@@ -202,7 +202,7 @@ test('sandbox preload exposes only the versioned narrow bridge', async () => {
 		].sort();
 	baseFields.push('cpuProfiler'); const mcpFields = ['readMcpStatus', 'startMcp', 'stopMcp', 'onMcpRequest', 'respondMcpRequest'];
 	const freesoundFields = ['openFreesoundAuthorization', 'openAudiocomAuthorization', 'openAudiocomLink'];
-	assert.deepEqual(Object.keys(bridge.v1).sort(), [...baseFields, 'blender', 'persistentDelivery', ...mcpFields, ...freesoundFields].sort());
+	assert.deepEqual(Object.keys(bridge.v1).sort(), [...baseFields, 'blender', ...mcpFields, ...freesoundFields].sort());
 	const framescaperBridge = exposed.get('framescaperDesktop');
 	assert.deepEqual(Object.keys(framescaperBridge.v1).sort(), [...baseFields, 'projectLibrary'].sort());
 	assert.equal(Object.isFrozen(framescaperBridge.v1.projectLibrary), true);
