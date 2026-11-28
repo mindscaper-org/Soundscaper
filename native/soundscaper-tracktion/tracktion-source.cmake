@@ -24,6 +24,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/tracktion-warp-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-wave-rate-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-automation-splice.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-fade-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-edit-file-source.cmake")
 
 function(soundscaper_prepare_tracktion_source source destination)
 	file(COPY "${source}/" DESTINATION "${destination}"
@@ -389,45 +390,7 @@ const juce::Array<Clip*>& ClipOwner::getClips() const]=]
 		"return newFile.getRelativePathFrom (editFile);"
 		"return newFile.getRelativePathFrom (editFile.getParentDirectory()).replaceCharacter (juce::File::getSeparatorChar(), '/');")
 
-	# Check host admission before staging XML, then verify every byte before
-	# replacing the Edit. JUCE's buffered XML writer can miss a short write.
-	soundscaper_patch_tracktion_source("${source}" "${destination}"
-		"modules/tracktion_engine/model/edit/tracktion_EditFileOperations.h"
-		"80a60b815aa6a02bbfe38c8d1a6507508cb24e86bbdb058551b730968f7c01f9"
-		"    bool writeToFile (const juce::File&, bool writeQuickBinaryVersion);"
-		"    bool writeToFile (const juce::File&, bool writeQuickBinaryVersion,\n                      const std::function<void (juce::int64)>& checkXmlSize = {});")
-	set(edit_file "modules/tracktion_engine/model/edit/tracktion_EditFileOperations.cpp")
-	soundscaper_read_tracktion_source("${source}" "${edit_file}"
-		"35d860cf315935251fd132ee094d0cdac3bdee26cb5063f872890c85b6778305" code)
-	string(REPLACE "bool EditFileOperations::writeToFile (const juce::File& file, bool writeQuickBinaryVersion)"
-		"bool EditFileOperations::writeToFile (const juce::File& file, bool writeQuickBinaryVersion,\n                                      const std::function<void (juce::int64)>& checkXmlSize)"
-		code "${code}")
-	string(REPLACE
-		[=[
-            if (auto xml = edit.state.createXml())
-                ok = xml->writeTo (file);
-
-            jassert (ok);
-]=] [=[
-            if (auto xml = edit.state.createXml())
-            {
-                juce::MemoryOutputStream bytes;
-                xml->writeTo (bytes, {});
-                const auto byteCount = static_cast<juce::int64> (bytes.getDataSize());
-                if (checkXmlSize)
-                    checkXmlSize (byteCount);
-                juce::TemporaryFile staging (file);
-                const auto& path = staging.getFile();
-                {
-                    juce::FileOutputStream out (path, 0);
-                    ok = out.openedOk() && out.write (bytes.getData(), bytes.getDataSize());
-                    out.flush();
-                    ok = ok && out.getStatus().wasOk() && path.getSize() == byteCount;
-                }
-                ok = ok && staging.overwriteTargetFileWithTemporary();
-            }
-]=] code "${code}")
-	file(CONFIGURE OUTPUT "${destination}/${edit_file}" CONTENT "${code}" @ONLY)
+	soundscaper_prepare_tracktion_edit_files("${source}" "${destination}")
 
 	# Completing the render loop after a failed audio write must report failure.
 	set(render_context "modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp")

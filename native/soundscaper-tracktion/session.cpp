@@ -520,8 +520,7 @@ void Session::save(Revision expected, std::vector<std::string>* referencedMedia)
 	auto& saved = state->savedBrowserEdit;
 	if (!referencedMedia || !saved || !saved->canReuse(*state->edit, state->editFile))
 	{
-		te::EditFileOperations files(*state->edit);
-		if (!files.writeToFile(state->editFile, false, requireReopenableEditSize))
+		if (!te::EditFileOperations::writeStandaloneXml(*state->edit, state->editFile, requireReopenableEditSize))
 			throw std::invalid_argument("Cannot save the Tracktion Edit");
 		if (referencedMedia)
 		{
