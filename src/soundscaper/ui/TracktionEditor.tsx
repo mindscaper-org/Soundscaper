@@ -14,9 +14,9 @@ import {
 } from '../tracktion-automation-contract.ts';
 import type { TracktionEffectInstallation, TracktionEffectPage, TracktionEffectSlot } from '../tracktion-effect-contract.ts';
 import type {
-	TracktionClipCommand, TracktionPasteCommand, TracktionProjectBridge, TracktionRangeCommand,
-	TracktionTrackMix, TracktionTransportObservation,
+	TracktionClipCommand, TracktionPasteCommand, TracktionProjectBridge, TracktionRangeCommand, TracktionTransportObservation,
 } from '../tracktion-project-contract.ts';
+import type { TracktionMixerEdit, TracktionTrackRouting } from '../tracktion-routing-contract.ts';
 import { startTracktionPlayback } from '../tracktion-transport.ts';
 import {
 	readOpenedTracktionWorkspace, readTracktionWorkspace, readTracktionWorkspaceAfterClipEdit, readTracktionWorkspaceAfterHistoryEdit,
@@ -59,7 +59,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 	const [rangeEdit, setRangeEdit] = useState<TracktionRangeCommand['kind'] | null>(null);
 	const [pasteFrame, setPasteFrame] = useState<number | null>(null);
 	const [hasClipboard, setHasClipboard] = useState(false);
-	const [mixer, setMixer] = useState<TracktionTrackMix | null>(null);
+	const [mixer, setMixer] = useState<TracktionTrackRouting | null>(null);
 	const [automation, setAutomation] = useState<{
 		parameter: TracktionAutomationParameter; offset: number; page: TracktionAutomationPage; selectedPointIndex: number | null;
 	} | null>(null);
@@ -306,17 +306,15 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 
 	function showMixer(): void {
 		if (!workspace?.selectedTrack) return;
-		const trackId = workspace.selectedTrack.id;
-		run(async () => setMixer(await bridge.request({
-			kind: 'trackMix', trackId, sessionId: workspace.sessionId, revision: workspace.project.revision,
-		})));
+		const { sessionId, project: { revision }, selectedTrack: { id: trackId } } = workspace;
+		run(async () => setMixer(await bridge.request({ kind: 'trackRouting', trackId, sessionId, revision })));
 	}
 
-	function applyMixer(mix: TracktionTrackMix): void {
+	function applyMixer(edit: TracktionMixerEdit): void {
 		if (!workspace?.selectedTrack) return;
 		const trackId = workspace.selectedTrack.id;
 		run(async () => {
-			const result = await bridge.request({ ...mix, kind: 'setTrackMix', trackId, sessionId: workspace.sessionId, revision: workspace.project.revision });
+			const result = await bridge.request({ ...edit, trackId, sessionId: workspace.sessionId, revision: workspace.project.revision });
 			setMixer(null);
 			setWorkspace(await readTracktionWorkspaceWithCachedTracks(bridge, workspace, result));
 		});
@@ -527,8 +525,8 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 			busy={busy} failure={failure} onApply={applyTimelineEdit} onDismiss={() => { setRangeEdit(null); setFailure(''); }} />}
 		{pasteFrame !== null && workspace?.selectedTrack && <TracktionPasteDialog trackId={workspace.selectedTrack.id} position={pasteFrame}
 			busy={busy} failure={failure} onApply={applyTimelineEdit} onDismiss={() => { setPasteFrame(null); setFailure(''); }} />}
-		{mixer && workspace?.selectedTrack && <TracktionMixerDialog track={workspace.selectedTrack.name}
-			mix={mixer} busy={busy} failure={failure} onApply={applyMixer} onDismiss={() => { setMixer(null); setFailure(''); }} />}
+		{mixer && workspace?.selectedTrack && <TracktionMixerDialog track={workspace.selectedTrack} tracks={tracks}
+			routing={mixer} busy={busy} failure={failure} onApply={applyMixer} onDismiss={() => { setMixer(null); setFailure(''); }} />}
 		{automation && workspace?.selectedTrack && <TracktionAutomationDialog track={workspace.selectedTrack.name} {...automation}
 			busy={busy} failure={failure} onPage={showAutomation} onEdit={applyAutomation} onDismiss={() => { setAutomation(null); setFailure(''); }} />}
 		{effects && workspace?.selectedTrack && <TracktionEffectsDialog track={workspace.selectedTrack.name} {...effects}

@@ -6,6 +6,7 @@ import { chromium, firefox, webkit } from 'playwright-core';
 import { verifyTracktionClipEffectPlayback } from './lib/tracktion-clip-effect-playback-check.ts';
 import { verifyTracktionWebLegacyProject } from './lib/tracktion-legacy-project-check.ts';
 import { verifyTracktionNarrowMenus, verifyTracktionScrollableMenus } from './lib/tracktion-narrow-menus-check.ts';
+import { verifyTracktionWebRouting } from './lib/tracktion-routing-check.ts';
 import { verifyTracktionWebEditor } from './lib/tracktion-web-editor-check.ts';
 
 async function verifyTracktionMenuTheme(page, file) {
@@ -138,6 +139,9 @@ for (const browserType of [chromium, firefox, webkit]) {
 		const legacy = await browser.newPage();
 		try { await verifyTracktionWebLegacyProject(legacy, site); }
 		finally { await legacy.close(); }
+		const routing = await browser.newPage();
+		try { await verifyTracktionWebRouting(routing, site); }
+		finally { await routing.close(); }
 		console.log(`${browserType.name()} passed the regular Soundscaper site workflow.`);
 	} finally {
 		await browser.close();

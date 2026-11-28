@@ -43,6 +43,7 @@
 		"../../scripts/lib/tracktion-legacy-project-check.ts",
 		"../../scripts/lib/tracktion-wasm-command-check.ts",
 		"../../scripts/lib/tracktion-narrow-menus-check.ts",
+		"../../scripts/lib/tracktion-routing-check.ts",
 		"../../scripts/lib/tracktion-web-editor-check.ts",
 		"../../scripts/test-tracktion-web-archives.ts",
 		"../../scripts/lib/ci-artifact-fetch.ts",

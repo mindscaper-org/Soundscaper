@@ -52,6 +52,10 @@ during export or save.
 On the Tracktion branch, the full-mix render processes tracks with their output
 set to None so their sidechain and send signals remain available. The render
 graph routes their direct audio to a sink, matching live playback.
+The Mixer changes Tracktion track outputs and configures a built-in compressor
+with an optional detector track. Routes use native Edit state and support undo
+and redo. The session checks the proposed connection against output, sidechain,
+submix, and auxiliary dependencies before creating it.
 
 The shared editor uses the automation model below.
 

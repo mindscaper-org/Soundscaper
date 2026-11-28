@@ -4,11 +4,13 @@ import type { TracktionAudioDeviceCommand, TracktionAudioDeviceReply, TracktionA
 import { isTracktionAutomationValue, TRACKTION_AUTOMATION_RANGES, type TracktionAutomationCommand,
 	type TracktionAutomationPage } from '../src/soundscaper/tracktion-automation-contract.ts';
 import type { TracktionEffectEdit, TracktionEffectPage } from '../src/soundscaper/tracktion-effect-contract.ts';
+import { readTracktionRouting, readTracktionTrackMix, type TracktionRoutingCommand, type TracktionTrackMix,
+	type TracktionTrackRouting } from '../src/soundscaper/tracktion-routing-contract.ts';
 import {
 	TRACKTION_CLIP_PAGE_LIMIT, TRACKTION_PASTE_REPLY_LIMIT, TRACKTION_RANGE_REMOVAL_REPLY_LIMIT, TRACKTION_TRACK_PAGE_SIZE,
 	type TracktionAutomationPointResult, type TracktionClipCommand, type TracktionClipPage,
 	type TracktionEditResult, type TracktionMixCommand, type TracktionProjectPage, type TracktionPasteCommand, type TracktionRangeCommand,
-	type TracktionRecordingCommand, type TracktionRecordingResult, type TracktionRenderCommand, type TracktionTrackMix,
+	type TracktionRecordingCommand, type TracktionRecordingResult, type TracktionRenderCommand,
 	type TracktionTransportCommand, type TracktionTransportObservation, type TracktionTransportView,
 } from '../src/soundscaper/tracktion-project-contract.ts';
 import { readClosedDomainArray, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
@@ -29,6 +31,7 @@ export type TracktionCommand =
 	| (Revision & Readonly<{ kind: 'duplicateTrack'; trackId: string }>)
 	| (Revision & Readonly<{ kind: 'insertOfflineEffect'; trackId: string }> & TracktionOfflineEffectIdentity)
 	| TracktionMixCommand
+	| TracktionRoutingCommand
 	| TracktionAutomationCommand
 	| TracktionEffectEdit
 	| (Revision & Readonly<{
@@ -52,6 +55,7 @@ export type TracktionReply<Command extends TracktionCommand> = Command extends {
 		: Command extends { kind: 'clips' } ? TracktionClipPage
 		: Command extends { kind: 'offlineEffects' } ? TracktionEffectPage
 		: Command extends { kind: 'trackMix' } ? TracktionTrackMix
+		: Command extends { kind: 'trackRouting' } ? TracktionTrackRouting
 			: Command extends TracktionAudioDeviceCommand ? TracktionAudioDeviceReply<Command>
 				: Command extends UseAudioProfile ? null
 					: Command extends { kind: 'transportObservation' } ? TracktionTransportObservation
@@ -88,6 +92,7 @@ export function inspectTracktionReply<Command extends TracktionCommand>(
 	if (command.kind === 'clips') return readTracktionClipPage(value, command) as TracktionReply<Command>;
 	if (command.kind === 'offlineEffects') return readTracktionEffects(value, command) as TracktionReply<Command>;
 	if (command.kind === 'trackMix') return readTracktionTrackMix(value) as TracktionReply<Command>;
+	if (command.kind === 'trackRouting') return readTracktionRouting(value) as TracktionReply<Command>;
 	if (command.kind === 'trackAutomation') return readTracktionAutomation(value, command) as TracktionReply<Command>;
 	if (command.kind === 'audioHosts' || command.kind === 'audioDevices' || command.kind === 'setAudioSetup') {
 		return readTracktionAudioDeviceReply(value, command) as TracktionReply<Command>;
@@ -112,7 +117,8 @@ export function inspectTracktionReply<Command extends TracktionCommand>(
 		: finishesRecording && !discarding ? 'recordedClip' : undefined;
 	const permitsHistory = permitsInsertion || editedClipField !== undefined || command.kind === 'split' || rangeRemovesClips || overlapPaste
 		|| historyCommand || command.kind === 'setTrackMix' || command.kind === 'setAutomationPoint'
-		|| command.kind === 'removeAutomationPoint' || command.kind === 'clearAutomation' || command.kind === 'deleteClip';
+		|| command.kind === 'removeAutomationPoint' || command.kind === 'clearAutomation' || command.kind === 'deleteClip'
+		|| command.kind === 'setTrackOutput' || command.kind === 'setTrackCompressor';
 	const allowed = permitsHistory ? [...fields, 'history'] : [...fields];
 	if (permitsInsertion) allowed.push('insertion');
 	if (editedClipField) allowed.push(editedClipField);
@@ -200,14 +206,6 @@ function readTrackInsertion(value: unknown, itemId: string | null) {
 	const inserted = readTrack(track);
 	if (inserted.id !== itemId) throw new TypeError('Tracktion returned an inconsistent inserted track.');
 	return Object.freeze({ track: inserted, index: nonnegativeInteger(index) });
-}
-
-function readTracktionTrackMix(value: unknown): TracktionTrackMix {
-	const { gainDb, pan, muted, solo } = readClosedDomainRecord(value, 'Tracktion mixer state', ['gainDb', 'pan', 'muted', 'solo']);
-	if (typeof gainDb !== 'number' || !Number.isFinite(gainDb) || gainDb < -100 || gainDb > 6
-		|| typeof pan !== 'number' || !Number.isFinite(pan) || pan < -1 || pan > 1
-		|| typeof muted !== 'boolean' || typeof solo !== 'boolean') throw new TypeError('Invalid Tracktion mixer state.');
-	return Object.freeze({ gainDb, pan, muted, solo });
 }
 
 const observationRequiredFields = ['playing', 'recording', 'frame'] as const;

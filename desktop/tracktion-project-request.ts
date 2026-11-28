@@ -3,6 +3,7 @@
 import { readClosedDomainField, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import { isTracktionAutomationParameter, isTracktionAutomationValue, TRACKTION_AUTOMATION_RANGES } from '../src/soundscaper/tracktion-automation-contract.ts';
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
+import { readTracktionCompressor, readTracktionTrackOutput } from '../src/soundscaper/tracktion-routing-contract.ts';
 
 import { readTracktionAudioDeviceId, readTracktionAudioSetup, tracktionAudioSetupFields } from './tracktion-audio-device-wire.ts';
 
@@ -19,6 +20,9 @@ const fields = {
 	addTrack: ['kind', 'sessionId', 'revision', 'name'],
 	duplicateTrack: ['kind', 'sessionId', 'revision', 'trackId'],
 	trackMix: ['kind', 'sessionId', 'revision', 'trackId'],
+	trackRouting: ['kind', 'sessionId', 'revision', 'trackId'],
+	setTrackOutput: ['kind', 'sessionId', 'revision', 'trackId', 'output'],
+	setTrackCompressor: ['kind', 'sessionId', 'revision', 'trackId', 'compressor'],
 	trackAutomation: [...automationFields, 'offset'],
 	setAutomationPoint: [...automationFields, 'index', 'frame', 'value', 'curve'],
 	removeAutomationPoint: [...automationFields, 'index'],
@@ -105,7 +109,9 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 		if (key === 'kind' || key === 'sessionId' || key === 'parameter') continue;
 		if (kind === 'setAutomationPoint' && (key === 'value' || key === 'curve' || (key === 'index' && field === null))) continue;
 		if (((range || kind === 'pasteRange') && key === 'mode') || (range && key === 'trackId' && field === null)) continue;
-		if (key === 'clipId' || key === 'trackId' || key === 'slotId') {
+		if (kind === 'setTrackOutput' && key === 'output') readTracktionTrackOutput(field);
+		else if (kind === 'setTrackCompressor' && key === 'compressor') readTracktionCompressor(field);
+		else if (key === 'clipId' || key === 'trackId' || key === 'slotId') {
 			if (typeof field !== 'string' || !ITEM_ID.test(field) || BigInt(field) > 18_446_744_073_709_551_615n) {
 				throw new TypeError('Invalid Tracktion item ID.');
 			}

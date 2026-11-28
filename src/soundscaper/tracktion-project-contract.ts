@@ -3,6 +3,7 @@
 import type { TracktionAudioDeviceCommand, TracktionAudioDeviceReply } from './tracktion-audio-device-contract.ts';
 import type { TracktionAutomationCommand, TracktionAutomationPage } from './tracktion-automation-contract.ts';
 import type { TracktionEffectCommand, TracktionEffectInstallation, TracktionEffectPage } from './tracktion-effect-contract.ts';
+import type { TracktionRoutingCommand, TracktionTrackMix, TracktionTrackRouting } from './tracktion-routing-contract.ts';
 
 export const TRACKTION_TRACK_PAGE_SIZE = 64;
 export const TRACKTION_CLIP_PAGE_LIMIT = 256;
@@ -68,13 +69,6 @@ export interface TracktionRecordingResult extends TracktionEditResult {
 export interface TracktionAutomationPointResult extends TracktionEditResult {
 	readonly itemId: null;
 	readonly pointIndex: number;
-}
-
-export interface TracktionTrackMix {
-	readonly gainDb: number;
-	readonly pan: number;
-	readonly muted: boolean;
-	readonly solo: boolean;
 }
 
 export type TracktionMixCommand = Readonly<{ revision: number; trackId: string }> & (
@@ -145,6 +139,7 @@ export type TracktionProjectCommand =
 	| (Edit & Readonly<{ kind: 'addTrack'; name: string }>)
 	| (Edit & Readonly<{ kind: 'duplicateTrack'; trackId: string }>)
 	| (Session & TracktionMixCommand)
+	| (Session & TracktionRoutingCommand)
 	| (Session & TracktionAutomationCommand)
 	| (Edit & Readonly<{ kind: 'import'; trackId: string; start: number }>)
 	| (Edit & TracktionClipCommand)
@@ -167,7 +162,8 @@ export type TracktionProjectReply<Command extends TracktionProjectCommand> =
 				: Command extends { kind: 'clips' } ? TracktionClipPage
 				: Command extends { kind: 'offlineEffects' } ? TracktionEffectPage
 					: Command extends { kind: 'offlineEffectCatalog' | 'scanOfflineEffects' } ? readonly TracktionEffectInstallation[] | null
-				: Command extends { kind: 'trackMix' } ? TracktionTrackMix
+					: Command extends { kind: 'trackMix' } ? TracktionTrackMix
+					: Command extends { kind: 'trackRouting' } ? TracktionTrackRouting
 					: Command extends TracktionAudioDeviceCommand ? TracktionAudioDeviceReply<Command>
 						: Command extends { kind: 'import' | 'render' | 'archive' } ? TracktionEditResult | null
 							: Command extends { kind: 'transportObservation' } ? TracktionTransportObservation

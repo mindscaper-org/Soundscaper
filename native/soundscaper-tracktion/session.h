@@ -115,6 +115,21 @@ struct TrackMix
 	bool solo;
 };
 
+struct TrackCompressor
+{
+	std::optional<TrackId> detector;
+	float thresholdDb, slope, attackMs, releaseMs;
+	bool enabled;
+};
+
+struct TrackRouting
+{
+	TrackMix mix;
+	std::string output;
+	std::optional<TrackCompressor> compressor;
+	bool compressorEditable;
+};
+
 enum class TrackParameter { gainDb, pan };
 
 struct AutomationPoint
@@ -148,6 +163,9 @@ public:
 	TrackId duplicateTrack(Revision, TrackId);
 	TrackMix trackMix(Revision, TrackId) const;
 	void setTrackMix(Revision, TrackId, TrackMix);
+	TrackRouting trackRouting(Revision, TrackId) const;
+	void setTrackOutput(Revision, TrackId, std::optional<TrackId>, bool silent);
+	void setTrackCompressor(Revision, TrackId, const std::optional<TrackCompressor>&);
 	AutomationPage trackAutomation(Revision, TrackId, TrackParameter, std::size_t offset, std::size_t limit) const;
 	std::size_t setAutomationPoint(Revision, TrackId, TrackParameter, std::optional<std::size_t>, AutomationPoint);
 	void removeAutomationPoint(Revision, TrackId, TrackParameter, std::size_t);

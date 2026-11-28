@@ -9,7 +9,9 @@ import electron from 'electron';
 import { _electron } from 'playwright-core';
 
 import { legacySoundscaperArchive } from '../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
+import { sidechainProjectEntries } from '../native/soundscaper-tracktion/tests/sidechain_fixture.ts';
 import { waveData, wavFixture } from '../native/soundscaper-tracktion/tests/wave_fixture.ts';
+import { assertTracktionRoutingMix, verifyTracktionRoutingControls } from './lib/tracktion-routing-check.ts';
 
 const stagedApplication = resolve(process.argv[2] ?? '.desktop-build/app');
 const scratch = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-stage-'));
@@ -165,7 +167,23 @@ try {
 	const converted = waveData(await readFile(output));
 	assert.equal(converted.length, 128 * 4);
 	assert.equal(converted.readInt16LE(64 * 4), 1536);
-	console.log('The prepared Soundscaper entry verified duplication, automation, cross-project clipboard PCM and opening a legacy project.');
+	const routingDirectory = join(scratch, 'Routing');
+	await mkdir(join(routingDirectory, 'media'), { recursive: true });
+	await Promise.all(Object.entries(sidechainProjectEntries(false)).map(([path, data]) => writeFile(join(routingDirectory, path), data)));
+	await application.evaluate(({ dialog }, file) => {
+		dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+	}, join(routingDirectory, 'project.tracktionedit'));
+	await fileCommand('Open projects');
+	await window.getByRole('heading', { name: 'Routing', exact: true }).waitFor();
+	await verifyTracktionRoutingControls(window);
+	await fileCommand('Save project');
+	await window.getByText('All changes saved locally').waitFor();
+	await fileCommand('Open projects');
+	await window.locator('main[aria-busy="false"]').waitFor();
+	await fileCommand('Export mix (WAV)');
+	await window.locator('main[aria-busy="false"]').waitFor();
+	assertTracktionRoutingMix(waveData(await readFile(output)));
+	console.log('Staged Electron verified Tracktion routing, automation, clipboard PCM, and legacy import.');
 } finally {
 	try { await application?.close(); }
 	finally { await rm(scratch, { recursive: true, force: true }); }

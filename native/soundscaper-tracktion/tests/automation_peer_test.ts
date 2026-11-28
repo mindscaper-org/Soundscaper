@@ -8,7 +8,7 @@ import { test } from 'node:test';
 
 import { inspectTracktionReply } from '../../../desktop/tracktion-peer-contract.ts';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
-import type { TracktionTrackMix } from '../../../src/soundscaper/tracktion-project-contract.ts';
+import type { TracktionTrackMix } from '../../../src/soundscaper/tracktion-routing-contract.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 import './paste_automation_peer_test.ts';
 import './ripple_automation_peer_test.ts';

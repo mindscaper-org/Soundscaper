@@ -36,6 +36,11 @@ inline juce::var editHistoryReply(const Session& session)
 	return record({{"canUndo", history.canUndo}, {"canRedo", history.canRedo}});
 }
 
+inline juce::var trackMixReply(const TrackMix& mix)
+{
+	return record({{"gainDb", mix.gainDb}, {"pan", mix.pan}, {"muted", mix.muted}, {"solo", mix.solo}});
+}
+
 inline juce::var applyHistoryEdit(Session& session, Revision revision, bool redo)
 {
 	const auto keepsTimeline = session.historyKeepsTimeline(redo);
