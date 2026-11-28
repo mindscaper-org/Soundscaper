@@ -92,6 +92,13 @@ juce::var execute(const juce::var& request)
 		return dispatch(*session, exchange, clipboard, juce::var(status.get()));
 	}
 	if (kind == "startRecording") prepareHostedDevice();
+	if (kind == "play" || kind == "seek" || kind == "stop" || kind == "setLoop" || kind == "completeHostedPlayback"
+		|| kind == "startRecording" || kind == "finishRecording" || kind == "undo" || kind == "redo")
+	{
+		// These commands can replace the active timing state or graph used by a hosted block.
+		const std::scoped_lock lock(playbackMutex);
+		return dispatch(*session, exchange, clipboard, request);
+	}
 	return dispatch(*session, exchange, clipboard, request);
 }
 
@@ -140,10 +147,11 @@ extern "C" EMSCRIPTEN_KEEPALIVE int soundscaper_read_playback(float* output, con
 	static juce::MidiBuffer midi;
 	audio.setSize(2, frames, false, false, true);
 	midi.clear();
-	if (!session->processPlaybackBlock(audio, midi, input)) return 0;
+	Session::HostedPlaybackBlock delivered{};
+	if (!session->processPlaybackBlock(audio, midi, input, &delivered)) return 0;
 	for (int channel = 0; channel < 2; ++channel)
-		std::copy_n(audio.getReadPointer(channel), frames, output + channel * blockFrames);
-	return 1;
+		std::copy_n(audio.getReadPointer(channel), delivered.frames, output + channel * blockFrames);
+	return delivered.endsPlayback ? -(delivered.frames + 1) : 1;
 }
 
 int main()

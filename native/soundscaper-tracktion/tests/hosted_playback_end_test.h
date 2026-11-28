@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#pragma once
+
+#include "session_test_support.h"
+
+#include <chrono>
+#include <cmath>
+#include <thread>
+
+namespace soundscaper::tracktion_backend::test
+{
+inline void verifyHostedPlaybackEnd(const juce::File& root)
+{
+	constexpr int frames = 12'037;
+	constexpr int blockFrames = 128;
+	constexpr int afterStartupFade = 64;
+	const auto source = root.getChildFile("hosted-end.wav");
+	writeFixture(source, frames);
+	Session session(root.getChildFile("hosted-end-project"), root.getChildFile("hosted-end-state"), OpenMode::create, 48'000);
+	const auto track = readProjectSnapshot(session).tracks.front().id;
+	session.insertAudio(0, track, source, 0, 0, std::nullopt);
+	session.preparePlayback(blockFrames);
+	const auto readyBy = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while (!session.playbackReady() && std::chrono::steady_clock::now() < readyBy)
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	require(session.playbackReady(), "hosted playback end fixture maps its source");
+	juce::AudioBuffer<float> audio(2, blockFrames);
+	juce::MidiBuffer midi;
+	const auto next = [&]
+	{
+		Session::HostedPlaybackBlock block{};
+		require(session.processPlaybackBlock(audio, midi, nullptr, &block), "hosted playback supplies a block");
+		return block;
+	};
+
+	session.play(0);
+	int consumed = 0;
+	bool ended = false;
+	for (auto block = 0; block <= frames / blockFrames; ++block)
+	{
+		const auto result = next();
+		for (auto index = 0; index < result.frames; ++index)
+		{
+			if (consumed + index < afterStartupFade) continue;
+			const auto value = consumed + index < 311 ? 0.125f : 0.375f;
+			if (std::abs(audio.getSample(0, index) - value) >= 1.0f / 32768
+			    || std::abs(audio.getSample(1, index) + value / 2) >= 1.0f / 32768)
+				throw std::runtime_error("Hosted playback sample " + std::to_string(consumed + index) + " has left "
+				                         + std::to_string(audio.getSample(0, index)) + " instead of " + std::to_string(value));
+		}
+		consumed += result.frames;
+		if (result.endsPlayback)
+		{
+			require(result.frames == frames % blockFrames, "hosted playback emits the final partial callback");
+			require(audio.getMagnitude(result.frames, blockFrames - result.frames) == 0.0f, "the final callback clears its unused samples");
+			ended = true;
+			break;
+		}
+	}
+	require(ended && consumed == frames && session.isPlaying(), "the native transport stays active while the host drains its final audio");
+	const auto afterTail = next();
+	require(afterTail.endsPlayback && afterTail.frames == 0, "the producer can never append a second tail");
+	session.completeHostedPlayback();
+	require(!session.isPlaying() && session.playbackPosition() == frames, "completion stops at the exact clip end");
+
+	session.play(frames);
+	const auto restarted = next();
+	require(!restarted.endsPlayback && std::abs(audio.getSample(0, afterStartupFade) - 0.125f) < 1.0f / 32768,
+	        "playing again at EOF restarts from zero");
+	session.seek(frames - 25);
+	const auto shortRun = next();
+	require(shortRun.endsPlayback && shortRun.frames == 25, "active seek uses the new graph clock for EOF");
+	session.seek(0);
+	session.completeHostedPlayback();
+	require(session.isPlaying() && !next().endsPlayback, "an active seek supersedes a pending completion");
+
+	session.insertAudio(1, track, source, frames, 0, 128);
+	session.seek(frames - 25);
+	require(!next().endsPlayback, "a timeline extension before the terminal block extends playback");
+	const auto extended = next();
+	require(extended.endsPlayback && extended.frames == 25, "the active run has the updated clip boundary");
+	session.insertAudio(2, track, source, frames + 128, 0, 128);
+	session.completeHostedPlayback();
+	require(!session.isPlaying() && session.playbackPosition() == frames + 128,
+	        "a timeline edit during output drain keeps the tail that the existing run already produced");
+	session.play(session.playbackPosition());
+	const auto appended = next();
+	require(appended.endsPlayback && appended.frames == blockFrames, "the next play starts from the prior endpoint in the extended timeline");
+	session.completeHostedPlayback();
+
+	session.setLoop(true, 0, frames + 512);
+	session.play(0);
+	for (auto block = 0; block < frames / blockFrames + 8; ++block)
+		require(!next().endsPlayback, "an explicit loop includes silence beyond clip end without finishing");
+	session.completeHostedPlayback();
+	require(session.isPlaying(), "an explicit loop ignores hosted completion");
+	session.stop();
+}
+}

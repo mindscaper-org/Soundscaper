@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { TracktionAudioBuffers } from '../../../src/soundscaper/tracktion-audio-queue.ts';
-import type { TracktionTransportObservation } from '../../../src/soundscaper/tracktion-project-contract.ts';
+import type { TracktionBrowserPlaybackEnd, TracktionTransportObservation } from '../../../src/soundscaper/tracktion-project-contract.ts';
 import { requireTracktionWebUpload } from '../../../src/soundscaper/tracktion-web-upload.ts';
 
 import { TracktionHostedAudio, type HostedAudioRuntime } from './tracktion-hosted-audio.ts';
@@ -32,7 +32,7 @@ type WorkerReply = NativeReply & Readonly<{ output?: ArrayBuffer; releaseEngine?
 const scope = globalThis as unknown as {
 	location: Location;
 	Module: WasmRuntime | WasmSettings;
-	postMessage(reply: (WorkerReply & Readonly<{ id: number }>) | Readonly<{ fatal: string }>, transfer?: Transferable[]): void;
+	postMessage(reply: (WorkerReply & Readonly<{ id: number }>) | TracktionBrowserPlaybackEnd | Readonly<{ fatal: string }>, transfer?: Transferable[]): void;
 	importScripts(url: string): void;
 	onmessage: ((event: MessageEvent<CommandMessage>) => void) | null;
 };
@@ -46,6 +46,7 @@ let activeProject: WorkingProject | undefined;
 let activeAudio: TracktionHostedAudio | undefined;
 let initialMemoryBytes = 0;
 let hasClipboard = false;
+let queue = Promise.resolve();
 
 const ready = new Promise<void>((resolve) => {
 	const startup = new AbortController();
@@ -110,6 +111,30 @@ function stopAudio(): void {
 	activeAudio = undefined;
 }
 
+function startPlayback(runtime: WasmRuntime, id: number, audio: TracktionHostedAudio): void {
+	audio.start(() => {
+		queue = queue.then(async () => {
+			if (activeAudio !== audio || failed) return;
+			try {
+				const reply = await submit(runtime, { id, request: { kind: 'completeHostedPlayback' } });
+				if (reply.error) throw new Error(reply.detail ?? reply.error);
+				const transport = reply.value as TracktionTransportObservation;
+				// A loop change can invalidate the terminal callback before completion runs.
+				if (transport.playing) startPlayback(runtime, id, audio);
+				else {
+					stopAudio();
+					scope.postMessage({ playbackEnded: id, transport });
+				}
+			} finally {
+				completion = undefined;
+			}
+		}).catch((error: unknown) => {
+			stopAudio();
+			scope.postMessage({ fatal: error instanceof Error ? error.message : String(error) });
+		});
+	});
+}
+
 async function runTransport(runtime: WasmRuntime, message: CommandMessage): Promise<NativeReply> {
 	const { kind, discard } = message.request;
 	if (kind === 'startRecording' && !message.audio?.capture) throw new Error('Tracktion requires browser microphone audio');
@@ -118,6 +143,9 @@ async function runTransport(runtime: WasmRuntime, message: CommandMessage): Prom
 		if (!discard) await activeAudio?.drain();
 	}
 	const next = message.audio && new TracktionHostedAudio(runtime, message.audio);
+	// A successful seek must send the new playhead's first frames only to the replacement queue.
+	const previous = kind === 'seek' && next ? activeAudio : undefined;
+	previous?.pause();
 	let adopted = false;
 	try {
 		const reply = await submit(runtime, message);
@@ -125,13 +153,15 @@ async function runTransport(runtime: WasmRuntime, message: CommandMessage): Prom
 		stopAudio();
 		const status = reply.value as { playing?: boolean; recording?: boolean } | undefined;
 		if (next && (status?.playing || status?.recording)) {
-			next.start();
 			activeAudio = next;
 			adopted = true;
+			if (status.recording) next.start();
+			else startPlayback(runtime, message.id, next);
 		}
 		return reply;
 	} finally {
 		if (!adopted) next?.stop();
+		if (previous && activeAudio === previous) previous.resume();
 	}
 }
 
@@ -218,7 +248,6 @@ async function run(message: CommandMessage): Promise<WorkerReply> {
 	}
 }
 
-let queue = Promise.resolve();
 scope.onmessage = ({ data }) => {
 	queue = queue.then(async () => {
 		const reply = await run(data);

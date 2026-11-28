@@ -63,6 +63,8 @@ struct Session::State
 	void begin(const char* name);
 	void commit(bool keepsPlaybackMedia = false);
 	void rollback();
+	Frame mixEnd() const;
+	void refreshPlaybackEnd();
 	std::vector<ClipId> deleteRange(RangeDeleteMode, std::optional<TrackId>, Frame start, Frame end, const std::function<void()>& publish = {});
 
 	void releaseRecordingInput();
@@ -110,5 +112,7 @@ struct Session::State
 	std::optional<Recording> recording;
 	std::optional<InterruptedTake> recoveredRecording;
 	std::unique_ptr<juce::Timer> deviceLossMonitor;
+	std::atomic<Frame> playbackEnd {-1};
+	std::atomic<Frame> hostedCompletedFrame {-1};
 };
 }

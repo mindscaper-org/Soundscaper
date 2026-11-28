@@ -306,14 +306,15 @@ void Session::removeOfflineEffect(Revision expected, TrackId track, std::uint64_
 	throw std::invalid_argument("The selected Tracktion effect slot is unavailable");
 }
 
-Frame Session::mixEnd() const
+Frame Session::mixEnd() const { return state->mixEnd(); }
+
+Frame Session::State::mixEnd() const
 {
-	const auto& s = *state;
 	tracktion::TimePosition end;
-	for (auto* track : te::getAudioTracks(*s.edit))
+	for (auto* track : te::getAudioTracks(*edit))
 		for (auto* clip : track->getClips())
 			end = std::max(end, clip->getPosition().getEnd());
-	return tracktion::toSamples(end, s.sampleRate);
+	return tracktion::toSamples(end, sampleRate);
 }
 
 void Session::render(Revision expected, const juce::File& output, Frame start, Frame end,

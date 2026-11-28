@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import type { Download, Page } from 'playwright-core';
 
 import { waveData, wavFixture } from '../../native/soundscaper-tracktion/tests/wave_fixture.ts';
+import { verifyTracktionPasteDuringPlayback } from './tracktion-clip-effect-playback-check.ts';
 
 type PlaybackWindow = Window & {
 	tracktionTestAnalyser?: AnalyserNode;
@@ -260,9 +261,7 @@ export async function verifyTracktionWebEditor(page: Page, origin: string, path 
 	const peak = Math.max(...peaks);
 	assert.ok(peak >= 0.025 && peaks.filter((sample) => sample > 0 && Math.abs(sample / peak - 0.2512) < 0.002).length >= 3,
 		`Tracktion playback did not reach the -12 dB plateau. Observed peaks ${[...new Set(peaks)].join(', ')}`);
-	await transport.click();
-	await button('Stop').click();
-	await page.getByRole('status').filter({ hasText: 'Stopped' }).waitFor();
+	await page.getByRole('status').getByText('Stopped', { exact: true }).waitFor({ timeout: 8_000 });
 	await editing.click();
 	const duplicateTrackStart = (await commandsSince()).length;
 	await button('Duplicate track').click();
@@ -472,18 +471,7 @@ export async function verifyTracktionWebEditor(page: Page, origin: string, path 
 	assert.equal(pasted.length, 1540 * 4);
 	assert.equal(pasted.readInt16LE(1438 * 4), 0);
 	assert.equal(pasted.readInt16LE(1439 * 4), 4096);
-	await transport.click();
-	await button('Play').click();
-	await page.getByRole('status').filter({ hasText: /^Playing$/u }).waitFor();
-	await page.evaluate(() => new Promise<void>((resolve) => {
-		requestAnimationFrame(() => { requestAnimationFrame(() => resolve()); });
-	}));
-	await editing.click();
-	await button('Paste').click();
-	assert.ok(Number(await paste.getByRole('spinbutton', { name: 'Start frame' }).inputValue()) > 0);
-	await paste.getByRole('button', { name: 'Cancel' }).click();
-	await transport.click();
-	await button('Stop').click();
+	await verifyTracktionPasteDuringPlayback(page, 1540);
 	await fileCommand('Save project');
 	await page.getByRole('status').filter({ hasText: 'All changes saved locally' }).waitFor();
 	await page.reload();

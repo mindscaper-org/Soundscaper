@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { raceAbortablePromise, raceAbortableRead } from '../common/foundation/abort-race.ts';
-import { createTracktionOutputBuffer, type TracktionAudioBuffers } from './tracktion-audio-queue.ts';
+import { createTracktionOutputBuffer, TRACKTION_BLOCK_FRAMES, type TracktionAudioBuffers } from './tracktion-audio-queue.ts';
 import { TracktionCaptureQueue } from './tracktion-capture-queue.ts';
 
 type Microphone = Readonly<{
@@ -176,6 +176,21 @@ export class TracktionWebAudio {
 			// Preserve the transport reply if the browser rejects output cleanup.
 			await context.suspend().catch(() => undefined);
 		}
+	}
+
+	async finishPlayback(): Promise<boolean> {
+		const context = this.#context;
+		const node = this.#node;
+		if (!context || !node) return false;
+		// The worklet consumed the last samples. Let the current quantum and output device finish them.
+		const base = Number.isFinite(context.baseLatency) ? Math.max(0, context.baseLatency) : 0;
+		const reported = context.outputLatency;
+		const output = Number.isFinite(reported) ? Math.max(reported, this.#outputLatency) : this.#outputLatency;
+		const delay = 1000 * (base + output + TRACKTION_BLOCK_FRAMES / context.sampleRate);
+		await new Promise<void>((resolve) => { setTimeout(resolve, Math.ceil(delay)); });
+		if (this.#node !== node) return false;
+		void this.stop().catch(() => undefined);
+		return true;
 	}
 
 	async close(reason?: Error): Promise<void> {

@@ -198,6 +198,14 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	const auto& request = *payload;
 	const auto kind = text(request, "kind", 24);
 	const auto integer = [&request](const char* field) { return boundedInteger(request, field); };
+#if JUCE_WASM
+	if (kind == "completeHostedPlayback")
+	{
+		requireFields(request, {});
+		session.completeHostedPlayback();
+		return transportObservation(session);
+	}
+#endif
 #if ! JUCE_WASM
 	if (kind == "transportObservation")
 	{

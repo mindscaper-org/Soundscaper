@@ -50,6 +50,45 @@ test('hosted playback reserves queue space once per tick and wraps without dropp
 	}
 });
 
+for (const tail of [0, 37, TRACKTION_BLOCK_FRAMES]) test(`hosted playback reports completion after draining ${tail} final frames`, (context) => {
+	context.mock.timers.enable({ apis: ['setInterval'] });
+	const output = new TracktionAudioQueue();
+	const memory = new Uint8Array(4096);
+	const address = 8;
+	const samples = new Float32Array(memory.buffer, address, TRACKTION_BLOCK_FRAMES * 2);
+	let callbacks = 0;
+	let drained = 0;
+	const audio = new TracktionHostedAudio({
+		HEAPU8: memory, _malloc: () => address, _free: () => undefined,
+		_soundscaper_read_playback: () => {
+			callbacks += 1;
+			samples.fill(callbacks, 0, TRACKTION_BLOCK_FRAMES);
+			samples.fill(-callbacks, TRACKTION_BLOCK_FRAMES);
+			return callbacks === 1 ? 1 : -(tail + 1);
+		},
+	}, { output: output.shared });
+	context.after(() => { audio.stop(); });
+	audio.start(() => { drained += 1; });
+	context.mock.timers.tick(4);
+	assert.equal(callbacks, 2);
+	assert.equal(drained, 0);
+	const left = new Float32Array(TRACKTION_BLOCK_FRAMES);
+	const right = new Float32Array(TRACKTION_BLOCK_FRAMES);
+	output.read(left, right);
+	assert.ok(left.every((sample) => sample === 1));
+	assert.ok(right.every((sample) => sample === -1));
+	if (tail) {
+		context.mock.timers.tick(4);
+		assert.equal(drained, 0);
+		output.read(left, right);
+		assert.ok(left.every((sample, frame) => sample === (frame < tail ? 2 : 0)));
+		assert.ok(right.every((sample, frame) => sample === (frame < tail ? -2 : 0)));
+	}
+	context.mock.timers.tick(20);
+	assert.equal(drained, 1);
+	assert.equal(callbacks, 2);
+});
+
 for (const recording of [false, true]) test(`hosted sample views follow the WASM heap only when it grows (recording: ${recording})`, (context) => {
 	context.mock.timers.enable({ apis: ['setInterval'] });
 	const original = Float32Array;

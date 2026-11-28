@@ -235,6 +235,7 @@ void Session::State::begin(const char* name)
 void Session::State::commit(bool keepsPlaybackMedia)
 {
 	endTransaction(*edit);
+	if (!keepsPlaybackMedia) refreshPlaybackEnd();
 	if (keepsPlaybackMedia && playbackMediaRevision == revision) playbackMediaRevision = revision + 1;
 	++revision;
 }

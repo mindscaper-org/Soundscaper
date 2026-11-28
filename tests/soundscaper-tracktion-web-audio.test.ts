@@ -39,6 +39,42 @@ test('a high-rate output queue keeps the context latency when restarting after S
 	await audio.close();
 });
 
+for (const replaced of [false, true]) test(`natural playback waits for device output and ignores a replaced node (${replaced})`, async (context) => {
+	context.mock.timers.enable({ apis: ['setTimeout'] });
+	let suspensions = 0;
+	class BrowserAudioContext {
+		readonly sampleRate = 48_000;
+		readonly baseLatency = 0.02;
+		readonly outputLatency = 0.05;
+		readonly destination = {};
+		readonly audioWorklet = { addModule: () => Promise.resolve() };
+		state: AudioContextState = 'running';
+		resume(): Promise<void> { return Promise.resolve(); }
+		suspend(): Promise<void> { suspensions += 1; return Promise.resolve(); }
+		close(): Promise<void> { return Promise.resolve(); }
+	}
+	class BrowserOutputNode {
+		readonly port = { close() {} };
+		connect(): void {}
+		disconnect(): void {}
+	}
+	replaceBrowserGlobal(context, 'AudioContext', BrowserAudioContext);
+	replaceBrowserGlobal(context, 'AudioWorkletNode', BrowserOutputNode);
+	const audio = new TracktionWebAudio();
+	await audio.prepare(48_000);
+	audio.connect({ output: audio.outputBuffer() });
+	const completing = audio.finishPlayback();
+	context.mock.timers.tick(72);
+	assert.equal(audio.playing, true);
+	assert.equal(suspensions, 0);
+	if (replaced) audio.connect({ output: audio.outputBuffer() });
+	context.mock.timers.tick(1);
+	assert.equal(await completing, !replaced);
+	assert.equal(audio.playing, replaced);
+	assert.equal(suspensions, replaced ? 0 : 1);
+	await audio.close();
+});
+
 test('a stalled browser audio startup expires for all callers and can retry', async (context) => {
 	context.mock.timers.enable({ apis: ['setTimeout'] });
 	const firstModule = deferred<void>();

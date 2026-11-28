@@ -204,6 +204,12 @@ bool Session::playbackReady() const
 
 bool Session::isPlaying() const { return state->edit->getTransport().isPlaying(); }
 
+void Session::State::refreshPlaybackEnd()
+{
+	if (playbackEnd.load() >= 0 && hostedCompletedFrame.load() < 0)
+		playbackEnd.store(mixEnd());
+}
+
 bool Session::outputInterrupted() const
 {
 	const auto& s = *state;
@@ -219,22 +225,13 @@ bool Session::outputInterrupted() const
 void Session::watchAudioDevice()
 {
 	auto& s = *state;
-	if (s.playback != nullptr) return;
-	if (!isRecording())
-	{
-#if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
-		auto* device = s.engine.getDeviceManager().deviceManager.getCurrentAudioDevice();
-		if (pipeWireOutput(device) == PipeWireRoute::inactive && pipeWireCapture(device) == PipeWireRoute::inactive) return;
-#else
-		return;
-#endif
-	}
+	if (s.playback != nullptr || (!isRecording() && !isPlaying())) return;
 	if (!s.deviceLossMonitor)
 		s.deviceLossMonitor = std::make_unique<DeviceLossMonitor>([this]
 		{
 			auto& s = *state;
-#if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
 			auto* device = s.engine.getDeviceManager().deviceManager.getCurrentAudioDevice();
+#if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
 			if (pipeWireOutput(device) == PipeWireRoute::interrupted)
 			{
 				s.outputWasInterrupted = true;
@@ -248,6 +245,22 @@ void Session::watchAudioDevice()
 #endif
 			if (!isRecording())
 			{
+				const auto end = s.playbackEnd.load();
+				auto& transport = s.edit->getTransport();
+				auto* context = transport.getCurrentPlaybackContext();
+				if (end >= 0 && device && context && isPlaying() && !context->getPendingPositionChange())
+				{
+					const auto rate = device->getCurrentSampleRate();
+					const auto queued = rate > 0 ? tracktion::toSamples(
+						tracktion::TimeDuration::fromSamples(std::max(0, device->getOutputLatencyInSamples()), rate), s.sampleRate) : Frame{};
+					const auto audible = playbackPosition();
+					if (audible >= end + queued && context->getPosition() >= s.position(end))
+					{
+						stop();
+						transport.setPosition(s.position(end));
+						return;
+					}
+				}
 				if (!isPlaying())
 				{
 #if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
@@ -285,7 +298,11 @@ void Session::play(Frame start)
 	if (s.playback == nullptr && !s.hasSystemOutput())
 		throw std::invalid_argument("Prepare the Tracktion playback device before playing");
 	auto& transport = s.edit->getTransport();
-	transport.setPosition(s.position(start));
+	const auto requested = s.position(start);
+	const auto end = transport.looping || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd();
+	s.hostedCompletedFrame.store(-1);
+	s.playbackEnd.store(end);
+	transport.setPosition(end > 0 && start >= end ? tracktion::TimePosition{} : requested);
 	transport.play(false);
 #if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
 	setPipeWirePlaybackActive(s.engine.getDeviceManager().deviceManager.getCurrentAudioDevice(), transport.isPlaying());
@@ -300,6 +317,7 @@ void Session::seek(Frame frame)
 	auto& transport = s.edit->getTransport();
 	const auto position = s.position(frame);
 	const auto sameActivePosition = transport.isPlaying() && transport.getPosition() == position;
+	s.hostedCompletedFrame.store(-1);
 	transport.setPosition(position);
 	// Setting the stored position to its existing value leaves the active graph's playhead unchanged.
 	if (!sameActivePosition) return;
@@ -310,17 +328,20 @@ void Session::seek(Frame frame)
 
 void Session::setLoop(bool enabled, Frame start, Frame end)
 {
-	state->requireNoRecording();
-	auto& transport = state->edit->getTransport();
+	auto& s = *state;
+	s.requireNoRecording();
+	auto& transport = s.edit->getTransport();
 	if (enabled)
 	{
-		const auto from = state->position(start);
-		const auto until = state->position(end);
+		const auto from = s.position(start);
+		const auto until = s.position(end);
 		if (start >= end)
 			throw std::invalid_argument("Loop must contain at least one frame");
 		transport.setLoopRange({from, until});
 	}
 	transport.looping = enabled;
+	s.hostedCompletedFrame.store(-1);
+	s.playbackEnd.store(enabled || !isPlaying() || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd());
 }
 
 Frame Session::playbackPosition() const
@@ -336,6 +357,8 @@ Frame Session::playbackPosition() const
 void Session::stop()
 {
 	state->requireNoRecording();
+	state->playbackEnd.store(-1);
+	state->hostedCompletedFrame.store(-1);
 	if (state->deviceLossMonitor) state->deviceLossMonitor->stopTimer();
 	state->edit->getTransport().stop(false, false, false);
 #if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
@@ -343,16 +366,48 @@ void Session::stop()
 #endif
 }
 
-bool Session::processPlaybackBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi, const float* monoInput) noexcept
+void Session::completeHostedPlayback()
 {
-	const auto& s = *state;
+	auto& s = *state;
+	const auto end = s.hostedCompletedFrame.load();
+	if (end < 0 || !s.playback || !isPlaying() || isRecording()) return;
+	stop();
+	s.edit->getTransport().setPosition(s.position(end));
+}
+
+bool Session::processPlaybackBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi, const float* monoInput,
+                                   HostedPlaybackBlock* result) noexcept
+{
+	auto& s = *state;
 	audio.clear();
 	const auto frames = audio.getNumSamples();
 	if (s.playback == nullptr || audio.getNumChannels() != 2 || frames <= 0 || frames > s.playbackBlockFrames
 	    || (monoInput ? !s.hostedMonoInput : frames != s.playbackBlockFrames))
 		return false;
+	if (!monoInput && s.hostedCompletedFrame.load() >= 0)
+	{
+		if (result) *result = {0, true};
+		return true;
+	}
 	if (monoInput) audio.copyFrom(0, 0, monoInput, frames);
 	s.playback->processBlock(audio, midi);
+	if (result) *result = {frames, false};
+	const auto end = s.playbackEnd.load();
+	if (!monoInput && end >= 0)
+		if (auto* context = s.edit->getTransport().getCurrentPlaybackContext())
+		{
+			// Hosted output runs at the project rate. The graph's position is
+			// the start of this callback and its latency shifts the audio inside it.
+			const auto first = tracktion::toSamples(context->getPosition(), s.sampleRate) - context->getLatencySamples();
+			const auto remaining = end - first;
+			if (remaining <= frames)
+			{
+				const auto valid = static_cast<int>(std::max(Frame{}, remaining));
+				audio.clear(valid, frames - valid);
+				s.hostedCompletedFrame.store(end);
+				if (result) *result = {valid, true};
+			}
+		}
 	return true;
 }
 

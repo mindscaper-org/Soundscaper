@@ -23,6 +23,8 @@ export class TracktionHostedAudio {
 	#outputView: Float32Array | undefined;
 	#inputView: Float32Array | undefined;
 	#timer: ReturnType<typeof setInterval> | undefined;
+	#onDrained: (() => void) | undefined;
+	#ending = false;
 
 	constructor(runtime: HostedAudioRuntime, buffers: TracktionAudioBuffers) {
 		this.#runtime = runtime;
@@ -33,12 +35,22 @@ export class TracktionHostedAudio {
 		this.#inputPointer = this.#capture ? this.#pointer + outputSamples * Float32Array.BYTES_PER_ELEMENT : 0;
 	}
 
-	start(): void {
+	start(onDrained?: () => void): void {
+		this.#onDrained = onDrained;
+		this.#ending = false;
+		this.resume();
+	}
+
+	resume(): void {
+		if (this.#timer !== undefined) return;
 		this.#timer = setInterval(() => this.#produce(), 4);
 		this.#produce();
 	}
 
-	pause(): void { clearInterval(this.#timer); }
+	pause(): void {
+		clearInterval(this.#timer);
+		this.#timer = undefined;
+	}
 
 	async drain(): Promise<void> {
 		const capture = this.#capture;
@@ -57,6 +69,13 @@ export class TracktionHostedAudio {
 	}
 
 	#produce(): void {
+		if (this.#ending) {
+			if (this.#output.drained) {
+				this.pause();
+				this.#onDrained?.();
+			}
+			return;
+		}
 		const capture = this.#capture;
 		const { buffer } = this.#runtime.HEAPU8;
 		if (this.#outputView?.buffer !== buffer) {
@@ -70,7 +89,15 @@ export class TracktionHostedAudio {
 		for (let block = 0; block < blocks; block += 1) {
 			const frames = capture && input ? capture.peek(input) : TRACKTION_BLOCK_FRAMES;
 			if (frames === 0) return;
-			if (!this.#runtime._soundscaper_read_playback(this.#pointer, this.#inputPointer, frames)) return;
+			const result = this.#runtime._soundscaper_read_playback(this.#pointer, this.#inputPointer, frames);
+			if (result === 0) return;
+			if (result < 0) {
+				// A terminal callback encodes the remaining project frames as -(frames + 1).
+				const remaining = -result - 1;
+				if (remaining) this.#output.writeBlock(output, remaining);
+				this.#ending = true;
+				return;
+			}
 			capture?.consume(frames);
 			if (frames === TRACKTION_BLOCK_FRAMES && (!capture || this.#output.writableBlocks())) this.#output.writeBlock(output);
 		}

@@ -194,8 +194,11 @@ public:
 	void setLoop(bool enabled, Frame start, Frame end);
 	Frame playbackPosition() const;
 	void stop();
+	void completeHostedPlayback();
+	struct HostedPlaybackBlock { int frames; bool endsPlayback; };
 	// A supplied input block may be shorter at the end of a hosted take.
-	bool processPlaybackBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&, const float* monoInput = nullptr) noexcept;
+	bool processPlaybackBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&, const float* monoInput = nullptr,
+	                          HostedPlaybackBlock* result = nullptr) noexcept;
 	void startRecording(Revision, TrackId, Frame, bool withoutLoopOrPunch = false);
 	std::optional<ClipId> finishRecording(Revision, bool discard);
 

@@ -47,15 +47,20 @@ export class TracktionAudioQueue {
 		return Math.floor((this.#capacity - ((written - consumed) >>> 0)) / TRACKTION_BLOCK_FRAMES);
 	}
 
-	writeBlock(planar: Float32Array): void {
+	get drained(): boolean {
+		const written = this.#written ??= Atomics.load(this.#cursor, 0);
+		return written === Atomics.load(this.#cursor, 1);
+	}
+
+	writeBlock(planar: Float32Array, frames = TRACKTION_BLOCK_FRAMES): void {
 		const written = this.#written ??= Atomics.load(this.#cursor, 0);
 		const mask = this.#capacity - 1;
-		for (let index = 0; index < TRACKTION_BLOCK_FRAMES; index += 1) {
+		for (let index = 0; index < frames; index += 1) {
 			const frame = ((written + index) & mask) * 2;
 			this.#samples[frame] = planar[index];
 			this.#samples[frame + 1] = planar[index + TRACKTION_BLOCK_FRAMES];
 		}
-		this.#written = (written + TRACKTION_BLOCK_FRAMES) | 0;
+		this.#written = (written + frames) | 0;
 		Atomics.store(this.#cursor, 0, this.#written);
 	}
 

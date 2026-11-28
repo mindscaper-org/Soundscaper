@@ -89,6 +89,13 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 	});
 	useEffect(() => bridge.onRecordingInterrupted?.(() => recoverMicrophone()), [bridge]);
 
+	const finishPlayback = useEffectEvent((sessionId: string, next: TracktionTransportObservation) => {
+		if (workspace?.sessionId !== sessionId) return;
+		setTransport(next);
+		setStatus('Stopped');
+	});
+	useEffect(() => bridge.onPlaybackEnded?.((sessionId, next) => finishPlayback(sessionId, next)), [bridge]);
+
 	const dismissLostProject = useEffectEvent((sessionId: string, message: string, clipboardRetained?: boolean) => {
 		if (workspace?.sessionId !== sessionId) return;
 		setWorkspace(null);
