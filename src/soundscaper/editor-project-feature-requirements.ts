@@ -18,7 +18,7 @@ import {
 	type ProjectFeatureRequirementsManifest,
 } from '../common/editor/project-feature-requirements.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
-import { reconcileSoundscaperNativePluginRequirements } from './editor-native-plugin-playback.ts';
+import { reconcileSoundscaperNativePluginRequirements } from './editor-native-plugin-requirements.ts';
 
 export const SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX =
 	'soundscaper.audio-track-freeze.' as const;

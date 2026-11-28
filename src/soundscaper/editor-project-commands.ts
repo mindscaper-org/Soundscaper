@@ -22,7 +22,7 @@ import {
 import {
 	SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX,
 	SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX,
-} from './editor-native-plugin-playback.ts';
+} from './editor-native-plugin-requirements.ts';
 import {
 	applySoundscaperProjectFoundationCommand,
 	type SoundscaperProjectCommandOptions as SoundscaperProjectFoundationCommandOptions,

@@ -21,10 +21,8 @@ import {
 	validateSoundscaperProjectFeatureRequirements,
 	SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX,
 } from '../src/soundscaper/editor-project-feature-requirements.ts';
-import {
-	projectNativePluginPlayback,
-	SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX,
-} from '../src/soundscaper/editor-native-plugin-playback.ts';
+import { projectNativePluginPlayback } from '../src/soundscaper/editor-native-plugin-playback.ts';
+import { SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX } from '../src/soundscaper/editor-native-plugin-requirements.ts';
 import { createSoundscaperProjectFeatureCompatibilityService } from
 	'../src/soundscaper/editor-project-feature-compatibility.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
