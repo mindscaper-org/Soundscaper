@@ -303,6 +303,82 @@ test('Tracktion exports the authored Warp Time positions of an owned WAV', async
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion cold WAV export renders a persisted pitch shift at the authored frame boundaries', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-render-pitch-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const edit = join(projectDirectory, 'project.tracktionedit');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const launch = { executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state') };
+	const sampleRate = 48_000;
+	const start = 2_048;
+	const asset = 'a'.repeat(32);
+	const wave = wavFixture(sampleRate);
+	for (let frame = 0; frame < sampleRate; ++frame) {
+		const sample = Math.round(8_192 * Math.sin(frame * Math.PI / 24));
+		wave.writeInt16LE(sample, 44 + frame * 4);
+		wave.writeInt16LE(-sample, 46 + frame * 4);
+	}
+	const render = async (peer: ReturnType<typeof launchTracktionPeer>, revision: number, id: string) => {
+		const destination = join(output, `${id}.wav`);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const deadline = new Promise<never>((_resolve, reject) => {
+			timer = setTimeout(() => reject(new Error('A one-second Tracktion clip stalled during WAV export')), 6_000);
+		});
+		try {
+			await Promise.race([peer.request({ kind: 'render', revision, asset: id }), deadline]);
+			return waveData(await readFile(destination));
+		} finally { clearTimeout(timer); }
+	};
+	try {
+		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(input, `${asset}.wav`), wave);
+		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate });
+		try {
+			const [track] = (await created.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			await created.request({ kind: 'importFile', revision: 0, trackId: track.id, asset, name: 'Pitch witness', start });
+			await created.request({ kind: 'save', revision: 1 });
+			assert.deepEqual(await render(created, 1, 'b'.repeat(32)), Buffer.concat([Buffer.alloc(start * 4), waveData(wave)]));
+		} finally { await created.close(); }
+		const original = await readFile(edit, 'utf8');
+		const authored = original.replace(/<AUDIOCLIP\b[^>]*>/u, tag =>
+			`${tag.replace(/\s+(?:pitchChange|elastiqueMode)="[^"]*"/gu, '').slice(0, -1)} pitchChange="12.0" elastiqueMode="15">`);
+		assert.notEqual(authored, original);
+		await writeFile(edit, authored);
+		const cold = launchTracktionPeer({ ...launch, mode: 'open' });
+		let pitched: Buffer;
+		try {
+			pitched = await render(cold, 0, 'c'.repeat(32));
+			assert.equal(pitched.length, (start + sampleRate) * 4);
+			assert.deepEqual(pitched.subarray(0, start * 4), Buffer.alloc(start * 4));
+			const magnitude = (frequency: number, channel: number, from: number) => {
+				let sine = 0;
+				let cosine = 0;
+				for (let frame = 0; frame < 4_800; ++frame) {
+					const sample = pitched.readInt16LE((start + from + frame) * 4 + channel * 2);
+					const phase = 2 * Math.PI * frequency * frame / sampleRate;
+					sine += Math.sin(phase) * sample;
+					cosine += Math.cos(phase) * sample;
+				}
+				return Math.hypot(sine, cosine) / 2_400;
+			};
+			for (const from of [0, 12_000, 43_200]) {
+				for (const channel of [0, 1]) {
+					assert.ok(magnitude(2_000, channel, from) > 5_000, 'The octave-up signal must cover the authored clip.');
+					assert.ok(magnitude(1_000, channel, from) < 500, 'The original pitch must not be mixed into the shifted clip.');
+				}
+			}
+			assert.deepEqual(await render(cold, 0, 'd'.repeat(32)), pitched);
+			await cold.request({ kind: 'save', revision: 0 });
+		} finally { await cold.close(); }
+		const reopened = launchTracktionPeer({ ...launch, mode: 'open' });
+		try { assert.deepEqual(await render(reopened, 0, 'e'.repeat(32)), pitched); }
+		finally { await reopened.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('a Tracktion whole mix uses the last audio clip and matches explicit range PCM', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-mix-'));
 	const exchangeDirectory = join(root, 'exchange');

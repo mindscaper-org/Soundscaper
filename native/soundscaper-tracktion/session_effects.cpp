@@ -150,20 +150,60 @@ bool isCompleteWav(const juce::File& file, int sampleRate, Frame frames)
 		&& reader->bitsPerSample == renderWavBitDepth && reader->lengthInSamples == frames;
 }
 
-std::optional<Frame> writeWarpedWave(te::WaveAudioClip& clip, const juce::File& original, const juce::File& destination,
-                                    std::atomic<float>& progress, const std::atomic_bool* cancelled)
+std::optional<Frame> writeStretchedWave(te::Engine& engine, const te::AudioFile& source,
+                                       const te::AudioClipBase::ProxyRenderingInfo& rendering,
+                                       const juce::File& destination, std::atomic<float>& progress,
+                                       const std::atomic_bool* cancelled)
 {
-	auto& engine = clip.edit.engine;
-	const te::AudioFile source(engine, original);
 	const auto sourceInfo = source.getInfo();
-	const auto rendering = te::WarpTimeRenderJob::prepareRenderingInfo(clip, source);
-	const auto duration = rendering->clipTime.getLength();
+	const auto duration = rendering.clipTime.getLength();
 	if (!(duration > tracktion::TimeDuration{} && duration.inSeconds() <= te::Edit::getMaximumEditEnd().inSeconds()))
 		return std::nullopt;
-	te::AudioFileWriter writer(te::AudioFile(engine, destination), engine.getAudioFileFormatManager().getWavFormat(),
-	                          sourceInfo.numChannels, sourceInfo.sampleRate, std::max(16, sourceInfo.bitsPerSample), sourceInfo.metadata, 0);
-	if (!writer.isOpen() || !rendering->render(engine, source, writer, nullptr, progress, cancelled)) return std::nullopt;
+	auto* format = engine.getAudioFileFormatManager().getWavFormat();
+	const auto layout = format->isChannelLayoutSupported(sourceInfo.channelLayout) ? sourceInfo.channelLayout
+		: juce::AudioChannelSet::discreteChannels(sourceInfo.numChannels);
+	te::AudioFileWriter writer(te::AudioFile(engine, destination), format,
+	                          sourceInfo.numChannels, sourceInfo.sampleRate, std::max(16, sourceInfo.bitsPerSample), sourceInfo.metadata, 0, layout);
+	if (!writer.isOpen() || !rendering.render(engine, source, writer, nullptr, progress, cancelled)) return std::nullopt;
 	return tracktion::toSamples(duration, sourceInfo.sampleRate);
+}
+
+enum class ClipProxyMode { reverse, warp, stretch };
+
+bool prepareRenderProxy(te::WaveAudioClip& wave, const te::AudioFile& source, const te::AudioFile& proxy, ClipProxyMode mode,
+                        std::set<juce::File>& prepared, const std::atomic_bool* cancelled)
+{
+	const auto file = proxy.getFile();
+	if (file == juce::File{} || file == source.getFile()) return false;
+	if (!prepared.insert(file).second) return true;
+	auto& engine = wave.edit.engine;
+	const std::unique_ptr<juce::AudioFormatReader> original(te::AudioFileUtils::createReaderFor(engine, source.getFile()));
+	if (!original || original->lengthInSamples <= 0) return false;
+	juce::TemporaryFile staging(file, juce::TemporaryFile::useHiddenFile);
+	std::atomic<float> progress{0};
+	const auto reversed = mode == ClipProxyMode::reverse;
+	auto expectedFrames = static_cast<Frame>(original->lengthInSamples);
+	if (reversed)
+	{
+		if (!te::AudioFileUtils::reverse(engine, source.getFile(), staging.getFile(), progress, nullptr, true, cancelled)) return false;
+	}
+	else
+	{
+		const auto info = mode == ClipProxyMode::warp ? te::WarpTimeRenderJob::prepareRenderingInfo(wave, source)
+			: wave.createProxyRenderingInfo();
+		const auto stretchedFrames = writeStretchedWave(engine, source, *info, staging.getFile(), progress, cancelled);
+		if (!stretchedFrames) return false;
+		expectedFrames = *stretchedFrames;
+	}
+	{
+		const std::unique_ptr<juce::AudioFormatReader> derived(te::AudioFileUtils::createReaderFor(engine, staging.getFile()));
+		if (!derived || derived->sampleRate != original->sampleRate || derived->numChannels != original->numChannels
+		    || derived->lengthInSamples < expectedFrames || (reversed && derived->lengthInSamples != expectedFrames))
+			return false;
+	}
+	if (!staging.overwriteTargetFileWithTemporary()) return false;
+	engine.getAudioFileManager().validateFile(proxy, true);
+	return proxy.isValid();
 }
 
 const char* prepareRenderClips(te::Edit& edit, std::set<juce::File>& prepared, const std::atomic_bool* cancelled)
@@ -177,40 +217,17 @@ const char* prepareRenderClips(te::Edit& edit, std::set<juce::File>& prepared, c
 			// run the pending calculation synchronously when they read the fade lengths.
 			if (wave->getAutoCrossfade()) wave->updateAutoCrossfadesAsync(false);
 			const bool reversed = wave->getIsReversed();
-			if ((!reversed && !wave->getWarpTime()) || !wave->needsRender()) continue;
-			const auto* failure = reversed ? "Tracktion could not render a reversed clip source" : "Tracktion could not render a Warp Time source";
-			// The detached renderer runs on the message thread, so queued source jobs cannot finish here.
-			wave->updateSourceFile();
-			const auto proxy = wave->getAudioFile();
-			const auto file = proxy.getFile();
-			const auto source = wave->getOriginalFile();
-			if (file == juce::File{} || file == source) return failure;
-			if (!prepared.insert(file).second) continue;
-			const std::unique_ptr<juce::AudioFormatReader> original(te::AudioFileUtils::createReaderFor(edit.engine, source));
-			if (!original || original->lengthInSamples <= 0) return failure;
-			juce::TemporaryFile staging(file, juce::TemporaryFile::useHiddenFile);
-			std::atomic<float> progress{0};
-			auto expectedFrames = static_cast<Frame>(original->lengthInSamples);
-			if (reversed)
+			// The detached renderer runs on the message thread, so queued proxy jobs cannot finish here.
+			if ((reversed || wave->getWarpTime()) && wave->needsRender())
 			{
-				if (!te::AudioFileUtils::reverse(edit.engine, source, staging.getFile(), progress, nullptr, true, cancelled))
-					return failure;
+				wave->updateSourceFile();
+				const te::AudioFile source(edit.engine, wave->getOriginalFile());
+				if (!prepareRenderProxy(*wave, source, wave->getAudioFile(), reversed ? ClipProxyMode::reverse : ClipProxyMode::warp, prepared, cancelled))
+					return reversed ? "Tracktion could not render a reversed clip source" : "Tracktion could not render a Warp Time source";
 			}
-			else
-			{
-				const auto warpedFrames = writeWarpedWave(*wave, source, staging.getFile(), progress, cancelled);
-				if (!warpedFrames) return failure;
-				expectedFrames = *warpedFrames;
-			}
-			{
-				const std::unique_ptr<juce::AudioFormatReader> derived(te::AudioFileUtils::createReaderFor(edit.engine, staging.getFile()));
-				if (!derived || derived->sampleRate != original->sampleRate || derived->numChannels != original->numChannels
-				    || derived->lengthInSamples < expectedFrames || (reversed && derived->lengthInSamples != expectedFrames))
-					return failure;
-			}
-			if (!staging.overwriteTargetFileWithTemporary()) return failure;
-			edit.engine.getAudioFileManager().validateFile(proxy, true);
-			if (!proxy.isValid()) return failure;
+			if (wave->canUseProxy() && wave->usesTimeStretchedProxy()
+			    && !prepareRenderProxy(*wave, wave->getAudioFile(), wave->getPlaybackFile(), ClipProxyMode::stretch, prepared, cancelled))
+				return "Tracktion could not render a time-stretched clip proxy";
 		}
 	return nullptr;
 }
