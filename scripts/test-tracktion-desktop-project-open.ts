@@ -19,7 +19,9 @@ import { closeDialog, getMenuItem } from '../tests/browser/audio-editor-test-hel
 import { aup4NativeRichFixture } from '../tests/fixtures/aup4-native-rich.js';
 import { tracktionExportSelection, verifyEntireDesktopTracktionWav, verifyReopenedTracktionExport } from './lib/tracktion-export-audio-check.ts';
 import { verifyTracktionTailExports } from './lib/tracktion-export-tail-check.ts';
-import { verifyDirectDesktopTracktionGateStems, verifyDirectDesktopTracktionStems } from './lib/tracktion-stem-export-check.ts';
+import {
+	verifyDirectDesktopTracktionGateClips, verifyDirectDesktopTracktionGateStems, verifyDirectDesktopTracktionStems,
+} from './lib/tracktion-stem-export-check.ts';
 
 const target = resolve(process.argv[2] ?? '.desktop-build/app');
 const productionProfile = process.argv[3] === '--production-profile';
@@ -143,6 +145,9 @@ try {
 	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
 	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionGateStems(page), 3);
 	console.log('The regular export dialog used Tracktion to sum muted pre-fader and panned post-fader Gate inputs.');
+	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
+	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionGateClips(page), 3);
+	console.log('Individual clip export used Tracktion and retained muted key signals and the neutral delivery master.');
 } finally {
 	try {
 		if (app) {

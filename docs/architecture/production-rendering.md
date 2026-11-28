@@ -89,6 +89,10 @@ authored fader tap to an inaudible detector return during playback, full mixes,
 and track stems. Keyed Edits apply the project mute and solo decisions after
 the pre-fader taps.
 
+Individual clip deliveries stage the selected sample-anchored programme and
+its detector inputs in a separate Edit. The projection preserves clip delivery's
+neutral master and ignores mixer mute and solo, including on detector strips.
+
 Converted Soundscaper feedback delays use Tracktion's built-in Delay buffer
 with sample-rounded offsets, linear wet and dry gains, and the stored
 feedback ratio. The compatibility parameters apply in native and WASM Edits.

@@ -14,27 +14,28 @@ import { readWavePcm } from '../../tests/helpers/read-wave-pcm.ts';
 
 const sampleRate = 48_000;
 type StemExportWindow = Window & { tracktionStemArchive?: Blob };
+type ArchiveOutput = 'Individual stems (split by tracks)' | 'Individual clips (split by clips)';
 
 export async function openTracktionStemExport(page: Page) {
-	return openStemExport(page, await stemFixture(), 'tracktion-routed-stems', 'Routed stems');
+	return openArchiveExport(page, await stemFixture(), 'tracktion-routed-stems', 'Routed stems', 'Individual stems (split by tracks)');
 }
 
-async function openStemExport(page: Page, archive: Blob, projectId: string, title: string) {
+async function openArchiveExport(page: Page, archive: Blob, projectId: string, title: string, output: ArchiveOutput) {
 	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
 	await editor.locator('[data-aup4-input]').setInputFiles({ name: `${title}.sscape`, mimeType: 'application/zip',
 		buffer: Buffer.from(await archive.arrayBuffer()) });
 	await editor.and(page.locator(`[data-project-id="${projectId}"]`)).waitFor();
 	await waitForProjectActivation(editor);
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.getByRole('group', { name: 'Output', exact: true }), 'Individual stems (split by tracks)');
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Output', exact: true }), output);
 	return dialog;
 }
 
 export async function verifyDirectDesktopTracktionStems(page: Page) {
-	await verifyTracktionStemArchive(await exportDesktopStems(page, () => openTracktionStemExport(page)));
+	await verifyTracktionStemArchive(await exportDesktopArchive(page, () => openTracktionStemExport(page)));
 }
 
-async function exportDesktopStems(page: Page, open: () => ReturnType<typeof openStemExport>) {
+async function exportDesktopArchive(page: Page, open: () => ReturnType<typeof openArchiveExport>) {
 	await page.evaluate(() => {
 		delete (window as StemExportWindow).tracktionStemArchive;
 		Object.defineProperty(window, 'showSaveFilePicker', { configurable: true,
@@ -42,7 +43,9 @@ async function exportDesktopStems(page: Page, open: () => ReturnType<typeof open
 				return { name: suggestedName, async createWritable() {
 					const chunks: Uint8Array<ArrayBuffer>[] = [];
 					return {
-						async write(chunk: Uint8Array) { chunks.push(Uint8Array.from(chunk)); },
+						async write(chunk: Uint8Array | Blob) {
+							chunks.push(chunk instanceof Blob ? new Uint8Array(await chunk.arrayBuffer()) : Uint8Array.from(chunk));
+						},
 						async close() { (window as StemExportWindow).tracktionStemArchive = new Blob(chunks, { type: 'application/zip' }); },
 						async abort() { chunks.length = 0; },
 					};
@@ -51,9 +54,18 @@ async function exportDesktopStems(page: Page, open: () => ReturnType<typeof open
 		});
 	});
 	const dialog = await open();
+	const download = dialog.locator('[data-export-download]');
+	const previous = await download.count() ? await download.getAttribute('href') : null;
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.waitForFunction(() => (window as StemExportWindow).tracktionStemArchive?.size);
-	const bytes = await page.evaluate(async () => Array.from(new Uint8Array(await (window as StemExportWindow).tracktionStemArchive!.arrayBuffer())));
+	await page.waitForFunction((prior) => {
+		const href = document.querySelector('[data-export-download]')?.getAttribute('href');
+		return (window as StemExportWindow).tracktionStemArchive?.size || (href?.startsWith('blob:') && href !== prior);
+	}, previous);
+	const bytes = await page.evaluate(async () => {
+		const saved = (window as StemExportWindow).tracktionStemArchive;
+		const archive = saved ?? await (await fetch(document.querySelector<HTMLAnchorElement>('[data-export-download]')!.href)).blob();
+		return Array.from(new Uint8Array(await archive.arrayBuffer()));
+	});
 	return Uint8Array.from(bytes);
 }
 
@@ -128,11 +140,23 @@ async function stemFixture() {
 }
 
 export async function verifyDirectDesktopTracktionGateStems(page: Page) {
-	const bytes = await exportDesktopStems(page, async () => openStemExport(page, await gateFixture(), 'tracktion-gate-stems', 'Gate stems'));
+	const id = 'tracktion-gate-stems';
+	await verifyTracktionGateArchive(await exportDesktopArchive(page, async () =>
+		openArchiveExport(page, await gateFixture(id, false), id, 'Gate stems', 'Individual stems (split by tracks)')));
+}
+
+export async function verifyDirectDesktopTracktionGateClips(page: Page) {
+	const id = 'tracktion-gate-clips';
+	await verifyTracktionGateArchive(await exportDesktopArchive(page, async () =>
+		openArchiveExport(page, await gateFixture(id, true), id, 'Gate clips', 'Individual clips (split by clips)')));
+}
+
+async function verifyTracktionGateArchive(bytes: Uint8Array) {
 	const archive = new ZipReader(new Uint8ArrayReader(bytes), { useWebWorkers: false });
 	try {
 		const entries = (await archive.getEntries()).filter(entry => entry.filename.endsWith('.wav'));
 		assert.equal(entries.length, 3);
+		assert.ok(entries.some(entry => entry.filename.toLowerCase().includes('programme')));
 		for (const entry of entries) {
 			assert.ok(!entry.directory);
 			const { channels } = readWavePcm(await entry.getData(new Uint8ArrayWriter()));
@@ -146,17 +170,17 @@ export async function verifyDirectDesktopTracktionGateStems(page: Page) {
 	} finally { await archive.close(); }
 }
 
-async function gateFixture() {
+async function gateFixture(id: string, mutePost: boolean) {
 	const sources = ['programme', 'pre', 'post'].map((id, index) => createAudioSource({ id, name: id, sampleRate,
 		frameCount: sampleRate, channelCount: index === 0 ? 2 : 1, chunkFrames: sampleRate }));
-	const clips = sources.map(source => createAudioClip({ id: `${source.id}-clip`, sourceId: source.id,
+	const clips = sources.map(source => createAudioClip({ id: `${source.id}-clip`, title: `${source.id} clip`, sourceId: source.id,
 		durationFrames: sampleRate, sourceDurationFrames: sampleRate, fadeInFrames: 0, fadeOutFrames: 0 }));
 	const tracks = [
 		createAudioTrack({ id: 'programme', name: 'Programme', clipIds: ['programme-clip'], effects: [
 			{ id: 'gate', type: 'gate', enabled: true, params: { threshold: -12, rangeDb: -12.041199826559248, attack: 0, release: .01, hold: 0 } },
 		] }),
 		createAudioTrack({ id: 'pre', name: 'Pre-fader key', clipIds: ['pre-clip'], mute: true }),
-		createAudioTrack({ id: 'post', name: 'Post-fader key', clipIds: ['post-clip'], pan: 1 }),
+		createAudioTrack({ id: 'post', name: 'Post-fader key', clipIds: ['post-clip'], pan: 1, mute: mutePost }),
 	];
 	const mixer = createDefaultMixerGraphV21(tracks);
 	const sidechain = (id: string, position: MixerEdgeV21['position']): MixerEdgeV21 => ({
@@ -164,7 +188,7 @@ async function gateFixture() {
 		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: 'programme' }, effectId: 'gate' },
 		position, level: 1, enabled: true, channelMap: [0, 0],
 	});
-	const project = createSoundscaperProject({ id: 'tracktion-gate-stems', sources, clips, tracks, mixer: { ...mixer, edges: [
+	const project = createSoundscaperProject({ id, sources, clips, tracks, master: { gain: .125 }, mixer: { ...mixer, edges: [
 		...mixer.edges.map(edge => edge.source.kind === 'track' && edge.source.id !== 'programme' ? { ...edge, level: 0 } : edge),
 		sidechain('pre', 'pre-fader'), sidechain('post', 'post-fader'),
 	] } });

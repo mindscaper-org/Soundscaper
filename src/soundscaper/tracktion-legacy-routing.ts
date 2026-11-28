@@ -37,7 +37,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		const key = mixerEndpointKeyV21(edge.source);
 		const sourceWidth = width(edge.source);
 		const usesPannedPair = edge.position === 'post-fader' && sameProjectSnapshot(edge.channelMap, stereoMap);
-		if (edge.channelMap.length && !usesPannedPair
+		if (edge.enabled && edge.level !== 0 && edge.channelMap.length && !usesPannedPair
 			&& !sameProjectSnapshot(edge.channelMap, defaultMixerChannelMapV21(sourceWidth, main.channelCount))) {
 			throw unsupportedRouting();
 		}

@@ -106,12 +106,13 @@ for (const [title, amplitude, gated, bus] of [
 	const mixed = await exportSamples(page, editor);
 	if (gated) expect(rms(mixed)).toBeLessThan(0.002);
 	else expect(rms(mixed)).toBeGreaterThan(0.1);
-	expect(await page.evaluate(() => globalThis.tracktionStemRenders.length)).toBe(1);
+	let renderedWaves = 1;
+	expect(await page.evaluate(() => globalThis.tracktionStemRenders.length)).toBe(renderedWaves);
 	const dialog = await openExportDialog(page, editor);
 	for (const output of bus && gated ? ['stems'] : ['stems', 'clips']) {
 		await test.step(`deliver individual ${output}`, async () => {
-			const waves = await verifyProgrammeDelivery(page, dialog, output, gated, testInfo);
-			if (output === 'stems') expect(await page.evaluate(() => globalThis.tracktionStemRenders.length)).toBe(1 + waves);
+			renderedWaves += await verifyProgrammeDelivery(page, dialog, output, gated, testInfo);
+			expect(await page.evaluate(() => globalThis.tracktionStemRenders.length)).toBe(renderedWaves);
 		});
 	}
 });
