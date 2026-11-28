@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { MIDI_COMPACT_SCORE_KEY } from '../common/editor/midi-compact-score.ts';
+import type { MidiFileEvent } from '../common/editor/midi-file-types.ts';
 import { MIDI_EXTENSION_KEY, readMidiTrack, type MidiClipData, type MidiNote } from '../common/editor/midi-model.ts';
 import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import { resolveRuntimeClipProjection } from '../common/editor/runtime-clip-projection.ts';
@@ -9,15 +10,23 @@ import { colour, element } from './tracktion-legacy-edit-xml.ts';
 
 // Ordinals of Oscillator::Waves in the pinned Tracktion engine.
 const shapes: Readonly<Record<string, number>> = { sine: 1, square: 2, sawtooth: 3, triangle: 4 };
+// Extended MidiControllerEvent types in the pinned Tracktion engine.
+const programChange = 0x1001;
+const aftertouch = 0x1004;
+const pitchWheel = 0x1005;
+const channelPressure = 0x1007;
 
-export function legacyMidiWaveform(track: AudioTrackLeaf): number | undefined {
+interface LegacyInstrument {
+	readonly waveform: number;
+	readonly program?: number;
+}
+
+export function legacyMidiInstrument(track: AudioTrackLeaf): LegacyInstrument | undefined {
 	const data = readMidiTrack(track);
 	if (!data) return undefined;
 	if (Object.keys(track.opaqueExtensions).some((key) => key !== MIDI_EXTENSION_KEY)) unsupportedMidi('track extensions');
-	if (data.program !== undefined || typeof data.instrument !== 'string' || !Object.hasOwn(shapes, data.instrument)) {
-		unsupportedMidi('instrument or program');
-	}
-	return shapes[data.instrument];
+	if (typeof data.instrument !== 'string' || !Object.hasOwn(shapes, data.instrument)) unsupportedMidi('instrument');
+	return { waveform: shapes[data.instrument]!, ...(data.program === undefined ? {} : { program: data.program }) };
 }
 
 export function legacyMidiInstrumentPlugin(waveform: number, id: number): string {
@@ -27,7 +36,7 @@ export function legacyMidiInstrumentPlugin(waveform: number, id: number): string
 
 export function legacyMidiClips(
 	project: SoundscaperProject, clip: AudioClipLeaf & Readonly<Record<string, unknown>>, source: AudioSourceLeaf,
-	score: MidiClipData, nextId: () => number,
+	score: MidiClipData, instrument: LegacyInstrument, nextId: () => number,
 ): string[] {
 	if (clip.reversed || clip.inverted || clip.pitchCents || clip.speedRatio !== 1 || clip.stretchToTempo || clip.warpMap
 		|| clip.gain !== 1 || clip.envelope.length || clip.fadeInFrames || clip.fadeOutFrames || clip.effects?.length
@@ -35,33 +44,59 @@ export function legacyMidiClips(
 		|| Object.keys(clip.opaqueExtensions).some((key) => key !== MIDI_EXTENSION_KEY && key !== MIDI_COMPACT_SCORE_KEY)) {
 		unsupportedMidi('clip processing or links');
 	}
-	if (score.interchange && (score.interchange.events.length || score.interchange.tempos.length || score.interchange.signatures.length)) {
-		unsupportedMidi('interchange events');
-	}
 	const { timelineStartFrame, durationFrames } = resolveRuntimeClipProjection(project, clip);
 	const { sampleRate, tempo } = project;
 	if (durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate) unsupportedMidi('retimed clip');
-	const notesByChannel = new Map<number, MidiNote[]>();
+	const interchange = score.interchange;
+	if (interchange && (interchange.tempos.some((event) => event.frame !== 0 || event.bpm !== tempo.bpm)
+		|| interchange.signatures.some((event) => event.frame !== 0 || event.numerator !== tempo.timeSignature.numerator
+			|| event.denominator !== tempo.timeSignature.denominator || (event.clocksPerMetronomeClick ?? 24) !== 24
+			|| (event.notated32ndNotesPerQuarter ?? 8) !== 8))) unsupportedMidi('interchange tempo or meter');
+	const channels = new Map<number, { notes: MidiNote[]; events: MidiFileEvent[] }>();
+	const sequenceFor = (number: number) => {
+		const existing = channels.get(number);
+		if (existing) return existing;
+		const sequence = { notes: [], events: [] };
+		channels.set(number, sequence);
+		return sequence;
+	};
 	for (const note of score.notes) {
 		if (note.onsetStop || (note.midiPort !== undefined && note.midiPort !== 0)
 			|| (note.releaseVelocity !== undefined && note.releaseVelocity !== 0) || note.velocity === 0) unsupportedMidi('note expression');
-		let notes = notesByChannel.get(note.channel);
-		if (!notes) {
-			notes = [];
-			notesByChannel.set(note.channel, notes);
-		}
-		notes.push(note);
+		sequenceFor(note.channel).notes.push(note);
 	}
-	if (!notesByChannel.size) notesByChannel.set(0, []);
+	for (const event of interchange?.events ?? []) {
+		if (event.status >= 0xf0 || event.releaseId !== undefined) unsupportedMidi('system or key-release events');
+		sequenceFor(event.status & 0x0f).events.push(event);
+	}
+	if (!channels.size) sequenceFor(0);
 	const beatPerFrame = tempo.bpm / (60 * source.sampleRate);
-	return [...notesByChannel].map(([channel, notes]) => {
-		const sequence = element('SEQUENCE', { ver: 1, channelNumber: channel + 1 }, notes.map((note) =>
-			element('NOTE', { p: note.pitch, b: note.startFrame * beatPerFrame, l: note.durationFrames * beatPerFrame, v: note.velocity, c: 0 }),
-		).join('\n'));
-		const name = notesByChannel.size === 1 ? clip.title : `${clip.title} (Ch ${channel + 1})`;
+	return [...channels].map(([channel, { notes, events }]) => {
+		const items = notes.map((note) => element('NOTE', {
+			p: note.pitch, b: note.startFrame * beatPerFrame, l: note.durationFrames * beatPerFrame, v: note.velocity, c: 0,
+		}));
+		if (instrument.program !== undefined && !events.some((event) => (event.status & 0xf0) === 0xc0)) {
+			items.push(element('CONTROL', { b: 0, type: programChange, val: instrument.program << 7 }));
+		}
+		for (const event of events) items.push(controller(event, beatPerFrame));
+		const sequence = element('SEQUENCE', { ver: 1, channelNumber: channel + 1 }, items.join('\n'));
+		const name = channels.size === 1 ? clip.title : `${clip.title} (Ch ${channel + 1})`;
 		return element('MIDICLIP', { id: nextId(), name, start: timelineStartFrame / sampleRate, length: durationFrames / sampleRate,
 			offset: clip.sourceStartFrame / source.sampleRate, sync: clip.anchor === 'sample' ? 1 : 0, ...colour(clip.color) }, sequence);
 	});
+}
+
+function controller(event: MidiFileEvent, beatPerFrame: number): string {
+	const b = event.frame * beatPerFrame;
+	const [first = 0, second = 0] = event.data;
+	switch (event.status & 0xf0) {
+		case 0xa0: return element('CONTROL', { b, type: aftertouch, val: second << 7, metadata: first });
+		case 0xb0: return element('CONTROL', { b, type: first, val: second << 7 });
+		case 0xc0: return element('CONTROL', { b, type: programChange, val: first << 7 });
+		case 0xd0: return element('CONTROL', { b, type: channelPressure, val: first << 7 });
+		case 0xe0: return element('CONTROL', { b, type: pitchWheel, val: first | (second << 7) });
+		default: return unsupportedMidi('controller event');
+	}
 }
 
 function unsupportedMidi(feature: string): never {

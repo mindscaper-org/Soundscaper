@@ -67,7 +67,7 @@ test('Tracktion opens legacy MIDI as native notes even when the archived PCM is 
 	assert.ok(executable, 'Build the Tracktion peer first.');
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-legacy-midi-'));
 	const projects = join(root, 'Projects');
-	const selected = join(root, 'MIDI session.sscape');
+	let selected = join(root, 'MIDI session.sscape');
 	const output = join(root, 'mix.wav');
 	const owner = {};
 	const service = new TracktionProjectService({
@@ -98,6 +98,15 @@ test('Tracktion opens legacy MIDI as native notes even when the archived PCM is 
 		assert.equal(pcm.length, 42_000 * 4);
 		assert.ok(pcm.subarray(0, 17_000 * 4).every((byte) => byte === 0), 'The trimmed source offset preserves the note onset.');
 		assertTone(pcm, 19_200, 4_800, 440);
+
+		selected = join(root, 'MIDI expression.sscape');
+		await writeFile(selected, Buffer.from(await (await legacyMidiArchive({ pitchBend: true })).arrayBuffer()));
+		const expressive = await service.request(owner, { kind: 'open' });
+		assert.ok(expressive && 'sessionId' in expressive);
+		await service.request(owner, { kind: 'render', sessionId: expressive.sessionId, revision: 0 });
+		const bent = waveData(await readFile(output));
+		assertTone(bent, 19_200, 4_800, 440);
+		assertTone(bent, 25_200, 4_800, 493.88);
 	} finally {
 		try { await service.dispose(); }
 		finally { await rm(root, { recursive: true, force: true }); }

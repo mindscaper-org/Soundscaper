@@ -7,7 +7,7 @@ import { PROJECT_FEATURE_CAPABILITY_IDS } from '../common/editor/project-feature
 import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
-import { legacyMidiClips, legacyMidiInstrumentPlugin, legacyMidiWaveform } from './tracktion-legacy-midi.ts';
+import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } from './tracktion-legacy-midi.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 
 interface EditMedia {
@@ -67,9 +67,9 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 	const masterVolume = element('MASTERVOLUME', {}, volume(master, master.mute));
 	const timeline = tracks.map((track) => {
 		const trackId = nextId();
-		const waveform = legacyMidiWaveform(track);
-		if (waveform === undefined && Object.keys(track.opaqueExtensions).length) unsupported('track extensions');
-		const instrument = waveform === undefined ? '' : legacyMidiInstrumentPlugin(waveform, nextId());
+		const instrument = legacyMidiInstrument(track);
+		if (!instrument && Object.keys(track.opaqueExtensions).length) unsupported('track extensions');
+		const synth = instrument ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
 		const source = { kind: 'track', id: track.id } as const;
 		const plugins = stripPlugins(source, track);
 		const trackClips = track.clipIds.map((clipId) => {
@@ -77,23 +77,23 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 			if (clip?.kind !== 'audio') return unsupported('non-audio clips');
 			return clip;
 		});
-		if (waveform === undefined) requireNonOverlappingAudio(trackClips);
+		if (!instrument) requireNonOverlappingAudio(trackClips);
 		const items = trackClips.flatMap((clip) => {
 			const item = media.get(clip.sourceId);
 			if (!item) throw new Error('The Soundscaper clip is missing its audio source.');
 			const score = readMidiClip(clip);
 			if (score) {
-				if (waveform === undefined) unsupported('MIDI clips without a supported instrument');
+				if (!instrument) return unsupported('MIDI clips without a supported instrument');
 				midiFallbacks.add(clip.sourceId);
-				return legacyMidiClips(project, clip, item.source, score, nextId);
+				return legacyMidiClips(project, clip, item.source, score, instrument, nextId);
 			}
-			if (waveform !== undefined) unsupported('audio clips on a MIDI instrument track');
+			if (instrument) unsupported('audio clips on a MIDI instrument track');
 			retainedSources.add(clip.sourceId);
 			return waveClip(clip, item, sampleRate, nextId());
 		});
 		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id: trackId, name: track.name, mute: track.mute, solo: track.solo, ...colour(track.color) },
-			[instrument, ...plugins, destination, ...items].join('\n'));
+			[synth, ...plugins, destination, ...items].join('\n'));
 	});
 	const buses = routing.buses.map((bus) => {
 		const id = nextId();
