@@ -16,6 +16,19 @@ async function assertFitsWidth(locator: Locator, label: string): Promise<void> {
 	assert.ok(left >= -1 && right <= viewport + 1, `${label} extends past the ${viewport}px viewport (${left}–${right}px)`);
 }
 
+async function assertWorkspaceLabelWraps(locator: Locator, label: string): Promise<void> {
+	await locator.waitFor();
+	const fits = await locator.evaluate((element) => {
+		const workspace = element.closest('.tracktion-editor');
+		if (!workspace || workspace.scrollWidth > workspace.clientWidth + 1) return false;
+		const { left, right } = workspace.getBoundingClientRect();
+		const text = document.createRange();
+		text.selectNodeContents(element);
+		return Array.from(text.getClientRects()).every((rect) => rect.left >= left - 1 && rect.right <= right + 1);
+	});
+	assert.ok(fits, `${label} should wrap inside the workspace without horizontal scrolling`);
+}
+
 export async function verifyTracktionScrollableMenus(page: Page, site: URL): Promise<void> {
 	await page.goto(site.href);
 	const editor = page.locator('.tracktion-editor');
@@ -26,14 +39,14 @@ export async function verifyTracktionScrollableMenus(page: Page, site: URL): Pro
 	const redo = nav.getByRole('button', { name: 'Redo', exact: true });
 	const track = editor.getByRole('combobox', { name: 'Track', exact: true });
 	const idle = editor.locator('main[aria-busy=false]');
-	const title = 'Scrollable editing tools';
+	const title = `FieldRecordings-2026-11-28-${'WinterStormNightExterior'.repeat(4)}`;
 	await editor.getByRole('heading', { name: 'Soundscaper Tracktion', exact: true }).waitFor();
 	await nav.getByText('File', { exact: true }).click();
 	await Promise.all([
 		page.waitForEvent('dialog').then((dialog) => dialog.accept(title)),
 		nav.getByRole('button', { name: 'New project', exact: true }).click(),
 	]);
-	await editor.getByRole('heading', { name: title, exact: true }).waitFor();
+	await assertWorkspaceLabelWraps(editor.getByRole('heading', { name: title, exact: true }), 'The project title');
 	await editing.click();
 	await add.click();
 	await track.getByRole('option').nth(1).waitFor({ state: 'attached' });
@@ -86,7 +99,8 @@ export async function verifyTracktionScrollableMenus(page: Page, site: URL): Pro
 
 async function verifyTrackKeyboardSelection(page: Page, nav: Locator, editing: Locator, track: Locator, title: string): Promise<void> {
 	const file = nav.getByText('File', { exact: true });
-	const item = page.getByRole('list', { name: 'Audio clips', exact: true }).getByText('Keyboard tone (0–512)', { exact: true });
+	const tone = 'Interstate88_NightExterior_HeavyRain_RoofAccess_Take014_BoomMidSide_UNMIXED_20261128_234105_7c73afae05604dacb478a5b60da930ca';
+	const item = page.getByRole('list', { name: 'Audio clips', exact: true }).getByText(`${tone} (0–512)`, { exact: true });
 	const idle = page.locator('.tracktion-editor main[aria-busy=false]');
 	async function choose(summary: Locator, name: string): Promise<void> {
 		await summary.click();
@@ -94,11 +108,11 @@ async function verifyTrackKeyboardSelection(page: Page, nav: Locator, editing: L
 	}
 	await Promise.all([
 		page.waitForEvent('filechooser').then((chooser) => chooser.setFiles({
-			name: 'Keyboard tone.wav', mimeType: 'audio/wav', buffer: wavFixture(512),
+			name: `${tone}.wav`, mimeType: 'audio/wav', buffer: wavFixture(512),
 		})),
 		choose(file, 'Import audio'),
 	]);
-	await item.waitFor();
+	await assertWorkspaceLabelWraps(item, 'The imported clip name');
 	const options = track.getByRole('option');
 	const source = await track.inputValue();
 	for (const next of [2, 3]) {

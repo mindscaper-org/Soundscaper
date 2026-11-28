@@ -54,6 +54,7 @@
 
 .tracktion-editor main {
 	padding: 1rem;
+	overflow-wrap: anywhere;
 }
 
 .tracktion-editor main li {
