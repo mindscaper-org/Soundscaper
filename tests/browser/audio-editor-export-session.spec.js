@@ -98,8 +98,9 @@ test.describe('audio editor React/design-system workflows', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('splits the mix into one file per label and archives the chapters', async ({ page }) => {
+	test('splits the mix into one file per marker and archives the Tracktion chapters', async ({ page }) => {
 		await disableNativeSavePicker(page);
+		await observeTracktionChapterRenders(page);
 		const errors = collectClientErrors(page);
 		// The dialog starts the download itself once the file is ready, so the
 		// browser must report one without the link ever being pressed.
@@ -134,11 +135,13 @@ test.describe('audio editor React/design-system workflows', () => {
 		expect(archive.signature).toEqual([0x50, 0x4b, 0x03, 0x04]);
 		expect([...new Set(archive.entries)]).toEqual(['01-chapter-1.wav', '02-chapter-2.wav']);
 		expect(downloads[0].suggestedFilename()).toMatch(/-chapters-.*\.zip$/u);
+		expect(await page.evaluate(() => globalThis.tracktionChapterRenders)).toHaveLength(2);
 		expect(errors).toEqual([]);
 	});
 
 	test('splits several imported tracks into one archived chapter per label', async ({ page }) => {
 		await disableNativeSavePicker(page);
+		await observeTracktionChapterRenders(page);
 		const errors = collectClientErrors(page);
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [longTone, toneA, toneB]);
@@ -170,6 +173,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		// Each chapter holds the span its own label names: the second is twice the
 		// first, which the whole mix written twice would not be.
 		expect(entries[1].byteLength).toBeGreaterThan(entries[0].byteLength * 1.8);
+		expect(await page.evaluate(() => globalThis.tracktionChapterRenders)).toEqual([19_200, 57_600]);
 		// A delivery reads the project; it must not reorder the document it read.
 		expect(await trackNameText(editor).allTextContents()).toEqual(trackOrder);
 		expect(errors).toEqual([]);
@@ -691,6 +695,24 @@ async function addManagedLabel(panel, known, { title, start, end }) {
 	// be refused.
 	await commitInput(row.locator('[data-timecode-direct-entry]').nth(1), end);
 	await commitInput(row.locator('[data-timecode-direct-entry]').nth(0), start);
+}
+
+async function observeTracktionChapterRenders(page) {
+	await page.addInitScript(() => {
+		globalThis.tracktionChapterRenders = [];
+		const postMessage = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...args) {
+			if (message?.request?.kind === 'renderPcm') {
+				const observe = ({ data }) => {
+					if (data.id !== message.id) return;
+					this.removeEventListener('message', observe);
+					if (!data.error && data.output instanceof ArrayBuffer) globalThis.tracktionChapterRenders.push(message.request.end);
+				};
+				this.addEventListener('message', observe);
+			}
+			return Reflect.apply(postMessage, this, [message, ...args]);
+		};
+	});
 }
 
 /** The archive's own index: entry names and sizes in the order it lists them. */

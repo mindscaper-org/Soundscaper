@@ -93,6 +93,10 @@ Individual clip deliveries stage the selected sample-anchored programme and
 its detector inputs in a separate Edit. The projection preserves clip delivery's
 neutral master and ignores mixer mute and solo, including on detector strips.
 
+Timeline markers, regions, and label tracks are represented by Tracktion's
+marker clips. Chapter export uses the existing document ranges to request
+Tracktion renders and keeps the archive's chapter names and metadata.
+
 Converted Soundscaper feedback delays use Tracktion's built-in Delay buffer
 with sample-rounded offsets, linear wet and dry gains, and the stored
 feedback ratio. The compatibility parameters apply in native and WASM Edits.

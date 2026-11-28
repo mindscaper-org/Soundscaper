@@ -13,6 +13,7 @@ import { isTracktionPlaybackRate, type TracktionEditProjection } from './trackti
 import { buildLegacyTracktionAutomation, legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionEffects } from './tracktion-legacy-effects.ts';
+import { legacyTracktionMarkers } from './tracktion-legacy-markers.ts';
 import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } from './tracktion-legacy-midi.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 import type { TracktionDetectorTap } from './tracktion-legacy-sidechains.ts';
@@ -36,12 +37,13 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 	if (project.sequences.length !== 1 || project.trackFolders.length) unsupported('multiple sequences or track folders');
 	if (project.tempoMap.events.length !== 1 || !Array.isArray(project.signatureMap.events)
 		|| project.signatureMap.events.length !== 1) unsupported('tempo or time signature changes');
-	if (project.takeGroups.length || (!projectBinOutsideTimeline && project.projectBin.clips.length) || project.timelineAnnotations.length
+	if (project.takeGroups.length || (!projectBinOutsideTimeline && project.projectBin.clips.length)
 		|| project.masteringSequences.length || project.assistanceAssets.length
 		|| project.featureRequirements.requirements.some(({ featureId }) =>
 			featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph && featureId !== MIDI_COMPACT_SCORE_FEATURE_ID
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation && featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioEffects
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.musicalTimeline
+			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.timelineAnnotations
 			&& !(projectBinOutsideTimeline && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
@@ -49,10 +51,11 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		unsupported('playlists, snapshots or subprojects');
 	}
 
-	const tracks = project.tracks.map((track) => {
+	const tracks = project.tracks.flatMap((track) => {
+		if (track.type === 'label') return [];
 		if (track.type !== 'audio') unsupported(`${track.type} tracks`);
 		if (track.audioFreeze) unsupported('track freeze state');
-		return track;
+		return [track];
 	});
 	if (previewTrackId !== undefined && !tracks.some(({ id }) => id === previewTrackId)) {
 		throw new Error('The Soundscaper preview track is unavailable.');
@@ -154,6 +157,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		].join('\n')),
 		element('TRANSPORT', { looping: project.loop.enabled, loopPoint1: project.loop.startFrame / sampleRate / playbackRate,
 			loopPoint2: project.loop.endFrame / sampleRate / playbackRate }),
+		legacyTracktionMarkers(project, playbackRate, nextId),
 		masterVolume,
 		...(masterEffects.length ? [element('MASTERPLUGINS', {}, masterEffects.join('\n'))] : []),
 		...(routing.auxNumbers.size ? [element('AUXBUSNAMES', {}, project.mixer.sends.map((bus, index) =>

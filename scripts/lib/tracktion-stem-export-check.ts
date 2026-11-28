@@ -14,13 +14,14 @@ import { readWavePcm } from '../../tests/helpers/read-wave-pcm.ts';
 
 const sampleRate = 48_000;
 type StemExportWindow = Window & { tracktionStemArchive?: Blob };
-type ArchiveOutput = 'Individual stems (split by tracks)' | 'Individual clips (split by clips)';
+type ArchiveOutput = 'Individual stems (split by tracks)' | 'Individual clips (split by clips)'
+	| 'Chapters (split by markers)' | 'Chapters (split by labels)';
 
 export async function openTracktionStemExport(page: Page) {
 	return openArchiveExport(page, await stemFixture(), 'tracktion-routed-stems', 'Routed stems', 'Individual stems (split by tracks)');
 }
 
-async function openArchiveExport(page: Page, archive: Blob, projectId: string, title: string, output: ArchiveOutput) {
+export async function openArchiveExport(page: Page, archive: Blob, projectId: string, title: string, output: ArchiveOutput) {
 	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
 	await editor.locator('[data-aup4-input]').setInputFiles({ name: `${title}.sscape`, mimeType: 'application/zip',
 		buffer: Buffer.from(await archive.arrayBuffer()) });
@@ -35,7 +36,7 @@ export async function verifyDirectDesktopTracktionStems(page: Page) {
 	await verifyTracktionStemArchive(await exportDesktopArchive(page, () => openTracktionStemExport(page)));
 }
 
-async function exportDesktopArchive(page: Page, open: () => ReturnType<typeof openArchiveExport>) {
+export async function exportDesktopArchive(page: Page, open: () => ReturnType<typeof openArchiveExport>) {
 	await page.evaluate(() => {
 		delete (window as StemExportWindow).tracktionStemArchive;
 		Object.defineProperty(window, 'showSaveFilePicker', { configurable: true,
