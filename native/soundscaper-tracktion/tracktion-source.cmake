@@ -42,6 +42,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_ClipEffects.h" EXCLUDE
 		PATTERN "tracktion_ClipOwner.h" EXCLUDE
 		PATTERN "tracktion_ClipTrack.cpp" EXCLUDE
+		PATTERN "tracktion_CombiningNode.cpp" EXCLUDE
 		PATTERN "tracktion_TrackUtils.h" EXCLUDE
 		PATTERN "tracktion_TransportControl.cpp" EXCLUDE
 		PATTERN "tracktion_NodeRenderContext.cpp" EXCLUDE
@@ -63,6 +64,13 @@ function(soundscaper_prepare_tracktion_source source destination)
 		REGEX "tracktion_(AutomationCurve|AutomatableParameter)[.](cpp|h)$" EXCLUDE
 		REGEX "tracktion_(ClipOwner|EditNodeBuilder)[.]cpp$" EXCLUDE)
 	soundscaper_patch_tracktion_wave_rate("${source}" "${destination}")
+	soundscaper_patch_tracktion_source("${source}" "${destination}"
+		"modules/tracktion_engine/playback/graph/tracktion_CombiningNode.cpp"
+		"43d1a78c47cc59820c03006bacbff18d9dfcc68627024e7820abd949f53636ac"
+		"    beatRange = BeatRange (beatRange.getStart(), beatRange.getLength() + combining_node_utils::decayTimeAllowance);"
+		[=[    // A bare WaveNode emits audio only within its clip range and has no plugin tail.
+    if (dynamic_cast<WaveNode*> (input.get()) == nullptr)
+        beatRange = BeatRange (beatRange.getStart(), beatRange.getLength() + combining_node_utils::decayTimeAllowance);]=])
 	soundscaper_patch_tracktion_automation_splice("${source}" "${destination}")
 	soundscaper_prepare_tracktion_stretch_segments("${source}" "${destination}")
 
