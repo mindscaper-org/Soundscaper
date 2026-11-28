@@ -1,14 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-/** OPFS-backed direct collector for renderer-evaluated native-media carriers. */
+/** OPFS-backed byte spool for renderer-evaluated native-media carriers. */
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-
-import type {
-	FramescaperNativeRgbaFramePackCollector,
-	FramescaperNativeRgbaFramePackV1,
-} from './native-render-frame-pack-v1.ts';
 
 const DIRECTORY = 'framescaper-native-render-spool-v1';
 const NAME = /^carrier-[a-f0-9]{32}\.bin$/u;
@@ -20,36 +15,21 @@ export interface FramescaperNativeOpfsCollectorOptions {
 	readonly mintName?: () => string;
 }
 
+interface OpfsByteSpoolResult {
+	readonly bytes: Blob;
+	readonly byteLength: number;
+	readonly sha256: string;
+	readonly chunkCount: number;
+}
+
 export interface FramescaperNativeOpfsByteSpool {
 	readonly byteLength: number;
 	write(bytes: Uint8Array): Promise<void>;
-	complete(type: string): Promise<Readonly<{
-		readonly bytes: Blob;
-		readonly byteLength: number;
-		readonly sha256: string;
-		readonly chunkCount: number;
-	}>>;
+	complete(type: string): Promise<Readonly<OpfsByteSpoolResult>>;
 	abort(): Promise<void>;
 }
 
-/** Production requires OPFS; absence is a refusal, never a whole-memory fallback. */
-export async function createFramescaperNativeOpfsFramePackCollector(
-	maximumChunkBytes: number,
-	expectedByteLength: number,
-	signal: AbortSignal,
-	options: FramescaperNativeOpfsCollectorOptions = {},
-): Promise<FramescaperNativeRgbaFramePackCollector> {
-	const spool = await createFramescaperNativeOpfsByteSpool(
-		maximumChunkBytes, expectedByteLength, signal, options,
-	);
-	return Object.freeze({
-		append: (bytes: Uint8Array) => spool.write(bytes),
-		complete: (type: string) => spool.complete(type),
-		clear: () => spool.abort(),
-	});
-}
-
-/** Exact-length OPFS spool shared by selected nativeMedia picture and PCM carriers. */
+/** Exact-length OPFS spool for nativeMedia carriers without a whole-memory fallback. */
 export async function createFramescaperNativeOpfsByteSpool(
 	maximumChunkBytes: number,
 	expectedByteLength: number,
@@ -160,7 +140,7 @@ class OpfsByteSpool implements FramescaperNativeOpfsByteSpool {
 		}
 	}
 
-	async complete(type: string): Promise<FramescaperNativeRgbaFramePackV1> {
+	async complete(type: string): Promise<Readonly<OpfsByteSpoolResult>> {
 		throwIfAborted(this.#signal);
 		if (this.#busy) throw new Error('The native OPFS collector has a write in progress.');
 		if (this.#failed) throw new Error('The native OPFS collector cannot close after a failed write.');
