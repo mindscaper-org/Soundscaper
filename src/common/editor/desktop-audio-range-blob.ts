@@ -17,7 +17,7 @@ export function createDesktopAudioRangeBlob(descriptor: AudioRangeDescriptor,
 	assertDesktopSelectedAudioReadProfile(descriptor);
 	const url = new URL(descriptor.url);
 	if (!/^[a-f0-9]{64}$/u.test(descriptor.id)
-		|| !['soundscaper-app:', 'framescaper-app:'].includes(url.protocol) || url.host !== 'bundle'
+		|| !['soundscaper-app:', 'soundscaper-tracktion-app:', 'framescaper-app:'].includes(url.protocol) || url.host !== 'bundle'
 		|| url.pathname !== `/_desktop/read/linked-audio-range-v1/${descriptor.id}/${encodeURIComponent(descriptor.name)}`
 		|| url.search || url.hash || url.username || url.password) {
 		throw new TypeError('A canonical desktop audio range capability URL is required.');

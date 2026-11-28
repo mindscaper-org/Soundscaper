@@ -83,7 +83,7 @@ async function renderSnapshot(ports: RenderPorts, archive: ArrayBuffer, range: T
 		const exchangeDirectory = join(scratch, 'exchange');
 		const { start, end, cutPreview } = range;
 		await stageTracktionLegacyDirectory(projectDirectory, new Blob([archive]), signal, tracktionSnapshotPcmBytes,
-			cutPreview && { previewTrackId: cutPreview.trackId });
+			{ timelineOnly: true, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
 		await Promise.all(['input', 'output'].map((name) => mkdir(join(exchangeDirectory, name), { recursive: true, mode: 0o700 })));
 		signal.throwIfAborted();
 		const peer = await ports.startPeer({ mode: 'open', projectDirectory, exchangeDirectory, stateDirectory: join(scratch, 'state') });

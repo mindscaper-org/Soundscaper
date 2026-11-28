@@ -27,7 +27,10 @@ type Presentation = Readonly<{ locale: string; copy: Copy }>;
 type Runtime = AudioEditorWebRuntime<ReturnType<typeof createAudioEditorController>, ReturnType<typeof createAudioEditorFileService>>;
 
 const lifecycle = createAudioEditorWebRuntimeLifecycle({
-	createFileService: createAudioEditorFileService,
+	createFileService() {
+		const { soundscaperLinkedMediaDesktop } = globalThis as typeof globalThis & { soundscaperLinkedMediaDesktop?: object };
+		return createAudioEditorFileService({ linkedMediaBridge: soundscaperLinkedMediaDesktop });
+	},
 	createEnvironment(fileService) {
 		return createTracktionEditorProjectEnvironment({
 			linkedOriginalPort: fileService.linkedOriginalPort,

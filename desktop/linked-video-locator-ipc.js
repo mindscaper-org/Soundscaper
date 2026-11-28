@@ -22,14 +22,12 @@ const AUDIO_CHOICE = Object.freeze({
 const MAX_LINKED_VIDEO_LOCATOR_REFERENCES = 128;
 
 /** Registers the owner-scoped, pathless linked-original Electron boundary. */
-export function registerDesktopLinkedVideoLocatorIpc({
-	dialog,
-	handle,
-	ownerFor,
-	releaseRead,
-	store,
-	windowFor,
-}) {
+export function registerDesktopLinkedVideoLocatorIpc(options) {
+	registerDesktopLinkedAudioLocatorIpc(options);
+	registerVideoIpc(options);
+}
+
+export function registerDesktopLinkedAudioLocatorIpc({ dialog, handle, ownerFor, releaseRead, store, windowFor }) {
 	assertDependencies({ dialog, handle, ownerFor, releaseRead, store, windowFor });
 	handle(IPC.chooseLinkedAudioOriginal, async (event) => {
 		const owner = reference(ownerFor(event));
@@ -68,6 +66,24 @@ export function registerDesktopLinkedVideoLocatorIpc({
 			await rollbackReadCapability(releaseRead, loaded, owner, error);
 		}
 	});
+	handle(IPC.reconcileLinkedOriginals, async (event, value) => nonNegativeSafeInteger(
+		await store.reconcileStartup(
+			linkedOriginalReferences(value),
+			{ owner: reference(ownerFor(event)) },
+		),
+		'Linked-original reconciliation removal count',
+	));
+	handle(IPC.releaseLinkedOriginal, async (event, value) => {
+		const locator = linkedOriginalReferences([value])[0];
+		return strictBoolean(await store.release(locator.locatorId, {
+			owner: reference(ownerFor(event)),
+			expectedRevision: locator.locatorRevision,
+			expectedKind: locator.kind,
+		}));
+	});
+}
+
+function registerVideoIpc({ dialog, handle, ownerFor, releaseRead, store, windowFor }) {
 	handle(IPC.chooseLinkedVideoOriginal, async (event) => {
 		const owner = reference(ownerFor(event));
 		const result = await dialog.showOpenDialog(windowFor(), {
@@ -119,21 +135,6 @@ export function registerDesktopLinkedVideoLocatorIpc({
 			expectedRevision: locator.locatorRevision,
 		}));
 	});
-	handle(IPC.reconcileLinkedOriginals, async (event, value) => nonNegativeSafeInteger(
-		await store.reconcileStartup(
-			linkedOriginalReferences(value),
-			{ owner: reference(ownerFor(event)) },
-		),
-		'Linked-original reconciliation removal count',
-	));
-	handle(IPC.releaseLinkedOriginal, async (event, value) => {
-		const locator = linkedOriginalReferences([value])[0];
-		return strictBoolean(await store.release(locator.locatorId, {
-			owner: reference(ownerFor(event)),
-			expectedRevision: locator.locatorRevision,
-			expectedKind: locator.kind,
-		}));
-	});
 }
 
 function assertDependencies({ dialog, handle, ownerFor, releaseRead, store, windowFor }) {
@@ -151,39 +152,33 @@ function assertDependencies({ dialog, handle, ownerFor, releaseRead, store, wind
 }
 
 function selectedVideoPath(value) {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
-		|| typeof value.canceled !== 'boolean' || !Array.isArray(value.filePaths)) {
-		throw new TypeError('The linked-video chooser returned an invalid result.');
-	}
-	if (value.canceled) return null;
-	if (value.filePaths.length !== 1 || typeof value.filePaths[0] !== 'string'
-		|| !isAbsolute(value.filePaths[0])) {
-		throw new TypeError('The linked-video chooser must return a single video path.');
-	}
-	const path = value.filePaths[0];
-	if (!acceptsFile('video', path) || !mimeTypeForPath(path).startsWith('video/')) {
+	const path = selectedOriginalPath(value, 'video', 'video');
+	if (path !== null && (!acceptsFile('video', path) || !mimeTypeForPath(path).startsWith('video/'))) {
 		throw new TypeError('The selected video file type is not allowed.');
 	}
 	return path;
 }
 
 function selectedAudioPath(value) {
+	const path = selectedOriginalPath(value, 'audio', 'supported audio');
+	if (path !== null && (!/\.(?:aif|aiff|rf64|wav)$/iu.test(path)
+		|| !['audio/aiff', 'audio/rf64', 'audio/wav'].includes(mimeTypeForPath(path)))) {
+		throw new TypeError('The selected uncompressed audio file type is not allowed.');
+	}
+	return path;
+}
+
+function selectedOriginalPath(value, kind, pathDescription) {
 	if (!value || typeof value !== 'object' || Array.isArray(value)
 		|| typeof value.canceled !== 'boolean' || !Array.isArray(value.filePaths)) {
-		throw new TypeError('The linked-audio chooser returned an invalid result.');
+		throw new TypeError(`The linked-${kind} chooser returned an invalid result.`);
 	}
 	if (value.canceled) return null;
 	if (value.filePaths.length !== 1 || typeof value.filePaths[0] !== 'string'
 		|| !isAbsolute(value.filePaths[0])) {
-		throw new TypeError('The linked-audio chooser must return a single supported audio path.');
+		throw new TypeError(`The linked-${kind} chooser must return a single ${pathDescription} path.`);
 	}
-	const path = value.filePaths[0];
-	const mimeType = mimeTypeForPath(path);
-	if (!/\.(?:aif|aiff|rf64|wav)$/iu.test(path)
-		|| !['audio/aiff', 'audio/rf64', 'audio/wav'].includes(mimeType)) {
-		throw new TypeError('The selected uncompressed audio file type is not allowed.');
-	}
-	return path;
+	return value.filePaths[0];
 }
 
 function linkedAudioLoadRequest(value) {

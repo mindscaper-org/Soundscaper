@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { app, utilityProcess, type BrowserWindow } from 'electron/main';
 
+import type { openTracktionLinkedMedia as OpenTracktionLinkedMedia, TracktionLinkedMedia } from '../../../desktop/tracktion-linked-media.ts';
 import { startTracktionUtilitySession } from '../../../desktop/tracktion-utility-session.ts';
 import type { TracktionPluginLibrary } from '../../../desktop/tracktion-plugin-library.ts';
 import type { openTracktionProjectLibrary as OpenTracktionProjectLibrary } from '../../../desktop/tracktion-project-library.ts';
@@ -45,6 +46,7 @@ async function run(binaryPath: string, bundleRoot: string, scratch: string): Pro
 	let exitCode = 0;
 	let editor: Awaited<ReturnType<typeof openTracktionWindow>> | undefined;
 	let projectLibrary: Awaited<ReturnType<typeof OpenTracktionProjectLibrary>> | undefined;
+	let linkedMedia: TracktionLinkedMedia | undefined;
 	let stopInput: (() => Promise<void>) | undefined;
 	try {
 		await app.whenReady();
@@ -60,14 +62,18 @@ async function run(binaryPath: string, bundleRoot: string, scratch: string): Pro
 			process.env.ALSA_CONFIG_PATH = join(scratch, 'alsa.conf');
 			stopInput = await startAlsaCaptureFixture(process.env.ALSA_CONFIG_PATH, join(scratch, 'input.raw'));
 		}
-		const libraryRoot = resolve(import.meta.dirname, '../../../.desktop-build/tracktion-library');
-		const libraryEntry = join(libraryRoot, 'tracktion-project-library.mjs');
+		const servicesRoot = resolve(import.meta.dirname, '../../../.desktop-build/tracktion-library');
+		const libraryEntry = join(servicesRoot, 'tracktion-project-library.mjs');
 		const { openTracktionProjectLibrary } = await import(libraryEntry) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
 		projectLibrary = await openTracktionProjectLibrary({ configRoot: userData, appDataPath: userData, onLeaseLost: (error) => { console.error(error); } });
+		const mediaEntry = join(servicesRoot, 'tracktion-linked-media.mjs');
+		const { openTracktionLinkedMedia } = await import(mediaEntry) as { openTracktionLinkedMedia: typeof OpenTracktionLinkedMedia };
+		linkedMedia = await openTracktionLinkedMedia(join(userData, 'linked-video-locators-project-v1.json'));
 		editor = await openTracktionWindow({
 			bundleRoot, peer: binaryPath, scratchRoot: join(scratch, 'sessions'),
 			projectLibrary,
-			projectLibraryPreload: join(libraryRoot, 'tracktion-project-library-preload.cjs'),
+			projectLibraryPreload: join(servicesRoot, 'tracktion-project-library-preload.cjs'),
+			linkedMedia,
 			pluginLibrary,
 			show: false,
 			dialogs: {
@@ -89,7 +95,7 @@ async function run(binaryPath: string, bundleRoot: string, scratch: string): Pro
 	} finally {
 		try {
 			editor?.window.destroy();
-			try { if (editor) await editor.dispose(); else await projectLibrary?.close(); }
+			try { if (editor) await editor.dispose(); else await Promise.all([linkedMedia?.dispose(), projectLibrary?.close()]); }
 			finally { await stopInput?.(); }
 		} catch (error) {
 			console.error(error);
@@ -239,7 +245,11 @@ async function runEditorWorkflow(window: BrowserWindow, sessionId: string, outpu
 	await click('Editing tools');
 	await click('Mixer');
 	await waitFor('document.querySelector("dialog[open]") !== null');
-	await window.webContents.executeJavaScript('document.querySelector(\'dialog input[name="gainDb"]\').value = "-6"');
+	await window.webContents.executeJavaScript(`
+		const gain = document.querySelector('dialog input[name="gainDb"]');
+		gain.value = '-6';
+		gain.dispatchEvent(new Event('input', { bubbles: true }));
+	`);
 	await click('Apply');
 	await waitFor('document.querySelector("dialog[open]") === null');
 	const mixedProject = await requestFromEditor(window, { kind: 'project', sessionId, offset: 0 });

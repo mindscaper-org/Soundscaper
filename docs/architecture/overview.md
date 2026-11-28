@@ -229,6 +229,10 @@ partition. The desktop storage bootstrap locates their IndexedDB and OPFS data
 and the associated SQLite library, including Linux XDG and portable locations.
 An explicit user-data directory selects a separate Tracktion test or development
 profile with its own library.
+The desktop Project Bin's Link WAV command uses the existing linked-original
+registry. A reopened project acquires an exact-revision, owner-scoped range
+lease for each linked WAV it needs. The renderer stages the timeline audio for
+Tracktion while the original stays on disk at its linked location.
 
 The Tracktion utility process supervises the native peer, which owns the Edit,
 audio transport, and render. The desktop plug-in processes handle scanning,
@@ -238,7 +242,9 @@ audio-device helper.
 Soundscaper mounts the shared timeline and workspace in both builds. Its Play
 and Play Selection commands stage the supported document and source audio in a
 temporary Tracktion Edit. Desktop streams through the native peer, and the
-browser uses the WASM worker and its AudioWorklet. Repeated playback of the same
+browser uses the WASM worker and its AudioWorklet. Temporary playback and render
+Edits include clips placed from the Project Bin. The saved Soundscaper document
+retains the bin and each clip's provenance. Repeated playback of the same
 document snapshot reuses the session. Play Selection temporarily overrides the
 saved loop and caps the Tracktion graph's output at the selection's exclusive
 end frame, accounting for graph latency. Dragging the playhead uses the same

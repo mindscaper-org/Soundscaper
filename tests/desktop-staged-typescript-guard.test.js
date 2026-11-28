@@ -55,6 +55,10 @@ test('the staged desktop tree carries no TypeScript specifier and resolves every
 	const libraryPreload = await readFile(join(applicationDesktopRoot, 'tracktion-project-library-preload.cjs'), 'utf8');
 	assert.match(libraryPreload, /soundscaperProjectLibraryDesktop/u);
 	assert.match(libraryPreload, /soundscaperProjectRecoveryDesktop/u);
+	const linkedMedia = await readFile(join(applicationDesktopRoot, 'tracktion-linked-media.mjs'), 'utf8');
+	assert.match(linkedMedia, /loadLinkedAudioOriginal/u);
+	assert.doesNotMatch(linkedMedia, /chooseLinkedVideoOriginal/u);
+	assert.match(await readFile(join(applicationDesktopRoot, 'tracktion-linked-media-preload.cjs'), 'utf8'), /soundscaperLinkedMediaDesktop/u);
 	assert.doesNotMatch(await readFile(join(applicationDesktopRoot, 'tracktion-preload.cjs'), 'utf8'),
 		/videoKeying:|assistance:operation:encode-keyed-video/u,
 		'Soundscaper must omit the Framescaper alpha-video preload capability');

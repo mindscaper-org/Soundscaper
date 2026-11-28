@@ -161,7 +161,7 @@ function linkedAudioRangeUrl(
 		throw new TypeError('Linked-audio range capability URL is invalid.');
 	}
 	const expectedPath = `/_desktop/read/${DESKTOP_READ_PROFILE_LINKED_AUDIO_RANGE}/${descriptor.id}/${encodeURIComponent(descriptor.name)}`;
-	if (!['soundscaper-app:', 'framescaper-app:'].includes(url.protocol)
+	if (!['soundscaper-app:', 'soundscaper-tracktion-app:', 'framescaper-app:'].includes(url.protocol)
 		|| url.hostname !== 'bundle' || url.port || url.username || url.password
 		|| url.search || url.hash || url.pathname !== expectedPath) {
 		throw new TypeError('Linked-audio range capability URL is invalid.');

@@ -9,6 +9,20 @@ import { createAudioEditorFileService } from '../src/common/editor/file-service.
 const LOCATOR_ID = 'a'.repeat(64);
 const REVISION = 'b'.repeat(64);
 
+test('a linked-media bridge keeps browser file publication available', async () => {
+	const calls: Array<readonly [string, unknown?]> = [];
+	const { chooseLinkedAudioOriginal, loadLinkedAudioOriginal, reconcileLinkedOriginals, releaseLinkedOriginal, releaseRead } = bridgeFixture(calls);
+	const service = createAudioEditorFileService({
+		linkedMediaBridge: { chooseLinkedAudioOriginal, loadLinkedAudioOriginal, reconcileLinkedOriginals, releaseLinkedOriginal, releaseRead },
+		fetch: async () => new Response('RIFF', { headers: { 'Content-Length': '4' } }),
+	});
+	assert.equal(service.linkedAudioOriginalsAvailable, true);
+	assert.equal(service.linkedVideoOriginalsAvailable, false);
+	assert.equal((await service.chooseLinkedAudioOriginal())?.file.name, 'selected.wav');
+	assert.equal(calls.filter(([method]) => method === 'releaseRead').length, 1);
+	assert.equal((await service.prepareSave({ purpose: 'audio-pcm-mix', suggestedName: 'mix.wav' })).mode, 'blob');
+});
+
 test('file service exposes a kind-aware materialized linked-original port and preserves video compatibility', async () => {
 	const calls: Array<readonly [string, unknown?]> = [];
 	const bridge = bridgeFixture(calls);

@@ -93,7 +93,7 @@ export function canStageTracktionEdit(project: unknown, projection?: TracktionEd
 		throw error;
 	}
 	try {
-		const { edit } = buildLegacyTracktionEdit(project, projection);
+		const { edit } = buildLegacyTracktionEdit(project, { ...projection, timelineOnly: true });
 		return new TextEncoder().encode(edit).byteLength <= 16 * 1024 * 1024;
 	} catch (error) {
 		if (error instanceof UnsupportedTracktionProjection) return false;

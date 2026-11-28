@@ -7,6 +7,7 @@ import { app, Menu } from 'electron/main';
 
 import { configureDesktopStorage } from './desktop-storage-bootstrap.ts';
 import { probeTracktionDesktop, tracktionSmokeProfile } from './tracktion-desktop-smoke.ts';
+import type { openTracktionLinkedMedia as OpenTracktionLinkedMedia, TracktionLinkedMedia } from './tracktion-linked-media.ts';
 import type { openTracktionProjectLibrary as OpenTracktionProjectLibrary } from './tracktion-project-library.ts';
 import { openTracktionWindow, registerTracktionScheme } from './tracktion-window.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
@@ -49,10 +50,11 @@ async function start(): Promise<void> {
 	const smokeProject = smokeProfile ? join(smokeProfile, 'Project') : null;
 	let editor: Awaited<ReturnType<typeof openTracktionWindow>> | undefined;
 	const plugins = await installedPlugins(() => editor?.window ?? null);
-	const libraryRuntimeRoot = prepared ? join(root, 'desktop') : join(root, '.desktop-build/tracktion-library');
+	const editorServicesRoot = prepared ? join(root, 'desktop') : join(root, '.desktop-build/tracktion-library');
 	let library: Awaited<ReturnType<typeof OpenTracktionProjectLibrary>> | undefined;
+	let linkedMedia: TracktionLinkedMedia | undefined;
 	try {
-		const libraryEntry = join(libraryRuntimeRoot, 'tracktion-project-library.mjs');
+		const libraryEntry = join(editorServicesRoot, 'tracktion-project-library.mjs');
 		const { openTracktionProjectLibrary } = await import(libraryEntry) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
 		library = await openTracktionProjectLibrary({
 			configRoot: storage?.configRoot ?? profile, appDataPath: storage?.projectLibraryAppData ?? profile,
@@ -61,6 +63,9 @@ async function start(): Promise<void> {
 				editor?.window.destroy();
 			},
 		});
+		const mediaEntry = join(editorServicesRoot, 'tracktion-linked-media.mjs');
+		const { openTracktionLinkedMedia } = await import(mediaEntry) as { openTracktionLinkedMedia: typeof OpenTracktionLinkedMedia };
+		linkedMedia = await openTracktionLinkedMedia(join(storage?.dataRoot ?? profile, 'linked-video-locators-project-v1.json'));
 		editor = await openTracktionWindow({
 			bundleRoot: prepared ? join(resources, 'renderer') : join(root, '.desktop-build/tracktion-editor'),
 			peer: prepared ? join(resources, 'runtime/tracktion', peerName)
@@ -69,7 +74,8 @@ async function start(): Promise<void> {
 			scratchRoot: join(profile, 'Edit Sessions'),
 			browserProfile,
 			projectLibrary: library,
-			projectLibraryPreload: join(libraryRuntimeRoot, 'tracktion-project-library-preload.cjs'),
+			projectLibraryPreload: join(editorServicesRoot, 'tracktion-project-library-preload.cjs'),
+			linkedMedia,
 			...(plugins ? { pluginLibrary: plugins.library } : {}),
 			...(smokeProject ? {
 				show: false,
@@ -82,7 +88,7 @@ async function start(): Promise<void> {
 			} : {}),
 		});
 	} catch (error) {
-		await Promise.all([library?.close(), plugins?.dispose()]);
+		await Promise.all([linkedMedia?.dispose(), library?.close(), plugins?.dispose()]);
 		throw error;
 	}
 	const running = editor;

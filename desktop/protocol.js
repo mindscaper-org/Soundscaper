@@ -242,7 +242,7 @@ export async function serveStaticFile(request, root, pathname, policy) {
 	return new Response(isHtml ? html : Readable.toWeb(createReadStream(file.path)), { status: 200, headers });
 }
 
-async function serveCapability(request, url, store) {
+export async function serveCapability(request, url, store) {
 	const remainder = url.pathname.slice(READ_CAPABILITY_PREFIX.length);
 	const [readProfile, id] = remainder.split('/');
 	if (!isReadProfile(readProfile) || !/^[a-f0-9]{64}$/u.test(id)) {
@@ -505,7 +505,7 @@ function assertContained(root, candidate) {
 	}
 }
 
-function errorResponse(status) {
+export function errorResponse(status) {
 	const body = status === 404 ? 'Not found' : status === 405 ? 'Method not allowed' : 'Request rejected';
 	const headers = {
 		...securityHeaders(),

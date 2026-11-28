@@ -9,7 +9,7 @@ import { build } from 'esbuild';
 import { resolveNativeAddonPayloadTarget } from './native-addon-payload-manifest.mjs';
 
 export async function stageTracktionDesktopApplication(sourceRoot, applicationRoot) {
-	const desktop = resolve(sourceRoot);
+	const stagedImports = stagedDesktopImports(resolve(sourceRoot));
 	await build({
 		entryPoints: {
 			main: join(sourceRoot, 'tracktion-main.ts'),
@@ -24,26 +24,32 @@ export async function stageTracktionDesktopApplication(sourceRoot, applicationRo
 		format: 'esm',
 		target: 'node26',
 		external: ['electron', 'electron/*'],
-		plugins: [{
-			name: 'staged-desktop-imports',
-			setup(build) {
-				build.onResolve({ filter: /^\.\/(?:constants\.js|protocol\.js|save-targets\.js|tracktion-installed-plugin-registration\.mjs)$/ },
-					(args) => args.resolveDir === desktop ? { path: args.path, external: true } : undefined);
-			},
-		}],
+		plugins: [stagedImports],
 	});
-	await stageTracktionProjectLibrary(sourceRoot, applicationRoot);
+	await stageTracktionEditorServices(sourceRoot, applicationRoot, [stagedImports]);
 }
 
-export async function stageTracktionProjectLibrary(sourceRoot, outputRoot) {
+function stagedDesktopImports(desktopRoot) {
+	return {
+		name: 'staged-desktop-imports',
+		setup(build) {
+			build.onResolve({ filter: /^\.\/(?:constants\.js|protocol\.js|save-targets\.js|tracktion-installed-plugin-registration\.mjs)$/ },
+				(args) => args.resolveDir === desktopRoot ? { path: args.path, external: true } : undefined);
+		},
+	};
+}
+
+export async function stageTracktionEditorServices(sourceRoot, outputRoot, plugins = []) {
 	await build({
-		entryPoints: [join(sourceRoot, 'tracktion-project-library.ts')],
-		outfile: join(outputRoot, 'tracktion-project-library.mjs'),
+		entryPoints: [join(sourceRoot, 'tracktion-project-library.ts'), join(sourceRoot, 'tracktion-linked-media.ts')],
+		outdir: outputRoot,
+		outExtension: { '.js': '.mjs' },
 		bundle: true,
 		platform: 'node',
 		format: 'esm',
 		target: 'node24',
 		external: ['electron', 'electron/*'],
+		plugins,
 	});
 	const outputPath = join(outputRoot, 'tracktion-project-library-preload.cjs');
 	await build({

@@ -6,10 +6,12 @@ import { join, resolve } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess } from 'electron/main';
 
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
+import { READ_CAPABILITY_PREFIX } from './constants.js';
 import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
 import { serveStaticFile } from './protocol.js';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
 import { createTracktionLiveInputService, tracktionLiveInputChannels } from './tracktion-live-input.ts';
+import type { TracktionLinkedMedia } from './tracktion-linked-media.ts';
 import type { TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
 import type { TracktionLaunch } from './tracktion-peer.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
@@ -40,6 +42,7 @@ export async function openTracktionWindow(options: {
 	readonly peer: string;
 	readonly projectLibrary: TracktionProjectLibrary;
 	readonly projectLibraryPreload: string;
+	readonly linkedMedia: TracktionLinkedMedia;
 	readonly browserProfile?: EditorProfile;
 	readonly utilityEntry?: string;
 	readonly show?: boolean;
@@ -51,12 +54,17 @@ export async function openTracktionWindow(options: {
 		realpath(options.bundleRoot), realpath(options.peer), realpath(options.projectLibraryPreload),
 	]);
 	const { scheme, partition, path } = EDITOR_PROFILES[options.browserProfile ?? 'isolated'];
-	const editorUrl = `${scheme}://bundle${path}`;
+	const editorOrigin = `${scheme}://bundle`;
+	const editorUrl = editorOrigin + path;
+	const linkedMedia = options.linkedMedia;
 	const browserSession = session.fromPartition(partition);
 	browserSession.setPermissionCheckHandler(() => false);
 	browserSession.setPermissionRequestHandler((_webContents, _permission, reply) => reply(false));
-	browserSession.protocol.handle(scheme, (request) => serveEditorAsset(bundleRoot, request, scheme, editorUrl));
+	browserSession.protocol.handle(scheme, (request) => serveEditorAsset(bundleRoot, request, scheme, editorUrl, linkedMedia));
 	const libraryPreload = browserSession.registerPreloadScript({ type: 'frame', filePath: libraryPreloadPath });
+	const mediaPreload = browserSession.registerPreloadScript({
+		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-linked-media-preload.cjs'),
+	});
 
 	const window = new BrowserWindow({
 		title: 'Soundscaper Tracktion', width: 1120, height: 720, show: options.show ?? true,
@@ -98,20 +106,22 @@ export async function openTracktionWindow(options: {
 		ipcMain, windowFor: () => window.isDestroyed() ? null : window,
 		assertDocumentUrl: (url) => { if (url !== editorUrl) throw new Error('The Tracktion editor document is invalid.'); },
 	});
-	let libraryOwner = {};
+	let documentOwner = {};
+	const ownerFor = () => documentOwner;
+	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
 	const libraryIpc = options.projectLibrary.registerRenderer({
-		handle, removeHandler: (channel: string) => ipcMain.removeHandler(channel),
-		ownerFor: () => libraryOwner,
+		handle, removeHandler, ownerFor,
 	});
-	function retireLibraryOwner() {
-		const retired = libraryOwner;
-		libraryOwner = {};
-		void libraryIpc.revokeOwner(retired).catch(console.error);
+	linkedMedia.registerRenderer({ handle, removeHandler, ownerFor, windowFor: () => window, editorOrigin });
+	function retireDocumentOwner() {
+		const retired = documentOwner;
+		documentOwner = {};
+		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired)]).catch(console.error);
 	}
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
-		if (isMainFrame && !isSameDocument) retireLibraryOwner();
+		if (isMainFrame && !isSameDocument) retireDocumentOwner();
 	});
-	window.webContents.on('render-process-gone', retireLibraryOwner);
+	window.webContents.on('render-process-gone', retireDocumentOwner);
 	registerTracktionProjectIpc({ handle, ownerFor: () => window, service });
 	handle(TRACKTION_RENDER_SNAPSHOT, (_event, value) => renders.render(value));
 	handle(TRACKTION_CANCEL_SNAPSHOT_RENDER, (_event, value) => renders.cancel(value));
@@ -128,8 +138,9 @@ export async function openTracktionWindow(options: {
 		for (const channel of Object.values(tracktionLiveInputChannels)) ipcMain.removeHandler(channel);
 		browserSession.protocol.unhandle(scheme);
 		browserSession.unregisterPreloadScript(libraryPreload);
+		browserSession.unregisterPreloadScript(mediaPreload);
 		disposal = Promise.all([
-			service.dispose(), renders.dispose(), capture.dispose(), libraryIpc.dispose().finally(() => options.projectLibrary.close()),
+			service.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(), libraryIpc.dispose().finally(() => options.projectLibrary.close()),
 		]).then(() => undefined);
 		return disposal;
 	}
@@ -144,10 +155,11 @@ export async function openTracktionWindow(options: {
 	return { window, dispose, requestProject: (command: TracktionProjectCommand) => service.request(window, command) };
 }
 
-async function serveEditorAsset(root: string, request: Request, scheme: string, editorUrl: string): Promise<Response> {
+async function serveEditorAsset(root: string, request: Request, scheme: string, editorUrl: string, linkedMedia: TracktionLinkedMedia): Promise<Response> {
 	const url = new URL(request.url);
 	if ((request.method !== 'GET' && request.method !== 'HEAD') || url.protocol !== scheme + ':'
 		|| url.hostname !== 'bundle' || url.port || url.username || url.password) return new Response(null, { status: 404 });
+	if (url.pathname.startsWith(READ_CAPABILITY_PREFIX)) return await linkedMedia.serve(request, url);
 	try {
 		const editorDocument = url.href === editorUrl;
 		return await serveStaticFile(request, root, editorDocument ? 'index.html' : url.pathname.slice(1), { productId: 'soundscaper', editorDocument });

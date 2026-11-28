@@ -24,22 +24,23 @@ function unsupported(feature: string): never {
 	throw new UnsupportedTracktionProjection(`This Soundscaper project uses ${feature}, which Tracktion project conversion does not support yet.`);
 }
 
-export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewTrackId, playbackRate = 1 }: TracktionEditProjection = {}) {
+export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewTrackId, playbackRate = 1, timelineOnly = false }: TracktionEditProjection = {}) {
 	const { sampleRate, master, tempo } = project;
 	if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
 	const varispeed = playbackRate !== 1;
+	const projectBinOutsideTimeline = timelineOnly || varispeed;
 	if (project.masterChannels !== 2 || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
 	if (project.nativePluginStates.length) unsupported('plug-in state');
 	if (project.sequences.length !== 1 || project.trackFolders.length) unsupported('multiple sequences or track folders');
 	if (project.tempoMap.events.length !== 1 || !Array.isArray(project.signatureMap.events)
 		|| project.signatureMap.events.length !== 1) unsupported('tempo or time signature changes');
-	if (project.takeGroups.length || (!varispeed && project.projectBin.clips.length) || project.timelineAnnotations.length
+	if (project.takeGroups.length || (!projectBinOutsideTimeline && project.projectBin.clips.length) || project.timelineAnnotations.length
 		|| project.masteringSequences.length || project.assistanceAssets.length
 		|| project.featureRequirements.requirements.some(({ featureId }) =>
 			featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph && featureId !== MIDI_COMPACT_SCORE_FEATURE_ID
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation && featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioEffects
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.musicalTimeline
-			&& !(varispeed && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
+			&& !(projectBinOutsideTimeline && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
 	if ([trackPlaylists, sessionSnapshots, subprojects].some((value) => Array.isArray(value) && value.length)) {
@@ -106,7 +107,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			}
 			if (instrument) unsupported('audio clips on a MIDI instrument track');
 			retainedSources.add(clip.sourceId);
-			return waveClip(clip, item, sampleRate, playbackRate, nextId());
+			return waveClip(clip, item, sampleRate, playbackRate, nextId(), timelineOnly);
 		});
 		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id: trackId, name: track.name, mute: track.mute, solo: track.solo, ...colour(track.color) },
@@ -135,7 +136,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		...timeline,
 		...buses,
 	].join('\n'));
-	return { edit, media, omitMedia: (sourceId: string) => (previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
+	return { edit, media, omitMedia: (sourceId: string) => (timelineOnly || previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
 		&& !retainedSources.has(sourceId) };
 }
 
@@ -143,12 +144,12 @@ function outputDevice(name: string): string {
 	return element('OUTPUTDEVICES', {}, element('DEVICE', { name }));
 }
 
-function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: number, playbackRate: number, id: number): string {
+function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: number, playbackRate: number, id: number, timelineOnly: boolean): string {
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (clip.anchor !== 'sample' || durationFrames === undefined || timelineStartFrame === undefined
 		|| clip.warpMap || clip.stretchToTempo || clip.speedRatio !== 1 || (playbackRate !== 1 && clip.pitchCents !== 0)
 		|| durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate) unsupported('musical or retimed audio clips');
-	if (clip.inverted || clip.envelope.length || clip.effects?.length || clip.groupId || clip.avLinkId || clip.binItemId
+	if (clip.inverted || clip.envelope.length || clip.effects?.length || clip.groupId || clip.avLinkId || (!timelineOnly && clip.binItemId)
 		|| Object.keys(clip.opaqueExtensions).length) unsupported('audio clip processing or links');
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');

@@ -38,6 +38,7 @@ export function resolveAudioEditorDesktopBridge(scope = globalThis) {
 export function createAudioEditorFileService(options = {}) {
 	const scope = options.scope || globalThis;
 	const bridge = options.bridge === undefined ? resolveAudioEditorDesktopBridge(scope) : options.bridge;
+	const linkedMediaBridge = bridge ?? options.linkedMediaBridge ?? null;
 	const document = options.document === undefined ? scope.document : options.document;
 	const urlApi = options.urlApi || scope.URL;
 	const fetchFile = options.fetch || scope.fetch?.bind(scope);
@@ -50,10 +51,10 @@ export function createAudioEditorFileService(options = {}) {
 	const readMaximumBytes = desktopReadMaximum(options.readMaximumBytes);
 	const scapeReadMaximumBytes = desktopScapeReadMaximum(options.scapeReadMaximumBytes);
 	const linkedVideoOriginals = createDesktopLinkedVideoOriginalAccess({
-		bridge, fetch: fetchFile, openReadDescriptor,
+		bridge: linkedMediaBridge, fetch: fetchFile, openReadDescriptor,
 	});
 	const linkedOriginals = createDesktopLinkedOriginalAccess({
-		bridge,
+		bridge: linkedMediaBridge,
 		fetch: fetchFile,
 		videoPort: linkedVideoOriginals.port,
 		openReadDescriptor,
@@ -230,8 +231,8 @@ export function createAudioEditorFileService(options = {}) {
 	}
 
 	async function releaseRead(id) {
-		if (id == null || !bridge?.releaseRead) return;
-		await readSourceWithRecovery(() => bridge.releaseRead(String(id)), { maximumAttempts: 1 });
+		if (id == null || !linkedMediaBridge?.releaseRead) return;
+		await readSourceWithRecovery(() => linkedMediaBridge.releaseRead(String(id)), { maximumAttempts: 1 });
 	}
 
 	async function protectProjectCopySource(input) {

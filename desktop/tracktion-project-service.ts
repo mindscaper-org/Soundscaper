@@ -317,7 +317,7 @@ export class TracktionProjectService {
 			const directory = projection ? join(scratch, 'project') : legacyCopy ?? selectedDirectory;
 			if (!directory) throw new Error('No Tracktion project directory was selected.');
 			if (projection) await stageTracktionLegacyDirectory(directory, projection.archive, signal, 64 * 1024 * 1024,
-				{ playbackRate: projection.playbackRate });
+				{ playbackRate: projection.playbackRate, timelineOnly: true });
 			const initialEdit = legacyCopy === null && !projection ? selectedEdit : await readEditVersion(directory);
 			await Promise.all(['input', 'output'].map((direction) => mkdir(join(exchange, direction), { recursive: true, mode: 0o700 })));
 			this.#assertOwner(owner, signal);

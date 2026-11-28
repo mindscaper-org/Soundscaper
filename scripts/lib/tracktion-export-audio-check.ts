@@ -53,7 +53,7 @@ export async function verifyReopenedTracktionExport(page: Page): Promise<void> {
 	await verifySelectedTracktionWav(page, false);
 }
 
-async function captureDesktopWav(page: Page): Promise<void> {
+export async function captureDesktopWav(page: Page): Promise<void> {
 	await page.evaluate(() => {
 		Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
 		const create = URL.createObjectURL.bind(URL);
@@ -96,7 +96,7 @@ async function readBrowserDownload(page: Page): Promise<Uint8Array<ArrayBuffer>>
 	return Uint8Array.from(await readFile(path));
 }
 
-async function readDesktopOutput(page: Page): Promise<Uint8Array<ArrayBuffer>> {
+export async function readDesktopOutput(page: Page): Promise<Uint8Array<ArrayBuffer>> {
 	const bytes = await page.evaluate(async () => {
 		const blob = (window as ExportWindow).tracktionExportBlob;
 		return blob && Array.from(new Uint8Array(await blob.arrayBuffer()));

@@ -235,7 +235,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			requireTracktionWebUpload(archive.size, 'Scape');
 			const name = 'Soundscaper playback';
 			const reply = await send({ kind: 'openLegacyArchive', project: handle(), name,
-				...(projection && { projection }) }, () => archive.arrayBuffer());
+				projection: { ...projection, timelineOnly: true } }, () => archive.arrayBuffer());
 			return await describeOpened(name, reply, true);
 		},
 		async renderSnapshot(opened, { start, end, cutPreview }) {

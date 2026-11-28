@@ -123,8 +123,7 @@ export function createDesktopLinkedOriginalAccess(
 		const id = possibleReadId(raw);
 		return id ? releaseRead?.(id) : undefined;
 	};
-	const available = Boolean(options?.videoPort
-		&& typeof bridge?.loadLinkedAudioOriginal === 'function'
+	const available = Boolean(typeof bridge?.loadLinkedAudioOriginal === 'function'
 		&& typeof bridge.reconcileLinkedOriginals === 'function'
 		&& typeof bridge.releaseLinkedOriginal === 'function'
 		&& typeof bridge.releaseRead === 'function');
