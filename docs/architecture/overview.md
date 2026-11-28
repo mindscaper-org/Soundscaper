@@ -217,11 +217,17 @@ one IndexedDB transaction. Older saved projects with embedded WAVs move to the
 same layout on their next save.
 
 On desktop, the Electron main process owns file selection and publication. The
-Tracktion utility process supervises the native peer, which owns the Edit, audio
-transport, and render. Soundscaper staging includes the Tracktion preload
-and utility entry. Its desktop plug-in processes handle scanning, effects, and
-analyzers. The separate audio-device helper is available in the Framescaper
-desktop composition, which also owns the existing project-library bridge.
+shared Soundscaper editor uses the main-owned v1 SQLite Project Library for
+working documents, revision recovery, and publication. After a handshake through
+the sandbox preload, the renderer reconciles saved documents with its local
+store. It adopts projects saved locally by earlier Tracktion desktop builds on
+first connection. Local projects and Recover a project are under File → Project
+management. The browser uses its local project store for the same actions.
+
+The Tracktion utility process supervises the native peer, which owns the Edit,
+audio transport, and render. The desktop plug-in processes handle scanning,
+effects, and analyzers. Framescaper uses its own desktop Project Library and
+audio-device helper.
 
 Soundscaper mounts the shared timeline and workspace in both builds. Its Play
 and Play Selection commands stage the supported document and source audio in a

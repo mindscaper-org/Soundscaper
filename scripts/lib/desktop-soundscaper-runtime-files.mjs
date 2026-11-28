@@ -75,6 +75,7 @@ export const DESKTOP_SOUNDSCAPER_RUNTIME_FILES = Object.freeze([
 	'src/common/i18n/editor-project-recovery-copy.js',
 	'src/common/i18n/editor-recording-recovery-copy.js',
 	'src/soundscaper/editor-native-plugin-playback.js',
+	'src/soundscaper/editor-native-plugin-requirements.js',
 	'src/soundscaper/editor-native-plugin-state.js',
 	'src/soundscaper/editor-project-feature-requirements.js',
 	'src/soundscaper/editor-project-production-validation.js',

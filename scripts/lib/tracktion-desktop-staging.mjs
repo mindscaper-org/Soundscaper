@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { build } from 'esbuild';
@@ -32,6 +32,35 @@ export async function stageTracktionDesktopApplication(sourceRoot, applicationRo
 			},
 		}],
 	});
+	await stageTracktionProjectLibrary(sourceRoot, applicationRoot);
+}
+
+export async function stageTracktionProjectLibrary(sourceRoot, outputRoot) {
+	await build({
+		entryPoints: [join(sourceRoot, 'tracktion-project-library.ts')],
+		outfile: join(outputRoot, 'tracktion-project-library.mjs'),
+		bundle: true,
+		platform: 'node',
+		format: 'esm',
+		target: 'node24',
+		external: ['electron', 'electron/*'],
+	});
+	const outputPath = join(outputRoot, 'tracktion-project-library-preload.cjs');
+	await build({
+		entryPoints: [join(sourceRoot, 'soundscaper-project-library-sandbox-preload.ts')],
+		outfile: outputPath,
+		bundle: true,
+		platform: 'node',
+		format: 'cjs',
+		target: 'node26',
+		external: ['electron'],
+		alias: { 'node:crypto': resolve(sourceRoot, 'project-library-sandbox-crypto.ts') },
+	});
+	const source = await readFile(outputPath, 'utf8');
+	const required = Array.from(source.matchAll(/require\(["']([^"']+)["']\)/gu), (match) => match[1]);
+	if (required.length !== 1 || required[0] !== 'electron') {
+		throw new Error(`Tracktion project library preload retained unsupported modules (${required.join(', ')}).`);
+	}
 }
 
 export async function stageTracktionDesktopPeer({ repositoryRoot, runtimeRoot, target }) {

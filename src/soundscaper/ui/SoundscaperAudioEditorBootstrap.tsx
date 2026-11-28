@@ -15,10 +15,11 @@ import {
 import { bundledCatalogForLocale, resolveCatalog } from '../../common/i18n/runtime.js';
 import { EditorStartupProgress } from '../../common/site/EditorStartupProgress.tsx';
 import { createSoundscaperPlaybackProjectService } from '../editor-project-playback.ts';
-import { createSoundscaperProjectRuntimeSelection } from '../editor-project-runtime-selection.ts';
+import { hasSoundscaperProjectOpenRecovery, withSoundscaperProjectRecovery } from '../editor-project-recovery-binding.ts';
 import { createSoundscaperScapeNativeRuntime } from '../editor-scape-native.ts';
 import { createTracktionEditorEngine } from '../tracktion-editor-engine.ts';
 import { createTracktionEditorPlayback } from '../tracktion-editor-playback.ts';
+import { createTracktionEditorProjectEnvironment } from '../tracktion-editor-project-environment.ts';
 import type { TracktionDesktopLiveInput } from '../tracktion-live-input-contract.ts';
 
 type Copy = Readonly<Record<string, string>>;
@@ -27,25 +28,23 @@ type Runtime = AudioEditorWebRuntime<ReturnType<typeof createAudioEditorControll
 
 const lifecycle = createAudioEditorWebRuntimeLifecycle({
 	createFileService: createAudioEditorFileService,
-	async createEnvironment(fileService) {
-		const runtime = createSoundscaperProjectRuntimeSelection();
-		const store = runtime.createProjectStore({
+	createEnvironment(fileService) {
+		return createTracktionEditorProjectEnvironment({
 			linkedOriginalPort: fileService.linkedOriginalPort,
 			linkedVideoOriginalPort: fileService.linkedVideoOriginalPort,
 		});
-		try { await store.ready(); }
-		catch (error) { await store.close(); throw error; }
-		return { runtime, store, close: () => store.close() };
 	},
-	createController({ runtime, store }, presentation: Presentation, fileService, monoConfirmation, sizeConfirmation) {
+	createController({ runtime, store, desktopProjectLibrary }, presentation: Presentation, fileService, monoConfirmation, sizeConfirmation) {
+		desktopProjectLibrary?.setFileSizeWarningConfirmation(sizeConfirmation.confirm);
 		const { soundscaperTracktion } = globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopLiveInput };
 		let engine: EnginePublicApi;
 		let recordingInput: RecordingHardwareInput | undefined;
-		return createAudioEditorController(null, {
+		const controller = createAudioEditorController(null, {
 			productId: 'soundscaper', headless: true, ...presentation, fileService, store,
 			projectRuntime: runtime, sessionController: runtime.createSessionController(), acquireProjectLock: runtime.acquireProjectLock,
 			playbackProjectService: createSoundscaperPlaybackProjectService(), scapeProjectRuntime: createSoundscaperScapeNativeRuntime(),
 			confirmMonoConversion: monoConfirmation.confirm, confirmFileSizeWarning: sizeConfirmation.confirm,
+			onProjectOpenFailure: (projectId, error) => hasSoundscaperProjectOpenRecovery(store, projectId, error),
 			playbackEngineFactory: (options = {}) => engine = createTracktionEditorEngine({
 				...options,
 				async cutPreviewRenderer(request) {
@@ -71,6 +70,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 				return await createTracktionAudioMixRenderer(store)(...args);
 			},
 		});
+		return withSoundscaperProjectRecovery(controller, store);
 	},
 	constructionCleanupMessage: 'Soundscaper startup and cleanup both failed.',
 	controllerAndEnvironmentDisposalMessage: 'Soundscaper editor cleanup failed.',

@@ -14,6 +14,7 @@ import type { TracktionOfflineEffectHost } from './tracktion-offline-effects.ts'
 import type { TracktionLaunch } from './tracktion-peer.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import { registerTracktionProjectIpc, TRACKTION_OPEN_PLAYBACK, TRACKTION_PROJECT_LOST, TRACKTION_PROJECT_REQUEST } from './tracktion-project-ipc.ts';
+import type { TracktionProjectLibrary } from './tracktion-project-library.ts';
 import { TracktionProjectService } from './tracktion-project-service.ts';
 import { createTracktionSnapshotRenderService, TRACKTION_CANCEL_SNAPSHOT_RENDER, TRACKTION_RENDER_SNAPSHOT } from './tracktion-snapshot-render.ts';
 import { startTracktionUtilitySession } from './tracktion-utility-session.ts';
@@ -34,17 +35,22 @@ export async function openTracktionWindow(options: {
 	readonly bundleRoot: string;
 	readonly scratchRoot: string;
 	readonly peer: string;
+	readonly projectLibrary: TracktionProjectLibrary;
+	readonly projectLibraryPreload: string;
 	readonly utilityEntry?: string;
 	readonly show?: boolean;
 	readonly dialogs?: TracktionProjectDialogs;
 	readonly offlineEffects?: TracktionOfflineEffectHost;
 	readonly pluginLibrary?: TracktionPluginLibrary;
 }) {
-	const [bundleRoot, executable] = await Promise.all([realpath(options.bundleRoot), realpath(options.peer)]);
+	const [bundleRoot, executable, libraryPreloadPath] = await Promise.all([
+		realpath(options.bundleRoot), realpath(options.peer), realpath(options.projectLibraryPreload),
+	]);
 	const browserSession = session.fromPartition(PARTITION);
 	browserSession.setPermissionCheckHandler(() => false);
 	browserSession.setPermissionRequestHandler((_webContents, _permission, reply) => reply(false));
 	browserSession.protocol.handle(SCHEME, (request) => serveEditorAsset(bundleRoot, request));
+	const libraryPreload = browserSession.registerPreloadScript({ type: 'frame', filePath: libraryPreloadPath });
 
 	const window = new BrowserWindow({
 		title: 'Soundscaper Tracktion', width: 1120, height: 720, show: options.show ?? true,
@@ -86,6 +92,20 @@ export async function openTracktionWindow(options: {
 		ipcMain, windowFor: () => window.isDestroyed() ? null : window,
 		assertDocumentUrl: (url) => { if (url !== EDITOR_URL) throw new Error('The Tracktion editor document is invalid.'); },
 	});
+	let libraryOwner = {};
+	const libraryIpc = options.projectLibrary.registerRenderer({
+		handle, removeHandler: (channel: string) => ipcMain.removeHandler(channel),
+		ownerFor: () => libraryOwner,
+	});
+	function retireLibraryOwner() {
+		const retired = libraryOwner;
+		libraryOwner = {};
+		void libraryIpc.revokeOwner(retired).catch(console.error);
+	}
+	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+		if (isMainFrame && !isSameDocument) retireLibraryOwner();
+	});
+	window.webContents.on('render-process-gone', retireLibraryOwner);
 	registerTracktionProjectIpc({ handle, ownerFor: () => window, service });
 	handle(TRACKTION_RENDER_SNAPSHOT, (_event, value) => renders.render(value));
 	handle(TRACKTION_CANCEL_SNAPSHOT_RENDER, (_event, value) => renders.cancel(value));
@@ -101,7 +121,10 @@ export async function openTracktionWindow(options: {
 		ipcMain.removeHandler(TRACKTION_CANCEL_SNAPSHOT_RENDER);
 		for (const channel of Object.values(tracktionLiveInputChannels)) ipcMain.removeHandler(channel);
 		browserSession.protocol.unhandle(SCHEME);
-		disposal = Promise.all([service.dispose(), renders.dispose(), capture.dispose()]).then(() => undefined);
+		browserSession.unregisterPreloadScript(libraryPreload);
+		disposal = Promise.all([
+			service.dispose(), renders.dispose(), capture.dispose(), libraryIpc.dispose().finally(() => options.projectLibrary.close()),
+		]).then(() => undefined);
 		return disposal;
 	}
 	window.once('closed', () => { void dispose().catch(console.error); });

@@ -10,6 +10,7 @@ import { app, utilityProcess, type BrowserWindow } from 'electron/main';
 
 import { startTracktionUtilitySession } from '../../../desktop/tracktion-utility-session.ts';
 import type { TracktionPluginLibrary } from '../../../desktop/tracktion-plugin-library.ts';
+import type { openTracktionProjectLibrary as OpenTracktionProjectLibrary } from '../../../desktop/tracktion-project-library.ts';
 import { openTracktionWindow, registerTracktionScheme } from '../../../desktop/tracktion-window.ts';
 import type { TracktionProjectCommand, TracktionProjectReply } from '../../../src/soundscaper/tracktion-project-contract.ts';
 import { startAlsaCaptureFixture } from './alsa_fixture.ts';
@@ -43,6 +44,7 @@ async function run(binaryPath: string, bundleRoot: string, scratch: string): Pro
 
 	let exitCode = 0;
 	let editor: Awaited<ReturnType<typeof openTracktionWindow>> | undefined;
+	let projectLibrary: Awaited<ReturnType<typeof OpenTracktionProjectLibrary>> | undefined;
 	let stopInput: (() => Promise<void>) | undefined;
 	try {
 		await app.whenReady();
@@ -58,8 +60,14 @@ async function run(binaryPath: string, bundleRoot: string, scratch: string): Pro
 			process.env.ALSA_CONFIG_PATH = join(scratch, 'alsa.conf');
 			stopInput = await startAlsaCaptureFixture(process.env.ALSA_CONFIG_PATH, join(scratch, 'input.raw'));
 		}
+		const libraryRoot = resolve(import.meta.dirname, '../../../.desktop-build/tracktion-library');
+		const libraryEntry = join(libraryRoot, 'tracktion-project-library.mjs');
+		const { openTracktionProjectLibrary } = await import(libraryEntry) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
+		projectLibrary = await openTracktionProjectLibrary({ isolatedRoot: userData, onLeaseLost: (error) => { console.error(error); } });
 		editor = await openTracktionWindow({
 			bundleRoot, peer: binaryPath, scratchRoot: join(scratch, 'sessions'),
+			projectLibrary,
+			projectLibraryPreload: join(libraryRoot, 'tracktion-project-library-preload.cjs'),
 			pluginLibrary,
 			show: false,
 			dialogs: {
@@ -81,7 +89,7 @@ async function run(binaryPath: string, bundleRoot: string, scratch: string): Pro
 	} finally {
 		try {
 			editor?.window.destroy();
-			try { await editor?.dispose(); }
+			try { if (editor) await editor.dispose(); else await projectLibrary?.close(); }
 			finally { await stopInput?.(); }
 		} catch (error) {
 			console.error(error);

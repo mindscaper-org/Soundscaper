@@ -29,9 +29,11 @@ import {
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
-test('the publication transport omits the retired renderer abort-reply validator', async () => {
-	const transport = await import('../desktop/soundscaper-project-library-publication-transport.ts');
-	assert.equal(Reflect.has(transport, 'validateSoundscaperDesktopProjectLibraryPublicationAbortResult'), false);
+test('the publication transport checks abort replies at the sandbox boundary', async () => {
+	const { validateSoundscaperDesktopProjectLibraryPublicationAbortResult: validateAbort } = await import('../desktop/soundscaper-project-library-publication-transport.ts');
+	assert.equal(validateAbort(true), true);
+	assert.equal(validateAbort(false), false);
+	assert.throws(() => validateAbort({ aborted: true }), /must be a boolean/u);
 });
 
 test('unchanged freeze PCM keeps one content identity across project saves', () => {

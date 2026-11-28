@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { access } from 'node:fs/promises';
 import test from 'node:test';
 import { withProjectOpenRecovery } from '../src/common/editor/controller/document/project-open-recovery.ts';
-import { createStoredProjectOpenActions } from '../src/common/editor/controller/document/stored-project-open-actions.ts';
+import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
 import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper/editor-project-recovery-media.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -14,14 +13,6 @@ import { copyOrdinaryRecordingRecoveryToProject } from '../src/common/editor/sto
 import { RecordingRecoveryJournalRepository } from '../src/common/editor/storage/recording-recovery-journal-repository.ts';
 import { createOrdinaryRecordingRecoveryService } from '../src/common/editor/controller/recording/internal/ordinary-recording-recovery-service.ts';
 
-test('the retired Soundscaper recovery activation binding is absent', async () => {
-	await assert.rejects(access(new URL('../src/soundscaper/editor-project-recovery-binding.ts', import.meta.url)), { code: 'ENOENT' });
-});
-
-test('the retired Soundscaper recovery evidence module is absent', async () => {
-	await assert.rejects(access(new URL('../src/soundscaper/editor-project-recovery-evidence.ts', import.meta.url)), { code: 'ENOENT' });
-});
-
 test('retrying stored activation after failure opens the existing recovery copy', async context => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
 	context.after(async () => { await store.close(); });
@@ -29,29 +20,18 @@ test('retrying stored activation after failure opens the existing recovery copy'
 	await store.saveProject(original);
 	const saved = await store.loadProject(original.id);
 	const before = (await store.listProjectRecoverySummaries()).length;
-	const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
-	const { project: recovered } = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
-	assert.notEqual(recovered.id, original.id);
 	const failure = new Error('Project activation interrupted.');
-	let attempts = 0;
-	const opener = createStoredProjectOpenActions({
-		copy: { projectNotFound: 'Project not found' },
-		state: { recentProjectIds: [], projects: [] },
-		store,
-		sessionTab: () => null,
-		switchProject: () => assert.fail('The recovery copy is not already open.'),
-		openProject(project) {
-			assert.deepEqual(project, recovered);
-			attempts += 1;
-			if (attempts === 1) throw failure;
-			return project;
-		},
+	const opened: string[] = [];
+	const binding = bindSoundscaperProjectRecovery(store, (project) => {
+		opened.push(project.id);
+		if (opened.length === 1) throw failure;
 	});
-	await assert.rejects(opener.openById(recovered.id), (error) => error === failure);
+	const inspection = await binding.inspect(original.id);
+	await assert.rejects(binding.recover(inspection, 0), (error) => error === failure);
 	assert.equal((await store.listProjectRecoverySummaries()).length, before + 1);
-	await assert.rejects(createSoundscaperProjectRecoveryCopy(store, inspection, 0), /current recovery inspection/u);
-	assert.deepEqual(await opener.openById(recovered.id), recovered);
-	assert.equal(attempts, 2);
+	const { project: recovered } = await binding.recover(inspection, 0);
+	assert.deepEqual(opened, [recovered.id, recovered.id]);
+	assert.notEqual(recovered.id, original.id);
 	assert.equal((await store.listProjectRecoverySummaries()).length, before + 1);
 	assert.deepEqual(await store.loadProject(original.id), saved);
 });

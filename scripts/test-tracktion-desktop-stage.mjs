@@ -15,13 +15,16 @@ import { waveData, wavFixture } from '../native/soundscaper-tracktion/tests/wave
 import { verifyTracktionExistingUi } from './lib/tracktion-existing-ui-check.ts';
 import { verifyTracktionExportAudio } from './lib/tracktion-export-audio-check.ts';
 import { verifyTracktionPlaySelection } from './lib/tracktion-play-selection-check.ts';
+import { verifyTracktionProjectLibrary } from './lib/tracktion-project-library-check.ts';
 import { verifyTracktionDesktopRecording } from './lib/tracktion-recording-check.ts';
 import { assertTracktionRoutingMix, verifyTracktionRoutingControls } from './lib/tracktion-routing-check.ts';
 
 const probe = process.argv.includes('--probe');
 const recording = process.argv.includes('--recording');
+const projectLibrary = process.argv.includes('--library');
 const stagedApplication = resolve(process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? '.desktop-build/app');
 const scratch = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-stage-'));
+const profile = join(scratch, 'Profile');
 const projectDirectory = join(scratch, 'Project');
 const input = join(scratch, 'reference.wav');
 const output = join(scratch, 'mix.wav');
@@ -35,12 +38,22 @@ try {
 	delete env.ELECTRON_RUN_AS_NODE;
 	application = await _electron.launch({
 		executablePath: electron,
-		args: [stagedApplication],
+		args: [stagedApplication, `--user-data-dir=${profile}`],
 		env,
 	});
 	const window = await application.firstWindow();
 	await application.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1; });
 	if (probe) await verifyProbeEditor(application, window);
+	else if (projectLibrary) {
+		const sessionRoot = join(profile, 'Edit Sessions');
+		await mkdir(sessionRoot, { recursive: true });
+		let nativeEdit = false;
+		const sessions = watch(sessionRoot, (_event, path) => { if (path?.startsWith('edit-')) nativeEdit = true; });
+		try { await verifyTracktionProjectLibrary(window, join(profile, 'Soundscaper/project-library/v1/library.sqlite3')); }
+		finally { sessions.close(); }
+		assert.equal(nativeEdit, true, 'Playback opened the recovered project in a native Tracktion Edit.');
+		console.log('The existing editor saved, reopened and recovered a desktop library project and played it through Tracktion.');
+	}
 	else if (recording) {
 		const captureRoot = join(await application.evaluate(({ app }) => app.getPath('userData')), 'Edit Sessions');
 		await mkdir(captureRoot, { recursive: true });

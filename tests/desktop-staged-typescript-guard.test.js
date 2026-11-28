@@ -50,6 +50,11 @@ test('the staged desktop tree carries no TypeScript specifier and resolves every
 
 	const stagedFiles = await listFilesRecursively(applicationDesktopRoot);
 	assert.match(await readFile(join(applicationDesktopRoot, 'main.mjs'), 'utf8'), /soundscaper-tracktion-app/u);
+	assert.match(await readFile(join(applicationDesktopRoot, 'tracktion-project-library.mjs'), 'utf8'),
+		/registerSoundscaperDesktopProjectLibraryMainIpc/u);
+	const libraryPreload = await readFile(join(applicationDesktopRoot, 'tracktion-project-library-preload.cjs'), 'utf8');
+	assert.match(libraryPreload, /soundscaperProjectLibraryDesktop/u);
+	assert.match(libraryPreload, /soundscaperProjectRecoveryDesktop/u);
 	assert.doesNotMatch(await readFile(join(applicationDesktopRoot, 'tracktion-preload.cjs'), 'utf8'),
 		/videoKeying:|assistance:operation:encode-keyed-video/u,
 		'Soundscaper must omit the Framescaper alpha-video preload capability');
@@ -121,6 +126,7 @@ test('the staged desktop tree carries no TypeScript specifier and resolves every
 		productId: 'framescaper',
 	});
 	await assert.rejects(access(join(framescaperDesktopRoot, 'soundscaper-project-library-sandbox-preload.cjs')), { code: 'ENOENT' });
+	await assert.rejects(access(join(framescaperDesktopRoot, 'tracktion-project-library-preload.cjs')), { code: 'ENOENT' });
 	assert.deepEqual(framescaperRuntime.files.filter((file) => file.startsWith('desktop/soundscaper-delivery-')), []);
 	await assert.rejects(access(join(framescaperDesktopRoot, 'soundscaper-delivery-restart-smoke.mjs')), { code: 'ENOENT' });
 	assert.equal(framescaperRuntime.files.includes('desktop/soundscaper-project-library-main-ipc.js'), false);
