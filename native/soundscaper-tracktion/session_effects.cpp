@@ -329,7 +329,7 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	const auto isCancelled = [cancelled] { return cancelled != nullptr && cancelled->load(); };
 	if (isCancelled())
 		throw std::runtime_error("The Tracktion render was cancelled");
-	requireEditMedia(*s.edit, "The Tracktion project media is unavailable");
+	s.mediaReferences->requireAvailable("The Tracktion project media is unavailable");
 	s.edit->flushState();
 	std::set<juce::File> derivedSources;
 	const juce::ScopeGuard cleanup{[&] {

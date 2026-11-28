@@ -71,18 +71,33 @@ bool hasReadableWaveFrames(const juce::File& file)
 	return reader && reader->lengthInSamples > 0;
 }
 
-void requireEditMedia(const te::Edit& edit, const char* failure, std::vector<std::string>* referencedMedia)
+namespace
 {
-	std::set<juce::String> checked;
+std::vector<juce::String> collectMediaReferences(const te::Edit& edit, const char* failure)
+{
+	std::vector<juce::String> references;
+	std::set<juce::String> seen;
 	for (auto* track : te::getAudioTracks(edit))
 		for (auto* clip : track->getClips())
 		{
 			if (dynamic_cast<te::WaveAudioClip*>(clip) == nullptr) throw std::invalid_argument(failure);
-			const auto& source = clip->getSourceFileReference();
-			if (!checked.insert(source.source.get()).second) continue;
-			const auto file = source.getFile();
-			if (!hasReadableWaveFrames(file)) throw std::invalid_argument(failure);
-			if (referencedMedia) referencedMedia->push_back(file.getFileName().toStdString());
+			const auto& source = clip->getSourceFileReference().source.get();
+			if (seen.insert(source).second) references.push_back(source);
 		}
+	return references;
+}
+}
+
+void EditMediaReferences::requireAvailable(const char* failure, std::vector<std::string>* referencedMedia)
+{
+	if (changed.exchange(false)) references.reset();
+	if (!references) references = collectMediaReferences(edit, failure);
+	// Resolution and WAV validation remain live even when the Edit's references match.
+	for (const auto& reference : *references)
+	{
+		const auto file = te::SourceFileReference::findFileFromString(edit, reference);
+		if (!hasReadableWaveFrames(file)) throw std::invalid_argument(failure);
+		if (referencedMedia) referencedMedia->push_back(file.getFileName().toStdString());
+	}
 }
 }

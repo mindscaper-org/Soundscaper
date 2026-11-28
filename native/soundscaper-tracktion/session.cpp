@@ -153,7 +153,8 @@ Session::State::State(const juce::File& directory, const juce::File& stateDirect
 	if (edit == nullptr)
 		throw std::runtime_error("Cannot create the Tracktion Edit");
 	edit->alwaysUseRelativePaths = true;
-	requireEditMedia(*edit, "The project contains missing or unsupported clip media");
+	mediaReferences.emplace(*edit);
+	mediaReferences->requireAvailable("The project contains missing or unsupported clip media");
 	// Tracktion can first request its scene list from an asynchronous callback.
 	// Initialise it here before clearing the Edit's setup transactions.
 	static_cast<void>(edit->getSceneList());
@@ -525,7 +526,7 @@ void Session::save(Revision expected, std::vector<std::string>* referencedMedia)
 {
 	state->checkRevision(expected);
 	std::vector<std::string> names;
-	requireEditMedia(*state->edit, "The Tracktion project media is unavailable", referencedMedia ? &names : nullptr);
+	state->mediaReferences->requireAvailable("The Tracktion project media is unavailable", referencedMedia ? &names : nullptr);
 	auto& saved = state->savedBrowserEdit;
 	if (!referencedMedia || !saved || !saved->canReuse(*state->edit, state->editFile))
 	{

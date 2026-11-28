@@ -4,6 +4,8 @@
 
 #include "session_test_support.h"
 
+#include <algorithm>
+
 namespace soundscaper::tracktion_backend::test
 {
 inline void verifyBrowserSaveReuse(const juce::File& root)
@@ -27,6 +29,18 @@ inline void verifyBrowserSaveReuse(const juce::File& root)
 	session.save(revision, &media);
 	require(editFile.getFileIdentifier() == savedFile && editFile.loadFileAsString() == xml && media == initialMedia,
 	        "a repeated browser save reuses the same complete staged Edit");
+	const auto savedSource = project.getChildFile("media").getChildFile(initialMedia.front());
+	const auto unavailable = root.getChildFile("browser-save-held-source.wav");
+	require(savedSource.moveFileTo(unavailable), "temporarily remove the saved source");
+	bool refused = false;
+	try { session.save(revision, &media); }
+	catch (const std::invalid_argument&) { refused = true; }
+	require(refused && editFile.getFileIdentifier() == savedFile && editFile.loadFileAsString() == xml,
+	        "an unchanged Edit still validates a missing source before publishing");
+	require(unavailable.moveFileTo(savedSource), "restore the saved source for retry");
+	session.save(revision, &media);
+	require(editFile.getFileIdentifier() == savedFile && media == initialMedia, "save can retry with restored source media");
+
 	session.seek(600);
 	require(session.revision() == revision, "transport position is independent of the edit revision");
 	session.save(revision, &media);
@@ -44,5 +58,20 @@ inline void verifyBrowserSaveReuse(const juce::File& root)
 	const auto recreated = editFile.getFileIdentifier();
 	session.save(revision);
 	require(editFile.getFileIdentifier() != recreated, "desktop save continues to publish a complete new file");
+
+	const auto second = session.insertAudio(revision, track, source, 1600, 0, std::nullopt);
+	session.save(session.revision(), &media);
+	const auto addedMedia = media;
+	require(addedMedia.size() == 2 && std::ranges::find(addedMedia, initialMedia.front()) != addedMedia.end(),
+	        "an inserted clip adds its owned source to the browser save");
+	session.deleteClip(session.revision(), second);
+	session.save(session.revision(), &media);
+	require(media == initialMedia, "a detached clip's source is no longer included in a browser save");
+	require(session.undo(session.revision()), "undo the browser save fixture's clip deletion");
+	session.save(session.revision(), &media);
+	require(media == addedMedia, "Undo reattaches the originally saved sources");
+	require(session.redo(session.revision()), "redo the browser save fixture's clip deletion");
+	session.save(session.revision(), &media);
+	require(media == initialMedia, "Redo removes the detached source again");
 }
 }

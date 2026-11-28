@@ -175,7 +175,7 @@ void Session::startRecording(Revision expected, TrackId trackId, Frame frame, bo
 		if (s.playbackMediaRevision == s.revision && !s.playbackDerivedClips.isEmpty())
 			return;
 		// Plain guide readers may still be opening. Refuse only when their project media is unavailable.
-		requireEditMedia(*s.edit, "The Tracktion recording guide media is unavailable");
+		s.mediaReferences->requireAvailable("The Tracktion recording guide media is unavailable");
 		// Preparing a device while the guide was absent may leave its graph without a reader.
 		auto& files = s.engine.getAudioFileManager();
 		for (const auto& source : s.playbackMedia)

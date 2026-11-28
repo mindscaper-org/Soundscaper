@@ -23,7 +23,6 @@ inline void requireReopenableEditSize(juce::int64 size)
 }
 juce::File ownedMediaFile(const juce::File& directory, const juce::String& reference);
 bool hasReadableWaveFrames(const juce::File&);
-void requireEditMedia(const te::Edit&, const char* failure, std::vector<std::string>* referencedMedia = nullptr);
 void copyOwnedWave(const juce::File& source, const juce::File& destination, const char* failure);
 te::AudioTrack* findActiveAudioTrack(const te::Edit&, te::EditItemID);
 ClipView summarizeClip(const te::Clip&, int sampleRate);
@@ -85,6 +84,31 @@ private:
 	std::atomic_bool changed {true};
 };
 
+class EditMediaReferences final : private juce::ValueTree::Listener
+{
+public:
+	explicit EditMediaReferences(te::Edit& edit) : edit(edit) { edit.state.addListener(this); }
+	~EditMediaReferences() override { edit.state.removeListener(this); }
+
+	void requireAvailable(const char* failure, std::vector<std::string>* referencedMedia = nullptr);
+
+private:
+	void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier& property) override
+	{
+		if (property == te::IDs::source) changed = true;
+	}
+	void valueTreeChildAdded(juce::ValueTree&, juce::ValueTree& child) override { markAttachmentChange(child); }
+	void valueTreeChildRemoved(juce::ValueTree&, juce::ValueTree& child, int) override { markAttachmentChange(child); }
+	void markAttachmentChange(const juce::ValueTree& child)
+	{
+		if (te::Clip::isClipState(child) || te::TrackList::isTrack(child)) changed = true;
+	}
+
+	te::Edit& edit;
+	std::atomic_bool changed {true};
+	std::optional<std::vector<juce::String>> references;
+};
+
 struct Session::State
 {
 	State(const juce::File& directory, const juce::File& stateDirectory, OpenMode, int sampleRate);
@@ -128,6 +152,7 @@ struct Session::State
 	juce::File editFile;
 	te::Engine engine;
 	std::unique_ptr<te::Edit> edit;
+	std::optional<EditMediaReferences> mediaReferences;
 	Revision revision = 0;
 	std::optional<Revision> playbackMediaRevision;
 	std::vector<PlaybackSource> playbackMedia;
