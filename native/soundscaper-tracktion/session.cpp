@@ -96,7 +96,7 @@ public:
 private:
 	bool apply(TrackMix mix)
 	{
-		auto* track = dynamic_cast<te::AudioTrack*>(te::findTrackForID(edit, trackId));
+		auto* track = findActiveAudioTrack(edit, trackId);
 		if (!track) return false;
 		if (auto* volume = track->getVolumePlugin())
 		{
@@ -117,6 +117,12 @@ private:
 	TrackMix original;
 	TrackMix updated;
 };
+}
+
+te::AudioTrack* findActiveAudioTrack(const te::Edit& edit, te::EditItemID id)
+{
+	auto* track = dynamic_cast<te::AudioTrack*>(edit.trackCache.findItem(id));
+	return track && track->state.getRoot() == edit.state ? track : nullptr;
 }
 
 void copyOwnedWave(const juce::File& source, const juce::File& destination, const char* failure)
@@ -212,9 +218,8 @@ void Session::State::checkRevision(Revision expected, bool finishingRecording) c
 
 te::AudioTrack& Session::State::track(TrackId id) const
 {
-	for (auto* track : te::getAudioTracks(*edit))
-		if (track->itemID.getRawID() == id)
-			return *track;
+	if (auto* track = findActiveAudioTrack(*edit, te::EditItemID::fromRawID(id)))
+		return *track;
 	throw std::invalid_argument("Unknown Tracktion audio track");
 }
 

@@ -25,6 +25,7 @@ juce::File ownedMediaFile(const juce::File& directory, const juce::String& refer
 bool hasReadableWaveFrames(const juce::File&);
 void requireEditMedia(const te::Edit&, const char* failure, std::vector<std::string>* referencedMedia = nullptr);
 void copyOwnedWave(const juce::File& source, const juce::File& destination, const char* failure);
+te::AudioTrack* findActiveAudioTrack(const te::Edit&, te::EditItemID);
 ClipView summarizeClip(const te::Clip&, int sampleRate);
 std::optional<IndexedClip> describeClipPlacement(const te::AudioTrack&, te::Clip&, int sampleRate);
 

@@ -522,3 +522,24 @@ test('Tracktion clip edits follow track moves and history without accepting a re
 		} finally { await peer.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('Tracktion clip pages and mixer reject a detached track and accept it again after Redo', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-track-lookup-'));
+	const peer = launchTracktionPeer({ executable, mode: 'create', sampleRate: 48_000, exchangeDirectory: root,
+		projectDirectory: join(root, 'project'), stateDirectory: join(root, 'state') });
+	try {
+		const { itemId: trackId } = await peer.request({ kind: 'addTrack', revision: 0, name: 'Track lookup' });
+		assert.ok(trackId);
+		const before = await peer.request({ kind: 'trackMix', revision: 1, trackId });
+		assert.deepEqual((await peer.request({ kind: 'clips', revision: 1, trackId, offset: 0 })).clips, []);
+		const { revision: undone } = await peer.request({ kind: 'undo', revision: 1 });
+		await assert.rejects(peer.request({ kind: 'trackMix', revision: undone, trackId }), /Unknown Tracktion audio track/u);
+		await assert.rejects(peer.request({ kind: 'clips', revision: undone, trackId, offset: 0 }), /does not belong to this project/u);
+		const { revision: redone } = await peer.request({ kind: 'redo', revision: undone });
+		assert.deepEqual(await peer.request({ kind: 'trackMix', revision: redone, trackId }), before);
+		assert.deepEqual((await peer.request({ kind: 'clips', revision: redone, trackId, offset: 0 })).clips, []);
+	} finally {
+		try { await peer.close(); }
+		finally { await rm(root, { recursive: true, force: true }); }
+	}
+});

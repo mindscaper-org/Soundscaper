@@ -75,7 +75,7 @@ std::optional<TrackInsertion> Session::trackInsertion(TrackId id) const
 ClipPage Session::clipPage(TrackId id, std::size_t offset, std::size_t limit) const
 {
 	const auto& s = *state;
-	auto* track = te::findAudioTrackForID(*s.edit, te::EditItemID::fromRawID(id));
+	auto* track = findActiveAudioTrack(*s.edit, te::EditItemID::fromRawID(id));
 	constexpr auto error = "The Tracktion clip page does not belong to this project";
 	if (!track) throw std::invalid_argument(error);
 	const auto& clips = track->getClips();
