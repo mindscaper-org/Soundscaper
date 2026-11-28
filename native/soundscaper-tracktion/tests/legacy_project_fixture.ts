@@ -6,13 +6,14 @@ import { exportScapeProject } from '../../../src/common/editor/scape-project.js'
 import { createProjectStore } from '../../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 
-export async function legacySoundscaperArchive({ effect = false, bus = false, aux, automation, selection, durationFrames }: {
+export async function legacySoundscaperArchive({ effect = false, bus = false, aux, automation, selection, durationFrames, title = 'Previous Mix' }: {
 	readonly effect?: boolean;
 	readonly bus?: boolean;
 	readonly aux?: MixerEdgePositionV21;
 	readonly automation?: 'hold' | 'linear';
 	readonly selection?: Readonly<{ startFrame: number; endFrame: number }>;
 	readonly durationFrames?: number;
+	readonly title?: string;
 } = {}): Promise<Blob> {
 	const frames = durationFrames ?? (automation ? 48_000 : 128);
 	const chunkFrames = Math.min(frames, 48_000);
@@ -21,7 +22,7 @@ export async function legacySoundscaperArchive({ effect = false, bus = false, au
 	const source = createAudioSource({ id: 'pcm', name: 'Stereo source', storageKey: 'pcm', sampleRate: 48_000,
 		channelCount: 2, chunkFrames, frameCount: frames });
 	const project = createSoundscaperProject({
-		title: 'Previous Mix', sources: [source],
+		title, sources: [source],
 		...(selection && { selection: { ...selection, trackIds: ['one'], clipIds: [] } }),
 		...(effect ? { master: { effects: [{ id: 'effect', type: 'audacity-invert', enabled: true, params: {} }] } } : {}),
 		...(bus ? { mixer: drumBus() } : aux ? { mixer: auxBus(aux) } : {}),

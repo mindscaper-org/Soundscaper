@@ -233,6 +233,10 @@ The desktop Project Bin's Link WAV command uses the existing linked-original
 registry. A reopened project acquires an exact-revision, owner-scoped range
 lease for each linked WAV it needs. The renderer stages the timeline audio for
 Tracktion while the original stays on disk at its linked location.
+File → Open and operating-system opens use the same workspace project importer.
+The main process retains shell requests until the editor can claim an open.
+The editor reads the selected file through a bounded capability, including
+external media verified against the selected Scape archive.
 
 The Tracktion utility process supervises the native peer, which owns the Edit,
 audio transport, and render. The desktop plug-in processes handle scanning,

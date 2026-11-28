@@ -44,7 +44,7 @@ export function createAudioEditorFileService(options = {}) {
 	const fetchFile = options.fetch || scope.fetch?.bind(scope);
 	const setTimer = options.setTimeout || scope.setTimeout?.bind(scope);
 	const isDesktop = Boolean(bridge);
-	const externalMediaFiles = createDesktopExternalMediaFiles(bridge, fetchFile);
+	const externalMediaFiles = createDesktopExternalMediaFiles(linkedMediaBridge, fetchFile);
 	const registerOriginal = (file, descriptor) => registerDesktopOriginalFile(file, descriptor.originalFile, (id) => bridge?.releaseOriginalFile?.(id));
 	const nativeTierControlsAvailable = typeof bridge?.readNativeTierControls === 'function'
 		&& typeof bridge?.applyNativeTierControl === 'function';
@@ -66,6 +66,8 @@ export function createAudioEditorFileService(options = {}) {
 	return Object.freeze({
 		kind: isDesktop ? 'desktop' : 'browser',
 		isDesktop,
+		desktopProjectFilesAvailable: typeof linkedMediaBridge?.chooseProjectFiles === 'function',
+		signalProjectOpenReady: () => linkedMediaBridge?.signalProjectOpenReady?.(),
 		browserProjectPickerAvailable: !isDesktop && typeof scope.showOpenFilePicker === 'function',
 		chooseBrowserProjectFiles: async () => (await import('./browser-project-files.ts')).chooseBrowserProjectFiles(scope),
 		originalOverwriteAvailable: typeof bridge?.prepareOriginalOverwrite === 'function',
@@ -144,12 +146,16 @@ export function createAudioEditorFileService(options = {}) {
 		updatePreferences: (enabled) => bridge?.updatePreferences?.(enabled),
 		openExternal: (destination) => bridge?.openExternal?.(destination),
 		editText: (command) => bridge?.editText?.(command),
-		onOpenProject: (listener) => subscribeBridgeEvent(bridge, 'onOpenProject', listener),
+		onOpenProject: (listener) => subscribeBridgeEvent(linkedMediaBridge, 'onOpenProject', listener),
 		onMenuCommand: (listener) => subscribeBridgeEvent(bridge, 'onMenuCommand', listener),
 		onCloseRequested: (listener) => subscribeBridgeEvent(bridge, 'onCloseRequested', listener),
 		onWindowStateChanged: (listener) => subscribeBridgeEvent(bridge, 'onWindowStateChanged', listener),
 	});
 	async function chooseFiles(request = {}) {
+		if (!bridge && request.purpose === 'project' && linkedMediaBridge?.chooseProjectFiles) {
+			const descriptors = await linkedMediaBridge.chooseProjectFiles();
+			return Array.isArray(descriptors) ? descriptors.filter(isReadDescriptor) : [];
+		}
 		if (!bridge?.chooseFiles) return [];
 		const descriptors = await bridge.chooseFiles({
 			purpose: normalizePurpose(request.purpose, ['project', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut']),
@@ -212,7 +218,7 @@ export function createAudioEditorFileService(options = {}) {
 			assertDesktopScapeReadProfile(descriptor, scapeReadMaximumBytes);
 			if (typeof consume !== 'function') throw new TypeError('A desktop Scape read consumer is required.');
 			if (typeof fetchFile !== 'function') throw new Error('Desktop Scape range reads are unavailable.');
-			if (typeof bridge?.releaseRead !== 'function') {
+			if (typeof linkedMediaBridge?.releaseRead !== 'function') {
 				throw new Error('Desktop Scape capability release is unavailable.');
 			}
 			throwIfAborted(request.signal);

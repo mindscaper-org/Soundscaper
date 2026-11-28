@@ -30,7 +30,7 @@ export function assertDesktopSelectedRangeDescriptor(descriptor: DesktopSelected
 		throw new TypeError('A canonical selected desktop range descriptor is required.');
 	}
 	const url = new URL(descriptor.url);
-	if (!['soundscaper-app:', 'framescaper-app:'].includes(url.protocol) || url.host !== 'bundle'
+	if (!['soundscaper-app:', 'soundscaper-tracktion-app:', 'framescaper-app:'].includes(url.protocol) || url.host !== 'bundle'
 		|| url.pathname !== `/_desktop/read/${DESKTOP_READ_PROFILE_SELECTED_RANGE}/${descriptor.id}/${encodeURIComponent(descriptor.name)}`
 		|| url.search || url.hash || url.username || url.password) {
 		throw new TypeError('A canonical selected desktop range capability URL is required.');

@@ -46,6 +46,10 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 			productId: 'soundscaper', headless: true, ...presentation, fileService, store,
 			projectRuntime: runtime, sessionController: runtime.createSessionController(), acquireProjectLock: runtime.acquireProjectLock,
 			playbackProjectService: createSoundscaperPlaybackProjectService(), scapeProjectRuntime: createSoundscaperScapeNativeRuntime(),
+			async adaptAudacityProject(project, routing) {
+				const { importSoundscaperAudacityProject } = await import('../editor-audacity-project-import.ts');
+				return importSoundscaperAudacityProject(project, routing);
+			},
 			confirmMonoConversion: monoConfirmation.confirm, confirmFileSizeWarning: sizeConfirmation.confirm,
 			onProjectOpenFailure: (projectId, error) => hasSoundscaperProjectOpenRecovery(store, projectId, error),
 			playbackEngineFactory: (options = {}) => engine = createTracktionEditorEngine({

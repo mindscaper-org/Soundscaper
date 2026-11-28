@@ -3,11 +3,12 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { app, Menu } from 'electron/main';
+import { app, Menu, type BrowserWindow } from 'electron/main';
 
 import { configureDesktopStorage } from './desktop-storage-bootstrap.ts';
 import { probeTracktionDesktop, tracktionSmokeProfile } from './tracktion-desktop-smoke.ts';
 import type { openTracktionLinkedMedia as OpenTracktionLinkedMedia, TracktionLinkedMedia } from './tracktion-linked-media.ts';
+import { createTracktionPendingProjects } from './tracktion-pending-projects.ts';
 import type { openTracktionProjectLibrary as OpenTracktionProjectLibrary } from './tracktion-project-library.ts';
 import { openTracktionWindow, registerTracktionScheme } from './tracktion-window.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
@@ -31,8 +32,23 @@ const storage = isolatedProfile ? null : configureDesktopStorage({
 const browserProfile = storage ? 'production' : 'isolated';
 const profile = app.getPath('userData');
 registerTracktionScheme(browserProfile);
+const pendingProjects = createTracktionPendingProjects();
+let mainWindow: BrowserWindow | undefined;
+
+app.on('open-file', (event, filePath) => {
+	event.preventDefault();
+	if (!smokeProfile) pendingProjects.openArguments(['--', filePath], process.cwd());
+});
 
 if (app.requestSingleInstanceLock()) {
+	if (!smokeProfile) pendingProjects.openArguments(process.argv, process.cwd());
+	app.on('second-instance', (_event, argv, workingDirectory) => {
+		if (!smokeProfile) pendingProjects.openArguments(argv, workingDirectory);
+		if (!mainWindow || mainWindow.isDestroyed()) return;
+		if (mainWindow.isMinimized()) mainWindow.restore();
+		mainWindow.show();
+		mainWindow.focus();
+	});
 	void start().catch((error: unknown) => {
 		console.error(error);
 		app.exit(1);
@@ -76,6 +92,7 @@ async function start(): Promise<void> {
 			projectLibrary: library,
 			projectLibraryPreload: join(editorServicesRoot, 'tracktion-project-library-preload.cjs'),
 			linkedMedia,
+			pendingProjects,
 			...(plugins ? { pluginLibrary: plugins.library } : {}),
 			...(smokeProject ? {
 				show: false,
@@ -101,7 +118,7 @@ async function start(): Promise<void> {
 		app.quit();
 		return;
 	}
-	app.on('second-instance', () => { running.window.focus(); });
+	mainWindow = running.window;
 	app.on('window-all-closed', () => {
 		void running.dispose().finally(() => plugins?.dispose()).then(() => app.quit(), (error: unknown) => {
 			console.error(error);

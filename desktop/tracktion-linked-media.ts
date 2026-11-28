@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { dialog, type BrowserWindow } from 'electron/main';
+import { dialog } from 'electron/main';
 
 import { APP_ORIGIN, IPC } from './constants.js';
 import { ReadCapabilityStore } from './file-capabilities.js';
@@ -9,14 +9,7 @@ import { FileDesktopLinkedVideoLocatorRegistry } from './linked-video-locator-re
 import { DesktopLinkedVideoLocatorStore, type LoadedDesktopLinkedVideoLocator } from './linked-video-locator-store.ts';
 import { errorResponse, ProtocolError, serveCapability } from './protocol.js';
 import { createDesktopSaveSizeWarningConfirmation } from './save-size-warning-dialog.ts';
-
-interface RendererRegistration {
-	readonly handle: (channel: string, listener: (event: unknown, value?: unknown) => unknown) => void;
-	readonly removeHandler: (channel: string) => void;
-	readonly ownerFor: () => object;
-	readonly windowFor: () => BrowserWindow;
-	readonly editorOrigin: string;
-}
+import { registerTracktionProjectFiles, type TracktionFileRenderer } from './tracktion-desktop-file-open.ts';
 
 /** Reuse the existing on-disk bindings and owner-scoped media reads in the Tracktion window. */
 export async function openTracktionLinkedMedia(registryPath: string) {
@@ -31,9 +24,9 @@ export async function openTracktionLinkedMedia(registryPath: string) {
 	const removeHandlers: (() => void)[] = [];
 	let disposal: Promise<void> | undefined;
 	return {
-		registerRenderer(options: RendererRegistration): void {
+		registerRenderer(options: TracktionFileRenderer): void {
 			const releaseRead = (id: string, owner: object) => reads.release(id, { owner });
-			const handle: RendererRegistration['handle'] = (channel, listener) => {
+			const handle: TracktionFileRenderer['handle'] = (channel, listener) => {
 				const relocate = options.editorOrigin !== APP_ORIGIN && channel === IPC.loadLinkedAudioOriginal;
 				options.handle(channel, relocate ? async (event, value) => {
 					const loaded = await listener(event, value) as LoadedDesktopLinkedVideoLocator | null;
@@ -44,10 +37,7 @@ export async function openTracktionLinkedMedia(registryPath: string) {
 			};
 			registerDesktopLinkedAudioLocatorIpc({ dialog, handle, ownerFor: options.ownerFor,
 				windowFor: options.windowFor, releaseRead, store: locators });
-			handle(IPC.releaseRead, (_event, id) => {
-				if (typeof id !== 'string' || !/^[a-f0-9]{64}$/u.test(id)) throw new TypeError('Invalid read identifier.');
-				return releaseRead(id, options.ownerFor());
-			});
+			registerTracktionProjectFiles({ ...options, handle }, reads);
 		},
 		async serve(request: Request, url: URL): Promise<Response> {
 			try { return await serveCapability(request, url, reads); }

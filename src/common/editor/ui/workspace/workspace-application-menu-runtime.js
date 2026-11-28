@@ -226,7 +226,7 @@ export function createWorkspaceApplicationMenus({
 				openProjects,
 				openProjectRecovery: () => openSurface('project-recovery'),
 				openAudacityRecovery: () => openSurface('audacity-recovery'),
-				openFile: () => fileService.isDesktop
+				openFile: () => fileService.isDesktop || fileService.desktopProjectFilesAvailable
 					? run(() => openDesktopFiles('project'))
 					: fileService.browserProjectPickerAvailable && openProjectFile
 						? run(async () => { for (const file of await fileService.chooseBrowserProjectFiles()) await openProjectFile(file); })

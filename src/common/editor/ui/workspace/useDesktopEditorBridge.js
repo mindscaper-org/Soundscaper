@@ -25,7 +25,7 @@ export function useDesktopEditorBridge({
 	const [maximized, setMaximized] = useState(false);
 	useEffect(() => { openProjectRef.current = { openDesktopProjectDescriptor, onError }; }, [openDesktopProjectDescriptor, onError]);
 	useEffect(() => {
-		if (!fileService.isDesktop) return undefined;
+		if (!fileService.isDesktop && !fileService.desktopProjectFilesAvailable) return undefined;
 		const lifetime = new AbortController();
 		const { signal } = lifetime;
 		let queue = Promise.resolve();
@@ -45,6 +45,7 @@ export function useDesktopEditorBridge({
 				await openDesktopProjectDescriptor(descriptor);
 			}).catch(error => { openProjectRef.current.onError(error); });
 		});
+		void Promise.resolve(fileService.signalProjectOpenReady?.()).catch((error) => { if (!signal.aborted) openProjectRef.current.onError(error); });
 		return () => { unsubscribe(); lifetime.abort(); };
 	}, [controller, fileService]);
 	useEffect(() => {

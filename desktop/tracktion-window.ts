@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess } from 'electron/main';
 
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
-import { READ_CAPABILITY_PREFIX } from './constants.js';
+import { IPC, READ_CAPABILITY_PREFIX } from './constants.js';
 import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
 import { serveStaticFile } from './protocol.js';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
@@ -14,6 +14,7 @@ import { createTracktionLiveInputService, tracktionLiveInputChannels } from './t
 import type { TracktionLinkedMedia } from './tracktion-linked-media.ts';
 import type { TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
 import type { TracktionLaunch } from './tracktion-peer.ts';
+import { createTracktionPendingProjects, type TracktionPendingProjects } from './tracktion-pending-projects.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import { registerTracktionProjectIpc, TRACKTION_OPEN_PLAYBACK, TRACKTION_PROJECT_LOST, TRACKTION_PROJECT_REQUEST } from './tracktion-project-ipc.ts';
 import type { TracktionProjectLibrary } from './tracktion-project-library.ts';
@@ -43,6 +44,7 @@ export async function openTracktionWindow(options: {
 	readonly projectLibrary: TracktionProjectLibrary;
 	readonly projectLibraryPreload: string;
 	readonly linkedMedia: TracktionLinkedMedia;
+	readonly pendingProjects?: TracktionPendingProjects;
 	readonly browserProfile?: EditorProfile;
 	readonly utilityEntry?: string;
 	readonly show?: boolean;
@@ -57,6 +59,7 @@ export async function openTracktionWindow(options: {
 	const editorOrigin = `${scheme}://bundle`;
 	const editorUrl = editorOrigin + path;
 	const linkedMedia = options.linkedMedia;
+	const pendingProjects = options.pendingProjects ?? createTracktionPendingProjects();
 	const browserSession = session.fromPartition(partition);
 	browserSession.setPermissionCheckHandler(() => false);
 	browserSession.setPermissionRequestHandler((_webContents, _permission, reply) => reply(false));
@@ -112,10 +115,17 @@ export async function openTracktionWindow(options: {
 	const libraryIpc = options.projectLibrary.registerRenderer({
 		handle, removeHandler, ownerFor,
 	});
-	linkedMedia.registerRenderer({ handle, removeHandler, ownerFor, windowFor: () => window, editorOrigin });
+	linkedMedia.registerRenderer({ handle, removeHandler, ownerFor, windowFor: () => window, editorOrigin, pendingProjects,
+		sendProjectOpen(descriptor) {
+			if (window.isDestroyed() || window.webContents.getURL() !== editorUrl) return false;
+			window.webContents.send(IPC.openProject, descriptor);
+			return true;
+		},
+	});
 	function retireDocumentOwner() {
 		const retired = documentOwner;
 		documentOwner = {};
+		pendingProjects.retire(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired)]).catch(console.error);
 	}
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
@@ -131,6 +141,7 @@ export async function openTracktionWindow(options: {
 	let disposal: Promise<void> | undefined;
 	function dispose(): Promise<void> {
 		if (disposal) return disposal;
+		pendingProjects.detach();
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
 		ipcMain.removeHandler(TRACKTION_OPEN_PLAYBACK);
 		ipcMain.removeHandler(TRACKTION_RENDER_SNAPSHOT);

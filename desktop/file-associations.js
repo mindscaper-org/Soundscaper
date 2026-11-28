@@ -52,8 +52,7 @@ export class PendingProjectQueue {
 
 	dispatch() {
 		this.#dispatchRequested = true;
-		this.#dispatchPromise ??= Promise.resolve().then(() => this.#drain());
-		return this.#dispatchPromise;
+		return this.#dispatchPromise ??= Promise.resolve().then(() => this.#drain());
 	}
 
 	async #drain() {
