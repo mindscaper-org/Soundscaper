@@ -92,3 +92,63 @@ for (const { mode, curve } of automationCases) void test(`Tracktion ${mode} Past
 		finally { await reopened.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
+
+for (const mode of ['insertTracks', 'insertAll'] as const) void test(`Tracktion ${mode} Paste keeps aligned durations when moving later clips`, async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-paste-durations-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const input = join(exchangeDirectory, 'input');
+	const edit = join(projectDirectory, 'project.tracktionedit');
+	const launch = { executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'),
+		clipboardDirectory: join(root, 'clipboard') };
+	const asset = 'a'.repeat(32);
+	const sampleRate = 48_000;
+	const aligned = 64 / sampleRate;
+	const readDuration = (xml: string, name: string) => {
+		const clip = [...xml.matchAll(/<AUDIOCLIP\b[^>]*>/gu)].find(([tag]) => tag.includes(`name="${name}"`));
+		return Number(/\blength="([^"]+)"/u.exec(clip?.[0] ?? '')?.[1]);
+	};
+	try {
+		await mkdir(input, { recursive: true });
+		await writeFile(join(input, asset + '.wav'), wavFixture(96));
+		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate });
+		let trackId: string;
+		try {
+			const [track] = (await created.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			trackId = track.id;
+			for (const [revision, name, start] of [[0, 'Source', 0], [1, 'Aligned', 768], [2, 'Fractional', 1_000]] as const) {
+				await created.request({ kind: 'importFile', revision, trackId, asset, name, start });
+			}
+			await created.request({ kind: 'save', revision: 3 });
+		} finally { await created.close(); }
+		const original = await readFile(edit, 'utf8');
+		const authored = original.replace(/<AUDIOCLIP\b[^>]*>/gu, (tag) => {
+			if (tag.includes('name="Aligned"')) return tag.replace(/\blength="[^"]+"/u, `length="${aligned}"`);
+			if (tag.includes('name="Fractional"')) return tag.replace(/\blength="[^"]+"/u, `length="${65.625 / sampleRate}"`);
+			return tag;
+		});
+		assert.notEqual(authored, original);
+		await writeFile(edit, authored);
+		const peer = launchTracktionPeer({ ...launch, mode: 'open' });
+		try {
+			const page = { kind: 'clips', trackId, offset: 0 } as const;
+			const before = (await peer.request({ ...page, revision: 0 })).clips;
+			await peer.request({ kind: 'copyRange', mode: 'leaveGap', trackId, revision: 0, start: 0, end: 128 });
+			const pasted = await peer.request({ kind: 'pasteRange', mode, trackId, revision: 0, start: 128 });
+			const moved = (await peer.request({ ...page, revision: pasted.revision })).clips;
+			assert.deepEqual(moved.map(({ name, start, end }) => [name, start, end]),
+				[['Source', 0, 96], ['Source', 128, 224], ['Aligned', 896, 960], ['Fractional', 1128, 1194]]);
+			const undone = await peer.request({ kind: 'undo', revision: pasted.revision });
+			assert.deepEqual((await peer.request({ ...page, revision: undone.revision })).clips, before);
+			const redone = await peer.request({ kind: 'redo', revision: undone.revision });
+			assert.deepEqual((await peer.request({ ...page, revision: redone.revision })).clips, moved);
+			await peer.request({ kind: 'save', revision: redone.revision });
+			const saved = await readFile(edit, 'utf8');
+			assert.equal(readDuration(saved, 'Aligned'), aligned, 'only the start should change on an aligned clip');
+			assert.ok(Math.abs(readDuration(saved, 'Fractional') * sampleRate - 66) < 1e-8);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});

@@ -244,7 +244,7 @@ std::vector<IndexedClip> Session::pasteRange(Revision expected, RangePasteMode m
 					const auto first = tracktion::toSamples(clip->getPosition().getStart(), s.sampleRate);
 					auto* right = first < start ? track.splitClip(*clip, at) : clip;
 					if (!right) throw std::invalid_argument("Tracktion could not split a clip at the paste position");
-					right->setPosition(s.clipPlacement(*right, std::max(first, start) + width));
+					right->setPositionForSampleMove(s.clipPlacement(*right, std::max(first, start) + width));
 				}
 				for (auto* parameter : trackAutomationParameters(track))
 				{
