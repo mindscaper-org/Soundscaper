@@ -16,8 +16,9 @@ import type { TracktionLinkedMedia } from './tracktion-linked-media.ts';
 import type { TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
 import type { TracktionLaunch } from './tracktion-peer.ts';
 import { createTracktionPendingProjects, type TracktionPendingProjects } from './tracktion-pending-projects.ts';
+import { createTracktionPlaybackArchives } from './tracktion-playback-archives.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
-import { registerTracktionProjectIpc, TRACKTION_OPEN_PLAYBACK, TRACKTION_PROJECT_LOST, TRACKTION_PROJECT_REQUEST } from './tracktion-project-ipc.ts';
+import { registerTracktionProjectIpc, TRACKTION_PROJECT_LOST, TRACKTION_PROJECT_REQUEST, tracktionPlaybackArchiveChannels } from './tracktion-project-ipc.ts';
 import type { TracktionProjectLibrary } from './tracktion-project-library.ts';
 import { TracktionProjectService } from './tracktion-project-service.ts';
 import { createTracktionSnapshotRenderService, TRACKTION_CANCEL_SNAPSHOT_RENDER, TRACKTION_RENDER_SNAPSHOT } from './tracktion-snapshot-render.ts';
@@ -98,6 +99,7 @@ export async function openTracktionWindow(options: {
 		options.pluginLibrary ?? options.offlineEffects,
 	);
 	const renders = createTracktionSnapshotRenderService({ scratchRoot: options.scratchRoot, startPeer });
+	const archives = createTracktionPlaybackArchives(options.scratchRoot);
 	const audioPreferences = tracktionAudioPreferences(join(app.getPath('userData'), 'Tracktion Audio Setup.json'));
 	const capture = createTracktionLiveInputService({ scratchRoot: options.scratchRoot, preferences: audioPreferences, startPeer });
 	const service = new TracktionProjectService({
@@ -142,13 +144,13 @@ export async function openTracktionWindow(options: {
 		const retired = documentOwner;
 		documentOwner = {};
 		pendingProjects.retire(retired);
-		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired)]).catch(console.error);
+		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired), archives.revokeOwner(retired)]).catch(console.error);
 	}
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
 		if (isMainFrame && !isSameDocument) retireDocumentOwner();
 	});
 	window.webContents.on('render-process-gone', retireDocumentOwner);
-	registerTracktionProjectIpc({ handle, ownerFor: () => window, service });
+	registerTracktionProjectIpc({ handle, ownerFor: () => window, documentFor: ownerFor, service, archives });
 	handle(TRACKTION_RENDER_SNAPSHOT, (_event, value) => renders.render(value));
 	handle(TRACKTION_CANCEL_SNAPSHOT_RENDER, (_event, value) => renders.cancel(value));
 	handle(tracktionLiveInputChannels.open, (_event, value) => capture.open(value));
@@ -162,7 +164,7 @@ export async function openTracktionWindow(options: {
 		ipcMain.removeHandler(IPC.respondToClose);
 		pendingProjects.detach();
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
-		ipcMain.removeHandler(TRACKTION_OPEN_PLAYBACK);
+		for (const channel of Object.values(tracktionPlaybackArchiveChannels)) ipcMain.removeHandler(channel);
 		ipcMain.removeHandler(TRACKTION_RENDER_SNAPSHOT);
 		ipcMain.removeHandler(TRACKTION_CANCEL_SNAPSHOT_RENDER);
 		for (const channel of Object.values(tracktionLiveInputChannels)) ipcMain.removeHandler(channel);
@@ -170,7 +172,8 @@ export async function openTracktionWindow(options: {
 		browserSession.unregisterPreloadScript(libraryPreload);
 		browserSession.unregisterPreloadScript(mediaPreload);
 		disposal = Promise.all([
-			service.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(), libraryIpc.dispose().finally(() => options.projectLibrary.close()),
+			service.dispose(), archives.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(),
+			libraryIpc.dispose().finally(() => options.projectLibrary.close()),
 		]).then(() => undefined);
 		return disposal;
 	}

@@ -253,7 +253,11 @@ audio-device helper.
 Soundscaper mounts the shared timeline and workspace in both builds. Its Play
 and Play Selection commands stage the supported document and source audio in a
 temporary Tracktion Edit. Desktop streams through the native peer, and the
-browser uses the WASM worker and its AudioWorklet. Temporary playback and render
+browser uses the WASM worker and its AudioWorklet. The desktop playback adapter
+streams the project archive into main-owned scratch storage in bounded chunks.
+The converter reads it by range and releases the archive after opening the Edit.
+Cancellation and renderer replacement retire the upload and its temporary files.
+Temporary playback and render
 Edits include clips placed from the Project Bin. The saved Soundscaper document
 retains the bin and each clip's provenance. Repeated playback of the same
 document snapshot reuses the session. Play Selection temporarily overrides the

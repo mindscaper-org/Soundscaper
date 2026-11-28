@@ -5,8 +5,10 @@ const projectLostChannel = 'soundscaper-tracktion:project-lost';
 
 contextBridge.exposeInMainWorld('soundscaperTracktion', Object.freeze({
 	request: (command) => ipcRenderer.invoke('soundscaper-tracktion:project-request', command),
-	openPlayback: (archive, playbackRate) => ipcRenderer.invoke('soundscaper-tracktion:open-playback',
-		playbackRate === undefined ? archive : { archive, playbackRate }),
+	beginPlaybackArchive: (request) => ipcRenderer.invoke('soundscaper-tracktion:playback-archive:begin', request),
+	writePlaybackArchive: (request) => ipcRenderer.invoke('soundscaper-tracktion:playback-archive:write', request),
+	finishPlaybackArchive: (id) => ipcRenderer.invoke('soundscaper-tracktion:playback-archive:finish', id),
+	abortPlaybackArchive: (id) => ipcRenderer.invoke('soundscaper-tracktion:playback-archive:abort', id),
 	renderSnapshot: (request) => ipcRenderer.invoke('soundscaper-tracktion:render-snapshot', request),
 	cancelSnapshotRender: (id) => ipcRenderer.invoke('soundscaper-tracktion:cancel-snapshot-render', id),
 	openCapture: (request) => ipcRenderer.invoke('soundscaper-tracktion:open-capture', request),

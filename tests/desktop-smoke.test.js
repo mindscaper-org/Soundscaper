@@ -180,16 +180,21 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 	const bridge = exposed.get('soundscaperTracktion');
 	assert.equal(Object.isFrozen(bridge), true);
 	assert.deepEqual(Object.keys(bridge), [
-		'request', 'openPlayback', 'renderSnapshot', 'cancelSnapshotRender', 'openCapture', 'readCapture', 'closeCapture', 'onProjectLost',
+		'request', 'beginPlaybackArchive', 'writePlaybackArchive', 'finishPlaybackArchive', 'abortPlaybackArchive',
+		'renderSnapshot', 'cancelSnapshotRender', 'openCapture', 'readCapture', 'closeCapture', 'onProjectLost',
 	]);
 	const command = { kind: 'create', sampleRate: 48_000 };
 	const archive = new Uint8Array([1, 2, 3]).buffer;
+	const playback = { maximumBytes: 72_000_000, playbackRate: 1.25 };
+	const playbackChunk = { writeId: 'write-1', offset: 0, bytes: new Uint8Array(archive) };
 	const render = { id: 'render-1', archive, start: 0, end: 100 };
 	const capture = { id: 'capture-1', sampleRate: 48_000, channelCount: 2 };
 	const read = { id: capture.id, frames: 512 };
 	assert.equal(await bridge.request(command), 'reply');
-	assert.equal(await bridge.openPlayback(archive), 'reply');
-	assert.equal(await bridge.openPlayback(archive, 1.25), 'reply');
+	assert.equal(await bridge.beginPlaybackArchive(playback), 'reply');
+	assert.equal(await bridge.writePlaybackArchive(playbackChunk), 'reply');
+	assert.equal(await bridge.finishPlaybackArchive(playbackChunk.writeId), 'reply');
+	assert.equal(await bridge.abortPlaybackArchive(playbackChunk.writeId), 'reply');
 	assert.equal(await bridge.renderSnapshot(render), 'reply');
 	assert.equal(await bridge.cancelSnapshotRender(render.id), 'reply');
 	assert.equal(await bridge.openCapture(capture), 'reply');
@@ -197,8 +202,10 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 	assert.equal(await bridge.closeCapture(capture.id), 'reply');
 	assert.deepEqual(structuredClone(calls), [
 		['soundscaper-tracktion:project-request', command],
-		['soundscaper-tracktion:open-playback', archive],
-		['soundscaper-tracktion:open-playback', { archive, playbackRate: 1.25 }],
+		['soundscaper-tracktion:playback-archive:begin', playback],
+		['soundscaper-tracktion:playback-archive:write', playbackChunk],
+		['soundscaper-tracktion:playback-archive:finish', playbackChunk.writeId],
+		['soundscaper-tracktion:playback-archive:abort', playbackChunk.writeId],
 		['soundscaper-tracktion:render-snapshot', render],
 		['soundscaper-tracktion:cancel-snapshot-render', render.id],
 		['soundscaper-tracktion:open-capture', capture],

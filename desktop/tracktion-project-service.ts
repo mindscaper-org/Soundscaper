@@ -4,8 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { lstat, mkdir, mkdtemp, realpath, rm, rmdir } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
-import { isTracktionPlaybackRate } from '../src/soundscaper/tracktion-edit-projection.ts';
+import type { ScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
 import type {
 	TracktionOpenedProject, TracktionProjectCommand, TracktionProjectReply,
 } from '../src/soundscaper/tracktion-project-contract.ts';
@@ -91,16 +90,9 @@ export class TracktionProjectService {
 			(signal) => this.#execute(owner, command, signal));
 	}
 
-	async openPlayback(owner: object, value: unknown): Promise<TracktionOpenedProject> {
-		const { archive, playbackRate } = value instanceof ArrayBuffer ? { archive: value, playbackRate: 1 }
-			: readClosedDomainRecord(value, 'Tracktion playback archive', ['archive', 'playbackRate']);
-		if (!(archive instanceof ArrayBuffer) || archive.byteLength === 0 || archive.byteLength > 65 * 1024 * 1024) {
-			throw new TypeError('The Tracktion playback archive is invalid or exceeds 65 MiB.');
-		}
-		if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
-		const opened = await this.#run(owner, null, (signal) => this.#open(owner, { kind: 'open' }, signal, {
-			archive: new Blob([archive]), playbackRate,
-		}));
+	async openPlayback(owner: object, archive: ScapeArchiveByteSource, playbackRate: number, uploadSignal: AbortSignal): Promise<TracktionOpenedProject> {
+		const opened = await this.#run(owner, null, (signal) => this.#open(owner, { kind: 'open' },
+			AbortSignal.any([signal, uploadSignal]), { archive, playbackRate }));
 		if (!opened || !('sessionId' in opened)) throw new Error('Tracktion could not open the playback project.');
 		return opened;
 	}
@@ -284,7 +276,7 @@ export class TracktionProjectService {
 	}
 
 	async #open(owner: object, command: OpeningCommand, signal: AbortSignal,
-		projection?: Readonly<{ archive: Blob; playbackRate: number }>): Promise<TracktionOpenedProject | null> {
+		projection?: Readonly<{ archive: ScapeArchiveByteSource; playbackRate: number }>): Promise<TracktionOpenedProject | null> {
 		const selection = projection ? null : command.kind === 'create'
 			? await this.#ports.chooseCreateDirectory()
 			: await this.#ports.chooseOpenProject();
@@ -316,7 +308,7 @@ export class TracktionProjectService {
 			if (parent !== null && selection !== null) legacyCopy = await createTracktionLegacyCopy(selection, parent, signal);
 			const directory = projection ? join(scratch, 'project') : legacyCopy ?? selectedDirectory;
 			if (!directory) throw new Error('No Tracktion project directory was selected.');
-			if (projection) await stageTracktionLegacyDirectory(directory, projection.archive, signal, 64 * 1024 * 1024,
+			if (projection) await stageTracktionLegacyDirectory(directory, projection.archive, signal, undefined,
 				{ playbackRate: projection.playbackRate, timelineOnly: true });
 			const initialEdit = legacyCopy === null && !projection ? selectedEdit : await readEditVersion(directory);
 			await Promise.all(['input', 'output'].map((direction) => mkdir(join(exchange, direction), { recursive: true, mode: 0o700 })));

@@ -2,8 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { watch } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +12,7 @@ import electron from 'electron';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 
 import { legacySoundscaperArchive } from '../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
+import { inspectWavLayout } from '../src/common/editor/wav.js';
 import { createAup3Fixture } from '../tests/aup3-fixture.js';
 import { getMenuItem } from '../tests/browser/audio-editor-test-helpers.js';
 import { aup4NativeRichFixture } from '../tests/fixtures/aup4-native-rich.js';
@@ -24,7 +24,7 @@ const scratch = await mkdtemp(join(tmpdir(), 'scape-association-'));
 const configRoot = join(scratch, 'config');
 const inheritedEnv = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
 const env: Record<string, string> = { ...inheritedEnv, XDG_CONFIG_HOME: configRoot, XDG_DATA_HOME: join(scratch, 'data'),
-	XDG_CACHE_HOME: join(scratch, 'cache'), XDG_STATE_HOME: join(scratch, 'state') };
+	XDG_CACHE_HOME: join(scratch, 'cache'), XDG_STATE_HOME: join(scratch, 'state'), XDG_PROJECTS_DIR: join(scratch, 'projects') };
 delete env.ELECTRON_RUN_AS_NODE;
 const profile = productionProfile ? join(configRoot, 'Soundscaper') : join(scratch, 'profile');
 const args = [target, ...(productionProfile ? [] : [`--user-data-dir=${profile}`])];
@@ -35,18 +35,25 @@ try {
 	const coldProjects = await Promise.all(Array.from({ length: 5 }, (_, index) => makeProject(`Cold Mix ${index + 1}`)));
 	const warmProject = await makeProject('Warm Mix');
 	const eventProject = await makeProject('Open Event Mix', 'scape');
-	const pickedProject = await makeProject('Picked Mix');
+	const pickedFrames = 9_000_000;
+	const pickedProject = await makeProject('Picked Mix', 'sscape', pickedFrames);
+	const previousStagingLimit = 65 * 1024 * 1024;
+	assert.ok((await stat(pickedProject)).size > previousStagingLimit);
 	const aup3 = 'Legacy Audacity.aup3';
 	const aup4 = 'Audacity Mix.aup4';
 	await writeFile(join(scratch, aup3), await createAup3Fixture());
 	await writeFile(join(scratch, aup4), aup4NativeRichFixture());
 	app = await _electron.launch({ executablePath: executable, args: [...args, ...coldProjects], env });
 	const page = await app.firstWindow();
+	page.setDefaultTimeout(20_000);
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 	try {
-		for (let index = 1; index <= coldProjects.length; index += 1) await projectTab(page, `Cold Mix ${index}`).waitFor({ timeout: 20_000 });
+		await page.waitForFunction((count) => {
+			const titles = new Set([...document.querySelectorAll('[aria-label="Project tabs"] [role="tab"]')].map(tab => tab.textContent));
+			return Array.from({ length: count }, (_, index) => `Cold Mix ${index + 1}`).every(title => titles.has(title));
+		}, coldProjects.length);
 	} catch (cause) {
 		const tabs = await page.getByRole('navigation', { name: 'Project tabs' }).getByRole('tab').allTextContents();
 		const status = await page.locator('[data-editor-status]').allTextContents();
@@ -85,23 +92,42 @@ try {
 	await editor.getByText('<Lead>', { exact: true }).first().waitFor();
 	const sessionRoot = join(profile, 'Edit Sessions');
 	await mkdir(sessionRoot, { recursive: true });
-	const nativeSessions = new Set<string>();
-	const watcher = watch(sessionRoot, (_event, name) => { if (name) nativeSessions.add(name); });
-	try {
-		await editor.getByRole('button', { name: 'Play', exact: true }).click();
-		await editor.getByRole('button', { name: 'Pause', exact: true }).waitFor();
-		await page.waitForFunction(() => Number(document.querySelector('[data-playhead]')?.getAttribute('aria-valuenow')) > 480);
-	} finally { watcher.close(); }
-	assert.ok([...nativeSessions].some((name) => name.startsWith('edit-')), 'The file opened by the existing File menu played in a native Tracktion Edit.');
-	console.log('Cold and running-instance project opens and the File menu opened projects in the regular editor. The native Tracktion session played the project.');
+	const started = performance.now();
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await editor.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+	await page.waitForFunction(() => Number(document.querySelector('[data-playhead]')?.getAttribute('aria-valuenow')) > 480);
+	const playbackMilliseconds = performance.now() - started;
+	const entries = await readdir(sessionRoot);
+	const nativeEdit = entries.find(name => name.startsWith('edit-'));
+	assert.ok(nativeEdit, 'The file above the former staging limit played in a native Tracktion Edit.');
+	const media = join(sessionRoot, nativeEdit, 'project', 'media');
+	const waves = await readdir(media);
+	assert.equal(waves.length, 1);
+	const expectedWave = inspectWavLayout({ float: true, totalFrames: pickedFrames, sampleRate: 48_000, channelCount: 2 });
+	assert.equal((await stat(join(media, waves[0]!))).size, expectedWave.byteLength, 'The native Edit received the full audio source.');
+	assert.equal(entries.filter(name => name.startsWith('playback-archive-')).length, 0, 'The temporary archive was released before playback.');
+	await editor.getByRole('button', { name: 'Pause', exact: true }).click();
+	const play = editor.getByRole('button', { name: 'Play', exact: true });
+	await play.waitFor();
+	const pausedFrame = Number(await editor.locator('[data-playhead]').getAttribute('aria-valuenow'));
+	const resumed = performance.now();
+	await play.click();
+	await page.waitForFunction(frame => Number(document.querySelector('[data-playhead]')?.getAttribute('aria-valuenow')) > frame + 480, pausedFrame);
+	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('edit-')), [nativeEdit]);
+	console.log(`The regular editor played its 72 MB stereo source in native Tracktion after ${Math.round(playbackMilliseconds)} ms and resumed in ${Math.round(performance.now() - resumed)} ms.`);
 } finally {
-	try { await app?.close(); }
+	try {
+		if (app) {
+			await app.evaluate(({ app }) => { setImmediate(() => app.exit()); }).catch(() => undefined);
+			await app.close();
+		}
+	}
 	finally { await rm(scratch, { recursive: true, force: true }); }
 }
 
-async function makeProject(title: string, extension = 'sscape'): Promise<string> {
+async function makeProject(title: string, extension = 'sscape', durationFrames = 96_000): Promise<string> {
 	const path = join(scratch, `${title}.${extension}`);
-	const archive = await legacySoundscaperArchive({ automation: 'hold', durationFrames: 96_000, title });
+	const archive = await legacySoundscaperArchive({ automation: 'hold', durationFrames, title });
 	await writeFile(path, new Uint8Array(await archive.arrayBuffer()));
 	return path;
 }
