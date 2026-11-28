@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
-import type { TracktionTransportView } from '../../../src/soundscaper/tracktion-project-contract.ts';
+import type { TracktionTransportObservation } from '../../../src/soundscaper/tracktion-project-contract.ts';
 import { removePipeWireFixtureSink, restorePipeWireFixtureSink } from './pipewire_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
@@ -266,6 +266,69 @@ test('Tracktion plays built-in clip effects from a fresh Edit and after WAV expo
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion records a separate take without dropping the opening of a cold effect guide', {
+	skip: process.platform !== 'linux' || process.env.SOUNDSCAPER_TRACKTION_TEST_PIPEWIRE_OUTPUT !== '1',
+}, async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-pipewire-record-guide-'));
+	const exchangeDirectory = join(root, 'exchange');
+	const projectDirectory = join(root, 'project');
+	const media = join(projectDirectory, 'media');
+	const launch = { executable, exchangeDirectory, projectDirectory, stateDirectory: join(root, 'settings') };
+	const asset = 'a'.repeat(32);
+	try {
+		await mkdir(join(exchangeDirectory, 'input'), { recursive: true });
+		await writeFile(join(exchangeDirectory, 'input', `${asset}.wav`), wavFixture(48_000));
+		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		try {
+			const [guide] = (await created.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(guide);
+			await created.request({ kind: 'importFile', revision: 0, trackId: guide.id, asset, name: 'Guide', start: 0 });
+			await created.request({ kind: 'addTrack', revision: 1, name: 'Take target' });
+			await created.request({ kind: 'save', revision: 2 });
+		} finally { await created.close(); }
+		const edit = join(projectDirectory, 'project.tracktionedit');
+		const original = await readFile(edit, 'utf8');
+		const authored = original.replace('</AUDIOCLIP>', '<EFFECTS><EFFECT type="invert"/></EFFECTS></AUDIOCLIP>');
+		assert.notEqual(authored, original);
+		await writeFile(edit, authored);
+		const monitor = monitorPipeWireOutput(-0.125, 0.0625);
+		const clockBy = performance.now() + 3_000;
+		while (monitor.receivedFrames() < 65_536 && performance.now() < clockBy) await sleep(20);
+		const peer = launchTracktionPeer({ ...launch, mode: 'open' });
+		try {
+			assert.ok(monitor.receivedFrames() >= 65_536, 'the monitor is clocked before the Edit opens');
+			const { revision, tracks: [, take] } = await peer.request({ kind: 'project', offset: 0 });
+			assert.ok(take);
+			const host = (await peer.request({ kind: 'audioHosts' })).hosts.find(({ name }) => name === 'PipeWire');
+			assert.ok(host);
+			const { inputs, outputs } = await peer.request({ kind: 'audioDevices', hostId: host.id });
+			const input = inputs.find(({ name }) => name === 'tracktion.test.microphone');
+			const output = outputs.find(({ name }) => name === 'tracktion.test.speakers');
+			assert.ok(input && output);
+			await peer.request({ kind: 'useAudioProfile', hostId: host.id, inputId: input.id, outputId: output.id,
+				inputChannel: 0, outputChannel: 0, sampleRate: 48_000, blockSize: 256 });
+			const start = { kind: 'startRecording', revision, trackId: take.id, frame: 0 } as const;
+			const before = monitor.frameCount();
+			const pending = await peer.request(start);
+			assert.equal(pending.recording, false, 'the first cold attempt waits for the effect to render');
+			assert.equal(pending.frame, 0);
+			assert.equal((await readdir(media)).length, 1, 'the pending recording has no take file');
+			await waitForTransport(() => peer.request(start), (status) => status.recording);
+			await waitForTransport(() => peer.request({ kind: 'transportObservation' }), (status) => status.recording && status.frame >= 50_000);
+			const outcome = await peer.request({ kind: 'finishRecording', revision, discard: false });
+			assert.ok(outcome.itemId);
+			assert.equal((await readdir(media)).length, 2, 'Record and Stop publish exactly one take');
+			const heard = monitor.frameCount() - before;
+			assert.ok(heard > 40_000, `the take heard ${heard} of the guide's 48,000 inverted frames`);
+		} finally {
+			await monitor.close();
+			await peer.close();
+		}
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 function monitorPipeWireOutput(left = 0.125, right = -0.0625): {
 	frameCount: () => number; receivedFrames: () => number; close: () => Promise<void>;
 } {
@@ -389,11 +452,11 @@ function audibleFrames(samples: Buffer): number {
 	return frames;
 }
 
-async function waitForTransport(
-	read: () => Promise<TracktionTransportView>,
-	accept: (view: TracktionTransportView) => boolean,
+async function waitForTransport<View extends TracktionTransportObservation>(
+	read: () => Promise<View>,
+	accept: (view: View) => boolean,
 	timeout = 3_000,
-): Promise<TracktionTransportView> {
+): Promise<View> {
 	const deadline = performance.now() + timeout;
 	let view = await read();
 	while (!accept(view) && performance.now() < deadline) {

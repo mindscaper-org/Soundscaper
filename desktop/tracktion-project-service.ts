@@ -7,6 +7,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import type {
 	TracktionOpenedProject, TracktionProjectCommand, TracktionProjectReply,
 } from '../src/soundscaper/tracktion-project-contract.ts';
+import { startTracktionRecording } from '../src/soundscaper/tracktion-transport.ts';
 import type { TracktionAudioPreferences } from './tracktion-audio-preferences.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import { TracktionRejectedCommand, type TracktionCommand, type TracktionReply } from './tracktion-peer-contract.ts';
@@ -236,6 +237,10 @@ export class TracktionProjectService {
 			this.#assertOwner(owner, signal);
 			active.audioPreferencesApplied = true;
 		}
+		if (command.kind === 'startRecording') return startTracktionRecording(() => {
+			this.#assertOwner(owner, signal);
+			return active.peer.request(withoutSession(command));
+		});
 
 		return active.peer.request(withoutSession(command));
 	}

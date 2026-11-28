@@ -25,6 +25,7 @@ class ProjectWorker extends EventTarget {
 	readonly refusals = new Map<string, string>();
 	terminated = false;
 	releaseOnClose = false;
+	recordingWaiting = false;
 	openingTransport: TracktionTransportObservation | undefined;
 
 	postMessage({ id, request }: Request): void {
@@ -42,10 +43,12 @@ class ProjectWorker extends EventTarget {
 			this.importedNames.push(request.name);
 		}
 		const releaseEngine = request.kind === 'close' && this.releaseOnClose;
-		const recording = request.kind === 'startRecording';
+		const waiting = request.kind === 'startRecording' && this.recordingWaiting;
+		if (waiting) this.recordingWaiting = false;
+		const recording = request.kind === 'startRecording' && !waiting;
 		const playing = request.kind === 'play' || request.kind === 'seek' || recording;
-		const transport = playing || request.kind === 'prepareOutput' || request.kind === 'stop';
-		const value = transport ? { ready: true, playing, recording, frame: 0 }
+		const transport = playing || waiting || request.kind === 'prepareOutput' || request.kind === 'stop';
+		const value = transport ? { ready: !waiting, playing, recording, frame: 0 }
 			: request.kind === 'finishRecording' ? { revision: project.revision, itemId: null } : project;
 		const warmed = request.kind === 'create' ? this.openingTransport : undefined;
 		queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: { id, value, releaseEngine, transport: warmed } })));
@@ -173,7 +176,9 @@ test('a refused Play suspends idle browser audio and leaves active playback and 
 	assert.equal(disconnected, 0);
 
 	await bridge.request({ kind: 'stop', sessionId });
+	worker.recordingWaiting = true;
 	await bridge.request({ kind: 'startRecording', sessionId, revision: project.revision, trackId: '3', frame: 0 });
+	assert.deepEqual(worker.requests.slice(-2), ['startRecording', 'startRecording']);
 	worker.refusals.set('play', 'Finish or discard the Tracktion recording first');
 	await assert.rejects(bridge.request(play), { message: 'Finish or discard the Tracktion recording first' });
 	assert.equal(audioContext.state, 'running');

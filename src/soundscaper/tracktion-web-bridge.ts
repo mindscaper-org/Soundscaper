@@ -7,6 +7,7 @@ import type {
 	TracktionOpenedProject, TracktionProjectBridge, TracktionProjectCommand, TracktionProjectPage, TracktionProjectReply,
 	TracktionTransportObservation, TracktionTransportView,
 } from './tracktion-project-contract.ts';
+import { startTracktionRecording } from './tracktion-transport.ts';
 import { TracktionWebAudio } from './tracktion-web-audio.ts';
 import type { TracktionLocalProject } from './tracktion-web-project-library.ts';
 import { requireTracktionWebUpload, validateTracktionWebWave } from './tracktion-web-upload.ts';
@@ -138,9 +139,11 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionP
 			let started = false;
 			try {
 				const buffers = await audio.microphoneBuffers(current.sampleRate);
-				const { value } = await sendToProject(request, undefined, buffers);
-				started = (value as TracktionTransportView).recording;
-				if (!started) throw new Error('Tracktion could not start recording');
+				const value = await startTracktionRecording(async () => {
+					const { value } = await sendToProject(request, undefined, buffers);
+					return value as TracktionTransportView;
+				});
+				started = true;
 				audio.connect(buffers, () => {
 					for (const listener of interruptionListeners) listener();
 				});

@@ -8,6 +8,7 @@ import test, { type TestContext } from 'node:test';
 
 import type { TracktionCommand, TracktionReply } from '../desktop/tracktion-peer-contract.ts';
 import { TracktionProjectService } from '../desktop/tracktion-project-service.ts';
+import { deferred } from './helpers/async-test-control.ts';
 
 function peer(stopsBeforePublication = false) {
 	let finish!: () => void;
@@ -89,6 +90,44 @@ void test('closing or replacing the Tracktion project does not notify project lo
 	assert.deepEqual(lost, []);
 	await service.request(owner, { kind: 'close', sessionId: replacement.sessionId });
 	assert.deepEqual(lost, []);
+});
+
+void test('desktop Tracktion waits for the edited guide before its recording starts', async (context) => {
+	const recordingPeer = peer();
+	const send = recordingPeer.request;
+	const requested: TracktionCommand[] = [];
+	context.mock.method(recordingPeer, 'request', async <Command extends TracktionCommand>(command: Command) => {
+		if (command.kind !== 'startRecording') return await send(command);
+		requested.push(command);
+		const ready = requested.length === 2;
+		return { ready, frame: command.frame, playing: ready, recording: ready } as TracktionReply<Command>;
+	});
+	const { service, owner, open } = await projectService(context, [recordingPeer]);
+	const { sessionId } = await open();
+	const start = { kind: 'startRecording', trackId: '4', revision: 0, frame: 256 } as const;
+	assert.deepEqual(await service.request(owner, { ...start, sessionId }), { ready: true, frame: 256, playing: true, recording: true });
+	assert.deepEqual(requested, [start, start]);
+});
+
+void test('a pending Tracktion recording cannot start after its desktop owner is revoked', async (context) => {
+	const recordingPeer = peer();
+	const send = recordingPeer.request;
+	const pending = deferred<void>();
+	let starts = 0;
+	context.mock.method(recordingPeer, 'request', async <Command extends TracktionCommand>(command: Command) => {
+		if (command.kind !== 'startRecording') return await send(command);
+		starts += 1;
+		pending.resolve();
+		return { ready: false, frame: command.frame, playing: false, recording: false } as TracktionReply<Command>;
+	});
+	const { service, owner, open } = await projectService(context, [recordingPeer]);
+	const { sessionId } = await open();
+	const recording = service.request(owner, { kind: 'startRecording', sessionId, trackId: '4', revision: 0, frame: 256 });
+	const aborted = assert.rejects(recording, /Tracktion editor window was replaced/u);
+	await pending.promise;
+	await service.revokeOwner(owner);
+	await aborted;
+	assert.equal(starts, 1);
 });
 
 void test('a Tracktion utility that stopped before publication cannot replace the open project', async (context) => {

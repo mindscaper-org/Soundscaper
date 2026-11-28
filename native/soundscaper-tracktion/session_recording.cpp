@@ -162,6 +162,11 @@ void Session::startRecording(Revision expected, TrackId trackId, Frame frame)
 	}
 	else if (!s.hostedMonoInput)
 		throw std::invalid_argument("The Tracktion hosted device has no recording input");
+	// Leave the take unarmed while Tracktion prepares effect audio on its message loop.
+	if ((!native || outputSetup.has_value())
+	    && (s.playbackMediaRevision != s.revision || !s.playbackEffectClips.isEmpty())
+	    && !playbackReady() && s.playbackMediaRevision == s.revision && !s.playbackEffectClips.isEmpty())
+		return;
 	const auto file = s.requireMediaDirectory().getChildFile(juce::Uuid().toString() + ".wav");
 	if (file.exists() || file.isSymbolicLink())
 		throw std::invalid_argument("Tracktion could not reserve a recording name");
