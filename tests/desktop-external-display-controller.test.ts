@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { access } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -11,6 +12,11 @@ import {
 	type FramescaperExternalDisplayWindow,
 } from '../desktop/external-display-controller.ts';
 import { createFramescaperNativeExternalDisplayPort } from '../desktop/native-services-external-display-port.ts';
+
+test('the retired generic external-display port is absent', async () => {
+	const source = new URL('../src/common/editor/platform/external-display-port.ts', import.meta.url);
+	await assert.rejects(access(source), { code: 'ENOENT' });
+});
 
 test('Linux native Wayland placement fails closed while X11 and XWayland are explicit', () => {
 	assert.deepEqual(externalDisplayPlacementSupport('linux', 'wayland'), {
