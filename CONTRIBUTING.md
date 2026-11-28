@@ -4,6 +4,13 @@ Use Node.js 26.5.0 and npm 12.0.1 (the versions pinned by `.nvmrc`, `package.jso
 and CI). A fresh install needs no registry credentials; the Audacity design
 system is vendored in-tree at `vendor/audacity-design-system/`.
 
+Soundscaper's Tracktion builds use Rustup. Put its `rustc` proxy on `PATH`
+for native and browser builds. The pinned toolchain in
+`native/soundscaper-tracktion/dsp/rust-toolchain.toml` selects the compiler and
+its Emscripten target. Desktop builds use the toolchain for the build host's
+architecture. The browser build links the Rust object inside the pinned
+Emscripten container.
+
 ```sh
 npm ci
 npm run check

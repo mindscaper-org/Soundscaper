@@ -104,7 +104,7 @@ export async function tracktionEngineInputDigest(root) {
 		'scripts/lib/tracktion-sources.mjs', 'scripts/lib/tracktion-wasm-platform.mjs', 'scripts/lib/tracktion-web-static.mjs',
 		'scripts/lib/milestone-5-source-archive-extraction.mjs', 'scripts/lib/exclusive-rename.mjs',
 		'native/framescaper-media-host/build/source-authentication.mjs',
-		...await sourceFiles(root, 'native/soundscaper-tracktion', /\.(?:c|cmake|cpp|h|inc|sh|txt)$/u),
+		...await sourceFiles(root, 'native/soundscaper-tracktion', /\.(?:c|cmake|cpp|h|inc|rs|sh|toml|txt)$/u),
 	];
 	const digest = createHash('sha256');
 	for (const file of files.sort()) {

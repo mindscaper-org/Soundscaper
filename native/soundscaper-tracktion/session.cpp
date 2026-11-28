@@ -141,7 +141,7 @@ Session::State::State(const juce::File& directory, const juce::File& stateDirect
 	  engine(std::make_unique<HeadlessSettings>(stateDirectory),
 	         nullptr, std::make_unique<SessionBehaviour>())
 {
-	registerOfflineEffectPlugin(engine);
+	registerSessionEffectPlugins(engine);
 	auto tree = mode == OpenMode::create ? newProject(requestedSampleRate) : openProject();
 	// Include the scene container when Tracktion sorts the Edit's children on
 	// load. Otherwise the first track edit may move it in an undo transaction.

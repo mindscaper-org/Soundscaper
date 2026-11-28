@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#include "session_state.h"
+#include "dsp/gate.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace soundscaper::tracktion_backend
+{
+namespace
+{
+class GatePlugin final : public te::Plugin
+{
+public:
+	static constexpr const char* xmlTypeName = "soundscaperGate";
+
+	explicit GatePlugin(te::PluginCreationInfo info) : Plugin(info)
+	{
+		auto* undo = getUndoManager();
+		threshold.referTo(state, "threshold", undo, -50.0);
+		rangeDb.referTo(state, "rangeDb", undo, -80.0);
+		attack.referTo(state, "attack", undo, 0.005);
+		release.referTo(state, "release", undo, 0.1);
+		hold.referTo(state, "hold", undo, 0.05);
+	}
+	~GatePlugin() override { notifyListenersOfDeletion(); }
+
+	juce::String getName() const override { return "Gate"; }
+	juce::String getPluginType() override { return xmlTypeName; }
+	juce::String getSelectableDescription() override { return getName(); }
+	BusLayout getBusses() const override { return BusLayout::singleStereoInOut(); }
+	int getNumOutputChannelsGivenInputs(int numInputs) override { return std::min(numInputs, 2); }
+	bool canSidechain() override { return true; }
+
+	void initialise(const te::PluginInitialisationInfo& info) override
+	{
+		const auto coefficient = [rate = info.sampleRate](double seconds) { return seconds > 0.0 ? std::exp(-1.0 / (seconds * rate)) : 0.0; };
+		const auto gain = [](double db) { return std::pow(10.0, db / 20.0); };
+		parameters = {
+			gain(bounded(threshold, -50.0, -100.0, 0.0)),
+			gain(bounded(rangeDb, -80.0, -100.0, 0.0)),
+			coefficient(bounded(attack, 0.005, 0.0, 1.0)),
+			coefficient(bounded(release, 0.1, 0.01, 3.0)),
+			static_cast<std::uint32_t>(std::lround(bounded(hold, 0.05, 0.0, 2.0) * info.sampleRate)),
+		};
+		gate = {parameters.closedGain, 0};
+		keyed = getSidechainSourceID().isValid();
+	}
+	void deinitialise() override {}
+
+	void applyToBuffer(const te::PluginRenderContext& context) override
+	{
+		auto* buffer = context.destBuffer;
+		if (!buffer || buffer->getNumChannels() == 0 || context.bufferNumSamples <= 0) return;
+		const auto start = context.bufferStartSample;
+		const auto channels = buffer->getNumChannels();
+		auto* left = buffer->getWritePointer(0, start);
+		auto* right = channels >= 2 ? buffer->getWritePointer(1, start) : nullptr;
+		const auto* detectorLeft = keyed ? (channels >= 3 ? buffer->getReadPointer(2, start) : nullptr) : left;
+		const auto* detectorRight = keyed ? (channels >= 4 ? buffer->getReadPointer(3, start) : nullptr) : right;
+		soundscaper_tracktion_process_gate(&gate, &parameters, left, right, detectorLeft, detectorRight,
+			static_cast<std::size_t>(context.bufferNumSamples));
+	}
+
+	void restorePluginStateFromValueTree(const juce::ValueTree& value) override
+	{
+		te::copyPropertiesToCachedValues(value, threshold, rangeDb, attack, release, hold);
+	}
+
+private:
+	static double bounded(double value, double fallback, double minimum, double maximum)
+	{
+		return std::isfinite(value) ? std::clamp(value, minimum, maximum) : fallback;
+	}
+
+	juce::CachedValue<double> threshold, rangeDb, attack, release, hold;
+	GateParameters parameters;
+	GateState gate;
+	bool keyed = false;
+};
+}
+
+void registerGatePlugin(te::Engine& engine)
+{
+	engine.getPluginManager().createBuiltInType<GatePlugin>();
+}
+}

@@ -83,6 +83,12 @@ Converted mono and stereo strips use Soundscaper's equal-power panning in
 Tracktion's volume and pan plugin, including native fader automation.
 The shared delivery pipeline encodes and publishes each stem in the archive.
 
+The Gate uses a Rust envelope processor in a Tracktion built-in plug-in on
+desktop and WASM. Tracktion auxiliary sends carry each key signal from its
+authored fader tap to an inaudible detector return during playback, full mixes,
+and track stems. Keyed Edits apply the project mute and solo decisions after
+the pre-fader taps.
+
 Converted Soundscaper feedback delays use Tracktion's built-in Delay buffer
 with sample-rounded offsets, linear wet and dry gains, and the stored
 feedback ratio. The compatibility parameters apply in native and WASM Edits.

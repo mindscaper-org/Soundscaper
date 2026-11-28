@@ -33,13 +33,14 @@ te::AudioTrack* findActiveAudioTrack(const te::Edit&, te::EditItemID);
 ClipView summarizeClip(const te::Clip&, int sampleRate);
 std::optional<IndexedClip> describeClipPlacement(const te::AudioTrack&, te::Clip&, int sampleRate);
 
-void registerOfflineEffectPlugin(te::Engine&);
+void registerSessionEffectPlugins(te::Engine&);
 bool hasEnabledOfflineEffect(te::Edit&);
 void requireLiveEffectSupport(te::Edit&);
 #if JUCE_WASM
 void prepareHostedStretchProxies(te::Edit&);
 #endif
 std::array<te::AutomatableParameter*, 2> trackAutomationParameters(te::AudioTrack&);
+void registerGatePlugin(te::Engine&);
 
 class SessionBehaviour final : public te::EngineBehaviour
 {

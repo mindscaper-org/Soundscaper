@@ -12,8 +12,20 @@ import { openTracktionStemExport, verifyTracktionStemArchive } from '../../scrip
 
 test('Tracktion renders individual stems through the authored group and auxiliary routes', async ({ page }) => {
 	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await bootEditor(page, '/embed/en/');
+	const dialog = await openTracktionStemExport(page);
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const download = dialog.locator('[data-export-download]');
+	await expect(download).toHaveAttribute('download', /-stems-.*\.zip$/u);
+	await verifyTracktionStemArchive(await readDownloadBytes(page, download));
+	expect(await page.evaluate(() => globalThis.tracktionStemRenders)).toEqual([{ start: 0, end: 48_000 }, { start: 0, end: 48_000 }]);
+});
+
+async function observeTracktionRenders(page) {
 	await page.addInitScript(() => {
 		globalThis.tracktionStemRenders = [];
+		globalThis.tracktionGatePlays = 0;
 		const postMessage = Worker.prototype.postMessage;
 		Worker.prototype.postMessage = function (message, ...args) {
 			if (message?.request?.kind === 'renderPcm') {
@@ -25,17 +37,18 @@ test('Tracktion renders individual stems through the authored group and auxiliar
 				};
 				this.addEventListener('message', observe);
 			}
+			if (message?.request?.kind === 'play') {
+				const observe = ({ data }) => {
+					if (data.id !== message.id) return;
+					this.removeEventListener('message', observe);
+					if (data.value?.playing === true) globalThis.tracktionGatePlays += 1;
+				};
+				this.addEventListener('message', observe);
+			}
 			return Reflect.apply(postMessage, this, [message, ...args]);
 		};
 	});
-	await bootEditor(page, '/embed/en/');
-	const dialog = await openTracktionStemExport(page);
-	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
-	const download = dialog.locator('[data-export-download]');
-	await expect(download).toHaveAttribute('download', /-stems-.*\.zip$/u);
-	await verifyTracktionStemArchive(await readDownloadBytes(page, download));
-	expect(await page.evaluate(() => globalThis.tracktionStemRenders)).toEqual([{ start: 0, end: 48_000 }, { start: 0, end: 48_000 }]);
-});
+}
 
 function rms(samples) {
 	const middle = samples.slice(9_600, 28_800);
@@ -62,6 +75,7 @@ for (const [title, amplitude, gated, bus] of [
 ]) test(title, async ({ page }, testInfo) => {
 	test.setTimeout(90_000);
 	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await importFiles(editor, [monoTone, createWavFixture({ name: 'external-detector.wav', frequency: 660,
 		channelCount: 1, channelAmplitudes: [amplitude] })]);
@@ -84,13 +98,20 @@ for (const [title, amplitude, gated, bus] of [
 	await graph.locator(bus ? '[data-routing-source^="mixer-node:"]' : `[data-routing-source="track:${controlTrack}"]`).press('Enter');
 	await graph.locator('[data-routing-destination*="effect-sidechain"]').press('Enter');
 	await expect(graph.locator('[data-routing-edge][aria-label*="sidechain"]')).toHaveCount(1);
+	if (!bus && !gated) {
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(() => page.evaluate(() => globalThis.tracktionGatePlays), { timeout: 15_000 }).toBe(1);
+		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+	}
 	const mixed = await exportSamples(page, editor);
 	if (gated) expect(rms(mixed)).toBeLessThan(0.002);
 	else expect(rms(mixed)).toBeGreaterThan(0.1);
+	expect(await page.evaluate(() => globalThis.tracktionStemRenders.length)).toBe(1);
 	const dialog = await openExportDialog(page, editor);
 	for (const output of bus && gated ? ['stems'] : ['stems', 'clips']) {
 		await test.step(`deliver individual ${output}`, async () => {
-			await verifyProgrammeDelivery(page, dialog, output, gated, testInfo);
+			const waves = await verifyProgrammeDelivery(page, dialog, output, gated, testInfo);
+			if (output === 'stems') expect(await page.evaluate(() => globalThis.tracktionStemRenders.length)).toBe(1 + waves);
 		});
 	}
 });
@@ -103,7 +124,7 @@ async function verifyProgrammeDelivery(page, dialog, output, gated, testInfo) {
 	const previousDownload = await download.count() ? await download.getAttribute('href') : null;
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect(download).toBeVisible({ timeout: 20_000 });
-	await expect.poll(() => download.getAttribute('href')).not.toBe(previousDownload);
+	await expect.poll(() => download.getAttribute('href'), { timeout: 20_000 }).not.toBe(previousDownload);
 	await expect(download).toHaveAttribute('download', stems ? /-stems-.*\.zip$/u : /-clips-.*\.zip$/u);
 	const archiveBytes = await readDownloadBytes(page, download);
 	await testInfo.attach(stems ? 'track-stems.zip' : 'individual-clips.zip', {
@@ -131,5 +152,6 @@ async function verifyProgrammeDelivery(page, dialog, output, gated, testInfo) {
 			expect(toneAmplitude(samples, 440)).toBeGreaterThan(0.24);
 		}
 		expect(toneAmplitude(samples, 660)).toBeLessThan(0.001);
+		return entries.filter(({ filename }) => filename.endsWith('.wav')).length;
 	} finally { await archive.close(); }
 }

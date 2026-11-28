@@ -289,9 +289,10 @@ void prepareHostedStretchProxies(te::Edit& edit)
 }
 #endif
 
-void registerOfflineEffectPlugin(te::Engine& engine)
+void registerSessionEffectPlugins(te::Engine& engine)
 {
 	engine.getPluginManager().createBuiltInType<OfflineEffectPlugin>();
+	registerGatePlugin(engine);
 }
 
 bool hasEnabledOfflineEffect(te::Edit& edit)

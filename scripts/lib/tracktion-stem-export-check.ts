@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js';
 import type { Page } from 'playwright-core';
 
-import { createDefaultMixerGraphV21 } from '../../src/common/editor/mixer-graph-v21.ts';
+import { createDefaultMixerGraphV21, type MixerEdgeV21 } from '../../src/common/editor/mixer-graph-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 import { createProjectStore } from '../../src/common/editor/storage.js';
@@ -16,11 +16,14 @@ const sampleRate = 48_000;
 type StemExportWindow = Window & { tracktionStemArchive?: Blob };
 
 export async function openTracktionStemExport(page: Page) {
-	const archive = await stemFixture();
+	return openStemExport(page, await stemFixture(), 'tracktion-routed-stems', 'Routed stems');
+}
+
+async function openStemExport(page: Page, archive: Blob, projectId: string, title: string) {
 	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
-	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Routed stems.sscape', mimeType: 'application/zip',
+	await editor.locator('[data-aup4-input]').setInputFiles({ name: `${title}.sscape`, mimeType: 'application/zip',
 		buffer: Buffer.from(await archive.arrayBuffer()) });
-	await editor.and(page.locator('[data-project-id="tracktion-routed-stems"]')).waitFor();
+	await editor.and(page.locator(`[data-project-id="${projectId}"]`)).waitFor();
 	await waitForProjectActivation(editor);
 	const dialog = await openExportDialog(page, editor);
 	await chooseDropdown(page, dialog.getByRole('group', { name: 'Output', exact: true }), 'Individual stems (split by tracks)');
@@ -28,7 +31,12 @@ export async function openTracktionStemExport(page: Page) {
 }
 
 export async function verifyDirectDesktopTracktionStems(page: Page) {
+	await verifyTracktionStemArchive(await exportDesktopStems(page, () => openTracktionStemExport(page)));
+}
+
+async function exportDesktopStems(page: Page, open: () => ReturnType<typeof openStemExport>) {
 	await page.evaluate(() => {
+		delete (window as StemExportWindow).tracktionStemArchive;
 		Object.defineProperty(window, 'showSaveFilePicker', { configurable: true,
 			async value({ suggestedName }: { suggestedName: string }) {
 				return { name: suggestedName, async createWritable() {
@@ -42,11 +50,11 @@ export async function verifyDirectDesktopTracktionStems(page: Page) {
 			},
 		});
 	});
-	const dialog = await openTracktionStemExport(page);
+	const dialog = await open();
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	await page.waitForFunction(() => (window as StemExportWindow).tracktionStemArchive?.size);
 	const bytes = await page.evaluate(async () => Array.from(new Uint8Array(await (window as StemExportWindow).tracktionStemArchive!.arrayBuffer())));
-	await verifyTracktionStemArchive(Uint8Array.from(bytes));
+	return Uint8Array.from(bytes);
 }
 
 export async function verifyTracktionStemArchive(bytes: Uint8Array) {
@@ -111,6 +119,61 @@ async function stemFixture() {
 			const source = sources[index]!;
 			const writer = await store.beginSourceWrite(source.storageKey, source);
 			await writer.write(samples.map(sample => new Float32Array(sampleRate).fill(sample)));
+			await writer.commit();
+		}
+		const { blob } = await exportScapeProject(project, store);
+		assert.ok(blob);
+		return blob;
+	} finally { await store.close(); }
+}
+
+export async function verifyDirectDesktopTracktionGateStems(page: Page) {
+	const bytes = await exportDesktopStems(page, async () => openStemExport(page, await gateFixture(), 'tracktion-gate-stems', 'Gate stems'));
+	const archive = new ZipReader(new Uint8ArrayReader(bytes), { useWebWorkers: false });
+	try {
+		const entries = (await archive.getEntries()).filter(entry => entry.filename.endsWith('.wav'));
+		assert.equal(entries.length, 3);
+		for (const entry of entries) {
+			assert.ok(!entry.directory);
+			const { channels } = readWavePcm(await entry.getData(new Uint8ArrayWriter()));
+			const programme = entry.filename.toLowerCase().includes('programme');
+			for (const [frame, gain] of [[8_000, .25], [24_000, 1], [40_000, .25]] as const) {
+				const expected = programme ? [.125 * gain, .25 * gain] : [0, 0];
+				assert.ok(channels.every((channel, index) => Math.abs(channel[frame]! - expected[index]!) < 2e-6),
+					`${entry.filename} frame ${frame} was ${channels.map(channel => channel[frame]).join(', ')}, expected ${expected.join(', ')}.`);
+			}
+		}
+	} finally { await archive.close(); }
+}
+
+async function gateFixture() {
+	const sources = ['programme', 'pre', 'post'].map((id, index) => createAudioSource({ id, name: id, sampleRate,
+		frameCount: sampleRate, channelCount: index === 0 ? 2 : 1, chunkFrames: sampleRate }));
+	const clips = sources.map(source => createAudioClip({ id: `${source.id}-clip`, sourceId: source.id,
+		durationFrames: sampleRate, sourceDurationFrames: sampleRate, fadeInFrames: 0, fadeOutFrames: 0 }));
+	const tracks = [
+		createAudioTrack({ id: 'programme', name: 'Programme', clipIds: ['programme-clip'], effects: [
+			{ id: 'gate', type: 'gate', enabled: true, params: { threshold: -12, rangeDb: -12.041199826559248, attack: 0, release: .01, hold: 0 } },
+		] }),
+		createAudioTrack({ id: 'pre', name: 'Pre-fader key', clipIds: ['pre-clip'], mute: true }),
+		createAudioTrack({ id: 'post', name: 'Post-fader key', clipIds: ['post-clip'], pan: 1 }),
+	];
+	const mixer = createDefaultMixerGraphV21(tracks);
+	const sidechain = (id: string, position: MixerEdgeV21['position']): MixerEdgeV21 => ({
+		id: `${id}-key`, kind: 'sidechain', source: { kind: 'track', id },
+		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: 'programme' }, effectId: 'gate' },
+		position, level: 1, enabled: true, channelMap: [0, 0],
+	});
+	const project = createSoundscaperProject({ id: 'tracktion-gate-stems', sources, clips, tracks, mixer: { ...mixer, edges: [
+		...mixer.edges.map(edge => edge.source.kind === 'track' && edge.source.id !== 'programme' ? { ...edge, level: 0 } : edge),
+		sidechain('pre', 'pre-fader'), sidechain('post', 'post-fader'),
+	] } });
+	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
+	try {
+		for (const [index, source] of sources.entries()) {
+			const writer = await store.beginSourceWrite(source.storageKey, source);
+			await writer.write(index === 0 ? [.125, .25].map(sample => new Float32Array(sampleRate).fill(sample))
+				: [new Float32Array(sampleRate).fill(.1875, 16_000, 32_000)]);
 			await writer.commit();
 		}
 		const { blob } = await exportScapeProject(project, store);

@@ -2,21 +2,17 @@
 
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 
-import { defaultMixerChannelMapV21, type MixerEdgePositionV21, type MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
+import { createProjectSoloGainResolverV21 } from '../common/editor/engine/project-strip-control-index-v21.ts';
+import { defaultMixerChannelMapV21, type MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 import type { AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
-
-interface AuxRoute {
-	readonly bus: number;
-	readonly position: MixerEdgePositionV21;
-	readonly level: number;
-	readonly enabled: boolean;
-}
+import { buildTracktionSidechains, type TracktionAuxRoute } from './tracktion-legacy-sidechains.ts';
 
 /** Tracktion persists destination audio-track numbers and resolves them to Edit IDs on load. */
-export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks: readonly AudioTrackLeaf[], trackWidths: ReadonlyMap<string, number>) {
+export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks: readonly AudioTrackLeaf[],
+	trackWidths: ReadonlyMap<string, number>, nextId: () => number) {
 	const { groups, sends, cues, vcas, outputs, edges } = project.mixer;
 	const [main] = outputs;
 	if (cues.length || vcas.length || outputs.length !== 1 || main?.role !== 'main'
@@ -26,10 +22,20 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	const auxNumbers = new Map(sends.map(({ id }, index) => [id, index]));
 	const stereoMap = defaultMixerChannelMapV21(main.channelCount, main.channelCount);
 	const destinations = new Map<string, string>();
-	const auxRoutes = new Map<string, AuxRoute[]>();
+	const auxRoutes = new Map<string, TracktionAuxRoute[]>();
+	const width = (endpoint: MixerEndpointV21): number =>
+		endpoint.kind === 'track' ? trackWidths.get(endpoint.id) ?? project.masterChannels : project.masterChannels;
+	const addSend = (key: string, route: TracktionAuxRoute): void => {
+		const routes = auxRoutes.get(key);
+		if (routes) routes.push(route);
+		else auxRoutes.set(key, [route]);
+	};
+	const sidechains = buildTracktionSidechains(edges, width, sends.length, nextId, addSend);
+	const soloOpen = sidechains.detectors.length ? createProjectSoloGainResolverV21(project.mixer, tracks, true) : undefined;
 	for (const edge of edges) {
+		if (edge.kind === 'sidechain') continue;
 		const key = mixerEndpointKeyV21(edge.source);
-		const sourceWidth = edge.source.kind === 'track' ? trackWidths.get(edge.source.id) ?? project.masterChannels : project.masterChannels;
+		const sourceWidth = width(edge.source);
 		const usesPannedPair = edge.position === 'post-fader' && sameProjectSnapshot(edge.channelMap, stereoMap);
 		if (edge.channelMap.length && !usesPannedPair
 			&& !sameProjectSnapshot(edge.channelMap, defaultMixerChannelMapV21(sourceWidth, main.channelCount))) {
@@ -38,10 +44,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		if (edge.kind === 'send') {
 			const bus = edge.destination.kind === 'mixer-node' ? auxNumbers.get(edge.destination.id) : undefined;
 			if (edge.source.kind === 'master' || bus === undefined || edge.level > 10 ** (6 / 20)) throw unsupportedRouting();
-			const route = { bus, position: edge.position, level: edge.level, enabled: edge.enabled };
-			const routes = auxRoutes.get(key);
-			if (routes) routes.push(route);
-			else auxRoutes.set(key, [route]);
+			addSend(key, { bus, position: edge.position, level: edge.level, enabled: edge.enabled });
 			continue;
 		}
 		if (edge.kind !== 'assignment' || edge.position !== 'post-fader' || !edge.enabled
@@ -61,8 +64,12 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	return {
 		buses,
 		auxNumbers,
+		...sidechains,
+		soloOpen(source: MixerEndpointV21): boolean {
+			return soloOpen?.(mixerEndpointKeyV21(source)) ?? true;
+		},
 		masterOutputSilent: destinations.get(mixerEndpointKeyV21({ kind: 'master' })) === '(none)',
-		sends(source: MixerEndpointV21): readonly AuxRoute[] { return auxRoutes.get(mixerEndpointKeyV21(source)) ?? []; },
+		sends(source: MixerEndpointV21): readonly TracktionAuxRoute[] { return auxRoutes.get(mixerEndpointKeyV21(source)) ?? []; },
 		destination(source: MixerEndpointV21): string {
 			const device = destinations.get(mixerEndpointKeyV21(source));
 			if (!device) throw unsupportedRouting();

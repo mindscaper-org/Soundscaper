@@ -64,6 +64,11 @@ try {
 		'  #elif defined (__wasm__)\n    while (!pred()) std::this_thread::yield();\n  #else\n    #error "Platform not supported!"');
 
 	if (!graphOnly) prepareTracktionWasmPlatform(workspace, resolve(project, 'wasm'));
+	if (!graphOnly) execFileSync('rustc', [
+		'--edition=2021', '--crate-type=lib', '--emit=obj', '-Copt-level=3', '-Cpanic=abort',
+		'-Ctarget-feature=+atomics,+bulk-memory,+mutable-globals', '--target', 'wasm32-unknown-emscripten',
+		'-o', resolve(workspace, 'soundscaper_gate.o'), 'gate.rs',
+	], { cwd: resolve(project, 'dsp'), stdio: 'inherit' });
 
 	const graphBuild = `
 set -e

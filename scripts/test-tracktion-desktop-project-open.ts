@@ -19,7 +19,7 @@ import { closeDialog, getMenuItem } from '../tests/browser/audio-editor-test-hel
 import { aup4NativeRichFixture } from '../tests/fixtures/aup4-native-rich.js';
 import { tracktionExportSelection, verifyEntireDesktopTracktionWav, verifyReopenedTracktionExport } from './lib/tracktion-export-audio-check.ts';
 import { verifyTracktionTailExports } from './lib/tracktion-export-tail-check.ts';
-import { verifyDirectDesktopTracktionStems } from './lib/tracktion-stem-export-check.ts';
+import { verifyDirectDesktopTracktionGateStems, verifyDirectDesktopTracktionStems } from './lib/tracktion-stem-export-check.ts';
 
 const target = resolve(process.argv[2] ?? '.desktop-build/app');
 const productionProfile = process.argv[3] === '--production-profile';
@@ -140,6 +140,9 @@ try {
 	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
 	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionStems(page));
 	console.log('The regular export dialog wrote routed Tracktion stems directly to its prepared ZIP destination.');
+	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
+	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionGateStems(page), 3);
+	console.log('The regular export dialog used Tracktion to sum muted pre-fader and panned post-fader Gate inputs.');
 } finally {
 	try {
 		if (app) {
@@ -150,14 +153,14 @@ try {
 	finally { await rm(scratch, { recursive: true, force: true }); }
 }
 
-async function verifyNativeRenders(sessionRoot: string, exportAudio: () => Promise<unknown>) {
+async function verifyNativeRenders(sessionRoot: string, exportAudio: () => Promise<unknown>, expectedRenders = 2) {
 	const nativeWavs = new Set<string>();
 	const watcher = watch(sessionRoot, { recursive: true }, (_event, name) => {
 		if (name && /^render-[^/]+\/exchange\/output\/[a-f0-9]{32}\.wav$/u.test(name.replaceAll('\\', '/'))) nativeWavs.add(name);
 	});
 	try { await exportAudio(); }
 	finally { watcher.close(); }
-	assert.equal(nativeWavs.size, 2, 'Tracktion completed both renders.');
+	assert.equal(nativeWavs.size, expectedRenders, 'Tracktion completed every render.');
 	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
 }
 
