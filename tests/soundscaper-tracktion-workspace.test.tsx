@@ -518,18 +518,20 @@ void test('a worker loss during recording lets the user reopen the saved project
 });
 
 for (const recordingPlacement of [true, false]) void test(`finishing a take updates the recording track from its reply (${recordingPlacement})`, async (context) => {
-	const { dom, requests, click } = await mountEditor(context, { trackCount: 129, recordingPlacement });
+	const editor = await mountEditor(context, { trackCount: 129, clipsPerTrack: 63, recordingPlacement });
+	const { dom, requests, click } = editor;
 	await click('Open projects');
 	await act(async () => {
 		reactProps(dom.one('select')).onChange({ currentTarget: { value: '129' } });
 	});
 	await click('Record onto the active track');
-	const beforeStop = requests.length;
+	const beforeStop = { requests: requests.length, labels: editor.clipTitleReads };
 	await click('Stop');
-	assert.deepEqual(requests.slice(beforeStop).map(({ kind }) => kind), recordingPlacement
+	assert.deepEqual(requests.slice(beforeStop.requests).map(({ kind }) => kind), recordingPlacement
 		? ['finishRecording'] : ['finishRecording', 'transportStatus', 'project', 'clips']);
 	assert.equal(dom.one('select').options.length, 129);
-	assert.equal(dom.one('ul').querySelectorAll('li').length, 2);
+	assert.equal(dom.one('ul').querySelectorAll('li').length, 64);
+	if (recordingPlacement) assert.equal(editor.clipTitleReads, beforeStop.labels, 'only the new clip needs a row');
 	if (recordingPlacement) assert.equal(dom.one('ul').querySelectorAll('li').at(-1)?.textContent, 'Recorded input (512–896)');
 	assert.equal(dom.one('[role="status"]').textContent, 'Recording added to the track');
 	await click('Save project');
