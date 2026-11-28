@@ -63,7 +63,7 @@ async function run(binaryPath: string, bundleRoot: string, scratch: string): Pro
 		const libraryRoot = resolve(import.meta.dirname, '../../../.desktop-build/tracktion-library');
 		const libraryEntry = join(libraryRoot, 'tracktion-project-library.mjs');
 		const { openTracktionProjectLibrary } = await import(libraryEntry) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
-		projectLibrary = await openTracktionProjectLibrary({ isolatedRoot: userData, onLeaseLost: (error) => { console.error(error); } });
+		projectLibrary = await openTracktionProjectLibrary({ configRoot: userData, appDataPath: userData, onLeaseLost: (error) => { console.error(error); } });
 		editor = await openTracktionWindow({
 			bundleRoot, peer: binaryPath, scratchRoot: join(scratch, 'sessions'),
 			projectLibrary,

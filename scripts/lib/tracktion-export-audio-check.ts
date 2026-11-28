@@ -9,6 +9,7 @@ import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
 import { createWavBlobPcmChunkReader } from '../../src/common/editor/wav-pcm-chunk-reader.ts';
 
 type ExportWindow = Window & { tracktionRenderTest?: { start: number; end: number }[]; tracktionExportBlob?: Blob };
+export const tracktionExportSelection = Object.freeze({ startFrame: 4_101, endFrame: 33_203 });
 
 export async function verifyTracktionExportAudio(page: Page, url?: URL): Promise<void> {
 	if (url) {
@@ -29,7 +30,31 @@ export async function verifyTracktionExportAudio(page: Page, url?: URL): Promise
 			} });
 		});
 		await page.goto(url.href);
-	} else await page.evaluate(() => {
+	} else await captureDesktopWav(page);
+	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
+	await editor.waitFor();
+	const previousProject = await editor.getAttribute('data-project-id');
+	const archive = await legacySoundscaperArchive({ automation: 'hold', selection: tracktionExportSelection });
+	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Selected mix.sscape', mimeType: 'application/zip',
+		buffer: Buffer.from(await archive.arrayBuffer()) });
+	await page.waitForFunction((previous) => {
+		const current = document.querySelector('#kw-audio-editor-design-system')?.getAttribute('data-project-id');
+		return current && current !== previous;
+	}, previousProject);
+	await verifySelectedTracktionWav(page, Boolean(url));
+	if (url) {
+		const calls = await page.evaluate(() => (window as ExportWindow).tracktionRenderTest);
+		assert.deepEqual(calls, [{ start: 0, end: tracktionExportSelection.endFrame }]);
+	}
+}
+
+export async function verifyReopenedTracktionExport(page: Page): Promise<void> {
+	await captureDesktopWav(page);
+	await verifySelectedTracktionWav(page, false);
+}
+
+async function captureDesktopWav(page: Page): Promise<void> {
+	await page.evaluate(() => {
 		Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
 		const create = URL.createObjectURL.bind(URL);
 		URL.createObjectURL = (value: Blob | MediaSource) => {
@@ -37,17 +62,10 @@ export async function verifyTracktionExportAudio(page: Page, url?: URL): Promise
 			return create(value);
 		};
 	});
+}
+
+async function verifySelectedTracktionWav(page: Page, browser: boolean): Promise<void> {
 	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
-	await editor.waitFor();
-	const previousProject = await editor.getAttribute('data-project-id');
-	const selection = { startFrame: 4_101, endFrame: 33_203 };
-	const archive = await legacySoundscaperArchive({ automation: 'hold', selection });
-	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Selected mix.sscape', mimeType: 'application/zip',
-		buffer: Buffer.from(await archive.arrayBuffer()) });
-	await page.waitForFunction((previous) => {
-		const current = document.querySelector('#kw-audio-editor-design-system')?.getAttribute('data-project-id');
-		return current && current !== previous;
-	}, previousProject);
 	await editor.getByText('<Lead>', { exact: true }).first().waitFor();
 	await editor.and(page.locator(':not([data-project-activation-pending])')).waitFor();
 	await editor.getByRole('menubar', { name: 'Application menu', exact: true }).getByRole('menuitem', { name: 'File', exact: true }).press('Enter');
@@ -58,8 +76,9 @@ export async function verifyTracktionExportAudio(page: Page, url?: URL): Promise
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const download = dialog.locator('[data-export-download]');
 	await download.waitFor({ timeout: 20_000 });
-	const blob = new Blob([await (url ? readBrowserDownload(page) : readDesktopOutput(page))]);
+	const blob = new Blob([await (browser ? readBrowserDownload(page) : readDesktopOutput(page))]);
 	const descriptor = await inspectWavBlobPcm(blob);
+	const selection = tracktionExportSelection;
 	assert.equal(descriptor.sampleFormat, 'int24');
 	assert.equal(descriptor.sampleRate, 48_000);
 	assert.equal(descriptor.frameCount, selection.endFrame - selection.startFrame);
@@ -67,10 +86,6 @@ export async function verifyTracktionExportAudio(page: Page, url?: URL): Promise
 	assert.ok(left && right && Math.abs(Number(left[211]) - 0.125) < 1e-6 && Math.abs(Number(right[211]) + 0.25) < 1e-6);
 	const afterGainChange = 26_000 - selection.startFrame;
 	assert.ok(Math.abs(Number(left[afterGainChange]) - 0.0625) < 1e-6 && Math.abs(Number(right[afterGainChange]) + 0.125) < 1e-6);
-	if (url) {
-		const calls = await page.evaluate(() => (window as ExportWindow).tracktionRenderTest);
-		assert.deepEqual(calls, [{ start: 0, end: selection.endFrame }]);
-	}
 }
 
 async function readBrowserDownload(page: Page): Promise<Uint8Array<ArrayBuffer>> {

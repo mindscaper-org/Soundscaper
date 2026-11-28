@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 
 import { app, Menu } from 'electron/main';
 
+import { configureDesktopStorage } from './desktop-storage-bootstrap.ts';
 import { probeTracktionDesktop, tracktionSmokeProfile } from './tracktion-desktop-smoke.ts';
 import type { openTracktionProjectLibrary as OpenTracktionProjectLibrary } from './tracktion-project-library.ts';
 import { openTracktionWindow, registerTracktionScheme } from './tracktion-window.ts';
@@ -17,13 +18,18 @@ const resources = development ? resolve(root, '..') : process.resourcesPath;
 const smokeProfile = tracktionSmokeProfile(process.argv);
 const userProfile = app.commandLine.getSwitchValue('user-data-dir');
 const isolatedProfile = smokeProfile ?? (userProfile ? resolve(userProfile) : null);
-const profile = isolatedProfile ?? join(app.getPath('appData'), 'Soundscaper Tracktion');
+const startupProfile = isolatedProfile ?? join(app.getPath('appData'), 'Soundscaper');
 app.setName('Soundscaper');
 app.setAppUserModelId('org.soundscaper.desktop');
-mkdirSync(profile, { mode: 0o700, recursive: true });
-app.setPath('userData', profile);
-app.setPath('sessionData', profile);
-registerTracktionScheme();
+mkdirSync(startupProfile, { mode: 0o700, recursive: true });
+app.setPath('userData', startupProfile);
+if (isolatedProfile) app.setPath('sessionData', isolatedProfile);
+const storage = isolatedProfile ? null : configureDesktopStorage({
+	app, appName: 'Soundscaper', platform: process.platform, environment: process.env, argv: process.argv,
+});
+const browserProfile = storage ? 'production' : 'isolated';
+const profile = app.getPath('userData');
+registerTracktionScheme(browserProfile);
 
 if (app.requestSingleInstanceLock()) {
 	void start().catch((error: unknown) => {
@@ -35,6 +41,8 @@ if (app.requestSingleInstanceLock()) {
 }
 
 async function start(): Promise<void> {
+	storage?.prepareBeforeReady();
+	if (storage) await storage.migrate();
 	await app.whenReady();
 	Menu.setApplicationMenu(null);
 	const peerName = process.platform === 'win32' ? 'soundscaper_tracktion_peer.exe' : 'soundscaper_tracktion_peer';
@@ -46,16 +54,20 @@ async function start(): Promise<void> {
 	try {
 		const libraryEntry = join(libraryRuntimeRoot, 'tracktion-project-library.mjs');
 		const { openTracktionProjectLibrary } = await import(libraryEntry) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
-		library = await openTracktionProjectLibrary({ isolatedRoot: isolatedProfile, onLeaseLost: (error) => {
-			console.error('Soundscaper project library write access was lost.', error);
-			editor?.window.destroy();
-		} });
+		library = await openTracktionProjectLibrary({
+			configRoot: storage?.configRoot ?? profile, appDataPath: storage?.projectLibraryAppData ?? profile,
+			onLeaseLost: (error) => {
+				console.error('Soundscaper project library write access was lost.', error);
+				editor?.window.destroy();
+			},
+		});
 		editor = await openTracktionWindow({
 			bundleRoot: prepared ? join(resources, 'renderer') : join(root, '.desktop-build/tracktion-editor'),
 			peer: prepared ? join(resources, 'runtime/tracktion', peerName)
 				: join(root, '.native-build/tracktion-session', process.platform === 'win32' ? 'Release' : '', peerName),
 			...(prepared ? { utilityEntry: join(root, 'desktop/tracktion-utility-process.mjs') } : {}),
 			scratchRoot: join(profile, 'Edit Sessions'),
+			browserProfile,
 			projectLibrary: library,
 			projectLibraryPreload: join(libraryRuntimeRoot, 'tracktion-project-library-preload.cjs'),
 			...(plugins ? { pluginLibrary: plugins.library } : {}),

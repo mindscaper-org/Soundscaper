@@ -19,16 +19,19 @@ import { TracktionProjectService } from './tracktion-project-service.ts';
 import { createTracktionSnapshotRenderService, TRACKTION_CANCEL_SNAPSHOT_RENDER, TRACKTION_RENDER_SNAPSHOT } from './tracktion-snapshot-render.ts';
 import { startTracktionUtilitySession } from './tracktion-utility-session.ts';
 
-const SCHEME = 'soundscaper-tracktion-app';
-const PARTITION = 'persist:soundscaper-tracktion';
-const ORIGIN = `${SCHEME}://bundle`;
-const EDITOR_URL = `${ORIGIN}/index.html`;
+// Chromium identifies IndexedDB and OPFS by both the session partition and origin.
+const EDITOR_PROFILES = {
+	production: { scheme: 'soundscaper-app', partition: 'persist:soundscaper-production', path: '/' },
+	isolated: { scheme: 'soundscaper-tracktion-app', partition: 'persist:soundscaper-tracktion', path: '/index.html' },
+} as const;
+type EditorProfile = keyof typeof EDITOR_PROFILES;
 
 type ProjectPorts = ConstructorParameters<typeof TracktionProjectService>[0];
 type TracktionProjectDialogs = Pick<ProjectPorts, 'chooseCreateDirectory' | 'chooseOpenProject' | 'chooseWave' | 'chooseExport'>;
 
-export function registerTracktionScheme(): void {
-	protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+export function registerTracktionScheme(profile: EditorProfile = 'isolated'): void {
+	const { scheme } = EDITOR_PROFILES[profile];
+	protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 }
 
 export async function openTracktionWindow(options: {
@@ -37,6 +40,7 @@ export async function openTracktionWindow(options: {
 	readonly peer: string;
 	readonly projectLibrary: TracktionProjectLibrary;
 	readonly projectLibraryPreload: string;
+	readonly browserProfile?: EditorProfile;
 	readonly utilityEntry?: string;
 	readonly show?: boolean;
 	readonly dialogs?: TracktionProjectDialogs;
@@ -46,16 +50,18 @@ export async function openTracktionWindow(options: {
 	const [bundleRoot, executable, libraryPreloadPath] = await Promise.all([
 		realpath(options.bundleRoot), realpath(options.peer), realpath(options.projectLibraryPreload),
 	]);
-	const browserSession = session.fromPartition(PARTITION);
+	const { scheme, partition, path } = EDITOR_PROFILES[options.browserProfile ?? 'isolated'];
+	const editorUrl = `${scheme}://bundle${path}`;
+	const browserSession = session.fromPartition(partition);
 	browserSession.setPermissionCheckHandler(() => false);
 	browserSession.setPermissionRequestHandler((_webContents, _permission, reply) => reply(false));
-	browserSession.protocol.handle(SCHEME, (request) => serveEditorAsset(bundleRoot, request));
+	browserSession.protocol.handle(scheme, (request) => serveEditorAsset(bundleRoot, request, scheme, editorUrl));
 	const libraryPreload = browserSession.registerPreloadScript({ type: 'frame', filePath: libraryPreloadPath });
 
 	const window = new BrowserWindow({
 		title: 'Soundscaper Tracktion', width: 1120, height: 720, show: options.show ?? true,
 		webPreferences: {
-			partition: PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false,
+			partition, contextIsolation: true, sandbox: true, nodeIntegration: false,
 			preload: resolve(import.meta.dirname, 'tracktion-preload.cjs'),
 		},
 	});
@@ -82,7 +88,7 @@ export async function openTracktionWindow(options: {
 		...(options.pluginLibrary ? { pluginLibrary: options.pluginLibrary } : {}),
 		isOwnerCurrent: (owner) => owner === window && !window.isDestroyed(),
 		onProjectLost: (owner, sessionId, message) => {
-			if (owner === window && !window.isDestroyed() && window.webContents.getURL() === EDITOR_URL) {
+			if (owner === window && !window.isDestroyed() && window.webContents.getURL() === editorUrl) {
 				window.webContents.send(TRACKTION_PROJECT_LOST, sessionId, message);
 			}
 		},
@@ -90,7 +96,7 @@ export async function openTracktionWindow(options: {
 	});
 	const { handle } = createTrustedDesktopIpc({
 		ipcMain, windowFor: () => window.isDestroyed() ? null : window,
-		assertDocumentUrl: (url) => { if (url !== EDITOR_URL) throw new Error('The Tracktion editor document is invalid.'); },
+		assertDocumentUrl: (url) => { if (url !== editorUrl) throw new Error('The Tracktion editor document is invalid.'); },
 	});
 	let libraryOwner = {};
 	const libraryIpc = options.projectLibrary.registerRenderer({
@@ -120,7 +126,7 @@ export async function openTracktionWindow(options: {
 		ipcMain.removeHandler(TRACKTION_RENDER_SNAPSHOT);
 		ipcMain.removeHandler(TRACKTION_CANCEL_SNAPSHOT_RENDER);
 		for (const channel of Object.values(tracktionLiveInputChannels)) ipcMain.removeHandler(channel);
-		browserSession.protocol.unhandle(SCHEME);
+		browserSession.protocol.unhandle(scheme);
 		browserSession.unregisterPreloadScript(libraryPreload);
 		disposal = Promise.all([
 			service.dispose(), renders.dispose(), capture.dispose(), libraryIpc.dispose().finally(() => options.projectLibrary.close()),
@@ -129,7 +135,7 @@ export async function openTracktionWindow(options: {
 	}
 	window.once('closed', () => { void dispose().catch(console.error); });
 	try {
-		await window.loadURL(EDITOR_URL);
+		await window.loadURL(editorUrl);
 	} catch (error) {
 		window.destroy();
 		await dispose();
@@ -138,12 +144,13 @@ export async function openTracktionWindow(options: {
 	return { window, dispose, requestProject: (command: TracktionProjectCommand) => service.request(window, command) };
 }
 
-async function serveEditorAsset(root: string, request: Request): Promise<Response> {
+async function serveEditorAsset(root: string, request: Request, scheme: string, editorUrl: string): Promise<Response> {
 	const url = new URL(request.url);
-	if ((request.method !== 'GET' && request.method !== 'HEAD') || url.protocol !== SCHEME + ':'
+	if ((request.method !== 'GET' && request.method !== 'HEAD') || url.protocol !== scheme + ':'
 		|| url.hostname !== 'bundle' || url.port || url.username || url.password) return new Response(null, { status: 404 });
 	try {
-		return await serveStaticFile(request, root, url.pathname.slice(1), { productId: 'soundscaper', editorDocument: url.href === EDITOR_URL });
+		const editorDocument = url.href === editorUrl;
+		return await serveStaticFile(request, root, editorDocument ? 'index.html' : url.pathname.slice(1), { productId: 'soundscaper', editorDocument });
 	} catch {
 		return new Response(null, { status: 404 });
 	}

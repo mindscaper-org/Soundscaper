@@ -224,6 +224,12 @@ store. It adopts projects saved locally by earlier Tracktion desktop builds on
 first connection. Local projects and Recover a project are under File → Project
 management. The browser uses its local project store for the same actions.
 
+A normal desktop launch uses the existing Soundscaper Chromium origin and
+partition. The desktop storage bootstrap locates their IndexedDB and OPFS data
+and the associated SQLite library, including Linux XDG and portable locations.
+An explicit user-data directory selects a separate Tracktion test or development
+profile with its own library.
+
 The Tracktion utility process supervises the native peer, which owns the Edit,
 audio transport, and render. The desktop plug-in processes handle scanning,
 effects, and analyzers. Framescaper uses its own desktop Project Library and

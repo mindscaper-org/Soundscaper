@@ -15,9 +15,14 @@ export class DesktopStorageCopyStage {
 	#capability: Promise<boolean> | undefined;
 	#creation: Promise<string | undefined> | undefined;
 	#path: string | undefined;
+	readonly #create: (() => Promise<string | undefined>) | undefined;
+	readonly #linkFile: typeof link;
 
-	constructor(path: string | undefined, private readonly create: (() => Promise<string | undefined>) | undefined,
-		private readonly linkFile: typeof link) { this.#path = path; }
+	constructor(path: string | undefined, create: (() => Promise<string | undefined>) | undefined, linkFile: typeof link) {
+		this.#path = path;
+		this.#create = create;
+		this.#linkFile = linkFile;
+	}
 
 	async #metadata(path: string): Promise<BigIntStats> {
 		this.#directory ??= lstat(path, { bigint: true }).then((entry) => {
@@ -32,7 +37,7 @@ export class DesktopStorageCopyStage {
 	}
 
 	async prepareFile(destination: string): Promise<string | null> {
-		const path = this.#path ??= await (this.#creation ??= this.create?.());
+		const path = this.#path ??= await (this.#creation ??= this.#create?.());
 		if (path === undefined) return null;
 		const stage = await this.#metadata(path);
 		const parent = await lstat(dirname(destination), { bigint: true });
@@ -46,7 +51,7 @@ export class DesktopStorageCopyStage {
 	}
 
 	async publish(stage: string, destination: string): Promise<boolean> {
-		try { await this.linkFile(stage, destination); }
+		try { await this.#linkFile(stage, destination); }
 		catch (error) {
 			if (isDesktopStorageLinkUnavailable(error)) return false;
 			if (errorCode(error) === 'EEXIST') throw receiptConflict(destination);
@@ -85,7 +90,7 @@ export class DesktopStorageCopyStage {
 		await removeStageFile(to);
 		try {
 			await writeFile(from, '', { flag: 'wx', mode: 0o600 });
-			await this.linkFile(from, to);
+			await this.#linkFile(from, to);
 			const [original, linked] = await Promise.all([lstat(from, { bigint: true }), lstat(to, { bigint: true })]);
 			return original.nlink === 2n && sameFile(original, linked);
 		} catch (error) {
