@@ -471,7 +471,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 					<button type="button" disabled={busy || recording || !workspace?.clips.length} onClick={() => chooseClipEdit('moveClip')}>{editCopy.tracktionMoveClip}</button>
 					<button type="button" disabled={busy || recording || !workspace?.clips.length} onClick={() => chooseClipEdit('duplicateClip')}>{editCopy.tracktionDuplicateClip}</button>
 					<button type="button" disabled={busy || recording || !workspace?.clips.length} onClick={() => chooseClipEdit('deleteClip')}>{editCopy.liftDelete}</button>
-					<button type="button" disabled={busy || recording || !workspace?.tracks.some((track) => track.clipCount > 0)} onClick={() => chooseRangeEdit('deleteRange')}>{editCopy.tracktionDeleteRange}</button>
+					<button type="button" disabled={busy || recording || !workspace?.selectedTrack} onClick={() => chooseRangeEdit('deleteRange')}>{editCopy.tracktionDeleteRange}</button>
 					<button type="button" disabled={busy || recording || !workspace?.tracks.some((track) => track.clipCount > 0)} onClick={() => chooseRangeEdit('copyRange')}>{editCopy.copy}</button>
 					<button type="button" disabled={busy || recording || !workspace?.tracks.some((track) => track.clipCount > 0)} onClick={() => chooseRangeEdit('cutRange')}>{editCopy.cut}</button>
 					<button type="button" disabled={busy || recording || !workspace?.selectedTrack || !hasClipboard} onClick={showPaste}>{editCopy.paste}</button>

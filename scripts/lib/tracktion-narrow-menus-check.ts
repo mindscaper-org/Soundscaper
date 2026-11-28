@@ -79,6 +79,72 @@ export async function verifyTracktionScrollableMenus(page: Page, site: URL): Pro
 	await page.keyboard.press('Escape');
 	assert.equal(await transportMenu.getAttribute('open'), null, 'Escape dismisses a menu after Tab moves to the workspace');
 	assert.equal(await track.evaluate((control) => control === control.ownerDocument.activeElement), true);
+	await verifyAutomationOnlyRangeDelete(page, nav, editing, title);
+}
+
+async function verifyAutomationOnlyRangeDelete(page: Page, nav: Locator, editing: Locator, title: string): Promise<void> {
+	const automation = page.getByRole('dialog', { name: 'Track automation', exact: true });
+	const points = automation.getByRole('combobox', { name: 'Automation point', exact: true });
+	const close = automation.getByRole('button', { name: 'Close', exact: true });
+	const idle = page.locator('.tracktion-editor main[aria-busy=false]');
+	const file = nav.getByText('File', { exact: true });
+	const button = (name: string) => nav.getByRole('button', { name, exact: true });
+	async function choose(summary: Locator, name: string): Promise<void> {
+		await summary.click();
+		await button(name).click();
+	}
+	async function readPoints(): Promise<string[]> {
+		await choose(editing, 'Track automation');
+		await automation.waitFor();
+		const labels = (await points.getByRole('option').allTextContents()).slice(1);
+		await close.click();
+		return labels;
+	}
+	const original = ['768 · -3.000', '1024 · -6.000'];
+	const shifted = ['512 · -3.000', '768 · -6.000'];
+	await choose(editing, 'Track automation');
+	for (const [frame, value] of [['768', '-3'], ['1024', '-6']] as const) {
+		await automation.getByRole('spinbutton', { name: 'Frame', exact: true }).fill(frame);
+		await automation.getByRole('spinbutton', { name: 'Value', exact: true }).fill(value);
+		await automation.getByRole('button', { name: 'Add point', exact: true }).click();
+		await points.getByRole('option', { name: `${frame} · ${value}.000`, exact: true }).waitFor({ state: 'attached' });
+	}
+	await close.click();
+	await page.getByText('0 clips', { exact: true }).waitFor();
+	await editing.click();
+	const remove = button('Delete time range');
+	assert.equal(await remove.isEnabled(), true, 'Delete time range can close gaps in tracks with automation only');
+	assert.equal(await button('Copy').isEnabled(), false);
+	assert.equal(await button('Cut').isEnabled(), false);
+	await remove.click();
+	const range = page.getByRole('dialog', { name: 'Delete time range', exact: true });
+	await range.getByRole('spinbutton', { name: 'Start frame', exact: true }).fill('128');
+	await range.getByRole('spinbutton', { name: 'End frame', exact: true }).fill('384');
+	await range.getByRole('combobox', { name: 'Delete mode', exact: true }).selectOption({ label: 'Delete and close gap per track' });
+	await range.getByRole('button', { name: 'Apply', exact: true }).click();
+	await range.waitFor({ state: 'detached' });
+	await idle.waitFor();
+	assert.deepEqual(await readPoints(), shifted);
+	await choose(editing, 'Undo');
+	await idle.waitFor();
+	assert.deepEqual(await readPoints(), original);
+	await choose(editing, 'Redo');
+	await idle.waitFor();
+	assert.deepEqual(await readPoints(), shifted);
+
+	const selectedTrack = page.getByRole('combobox', { name: 'Track', exact: true });
+	const trackId = await selectedTrack.inputValue();
+	await choose(file, 'Save project');
+	await page.getByRole('status').filter({ hasText: 'All changes saved locally' }).waitFor();
+	await choose(file, 'Close project');
+	await page.getByRole('heading', { name: 'Soundscaper Tracktion', exact: true }).waitFor();
+	await choose(file, 'Open projects');
+	const chooser = page.getByRole('dialog', { name: 'Local projects', exact: true });
+	await chooser.getByRole('button', { name: title, exact: true }).click();
+	await page.getByRole('heading', { name: title, exact: true }).waitFor();
+	await selectedTrack.selectOption(trackId);
+	await idle.waitFor();
+	assert.deepEqual(await readPoints(), shifted);
 }
 
 export async function verifyTracktionNarrowMenus(page: Page, site: URL): Promise<void> {
