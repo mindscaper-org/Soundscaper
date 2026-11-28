@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { createDefaultMixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
+import { PROJECT_FEATURE_CAPABILITY_IDS } from '../common/editor/project-feature-capabilities.ts';
 import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
-import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
-import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
+import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 
 type Attributes = Readonly<Record<string, string | number | boolean>>;
 
@@ -26,7 +25,8 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 	if (project.tempoMap.events.length !== 1 || !Array.isArray(project.signatureMap.events)
 		|| project.signatureMap.events.length !== 1) unsupported('tempo or time signature changes');
 	if (project.takeGroups.length || project.projectBin.clips.length || project.timelineAnnotations.length
-		|| project.masteringSequences.length || project.assistanceAssets.length || project.featureRequirements.requirements.length
+		|| project.masteringSequences.length || project.assistanceAssets.length
+		|| project.featureRequirements.requirements.some(({ featureId }) => featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioMixerGraph)
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
 	if ([trackPlaylists, sessionSnapshots, subprojects].some((value) => Array.isArray(value) && value.length)) {
@@ -39,9 +39,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 		if (Object.keys(track.opaqueExtensions).length) unsupported('track extensions');
 		return track;
 	});
-	const widths = resolveTerminalChannelWidths(project, project.masterChannels).tracks;
-	const defaultMixer = createDefaultMixerGraphV21(tracks.map(({ id }) => ({ id, channelCount: widths.get(id) })));
-	if (!sameProjectSnapshot(project.mixer, defaultMixer)) unsupported('custom mixer routing');
+	const routing = buildLegacyTracktionRouting(project, tracks);
 
 	const clips = new Map(project.clips.map((clip) => [clip.id, clip]));
 	const media = new Map(project.sources.map((source, index): [string, EditMedia] => {
@@ -69,7 +67,14 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 			if (!item) throw new Error('The Soundscaper clip is missing its audio source.');
 			return waveClip(clip, item, sampleRate, nextId());
 		});
-		return element('TRACK', { id: trackId, name: track.name, mute: track.mute, solo: track.solo, ...colour(track.color) }, [fader, ...waves].join('\n'));
+		const destination = outputDevice(routing.destination({ kind: 'track', id: track.id }));
+		return element('TRACK', { id: trackId, name: track.name, mute: track.mute, solo: track.solo, ...colour(track.color) },
+			[fader, destination, ...waves].join('\n'));
+	});
+	const buses = project.mixer.groups.map((bus) => {
+		const destination = outputDevice(routing.destination({ kind: 'mixer-node', id: bus.id }));
+		return element('TRACK', { id: nextId(), name: bus.name, mute: bus.mute, solo: bus.solo, ...colour(bus.color) },
+			[volume(bus), destination].join('\n'));
 	});
 	const edit = element('EDIT', { soundscaperProjectSampleRate: sampleRate, alwaysUseRelativePaths: true }, [
 		element('TEMPOSEQUENCE', {}, [
@@ -80,8 +85,13 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject) {
 			loopPoint2: project.loop.endFrame / sampleRate }),
 		masterVolume,
 		...timeline,
+		...buses,
 	].join('\n'));
 	return { edit, media };
+}
+
+function outputDevice(name: string): string {
+	return element('OUTPUTDEVICES', {}, element('DEVICE', { name }));
 }
 
 function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: number, id: number): string {

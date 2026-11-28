@@ -67,7 +67,7 @@ test('desktop opens an editable legacy Soundscaper archive as a separate Trackti
 		assert.deepEqual(after.clips, [{ ...clip, start: 80, end: 144 }]);
 		assert.deepEqual(await readFile(archive), originalBytes);
 
-		const withPlugin = await legacySoundscaperArchive(true);
+		const withPlugin = await legacySoundscaperArchive({ effect: true });
 		const withBadAudioDigest = await rewriteScapeManifest(original, (manifest: { assets: { sha256: string }[] }) => {
 			manifest.assets[0]!.sha256 = '0'.repeat(64);
 		});
@@ -78,6 +78,30 @@ test('desktop opens an editable legacy Soundscaper archive as a separate Trackti
 			assert.deepEqual(await readdir(destination), children, 'A refused archive leaves no partial project.');
 			assert.deepEqual(await service.request(owner, { kind: 'project', sessionId: reopened.sessionId, offset: 0 }), reopened.project);
 		}
+
+		selected = join(root, 'Bus mix.sscape');
+		await writeFile(selected, Buffer.from(await (await legacySoundscaperArchive({ bus: true })).arrayBuffer()));
+		const routed = await service.request(owner, { kind: 'open' });
+		assert.ok(routed && 'sessionId' in routed);
+		assert.deepEqual(routed.project.tracks.map(({ name, clipCount }) => [name, clipCount]),
+			[['Drums & keys', 1], ['Second track', 1], ['Music bus', 0]]);
+		await service.request(owner, { kind: 'render', sessionId: routed.sessionId, revision: 0 });
+		const routedPcm = waveData(await readFile(output));
+		assert.equal(routedPcm.length, 128 * 4);
+		assert.ok(Math.abs(routedPcm.readInt16LE(64 * 4) - 768) <= 1);
+		assert.ok(Math.abs(routedPcm.readInt16LE(64 * 4 + 2) + 4096) <= 1);
+		const bus = routed.project.tracks[2];
+		assert.ok(bus);
+		const change = await service.request(owner, { kind: 'setTrackMix', sessionId: routed.sessionId, revision: 0,
+			trackId: bus.id, gainDb: 0, pan: 0, muted: false, solo: false });
+		assert.ok(change && 'revision' in change);
+		await service.request(owner, { kind: 'save', sessionId: routed.sessionId, revision: change.revision });
+		await service.request(owner, { kind: 'close', sessionId: routed.sessionId });
+		selected = join(destination, routed.name, 'project.tracktionedit');
+		const coldRouting = await service.request(owner, { kind: 'open' });
+		assert.ok(coldRouting && 'sessionId' in coldRouting);
+		await service.request(owner, { kind: 'render', sessionId: coldRouting.sessionId, revision: 0 });
+		assert.deepEqual(waveData(await readFile(output)), pcm, 'Tracktion reopens the bus and applies its independently edited fader.');
 	} finally {
 		try { await service.dispose(); }
 		finally { await rm(root, { recursive: true, force: true }); }

@@ -1,16 +1,18 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../../src/common/editor/project-media-factory.ts';
+import { createDefaultMixerGraphV21 } from '../../../src/common/editor/mixer-graph-v21.ts';
 import { exportScapeProject } from '../../../src/common/editor/scape-project.js';
 import { createProjectStore } from '../../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 
-export async function legacySoundscaperArchive(withEffect = false): Promise<Blob> {
+export async function legacySoundscaperArchive({ effect = false, bus = false } = {}): Promise<Blob> {
 	const source = createAudioSource({ id: 'pcm', name: 'Stereo source', storageKey: 'pcm', sampleRate: 48_000,
 		channelCount: 2, chunkFrames: 128, frameCount: 128 });
 	const project = createSoundscaperProject({
 		title: 'Previous Mix', sources: [source],
-		...(withEffect ? { master: { effects: [{ id: 'effect', type: 'audacity-invert', enabled: true, params: {} }] } } : {}),
+		...(effect ? { master: { effects: [{ id: 'effect', type: 'audacity-invert', enabled: true, params: {} }] } } : {}),
+		...(bus ? { mixer: drumBus() } : {}),
 		tracks: [createAudioTrack({ id: 'one', name: 'Drums & keys', gain: 0.5, clipIds: ['first'] }),
 			createAudioTrack({ id: 'two', name: 'Second track', mute: true, clipIds: ['second'] })],
 		clips: [createAudioClip({ id: 'first', title: '<Lead>', sourceId: source.id, timelineStartFrame: 64,
@@ -28,4 +30,19 @@ export async function legacySoundscaperArchive(withEffect = false): Promise<Blob
 		if (!blob) throw new Error('Could not export the legacy Soundscaper project fixture.');
 		return blob;
 	} finally { await store.close(); }
+}
+
+function drumBus() {
+	const defaults = createDefaultMixerGraphV21([{ id: 'one' }, { id: 'two' }]);
+	return {
+		...defaults,
+		groups: [{ id: 'music', name: 'Music bus', color: '#405060', gain: 0.5, pan: 0, mute: false, solo: false,
+			collapsed: false, effectsActive: true, effects: [], channelCount: 2 }],
+		edges: [
+			...defaults.edges.map((edge) => edge.source.kind === 'track'
+				? { ...edge, destination: { kind: 'mixer-node', id: 'music' } } : edge),
+			{ id: 'music-to-master', kind: 'assignment', source: { kind: 'mixer-node', id: 'music' },
+				destination: { kind: 'master' }, position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1] },
+		],
+	};
 }
