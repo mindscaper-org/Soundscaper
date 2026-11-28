@@ -80,6 +80,48 @@ export async function verifyTracktionScrollableMenus(page: Page, site: URL): Pro
 	assert.equal(await transportMenu.getAttribute('open'), null, 'Escape dismisses a menu after Tab moves to the workspace');
 	assert.equal(await track.evaluate((control) => control === control.ownerDocument.activeElement), true);
 	await verifyAutomationOnlyRangeDelete(page, nav, editing, title);
+	await verifyTrackKeyboardSelection(page, nav, editing, track, title);
+}
+
+async function verifyTrackKeyboardSelection(page: Page, nav: Locator, editing: Locator, track: Locator, title: string): Promise<void> {
+	const file = nav.getByText('File', { exact: true });
+	const item = page.getByRole('list', { name: 'Audio clips', exact: true }).getByText('Keyboard tone (0–512)', { exact: true });
+	const idle = page.locator('.tracktion-editor main[aria-busy=false]');
+	async function choose(summary: Locator, name: string): Promise<void> {
+		await summary.click();
+		await nav.getByRole('button', { name, exact: true }).click();
+	}
+	await Promise.all([
+		page.waitForEvent('filechooser').then((chooser) => chooser.setFiles({
+			name: 'Keyboard tone.wav', mimeType: 'audio/wav', buffer: wavFixture(512),
+		})),
+		choose(file, 'Import audio'),
+	]);
+	await item.waitFor();
+	const options = track.getByRole('option');
+	for (const next of [2, 3]) {
+		await choose(editing, 'Duplicate track');
+		await options.nth(next).waitFor({ state: 'attached' });
+		await idle.waitFor();
+	}
+	await choose(file, 'Save project');
+	await page.getByRole('status').filter({ hasText: 'All changes saved locally' }).waitFor();
+	await choose(file, 'Close project');
+	await page.getByRole('heading', { name: 'Soundscaper Tracktion', exact: true }).waitFor();
+	await choose(file, 'Open projects');
+	await page.getByRole('dialog', { name: 'Local projects', exact: true }).getByRole('button', { name: title, exact: true }).click();
+	await page.getByRole('heading', { name: title, exact: true }).waitFor();
+	const [, , second, third] = await options.evaluateAll((items) => items.map((item) => item.getAttribute('value')));
+	await track.selectOption({ index: 1 });
+	await item.waitFor();
+	await track.press('ArrowDown');
+	await idle.waitFor();
+	assert.equal(await track.inputValue(), second);
+	assert.equal(await track.evaluate((control) => control === control.ownerDocument.activeElement), true,
+		'loading the selected clips keeps keyboard focus on Track');
+	await page.keyboard.press('ArrowDown');
+	await idle.waitFor();
+	assert.equal(await track.inputValue(), third);
 }
 
 async function verifyAutomationOnlyRangeDelete(page: Page, nav: Locator, editing: Locator, title: string): Promise<void> {

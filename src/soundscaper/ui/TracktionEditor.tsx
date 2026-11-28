@@ -31,6 +31,7 @@ import { TracktionEffectsDialog, tracktionEffectsTitle } from './TracktionEffect
 import { TracktionMixerDialog } from './TracktionMixerDialog.tsx';
 import { TracktionPasteDialog } from './TracktionPasteDialog.tsx';
 import { TracktionRangeEditDialog } from './TracktionRangeEditDialog.tsx';
+import { TracktionTrackSelector } from './TracktionTrackSelector.tsx';
 import { useTracktionMenus } from './useTracktionMenus.ts';
 
 const copy = PROJECT_COMMAND_COPY_BY_LOCALE.en;
@@ -209,11 +210,12 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 		});
 	}
 
-	function selectTrack(trackId: string): void {
-		if (!workspace || workspace.selectedTrack?.id === trackId) return;
+	function selectTrack(trackId: string): boolean {
+		if (pending.current || !workspace || workspace.selectedTrack?.id === trackId) return false;
 		const selectedTrack = workspace.tracks.find((track) => track.id === trackId);
-		if (!selectedTrack) return;
+		if (!selectedTrack) return false;
 		run(async () => setWorkspace(await readTracktionWorkspaceAfterSelection(bridge, workspace, selectedTrack)));
+		return true;
 	}
 
 	function importWave(): void {
@@ -535,10 +537,8 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 			{visibleStatus && <p role="status">{visibleStatus}</p>}
 			{failure && !automation && !rangeEdit && !clipEdit && pasteFrame === null && <p role="alert">{failure}</p>}
 			{workspace && <>
-				<label>{trackCopy.track} <select value={workspace.selectedTrack?.id ?? ''} disabled={busy || recording}
-					onChange={(event) => selectTrack(event.currentTarget.value)}>
-					{trackOptions}
-				</select></label>
+				<TracktionTrackSelector label={trackCopy.track} value={workspace.selectedTrack?.id ?? ''} disabled={busy || recording}
+					onSelect={selectTrack}>{trackOptions}</TracktionTrackSelector>
 				<p>{workspace.clips.length} {workspace.clips.length === 1 ? 'clip' : 'clips'}</p>
 				<ul aria-label="Audio clips">{clipRows}</ul>
 			</>}
