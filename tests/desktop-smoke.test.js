@@ -194,7 +194,7 @@ test('Soundscaper exposes one Tracktion project request bridge', async () => {
 	assert.equal(typeof lost, 'function');
 	lost({ sender: 'not exposed to the document' }, null, 'stopped');
 	lost({ sender: 'not exposed to the document' }, 'session', 'stopped');
-	assert.deepEqual(notifications, [['session', 'stopped']]);
+	assert.deepEqual(notifications, [['session', 'stopped', true]]);
 	unsubscribe();
 	assert.equal(listeners.size, 0);
 });
