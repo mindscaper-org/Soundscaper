@@ -295,8 +295,17 @@ void Session::play(Frame start)
 
 void Session::seek(Frame frame)
 {
-	state->requireNoRecording();
-	state->edit->getTransport().setPosition(state->position(frame));
+	auto& s = *state;
+	s.requireNoRecording();
+	auto& transport = s.edit->getTransport();
+	const auto position = s.position(frame);
+	const auto sameActivePosition = transport.isPlaying() && transport.getPosition() == position;
+	transport.setPosition(position);
+	// Setting the stored position to its existing value leaves the active graph's playhead unchanged.
+	if (!sameActivePosition) return;
+	const auto loop = transport.getLoopRange();
+	const auto target = transport.looping ? std::clamp(position, loop.getStart(), loop.getEnd()) : position;
+	transport.setPosition(target, target);
 }
 
 void Session::setLoop(bool enabled, Frame start, Frame end)

@@ -126,6 +126,48 @@ export async function verifyTracktionLongSourceRestart(browser: Browser, site: U
 	}
 }
 
+export async function verifyTracktionActiveJump(browser: Browser, site: URL): Promise<void> {
+	const waveform = wavFixture(192_000);
+	for (let frame = 48_000; frame < 192_000; frame += 1) {
+		waveform.writeInt16LE(9_216, 44 + frame * 4);
+		waveform.writeInt16LE(6_144, 46 + frame * 4);
+	}
+	const page = await browser.newPage();
+	try {
+		await observeOutput(page);
+		await page.goto(site.href);
+		await page.getByRole('heading', { name: 'Soundscaper Tracktion', exact: true }).waitFor();
+		await Promise.all([
+			page.waitForEvent('dialog').then((dialog) => dialog.accept('Jump during playback')),
+			menu(page, 'File', 'New project'),
+		]);
+		await page.getByRole('heading', { name: 'Jump during playback', exact: true }).waitFor();
+		await Promise.all([
+			page.waitForEvent('filechooser').then((picker) => picker.setFiles({ name: 'Source.wav', mimeType: 'audio/wav', buffer: waveform })),
+			menu(page, 'File', 'Import audio'),
+		]);
+		await page.getByText('Source (0–192000)', { exact: true }).waitFor();
+		const status = page.getByRole('status');
+		await menu(page, 'Playback and recording', 'Play');
+		await status.getByText('Playing', { exact: true }).waitFor({ timeout: 8_000 });
+		await waitForStereo(page, [0.125, -0.0625]);
+		for (let jump = 0; jump < 2; jump += 1) {
+			await waitForStereo(page, [0.28125, 0.1875]);
+			await menu(page, 'Playback and recording', 'Jump to project start');
+			await status.getByText('Playing', { exact: true }).waitFor({ timeout: 8_000 });
+			await waitForStereo(page, [0.125, -0.0625]).catch((cause: unknown) => {
+				throw new Error(`Active jump ${jump + 1} did not return to the opening stereo audio`, { cause });
+			});
+		}
+		await menu(page, 'Playback and recording', 'Stop');
+		await status.getByText('Stopped', { exact: true }).waitFor();
+		const [download] = await Promise.all([page.waitForEvent('download'), menu(page, 'File', 'Export mix (WAV)')]);
+		assert.deepEqual(waveData(await readFile(await download.path())), waveData(waveform));
+	} finally {
+		await page.close();
+	}
+}
+
 /** Verify the normal Play command delivers the authored stereo effect audio. */
 export async function verifyTracktionClipEffectPlayback(browser: Browser, site: URL): Promise<void> {
 	for (const exportFirst of [false, true]) {
@@ -157,4 +199,5 @@ export async function verifyTracktionClipEffectPlayback(browser: Browser, site: 
 		}
 	}
 	await verifyTracktionLongSourceRestart(browser, site);
+	await verifyTracktionActiveJump(browser, site);
 }
