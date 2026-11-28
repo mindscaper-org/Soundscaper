@@ -33,7 +33,10 @@ void extractProjectArchive(const juce::File& archive, const juce::File& director
 	if (archive.getSize() > limits.zipBytes)
 		throw std::invalid_argument("The Tracktion ZIP file exceeds " + describeLimit(limits.zipBytes));
 
-	juce::ZipFile zip(archive);
+	juce::FileInputStream archiveInput(archive);
+	if (!archiveInput.openedOk())
+		throw std::invalid_argument("Cannot read the Tracktion ZIP file");
+	juce::ZipFile zip(archiveInput);
 	std::set<juce::String> names;
 	auto remaining = limits.expandedBytes;
 	for (int index = 0; index < zip.getNumEntries(); ++index)
@@ -60,7 +63,7 @@ void extractProjectArchive(const juce::File& archive, const juce::File& director
 		for (int index = 0; index < zip.getNumEntries(); ++index)
 		{
 			const auto& entry = *zip.getEntry(index);
-			std::unique_ptr<juce::InputStream> input(zip.createStreamForEntry(entry));
+			std::unique_ptr<juce::InputStream> input(zip.createStreamForEntry(index));
 			const auto target = directory.getChildFile(entry.filename);
 			auto output = target.createOutputStream();
 			if (!input || !output)
