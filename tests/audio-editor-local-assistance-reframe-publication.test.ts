@@ -23,31 +23,31 @@ import {
 	validateVideoTimingAssetBytes,
 } from '../src/common/editor/video-timing-asset.ts';
 import {
-	applyFramescaperProjectCommandAssistance,
-	type FramescaperProjectCommandAssistance,
-} from '../src/framescaper/editor-project-assistance-commands.ts';
+	applyFramescaperProjectCommand,
+	type FramescaperProjectCommand,
+} from '../src/framescaper/editor-project-commands.ts';
 import {
-	createFramescaperProjectHistoryAssistance,
-	executeFramescaperProjectCommandAssistance,
-	type FramescaperProjectHistoryAssistance,
-	undoFramescaperProjectCommandAssistance,
-} from '../src/framescaper/editor-project-assistance-history.ts';
+	createFramescaperProjectHistory,
+	executeFramescaperProjectCommand,
+	type FramescaperProjectHistory,
+	undoFramescaperProjectCommand,
+} from '../src/framescaper/editor-project-history.ts';
 import {
-	createFramescaperProjectAssistance,
-	type FramescaperProjectAssistance,
-} from '../src/framescaper/editor-project-assistance.ts';
+	createFramescaperProject,
+	type FramescaperProject,
+} from '../src/framescaper/editor-project.ts';
 import {
-	FRAMESCAPER_ASSISTANCE_PROJECT_RUNTIME_PROFILE,
-} from '../src/framescaper/editor-domain-runtime-profile.ts';
+	FRAMESCAPER_PROJECT_RUNTIME_PROFILE,
+} from '../src/framescaper/editor-project-runtime-profile.ts';
 import {
 	framescaperV20Options,
 	opacityKeyframes,
 } from './helpers/framescaper-model-fixture.ts';
 
-const PROFILE = FRAMESCAPER_ASSISTANCE_PROJECT_RUNTIME_PROFILE;
+const PROFILE = FRAMESCAPER_PROJECT_RUNTIME_PROFILE;
 const NOW = '2026-08-26T15:00:00.000Z';
 
-function project(videoSourceOverrides: Readonly<Record<string, unknown>> = {}): FramescaperProjectAssistance {
+function project(videoSourceOverrides: Readonly<Record<string, unknown>> = {}): FramescaperProject {
 	const options = structuredClone(framescaperV20Options());
 	options.id = 'reframe-project';
 	options.title = 'Reframe project';
@@ -58,21 +58,21 @@ function project(videoSourceOverrides: Readonly<Record<string, unknown>> = {}): 
 	};
 	options.sources = records(options.sources).map(source => source.id === 'video-source'
 		? { ...source, ...videoSourceOverrides } : source);
-	const created = createFramescaperProjectAssistance(PROFILE, options as never);
+	const created = createFramescaperProject(PROFILE, options as never);
 	const clip = records(created.clips).find(({ id }) => id === 'video-clip')!;
-	return applyFramescaperProjectCommandAssistance(PROFILE, created, createSetVideoKeyframesCommand(
+	return applyFramescaperProjectCommand(PROFILE, created, createSetVideoKeyframesCommand(
 		'video-clip', clip.videoKeyframes, opacityKeyframes(),
 	), { now: NOW });
 }
 
-function currentAuthority(value: FramescaperProjectAssistance) {
+function currentAuthority(value: FramescaperProject) {
 	return resolveLocalAssistanceSelectedVideoAuthority({
 		getProject: () => value,
 		getSelectedClipId: () => 'video-clip',
 	});
 }
 
-function fence(value: FramescaperProjectAssistance): AssistanceWorkflowFenceV1 {
+function fence(value: FramescaperProject): AssistanceWorkflowFenceV1 {
 	const selected = currentAuthority(value);
 	return {
 		fenceVersion: 1,
@@ -142,7 +142,7 @@ function keyframe(sourceFrame: number, left: number, right: number) {
 }
 
 function harness(initial = project()) {
-	let history = createFramescaperProjectHistoryAssistance(PROFILE, initial);
+	let history = createFramescaperProjectHistory(PROFILE, initial);
 	let expectedFence = fence(initial);
 	let commits = 0;
 	const publication = createFramescaperAssistanceReframePublication({
@@ -154,15 +154,15 @@ function harness(initial = project()) {
 		assertProject: (token) => assert.strictEqual(token, history.present),
 		commit: (command) => {
 			commits += 1;
-			history = executeFramescaperProjectCommandAssistance(
-				PROFILE, history, command as FramescaperProjectCommandAssistance, { now: NOW },
+			history = executeFramescaperProjectCommand(
+				PROFILE, history, command as FramescaperProjectCommand, { now: NOW },
 			);
 		},
 	});
 	return {
 		publication,
-		get history(): FramescaperProjectHistoryAssistance { return history; },
-		set history(value: FramescaperProjectHistoryAssistance) { history = value; },
+		get history(): FramescaperProjectHistory { return history; },
+		set history(value: FramescaperProjectHistory) { history = value; },
 		get commits(): number { return commits; },
 		set expectedFence(value: AssistanceWorkflowFenceV1) { expectedFence = value; },
 	};
@@ -196,7 +196,7 @@ test('Reframe publishes one ordinary F31 batch, preserves unrelated curves, and 
 		{ num: 0, den: 1 }, { num: 5, den: 1 }, { num: 9, den: 1 },
 	]);
 
-	session.history = undoFramescaperProjectCommandAssistance(PROFILE, session.history, { now: NOW });
+	session.history = undoFramescaperProjectCommand(PROFILE, session.history, { now: NOW });
 	assert.deepEqual(session.history.present.clips, initial.clips);
 });
 
@@ -272,12 +272,12 @@ test('Reframe revalidates VFR ticks and preserves exact source-frame mapping', a
 		...source, timingAsset: timing.reference,
 		timingDecision: { mode: 'exact', rate: { num: 10, den: 1 }, backend: 'fixture' },
 	} : source);
-	const created = createFramescaperProjectAssistance(PROFILE, options as never);
+	const created = createFramescaperProject(PROFILE, options as never);
 	const source = records(created.sources).find(({ id }) => id === 'video-source')!;
 	registerVideoTimingIndex(source, validateVideoTimingAssetBytes(timing.reference, timing.bytes));
 	try {
 		const clip = records(created.clips).find(({ id }) => id === 'video-clip')!;
-		const initial = applyFramescaperProjectCommandAssistance(PROFILE, created,
+		const initial = applyFramescaperProjectCommand(PROFILE, created,
 			createSetVideoKeyframesCommand('video-clip', clip.videoKeyframes, opacityKeyframes()),
 			{ now: NOW });
 		const session = harness(initial);
@@ -313,9 +313,9 @@ test('Reframe maps exact monotonic forward retime boundaries into visible keyfra
 			segments: [{ mode: 'constant-forward' }],
 		},
 	} : clip);
-	const created = createFramescaperProjectAssistance(PROFILE, options as never);
+	const created = createFramescaperProject(PROFILE, options as never);
 	const clip = records(created.clips).find(({ id }) => id === 'video-clip')!;
-	const initial = applyFramescaperProjectCommandAssistance(PROFILE, created,
+	const initial = applyFramescaperProjectCommand(PROFILE, created,
 		createSetVideoKeyframesCommand('video-clip', clip.videoKeyframes, opacityKeyframes(5)),
 		{ now: NOW });
 	const session = harness(initial);
@@ -329,7 +329,7 @@ test('Reframe maps exact monotonic forward retime boundaries into visible keyfra
 	]);
 });
 
-function cropPositions(value: FramescaperProjectAssistance) {
+function cropPositions(value: FramescaperProject) {
 	const clip = records(value.clips).find(({ id }) => id === 'video-clip')!;
 	const keyframes = clip.videoKeyframes as Readonly<{ curves: readonly Readonly<{
 		target: Readonly<{ parameterId: string }>;

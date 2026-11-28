@@ -18,9 +18,9 @@ import { publishImportedVideo } from '../src/common/editor/controller/import/int
 import { createVideoSource } from '../src/common/editor/project-media-factory.ts';
 import type { OwnedMediaAssetWriter } from '../src/common/editor/storage/media-asset-write-contract.ts';
 import type { LocalAssistanceVideoKeyingEncodeResult } from '../src/common/editor/assistance/local-assistance-video-keying-bridge.ts';
-import { createFramescaperProjectAssistance } from '../src/framescaper/editor-project-assistance.ts';
-import { createFramescaperProjectHistoryAssistance, executeFramescaperProjectCommandAssistance } from '../src/framescaper/editor-project-assistance-history.ts';
-import { FRAMESCAPER_ASSISTANCE_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/framescaper/editor-domain-runtime-profile.ts';
+import { createFramescaperProject } from '../src/framescaper/editor-project.ts';
+import { createFramescaperProjectHistory, executeFramescaperProjectCommand } from '../src/framescaper/editor-project-history.ts';
+import { FRAMESCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/framescaper/editor-project-runtime-profile.ts';
 import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';
 
 test('alpha encoder preflight rejects missing authenticated executable capabilities before touching a job', async () => {
@@ -136,8 +136,8 @@ async function acceptEncodedVideo(result: LocalAssistanceVideoKeyingEncodeResult
 		width: 16, height: 16, sourceFrameCount: frameCount, frameRate: result.inspection.frameRate, timingDecision: undefined,
 		sampleFrameCount: Math.ceil(frameCount * result.inspection.frameRate.den * 48_000 / result.inspection.frameRate.num),
 	}) : source);
-	const project = createFramescaperProjectAssistance(PROFILE, options as never);
-	let history = createFramescaperProjectHistoryAssistance(PROFILE, project);
+	const project = createFramescaperProject(PROFILE, options as never);
+	let history = createFramescaperProjectHistory(PROFILE, project);
 	const records = new Map<string, Readonly<{ body: Blob; metadata: Readonly<Record<string, unknown>> }>>();
 	const store = {
 		async getMediaAssetMetadata(key: string) { return records.get(key)?.metadata ?? null; },
@@ -162,7 +162,7 @@ async function acceptEncodedVideo(result: LocalAssistanceVideoKeyingEncodeResult
 		captureProject: () => history.present, assertProject: (token) => assert.strictEqual(token, history.present),
 		createId: () => 'keyed-result', preflightStorage: async () => {}, store, inspectOutput: async () => result.inspection,
 		publishContent: async ({ storageKey, body: bytes, metadata, signal }) => (await publishImportedVideo(store, storageKey, bytes, metadata, signal)).publication,
-		commit: (command) => { history = executeFramescaperProjectCommandAssistance(PROFILE, history, command, { now: '2026-10-23T12:00:00.000Z' }); },
+		commit: (command) => { history = executeFramescaperProjectCommand(PROFILE, history, command, { now: '2026-10-23T12:00:00.000Z' }); },
 		reloadSourceVisual: async () => {},
 	});
 	const captured = await publication.capture();

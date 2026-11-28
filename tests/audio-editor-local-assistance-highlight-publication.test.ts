@@ -12,28 +12,28 @@ import {
 import {
 	reviewFramescaperAssistanceHighlightsV1,
 } from '../src/framescaper/editor-local-assistance-highlight-review.ts';
-import type { FramescaperProjectCommandAssistance } from '../src/framescaper/editor-project-assistance-commands.ts';
+import type { FramescaperProjectCommand } from '../src/framescaper/editor-project-commands.ts';
 import {
-	createFramescaperProjectHistoryAssistance,
-	executeFramescaperProjectCommandAssistance,
-	type FramescaperProjectHistoryAssistance,
-	undoFramescaperProjectCommandAssistance,
-} from '../src/framescaper/editor-project-assistance-history.ts';
+	createFramescaperProjectHistory,
+	executeFramescaperProjectCommand,
+	type FramescaperProjectHistory,
+	undoFramescaperProjectCommand,
+} from '../src/framescaper/editor-project-history.ts';
 import {
-	createFramescaperProjectAssistance,
-	type FramescaperProjectAssistance,
-} from '../src/framescaper/editor-project-assistance.ts';
+	createFramescaperProject,
+	type FramescaperProject,
+} from '../src/framescaper/editor-project.ts';
 import {
-	FRAMESCAPER_ASSISTANCE_PROJECT_RUNTIME_PROFILE,
-} from '../src/framescaper/editor-domain-runtime-profile.ts';
+	FRAMESCAPER_PROJECT_RUNTIME_PROFILE,
+} from '../src/framescaper/editor-project-runtime-profile.ts';
 import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';
 
-const PROFILE = FRAMESCAPER_ASSISTANCE_PROJECT_RUNTIME_PROFILE;
+const PROFILE = FRAMESCAPER_PROJECT_RUNTIME_PROFILE;
 const NOW = '2026-08-26T13:00:00.000Z';
 const VIDEO_SHA256 = '12'.repeat(32);
 const AUDIO_SHA256 = '34'.repeat(32);
 
-function project(linked = true): FramescaperProjectAssistance {
+function project(linked = true): FramescaperProject {
 	const options = structuredClone(framescaperV20Options());
 	options.id = 'highlight-project';
 	options.title = 'Highlight project';
@@ -51,10 +51,10 @@ function project(linked = true): FramescaperProjectAssistance {
 	options.tracks = records(options.tracks).map((track) => ({
 		...track, laneGroupId: 'original-lane-group',
 	}));
-	return createFramescaperProjectAssistance(PROFILE, options as never);
+	return createFramescaperProject(PROFILE, options as never);
 }
 
-function fence(value: FramescaperProjectAssistance): AssistanceWorkflowFenceV1 {
+function fence(value: FramescaperProject): AssistanceWorkflowFenceV1 {
 	const selected = selection(value).fence;
 	return {
 		fenceVersion: 1, schemaFamily: 'framescaper',
@@ -84,7 +84,7 @@ function fence(value: FramescaperProjectAssistance): AssistanceWorkflowFenceV1 {
 	};
 }
 
-function review(value: FramescaperProjectAssistance, includeSecond = false) {
+function review(value: FramescaperProject, includeSecond = false) {
 	return reviewFramescaperAssistanceHighlightsV1({
 		kind: 'highlight-proposals', schemaVersion: 1, workflowId: 'make-highlights',
 		fence: fence(value),
@@ -139,7 +139,7 @@ function cropKeyframe(
 }
 
 function harness(initial = project(), createId: (prefix: string) => string = incrementalIds()) {
-	let history = createFramescaperProjectHistoryAssistance(PROFILE, initial);
+	let history = createFramescaperProjectHistory(PROFILE, initial);
 	let currentFence = fence(initial);
 	let commits = 0;
 	let authorityReads = 0;
@@ -153,15 +153,15 @@ function harness(initial = project(), createId: (prefix: string) => string = inc
 		createId,
 		commit: (command) => {
 			commits += 1;
-			history = executeFramescaperProjectCommandAssistance(
-				PROFILE, history, command as FramescaperProjectCommandAssistance, { now: NOW },
+			history = executeFramescaperProjectCommand(
+				PROFILE, history, command as FramescaperProjectCommand, { now: NOW },
 			);
 		},
 	});
 	return {
 		publication,
-		get history(): FramescaperProjectHistoryAssistance { return history; },
-		set history(value: FramescaperProjectHistoryAssistance) { history = value; },
+		get history(): FramescaperProjectHistory { return history; },
+		set history(value: FramescaperProjectHistory) { history = value; },
 		get commits(): number { return commits; },
 		get authorityReads(): number { return authorityReads; },
 		set currentFence(value: AssistanceWorkflowFenceV1) { currentFence = value; },
@@ -273,7 +273,7 @@ test('one atomic F31 batch creates an editable linked A/V secondary sequence and
 	assert.deepEqual(session.history.present.sources, initial.sources,
 		'highlight sequences retain source custody instead of generating media');
 
-	session.history = undoFramescaperProjectCommandAssistance(PROFILE, session.history, { now: NOW });
+	session.history = undoFramescaperProjectCommand(PROFILE, session.history, { now: NOW });
 	assert.deepEqual(session.history.present.sequences, initial.sequences);
 	assert.deepEqual(session.history.present.tracks, initial.tracks);
 	assert.deepEqual(session.history.present.clips, initial.clips);
@@ -351,7 +351,7 @@ function incrementalIds(): (prefix: string) => string {
 	return (prefix) => `${prefix}-${String(next += 1)}`;
 }
 
-function selection(value: FramescaperProjectAssistance) {
+function selection(value: FramescaperProject) {
 	return resolveLocalAssistanceSelectedVideoAuthority({
 		getProject: () => value, getSelectedClipId: () => 'video-clip',
 	});

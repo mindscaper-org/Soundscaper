@@ -23,18 +23,18 @@ import {
 	createFramescaperAssistanceHighlightPublication,
 } from '../src/framescaper/editor-local-assistance-highlight-publication.ts';
 import {
-	createFramescaperProjectHistoryAssistance,
-	executeFramescaperProjectCommandAssistance,
-	undoFramescaperProjectCommandAssistance,
-} from '../src/framescaper/editor-project-assistance-history.ts';
-import type { FramescaperProjectCommandAssistance } from
-	'../src/framescaper/editor-project-assistance-commands.ts';
+	createFramescaperProjectHistory,
+	executeFramescaperProjectCommand,
+	undoFramescaperProjectCommand,
+} from '../src/framescaper/editor-project-history.ts';
+import type { FramescaperProjectCommand } from
+	'../src/framescaper/editor-project-commands.ts';
 import {
-	createFramescaperProjectAssistance,
-	type FramescaperProjectAssistance,
-} from '../src/framescaper/editor-project-assistance.ts';
-import { FRAMESCAPER_ASSISTANCE_PROJECT_RUNTIME_PROFILE as PROFILE } from
-	'../src/framescaper/editor-domain-runtime-profile.ts';
+	createFramescaperProject,
+	type FramescaperProject,
+} from '../src/framescaper/editor-project.ts';
+import { FRAMESCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from
+	'../src/framescaper/editor-project-runtime-profile.ts';
 import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';
 
 const NOW = '2026-08-27T09:00:00.000Z';
@@ -90,7 +90,7 @@ test('highlight publication slices a monotonic forward retime into one undoable 
 			{ num: 0, den: 1 }, { num: 5, den: 1 },
 		]);
 
-		session.history = undoFramescaperProjectCommandAssistance(PROFILE, session.history, { now: NOW });
+		session.history = undoFramescaperProjectCommand(PROFILE, session.history, { now: NOW });
 		assert.deepEqual(session.history.present.sequences, initial.sequences);
 		assert.deepEqual(session.history.present.tracks, initial.tracks);
 		assert.deepEqual(session.history.present.clips, initial.clips);
@@ -159,7 +159,7 @@ test('edited ramp highlight trims expose and publish only exact round-trip bound
 	});
 });
 
-function retimedProject(middleSourceFrame = 2): FramescaperProjectAssistance {
+function retimedProject(middleSourceFrame = 2): FramescaperProject {
 	const options = structuredClone(framescaperV20Options());
 	options.id = 'retimed-highlight-project';
 	options.title = 'Retimed highlight project';
@@ -185,10 +185,10 @@ function retimedProject(middleSourceFrame = 2): FramescaperProjectAssistance {
 	options.tracks = records(options.tracks).map((track) => ({
 		...track, laneGroupId: 'source-lane-group',
 	}));
-	return createFramescaperProjectAssistance(PROFILE, options as never);
+	return createFramescaperProject(PROFILE, options as never);
 }
 
-function rampRetimedProject(): FramescaperProjectAssistance {
+function rampRetimedProject(): FramescaperProject {
 	const options = structuredClone(framescaperV20Options());
 	options.id = 'ramp-highlight-project';
 	options.title = 'Ramp highlight project';
@@ -216,7 +216,7 @@ function rampRetimedProject(): FramescaperProjectAssistance {
 	options.tracks = records(options.tracks).map((track) => ({
 		...track, laneGroupId: 'source-lane-group',
 	}));
-	return createFramescaperProjectAssistance(PROFILE, options as never);
+	return createFramescaperProject(PROFILE, options as never);
 }
 
 function rampProposals() {
@@ -240,14 +240,14 @@ function rampCrop(sourceFrame: number) {
 		crop: { left: 0.341796875, top: 0, right: 0.341796875, bottom: 0 } };
 }
 
-function selected(project: FramescaperProjectAssistance) {
+function selected(project: FramescaperProject) {
 	return resolveLocalAssistanceSelectedVideoAuthority({
 		getProject: () => project,
 		getSelectedClipId: () => 'video-clip',
 	});
 }
 
-function fence(project: FramescaperProjectAssistance): AssistanceWorkflowFenceV1 {
+function fence(project: FramescaperProject): AssistanceWorkflowFenceV1 {
 	const authority = selected(project);
 	const held = authority.fence;
 	const videoSource = records(project.sources).find(({ id }) => id === 'video-source')!;
@@ -278,7 +278,7 @@ function fence(project: FramescaperProjectAssistance): AssistanceWorkflowFenceV1
 	};
 }
 
-function review(project: FramescaperProjectAssistance) {
+function review(project: FramescaperProject) {
 	return {
 		kind: 'highlight-proposals', schemaVersion: 1, workflowId: 'make-highlights',
 		fence: fence(project), proposals: [{
@@ -298,8 +298,8 @@ function crop(sourceFrame: number) {
 		crop: { left: 0.25, top: 0, right: 0.25, bottom: 0 } };
 }
 
-function harness(initial: FramescaperProjectAssistance) {
-	let history = createFramescaperProjectHistoryAssistance(PROFILE, initial);
+function harness(initial: FramescaperProject) {
+	let history = createFramescaperProjectHistory(PROFILE, initial);
 	let current = initial;
 	let commits = 0;
 	const expectedFence = fence(initial);
@@ -310,8 +310,8 @@ function harness(initial: FramescaperProjectAssistance) {
 		createId: incrementalIds(),
 		commit: (command) => {
 			commits += 1;
-			history = executeFramescaperProjectCommandAssistance(
-				PROFILE, history, command as FramescaperProjectCommandAssistance, { now: NOW },
+			history = executeFramescaperProjectCommand(
+				PROFILE, history, command as FramescaperProjectCommand, { now: NOW },
 			);
 		},
 	});

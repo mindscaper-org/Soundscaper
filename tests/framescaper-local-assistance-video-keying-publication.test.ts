@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
@@ -13,28 +14,33 @@ import type { OwnedMediaAssetWriter } from '../src/common/editor/storage/media-a
 import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
 import { createUnreportedVideoSourceCharacteristicsV25 } from '../src/common/editor/video-source-professional-characteristics-v25.ts';
 import {
-	createFramescaperProjectAssistance,
-	type FramescaperProjectAssistance,
-} from '../src/framescaper/editor-project-assistance.ts';
+	createFramescaperProject,
+	type FramescaperProject,
+} from '../src/framescaper/editor-project.ts';
 import {
-	createFramescaperProjectHistoryAssistance,
-	executeFramescaperProjectCommandAssistance,
-	undoFramescaperProjectCommandAssistance,
-	redoFramescaperProjectCommandAssistance,
-} from '../src/framescaper/editor-project-assistance-history.ts';
-import { FRAMESCAPER_ASSISTANCE_PROJECT_RUNTIME_PROFILE } from '../src/framescaper/editor-domain-runtime-profile.ts';
+	createFramescaperProjectHistory,
+	executeFramescaperProjectCommand,
+	undoFramescaperProjectCommand,
+	redoFramescaperProjectCommand,
+} from '../src/framescaper/editor-project-history.ts';
+import { FRAMESCAPER_PROJECT_RUNTIME_PROFILE } from '../src/framescaper/editor-project-runtime-profile.ts';
 import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';
 
+test('the retired Framescaper assistance history adapter is absent', async () => {
+	const source = new URL('../src/framescaper/editor-project-assistance-history.ts', import.meta.url);
+	await assert.rejects(access(source), { code: 'ENOENT' });
+});
+
 type Data = Readonly<Record<string, unknown>>;
-const PROFILE = FRAMESCAPER_ASSISTANCE_PROJECT_RUNTIME_PROFILE;
+const PROFILE = FRAMESCAPER_PROJECT_RUNTIME_PROFILE;
 const NOW = '2026-10-22T16:00:00.000Z';
 const BODY = new Blob([Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4)], { type: 'video/webm' });
 
-function sourceProject(): FramescaperProjectAssistance {
+function sourceProject(): FramescaperProject {
 	const options = framescaperV20Options();
 	options.selection = { startFrame: 0, endFrame: 48_000,
 		trackIds: ['video-track'], clipIds: ['video-clip'], frequencyRange: null, annotationIds: [] };
-	return createFramescaperProjectAssistance(PROFILE, options as never);
+	return createFramescaperProject(PROFILE, options as never);
 }
 
 function inspection(): { -readonly [Key in keyof LocalAssistanceKeyedVideoInspection]: LocalAssistanceKeyedVideoInspection[Key] } {
@@ -52,7 +58,7 @@ function inspection(): { -readonly [Key in keyof LocalAssistanceKeyedVideoInspec
 }
 
 function harness(original = sourceProject()) {
-	let history = createFramescaperProjectHistoryAssistance(PROFILE, original);
+	let history = createFramescaperProjectHistory(PROFILE, original);
 	let current: unknown = null;
 	let selectedClipId = 'video-clip';
 	let readOnly = false;
@@ -107,7 +113,7 @@ function harness(original = sourceProject()) {
 		),
 		commit(command) {
 			beforeCommit?.();
-			history = executeFramescaperProjectCommandAssistance(PROFILE, history, command, { now: NOW });
+			history = executeFramescaperProjectCommand(PROFILE, history, command, { now: NOW });
 			events.push('commit');
 			afterCommit?.();
 		},
@@ -124,8 +130,8 @@ function harness(original = sourceProject()) {
 		onCommit(callback: () => void) { beforeCommit = callback; },
 		onReload(callback: () => void) { beforeReload = callback; },
 	onAfterCommit(callback: () => void) { afterCommit = callback; },
-		undo() { history = undoFramescaperProjectCommandAssistance(PROFILE, history, { now: NOW }); },
-		redo() { history = redoFramescaperProjectCommandAssistance(PROFILE, history, { now: NOW }); },
+		undo() { history = undoFramescaperProjectCommand(PROFILE, history, { now: NOW }); },
+		redo() { history = redoFramescaperProjectCommand(PROFILE, history, { now: NOW }); },
 	};
 }
 
@@ -317,7 +323,7 @@ test('full-source publication preserves a trimmed retime and the other occurrenc
 	];
 	options.tracks = rows(options.tracks).map((track) => track.id === 'video-track'
 		? { ...track, clipIds: ['video-clip', 'other-video-clip'] } : track);
-	const original = createFramescaperProjectAssistance(PROFILE, options as never);
+	const original = createFramescaperProject(PROFILE, options as never);
 	const fixture = harness(original);
 	const run = await fixture.publication.capture();
 	assert.equal(run.sourceFrameCount, 10);
