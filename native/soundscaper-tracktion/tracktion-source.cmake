@@ -31,6 +31,8 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_AutomatableEditItem.cpp" EXCLUDE
 		PATTERN "tracktion_Clip.cpp" EXCLUDE
 		PATTERN "tracktion_Clip.h" EXCLUDE
+		PATTERN "tracktion_ClipEffects.cpp" EXCLUDE
+		PATTERN "tracktion_ClipEffects.h" EXCLUDE
 		PATTERN "tracktion_ClipOwner.cpp" EXCLUDE
 		PATTERN "tracktion_ClipOwner.h" EXCLUDE
 		PATTERN "tracktion_ClipTrack.cpp" EXCLUDE
@@ -104,18 +106,64 @@ void AudioClipBase::createNewProxyAsync()
 		"juce::ThreadPoolJob* const&, std::atomic<float>& progress) const;"
 		"juce::ThreadPoolJob* const&, std::atomic<float>& progress, const std::atomic_bool* cancelled = nullptr) const;")
 
-	# The device-less render Edit still needs reversed and warped WAV sources. Its caller
-	# prepares them synchronously because queued jobs need the message thread.
+	# The device-less render Edit prepares derived WAV sources synchronously because
+	# queued jobs need the message thread.
 	set(wave_clip "modules/tracktion_engine/model/clips/tracktion_WaveAudioClip.cpp")
 	soundscaper_read_tracktion_source("${source}" "${wave_clip}"
 		"986e047c6dd091186c118bfe3970e26e9f8c10f38324976963dbcfe4275b66ad" code)
 	string(REPLACE "    if (! edit.shouldPlay())\n        return false;"
-		"    if (! edit.shouldPlay() && (edit.getEditRole() != Edit::forRendering || (! getIsReversed() && ! getWarpTime())))\n        return false;"
+		"    if (! edit.shouldPlay() && (edit.getEditRole() != Edit::forRendering\n        || (! getIsReversed() && ! getWarpTime() && (clipEffects == nullptr || clipEffects->size() == 0))))\n        return false;"
 		code "${code}")
 	string(REPLACE "    // do this here so we don't end up creating a multiple copies of a File"
-		"    if (edit.getEditRole() == Edit::forRendering && (getIsReversed() || getWarpTime()))\n        return {};\n\n    // do this here so we don't end up creating a multiple copies of a File"
+		"    if (edit.getEditRole() == Edit::forRendering)\n        return {};\n\n    // do this here so we don't end up creating a multiple copies of a File"
 		code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${wave_clip}" CONTENT "${code}" @ONLY)
+	soundscaper_patch_tracktion_source("${source}" "${destination}"
+		"modules/tracktion_engine/model/clips/tracktion_ClipEffects.h"
+		"8050602a7297076ebb890a85e4ca7a78776036d8081b32e2c5f2627df0f375c6"
+		"    RenderManager::Job::Ptr createRenderJob (const AudioFile& destFile, const AudioFile& sourceFile) const;"
+		"    RenderManager::Job::Ptr createRenderJob (const AudioFile& destFile, const AudioFile& sourceFile) const;\n    bool renderBuiltInsForExport (const AudioFile&, const AudioFile&, const std::atomic_bool* cancelled) const;")
+	soundscaper_patch_tracktion_source("${source}" "${destination}"
+		"modules/tracktion_engine/model/clips/tracktion_ClipEffects.cpp"
+		"454b2fef7bb8903a6e8eb12bbec1b095d36161a1d8cffc9e05f779ab3d30ba16"
+		"RenderManager::Job::Ptr ClipEffects::createRenderJob (const AudioFile& destFile, const AudioFile& sourceFile) const"
+		[=[bool ClipEffects::renderBuiltInsForExport (const AudioFile& dest, const AudioFile& source, const std::atomic_bool* cancelled) const
+{
+    auto& files = clip.edit.engine.getAudioFileManager();
+    auto input = source;
+    const auto length = TimeDuration::fromSeconds (source.getLength());
+    const auto shouldCancel = [&] { return cancelled != nullptr && cancelled->load(); };
+    std::vector<AudioFile> intermediate;
+    const juce::ScopeGuard cleanup { [&] { for (const auto& file : intermediate) file.deleteFile(); } };
+
+    for (auto* effect : objects)
+    {
+        if (shouldCancel() || effect->getType() == ClipEffect::EffectType::filter)
+            return false;
+        auto job = effect->createRenderJob (input, length);
+        if (job == nullptr || job->destination.isNull() || job->destination == input
+            || job->destination == source || job->destination == dest)
+            return false;
+        intermediate.push_back (job->destination);
+        if (! job->setUpRender())
+            return false;
+        while (! shouldCancel() && ! job->renderNextBlock()) {}
+        if (shouldCancel() || ! job->completeRender())
+            return false;
+        files.validateFile (job->destination, true);
+        const auto result = job->destination.getInfo();
+        const auto minimumFrames = std::min (source.getLengthInSamples(), input.getLengthInSamples()) - 1;
+        if (! result.wasParsedOk || result.sampleRate != source.getSampleRate() || result.lengthInSamples <= 0
+            || (effect->getType() != ClipEffect::EffectType::warpTime && result.lengthInSamples < minimumFrames))
+            return false;
+        input = job->destination;
+    }
+
+    return ! shouldCancel() && input.getFile().copyFileTo (dest.getFile())
+        && input.getFile().getSize() == dest.getFile().getSize();
+}
+
+RenderManager::Job::Ptr ClipEffects::createRenderJob (const AudioFile& destFile, const AudioFile& sourceFile) const]=])
 
 	soundscaper_prepare_tracktion_warp_source("${source}" "${destination}")
 

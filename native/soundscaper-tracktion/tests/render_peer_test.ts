@@ -379,6 +379,64 @@ test('Tracktion cold WAV export renders a persisted pitch shift at the authored 
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion cold WAV export applies a saved clip effect chain', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-render-clip-effects-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const edit = join(projectDirectory, 'project.tracktionedit');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const launch = { executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state') };
+	const asset = 'a'.repeat(32);
+	const frames = 4_096;
+	const source = wavFixture(frames);
+	const originalPcm = waveData(source);
+	const inverted = Buffer.alloc(originalPcm.length);
+	for (let offset = 0; offset < originalPcm.length; offset += 2)
+		inverted.writeInt16LE(-originalPcm.readInt16LE(offset), offset);
+	try {
+		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(input, `${asset}.wav`), source);
+		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		try {
+			const [track] = (await created.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			const { itemId: clipId } = await created.request({ kind: 'importFile', revision: 0, trackId: track.id, asset, name: 'Dry', start: 0 });
+			assert.ok(clipId);
+			await created.request({ kind: 'duplicateClip', revision: 1, trackId: track.id, clipId, start: frames });
+			await created.request({ kind: 'duplicateClip', revision: 2, trackId: track.id, clipId, start: frames * 2 });
+			await created.request({ kind: 'duplicateClip', revision: 3, trackId: track.id, clipId, start: frames * 3 });
+			await created.request({ kind: 'save', revision: 4 });
+		} finally { await created.close(); }
+		const original = await readFile(edit, 'utf8');
+		let clipIndex = 0;
+		const authored = original.replace(/(<AUDIOCLIP\b[^>]*>)([\s\S]*?)<\/AUDIOCLIP>/gu,
+			(clip, tag: string, children: string) => {
+				const index = clipIndex++;
+				if (index === 0) return clip;
+				const effects = '<EFFECT type="invert"/>'.repeat(index === 2 ? 2 : 1);
+				const wave = index === 3 ? `${tag.slice(0, -1)} isReversed="1">` : tag;
+				return `${wave}${children}<EFFECTS>${effects}</EFFECTS></AUDIOCLIP>`;
+			});
+		assert.equal(clipIndex, 4);
+		await writeFile(edit, authored);
+		const expected = Buffer.concat([originalPcm, inverted, originalPcm, originalPcm]);
+		for (const token of ['b', 'c']) {
+			const peer = launchTracktionPeer({ ...launch, mode: 'open' });
+			try {
+				const before = await peer.request({ kind: 'project', offset: 0 });
+				const mix = token.repeat(32);
+				await peer.request({ kind: 'render', revision: 0, asset: mix });
+				const actual = waveData(await readFile(join(output, `${mix}.wav`)));
+				assert.deepEqual([0, 1, 2, 3].map(index => actual.readInt16LE(index * frames * 4)), [4_096, -4_096, 4_096, 4_096]);
+				assert.deepEqual(actual, expected);
+				assert.deepEqual(await peer.request({ kind: 'project', offset: 0 }), before);
+				await peer.request({ kind: 'save', revision: 0 });
+			} finally { await peer.close(); }
+		}
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('a Tracktion whole mix uses the last audio clip and matches explicit range PCM', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-mix-'));
 	const exchangeDirectory = join(root, 'exchange');
