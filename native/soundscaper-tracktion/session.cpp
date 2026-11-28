@@ -315,8 +315,8 @@ void Session::setTrackMix(Revision expected, TrackId id, TrackMix mix)
 	if (!std::isfinite(mix.gainDb) || mix.gainDb < -100.0f || mix.gainDb > 6.0f
 	    || !std::isfinite(mix.pan) || mix.pan < -1.0f || mix.pan > 1.0f)
 		throw std::invalid_argument("Tracktion mixer gain or pan is out of range");
-	if (std::abs(mix.pan) <= 0.005f) mix.pan = 0.0f;
 	const auto current = trackMix(expected, id);
+	if (mix.pan != current.pan && std::abs(mix.pan) <= 0.005f) mix.pan = 0.0f;
 	const auto gainChanged = std::abs(current.gainDb - mix.gainDb) > 0.0001f;
 	const auto panChanged = current.pan != mix.pan;
 	if (!gainChanged && !panChanged && current.muted == mix.muted && current.solo == mix.solo) return;

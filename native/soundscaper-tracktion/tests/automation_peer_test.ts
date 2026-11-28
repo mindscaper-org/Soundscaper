@@ -8,6 +8,7 @@ import { test } from 'node:test';
 
 import { inspectTracktionReply } from '../../../desktop/tracktion-peer-contract.ts';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import type { TracktionTrackMix } from '../../../src/soundscaper/tracktion-project-contract.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
 const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
@@ -89,6 +90,86 @@ test('Tracktion gain and pan curves render, persist and ripple with track edits'
 			const lane = await reopened.request({ kind: 'trackAutomation', trackId, parameter: 'gainDb', revision: 0, offset: 0 });
 			assert.equal(lane.points.at(-1)?.frame, 8_192);
 			assert.ok(Math.abs((lane.points.at(-1)?.value ?? 0) + 12) < 0.001);
+		} finally { await reopened.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('Tracktion mixer Apply preserves a saved pan unless the pan value changes', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-mixer-pan-'));
+	const exchangeDirectory = join(root, 'exchange');
+	const projectDirectory = join(root, 'project');
+	const edit = join(projectDirectory, 'project.tracktionedit');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const launch = { executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state') };
+	const wave = wavFixture(4_800);
+	for (let sample = 44; sample < wave.length; sample += 2) wave.writeInt16LE(12_000, sample);
+	const asset = 'a'.repeat(32);
+	let outputIndex = 0;
+	const render = async (peer: ReturnType<typeof launchTracktionPeer>, revision: number) => {
+		const token = (++outputIndex).toString(16).repeat(32);
+		await peer.request({ kind: 'render', revision, asset: token });
+		return waveData(await readFile(join(output, `${token}.wav`)));
+	};
+	const stereoAtMiddle = (pcm: Buffer): [number, number] => [pcm.readInt16LE(9_600), pcm.readInt16LE(9_602)];
+	try {
+		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(input, `${asset}.wav`), wave);
+		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		let trackId: string;
+		try {
+			const [track] = (await created.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			trackId = track.id;
+			await created.request({ kind: 'importFile', trackId, revision: 0, asset, name: 'Stereo', start: 0 });
+			await created.request({ kind: 'save', revision: 1 });
+		} finally { await created.close(); }
+		const original = await readFile(edit, 'utf8');
+		const authored = original.replace(/(<TRACK\b.*?)(<PLUGIN\b[^>]*\btype="volume"[^>]*?)(\s*\/?>)/su,
+			(_tag, track: string, plugin: string, close: string) => `${track}${plugin.replace(/\s+pan="[^"]*"/u, '')} pan="0.004"${close}`);
+		assert.notEqual(authored, original);
+		await writeFile(edit, authored);
+		const peer = launchTracktionPeer({ ...launch, mode: 'open' });
+		const mix = { kind: 'trackMix', trackId } as const;
+		const apply = { kind: 'setTrackMix', trackId } as const;
+		let initialPcm: Buffer;
+		let initialMix: TracktionTrackMix;
+		try {
+			initialMix = await peer.request({ ...mix, revision: 0 });
+			assert.ok(initialMix.pan > 0.003 && initialMix.pan < 0.005);
+			initialPcm = await render(peer, 0);
+			assert.deepEqual(stereoAtMiddle(initialPcm), [11_952, 12_047]);
+			assert.deepEqual(await peer.request({ ...apply, ...initialMix, revision: 0 }), {
+				revision: 0, itemId: null, history: { canUndo: false, canRedo: false },
+			});
+			assert.equal((await peer.request({ kind: 'project', offset: 0 })).canUndo, false);
+			assert.deepEqual(await render(peer, 0), initialPcm);
+			const muted = await peer.request({ ...apply, ...initialMix, revision: 0, muted: true });
+			assert.deepEqual(await peer.request({ ...mix, revision: muted.revision }), { ...initialMix, muted: true });
+			assert.deepEqual(await render(peer, muted.revision), Buffer.alloc(initialPcm.length));
+			const unmuted = await peer.request({ kind: 'undo', revision: muted.revision });
+			assert.deepEqual(await peer.request({ ...mix, revision: unmuted.revision }), initialMix);
+			const lowered = await peer.request({ ...apply, ...initialMix, revision: unmuted.revision, gainDb: -6 });
+			const quieterMix = await peer.request({ ...mix, revision: lowered.revision });
+			assert.equal(quieterMix.pan, initialMix.pan);
+			const lowerPcm = await render(peer, lowered.revision);
+			const [quietLeft, quietRight] = stereoAtMiddle(lowerPcm);
+			assert.ok(Math.abs(quietLeft - 5_990) <= 1 && Math.abs(quietRight - 6_038) <= 1);
+			const regained = await peer.request({ kind: 'undo', revision: lowered.revision });
+			const loweredAgain = await peer.request({ kind: 'redo', revision: regained.revision });
+			assert.deepEqual(await render(peer, loweredAgain.revision), lowerPcm);
+			const originalGain = await peer.request({ kind: 'undo', revision: loweredAgain.revision });
+			const centred = await peer.request({ ...apply, ...initialMix, revision: originalGain.revision, pan: 0.003 });
+			assert.equal((await peer.request({ ...mix, revision: centred.revision })).pan, 0);
+			assert.deepEqual(stereoAtMiddle(await render(peer, centred.revision)), [12_000, 12_000]);
+			const restated = await peer.request({ kind: 'undo', revision: centred.revision });
+			assert.deepEqual(await peer.request({ ...mix, revision: restated.revision }), initialMix);
+			await peer.request({ kind: 'save', revision: restated.revision });
+		} finally { await peer.close(); }
+		const reopened = launchTracktionPeer({ ...launch, mode: 'open' });
+		try {
+			assert.deepEqual(await reopened.request({ ...mix, revision: 0 }), initialMix);
+			assert.deepEqual(await render(reopened, 0), initialPcm);
 		} finally { await reopened.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
