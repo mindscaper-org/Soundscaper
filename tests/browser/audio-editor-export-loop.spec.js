@@ -7,6 +7,7 @@ import {
 	openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
+import { verifyTracktionTailExports } from '../../scripts/lib/tracktion-export-tail-check.ts';
 
 test('In/Out export wraps a delay into the beginning only when Render as loop is enabled', async ({ page }) => {
 	await disableNativeSavePicker(page);
@@ -51,4 +52,27 @@ test('In/Out export wraps a delay into the beginning only when Render as loop is
 		await expect.poll(() => download.getAttribute('href')).not.toBe(previous);
 		return readWavePcm(await readDownloadBytes(page, download));
 	}
+});
+
+test('Tracktion renders selected tails and wraps a loop without including adjacent clip audio', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await page.addInitScript(() => {
+		globalThis.tracktionTailRenders = [];
+		const postMessage = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...args) {
+			if (message?.request?.kind === 'renderPcm') {
+				const { start, end, clipInput } = message.request;
+				const observe = ({ data }) => {
+					if (data.id !== message.id) return;
+					this.removeEventListener('message', observe);
+					if (!data.error && data.output instanceof ArrayBuffer) globalThis.tracktionTailRenders.push({ start, end, clipInput });
+				};
+				this.addEventListener('message', observe);
+			}
+			return Reflect.apply(postMessage, this, [message, ...args]);
+		};
+	});
+	await bootEditor(page, '/embed/en/');
+	const ranges = await verifyTracktionTailExports(page, true);
+	expect(await page.evaluate(() => globalThis.tracktionTailRenders)).toEqual(ranges);
 });

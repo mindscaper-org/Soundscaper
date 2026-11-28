@@ -251,12 +251,12 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 				projection: { ...projection, timelineOnly: true } }, archive, undefined, signal);
 			return await describeOpened(name, reply, true);
 		},
-		async renderSnapshot(opened, { start, end, cutPreview }) {
+		async renderSnapshot(opened, { start, end, cutPreview, clipInput }) {
 			if (project?.sessionId !== opened.sessionId) throw new Error('This Tracktion project handle has expired');
 			let revision = opened.project.revision;
 			if (cutPreview) ({ revision } = await execute({ kind: 'deleteRange', sessionId: opened.sessionId, revision,
 				mode: 'allTracks', trackId: null, start: cutPreview.start, end: cutPreview.end }) as { revision: number });
-			const reply = await send({ kind: 'renderPcm', revision, asset: handle(), start, end });
+			const reply = await send({ kind: 'renderPcm', revision, asset: handle(), start, end, ...(clipInput && { clipInput }) });
 			if (!reply.output) throw new Error('The Tracktion browser worker did not return float PCM');
 			return reply.output;
 		},

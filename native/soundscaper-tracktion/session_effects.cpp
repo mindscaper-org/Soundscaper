@@ -8,6 +8,8 @@
 #include <set>
 #include <stdexcept>
 
+#include "tracktion-split-stretch.inc"
+
 namespace soundscaper::tracktion_backend
 {
 namespace
@@ -148,6 +150,33 @@ bool isCompleteWav(const juce::File& file, int sampleRate, Frame frames, int bit
 	return reader && reader->sampleRate == sampleRate && reader->numChannels == 2
 		&& reader->bitsPerSample == bitDepth && reader->usesFloatingPointData == (bitDepth == 32)
 		&& reader->lengthInSamples == frames;
+}
+
+void restrictRenderClipInput(te::Edit& edit, int sampleRate, std::optional<Frame> start, Frame end)
+{
+	const auto position = [sampleRate](Frame frame) { return tracktion::TimePosition::fromSamples(frame, sampleRate); };
+	for (auto* track : te::getAudioTracks(edit))
+	{
+		const auto clips = track->getClips();
+		for (auto* clip : clips)
+		{
+			const auto time = clip->getPosition().time;
+			const auto first = tracktion::toSamples(time.getStart(), sampleRate);
+			const auto last = tracktion::toSamples(time.getEnd(), sampleRate);
+			if (first >= end || (start && last <= *start))
+			{
+				clip->removeFromParent();
+				continue;
+			}
+			const auto trimStart = start && first < *start;
+			if (last <= end && !trimStart) continue;
+			const auto stretchSpan = te::soundscaper_split_stretch::capture(*clip);
+			// Range edits retain the authored fades at the surviving source frames.
+			if (last > end) te::deleteRegion(*clip, {position(end), time.getEnd()});
+			if (trimStart) te::deleteRegion(*clip, {time.getStart(), position(*start)});
+			te::soundscaper_split_stretch::store(*clip, stretchSpan);
+		}
+	}
 }
 
 std::optional<Frame> writeStretchedWave(te::Engine& engine, const te::AudioFile& source,
@@ -336,7 +365,8 @@ Frame Session::State::mixEnd() const
 }
 
 void Session::render(Revision expected, const juce::File& output, Frame start, Frame end,
-                     const std::atomic_bool* cancelled, OfflineEffectHost* effects, RenderFormat format)
+                     const std::atomic_bool* cancelled, OfflineEffectHost* effects, RenderFormat format,
+                     std::optional<RenderClipInput> clipInput)
 {
 	auto& s = *state;
 	s.checkRevision(expected);
@@ -344,6 +374,8 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	const auto until = s.position(end);
 	if (end <= start || output.exists() || output.isSymbolicLink() || !output.hasFileExtension("wav"))
 		throw std::invalid_argument("Render requires a valid range and a new WAV file");
+	if (clipInput && (clipInput->end <= start || clipInput->end > end))
+		throw std::invalid_argument("The Tracktion render clip range is outside the output range");
 	const auto bitDepth = format == RenderFormat::float32 ? 32 : 16;
 	const auto isCancelled = [cancelled] { return cancelled != nullptr && cancelled->load(); };
 	if (isCancelled())
@@ -358,6 +390,8 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	const auto renderEdit = s.makeEdit(s.edit->state.createCopy(), te::Edit::forRendering);
 	if (!renderEdit)
 		throw std::runtime_error("Cannot detach the Tracktion Edit for rendering");
+	if (clipInput)
+		restrictRenderClipInput(*renderEdit, s.sampleRate, clipInput->isolateStart ? std::optional<Frame>(start) : std::nullopt, clipInput->end);
 	const auto* sourceFailure = prepareRenderClips(*renderEdit, derivedSources, cancelled);
 	if (isCancelled())
 		throw std::runtime_error("The Tracktion render was cancelled");

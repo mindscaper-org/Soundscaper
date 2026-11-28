@@ -244,9 +244,10 @@ public:
 
 	Frame mixEnd() const;
 	enum class RenderFormat { wav16, float32 };
+	struct RenderClipInput { Frame end; bool isolateStart; };
 	void render(Revision, const juce::File& output, Frame start, Frame end,
 	            const std::atomic_bool* cancelled = nullptr, OfflineEffectHost* effects = nullptr,
-	            RenderFormat = RenderFormat::wav16);
+	            RenderFormat = RenderFormat::wav16, std::optional<RenderClipInput> = std::nullopt);
 
 private:
 	void watchAudioDevice();

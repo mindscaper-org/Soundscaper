@@ -173,7 +173,7 @@ export async function renderAndEncodeAudioExport(
 		outputFrames: plan.range.durationFrames + plan.tailFrames,
 		preRollFrames: plan.renderAsLoop ? false : Math.min(plan.range.startFrame, renderSampleRate * 10),
 	};
-	if (runtime.openProductAudioMixStream && plan.mode === 'mix' && !plan.renderAsLoop && plan.tailFrames === 0
+	if (runtime.openProductAudioMixStream && plan.mode === 'mix'
 		&& settings.measureLoudness !== true && allowsRealtimeFallback(plan, settings)) {
 		assertDirectCurrent();
 		const stream = await runtime.openProductAudioMixStream({ project: snapshot, range, signal,
@@ -222,7 +222,7 @@ export async function renderAndEncodeAudioExport(
 				sourceMap: renderSources.sourceMap,
 			})
 			: await renderSnapshot(snapshot, range, renderSources.sourceMap, signal, renderSources.chunkSources, renderSources.prepareTimePitchCaches,
-				plan.mode === 'mix' && !plan.renderAsLoop);
+				plan.mode === 'mix');
 		throwIfAborted(signal);
 		if (plan.renderAsLoop) rendered = wrapLoopRender(encodingRuntime.audioBufferChannels(rendered), plan.range.durationFrames, rendered.sampleRate);
 	} catch (error) {

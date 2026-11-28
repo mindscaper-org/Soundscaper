@@ -15,10 +15,16 @@ export interface TracktionCutPreview {
 	readonly end: number;
 }
 
+export interface TracktionRenderClipInput {
+	readonly end: number;
+	readonly isolateStart: boolean;
+}
+
 export interface TracktionSnapshotRenderRange {
 	readonly start: number;
 	readonly end: number;
 	readonly cutPreview?: TracktionCutPreview;
+	readonly clipInput?: TracktionRenderClipInput;
 }
 
 export function isTracktionSnapshotRenderRange(start: unknown, end: unknown): boolean {

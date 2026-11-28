@@ -68,8 +68,13 @@ and publication. Ordinary long desktop mixes render one float WAV in scratch
 storage. The editor reads it in bounded ranges and feeds the existing streaming
 encoder after trimming pre-roll. The render file belongs to the exporting
 document and is removed on completion, cancellation, or document replacement.
-Browser streaming, loop delivery, effect tails, and unsupported project
-projections use the shared renderer until those paths are ported.
+For effect tails, Tracktion trims clip input at the delivery boundary in the
+isolated Edit, retaining authored fades and stretch spans. Effects and
+automation keep processing through the planned tail.
+Loop deliveries also isolate clip input at In. The encoder folds the rendered
+tail back into the loop before resampling or quantization. Browser renders
+beyond the buffered PCM limit and unsupported project projections use the
+shared renderer.
 
 Converted Soundscaper feedback delays use Tracktion's built-in Delay buffer
 with sample-rounded offsets, linear wet and dry gains, and the stored

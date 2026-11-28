@@ -58,13 +58,25 @@ export function registerTracktionSnapshotRenderIpc(ports: RenderPorts, scope: Pi
 
 function readAdmission(input: unknown) {
 	const required = ['maximumBytes', 'start', 'end'];
-	const { maximumBytes, start, end, cutPreview, stream } = readClosedDomainRecord(input, 'Tracktion snapshot render', [...required, 'cutPreview', 'stream'], required);
+	const { maximumBytes, start, end, cutPreview, clipInput, stream } = readClosedDomainRecord(input, 'Tracktion snapshot render',
+		[...required, 'cutPreview', 'clipInput', 'stream'], required);
 	const valid = stream === true ? isTracktionFileRenderRange : isTracktionSnapshotRenderRange;
 	if ((stream !== undefined && typeof stream !== 'boolean') || typeof start !== 'number' || typeof end !== 'number' || !valid(start, end)) {
 		throw new TypeError('The Tracktion snapshot render range is invalid.');
 	}
-	const context = { start, end, stream: stream === true, ...(cutPreview !== undefined && { cutPreview: readCutPreview(cutPreview, start, end) }) };
+	if (cutPreview !== undefined && clipInput !== undefined) throw new TypeError('A Tracktion cut preview cannot specify clip input bounds.');
+	const context = { start, end, stream: stream === true,
+		...(cutPreview !== undefined && { cutPreview: readCutPreview(cutPreview, start, end) }),
+		...(clipInput !== undefined && { clipInput: readClipInput(clipInput, start, end) }) };
 	return { maximumBytes, context };
+}
+
+function readClipInput(value: unknown, from: number, until: number) {
+	const { end, isolateStart } = readClosedDomainRecord(value, 'Tracktion render clip input', ['end', 'isolateStart']);
+	if (typeof end !== 'number' || !Number.isSafeInteger(end) || end <= from || end > until || typeof isolateStart !== 'boolean') {
+		throw new TypeError('The Tracktion render clip range is invalid.');
+	}
+	return { end, isolateStart };
 }
 
 function readCutPreview(value: unknown, from: number, until: number) {
@@ -86,7 +98,7 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 	try {
 		const projectDirectory = join(scratch, 'project');
 		const exchangeDirectory = join(scratch, 'exchange');
-		const { start, end, cutPreview, stream } = range;
+		const { start, end, cutPreview, clipInput, stream } = range;
 		const maximumBytes = tracktionRenderPcmBytes(start, end) + 4096;
 		await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
 			{ timelineOnly: true, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
@@ -105,7 +117,7 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 			const revision = cutPreview ? (await peer.request({ kind: 'deleteRange', revision: 0, mode: 'allTracks', trackId: null,
 				start: cutPreview.start, end: cutPreview.end })).revision : 0;
 			signal.throwIfAborted();
-			await peer.request({ kind: stream ? 'renderPcmFile' : 'renderPcm', revision, asset, start, end });
+			await peer.request({ kind: stream ? 'renderPcmFile' : 'renderPcm', revision, asset, start, end, ...(clipInput && { clipInput }) });
 		} finally {
 			signal.removeEventListener('abort', cancel);
 			await peer.close();

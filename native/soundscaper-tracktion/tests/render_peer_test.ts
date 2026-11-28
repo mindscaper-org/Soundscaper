@@ -376,6 +376,15 @@ test('Tracktion cold WAV export renders a persisted pitch shift at the authored 
 				}
 			}
 			assert.deepEqual(await render(cold, 0, 'd'.repeat(32)), pitched);
+			const from = start + 9_001, until = start + 30_003, end = until + 307;
+			const pcm = { kind: 'renderPcm', revision: 0, start: from, end } as const;
+			await cold.request({ ...pcm, asset: 'f'.repeat(32) });
+			await cold.request({ ...pcm, asset: '1'.repeat(32), clipInput: { end: until, isolateStart: true } });
+			const before = waveData(await readFile(join(output, `${'f'.repeat(32)}.wav`)));
+			const after = waveData(await readFile(join(output, `${'1'.repeat(32)}.wav`)));
+			const keptBytes = (until - from) * 8;
+			assert.ok(after.subarray(0, keptBytes).equals(before.subarray(0, keptBytes)), 'The crop must retain the original pitch-shifted samples.');
+			assert.ok(after.subarray(keptBytes).equals(Buffer.alloc((end - until) * 8)));
 			await cold.request({ kind: 'save', revision: 0 });
 		} finally { await cold.close(); }
 		const reopened = launchTracktionPeer({ ...launch, mode: 'open' });

@@ -15,6 +15,7 @@ import {
 	type TracktionTransportCommand, type TracktionTransportObservation, type TracktionTransportView,
 } from '../src/soundscaper/tracktion-project-contract.ts';
 import { readClosedDomainArray, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
+import type { TracktionRenderClipInput } from '../src/soundscaper/tracktion-snapshot-render-contract.ts';
 
 import { readTracktionAudioDeviceReply } from './tracktion-audio-device-wire.ts';
 import { readTracktionLiveInput, readTracktionLiveInputBlock, type TracktionLiveInputWireBlock } from './tracktion-live-input-wire.ts';
@@ -45,7 +46,7 @@ export type TracktionCommand =
 	| (Revision & TracktionPasteCommand)
 	| (Revision & Readonly<{ kind: 'undo' | 'redo' | 'save' }>)
 	| (Revision & TracktionRenderCommand & Readonly<{ asset: string }>)
-	| (Revision & Readonly<{ kind: 'renderPcm' | 'renderPcmFile'; asset: string; start: number; end: number }>)
+	| (Revision & Readonly<{ kind: 'renderPcm' | 'renderPcmFile'; asset: string; start: number; end: number; clipInput?: TracktionRenderClipInput }>)
 	| (Revision & Readonly<{ kind: 'archive'; asset: string }>)
 	| TracktionAudioDeviceCommand
 	| UseAudioProfile

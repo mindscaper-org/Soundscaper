@@ -15,9 +15,10 @@ import { _electron, type ElectronApplication, type Page } from 'playwright-core'
 import { legacySoundscaperArchive } from '../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
 import { inspectWavLayout } from '../src/common/editor/wav.js';
 import { createAup3Fixture } from '../tests/aup3-fixture.js';
-import { getMenuItem } from '../tests/browser/audio-editor-test-helpers.js';
+import { closeDialog, getMenuItem } from '../tests/browser/audio-editor-test-helpers.js';
 import { aup4NativeRichFixture } from '../tests/fixtures/aup4-native-rich.js';
 import { tracktionExportSelection, verifyEntireDesktopTracktionWav, verifyReopenedTracktionExport } from './lib/tracktion-export-audio-check.ts';
+import { verifyTracktionTailExports } from './lib/tracktion-export-tail-check.ts';
 
 const target = resolve(process.argv[2] ?? '.desktop-build/app');
 const productionProfile = process.argv[3] === '--production-profile';
@@ -132,6 +133,16 @@ try {
 	assert.ok(renderedByTracktion, 'Tracktion rendered a mix above the buffered PCM limit.');
 	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
 	console.log('Entire project exported all 9,000,000 frames through Tracktion and released the WAV scratch file.');
+	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
+	const nativeTails = new Set<string>();
+	const tailSessions = watch(sessionRoot, { recursive: true }, (_event, name) => {
+		if (name && /^render-[^/]+\/exchange\/output\/[a-f0-9]{32}\.wav$/u.test(name.replaceAll('\\', '/'))) nativeTails.add(name);
+	});
+	try { await verifyTracktionTailExports(page, false); }
+	finally { tailSessions.close(); }
+	assert.equal(nativeTails.size, 2, 'Tracktion rendered the effect tail and the wrapped loop.');
+	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
+	console.log('Export Audio used native Tracktion for selected tails and a wrapped loop with exact PCM boundaries.');
 } finally {
 	try {
 		if (app) {

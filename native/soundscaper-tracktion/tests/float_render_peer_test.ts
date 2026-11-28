@@ -43,6 +43,13 @@ void test('Tracktion returns the exact stereo float mix for the requested frame 
 			assert.ok(Math.abs(pcm.readFloatLE(33 * 8) - 0.125 * gain) < 1e-7);
 			assert.ok(Math.abs(pcm.readFloatLE(33 * 8 + 4) + 0.0625 * gain) < 1e-7);
 
+			const tailed = 'e'.repeat(32);
+			await peer.request({ kind: 'renderPcm', revision: 2, start: 31, end: 117, clipInput: { end: 93, isolateStart: false }, asset: tailed });
+			const tailedPcm = waveData(await readFile(join(exchange, 'output', `${tailed}.wav`)));
+			assert.equal(tailedPcm.length, pcm.length);
+			assert.deepEqual(tailedPcm.subarray(0, 62 * 8), pcm.subarray(0, 62 * 8));
+			assert.deepEqual(tailedPcm.subarray(62 * 8), Buffer.alloc(24 * 8));
+
 			const stacked = 'b'.repeat(32);
 			await peer.request({ kind: 'setTrackMix', revision: 2, trackId: track.id, gainDb: 6, pan: 0, muted: false, solo: false });
 			for (let revision = 3; revision < 7; revision++) {

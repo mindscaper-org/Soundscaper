@@ -57,7 +57,8 @@ test('offline export wraps tails before resampling and encoding the exact loop e
 	assert.deepEqual(Array.from(readWavePcm(output.bytes).channels[0]!), expected.flatMap(value => [value, value]));
 });
 
-for (const format of ['wav', 'mp3']) test(`streamed ${format} export wraps loop PCM and removes its temporary files`, async () => {
+for (const [format, fromProduct] of [['wav', false], ['mp3', false], ['wav', true]] as const) test(
+	`streamed ${format} export wraps ${fromProduct ? 'product' : 'realtime'} loop PCM and removes its temporary files`, async () => {
 	let removed = 0, disposed = 0;
 	const runtime = {
 		copy: { encoding: 'Encoding' }, setStatus() {}, throwIfAborted: (value: AbortSignal) => value.throwIfAborted(),
@@ -66,6 +67,7 @@ for (const format of ['wav', 'mp3']) test(`streamed ${format} export wraps loop 
 		createStableId: () => 'loop', normalizeProjectSampleRate: (value: number) => value,
 		withRenderProgress: (value: object) => value,
 		createCacheAwareRenderEngine() {
+			assert.ok(!fromProduct, 'Product PCM replaces the realtime engine');
 			return { project: null, loadProject() {}, dispose() { disposed++; },
 				async renderMixRealtime(request: EngineRealtimeRenderOptions) {
 					assert.equal(request.preRollFrames, false); assert.equal(request.includeTail, 6 / rate);
@@ -82,10 +84,27 @@ for (const format of ['wav', 'mp3']) test(`streamed ${format} export wraps loop 
 			};
 		},
 	};
-	const output = await createRealtimeEncodedAudioExport(runtime)(
-		{ sampleRate: rate, masterChannels: 1 }, { ...plan, format, render: { strategy: 'realtime-stream' } },
-		{ includeTail: false }, signal, sources, {},
-	);
+	const renderRealtimeEncoded = createRealtimeEncodedAudioExport(runtime);
+	const snapshot = { sampleRate: rate, masterChannels: 1 };
+	const request = { ...plan, format, render: { strategy: 'realtime-stream' } };
+	const settings = { includeTail: false };
+	const output = fromProduct ? await renderAndEncodeAudioExport({
+		encodingRuntime: { ...runtime, audioBufferChannels: () => [], encodeWav, encodeAiff: () => new Uint8Array(),
+			resampleBuffer() { throw new Error('Unexpected buffered resampling'); },
+			ffmpeg: { encode() { throw new Error('Unexpected buffered encoding'); } } },
+		normalizeProjectSampleRate: runtime.normalizeProjectSampleRate,
+		renderRealtimeEncoded,
+		renderSnapshot() { throw new Error('Unexpected buffered render'); },
+		async openProductAudioMixStream({ range, preferStreaming }) {
+			assert.equal(preferStreaming, true);
+			assert.equal(range.preRollFrames, false);
+			assert.equal(range.outputFrames, 10);
+			const chunks = (async function* () { yield [captured[0]!.slice(0, 5)]; yield [captured[0]!.slice(5)]; })();
+			return { sampleRate: rate, frameCount: 10, chunks, async dispose() { disposed++; } };
+		},
+	}, { plan: request, snapshot, settings, signal, renderSources: sources })
+		: await renderRealtimeEncoded(snapshot, request, settings, signal, sources, {});
+	assert.ok(output.blob);
 	assert.deepEqual(Array.from(readWavePcm(new Uint8Array(await output.blob.arrayBuffer())).channels[0]!), expected);
 	assert.equal(disposed, 1);
 	assert.equal(removed, format === 'wav' ? 1 : 2);

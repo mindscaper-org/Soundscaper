@@ -102,11 +102,16 @@ function mixRange(options: EngineRenderMixOptions, valid = isTracktionSnapshotRe
 	if (options.trackId != null || options.joinedRanges || options.includeMaster === false
 		|| options.includeTrackPan === false || options.respectMuteSolo === false
 		|| startFrame === undefined || endFrame === undefined || !valid(startFrame, endFrame)
-		|| outputFrames !== endFrame - startFrame) return null;
+		|| typeof outputFrames !== 'number' || !Number.isSafeInteger(outputFrames)) return null;
+	const tail = outputFrames - (endFrame - startFrame);
+	if (tail < 0 || (tail > 0 && !options.includeTail)) return null;
 	if (typeof preRollFrames === 'number' && (!Number.isSafeInteger(preRollFrames) || preRollFrames < 0)) return null;
 	const discard = typeof preRollFrames === 'number' ? Math.min(startFrame, preRollFrames) : 0;
 	const start = startFrame - discard;
-	return valid(start, endFrame) ? { start, end: endFrame, discard } : null;
+	const end = endFrame + tail;
+	const isolateStart = preRollFrames === false && start > 0;
+	return valid(start, end) ? { start, end, discard,
+		...((tail > 0 || isolateStart) && { clipInput: { end: endFrame, isolateStart } }) } : null;
 }
 
 export function canStageTracktionEdit(project: unknown, projection?: TracktionEditProjection): project is SoundscaperProject {
