@@ -42,11 +42,28 @@ async function verifyTracktionPolicy(page, site) {
 	assert.equal(await link.evaluate((element) => element.ownerDocument.activeElement === element), true);
 }
 
+async function verifyTracktionChooserHeldEnter(page, site) {
+	await page.goto(site.href);
+	await page.getByText('File', { exact: true }).click();
+	const open = page.getByRole('button', { name: 'Open projects', exact: true });
+	const chooser = page.getByRole('dialog', { name: 'Local projects', exact: true });
+	await open.focus();
+	await page.keyboard.down('Enter');
+	await chooser.waitFor();
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	assert.equal(await chooser.isVisible(), true, 'holding Enter to open the library must keep the chooser open');
+	await chooser.getByRole('button', { name: 'Clipboard destination', exact: true }).focus();
+	await page.keyboard.press('Enter');
+	await page.getByRole('heading', { name: 'Clipboard destination', exact: true }).waitFor();
+}
+
 const site = new URL(process.argv[2] ?? 'http://127.0.0.1:4321/en/');
 for (const browserType of [chromium, firefox, webkit]) {
 	const browser = await browserType.launch();
 	try {
-		const page = await browser.newPage();
+		const context = await browser.newContext();
+		const page = await context.newPage();
 		const engineRequests = [];
 		page.on('request', (request) => {
 			if (new URL(request.url()).pathname.startsWith('/tracktion/')) engineRequests.push(request.url());
@@ -79,6 +96,8 @@ for (const browserType of [chromium, firefox, webkit]) {
 		await verifyTracktionWebEditor(page, site.origin, site.pathname);
 		assert.ok(engineRequests.some((url) => url.endsWith('/tracktion/edit-core.wasm')), 'the regular site must run the Tracktion WASM core');
 		await page.close();
+		await verifyTracktionChooserHeldEnter(await context.newPage(), site);
+		await context.close();
 		const short = await browser.newPage({ viewport: { width: 768, height: 800 } });
 		await verifyTracktionScrollableMenus(short, site);
 		await short.close();

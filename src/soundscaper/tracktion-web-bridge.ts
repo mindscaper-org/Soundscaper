@@ -329,6 +329,10 @@ async function chooseProject(): Promise<TracktionLocalProject | null> {
 	const projects = await listTracktionProjects();
 	const dialog = document.createElement('dialog');
 	dialog.className = 'tracktion-project-chooser';
+	// Enter can still be held when focus moves from the File command to the first project.
+	dialog.addEventListener('keydown', (event) => {
+		if (event.key === 'Enter' && event.repeat) event.preventDefault();
+	});
 	const heading = document.createElement('h2');
 	heading.textContent = copy.projectsTitle;
 	dialog.setAttribute('aria-label', copy.projectsTitle);
