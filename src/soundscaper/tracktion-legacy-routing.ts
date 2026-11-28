@@ -6,7 +6,6 @@ import { defaultMixerChannelMapV21, type MixerEdgePositionV21, type MixerEndpoin
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 import type { AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
-import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 
 interface AuxRoute {
@@ -17,7 +16,7 @@ interface AuxRoute {
 }
 
 /** Tracktion persists destination audio-track numbers and resolves them to Edit IDs on load. */
-export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks: readonly AudioTrackLeaf[]) {
+export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks: readonly AudioTrackLeaf[], trackWidths: ReadonlyMap<string, number>) {
 	const { groups, sends, cues, vcas, outputs, edges } = project.mixer;
 	const [main] = outputs;
 	if (cues.length || vcas.length || outputs.length !== 1 || main?.role !== 'main'
@@ -25,13 +24,15 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	const buses = [...groups, ...sends];
 	const groupNumbers = new Map(groups.map(({ id }, index) => [id, tracks.length + index + 1]));
 	const auxNumbers = new Map(sends.map(({ id }, index) => [id, index]));
-	const { tracks: trackWidths } = resolveTerminalChannelWidths(project, project.masterChannels);
+	const stereoMap = defaultMixerChannelMapV21(main.channelCount, main.channelCount);
 	const destinations = new Map<string, string>();
 	const auxRoutes = new Map<string, AuxRoute[]>();
 	for (const edge of edges) {
 		const key = mixerEndpointKeyV21(edge.source);
 		const sourceWidth = edge.source.kind === 'track' ? trackWidths.get(edge.source.id) ?? project.masterChannels : project.masterChannels;
-		if (edge.channelMap.length && !sameProjectSnapshot(edge.channelMap, defaultMixerChannelMapV21(sourceWidth, main.channelCount))) {
+		const usesPannedPair = edge.position === 'post-fader' && sameProjectSnapshot(edge.channelMap, stereoMap);
+		if (edge.channelMap.length && !usesPannedPair
+			&& !sameProjectSnapshot(edge.channelMap, defaultMixerChannelMapV21(sourceWidth, main.channelCount))) {
 			throw unsupportedRouting();
 		}
 		if (edge.kind === 'send') {
@@ -43,13 +44,16 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 			else auxRoutes.set(key, [route]);
 			continue;
 		}
-		if (edge.kind !== 'assignment' || edge.position !== 'post-fader' || !edge.enabled || edge.level !== 1) throw unsupportedRouting();
+		if (edge.kind !== 'assignment' || edge.position !== 'post-fader' || !edge.enabled
+			|| (edge.level !== 0 && edge.level !== 1)) throw unsupportedRouting();
 		if (destinations.has(key)) throw unsupportedRouting();
 		if (edge.source.kind === 'master') {
 			if (edge.destination.kind !== 'output' || edge.destination.id !== main.id) throw unsupportedRouting();
 		} else if (edge.destination.kind !== 'master'
 			&& (edge.destination.kind !== 'mixer-node' || !groupNumbers.has(edge.destination.id))) throw unsupportedRouting();
-		const destination = edge.destination.kind === 'mixer-node' ? `track ${groupNumbers.get(edge.destination.id)!}` : '(default audio output)';
+		// A disconnected Tracktion strip can still supply sends and detectors.
+		const destination = edge.level === 0 ? '(none)'
+			: edge.destination.kind === 'mixer-node' ? `track ${groupNumbers.get(edge.destination.id)!}` : '(default audio output)';
 		destinations.set(key, destination);
 	}
 	if (destinations.size !== tracks.length + buses.length + 1
@@ -57,6 +61,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	return {
 		buses,
 		auxNumbers,
+		masterOutputSilent: destinations.get(mixerEndpointKeyV21({ kind: 'master' })) === '(none)',
 		sends(source: MixerEndpointV21): readonly AuxRoute[] { return auxRoutes.get(mixerEndpointKeyV21(source)) ?? []; },
 		destination(source: MixerEndpointV21): string {
 			const device = destinations.get(mixerEndpointKeyV21(source));

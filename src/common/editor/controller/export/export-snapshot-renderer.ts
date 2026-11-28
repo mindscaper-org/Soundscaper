@@ -50,7 +50,7 @@ export interface ExportSnapshotRendererRuntime {
 }
 
 export interface ExportSnapshotRenderer {
-	renderSnapshot(snapshot: RuntimeValue, range: RuntimeValue, sourceMap?: RuntimeValue, signal?: RuntimeValue, chunkSources?: RuntimeValue, prepareTimePitchCaches?: boolean, useProductMix?: boolean): Promise<RuntimeValue>;
+	renderSnapshot(snapshot: RuntimeValue, range: RuntimeValue, sourceMap?: RuntimeValue, signal?: RuntimeValue, chunkSources?: RuntimeValue, prepareTimePitchCaches?: boolean, productRange?: EngineRenderMixOptions): Promise<RuntimeValue>;
 	withRenderProgress(range: RuntimeValue): RuntimeValue;
 	/** Explicit private-entry capability; custom supplied renderers without it remain sequential. */
 	createOwnedEntryRenderer?(taskProgress: RuntimeValue, reportProgress: (value: number) => void): ExportSnapshotRenderer;
@@ -70,7 +70,7 @@ async function renderSnapshot(
 	signal: RuntimeValue = null,
 	chunkSources: RuntimeValue = null,
 	prepareTimePitchCaches = true,
-	useProductMix = false,
+	productRange?: EngineRenderMixOptions,
 ) {
 	throwIfAborted(signal);
 	if (typeof options.renderSnapshot === 'function') {
@@ -81,8 +81,8 @@ async function renderSnapshot(
 		return rendered;
 	}
 	const renderProductMix: ProductAudioMixRenderer | undefined = options.renderProductAudioMix;
-	if (useProductMix && renderProductMix) {
-		const rendered = await renderProductMix(snapshot, range, signal);
+	if (productRange && renderProductMix) {
+		const rendered = await renderProductMix(snapshot, productRange, signal);
 		throwIfAborted(signal);
 		if (rendered) return rendered;
 	}

@@ -10,6 +10,7 @@ export interface OwnedStemRenderResources {
 	readonly realtime: RealtimeEncodedExportRuntime;
 	readonly encoding: RenderedAudioEncodingRuntime;
 	readonly normalizeProjectSampleRate: AudioExportRenderOrchestrationRuntime['normalizeProjectSampleRate'];
+	readonly openProductAudioMixStream?: AudioExportRenderOrchestrationRuntime['openProductAudioMixStream'];
 	readonly suppliedSnapshotRenderer?: ExportSnapshotRenderer;
 }
 
@@ -36,6 +37,7 @@ export function createOwnedStemRenderer(resources: OwnedStemRenderResources, pre
 	return Object.freeze({ progress,
 		render: (options: Omit<AudioExportRenderOptions, 'signal'>) => renderAndEncodeAudioExport({
 			encodingRuntime: { ...resources.encoding, setStatus: progress.setStatus }, normalizeProjectSampleRate: resources.normalizeProjectSampleRate,
+			openProductAudioMixStream: resources.openProductAudioMixStream,
 			renderRealtimeEncoded, renderSnapshot: snapshot.renderSnapshot, taskProgress: progress.taskProgress,
 		}, { ...options, signal: progress.signal }),
 	});

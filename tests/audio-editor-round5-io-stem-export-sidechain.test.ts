@@ -49,12 +49,15 @@ function fixture(mode: 'bus' | 'direct' | 'muted' | 'none') {
 	] });
 }
 
-for (const strategy of ['offline', 'realtime-stream', 'offline-fallback'] as const) {
+for (const strategy of ['offline', 'realtime-stream', 'offline-fallback', 'product-stream'] as const) {
 	test(`${strategy} stem rendering consumes the complete isolated production graph`, async () => {
 		const project = stemProject(fixture('bus'), 'programme');
 		const plan = createExportPlan(project, { mode: 'stems', format: 'wav', includeTail: false });
 		const output = plan.outputs.find(value => value.trackId === 'programme')!;
 		const targets: Array<{ trackId?: string | null; includeMaster?: boolean; respectMuteSolo?: boolean }> = [];
+		let released = 0;
+		const stream = { sampleRate: plan.sampleRate, frameCount: plan.range.durationFrames,
+			chunks: (async function* () { yield [Float32Array.of(.125)]; })(), async dispose() { released++; } };
 		const runtime: AudioExportRenderOrchestrationRuntime = {
 			encodingRuntime: { copy: { encoding: 'Encoding' }, setStatus() {},
 				throwIfAborted(signal) { signal.throwIfAborted(); },
@@ -63,12 +66,22 @@ for (const strategy of ['offline', 'realtime-stream', 'offline-fallback'] as con
 				encodeWav: () => Uint8Array.of(1), encodeAiff: () => Uint8Array.of(1),
 				resampleBuffer: value => value, ffmpeg: { encode: async () => ({ bytes: Uint8Array.of(1), mimeType: 'audio/wav' }) },
 			}, normalizeProjectSampleRate: rate => rate,
-			renderSnapshot(_snapshot, range) {
+			async openProductAudioMixStream({ project: snapshot, range, preferStreaming }) {
+				if (strategy !== 'product-stream') return null;
+				assert.equal(snapshot, project);
+				assert.equal(preferStreaming, true);
+				assert.equal(range.includeMaster, true);
+				assert.equal(range.trackId, null);
+				return stream;
+			},
+			renderSnapshot(_snapshot, range, _sources, _signal, _chunks, _prepare, productRange) {
+				assert.deepEqual(productRange, { ...range, includeMaster: true });
 				targets.push(range);
 				if (strategy === 'offline-fallback') throw new Error('Offline context unavailable');
 				return { sampleRate: 48_000 };
 			},
-			renderRealtimeEncoded(_snapshot, _plan, _settings, _signal, _sources, target) {
+			renderRealtimeEncoded(_snapshot, _plan, _settings, _signal, _sources, target, _pcm, _compressed, _current, _progress, productStream) {
+				assert.equal(productStream, strategy === 'product-stream' ? stream : undefined);
 				targets.push(target); return { mimeType: 'audio/wav' };
 			},
 		};
@@ -77,11 +90,12 @@ for (const strategy of ['offline', 'realtime-stream', 'offline-fallback'] as con
 				channelMapping: plan.encoding.channelMapping, ditherMode: plan.encoding.dither, metadata: plan.metadata,
 				encoding: { ...plan.encoding, bitDepth: plan.encoding.bitDepth ?? 16 }, mimeType: plan.encoding.mimeType,
 				range: plan.range, tailFrames: plan.tailFrames, outputFrames: plan.outputFrames,
-				render: { strategy: strategy === 'realtime-stream' ? strategy : 'offline' } },
+				render: { strategy: strategy === 'realtime-stream' || strategy === 'product-stream' ? 'realtime-stream' : 'offline' } },
 			renderTarget: output, signal: new AbortController().signal,
 			renderSources: { sourceMap: new Map(), chunkSources: null, prepareTimePitchCaches: false },
 		});
 		assert.equal(targets.length, strategy === 'offline-fallback' ? 2 : 1);
+		assert.equal(released, strategy === 'product-stream' ? 1 : 0);
 		for (const target of targets) assert.deepEqual({ trackId: target.trackId,
 			includeMaster: target.includeMaster, respectMuteSolo: target.respectMuteSolo },
 		{ trackId: null, includeMaster: false, respectMuteSolo: true });

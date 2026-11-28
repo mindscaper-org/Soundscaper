@@ -30,6 +30,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/tracktion-edit-file-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-audio-end-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-render-routing-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-delay-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-soundscaper-pan-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-metronome-source.cmake")
 
 function(soundscaper_prepare_tracktion_source source destination)
@@ -51,6 +52,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_TransportControl.cpp" EXCLUDE
 		PATTERN "tracktion_Delay.cpp" EXCLUDE
 		PATTERN "tracktion_Delay.h" EXCLUDE
+		REGEX "tracktion_VolumeAndPan[.](cpp|h)$" EXCLUDE
 		PATTERN "tracktion_NodeRenderContext.cpp" EXCLUDE
 		PATTERN "tracktion_NodeRenderContext.h" EXCLUDE
 		PATTERN "tracktion_SourceFileReference.cpp" EXCLUDE
@@ -456,6 +458,7 @@ const juce::Array<Clip*>& ClipOwner::getClips() const]=]
 
 	soundscaper_prepare_tracktion_transport("${source}" "${destination}")
 	soundscaper_prepare_tracktion_delay("${source}" "${destination}")
+	soundscaper_prepare_tracktion_pan("${source}" "${destination}")
 	soundscaper_prepare_tracktion_metronome("${source}" "${destination}")
 
 	# Complete the route change before recording. Otherwise its queued update

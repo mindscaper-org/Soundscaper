@@ -19,6 +19,7 @@ import { closeDialog, getMenuItem } from '../tests/browser/audio-editor-test-hel
 import { aup4NativeRichFixture } from '../tests/fixtures/aup4-native-rich.js';
 import { tracktionExportSelection, verifyEntireDesktopTracktionWav, verifyReopenedTracktionExport } from './lib/tracktion-export-audio-check.ts';
 import { verifyTracktionTailExports } from './lib/tracktion-export-tail-check.ts';
+import { verifyDirectDesktopTracktionStems } from './lib/tracktion-stem-export-check.ts';
 
 const target = resolve(process.argv[2] ?? '.desktop-build/app');
 const productionProfile = process.argv[3] === '--production-profile';
@@ -134,15 +135,11 @@ try {
 	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
 	console.log('Entire project exported all 9,000,000 frames through Tracktion and released the WAV scratch file.');
 	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
-	const nativeTails = new Set<string>();
-	const tailSessions = watch(sessionRoot, { recursive: true }, (_event, name) => {
-		if (name && /^render-[^/]+\/exchange\/output\/[a-f0-9]{32}\.wav$/u.test(name.replaceAll('\\', '/'))) nativeTails.add(name);
-	});
-	try { await verifyTracktionTailExports(page, false); }
-	finally { tailSessions.close(); }
-	assert.equal(nativeTails.size, 2, 'Tracktion rendered the effect tail and the wrapped loop.');
-	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
+	await verifyNativeRenders(sessionRoot, () => verifyTracktionTailExports(page, false));
 	console.log('Export Audio used native Tracktion for selected tails and a wrapped loop with exact PCM boundaries.');
+	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
+	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionStems(page));
+	console.log('The regular export dialog wrote routed Tracktion stems directly to its prepared ZIP destination.');
 } finally {
 	try {
 		if (app) {
@@ -151,6 +148,17 @@ try {
 		}
 	}
 	finally { await rm(scratch, { recursive: true, force: true }); }
+}
+
+async function verifyNativeRenders(sessionRoot: string, exportAudio: () => Promise<unknown>) {
+	const nativeWavs = new Set<string>();
+	const watcher = watch(sessionRoot, { recursive: true }, (_event, name) => {
+		if (name && /^render-[^/]+\/exchange\/output\/[a-f0-9]{32}\.wav$/u.test(name.replaceAll('\\', '/'))) nativeWavs.add(name);
+	});
+	try { await exportAudio(); }
+	finally { watcher.close(); }
+	assert.equal(nativeWavs.size, 2, 'Tracktion completed both renders.');
+	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
 }
 
 async function makeProject(title: string, extension = 'sscape', durationFrames = 96_000, selection?: typeof tracktionExportSelection): Promise<string> {

@@ -105,7 +105,7 @@ export interface AudioExportRenderOrchestrationRuntime {
 		signal: AbortSignal,
 		chunkSources: unknown | null,
 		prepareTimePitchCaches: boolean,
-		useProductMix?: boolean,
+		productRange?: OfflineRenderRange,
 	): Awaitable<ExportRenderSnapshot>;
 	readonly taskProgress?: Readonly<{
 		setActivePhase?(label: unknown, progress: Readonly<{
@@ -173,10 +173,12 @@ export async function renderAndEncodeAudioExport(
 		outputFrames: plan.range.durationFrames + plan.tailFrames,
 		preRollFrames: plan.renderAsLoop ? false : Math.min(plan.range.startFrame, renderSampleRate * 10),
 	};
-	if (runtime.openProductAudioMixStream && plan.mode === 'mix'
+	// A production stem already has a neutral master and isolated routes.
+	const productRange = projectedStem ? { ...range, includeMaster: true } : plan.mode === 'mix' ? range : undefined;
+	if (runtime.openProductAudioMixStream && productRange
 		&& settings.measureLoudness !== true && allowsRealtimeFallback(plan, settings)) {
 		assertDirectCurrent();
-		const stream = await runtime.openProductAudioMixStream({ project: snapshot, range, signal,
+		const stream = await runtime.openProductAudioMixStream({ project: snapshot, range: productRange, signal,
 			preferStreaming: plan.render.strategy === 'realtime-stream' });
 		if (stream) {
 			try {
@@ -222,7 +224,7 @@ export async function renderAndEncodeAudioExport(
 				sourceMap: renderSources.sourceMap,
 			})
 			: await renderSnapshot(snapshot, range, renderSources.sourceMap, signal, renderSources.chunkSources, renderSources.prepareTimePitchCaches,
-				plan.mode === 'mix');
+				productRange);
 		throwIfAborted(signal);
 		if (plan.renderAsLoop) rendered = wrapLoopRender(encodingRuntime.audioBufferChannels(rendered), plan.range.durationFrames, rendered.sampleRate);
 	} catch (error) {

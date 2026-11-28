@@ -76,6 +76,13 @@ tail back into the loop before resampling or quantization. Browser renders
 beyond the buffered PCM limit and unsupported project projections use the
 shared renderer.
 
+Individual track stems use the isolated delivery graph with a neutral master.
+Tracktion connects its groups and auxiliary sends, and maps zero-gain output
+assignments to disconnected Tracktion outputs while retaining their sends.
+Converted mono and stereo strips use Soundscaper's equal-power panning in
+Tracktion's volume and pan plugin, including native fader automation.
+The shared delivery pipeline encodes and publishes each stem in the archive.
+
 Converted Soundscaper feedback delays use Tracktion's built-in Delay buffer
 with sample-rounded offsets, linear wet and dry gains, and the stored
 feedback ratio. The compatibility parameters apply in native and WASM Edits.

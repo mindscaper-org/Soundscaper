@@ -8,6 +8,34 @@ import {
 	openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
+import { openTracktionStemExport, verifyTracktionStemArchive } from '../../scripts/lib/tracktion-stem-export-check.ts';
+
+test('Tracktion renders individual stems through the authored group and auxiliary routes', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await page.addInitScript(() => {
+		globalThis.tracktionStemRenders = [];
+		const postMessage = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...args) {
+			if (message?.request?.kind === 'renderPcm') {
+				const { start, end } = message.request;
+				const observe = ({ data }) => {
+					if (data.id !== message.id) return;
+					this.removeEventListener('message', observe);
+					if (!data.error && data.output instanceof ArrayBuffer) globalThis.tracktionStemRenders.push({ start, end });
+				};
+				this.addEventListener('message', observe);
+			}
+			return Reflect.apply(postMessage, this, [message, ...args]);
+		};
+	});
+	await bootEditor(page, '/embed/en/');
+	const dialog = await openTracktionStemExport(page);
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const download = dialog.locator('[data-export-download]');
+	await expect(download).toHaveAttribute('download', /-stems-.*\.zip$/u);
+	await verifyTracktionStemArchive(await readDownloadBytes(page, download));
+	expect(await page.evaluate(() => globalThis.tracktionStemRenders)).toEqual([{ start: 0, end: 48_000 }, { start: 0, end: 48_000 }]);
+});
 
 function rms(samples) {
 	const middle = samples.slice(9_600, 28_800);

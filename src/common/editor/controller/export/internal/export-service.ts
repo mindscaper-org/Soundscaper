@@ -291,6 +291,7 @@ export function createEditorExportService(runtime: ExportServiceRuntime) {
 				preflightStorage, stemProject, presentation: { task: progressTask, assertCurrent: assertExportCurrent, reportProgress: updateExportProgress, setStatus },
 				resources: { suppliedSnapshotRenderer: suppliedExportSnapshotRenderer, snapshot: { options, sourceBuffers, taskProgress, createCacheAwareRenderEngine, prepareCommittedTimePitchCaches, throwIfAborted, updateExportProgress },
 						realtime: { ...runtime, withRenderProgress }, normalizeProjectSampleRate,
+						openProductAudioMixStream: options.openProductAudioMixStream,
 						encoding: { applyMediaChannelMapping, audioBufferChannels, copy, createAiffStreamEncoder, createWavStreamEncoder, encodeAiff, encodeWav, ffmpeg, resampleBuffer, setStatus, throwIfAborted, confirmFileSizeWarning: options.confirmFileSizeWarning } },
 					renderSequential: (snapshot, output, index) => renderAndEncode(snapshot, plan, settings, abort.signal, exportRenderSources, output,
 						{ start: index / plan.outputs.length, end: (index + 1) / plan.outputs.length }, null, null, assertExportCurrent),
