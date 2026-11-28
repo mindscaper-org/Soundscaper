@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { ReactElement } from 'react';
+import { memo, useState, type ReactElement } from 'react';
 
 import { EDIT_COMMAND_COPY_BY_LOCALE } from '../../common/i18n/edit-command-copy.js';
 import type { TracktionClipView } from '../tracktion-project-contract.ts';
@@ -18,8 +18,15 @@ interface PlainClipLabel extends ClipLabel {
 
 interface ClipDisplay {
 	readonly labels: readonly ClipLabel[];
-	rows?: readonly ReactElement[];
 	options?: readonly ReactElement[];
+}
+
+interface ClipRowLayout {
+	readonly trackId: string;
+	readonly clips: readonly TracktionClipView[];
+	readonly rows: readonly ReactElement[];
+	readonly keys: ReadonlyMap<string, string>;
+	readonly nextKey: number;
 }
 
 const clipLabel = EDIT_COMMAND_COPY_BY_LOCALE.en.tracktionClip;
@@ -60,10 +67,28 @@ function getDisplay(clips: readonly TracktionClipView[]): ClipDisplay {
 	return display;
 }
 
-export function renderTracktionClipRows(clips: readonly TracktionClipView[]): readonly ReactElement[] {
-	const display = getDisplay(clips);
-	return display.rows ??= display.labels.map((label) => label.row ??= <li key={label.id}>{label.text}</li>);
+function layoutClipRows(trackId: string, clips: readonly TracktionClipView[], previous?: ClipRowLayout): ClipRowLayout {
+	const keys = new Map<string, string>();
+	let nextKey = previous?.nextKey ?? 0;
+	// Read-only rows can reuse elements by position on selection. Edits to that
+	// track follow clip IDs so unchanged clips retain their elements when moved.
+	const rows = getDisplay(clips).labels.map((label, index) => {
+		const previousKey = previous?.trackId === trackId ? previous.keys.get(label.id) : previous?.rows[index]?.key;
+		const key = previousKey ?? String(nextKey++);
+		keys.set(label.id, key);
+		return label.row?.key === key ? label.row : (label.row = <li key={key}>{label.text}</li>);
+	});
+	return { trackId, clips, rows, keys, nextKey };
 }
+
+export const TracktionClipRows = memo(function TracktionClipRows({ trackId, clips }: {
+	readonly trackId: string;
+	readonly clips: readonly TracktionClipView[];
+}) {
+	const [layout, setLayout] = useState(() => layoutClipRows(trackId, clips));
+	if (trackId !== layout.trackId || clips !== layout.clips) setLayout(layoutClipRows(trackId, clips, layout));
+	return layout.rows;
+});
 
 export function renderTracktionClipOptions(clips: readonly TracktionClipView[]): readonly ReactElement[] {
 	const display = getDisplay(clips);

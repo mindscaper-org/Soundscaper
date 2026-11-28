@@ -7,6 +7,7 @@ import React, { act } from 'react';
 
 import type { TracktionClipCommand } from '../src/soundscaper/tracktion-project-contract.ts';
 import { TracktionClipEditDialog } from '../src/soundscaper/ui/TracktionClipEditDialog.tsx';
+import { TracktionClipRows } from '../src/soundscaper/ui/tracktion-clip-display.tsx';
 
 async function mountEditor(context: TestContext, embedded = false) {
 	const { window: host } = new JSDOM('<main></main><iframe></iframe>');
@@ -36,6 +37,24 @@ async function mountEditor(context: TestContext, embedded = false) {
 	});
 	return { window, document, root, closedInDocument };
 }
+
+void test('Tracktion reuses read-only clip list nodes when the selected track changes', async (context) => {
+	const { document, root } = await mountEditor(context);
+	const clips = (names: readonly string[]) => names.map((name, index) => ({ id: name, name,
+		start: index * 64, end: index * 64 + 64, sourceOffset: 0 }));
+	await act(async () => root.render(<ul><TracktionClipRows trackId="one" clips={clips(['Speech', 'Music', 'Fade'])} /></ul>));
+	const original = [...document.querySelectorAll('li')];
+	await act(async () => root.render(<ul><TracktionClipRows trackId="two" clips={clips(['Wind', 'Street', 'Room'])} /></ul>));
+	const switched = [...document.querySelectorAll('li')];
+	assert.deepEqual(switched.map((row) => row.textContent), ['Wind (0–64)', 'Street (64–128)', 'Room (128–192)']);
+	assert.ok(switched.every((row, index) => row === original[index]), 'same-size tracks reuse their existing list nodes');
+
+	await act(async () => root.render(<ul><TracktionClipRows trackId="two" clips={clips(['Room', 'Wind'])} /></ul>));
+	const shorter = [...document.querySelectorAll('li')];
+	assert.deepEqual(shorter.map((row) => row.textContent), ['Room (0–64)', 'Wind (64–128)']);
+	assert.ok(shorter[0] === original[2] && shorter[1] === original[0], 'reordered clips keep their own list nodes');
+	assert.equal(original[1]?.isConnected, false);
+});
 
 void test('taking the Tracktion clip dialog off screen closes its native modal while still mounted', async (context) => {
 	const { document, root, closedInDocument } = await mountEditor(context);

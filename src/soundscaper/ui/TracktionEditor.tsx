@@ -32,7 +32,7 @@ import { TracktionMixerDialog } from './TracktionMixerDialog.tsx';
 import { TracktionPasteDialog } from './TracktionPasteDialog.tsx';
 import { TracktionRangeEditDialog } from './TracktionRangeEditDialog.tsx';
 import { TracktionTrackSelector } from './TracktionTrackSelector.tsx';
-import { renderTracktionClipRows } from './tracktion-clip-display.tsx';
+import { TracktionClipRows } from './tracktion-clip-display.tsx';
 import { labelTracktionTrackChoices } from './tracktion-track-labels.ts';
 import { useTracktionMenus } from './useTracktionMenus.ts';
 
@@ -75,10 +75,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 	const tracks = useMemo(() => labelTracktionTrackChoices(workspace?.tracks ?? [], trackCopy.track), [workspace?.tracks]);
 	const trackOptions = useMemo(() => tracks.map((track) => <option key={track.id} value={track.id}>{track.name}</option>), [tracks]);
 	const clips = workspace?.clips;
-	const { clipRows, splittable } = useMemo(() => ({
-		clipRows: clips && renderTracktionClipRows(clips),
-		splittable: clips?.filter((clip) => clip.end - clip.start > 1) ?? [],
-	}), [clips]);
+	const splittable = useMemo(() => clips?.filter((clip) => clip.end - clip.start > 1) ?? [], [clips]);
 
 	useEffect(() => {
 		if (!dirty && !recording) return;
@@ -534,7 +531,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 				<TracktionTrackSelector label={trackCopy.track} value={workspace.selectedTrack?.id ?? ''} disabled={busy || recording}
 					onSelect={selectTrack}>{trackOptions}</TracktionTrackSelector>
 				<p>{workspace.clips.length} {workspace.clips.length === 1 ? 'clip' : 'clips'}</p>
-				<ul aria-label="Audio clips">{clipRows}</ul>
+				<ul aria-label="Audio clips">{workspace.selectedTrack && <TracktionClipRows trackId={workspace.selectedTrack.id} clips={workspace.clips} />}</ul>
 			</>}
 		</main>
 	</div>;
