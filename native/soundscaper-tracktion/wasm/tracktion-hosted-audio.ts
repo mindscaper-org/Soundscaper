@@ -19,6 +19,9 @@ export class TracktionHostedAudio {
 	readonly #output: TracktionAudioQueue;
 	readonly #capture: TracktionCaptureQueue | undefined;
 	readonly #pointer: number;
+	readonly #inputPointer: number;
+	#outputView: Float32Array | undefined;
+	#inputView: Float32Array | undefined;
 	#timer: ReturnType<typeof setInterval> | undefined;
 
 	constructor(runtime: HostedAudioRuntime, buffers: TracktionAudioBuffers) {
@@ -27,6 +30,7 @@ export class TracktionHostedAudio {
 		this.#capture = buffers.capture && new TracktionCaptureQueue(buffers.capture);
 		this.#pointer = runtime._malloc((outputSamples + (this.#capture ? TRACKTION_BLOCK_FRAMES : 0)) * Float32Array.BYTES_PER_ELEMENT);
 		if (!this.#pointer) throw new Error('Tracktion ran out of audio memory');
+		this.#inputPointer = this.#capture ? this.#pointer + outputSamples * Float32Array.BYTES_PER_ELEMENT : 0;
 	}
 
 	start(): void {
@@ -55,15 +59,18 @@ export class TracktionHostedAudio {
 	#produce(): void {
 		const capture = this.#capture;
 		const { buffer } = this.#runtime.HEAPU8;
-		const output = new Float32Array(buffer, this.#pointer, outputSamples);
-		const inputPointer = capture ? this.#pointer + outputSamples * Float32Array.BYTES_PER_ELEMENT : 0;
-		const input = capture && new Float32Array(buffer, inputPointer, TRACKTION_BLOCK_FRAMES);
+		if (this.#outputView?.buffer !== buffer) {
+			this.#outputView = new Float32Array(buffer, this.#pointer, outputSamples);
+			this.#inputView = capture && new Float32Array(buffer, this.#inputPointer, TRACKTION_BLOCK_FRAMES);
+		}
+		const output = this.#outputView;
+		const input = this.#inputView;
 		const blocks = capture ? burstBlocks : this.#output.writableBlocks();
 		for (let block = 0; block < blocks; block += 1) {
 			const frames = capture ? Math.min(capture.readableFrames(), TRACKTION_BLOCK_FRAMES) : TRACKTION_BLOCK_FRAMES;
 			if (frames === 0 || (frames < TRACKTION_BLOCK_FRAMES && !capture?.sealed)) return;
 			if (capture && input) capture.peek(input, frames);
-			if (!this.#runtime._soundscaper_read_playback(this.#pointer, inputPointer, frames)) return;
+			if (!this.#runtime._soundscaper_read_playback(this.#pointer, this.#inputPointer, frames)) return;
 			capture?.consume(frames);
 			if (frames === TRACKTION_BLOCK_FRAMES && this.#output.writableBlocks()) this.#output.writeBlock(output);
 		}
