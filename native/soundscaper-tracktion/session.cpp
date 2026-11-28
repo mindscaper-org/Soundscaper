@@ -384,11 +384,16 @@ std::optional<IndexedClip> Session::trim(Revision expected, ClipId id, Frame sta
 	s.checkRevision(expected);
 	auto [track, clip] = s.clip(id);
 	const auto current = clip.getPosition();
-	const auto range = tracktion::TimeRange(s.position(start), s.position(end));
-	if (start >= end || range.getStart() < current.getStart() || range.getEnd() > current.getEnd())
+	const auto from = s.position(start);
+	const auto until = s.position(end);
+	const auto first = tracktion::toSamples(current.getStart(), s.sampleRate);
+	const auto last = tracktion::toSamples(current.getEnd(), s.sampleRate);
+	if (start >= end || start < first || end > last)
 		throw std::invalid_argument("Trim must keep a nonempty portion of the clip");
-	if (range == current.time)
+	if (start == first && end == last)
 		return std::nullopt;
+	// Keep an unchanged edge at its original time, even when it rounds to the displayed frame.
+	const tracktion::TimeRange range{start == first ? current.getStart() : from, end == last ? current.getEnd() : until};
 	s.begin("Trim clip");
 	clip.setPosition({range, current.offset + (range.getStart() - current.getStart())});
 	s.commit();

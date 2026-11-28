@@ -164,6 +164,66 @@ test('Tracktion import, trim, move and duplicate acknowledge the clip and its or
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion trims the leading edge while keeping the clip’s displayed end frame', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-leading-trim-'));
+	const exchangeDirectory = join(root, 'exchange');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const launch = { executable, exchangeDirectory, projectDirectory: join(root, 'project'), stateDirectory: join(root, 'settings') };
+	const leadAsset = 'a'.repeat(32);
+	const mixAsset = 'b'.repeat(32);
+	const lead = wavFixture(4_853);
+	const source = wavFixture(48_000);
+	for (let frame = 0; frame < 48_000; ++frame) {
+		source.writeInt16LE((frame % 512) * 20 - 4_000, 44 + frame * 4);
+		source.writeInt16LE((frame % 321) * 21 - 1_000, 46 + frame * 4);
+	}
+	const originalStart = 4_853;
+	const keptStart = 5_000;
+	const unchangedEnd = 52_853;
+	const sourceOffset = keptStart - originalStart;
+	try {
+		await mkdir(input, { recursive: true });
+		await mkdir(output);
+		await writeFile(join(input, `${leadAsset}.wav`), lead);
+		await writeFile(join(input, `${asset}.wav`), source);
+		const peer = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		let trackId: string;
+		let expected: TracktionClipPage['clips'];
+		try {
+			const [track] = (await peer.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			trackId = track.id;
+			await peer.request({ kind: 'importFile', revision: 0, trackId, asset: leadAsset, name: 'Lead', start: 0 });
+			const { itemId: clipId } = await peer.request({ kind: 'importFile', revision: 1, trackId, asset, name: 'Second', start: originalStart });
+			assert.ok(clipId);
+			const before = await readClipPages(peer, trackId, 2);
+			assert.deepEqual(before[1], { id: clipId, name: 'Second', start: originalStart, end: unchangedEnd, sourceOffset: 0 });
+			const trim = { kind: 'trim', clipId, start: keptStart, end: unchangedEnd } as const;
+			await assert.rejects(peer.request({ ...trim, revision: 2, end: unchangedEnd + 1 }), /Trim must keep a nonempty portion/u);
+			assert.deepEqual(await readClipPages(peer, trackId, 2), before);
+			const edited = await peer.request({ ...trim, revision: 2 });
+			const trimmed = { id: clipId, name: 'Second', start: keptStart, end: unchangedEnd, sourceOffset };
+			assert.deepEqual(edited.trimmedClip, { clip: trimmed, index: 1 });
+			assert.deepEqual(await peer.request({ ...trim, revision: 3 }), { revision: 3, itemId: null });
+			expected = await readClipPages(peer, trackId, 3);
+			assert.deepEqual(expected, [before[0], trimmed]);
+			await peer.request({ kind: 'undo', revision: 3 });
+			assert.deepEqual(await readClipPages(peer, trackId, 4), before);
+			await peer.request({ kind: 'redo', revision: 4 });
+			assert.deepEqual(await readClipPages(peer, trackId, 5), expected);
+			await peer.request({ kind: 'save', revision: 5 });
+		} finally { await peer.close(); }
+		const reopened = launchTracktionPeer({ ...launch, mode: 'open' });
+		try {
+			assert.deepEqual(await readClipPages(reopened, trackId, 0), expected);
+			await reopened.request({ kind: 'render', revision: 0, asset: mixAsset });
+			const pcm = waveData(await readFile(join(output, `${mixAsset}.wav`)));
+			assert.deepEqual(pcm, Buffer.concat([waveData(lead), Buffer.alloc(sourceOffset * 4), waveData(source).subarray(sourceOffset * 4)]));
+		} finally { await reopened.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('a full Tracktion Edit survives a refused Add Track with its audio and history', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-track-limit-'));
 	const exchangeDirectory = join(root, 'exchange');
