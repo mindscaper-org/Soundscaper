@@ -332,7 +332,8 @@ void Session::setTrackMix(Revision expected, TrackId id, TrackMix mix)
 }
 
 ClipId Session::insertAudio(Revision expected, TrackId trackId, const juce::File& source, Frame start,
-                           Frame offset, std::optional<Frame> requestedCount, const std::string& name)
+                           Frame offset, std::optional<Frame> requestedCount, const std::string& name,
+                           AudioImportSource ownership)
 {
 	auto& s = *state;
 	s.checkRevision(expected);
@@ -359,7 +360,11 @@ ClipId Session::insertAudio(Revision expected, TrackId trackId, const juce::File
 	reader.reset();
 
 	const auto destination = s.requireMediaDirectory().getChildFile(juce::Uuid().toString() + ".wav");
-	copyOwnedWave(source, destination, "Cannot copy the audio into the project");
+	if (ownership == AudioImportSource::stagedUpload)
+	{
+		if (!source.moveFileTo(destination)) throw std::invalid_argument("Cannot move the uploaded audio into the project");
+	}
+	else copyOwnedWave(source, destination, "Cannot copy the audio into the project");
 
 	s.begin("Import audio");
 	const auto offsetTime = tracktion::TimeDuration::fromSamples(offset, s.sampleRate);

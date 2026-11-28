@@ -212,6 +212,8 @@ void runSessionTest(const juce::File& root)
 	const auto state = root.getChildFile("runtime");
 	const auto source = root.getChildFile("source.wav");
 	writeFixture(source);
+	const auto staged = root.getChildFile("staged-source.wav");
+	require(source.copyFileTo(staged), "stage a disposable WAV upload");
 
 	ClipId original = 0;
 	ClipId right = 0;
@@ -219,7 +221,12 @@ void runSessionTest(const juce::File& root)
 		Session session(workspace, state, OpenMode::create, 48000);
 		const auto empty = readProjectSnapshot(session);
 		require(empty.revision == 0 && empty.tracks.front().clips.empty() && !empty.canUndo, "empty Edit");
-		original = session.insertAudio(empty.revision, empty.tracks.front().id, source, 257, 131, 744);
+		bool invalidUpload = false;
+		try { session.insertAudio(empty.revision, empty.tracks.front().id, staged, 257, 131, 0, "source", AudioImportSource::stagedUpload); }
+		catch (const std::invalid_argument&) { invalidUpload = true; }
+		require(invalidUpload && staged.existsAsFile() && session.revision() == empty.revision, "reject the upload before moving it");
+		original = session.insertAudio(empty.revision, empty.tracks.front().id, staged, 257, 131, 744, "source", AudioImportSource::stagedUpload);
+		require(!staged.exists() && source.existsAsFile(), "adopt the disposable upload and preserve the original WAV");
 		const auto imported = readProjectSnapshot(session);
 		require(imported.revision == 1 && imported.tracks.front().clips.size() == 1 && imported.canUndo, "import undo transaction");
 		require(imported.tracks.front().clips.front().id == original && imported.tracks.front().clips.front().sourceOffset == 131,

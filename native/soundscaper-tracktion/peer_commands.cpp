@@ -390,8 +390,14 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		requireFields(request, {"revision", "trackId", "asset", "name", "start"});
 		const auto input = exchangeFile(exchange, request, "input", ".wav");
 		const auto trackId = itemId(request, "trackId");
+#if JUCE_WASM
+		// The worker owns this temporary upload on the same virtual filesystem as the Edit.
+		constexpr auto ownership = AudioImportSource::stagedUpload;
+#else
+		constexpr auto ownership = AudioImportSource::borrowed;
+#endif
 		created = session.insertAudio(revision, trackId, input,
-		                              integer("start"), 0, std::nullopt, text(request, "name", 512).toStdString());
+		                              integer("start"), 0, std::nullopt, text(request, "name", 512).toStdString(), ownership);
 		editedClip = session.indexedClip(trackId, created);
 	}
 	else if (kind == "trim")

@@ -29,6 +29,7 @@ using ClipId = std::uint64_t;
 using TrackId = std::uint64_t;
 
 enum class OpenMode { create, open };
+enum class AudioImportSource { borrowed, stagedUpload };
 enum class RangeDeleteMode { leaveGap, perClip, track, allTracks };
 enum class RangePasteMode { overlap, insertTracks, insertAll };
 
@@ -155,7 +156,8 @@ public:
 	void removeOfflineEffect(Revision, TrackId, std::uint64_t slot);
 	std::vector<OfflineEffectSlot> offlineEffects(Revision, TrackId) const;
 	ClipId insertAudio(Revision, TrackId, const juce::File& source, Frame start, Frame sourceOffset,
-	                  std::optional<Frame> frameCount, const std::string& name = {});
+	                  std::optional<Frame> frameCount, const std::string& name = {},
+	                  AudioImportSource = AudioImportSource::borrowed);
 	std::optional<IndexedClip> trim(Revision, ClipId, Frame start, Frame end);
 	SplitResult split(Revision, ClipId, Frame);
 	std::optional<IndexedClip> moveClip(Revision, ClipId, TrackId destination, Frame start);
