@@ -9,7 +9,7 @@ import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } fro
 import { cloneSoundscaperProject, validateSoundscaperProject } from './editor-project.ts';
 import { repairSoundscaperProject, type SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from './editor-project-recovery-media.ts';
-import { isSoundscaperRecoveryBlockedFailure } from './editor-project-recovery-evidence.ts';
+import { isProjectOpenRecoveryBlocked } from '../common/editor/controller/document/project-open-recovery.ts';
 import type {
 	SoundscaperProjectRecoveryActions, SoundscaperProjectRecoveryInspection,
 	SoundscaperProjectRecoveryResult, SoundscaperProjectRecoveryStore,
@@ -40,7 +40,7 @@ export async function inspectSoundscaperProjectRecovery(
 				status: repair.changes.length === 0 ? 'usable' as const : 'repairable' as const,
 				changes: repair.changes, error: row.diagnostic ?? null }));
 		} catch (error) {
-			if (isSoundscaperRecoveryBlockedFailure(error) || (error instanceof Error && error.name === 'TimeoutError')) throw error;
+			if (isProjectOpenRecoveryBlocked(error) || (error instanceof Error && error.name === 'TimeoutError')) throw error;
 			candidates.push(Object.freeze({ key: row.key, kind: row.kind, revision: row.revision,
 				status: 'unrecoverable' as const, changes: Object.freeze([]), error: message(error) }));
 		}

@@ -2,7 +2,7 @@
 
 import { serializeScapeProjectDocument } from '../common/editor/scape-project-document.ts';
 import { PcmStorageCorruptionError } from '../common/editor/wavpack/pcm.js';
-import { isSoundscaperRecoveryBlockedFailure } from './editor-project-recovery-evidence.ts';
+import { isProjectOpenRecoveryBlocked } from '../common/editor/controller/document/project-open-recovery.ts';
 import type { SoundscaperProjectRecoveryStore } from './editor-project-recovery-types.ts';
 import { createDigest as createScapeDigest, hex as scapeHex } from '../common/media/bytes.ts';
 import type { SourcePcmChunk } from '../common/editor/storage/source-read-repository.ts';
@@ -93,7 +93,7 @@ function updateRecoveryPcmDigest(digest: ReturnType<typeof createScapeDigest>, c
 }
 
 function isConfirmedMediaDamage(error: unknown): boolean {
-	if (isSoundscaperRecoveryBlockedFailure(error)) return false;
+	if (isProjectOpenRecoveryBlocked(error)) return false;
 	if (error instanceof PcmStorageCorruptionError) return true;
 	if (error instanceof LinkedOriginalContentUnavailableError) return true;
 	if (!(error instanceof Error)) return false;
@@ -106,7 +106,7 @@ function unavailableReadFailure(error: unknown): Error | null {
 	let current = error;
 	while (current instanceof Error && !seen.has(current)) {
 		seen.add(current);
-		if (isSoundscaperRecoveryBlockedFailure(current) || current.name === 'TimeoutError'
+		if (isProjectOpenRecoveryBlocked(current) || current.name === 'TimeoutError'
 			|| /(?:storage|database|worker|codec client|PCM generation|OPFS file|PCM read view).*?(?:unavailable|closed|changed|released|failed|not initialized)/iu.test(current.message)) return current;
 		current = current.cause;
 	}

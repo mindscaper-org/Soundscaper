@@ -1,14 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 import test from 'node:test';
-import { bindSoundscaperProjectRecovery, hasSoundscaperProjectOpenRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
+import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
+import { withProjectOpenRecovery } from '../src/common/editor/controller/document/project-open-recovery.ts';
+import { inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
+import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper/editor-project-recovery-media.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { RecordingRecoveryJournalRepository } from '../src/common/editor/storage/recording-recovery-journal-repository.ts';
 import { createOrdinaryRecordingRecoveryService } from '../src/common/editor/controller/recording/internal/ordinary-recording-recovery-service.ts';
 import { deferred } from './helpers/async-test-control.ts';
+
+test('the retired Soundscaper recovery evidence module is absent', async () => {
+	await assert.rejects(access(new URL('../src/soundscaper/editor-project-recovery-evidence.ts', import.meta.url)), { code: 'ENOENT' });
+});
 
 test('activation failure retries the published recovery copy without publishing a second copy', async (context) => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
@@ -57,35 +65,42 @@ test('concurrent recovery and activation requests join one publication and one o
 	assert.equal(result, repeated);
 });
 
-test('startup salvage never masks cancellation, disposal or inaccessible storage', async () => {
-	let reads = 0;
-	const store = { readProjectRecoveryCandidates: () => { reads += 1; return Promise.resolve([]); } };
+test('the shared recovery entry propagates blocked or unrelated failures', async () => {
+	let inspections = 0;
+	const inspect = async () => { inspections += 1; return null; };
 	for (const name of ['AbortError', 'EditorDisposedError', 'EditorStoreClosedError', 'EditorStoreBlockedError',
 		'EditorStoreVersionStaleError', 'SecurityError', 'NotAllowedError', 'InvalidStateError', 'QuotaExceededError']) {
-		assert.equal(await hasSoundscaperProjectOpenRecovery(store, 'project', Object.assign(new Error(name), { name })), false);
+		const failure = Object.assign(new Error(name), { name });
+		await assert.rejects(withProjectOpenRecovery(() => { throw failure; }, inspect), (error) => error === failure);
 	}
-	assert.equal(reads, 0);
-	const failure = new Error('The project database is unavailable.');
-	const unavailable = { readProjectRecoveryCandidates: () => Promise.reject(failure) };
-	await assert.rejects(hasSoundscaperProjectOpenRecovery(unavailable, 'project', failure), (error) => error === failure);
-	assert.equal(await hasSoundscaperProjectOpenRecovery(store, 'project', new Error('Malformed current document.')), false);
+	assert.equal(inspections, 0);
+	const failure = new Error('Audio engine unavailable.');
+	await assert.rejects(withProjectOpenRecovery(() => { throw failure; }, inspect), (error) => error === failure);
+	assert.equal(inspections, 1);
+	const unavailable = new Error('The project database is unavailable.');
+	await assert.rejects(withProjectOpenRecovery(() => { throw failure; }, async () => { throw unavailable; }), (error) => error === unavailable);
 });
 
-test('startup repair requires damaged document evidence or a missing or corrupt immutable body', async () => {
+test('inspection distinguishes a damaged current document from the retained usable revision', async context => {
+	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
+	context.after(async () => { await store.close(); });
 	const project = createSoundscaperProject({ id: 'startup-evidence' });
 	const current = { key: 'current', kind: 'current' as const, revision: 0, project };
-	const store = { readProjectRecoveryCandidates: () => Promise.resolve([current]) };
-	assert.equal(await hasSoundscaperProjectOpenRecovery(store, project.id, new Error('Audio engine unavailable.')), false);
-	const damaged = { readProjectRecoveryCandidates: () => Promise.resolve([{ ...current, project: { ...project, tracks: null } }]) };
-	assert.equal(await hasSoundscaperProjectOpenRecovery(damaged, project.id, new TypeError('Malformed tracks.')), true);
-	const history = { readProjectRecoveryCandidates: () => Promise.resolve([{ ...current, kind: 'revision' as const }]) };
-	assert.equal(await hasSoundscaperProjectOpenRecovery(history, project.id,
-		Object.assign(new Error('Current document is missing.'), { name: 'MissingStartupProjectError' })), true);
-	assert.equal(await hasSoundscaperProjectOpenRecovery(history, project.id,
-		new Error('Soundscaper desktop baseline immutable file failed SHA-256 snapshot verification')), true);
+	const retained = { ...current, key: 'retained', kind: 'revision' as const };
+	const malformed = { ...current, project: { ...project, tracks: null } };
+	const cases = [
+		{ rows: [current, retained], expected: ['usable', 'usable'] },
+		{ rows: [malformed, retained], expected: ['repairable', 'usable'] },
+		{ rows: [retained], expected: ['usable'] },
+	];
+	for (const { rows, expected } of cases) {
+		store.readProjectRecoveryCandidates = () => Promise.resolve(rows);
+		const inspected = await inspectSoundscaperProjectRecovery(store, project.id);
+		assert.deepEqual(inspected.candidates.map(candidate => candidate.status), expected);
+	}
 });
 
-test('startup repair detects lost or corrupt PCM in a valid document and keeps a healthy audio engine failure fatal', async (context) => {
+test('recovery inspection reports lost or corrupt PCM and retains healthy media', async (context) => {
 	for (const condition of ['missing', 'corrupt', 'healthy']) {
 		const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
 		context.after(async () => { await store.close(); });
@@ -102,10 +117,10 @@ test('startup repair detects lost or corrupt PCM in a valid document and keeps a
 			const chunk = [...store.memory.sourceChunks.values()][0] as { channels: ArrayBuffer[] };
 			chunk.channels[0] = new ArrayBuffer(0);
 		}
-		assert.equal(await hasSoundscaperProjectOpenRecovery(store, project.id, new Error('Audio engine activation failed.')), condition !== 'healthy', condition);
+		const binding = bindSoundscaperProjectRecovery(store, () => undefined);
+		const inspection = await binding.inspect(project.id);
+		assert.equal(inspection.candidates[0]?.status, condition === 'healthy' ? 'usable' : 'repairable', condition);
 		if (condition !== 'healthy') {
-			const binding = bindSoundscaperProjectRecovery(store, () => undefined);
-			const inspection = await binding.inspect(project.id);
 			const result = await binding.recover(inspection, 0);
 			assert.equal(result.project.clips.length, 0);
 			assert.equal(result.project.sources.length, 0);
@@ -125,10 +140,9 @@ test('startup media inspection propagates storage, permission and cancellation f
 	for (const failure of [new DOMException('Permission denied', 'SecurityError'), new DOMException('Quota exhausted', 'QuotaExceededError'),
 		Object.assign(new Error('Blocked by another tab'), { name: 'EditorStoreBlockedError' }), new DOMException('Cancelled', 'AbortError'),
 		new Error('Origin-private audio storage is unavailable.')]) {
-		const blocked = { readProjectRecoveryCandidates: store.readProjectRecoveryCandidates.bind(store),
-			getSourceMetadata: () => Promise.resolve(source),
+		const blocked = { getSourceMetadata: () => Promise.resolve(source),
 			async *readSourceChunks() { yield* []; throw failure; } };
-		await assert.rejects(hasSoundscaperProjectOpenRecovery(blocked, project.id, new Error('Activation failed.')), (error) => error === failure);
+		await assert.rejects(readSoundscaperRecoveryAvailableMediaSources(blocked, project), (error) => error === failure);
 	}
 });
 
