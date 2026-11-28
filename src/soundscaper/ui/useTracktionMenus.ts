@@ -26,15 +26,15 @@ export function useTracktionMenus() {
 			if (!event.composedPath().includes(nav)) closeOpenMenus(nav, false);
 		};
 		const onKeyDown = (event: KeyboardEvent): void => {
-			if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && closeOpenMenus(nav, true)) {
-				event.preventDefault();
-			}
+			if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+			const inMenu = event.composedPath().includes(nav);
+			if (closeOpenMenus(nav, inMenu) && inMenu) event.preventDefault();
 		};
 		document.addEventListener('click', onClick, true);
-		nav.addEventListener('keydown', onKeyDown);
+		document.addEventListener('keydown', onKeyDown);
 		return () => {
 			document.removeEventListener('click', onClick, true);
-			nav.removeEventListener('keydown', onKeyDown);
+			document.removeEventListener('keydown', onKeyDown);
 		};
 	}, []);
 	return {

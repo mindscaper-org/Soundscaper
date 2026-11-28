@@ -64,6 +64,21 @@ export async function verifyTracktionScrollableMenus(page: Page, site: URL): Pro
 	assert.equal(await redo.evaluate((button) => button === button.ownerDocument.activeElement), true);
 	await page.keyboard.press('Enter');
 	await track.getByRole('option').nth(1).waitFor({ state: 'attached' });
+	await idle.waitFor();
+
+	const transport = nav.getByText('Playback and recording', { exact: true });
+	const transportMenu = transport.locator('..');
+	await transport.focus();
+	await page.keyboard.press('Enter');
+	for (let remaining = await transportMenu.getByRole('button').count() + 1; remaining > 0; remaining -= 1) {
+		await page.keyboard.press('Tab');
+		if (await track.evaluate((control) => control === control.ownerDocument.activeElement)) break;
+	}
+	assert.equal(await track.evaluate((control) => control === control.ownerDocument.activeElement), true);
+	assert.notEqual(await transportMenu.getAttribute('open'), null);
+	await page.keyboard.press('Escape');
+	assert.equal(await transportMenu.getAttribute('open'), null, 'Escape dismisses a menu after Tab moves to the workspace');
+	assert.equal(await track.evaluate((control) => control === control.ownerDocument.activeElement), true);
 }
 
 export async function verifyTracktionNarrowMenus(page: Page, site: URL): Promise<void> {
