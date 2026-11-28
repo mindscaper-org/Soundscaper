@@ -62,6 +62,20 @@ inline juce::var clipPageReply(const ClipPage& page, Revision revision, std::siz
 {
 	// Include JSON escaping and separators, leaving room for the 64 KiB frame's envelope.
 	constexpr std::size_t rowBudget = 60 * 1024;
+	// Four decimal 64-bit fields take up to 20 bytes each. A byte of the
+	// untruncated UTF-8 name takes at most six bytes after JSON escaping.
+	constexpr std::size_t fixedRowBytes = sizeof(R"({"id": "", "name": "", "start": , "end": , "sourceOffset": })") - 1 + 4 * 20 + 2;
+	auto remaining = rowBudget;
+	bool measureRows = false;
+	for (const auto& clip : page.clips)
+	{
+		if (remaining < fixedRowBytes || clip.name.size() > (remaining - fixedRowBytes) / 6)
+		{
+			measureRows = true;
+			break;
+		}
+		remaining -= fixedRowBytes + clip.name.size() * 6;
+	}
 	std::size_t bytes = 0;
 	juce::MemoryOutputStream encoded;
 	juce::Array<juce::var> clips;
@@ -69,10 +83,13 @@ inline juce::var clipPageReply(const ClipPage& page, Revision revision, std::siz
 	for (const auto& clip : page.clips)
 	{
 		auto row = clipReply(clip);
-		encoded.reset();
-		juce::JSON::writeToStream(encoded, row, true);
-		bytes += encoded.getDataSize() + 2;
-		if (bytes > rowBudget) break;
+		if (measureRows)
+		{
+			encoded.reset();
+			juce::JSON::writeToStream(encoded, row, true);
+			bytes += encoded.getDataSize() + 2;
+			if (bytes > rowBudget) break;
+		}
 		clips.add(std::move(row));
 	}
 	const auto next = pageCursor(offset + static_cast<std::size_t>(clips.size()), page.total);

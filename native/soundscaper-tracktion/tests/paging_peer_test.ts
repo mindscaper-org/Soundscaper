@@ -45,6 +45,9 @@ test('a full Tracktion clip lane refuses recording or splitting and can split af
 			({ revision } = await peer.request({ kind: 'undo', revision }));
 			const before = await peer.request(project);
 			assert.ok(before.canUndo && before.canRedo);
+			const first = await peer.request({ kind: 'clips', trackId, revision, offset: 0 });
+			assert.equal(first.clips.length, 256);
+			assert.equal(first.nextOffset, 256);
 			const clips = await readClipPages(peer, trackId, revision);
 			assert.equal(clips.length, 1500);
 			const observation = { kind: 'transportObservation' } as const;
