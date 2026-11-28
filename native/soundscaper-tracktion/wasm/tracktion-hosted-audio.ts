@@ -68,9 +68,8 @@ export class TracktionHostedAudio {
 		// The worklet can only free more output space during a playback tick.
 		const blocks = capture ? burstBlocks : this.#output.writableBlocks();
 		for (let block = 0; block < blocks; block += 1) {
-			const frames = capture ? Math.min(capture.readableFrames(), TRACKTION_BLOCK_FRAMES) : TRACKTION_BLOCK_FRAMES;
-			if (frames === 0 || (frames < TRACKTION_BLOCK_FRAMES && !capture?.sealed)) return;
-			if (capture && input) capture.peek(input, frames);
+			const frames = capture && input ? capture.peek(input) : TRACKTION_BLOCK_FRAMES;
+			if (frames === 0) return;
 			if (!this.#runtime._soundscaper_read_playback(this.#pointer, this.#inputPointer, frames)) return;
 			capture?.consume(frames);
 			if (frames === TRACKTION_BLOCK_FRAMES && (!capture || this.#output.writableBlocks())) this.#output.writeBlock(output);

@@ -44,12 +44,16 @@ export class TracktionCaptureQueue {
 		return (Atomics.load(this.#cursor, 0) - consumed) >>> 0;
 	}
 
-	/** Advance the cursor only after the native callback has accepted these frames. */
-	peek(target: Float32Array, count: number): void {
+	/** Inspect a full block or the sealed tail, leaving consumption to the caller. */
+	peek(target: Float32Array): number {
 		const consumed = Atomics.load(this.#cursor, 1);
+		const available = (Atomics.load(this.#cursor, 0) - consumed) >>> 0;
+		const count = Math.min(target.length, available);
+		if (count === 0 || (count < target.length && !this.sealed)) return 0;
 		for (let index = 0; index < count; index += 1) {
 			target[index] = this.#samples[(consumed + index) & (capacity - 1)];
 		}
+		return count;
 	}
 
 	consume(count: number): void { Atomics.add(this.#cursor, 1, count); }

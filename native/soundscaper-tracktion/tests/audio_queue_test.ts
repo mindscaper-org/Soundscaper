@@ -59,7 +59,7 @@ test('the Tracktion microphone queue preserves its prefix and partial last block
 	assert.ok(producer.write(prefix));
 	assert.equal(consumer.readableFrames(), prefix.length);
 	const copy = new Float32Array(prefix.length);
-	consumer.peek(copy, prefix.length);
+	assert.equal(consumer.peek(copy), prefix.length);
 	assert.deepEqual(copy, prefix);
 	assert.equal(consumer.readableFrames(), prefix.length, 'the backend can retry a block before consuming it');
 	consumer.consume(64);
@@ -67,7 +67,7 @@ test('the Tracktion microphone queue preserves its prefix and partial last block
 	assert.ok(consumer.sealed);
 	assert.equal(consumer.readableFrames(), 65_536);
 	const captured = new Float32Array(65_536);
-	consumer.peek(captured, captured.length);
+	assert.equal(consumer.peek(captured), captured.length);
 	assert.deepEqual(captured.subarray(0, prefix.length - 64), prefix.subarray(64));
 	assert.ok(captured.subarray(prefix.length - 64).every((sample) => sample === -0.25));
 	consumer.consume(captured.length);
@@ -78,12 +78,15 @@ test('the Tracktion microphone queue preserves its prefix and partial last block
 test('a Tracktion microphone stop leaves its last queued frames available to record', () => {
 	const queue = new TracktionCaptureQueue();
 	const input = new Float32Array(37).fill(0.375);
+	const output = new Float32Array(TRACKTION_BLOCK_FRAMES).fill(-1);
 	queue.write(input);
+	assert.equal(queue.peek(output), 0);
+	assert.ok(output.every((sample) => sample === -1));
 	queue.seal();
 	queue.write(new Float32Array(128));
-	const output = new Float32Array(input.length);
-	queue.peek(output, output.length);
-	assert.deepEqual(output, input);
+	assert.equal(queue.peek(output), input.length);
+	assert.deepEqual(output.subarray(0, input.length), input);
+	assert.ok(output.subarray(input.length).every((sample) => sample === -1));
 	assert.equal(queue.readableFrames(), input.length);
 	assert.ok(queue.sealed);
 });
