@@ -1,18 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { createExportPlan } from '../src/common/editor/export.js';
 import { createVideoExportPlan } from '../src/common/editor/video-export.js';
 import {
-	resolveDeliveryPresetAvailability,
 	resolveDeliveryPresetPlanOptions,
 	validateDeliveryPreset,
 } from '../src/common/editor/delivery-preset.ts';
 
-const licensingUrl = new URL('../config/production-licensing-matrix.json', import.meta.url);
 const RANGE = { startFrame: 0, endFrame: 48_000 };
 
 function audioProject() {
@@ -111,36 +108,9 @@ test('a preset never bypasses plan validation', () => {
 	);
 });
 
-test('a preset with no licensing row rides what the product already ships', () => {
-	const availability = resolveDeliveryPresetAvailability(preset(), {});
-	assert.deepEqual(availability, {
-		available: true, status: 'implemented', licensingRowId: null,
-		licensingStatus: 'not-required', licensingPending: false,
-	});
-});
-
-test('a preset naming a gated codec reports licensing state without blocking execution', async () => {
-	const matrix = JSON.parse(await readFile(licensingUrl, 'utf8'));
-	const gated = preset({
-		id: 'hevc-master',
-		label: 'HEVC master',
-		licensingRowId: 'codec-encode-hevc-mp4-main10-hdr10',
-		fallbackPresetId: 'cd-master',
-	});
-	const availability = resolveDeliveryPresetAvailability(gated, matrix);
-	assert.equal(availability.available, true);
-	assert.equal(availability.status, 'implemented');
-	assert.equal(availability.licensingStatus, 'blocked');
-	assert.equal(availability.licensingPending, true);
-});
-
-test('a preset whose licensing row does not exist remains testable and flags licensing state', () => {
-	const orphan = preset({ id: 'orphan', licensingRowId: 'codec-invented', fallbackPresetId: 'cd-master' });
-	const availability = resolveDeliveryPresetAvailability(orphan, { nativeFormatPolicies: [] });
-	assert.equal(availability.available, true);
-	assert.equal(availability.status, 'implemented');
-	assert.equal(availability.licensingStatus, 'unrecorded');
-	assert.equal(availability.licensingPending, true);
+test('the saved preset module omits the retired availability adapter', async () => {
+	const presets = await import('../src/common/editor/delivery-preset.ts');
+	assert.equal(Object.hasOwn(presets, 'resolveDeliveryPresetAvailability'), false);
 });
 
 test('validated presets round-trip through JSON', () => {

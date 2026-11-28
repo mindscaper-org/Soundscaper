@@ -14,9 +14,8 @@ import { VIDEO_EXPORT_FORMATS } from './video-export.js';
  * cannot. That is also why resolution returns options rather than a plan —
  * the plan builder does the validating, and a preset gets no way around it.
  *
- * Legal availability is declared, never created. A preset naming a codec that
- * sits behind a licensing row reports that row's status and its fallback; it
- * does not decide the row.
+ * A saved preset records its licensing row and fallback as data. The platform
+ * delivery catalog reports availability and licensing status for its targets.
  */
 
 export const DELIVERY_PRESET_KINDS = Object.freeze(['audio', 'video'] as const);
@@ -64,14 +63,6 @@ export interface DeliveryPreset {
 	/** Record metadata for saved presets; absent on built-in ones. */
 	readonly createdAt?: string;
 	readonly updatedAt?: string;
-}
-
-export interface DeliveryPresetAvailability {
-	readonly available: boolean;
-	readonly status: 'implemented';
-	readonly licensingRowId: string | null;
-	readonly licensingStatus: string;
-	readonly licensingPending: boolean;
 }
 
 export class DeliveryPresetError extends Error {
@@ -173,58 +164,6 @@ export function resolveDeliveryPresetPlanOptions(
 	// preset with no canvas settings leaves existing exports byte-stable.
 	if (Object.keys(canvas).length > 0) options.canvas = Object.freeze(canvas);
 	return Object.freeze(options);
-}
-
-/**
- * Whether this preset is implemented, with its licensing state reported
- * independently from runtime availability.
- */
-export function resolveDeliveryPresetAvailability(
-	preset: DeliveryPreset,
-	licensingMatrix: unknown,
-): DeliveryPresetAvailability {
-	if (!preset || preset.schemaVersion !== 1) {
-		throw new DeliveryPresetError('A validated delivery preset is required.');
-	}
-	if (preset.licensingRowId == null) {
-		return Object.freeze({
-			available: true,
-			status: 'implemented',
-			licensingRowId: null,
-			licensingStatus: 'not-required',
-			licensingPending: false,
-		});
-	}
-	const row = findLicensingRow(licensingMatrix, preset.licensingRowId);
-	if (!row) {
-		return Object.freeze({
-			available: true,
-			status: 'implemented',
-			licensingRowId: preset.licensingRowId,
-			licensingStatus: 'unrecorded',
-			licensingPending: true,
-		});
-	}
-	const status = typeof row.status === 'string' ? row.status : 'unknown';
-	const reviewed = status === 'cleared' || status === 'documented' || status === 'implemented';
-	return Object.freeze({
-		available: true,
-		status: 'implemented',
-		licensingRowId: preset.licensingRowId,
-		licensingStatus: status,
-		licensingPending: !reviewed,
-	});
-}
-
-function findLicensingRow(matrix: unknown, rowId: string): Record<string, unknown> | null {
-	if (!isRecord(matrix)) return null;
-	for (const value of Object.values(matrix)) {
-		if (!Array.isArray(value)) continue;
-		for (const row of value) {
-			if (isRecord(row) && row.id === rowId) return row;
-		}
-	}
-	return null;
 }
 
 function knownFormat(kind: DeliveryPresetKind, format: string): boolean {
