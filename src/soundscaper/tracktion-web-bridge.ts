@@ -295,7 +295,7 @@ function requestFile(accept: string): Promise<File | null> {
 	});
 }
 
-const projectChoiceKey = (label: string): string => label.replace(/\s+/gu, ' ').trim();
+const projectChoiceKey = (label: string): string => label.normalize('NFC').replace(/\s+/gu, ' ').trim();
 
 async function chooseProject(): Promise<TracktionLocalProject | null> {
 	const { listTracktionProjects } = await import('./tracktion-web-project-library.ts');
