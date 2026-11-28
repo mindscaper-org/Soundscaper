@@ -514,6 +514,7 @@ bool Session::redo(Revision expected)
 void Session::save(Revision expected)
 {
 	state->checkRevision(expected);
+	requireEditMedia(*state->edit, "The Tracktion project media is unavailable");
 	te::EditFileOperations files(*state->edit);
 	if (!files.writeToFile(state->editFile, false, requireReopenableEditSize))
 		throw std::invalid_argument("Cannot save the Tracktion Edit");

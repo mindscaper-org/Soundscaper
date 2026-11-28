@@ -87,6 +87,64 @@ test('desktop Tracktion refuses incomplete managed WAVs during Open and mix expo
 	}
 });
 
+test('Tracktion Save preserves the previous openable Edit when newly imported media is unavailable', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-save-unavailable-media-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const edit = join(projectDirectory, 'project.tracktionedit');
+	const media = join(projectDirectory, 'media');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const launch = { executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'settings') };
+	const project = { kind: 'project', offset: 0 } as const;
+	const asset = 'a'.repeat(32);
+	const wave = wavFixture(4800);
+	try {
+		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(input, `${asset}.wav`), wave);
+		const peer = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		try {
+			const { tracks: [track] } = await peer.request(project);
+			assert.ok(track);
+			const add = { kind: 'importFile', asset, trackId: track.id } as const;
+			await peer.request({ ...add, revision: 0, start: 0, name: 'Saved source' });
+			await peer.request({ kind: 'save', revision: 1 });
+			const previous = await readFile(edit);
+			const originalMedia = await readdir(media);
+			await peer.request({ ...add, revision: 1, start: 4800, name: 'Pending source' });
+			const pending = (await readdir(media)).find((name) => !originalMedia.includes(name));
+			assert.ok(pending);
+			const managed = join(media, pending);
+			const offline = join(root, 'offline.wav');
+			const before = await peer.request(project);
+			for (const truncated of [false, true]) {
+				await rename(managed, offline);
+				try {
+					if (truncated) await writeFile(managed, wave.subarray(0, wave.length / 2));
+					await assert.rejects(peer.request({ kind: 'save', revision: 2 }), (error) =>
+						error instanceof TracktionRejectedCommand && /Tracktion project media is unavailable/u.test(error.message));
+					assert.deepEqual(await readFile(edit), previous);
+					assert.deepEqual(await peer.request(project), before);
+					const opened = launchTracktionPeer({ ...launch, stateDirectory: join(root, 'verification'), mode: 'open' });
+					try { assert.equal((await opened.request(project)).tracks[0]?.clipCount, 1); }
+					finally { await opened.close(); }
+				} finally { await rename(offline, managed); }
+			}
+			await peer.request({ kind: 'undo', revision: 2 });
+			assert.equal((await peer.request(project)).tracks[0]?.clipCount, 1);
+			await peer.request({ kind: 'redo', revision: 3 });
+			await peer.request({ kind: 'save', revision: 4 });
+			assert.notDeepEqual(await readFile(edit), previous);
+		} finally { await peer.close(); }
+		const opened = launchTracktionPeer({ ...launch, mode: 'open' });
+		try {
+			assert.equal((await opened.request(project)).tracks[0]?.clipCount, 2);
+			await opened.request({ kind: 'render', revision: 0, asset });
+			assert.deepEqual(waveData(await readFile(join(output, `${asset}.wav`))), Buffer.concat([waveData(wave), waveData(wave)]));
+		} finally { await opened.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('Tracktion preserves a reopenable Edit when Save or ZIP exceeds the Edit limit', {
 	skip: process.env.SOUNDSCAPER_TRACKTION_TEST_PROJECT_SIZE !== '1',
 }, async () => {
