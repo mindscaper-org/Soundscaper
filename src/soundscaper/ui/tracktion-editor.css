@@ -4,6 +4,7 @@
 }
 
 .website-audio-editor-container > .tracktion-editor {
+	color-scheme: inherit;
 	overflow: auto;
 }
 

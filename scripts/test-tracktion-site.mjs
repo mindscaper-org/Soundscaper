@@ -7,6 +7,29 @@ import { verifyTracktionClipEffectPlayback } from './lib/tracktion-clip-effect-p
 import { verifyTracktionNarrowMenus, verifyTracktionScrollableMenus } from './lib/tracktion-narrow-menus-check.ts';
 import { verifyTracktionWebEditor } from './lib/tracktion-web-editor-check.ts';
 
+async function verifyTracktionMenuTheme(page, file) {
+	const themeToggle = page.locator('button[data-theme-toggle]');
+	const panel = file.locator('..').locator('div');
+	const paint = async () => {
+		await file.click();
+		const styles = await panel.evaluate((element) => ({
+			siteScheme: getComputedStyle(element.ownerDocument.documentElement).colorScheme,
+			menuScheme: getComputedStyle(element).colorScheme,
+			background: getComputedStyle(element).backgroundColor,
+		}));
+		await file.click();
+		return styles;
+	};
+	const initial = await paint();
+	await themeToggle.click();
+	const selected = await paint();
+	assert.notEqual(selected.siteScheme, initial.siteScheme, 'the sidebar changes the website theme');
+	assert.notEqual(selected.background, initial.background, 'the Tracktion menu surface repaints with the website theme');
+	assert.equal(selected.menuScheme, selected.siteScheme);
+	await themeToggle.click();
+	assert.deepEqual(await paint(), initial);
+}
+
 const site = new URL(process.argv[2] ?? 'http://127.0.0.1:4321/en/');
 for (const browserType of [chromium, firefox, webkit]) {
 	const browser = await browserType.launch();
@@ -23,6 +46,7 @@ for (const browserType of [chromium, firefox, webkit]) {
 		const editing = page.getByText('Editing tools', { exact: true });
 		const file = page.getByText('File', { exact: true });
 		const open = page.getByRole('button', { name: 'Open projects', exact: true });
+		await verifyTracktionMenuTheme(page, file);
 		await editing.click();
 		await file.click();
 		assert.equal(await editing.locator('..').getAttribute('open'), null, 'opening File closes the Editing tools menu');
