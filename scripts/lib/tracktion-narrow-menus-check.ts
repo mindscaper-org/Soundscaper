@@ -247,6 +247,7 @@ export async function verifyTracktionNarrowMenus(page: Page, site: URL): Promise
 	await verifyNarrowMixerPrecision(page, nav, file, editing);
 	await verifyNarrowAutomationFocus(page, nav, editing);
 	await verifyNarrowMixerRetry(page, nav, file, editing);
+	await verifyNarrowAutomationPaging(page, nav, editing);
 }
 
 async function verifyNarrowAutomationFocus(page: Page, nav: Locator, editing: Locator): Promise<void> {
@@ -348,10 +349,14 @@ async function verifyNarrowMixerPrecision(page: Page, nav: Locator, file: Locato
 async function verifyNarrowMixerRetry(page: Page, nav: Locator, file: Locator, editing: Locator): Promise<void> {
 	const button = (name: string) => nav.getByRole('button', { name, exact: true });
 	const sourcePath = `media/${'a'.repeat(32)}.wav`;
+	const points = Array.from({ length: 65 }, (_, index) => `<POINT t="${(index + 1) / 1000}" v="0.5488116145133972" c="0" />`).join('');
 	const archive = Buffer.from(zipSync({
 		'project.tracktionedit': strToU8(`<EDIT projectID="0/13b96c2" soundscaperProjectSampleRate="48000" alwaysUseRelativePaths="1">
 			<TRACK id="1003" name="Authored track">
 				<AUDIOCLIP id="1010" name="Tone" source="${sourcePath}" start="0" length="${512 / 48_000}" offset="0" sync="0" />
+			</TRACK>
+			<TRACK id="1004" name="Paged automation">
+				<PLUGIN type="volume" id="1005" enabled="1"><AUTOMATIONCURVE paramID="volume">${points}</AUTOMATIONCURVE></PLUGIN>
 			</TRACK>
 		</EDIT>`),
 		[sourcePath]: wavFixture(512),
@@ -392,6 +397,28 @@ async function verifyNarrowMixerRetry(page: Page, nav: Locator, file: Locator, e
 	await button('Mixer').tap();
 	assert.equal(await mute.isChecked(), true);
 	await mixer.getByRole('button', { name: 'Cancel', exact: true }).tap();
+}
+
+async function verifyNarrowAutomationPaging(page: Page, nav: Locator, editing: Locator): Promise<void> {
+	const idle = page.locator('.tracktion-editor main[aria-busy=false]');
+	await page.getByRole('combobox', { name: 'Track', exact: true }).selectOption({ label: 'Paged automation' });
+	await idle.waitFor();
+	await editing.tap();
+	await nav.getByRole('button', { name: 'Track automation', exact: true }).tap();
+	const dialog = page.getByRole('dialog', { name: 'Track automation', exact: true });
+	const points = dialog.getByRole('combobox', { name: 'Automation point', exact: true }).getByRole('option');
+	const next = dialog.getByRole('button', { name: 'Next points', exact: true });
+	const previous = dialog.getByRole('button', { name: 'Previous points', exact: true });
+	await next.focus();
+	for (const start of [1584, 3120, 1584, 48]) {
+		await page.keyboard.press('Enter');
+		await idle.waitFor();
+		assert.equal(await points.nth(1).textContent(), `${start} · -6.000`, 'successive keyboard presses page through the automation points');
+		if (start === 3120) assert.equal(await previous.evaluate((button) => button === button.ownerDocument.activeElement), true);
+	}
+	assert.equal(await next.evaluate((button) => button === button.ownerDocument.activeElement), true);
+	await page.keyboard.press('Escape');
+	await dialog.waitFor({ state: 'detached' });
 }
 
 async function verifyNarrowMoveRetry(page: Page, nav: Locator, editing: Locator): Promise<void> {

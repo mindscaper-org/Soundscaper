@@ -10,6 +10,7 @@ import { TracktionEditForm } from './TracktionEditForm.tsx';
 import { useTracktionModalDialog } from './useTracktionModalDialog.ts';
 
 const copy = TRACK_COPY_BY_LOCALE.en;
+const pageButtonSelector = 'button[name="previousPage"], button[name="nextPage"]';
 
 interface AutomationDialogProps {
 	readonly parameter: TracktionAutomationParameter;
@@ -36,10 +37,23 @@ export function TracktionAutomationDialog({ track, onDismiss, failure, ...editor
 		if (!modal || !name) return;
 		const { activeElement, body } = modal.ownerDocument;
 		if (activeElement !== body && activeElement !== modal) return;
-		const controls = modal.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input[type="number"], select[name="parameter"]');
+		const controls = modal.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>(
+			`input[type="number"], select[name="parameter"], ${pageButtonSelector}`,
+		);
 		const field = Array.from(controls).find((control) => control.name === name);
-		field?.focus({ preventScroll: true });
+		const target = field?.matches('button:disabled') ? modal.querySelector<HTMLButtonElement>(`:is(${pageButtonSelector}):enabled`) : field;
+		target?.focus({ preventScroll: true });
 	}, [dialog, editor.busy, editor.page]);
+
+	function rememberFocus(control: HTMLSelectElement | HTMLButtonElement): void {
+		focusedField.current = control === control.ownerDocument.activeElement ? control.name : undefined;
+	}
+
+	function turnPage(control: HTMLButtonElement, offset: number): void {
+		if (editor.busy) return;
+		rememberFocus(control);
+		editor.onPage(editor.parameter, offset);
+	}
 
 	function editPoint(edit: TracktionAutomationEdit): void {
 		if (editor.busy) return;
@@ -57,20 +71,22 @@ export function TracktionAutomationDialog({ track, onDismiss, failure, ...editor
 			<p><label>{copy.tracktionAutomationParameter} <select name="parameter" value={editor.parameter} onChange={(event) => {
 				const control = event.currentTarget;
 				if (editor.busy || !isTracktionAutomationParameter(control.value)) return;
-				focusedField.current = control === control.ownerDocument.activeElement ? control.name : undefined;
+				rememberFocus(control);
 				editor.onPage(control.value, 0);
 			}}>
 				<option value="gainDb">{copy.gain} (dB)</option>
 				<option value="pan">{copy.pan}</option>
 			</select></label></p>
-			<AutomationPointEditor key={`${editor.page.revision}:${editor.parameter}:${editor.offset}`} {...editor} onEdit={editPoint} />
+			<AutomationPointEditor key={`${editor.page.revision}:${editor.parameter}:${editor.offset}`} {...editor} onPage={turnPage} onEdit={editPoint} />
 		</fieldset>
 		{failure && <p role="alert">{failure}</p>}
 		<button type="button" disabled={editor.busy} onClick={onDismiss}>{PROJECT_COMMAND_COPY_BY_LOCALE.en.close}</button>
 	</dialog>;
 }
 
-function AutomationPointEditor({ parameter, page, offset, selectedPointIndex, onPage, onEdit }: AutomationDialogProps) {
+function AutomationPointEditor({ parameter, page, offset, selectedPointIndex, onPage, onEdit }: Omit<AutomationDialogProps, 'onPage'> & {
+	readonly onPage: (control: HTMLButtonElement, offset: number) => void;
+}) {
 	const [selection, setSelection] = useState(() => {
 		const selected = selectedPointIndex === null ? -1 : selectedPointIndex - offset;
 		return page.points[selected] ? String(selected) : 'new';
@@ -91,8 +107,11 @@ function AutomationPointEditor({ parameter, page, offset, selectedPointIndex, on
 			{page.points.map((entry, index) => <option key={index} value={index}>{entry.frame} · {entry.value.toFixed(3)}</option>)}
 		</select></label></p>
 		{(offset > 0 || nextOffset !== null) && <p>
-			<button type="button" disabled={offset === 0} onClick={() => onPage(parameter, Math.max(0, offset - TRACKTION_AUTOMATION_PAGE_SIZE))}>{copy.tracktionPreviousAutomationPage}</button>{' '}
-			<button type="button" disabled={nextOffset === null} onClick={() => { if (nextOffset !== null) onPage(parameter, nextOffset); }}>{copy.tracktionNextAutomationPage}</button>
+			<button type="button" name="previousPage" disabled={offset === 0}
+				onClick={(event) => onPage(event.currentTarget, Math.max(0, offset - TRACKTION_AUTOMATION_PAGE_SIZE))}>{copy.tracktionPreviousAutomationPage}</button>{' '}
+			<button type="button" name="nextPage" disabled={nextOffset === null} onClick={(event) => {
+				if (nextOffset !== null) onPage(event.currentTarget, nextOffset);
+			}}>{copy.tracktionNextAutomationPage}</button>
 		</p>}
 		<TracktionEditForm key={selection} onApply={apply}>
 			<p><label>{copy.tracktionAutomationFrame} <input name="frame" type="number" min="0" step="1" required defaultValue={point?.frame ?? 0} /></label></p>
