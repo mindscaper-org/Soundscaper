@@ -97,4 +97,44 @@ inline void verifyHostedPlaybackEnd(const juce::File& root)
 	require(session.isPlaying(), "an explicit loop ignores hosted completion");
 	session.stop();
 }
+
+inline void verifyAudioClipEnd(const juce::File& root)
+{
+	const auto directory = root.getChildFile("audio-end-project");
+	const auto preferences = root.getChildFile("audio-end-state");
+	const auto source = root.getChildFile("hosted-end.wav");
+	ClipId longClip;
+	{
+		Session session(directory, preferences, OpenMode::create, 48'000);
+		const auto track = readProjectSnapshot(session).tracks.front().id;
+		require(session.mixEnd() == 0, "an empty Edit has no audio duration");
+		longClip = session.insertAudio(0, track, source, 0, 0, 10'000);
+		session.insertAudio(1, track, source, 2'000, 0, 128);
+		require(session.mixEnd() == 10'000, "a long overlapping clip sets audio duration even when it starts earlier");
+		session.save(2);
+	}
+	const auto file = directory.getChildFile("project.tracktionedit");
+	auto xml = juce::XmlDocument::parse(file);
+	require(xml != nullptr, "read the saved audio duration fixture");
+	auto* markers = xml->getChildByName("MARKERTRACK");
+	require(markers != nullptr, "the saved Edit contains a marker track");
+	auto* marker = markers->createNewChildElement("MARKERCLIP");
+	marker->setAttribute("id", "8000");
+	marker->setAttribute("name", "Later marker");
+	marker->setAttribute("start", 2.0);
+	marker->setAttribute("length", 1.0);
+	require(xml->writeTo(file), "write the marker after the final audio clip");
+
+	Session session(directory, preferences, OpenMode::open, 0);
+	const auto track = readProjectSnapshot(session).tracks.front().id;
+	require(session.mixEnd() == 10'000 && session.mixEnd() == 10'000, "reopened audio duration excludes the late marker");
+	session.moveClip(0, longClip, track, 500);
+	require(session.mixEnd() == 10'500, "moving the longest clip extends audio duration");
+	session.trim(1, longClip, 500, 2'000);
+	require(session.mixEnd() == 2'128, "trimming the longest clip updates which clip ends last");
+	require(session.undo(2) && session.mixEnd() == 10'500, "Undo restores the previous audio duration");
+	require(session.redo(3) && session.mixEnd() == 2'128, "Redo restores the trimmed audio duration");
+	session.deleteClip(4, readProjectSnapshot(session).tracks.front().clips.back().id);
+	require(session.mixEnd() == 2'000, "deleting the last clip shortens audio duration");
+}
 }

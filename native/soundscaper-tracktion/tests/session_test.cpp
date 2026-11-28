@@ -525,6 +525,7 @@ int main()
 		verifyClipPlacement(root);
 		verifyHostedAutomation(root);
 		soundscaper::tracktion_backend::test::verifyHostedPlaybackEnd(root);
+		soundscaper::tracktion_backend::test::verifyAudioClipEnd(root);
 		soundscaper::tracktion_backend::test::verifyBrowserSaveReuse(root);
 		verifyRangeDelete(root);
 		verifyHostedRecording(root);

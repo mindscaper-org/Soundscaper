@@ -27,6 +27,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-fade-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-stretch-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-transport-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-edit-file-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-audio-end-source.cmake")
 
 function(soundscaper_prepare_tracktion_source source destination)
 	file(COPY "${source}/" DESTINATION "${destination}"
@@ -46,6 +47,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_NodeRenderContext.cpp" EXCLUDE
 		PATTERN "tracktion_NodeRenderContext.h" EXCLUDE
 		PATTERN "tracktion_SourceFileReference.cpp" EXCLUDE
+		REGEX "tracktion_Edit[.](cpp|h)$" EXCLUDE
 		PATTERN "tracktion_EditFileOperations.cpp" EXCLUDE
 		PATTERN "tracktion_EditFileOperations.h" EXCLUDE
 		PATTERN "tracktion_InputDevice.h" EXCLUDE
@@ -396,6 +398,7 @@ const juce::Array<Clip*>& ClipOwner::getClips() const]=]
 		"return newFile.getRelativePathFrom (editFile.getParentDirectory()).replaceCharacter (juce::File::getSeparatorChar(), '/');")
 
 	soundscaper_prepare_tracktion_edit_files("${source}" "${destination}")
+	soundscaper_prepare_tracktion_audio_end("${source}" "${destination}")
 
 	# Completing the render loop after a failed audio write must report failure.
 	set(render_context "modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp")

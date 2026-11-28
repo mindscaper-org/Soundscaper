@@ -310,11 +310,7 @@ Frame Session::mixEnd() const { return state->mixEnd(); }
 
 Frame Session::State::mixEnd() const
 {
-	tracktion::TimePosition end;
-	for (auto* track : te::getAudioTracks(*edit))
-		for (auto* clip : track->getClips())
-			end = std::max(end, clip->getPosition().getEnd());
-	return tracktion::toSamples(end, sampleRate);
+	return tracktion::toSamples(edit->getAudioClipEnd(), sampleRate);
 }
 
 void Session::render(Revision expected, const juce::File& output, Frame start, Frame end,
