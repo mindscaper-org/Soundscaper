@@ -15,7 +15,7 @@ import {
 	normalizeDeviceId,
 	normalizeRecordingChannelCount,
 	requestHardwareInput,
-	stopStream,
+	stopStream as stopTracks,
 } from './recording-inputs.js';
 import { requestDisplayInput } from './recording-display-input.ts';
 
@@ -28,6 +28,10 @@ export function createRecordingCapturePool(options = {}) {
 	const requestHardware = options.requestHardwareInput || requestHardwareInput;
 	const requestDisplay = options.requestDisplayInput || requestDisplayInput;
 	const onChange = typeof options.onChange === 'function' ? options.onChange : null;
+	function stopStream(stream) {
+		try { options.releaseHardwareInput?.(stream); }
+		finally { stopTracks(stream); }
+	}
 	const entries = new Map();
 	const pending = new Map();
 	const generations = new Map();
@@ -87,6 +91,7 @@ export function createRecordingCapturePool(options = {}) {
 			}
 			const channelCount = exposedAudioChannelCount(stream);
 			const retained = getLiveEntry(key, 'device');
+			if (retained?.stream === stream) return stream;
 			if (retained && channelCount <= retained.channelCount && channelCount < requestedChannels) {
 				stopStream(stream);
 				return retained.stream;

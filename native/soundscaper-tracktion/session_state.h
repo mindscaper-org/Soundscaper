@@ -10,6 +10,10 @@
 #include <functional>
 #include <stdexcept>
 
+#if ! JUCE_WASM
+#include "session_live_input.h"
+#endif
+
 namespace soundscaper::tracktion_backend
 {
 namespace te = tracktion::engine;
@@ -170,10 +174,13 @@ struct Session::State
 	std::optional<AppliedAudioSetup> systemAudioSetup;
 	juce::String systemOutputName, systemHostName;
 	void initialiseSystemDevices();
-	void openInputOnly();
+	void openInputOnly(int channelCount = 1, bool liveInput = false);
 	juce::String recordingInputName() const;
 	bool hasSystemOutput() const;
 	std::optional<Recording> recording;
+#if ! JUCE_WASM
+	std::unique_ptr<LiveInput> liveInput;
+#endif
 	std::optional<InterruptedTake> recoveredRecording;
 	std::unique_ptr<juce::Timer> deviceLossMonitor;
 	std::atomic<Frame> playbackEnd {-1};

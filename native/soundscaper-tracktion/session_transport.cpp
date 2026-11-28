@@ -31,6 +31,11 @@ private:
 Session::~Session()
 {
 	if (state->deviceLossMonitor) state->deviceLossMonitor->stopTimer();
+#if ! JUCE_WASM
+	if (state->liveInput)
+		for (auto* input : state->edit->getAllInputDevices())
+			input->removeConsumer(state->liveInput.get());
+#endif
 	if (state->recording)
 	{
 		state->edit->getTransport().stop(true, true, false);

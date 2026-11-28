@@ -135,6 +135,20 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	}
 #endif
 #if ! JUCE_WASM
+	if (kind == "openCapture")
+	{
+		requireFields(request, {"channelCount"});
+		const auto channels = session.openLiveInput(audioNumber(request, "channelCount", 32));
+		return record({{"channelCount", channels}, {"sampleRate", session.projectPage(0, 1).sampleRate}});
+	}
+	if (kind == "readCapture")
+	{
+		requireFields(request, {"frames"});
+		const auto frames = audioNumber(request, "frames", 8192);
+		const auto block = session.readLiveInput(frames);
+		return record({{"frame", number(block.frame)}, {"frames", block.samples.empty() ? 0 : frames},
+			{"ended", block.ended}, {"pcm", juce::Base64::toBase64(block.samples.data(), block.samples.size() * sizeof(float))}});
+	}
 	if (kind == "transportObservation")
 	{
 		requireFields(request, {});

@@ -183,25 +183,30 @@ void Session::State::initialiseSystemDevices()
 	systemDeviceManagerInitialised = true;
 }
 
-void Session::State::openInputOnly()
+void Session::State::openInputOnly(int channelCount, bool liveInput)
 {
-	const auto selected = preferredAudioSetup.value_or(AudioSetup{});
+	auto selected = preferredAudioSetup.value_or(AudioSetup{});
+	if (liveInput) selected.sampleRate = sampleRate;
 	auto& devices = engine.getDeviceManager();
 	auto& manager = devices.deviceManager;
 	auto* type = preferredAudioSetup ? &deviceType(manager, selected.hostId) : manager.getCurrentDeviceTypeObject();
 	if (type == nullptr)
 		throw std::invalid_argument("The Tracktion recording input is unavailable");
-	if (!type->hasSeparateInputsAndOutputs())
+	if (!liveInput && !type->hasSeparateInputsAndOutputs())
 		throw std::invalid_argument("The selected Tracktion audio host requires playback and recording on the same device");
 	type->scanForDevices();
-	const auto input = selectedInput(*type, selected, {});
-	const std::unique_ptr<juce::AudioIODevice> probe(input.isNotEmpty() ? type->createDevice({}, input) : nullptr);
+	const auto pairedOutput = type->hasSeparateInputsAndOutputs() ? juce::String{}
+		: deviceName(type->getDeviceNames(false), selected.outputId, type->getDefaultDeviceIndex(false));
+	const auto input = selectedInput(*type, selected, pairedOutput);
+	const std::unique_ptr<juce::AudioIODevice> probe(input.isNotEmpty() ? type->createDevice(pairedOutput, input) : nullptr);
 	if (!probe || probe->getLastError().isNotEmpty() || selected.inputChannel >= probe->getInputChannelNames().size())
 		throw std::invalid_argument("The selected Tracktion recording input or channel is unavailable");
 	checkFormat(*probe, selected);
 	Setup next;
 	next.inputDeviceName = input;
-	next.inputChannels.setBit(selected.inputChannel);
+	next.outputDeviceName = pairedOutput;
+	const auto channels = std::min(channelCount, probe->getInputChannelNames().size() - selected.inputChannel);
+	next.inputChannels.setRange(selected.inputChannel, channels, true);
 	next.useDefaultInputChannels = false;
 	next.useDefaultOutputChannels = false;
 	next.sampleRate = selected.sampleRate;

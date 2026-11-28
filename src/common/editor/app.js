@@ -232,7 +232,7 @@ export function createAudioEditorController(_root = null, options = {}) {
 	});
 	const persistSetting = settingPersistence.persist;
 	const recordingCapturePool = createRecordingCapturePoolBinding({
-		pool: options.recordingCapturePool, mediaDevices, onChange: bindings.handleRecordingPoolChange,
+		pool: options.recordingCapturePool, hardwareInput: options.recordingHardwareInput, mediaDevices, onChange: bindings.handleRecordingPoolChange,
 	});
 	const recordingControllerFactory = createListeningRecordingControllerFactory(engine, options.recordingControllerFactory);
 	const acquireLock = createFencedProjectLockAcquisition(options.acquireProjectLock || acquireProjectLock, store);

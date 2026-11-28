@@ -15,10 +15,12 @@ import { waveData, wavFixture } from '../native/soundscaper-tracktion/tests/wave
 import { verifyTracktionExistingUi } from './lib/tracktion-existing-ui-check.ts';
 import { verifyTracktionExportAudio } from './lib/tracktion-export-audio-check.ts';
 import { verifyTracktionPlaySelection } from './lib/tracktion-play-selection-check.ts';
+import { verifyTracktionDesktopRecording } from './lib/tracktion-recording-check.ts';
 import { assertTracktionRoutingMix, verifyTracktionRoutingControls } from './lib/tracktion-routing-check.ts';
 
 const probe = process.argv.includes('--probe');
-const stagedApplication = resolve(process.argv.slice(2).find((arg) => arg !== '--probe') ?? '.desktop-build/app');
+const recording = process.argv.includes('--recording');
+const stagedApplication = resolve(process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? '.desktop-build/app');
 const scratch = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-stage-'));
 const projectDirectory = join(scratch, 'Project');
 const input = join(scratch, 'reference.wav');
@@ -37,7 +39,18 @@ try {
 		env,
 	});
 	const window = await application.firstWindow();
+	await application.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1; });
 	if (probe) await verifyProbeEditor(application, window);
+	else if (recording) {
+		const captureRoot = join(await application.evaluate(({ app }) => app.getPath('userData')), 'Edit Sessions');
+		await mkdir(captureRoot, { recursive: true });
+		let nativeCapture = false;
+		const captures = watch(captureRoot, (_event, path) => { if (path?.startsWith('capture-')) nativeCapture = true; });
+		try { await verifyTracktionDesktopRecording(window); }
+		finally { captures.close(); }
+		assert.equal(nativeCapture, true, 'The existing Record command started the native Tracktion capture peer.');
+		console.log('The existing Soundscaper editor recorded native Tracktion audio and supported undo and redo.');
+	}
 	else {
 		await verifyTracktionExistingUi(window);
 		await verifyTracktionPlaySelection(window);

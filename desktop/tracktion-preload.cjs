@@ -8,6 +8,9 @@ contextBridge.exposeInMainWorld('soundscaperTracktion', Object.freeze({
 	openPlayback: (archive) => ipcRenderer.invoke('soundscaper-tracktion:open-playback', archive),
 	renderSnapshot: (request) => ipcRenderer.invoke('soundscaper-tracktion:render-snapshot', request),
 	cancelSnapshotRender: (id) => ipcRenderer.invoke('soundscaper-tracktion:cancel-snapshot-render', id),
+	openCapture: (request) => ipcRenderer.invoke('soundscaper-tracktion:open-capture', request),
+	readCapture: (request) => ipcRenderer.invoke('soundscaper-tracktion:read-capture', request),
+	closeCapture: (id) => ipcRenderer.invoke('soundscaper-tracktion:close-capture', id),
 	onProjectLost: (listener) => {
 		const receive = (_event, sessionId, message) => {
 			// The main process retains the window's clipboard after a peer exits.

@@ -28,6 +28,15 @@ using Revision = std::uint64_t;
 using ClipId = std::uint64_t;
 using TrackId = std::uint64_t;
 
+#if ! JUCE_WASM
+struct LiveInputBlock
+{
+	Frame frame;
+	bool ended;
+	std::vector<float> samples;
+};
+#endif
+
 enum class OpenMode { create, open };
 enum class AudioImportSource { borrowed, stagedUpload };
 enum class RangeDeleteMode { leaveGap, perClip, track, allTracks };
@@ -220,6 +229,10 @@ public:
 	                          HostedPlaybackBlock* result = nullptr) noexcept;
 	void startRecording(Revision, TrackId, Frame, bool withoutLoopOrPunch = false);
 	std::optional<ClipId> finishRecording(Revision, bool discard);
+#if ! JUCE_WASM
+	int openLiveInput(int channelCount);
+	LiveInputBlock readLiveInput(int frames);
+#endif
 
 	Frame mixEnd() const;
 	enum class RenderFormat { wav16, float32 };

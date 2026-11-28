@@ -4,6 +4,7 @@ import type { TracktionAudioDeviceCommand, TracktionAudioDeviceReply, TracktionA
 import { isTracktionAutomationValue, TRACKTION_AUTOMATION_RANGES, type TracktionAutomationCommand,
 	type TracktionAutomationPage } from '../src/soundscaper/tracktion-automation-contract.ts';
 import type { TracktionEffectEdit, TracktionEffectPage } from '../src/soundscaper/tracktion-effect-contract.ts';
+import type { TracktionLiveInput } from '../src/soundscaper/tracktion-live-input-contract.ts';
 import { readTracktionRouting, readTracktionTrackMix, type TracktionRoutingCommand, type TracktionTrackMix,
 	type TracktionTrackRouting } from '../src/soundscaper/tracktion-routing-contract.ts';
 import {
@@ -16,6 +17,7 @@ import {
 import { readClosedDomainArray, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 
 import { readTracktionAudioDeviceReply } from './tracktion-audio-device-wire.ts';
+import { readTracktionLiveInput, readTracktionLiveInputBlock, type TracktionLiveInputWireBlock } from './tracktion-live-input-wire.ts';
 import type { TracktionOfflineEffectIdentity } from './tracktion-offline-effects.ts';
 
 export const TRACKTION_CONTROL_BYTES = 64 * 1024;
@@ -47,11 +49,15 @@ export type TracktionCommand =
 	| (Revision & Readonly<{ kind: 'archive'; asset: string }>)
 	| TracktionAudioDeviceCommand
 	| UseAudioProfile
+	| Readonly<{ kind: 'openCapture'; channelCount: number }>
+	| Readonly<{ kind: 'readCapture'; frames: number }>
 	| Readonly<{ kind: 'transportObservation' }>
 	| TracktionTransportCommand
 	| TracktionRecordingCommand;
 
-export type TracktionReply<Command extends TracktionCommand> = Command extends { kind: 'project' } ? TracktionProjectPage
+export type TracktionReply<Command extends TracktionCommand> = Command extends { kind: 'openCapture' } ? TracktionLiveInput
+	: Command extends { kind: 'readCapture' } ? TracktionLiveInputWireBlock
+	: Command extends { kind: 'project' } ? TracktionProjectPage
 	: Command extends { kind: 'trackAutomation' } ? TracktionAutomationPage
 		: Command extends { kind: 'clips' } ? TracktionClipPage
 		: Command extends { kind: 'offlineEffects' } ? TracktionEffectPage
@@ -88,6 +94,8 @@ export function inspectTracktionReply<Command extends TracktionCommand>(
 	}
 	if (header.ok !== true) throw new TypeError('Invalid Tracktion success flag.');
 	const { value } = readClosedDomainRecord(parsed, 'Tracktion success', ['ok', 'value']);
+	if (command.kind === 'openCapture') return readTracktionLiveInput(value, command.channelCount) as TracktionReply<Command>;
+	if (command.kind === 'readCapture') return readTracktionLiveInputBlock(value, command.frames) as TracktionReply<Command>;
 	// The command's discriminator selects the closed reply schema.
 	if (command.kind === 'project') return readTracktionProjectPage(value, command.offset) as TracktionReply<Command>;
 	if (command.kind === 'clips') return readTracktionClipPage(value, command) as TracktionReply<Command>;

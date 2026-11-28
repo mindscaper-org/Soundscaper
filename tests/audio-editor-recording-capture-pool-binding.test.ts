@@ -34,3 +34,25 @@ test('capture binding requests the controller host with default or explicit hard
 		pool.dispose();
 	}
 });
+
+test('a hardware provider can reuse the same narrower live lease until the pool releases it', async () => {
+	let ended = false;
+	let released = 0;
+	const input = { getSettings: () => ({ channelCount: 2 }), get readyState() { return ended ? 'ended' : 'live'; }, stop() { ended = true; } };
+	const stream = { getAudioTracks: () => [input], getTracks: () => [input] } as unknown as MediaStream;
+	const pool = createRecordingCapturePoolBinding({
+		onChange() {},
+		hardwareInput: {
+			async request(options) { assert.equal(options.deviceId, undefined); return stream; },
+			release(lease) { assert.equal(lease, stream); released++; },
+		},
+	});
+	try {
+		assert.equal(await pool.acquireHardware(RECORDING_DEFAULT_DEVICE_ID, { channelCount: 2 }), stream);
+		assert.equal(await pool.acquireHardware(RECORDING_DEFAULT_DEVICE_ID, { channelCount: 8 }), stream);
+		assert.equal(ended, false);
+		assert.equal(released, 0);
+	} finally { pool.dispose(); }
+	assert.equal(released, 1);
+	assert.equal(ended, true);
+});

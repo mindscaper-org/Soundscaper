@@ -51,6 +51,7 @@ export interface ControllerOptions extends ControllerResourceOptions, Controller
 	readonly prepareProjectForExport?: TrackAudioCompositionDependencies['export']['prepareProjectForExport'];
 	readonly productNativeRenderInputAuthority?: ProductNativeRenderInputAuthorityBinding;
 	readonly recordingCapturePool?: ReturnType<typeof createRecordingCapturePool>;
+	readonly recordingHardwareInput?: import('../recording/recording-capture-pool-binding.ts').RecordingHardwareInput;
 	readonly recordingControllerFactory?: RecordingControllerFactory;
 	readonly mediaDevices?: import('../../recording-input-options.ts').RecordingMediaDevices;
 	readonly createStream?: FramescaperCaptureAppBindingOptions['createStream'];

@@ -3,6 +3,8 @@
 import { Suspense } from 'react';
 
 import { createAudioEditorController } from '../../common/editor/app.js';
+import type { RecordingHardwareInput } from '../../common/editor/controller/recording/recording-capture-pool-binding.ts';
+import type { EnginePublicApi } from '../../common/editor/engine/public-api.ts';
 import { createAudioEditorFileService } from '../../common/editor/file-service.js';
 import { BoundAudioEditorApp } from '../../common/editor/ui/AudioEditorApp.jsx';
 import { snapshotBootstrapCopyFields } from '../../common/editor/ui/audio-editor-bootstrap-copy-snapshot.ts';
@@ -17,6 +19,7 @@ import { createSoundscaperProjectRuntimeSelection } from '../editor-project-runt
 import { createSoundscaperScapeNativeRuntime } from '../editor-scape-native.ts';
 import { createTracktionEditorEngine } from '../tracktion-editor-engine.ts';
 import { createTracktionEditorPlayback } from '../tracktion-editor-playback.ts';
+import type { TracktionDesktopLiveInput } from '../tracktion-live-input-contract.ts';
 
 type Copy = Readonly<Record<string, string>>;
 type Presentation = Readonly<{ locale: string; copy: Copy }>;
@@ -35,12 +38,24 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 		return { runtime, store, close: () => store.close() };
 	},
 	createController({ runtime, store }, presentation: Presentation, fileService, monoConfirmation, sizeConfirmation) {
+		const { soundscaperTracktion } = globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopLiveInput };
+		let engine: EnginePublicApi;
+		let recordingInput: RecordingHardwareInput | undefined;
 		return createAudioEditorController(null, {
 			productId: 'soundscaper', headless: true, ...presentation, fileService, store,
 			projectRuntime: runtime, sessionController: runtime.createSessionController(), acquireProjectLock: runtime.acquireProjectLock,
 			playbackProjectService: createSoundscaperPlaybackProjectService(), scapeProjectRuntime: createSoundscaperScapeNativeRuntime(),
 			confirmMonoConversion: monoConfirmation.confirm, confirmFileSizeWarning: sizeConfirmation.confirm,
-			playbackEngineFactory: (options = {}) => createTracktionEditorEngine(options, createTracktionEditorPlayback(store)),
+			playbackEngineFactory: (options = {}) => engine = createTracktionEditorEngine(options, createTracktionEditorPlayback(store)),
+			...(soundscaperTracktion?.openCapture && { recordingHardwareInput: {
+				async request(options) {
+					const { createTracktionDesktopRecordingInput } = await import('../tracktion-desktop-recording-input.ts');
+					recordingInput ??= createTracktionDesktopRecordingInput(() => engine);
+					if (!recordingInput) throw new Error('The native Tracktion capture host is unavailable.');
+					return await recordingInput.request(options);
+				},
+				release(stream) { recordingInput?.release(stream); },
+			} }),
 			async renderProductAudioMix(...args) {
 				const { createTracktionAudioMixRenderer } = await import('../tracktion-editor-render.ts');
 				return await createTracktionAudioMixRenderer(store)(...args);

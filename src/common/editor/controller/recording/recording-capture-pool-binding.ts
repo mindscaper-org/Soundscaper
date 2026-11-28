@@ -11,16 +11,24 @@ interface RecordingCapturePoolBindingOptions {
 	readonly pool?: ReturnType<typeof createRecordingCapturePool>;
 	readonly mediaDevices?: RecordingMediaDevices;
 	readonly onChange: (sources: readonly RecordingPoolSource[]) => void;
+	readonly hardwareInput?: RecordingHardwareInput;
+}
+
+export interface RecordingHardwareInput {
+	request(options: HardwareRecordingInputOptions): Promise<MediaStream>;
+	release(stream: MediaStream): void;
 }
 
 /** Bind capture to this controller's host and translate its default-device sentinel. */
 export function createRecordingCapturePoolBinding(options: RecordingCapturePoolBindingOptions) {
+	const requestHardware = options.hardwareInput?.request ?? requestHardwareInput;
 	return options.pool || createRecordingCapturePool({
-		requestHardwareInput: (capture: HardwareRecordingInputOptions) => requestHardwareInput({
+		requestHardwareInput: (capture: HardwareRecordingInputOptions) => requestHardware({
 			...capture,
 			deviceId: capture.deviceId === RECORDING_DEFAULT_DEVICE_ID ? undefined : capture.deviceId,
 			mediaDevices: options.mediaDevices,
 		}),
+		releaseHardwareInput: options.hardwareInput?.release,
 		requestDisplayInput: (capture: DisplayRecordingInputOptions) => requestDisplayInput({
 			...capture, mediaDevices: options.mediaDevices,
 		}),

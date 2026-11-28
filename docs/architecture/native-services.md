@@ -135,6 +135,12 @@ protocol or project authority.
 
 ## Soundscaper audio and plug-ins
 
+The Tracktion desktop runtime feeds the editor's default microphone through a
+Tracktion wave-input consumer. A dedicated capture peer opens the input without
+changing the playback Edit. It supplies bounded float PCM packets to the capture
+worklet, and the existing recorder owns waveform preview, take placement,
+recovery, and undo.
+
 Native audio reuses the editor's recording routing, transport, effect graph,
 automation, freeze, and per-path delay-compensation models. It does not create a
 second device preference or render model.

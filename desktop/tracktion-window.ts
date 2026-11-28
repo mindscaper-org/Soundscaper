@@ -9,6 +9,7 @@ import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-proje
 import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
 import { serveStaticFile } from './protocol.js';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
+import { createTracktionLiveInputService, tracktionLiveInputChannels } from './tracktion-live-input.ts';
 import type { TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
 import type { TracktionLaunch } from './tracktion-peer.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
@@ -66,10 +67,12 @@ export async function openTracktionWindow(options: {
 		options.pluginLibrary ?? options.offlineEffects,
 	);
 	const renders = createTracktionSnapshotRenderService({ scratchRoot: options.scratchRoot, startPeer });
+	const audioPreferences = tracktionAudioPreferences(join(app.getPath('userData'), 'Tracktion Audio Setup.json'));
+	const capture = createTracktionLiveInputService({ scratchRoot: options.scratchRoot, preferences: audioPreferences, startPeer });
 	const service = new TracktionProjectService({
 		...(options.dialogs ?? projectDialogs(window)),
 		scratchRoot: options.scratchRoot,
-		audioPreferences: tracktionAudioPreferences(join(app.getPath('userData'), 'Tracktion Audio Setup.json')),
+		audioPreferences,
 		...(options.pluginLibrary ? { pluginLibrary: options.pluginLibrary } : {}),
 		isOwnerCurrent: (owner) => owner === window && !window.isDestroyed(),
 		onProjectLost: (owner, sessionId, message) => {
@@ -86,6 +89,9 @@ export async function openTracktionWindow(options: {
 	registerTracktionProjectIpc({ handle, ownerFor: () => window, service });
 	handle(TRACKTION_RENDER_SNAPSHOT, (_event, value) => renders.render(value));
 	handle(TRACKTION_CANCEL_SNAPSHOT_RENDER, (_event, value) => renders.cancel(value));
+	handle(tracktionLiveInputChannels.open, (_event, value) => capture.open(value));
+	handle(tracktionLiveInputChannels.read, (_event, value) => capture.read(value));
+	handle(tracktionLiveInputChannels.close, (_event, value) => capture.close(value));
 	let disposal: Promise<void> | undefined;
 	function dispose(): Promise<void> {
 		if (disposal) return disposal;
@@ -93,8 +99,9 @@ export async function openTracktionWindow(options: {
 		ipcMain.removeHandler(TRACKTION_OPEN_PLAYBACK);
 		ipcMain.removeHandler(TRACKTION_RENDER_SNAPSHOT);
 		ipcMain.removeHandler(TRACKTION_CANCEL_SNAPSHOT_RENDER);
+		for (const channel of Object.values(tracktionLiveInputChannels)) ipcMain.removeHandler(channel);
 		browserSession.protocol.unhandle(SCHEME);
-		disposal = Promise.all([service.dispose(), renders.dispose()]).then(() => undefined);
+		disposal = Promise.all([service.dispose(), renders.dispose(), capture.dispose()]).then(() => undefined);
 		return disposal;
 	}
 	window.once('closed', () => { void dispose().catch(console.error); });
