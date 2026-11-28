@@ -30,7 +30,7 @@ inline Windows read (const AudioClipBase& clip)
     return { readWindow (windows, "inFrom", "inTo"), readWindow (windows, "outFrom", "outTo") };
 }
 
-inline Windows capture (Clip& clip, TimePosition split)
+inline Windows capture (Clip& clip, std::optional<TimePosition> split = std::nullopt)
 {
     auto audio = dynamic_cast<WaveAudioClip*> (&clip);
     if (audio == nullptr || audio->getAutoCrossfade())
@@ -43,7 +43,7 @@ inline Windows capture (Clip& clip, TimePosition split)
     {
         if (original)
             return std::optional<TimeRange> (*original + mediaOrigin);
-        if (fade.getStart() < split && split < fade.getEnd())
+        if (! fade.isEmpty() && (! split || (fade.getStart() < *split && *split < fade.getEnd())))
             return std::optional<TimeRange> (fade);
         return std::optional<TimeRange> {};
     };

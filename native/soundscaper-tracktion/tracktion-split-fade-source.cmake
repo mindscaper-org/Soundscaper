@@ -30,6 +30,44 @@ bool containsAnyMIDIClips]=] [=[
 }
 
 bool containsAnyMIDIClips]=] code "${code}")
+	# Range removal should retain the original gain at every surviving media
+	# sample, including when it removes the whole fade at one clip edge.
+	string(REPLACE [=[
+        if (auto newClip = split (c, range.getStart()))
+        {
+            newClip->setStart (range.getEnd(), true, false);
+            c.setEnd (range.getStart(), true);
+            c.deselect();
+
+            newClips.add (newClip);
+]=] [=[
+        const auto retainedFades = soundscaper_split_fade::capture (c);
+        if (auto newClip = split (c, range.getStart()))
+        {
+            newClip->setStart (range.getEnd(), true, false);
+            c.setEnd (range.getStart(), true);
+            c.deselect();
+            soundscaper_split_fade::store (c, retainedFades);
+            soundscaper_split_fade::store (*newClip, retainedFades);
+
+            newClips.add (newClip);
+]=] code "${code}")
+	string(REPLACE [=[
+        c.trimAwayOverlap (range);
+
+        // A range ending a rounding error inside the clip would otherwise leave a sliver of it behind
+        if (c.getPosition().getLength() < Clip::minimumLength)
+            c.removeFromParent();
+]=] [=[
+        const auto retainedFades = soundscaper_split_fade::capture (c);
+        c.trimAwayOverlap (range);
+
+        // A range ending a rounding error inside the clip would otherwise leave a sliver of it behind
+        if (c.getPosition().getLength() < Clip::minimumLength)
+            c.removeFromParent();
+        else if (c.getPosition().time != pos.time)
+            soundscaper_split_fade::store (c, retainedFades);
+]=] code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${clip_owner}" CONTENT "${code}" @ONLY)
 
 	set(node_builder "modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp")
