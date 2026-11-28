@@ -442,28 +442,29 @@ for (const selected of [false, true]) test(`the project chooser starts the Track
 	assert.deepEqual(workers[0]?.requests, ['open']);
 });
 
-test('same-name saved Edits have distinguishable chooser labels and keep their own identity', async (context) => {
+test('saved Edits with visually identical names have distinct choices and keep their raw titles and IDs', async (context) => {
 	const { chooser, window } = browserFixture(context);
 	window.document.documentElement.lang = 'en-GB';
 	const date = Date.UTC(2026, 10, 27, 12);
+	const formatted = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'medium' }).format(date);
 	const record = (name: string, updated: number) => ({ name, generation: 2, updated });
 	await seedSavedProject(context, {
-		[savedId]: record('Same name', date),
-		['5'.repeat(32)]: record('Same name', date - 24 * 60 * 60 * 1000),
+		[savedId]: record('Same  name', date),
+		['5'.repeat(32)]: record('Same   name', date - 24 * 60 * 60 * 1000),
 		['6'.repeat(32)]: record('Same name', date),
 		['7'.repeat(32)]: 2,
 		['8'.repeat(32)]: 3,
 		['9'.repeat(32)]: record('Unique name', date),
 		['a'.repeat(32)]: record('Cancel', date),
+		['b'.repeat(32)]: record(`Same   name (${formatted})`, date),
 	});
 	const worker = new ProjectWorker();
 	const bridge = createTracktionWebBridge(() => worker as unknown as Worker);
 	const opening = bridge.request({ kind: 'open' });
 	const dialog = await Promise.race([chooser, opening.then(() => assert.fail('The saved project chooser never opened'))]);
 	const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('button')];
-	assert.equal(new Set(buttons.map((button) => button.textContent)).size, buttons.length);
+	assert.equal(new Set(buttons.map((button) => button.textContent?.replace(/\s+/gu, ' ').trim())).size, buttons.length);
 	const latest = buttons.find((button) => button.value === savedId);
-	const formatted = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'medium' }).format(date);
 	assert.ok(latest);
 	assert.ok(latest.textContent?.includes(formatted));
 	assert.equal(buttons.find((button) => button.value === '9'.repeat(32))?.textContent, 'Unique name');
@@ -472,7 +473,7 @@ test('same-name saved Edits have distinguishable chooser labels and keep their o
 
 	dialog.returnValue = latest.value;
 	dialog.dispatchEvent(new window.Event('close'));
-	assert.equal((await opening)?.name, 'Same name');
+	assert.equal((await opening)?.name, 'Same  name');
 	assert.deepEqual(worker.requests, ['open']);
 });
 

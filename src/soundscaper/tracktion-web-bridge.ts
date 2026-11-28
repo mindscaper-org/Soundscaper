@@ -295,6 +295,8 @@ function requestFile(accept: string): Promise<File | null> {
 	});
 }
 
+const projectChoiceKey = (label: string): string => label.replace(/\s+/gu, ' ').trim();
+
 async function chooseProject(): Promise<TracktionLocalProject | null> {
 	const { listTracktionProjects } = await import('./tracktion-web-project-library.ts');
 	const projects = await listTracktionProjects();
@@ -304,30 +306,32 @@ async function chooseProject(): Promise<TracktionLocalProject | null> {
 	heading.textContent = copy.projectsTitle;
 	dialog.setAttribute('aria-label', copy.projectsTitle);
 	dialog.append(heading);
-	const usedLabels = new Set<string>([copy.cancel]);
+	const usedLabels = new Set<string>([projectChoiceKey(copy.cancel)]);
 	const repeatedNames = new Set<string>();
 	for (const { name } of projects) {
-		if (usedLabels.has(name)) repeatedNames.add(name);
-		usedLabels.add(name);
+		const key = projectChoiceKey(name);
+		if (usedLabels.has(key)) repeatedNames.add(key);
+		usedLabels.add(key);
 	}
 	const suffixes = new Map<string, number>();
 	let dates: Intl.DateTimeFormat | undefined;
 	for (const project of projects) {
 		let label = project.name;
-		if (repeatedNames.has(project.name)) {
+		if (repeatedNames.has(projectChoiceKey(project.name))) {
 			const updated = new Date(project.updated);
 			if (project.updated > 0 && Number.isFinite(updated.getTime())) {
 				dates ??= new Intl.DateTimeFormat(document.documentElement.lang || undefined, { dateStyle: 'medium', timeStyle: 'medium' });
 				label = `${label} (${dates.format(updated)})`;
 			}
 			const base = label;
-			let suffix = suffixes.get(base) ?? 0;
-			while (usedLabels.has(label)) {
+			const key = projectChoiceKey(base);
+			let suffix = suffixes.get(key) ?? 0;
+			while (usedLabels.has(projectChoiceKey(label))) {
 				suffix += 1;
 				label = `${base} (${suffix})`;
 			}
-			suffixes.set(base, suffix);
-			usedLabels.add(label);
+			suffixes.set(key, suffix);
+			usedLabels.add(projectChoiceKey(label));
 		}
 		dialog.append(projectDialogButton(dialog, label, project.id));
 	}
