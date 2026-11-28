@@ -30,6 +30,18 @@ async function verifyTracktionMenuTheme(page, file) {
 	assert.deepEqual(await paint(), initial);
 }
 
+async function verifyTracktionPolicy(page, site) {
+	const link = page.getByRole('link', { name: 'Privacy & Code signing policy', exact: true });
+	const dialog = page.getByRole('dialog', { name: 'Privacy Policy', exact: true });
+	await link.focus();
+	await page.keyboard.press('Enter');
+	await dialog.getByRole('heading', { name: '14. Code signing policy', exact: true }).waitFor({ timeout: 5_000 });
+	assert.equal(page.url(), site.href);
+	await page.keyboard.press('Escape');
+	await dialog.waitFor({ state: 'detached' });
+	assert.equal(await link.evaluate((element) => element.ownerDocument.activeElement === element), true);
+}
+
 const site = new URL(process.argv[2] ?? 'http://127.0.0.1:4321/en/');
 for (const browserType of [chromium, firefox, webkit]) {
 	const browser = await browserType.launch();
@@ -47,6 +59,7 @@ for (const browserType of [chromium, firefox, webkit]) {
 		const file = page.getByText('File', { exact: true });
 		const open = page.getByRole('button', { name: 'Open projects', exact: true });
 		await verifyTracktionMenuTheme(page, file);
+		await verifyTracktionPolicy(page, site);
 		await editing.click();
 		await file.click();
 		assert.equal(await editing.locator('..').getAttribute('open'), null, 'opening File closes the Editing tools menu');
