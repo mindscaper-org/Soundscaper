@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { EngineRenderMixOptions } from '../../engine/public-api.ts';
+
 /**
  * The offline render one delivery asks for.
  *
@@ -17,6 +19,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type RuntimeValue = any;
 
+export type ProductAudioMixRenderer = (project: unknown, range: EngineRenderMixOptions, signal: AbortSignal | null) => Promise<Readonly<{
+	channels: readonly Float32Array[];
+	sampleRate: number;
+	frameCount: number;
+}> | null>;
+
 export interface ExportSnapshotRendererRuntime {
 	readonly options: RuntimeValue;
 	readonly sourceBuffers: RuntimeValue;
@@ -28,7 +36,7 @@ export interface ExportSnapshotRendererRuntime {
 }
 
 export interface ExportSnapshotRenderer {
-	renderSnapshot(snapshot: RuntimeValue, range: RuntimeValue, sourceMap?: RuntimeValue, signal?: RuntimeValue, chunkSources?: RuntimeValue, prepareTimePitchCaches?: boolean): Promise<RuntimeValue>;
+	renderSnapshot(snapshot: RuntimeValue, range: RuntimeValue, sourceMap?: RuntimeValue, signal?: RuntimeValue, chunkSources?: RuntimeValue, prepareTimePitchCaches?: boolean, useProductMix?: boolean): Promise<RuntimeValue>;
 	withRenderProgress(range: RuntimeValue): RuntimeValue;
 	/** Explicit private-entry capability; custom supplied renderers without it remain sequential. */
 	createOwnedEntryRenderer?(taskProgress: RuntimeValue, reportProgress: (value: number) => void): ExportSnapshotRenderer;
@@ -48,6 +56,7 @@ async function renderSnapshot(
 	signal: RuntimeValue = null,
 	chunkSources: RuntimeValue = null,
 	prepareTimePitchCaches = true,
+	useProductMix = false,
 ) {
 	throwIfAborted(signal);
 	if (typeof options.renderSnapshot === 'function') {
@@ -56,6 +65,12 @@ async function renderSnapshot(
 			: await options.renderSnapshot(snapshot, range, sourceMap, signal, chunkSources);
 		throwIfAborted(signal);
 		return rendered;
+	}
+	const renderProductMix: ProductAudioMixRenderer | undefined = options.renderProductAudioMix;
+	if (useProductMix && renderProductMix) {
+		const rendered = await renderProductMix(snapshot, range, signal);
+		throwIfAborted(signal);
+		if (rendered) return rendered;
 	}
 	if (prepareTimePitchCaches) await prepareCommittedTimePitchCaches(snapshot, signal);
 	const renderEngine = createCacheAwareRenderEngine();

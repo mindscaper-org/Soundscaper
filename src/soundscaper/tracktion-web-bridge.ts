@@ -8,6 +8,7 @@ import type {
 	TracktionTransportObservation, TracktionTransportView,
 } from './tracktion-project-contract.ts';
 import { startTracktionRecording } from './tracktion-transport.ts';
+import type { TracktionSnapshotRenderRange } from './tracktion-snapshot-render-contract.ts';
 import { TracktionWebAudio } from './tracktion-web-audio.ts';
 import type { TracktionLocalProject } from './tracktion-web-project-library.ts';
 import { requireTracktionWebUpload, validateTracktionWebWave } from './tracktion-web-upload.ts';
@@ -24,6 +25,7 @@ const projectNameLimit = 128;
 
 export interface TracktionWebBridge extends TracktionProjectBridge {
 	openPlaybackArchive(archive: Blob): Promise<TracktionOpenedProject>;
+	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange): Promise<ArrayBuffer>;
 	dispose(): Promise<void>;
 }
 
@@ -233,6 +235,12 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			const name = 'Soundscaper playback';
 			const reply = await send({ kind: 'openLegacyArchive', project: handle(), name }, () => archive.arrayBuffer());
 			return await describeOpened(name, reply, true);
+		},
+		async renderSnapshot(opened, range) {
+			if (project?.sessionId !== opened.sessionId) throw new Error('This Tracktion project handle has expired');
+			const reply = await send({ kind: 'renderPcm', revision: opened.project.revision, asset: handle(), ...range });
+			if (!reply.output) throw new Error('The Tracktion browser worker did not return float PCM');
+			return reply.output;
 		},
 		async dispose() {
 			if (worker) disposeWorker(worker, new Error('The Tracktion playback session closed'));

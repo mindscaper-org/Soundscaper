@@ -57,6 +57,14 @@ with an optional detector track. Routes use native Edit state and support undo
 and redo. The session checks the proposed connection against output, sidechain,
 submix, and auxiliary dependencies before creating it.
 
+The shared Export Audio dialog uses Tracktion for offline stereo mixes that a
+Tracktion Edit can represent. Each export stages an Edit isolated from the
+live playback session. The renderer returns project-rate
+float PCM with the planned pre-roll. Soundscaper discards that pre-roll before
+applying the selected output channel mapping, encoding, metadata, conformance,
+and publication. Streaming, loop delivery, effect tails, and unsupported
+project projections use the shared renderer until those paths are ported.
+
 The shared editor uses the automation model below.
 
 Each lane declares one timebase: `absolute-samples` stores nonnegative project

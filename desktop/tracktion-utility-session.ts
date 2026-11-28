@@ -111,7 +111,7 @@ export async function startTracktionUtilitySession(
 		busy = true;
 		sequence += 1;
 		try {
-			effectRender = command.kind === 'render' ? createTracktionOfflineRender(effects) : undefined;
+			effectRender = command.kind === 'render' || command.kind === 'renderPcm' ? createTracktionOfflineRender(effects) : undefined;
 			const reply = await waitForReply(tracktionCommandTimeout(command) + 1_000, () => {
 				child.postMessage({ kind: 'request', sequence, command });
 			});

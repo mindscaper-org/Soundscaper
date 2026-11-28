@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
+
 import { MIDI_COMPACT_SCORE_FEATURE_ID } from '../common/editor/midi-compact-score.ts';
 import { readMidiClip } from '../common/editor/midi-model.ts';
 import type { MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
@@ -17,7 +19,7 @@ interface EditMedia {
 }
 
 function unsupported(feature: string): never {
-	throw new Error(`This Soundscaper project uses ${feature}, which Tracktion project conversion does not support yet.`);
+	throw new UnsupportedTracktionProjection(`This Soundscaper project uses ${feature}, which Tracktion project conversion does not support yet.`);
 }
 
 export function buildLegacyTracktionEdit(project: SoundscaperProject) {

@@ -208,7 +208,7 @@ async function run(message: CommandMessage): Promise<WorkerReply> {
 	const runtime = scope.Module as WasmRuntime;
 	const archive = request.kind === 'archive' || request.kind === 'openArchive';
 	const importing = request.kind === 'import' || request.kind === 'importFile' || request.kind === 'openArchive';
-	const exporting = request.kind === 'render' || request.kind === 'archive';
+	const exporting = request.kind === 'render' || request.kind === 'renderPcm' || request.kind === 'archive';
 	let path: string | undefined;
 	try {
 		if (request.kind === 'create' || request.kind === 'open' || request.kind === 'openLegacyArchive') return await openProject(runtime, message);

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { watch } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -12,6 +13,7 @@ import { legacySoundscaperArchive } from '../native/soundscaper-tracktion/tests/
 import { sidechainProjectEntries } from '../native/soundscaper-tracktion/tests/sidechain_fixture.ts';
 import { waveData, wavFixture } from '../native/soundscaper-tracktion/tests/wave_fixture.ts';
 import { verifyTracktionExistingUi } from './lib/tracktion-existing-ui-check.ts';
+import { verifyTracktionExportAudio } from './lib/tracktion-export-audio-check.ts';
 import { verifyTracktionPlaySelection } from './lib/tracktion-play-selection-check.ts';
 import { assertTracktionRoutingMix, verifyTracktionRoutingControls } from './lib/tracktion-routing-check.ts';
 
@@ -39,7 +41,13 @@ try {
 	else {
 		await verifyTracktionExistingUi(window);
 		await verifyTracktionPlaySelection(window);
-		console.log('The existing Soundscaper editor drove the native Tracktion transport.');
+		const renderRoot = join(await application.evaluate(({ app }) => app.getPath('userData')), 'Edit Sessions');
+		let nativeRender = false;
+		const renders = watch(renderRoot, (_event, path) => { if (path?.startsWith('render-')) nativeRender = true; });
+		try { await verifyTracktionExportAudio(window); }
+		finally { renders.close(); }
+		assert.equal(nativeRender, true, 'The existing Export Audio dialog started the native Tracktion renderer.');
+		console.log('The existing Soundscaper editor played and exported through native Tracktion.');
 	}
 } finally {
 	try { await application?.close(); }

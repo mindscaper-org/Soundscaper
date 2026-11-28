@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
+
 type Attributes = Readonly<Record<string, string | number | boolean>>;
 
 export function colour(color: string): Attributes {
@@ -19,7 +21,7 @@ function escapeAttribute(text: string): string {
 		const value = character.codePointAt(0)!;
 		if ((value < 32 && character !== '\t' && character !== '\r' && character !== '\n')
 			|| (value >= 0xd800 && value <= 0xdfff) || value === 0xfffe || value === 0xffff) {
-			throw new Error('A Soundscaper name contains a character that Tracktion cannot save.');
+			throw new UnsupportedTracktionProjection('A Soundscaper name contains a character that Tracktion cannot save.');
 		}
 	}
 	return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')

@@ -14,6 +14,7 @@ import { exerciseInterruptedExport } from './export_peer_fixture.ts';
 import { writeFileSizeLimitedPeer } from './file-size-limited-peer-fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 import './delete_fade_peer_test.ts';
+import './float_render_peer_test.ts';
 import './split_fade_peer_test.ts';
 import './split_stretch_peer_test.ts';
 import './trim_fade_peer_test.ts';

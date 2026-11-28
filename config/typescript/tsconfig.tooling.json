@@ -41,6 +41,7 @@
 		"../../scripts/lib/module-*.ts",
 		"../../scripts/lib/tracktion-clip-effect-playback-check.ts",
 		"../../scripts/lib/tracktion-existing-ui-check.ts",
+		"../../scripts/lib/tracktion-export-audio-check.ts",
 		"../../scripts/lib/tracktion-legacy-project-check.ts",
 		"../../scripts/lib/tracktion-wasm-command-check.ts",
 		"../../scripts/lib/tracktion-narrow-menus-check.ts",

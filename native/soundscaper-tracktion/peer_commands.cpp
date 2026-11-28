@@ -428,14 +428,18 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		if (kind != "save") return peer_reply::applyHistoryEdit(session, revision, kind == "redo");
 		return peer_reply::saveProject(session, revision);
 	}
-	else if (kind == "render")
+	else if (kind == "render" || kind == "renderPcm")
 	{
-		const auto ranged = request.hasProperty("start") || request.hasProperty("end");
+		const auto floatPcm = kind == "renderPcm";
+		const auto ranged = floatPcm || request.hasProperty("start") || request.hasProperty("end");
 		if (ranged) requireFields(request, {"revision", "start", "end", "asset"});
 		else requireFields(request, {"revision", "asset"});
 		const auto start = ranged ? integer("start") : Frame{};
 		const auto end = ranged ? integer("end") : session.mixEnd();
-		session.render(revision, exchangeFile(exchange, request, "output", ".wav"), start, end, nullptr, effects);
+		if (floatPcm && end - start > 8 * 1024 * 1024)
+			throw std::invalid_argument("The Tracktion float PCM range exceeds 64 MiB");
+		session.render(revision, exchangeFile(exchange, request, "output", ".wav"), start, end, nullptr, effects,
+			floatPcm ? Session::RenderFormat::float32 : Session::RenderFormat::wav16);
 	}
 #if ! JUCE_WASM
 	else if (kind == "insertOfflineEffect")

@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
+
 import { MIDI_COMPACT_SCORE_KEY } from '../common/editor/midi-compact-score.ts';
 import type { MidiFileEvent } from '../common/editor/midi-file-types.ts';
 import { MIDI_EXTENSION_KEY, readMidiTrack, type MidiClipData, type MidiNote } from '../common/editor/midi-model.ts';
@@ -100,5 +102,5 @@ function controller(event: MidiFileEvent, beatPerFrame: number): string {
 }
 
 function unsupportedMidi(feature: string): never {
-	throw new Error(`Tracktion project conversion does not support this legacy MIDI ${feature} yet.`);
+	throw new UnsupportedTracktionProjection(`Tracktion project conversion does not support this legacy MIDI ${feature} yet.`);
 }

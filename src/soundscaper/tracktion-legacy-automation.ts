@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
+
 import type { MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
@@ -39,5 +41,5 @@ export function legacyFaderPosition(gain: number): number {
 }
 
 function unsupported(detail: string): Error {
-	return new Error(`This Soundscaper project uses automation ${detail} that Tracktion project conversion does not support yet.`);
+	return new UnsupportedTracktionProjection(`This Soundscaper project uses automation ${detail} that Tracktion project conversion does not support yet.`);
 }

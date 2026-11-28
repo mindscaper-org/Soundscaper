@@ -222,8 +222,10 @@ public:
 	std::optional<ClipId> finishRecording(Revision, bool discard);
 
 	Frame mixEnd() const;
+	enum class RenderFormat { wav16, float32 };
 	void render(Revision, const juce::File& output, Frame start, Frame end,
-	            const std::atomic_bool* cancelled = nullptr, OfflineEffectHost* effects = nullptr);
+	            const std::atomic_bool* cancelled = nullptr, OfflineEffectHost* effects = nullptr,
+	            RenderFormat = RenderFormat::wav16);
 
 private:
 	void watchAudioDevice();

@@ -10,9 +10,11 @@ import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
 import { serveStaticFile } from './protocol.js';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
 import type { TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
+import type { TracktionLaunch } from './tracktion-peer.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import { registerTracktionProjectIpc, TRACKTION_OPEN_PLAYBACK, TRACKTION_PROJECT_LOST, TRACKTION_PROJECT_REQUEST } from './tracktion-project-ipc.ts';
 import { TracktionProjectService } from './tracktion-project-service.ts';
+import { createTracktionSnapshotRenderService, TRACKTION_CANCEL_SNAPSHOT_RENDER, TRACKTION_RENDER_SNAPSHOT } from './tracktion-snapshot-render.ts';
 import { startTracktionUtilitySession } from './tracktion-utility-session.ts';
 
 const SCHEME = 'soundscaper-tracktion-app';
@@ -59,6 +61,11 @@ export async function openTracktionWindow(options: {
 		}) === 1) event.preventDefault();
 	});
 
+	const startPeer = (launch: Omit<TracktionLaunch, 'executable' | 'mode'> & ({ mode: 'open' } | { mode: 'create'; sampleRate: number })) => startTracktionUtilitySession(
+		utilityProcess.fork, options.utilityEntry ?? resolve(import.meta.dirname, 'tracktion-utility-process.ts'), { ...launch, executable },
+		options.pluginLibrary ?? options.offlineEffects,
+	);
+	const renders = createTracktionSnapshotRenderService({ scratchRoot: options.scratchRoot, startPeer });
 	const service = new TracktionProjectService({
 		...(options.dialogs ?? projectDialogs(window)),
 		scratchRoot: options.scratchRoot,
@@ -70,23 +77,24 @@ export async function openTracktionWindow(options: {
 				window.webContents.send(TRACKTION_PROJECT_LOST, sessionId, message);
 			}
 		},
-		startPeer: (launch) => startTracktionUtilitySession(
-			utilityProcess.fork, options.utilityEntry ?? resolve(import.meta.dirname, 'tracktion-utility-process.ts'), { ...launch, executable },
-			options.pluginLibrary ?? options.offlineEffects,
-		),
+		startPeer,
 	});
 	const { handle } = createTrustedDesktopIpc({
 		ipcMain, windowFor: () => window.isDestroyed() ? null : window,
 		assertDocumentUrl: (url) => { if (url !== EDITOR_URL) throw new Error('The Tracktion editor document is invalid.'); },
 	});
 	registerTracktionProjectIpc({ handle, ownerFor: () => window, service });
+	handle(TRACKTION_RENDER_SNAPSHOT, (_event, value) => renders.render(value));
+	handle(TRACKTION_CANCEL_SNAPSHOT_RENDER, (_event, value) => renders.cancel(value));
 	let disposal: Promise<void> | undefined;
 	function dispose(): Promise<void> {
 		if (disposal) return disposal;
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
 		ipcMain.removeHandler(TRACKTION_OPEN_PLAYBACK);
+		ipcMain.removeHandler(TRACKTION_RENDER_SNAPSHOT);
+		ipcMain.removeHandler(TRACKTION_CANCEL_SNAPSHOT_RENDER);
 		browserSession.protocol.unhandle(SCHEME);
-		disposal = service.dispose();
+		disposal = Promise.all([service.dispose(), renders.dispose()]).then(() => undefined);
 		return disposal;
 	}
 	window.once('closed', () => { void dispose().catch(console.error); });

@@ -60,7 +60,7 @@ export function launchTracktionPeer(options: TracktionLaunch, createEffectRender
 		let effectRender: TracktionOfflineEffectRender | undefined;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
-			effectRender = command.kind === 'render' ? createEffectRender() : undefined;
+			effectRender = command.kind === 'render' || command.kind === 'renderPcm' ? createEffectRender() : undefined;
 			const deadline = new Promise<never>((_, reject) => {
 				timer = setTimeout(() => { reject(new Error('The Tracktion command timed out.')); }, tracktionCommandTimeout(command));
 				timer.unref();

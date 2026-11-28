@@ -5,6 +5,7 @@ import { chromium, firefox, webkit } from 'playwright-core';
 
 import { verifyTracktionClipEffectPlayback } from './lib/tracktion-clip-effect-playback-check.ts';
 import { verifyTracktionExistingUi } from './lib/tracktion-existing-ui-check.ts';
+import { verifyTracktionExportAudio } from './lib/tracktion-export-audio-check.ts';
 import { verifyTracktionWebLegacyProject } from './lib/tracktion-legacy-project-check.ts';
 import { verifyTracktionNarrowMenus, verifyTracktionScrollableMenus } from './lib/tracktion-narrow-menus-check.ts';
 import { verifyTracktionPlaySelection } from './lib/tracktion-play-selection-check.ts';
@@ -98,7 +99,8 @@ for (const browserType of [chromium, firefox, webkit]) {
 		if (!probe) {
 			await verifyTracktionExistingUi(await browser.newPage(), site);
 			await verifyTracktionPlaySelection(await browser.newPage(), site);
-			console.log(`${browserType.name()} played through Tracktion from the Soundscaper editor.`);
+			await verifyTracktionExportAudio(await browser.newPage(), site);
+			console.log(`${browserType.name()} played and exported through Tracktion from the Soundscaper editor.`);
 			continue;
 		}
 		if (browserType === chromium) await verifyTracktionEmbeddedMicrophonePolicy(browser, site);

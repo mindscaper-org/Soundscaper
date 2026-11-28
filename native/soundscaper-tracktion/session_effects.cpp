@@ -14,7 +14,6 @@ namespace
 {
 constexpr int isolatedEffectBlockSize = 128;
 constexpr int nativeRenderBlockSize = 1024;
-constexpr int renderWavBitDepth = 16;
 // Match the professional scan bound before allocating Tracktion compensation buffers.
 constexpr int maximumLatencyFrames = 1'048'576;
 const juce::Identifier formatProperty("soundscaperEffectFormat");
@@ -140,14 +139,15 @@ private:
 	std::vector<OfflineEffectPlugin*> effects;
 };
 
-bool isCompleteWav(const juce::File& file, int sampleRate, Frame frames)
+bool isCompleteWav(const juce::File& file, int sampleRate, Frame frames, int bitDepth)
 {
 	auto input = file.createInputStream();
 	if (!input) return false;
 	juce::WavAudioFormat format;
 	const std::unique_ptr<juce::AudioFormatReader> reader(format.createReaderFor(input.release(), true));
 	return reader && reader->sampleRate == sampleRate && reader->numChannels == 2
-		&& reader->bitsPerSample == renderWavBitDepth && reader->lengthInSamples == frames;
+		&& reader->bitsPerSample == bitDepth && reader->usesFloatingPointData == (bitDepth == 32)
+		&& reader->lengthInSamples == frames;
 }
 
 std::optional<Frame> writeStretchedWave(te::Engine& engine, const te::AudioFile& source,
@@ -318,7 +318,7 @@ Frame Session::State::mixEnd() const
 }
 
 void Session::render(Revision expected, const juce::File& output, Frame start, Frame end,
-                     const std::atomic_bool* cancelled, OfflineEffectHost* effects)
+                     const std::atomic_bool* cancelled, OfflineEffectHost* effects, RenderFormat format)
 {
 	auto& s = *state;
 	s.checkRevision(expected);
@@ -326,6 +326,7 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	const auto until = s.position(end);
 	if (end <= start || output.exists() || output.isSymbolicLink() || !output.hasFileExtension("wav"))
 		throw std::invalid_argument("Render requires a valid range and a new WAV file");
+	const auto bitDepth = format == RenderFormat::float32 ? 32 : 16;
 	const auto isCancelled = [cancelled] { return cancelled != nullptr && cancelled->load(); };
 	if (isCancelled())
 		throw std::runtime_error("The Tracktion render was cancelled");
@@ -355,7 +356,7 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	params.tracksToDo = te::toBitSet(te::getAllTracks(*renderEdit));
 	params.sampleRateForAudio = s.sampleRate;
 	params.blockSizeForAudio = bindings.renderBlockSize();
-	params.bitDepth = renderWavBitDepth;
+	params.bitDepth = bitDepth;
 	params.canRenderInMono = false;
 	params.checkNodesForAudio = false;
 	params.useMasterPlugins = true;
@@ -368,7 +369,7 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 		throw std::runtime_error("The Tracktion render was cancelled");
 	if (bindings.failed.load())
 		throw std::invalid_argument("An isolated Tracktion effect failed during rendering");
-	if (task->errorMessage.isNotEmpty() || !isCompleteWav(staging.getFile(), s.sampleRate, end - start))
+	if (task->errorMessage.isNotEmpty() || !isCompleteWav(staging.getFile(), s.sampleRate, end - start, bitDepth))
 		throw std::invalid_argument("Tracktion could not write a complete WAV export");
 	if (!staging.overwriteTargetFileWithTemporary())
 		throw std::invalid_argument("Tracktion could not publish the WAV export");

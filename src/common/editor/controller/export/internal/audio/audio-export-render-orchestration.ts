@@ -102,6 +102,7 @@ export interface AudioExportRenderOrchestrationRuntime {
 		signal: AbortSignal,
 		chunkSources: unknown | null,
 		prepareTimePitchCaches: boolean,
+		useProductMix?: boolean,
 	): Awaitable<ExportRenderSnapshot>;
 	readonly taskProgress?: Readonly<{
 		setActivePhase?(label: unknown, progress: Readonly<{
@@ -204,7 +205,8 @@ export async function renderAndEncodeAudioExport(
 				includeTail: plan.renderAsLoop || settings.includeTail ? plan.tailFrames / renderSampleRate : false,
 				outputFrames: plan.range.durationFrames + plan.tailFrames,
 				preRollFrames: plan.renderAsLoop ? false : Math.min(plan.range.startFrame, renderSampleRate * 10),
-			}, renderSources.sourceMap, signal, renderSources.chunkSources, renderSources.prepareTimePitchCaches);
+			}, renderSources.sourceMap, signal, renderSources.chunkSources, renderSources.prepareTimePitchCaches,
+				plan.mode === 'mix' && !plan.renderAsLoop);
 		throwIfAborted(signal);
 		if (plan.renderAsLoop) rendered = wrapLoopRender(encodingRuntime.audioBufferChannels(rendered), plan.range.durationFrames, rendered.sampleRate);
 	} catch (error) {

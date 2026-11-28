@@ -230,7 +230,8 @@ browser uses the WASM worker and its AudioWorklet. Repeated playback of the same
 document snapshot reuses the session. Play Selection temporarily overrides the
 saved loop and caps the Tracktion graph's output at the selection's exclusive
 end frame, accounting for graph latency. The existing editor continues to own
-document editing, storage, recording, and export while those paths are migrated.
+document editing, storage, and recording. It also plans and publishes audio
+exports.
 
 Opening a Soundscaper family-v1 `.sscape` or `.scape` archive creates a separate
 Tracktion Edit. The converter verifies the Scape document and audio digests,

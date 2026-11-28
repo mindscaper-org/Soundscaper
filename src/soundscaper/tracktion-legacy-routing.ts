@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
+
 import { defaultMixerChannelMapV21, type MixerEdgePositionV21, type MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 import type { AudioTrackLeaf } from '../common/editor/project-media-types.ts';
@@ -66,5 +68,5 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 }
 
 function unsupportedRouting(): Error {
-	return new Error('This Soundscaper project uses mixer routing that Tracktion project conversion does not support yet.');
+	return new UnsupportedTracktionProjection('This Soundscaper project uses mixer routing that Tracktion project conversion does not support yet.');
 }

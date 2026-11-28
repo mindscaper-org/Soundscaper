@@ -41,6 +41,10 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 			playbackProjectService: createSoundscaperPlaybackProjectService(), scapeProjectRuntime: createSoundscaperScapeNativeRuntime(),
 			confirmMonoConversion: monoConfirmation.confirm, confirmFileSizeWarning: sizeConfirmation.confirm,
 			playbackEngineFactory: (options = {}) => createTracktionEditorEngine(options, createTracktionEditorPlayback(store)),
+			async renderProductAudioMix(...args) {
+				const { createTracktionAudioMixRenderer } = await import('../tracktion-editor-render.ts');
+				return await createTracktionAudioMixRenderer(store)(...args);
+			},
 		});
 	},
 	constructionCleanupMessage: 'Soundscaper startup and cleanup both failed.',
