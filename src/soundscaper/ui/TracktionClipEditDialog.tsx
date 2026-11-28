@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { useMemo, useState, type ReactElement } from 'react';
+import { useMemo, useState } from 'react';
 
 import { EDIT_COMMAND_COPY_BY_LOCALE } from '../../common/i18n/edit-command-copy.js';
 import { CLIP_INTERACTIONS_COPY_BY_LOCALE } from '../../common/i18n/editor-clip-interactions-copy.ts';
 import { PROJECT_COMMAND_COPY_BY_LOCALE } from '../../common/i18n/project-command-copy.js';
 import type { TracktionClipCommand, TracktionClipView, TracktionTrackView } from '../tracktion-project-contract.ts';
+import { renderTracktionClipOptions } from './tracktion-clip-display.tsx';
 import { TracktionEditForm } from './TracktionEditForm.tsx';
 import { useTracktionEditRetryFocus } from './useTracktionEditRetryFocus.ts';
 import { useTracktionModalDialog } from './useTracktionModalDialog.ts';
@@ -15,24 +16,6 @@ const titles: Record<TracktionClipCommand['kind'], string> = {
 	split: copy.tracktionSplitClip, trim: copy.tracktionTrimClip, moveClip: copy.tracktionMoveClip,
 	duplicateClip: copy.tracktionDuplicateClip, deleteClip: copy.liftDelete,
 };
-const renderedClipOptions = new WeakMap<TracktionClipView, ReactElement>();
-const optionLists = new WeakMap<readonly TracktionClipView[], readonly ReactElement[]>();
-
-function renderClipOption(clip: TracktionClipView): ReactElement {
-	const previous = renderedClipOptions.get(clip);
-	if (previous) return previous;
-	const option = <option key={clip.id} value={clip.id}>{clip.name} ({clip.start}–{clip.end})</option>;
-	renderedClipOptions.set(clip, option);
-	return option;
-}
-
-function renderClipOptions(clips: readonly TracktionClipView[]): readonly ReactElement[] {
-	const previous = optionLists.get(clips);
-	if (previous) return previous;
-	const options = clips.map(renderClipOption);
-	optionLists.set(clips, options);
-	return options;
-}
 
 export function TracktionClipEditDialog({ kind, clips, tracks, sourceTrackId, busy, failure, onApply, onDismiss }: {
 	readonly kind: TracktionClipCommand['kind'];
@@ -51,7 +34,7 @@ export function TracktionClipEditDialog({ kind, clips, tracks, sourceTrackId, bu
 	const clip = clips.find((candidate) => candidate.id === id) ?? clips[0];
 	const placing = kind === 'moveClip' || kind === 'duplicateClip';
 	const title = titles[kind];
-	const clipOptions = renderClipOptions(clips);
+	const clipOptions = renderTracktionClipOptions(clips);
 	const destinationOptions = useMemo(() => placing && tracks.map((track) => (
 		<option key={track.id} value={track.id}>{track.name}</option>)), [placing, tracks]);
 

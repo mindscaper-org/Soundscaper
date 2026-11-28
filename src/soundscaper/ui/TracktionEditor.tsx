@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { AUDIO_DEVICE_COPY_BY_LOCALE } from '../../common/i18n/audio-device-copy.js';
 import { EDIT_COMMAND_COPY_BY_LOCALE } from '../../common/i18n/edit-command-copy.js';
@@ -14,7 +14,7 @@ import {
 } from '../tracktion-automation-contract.ts';
 import type { TracktionEffectInstallation, TracktionEffectPage, TracktionEffectSlot } from '../tracktion-effect-contract.ts';
 import type {
-	TracktionClipCommand, TracktionClipView, TracktionPasteCommand, TracktionProjectBridge, TracktionRangeCommand,
+	TracktionClipCommand, TracktionPasteCommand, TracktionProjectBridge, TracktionRangeCommand,
 	TracktionTrackMix, TracktionTransportObservation,
 } from '../tracktion-project-contract.ts';
 import { startTracktionPlayback } from '../tracktion-transport.ts';
@@ -32,6 +32,7 @@ import { TracktionMixerDialog } from './TracktionMixerDialog.tsx';
 import { TracktionPasteDialog } from './TracktionPasteDialog.tsx';
 import { TracktionRangeEditDialog } from './TracktionRangeEditDialog.tsx';
 import { TracktionTrackSelector } from './TracktionTrackSelector.tsx';
+import { renderTracktionClipRows } from './tracktion-clip-display.tsx';
 import { labelTracktionTrackChoices } from './tracktion-track-labels.ts';
 import { useTracktionMenus } from './useTracktionMenus.ts';
 
@@ -39,15 +40,6 @@ const copy = PROJECT_COMMAND_COPY_BY_LOCALE.en;
 const editCopy = EDIT_COMMAND_COPY_BY_LOCALE.en;
 const trackCopy = TRACK_COPY_BY_LOCALE.en;
 const transportCopy = TRANSPORT_COPY_BY_LOCALE.en;
-const renderedClipRows = new WeakMap<TracktionClipView, ReactElement>();
-
-function renderClipRow(clip: TracktionClipView): ReactElement {
-	const previous = renderedClipRows.get(clip);
-	if (previous) return previous;
-	const row = <li key={clip.id}>{clip.name} ({clip.start}–{clip.end})</li>;
-	renderedClipRows.set(clip, row);
-	return row;
-}
 type ProjectReplacement = Readonly<{ kind: 'open' | 'create' | 'archive' | 'close'; sessionId: string; revision: number }>;
 
 export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSetup = false, desktopEffects = false }: {
@@ -84,7 +76,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 	const trackOptions = useMemo(() => tracks.map((track) => <option key={track.id} value={track.id}>{track.name}</option>), [tracks]);
 	const clips = workspace?.clips;
 	const { clipRows, splittable } = useMemo(() => ({
-		clipRows: clips?.map(renderClipRow),
+		clipRows: clips && renderTracktionClipRows(clips),
 		splittable: clips?.filter((clip) => clip.end - clip.start > 1) ?? [],
 	}), [clips]);
 

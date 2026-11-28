@@ -92,6 +92,37 @@ void test('Tracktion clip dialogs share unchanged options and refresh a newly ac
 	assert.equal(labelsRead, 769);
 });
 
+void test('overlapping Tracktion clips have distinct choices that select the original clip IDs', async (context) => {
+	const { window, document, root } = await mountEditor(context);
+	const clips = [{ id: 'a', name: 'Same  take', start: 0, end: 128, sourceOffset: 0 },
+		{ id: 'b', name: 'Same take', start: 0, end: 128, sourceOffset: 256 },
+		{ id: 'c', name: 'Same take', start: 128, end: 256, sourceOffset: 0 }];
+	const tracks = [{ id: 'track', name: 'Voice', clipCount: clips.length }];
+	const edits: TracktionClipCommand[] = [];
+	const onApply = (edit: TracktionClipCommand) => { edits.push(edit); };
+	for (const kind of ['trim', 'moveClip', 'duplicateClip'] as const) {
+		await act(async () => root.render(<TracktionClipEditDialog key={kind} kind={kind} clips={clips} tracks={tracks}
+			sourceTrackId="track" busy={false} failure="" onApply={onApply} onDismiss={() => undefined} />));
+		const picker = document.querySelector<HTMLSelectElement>('dialog select');
+		const form = document.querySelector('dialog form');
+		assert.ok(picker && form);
+		assert.deepEqual(Array.from(picker.options, (option) => option.textContent), [
+			'Same take (0–128) (Clip 1)', 'Same take (0–128) (Clip 2)', 'Same take (128–256)',
+		]);
+		await act(async () => {
+			picker.value = 'b';
+			picker.dispatchEvent(new window.Event('change', { bubbles: true }));
+		});
+		await act(async () => { form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); });
+	}
+	assert.deepEqual(edits, [{ kind: 'trim', clipId: 'b', start: 0, end: 128 },
+		{ kind: 'moveClip', clipId: 'b', trackId: 'track', start: 0 },
+		{ kind: 'duplicateClip', clipId: 'b', trackId: 'track', start: 128 }]);
+	await act(async () => root.render(<TracktionClipEditDialog kind="trim" clips={clips.slice(1)} tracks={tracks}
+		sourceTrackId="track" busy={false} failure="" onApply={onApply} onDismiss={() => undefined} />));
+	assert.equal(document.querySelector<HTMLSelectElement>('dialog select')?.options[0]?.textContent, 'Same take (0–128)');
+});
+
 for (const kind of ['moveClip', 'duplicateClip'] as const) void test(`the ${kind} dialog keeps the destination when changing clips and retrying`, async (context) => {
 	const { window, document, root } = await mountEditor(context);
 	let clipLabelsRead = 0;
