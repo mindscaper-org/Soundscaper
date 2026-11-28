@@ -1,21 +1,31 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 import test from 'node:test';
 import { getMemoryDatabase } from '../src/common/editor/storage/memory-backend.ts';
 import { createFramescaperTimelineImageCurrentProjectPublicationTimelineImage as createPublication } from '../src/framescaper/editor-timeline-image-current-project-publication-timeline-image.ts';
 import { FramescaperTimelineImagePublicationRepositoryTimelineImage as Repository } from '../src/framescaper/editor-timeline-image-publication-timeline-image.ts';
-import { createFramescaperProjectTimelineImage } from '../src/framescaper/editor-project-timeline-image.ts';
-import { createFramescaperProjectHistoryTimelineImage, executeFramescaperProjectCommandTimelineImage as execute,
-	undoFramescaperProjectCommandTimelineImage as undo } from '../src/framescaper/editor-project-timeline-image-history.ts';
-import { FRAMESCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/framescaper/editor-project-runtime-profile.ts';
+import { cloneFramescaperProject, createFramescaperProject } from '../src/framescaper/editor-project.ts';
+import { applyFramescaperProjectCommand } from '../src/framescaper/editor-project-commands.ts';
+import { createFramescaperProjectHistory, executeFramescaperProjectCommand as execute,
+	undoFramescaperProjectCommand as undo } from '../src/framescaper/editor-project-history.ts';
+import {
+	assertFramescaperProjectRuntimeProfile,
+	FRAMESCAPER_PROJECT_RUNTIME_PROFILE as PROFILE,
+} from '../src/framescaper/editor-project-runtime-profile.ts';
 import type { FramescaperTimelineImagePublicationRequestTimelineImage } from '../src/framescaper/editor-image-import-coordinator-timeline-image.ts';
 import { createFramescaperBaselineImageFixture } from './helpers/framescaper-baseline-image-fixture.ts';
 import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';
 
+test('the retired Framescaper timeline image history adapter is absent', async () => {
+	const source = new URL('../src/framescaper/editor-project-timeline-image-history.ts', import.meta.url);
+	await assert.rejects(access(source), { code: 'ENOENT' });
+});
+
 function harness(mode: 'dirty' | 'saved' | 'save-fails' | 'history-changes', publicationTime = '2026-09-05T11:02:00.000Z') {
-	const base = createFramescaperProjectTimelineImage(PROFILE, framescaperV20Options());
-	let history = createFramescaperProjectHistoryTimelineImage(PROFILE, base);
+	const base = createFramescaperProject(PROFILE, framescaperV20Options());
+	let history = createFramescaperProjectHistory(PROFILE, base);
 	history = execute(PROFILE, history, { type: 'sequence/update', sequenceId: 'main-sequence', changes: { rate: { num: 25, den: 1 } } }, { now: '2026-09-05T11:00:00.000Z' });
 	history = undo(PROFILE, history, { now: '2026-09-05T11:01:00.000Z' });
 	const expected = history.present;
@@ -34,7 +44,11 @@ function harness(mode: 'dirty' | 'saved' | 'save-fails' | 'history-changes', pub
 		mimeType: source.mimeType, sha256: source.contentSha256, size: source.assetByteLength,
 		committedAt: '2026-09-05T11:00:00.000Z', pendingProjectUntil: '2026-09-05T11:30:00.000Z',
 		mediaContentDigestVersion: 1, mediaContentToken: 'media-content-0123456789abcdef', path: 'bodies/imported-image' });
-	const repository = new Repository(PROFILE, { memory, database: async () => null });
+	const repository = new Repository(PROFILE, { memory, database: async () => null }, {
+		authenticate: assertFramescaperProjectRuntimeProfile,
+		clone: cloneFramescaperProject,
+		apply: applyFramescaperProjectCommand,
+	});
 	let publications = 0;
 	let token: object = {};
 	const controller = { project: expected, actions: { project: {

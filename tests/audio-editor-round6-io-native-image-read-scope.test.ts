@@ -10,8 +10,8 @@ import { bindFramescaperSelectedImageAuthoringControllerTimelineImage,
 	type BindFramescaperSelectedImageAuthoringControllerTimelineImageOptions,
 } from '../src/framescaper/editor-selected-timeline-image-image-authoring-controller.ts';
 import type { FramescaperImageImportFileTimelineImage } from '../src/framescaper/editor-image-import-coordinator-timeline-image.ts';
-import { createFramescaperProjectTimelineImage } from '../src/framescaper/editor-project-timeline-image.ts';
-import { createFramescaperProjectHistoryTimelineImage } from '../src/framescaper/editor-project-timeline-image-history.ts';
+import { createFramescaperProject } from '../src/framescaper/editor-project.ts';
+import { createFramescaperProjectHistory } from '../src/framescaper/editor-project-history.ts';
 import { FRAMESCAPER_PROJECT_RUNTIME_PROFILE } from '../src/framescaper/editor-project-runtime-profile.ts';
 import { createPngFixture } from './helpers/png-fixture.mjs';
 import { nativeSidecarFixture } from './helpers/framescaper-native-sidecar-fixture.ts';
@@ -37,8 +37,8 @@ for (const desktop of [false, true]) {
 		const png = createPngFixture(16);
 		const fixture = desktop ? await nativeSidecarFixture('poster.png', png) : null;
 		if (fixture) context.after(fixture.close);
-		const project = createFramescaperProjectTimelineImage(FRAMESCAPER_PROJECT_RUNTIME_PROFILE, {});
-		const history = createFramescaperProjectHistoryTimelineImage(FRAMESCAPER_PROJECT_RUNTIME_PROFILE, project);
+		const project = createFramescaperProject(FRAMESCAPER_PROJECT_RUNTIME_PROFILE, {});
+		const history = createFramescaperProjectHistory(FRAMESCAPER_PROJECT_RUNTIME_PROFILE, project);
 		const controller = { project, getTelemetrySnapshot: () => ({ positionFrame: 0 }),
 			actions: { project: { openById: () => undefined, flush: () => undefined } } };
 		let consumed = 0;

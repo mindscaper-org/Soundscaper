@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bindFramescaperSelectedImageAuthoringControllerTimelineImage as bind } from '../src/framescaper/editor-selected-timeline-image-image-authoring-controller.ts';
 import { framescaperCandidateAuthoringActionRuntimeFor as runtimeFor } from '../src/common/editor/ui/framescaper-candidate-authoring-actions.ts';
-import { createFramescaperProjectTimelineImage } from '../src/framescaper/editor-project-timeline-image.ts';
+import { createFramescaperProject } from '../src/framescaper/editor-project.ts';
 import { FRAMESCAPER_PROJECT_RUNTIME_PROFILE } from '../src/framescaper/editor-project-runtime-profile.ts';
-import { createFramescaperProjectHistoryTimelineImage } from '../src/framescaper/editor-project-timeline-image-history.ts';
+import { createFramescaperProjectHistory } from '../src/framescaper/editor-project-history.ts';
 import type { FramescaperTimelineImageImportRequestTimelineImage } from '../src/framescaper/editor-image-import-coordinator-timeline-image.ts';
 
 test('image authoring forwards its warning callback and rejects a changed project after a decision', async () => {
-	const project = createFramescaperProjectTimelineImage(FRAMESCAPER_PROJECT_RUNTIME_PROFILE, {});
-	const history = createFramescaperProjectHistoryTimelineImage(FRAMESCAPER_PROJECT_RUNTIME_PROFILE, project);
+	const project = createFramescaperProject(FRAMESCAPER_PROJECT_RUNTIME_PROFILE, {});
+	const history = createFramescaperProjectHistory(FRAMESCAPER_PROJECT_RUNTIME_PROFILE, project);
 	const controller = {
 		project,
 		getTelemetrySnapshot: () => ({ positionFrame: 0 }),

@@ -6,11 +6,11 @@ import type {
 	FramescaperTimelineImagePublicationRequestTimelineImage,
 } from './editor-image-import-coordinator-timeline-image.ts';
 import type { FramescaperProjectCommandTimelineImage } from './editor-project-timeline-image-commands.ts';
-import type { FramescaperProjectHistoryTimelineImage } from './editor-project-timeline-image-history.ts';
+import type { FramescaperProjectHistory } from './editor-project-history.ts';
 import type { FramescaperProjectTimelineImage } from './editor-project-timeline-image.ts';
 
 interface ProjectHistoryCaptureTimelineImage {
-	readonly history: FramescaperProjectHistoryTimelineImage;
+	readonly history: FramescaperProjectHistory;
 	readonly token: unknown;
 }
 
@@ -19,11 +19,11 @@ export interface FramescaperTimelineImagePublicationSessionTimelineImage {
 	assertProjectHistoryToken(projectId: string, token: unknown): unknown;
 	updateProjectHistory(
 		projectId: string,
-		history: FramescaperProjectHistoryTimelineImage,
+		history: FramescaperProjectHistory,
 		options: Readonly<{ readonly dirty: false }>,
 	): unknown;
 	markProjectSaved(projectId: string): unknown;
-	getProjectHistory(projectId: string): FramescaperProjectHistoryTimelineImage;
+	getProjectHistory(projectId: string): FramescaperProjectHistory;
 }
 
 export interface FramescaperTimelineImagePublicationControllerTimelineImage {
@@ -42,10 +42,10 @@ export interface FramescaperTimelineImageCurrentProjectPublicationDependenciesTi
 	readonly controller: FramescaperTimelineImagePublicationControllerTimelineImage;
 	readonly session: FramescaperTimelineImagePublicationSessionTimelineImage;
 	readonly executeCommand: (
-		history: FramescaperProjectHistoryTimelineImage,
+		history: FramescaperProjectHistory,
 		command: FramescaperProjectCommandTimelineImage,
 		options: Readonly<{ readonly now: Date | string }>,
-	) => FramescaperProjectHistoryTimelineImage;
+	) => FramescaperProjectHistory;
 	readonly publishIfCurrent: (request: Readonly<{
 		readonly expected: FramescaperProjectTimelineImage;
 		readonly project: FramescaperProjectTimelineImage;
