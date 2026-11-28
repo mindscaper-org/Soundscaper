@@ -437,6 +437,52 @@ test('Tracktion cold WAV export applies a saved clip effect chain', async () => 
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion exports saved built-in Volume and Pan clip processing', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-render-clip-volume-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const edit = join(projectDirectory, 'project.tracktionedit');
+	const launch = { executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state') };
+	const source = 'a'.repeat(32);
+	try {
+		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(input, `${source}.wav`), wavFixture(48_000));
+		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		try {
+			const [track] = (await created.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			await created.request({ kind: 'importFile', revision: 0, trackId: track.id, asset: source, name: 'Attenuated', start: 0 });
+			await created.request({ kind: 'save', revision: 1 });
+		} finally { await created.close(); }
+		const original = await readFile(edit, 'utf8');
+		const authored = original.replace('</AUDIOCLIP>',
+			'<EFFECTS><EFFECT type="filter"><PLUGIN type="volume" id="1020" volume="0.5" enabled="1"/></EFFECT></EFFECTS></AUDIOCLIP>');
+		assert.notEqual(authored, original);
+		await writeFile(edit, authored);
+		let cold: Buffer | undefined;
+		for (const identifier of ['b', 'c']) {
+			const peer = launchTracktionPeer({ ...launch, mode: 'open' });
+			try {
+				const before = await peer.request({ kind: 'project', offset: 0 });
+				const asset = identifier.repeat(32);
+				await peer.request({ kind: 'render', revision: before.revision, asset });
+				const pcm = waveData(await readFile(join(output, `${asset}.wav`)));
+				assert.equal(pcm.length, 48_000 * 4);
+				for (const frame of [2_400, 24_000, 45_600]) {
+					assert.ok(Math.abs(pcm.readInt16LE(frame * 4) - 1_656) <= 1, 'the saved gain attenuates the left channel');
+					assert.ok(Math.abs(pcm.readInt16LE(frame * 4 + 2) + 829) <= 1, 'the saved gain attenuates the right channel');
+				}
+				if (cold) assert.deepEqual(pcm, cold);
+				cold = pcm;
+				assert.deepEqual(await peer.request({ kind: 'project', offset: 0 }), before);
+				await peer.request({ kind: 'save', revision: before.revision });
+			} finally { await peer.close(); }
+		}
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('a Tracktion whole mix uses the last audio clip and matches explicit range PCM', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-mix-'));
 	const exchangeDirectory = join(root, 'exchange');

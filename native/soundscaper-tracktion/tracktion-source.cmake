@@ -138,8 +138,14 @@ void AudioClipBase::createNewProxyAsync()
 
     for (auto* effect : objects)
     {
-        if (shouldCancel() || effect->getType() == ClipEffect::EffectType::filter)
+        if (shouldCancel())
             return false;
+        if (effect->getType() == ClipEffect::EffectType::filter)
+        {
+            const auto* filter = dynamic_cast<const PluginEffect*> (effect);
+            if (filter == nullptr || dynamic_cast<const VolumeAndPanPlugin*> (filter->plugin.get()) == nullptr)
+                return false;
+        }
         auto job = effect->createRenderJob (input, length);
         if (job == nullptr || job->destination.isNull() || job->destination == input
             || job->destination == source || job->destination == dest)
