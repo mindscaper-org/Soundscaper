@@ -457,15 +457,19 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		if (kind != "save") return peer_reply::applyHistoryEdit(session, revision, kind == "redo");
 		return peer_reply::saveProject(session, revision);
 	}
-	else if (kind == "render" || kind == "renderPcm")
+	else if (kind == "render" || kind == "renderPcm"
+#if ! JUCE_WASM
+		|| kind == "renderPcmFile"
+#endif
+	)
 	{
-		const auto floatPcm = kind == "renderPcm";
+		const auto floatPcm = kind != "render";
 		const auto ranged = floatPcm || request.hasProperty("start") || request.hasProperty("end");
 		if (ranged) requireFields(request, {"revision", "start", "end", "asset"});
 		else requireFields(request, {"revision", "asset"});
 		const auto start = ranged ? integer("start") : Frame{};
 		const auto end = ranged ? integer("end") : session.mixEnd();
-		if (floatPcm && end - start > 8 * 1024 * 1024)
+		if (kind == "renderPcm" && end - start > 8 * 1024 * 1024)
 			throw std::invalid_argument("The Tracktion float PCM range exceeds 64 MiB");
 		session.render(revision, exchangeFile(exchange, request, "output", ".wav"), start, end, nullptr, effects,
 			floatPcm ? Session::RenderFormat::float32 : Session::RenderFormat::wav16);

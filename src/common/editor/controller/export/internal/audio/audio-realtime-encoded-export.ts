@@ -27,6 +27,7 @@ import {
 } from '../direct/direct-compressed-export.ts';
 import type { ExportRenderSources } from './audio-export-render-orchestration.ts';
 import type { AudioEncodingProgressRange } from './audio-export-progress.ts';
+import type { ProductAudioMixStream } from '../../export-snapshot-renderer.ts';
 import { tryRenderRealtimeDesktopPcmExport } from './realtime-desktop-pcm-export.ts';
 import { confirmFileSizeWarning } from '../../../shared/file-size-warning.ts';
 import { ownStatelessOfflineProject } from '../../../../engine/stateless-offline-stream.ts';
@@ -54,17 +55,18 @@ export function createRealtimeEncodedAudioExport(runtime: RealtimeEncodedExportR
 	directCompressedDestination: DirectCompressedDestination | null = null,
 	assertDirectCurrent: () => void = () => undefined,
 	encodingProgressRange: AudioEncodingProgressRange = { start: 0.7, end: 0.95 },
+	productStream?: ProductAudioMixStream,
 ) {
 	throwIfAborted(signal);
 	assertDirectCurrent();
-	if (renderSources.prepareTimePitchCaches) await prepareCommittedTimePitchCaches(snapshot, signal);
+	if (!productStream && renderSources.prepareTimePitchCaches) await prepareCommittedTimePitchCaches(snapshot, signal);
 	throwIfAborted(signal);
 	assertDirectCurrent();
 	const renderSampleRate = normalizeProjectSampleRate(snapshot.sampleRate);
 	const nativeAiff = plan.format === 'aiff';
 	const nativeWav = plan.format === 'wav' || plan.format === 'bwf' || plan.format === 'bw64';
 	const nativePcm = nativeWav || nativeAiff;
-	if (!nativePcm && !directDestination) {
+	if (!productStream && !nativePcm && !directDestination) {
 		const directNative = await tryRenderRealtimeDesktopPcmExport(runtime, snapshot, plan, settings, signal,
 			renderSources, renderTarget, directCompressedDestination, assertDirectCurrent, encodingProgressRange);
 		if (directNative) return directNative;
@@ -147,13 +149,7 @@ export function createRealtimeEncodedAudioExport(runtime: RealtimeEncodedExportR
 			encoder.write(outputChannels);
 			return stagedWrite;
 		};
-		renderEngine = createCacheAwareRenderEngine();
-		if (renderSources.chunkSources === null) renderEngine.loadProject(snapshot, renderSources.sourceMap);
-		else renderEngine.loadProject(snapshot, renderSources.sourceMap, {
-			chunkSources: renderSources.chunkSources,
-		});
-		ownStatelessOfflineProject(renderEngine.project);
-		await renderEngine.renderMixRealtime({
+		const renderOptions = {
 			preferBoundedOffline: true,
 			...renderTarget,
 			startFrame: plan.range.startFrame,
@@ -176,7 +172,24 @@ export function createRealtimeEncodedAudioExport(runtime: RealtimeEncodedExportR
 				captureChunkFrames.push(channels[0].length);
 				return captureSink.write(encodeRealtimePcmSpoolChunk(channels));
 			},
-		});
+		};
+		if (productStream) {
+			let frames = 0;
+			for await (const channels of productStream.chunks) {
+				throwIfAborted(signal);
+				assertDirectCurrent();
+				await renderOptions.onChunk(channels, { sampleRate: productStream.sampleRate });
+				frames += channels[0]?.length ?? 0;
+				renderOptions.onProgress?.(frames / productStream.frameCount);
+			}
+			if (frames !== productStream.frameCount) throw new Error('The product audio stream ended before its declared frame count.');
+		} else {
+			renderEngine = createCacheAwareRenderEngine();
+			if (renderSources.chunkSources === null) renderEngine.loadProject(snapshot, renderSources.sourceMap);
+			else renderEngine.loadProject(snapshot, renderSources.sourceMap, { chunkSources: renderSources.chunkSources });
+			ownStatelessOfflineProject(renderEngine.project);
+			await renderEngine.renderMixRealtime(renderOptions);
+		}
 		if (captureSink) {
 			const captured = await captureSink.close('application/octet-stream');
 			if (captured.size !== captureFrames * captureChannelCount * Float32Array.BYTES_PER_ELEMENT) {

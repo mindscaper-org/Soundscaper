@@ -1,30 +1,32 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { ProductAudioMixRenderer } from '../common/editor/controller/export/export-snapshot-renderer.ts';
+import type { OpenProductAudioMixStream, ProductAudioMixRenderer } from '../common/editor/controller/export/export-snapshot-renderer.ts';
 import type { EngineCutPreviewRenderer } from '../common/editor/engine/cut-preview.ts';
 import type { EngineSpeedMixRenderer } from '../common/editor/engine/prepared-speed-render.ts';
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import { resolveRenderPreRollFrames } from '../common/editor/engine/rendering-range.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { inspectWavBlobPcm } from '../common/editor/wav-import.js';
-import { createWavBlobPcmChunkReader } from '../common/editor/wav-pcm-chunk-reader.ts';
+import { createWavBlobPcmChunkReader, type WavBlobPcmSource } from '../common/editor/wav-pcm-chunk-reader.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionEdit } from './tracktion-legacy-edit.ts';
 import {
-	isTracktionCutPreviewTrack, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
-	type TracktionSnapshotRenderRange,
+	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
+	type TracktionRenderFile, type TracktionSnapshotRenderRange,
 } from './tracktion-snapshot-render-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
 
-type RenderUpload = TracktionDesktopArchiveUpload<ArrayBuffer>;
+type RenderUpload = TracktionDesktopArchiveUpload<ArrayBuffer | TracktionRenderFile>;
 interface TracktionDesktopRenderBridge {
-	beginRenderArchive(request: TracktionSnapshotRenderRange & Readonly<{ maximumBytes: number }>): ReturnType<RenderUpload['begin']>;
+	beginRenderArchive(request: TracktionSnapshotRenderRange & Readonly<{ maximumBytes: number; stream?: boolean }>): ReturnType<RenderUpload['begin']>;
 	writeRenderArchive: RenderUpload['write'];
 	finishRenderArchive: RenderUpload['finish'];
 	abortRenderArchive: RenderUpload['abort'];
+	readRenderFile(request: Readonly<{ id: string; offset: number; length: number }>): Promise<ArrayBuffer>;
+	releaseRenderFile(id: string): Promise<boolean>;
 }
 
 type RenderRange = TracktionSnapshotRenderRange & { readonly discard: number };
@@ -35,6 +37,33 @@ export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore):
 		signal?.throwIfAborted();
 		const range = mixRange(options);
 		return range ? await renderProject(project, range, store, signal ?? undefined) : null;
+	};
+}
+
+export function createTracktionAudioMixStream(store: AudioEditorProjectStore): OpenProductAudioMixStream {
+	return async ({ project, range: options, preferStreaming, signal }) => {
+		const desktop = desktopRenderBridge();
+		if (!desktop || typeof desktop.readRenderFile !== 'function') return null;
+		const range = mixRange(options, isTracktionFileRenderRange);
+		if (!range || (!preferStreaming && isTracktionSnapshotRenderRange(range.start, range.end)) || !canStageTracktionEdit(project)) return null;
+		const { discard, ...snapshot } = range;
+		const file = await renderDesktopArchive(desktop, project, store, snapshot, signal, true);
+		if (file instanceof ArrayBuffer) throw new Error('Tracktion did not return a render file.');
+		const dispose = async () => { await desktop.releaseRenderFile(file.id); };
+		try {
+			signal.throwIfAborted();
+			const reader = await tracktionPcmReader({ size: file.size, slice(start, end) {
+				return { arrayBuffer: async () => {
+					signal.throwIfAborted();
+					return await desktop.readRenderFile({ id: file.id, offset: start, length: end - start });
+				} };
+			} }, project.sampleRate, range, signal);
+			return { sampleRate: project.sampleRate, frameCount: range.end - range.start - discard,
+				chunks: tracktionPcmChunks(reader, discard, signal), dispose };
+		} catch (error) {
+			await dispose();
+			throw error;
+		}
 	};
 }
 
@@ -68,16 +97,16 @@ async function renderProject(project: unknown, range: RenderRange, store: AudioE
 	return { channels, sampleRate: project.sampleRate, frameCount: range.end - range.start - discard };
 }
 
-function mixRange(options: EngineRenderMixOptions): RenderRange | null {
+function mixRange(options: EngineRenderMixOptions, valid = isTracktionSnapshotRenderRange): RenderRange | null {
 	const { startFrame, endFrame, outputFrames, preRollFrames } = options;
 	if (options.trackId != null || options.joinedRanges || options.includeMaster === false
 		|| options.includeTrackPan === false || options.respectMuteSolo === false
-		|| startFrame === undefined || endFrame === undefined || !isTracktionSnapshotRenderRange(startFrame, endFrame)
+		|| startFrame === undefined || endFrame === undefined || !valid(startFrame, endFrame)
 		|| outputFrames !== endFrame - startFrame) return null;
 	if (typeof preRollFrames === 'number' && (!Number.isSafeInteger(preRollFrames) || preRollFrames < 0)) return null;
 	const discard = typeof preRollFrames === 'number' ? Math.min(startFrame, preRollFrames) : 0;
 	const start = startFrame - discard;
-	return isTracktionSnapshotRenderRange(start, endFrame) ? { start, end: endFrame, discard } : null;
+	return valid(start, endFrame) ? { start, end: endFrame, discard } : null;
 }
 
 export function canStageTracktionEdit(project: unknown, projection?: TracktionEditProjection): project is SoundscaperProject {
@@ -97,16 +126,30 @@ export function canStageTracktionEdit(project: unknown, projection?: TracktionEd
 
 async function renderOnHost(project: SoundscaperProject, store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange,
 	signal?: AbortSignal): Promise<ArrayBuffer | null> {
-	const { soundscaperTracktion } = globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopRenderBridge };
-	if (soundscaperTracktion) {
-		return await serializeDesktopRenders(() => uploadDesktopTracktionArchive({
-			begin: (maximumBytes) => soundscaperTracktion.beginRenderArchive({ ...range, maximumBytes }),
-			write: soundscaperTracktion.writeRenderArchive, finish: soundscaperTracktion.finishRenderArchive,
-			abort: soundscaperTracktion.abortRenderArchive,
-		}, project, store, signal));
+	const desktop = desktopRenderBridge();
+	if (desktop) {
+		const result = await renderDesktopArchive(desktop, project, store, range, signal);
+		if (!(result instanceof ArrayBuffer)) {
+			await desktop.releaseRenderFile(result.id);
+			throw new Error('Tracktion returned a file for a buffered render.');
+		}
+		return result;
 	}
 	const { withWebTracktionArchive } = await import('./tracktion-web-project-archive.ts');
 	return await withWebTracktionArchive(project, store, signal, (archive) => renderWebArchive(archive, range, signal));
+}
+
+function desktopRenderBridge(): TracktionDesktopRenderBridge | undefined {
+	return (globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopRenderBridge }).soundscaperTracktion;
+}
+
+async function renderDesktopArchive(desktop: TracktionDesktopRenderBridge, project: SoundscaperProject, store: AudioEditorProjectStore,
+	range: TracktionSnapshotRenderRange, signal?: AbortSignal, stream = false): Promise<ArrayBuffer | TracktionRenderFile> {
+	return await serializeDesktopRenders(() => uploadDesktopTracktionArchive({
+		begin: (maximumBytes) => desktop.beginRenderArchive({ ...range, maximumBytes, stream }),
+		write: desktop.writeRenderArchive, finish: desktop.finishRenderArchive,
+		abort: desktop.abortRenderArchive,
+	}, project, store, signal));
 }
 
 async function renderWebArchive(archive: Blob, range: TracktionSnapshotRenderRange, signal?: AbortSignal): Promise<ArrayBuffer> {
@@ -129,20 +172,31 @@ async function readTracktionPcm(bytes: ArrayBuffer, sampleRate: number, range: T
 	if (!(bytes instanceof ArrayBuffer) || bytes.byteLength > tracktionSnapshotPcmBytes + 4096) {
 		throw new Error('The Tracktion render returned an invalid WAV file.');
 	}
-	const blob = new Blob([bytes]);
-	const descriptor = await inspectWavBlobPcm(blob, { signal });
 	const frameCount = range.end - range.start;
-	if (descriptor.sampleFormat !== 'float32' || descriptor.channelCount !== 2
-		|| descriptor.sampleRate !== sampleRate || descriptor.frameCount !== frameCount) {
-		throw new Error('The Tracktion render returned unexpected PCM geometry.');
-	}
+	const reader = await tracktionPcmReader(new Blob([bytes]), sampleRate, range, signal);
 	const result = [new Float32Array(frameCount - range.discard), new Float32Array(frameCount - range.discard)];
-	const reader = createWavBlobPcmChunkReader(blob, { descriptor });
-	for (let index = Math.floor(range.discard / reader.chunkFrames); index < reader.chunkCount; index += 1) {
-		const { channels, frameOffset } = await reader.readChunk(index, { signal });
-		const leading = Math.max(0, range.discard - frameOffset);
-		result[0]!.set(channels[0]!.subarray(leading), frameOffset + leading - range.discard);
-		result[1]!.set(channels[1]!.subarray(leading), frameOffset + leading - range.discard);
+	let written = 0;
+	for await (const channels of tracktionPcmChunks(reader, range.discard, signal)) {
+		result[0]!.set(channels[0]!, written);
+		result[1]!.set(channels[1]!, written);
+		written += channels[0]!.length;
 	}
 	return result;
+}
+
+async function tracktionPcmReader(source: WavBlobPcmSource, sampleRate: number, range: TracktionSnapshotRenderRange, signal?: AbortSignal) {
+	const descriptor = await inspectWavBlobPcm(source, { signal });
+	if (descriptor.sampleFormat !== 'float32' || descriptor.channelCount !== 2
+		|| descriptor.sampleRate !== sampleRate || descriptor.frameCount !== range.end - range.start) {
+		throw new Error('The Tracktion render returned unexpected PCM geometry.');
+	}
+	return createWavBlobPcmChunkReader(source, { descriptor });
+}
+
+async function* tracktionPcmChunks(reader: ReturnType<typeof createWavBlobPcmChunkReader>, discard: number, signal?: AbortSignal) {
+	for (let index = Math.floor(discard / reader.chunkFrames); index < reader.chunkCount; index += 1) {
+		const { channels, frameOffset } = await reader.readChunk(index, { signal });
+		const leading = Math.max(0, discard - frameOffset);
+		yield leading ? channels.map(channel => channel.subarray(leading)) : channels;
+	}
 }

@@ -182,6 +182,7 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 	assert.deepEqual(Object.keys(bridge), [
 		'request', 'beginPlaybackArchive', 'writePlaybackArchive', 'finishPlaybackArchive', 'abortPlaybackArchive',
 		'beginRenderArchive', 'writeRenderArchive', 'finishRenderArchive', 'abortRenderArchive',
+		'readRenderFile', 'releaseRenderFile',
 		'openCapture', 'readCapture', 'closeCapture', 'onProjectLost',
 	]);
 	const command = { kind: 'create', sampleRate: 48_000 };
@@ -190,6 +191,7 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 	const playbackChunk = { writeId: 'write-1', offset: 0, bytes: new Uint8Array(archive) };
 	const render = { maximumBytes: 72_000_000, start: 0, end: 100 };
 	const renderChunk = { writeId: 'write-2', offset: 0, bytes: new Uint8Array(archive) };
+	const renderRead = { id: 'file-1', offset: 44, length: 64 };
 	const capture = { id: 'capture-1', sampleRate: 48_000, channelCount: 2 };
 	const read = { id: capture.id, frames: 512 };
 	assert.equal(await bridge.request(command), 'reply');
@@ -201,6 +203,8 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 	assert.equal(await bridge.writeRenderArchive(renderChunk), 'reply');
 	assert.equal(await bridge.finishRenderArchive(renderChunk.writeId), 'reply');
 	assert.equal(await bridge.abortRenderArchive(renderChunk.writeId), 'reply');
+	assert.equal(await bridge.readRenderFile(renderRead), 'reply');
+	assert.equal(await bridge.releaseRenderFile(renderRead.id), 'reply');
 	assert.equal(await bridge.openCapture(capture), 'reply');
 	assert.equal(await bridge.readCapture(read), 'reply');
 	assert.equal(await bridge.closeCapture(capture.id), 'reply');
@@ -214,6 +218,8 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 		['soundscaper-tracktion:render-archive:write', renderChunk],
 		['soundscaper-tracktion:render-archive:finish', renderChunk.writeId],
 		['soundscaper-tracktion:render-archive:abort', renderChunk.writeId],
+		['soundscaper-tracktion:render-file:read', renderRead],
+		['soundscaper-tracktion:render-file:release', renderRead.id],
 		['soundscaper-tracktion:open-capture', capture],
 		['soundscaper-tracktion:read-capture', read],
 		['soundscaper-tracktion:close-capture', capture.id],

@@ -423,6 +423,7 @@ export function createEditorExportService(runtime: ExportServiceRuntime) {
 				ffmpeg, resampleBuffer, setStatus, throwIfAborted, confirmFileSizeWarning: options.confirmFileSizeWarning,
 			},
 			normalizeProjectSampleRate,
+			openProductAudioMixStream: options.openProductAudioMixStream,
 			renderRealtimeEncoded,
 			renderSnapshot,
 			taskProgress,

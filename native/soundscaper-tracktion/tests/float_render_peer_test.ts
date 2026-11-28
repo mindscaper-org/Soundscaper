@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { openAsBlob } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,6 +51,14 @@ void test('Tracktion returns the exact stereo float mix for the requested frame 
 			await peer.request({ kind: 'renderPcm', revision: 7, start: 64, end: 117, asset: stacked });
 			const stackedPcm = waveData(await readFile(join(exchange, 'output', `${stacked}.wav`)));
 			assert.ok(Math.abs(stackedPcm.readFloatLE(0) - 5 * 0.125 * 10 ** (6 / 20)) < 1e-6, 'Float exchange keeps headroom above full scale');
+
+			const long = 'd'.repeat(32);
+			const end = 8 * 1024 * 1024 + 1;
+			await assert.rejects(peer.request({ kind: 'renderPcm', revision: 7, start: 0, end, asset: long }), /exceeds 64 MiB/u);
+			await peer.request({ kind: 'renderPcmFile', revision: 7, start: 0, end, asset: long });
+			const longWav = await inspectWavBlobPcm(await openAsBlob(join(exchange, 'output', `${long}.wav`)));
+			assert.equal(longWav.frameCount, end);
+			assert.equal(longWav.sampleFormat, 'float32');
 		} finally { await peer.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 });

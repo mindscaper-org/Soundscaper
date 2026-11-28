@@ -45,7 +45,7 @@ export type TracktionCommand =
 	| (Revision & TracktionPasteCommand)
 	| (Revision & Readonly<{ kind: 'undo' | 'redo' | 'save' }>)
 	| (Revision & TracktionRenderCommand & Readonly<{ asset: string }>)
-	| (Revision & Readonly<{ kind: 'renderPcm'; asset: string; start: number; end: number }>)
+	| (Revision & Readonly<{ kind: 'renderPcm' | 'renderPcmFile'; asset: string; start: number; end: number }>)
 	| (Revision & Readonly<{ kind: 'archive'; asset: string }>)
 	| TracktionAudioDeviceCommand
 	| UseAudioProfile
@@ -77,7 +77,7 @@ const transportKinds = new Set<TracktionCommand['kind']>([
 export class TracktionRejectedCommand extends Error {}
 
 export function tracktionCommandTimeout(command: TracktionCommand): number {
-	return ['render', 'renderPcm', 'archive', 'copyRange', 'cutRange', 'pasteRange'].includes(command.kind) ? 120_000 : 15_000;
+	return ['render', 'renderPcm', 'renderPcmFile', 'archive', 'copyRange', 'cutRange', 'pasteRange'].includes(command.kind) ? 120_000 : 15_000;
 }
 
 export function inspectTracktionReply<Command extends TracktionCommand>(

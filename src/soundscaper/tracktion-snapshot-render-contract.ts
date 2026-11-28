@@ -1,7 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 export const tracktionSnapshotPcmBytes = 64 * 1024 * 1024;
-const stereoFloatFrameBytes = 8;
+export const tracktionRenderReadBytes = 1024 * 1024;
+const stereoFloatFrameBytes = 2 * Float32Array.BYTES_PER_ELEMENT;
+
+export interface TracktionRenderFile {
+	readonly id: string;
+	readonly size: number;
+}
 
 export interface TracktionCutPreview {
 	readonly trackId: string;
@@ -16,9 +22,18 @@ export interface TracktionSnapshotRenderRange {
 }
 
 export function isTracktionSnapshotRenderRange(start: unknown, end: unknown): boolean {
+	return typeof start === 'number' && typeof end === 'number' && isTracktionFileRenderRange(start, end)
+		&& tracktionRenderPcmBytes(start, end) <= tracktionSnapshotPcmBytes;
+}
+
+export function isTracktionFileRenderRange(start: unknown, end: unknown): boolean {
 	return typeof start === 'number' && Number.isSafeInteger(start) && start >= 0
 		&& typeof end === 'number' && Number.isSafeInteger(end) && end > start
-		&& (end - start) * stereoFloatFrameBytes <= tracktionSnapshotPcmBytes;
+		&& Number.isSafeInteger(tracktionRenderPcmBytes(start, end) + 4096);
+}
+
+export function tracktionRenderPcmBytes(start: number, end: number): number {
+	return (end - start) * stereoFloatFrameBytes;
 }
 
 export function isTracktionCutPreviewTrack(value: unknown): value is string {

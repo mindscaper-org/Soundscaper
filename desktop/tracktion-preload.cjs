@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('soundscaperTracktion', Object.freeze({
 	writeRenderArchive: (request) => ipcRenderer.invoke('soundscaper-tracktion:render-archive:write', request),
 	finishRenderArchive: (id) => ipcRenderer.invoke('soundscaper-tracktion:render-archive:finish', id),
 	abortRenderArchive: (id) => ipcRenderer.invoke('soundscaper-tracktion:render-archive:abort', id),
+	readRenderFile: (request) => ipcRenderer.invoke('soundscaper-tracktion:render-file:read', request),
+	releaseRenderFile: (id) => ipcRenderer.invoke('soundscaper-tracktion:render-file:release', id),
 	openCapture: (request) => ipcRenderer.invoke('soundscaper-tracktion:open-capture', request),
 	readCapture: (request) => ipcRenderer.invoke('soundscaper-tracktion:read-capture', request),
 	closeCapture: (id) => ipcRenderer.invoke('soundscaper-tracktion:close-capture', id),

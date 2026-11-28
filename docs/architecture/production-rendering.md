@@ -64,8 +64,12 @@ and the browser worker reads its archive by range. Both use the same archive
 staging code as playback. The renderer returns project-rate float PCM with the
 planned pre-roll. Soundscaper discards that pre-roll before
 applying the selected output channel mapping, encoding, metadata, conformance,
-and publication. Streaming, loop delivery, effect tails, and unsupported
-project projections use the shared renderer until those paths are ported.
+and publication. Ordinary long desktop mixes render one float WAV in scratch
+storage. The editor reads it in bounded ranges and feeds the existing streaming
+encoder after trimming pre-roll. The render file belongs to the exporting
+document and is removed on completion, cancellation, or document replacement.
+Browser streaming, loop delivery, effect tails, and unsupported project
+projections use the shared renderer until those paths are ported.
 
 Converted Soundscaper feedback delays use Tracktion's built-in Delay buffer
 with sample-rounded offsets, linear wet and dry gains, and the stored

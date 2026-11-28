@@ -1,19 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, rm, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import type { ScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
 import {
-	isTracktionCutPreviewTrack, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
-	type TracktionSnapshotRenderRange,
+	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionSnapshotRenderRange, tracktionRenderPcmBytes,
+	type TracktionRenderFile, type TracktionSnapshotRenderRange,
 } from '../src/soundscaper/tracktion-snapshot-render-contract.ts';
 import { createTracktionArchiveUploads } from './tracktion-archive-uploads.ts';
 import { stageTracktionLegacyDirectory } from './tracktion-legacy-project.ts';
 import type { TracktionCommand, TracktionReply } from './tracktion-peer-contract.ts';
 import { registerTracktionArchiveIpc, type TracktionIpcScope } from './tracktion-project-ipc.ts';
+import { createTracktionRenderFiles } from './tracktion-render-files.ts';
 
 export const tracktionRenderArchiveChannels = {
 	begin: 'soundscaper-tracktion:render-archive:begin',
@@ -21,6 +22,13 @@ export const tracktionRenderArchiveChannels = {
 	finish: 'soundscaper-tracktion:render-archive:finish',
 	abort: 'soundscaper-tracktion:render-archive:abort',
 } as const;
+export const tracktionRenderFileChannels = {
+	read: 'soundscaper-tracktion:render-file:read',
+	release: 'soundscaper-tracktion:render-file:release',
+} as const;
+
+type RenderRange = TracktionSnapshotRenderRange & { readonly stream: boolean };
+type RenderResult = ArrayBuffer | TracktionRenderFile;
 
 interface Peer {
 	request<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>>;
@@ -33,19 +41,29 @@ interface RenderPorts {
 }
 
 export function registerTracktionSnapshotRenderIpc(ports: RenderPorts, scope: Pick<TracktionIpcScope, 'handle' | 'documentFor'>) {
-	const archives = createTracktionArchiveUploads<TracktionSnapshotRenderRange, ArrayBuffer>(ports.scratchRoot, 'render');
-	registerTracktionArchiveIpc(scope, tracktionRenderArchiveChannels, archives, readAdmission,
-		() => (source, range, signal) => renderSnapshot(ports, source, range, signal));
-	return { dispose: archives.dispose, revokeOwner: archives.revokeOwner };
+	const archives = createTracktionArchiveUploads<RenderRange, RenderResult>(ports.scratchRoot, 'render');
+	const files = createTracktionRenderFiles();
+	registerTracktionArchiveIpc(scope, tracktionRenderArchiveChannels, archives, readAdmission, (event) => {
+		const owner = scope.documentFor(event);
+		return (source, range, signal) => renderSnapshot(ports, source, range, signal,
+			(path, maximumBytes, cleanup) => files.publish(owner, path, maximumBytes, cleanup));
+	});
+	scope.handle(tracktionRenderFileChannels.read, (event, request) => files.read(scope.documentFor(event), request));
+	scope.handle(tracktionRenderFileChannels.release, (event, id) => files.release(scope.documentFor(event), id));
+	return {
+		async dispose(): Promise<void> { await Promise.all([archives.dispose(), files.dispose()]); },
+		async revokeOwner(owner: object): Promise<void> { await Promise.all([archives.revokeOwner(owner), files.revokeOwner(owner)]); },
+	};
 }
 
 function readAdmission(input: unknown) {
 	const required = ['maximumBytes', 'start', 'end'];
-	const { maximumBytes, start, end, cutPreview } = readClosedDomainRecord(input, 'Tracktion snapshot render', [...required, 'cutPreview'], required);
-	if (typeof start !== 'number' || typeof end !== 'number' || !isTracktionSnapshotRenderRange(start, end)) {
+	const { maximumBytes, start, end, cutPreview, stream } = readClosedDomainRecord(input, 'Tracktion snapshot render', [...required, 'cutPreview', 'stream'], required);
+	const valid = stream === true ? isTracktionFileRenderRange : isTracktionSnapshotRenderRange;
+	if ((stream !== undefined && typeof stream !== 'boolean') || typeof start !== 'number' || typeof end !== 'number' || !valid(start, end)) {
 		throw new TypeError('The Tracktion snapshot render range is invalid.');
 	}
-	const context = cutPreview === undefined ? { start, end } : { start, end, cutPreview: readCutPreview(cutPreview, start, end) };
+	const context = { start, end, stream: stream === true, ...(cutPreview !== undefined && { cutPreview: readCutPreview(cutPreview, start, end) }) };
 	return { maximumBytes, context };
 }
 
@@ -58,37 +76,49 @@ function readCutPreview(value: unknown, from: number, until: number) {
 	return { trackId, start, end };
 }
 
-async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSource, range: TracktionSnapshotRenderRange, signal: AbortSignal): Promise<ArrayBuffer> {
+async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSource, range: RenderRange, signal: AbortSignal,
+	publish: (path: string, maximumBytes: number, cleanup: () => Promise<void>) => Promise<TracktionRenderFile>): Promise<RenderResult> {
 	await mkdir(ports.scratchRoot, { recursive: true, mode: 0o700 });
 	signal.throwIfAborted();
 	const scratch = await mkdtemp(join(ports.scratchRoot, 'render-'));
+	const cleanup = () => rm(scratch, { recursive: true, force: true });
+	let retained = false;
 	try {
 		const projectDirectory = join(scratch, 'project');
 		const exchangeDirectory = join(scratch, 'exchange');
-		const { start, end, cutPreview } = range;
+		const { start, end, cutPreview, stream } = range;
+		const maximumBytes = tracktionRenderPcmBytes(start, end) + 4096;
 		await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
 			{ timelineOnly: true, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
 		await Promise.all(['input', 'output'].map((name) => mkdir(join(exchangeDirectory, name), { recursive: true, mode: 0o700 })));
+		if (stream) {
+			const disk = await statfs(exchangeDirectory, { bigint: true });
+			if (disk.bavail * disk.bsize < BigInt(maximumBytes)) throw new Error('Not enough space for the Tracktion render file.');
+		}
 		signal.throwIfAborted();
+		const asset = randomBytes(16).toString('hex');
 		const peer = await ports.startPeer({ mode: 'open', projectDirectory, exchangeDirectory, stateDirectory: join(scratch, 'state') });
 		const cancel = () => { void peer.close().catch(console.error); };
 		signal.addEventListener('abort', cancel, { once: true });
 		try {
 			signal.throwIfAborted();
-			const asset = randomBytes(16).toString('hex');
 			const revision = cutPreview ? (await peer.request({ kind: 'deleteRange', revision: 0, mode: 'allTracks', trackId: null,
 				start: cutPreview.start, end: cutPreview.end })).revision : 0;
 			signal.throwIfAborted();
-			await peer.request({ kind: 'renderPcm', revision, asset, start, end });
-			signal.throwIfAborted();
-			const path = join(exchangeDirectory, 'output', `${asset}.wav`);
-			const file = await lstat(path);
-			if (!file.isFile() || file.size > tracktionSnapshotPcmBytes + 4096) throw new Error('The Tracktion render returned an invalid WAV file.');
-			const bytes = await readFile(path, { signal });
-			return Uint8Array.from(bytes).buffer;
+			await peer.request({ kind: stream ? 'renderPcmFile' : 'renderPcm', revision, asset, start, end });
 		} finally {
 			signal.removeEventListener('abort', cancel);
 			await peer.close();
 		}
-	} finally { await rm(scratch, { recursive: true, force: true }); }
+		signal.throwIfAborted();
+		const path = join(exchangeDirectory, 'output', `${asset}.wav`);
+		const file = await lstat(path);
+		if (!file.isFile() || file.size > maximumBytes) throw new Error('The Tracktion render returned an invalid WAV file.');
+		if (stream) {
+			const published = await publish(path, maximumBytes, cleanup);
+			retained = true;
+			return published;
+		}
+		return Uint8Array.from(await readFile(path, { signal })).buffer;
+	} finally { if (!retained) await cleanup(); }
 }

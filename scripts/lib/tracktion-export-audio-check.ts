@@ -104,3 +104,24 @@ export async function readDesktopOutput(page: Page): Promise<Uint8Array<ArrayBuf
 	assert.ok(bytes, 'The existing desktop export published a WAV payload.');
 	return Uint8Array.from(bytes);
 }
+
+export async function verifyEntireDesktopTracktionWav(page: Page, frameCount: number): Promise<void> {
+	const dialog = page.getByRole('dialog', { name: 'Export audio', exact: true });
+	await dialog.locator('[data-export-field="output"]').getByRole('button').click();
+	await page.getByRole('option', { name: 'Entire project', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	await page.waitForFunction(minimum => ((window as ExportWindow).tracktionExportBlob?.size ?? 0) > minimum, frameCount * 6);
+	const size = await page.evaluate(() => (window as ExportWindow).tracktionExportBlob!.size);
+	const source = { size, slice(start: number, end: number) {
+		return { arrayBuffer: async () => Uint8Array.from(await page.evaluate(async ([from, to]) =>
+			Array.from(new Uint8Array(await (window as ExportWindow).tracktionExportBlob!.slice(from, to).arrayBuffer())), [start, end])).buffer };
+	} };
+	const descriptor = await inspectWavBlobPcm(source);
+	assert.equal(descriptor.sampleFormat, 'int24');
+	assert.equal(descriptor.channelCount, 2);
+	assert.equal(descriptor.sampleRate, 48_000);
+	assert.equal(descriptor.frameCount, frameCount);
+	const reader = createWavBlobPcmChunkReader(source, { descriptor, chunkFrames: 4096 });
+	const { channels: [left, right], final } = await reader.readChunk(reader.chunkCount - 1);
+	assert.ok(final && left && right && Math.abs(Number(left.at(-1)) - 0.0625) < 1e-6 && Math.abs(Number(right.at(-1)) + 0.125) < 1e-6);
+}

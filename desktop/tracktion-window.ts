@@ -21,7 +21,7 @@ import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import { registerTracktionProjectIpc, TRACKTION_PROJECT_LOST, TRACKTION_PROJECT_REQUEST, tracktionPlaybackArchiveChannels } from './tracktion-project-ipc.ts';
 import type { TracktionProjectLibrary } from './tracktion-project-library.ts';
 import { TracktionProjectService } from './tracktion-project-service.ts';
-import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels } from './tracktion-snapshot-render.ts';
+import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels, tracktionRenderFileChannels } from './tracktion-snapshot-render.ts';
 import { startTracktionUtilitySession } from './tracktion-utility-session.ts';
 
 // Chromium identifies IndexedDB and OPFS by both the session partition and origin.
@@ -163,7 +163,7 @@ export async function openTracktionWindow(options: {
 		ipcMain.removeHandler(IPC.respondToClose);
 		pendingProjects.detach();
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
-		for (const channels of [tracktionPlaybackArchiveChannels, tracktionRenderArchiveChannels]) {
+		for (const channels of [tracktionPlaybackArchiveChannels, tracktionRenderArchiveChannels, tracktionRenderFileChannels]) {
 			for (const channel of Object.values(channels)) ipcMain.removeHandler(channel);
 		}
 		for (const channel of Object.values(tracktionLiveInputChannels)) ipcMain.removeHandler(channel);

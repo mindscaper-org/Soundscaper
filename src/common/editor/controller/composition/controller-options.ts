@@ -33,6 +33,7 @@ export interface ControllerOptions extends ControllerResourceOptions, Controller
 	readonly productSequenceActions?: ReturnType<typeof import('./product-action-runtime.ts').productActionRuntime>['productSequenceActions'];
 	readonly productVideoExportStrategy?: import('../export/product-video-export-strategy.ts').ProductVideoExportStrategy;
 	readonly renderProductAudioMix?: import('../export/export-snapshot-renderer.ts').ProductAudioMixRenderer;
+	readonly openProductAudioMixStream?: import('../export/export-snapshot-renderer.ts').OpenProductAudioMixStream;
 	readonly productId?: string;
 	readonly product?: Readonly<{ id: string }>;
 	readonly locale?: string;

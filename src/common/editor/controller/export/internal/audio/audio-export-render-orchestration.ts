@@ -14,6 +14,7 @@ import {
 import { renderMasteringSequenceExport } from '../mastering-sequence-export-render.ts';
 import type { MasteringSequenceDeliveryPlan } from '../../../../mastering-sequence-delivery.ts';
 import type { AudioEncodingProgressRange } from './audio-export-progress.ts';
+import type { OpenProductAudioMixStream, ProductAudioMixStream } from '../../export-snapshot-renderer.ts';
 
 type Awaitable<Value> = PromiseLike<Value> | Value;
 
@@ -82,6 +83,7 @@ export interface ExportEncodedOutput {
 
 export interface AudioExportRenderOrchestrationRuntime {
 	readonly encodingRuntime: RenderedAudioEncodingRuntime;
+	readonly openProductAudioMixStream?: OpenProductAudioMixStream;
 	normalizeProjectSampleRate(sampleRate: number): number;
 	renderRealtimeEncoded(
 		snapshot: ExportRenderSnapshot,
@@ -94,6 +96,7 @@ export interface AudioExportRenderOrchestrationRuntime {
 		directCompressedDestination: DirectCompressedDestination | null,
 		assertDirectCurrent: () => void,
 		encodingProgressRange?: AudioEncodingProgressRange,
+		productStream?: ProductAudioMixStream,
 	): Awaitable<ExportEncodedOutput>;
 	renderSnapshot(
 		snapshot: ExportRenderSnapshot,
@@ -162,6 +165,26 @@ export async function renderAndEncodeAudioExport(
 		value: 0,
 	}, { key: 'rendering' });
 	const renderSampleRate = normalizeProjectSampleRate(snapshot.sampleRate);
+	const range: OfflineRenderRange = {
+		...renderTarget,
+		startFrame: plan.range.startFrame,
+		endFrame: plan.range.endFrame,
+		includeTail: plan.renderAsLoop || settings.includeTail ? plan.tailFrames / renderSampleRate : false,
+		outputFrames: plan.range.durationFrames + plan.tailFrames,
+		preRollFrames: plan.renderAsLoop ? false : Math.min(plan.range.startFrame, renderSampleRate * 10),
+	};
+	if (runtime.openProductAudioMixStream && plan.mode === 'mix' && !plan.renderAsLoop && plan.tailFrames === 0
+		&& settings.measureLoudness !== true && allowsRealtimeFallback(plan, settings)) {
+		assertDirectCurrent();
+		const stream = await runtime.openProductAudioMixStream({ project: snapshot, range, signal,
+			preferStreaming: plan.render.strategy === 'realtime-stream' });
+		if (stream) {
+			try {
+				return await renderRealtimeEncoded(snapshot, plan, settings, signal, renderSources, renderTarget,
+					directDestination, directCompressedDestination, assertDirectCurrent, encodingProgressRange, stream);
+			} finally { await stream.dispose(); }
+		}
+	}
 	if (plan.render.strategy === 'realtime-stream') {
 		setLocalizedStatus(setStatus, copy, "largeProjectRealtimeExport");
 		return renderRealtimeEncoded(
@@ -198,14 +221,7 @@ export async function renderAndEncodeAudioExport(
 				snapshot,
 				sourceMap: renderSources.sourceMap,
 			})
-			: await renderSnapshot(snapshot, {
-				...renderTarget,
-				startFrame: plan.range.startFrame,
-				endFrame: plan.range.endFrame,
-				includeTail: plan.renderAsLoop || settings.includeTail ? plan.tailFrames / renderSampleRate : false,
-				outputFrames: plan.range.durationFrames + plan.tailFrames,
-				preRollFrames: plan.renderAsLoop ? false : Math.min(plan.range.startFrame, renderSampleRate * 10),
-			}, renderSources.sourceMap, signal, renderSources.chunkSources, renderSources.prepareTimePitchCaches,
+			: await renderSnapshot(snapshot, range, renderSources.sourceMap, signal, renderSources.chunkSources, renderSources.prepareTimePitchCaches,
 				plan.mode === 'mix' && !plan.renderAsLoop);
 		throwIfAborted(signal);
 		if (plan.renderAsLoop) rendered = wrapLoopRender(encodingRuntime.audioBufferChannels(rendered), plan.range.durationFrames, rendered.sampleRate);

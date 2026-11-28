@@ -25,6 +25,20 @@ export type ProductAudioMixRenderer = (project: unknown, range: EngineRenderMixO
 	frameCount: number;
 }> | null>;
 
+export interface ProductAudioMixStream {
+	readonly sampleRate: number;
+	readonly frameCount: number;
+	readonly chunks: AsyncIterable<readonly Float32Array[]>;
+	dispose(): Promise<void>;
+}
+
+export type OpenProductAudioMixStream = (request: Readonly<{
+	project: unknown;
+	range: EngineRenderMixOptions;
+	preferStreaming: boolean;
+	signal: AbortSignal;
+}>) => Promise<ProductAudioMixStream | null>;
+
 export interface ExportSnapshotRendererRuntime {
 	readonly options: RuntimeValue;
 	readonly sourceBuffers: RuntimeValue;

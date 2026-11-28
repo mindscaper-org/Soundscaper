@@ -3,6 +3,7 @@
 import { Suspense } from 'react';
 
 import { createAudioEditorController } from '../../common/editor/app.js';
+import type { OpenProductAudioMixStream } from '../../common/editor/controller/export/export-snapshot-renderer.ts';
 import type { RecordingHardwareInput } from '../../common/editor/controller/recording/recording-capture-pool-binding.ts';
 import type { EnginePublicApi } from '../../common/editor/engine/public-api.ts';
 import { createAudioEditorFileService } from '../../common/editor/file-service.js';
@@ -76,6 +77,10 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 				const { createTracktionAudioMixRenderer } = await import('../tracktion-editor-render.ts');
 				return await createTracktionAudioMixRenderer(store)(...args);
 			},
+			...(soundscaperTracktion && { async openProductAudioMixStream(request: Parameters<OpenProductAudioMixStream>[0]) {
+				const { createTracktionAudioMixStream } = await import('../tracktion-editor-render.ts');
+				return await createTracktionAudioMixStream(store)(request);
+			} }),
 		});
 		return withSoundscaperProjectRecovery(controller, store);
 	},

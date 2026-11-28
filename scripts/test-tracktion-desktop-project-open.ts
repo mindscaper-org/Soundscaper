@@ -17,7 +17,7 @@ import { inspectWavLayout } from '../src/common/editor/wav.js';
 import { createAup3Fixture } from '../tests/aup3-fixture.js';
 import { getMenuItem } from '../tests/browser/audio-editor-test-helpers.js';
 import { aup4NativeRichFixture } from '../tests/fixtures/aup4-native-rich.js';
-import { tracktionExportSelection, verifyReopenedTracktionExport } from './lib/tracktion-export-audio-check.ts';
+import { tracktionExportSelection, verifyEntireDesktopTracktionWav, verifyReopenedTracktionExport } from './lib/tracktion-export-audio-check.ts';
 
 const target = resolve(process.argv[2] ?? '.desktop-build/app');
 const productionProfile = process.argv[3] === '--production-profile';
@@ -125,6 +125,13 @@ try {
 	assert.ok(renderedByTracktion, 'Tracktion rendered the selection from the large project.');
 	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
 	console.log('Export Audio rendered the exact selected samples from the 72 MB source and released the temporary render.');
+	renderedByTracktion = false;
+	const longSessions = watch(sessionRoot, (_event, name) => { if (name?.startsWith('render-') && !name.startsWith('render-archive-')) renderedByTracktion = true; });
+	try { await verifyEntireDesktopTracktionWav(page, pickedFrames); }
+	finally { longSessions.close(); }
+	assert.ok(renderedByTracktion, 'Tracktion rendered a mix above the buffered PCM limit.');
+	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
+	console.log('Entire project exported all 9,000,000 frames through Tracktion and released the WAV scratch file.');
 } finally {
 	try {
 		if (app) {
