@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
 import {
-	publishTracktionProject, restoreTracktionProject, type TracktionVirtualFilesystem,
+	discardWorkingProject, publishTracktionProject, restoreTracktionProject, type TracktionVirtualFilesystem,
 } from '../native/soundscaper-tracktion/wasm/tracktion-project-store.ts';
 import { request, transact } from '../src/common/media/indexeddb.ts';
 import { openTracktionProjectDatabase, tracktionProjectStores } from '../src/soundscaper/tracktion-web-project-library.ts';
@@ -37,9 +37,55 @@ class ProjectFilesystem implements TracktionVirtualFilesystem {
 		const prefix = `${path}/`;
 		return [...this.files.keys()].filter((file) => file.startsWith(prefix)).map((file) => file.slice(prefix.length));
 	}
-	unlink(path: string): void { this.files.delete(path); }
+	unlink(path: string): number { return this.files.delete(path) ? 0 : -1; }
 	rmdir(path: string): void { this.directories.delete(path); }
 }
+
+class ProjectTree extends ProjectFilesystem {
+	readonly inspected: string[] = [];
+
+	override findObject(path: string) {
+		this.inspected.push(path);
+		return super.findObject(path);
+	}
+
+	override readdir(path: string): string[] {
+		const prefix = `${path}/`;
+		return ['.', '..', ...[...this.files.keys(), ...this.directories]
+			.filter((child) => child.startsWith(prefix) && !child.slice(prefix.length).includes('/'))
+			.map((child) => child.slice(prefix.length))];
+	}
+}
+
+test('closing a browser Tracktion project removes its media without inspecting every file', () => {
+	const fs = new ProjectTree();
+	const project = '/projects/original';
+	const media = `${project}/media`;
+	const derived = `${media}/derived`;
+	for (const path of [project, media, derived]) fs.mkdirTree(path);
+	fs.writeFile(`${project}/project.tracktionedit`, initialEdit);
+	for (let index = 0; index < 64; index += 1) fs.writeFile(`${media}/${index}.wav`, initialMedia);
+	fs.writeFile(`${derived}/proxy.wav`, initialMedia);
+	fs.writeFile('/clipboard/copied.wav', addedMedia);
+
+	discardWorkingProject(fs, draft);
+
+	assert.deepEqual(fs.inspected, [project, media, derived]);
+	assert.deepEqual([...fs.files], [['/clipboard/copied.wav', addedMedia]]);
+	assert.equal(fs.directories.size, 0);
+});
+
+test('closing a browser Tracktion project propagates a genuine file removal failure', (context) => {
+	const fs = new ProjectTree();
+	const project = '/projects/original';
+	const file = `${project}/project.tracktionedit`;
+	fs.mkdirTree(project);
+	fs.writeFile(file, initialEdit);
+	context.mock.method(fs, 'unlink', () => -1);
+	assert.throws(() => discardWorkingProject(fs, draft), /project file could not be removed/u);
+	assert.deepEqual(fs.files.get(file), initialEdit);
+	assert.equal(fs.directories.has(project), true);
+});
 
 async function setup(context: TestContext) {
 	const storage = createInstrumentedIndexedDB();

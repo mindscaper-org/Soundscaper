@@ -11,7 +11,8 @@ export interface TracktionVirtualFilesystem {
 	readFile(path: string): Uint8Array;
 	writeFile(path: string, data: Uint8Array): void;
 	readdir(path: string): string[];
-	unlink(path: string): void;
+	/** WasmFS returns zero after unlinking a file. */
+	unlink(path: string): number;
 	rmdir(path: string): void;
 }
 
@@ -174,8 +175,10 @@ export function discardWorkingProject(fs: TracktionVirtualFilesystem, project: W
 		for (const name of fs.readdir(path)) {
 			if (name === '.' || name === '..') continue;
 			const child = `${path}/${name}`;
-			if (fs.findObject(child)?.isFolder) discard(child);
-			else fs.unlink(child);
+			if (fs.unlink(child) === 0) continue;
+			const entry = fs.findObject(child);
+			if (entry?.isFolder) discard(child);
+			else if (entry) throw new Error('The browser Tracktion project file could not be removed');
 		}
 		fs.rmdir(path);
 	}
