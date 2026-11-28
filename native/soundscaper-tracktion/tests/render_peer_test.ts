@@ -241,6 +241,68 @@ test('Tracktion WAV export applies automatic crossfades from a cold or reopened 
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion exports the authored Warp Time positions of an owned WAV', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-render-warp-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const edit = join(projectDirectory, 'project.tracktionedit');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const launch = { executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state') };
+	const asset = '1'.repeat(32);
+	const wave = wavFixture(96000);
+	wave.fill(0, 44);
+	for (const [from, until] of [[2400, 7200], [14400, 24000], [33600, 38400], [78000, 84000]]) {
+		for (let frame = from; frame < until; frame += 1) {
+			const envelope = Math.min(1, (frame - from) / 96, (until - frame) / 96);
+			const sample = Math.round(8192 * envelope * Math.sin((frame - from) * Math.PI / 24));
+			wave.writeInt16LE(sample, 44 + frame * 4);
+			wave.writeInt16LE(Math.round(-sample / 2), 46 + frame * 4);
+		}
+	}
+	try {
+		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(input, `${asset}.wav`), wave);
+		const created = launchTracktionPeer({ ...launch, mode: 'create', sampleRate: 48_000 });
+		try {
+			const [track] = (await created.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			await created.request({ kind: 'importFile', revision: 0, trackId: track.id, asset, name: 'Warp clip', start: 0 });
+			await created.request({ kind: 'save', revision: 1 });
+		} finally { await created.close(); }
+		const original = await readFile(edit, 'utf8');
+		const markers = [[0, 0], [0.25, 0.25], [0.5, 0.7], [1.5, 1.5], [2, 2]]
+			.map(([source, warp]) => `<WARPMARKER sourceTime="${source}" warpTime="${warp}"/>`).join('');
+		const warp = `<WARPTIME warpEndMarkerTime="2"><WARPMARKERS>${markers}</WARPMARKERS></WARPTIME>`;
+		const authored = original.replace(/(<AUDIOCLIP\b[^>]*>)([\s\S]*?)<\/AUDIOCLIP>/u,
+			(_tag, prefix: string, children: string) => `${prefix.slice(0, -1)} warpTime="1">${children}${warp}</AUDIOCLIP>`);
+		assert.notEqual(authored, original);
+		await writeFile(edit, authored);
+		const render = async (id: string) => {
+			const peer = launchTracktionPeer({ ...launch, mode: 'open' });
+			try {
+				await peer.request({ kind: 'render', revision: 0, asset: id });
+				await peer.request({ kind: 'save', revision: 0 });
+				return waveData(await readFile(join(output, `${id}.wav`)));
+			} finally { await peer.close(); }
+		};
+		const pcm = await render('2'.repeat(32));
+		assert.equal(pcm.length, 96000 * 4);
+		const peak = (start: number, end: number, channel = 0) => {
+			let maximum = 0;
+			for (let frame = start; frame < end; frame += 1)
+				maximum = Math.max(maximum, Math.abs(pcm.readInt16LE(frame * 4 + channel * 2)));
+			return maximum;
+		};
+		assert.ok(peak(29000, 31000) > 2048, 'Warp Time must extend the second pulse past its original end');
+		assert.ok(peak(29000, 31000, 1) > 1024);
+		assert.ok(peak(14300, 15100) < 2048, 'The second pulse must move beyond its original start');
+		assert.ok(peak(2800, 5600) > 4096, 'The identity segment must keep its first pulse at the authored time');
+		assert.ok(peak(7400, 8000) < 2048, 'The identity segment must end its first pulse without stretcher delay');
+		assert.ok((await render('3'.repeat(32))).equals(pcm));
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('a Tracktion whole mix uses the last audio clip and matches explicit range PCM', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-mix-'));
 	const exchangeDirectory = join(root, 'exchange');

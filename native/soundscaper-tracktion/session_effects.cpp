@@ -150,7 +150,23 @@ bool isCompleteWav(const juce::File& file, int sampleRate, Frame frames)
 		&& reader->bitsPerSample == renderWavBitDepth && reader->lengthInSamples == frames;
 }
 
-bool prepareRenderClips(te::Edit& edit, std::set<juce::File>& prepared, const std::atomic_bool* cancelled)
+std::optional<Frame> writeWarpedWave(te::WaveAudioClip& clip, const juce::File& original, const juce::File& destination,
+                                    std::atomic<float>& progress, const std::atomic_bool* cancelled)
+{
+	auto& engine = clip.edit.engine;
+	const te::AudioFile source(engine, original);
+	const auto sourceInfo = source.getInfo();
+	const auto rendering = te::WarpTimeRenderJob::prepareRenderingInfo(clip, source);
+	const auto duration = rendering->clipTime.getLength();
+	if (!(duration > tracktion::TimeDuration{} && duration.inSeconds() <= te::Edit::getMaximumEditEnd().inSeconds()))
+		return std::nullopt;
+	te::AudioFileWriter writer(te::AudioFile(engine, destination), engine.getAudioFileFormatManager().getWavFormat(),
+	                          sourceInfo.numChannels, sourceInfo.sampleRate, std::max(16, sourceInfo.bitsPerSample), sourceInfo.metadata, 0);
+	if (!writer.isOpen() || !rendering->render(engine, source, writer, nullptr, progress, cancelled)) return std::nullopt;
+	return tracktion::toSamples(duration, sourceInfo.sampleRate);
+}
+
+const char* prepareRenderClips(te::Edit& edit, std::set<juce::File>& prepared, const std::atomic_bool* cancelled)
 {
 	for (auto* track : te::getAudioTracks(edit))
 		for (auto* clip : track->getClips())
@@ -160,31 +176,43 @@ bool prepareRenderClips(te::Edit& edit, std::set<juce::File>& prepared, const st
 			// Schedule the same update as live Edit loading. The graph's fade getters
 			// run the pending calculation synchronously when they read the fade lengths.
 			if (wave->getAutoCrossfade()) wave->updateAutoCrossfadesAsync(false);
-			if (!wave->getIsReversed() || !wave->needsRender()) continue;
+			const bool reversed = wave->getIsReversed();
+			if ((!reversed && !wave->getWarpTime()) || !wave->needsRender()) continue;
+			const auto* failure = reversed ? "Tracktion could not render a reversed clip source" : "Tracktion could not render a Warp Time source";
 			// The detached renderer runs on the message thread, so queued source jobs cannot finish here.
 			wave->updateSourceFile();
 			const auto proxy = wave->getAudioFile();
 			const auto file = proxy.getFile();
 			const auto source = wave->getOriginalFile();
-			if (file == juce::File{} || file == source) return false;
+			if (file == juce::File{} || file == source) return failure;
 			if (!prepared.insert(file).second) continue;
 			const std::unique_ptr<juce::AudioFormatReader> original(te::AudioFileUtils::createReaderFor(edit.engine, source));
-			if (!original || original->lengthInSamples <= 0) return false;
+			if (!original || original->lengthInSamples <= 0) return failure;
 			juce::TemporaryFile staging(file, juce::TemporaryFile::useHiddenFile);
 			std::atomic<float> progress{0};
-			if (!te::AudioFileUtils::reverse(edit.engine, source, staging.getFile(), progress, nullptr, true, cancelled))
-				return false;
+			auto expectedFrames = static_cast<Frame>(original->lengthInSamples);
+			if (reversed)
+			{
+				if (!te::AudioFileUtils::reverse(edit.engine, source, staging.getFile(), progress, nullptr, true, cancelled))
+					return failure;
+			}
+			else
+			{
+				const auto warpedFrames = writeWarpedWave(*wave, source, staging.getFile(), progress, cancelled);
+				if (!warpedFrames) return failure;
+				expectedFrames = *warpedFrames;
+			}
 			{
 				const std::unique_ptr<juce::AudioFormatReader> derived(te::AudioFileUtils::createReaderFor(edit.engine, staging.getFile()));
 				if (!derived || derived->sampleRate != original->sampleRate || derived->numChannels != original->numChannels
-				    || derived->lengthInSamples != original->lengthInSamples)
-					return false;
+				    || derived->lengthInSamples < expectedFrames || (reversed && derived->lengthInSamples != expectedFrames))
+					return failure;
 			}
-			if (!staging.overwriteTargetFileWithTemporary()) return false;
+			if (!staging.overwriteTargetFileWithTemporary()) return failure;
 			edit.engine.getAudioFileManager().validateFile(proxy, true);
-			if (!proxy.isValid()) return false;
+			if (!proxy.isValid()) return failure;
 		}
-	return true;
+	return nullptr;
 }
 }
 
@@ -276,19 +304,19 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 		throw std::runtime_error("The Tracktion render was cancelled");
 	requireEditMedia(*s.edit, "The Tracktion project media is unavailable");
 	s.edit->flushState();
-	std::set<juce::File> reversedSources;
+	std::set<juce::File> derivedSources;
 	const juce::ScopeGuard cleanup{[&] {
-		for (const auto& file : reversedSources) te::AudioFile(s.engine, file).deleteFile();
-		if (!reversedSources.empty()) reversedSources.begin()->getParentDirectory().deleteFile();
+		for (const auto& file : derivedSources) te::AudioFile(s.engine, file).deleteFile();
+		if (!derivedSources.empty()) derivedSources.begin()->getParentDirectory().deleteFile();
 	}};
 	const auto renderEdit = s.makeEdit(s.edit->state.createCopy(), te::Edit::forRendering);
 	if (!renderEdit)
 		throw std::runtime_error("Cannot detach the Tracktion Edit for rendering");
-	const auto sourcesReady = prepareRenderClips(*renderEdit, reversedSources, cancelled);
+	const auto* sourceFailure = prepareRenderClips(*renderEdit, derivedSources, cancelled);
 	if (isCancelled())
 		throw std::runtime_error("The Tracktion render was cancelled");
-	if (!sourcesReady)
-		throw std::invalid_argument("Tracktion could not render a reversed clip source");
+	if (sourceFailure)
+		throw std::invalid_argument(sourceFailure);
 	RenderBindings bindings;
 	bindings.attach(*renderEdit, effects, s.sampleRate);
 

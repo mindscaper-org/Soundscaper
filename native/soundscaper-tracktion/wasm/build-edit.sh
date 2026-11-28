@@ -27,6 +27,7 @@ modules=(
 flags=(-O2 -DNDEBUG -pthread -fexceptions -ffunction-sections -fdata-sections
 	-DJUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 -DJUCE_STANDALONE_APPLICATION=1
 	-DJUCE_WEB_BROWSER=0 -DJUCE_USE_CURL=0 -DTRACKTION_LOG_ENABLED=0
+	-DTRACKTION_ENABLE_TIMESTRETCH_SIGNALSMITH=1
 	-I/source/juce/modules -I/source/tracktion/modules -I/project)
 
 sources=("${modules[@]/#/\/source\/juce\/modules\/}"

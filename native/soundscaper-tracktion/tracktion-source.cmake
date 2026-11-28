@@ -20,9 +20,12 @@ function(soundscaper_patch_tracktion_source source destination relative expected
 	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
 endfunction()
 
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-warp-source.cmake")
+
 function(soundscaper_prepare_tracktion_source source destination)
 	file(COPY "${source}/" DESTINATION "${destination}"
 		PATTERN "tracktion_AudioClipBase.cpp" EXCLUDE
+		PATTERN "tracktion_AudioClipBase.h" EXCLUDE
 		PATTERN "tracktion_AudioFileUtils.cpp" EXCLUDE
 		PATTERN "tracktion_AudioFileUtils.h" EXCLUDE
 		PATTERN "tracktion_AutomatableEditItem.cpp" EXCLUDE
@@ -41,6 +44,9 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_InputDevice.h" EXCLUDE
 		PATTERN "tracktion_EngineBehaviour.h" EXCLUDE
 		PATTERN "tracktion_DeviceManager.cpp" EXCLUDE
+		PATTERN "tracktion_TimeStretch.cpp" EXCLUDE
+		PATTERN "tracktion_TimeStretch.h" EXCLUDE
+		PATTERN "tracktion_WarpTimeRenderJob.h" EXCLUDE
 		PATTERN "tracktion_WaveAudioClip.cpp" EXCLUDE
 		PATTERN "tracktion_WaveDeviceDescription.cpp" EXCLUDE)
 
@@ -90,20 +96,28 @@ void AudioClipBase::createNewProxyAsync()
         if (! updateOverlapped || owner == nullptr || ! owner->hasAutoCrossfadeClips())
             return;
     }]=] code "${code}")
+	soundscaper_patch_tracktion_warp_segments("${code}" code)
 	file(CONFIGURE OUTPUT "${destination}/${audio_clip}" CONTENT "${code}" @ONLY)
+	soundscaper_patch_tracktion_source("${source}" "${destination}"
+		"modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h"
+		"b2b9162b74dd83c2816cbae8fd567db17555d92afa0a93d8b25d474c02f1c9ce"
+		"juce::ThreadPoolJob* const&, std::atomic<float>& progress) const;"
+		"juce::ThreadPoolJob* const&, std::atomic<float>& progress, const std::atomic_bool* cancelled = nullptr) const;")
 
-	# The device-less render Edit still needs reversed WAV sources. Its caller
+	# The device-less render Edit still needs reversed and warped WAV sources. Its caller
 	# prepares them synchronously because queued jobs need the message thread.
 	set(wave_clip "modules/tracktion_engine/model/clips/tracktion_WaveAudioClip.cpp")
 	soundscaper_read_tracktion_source("${source}" "${wave_clip}"
 		"986e047c6dd091186c118bfe3970e26e9f8c10f38324976963dbcfe4275b66ad" code)
 	string(REPLACE "    if (! edit.shouldPlay())\n        return false;"
-		"    if (! edit.shouldPlay() && (edit.getEditRole() != Edit::forRendering || ! getIsReversed()))\n        return false;"
+		"    if (! edit.shouldPlay() && (edit.getEditRole() != Edit::forRendering || (! getIsReversed() && ! getWarpTime())))\n        return false;"
 		code "${code}")
 	string(REPLACE "    // do this here so we don't end up creating a multiple copies of a File"
-		"    if (edit.getEditRole() == Edit::forRendering && getIsReversed())\n        return {};\n\n    // do this here so we don't end up creating a multiple copies of a File"
+		"    if (edit.getEditRole() == Edit::forRendering && (getIsReversed() || getWarpTime()))\n        return {};\n\n    // do this here so we don't end up creating a multiple copies of a File"
 		code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${wave_clip}" CONTENT "${code}" @ONLY)
+
+	soundscaper_prepare_tracktion_warp_source("${source}" "${destination}")
 
 	# Let the same engine routine that drives live reverse jobs also honor
 	# cancellation while it prepares a source on the offline message thread.

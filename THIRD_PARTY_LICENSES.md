@@ -93,6 +93,8 @@ The pinned archive URLs, SHA-256 digests and authenticated source trees are reco
 [`config/soundscaper-tracktion-sources.json`](config/soundscaper-tracktion-sources.json).
 The native build recipes and browser portability changes are in [`native/soundscaper-tracktion/`](native/soundscaper-tracktion/).
 The downloaded source archives retain the engine, framework and embedded dependency notices.
+The desktop and browser builds enable Tracktion's bundled Signalsmith Stretch and Signalsmith Linear
+implementations for Warp Time. Both MIT licenses ship in the Tracktion notice inventory.
 
 ## Soundscaper professional-native desktop payload
 
