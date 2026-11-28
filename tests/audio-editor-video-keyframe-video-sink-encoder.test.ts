@@ -15,7 +15,7 @@ import {
 	type VideoKeyframeVideoEditorFfmpeg,
 } from '../src/common/editor/video-keyframe-video-encoder.ts';
 import { createFramescaperProjectRetime } from '../src/framescaper/editor-project-retime.ts';
-import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-project-retime-profile.ts';
+import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-domain-runtime-profile.ts';
 import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';
 
 const TOKEN = 'fedcba9876543210fedcba9876543210';

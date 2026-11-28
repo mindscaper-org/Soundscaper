@@ -13,7 +13,7 @@ import {
 } from '../src/common/editor/video-keyframe-export-frame-source.ts';
 import { createAuthenticatedVideoKeyframeExecutionFrameSource } from '../src/common/editor/video-keyframe-execution-frame-source.ts';
 import { createFramescaperProjectRetime } from '../src/framescaper/editor-project-retime.ts';
-import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-project-retime-profile.ts';
+import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-domain-runtime-profile.ts';
 import {
 	framescaperV20Options,
 	opacityKeyframes,

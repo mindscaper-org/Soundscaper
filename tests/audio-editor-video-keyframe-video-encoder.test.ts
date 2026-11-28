@@ -16,7 +16,7 @@ import {
 } from '../src/common/editor/video-keyframe-video-encoder.ts';
 import type { VideoKeyframeRgbaFrameProducer } from '../src/common/editor/video-keyframe-encoder-stream.ts';
 import { createFramescaperProjectRetime } from '../src/framescaper/editor-project-retime.ts';
-import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-project-retime-profile.ts';
+import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-domain-runtime-profile.ts';
 import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';
 import { DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER } from '../src/common/editor/desktop-main-audio-codec-runtime-marker.ts';
 

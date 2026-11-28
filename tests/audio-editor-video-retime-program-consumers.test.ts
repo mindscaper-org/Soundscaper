@@ -31,7 +31,7 @@ import {
 	createFramescaperVideoRetimeRampCommandRetime,
 	createFramescaperVideoRetimeReverseCommandRetime,
 } from '../src/framescaper/editor-project-retime-retime-command.ts';
-import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-project-retime-profile.ts';
+import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-domain-runtime-profile.ts';
 import {
 	framescaperProjectForCommandConsumersRetime,
 	framescaperProjectForRuntimeConsumersRetime,

@@ -18,7 +18,7 @@ import {
 	reconcileFramescaperProjectFeatureRequirementsRetime,
 } from '../src/framescaper/editor-project-feature-requirements-retime.ts';
 import { createFramescaperProjectRetime } from '../src/framescaper/editor-project-retime.ts';
-import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-project-retime-profile.ts';
+import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-domain-runtime-profile.ts';
 import { framescaperProjectForRuntimeConsumersRetime } from '../src/framescaper/editor-project-retime-runtime.ts';
 import { opacityKeyframes } from './helpers/framescaper-model-fixture.ts';
 

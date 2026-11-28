@@ -10,7 +10,7 @@ import { createVideoRetimeWebCorePreviewResolver } from '../src/common/editor/vi
 import { resolveActiveVideoLayers } from '../src/common/editor/video-timeline.js';
 import { applyFramescaperProjectCommandRetime } from '../src/framescaper/editor-project-retime-commands.ts';
 import { createFramescaperVideoRetimeReverseCommandRetime } from '../src/framescaper/editor-project-retime-retime-command.ts';
-import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-project-retime-profile.ts';
+import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-domain-runtime-profile.ts';
 import { framescaperProjectForRuntimeConsumersRetime } from '../src/framescaper/editor-project-retime-runtime.ts';
 import { createFramescaperProjectRetime } from '../src/framescaper/editor-project-retime.ts';
 import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';

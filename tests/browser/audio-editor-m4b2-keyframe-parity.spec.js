@@ -68,7 +68,7 @@ test('collects keyed preview/offline RGBA and exact dual-consumer ledgers withou
 			import(`${root}/src/common/editor/video-keyframe-export-presentation-authority.ts`),
 			import(`${root}/src/common/editor/project-media-factory.ts`),
 			import(`${root}/src/framescaper/editor-project-retime.ts`),
-			import(`${root}/src/framescaper/editor-project-retime-profile.ts`),
+			import(`${root}/src/framescaper/editor-domain-runtime-profile.ts`),
 			import(`${root}/src/framescaper/editor-project-retime-runtime.ts`),
 			import(`${root}/src/framescaper/editor-project-feature-requirements-retime.ts`),
 		]);
@@ -517,7 +517,7 @@ async function transpileSourceModules() {
 		'common/editor/video-keyframe-export-presentation-authority.ts',
 		'common/editor/project-media-factory.ts',
 		'framescaper/editor-project-retime.ts',
-		'framescaper/editor-project-retime-profile.ts',
+		'framescaper/editor-domain-runtime-profile.ts',
 		'framescaper/editor-project-retime-runtime.ts',
 		'framescaper/editor-project-feature-requirements-retime.ts',
 	];

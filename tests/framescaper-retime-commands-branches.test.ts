@@ -27,7 +27,7 @@ import {
 } from '../src/framescaper/editor-project-retime-retime-command.ts';
 import {
 	FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE as PROFILE,
-} from '../src/framescaper/editor-project-retime-profile.ts';
+} from '../src/framescaper/editor-domain-runtime-profile.ts';
 import { createFramescaperProjectRetime } from '../src/framescaper/editor-project-retime.ts';
 import { framescaperV20Options, opacityKeyframes } from './helpers/framescaper-model-fixture.ts';
 

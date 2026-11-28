@@ -1,17 +1,25 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 import test from 'node:test';
 
 import { createSetVideoKeyframesCommand } from '../src/common/editor/commands.js';
 import { createLabelTrack } from '../src/common/editor/project-media-factory.ts';
 import { applyFramescaperProjectCommandRetime } from '../src/framescaper/editor-project-retime-commands.ts';
 import { createFramescaperVideoRetimeReverseCommandRetime } from '../src/framescaper/editor-project-retime-retime-command.ts';
-import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE as PROFILE } from '../src/framescaper/editor-project-retime-profile.ts';
+import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE as PROFILE } from '../src/framescaper/editor-domain-runtime-profile.ts';
 import { createFramescaperProjectRetime } from '../src/framescaper/editor-project-retime.ts';
 import { framescaperV20Options, opacityKeyframes } from './helpers/framescaper-model-fixture.ts';
 
 type Data = Record<string, unknown>;
+
+for (const domain of ['retime', 'sequence']) {
+	test(`the retired Framescaper ${domain} profile wrapper is absent`, async () => {
+		const source = new URL(`../src/framescaper/editor-project-${domain}-profile.ts`, import.meta.url);
+		await assert.rejects(access(source), { code: 'ENOENT' });
+	});
+}
 
 test('a label track does not block a timeline video-retime command', () => {
 	const project = projectWithLabelTrack();
