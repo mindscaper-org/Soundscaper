@@ -9,6 +9,7 @@ import { test } from 'node:test';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import type { TracktionClipPage, TracktionClipView } from '../../../src/soundscaper/tracktion-project-contract.ts';
+import './clipboard_fade_peer_test.ts';
 import './clipboard_media_peer_test.ts';
 import { writeFileSizeLimitedPeer } from './file-size-limited-peer-fixture.ts';
 import { wavFixture } from './wave_fixture.ts';

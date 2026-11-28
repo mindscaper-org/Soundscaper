@@ -53,13 +53,13 @@ inline Windows capture (Clip& clip, std::optional<TimePosition> split = std::nul
              captureFade (stored.fadeOut, { position.getEnd() - fadeOut, position.getEnd() }) };
 }
 
-inline void store (Clip& clip, const Windows& audible)
+inline void store (Clip& clip, const Windows& audible, std::optional<TimePosition> originalMediaOrigin = std::nullopt)
 {
     if (! audible.fadeIn && ! audible.fadeOut)
         return;
 
     const auto position = clip.getPosition();
-    const auto mediaOrigin = position.getStart() - position.offset;
+    const auto mediaOrigin = originalMediaOrigin.value_or (position.getStart() - position.offset);
     juce::ValueTree windows (windowsType);
     const auto writeWindow = [&windows, mediaOrigin] (const TimeRange& range, const char* firstKey, const char* lastKey)
     {

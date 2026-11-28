@@ -71,9 +71,10 @@ bool containsAnyMIDIClips]=] code "${code}")
 	string(REPLACE "bool containsAnyMIDIClips (const ClipOwner& co)"
 		[=[void Clip::setPositionPreservingGainFades (ClipPosition newPosition)
 {
+    const auto previous = getPosition();
     const auto retainedFades = soundscaper_split_fade::capture (*this);
     setPosition (newPosition);
-    soundscaper_split_fade::store (*this, retainedFades);
+    soundscaper_split_fade::store (*this, retainedFades, previous.getStart() - previous.offset);
 }
 
 bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")

@@ -290,7 +290,7 @@ std::vector<IndexedClip> Session::pasteRange(Revision expected, RangePasteMode m
 			auto* item = te::insertClipCopy(*tracks[firstTrack + clip.lane], copy);
 			if (!item) throw std::invalid_argument("Tracktion could not insert a clipboard clip");
 			const auto offset = item->getPosition().offset + tracktion::TimeDuration::fromSamples(clip.sourceTrim, rate);
-			item->setPosition({{s.position(start + clip.first), s.position(start + clip.last)}, offset});
+			item->setPositionPreservingGainFades({{s.position(start + clip.first), s.position(start + clip.last)}, offset});
 			if (reportPlacements) inserted.add(item);
 		}
 		s.commit();
