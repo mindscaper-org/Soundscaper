@@ -152,7 +152,7 @@ test('desktop smoke bridge inventory equals the sandbox preload surface', async 
 	].sort());
 });
 
-test('Soundscaper exposes one Tracktion project request bridge', async () => {
+test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 	const exposed = new Map();
 	const calls = [];
 	const listeners = new Map();
@@ -179,10 +179,32 @@ test('Soundscaper exposes one Tracktion project request bridge', async () => {
 	assert.deepEqual([...exposed.keys()], ['soundscaperTracktion']);
 	const bridge = exposed.get('soundscaperTracktion');
 	assert.equal(Object.isFrozen(bridge), true);
-	assert.deepEqual(Object.keys(bridge), ['request', 'onProjectLost']);
-	const command = { type: 'project-status' };
+	assert.deepEqual(Object.keys(bridge), [
+		'request', 'openPlayback', 'renderSnapshot', 'cancelSnapshotRender', 'openCapture', 'readCapture', 'closeCapture', 'onProjectLost',
+	]);
+	const command = { kind: 'create', sampleRate: 48_000 };
+	const archive = new Uint8Array([1, 2, 3]).buffer;
+	const render = { id: 'render-1', archive, start: 0, end: 100 };
+	const capture = { id: 'capture-1', sampleRate: 48_000, channelCount: 2 };
+	const read = { id: capture.id, frames: 512 };
 	assert.equal(await bridge.request(command), 'reply');
-	assert.deepEqual(calls, [['soundscaper-tracktion:project-request', command]]);
+	assert.equal(await bridge.openPlayback(archive), 'reply');
+	assert.equal(await bridge.openPlayback(archive, 1.25), 'reply');
+	assert.equal(await bridge.renderSnapshot(render), 'reply');
+	assert.equal(await bridge.cancelSnapshotRender(render.id), 'reply');
+	assert.equal(await bridge.openCapture(capture), 'reply');
+	assert.equal(await bridge.readCapture(read), 'reply');
+	assert.equal(await bridge.closeCapture(capture.id), 'reply');
+	assert.deepEqual(structuredClone(calls), [
+		['soundscaper-tracktion:project-request', command],
+		['soundscaper-tracktion:open-playback', archive],
+		['soundscaper-tracktion:open-playback', { archive, playbackRate: 1.25 }],
+		['soundscaper-tracktion:render-snapshot', render],
+		['soundscaper-tracktion:cancel-snapshot-render', render.id],
+		['soundscaper-tracktion:open-capture', capture],
+		['soundscaper-tracktion:read-capture', read],
+		['soundscaper-tracktion:close-capture', capture.id],
+	]);
 	const notifications = [];
 	const unsubscribe = bridge.onProjectLost((...args) => notifications.push(args));
 	const lost = listeners.get('soundscaper-tracktion:project-lost');
