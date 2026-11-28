@@ -100,7 +100,10 @@ async function verifyTrackKeyboardSelection(page: Page, nav: Locator, editing: L
 	]);
 	await item.waitFor();
 	const options = track.getByRole('option');
+	const source = await track.inputValue();
 	for (const next of [2, 3]) {
+		await track.selectOption(source);
+		await idle.waitFor();
 		await choose(editing, 'Duplicate track');
 		await options.nth(next).waitFor({ state: 'attached' });
 		await idle.waitFor();
@@ -112,6 +115,8 @@ async function verifyTrackKeyboardSelection(page: Page, nav: Locator, editing: L
 	await choose(file, 'Open projects');
 	await page.getByRole('dialog', { name: 'Local projects', exact: true }).getByRole('button', { name: title, exact: true }).click();
 	await page.getByRole('heading', { name: title, exact: true }).waitFor();
+	const labels = await options.allTextContents();
+	assert.equal(new Set(labels).size, labels.length, 'duplicated tracks have distinct choices after reopening the edit');
 	const [, , second, third] = await options.evaluateAll((items) => items.map((item) => item.getAttribute('value')));
 	await track.selectOption({ index: 1 });
 	await item.waitFor();
@@ -123,6 +128,11 @@ async function verifyTrackKeyboardSelection(page: Page, nav: Locator, editing: L
 	await page.keyboard.press('ArrowDown');
 	await idle.waitFor();
 	assert.equal(await track.inputValue(), third);
+	await choose(editing, 'Move clip');
+	const move = page.getByRole('dialog', { name: 'Move clip', exact: true });
+	const destination = move.getByRole('combobox', { name: 'Destination track', exact: true });
+	assert.deepEqual(await destination.getByRole('option').allTextContents(), labels);
+	await move.getByRole('button', { name: 'Cancel', exact: true }).click();
 }
 
 async function verifyAutomationOnlyRangeDelete(page: Page, nav: Locator, editing: Locator, title: string): Promise<void> {

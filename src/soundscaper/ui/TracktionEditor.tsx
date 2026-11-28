@@ -32,6 +32,7 @@ import { TracktionMixerDialog } from './TracktionMixerDialog.tsx';
 import { TracktionPasteDialog } from './TracktionPasteDialog.tsx';
 import { TracktionRangeEditDialog } from './TracktionRangeEditDialog.tsx';
 import { TracktionTrackSelector } from './TracktionTrackSelector.tsx';
+import { labelTracktionTrackChoices } from './tracktion-track-labels.ts';
 import { useTracktionMenus } from './useTracktionMenus.ts';
 
 const copy = PROJECT_COMMAND_COPY_BY_LOCALE.en;
@@ -79,8 +80,8 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 	const playing = transport?.playing === true;
 	const visibleStatus = recording ? 'Recording' : status || (playing ? 'Playing' : '');
 	const { menuBar, menuGroup, closeMenus } = useTracktionMenus();
-	const tracks = workspace?.tracks;
-	const trackOptions = useMemo(() => tracks?.map((track) => <option key={track.id} value={track.id}>{track.name}</option>), [tracks]);
+	const tracks = useMemo(() => labelTracktionTrackChoices(workspace?.tracks ?? [], trackCopy.track), [workspace?.tracks]);
+	const trackOptions = useMemo(() => tracks.map((track) => <option key={track.id} value={track.id}>{track.name}</option>), [tracks]);
 	const clips = workspace?.clips;
 	const { clipRows, splittable } = useMemo(() => ({
 		clipRows: clips?.map(renderClipRow),
@@ -519,7 +520,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 		{audioSetup && workspace && <TracktionAudioSetupDialog inventory={audioSetup} bridge={bridge} sessionId={workspace.sessionId}
 			sampleRate={workspace.project.sampleRate} onDismiss={() => setAudioSetup(null)} />}
 		{clipEdit && workspace?.selectedTrack && <TracktionClipEditDialog kind={clipEdit}
-			tracks={workspace.tracks} sourceTrackId={workspace.selectedTrack.id} busy={busy} failure={failure}
+			tracks={tracks} sourceTrackId={workspace.selectedTrack.id} busy={busy} failure={failure}
 			clips={clipEdit === 'split' ? splittable : workspace.clips} onApply={applyTimelineEdit}
 			onDismiss={() => { setClipEdit(null); setFailure(''); }} />}
 		{rangeEdit && workspace?.selectedTrack && <TracktionRangeEditDialog kind={rangeEdit} trackId={workspace.selectedTrack.id}
