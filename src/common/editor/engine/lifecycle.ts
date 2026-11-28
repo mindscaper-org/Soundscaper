@@ -36,6 +36,7 @@ import type {
 	EngineRealtimeContextFactory,
 	EngineRuntimeMethodMap,
 	EngineRuntimeHost,
+	EngineScrubAuditioner,
 	EngineSoftwareRenderer,
 } from './runtime-types.ts';
 import type { EngineAudioContext, EngineMeterSnapshot } from './public-api.ts';
@@ -57,6 +58,7 @@ export interface EngineRuntimeOptions {
 	readonly softwareRenderer?: EngineSoftwareRenderer | null;
 	readonly cutPreviewRenderer?: EngineCutPreviewRenderer | null;
 	readonly speedMixRenderer?: EngineSpeedMixRenderer | null;
+	readonly scrubAuditioner?: EngineScrubAuditioner | null;
 	readonly audioWarpRealtimeAcceleration?: boolean;
 	readonly sourceResolver?: unknown;
 	readonly chunkStreamClient?: EngineRuntimeHost['chunkStreamClient'];
@@ -81,6 +83,7 @@ export function initializeEngineRuntime(
 		softwareRenderer,
 		cutPreviewRenderer = null,
 		speedMixRenderer = null,
+		scrubAuditioner = null,
 		audioWarpRealtimeAcceleration,
 		sourceResolver,
 		chunkStreamClient,
@@ -104,6 +107,7 @@ export function initializeEngineRuntime(
 	engine.softwareRenderer = softwareRenderer || null;
 	engine.cutPreviewRenderer = cutPreviewRenderer;
 	engine.speedMixRenderer = speedMixRenderer;
+	engine.scrubAuditioner = scrubAuditioner;
 	engine.audioWarpRealtimeAcceleration = audioWarpRealtimeAcceleration
 		?? hasNativeAudioWarpAcceleration(engine.audioContextFactory);
 	engine.sourceResolver = normalizeSourceResolver(sourceResolver);

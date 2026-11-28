@@ -9,20 +9,39 @@ import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 for (const [warm, pitchCents] of [[false, 1200], [true, 1200], [false, 0]]) test(`${warm ? 'warmed' : 'fresh'} timeline scrub retains ${pitchCents}cents clip pitch`, async ({ page }) => {
 	const errors = collectClientErrors(page);
 	await page.addInitScript(() => {
-		globalThis.__scrubFrequencies = [];
-		const scheduled = new WeakMap(), setValueAtTime = AudioParam.prototype.setValueAtTime;
-		AudioParam.prototype.setValueAtTime = function (value, time) {
-			scheduled.set(this, value); return Reflect.apply(setValueAtTime, this, [value, time]);
+		globalThis.__scrubTones = [];
+		globalThis.__scrubRequests = [];
+		const post = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...ports) {
+			if (message?.request?.kind === 'playSelection') globalThis.__scrubRequests.push(message.request);
+			return Reflect.apply(post, this, [message, ...ports]);
 		};
-		const start = AudioBufferSourceNode.prototype.start;
-		AudioBufferSourceNode.prototype.start = function (...args) {
-			if (this.context instanceof AudioContext && this.buffer?.length > 12_000) {
-				const pcm = this.buffer.getChannelData(0), first = Math.floor(pcm.length / 4), end = Math.floor(pcm.length * 3 / 4);
-				let crossings = 0;
-				for (let frame = first + 1; frame < end; frame++) if (pcm[frame - 1] < 0 && pcm[frame] >= 0) crossings++;
-				globalThis.__scrubFrequencies.push(crossings * this.buffer.sampleRate / (end - first) * (scheduled.get(this.playbackRate) ?? this.playbackRate.value));
-			}
-			return Reflect.apply(start, this, args);
+		const connect = AudioNode.prototype.connect;
+		AudioNode.prototype.connect = function (destination, ...ports) {
+			const result = Reflect.apply(connect, this, [destination, ...ports]);
+			if (!(this instanceof AudioWorkletNode) || destination !== this.context.destination) return result;
+			const context = this.context;
+			const analyser = context.createAnalyser(); analyser.fftSize = 2048;
+			Reflect.apply(connect, this, [analyser]);
+			const pcm = new Float32Array(analyser.fftSize);
+			const interval = setInterval(() => {
+				if (context.state === 'closed') { clearInterval(interval); return; }
+				analyser.getFloatTimeDomainData(pcm);
+				const amplitudes = [1000, 2000].map((frequency) => {
+					let real = 0, imaginary = 0;
+					for (let frame = 0; frame < pcm.length; frame++) {
+						const phase = 2 * Math.PI * frequency * frame / context.sampleRate;
+						real += pcm[frame] * Math.cos(phase);
+						imaginary += pcm[frame] * Math.sin(phase);
+					}
+					return 2 * Math.hypot(real, imaginary) / pcm.length;
+				});
+				if (Math.max(...amplitudes) > .035) {
+					globalThis.__scrubTones.push(amplitudes);
+					clearInterval(interval);
+				}
+			}, 12);
+			return result;
 		};
 	});
 	const source = createAudioSource({ id: 'source', sampleRate: 48_000, frameCount: 96_000, channelCount: 1 });
@@ -43,17 +62,21 @@ for (const [warm, pitchCents] of [[false, 1200], [true, 1200], [false, 0]]) test
 	await expect(editor).toHaveAttribute('data-project-id', project.id); await waitForProjectActivation(editor);
 	if (warm) {
 		await editor.getByRole('button', { name: 'Play', exact: true }).click();
-		await expect.poll(() => page.evaluate(() => globalThis.__scrubFrequencies.length)).toBeGreaterThan(0);
+		await expect.poll(() => page.evaluate(() => globalThis.__scrubTones.length)).toBeGreaterThan(0);
 		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	}
-	await page.evaluate(() => { globalThis.__scrubFrequencies = []; });
+	await page.evaluate(() => { globalThis.__scrubTones = []; });
 	const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true }); await playhead.press('Home');
 	const box = await playhead.locator('.playhead-cursor__icon').boundingBox(); expect(box).not.toBeNull();
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
 	try {
-		await expect.poll(() => page.evaluate(() => globalThis.__scrubFrequencies.length)).toBeGreaterThan(0);
-		const frequency = await page.evaluate(() => globalThis.__scrubFrequencies.at(-1));
-		expect(Math.abs(frequency - (pitchCents ? 2000 : 1000))).toBeLessThan(8);
+		await expect.poll(() => page.evaluate(() => globalThis.__scrubRequests.length)).toBeGreaterThan(0);
+		const requests = await page.evaluate(() => globalThis.__scrubRequests);
+		for (const request of requests) expect(request).toEqual({ kind: 'playSelection', start: 0, end: 2400 });
+		await expect.poll(() => page.evaluate(() => globalThis.__scrubTones.length)).toBeGreaterThan(0);
+		const [original, shifted] = await page.evaluate(() => globalThis.__scrubTones.at(-1));
+		expect(pitchCents ? shifted : original).toBeGreaterThan(3 * (pitchCents ? original : shifted));
+		await expect(playhead).toHaveAttribute('aria-valuenow', '0');
 	} finally { await page.mouse.up(); }
 	expect(errors).toEqual([]);
 });

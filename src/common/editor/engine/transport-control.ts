@@ -333,18 +333,22 @@ async scrub(frame, { durationMs = DEFAULT_SCRUB_FRAME_MS } = {}) {
 		this.scrubNextAt = now + frameMs;
 		const generation = ++this.scrubGeneration;
 		this[ENGINE_HALT_GRAPH]();
+		const range = () => {
+			const start = this.positionFrame;
+			const frameCount = Math.max(1, Math.round(frameMs / 1000 * this.sampleRate));
+			const end = Math.min(this.playbackDurationFrames, start + frameCount);
+			return this.scrubbing && generation === this.scrubGeneration && this.project && end > start ? { start, end } : null;
+		};
+		if (this.scrubAuditioner && (await this.scrubAuditioner(range) || !range())) return this.positionFrame;
 		const context = await this.getAudioContext();
 		if (projectHasAuthoredAudioWarp(this.project)
 			&& this.getAudioWarpRenderStatus().path === 'exact-offline') {
 			throw new Error('Audio warp scrub preview requires realtime warp acceleration.');
 		}
 		await ensureProjectWorklets(context, this.project);
-		if (!this.scrubbing || generation !== this.scrubGeneration || !this.project) return this.positionFrame;
-
-		const fromFrame = this.positionFrame;
-		const frameCount = Math.max(1, Math.round(frameMs / 1000 * this.sampleRate));
-		const toFrame = Math.min(this.playbackDurationFrames, fromFrame + frameCount);
-		if (toFrame <= fromFrame) return this.positionFrame;
+		const slice = range();
+		if (!slice || !this.project) return this.positionFrame;
+		const { start: fromFrame, end: toFrame } = slice;
 		const graph = buildProjectGraph(context, playbackOutputDestination(
 			this, context, soundscaperNativeAudioDestination(context, context.destination),
 		), this.project, {

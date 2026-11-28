@@ -36,6 +36,9 @@ std::optional<IndexedClip> describeClipPlacement(const te::AudioTrack&, te::Clip
 void registerOfflineEffectPlugin(te::Engine&);
 bool hasEnabledOfflineEffect(te::Edit&);
 void requireLiveEffectSupport(te::Edit&);
+#if JUCE_WASM
+void prepareHostedStretchProxies(te::Edit&);
+#endif
 std::array<te::AutomatableParameter*, 2> trackAutomationParameters(te::AudioTrack&);
 
 class SessionBehaviour final : public te::EngineBehaviour

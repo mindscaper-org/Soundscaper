@@ -145,7 +145,7 @@ function outputDevice(name: string): string {
 function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: number, playbackRate: number, id: number): string {
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (clip.anchor !== 'sample' || durationFrames === undefined || timelineStartFrame === undefined
-		|| clip.warpMap || clip.stretchToTempo || clip.speedRatio !== 1 || clip.pitchCents !== 0
+		|| clip.warpMap || clip.stretchToTempo || clip.speedRatio !== 1 || (playbackRate !== 1 && clip.pitchCents !== 0)
 		|| durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate) unsupported('musical or retimed audio clips');
 	if (clip.inverted || clip.envelope.length || clip.effects?.length || clip.groupId || clip.avLinkId || clip.binItemId
 		|| Object.keys(clip.opaqueExtensions).length) unsupported('audio clip processing or links');
@@ -156,6 +156,7 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: 
 	return element('AUDIOCLIP', {
 		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
 		offset: offset / source.sampleRate / playbackRate, speed: playbackRate, sync: 1, isReversed: clip.reversed, elastiqueMode: 0,
+		...(clip.pitchCents && { pitchChange: clip.pitchCents / 100 }),
 		mute: gain === 0, gain: gain === 0 ? 0 : 20 * Math.log10(gain),
 		fadeIn: clip.fadeInFrames / sampleRate / playbackRate, fadeOut: clip.fadeOutFrames / sampleRate / playbackRate,
 		fadeInType: fadeType(clip.fadeInFrames, clip.fadeInShape), fadeOutType: fadeType(clip.fadeOutFrames, clip.fadeOutShape),

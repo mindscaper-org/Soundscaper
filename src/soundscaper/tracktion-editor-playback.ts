@@ -17,13 +17,13 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 		...host,
 		async open(project, signal, rate) {
 			const projection = rate === undefined ? undefined : { playbackRate: rate };
-			if (projection && !(await import('./tracktion-editor-render.ts')).canStageTracktionEdit(project, projection)) return null;
+			if (!(await import('./tracktion-editor-render.ts')).canStageTracktionEdit(project, projection)) return null;
 			const { exportScapeProject } = await import('../common/editor/scape-project.js');
 			let blob: Blob | null;
 			try { ({ blob } = await exportScapeProject(project, store, { signal, maximumBlobBytes: 65 * 1024 * 1024 })); }
 			catch (error) {
 				const { FileSizeWarningRequiredError } = await import('../common/editor/controller/shared/file-size-warning.ts');
-				if (projection && error instanceof FileSizeWarningRequiredError) return null;
+				if (error instanceof FileSizeWarningRequiredError) return null;
 				throw error;
 			}
 			signal.throwIfAborted();

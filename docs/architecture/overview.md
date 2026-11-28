@@ -229,7 +229,11 @@ temporary Tracktion Edit. Desktop streams through the native peer, and the
 browser uses the WASM worker and its AudioWorklet. Repeated playback of the same
 document snapshot reuses the session. Play Selection temporarily overrides the
 saved loop and caps the Tracktion graph's output at the selection's exclusive
-end frame, accounting for graph latency. Play selected frequencies uses the
+end frame, accounting for graph latency. Dragging the playhead uses the same
+bounded transport for short scrub auditions and leaves the cursor paused at
+the last dragged position. Tracktion renders independent clip pitch changes
+with its stretch proxy and checks that the playback graph can read that proxy
+before starting the audition. Play selected frequencies uses the
 same time bound and adds a filter to Tracktion's final device output stage.
 The filter is scoped to audition playback and leaves the Edit and offline
 render graph unchanged. For supported varispeed playback, the temporary Edit

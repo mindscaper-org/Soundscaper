@@ -55,6 +55,8 @@ export type EngineSoftwareRenderer = (
 	options: Readonly<Record<string, unknown>>,
 ) => AudioBuffer | PlanarPcm | Promise<AudioBuffer | PlanarPcm>;
 
+export type EngineScrubAuditioner = (range: () => Readonly<{ start: number; end: number }> | null) => Promise<boolean>;
+
 export interface MutablePreparedSpeedPlayback extends Omit<PreparedSpeedPlayback, 'audioBuffer'> {
 	audioBuffer: AudioBuffer | null;
 }
@@ -92,6 +94,7 @@ export interface EngineRuntimeHost extends EnginePublicApi {
 	softwareRenderer: EngineSoftwareRenderer | null;
 	cutPreviewRenderer: EngineCutPreviewRenderer | null;
 	speedMixRenderer: EngineSpeedMixRenderer | null;
+	scrubAuditioner: EngineScrubAuditioner | null;
 	audioWarpRealtimeAcceleration: boolean;
 	sourceResolver: EngineSourceResolver | null;
 	chunkStreamClient: (ChunkStreamClientLike & { dispose?(): void }) | null;

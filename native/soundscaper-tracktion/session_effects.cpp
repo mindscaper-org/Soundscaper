@@ -242,6 +242,24 @@ const char* prepareRenderClips(te::Edit& edit, std::set<juce::File>& prepared, c
 }
 }
 
+#if JUCE_WASM
+void prepareHostedStretchProxies(te::Edit& edit)
+{
+	const auto tracks = te::getAudioTracks(edit);
+	const auto needsStretchProxy = std::ranges::any_of(tracks, [](auto* track)
+	{
+		return std::ranges::any_of(track->getClips(), [](auto* clip)
+		{
+			auto* wave = dynamic_cast<te::WaveAudioClip*>(clip);
+			return wave && wave->canUseProxy() && wave->usesTimeStretchedProxy();
+		});
+	});
+	if (!needsStretchProxy) return;
+	std::set<juce::File> prepared;
+	if (const auto* failure = prepareRenderClips(edit, prepared, nullptr)) throw std::runtime_error(failure);
+}
+#endif
+
 void registerOfflineEffectPlugin(te::Engine& engine)
 {
 	engine.getPluginManager().createBuiltInType<OfflineEffectPlugin>();

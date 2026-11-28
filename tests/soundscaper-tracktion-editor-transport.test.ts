@@ -7,12 +7,16 @@ import type { EngineRuntimeOptions } from '../src/common/editor/engine/lifecycle
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
 import { createTracktionEditorEngine, type TracktionEditorPlayback } from '../src/soundscaper/tracktion-editor-engine.ts';
 import type { TracktionProjectCommand, TracktionTransportObservation } from '../src/soundscaper/tracktion-project-contract.ts';
+import { deferred } from './helpers/async-test-control.ts';
 import { createProject } from './helpers/audio-editor-runtime-harness.js';
 import { MockAudioContext } from './helpers/mock-audio-context.js';
 
 const sessionId = 'tracktion-transport';
 
-function fixture(options: EngineRuntimeOptions = {}) {
+function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirstSelection = false }: {
+	prepareOutput?: () => Promise<void>;
+	refuseFirstSelection?: boolean;
+} = {}) {
 	let cursor = 0;
 	let playing = false;
 	let playbackEnded: ((session: string, observation: TracktionTransportObservation) => void) | undefined;
@@ -20,6 +24,11 @@ function fixture(options: EngineRuntimeOptions = {}) {
 	const rates: (number | undefined)[] = [];
 	const request = async (command: TracktionProjectCommand) => {
 		commands.push(command);
+		if (command.kind === 'prepareOutput') await prepareOutput?.();
+		if (command.kind === 'playSelection' && refuseFirstSelection) {
+			refuseFirstSelection = false;
+			return { ready: false, recording: false, playing: false, frame: cursor };
+		}
 		if (command.kind === 'seek' || command.kind === 'play') cursor = command.frame;
 		if (command.kind === 'playSelection') cursor = command.start;
 		if (command.kind === 'play' || command.kind === 'playSelection') playing = true;
@@ -43,6 +52,80 @@ function fixture(options: EngineRuntimeOptions = {}) {
 		playbackEnded?.(sessionId, { frame, playing, recording: false });
 	} };
 }
+
+test('Tracktion scrubbing auditions the latest cursor, keeps it paused and reuses the Edit for Play', async () => {
+	const preparing = deferred<void>();
+	const output = deferred<void>();
+	const { engine, commands, rates, end } = fixture({ monotonicNow: () => 0 }, { async prepareOutput() {
+		preparing.resolve();
+		await output.promise;
+	} });
+	try {
+		const first = engine.scrub(1000);
+		await preparing.promise;
+		assert.equal(await engine.scrub(24_000), 24_000);
+		output.resolve();
+		assert.equal(await first, 24_000);
+		assert.deepEqual(commands.find(({ kind }) => kind === 'playSelection'), {
+			kind: 'playSelection', sessionId, start: 24_000, end: 26_400,
+		});
+		end(26_400);
+		assert.equal(engine.endScrub(), 24_000);
+		assert.equal(engine.getState().state, 'paused');
+		await engine.play();
+		assert.deepEqual(commands.filter(({ kind }) => kind === 'stop' || kind === 'play').slice(-2), [
+			{ kind: 'stop', sessionId }, { kind: 'play', sessionId, frame: 24_000 },
+		]);
+		assert.deepEqual(rates, [undefined]);
+	} finally { output.resolve(); await engine.dispose(); }
+});
+
+test('releasing a scrub while Tracktion prepares output cancels its pending audio', async () => {
+	const preparing = deferred<void>();
+	const output = deferred<void>();
+	const { engine, commands } = fixture({}, { async prepareOutput() {
+		preparing.resolve();
+		await output.promise;
+	} });
+	try {
+		const first = engine.scrub(9000);
+		await preparing.promise;
+		assert.equal(engine.endScrub(), 9000);
+		output.resolve();
+		assert.equal(await first, 9000);
+		assert.equal(commands.some(({ kind }) => kind === 'playSelection'), false);
+	} finally { output.resolve(); await engine.dispose(); }
+});
+
+test('a Tracktion proxy becoming unready at Play is prepared again for the same scrub', async () => {
+	const { engine, commands } = fixture({}, { refuseFirstSelection: true });
+	try {
+		assert.equal(await engine.scrub(25_000), 25_000);
+		assert.deepEqual(commands.map(({ kind }) => kind), ['prepareOutput', 'playSelection', 'prepareOutput', 'playSelection']);
+		const selections = commands.filter(({ kind }) => kind === 'playSelection');
+		assert.deepEqual(selections, [
+			{ kind: 'playSelection', sessionId, start: 25_000, end: 27_400 },
+			{ kind: 'playSelection', sessionId, start: 25_000, end: 27_400 },
+		]);
+	} finally { await engine.dispose(); }
+});
+
+test('starting a scrub during Play stops the running device and preserves the saved loop', async () => {
+	const { engine, commands, rates } = fixture();
+	try {
+		engine.setLoop({ enabled: true, startFrame: 10_000, endFrame: 20_000 });
+		await engine.play();
+		await engine.scrub(25_000);
+		assert.deepEqual(commands.filter(({ kind }) => kind === 'play' || kind === 'stop' || kind === 'playSelection'), [
+			{ kind: 'play', sessionId, frame: 10_000 }, { kind: 'stop', sessionId },
+			{ kind: 'playSelection', sessionId, start: 25_000, end: 27_400 },
+		]);
+		assert.equal(engine.getState().state, 'paused');
+		assert.equal(engine.endScrub(), 25_000);
+		assert.deepEqual(engine.getState().loop, { enabled: true, startFrame: 10_000, endFrame: 20_000 });
+		assert.deepEqual(rates, [undefined]);
+	} finally { await engine.dispose(); }
+});
 
 test('varispeed maps loops, seek, pause, stop and natural completion to the authored timeline', async () => {
 	const { engine, commands, rates, end } = fixture();
@@ -102,7 +185,7 @@ test('an edit during Tracktion varispeed stages the new mix at the same rate and
 test('an edit during pitch-preserving playback gives Tracktion the new document for the replacement mix', async () => {
 	const context = new MockAudioContext();
 	const rendered: EngineProject[] = [];
-	const { engine, project } = fixture({
+	const { engine, project, commands } = fixture({
 		audioContextFactory: () => context as unknown as AudioContext,
 		speedMixRenderer: async ({ project: document, endFrame }) => {
 			rendered.push(document);
@@ -116,6 +199,8 @@ test('an edit during pitch-preserving playback gives Tracktion the new document 
 			preservePitch: true,
 			pitchPreserver: async (channels) => channels.map((channel) => new Float32Array(Math.ceil(channel.length / 2))),
 		});
+		await engine.play();
+		assert.deepEqual(commands, [], 'Play does not start a second audio graph during a buffered audition');
 		context.currentTime = 0.2;
 		await engine.applyProject(replacement, new Map());
 		assert.equal(engine.getState().state, 'playing');

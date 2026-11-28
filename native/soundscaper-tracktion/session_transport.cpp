@@ -50,6 +50,11 @@ void Session::preparePlayback(int blockFrames, bool monoInput)
 	auto& s = *state;
 	if (s.systemOutput || s.playback != nullptr || blockFrames < 32 || blockFrames > 4096)
 		throw std::invalid_argument("Tracktion playback requires one device block size from 32 to 4096");
+#if JUCE_WASM
+	// The hosted graph can open its WAV readers as soon as it is allocated.
+	// Finish stretch proxies using the renderer's Tracktion preparation path first.
+	prepareHostedStretchProxies(*s.edit);
+#endif
 	auto& devices = s.engine.getDeviceManager();
 	// Hosted callbacks are paced by the output queue. JUCE reports load up to
 	// 1.0, so the device CPU limiter must not insert silent timeline stalls here.
@@ -155,7 +160,8 @@ bool Session::playbackReady() const
 						return false;
 					reference->second = source;
 				}
-				if (auto* wave = dynamic_cast<te::WaveAudioClip*>(clip); wave && wave->needsRender()) derived.add(wave);
+				if (auto* wave = dynamic_cast<te::WaveAudioClip*>(clip);
+				    wave && (wave->needsRender() || (wave->canUseProxy() && wave->usesTimeStretchedProxy()))) derived.add(wave);
 				else reference->second->second = true;
 				if (clip->getCurrentSourceFile() == juce::File{}) restoredSources.add(clip);
 			}
@@ -170,8 +176,12 @@ bool Session::playbackReady() const
 			s.edit->restartPlayback();
 			s.edit->dispatchPendingUpdatesSynchronously();
 		}
-		// Start source renders before waiting for the graph to open their output.
-		for (auto* wave : derived) wave->updateSourceFile();
+		// Start source renders and stretch proxies before waiting for the graph to open their output.
+		for (auto* wave : derived)
+		{
+			if (wave->needsRender()) wave->updateSourceFile();
+			wave->beginRenderingNewProxyIfNeeded();
+		}
 		s.playbackMedia.clear();
 		s.playbackMedia.reserve(files.size());
 		for (const auto& [file, direct] : files) s.playbackMedia.push_back({te::AudioFile(s.engine, file), direct});
@@ -194,7 +204,7 @@ bool Session::playbackReady() const
 	{
 		if (!s.edit->getTransport().isAllowedToReallocate() || !std::ranges::all_of(s.playbackDerivedClips, [](auto* clip)
 		{
-			const auto source = clip->getAudioFile();
+			const auto source = clip->getPlaybackFile();
 			const auto& file = source.getFile();
 			return file != clip->getOriginalFile() && file.existsAsFile() && !file.isSymbolicLink() && source.isValid();
 		})) return false;

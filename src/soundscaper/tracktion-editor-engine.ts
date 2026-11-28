@@ -7,6 +7,7 @@ import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import { tracktionPlaybackFrame } from './tracktion-edit-projection.ts';
+import { createTracktionEditorScrub } from './tracktion-editor-scrub.ts';
 import type { TracktionPlaybackBand, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { startTracktionPlayback } from './tracktion-transport.ts';
 
@@ -28,11 +29,14 @@ type TracktionRun = Readonly<{
 export function createTracktionEditorEngine(options: EngineRuntimeOptions, playback: TracktionEditorPlayback): EnginePublicApi {
 	let run: TracktionRun | null = null;
 	let project: EngineProject | null = null;
+	const scrubber = createTracktionEditorScrub(playback,
+		async (signal) => project && await openSession(project, undefined, signal), serialize);
 	const renderCutPreview = options.cutPreviewRenderer;
 	const engine = createAudioEditorEngine({ ...options,
 		// The detached Edit consumes the document snapshot. The shared engine adds
 		// transient clip and source fields for its own playback graph.
 		...(renderCutPreview && { cutPreviewRenderer: (request) => renderCutPreview({ ...request, project: project ?? request.project }) }),
+		scrubAuditioner: scrubber.audition,
 		onPosition: (frame, duration) => { if (run?.state !== 'playing') options.onPosition?.(frame, duration); },
 		onState: (state) => {
 			if (run?.state === 'playing') return;
@@ -44,6 +48,8 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		load: engine.loadProject.bind(engine), apply: engine.applyProject.bind(engine), dispose: engine.dispose.bind(engine),
 		position: engine.getPositionFrames.bind(engine), state: engine.getState.bind(engine),
 		play: engine.play.bind(engine), speed: engine.playAtSpeed.bind(engine),
+		playAt: engine.playAt.bind(engine), cut: engine.playCutPreview.bind(engine),
+		scrub: engine.scrub.bind(engine), endScrub: engine.endScrub.bind(engine),
 		seek: engine.seek.bind(engine), pause: engine.pause.bind(engine), stop: engine.stop.bind(engine),
 		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine), frequency: engine.setPlaybackFrequencyRange.bind(engine),
 	};
@@ -57,6 +63,20 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	let range: Parameters<EnginePublicApi['setPlayRange']>[0] = null;
 	let frequency: TracktionPlaybackBand | null = null;
 	let selectionRun: Readonly<{ from: number; start: number; end: number }> | null = null;
+
+	function serialize<Value>(action: () => Promise<Value>): Promise<Value> {
+		const result = nextStart.then(action);
+		nextStart = result.then(() => undefined, () => undefined);
+		return result;
+	}
+
+	async function openSession(current: EngineProject, rate: number | undefined, signal: AbortSignal): Promise<string | null> {
+		const speed = rate ?? 1;
+		if (active?.project === current && active.rate === speed) return active.sessionId;
+		const sessionId = await playback.open(current, signal, rate);
+		if (sessionId) active = { project: current, sessionId, rate: speed };
+		return sessionId;
+	}
 
 	function report(frame: number): void {
 		position = frame;
@@ -90,8 +110,14 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		if (frequency) frequency = existing.frequency(null);
 	}
 
+	function finishScrub(): number {
+		scrubber.end();
+		return existing.endScrub();
+	}
+
 	function halt(state: 'paused' | 'stopped'): void {
 		transportRevision += 1;
+		scrubber.end();
 		start?.abort();
 		start = null;
 		retireFrequency();
@@ -117,6 +143,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	});
 	const unsubscribeLoss = playback.onProjectLost?.((sessionId) => {
 		if (active?.sessionId !== sessionId) return;
+		scrubber.end(false);
 		active = null;
 		if (run?.state === 'playing') end('stopped');
 	});
@@ -149,15 +176,11 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		start?.abort();
 		start = abort;
 		signal?.addEventListener('abort', cancel, { once: true });
-		const operation = nextStart.then(async () => {
+		const operation = serialize(async () => {
 			if (abort.signal.aborted) return true;
-			if (active?.project !== current || active.rate !== rate) {
-				const sessionId = await playback.open(current, abort.signal, mode === 'naive' ? rate : undefined);
-				if (!sessionId) return abort.signal.aborted;
-				active = { project: current, sessionId, rate };
-			}
+			const sessionId = await openSession(current, mode === 'naive' ? rate : undefined, abort.signal);
 			if (abort.signal.aborted) return true;
-			const { sessionId } = active;
+			if (!sessionId) return false;
 			const { loop, durationFrames } = existing.state();
 			const from = existing.position();
 			const startFrame = tracktionPlaybackFrame(loop.startFrame, rate);
@@ -174,7 +197,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				? loop.startFrame : cursor);
 			if (!select) await playback.request({ kind: 'seek', sessionId, frame: tracktionPlaybackFrame(origin, rate) });
 			if (abort.signal.aborted) return true;
-			await startTracktionPlayback(playback, sessionId, select ?? undefined);
+			await startTracktionPlayback(playback, sessionId, select ?? undefined, abort.signal);
 			if (abort.signal.aborted) { await playback.request({ kind: 'stop', sessionId }); return true; }
 			selectionRun = select && selection && { from: select.start, start: selection.startFrame, end: select.end };
 			run = { state: 'playing', origin: run?.origin ?? origin, from: origin, rate, mode };
@@ -183,7 +206,6 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			timer = setInterval(() => observe(sessionId), 50);
 			return true;
 		});
-		nextStart = operation.then(() => undefined, () => undefined);
 		try { return await operation; }
 		catch (error) { if (!abort.signal.aborted) throw error; return true; }
 		finally {
@@ -214,12 +236,14 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			}
 		},
 		async play(playOptions) {
-			if (!project || run?.state === 'playing') return;
+			if (!project || engine.getState().state === 'playing') return;
+			finishScrub();
 			if (!range && existing.state().cutPreview) return await existing.play(playOptions);
-			await beginPlayback(1, 'normal');
+			if (!await beginPlayback(1, 'normal')) await existing.play(playOptions);
 		},
 		async playAtSpeed(rate, playOptions) {
-			if (run?.state === 'playing') return;
+			if (engine.getState().state === 'playing') return;
+			finishScrub();
 			if (!project) return await existing.speed(rate, playOptions);
 			const speed = normalizePlayAtSpeedRate(rate);
 			const { loop } = existing.state();
@@ -228,6 +252,20 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				await existing.speed(speed, playOptions);
 			}
 		},
+		playAt(...args) {
+			finishScrub();
+			return existing.playAt(...args);
+		},
+		playCutPreview(selection) {
+			finishScrub();
+			return existing.cut(selection);
+		},
+		scrub(frame, settings) {
+			if (run || start) halt('paused');
+			run = null;
+			return existing.scrub(frame, settings);
+		},
+		endScrub: finishScrub,
 		getPositionFrames: () => run?.state === 'playing' ? position : existing.position(),
 		getState() {
 			const snapshot = existing.state();
@@ -242,6 +280,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		stop: () => halt('stopped'),
 		seek(frame) {
 			transportRevision += 1;
+			scrubber.end();
 			if (run?.state === 'paused') run = { ...run, origin: null };
 			const next = existing.seek(selectionRun ? clampFrame(frame, selectionRun.start, selectionRun.end) : frame);
 			if (run?.state === 'playing' && active) {
@@ -268,6 +307,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		setPlayRange(next) { return range = existing.range(next); },
 		setPlaybackFrequencyRange(next) { return frequency = existing.frequency(next); },
 		async dispose() {
+			scrubber.end(false);
 			halt('stopped');
 			unsubscribe?.();
 			unsubscribeLoss?.();
