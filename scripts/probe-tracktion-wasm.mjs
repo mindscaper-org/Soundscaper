@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { provisionTracktionSources } from './lib/tracktion-sources.mjs';
-import { prepareTracktionWasmPlatform, replaceWasmSource } from './lib/tracktion-wasm-platform.mjs';
+import { bulkCopyTracktionWasmFileWrites, prepareTracktionWasmPlatform, replaceWasmSource } from './lib/tracktion-wasm-platform.mjs';
 import { tracktionCoreFiles } from './lib/tracktion-web-static.mjs';
 
 const sdk = 'emscripten/emsdk:3.1.64@sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5b2e68834c14dc1ba2b2962e125cc';
@@ -90,10 +90,13 @@ node graph-test.js
 	if (probe.error) throw probe.error;
 	process.exitCode = probe.status ?? 1;
 	if (buildBrowserCore && probe.status === 0) {
-		const destination = browserCheck ? output : resolve(coreDestination || resolve(cache, 'tracktion-wasm-core'));
-		if (!browserCheck) {
-			mkdirSync(destination, { recursive: true });
-			for (const name of tracktionCoreFiles) cpSync(resolve(output, name), resolve(destination, name));
+		const destination = browserCheck ? resolve(workspace, 'browser') : resolve(coreDestination || resolve(cache, 'tracktion-wasm-core'));
+		mkdirSync(destination, { recursive: true });
+		for (const name of tracktionCoreFiles) {
+			const input = resolve(output, name);
+			const target = resolve(destination, name);
+			if (name === 'edit-core.js') writeFileSync(target, bulkCopyTracktionWasmFileWrites(readFileSync(input, 'utf8')));
+			else cpSync(input, target);
 		}
 		if (browserCheck || browserBuild) {
 			const { buildTracktionEditor, buildTracktionProjectWorker } = await import('./lib/tracktion-editor-build.mjs');

@@ -14,6 +14,17 @@ export function replaceWasmSource(workspace, path, original, replacement) {
 	writeFileSync(file, source.replace(original, replacement));
 }
 
+export function bulkCopyTracktionWasmFileWrites(source) {
+	const loop = 'for(var i=0;i<data.length;i++){GROWABLE_HEAP_I8()[dataBuffer+i]=data[i]}';
+	const wrapper = `var dataBuffer=_malloc(data.length);${loop}var ret=__wasmfs_write_file`;
+	const start = source.indexOf(wrapper);
+	if (start < 0 || start !== source.lastIndexOf(wrapper)) {
+		throw new Error('Changes to the pinned Emscripten file writer require us to requalify its heap copy.');
+	}
+	// Allocation can grow memory, so obtain the current heap view before copying.
+	return source.replace(wrapper, wrapper.replace(loop, 'GROWABLE_HEAP_I8().set(data,dataBuffer);'));
+}
+
 /** Add headless platform implementations to the authenticated JUCE build copy. */
 export function prepareTracktionWasmPlatform(workspace, platformSources) {
 	const patch = (file, original, replacement) => replaceWasmSource(workspace, `${modules}/${file}`, original, replacement);

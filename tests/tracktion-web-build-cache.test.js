@@ -5,11 +5,35 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
+import { bulkCopyTracktionWasmFileWrites } from '../scripts/lib/tracktion-wasm-platform.mjs';
 import { prepareTracktionWasmCore, tracktionEngineInputDigest } from '../scripts/lib/vite-tracktion-web.mjs';
 
 const worklet = 'src/soundscaper/tracktion-audio-worklet.ts';
 const platformSource = 'native/soundscaper-tracktion/wasm/juce_headless_core.inc';
+
+void test('the pinned browser WASM file wrapper bulk copies to the heap after allocation', () => {
+	const wrapper = 'var FS_writeFile=(path,data)=>{var dataBuffer=_malloc(data.length);'
+		+ 'for(var i=0;i<data.length;i++){GROWABLE_HEAP_I8()[dataBuffer+i]=data[i]}'
+		+ 'var ret=__wasmfs_write_file(path,dataBuffer,data.length);return ret};';
+	let heap = new Int8Array(1);
+	let heapReads = 0;
+	let recorded;
+	const write = runInNewContext(`${bulkCopyTracktionWasmFileWrites(wrapper)} FS_writeFile`, {
+		_malloc(length) { heap = new Int8Array(length + 3); return 3; },
+		GROWABLE_HEAP_I8() { heapReads += 1; return heap; },
+		__wasmfs_write_file(path, pointer, length) {
+			recorded = { path, bytes: Array.from(new Uint8Array(heap.buffer, pointer, length)) };
+			return 41;
+		},
+	});
+	assert.equal(write('/projects/media/example.wav', Uint8Array.of(0, 127, 128, 255)), 41);
+	assert.equal(heapReads, 1);
+	assert.deepEqual(recorded, { path: '/projects/media/example.wav', bytes: [0, 127, 128, 255] });
+	assert.throws(() => bulkCopyTracktionWasmFileWrites('missing wrapper'), /requalify/u);
+	assert.throws(() => bulkCopyTracktionWasmFileWrites(wrapper + wrapper), /requalify/u);
+});
 
 async function fixture(context) {
 	const root = await mkdtemp(join(tmpdir(), 'tracktion-web-build-cache-'));
