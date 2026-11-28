@@ -3,6 +3,10 @@
 	font-family: system-ui, sans-serif;
 }
 
+.website-audio-editor-container > .tracktion-editor {
+	overflow: auto;
+}
+
 .tracktion-editor nav {
 	display: flex;
 	min-height: 2rem;

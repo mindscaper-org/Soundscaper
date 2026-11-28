@@ -15,6 +15,57 @@ async function assertFitsWidth(locator: Locator, label: string): Promise<void> {
 	assert.ok(left >= -1 && right <= viewport + 1, `${label} extends past the ${viewport}px viewport (${left}–${right}px)`);
 }
 
+export async function verifyTracktionScrollableMenus(page: Page, site: URL): Promise<void> {
+	await page.goto(site.href);
+	const editor = page.locator('.tracktion-editor');
+	const nav = editor.getByRole('navigation', { name: 'Application menu', exact: true });
+	const editing = nav.getByText('Editing tools', { exact: true });
+	const add = nav.getByRole('button', { name: 'Add track', exact: true });
+	const undo = nav.getByRole('button', { name: 'Undo', exact: true });
+	const redo = nav.getByRole('button', { name: 'Redo', exact: true });
+	const track = editor.getByRole('combobox', { name: 'Track', exact: true });
+	const idle = editor.locator('main[aria-busy=false]');
+	const title = 'Scrollable editing tools';
+	await editor.getByRole('heading', { name: 'Soundscaper Tracktion', exact: true }).waitFor();
+	await nav.getByText('File', { exact: true }).click();
+	await Promise.all([
+		page.waitForEvent('dialog').then((dialog) => dialog.accept(title)),
+		nav.getByRole('button', { name: 'New project', exact: true }).click(),
+	]);
+	await editor.getByRole('heading', { name: title, exact: true }).waitFor();
+	await editing.click();
+	await add.click();
+	await track.getByRole('option').nth(1).waitFor({ state: 'attached' });
+	await idle.waitFor();
+	await editing.click();
+	assert.equal(await undo.isEnabled(), true);
+	const visible = await add.boundingBox();
+	assert.ok(visible);
+	await page.mouse.move(visible.x + visible.width / 2, visible.y + visible.height / 2);
+	await page.mouse.wheel(0, 650);
+	// Locator.click() can scroll clipping ancestors that a user's wheel cannot.
+	const location = await page.waitForFunction((button) => {
+		const { x, y, width, height } = button.getBoundingClientRect();
+		const point = { x: x + width / 2, y: y + height / 2 };
+		return button.contains(button.ownerDocument.elementFromPoint(point.x, point.y)) ? point : null;
+	}, await undo.elementHandle(), { timeout: 2_000 });
+	const point = await location.jsonValue();
+	assert.ok(point, 'wheel scrolling makes Undo reachable');
+	await page.mouse.click(point.x, point.y);
+	await track.getByRole('option').nth(1).waitFor({ state: 'detached' });
+	await idle.waitFor();
+
+	await editing.focus();
+	await page.keyboard.press('Enter');
+	for (let remaining = await editing.locator('..').getByRole('button').count(); remaining > 0; remaining -= 1) {
+		await page.keyboard.press('Tab');
+		if (await redo.evaluate((button) => button === button.ownerDocument.activeElement)) break;
+	}
+	assert.equal(await redo.evaluate((button) => button === button.ownerDocument.activeElement), true);
+	await page.keyboard.press('Enter');
+	await track.getByRole('option').nth(1).waitFor({ state: 'attached' });
+}
+
 export async function verifyTracktionNarrowMenus(page: Page, site: URL): Promise<void> {
 	const nav = page.getByRole('navigation', { name: 'Application menu', exact: true });
 	const file = nav.getByText('File', { exact: true });
