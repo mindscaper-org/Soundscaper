@@ -226,7 +226,7 @@ RenderManager::Job::Ptr ClipEffects::createRenderJob (const AudioFile& destFile,
 		"modules/tracktion_engine/model/clips/tracktion_Clip.h"
 		"e01e4bd07de729f4300ecfda606aad6c6b78a8bf13e064f637936fd0fa476dcf"
 		"    void setPosition (ClipPosition newPosition);"
-		"    void setPosition (ClipPosition newPosition);\n    void setPositionForSampleMove (ClipPosition newPosition);")
+		"    void setPosition (ClipPosition newPosition);\n    void setPositionForSampleMove (ClipPosition newPosition);\n    void setPositionPreservingGainFades (ClipPosition newPosition);")
 	soundscaper_patch_tracktion_source("${source}" "${destination}"
 		"modules/tracktion_engine/model/clips/tracktion_Clip.cpp"
 		"842ef51ed376afccfc43b938a557fdbccdb76e11b6837333f199cb692e407c96"

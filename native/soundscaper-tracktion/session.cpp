@@ -401,7 +401,7 @@ std::optional<IndexedClip> Session::trim(Revision expected, ClipId id, Frame sta
 	// Keep an unchanged edge at its original time, even when it rounds to the displayed frame.
 	const tracktion::TimeRange range{start == first ? current.getStart() : from, end == last ? current.getEnd() : until};
 	s.begin("Trim clip");
-	clip.setPosition({range, current.offset + (range.getStart() - current.getStart())});
+	clip.setPositionPreservingGainFades({range, current.offset + (range.getStart() - current.getStart())});
 	s.commit();
 	return describeClipPlacement(track, clip, s.sampleRate);
 }

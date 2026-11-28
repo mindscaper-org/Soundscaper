@@ -15,6 +15,7 @@ import { writeFileSizeLimitedPeer } from './file-size-limited-peer-fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 import './delete_fade_peer_test.ts';
 import './split_fade_peer_test.ts';
+import './trim_fade_peer_test.ts';
 
 const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 if (!executable) throw new Error('Run the Tracktion render test through CTest.');

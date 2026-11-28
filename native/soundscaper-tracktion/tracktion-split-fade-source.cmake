@@ -68,6 +68,15 @@ bool containsAnyMIDIClips]=] code "${code}")
         else if (c.getPosition().time != pos.time)
             soundscaper_split_fade::store (c, retainedFades);
 ]=] code "${code}")
+	string(REPLACE "bool containsAnyMIDIClips (const ClipOwner& co)"
+		[=[void Clip::setPositionPreservingGainFades (ClipPosition newPosition)
+{
+    const auto retainedFades = soundscaper_split_fade::capture (*this);
+    setPosition (newPosition);
+    soundscaper_split_fade::store (*this, retainedFades);
+}
+
+bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${clip_owner}" CONTENT "${code}" @ONLY)
 
 	set(node_builder "modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp")
