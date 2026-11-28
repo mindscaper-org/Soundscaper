@@ -53,6 +53,7 @@ export const PROJECT_COMMAND_COPY_BY_LOCALE = Object.freeze({
 			localProject: 'Local to this device',
 			projectSaved: 'All changes saved locally',
 			projectSaving: 'Saving project',
+			projectSaveStorageFull: 'Browser storage is full. Free up space and try Save project again, or export a project archive (ZIP).',
 			projectDirty: 'Unsaved changes',
 			projectsTitle: 'Local projects',
 			projectsDescription: 'Projects are available only in this browser profile.',

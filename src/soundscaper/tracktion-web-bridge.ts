@@ -74,7 +74,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionP
 			}
 			const request = pending.get(data.id);
 			if (!request) return;
-			if (data.error) request.reject(new Error(data.detail ?? data.error));
+			if (data.error) request.reject(new Error(data.error === 'QuotaExceededError' ? copy.projectSaveStorageFull : data.detail ?? data.error));
 			else request.resolve(data);
 		});
 		opened.addEventListener('error', (event) => {

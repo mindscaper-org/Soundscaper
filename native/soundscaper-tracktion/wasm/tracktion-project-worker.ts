@@ -238,7 +238,14 @@ async function run(message: CommandMessage): Promise<WorkerReply> {
 			if (!Array.isArray(mediaNames) || !mediaNames.every((name): name is string => typeof name === 'string')) {
 				throw new Error('Tracktion did not return the media list for the saved Edit');
 			}
-			activeProject = await publishTracktionProject(runtime.FS, activeProject, mediaNames);
+			try {
+				activeProject = await publishTracktionProject(runtime.FS, activeProject, mediaNames);
+			} catch (error) {
+				if (error && typeof error === 'object' && 'name' in error && error.name === 'QuotaExceededError') {
+					return { error: error.name };
+				}
+				throw error;
+			}
 			return { ...reply, value };
 		}
 		if (!exporting || !path) return reply;

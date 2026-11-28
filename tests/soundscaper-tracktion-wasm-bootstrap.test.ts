@@ -8,22 +8,29 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 import { buildTracktionProjectWorker } from '../scripts/lib/tracktion-editor-build.mjs';
+import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 
-function bootWorker(code: string, ready: boolean) {
+function bootWorker(code: string, ready: boolean, indexedDB?: ReturnType<typeof createInstrumentedIndexedDB>) {
 	const events = new EventTarget();
 	const messages: unknown[] = [];
 	const commands: string[] = [];
+	let nextMessage: (() => void) | undefined;
 	const scope = {
 		AbortController,
 		URL,
 		TextDecoder,
 		TextEncoder,
 		crypto: globalThis.crypto,
+		indexedDB,
 		location: { href: 'https://soundscaper.test/tracktion/tracktion-project-worker.js' },
 		Module: undefined as { tracktionReady(): void; tracktionCompleted(id: number, pointer: number): void } | undefined,
 		onmessage: null as ((event: { data: unknown }) => void) | null,
 		addEventListener: events.addEventListener.bind(events),
-		postMessage: (message: unknown) => messages.push(message),
+		postMessage(message: unknown) {
+			messages.push(message);
+			nextMessage?.();
+			nextMessage = undefined;
+		},
 		importScripts: (url: string) => {
 			assert.equal(url, 'https://soundscaper.test/tracktion/edit-core.js');
 			if (!ready) return;
@@ -32,6 +39,7 @@ function bootWorker(code: string, ready: boolean) {
 			const heap = new Uint8Array(512);
 			let response = '';
 			Object.assign(module, {
+				FS: { readFile: () => Uint8Array.of(11, 12, 13) },
 				HEAPU8: heap,
 				_malloc: () => 1,
 				_free: () => undefined,
@@ -40,6 +48,7 @@ function bootWorker(code: string, ready: boolean) {
 					const { kind } = JSON.parse(new TextDecoder().decode(heap.subarray(pointer, pointer + length))) as { kind: string };
 					commands.push(kind);
 					response = JSON.stringify({ value: kind === 'create' ? { sampleRate: 48000 }
+						: kind === 'save' ? { revision: 0, itemId: null, mediaNames: [`${'b'.repeat(32)}.wav`] }
 						: { ready: kind === 'prepareOutput', frame: 38, playing: false, recording: false } });
 					module.tracktionCompleted(id, 1);
 					return 1;
@@ -50,9 +59,12 @@ function bootWorker(code: string, ready: boolean) {
 	};
 	runInNewContext(code, scope);
 	return { events, messages, commands, async dispatch(data: unknown) {
-		assert.ok(scope.onmessage);
-		scope.onmessage({ data });
-		await new Promise<void>((resolve) => { setImmediate(resolve); });
+		const receive = scope.onmessage;
+		assert.ok(receive);
+		await new Promise<void>((resolve) => {
+			nextMessage = resolve;
+			receive({ data });
+		});
 	} };
 }
 
@@ -86,4 +98,25 @@ test('the Tracktion worker reports the initial position and prepares audio on re
 	await worker.dispatch({ id: 2, request: { kind: 'prepareOutput' } });
 	assert.deepEqual(worker.commands, ['create', 'transportStatus', 'prepareOutput']);
 	assert.deepEqual(structuredClone(worker.messages[1]), { id: 2, value: { ...transport, ready: true } });
+});
+
+test('the Tracktion worker identifies an empty quota error and can retry the same Save', { timeout: 4_000 }, async (context) => {
+	const directory = await mkdtemp(join(tmpdir(), 'tracktion-wasm-save-quota-'));
+	context.after(async () => { await rm(directory, { force: true, recursive: true }); });
+	await buildTracktionProjectWorker(directory);
+	const storage = createInstrumentedIndexedDB();
+	const worker = bootWorker(await readFile(join(directory, 'tracktion-project-worker.js'), 'utf8'), true, storage);
+	const database = 'soundscaper-tracktion-wasm';
+	await worker.dispatch({ id: 1, request: { kind: 'create', project: 'a'.repeat(32), sampleRate: 48000 } });
+	const save = { kind: 'save', revision: 0 };
+	storage.failNextPutForStore('projects', new DOMException('', 'QuotaExceededError'));
+	await worker.dispatch({ id: 2, request: save });
+	assert.deepEqual(structuredClone(worker.messages[1]), { id: 2, error: 'QuotaExceededError' });
+	assert.equal(storage.recordCount(database, 'projects'), 0);
+	assert.equal(storage.recordCount(database, 'generations'), 0);
+
+	await worker.dispatch({ id: 3, request: save });
+	assert.deepEqual(structuredClone(worker.messages[2]), { id: 3, value: { revision: 0, itemId: null } });
+	assert.equal(storage.recordCount(database, 'projects'), 2);
+	assert.equal(storage.recordCount(database, 'generations'), 1);
 });
