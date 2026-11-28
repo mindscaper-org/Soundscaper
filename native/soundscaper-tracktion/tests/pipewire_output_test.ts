@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,9 +9,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import type { TracktionTransportObservation } from '../../../src/soundscaper/tracktion-project-contract.ts';
-import { removePipeWireFixtureSink, restorePipeWireFixtureSink } from './pipewire_fixture.ts';
+import { monitorPipeWireOutput, removePipeWireFixtureSink, restorePipeWireFixtureSink } from './pipewire_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
+import './recording_missing_guide_peer_test.ts';
 import './recording_modes_peer_test.ts';
 
 test('Tracktion sustains PipeWire playback and can restart from the stopped playhead', {
@@ -341,27 +341,6 @@ test('Tracktion records a separate take without dropping the opening of a cold e
 		}
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
-
-function monitorPipeWireOutput(left = 0.125, right = -0.0625): {
-	frameCount: () => number; receivedFrames: () => number; close: () => Promise<void>;
-} {
-	const monitor = spawn('pw-record', ['--target', 'tracktion.test.speakers', '--properties', '{"stream.capture.sink":true}',
-		'--rate', '48000', '--channels', '2', '--format', 'f32', '--latency', '256', '-'], { stdio: ['ignore', 'pipe', 'inherit'] });
-	const closed = new Promise<void>((resolve) => { monitor.once('close', () => resolve()); });
-	let frames = 0;
-	let received = 0;
-	let partial: Buffer = Buffer.alloc(0);
-	monitor.stdout.on('data', (samples: Buffer) => {
-		const data = partial.length ? Buffer.concat([partial, samples]) : samples;
-		const completeBytes = data.length - data.length % 8;
-		received += completeBytes / 8;
-		for (let offset = 0; offset < completeBytes; offset += 8)
-			if (Math.abs(data.readFloatLE(offset) - left) < 0.002 && Math.abs(data.readFloatLE(offset + 4) - right) < 0.002)
-				frames += 1;
-		partial = data.subarray(completeBytes);
-	});
-	return { frameCount: () => frames, receivedFrames: () => received, close: async () => { monitor.kill('SIGTERM'); await closed; } };
-}
 
 test('Tracktion keeps capture and playback independent when the named PipeWire sink disappears', {
 	skip: process.platform !== 'linux' || process.env.SOUNDSCAPER_TRACKTION_TEST_PIPEWIRE_OUTPUT !== '1',

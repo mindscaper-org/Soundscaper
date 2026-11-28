@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 export function removePipeWireFixtureSource(name: 'tracktion.test.microphone' | 'tracktion.test.recovery-microphone' = 'tracktion.test.microphone'): void {
 	removeFixtureNode(name);
@@ -47,4 +47,25 @@ function removeFixtureNode(name: string): void {
 		&& info?.props?.['node.name'] === name);
 	assert.ok(node && Number.isSafeInteger(node.id), `the private PipeWire fixture has ${name}`);
 	execFileSync('pw-cli', ['destroy', String(node.id)]);
+}
+
+export function monitorPipeWireOutput(left = 0.125, right = -0.0625): {
+	frameCount: () => number; receivedFrames: () => number; close: () => Promise<void>;
+} {
+	const monitor = spawn('pw-record', ['--target', 'tracktion.test.speakers', '--properties', '{"stream.capture.sink":true}',
+		'--rate', '48000', '--channels', '2', '--format', 'f32', '--latency', '256', '-'], { stdio: ['ignore', 'pipe', 'inherit'] });
+	const closed = new Promise<void>((resolve) => { monitor.once('close', () => resolve()); });
+	let frames = 0;
+	let received = 0;
+	let partial: Buffer = Buffer.alloc(0);
+	monitor.stdout.on('data', (samples: Buffer) => {
+		const data = partial.length ? Buffer.concat([partial, samples]) : samples;
+		const completeBytes = data.length - data.length % 8;
+		received += completeBytes / 8;
+		for (let offset = 0; offset < completeBytes; offset += 8)
+			if (Math.abs(data.readFloatLE(offset) - left) < 0.002 && Math.abs(data.readFloatLE(offset + 4) - right) < 0.002)
+				frames += 1;
+		partial = data.subarray(completeBytes);
+	});
+	return { frameCount: () => frames, receivedFrames: () => received, close: async () => { monitor.kill('SIGTERM'); await closed; } };
 }

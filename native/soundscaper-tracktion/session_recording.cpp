@@ -169,11 +169,21 @@ void Session::startRecording(Revision expected, TrackId trackId, Frame frame, bo
 	}
 	else if (!s.hostedMonoInput)
 		throw std::invalid_argument("The Tracktion hosted device has no recording input");
-	// Leave the take unarmed while Tracktion prepares derived guide audio on its message loop.
-	if ((!native || outputSetup.has_value())
-	    && (s.playbackMediaRevision != s.revision || !s.playbackDerivedClips.isEmpty())
-	    && !playbackReady() && s.playbackMediaRevision == s.revision && !s.playbackDerivedClips.isEmpty())
-		return;
+	if ((!native || outputSetup.has_value()) && !playbackReady())
+	{
+		// Leave the take unarmed while Tracktion prepares derived guide audio on its message loop.
+		if (s.playbackMediaRevision == s.revision && !s.playbackDerivedClips.isEmpty())
+			return;
+		// Plain guide readers may still be opening. Refuse only when their project media is unavailable.
+		requireEditMedia(*s.edit, "The Tracktion recording guide media is unavailable");
+		// Preparing a device while the guide was absent may leave its graph without a reader.
+		auto& files = s.engine.getAudioFileManager();
+		for (const auto& source : s.playbackMedia)
+			if (source.needsDirectReader && !files.cache.hasMappedReader(source.ownedFile, 0))
+				files.validateFile(source.ownedFile, true);
+		s.edit->restartPlayback();
+		s.edit->dispatchPendingUpdatesSynchronously();
+	}
 	const auto file = s.requireMediaDirectory().getChildFile(juce::Uuid().toString() + ".wav");
 	if (file.exists() || file.isSymbolicLink())
 		throw std::invalid_argument("Tracktion could not reserve a recording name");
