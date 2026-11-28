@@ -13,6 +13,9 @@ import type { TracktionSnapshotRenderRange } from './tracktion-snapshot-render-c
 import { TracktionWebAudio } from './tracktion-web-audio.ts';
 import type { TracktionLocalProject } from './tracktion-web-project-library.ts';
 import { requireTracktionWebUpload, validateTracktionWebWave } from './tracktion-web-upload.ts';
+import {
+	tracktionWebPlaybackArchiveBytes, tracktionWebPlaybackCapacityCode, TracktionWebPlaybackCapacityError,
+} from './tracktion-web-playback-capacity.ts';
 
 type WorkerReply = Readonly<{ id: number; value?: unknown; output?: ArrayBuffer; error?: string; detail?: string;
 	releaseEngine?: true; transport?: TracktionTransportObservation }>;
@@ -25,7 +28,7 @@ const nativeClipNameByteLimit = 512;
 const projectNameLimit = 128;
 
 export interface TracktionWebBridge extends TracktionProjectBridge {
-	openPlaybackArchive(archive: Blob, projection?: TracktionEditProjection): Promise<TracktionOpenedProject>;
+	openPlaybackArchive(archive: Blob, projection?: TracktionEditProjection, signal?: AbortSignal): Promise<TracktionOpenedProject>;
 	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange): Promise<ArrayBuffer>;
 	dispose(): Promise<void>;
 }
@@ -82,7 +85,8 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			}
 			const request = pending.get(data.id);
 			if (!request) return;
-			if (data.error) request.reject(new Error(data.error === 'QuotaExceededError' ? copy.projectSaveStorageFull : data.detail ?? data.error));
+			if (data.error === tracktionWebPlaybackCapacityCode) request.reject(new TracktionWebPlaybackCapacityError());
+			else if (data.error) request.reject(new Error(data.error === 'QuotaExceededError' ? copy.projectSaveStorageFull : data.detail ?? data.error));
 			else request.resolve(data);
 		});
 		opened.addEventListener('error', (event) => {
@@ -93,20 +97,24 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 
 	async function send(
 		request: Readonly<Record<string, unknown>>,
-		input?: ArrayBuffer | (() => Promise<ArrayBuffer>),
+		input?: ArrayBuffer | Blob | (() => Promise<ArrayBuffer>),
 		buffers?: TracktionAudioBuffers,
+		signal?: AbortSignal,
 	): Promise<WorkerReply> {
+		signal?.throwIfAborted();
 		const engine = worker ??= startWorker();
 		const id = ++sequence;
 		let deadline: number | undefined;
+		const cancel = () => { if (worker === engine && pending.has(id)) engine.postMessage({ cancelPlaybackArchive: id }); };
 		try {
 			return await new Promise((resolve, reject) => {
 				pending.set(id, { resolve, reject });
-				const post = (bytes?: ArrayBuffer) => {
+				const post = (body?: ArrayBuffer | Blob) => {
 					deadline = window.setTimeout(() => {
 						retireWorker(engine, new Error('The Tracktion browser worker did not respond'));
 					}, 60_000);
-					engine.postMessage({ id, request, input: bytes, audio: buffers }, bytes ? [bytes] : []);
+					engine.postMessage({ id, request, input: body, audio: buffers }, body instanceof ArrayBuffer ? [body] : []);
+					signal?.addEventListener('abort', cancel, { once: true });
 				};
 				if (typeof input === 'function') {
 					void input().then((bytes) => {
@@ -114,7 +122,11 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 					}).catch(reject);
 				} else post(input);
 			});
+		} catch (error) {
+			signal?.throwIfAborted();
+			throw error;
 		} finally {
+			signal?.removeEventListener('abort', cancel);
 			window.clearTimeout(deadline);
 			pending.delete(id);
 		}
@@ -231,11 +243,12 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 	}
 
 	return {
-		async openPlaybackArchive(archive, projection) {
-			requireTracktionWebUpload(archive.size, 'Scape');
+		async openPlaybackArchive(archive, projection, signal) {
+			if (!archive.size) throw new Error('Choose a nonempty Scape file for Tracktion');
+			if (archive.size > tracktionWebPlaybackArchiveBytes) throw new TracktionWebPlaybackCapacityError();
 			const name = 'Soundscaper playback';
-			const reply = await send({ kind: 'openLegacyArchive', project: handle(), name,
-				projection: { ...projection, timelineOnly: true } }, () => archive.arrayBuffer());
+			const reply = await send({ kind: 'openPlaybackArchive', project: handle(), name,
+				projection: { ...projection, timelineOnly: true } }, archive, undefined, signal);
 			return await describeOpened(name, reply, true);
 		},
 		async renderSnapshot(opened, { start, end, cutPreview }) {

@@ -256,9 +256,13 @@ temporary Tracktion Edit. Desktop streams through the native peer, and the
 browser uses the WASM worker and its AudioWorklet. The desktop playback adapter
 streams the project archive into main-owned scratch storage in bounded chunks.
 The converter reads it by range and releases the archive after opening the Edit.
-Cancellation and renderer replacement retire the upload and its temporary files.
-Temporary playback and render
-Edits include clips placed from the Project Bin. The saved Soundscaper document
+Cancellation and renderer replacement retire the desktop upload and its files.
+Browser playback passes a Blob to the worker for range reads. Larger archives
+use leased origin-private scratch storage when available. The worker reserves
+exact file sizes and limits each converted Edit to 128 MiB within the 512 MiB
+Wasm heap. Cancellation releases temporary archives and unpublished Edits.
+Temporary playback and render Edits include clips placed from the Project Bin.
+The saved Soundscaper document
 retains the bin and each clip's provenance. Repeated playback of the same
 document snapshot reuses the session. Play Selection temporarily overrides the
 saved loop and caps the Tracktion graph's output at the selection's exclusive

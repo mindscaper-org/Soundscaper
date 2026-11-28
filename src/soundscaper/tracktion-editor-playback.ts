@@ -5,7 +5,6 @@ import type { SoundscaperProject } from './editor-project-validation.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import type { TracktionEditorPlayback } from './tracktion-editor-engine.ts';
 import type { TracktionOpenedProject, TracktionProjectBridge } from './tracktion-project-contract.ts';
-import { tracktionSnapshotArchiveBytes } from './tracktion-snapshot-render-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
 
 interface DesktopPlaybackBridge extends TracktionProjectBridge {
@@ -31,17 +30,9 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 function webPlayback(store: AudioEditorProjectStore) {
 	const host = createTracktionWebBridge(() => new Worker('/tracktion/tracktion-project-worker.js'));
 	return { ...host, async stage(project: SoundscaperProject, signal: AbortSignal, projection?: TracktionEditProjection) {
-		const { exportScapeProject } = await import('../common/editor/scape-project.js');
-		let blob: Blob | null;
-		try { ({ blob } = await exportScapeProject(project, store, { signal, maximumBlobBytes: tracktionSnapshotArchiveBytes })); }
-		catch (error) {
-			const { FileSizeWarningRequiredError } = await import('../common/editor/controller/shared/file-size-warning.ts');
-			if (error instanceof FileSizeWarningRequiredError) return null;
-			throw error;
-		}
-		signal.throwIfAborted();
-		if (!blob) throw new Error('Soundscaper could not stage the project for Tracktion playback.');
-		return (await host.openPlaybackArchive(blob, projection)).sessionId;
+		const { withWebPlaybackArchive } = await import('./tracktion-web-playback-archive.ts');
+		return await withWebPlaybackArchive(project, store, signal,
+			async (archive) => (await host.openPlaybackArchive(archive, projection, signal)).sessionId);
 	} };
 }
 

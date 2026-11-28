@@ -7,15 +7,22 @@ import { createTracktionWebBridge } from '../src/soundscaper/tracktion-web-bridg
 import { deferred } from './helpers/async-test-control.ts';
 import { browserFixture } from './helpers/tracktion-web-dialog-fixture.ts';
 
-type ArchiveMessage = Readonly<{ id: number; request: Readonly<{ kind: string }>; input?: ArrayBuffer }>;
+type ArchiveMessage = Readonly<{ id: number; request: Readonly<{ kind: string }>; input?: ArrayBuffer | Blob }>;
 
 class ArchiveWorker extends EventTarget {
 	readonly requests: ArchiveMessage[] = [];
+	readonly cancellations: number[] = [];
+	automaticReply = true;
 	terminated = false;
 
-	postMessage(message: ArchiveMessage): void {
+	postMessage(message: ArchiveMessage | Readonly<{ cancelPlaybackArchive: number }>): void {
 		assert.equal(this.terminated, false);
+		if ('cancelPlaybackArchive' in message) {
+			this.cancellations.push(message.cancelPlaybackArchive);
+			return;
+		}
 		this.requests.push(message);
+		if (!this.automaticReply) return;
 		const { id } = message;
 		const value = { revision: 0, sampleRate: 48_000, canUndo: false, canRedo: false, nextOffset: null, tracks: [] };
 		queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: { id, value } })));
@@ -23,6 +30,37 @@ class ArchiveWorker extends EventTarget {
 
 	terminate(): void { this.terminated = true; }
 }
+
+test('playback passes the archive as a Blob without materializing it in the editor', async (context) => {
+	browserFixture(context);
+	const archive = new Blob(['Test archive']);
+	context.mock.method(archive, 'arrayBuffer', () => assert.fail('The editor must retain the archive as a Blob'));
+	const worker = new ArchiveWorker();
+	const bridge = createTracktionWebBridge(() => worker as unknown as Worker);
+	await bridge.openPlaybackArchive(archive, { playbackRate: 1.25 });
+	assert.deepEqual(worker.requests.map(({ request, input }) => [request.kind, input]), [['openPlaybackArchive', archive]]);
+	await bridge.dispose();
+});
+
+test('playback cancellation waits for worker cleanup before releasing the archive', async (context) => {
+	browserFixture(context);
+	const worker = new ArchiveWorker();
+	worker.automaticReply = false;
+	const bridge = createTracktionWebBridge(() => worker as unknown as Worker);
+	const controller = new AbortController();
+	const opening = bridge.openPlaybackArchive(new Blob(['Test archive']), undefined, controller.signal);
+	const rejected = assert.rejects(opening, { name: 'AbortError' });
+	const [request] = worker.requests;
+	assert.ok(request);
+	controller.abort();
+	assert.deepEqual(worker.cancellations, [request.id]);
+	const unresolved = Symbol();
+	assert.equal(await Promise.race([opening, Promise.resolve(unresolved)]), unresolved);
+	worker.dispatchEvent(new MessageEvent('message', { data: { id: request.id, error: 'host', detail: 'Canceled' } }));
+	await rejected;
+	assert.equal(worker.terminated, false);
+	await bridge.dispose();
+});
 
 for (const fails of [false, true]) test(`archive reads overlap browser engine startup (startup fails: ${fails})`, async (context) => {
 	const { window } = browserFixture(context);

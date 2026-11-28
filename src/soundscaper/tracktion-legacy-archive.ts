@@ -6,14 +6,14 @@ import { ScapeAudioChunkBudget } from '../common/editor/scape-expanded-byte-budg
 import { indexScapeProjectAssets } from '../common/editor/scape-project-assets.ts';
 import { parseScapeProjectDocument } from '../common/editor/scape-project-document.ts';
 import { withScapeProjectInput, type ScapeProjectInput } from '../common/editor/scape-project-input.ts';
-import { createWavStreamEncoder } from '../common/editor/wav.js';
+import { createWavStreamEncoder, inspectWavLayout } from '../common/editor/wav.js';
 import { verifyScapeAssetBytes, verifyScapeExtractedAsset } from '../common/scape/asset-bytes.ts';
 import { PROJECT_SCHEMA_VERSION, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { buildLegacyTracktionEdit } from './tracktion-legacy-edit.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 
 interface LegacyProjectOutput {
-	writeFile(path: string, write: (append: (bytes: Uint8Array) => Promise<void>) => Promise<void>): Promise<void>;
+	writeFile(path: string, write: (append: (bytes: Uint8Array) => Promise<void>) => Promise<void>, byteLength: number): Promise<void>;
 }
 
 /** Write into the caller's unpublished project directory. The caller owns rollback. */
@@ -49,9 +49,9 @@ export async function stageLegacyTracktionArchive(
 				verifyScapeExtractedAsset(asset, extracted.digest, extracted.size, source.name);
 				continue;
 			}
+			const format = { sampleRate: source.sampleRate, channelCount: source.channelCount, totalFrames: source.frameCount, float: true };
 			await output.writeFile(path, async (append) => {
-				const wave = createWavStreamEncoder({ sampleRate: source.sampleRate, channelCount: source.channelCount,
-					totalFrames: source.frameCount, float: true, collect: false, onChunk: append });
+				const wave = createWavStreamEncoder({ ...format, collect: false, onChunk: append });
 				await wave.settled();
 				const extracted = await extractScapeAudio(entry, {
 					async write(channels) {
@@ -62,9 +62,9 @@ export async function stageLegacyTracktionArchive(
 				verifyScapeExtractedAsset(asset, extracted.digest, extracted.size, source.name);
 				wave.finalize();
 				await wave.settled();
-			});
+			}, inspectWavLayout(format).byteLength);
 		}
 		signal?.throwIfAborted();
-		await output.writeFile('project.tracktionedit', (append) => append(editBytes));
+		await output.writeFile('project.tracktionedit', (append) => append(editBytes), editBytes.byteLength);
 	});
 }

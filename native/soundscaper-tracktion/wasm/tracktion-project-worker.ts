@@ -3,6 +3,7 @@
 import type { TracktionAudioBuffers } from '../../../src/soundscaper/tracktion-audio-queue.ts';
 import type { TracktionBrowserPlaybackEnd, TracktionEditResult, TracktionTransportObservation } from '../../../src/soundscaper/tracktion-project-contract.ts';
 import { requireTracktionWebUpload } from '../../../src/soundscaper/tracktion-web-upload.ts';
+import { tracktionWebPlaybackCapacityCode, TracktionWebPlaybackCapacityError } from '../../../src/soundscaper/tracktion-web-playback-capacity.ts';
 
 import { TracktionHostedAudio, type HostedAudioRuntime } from './tracktion-hosted-audio.ts';
 import { stageWebLegacyTracktionProject, type TracktionLegacyFilesystem } from './tracktion-legacy-project.ts';
@@ -26,7 +27,8 @@ interface WasmSettings {
 }
 
 type ProjectCommand = Readonly<{ kind: string; asset?: string }> & Readonly<Record<string, unknown>>;
-type CommandMessage = Readonly<{ id: number; request: ProjectCommand; input?: ArrayBuffer; audio?: TracktionAudioBuffers }>;
+type CommandMessage = Readonly<{ id: number; request: ProjectCommand; input?: ArrayBuffer | Blob; audio?: TracktionAudioBuffers }>;
+type WorkerMessage = CommandMessage | Readonly<{ cancelPlaybackArchive: number }>;
 type NativeReply = Readonly<{ error?: string; detail?: string; value?: unknown }>;
 type WorkerReply = NativeReply & Readonly<{ output?: ArrayBuffer; releaseEngine?: true; transport?: TracktionTransportObservation }>;
 
@@ -35,7 +37,7 @@ const scope = globalThis as unknown as {
 	Module: WasmRuntime | WasmSettings;
 	postMessage(reply: (WorkerReply & Readonly<{ id: number }>) | TracktionBrowserPlaybackEnd | Readonly<{ fatal: string }>, transfer?: Transferable[]): void;
 	importScripts(url: string): void;
-	onmessage: ((event: MessageEvent<CommandMessage>) => void) | null;
+	onmessage: ((event: MessageEvent<WorkerMessage>) => void) | null;
 };
 const core = new URL('edit-core.js', scope.location.href).href;
 const encoder = new TextEncoder();
@@ -48,6 +50,7 @@ let activeAudio: TracktionHostedAudio | undefined;
 let initialMemoryBytes = 0;
 let hasClipboard = false;
 let queue = Promise.resolve();
+const playbackArchives = new Map<number, AbortController>();
 
 const ready = new Promise<void>((resolve) => {
 	const startup = new AbortController();
@@ -104,6 +107,7 @@ function submit(runtime: WasmRuntime, { id, request }: CommandMessage): Promise<
 }
 
 function hostError(error: unknown): NativeReply {
+	if (error instanceof TracktionWebPlaybackCapacityError) return { error: tracktionWebPlaybackCapacityCode, detail: error.message };
 	return { error: 'host', detail: error instanceof Error ? error.message : String(error) };
 }
 
@@ -166,7 +170,7 @@ async function runTransport(runtime: WasmRuntime, message: CommandMessage): Prom
 	}
 }
 
-async function openProject(runtime: WasmRuntime, message: CommandMessage): Promise<WorkerReply> {
+async function openProject(runtime: WasmRuntime, message: CommandMessage, signal?: AbortSignal): Promise<WorkerReply> {
 	const { request } = message;
 	if (typeof request.project !== 'string' || !assetId.test(request.project)) {
 		throw new Error('The browser Tracktion project handle is invalid');
@@ -181,8 +185,9 @@ async function openProject(runtime: WasmRuntime, message: CommandMessage): Promi
 	};
 	try {
 		if (request.kind === 'open') next = await restoreTracktionProject(runtime.FS, next);
-		const legacy = request.kind === 'openLegacyArchive';
-		if (legacy) await stageWebLegacyTracktionProject(runtime.FS, next, message.input, request.projection);
+		const legacy = request.kind === 'openLegacyArchive' || request.kind === 'openPlaybackArchive';
+		if (legacy) await stageWebLegacyTracktionProject(runtime.FS, next, message.input, request.projection, signal);
+		signal?.throwIfAborted();
 		const nativeRequest = legacy ? { kind: 'open', project: next.directory } : { ...native, project: next.directory };
 		const reply = await submit(runtime, { ...message, request: nativeRequest });
 		if (!reply.error) {
@@ -201,9 +206,10 @@ async function openProject(runtime: WasmRuntime, message: CommandMessage): Promi
 	}
 }
 
-async function run(message: CommandMessage): Promise<WorkerReply> {
+async function run(message: CommandMessage, signal?: AbortSignal): Promise<WorkerReply> {
 	const { request, input } = message;
 	await ready;
+	signal?.throwIfAborted();
 	if (failed) throw failed;
 	const runtime = scope.Module as WasmRuntime;
 	const archive = request.kind === 'archive' || request.kind === 'openArchive';
@@ -211,7 +217,9 @@ async function run(message: CommandMessage): Promise<WorkerReply> {
 	const exporting = request.kind === 'render' || request.kind === 'renderPcm' || request.kind === 'archive';
 	let path: string | undefined;
 	try {
-		if (request.kind === 'create' || request.kind === 'open' || request.kind === 'openLegacyArchive') return await openProject(runtime, message);
+		if (request.kind === 'create' || request.kind === 'open' || request.kind === 'openLegacyArchive' || request.kind === 'openPlaybackArchive') {
+			return await openProject(runtime, message, signal);
+		}
 		if (importing || exporting) {
 			if (!request.asset || !assetId.test(request.asset)) throw new Error('The Tracktion asset handle is invalid');
 			const directory = importing ? '/exchange/input' : '/exchange/output';
@@ -265,11 +273,17 @@ async function run(message: CommandMessage): Promise<WorkerReply> {
 }
 
 scope.onmessage = ({ data }) => {
+	if ('cancelPlaybackArchive' in data) {
+		playbackArchives.get(data.cancelPlaybackArchive)?.abort();
+		return;
+	}
+	const staged = data.request.kind === 'openPlaybackArchive' ? new AbortController() : undefined;
+	if (staged) playbackArchives.set(data.id, staged);
 	queue = queue.then(async () => {
-		const reply = await run(data);
+		const reply = await run(data, staged?.signal);
 		scope.postMessage({ id: data.id, ...reply }, reply.output ? [reply.output] : []);
 	}).catch((error: unknown) => {
 		scope.postMessage({ id: data.id, ...hostError(error) });
-	});
+	}).finally(() => { if (staged) playbackArchives.delete(data.id); });
 };
 scope.importScripts(core);
