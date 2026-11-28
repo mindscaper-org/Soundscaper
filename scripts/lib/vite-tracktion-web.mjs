@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { buildTracktionAudioWorklet, buildTracktionProjectWorker } from './tracktion-editor-build.mjs';
-import { loadAsset, tracktionCoreFiles, tracktionEngineFiles, tracktionWorkerFiles } from './tracktion-web-static.mjs';
+import { loadAsset, tracktionCoreFiles, tracktionWorkerFiles } from './tracktion-web-static.mjs';
 import { tracktionNotices } from './tracktion-licenses.mjs';
 
 const run = promisify(execFile);
@@ -27,14 +27,15 @@ export function tracktionWebEngine(root) {
 			await getAssets();
 			server.middlewares.use((request, response, next) => {
 				const name = request.url?.split('?', 1)[0]?.slice(prefix.length);
-				if (!request.url?.startsWith(prefix) || !name || !tracktionEngineFiles.includes(name)) {
+				if (!request.url?.startsWith(prefix) || !name) {
 					next();
 					return;
 				}
 				void getAssets().then((files) => {
 					const asset = files.get(name);
-					response.setHeader('Content-Type', asset?.type ?? 'application/octet-stream');
-					response.end(asset?.body);
+					if (!asset) { next(); return; }
+					response.setHeader('Content-Type', asset.type);
+					response.end(asset.body);
 				}).catch((error) => { next(error); });
 			});
 		},
@@ -56,7 +57,7 @@ async function prepare(root) {
 	try {
 		await buildTracktionProjectWorker(directory);
 		await buildTracktionAudioWorklet(directory);
-		const workers = await readAssets(directory, tracktionWorkerFiles);
+		const workers = await readAssets(directory, await tracktionWorkerFiles(directory));
 		return new Map([...core, ...workers]);
 	} finally {
 		await rm(directory, { recursive: true, force: true });

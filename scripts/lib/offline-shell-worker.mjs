@@ -506,7 +506,8 @@ export async function handleApplicationShellFetch({
 			const networkUrl = retryWorklet ? descriptor.url + requestUrl.search : descriptor.url;
 			// Unversioned engine assets can leave a stale response in the HTTP cache.
 			const reloadEngineAsset = configuration.productId === 'soundscaper'
-				&& ['/tracktion/tracktion-project-worker.js', '/tracktion/edit-core.js', '/tracktion/edit-core.wasm'].includes(descriptor.url);
+				&& ['/tracktion/tracktion-project-worker.js', '/tracktion/edit-core.js', '/tracktion/edit-core.wasm',
+					'/tracktion/tracktion-legacy-archive.js'].includes(descriptor.url);
 			const networkCache = reloadEngineAsset ? 'reload' : 'default';
 			return await cacheVerifiedAssetOnUse({ cache, descriptor, fetchImpl, cryptoImpl, networkUrl, networkCache });
 		} catch (error) {

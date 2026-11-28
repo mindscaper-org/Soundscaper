@@ -37,11 +37,16 @@ export async function buildTracktionAudioWorklet(destination) {
 }
 
 export async function buildTracktionProjectWorker(destination) {
-	await build({
+	await Promise.all([build({
 		entryPoints: [resolve(root, 'native/soundscaper-tracktion/wasm/tracktion-project-worker.ts')],
 		outfile: resolve(destination, 'tracktion-project-worker.js'),
 		platform: 'browser',
 		format: 'iife',
 		bundle: true,
-	});
+	}), build({
+		entryPoints: [resolve(root, 'src/soundscaper/tracktion-legacy-archive.ts')],
+		outdir: destination,
+		platform: 'browser', format: 'esm', bundle: true, minify: true, splitting: true,
+		chunkNames: 'tracktion-legacy-[name]-[hash]',
+	})]);
 }

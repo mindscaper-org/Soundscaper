@@ -40,7 +40,7 @@ const copy = PROJECT_COMMAND_COPY_BY_LOCALE.en;
 const editCopy = EDIT_COMMAND_COPY_BY_LOCALE.en;
 const trackCopy = TRACK_COPY_BY_LOCALE.en;
 const transportCopy = TRANSPORT_COPY_BY_LOCALE.en;
-type ProjectReplacement = Readonly<{ kind: 'open' | 'create' | 'archive' | 'close'; sessionId: string; revision: number }>;
+type ProjectReplacement = Readonly<{ kind: 'open' | 'create' | 'archive' | 'legacyArchive' | 'close'; sessionId: string; revision: number }>;
 
 export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSetup = false, desktopEffects = false }: {
 	readonly bridge: TracktionProjectBridge;
@@ -188,7 +188,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 				setSavedRevision(null);
 				return;
 			}
-			const opened = kind === 'archive' ? await bridge.openArchive?.()
+			const opened = kind === 'archive' || kind === 'legacyArchive' ? await bridge.openArchive?.(kind === 'legacyArchive')
 				: await bridge.request(kind === 'create' ? { kind, sampleRate: 48_000 } : { kind });
 			if (!opened) return;
 			const next = await readOpenedTracktionWorkspace(bridge, opened);
@@ -454,6 +454,7 @@ export function TracktionEditor({ bridge, recordingInput = true, desktopAudioSet
 					<button type="button" disabled={busy || recording} onClick={() => replace('create')}>{copy.newProject}</button>
 					<button type="button" disabled={busy || recording} onClick={() => replace('open')}>{copy.openProject}</button>
 					{bridge.openArchive && <button type="button" disabled={busy || recording} onClick={() => replace('archive')}>{copy.openTracktionArchive}</button>}
+					{bridge.openArchive && <button type="button" disabled={busy || recording} onClick={() => replace('legacyArchive')}>{copy.openLegacySoundscaperProject}</button>}
 					<button type="button" disabled={busy || recording || !workspace?.selectedTrack} onClick={importWave}>{copy.importAudio}</button>
 					<button type="button" disabled={busy || recording || !workspace} onClick={save}>{copy.saveProject}</button>
 					<button type="button" disabled={busy || recording || !workspace?.tracks.some((track) => track.clipCount > 0)} onClick={() => exportProject('render')}>{copy.exportTracktionMix}</button>

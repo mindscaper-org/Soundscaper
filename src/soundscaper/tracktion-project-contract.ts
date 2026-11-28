@@ -181,7 +181,7 @@ export interface TracktionProjectBridge {
 	onRecordingInterrupted?(listener: () => void): () => void;
 	onPlaybackEnded?(listener: (sessionId: string, transport: TracktionTransportObservation) => void): () => void;
 	onProjectLost?(listener: (sessionId: string, message: string, clipboardRetained?: boolean) => void): () => void;
-	openArchive?(): Promise<TracktionOpenedProject | null>;
+	openArchive?(legacy?: boolean): Promise<TracktionOpenedProject | null>;
 }
 
 export type TracktionBrowserPlaybackEnd = Readonly<{ playbackEnded: number; transport: TracktionTransportObservation }>;

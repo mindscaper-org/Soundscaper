@@ -223,6 +223,14 @@ and utility entry. Its desktop plug-in processes handle scanning, effects, and
 analyzers. The separate audio-device helper is available in the Framescaper
 desktop composition, which also owns the existing project-library bridge.
 
+Opening a Soundscaper family-v1 `.sscape` or `.scape` archive creates a separate
+Tracktion Edit. The converter verifies the Scape document and audio digests,
+streams canonical PCM into owned WAVs, and maps supported clips, strip settings,
+and post-fader group assignments into Tracktion state. On desktop the user
+selects the parent directory for the copy. In the browser the converted Edit
+opens unsaved and uses the ordinary project-library Save action. Unsupported
+editing and routing state cause conversion to fail before the open Edit changes.
+
 Browser Tracktion ZIP import and export share a 65 MiB file size limit and a
 64 MiB uncompressed limit for the Edit, metadata, and referenced media. Export
 checks those entries before compression and checks the ZIP before publishing.

@@ -5,14 +5,15 @@ import type { TracktionBrowserPlaybackEnd, TracktionEditResult, TracktionTranspo
 import { requireTracktionWebUpload } from '../../../src/soundscaper/tracktion-web-upload.ts';
 
 import { TracktionHostedAudio, type HostedAudioRuntime } from './tracktion-hosted-audio.ts';
+import { stageWebLegacyTracktionProject, type TracktionLegacyFilesystem } from './tracktion-legacy-project.ts';
 
 import {
 	discardWorkingProject, publishTracktionProject, restoreTracktionProject,
-	type TracktionVirtualFilesystem, type WorkingProject,
+	type WorkingProject,
 } from './tracktion-project-store.ts';
 
 interface WasmRuntime extends HostedAudioRuntime {
-	FS: TracktionVirtualFilesystem;
+	FS: TracktionLegacyFilesystem;
 	_soundscaper_submit(id: number, pointer: number, length: number): number;
 	UTF8ToString(pointer: number): string;
 }
@@ -180,7 +181,10 @@ async function openProject(runtime: WasmRuntime, message: CommandMessage): Promi
 	};
 	try {
 		if (request.kind === 'open') next = await restoreTracktionProject(runtime.FS, next);
-		const reply = await submit(runtime, { ...message, request: { ...native, project: next.directory } });
+		const legacy = request.kind === 'openLegacyArchive';
+		if (legacy) await stageWebLegacyTracktionProject(runtime.FS, next, message.input);
+		const nativeRequest = legacy ? { kind: 'open', project: next.directory } : { ...native, project: next.directory };
+		const reply = await submit(runtime, { ...message, request: nativeRequest });
 		if (!reply.error) {
 			stopAudio();
 			const previous = activeProject;
@@ -207,7 +211,7 @@ async function run(message: CommandMessage): Promise<WorkerReply> {
 	const exporting = request.kind === 'render' || request.kind === 'archive';
 	let path: string | undefined;
 	try {
-		if (request.kind === 'create' || request.kind === 'open') return await openProject(runtime, message);
+		if (request.kind === 'create' || request.kind === 'open' || request.kind === 'openLegacyArchive') return await openProject(runtime, message);
 		if (importing || exporting) {
 			if (!request.asset || !assetId.test(request.asset)) throw new Error('The Tracktion asset handle is invalid');
 			const directory = importing ? '/exchange/input' : '/exchange/output';

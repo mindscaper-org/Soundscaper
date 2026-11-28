@@ -3,7 +3,7 @@
 import { DS64_UINT32_SENTINEL } from '../common/editor/wav-ds64.js';
 import { ascii } from '../common/editor/wav-import-io.ts';
 
-const uploadLimitMiB = { WAV: 16, ZIP: 65 } as const;
+const uploadLimitMiB = { WAV: 16, ZIP: 65, Scape: 65 } as const;
 
 export function requireTracktionWebUpload(bytes: number, format: keyof typeof uploadLimitMiB): void {
 	const limit = uploadLimitMiB[format];

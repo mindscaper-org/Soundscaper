@@ -237,14 +237,17 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionP
 			projectLossListeners.add(listener);
 			return () => { projectLossListeners.delete(listener); };
 		},
-		async openArchive(): Promise<TracktionOpenedProject | null> {
-			const archive = await chooseFile('.zip,application/zip', copy.openTracktionArchive);
+		async openArchive(legacy = false): Promise<TracktionOpenedProject | null> {
+			const archive = legacy ? await chooseFile('.sscape,.scape,application/vnd.soundscaper.scape+zip', copy.openLegacySoundscaperProject)
+				: await chooseFile('.zip,application/zip', copy.openTracktionArchive);
 			if (!archive) return null;
-			requireTracktionWebUpload(archive.size, 'ZIP');
-			const stem = archive.name.replace(/\.zip$/iu, '').slice(0, projectNameLimit);
+			requireTracktionWebUpload(archive.size, legacy ? 'Scape' : 'ZIP');
+			const stem = archive.name.replace(legacy ? /\.(?:sscape|scape)$/iu : /\.zip$/iu, '').slice(0, projectNameLimit);
 			// Truncation can leave half of a Unicode character at the end.
 			const name = stem.replace(/[\uD800-\uDBFF]$/u, '').trim() || copy.untitledProject;
-			const reply = await send({ kind: 'openArchive', project: handle(), name, asset: handle() }, () => archive.arrayBuffer());
+			const request = legacy ? { kind: 'openLegacyArchive', project: handle(), name }
+				: { kind: 'openArchive', project: handle(), name, asset: handle() };
+			const reply = await send(request, () => archive.arrayBuffer());
 			return await describeOpened(name, reply, true);
 		},
 	};
