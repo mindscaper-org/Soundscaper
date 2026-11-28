@@ -5,6 +5,7 @@ import { CLIP_INTERACTIONS_COPY_BY_LOCALE } from '../../common/i18n/editor-clip-
 import { PROJECT_COMMAND_COPY_BY_LOCALE } from '../../common/i18n/project-command-copy.js';
 import type { TracktionPasteCommand } from '../tracktion-project-contract.ts';
 import { TracktionEditForm } from './TracktionEditForm.tsx';
+import { useTracktionEditRetryFocus } from './useTracktionEditRetryFocus.ts';
 import { useTracktionModalDialog } from './useTracktionModalDialog.ts';
 
 const copy = EDIT_COMMAND_COPY_BY_LOCALE.en;
@@ -19,9 +20,11 @@ export function TracktionPasteDialog({ trackId, position, busy, failure, onApply
 	readonly onDismiss: () => void;
 }) {
 	const dialog = useTracktionModalDialog();
+	const rememberFocusedField = useTracktionEditRetryFocus(dialog, busy, failure);
 
 	function apply(fields: FormData): void {
 		if (busy) return;
+		rememberFocusedField();
 		onApply({ kind: 'pasteRange', trackId, start: Number(fields.get('start')), mode: fields.get('mode') as TracktionPasteCommand['mode'] });
 	}
 

@@ -340,6 +340,7 @@ async function verifyNarrowRangeRetry(page: Page, nav: Locator, editing: Locator
 	await editing.tap();
 	await nav.getByRole('button', { name: 'Copy', exact: true }).tap();
 	const copy = page.getByRole('dialog', { name: 'Copy', exact: true });
+	const idle = page.locator('.tracktion-editor main[aria-busy=false]');
 	const start = copy.getByRole('spinbutton', { name: 'Start frame', exact: true });
 	const end = copy.getByRole('spinbutton', { name: 'End frame', exact: true });
 	await start.fill('2000');
@@ -347,7 +348,7 @@ async function verifyNarrowRangeRetry(page: Page, nav: Locator, editing: Locator
 	await start.focus();
 	await page.keyboard.press('Enter');
 	await copy.getByRole('alert').getByText('The selected time range contains no audio', { exact: true }).waitFor();
-	await page.locator('.tracktion-editor main[aria-busy=false]').waitFor();
+	await idle.waitFor();
 	assert.equal(await start.evaluate((element) => element === element.ownerDocument.activeElement), true,
 		'the refused range edit keeps keyboard focus on its frame field');
 	await page.keyboard.press('ControlOrMeta+a');
@@ -355,6 +356,21 @@ async function verifyNarrowRangeRetry(page: Page, nav: Locator, editing: Locator
 	assert.equal(await end.inputValue(), '2300');
 	await page.keyboard.press('Enter');
 	await copy.waitFor({ state: 'detached' });
+	await editing.tap();
+	await nav.getByRole('button', { name: 'Paste', exact: true }).tap();
+	const paste = page.getByRole('dialog', { name: 'Paste', exact: true });
+	const destination = paste.getByRole('spinbutton', { name: 'Start frame', exact: true });
+	await destination.fill('1000000000000');
+	await page.keyboard.press('Enter');
+	await paste.getByRole('alert').getByText('Timeline frame is outside the Edit', { exact: true }).waitFor();
+	await idle.waitFor();
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.type('1600');
+	assert.equal(await destination.inputValue(), '1600', 'keyboard correction reaches the refused Paste frame');
+	await page.keyboard.press('Enter');
+	await paste.waitFor({ state: 'detached' });
+	await page.getByText(/TAKE_001 \(1600–2332\)$/u).waitFor();
+	await page.getByText(/TAKE_002 \(2284–3020\)$/u).waitFor();
 }
 
 async function verifyNarrowTrimDialog(page: Page, nav: Locator, file: Locator, editing: Locator): Promise<void> {
