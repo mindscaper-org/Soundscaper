@@ -1,12 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 import test from 'node:test';
 import { generateAudioEditorSignal } from '../src/common/editor/generators.js';
 import { generateAudioEditorSignalStream } from '../src/common/editor/signal-generator-stream-client.ts';
 import { createSignalGeneratorStreamRuntime } from '../src/common/editor/signal-generator-stream-runtime.ts';
 import { createWaveformPeakBuilder } from '../src/common/editor/waveform-peak-builder.ts';
 import type { OneShotWorkerPort } from '../src/common/editor/one-shot-worker-task.ts';
+
+for (const part of ['client', 'entry', 'runtime']) {
+	test(`the retired one-shot generator worker ${part} is absent`, async () => {
+		const source = new URL(`../src/common/editor/signal-generator-worker-${part}.ts`, import.meta.url);
+		await assert.rejects(access(source), { code: 'ENOENT' });
+	});
+}
 
 type Listener = Parameters<OneShotWorkerPort['addEventListener']>[1];
 class StreamWorker implements OneShotWorkerPort {
