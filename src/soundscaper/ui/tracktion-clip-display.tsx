@@ -8,6 +8,8 @@ import type { TracktionClipView } from '../tracktion-project-contract.ts';
 interface ClipLabel {
 	readonly id: string;
 	readonly text: string;
+	readonly frameRange: string;
+	readonly frameOffset: number;
 	row?: ReactElement;
 	option?: ReactElement;
 }
@@ -36,8 +38,10 @@ const displays = new WeakMap<readonly TracktionClipView[], ClipDisplay>();
 function getPlainLabel(clip: TracktionClipView): PlainClipLabel {
 	const previous = plainLabels.get(clip);
 	if (previous) return previous;
-	const text = `${clip.name} (${clip.start}–${clip.end})`;
-	const label = { id: clip.id, text, visibleText: text.replace(/[\t\n\f\r ]+/gu, ' ').trim() };
+	const name = clip.name;
+	const frameRange = `(${clip.start}–${clip.end})`;
+	const text = `${name} ${frameRange}`;
+	const label = { id: clip.id, text, frameRange, frameOffset: name.length + 1, visibleText: text.replace(/[\t\n\f\r ]+/gu, ' ').trim() };
 	plainLabels.set(clip, label);
 	return label;
 }
@@ -56,15 +60,27 @@ function getDisplay(clips: readonly TracktionClipView[]): ClipDisplay {
 	});
 	const occurrences = new Map<string, number>();
 	const labels = repeated ? plain.map((label) => {
-		const { id, visibleText } = label;
+		const { id, frameRange, visibleText } = label;
 		if (counts.get(visibleText) === 1) return label;
 		const index = (occurrences.get(visibleText) ?? 0) + 1;
 		occurrences.set(visibleText, index);
-		return { id, text: `${visibleText} (${clipLabel} ${index})` };
+		return { id, text: `${visibleText} (${clipLabel} ${index})`, frameRange, frameOffset: visibleText.length - frameRange.length };
 	}) : plain;
 	const display = { labels };
 	displays.set(clips, display);
 	return display;
+}
+
+function renderClipRow(key: string, { text, frameRange, frameOffset }: ClipLabel): ReactElement {
+	return <li key={key}>
+		{text.slice(0, frameOffset)}<bdi dir="ltr">{frameRange}</bdi>{text.slice(frameOffset + frameRange.length)}
+	</li>;
+}
+
+function renderClipOption({ id, text, frameRange, frameOffset }: ClipLabel): ReactElement {
+	// Native options need text isolation since they cannot contain the list's <bdi> element.
+	const presentation = `${text.slice(0, frameOffset)}\u2066${frameRange}\u2069${text.slice(frameOffset + frameRange.length)}`;
+	return <option key={id} value={id} label={presentation} aria-label={text}>{text}</option>;
 }
 
 function layoutClipRows(trackId: string, clips: readonly TracktionClipView[], previous?: ClipRowLayout): ClipRowLayout {
@@ -76,7 +92,7 @@ function layoutClipRows(trackId: string, clips: readonly TracktionClipView[], pr
 		const previousKey = previous?.trackId === trackId ? previous.keys.get(label.id) : previous?.rows[index]?.key;
 		const key = previousKey ?? String(nextKey++);
 		keys.set(label.id, key);
-		return label.row?.key === key ? label.row : (label.row = <li key={key}>{label.text}</li>);
+		return label.row?.key === key ? label.row : (label.row = renderClipRow(key, label));
 	});
 	return { trackId, clips, rows, keys, nextKey };
 }
@@ -92,5 +108,5 @@ export const TracktionClipRows = memo(function TracktionClipRows({ trackId, clip
 
 export function renderTracktionClipOptions(clips: readonly TracktionClipView[]): readonly ReactElement[] {
 	const display = getDisplay(clips);
-	return display.options ??= display.labels.map((label) => label.option ??= <option key={label.id} value={label.id}>{label.text}</option>);
+	return display.options ??= display.labels.map((label) => label.option ??= renderClipOption(label));
 }

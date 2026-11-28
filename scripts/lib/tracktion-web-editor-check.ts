@@ -351,7 +351,9 @@ export async function verifyTracktionWebEditor(page: Page, origin: string, path 
 	await editing.click();
 	await button('Move clip').click();
 	const move = page.getByRole('dialog', { name: 'Move clip' });
-	await move.getByRole('combobox', { name: 'Clip', exact: true }).selectOption({ label: 'Tracktion web media (1200–1968)' });
+	const movingId = await move.getByRole('option', { name: 'Tracktion web media (1200–1968)', exact: true }).getAttribute('value');
+	assert.ok(movingId);
+	await move.getByRole('combobox', { name: 'Clip', exact: true }).selectOption({ value: movingId });
 	const targetTrack = move.getByRole('combobox', { name: 'Destination track' });
 	const [targetId] = await targetTrack.selectOption({ label: 'Audio track 2' });
 	const moveFrame = move.getByRole('spinbutton', { name: 'Start frame' });

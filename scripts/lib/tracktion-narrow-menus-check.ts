@@ -508,7 +508,9 @@ async function verifyNarrowTrimDialog(page: Page, nav: Locator, file: Locator, e
 	assert.equal(await trim.evaluate((element) => element.scrollWidth - element.clientWidth), 0);
 	const target = `${second} (768–1536)`;
 	assert.deepEqual(await clip.getByRole('option').allTextContents(), [`${first} (0–768)`, target]);
-	await clip.selectOption({ label: target });
+	const targetId = await clip.getByRole('option', { name: target, exact: true }).getAttribute('value');
+	assert.ok(targetId);
+	await clip.selectOption({ value: targetId });
 	await trim.getByRole('spinbutton', { name: 'Start frame', exact: true }).fill('784');
 	await trim.getByRole('spinbutton', { name: 'End frame', exact: true }).fill('1520');
 	await trim.getByRole('button', { name: 'Apply', exact: true }).tap();

@@ -7,7 +7,7 @@ import React, { act } from 'react';
 
 import type { TracktionClipCommand } from '../src/soundscaper/tracktion-project-contract.ts';
 import { TracktionClipEditDialog } from '../src/soundscaper/ui/TracktionClipEditDialog.tsx';
-import { TracktionClipRows } from '../src/soundscaper/ui/tracktion-clip-display.tsx';
+import { renderTracktionClipOptions, TracktionClipRows } from '../src/soundscaper/ui/tracktion-clip-display.tsx';
 
 async function mountEditor(context: TestContext, embedded = false) {
 	const { window: host } = new JSDOM('<main></main><iframe></iframe>');
@@ -54,6 +54,31 @@ void test('Tracktion reuses read-only clip list nodes when the selected track ch
 	assert.deepEqual(shorter.map((row) => row.textContent), ['Room (0–64)', 'Wind (64–128)']);
 	assert.ok(shorter[0] === original[2] && shorter[1] === original[0], 'reordered clips keep their own list nodes');
 	assert.equal(original[1]?.isConnected, false);
+});
+
+void test('Tracktion keeps frame spans left to right without changing clip names or disambiguators', async (context) => {
+	const { document, root } = await mountEditor(context);
+	document.documentElement.dir = 'rtl';
+	const originalName = 'المطر (256–512)';
+	const clips = ['a', 'b'].map((id) => ({ id, name: originalName, start: 256, end: 512, sourceOffset: 0 }));
+	await act(async () => root.render(<>
+		<ul><TracktionClipRows trackId="one" clips={clips} /></ul>
+		<select>{renderTracktionClipOptions(clips)}</select>
+	</>));
+	const rows = [...document.querySelectorAll('li')];
+	const labels = [`${originalName} (256–512) (Clip 1)`, `${originalName} (256–512) (Clip 2)`];
+	assert.deepEqual(rows.map((row) => row.textContent), labels);
+	for (const row of rows) {
+		assert.equal(row.querySelector('bdi[dir="ltr"]')?.textContent, '(256–512)');
+		assert.equal(row.firstChild?.textContent, `${originalName} `);
+	}
+	const options = [...document.querySelectorAll('option')];
+	assert.deepEqual(options.map((option) => option.value), ['a', 'b']);
+	assert.deepEqual(options.map((option) => option.textContent), labels);
+	assert.deepEqual(options.map((option) => option.getAttribute('aria-label')), labels);
+	assert.deepEqual(options.map((option) => option.label), [
+		`${originalName} \u2066(256–512)\u2069 (Clip 1)`, `${originalName} \u2066(256–512)\u2069 (Clip 2)`,
+	]);
 });
 
 void test('taking the Tracktion clip dialog off screen closes its native modal while still mounted', async (context) => {
