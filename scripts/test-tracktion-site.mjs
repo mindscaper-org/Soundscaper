@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { chromium, firefox, webkit } from 'playwright-core';
 
+import { verifyTracktionClipEffectPlayback } from './lib/tracktion-clip-effect-playback-check.ts';
 import { verifyTracktionNarrowMenus, verifyTracktionScrollableMenus } from './lib/tracktion-narrow-menus-check.ts';
 import { verifyTracktionWebEditor } from './lib/tracktion-web-editor-check.ts';
 
@@ -46,6 +47,8 @@ for (const browserType of [chromium, firefox, webkit]) {
 		await short.close();
 		const narrow = await browser.newPage({ viewport: { width: 320, height: 650 }, hasTouch: true, isMobile: browserType !== firefox });
 		await verifyTracktionNarrowMenus(narrow, site);
+		await narrow.close();
+		await verifyTracktionClipEffectPlayback(browser, site);
 		console.log(`${browserType.name()} passed the regular Soundscaper site workflow.`);
 	} finally {
 		await browser.close();

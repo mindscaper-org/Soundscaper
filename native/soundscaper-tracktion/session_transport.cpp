@@ -136,7 +136,7 @@ bool Session::playbackReady() const
 					reference->second = source;
 				}
 				auto* wave = dynamic_cast<te::WaveAudioClip*>(clip);
-				if (wave && wave->effectsEnabled() && wave->needsRender()) effects.add(wave);
+			if (wave && wave->effectsEnabled() && wave->canHaveEffects()) effects.add(wave);
 				else reference->second->second = true;
 				if (clip->getCurrentSourceFile() == juce::File{}) restoredSources.add(clip);
 			}
@@ -151,9 +151,12 @@ bool Session::playbackReady() const
 			s.edit->restartPlayback();
 			s.edit->dispatchPendingUpdatesSynchronously();
 		}
+		// Start the effect jobs before waiting for the graph to open their output.
+		for (auto* wave : effects) wave->updateSourceFile();
 		s.playbackMedia.clear();
 		s.playbackMedia.reserve(files.size());
 		for (const auto& [file, direct] : files) s.playbackMedia.push_back({te::AudioFile(s.engine, file), direct});
+		s.playbackEffectGraphPending = !effects.isEmpty();
 		s.playbackEffectClips = std::move(effects);
 		s.playbackMediaRevision = s.revision;
 	}
@@ -168,6 +171,19 @@ bool Session::playbackReady() const
 		return !file.isSymbolicLink() && file.existsAsFile()
 			&& (!source.needsDirectReader || cache.hasMappedReader(source.ownedFile, 0));
 	})) return false;
+	if (s.playbackEffectGraphPending)
+	{
+		if (!s.edit->getTransport().isAllowedToReallocate() || !std::ranges::all_of(s.playbackEffectClips, [](auto* clip)
+		{
+			const auto source = clip->getAudioFile();
+			const auto& file = source.getFile();
+			return file != clip->getOriginalFile() && file.existsAsFile() && !file.isSymbolicLink() && source.isValid();
+		})) return false;
+		// The first graph can be built before the effect file has an audio format or channels.
+		s.edit->restartPlayback();
+		s.edit->dispatchPendingUpdatesSynchronously();
+		s.playbackEffectGraphPending = false;
+	}
 	// An effect clip's graph reads its generated WAV. The original above still belongs to the project.
 	return std::ranges::all_of(s.playbackEffectClips, [&](auto* clip)
 	{

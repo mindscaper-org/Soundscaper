@@ -90,6 +90,7 @@ struct Session::State
 	std::optional<Revision> playbackMediaRevision;
 	std::vector<PlaybackSource> playbackMedia;
 	juce::ReferenceCountedArray<te::WaveAudioClip> playbackEffectClips;
+	bool playbackEffectGraphPending = false;
 	int sampleRate = 0;
 	te::HostedAudioDeviceInterface* playback = nullptr;
 	int playbackBlockFrames = 0;

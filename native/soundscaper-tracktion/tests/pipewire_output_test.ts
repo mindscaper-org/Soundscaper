@@ -221,31 +221,32 @@ test('Tracktion plays built-in clip effects from a fresh Edit and after WAV expo
 		const authored = original.replace('</AUDIOCLIP>', '<EFFECTS><EFFECT type="invert"/></EFFECTS></AUDIOCLIP>');
 		assert.notEqual(authored, original);
 		await writeFile(edit, authored);
-		const peer = launchTracktionPeer({ ...launch, mode: 'open' });
 		const monitor = monitorPipeWireOutput(-0.125, 0.0625);
+		const attachedBy = performance.now() + 3_000;
+		while (monitor.receivedFrames() < 65_536 && performance.now() < attachedBy) await sleep(20);
+		const peer = launchTracktionPeer({ ...launch, mode: 'open' });
 		try {
+			assert.ok(monitor.receivedFrames() >= 65_536, 'the PipeWire monitor is clocked before the Edit opens');
 			const { hosts } = await peer.request({ kind: 'audioHosts' });
 			const host = hosts.find(({ name }) => name === 'PipeWire');
 			assert.ok(host);
 			const { outputs } = await peer.request({ kind: 'audioDevices', hostId: host.id });
 			const sink = outputs.find(({ name }) => name === 'tracktion.test.speakers');
 			assert.ok(sink);
-			await peer.request({ kind: 'setAudioSetup', hostId: host.id, inputId: '', outputId: sink.id,
+			await peer.request({ kind: 'useAudioProfile', hostId: host.id, inputId: '', outputId: sink.id,
 				inputChannel: 0, outputChannel: 0, sampleRate: 48_000, blockSize: 256 });
 			const status = () => peer.request({ kind: 'transportStatus' });
-			const play = async () => {
+			const play = async (label: string) => {
 				await peer.request({ kind: 'prepareOutput' });
 				await waitForTransport(status, (snapshot) => snapshot.ready, 5_000);
-				// Let the private PipeWire monitor settle before judging the first audible block.
-				await waitForTransport(status, () => monitor.receivedFrames() >= 65_536);
 				const before = monitor.frameCount();
 				assert.equal((await peer.request({ kind: 'play', frame: 0 })).playing, true);
-				await waitForTransport(status, (snapshot) => snapshot.playing && snapshot.frame >= 24_000);
+				await waitForTransport(status, (snapshot) => snapshot.playing && snapshot.frame >= 50_000);
 				const heard = monitor.frameCount() - before;
-				assert.ok(heard > 8_192, `the sink received ${heard} frames of inverted PCM`);
+				assert.ok(heard > 40_000, `${label}: the sink received ${heard} of the clip's 48,000 inverted frames`);
 				await peer.request({ kind: 'stop' });
 			};
-			await play();
+			await play('first Play');
 			const media = join(projectDirectory, 'media');
 			const [name] = await readdir(media);
 			assert.ok(name);
@@ -257,7 +258,7 @@ test('Tracktion plays built-in clip effects from a fresh Edit and after WAV expo
 			await unlink(owned);
 			await rename(moved, owned);
 			await peer.request({ kind: 'render', revision: 0, asset: output });
-			await play();
+			await play('Play after WAV export');
 		} finally {
 			await monitor.close();
 			await peer.close();
