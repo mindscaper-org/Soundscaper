@@ -3,6 +3,7 @@
 import type { ProjectFeatureRequirementsReport } from '../common/editor/project-feature-requirement-types.ts'
 import { nativePluginOfflineInstanceIds } from '../common/editor/engine/native-plugin-offline-admission.ts'
 import { nativePluginRuntimeAvailable } from '../common/editor/native-plugin-realtime-node.js'
+import { inactiveNativeClipBindings } from './editor-native-clip-bindings.ts'
 import type { SoundscaperNativePluginState } from './editor-native-plugin-state.ts'
 import {
 	nativeStates, SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX,
@@ -19,10 +20,11 @@ export function nativePluginCapabilitySets(
 	const available = new Set<string>()
 	const states = nativeStates(project)
 	const active = new Set(states.length ? nativePluginOfflineInstanceIds(project) : [])
+	const inactive = new Set(states.length ? Array.from(inactiveNativeClipBindings(project), ({ effect }) => effect.params.instanceId) : [])
 	for (const state of states) {
 		const featureId = soundscaperNativePluginFeatureId(state.instanceId, state.format)
 		known.add(featureId)
-		if ((!active.has(state.instanceId) && state.bypassed) || nativePluginRuntimeAvailable(state.instanceId, state.format)
+		if ((!active.has(state.instanceId) && (state.bypassed || inactive.has(state.instanceId))) || nativePluginRuntimeAvailable(state.instanceId, state.format)
 			|| hasSavedTracktionEffect?.(state)) available.add(featureId)
 	}
 	return Object.freeze({ known, available })

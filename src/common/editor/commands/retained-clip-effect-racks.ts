@@ -2,19 +2,27 @@
 
 /** Inactive playlists share track identities; snapshots retain their own complete track graph. */
 export function retainedClipEffectRacks(project: unknown): unknown[] {
-	const root = record(project), metadata = record(root?.metadata);
 	const racks: unknown[] = [];
-	const append = (clips: unknown): void => {
-		for (const clip of array(clips)) {
-			const effects = record(clip)?.effects;
-			if (effects !== undefined) racks.push(effects);
-		}
-	};
-	append(root?.clips);
-	for (const collection of array(metadata?.trackPlaylists)) {
-		for (const playlist of array(record(collection)?.playlists)) append(record(record(playlist)?.state)?.clips);
+	for (const clip of array(record(project)?.clips)) {
+		const effects = record(clip)?.effects;
+		if (effects !== undefined) racks.push(effects);
+	}
+	for (const { effects } of inactiveTrackPlaylistClips(project)) {
+		if (effects !== undefined) racks.push(effects);
 	}
 	return racks;
+}
+
+export function* inactiveTrackPlaylistClips(project: unknown): Iterable<Readonly<Record<string, unknown>>> {
+	const metadata = record(record(project)?.metadata);
+	for (const collection of array(metadata?.trackPlaylists)) {
+		for (const playlist of array(record(collection)?.playlists)) {
+			for (const value of array(record(record(playlist)?.state)?.clips)) {
+				const clip = record(value);
+				if (clip) yield clip;
+			}
+		}
+	}
 }
 
 function record(value: unknown): Readonly<Record<string, unknown>> | null {

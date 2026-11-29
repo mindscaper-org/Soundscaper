@@ -263,6 +263,11 @@ With an audio clip selected, Effect target chooses its clip rack or its track
 rack. Tracktion opens the clip's saved stereo effect on that clip's graph.
 Splits and duplicate playlists give copied clips independent effect instances
 that initially reference the same saved state body.
+When opening a project, the desktop resolves saved installations used by the
+active mix, inactive clip playlists, and named session snapshots. Recalling an
+alternative can use those results immediately. A plug-in stored only on an
+inactive playlist does not make the open project read-only. The playback
+projection bypasses the slot if recalled without its exact authorized installation.
 
 The Plugin Manager opens generated controls for an inserted effect and can
 reopen them for any saved effect in the selected rack. Applying parameter

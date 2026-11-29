@@ -1,8 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test, createWavFixture } from './audio-editor-test-fixtures.js';
-import { bootEditor, importFiles, openNestedCommandMenu, chooseNestedCommandAction } from './audio-editor-test-helpers.js';
+import { bootEditor, importFiles, openNestedCommandMenu, chooseNestedCommandAction, trackNameText,
+	waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { installDesktopSpeedWarmupManifest } from './helpers/desktop-speed-warmup-fixture.js';
 import { installDesktopProjectLibrary } from './helpers/soundscaper-desktop-project-library-host.js';
+import { tracktionSavedPluginProject } from '../../native/soundscaper-tracktion/tests/saved_effect_fixture.ts';
+import { applySoundscaperProjectCommand } from '../../src/soundscaper/editor-project-commands.ts';
+import { createSoundscaperScapeNativeRuntime } from '../../src/soundscaper/editor-scape-native.ts';
 
 test('Effect > JUCE selects Chorus and saves Tracktion parameters for the specific rack instance', async ({ page }) => {
 	await page.addInitScript(installDesktopProjectLibrary, { nativePluginStates: true });
@@ -90,6 +94,45 @@ test('Plugin Manager keeps a native clip effect separate from its track rack', a
 	await expect(dialog.getByRole('slider').first()).toHaveValue('1');
 });
 
+test('an installed clip plug-in can be recalled from a playlist after opening its Scape file', async ({ page }) => {
+	const identity = { format: 'clap', stablePluginId: 'org.soundscaper.juce.chorus', binarySha256: 'c'.repeat(64) };
+	const { project, store } = await tracktionSavedPluginProject({ identity, bytes: new Uint8Array(6).fill(75) });
+	let archive;
+	try {
+		const without = applySoundscaperProjectCommand(project, { type: 'effect/remove', scope: 'track', trackId: 'track', effectId: 'gain' });
+		const wet = applySoundscaperProjectCommand(without, { type: 'native-plugin/bind', operation: 'author', trackId: 'track', clipId: 'clip',
+			effect: project.tracks.find(({ type }) => type === 'audio').effects[0], state: project.nativePluginStates[0] });
+		const empty = applySoundscaperProjectCommand(wet, { type: 'track/playlist-create', trackId: 'track', id: 'empty', name: 'Empty',
+			originalId: 'wet', originalName: 'Treatment', mode: 'empty' });
+		const { blob } = await createSoundscaperScapeNativeRuntime().exportScapeProject(empty, store);
+		archive = { name: 'Playlist archive.sscape', mimeType: 'application/zip', buffer: Buffer.from(await blob.arrayBuffer()) };
+	} finally { await store.close(); }
+	await page.addInitScript(installDesktopProjectLibrary, { nativePluginStates: true });
+	await page.addInitScript(installTracktionEffectHost);
+	await installDesktopSpeedWarmupManifest(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	await editor.locator('[data-aup4-input]').setInputFiles(archive);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await expect(page.getByRole('dialog', { name: 'Project features unavailable' })).toHaveCount(0);
+	expect(await page.evaluate(() => globalThis.__tracktionAvailabilityRequests)).toContainEqual({
+		format: identity.format, stableId: identity.stablePluginId, sha256: identity.binarySha256,
+	});
+	await trackNameText(editor).click();
+	await chooseNestedCommandAction(page, editor, 'Tracks', ['Track playlists']);
+	const playlists = page.getByRole('dialog', { name: 'Track playlists', exact: true });
+	await playlists.getByRole('listbox', { name: 'Playlists', exact: true }).selectOption({ label: 'Treatment' });
+	await playlists.getByRole('button', { name: 'Activate playlist' }).click();
+	await playlists.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click();
+	await editor.locator('[data-clip-id="clip"] .clip-header').click();
+	await chooseNestedCommandAction(page, editor, 'Effect', ['JUCE', 'Chorus']);
+	const dialog = page.getByRole('dialog', { name: 'Plugin Manager', exact: true });
+	await dialog.getByRole('combobox', { name: 'Effect target' }).selectOption('clip');
+	await dialog.getByRole('combobox', { name: 'Audio Plugins', exact: true }).selectOption({ label: '1. JUCE Chorus' });
+	await dialog.getByRole('button', { name: 'Plug-in parameters', exact: true }).click();
+	await expect(dialog.getByRole('slider').first()).toHaveValue('0.75');
+});
+
 function installTracktionEffectHost() {
 	globalThis.soundscaperDesktop = { v1: {} };
 	const identity = { format: 'clap', stableId: 'org.soundscaper.juce.chorus', sha256: 'c'.repeat(64) };
@@ -99,8 +142,12 @@ function installTracktionEffectHost() {
 		{ id: installationId, name: 'JUCE Chorus', vendor: 'Test host', format: 'clap', stableId: identity.stableId, allowed: true },
 	];
 	let vendorState = null;
+	globalThis.__tracktionAvailabilityRequests = [];
 	globalThis.soundscaperTracktion = {
-		checkSavedPlaybackEffects: async (effects) => effects.map(effect => effect.sha256 === identity.sha256),
+		checkSavedPlaybackEffects: async (effects) => {
+			globalThis.__tracktionAvailabilityRequests.push(...effects);
+			return effects.map(effect => effect.format === identity.format && effect.stableId === identity.stableId && effect.sha256 === identity.sha256);
+		},
 		effectAuthoring: {
 			catalog: async () => catalog,
 			scan: async () => catalog,

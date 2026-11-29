@@ -2,13 +2,23 @@
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { retainedClipEffectRacks } from '../common/editor/commands/retained-clip-effect-racks.ts';
+import { inactiveTrackPlaylistClips, retainedClipEffectRacks } from '../common/editor/commands/retained-clip-effect-racks.ts';
 import { normalizeNativePluginEffect } from '../common/editor/native-plugin-effect.ts';
 import type { SoundscaperNativePluginState } from './editor-native-plugin-state.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 
 export function nativePluginSlotKey(scope: string, ownerId: unknown, effectId: unknown): string {
 	return JSON.stringify([scope, ownerId ?? null, effectId]);
+}
+
+export function* inactiveNativeClipBindings(project: unknown) {
+	for (const clip of inactiveTrackPlaylistClips(project)) {
+		if (clip.kind !== 'audio' || !Array.isArray(clip.effects)) continue;
+		for (const raw of clip.effects as unknown[]) {
+			if (raw === null || typeof raw !== 'object' || !('type' in raw) || raw.type !== 'native-plugin') continue;
+			yield { clip, effect: normalizeNativePluginEffect(raw) };
+		}
+	}
 }
 
 /** A copied clip gets independent saved state, including when duplicating a playlist in place. */

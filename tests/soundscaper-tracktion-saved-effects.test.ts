@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import { tracktionSavedPluginProject } from '../native/soundscaper-tracktion/tests/saved_effect_fixture.ts';
 import { createSoundscaperProjectFeatureCompatibilityService } from '../src/soundscaper/editor-project-feature-compatibility.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { readTracktionEditorEdit, readTracktionLiveEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
@@ -50,6 +51,59 @@ test('the desktop inspects and plays an active saved effect when its exact insta
 		await playback.prepareProjectForActivation?.(project, options);
 		assert.equal(playback.projectForPlayback(project).project.nativePluginStates[0]?.continuity, 'bypass');
 		assert.equal(calls, 2);
+	} finally { await store.close(); }
+});
+
+test('opening on an empty playlist keeps a saved clip effect eligible for later activation', async () => {
+	const { project, store, identity } = await tracktionSavedPluginProject();
+	try {
+		const without = applySoundscaperProjectCommand(project, { type: 'effect/remove', scope: 'track', trackId: 'track', effectId: 'gain' });
+		const withClip = applySoundscaperProjectCommand(without, { type: 'native-plugin/bind', operation: 'author', trackId: 'track', clipId: 'clip',
+			effect: project.tracks.find(track => track.type === 'audio')?.effects[0], state: project.nativePluginStates[0] });
+		const empty = applySoundscaperProjectCommand(withClip, { type: 'track/playlist-create', trackId: 'track', id: 'dry', name: 'Dry',
+			originalId: 'wet', originalName: 'Wet', mode: 'empty' });
+		let allowed = true;
+		let calls = 0;
+		const admission = createTracktionSavedEffectAdmission({ async checkSavedPlaybackEffects(effects) {
+			assert.deepEqual(effects, [{ format: identity.format, stableId: identity.stablePluginId, sha256: identity.binarySha256 }]);
+			calls += 1;
+			return [allowed];
+		} });
+		const compatibility = createSoundscaperProjectFeatureCompatibilityService(admission.available);
+		const playback = createSoundscaperPlaybackProjectService({ compatibility });
+		const wet = applySoundscaperProjectCommand(empty, { type: 'track/playlist-activate', trackId: 'track', id: 'wet' });
+		await admission.prepare(empty);
+		assert.equal(calls, 1);
+		assert.equal(compatibility.evaluate(empty)?.compatible, true);
+		assert.equal(readTracktionEditorEdit(playback.projectForPlayback(wet).project, { renderNativePlugins: true })?.effectInstances.size, 1);
+
+		allowed = false;
+		await admission.prepare(empty);
+		assert.equal(compatibility.evaluate(empty)?.compatible, true);
+		const denied = playback.projectForPlayback(wet);
+		assert.equal(denied.project.nativePluginStates[0]?.continuity, 'bypass');
+		assert.equal(readTracktionEditorEdit(denied.project)?.effectInstances.size, 0);
+		assert.equal(wet.nativePluginStates[0]?.continuity, 'live');
+	} finally { await store.close(); }
+});
+
+test('a saved installation used only in a session snapshot is admitted once before recall', async () => {
+	const { project, store, identity } = await tracktionSavedPluginProject();
+	try {
+		const recorded = applySoundscaperProjectCommand(project, { type: 'project/snapshot-create', id: 'first', name: 'First', createdAt: '2026-03-01T00:00:00.000Z' });
+		const two = applySoundscaperProjectCommand(recorded, { type: 'project/snapshot-create', id: 'second', name: 'Second', createdAt: '2026-03-01T00:00:00.000Z' });
+		const without = applySoundscaperProjectCommand(two, { type: 'effect/remove', scope: 'track', trackId: 'track', effectId: 'gain' });
+		const requests: unknown[] = [];
+		const admission = createTracktionSavedEffectAdmission({ async checkSavedPlaybackEffects(effects) {
+			requests.push(...effects);
+			return [true];
+		} });
+		await admission.prepare(without);
+		assert.deepEqual(requests, [{ format: identity.format, stableId: identity.stablePluginId, sha256: identity.binarySha256 }]);
+		const compatibility = createSoundscaperProjectFeatureCompatibilityService(admission.available);
+		const playback = createSoundscaperPlaybackProjectService({ compatibility });
+		const restored = applySoundscaperProjectCommand(without, { type: 'project/snapshot-restore', id: 'second' });
+		assert.equal(readTracktionEditorEdit(playback.projectForPlayback(restored).project, { renderNativePlugins: true })?.effectInstances.size, 1);
 	} finally { await store.close(); }
 });
 
