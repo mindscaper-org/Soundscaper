@@ -8,6 +8,20 @@ function(soundscaper_prepare_tracktion_stretch_segments source destination)
 	soundscaper_read_tracktion_source("${source}" "${list}"
 		"f773c4e0a8f312e59d44e779a6edc630237c4de43779f145d675fa6973e5ff44" code)
 	soundscaper_include_tracktion_stretch_span("${code}" code)
+	string(REPLACE "    auto clipPos = clip.getPosition();\n\n    if (clip.isLooping())"
+		[=[    const auto period = soundscaper_split_stretch::loopPeriod (clip);
+    const auto clipPos = soundscaper_split_stretch::proxyWindow (clip).value_or (clip.getPosition());
+
+    if (clip.isLooping() && ! period)]=] code "${code}")
+	string(REPLACE "        seg.transpose    = getPitchAt (clipPos.getStart() + 0.0001s);"
+		[=[        if (period)
+        {
+            seg.startSample = juce::jlimit ((SampleCount) 0, wi.lengthInSamples, toSamples (clipPos.getOffset(), rate));
+            seg.lengthSample = juce::jlimit ((SampleCount) 0, wi.lengthInSamples - seg.startSample,
+                                            toSamples (clipPos.getLength(), rate));
+        }
+
+        seg.transpose    = getPitchAt (clipPos.getStart() + 0.0001s);]=] code "${code}")
 	string(REPLACE "    auto clipPos = clip.getPosition();"
 		"    const auto clipPos = soundscaper_split_stretch::read (clip).value_or (clip.getPosition());"
 		code "${code}")
@@ -36,25 +50,25 @@ endfunction()
 
 function(soundscaper_patch_tracktion_split_stretch_proxy input output)
 	soundscaper_include_tracktion_stretch_span("${input}" code)
-	# Share one pristine stretch proxy between the surviving clip ranges.
+	# Share the pristine source window across surviving ranges or loop repeats.
 	string(REPLACE [=[
     if (renderTimestretched)
         return TemporaryFileManager::getFileForCachedClipRender (*this, getProxyHash());]=] [=[
     if (renderTimestretched)
     {
         const auto hash = getProxyHash();
-        if (const auto span = soundscaper_split_stretch::read (*this))
+		if (const auto span = soundscaper_split_stretch::proxyWindow (*this))
             return TemporaryFileManager::getFileForCachedFileRender (edit, soundscaper_split_stretch::cacheKey (hash, *span));
 
         return TemporaryFileManager::getFileForCachedClipRender (*this, hash);
     }]=] code "${code}")
 	string(REPLACE "    p->clipTime = getEditTimeRange();"
-		[=[    if (const auto span = soundscaper_split_stretch::read (*this))
+		[=[    if (const auto span = soundscaper_split_stretch::proxyWindow (*this))
         p->clipTime = span->time;
     else
         p->clipTime = getEditTimeRange();]=] code "${code}")
 	string(REPLACE "    auto clipPos = getPosition();\n\n    HashCode hash = getHash()"
-		"    const auto clipPos = soundscaper_split_stretch::read (*this).value_or (getPosition());\n\n    HashCode hash = getHash()"
+		"    const auto clipPos = soundscaper_split_stretch::proxyWindow (*this).value_or (getPosition());\n\n    HashCode hash = getHash()"
 		code "${code}")
 	set(${output} "${code}" PARENT_SCOPE)
 endfunction()
@@ -66,5 +80,13 @@ function(soundscaper_patch_tracktion_split_stretch_graph input output)
 	string(REPLACE "        TimeDuration nodeOffset;\n        double speed ="
 		"        auto nodeOffset = soundscaper_split_stretch::offsetInProxy (clip);\n        double speed ="
 		code "${code}")
+	string(REPLACE "        if (! clip.usesTimeStretchedProxy())"
+		[=[        if (soundscaper_split_stretch::loopPeriod (clip))
+        {
+            nodeOffset = clip.getPosition().getOffset();
+            loopRange = { {}, clip.getLoopLength() };
+            speed = soundscaper_split_stretch::loopPlaybackRate (clip);
+        }
+        else if (! clip.usesTimeStretchedProxy())]=] code "${code}")
 	set(${output} "${code}" PARENT_SCOPE)
 endfunction()

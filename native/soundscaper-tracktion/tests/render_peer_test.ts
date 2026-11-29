@@ -21,6 +21,7 @@ import './clip_envelope_peer_test.ts';
 import './clip_loop_peer_test.ts';
 import './split_fade_peer_test.ts';
 import './split_stretch_peer_test.ts';
+import './stretch_loop_peer_test.ts';
 import './trim_fade_peer_test.ts';
 
 const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;

@@ -293,7 +293,10 @@ and a phase relative to that loop. The repeat uses the selected source span,
 including its reversed orientation and linked rate, and keeps the authored
 total clip length. Varispeed derives the phase from the output sample clock
 and interpolates across the wrap. The renderer reads bounded source windows
-regardless of the number of repeats.
+regardless of the number of repeats. Independent pitch and pitch-preserving
+stretch use a Tracktion proxy for one period. Clips with the same source
+window and stretch settings can share it across lengths and starting phases.
+The playback graph applies the transport rate to that rendered period.
 
 The existing metronome toggle controls Tracktion's click node during native
 playback. The Edit's tempo sequence maps musical and sample-locked tempo

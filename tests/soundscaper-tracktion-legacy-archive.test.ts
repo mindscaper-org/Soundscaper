@@ -53,6 +53,20 @@ test('projects clip repeats as a single Tracktion source loop with an independen
 	assert.match(edit, /name="Repeats" start="0\.25" length="1" offset="0\.03125" speed="2"[^>]*loopStart="0\.0625" loopLength="0\.125"/u);
 });
 
+test('stages a loop with its independent stretch and the separate transport rate', () => {
+	const project = createSoundscaperProject({ sampleRate: 48_000,
+		sources: [{ id: 'source', frameCount: 48_000, channelCount: 1 }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: 'source', sourceStartFrame: 12_000, sourceDurationFrames: 24_000,
+			durationFrames: 48_000, speedRatio: 2, pitchCents: 700,
+			opaqueExtensions: withClipLoop({}, { periodFrames: 12_000, offsetFrames: 3_000 }) }],
+	});
+	assert.ok(projectForTracktionEdit(project));
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true, playbackRate: 2 });
+	assert.match(edit, /length="0\.5" offset="0\.03125" speed="2"[^>]*loopStart="0\.0625" loopLength="0\.125"[^>]*soundscaperLoopProxyRate="2"[^>]*elastiqueMode="15" pitchChange="7"/u);
+	assert.equal(projectForTracktionEdit({ ...project, clips: [{ ...project.clips[0]!, preserveFormants: true }] }), null);
+});
+
 test('projects warped MIDI and library instruments through their playable waveform sources', () => {
 	const clip = createMidiClip({ id: 'notes', sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000,
 		notes: [{ id: 'middle', pitch: 69, startFrame: 12_000, durationFrames: 24_000, channel: 0, velocity: 100 }],

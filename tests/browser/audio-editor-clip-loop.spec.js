@@ -313,5 +313,41 @@ test.describe('clip looping', () => {
 				expect(played[frame]).toBeCloseTo(original * Math.SQRT1_2, 3);
 			}
 		});
+
+		test('plays independently pitched and stretched repeats through Tracktion', async ({ page }) => {
+			await disableNativeSavePicker(page);
+			await observeTracktionRenders(page);
+			await installTracktionListeningCapture(page);
+			const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+			await importFiles(editor, [monoTone]);
+			const clip = clipByName(editor, monoTone.name);
+			await selectClip(clip);
+			await clip.getByRole('slider', { name: 'Looped clip length', exact: true }).press('ArrowRight');
+			const properties = await openClipProperties(page, editor, clip);
+			await commitInput(clipField(properties, 'pitchCents'), '7');
+			await commitInput(clipField(properties, 'speedRatio'), '200');
+			await closeClipProperties(properties);
+			const period = 19_200;
+			const wav = await exportSamples(page, editor);
+			expect(wav).toHaveLength(period * 2);
+			expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: period * 2 }]);
+			await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+			await editor.getByRole('button', { name: 'Play options', exact: true }).click();
+			const preserve = editor.getByRole('menuitem', { name: 'Preserve pitch', exact: true });
+			if (await preserve.getAttribute('aria-checked') === 'true') await preserve.click();
+			await editor.getByRole('slider', { name: 'Playback speed', exact: true }).fill('2');
+			await page.keyboard.press('Escape');
+			await editor.getByRole('button', { name: 'Play at speed', exact: true }).click();
+			await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 }).toBeGreaterThan(16_800);
+			const played = await page.evaluate(() => globalThis.__tracktionListening.streams[0]);
+			for (const [samples, cycle, frequency] of [[wav, period, 659.26], [played, period / 2, 1318.51]]) {
+				const first = samples.slice(2_000, 6_800);
+				const matches = first.map((value, index) => Math.abs(value - samples[2_000 + cycle + index]));
+				expect(Math.max(...matches)).toBeLessThan(.001);
+				expect(Math.max(...first.map(Math.abs))).toBeGreaterThan(.05);
+				const crossings = first.filter((value, index) => index > 0 && first[index - 1] <= 0 && value > 0).length;
+				expect(Math.abs(crossings * 10 - frequency)).toBeLessThan(16);
+			}
+		});
 	});
 });

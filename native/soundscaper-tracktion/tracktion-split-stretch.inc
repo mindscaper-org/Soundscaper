@@ -39,6 +39,34 @@ inline std::optional<ClipPosition> read (const AudioClipBase& clip)
                           TimeDuration::fromSeconds (offset) };
 }
 
+inline double loopPlaybackRate (const AudioClipBase& clip)
+{
+    return static_cast<double> (clip.state.getProperty ("soundscaperLoopProxyRate", 0.0));
+}
+
+inline std::optional<ClipPosition> loopPeriod (const AudioClipBase& clip)
+{
+    const auto rate = loopPlaybackRate (clip);
+    if (! (std::isfinite (rate) && rate > 0.0) || ! clip.usesTimeStretchedProxy()
+        || ! clip.isLooping() || clip.getAutoTempo() || clip.getAutoPitch() || clip.isUsingARA())
+        return std::nullopt;
+
+    const auto period = clip.getLoopLength() * rate;
+    const auto origin = toDuration (clip.getLoopStart()) * rate;
+    if (! (period > 0_td && origin >= 0_td && origin + period <= toDuration (Edit::getMaximumEditEnd())))
+        return std::nullopt;
+
+    // The same source period serves all clip lengths, placements and phases.
+    return ClipPosition { { {}, period }, origin };
+}
+
+inline std::optional<ClipPosition> proxyWindow (const AudioClipBase& clip)
+{
+    if (const auto period = loopPeriod (clip))
+        return period;
+    return read (clip);
+}
+
 inline std::optional<ClipPosition> capture (const Clip& clip)
 {
     if (auto* wave = dynamic_cast<const WaveAudioClip*> (&clip); wave != nullptr && supportsWindow (*wave))

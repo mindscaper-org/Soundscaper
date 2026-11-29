@@ -9,7 +9,7 @@ import { legacyTracktionLinearRate, legacyTracktionWarp } from './tracktion-lega
 type ResolvedClip = AudioClipLeaf & Readonly<{ durationFrames: number; timelineStartFrame: number }>;
 type TracktionClipTime = Readonly<{
 	offset: number; speed: number; pitch: number; stretchMode: number; warp?: string;
-	loop?: Readonly<{ loopStart: number; loopLength: number }>;
+	loop?: Readonly<{ loopStart: number; loopLength: number; soundscaperLoopProxyRate?: number }>;
 }>;
 
 export function legacyTracktionClipTime(project: AudioWarpRuntimeProject, clip: ResolvedClip,
@@ -32,11 +32,16 @@ export function legacyTracktionClipTime(project: AudioWarpRuntimeProject, clip: 
 		&& (clip.speedRatio !== 1 || (clip.anchor === 'musical' && clip.musicalExtent === 'beat'));
 	const position = offsetFrames / source.sampleRate;
 	if (loop) {
-		if (pitch !== 0 || preservePitchOnRetime) throw unsupported('an independently stretched or pitched clip loop');
-		const speed = clip.sourceDurationFrames / source.sampleRate / duration * playbackRate;
+		const stretch = pitch !== 0 || preservePitchOnRetime;
+		const sourceRate = clip.sourceDurationFrames / source.sampleRate / duration;
+		if (stretch && (sourceRate < .01 || sourceRate > 20 || duration * source.sampleRate < 1
+			|| (pitch !== 0 && clip.preserveFormants))) throw unsupported('this independent clip loop stretch');
+		const playedRate = sourceRate * playbackRate;
 		// Tracktion adds the source loop origin when wrapping the clip-relative offset.
-		return { offset: loop.offsetFrames / project.sampleRate / playbackRate, speed, pitch: 0, stretchMode: 0,
-			loop: { loopStart: position / speed, loopLength: duration / playbackRate } };
+		return { offset: loop.offsetFrames / project.sampleRate / playbackRate,
+			speed: stretch ? sourceRate : playedRate, pitch, stretchMode: stretch ? 15 : 0,
+			loop: { loopStart: position / playedRate, loopLength: duration / playbackRate,
+				...(stretch && { soundscaperLoopProxyRate: playbackRate }) } };
 	}
 	if (preservePitchOnRetime) {
 		const speed = clip.sourceDurationFrames / source.sampleRate / duration;

@@ -8,6 +8,7 @@ extern "C" void soundscaper_tracktion_resample_period (float* destination, const
 void WaveNode::setSoundscaperWarp (const juce::ValueTree& state)
 {
     soundscaperClipLoop = static_cast<bool> (state.getProperty ("soundscaperClipLoop", false));
+    soundscaperLoopProxy = state.hasProperty ("soundscaperLoopProxyRate");
     const auto map = state.getChildWithName ("SOUNDSCAPERWARP");
     if (map.getNumChildren() < 2)
         return;
@@ -32,6 +33,8 @@ void WaveNode::processSoundscaperLoop (ProcessContext& pc, juce::Range<int64_t> 
 {
     const auto loopStart = toSamples (loopSection.getStart(), audioFileSampleRate);
     const auto period = toSamples (loopSection.getEnd(), audioFileSampleRate) - loopStart;
+    if (soundscaperLoopProxy)
+        step = double (period) * originalSpeedRatio / (loopSection.getLength().inSeconds() * outputSampleRate);
     if (period <= 0 || ! std::isfinite (step) || step <= 0.0)
         return;
 
@@ -42,7 +45,7 @@ void WaveNode::processSoundscaperLoop (ProcessContext& pc, juce::Range<int64_t> 
     if (channels == 2)
         clipLevel.getLeftAndRightGains (left, right);
     const auto dragGain = getPlayHead().isUserDragging() ? 0.4f : 1.0f;
-    const auto startPhase = offset.inSeconds() * originalSpeedRatio * audioFileSampleRate;
+    const auto startPhase = offset.inSeconds() * outputSampleRate * step;
     // Each read must fit the cached reader's 48k frame window.
     constexpr int maxReadFrames = 47999;
     const auto bounded = std::max (1.0, std::floor ((maxReadFrames - 2) / step));
