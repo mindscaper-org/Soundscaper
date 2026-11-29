@@ -10,7 +10,7 @@ for (const shortcut of [false, true]) test(`native play-at-speed ${shortcut ? 'c
 		globalThis.__tracktionVarispeedRates = [];
 		const post = Worker.prototype.postMessage;
 		Worker.prototype.postMessage = function (message, ...ports) {
-			if (message?.request?.kind === 'openLegacyArchive' && message.request.projection?.playbackRate !== undefined) {
+			if (message?.request?.kind === 'openPlaybackArchive' && message.request.projection?.playbackRate !== undefined) {
 				globalThis.__tracktionVarispeedRates.push(message.request.projection.playbackRate);
 			}
 			return Reflect.apply(post, this, [message, ...ports]);
