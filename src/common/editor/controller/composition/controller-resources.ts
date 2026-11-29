@@ -18,6 +18,7 @@ import { audioBufferChannels, normalizeByteLimit, type createStoredChunkProvider
 import { SourceChunkProviderRegistry } from '../source/source-chunk-provider-registry.ts';
 import { deferredEffectRuntime, type DeferredNyquistClient } from '../effects/deferred-effect-runtime.ts';
 import type { FileSizeWarningConfirmation } from '../shared/file-size-warning.ts';
+import type { EngineRuntimeOptions } from '../../engine/lifecycle.ts';
 import { createPlaybackPreviewEngines } from './internal/playback-preview-engines.ts';
 
 type ControllerCodecRuntime = ReturnType<typeof createEditorCodecRuntime>
@@ -40,6 +41,7 @@ export interface ControllerResourceOptions {
 	readonly sessionController?: ReturnType<typeof createAudioEditorSessionController>;
 	readonly engine?: EnginePublicApi;
 	readonly playbackEngineFactory?: typeof createAudioEditorEngine;
+	readonly sourcePreviewEngineFactory?: typeof createAudioEditorEngine;
 	readonly engineFactory?: typeof createAudioEditorEngine;
 	readonly clipTimePitchCache?: ControllerTimePitchCache;
 	readonly staffPadRenderClient?: Pick<StaffPadRenderClient, 'render'>;
@@ -81,11 +83,15 @@ export function createControllerResources(options: ControllerResourceOptions, ca
 	if (options.productId === 'soundscaper') enablePlaybackMeterDemand(engine);
 	if (options.productId === 'soundscaper') enableParallelEffectStackPlayback(engine);
 	const renderEngineFactory = options.engineFactory || createAudioEditorEngine;
-	const playbackPreviews = createPlaybackPreviewEngines(renderEngineFactory, () => engine.getPlaybackGain(),
+	const previews = createPlaybackPreviewEngines(
+		(previewOptions?: EngineRuntimeOptions, factory: typeof createAudioEditorEngine = renderEngineFactory) => factory(previewOptions), () => engine.getPlaybackGain(),
 		callbacks.getPlaybackOutputDevice ?? (() => engine.getOutputDeviceState?.().preferredDeviceId ?? ''), {
 			getAudioContext: () => engine.getAudioContext({ resume: false }),
-			createEngine: (lease, previewOptions) => renderEngineFactory({ ...previewOptions, realtimeContextLease: lease }),
+			createEngine: (lease, previewOptions, factory: typeof createAudioEditorEngine = renderEngineFactory) => factory({ ...previewOptions, realtimeContextLease: lease }),
 		});
+	const playbackPreviews = { ...previews,
+		createSource: (previewOptions: EngineRuntimeOptions) => previews.create(previewOptions, options.sourcePreviewEngineFactory),
+	};
 	const clipTimePitchCache = options.clipTimePitchCache || new ClipTimePitchRenderCacheCoordinator({
 		store, client: options.staffPadRenderClient,
 		loadSourceChannels: async (source: Readonly<{ id: string; frameCount: number; channelCount: number; storageKey?: string }>, context = {}) => {

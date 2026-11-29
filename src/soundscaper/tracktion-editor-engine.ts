@@ -17,6 +17,9 @@ import { startTracktionPlayback } from './tracktion-transport.ts';
 
 export interface TracktionEditorPlayback extends TracktionProjectBridge {
 	open(project: EngineProject, signal: AbortSignal, rate?: number): Promise<string | null>;
+	serializeTransport?<Value>(operation: () => Promise<Value>): Promise<Value>;
+	onSessionReplaced?(listener: (sessionId: string) => void): () => void;
+	setBrowserOutputDevice?(deviceId: string): Promise<void>;
 	refreshPlayingProject?(project: EngineProject, sessionId: string, signal?: AbortSignal | null): Promise<boolean>;
 	dispose(): Promise<void>;
 }
@@ -77,7 +80,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		position: engine.getPositionFrames.bind(engine), state: engine.getState.bind(engine),
 		play: engine.play.bind(engine), speed: engine.playAtSpeed.bind(engine),
 		playAt: engine.playAt.bind(engine), cut: engine.playCutPreview.bind(engine),
-		gain: engine.setPlaybackGain.bind(engine),
+		gain: engine.setPlaybackGain.bind(engine), output: engine.setOutputDevice.bind(engine),
 		previewParameter: engine.previewScheduledParameter.bind(engine), restoreLane: engine.restoreScheduledAutomationLane.bind(engine),
 		scrub: engine.scrub.bind(engine), endScrub: engine.endScrub.bind(engine),
 		seek: engine.seek.bind(engine), pause: engine.pause.bind(engine), stop: engine.stop.bind(engine),
@@ -113,6 +116,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	}
 
 	function serialize<Value>(action: () => Promise<Value>): Promise<Value> {
+		if (playback.serializeTransport) return playback.serializeTransport(action);
 		const result = nextStart.then(action);
 		nextStart = result.then(() => undefined, () => undefined);
 		return result;
@@ -203,14 +207,16 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		if (run?.state !== 'playing' || active?.sessionId !== sessionId) return;
 		end('stopped', timelineFrame(observation.frame, run.rate));
 	});
-	const unsubscribeLoss = playback.onProjectLost?.((sessionId) => {
+	function forgetSession(sessionId: string): void {
 		if (active?.sessionId !== sessionId) return;
 		scrubber.end(false);
 		monitoring = null;
 		active = null;
 		automationPreview.clearAll();
 		if (run?.state === 'playing') end('stopped');
-	});
+	}
+	const unsubscribeLoss = playback.onProjectLost?.(forgetSession);
+	const unsubscribeReplacement = playback.onSessionReplaced?.(forgetSession);
 
 	function observe(sessionId: string): void {
 		const observedRun = run;
@@ -223,7 +229,9 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				else end('stopped', frame);
 			}
 		}).catch((error: unknown) => {
-			if (run === observedRun && active?.sessionId === sessionId) { active = null; end('stopped'); }
+			if (run !== observedRun || active?.sessionId !== sessionId) return;
+			active = null;
+			end('stopped');
 			console.error(error);
 		}).finally(() => { probing = false; });
 	}
@@ -273,6 +281,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				? loop.startFrame : cursor);
 			if (!select) await playback.request({ kind: 'seek', sessionId, frame: tracktionPlaybackFrame(origin, rate) });
 			if (signal.aborted) return true;
+			await playback.setBrowserOutputDevice?.(engine.getOutputDeviceState().preferredDeviceId);
 			await configureMonitoring(sessionId, rate, metronomeEnabled);
 			await startTracktionPlayback(playback, sessionId, select ?? undefined, signal);
 			if (signal.aborted) { await playback.request({ kind: 'stop', sessionId }); return true; }
@@ -301,7 +310,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				await existing.speed(rate, { ...playOptions, signal: abort.signal });
 				return;
 			}
-			if ((mode === 'naive' && needsSharedLoop(existing.state().loop, rate))
+			if (((mode === 'naive' || !range) && needsSharedLoop(existing.state().loop, rate))
 				|| !await beginPlayback(rate, mode, abort.signal)) {
 				await prepareSources?.(current.id, abort, waitForFresh);
 				if (abort.signal.aborted) return;
@@ -379,6 +388,11 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			void configureMonitoring(active.sessionId, run.rate, enabled).catch(console.error);
 			return true;
 		},
+		async setOutputDevice(deviceId) {
+			const output = await existing.output(deviceId);
+			if (run?.state === 'playing') await playback.setBrowserOutputDevice?.(output.preferredDeviceId);
+			return output;
+		},
 		setPlaybackGain(value) {
 			const gain = existing.gain(value);
 			if (monitoring && active?.sessionId === monitoring.sessionId) {
@@ -436,10 +450,10 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		setLoop(...loop) {
 			const normalized = existing.loop(...loop);
 			if (run?.state === 'playing' && active && normalized.endFrame > normalized.startFrame) {
-				if (run.mode === 'naive' && needsSharedLoop(normalized, run.rate)) {
-					const { rate } = run;
+				if (!selectionRun && needsSharedLoop(normalized, run.rate)) {
+					const { mode, rate } = run;
 					halt('paused');
-					void engine.playAtSpeed(rate).catch(console.error);
+					void playWithFallback(rate, mode).catch(console.error);
 					return normalized;
 				}
 				void playback.request({ kind: 'setLoop', sessionId: active.sessionId,
@@ -456,6 +470,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			active = null;
 			unsubscribe?.();
 			unsubscribeLoss?.();
+			unsubscribeReplacement?.();
 			positionListeners.clear(); stateListeners.clear();
 			try { await playback.dispose(); } finally { await existing.dispose(); }
 		},

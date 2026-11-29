@@ -46,6 +46,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 		let engine: EnginePublicApi;
 		let recordingInput: RecordingHardwareInput | undefined;
 		const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
+		const tracktion = createTracktionEditorPlayback(store);
 		const controller = createAudioEditorController(null, {
 			productId: 'soundscaper', headless: true, ...presentation, fileService, store,
 			projectRuntime: runtime, sessionController: runtime.createSessionController(), acquireProjectLock: runtime.acquireProjectLock,
@@ -66,7 +67,8 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 					const { createTracktionPreparedSpeedRenderer } = await import('../tracktion-editor-render.ts');
 					return await createTracktionPreparedSpeedRenderer(store)(request);
 				},
-			}, createTracktionEditorPlayback(store)),
+			}, tracktion),
+			sourcePreviewEngineFactory: (options = {}) => createTracktionEditorEngine(options, tracktion.sourcePreview),
 			...(soundscaperTracktion?.openCapture && { recordingHardwareInput: {
 				async request(options) {
 					const { createTracktionDesktopRecordingInput } = await import('../tracktion-desktop-recording-input.ts');

@@ -30,6 +30,7 @@ const projectNameLimit = 128;
 export interface TracktionWebBridge extends TracktionProjectBridge {
 	openPlaybackArchive(archive: Blob, projection?: TracktionEditProjection, signal?: AbortSignal): Promise<TracktionOpenedProject>;
 	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange): Promise<ArrayBuffer>;
+	setBrowserOutputDevice?(deviceId: string): Promise<void>;
 	dispose(): Promise<void>;
 }
 
@@ -243,6 +244,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 	}
 
 	return {
+		setBrowserOutputDevice: (deviceId) => audio.setOutputDevice(deviceId),
 		async openPlaybackArchive(archive, projection, signal) {
 			if (!archive.size) throw new Error('Choose a nonempty Scape file for Tracktion');
 			if (archive.size > tracktionWebPlaybackArchiveBytes) throw new TracktionWebPlaybackCapacityError();

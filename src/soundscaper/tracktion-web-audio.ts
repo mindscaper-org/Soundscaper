@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { EngineAudioContext } from '../common/editor/engine/public-api.ts';
 import { raceAbortablePromise, raceAbortableRead } from '../common/foundation/abort-race.ts';
 import { createTracktionOutputBuffer, TRACKTION_BLOCK_FRAMES, type TracktionAudioBuffers } from './tracktion-audio-queue.ts';
 import { TracktionCaptureQueue } from './tracktion-capture-queue.ts';
@@ -20,14 +21,24 @@ function stopMicrophoneTracks(stream: MediaStream): void {
 }
 
 export class TracktionWebAudio {
-	#context: AudioContext | undefined;
+	#context: EngineAudioContext | undefined;
 	#preparing: AudioPreparation | undefined;
 	#node: AudioWorkletNode | undefined;
 	#microphone: Microphone | undefined;
 	#retryWorklet = false;
 	#outputLatency = 0;
+	#outputDeviceId = '';
 
 	get playing(): boolean { return this.#node !== undefined; }
+
+	async setOutputDevice(deviceId: string): Promise<void> {
+		const context = this.#context;
+		if (context && (deviceId || this.#outputDeviceId) && context.sinkId !== deviceId) {
+			if (!context.setSinkId && deviceId) throw new DOMException('Audio output selection is not supported by this browser.', 'NotSupportedError');
+			await context.setSinkId?.(deviceId);
+		}
+		this.#outputDeviceId = deviceId;
+	}
 
 	async prepare(sampleRate: number): Promise<void> {
 		if (this.#preparing) {
@@ -47,7 +58,8 @@ export class TracktionWebAudio {
 			}
 			// A failed request can remain in the browser cache after its context closes.
 			const module = this.#retryWorklet ? `${workletPath}?retry=${crypto.randomUUID()}` : workletPath;
-			await Promise.all([context.resume(), context.audioWorklet.addModule(module)]);
+			await Promise.all([context.resume(), context.audioWorklet.addModule(module),
+				this.#outputDeviceId && this.setOutputDevice(this.#outputDeviceId)]);
 		}, abort.signal, 'immediate');
 		const preparing = this.#preparing = { ready, abort, loadingWorklet };
 		try {

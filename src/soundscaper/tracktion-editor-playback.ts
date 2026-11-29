@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { EngineProject } from '../common/editor/engine/types.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
+import { createSoundscaperProject } from './editor-project.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
@@ -17,18 +19,30 @@ interface DesktopPlaybackBridge extends TracktionProjectBridge {
 	abortPlaybackArchive: PlaybackUpload['abort'];
 }
 
-export function createTracktionEditorPlayback(store: AudioEditorProjectStore): TracktionEditorPlayback {
+export function createTracktionEditorPlayback(store: AudioEditorProjectStore): TracktionEditorPlayback & {
+	sourcePreview: TracktionEditorPlayback;
+} {
 	const desktop = (globalThis as typeof globalThis & { soundscaperTracktion?: DesktopPlaybackBridge }).soundscaperTracktion;
 	const host = desktop ? desktopPlayback(desktop, store) : webPlayback(store);
+	const serializeTransport = serializeTracktionOperations();
+	const replaced = new Set<(sessionId: string) => void>();
+	let currentSession: string | null = null;
 	let live: { sessionId: string; revision: number; edit: TracktionLiveEdit } | null = null;
-	return {
+	const playback: TracktionEditorPlayback = {
 		...host,
+		serializeTransport,
+		onSessionReplaced(listener) { replaced.add(listener); return () => { replaced.delete(listener); }; },
 		async open(project, signal, rate) {
 			const projection = rate === undefined ? undefined : { playbackRate: rate };
 			const { readTracktionEditorEdit, readTracktionLiveEdit } = await import('./tracktion-editor-edit.ts');
 			const staged = (rate ?? 1) === 1 ? readTracktionLiveEdit(project) : readTracktionEditorEdit(project, projection);
 			if (!staged) return null;
 			const opened = await host.stage(staged.project, signal, projection);
+			if (opened) {
+				const previous = currentSession;
+				currentSession = opened.sessionId;
+				if (previous) for (const listener of replaced) listener(previous);
+			}
 			live = opened && 'liveEdit' in staged
 				? { sessionId: opened.sessionId, revision: opened.project.revision, edit: staged.liveEdit } : null;
 			return opened?.sessionId ?? null;
@@ -48,8 +62,33 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 			live = { sessionId, revision: reply.revision, edit: next };
 			return true;
 		},
-		async dispose() { live = null; await host.dispose(); },
+		async dispose() {
+			live = null;
+			currentSession = null;
+			replaced.clear();
+			await serializeTransport(host.dispose);
+		},
 	};
+	return { ...playback, sourcePreview: {
+		...playback,
+		async open(project, signal, rate) {
+			const preview = sourcePreviewEdit(project);
+			return preview && await playback.open(preview, signal, rate);
+		},
+		// The timeline controller owns the shared host.
+		dispose: async () => {},
+	} };
+}
+
+function sourcePreviewEdit(project: EngineProject): SoundscaperProject | null {
+	const { title, sampleRate, masterChannels, sources, clips, tracks, master, tempoMap, mixer } = project;
+	try {
+		return createSoundscaperProject({ title, sampleRate, masterChannels, sources, clips: clips?.map(clip => ({ ...clip })),
+			tracks: tracks?.map(track => ({ ...track })), master, tempoMap, mixer });
+	} catch (error) {
+		if (error instanceof TypeError || error instanceof RangeError) return null;
+		throw error;
+	}
 }
 
 function webPlayback(store: AudioEditorProjectStore) {

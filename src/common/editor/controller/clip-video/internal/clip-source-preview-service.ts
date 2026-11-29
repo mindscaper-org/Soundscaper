@@ -2,7 +2,7 @@
 
 import { clipSourceTrimFields, type ClipSourceTrim } from '../../../clip-source-trim.ts';
 import type { AudioEditorCommand } from '../../../commands/protocol.ts';
-import type { EngineChunkSourceInput, EngineLoadProjectOptions, EngineSourceBufferInput } from '../../../engine/public-api.ts';
+import type { EngineChunkSourceInput, EngineFallbackPlaybackSources, EngineLoadProjectOptions, EngineSourceBufferInput } from '../../../engine/public-api.ts';
 import type { EngineProject, EngineSourceResolver } from '../../../engine/types.ts';
 import { EDITOR_PROJECT_TASK_SCOPE, type EditorControllerLifetime, type EditorProjectToken, type EditorTaskScope } from '../../shared/lifecycle.ts';
 import { createClipSourcePreviewProject, sourcePreviewTarget, type ClipSourcePreviewProject } from './clip-source-preview-project.ts';
@@ -19,7 +19,7 @@ export interface ClipSourcePreviewSnapshot {
 	readonly selection: ClipSourcePreviewRange | null;
 	readonly loopRange: ClipSourcePreviewRange | null;
 }
-export interface ClipSourcePreviewEngine {
+export interface ClipSourcePreviewEngine extends Partial<EngineFallbackPlaybackSources> {
 	loadProject(project: EngineProject, buffers: EngineSourceBufferInput, options: EngineLoadProjectOptions): unknown;
 	play(): Promise<unknown>;
 	pause(): void;
@@ -139,10 +139,6 @@ export function createClipSourcePreviewService(dependencies: ClipSourcePreviewDe
 		update({ state: 'loading', durationFrames: sourcePreviewTarget(project, clipId).range.totalFrames });
 		try {
 			resources.retirePlayback();
-			const preparedIds = preview.clipSourcePreviewPreparedClipIds;
-			await resources.prepare(project, abort.signal, { clipIds: Array.isArray(preparedIds) ? preparedIds.map(String) : [clipId] });
-			if (!isCurrent()) return;
-			dependencies.assertProject(token);
 			if (!engine) {
 				engine = resources.createEngine({ onState: (state) => {
 					if (disposed || !snapshot.focused || snapshot.state === 'loading') return;
@@ -155,6 +151,15 @@ export function createClipSourcePreviewService(dependencies: ClipSourcePreviewDe
 				});
 				engine.setSourceResolver?.(resources.sourceResolver);
 			}
+			const preparedIds = preview.clipSourcePreviewPreparedClipIds;
+			const clipIds = Array.isArray(preparedIds) ? preparedIds.map(String) : [clipId];
+			if (engine.setFallbackPlaybackSourcePreparer) {
+				engine.setFallbackPlaybackSourcePreparer(async (_id, fallback) => {
+					await resources.prepare(project, fallback.signal, { clipIds });
+				});
+			} else await resources.prepare(project, abort.signal, { clipIds });
+			if (!isCurrent()) return;
+			dependencies.assertProject(token);
 			const savedPosition = snapshot.positionFrame;
 			const currentResources = (preview.sources ?? []).flatMap(source => [sourceResource(resources.sourceBuffers, String(source.id)),
 				sourceResource(resources.sourceChunkProviders, String(source.id))]);
