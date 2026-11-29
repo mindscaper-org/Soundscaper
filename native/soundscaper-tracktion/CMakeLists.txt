@@ -22,20 +22,21 @@ soundscaper_prepare_tracktion_source("${SOUNDSCAPER_TRACKTION_SOURCE}" "${trackt
 add_subdirectory("${tracktion_build_source}" tracktion EXCLUDE_FROM_ALL)
 
 find_program(SOUNDSCAPER_TRACKTION_RUSTC NAMES rustc REQUIRED)
-set(gate_dsp "${CMAKE_CURRENT_SOURCE_DIR}/dsp")
-set(gate_object "${CMAKE_CURRENT_BINARY_DIR}/soundscaper_gate${CMAKE_CXX_OUTPUT_EXTENSION}")
-add_custom_command(OUTPUT "${gate_object}"
+set(dsp_dir "${CMAKE_CURRENT_SOURCE_DIR}/dsp")
+set(dsp_sources "${dsp_dir}/lib.rs" "${dsp_dir}/fade.rs" "${dsp_dir}/gate.rs" "${dsp_dir}/rust-toolchain.toml")
+set(dsp_object "${CMAKE_CURRENT_BINARY_DIR}/soundscaper_dsp${CMAKE_CXX_OUTPUT_EXTENSION}")
+add_custom_command(OUTPUT "${dsp_object}"
 	COMMAND "${SOUNDSCAPER_TRACKTION_RUSTC}" --edition=2021 --crate-type=lib --emit=obj -Copt-level=3 -Cpanic=abort
-		-o "${gate_object}" gate.rs
-	WORKING_DIRECTORY "${gate_dsp}"
-	DEPENDS "${gate_dsp}/gate.rs" "${gate_dsp}/rust-toolchain.toml" VERBATIM)
-set_source_files_properties("${gate_object}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+		-o "${dsp_object}" lib.rs
+	WORKING_DIRECTORY "${dsp_dir}"
+	DEPENDS ${dsp_sources} VERBATIM)
+set_source_files_properties("${dsp_object}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 
 # Link the pinned engine once for the native peer and the C++ session test.
 add_library(soundscaper_tracktion_session STATIC
 	session.cpp session_paging.cpp session_automation.cpp session_range.cpp session_clipboard.cpp session_transport.cpp session_recording.cpp
 	session_device.cpp session_live_input.cpp session_spectral_output.cpp session_effects.cpp session_gate.cpp session_routing.cpp session_media.cpp project_archive.cpp
-	"${gate_object}")
+	"${dsp_object}")
 target_compile_features(soundscaper_tracktion_session PUBLIC cxx_std_20)
 target_compile_definitions(soundscaper_tracktion_session PUBLIC
 	JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
@@ -62,13 +63,13 @@ target_link_libraries(soundscaper_tracktion_peer PRIVATE soundscaper_tracktion_s
 
 include(CTest)
 if(BUILD_TESTING)
-	set(gate_test "${CMAKE_CURRENT_BINARY_DIR}/soundscaper_gate_test${CMAKE_EXECUTABLE_SUFFIX}")
-	add_custom_command(OUTPUT "${gate_test}"
-		COMMAND "${SOUNDSCAPER_TRACKTION_RUSTC}" --edition=2021 --test -o "${gate_test}" gate.rs
-		WORKING_DIRECTORY "${gate_dsp}"
-		DEPENDS "${gate_dsp}/gate.rs" "${gate_dsp}/rust-toolchain.toml" VERBATIM)
-	add_custom_target(soundscaper_gate_tests ALL DEPENDS "${gate_test}")
-	add_test(NAME soundscaper_gate_dsp COMMAND "${gate_test}")
+	set(dsp_test "${CMAKE_CURRENT_BINARY_DIR}/soundscaper_dsp_test${CMAKE_EXECUTABLE_SUFFIX}")
+	add_custom_command(OUTPUT "${dsp_test}"
+		COMMAND "${SOUNDSCAPER_TRACKTION_RUSTC}" --edition=2021 --test -o "${dsp_test}" lib.rs
+		WORKING_DIRECTORY "${dsp_dir}"
+		DEPENDS ${dsp_sources} VERBATIM)
+	add_custom_target(soundscaper_dsp_tests ALL DEPENDS "${dsp_test}")
+	add_test(NAME soundscaper_tracktion_dsp COMMAND "${dsp_test}")
 	add_executable(soundscaper_tracktion_session_test tests/session_test.cpp)
 	target_link_libraries(soundscaper_tracktion_session_test PRIVATE soundscaper_tracktion_session)
 	add_test(NAME soundscaper_tracktion_session COMMAND soundscaper_tracktion_session_test)

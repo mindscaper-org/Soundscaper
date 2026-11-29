@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-#![cfg_attr(not(test), no_std)]
-
 #[repr(C)]
 pub struct GateParameters {
     threshold: f64,

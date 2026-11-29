@@ -98,7 +98,9 @@ bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
                                         speedIn ? TimeRange (pos.getStart(), pos.getStart() + juce::jmin (TimeDuration::fromSeconds (0.003), fIn))
                                                 : TimeRange (pos.getStart(), pos.getStart() + fIn),
                                         speedOut ? TimeRange (pos.getEnd() - juce::jmin (TimeDuration::fromSeconds (0.003), fOut), pos.getEnd())
-                                                 : TimeRange (pos.getEnd() - fOut, pos.getEnd()),]=] [=[
+                                                 : TimeRange (pos.getEnd() - fOut, pos.getEnd()),
+                                        clip.getFadeInType(), clip.getFadeOutType(),
+                                        true);]=] [=[
     const auto retained = soundscaper_split_fade::read (clip);
     if (fIn > 0_td || fOut > 0_td || retained.fadeIn || retained.fadeOut)
     {
@@ -111,7 +113,9 @@ bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
                                            : TimeRange (pos.getStart(), speedIn ? juce::jmin (TimeDuration::fromSeconds (0.003), fIn) : fIn);
         const auto fadeOut = retained.fadeOut ? *retained.fadeOut + mediaOrigin
                                               : TimeRange (pos.getEnd() - (speedOut ? juce::jmin (TimeDuration::fromSeconds (0.003), fOut) : fOut), pos.getEnd());
-        node = makeNode<FadeInOutNode> (std::move (node), params.processState, fadeIn, fadeOut,]=] code "${code}")
+        node = makeNode<FadeInOutNode> (std::move (node), params.processState, fadeIn, fadeOut,
+                                        clip.getFadeInType(), clip.getFadeOutType(),
+                                        true, retained.inExponent, retained.outExponent);]=] code "${code}")
 	soundscaper_patch_tracktion_split_stretch_graph("${code}" code)
 	soundscaper_patch_tracktion_render_routing("${code}" code)
 	string(REPLACE "std::move (finalNode), audibleTimeToUpdate);"

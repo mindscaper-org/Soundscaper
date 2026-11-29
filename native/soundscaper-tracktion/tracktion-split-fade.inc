@@ -7,6 +7,7 @@ namespace tracktion::inline engine::soundscaper_split_fade
 struct Windows
 {
     std::optional<TimeRange> fadeIn, fadeOut;
+    double inExponent = 1.0, outExponent = 1.0;
 };
 
 inline const juce::Identifier windowsType ("SOUNDSCAPERFADEWINDOWS");
@@ -27,7 +28,13 @@ inline Windows read (const AudioClipBase& clip)
     const auto windows = clip.state.getChildWithName (windowsType);
     if (! windows.isValid() || clip.getAutoCrossfade())
         return {};
-    return { readWindow (windows, "inFrom", "inTo"), readWindow (windows, "outFrom", "outTo") };
+    const auto exponent = [&windows] (const char* key)
+    {
+        const auto value = static_cast<double> (windows.getProperty (key, 1.0));
+        return value >= 0.15 && value <= 6.0 ? value : 1.0;
+    };
+    return { readWindow (windows, "inFrom", "inTo"), readWindow (windows, "outFrom", "outTo"),
+             exponent ("inExponent"), exponent ("outExponent") };
 }
 
 inline Windows capture (Clip& clip, std::optional<TimePosition> split = std::nullopt)
@@ -50,7 +57,8 @@ inline Windows capture (Clip& clip, std::optional<TimePosition> split = std::nul
     const auto fadeIn = audio->getFadeInBehaviour() == AudioClipBase::gainFade ? audio->getFadeIn() : TimeDuration {};
     const auto fadeOut = audio->getFadeOutBehaviour() == AudioClipBase::gainFade ? audio->getFadeOut() : TimeDuration {};
     return { captureFade (stored.fadeIn, { position.getStart(), fadeIn }),
-             captureFade (stored.fadeOut, { position.getEnd() - fadeOut, position.getEnd() }) };
+             captureFade (stored.fadeOut, { position.getEnd() - fadeOut, position.getEnd() }),
+             stored.inExponent, stored.outExponent };
 }
 
 inline void store (Clip& clip, const Windows& audible, std::optional<TimePosition> originalMediaOrigin = std::nullopt)
@@ -74,6 +82,10 @@ inline void store (Clip& clip, const Windows& audible, std::optional<TimePositio
         writeWindow (*audible.fadeIn, "inFrom", "inTo");
     if (audible.fadeOut)
         writeWindow (*audible.fadeOut, "outFrom", "outTo");
+    if (audible.inExponent != 1.0)
+        windows.setProperty ("inExponent", audible.inExponent, nullptr);
+    if (audible.outExponent != 1.0)
+        windows.setProperty ("outExponent", audible.outExponent, nullptr);
 
     auto& undo = clip.edit.getUndoManager();
     const auto previous = clip.state.getChildWithName (windowsType);

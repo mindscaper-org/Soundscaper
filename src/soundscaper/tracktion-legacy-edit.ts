@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
+import { automaticClipCrossfadeRanges, type ClipCrossfadeRanges } from '../common/editor/audio-clip-overlap.ts';
 
 import { MIDI_COMPACT_SCORE_FEATURE_ID } from '../common/editor/midi-compact-score.ts';
 import { readMidiClip } from '../common/editor/midi-model.ts';
@@ -16,6 +17,7 @@ import { isTracktionPlaybackRate, type TracktionEditProjection } from './trackti
 import { buildLegacyTracktionAutomation, legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionEffects } from './tracktion-legacy-effects.ts';
+import { legacyTracktionFades } from './tracktion-legacy-fades.ts';
 import { legacyTracktionMarkers } from './tracktion-legacy-markers.ts';
 import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } from './tracktion-legacy-midi.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
@@ -122,7 +124,9 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			}
 			return clip;
 		});
-		if (!instrument) requireNonOverlappingAudio(trackClips);
+		const crossfades = instrument ? undefined : automaticClipCrossfadeRanges(trackClips, {
+			id: clip => clip.id, startFrame: clip => clip.timelineStartFrame ?? 0, durationFrames: clip => clip.durationFrames ?? 0,
+		});
 		const items = trackClips.flatMap((clip) => {
 			const item = media.get(clip.sourceId);
 			if (!item) throw new Error('The Soundscaper clip is missing its audio source.');
@@ -135,7 +139,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			}
 			if (instrument) unsupported('audio clips on a MIDI instrument track');
 			retainedSources.add(clip.sourceId);
-			return waveClip(clip, item, sampleRate, playbackRate, nextId(), timelineOnly);
+			return waveClip(clip, item, sampleRate, playbackRate, nextId(), timelineOnly, crossfades?.get(clip.id));
 		});
 		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id: trackId, name: track.name, ...muteState(track), ...colour(track.color) },
@@ -184,7 +188,8 @@ function outputDevice(name: string): string {
 	return element('OUTPUTDEVICES', {}, element('DEVICE', { name }));
 }
 
-function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: number, playbackRate: number, id: number, timelineOnly: boolean): string {
+function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: number, playbackRate: number,
+	id: number, timelineOnly: boolean, crossfades: ClipCrossfadeRanges | undefined): string {
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (durationFrames === undefined || timelineStartFrame === undefined
 		|| clip.warpMap || clip.stretchToTempo || clip.speedRatio !== 1 || (playbackRate !== 1 && clip.pitchCents !== 0)
@@ -194,31 +199,16 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: 
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');
 	}
-	const offset = clip.reversed ? source.frameCount - clip.sourceStartFrame - clip.sourceDurationFrames : clip.sourceStartFrame;
+	const offsetFrames = clip.reversed ? source.frameCount - clip.sourceStartFrame - clip.sourceDurationFrames : clip.sourceStartFrame;
+	const offset = offsetFrames / source.sampleRate / playbackRate;
+	const { windows, ...fades } = legacyTracktionFades(clip, crossfades, durationFrames, sampleRate * playbackRate, offset);
 	return element('AUDIOCLIP', {
 		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
-		offset: offset / source.sampleRate / playbackRate, speed: playbackRate, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
+		offset, speed: playbackRate, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
 		isReversed: clip.reversed, elastiqueMode: 0,
 		...(clip.pitchCents && { pitchChange: clip.pitchCents / 100 }),
 		mute: gain === 0, gain: gain === 0 ? 0 : 20 * Math.log10(gain),
-		fadeIn: clip.fadeInFrames / sampleRate / playbackRate, fadeOut: clip.fadeOutFrames / sampleRate / playbackRate,
-		fadeInType: fadeType(clip.fadeInFrames, clip.fadeInShape), fadeOutType: fadeType(clip.fadeOutFrames, clip.fadeOutShape),
+		...fades,
 		...colour(clip.color),
-	});
-}
-
-function requireNonOverlappingAudio(clips: readonly AudioClipLeaf[]): void {
-	const byTime = [...clips].sort((a, b) => (a.timelineStartFrame ?? 0) - (b.timelineStartFrame ?? 0));
-	for (let index = 1; index < byTime.length; index += 1) {
-		const previous = byTime[index - 1]!;
-		if ((byTime[index]?.timelineStartFrame ?? 0) < (previous.timelineStartFrame ?? 0) + (previous.durationFrames ?? 0)) {
-			unsupported('overlapping clips on the same track');
-		}
-	}
-}
-
-function fadeType(frames: number, shape: number | undefined): number {
-	if (!frames || shape === undefined) return 1;
-	if (shape === 1) return 2;
-	return unsupported('custom fade curves');
+	}, windows);
 }

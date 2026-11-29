@@ -67,7 +67,7 @@ try {
 	if (!graphOnly) execFileSync('rustc', [
 		'--edition=2021', '--crate-type=lib', '--emit=obj', '-Copt-level=3', '-Cpanic=abort',
 		'-Ctarget-feature=+atomics,+bulk-memory,+mutable-globals', '--target', 'wasm32-unknown-emscripten',
-		'-o', resolve(workspace, 'soundscaper_gate.o'), 'gate.rs',
+		'-o', resolve(workspace, 'soundscaper_dsp.o'), 'lib.rs',
 	], { cwd: resolve(project, 'dsp'), stdio: 'inherit' });
 
 	const graphBuild = `

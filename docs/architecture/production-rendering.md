@@ -95,6 +95,13 @@ beat-anchored audio with its detector inputs in a separate Edit. The projection
 preserves clip delivery's neutral master and ignores mixer mute and solo,
 including on detector strips.
 
+The shared partial-overlap resolver supplies Tracktion with the effective clip
+fade windows for playback and renders. Contained clips sum at their authored
+levels. Tracktion's fade node evaluates linear and constant-power gains, and a
+Rust extension to that node applies the authored sine exponents for other
+shapes. Stored windows retain the original timing when two edges intersect or
+when a detached render trims a clip at its input boundary.
+
 Timeline markers, regions, and label tracks are represented by Tracktion's
 marker clips. Chapter export uses the existing document ranges to request
 Tracktion renders and keeps the archive's chapter names and metadata.

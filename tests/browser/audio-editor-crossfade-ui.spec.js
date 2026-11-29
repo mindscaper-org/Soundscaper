@@ -1,9 +1,13 @@
 import { expect, test, toneA, toneB } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, clipByName, closeClipProperties, collectClientErrors, commitInput,
+	bootEditor, clipByName, closeClipProperties, collectClientErrors, commitInput, disableNativeSavePicker,
 	importFiles, openClipProperties, registerAudioEditorHooks, waitForEditor,
 } from './audio-editor-test-helpers.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 
 async function overlapStereoClips(page) {
 	const editor = await bootEditor(page, '/embed/en/');
@@ -44,6 +48,48 @@ async function expectCrossfadeShapes(page, editor, outgoing, incoming, value) {
 		await expect.poll(async () => (await persistedProject(page, projectId))?.clips.find(item => item.id === clipId)?.[field]).toBe(Number(value));
 	}
 }
+
+test.describe('Tracktion audio crossfades', () => {
+	// Allow the Chromium capture worklet without changing the shipped script policy.
+	test.use({ browserCoverage: false, bypassCSP: true });
+
+	test('plays and renders the curves from the existing crossfade menu', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		await observeTracktionRenders(page);
+		await installTracktionListeningCapture(page);
+		const { editor, track } = await overlapStereoClips(page);
+		const incomingStart = 19_200;
+		const [outgoing] = readWavePcm(toneA.buffer).channels;
+		const [incoming] = readWavePcm(toneB.buffer).channels;
+		const end = incomingStart + incoming.length;
+		const handle = track.getByRole('slider', { name: /^Automatic crossfade between .+ and .+$/u });
+		for (const exponent of [1, 2]) {
+			if (exponent === 2) {
+				await handle.click({ button: 'right' });
+				await page.getByRole('menuitemradio', { name: 'Constant volume', exact: true }).click();
+			}
+			const samples = await exportSamples(page, editor);
+			expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual(Array.from({ length: exponent }, () => ({ start: 0, end })));
+			expect(samples).toHaveLength(end);
+			assertCurveSamples(samples, exponent);
+		}
+		await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 })
+			.toBeGreaterThan(49_037);
+		assertCurveSamples(await page.evaluate(() => globalThis.__tracktionListening.streams[0]), 2);
+
+		function assertCurveSamples(samples, exponent) {
+			for (const frame of [9_603, 19_205, 23_183, 28_823, 33_563, 38_395, 38_403, 49_037]) {
+				const local = frame - incomingStart;
+				const progress = Math.max(0, Math.min(1, local / (outgoing.length - incomingStart)));
+				const angle = Math.PI / 2 * progress;
+				const expected = (outgoing[frame] ?? 0) * Math.cos(angle) ** exponent + (incoming[local] ?? 0) * Math.sin(angle) ** exponent;
+				expect(Math.abs(samples[frame] - expected), `sample ${frame} at fade exponent ${exponent}`).toBeLessThan(.0003);
+			}
+		}
+	});
+});
 
 test.describe('design-system audio crossfade visuals', () => {
 	registerAudioEditorHooks();

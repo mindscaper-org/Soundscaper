@@ -24,6 +24,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/tracktion-warp-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-wave-rate-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-automation-splice.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-fade-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-shaped-fade-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-stretch-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-transport-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-edit-file-source.cmake")
@@ -70,9 +71,11 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_WaveNode.cpp" EXCLUDE
 		PATTERN "tracktion_WaveDeviceDescription.cpp" EXCLUDE
 		PATTERN "tracktion_Tempo.h" EXCLUDE
+		REGEX "tracktion_FadeInOutNode[.](cpp|h)$" EXCLUDE
 		REGEX "tracktion_(AutomationCurve|AutomatableParameter)[.](cpp|h)$" EXCLUDE
 		REGEX "tracktion_(ClipOwner|EditNodeBuilder)[.]cpp$" EXCLUDE)
 	soundscaper_patch_tracktion_wave_rate("${source}" "${destination}")
+	soundscaper_prepare_tracktion_shaped_fades("${source}" "${destination}")
 	soundscaper_patch_tracktion_source("${source}" "${destination}"
 		"modules/tracktion_engine/playback/graph/tracktion_CombiningNode.cpp"
 		"43d1a78c47cc59820c03006bacbff18d9dfcc68627024e7820abd949f53636ac"

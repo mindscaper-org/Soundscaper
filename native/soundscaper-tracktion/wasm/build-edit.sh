@@ -40,7 +40,7 @@ sources=("${modules[@]/#/\/source\/juce\/modules\/}"
 	/source/juce/modules/juce_core/juce_core_zlib.c
 	/source/juce/modules/juce_audio_formats/juce_audio_formats_*.c
 	/source/juce/modules/juce_graphics/juce_graphics_*.c)
-objects=(/source/soundscaper_gate.o)
+objects=(/source/soundscaper_dsp.o)
 for source in "${sources[@]}"; do
 	objects+=("${source##*/}.o")
 done

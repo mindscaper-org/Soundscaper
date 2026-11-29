@@ -10,8 +10,75 @@ import { test } from 'node:test';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels } from '../../../desktop/tracktion-snapshot-render.ts';
 import { inspectWavBlobPcm } from '../../../src/common/editor/wav-import.js';
+import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
+import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { legacySoundscaperArchive } from './legacy_project_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
+
+void test('Tracktion preserves intersecting crossfades and mixes contained clips at full level', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000;
+	const source = { id: 'tone', sampleRate, frameCount: 13_000, channelCount: 2 };
+	const placements = [
+		{ id: 'first', start: 0, duration: 12_000, inLength: 0, outLength: 8_000, inShape: 1, outShape: .625 },
+		{ id: 'middle', start: 4_000, duration: 12_000, inLength: 8_000, outLength: 6_000, inShape: 2, outShape: 1 },
+		{ id: 'last', start: 10_000, duration: 12_000, inLength: 6_000, outLength: 0, inShape: 1, outShape: 1 },
+		{ id: 'contained', start: 6_000, duration: 1_000, inLength: 0, outLength: 0, inShape: 1, outShape: 1 },
+	];
+	const project = createSoundscaperProject({ sampleRate, sources: [source],
+		tracks: [{ id: 'track', type: 'audio', clipIds: placements.map(({ id }) => id) }],
+		clips: placements.map(({ id, start, duration, inShape, outShape }) => ({
+			id, sourceId: source.id, timelineStartFrame: start, durationFrames: duration,
+			sourceStartFrame: 173, sourceDurationFrames: duration, fadeInShape: inShape, fadeOutShape: outShape,
+			fadeOutFrames: id === 'first' ? 500 : 0,
+		})),
+	});
+	const { edit, media } = buildLegacyTracktionEdit(project);
+	const item = media.get(source.id);
+	assert.ok(item);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-crossfade-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await Promise.all([writeFile(join(projectDirectory, item.path), wavFixture(source.frameCount)),
+			writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory,
+			stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			const full = await render('a', 0, 22_000);
+			const cut = await render('b', 8_500, 18_000, 13_000);
+			for (const frame of [0, 4_000, 6_403, 8_501, 10_003, 11_997, 12_103, 12_999, 13_003, 16_003, 21_999]) {
+				const gain = placements.reduce((sum, { start, duration, inLength, outLength, inShape, outShape }) => {
+					const local = frame - start;
+					if (local < 0 || local >= duration) return sum;
+					const curve = (position: number, length: number, exponent: number) => position >= length ? 1
+						: Math.sin(Math.PI / 2 * position / length) ** exponent;
+					return sum + curve(local, inLength, inShape) * curve(duration - local, outLength, outShape);
+				}, 0);
+				assertSample(full, frame, gain);
+				if (frame >= 8_500 && frame < 18_000) assertSample(cut, frame - 8_500, frame < 13_000 ? gain : 0);
+			}
+			assert.deepEqual(cut.subarray((13_000 - 8_500) * 8), Buffer.alloc(5_000 * 8));
+
+			async function render(prefix: string, start: number, end: number, inputEnd?: number) {
+				const asset = prefix.repeat(32);
+				await peer.request({ kind: 'renderPcm', revision: 0, start, end, asset,
+					...(inputEnd !== undefined && { clipInput: { end: inputEnd, isolateStart: true } }) });
+				const pcm = waveData(await readFile(join(output, `${asset}.wav`)));
+				assert.equal(pcm.length, (end - start) * 8);
+				return pcm;
+			}
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+
+	function assertSample(pcm: Buffer, frame: number, gain: number) {
+		assert.ok(Math.abs(pcm.readFloatLE(frame * 8) - .125 * gain) < 1e-6, `left at ${frame}: ${pcm.readFloatLE(frame * 8)}`);
+		assert.ok(Math.abs(pcm.readFloatLE(frame * 8 + 4) + .0625 * gain) < 1e-6, `right at ${frame}: ${pcm.readFloatLE(frame * 8 + 4)}`);
+	}
+});
 
 void test('Tracktion returns the exact stereo float mix for the requested frame interval', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
