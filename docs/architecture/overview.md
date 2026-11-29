@@ -341,6 +341,9 @@ Track playlists replace only their audio arrangement. A camera link survives
 recall when its picture partner still shares the same range and media lane group;
 otherwise recall retires that link and leaves picture placement intact. Replacing
 linked audio requires the picture track to be unlocked if its link must change.
+Tracktion playback and export stage the active arrangement after either recall.
+The temporary archive omits inactive playlists, named snapshots, and media
+held solely by those alternatives.
 
 The project library is the working/recovery copy. General's Saving preference
 controls separate publication to an opened or explicitly saved Scape file:

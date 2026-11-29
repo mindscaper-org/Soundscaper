@@ -2,9 +2,15 @@
 
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseNestedCommandAction, clipByName, collectClientErrors, importFiles,
-	openNestedCommandMenu, getMenuItem, openEffectsForTrack, addRackEffect, closeEffectsPanel,
+import { bootEditor, chooseNestedCommandAction, clipByName, collectClientErrors, disableNativeSavePicker, importFiles,
+	openNestedCommandMenu, getMenuItem, openEffectsForTrack, addRackEffect, closeEffectsPanel, openClipProperties,
 	waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+
+test.use({ bypassCSP: true });
 
 async function openPlaylists(page, editor) {
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Track playlists']);
@@ -14,6 +20,8 @@ async function openPlaylists(page, editor) {
 }
 
 test('track playlists preserve edits, undo switches, rename and persist across reloads', async ({ page }) => {
+	await observeTracktionRenders(page);
+	await disableNativeSavePicker(page);
 	const errors = collectClientErrors(page);
 	let editor = await bootEditor(page, '/embed/en/');
 	await expect(page.getByRole('dialog', { name: 'Track playlists', exact: true })).toHaveCount(0);
@@ -37,6 +45,9 @@ test('track playlists preserve edits, undo switches, rename and persist across r
 	await dialog.getByRole('button', { name: 'Activate playlist', exact: true }).click();
 	await expect(clipByName(editor, toneA.name)).toHaveCount(1);
 	await dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click();
+	const delivered = await exportSamples(page, editor);
+	expect(delivered.some(sample => Math.abs(sample) > .05)).toBe(true);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 38_400 }]);
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Freeze', 'Freeze track']);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	const tracks = await openNestedCommandMenu(page, editor, 'Tracks', []);
@@ -85,8 +96,9 @@ test('track playlists preserve edits, undo switches, rename and persist across r
 	expect(errors).toEqual([]);
 });
 
-test('a restored MIDI playlist uses the instrument currently assigned to its track', async ({ page }) => {
-	await page.addInitScript(() => {
+for (const native of [false, true]) test(`a restored MIDI playlist uses the instrument currently assigned to its track${native ? ' through Tracktion' : ''}`, async ({ page }) => {
+	if (native) await installTracktionListeningCapture(page);
+	else await page.addInitScript(() => {
 		const OriginalWorker = globalThis.Worker;
 		globalThis.__playlistMidiInstruments = [];
 		globalThis.Worker = class extends OriginalWorker {
@@ -102,6 +114,11 @@ test('a restored MIDI playlist uses the instrument currently assigned to its tra
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	await editor.getByRole('button', { name: 'Add note', exact: true }).click();
 	await expect(editor.getByRole('combobox', { name: 'Selected note', exact: true }).getByRole('option')).toHaveCount(2);
+	if (native) {
+		const properties = await openClipProperties(page, editor, clipByName(editor, 'MIDI track (beta)'));
+		await setClipTimeFrames(properties, 'fadeInFrame', 0);
+		await setClipTimeFrames(properties, 'fadeOutFrame', 0);
+	}
 	let dialog = await openPlaylists(page, editor);
 	await dialog.getByRole('textbox', { name: 'Playlist name', exact: true }).fill('Second take');
 	await dialog.getByRole('button', { name: 'Duplicate current playlist', exact: true }).click();
@@ -114,10 +131,34 @@ test('a restored MIDI playlist uses the instrument currently assigned to its tra
 	await dialog.getByRole('button', { name: 'Activate playlist', exact: true }).click();
 	await dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click();
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => globalThis.__playlistMidiInstruments.at(-1))).toBe('square');
+	if (native) await expectTracktionSquare(page);
+	else await expect.poll(() => page.evaluate(() => globalThis.__playlistMidiInstruments.at(-1))).toBe('square');
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	expect(errors).toEqual([]);
 });
+
+async function expectTracktionSquare(page) {
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 12_000 })
+		.toBeGreaterThan(5_400);
+	const samples = await page.evaluate(() => globalThis.__tracktionListening.streams[0].slice(1_800, 5_400));
+	const fundamental = 440 * 2 ** ((60 - 69) / 12);
+	const firstHarmonic = toneMagnitude(samples, fundamental);
+	const ratio = toneMagnitude(samples, 3 * fundamental) / firstHarmonic;
+	expect(firstHarmonic).toBeGreaterThan(.02);
+	// A square retains a third harmonic near one third of its fundamental. A triangle is near one ninth.
+	expect(ratio).toBeGreaterThan(.22);
+	expect(ratio).toBeLessThan(.44);
+}
+
+function toneMagnitude(samples, frequency) {
+	let real = 0, imaginary = 0;
+	for (const [frame, sample] of samples.entries()) {
+		const phase = 2 * Math.PI * frequency * frame / 48_000;
+		real += sample * Math.cos(phase);
+		imaginary += sample * Math.sin(phase);
+	}
+	return 2 * Math.hypot(real, imaginary) / samples.length;
+}
 
 
 test('stereo channel splitting refuses saved playlists and leaves both alternatives available', async ({ page }) => {

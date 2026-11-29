@@ -2,6 +2,8 @@
 
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import { reconcileProjectOwnedFeatureRequirements } from '../common/editor/project-owned-feature-requirements.ts';
+import { isSoundscaperProductionProject } from '../common/editor/project-schema-version.ts';
+import { compactProjectSourceMetadata } from '../common/editor/retention.js';
 import { isRuntimeProjectProjection } from '../common/editor/runtime-clip-projection.ts';
 import { inheritTrackFolderMediaStateProjectionV12, isTrackFolderMediaStateProjectionV12 } from '../common/editor/track-folder-media-runtime.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
@@ -10,7 +12,8 @@ import { canonicalTracktionSequenceScope } from './tracktion-sequence-snapshot.t
 
 export function readTracktionMixProject(input: unknown): SoundscaperProject | null {
 	try {
-		const project = canonicalTracktionSequenceScope(unwrapTracktionFolderProjection(persistedMixProject(input)));
+		const mix = unwrapTracktionFolderProjection(persistedMixProject(input));
+		const project = canonicalTracktionSequenceScope(stageCurrentArrangement(mix));
 		return validateSoundscaperProject(project) ? project : null;
 	}
 	catch (error) {
@@ -56,6 +59,18 @@ export function projectTracktionMix(project: unknown, { includeMaster, respectMu
 
 function clearMuteSolo<Strip extends Readonly<{ mute: boolean; solo: boolean }>>(strip: Strip): Strip {
 	return { ...strip, mute: false, solo: false };
+}
+
+function stageCurrentArrangement(input: unknown): unknown {
+	if (!isSoundscaperProductionProject(input)) return input;
+	const project = input as SoundscaperProject;
+	const { metadata } = project;
+	if (!Object.hasOwn(metadata, 'sessionSnapshots') && !Object.hasOwn(metadata, 'trackPlaylists')) return project;
+	// Recall installs the selected arrangement in the timeline. Saved alternatives
+	// can reference tracks outside an export scope.
+	const { sessionSnapshots: _sessionSnapshots, trackPlaylists: _trackPlaylists, ...current } = metadata;
+	const snapshot = compactProjectSourceMetadata({ ...project, metadata: current });
+	return { ...snapshot, featureRequirements: reconcileProjectOwnedFeatureRequirements(snapshot, snapshot.featureRequirements) };
 }
 
 function persistedMixProject(project: unknown): unknown {
