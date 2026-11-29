@@ -16,10 +16,7 @@ export async function tracktionWorkerFiles(directory) {
 
 export async function loadTracktionWebAssets(directory) {
 	const tracktionEngineFiles = [...tracktionCoreFiles, ...await tracktionWorkerFiles(directory)];
-	const editorFiles = ['index.html', 'editor.js', 'editor.css', ...tracktionEngineFiles];
-	const assets = new Map(await Promise.all(editorFiles.map(async (name) => [`/${name}`, await loadAsset(directory, name)])));
-	for (const name of tracktionEngineFiles) assets.set(`/tracktion/${name}`, assets.get(`/${name}`));
-	return assets;
+	return new Map(await Promise.all(tracktionEngineFiles.map(async (name) => [`/${name}`, await loadAsset(directory, name)])));
 }
 
 export async function loadAsset(directory, name) {

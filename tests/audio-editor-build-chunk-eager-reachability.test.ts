@@ -46,7 +46,7 @@ test('the eager graph is walked from the page entry and both product bootstraps'
 		'src/main.jsx',
 		'src/soundscaper/ui/SoundscaperAudioEditorBootstrap.tsx',
 		'src/framescaper/ui/FramescaperAudioEditorBootstrap.tsx',
-		'src/soundscaper/ui/TracktionEditor.tsx',
+		'src/soundscaper/tracktion-editor-engine.ts',
 		'src/soundscaper/tracktion-web-bridge.ts',
 		'src/framescaper/editor-controller.ts',
 		'src/framescaper/video-export-strategy.ts',

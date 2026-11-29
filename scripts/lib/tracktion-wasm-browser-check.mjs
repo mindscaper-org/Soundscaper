@@ -5,7 +5,6 @@ import { once } from 'node:events';
 import { chromium, firefox, webkit } from 'playwright-core';
 
 import { verifyWorkerCommands } from './tracktion-wasm-command-check.ts';
-import { verifyTracktionWebEditor } from './tracktion-web-editor-check.ts';
 import { createTracktionWebServer, loadAsset, loadTracktionWebAssets } from './tracktion-web-static.mjs';
 
 const worker = `
@@ -21,9 +20,8 @@ importScripts('/edit-test.js');
 `;
 
 /** Exercise the same linked Tracktion session in three cross-origin isolated workers. */
-export async function verifyTracktionWasmInBrowsers(output) {
-	const assets = await loadTracktionWebAssets(output);
-	assets.set('/editor', assets.get('/index.html'));
+export async function verifyTracktionWasmInBrowsers(core, output) {
+	const assets = await loadTracktionWebAssets(core);
 	assets.set('/', { body: '<!doctype html><meta charset="utf-8"><title>Tracktion WASM test</title>', type: 'text/html' });
 	assets.set('/worker.js', { body: worker, type: 'text/javascript' });
 	for (const name of ['edit-test.js', 'edit-test.wasm']) {
@@ -45,8 +43,6 @@ export async function verifyTracktionWasmInBrowsers(output) {
 				console.log(`${browserType.name()} passed Tracktion session editing, rendering and hosted playback in WebAssembly.`);
 				await page.evaluate(verifyWorkerCommands);
 				console.log(`${browserType.name()} passed Tracktion worker commands, WAV exchange and persistent project reopen.`);
-				await verifyTracktionWebEditor(page, origin);
-				console.log(`${browserType.name()} passed Tracktion browser playback, recording, editing, persistent reopen and ZIP exchange.`);
 			} finally {
 				await browser.close();
 			}

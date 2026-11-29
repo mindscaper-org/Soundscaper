@@ -77,7 +77,7 @@ export async function openTracktionWindow(options: {
 	});
 
 	const window = new BrowserWindow({
-		title: 'Soundscaper Tracktion', width: 1120, height: 720, show: options.show ?? true,
+		title: 'Soundscaper', width: 1120, height: 720, show: options.show ?? true,
 		webPreferences: {
 			partition, contextIsolation: true, sandbox: true, nodeIntegration: false,
 			preload: resolve(import.meta.dirname, 'tracktion-preload.cjs'),

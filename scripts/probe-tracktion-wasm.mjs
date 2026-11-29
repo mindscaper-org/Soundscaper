@@ -15,9 +15,13 @@ const graphOnly = process.argv[2] === '--graph';
 const browserCheck = process.argv[2] === '--browser';
 const browserBuild = process.argv[2] === '--build-browser';
 const coreDestination = process.argv[2] === '--build-browser-core' && process.argv[3];
-const buildBrowserCore = browserCheck || browserBuild || coreDestination;
-if (process.argv.length > (coreDestination ? 4 : 3) || (process.argv.length > 2 && !graphOnly && !buildBrowserCore)) {
+const buildBrowserCore = browserCheck || coreDestination;
+if (process.argv.length > (coreDestination ? 4 : 3) || (process.argv.length > 2 && !graphOnly && !browserBuild && !buildBrowserCore)) {
 	throw new Error('Usage: probe-tracktion-wasm.mjs [--graph | --browser | --build-browser | --build-browser-core DIRECTORY]');
+}
+if (browserBuild) {
+	execFileSync('npm', ['run', 'build'], { cwd: resolve(cache, '..'), stdio: 'inherit' });
+	process.exit(0);
 }
 const sources = await provisionTracktionSources();
 mkdirSync(cache, { recursive: true });
@@ -95,7 +99,7 @@ node graph-test.js
 	if (probe.error) throw probe.error;
 	process.exitCode = probe.status ?? 1;
 	if (buildBrowserCore && probe.status === 0) {
-		const destination = browserCheck ? resolve(workspace, 'browser') : resolve(coreDestination || resolve(cache, 'tracktion-wasm-core'));
+		const destination = browserCheck ? resolve(workspace, 'browser') : resolve(coreDestination);
 		mkdirSync(destination, { recursive: true });
 		for (const name of tracktionCoreFiles) {
 			const input = resolve(output, name);
@@ -103,15 +107,13 @@ node graph-test.js
 			if (name === 'edit-core.js') writeFileSync(target, bulkCopyTracktionWasmFileWrites(readFileSync(input, 'utf8')));
 			else cpSync(input, target);
 		}
-		if (browserCheck || browserBuild) {
-			const { buildTracktionEditor, buildTracktionProjectWorker } = await import('./lib/tracktion-editor-build.mjs');
-			await Promise.all([buildTracktionProjectWorker(destination), buildTracktionEditor(destination, true)]);
-		}
 		if (browserCheck) {
+			const { buildTracktionAudioWorklet, buildTracktionProjectWorker } = await import('./lib/tracktion-editor-build.mjs');
+			await Promise.all([buildTracktionProjectWorker(destination), buildTracktionAudioWorklet(destination)]);
 			const { verifyTracktionWasmInBrowsers } = await import('./lib/tracktion-wasm-browser-check.mjs');
-			await verifyTracktionWasmInBrowsers(output);
+			await verifyTracktionWasmInBrowsers(destination, output);
 		} else {
-			console.log(`Built the Tracktion browser ${browserBuild ? 'editor' : 'core'} in ${destination}.`);
+			console.log(`Built the Tracktion browser core in ${destination}.`);
 		}
 	}
 } finally {

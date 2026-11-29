@@ -250,7 +250,8 @@ audio transport, and render. The desktop plug-in processes handle scanning,
 effects, and analyzers. Framescaper uses its own desktop Project Library and
 audio-device helper.
 
-Soundscaper mounts the shared timeline and workspace in both builds. Its Play
+Soundscaper mounts the shared timeline and workspace in both builds. The desktop
+stage check and browser smoke both exercise this workspace. Its Play
 and Play Selection commands stage the supported document and source audio in a
 temporary Tracktion Edit. Desktop streams through the native peer, and the
 browser uses the WASM worker and its AudioWorklet. The desktop playback adapter
