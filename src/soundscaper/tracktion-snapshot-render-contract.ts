@@ -25,6 +25,17 @@ export interface TracktionSnapshotRenderRange {
 	readonly end: number;
 	readonly cutPreview?: TracktionCutPreview;
 	readonly clipInput?: TracktionRenderClipInput;
+	readonly playbackRate?: number;
+}
+
+export function isTracktionPreparedSpeedRender(end: number, playbackRate: unknown): playbackRate is number {
+	return typeof playbackRate === 'number' && playbackRate >= 0.5 && playbackRate <= 2
+		&& isTracktionSnapshotRenderRange(0, end)
+		&& isTracktionSnapshotRenderRange(0, Math.round(end / playbackRate));
+}
+
+export function tracktionRenderFrameCount({ start, end, playbackRate = 1 }: TracktionSnapshotRenderRange): number {
+	return Math.round((end - start) / playbackRate);
 }
 
 export function isTracktionSnapshotRenderRange(start: unknown, end: unknown): boolean {

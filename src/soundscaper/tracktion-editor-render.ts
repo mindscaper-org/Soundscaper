@@ -2,7 +2,7 @@
 
 import type { OpenProductAudioMixStream } from '../common/editor/controller/export/export-snapshot-renderer.ts';
 import type { EngineCutPreviewRenderer } from '../common/editor/engine/cut-preview.ts';
-import type { EngineSpeedMixRenderer } from '../common/editor/engine/prepared-speed-render.ts';
+import type { EnginePreparedSpeedRenderer } from '../common/editor/engine/prepared-speed-render.ts';
 import type { ProductAudioMixRenderer } from '../common/editor/engine/product-audio-mix-renderer.ts';
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import { resolveRenderPreRollFrames } from '../common/editor/engine/rendering-range.ts';
@@ -16,7 +16,8 @@ import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { readTracktionEditorEdit } from './tracktion-editor-edit.ts';
 import { projectTracktionMix } from './tracktion-mix-project.ts';
 import {
-	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
+	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionPreparedSpeedRender, isTracktionSnapshotRenderRange,
+	tracktionRenderFrameCount, tracktionSnapshotPcmBytes,
 	type TracktionRenderFile, type TracktionSnapshotRenderRange,
 } from './tracktion-snapshot-render-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
@@ -89,10 +90,10 @@ export function createTracktionCutPreviewRenderer(store: AudioEditorProjectStore
 	};
 }
 
-export function createTracktionSpeedMixRenderer(store: AudioEditorProjectStore): EngineSpeedMixRenderer {
-	return async ({ project, endFrame, signal }) => {
-		return isTracktionSnapshotRenderRange(0, endFrame)
-			? await renderProject(project, { start: 0, end: endFrame, discard: 0 }, store, signal ?? undefined)
+export function createTracktionPreparedSpeedRenderer(store: AudioEditorProjectStore): EnginePreparedSpeedRenderer {
+	return async ({ project, endFrame, playbackRate, signal }) => {
+		return isTracktionPreparedSpeedRender(endFrame, playbackRate)
+			? await renderProject(project, { start: 0, end: endFrame, playbackRate, discard: 0 }, store, signal ?? undefined)
 			: null;
 	};
 }
@@ -105,7 +106,7 @@ async function renderProject(input: unknown, range: RenderRange, store: AudioEdi
 	const bytes = await renderOnHost(project, store, snapshot, signal);
 	if (!bytes) return null;
 	const channels = await readTracktionPcm(bytes, project.sampleRate, range, signal);
-	return { channels, sampleRate: project.sampleRate, frameCount: range.end - range.start - discard };
+	return { channels, sampleRate: project.sampleRate, frameCount: channels[0]!.length };
 }
 
 function mixRange(options: EngineRenderMixOptions, valid = isTracktionSnapshotRenderRange): RenderRange | null {
@@ -176,7 +177,7 @@ async function readTracktionPcm(bytes: ArrayBuffer, sampleRate: number, range: T
 	if (!(bytes instanceof ArrayBuffer) || bytes.byteLength > tracktionSnapshotPcmBytes + 4096) {
 		throw new Error('The Tracktion render returned an invalid WAV file.');
 	}
-	const frameCount = range.end - range.start;
+	const frameCount = tracktionRenderFrameCount(range);
 	const reader = await tracktionPcmReader(new Blob([bytes]), sampleRate, range, signal);
 	const result = [new Float32Array(frameCount - range.discard), new Float32Array(frameCount - range.discard)];
 	let written = 0;
@@ -191,7 +192,7 @@ async function readTracktionPcm(bytes: ArrayBuffer, sampleRate: number, range: T
 async function tracktionPcmReader(source: WavBlobPcmSource, sampleRate: number, range: TracktionSnapshotRenderRange, signal?: AbortSignal) {
 	const descriptor = await inspectWavBlobPcm(source, { signal });
 	if (descriptor.sampleFormat !== 'float32' || descriptor.channelCount !== 2
-		|| descriptor.sampleRate !== sampleRate || descriptor.frameCount !== range.end - range.start) {
+		|| descriptor.sampleRate !== sampleRate || descriptor.frameCount !== tracktionRenderFrameCount(range)) {
 		throw new Error('The Tracktion render returned unexpected PCM geometry.');
 	}
 	return createWavBlobPcmChunkReader(source, { descriptor });

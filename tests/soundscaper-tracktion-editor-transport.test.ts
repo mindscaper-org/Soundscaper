@@ -331,12 +331,13 @@ test('an edit during Tracktion varispeed stages the new mix at the same rate and
 
 test('an edit during pitch-preserving playback gives Tracktion the new document for the replacement mix', async () => {
 	const context = new MockAudioContext();
-	const rendered: EngineProject[] = [];
+	const rendered: { project: EngineProject; playbackRate: number }[] = [];
 	const { engine, project, commands } = fixture({
 		audioContextFactory: () => context as unknown as AudioContext,
-		speedMixRenderer: async ({ project: document, endFrame }) => {
-			rendered.push(document);
-			return { channels: [new Float32Array(endFrame), new Float32Array(endFrame)] };
+		preparedSpeedRenderer: async ({ project, endFrame, playbackRate }) => {
+			rendered.push({ project, playbackRate });
+			const output = Math.round(endFrame / playbackRate);
+			return { channels: [new Float32Array(output), new Float32Array(output)] };
 		},
 	});
 	try {
@@ -344,7 +345,7 @@ test('an edit during pitch-preserving playback gives Tracktion the new document 
 		const replacement = { ...project, master: { ...project.master, gain: 0.5 } };
 		await engine.playAtSpeed(2, {
 			preservePitch: true,
-			pitchPreserver: async (channels) => channels.map((channel) => new Float32Array(Math.ceil(channel.length / 2))),
+			pitchPreserver: async () => { throw new Error('Tracktion already prepared the pitch-preserving mix'); },
 		});
 		await engine.play();
 		assert.deepEqual(commands, [], 'Play does not start a second audio graph during a buffered audition');
@@ -352,8 +353,7 @@ test('an edit during pitch-preserving playback gives Tracktion the new document 
 		await engine.applyProject(replacement, new Map());
 		assert.equal(engine.getState().state, 'playing');
 		assert.equal(engine.getState().playbackMode, 'staffpad');
-		assert.equal(rendered[0], project);
-		assert.equal(rendered[1], replacement);
+		assert.deepEqual(rendered, [{ project, playbackRate: 2 }, { project: replacement, playbackRate: 2 }]);
 	} finally { await engine.dispose(); }
 });
 

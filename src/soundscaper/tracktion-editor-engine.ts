@@ -58,8 +58,8 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			await prepareFallback(current, request.signal);
 			return null;
 		},
-		async speedMixRenderer(request) {
-			const rendered = await options.speedMixRenderer?.(request);
+		async preparedSpeedRenderer(request) {
+			const rendered = await options.preparedSpeedRenderer?.(request);
 			if (rendered) return rendered;
 			await prepareFallback(request.project, request.signal);
 			return null;

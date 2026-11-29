@@ -41,7 +41,7 @@ import type {
 } from './runtime-types.ts';
 import type { EngineAudioContext, EngineMeterSnapshot } from './public-api.ts';
 import type { EngineCutPreviewRenderer } from './cut-preview.ts';
-import type { EngineSpeedMixRenderer } from './prepared-speed-render.ts';
+import type { EnginePreparedSpeedRenderer } from './prepared-speed-render.ts';
 
 export class AudioEditorEngineDisposedError extends Error {
 	readonly code = 'ENGINE_DISPOSED';
@@ -57,7 +57,7 @@ export interface EngineRuntimeOptions {
 	readonly offlineAudioContextFactory?: EngineOfflineContextFactory | null;
 	readonly softwareRenderer?: EngineSoftwareRenderer | null;
 	readonly cutPreviewRenderer?: EngineCutPreviewRenderer | null;
-	readonly speedMixRenderer?: EngineSpeedMixRenderer | null;
+	readonly preparedSpeedRenderer?: EnginePreparedSpeedRenderer | null;
 	readonly scrubAuditioner?: EngineScrubAuditioner | null;
 	readonly audioWarpRealtimeAcceleration?: boolean;
 	readonly sourceResolver?: unknown;
@@ -82,7 +82,7 @@ export function initializeEngineRuntime(
 		offlineAudioContextFactory,
 		softwareRenderer,
 		cutPreviewRenderer = null,
-		speedMixRenderer = null,
+		preparedSpeedRenderer = null,
 		scrubAuditioner = null,
 		audioWarpRealtimeAcceleration,
 		sourceResolver,
@@ -106,7 +106,7 @@ export function initializeEngineRuntime(
 		: offlineAudioContextFactory;
 	engine.softwareRenderer = softwareRenderer || null;
 	engine.cutPreviewRenderer = cutPreviewRenderer;
-	engine.speedMixRenderer = speedMixRenderer;
+	engine.preparedSpeedRenderer = preparedSpeedRenderer;
 	engine.scrubAuditioner = scrubAuditioner;
 	engine.audioWarpRealtimeAcceleration = audioWarpRealtimeAcceleration
 		?? hasNativeAudioWarpAcceleration(engine.audioContextFactory);

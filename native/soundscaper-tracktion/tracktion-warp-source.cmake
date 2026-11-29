@@ -10,21 +10,23 @@ function(soundscaper_prepare_tracktion_warp_source source destination)
 		[=[    int getFramesNeeded() const;
 
     /** Source frames needed to prime offline output, or -1 when block demand exceeds the reader limit. */
-    int getPrerollFrames (int maxFramesPerRead) const;
+    int getPrerollFrames (int maxFramesPerRead, int* inputLatency = nullptr) const;
     void preroll (const float* const* inChannels, int frames);]=])
 	set(stretch "modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp")
 	soundscaper_read_tracktion_source("${source}" "${stretch}"
 		"b2a3ca555d7817dc6e3faf0c5e4daf28adf472288e22010ebf2ecace01e06aa9" code)
 	string(REPLACE "    virtual int getLatencySamples() const { return 0; }"
 		[=[    virtual int getLatencySamples() const { return 0; }
-    virtual int getPrerollFrames (int) const { return 0; }
+    virtual int getPrerollFrames (int, int*) const { return 0; }
     virtual void preroll (const float* const*, int) {}]=] code "${code}")
 	string(REPLACE "    int getMaxFramesNeeded() const override\n    {\n        return stretch.inputLatency() + stretch.outputLatency();"
-		[=[    int getPrerollFrames (int maxFramesPerRead) const override
+		[=[    int getPrerollFrames (int maxFramesPerRead, int* inputLatency) const override
     {
         const auto demand = std::round (samplesPerOutputBuffer / speedRatio);
         if (! (demand >= 1.0f && demand <= maxFramesPerRead))
             return -1;
+        if (inputLatency != nullptr)
+            *inputLatency = stretch.inputLatency();
         return stretch.outputSeekLength (1.0f / speedRatio);
     }
 
@@ -34,9 +36,9 @@ function(soundscaper_prepare_tracktion_warp_source source destination)
     {
         return stretch.inputLatency() + stretch.outputLatency();]=] code "${code}")
 	string(REPLACE "int TimeStretcher::getFramesNeeded() const"
-		[=[int TimeStretcher::getPrerollFrames (int maxFramesPerRead) const
+		[=[int TimeStretcher::getPrerollFrames (int maxFramesPerRead, int* inputLatency) const
 {
-    return stretcher != nullptr ? stretcher->getPrerollFrames (maxFramesPerRead) : 0;
+    return stretcher != nullptr ? stretcher->getPrerollFrames (maxFramesPerRead, inputLatency) : 0;
 }
 
 void TimeStretcher::preroll (const float* const* inChannels, int frames)

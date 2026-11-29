@@ -251,7 +251,8 @@ public:
 	struct RenderClipInput { Frame end; bool isolateStart; };
 	void render(Revision, const juce::File& output, Frame start, Frame end,
 	            const std::atomic_bool* cancelled = nullptr, OfflineEffectHost* effects = nullptr,
-	            RenderFormat = RenderFormat::wav16, std::optional<RenderClipInput> = std::nullopt);
+	            RenderFormat = RenderFormat::wav16, std::optional<RenderClipInput> = std::nullopt,
+	            std::optional<double> playbackRate = std::nullopt);
 
 private:
 	void watchAudioDevice();

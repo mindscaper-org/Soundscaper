@@ -9,7 +9,7 @@ import type {
 	EnginePublicApi,
 } from './public-api.ts';
 import type { ProjectGraph } from './project-graph.ts';
-import type { EngineSpeedMixRenderer } from './prepared-speed-render.ts';
+import type { EnginePreparedSpeedRenderer } from './prepared-speed-render.ts';
 import type { ProjectGraphSelection } from './project-graph-selection.ts';
 import type { EngineChunkSource, EngineProject, EngineSourceResolver } from './types.ts';
 import {
@@ -93,7 +93,7 @@ export interface EngineRuntimeHost extends EnginePublicApi {
 	offlineAudioContextFactory: EngineOfflineContextFactory | null;
 	softwareRenderer: EngineSoftwareRenderer | null;
 	cutPreviewRenderer: EngineCutPreviewRenderer | null;
-	speedMixRenderer: EngineSpeedMixRenderer | null;
+	preparedSpeedRenderer: EnginePreparedSpeedRenderer | null;
 	scrubAuditioner: EngineScrubAuditioner | null;
 	audioWarpRealtimeAcceleration: boolean;
 	sourceResolver: EngineSourceResolver | null;

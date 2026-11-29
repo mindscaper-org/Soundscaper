@@ -289,8 +289,9 @@ The filter is scoped to audition playback and leaves the Edit and offline
 render graph unchanged. For supported varispeed playback, the temporary Edit
 scales clip timing, fades, automation, and loop marks. Tracktion resamples
 the clips, and the editor maps the playback clock back to the original
-timeline. Pitch-preserving playback prepares a Tracktion mix with its audible
-tail, then applies the existing StaffPad stretch.
+timeline. For supported pitch-preserving playback, the render includes the
+mix and its audible tail. Tracktion stretches the stereo mix with Signalsmith
+before the editor schedules the prepared audio on the original timeline.
 
 The Loop Length control stages one Tracktion wave clip with a source loop
 and a phase relative to that loop. The repeat uses the selected source span,

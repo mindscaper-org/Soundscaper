@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import type { ScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
 import {
-	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionSnapshotRenderRange, tracktionRenderPcmBytes,
+	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionPreparedSpeedRender, isTracktionSnapshotRenderRange,
+	tracktionRenderFrameCount, tracktionRenderPcmBytes,
 	type TracktionRenderFile, type TracktionSnapshotRenderRange,
 } from '../src/soundscaper/tracktion-snapshot-render-contract.ts';
 import { createTracktionArchiveUploads } from './tracktion-archive-uploads.ts';
@@ -58,14 +59,17 @@ export function registerTracktionSnapshotRenderIpc(ports: RenderPorts, scope: Pi
 
 function readAdmission(input: unknown) {
 	const required = ['maximumBytes', 'start', 'end'];
-	const { maximumBytes, start, end, cutPreview, clipInput, stream } = readClosedDomainRecord(input, 'Tracktion snapshot render',
-		[...required, 'cutPreview', 'clipInput', 'stream'], required);
+	const { maximumBytes, start, end, cutPreview, clipInput, stream, playbackRate } = readClosedDomainRecord(input, 'Tracktion snapshot render',
+		[...required, 'cutPreview', 'clipInput', 'stream', 'playbackRate'], required);
 	const valid = stream === true ? isTracktionFileRenderRange : isTracktionSnapshotRenderRange;
 	if ((stream !== undefined && typeof stream !== 'boolean') || typeof start !== 'number' || typeof end !== 'number' || !valid(start, end)) {
 		throw new TypeError('The Tracktion snapshot render range is invalid.');
 	}
 	if (cutPreview !== undefined && clipInput !== undefined) throw new TypeError('A Tracktion cut preview cannot specify clip input bounds.');
+	if (playbackRate !== undefined && (start !== 0 || stream || cutPreview !== undefined || clipInput !== undefined
+		|| !isTracktionPreparedSpeedRender(end, playbackRate))) throw new TypeError('The Tracktion render playback rate or range is invalid.');
 	const context = { start, end, stream: stream === true,
+		...(playbackRate !== undefined && { playbackRate }),
 		...(cutPreview !== undefined && { cutPreview: readCutPreview(cutPreview, start, end) }),
 		...(clipInput !== undefined && { clipInput: readClipInput(clipInput, start, end) }) };
 	return { maximumBytes, context };
@@ -98,8 +102,8 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 	try {
 		const projectDirectory = join(scratch, 'project');
 		const exchangeDirectory = join(scratch, 'exchange');
-		const { start, end, cutPreview, clipInput, stream } = range;
-		const maximumBytes = tracktionRenderPcmBytes(start, end) + 4096;
+		const { start, end, cutPreview, clipInput, stream, playbackRate } = range;
+		const maximumBytes = tracktionRenderPcmBytes(0, tracktionRenderFrameCount(range)) + 4096;
 		await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
 			{ timelineOnly: true, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
 		await Promise.all(['input', 'output'].map((name) => mkdir(join(exchangeDirectory, name), { recursive: true, mode: 0o700 })));
@@ -117,7 +121,8 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 			const revision = cutPreview ? (await peer.request({ kind: 'deleteRange', revision: 0, mode: 'allTracks', trackId: null,
 				start: cutPreview.start, end: cutPreview.end })).revision : 0;
 			signal.throwIfAborted();
-			await peer.request({ kind: stream ? 'renderPcmFile' : 'renderPcm', revision, asset, start, end, ...(clipInput && { clipInput }) });
+			await peer.request({ kind: stream ? 'renderPcmFile' : 'renderPcm', revision, asset, start, end,
+				...(clipInput && { clipInput }), ...(playbackRate !== undefined && { playbackRate }) });
 		} finally {
 			signal.removeEventListener('abort', cancel);
 			await peer.close();

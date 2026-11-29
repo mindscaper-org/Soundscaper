@@ -62,9 +62,9 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 					const { createTracktionCutPreviewRenderer } = await import('../tracktion-editor-render.ts');
 					return await createTracktionCutPreviewRenderer(store)(request);
 				},
-				async speedMixRenderer(request) {
-					const { createTracktionSpeedMixRenderer } = await import('../tracktion-editor-render.ts');
-					return await createTracktionSpeedMixRenderer(store)(request);
+				async preparedSpeedRenderer(request) {
+					const { createTracktionPreparedSpeedRenderer } = await import('../tracktion-editor-render.ts');
+					return await createTracktionPreparedSpeedRenderer(store)(request);
 				},
 			}, createTracktionEditorPlayback(store)),
 			...(soundscaperTracktion?.openCapture && { recordingHardwareInput: {

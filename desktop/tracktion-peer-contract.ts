@@ -46,7 +46,7 @@ export type TracktionCommand =
 	| (Revision & TracktionPasteCommand)
 	| (Revision & Readonly<{ kind: 'undo' | 'redo' | 'save' }>)
 	| (Revision & TracktionRenderCommand & Readonly<{ asset: string }>)
-	| (Revision & Readonly<{ kind: 'renderPcm' | 'renderPcmFile'; asset: string; start: number; end: number; clipInput?: TracktionRenderClipInput }>)
+	| (Revision & Readonly<{ kind: 'renderPcm' | 'renderPcmFile'; asset: string; start: number; end: number; clipInput?: TracktionRenderClipInput; playbackRate?: number }>)
 	| (Revision & Readonly<{ kind: 'archive'; asset: string }>)
 	| TracktionAudioDeviceCommand
 	| UseAudioProfile

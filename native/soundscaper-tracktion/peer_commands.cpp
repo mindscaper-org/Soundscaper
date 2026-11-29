@@ -2,6 +2,7 @@
 
 #include "peer_commands.h"
 #include "peer_automation.h"
+#include "peer_render.h"
 #include "peer_reply.h"
 #include "peer_request.h"
 #include "peer_routing.h"
@@ -459,25 +460,9 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 #endif
 	)
 	{
-		const auto floatPcm = kind != "render";
-		const auto ranged = floatPcm || request.hasProperty("start") || request.hasProperty("end");
-		std::optional<Session::RenderClipInput> clipInput;
-		if (floatPcm && request.hasProperty("clipInput"))
-		{
-			requireFields(request, {"revision", "start", "end", "asset", "clipInput"});
-			const auto* input = request.getProperty("clipInput").getDynamicObject();
-			if (!input || input->getProperties().size() != 2 || !input->getProperty("isolateStart").isBool())
-				throw std::invalid_argument("The Tracktion render clip range is invalid");
-			clipInput = Session::RenderClipInput{boundedInteger(*input, "end"), static_cast<bool>(input->getProperty("isolateStart"))};
-		}
-		else if (ranged) requireFields(request, {"revision", "start", "end", "asset"});
-		else requireFields(request, {"revision", "asset"});
-		const auto start = ranged ? integer("start") : Frame{};
-		const auto end = ranged ? integer("end") : session.mixEnd();
-		if (kind == "renderPcm" && end - start > 8 * 1024 * 1024)
-			throw std::invalid_argument("The Tracktion float PCM range exceeds 64 MiB");
+		const auto [start, end, format, clipInput, playbackRate] = peer_render::read(request, kind, session);
 		session.render(revision, exchangeFile(exchange, request, "output", ".wav"), start, end, nullptr, effects,
-			floatPcm ? Session::RenderFormat::float32 : Session::RenderFormat::wav16, clipInput);
+			format, clipInput, playbackRate);
 	}
 #if ! JUCE_WASM
 	else if (kind == "insertOfflineEffect")

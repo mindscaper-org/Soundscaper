@@ -9,9 +9,10 @@ import type { EngineRuntimeHost } from './runtime-types.ts';
 import type { EngineProject } from './types.ts';
 import { capturePlaybackSourceResolver } from './playback-source-resolver.ts';
 
-export type EngineSpeedMixRenderer = (request: Readonly<{
+export type EnginePreparedSpeedRenderer = (request: Readonly<{
 	project: EngineProject;
 	endFrame: number;
+	playbackRate: number;
 	signal: AbortSignal | null;
 }>) => Promise<PlanarPcm | null>;
 
@@ -30,17 +31,20 @@ export async function prepareSpeedRender(engine: EngineRuntimeHost, speed: numbe
 	if (engine.preparedSpeedPlayback?.playbackRate === speed) return;
 	const project = engine.project;
 	const document = engine.documentProject;
-	const mix = document && engine.speedMixRenderer
-		? await engine.speedMixRenderer({ project: document, endFrame: preparedSpeedTimelineFrames(engine), signal }) : null;
+	let durationFrames = preparedSpeedTimelineFrames(engine);
+	let processed = document && engine.preparedSpeedRenderer
+		? await engine.preparedSpeedRenderer({ project: document, endFrame: durationFrames, playbackRate: speed, signal }) : null;
 	throwIfAborted(signal); assertCurrent();
-	if (!mix && engine.speedMixRenderer) capturePlaybackSourceResolver(engine);
-	const rendered = mix ?? await engine.renderMix({ startFrame: 0, endFrame: engine.durationFrames, includeTail: true, signal, onProgress });
-	throwIfAborted(signal); assertCurrent();
-	const channels = audioBufferChannels(rendered);
-	const frames = channels[0]!.length;
-	assertPlayAtSpeedStaffPadMemorySafe(frames, engine.sampleRate, speed);
-	const processed = await preservePitch(channels, engine.sampleRate, speed, { signal, onProgress });
-	throwIfAborted(signal); assertCurrent();
+	if (!processed) {
+		if (engine.preparedSpeedRenderer) capturePlaybackSourceResolver(engine);
+		const rendered = await engine.renderMix({ startFrame: 0, endFrame: engine.durationFrames, includeTail: true, signal, onProgress });
+		throwIfAborted(signal); assertCurrent();
+		const channels = audioBufferChannels(rendered);
+		durationFrames = channels[0]!.length;
+		assertPlayAtSpeedStaffPadMemorySafe(durationFrames, engine.sampleRate, speed);
+		processed = { channels: await preservePitch(channels, engine.sampleRate, speed, { signal, onProgress }) };
+		throwIfAborted(signal); assertCurrent();
+	}
 	if (engine.project !== project) throw createAbortError();
-	engine.preparedSpeedPlayback = normalizePreparedSpeedPlayback(processed, engine.sampleRate, frames, speed);
+	engine.preparedSpeedPlayback = normalizePreparedSpeedPlayback(processed.channels, engine.sampleRate, durationFrames, speed);
 }

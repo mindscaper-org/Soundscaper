@@ -204,6 +204,57 @@ void test('Tracktion returns the exact stereo float mix for the requested frame 
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+void test('Tracktion renders pitch-preserving playback at the rounded length with both stereo channels', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-speed-render-'));
+	const exchange = join(root, 'exchange');
+	const sampleRate = 48_000;
+	const end = 48_003;
+	const asset = 'a'.repeat(32);
+	try {
+		await mkdir(join(exchange, 'input'), { recursive: true });
+		await mkdir(join(exchange, 'output'));
+		const wave = wavFixture(end);
+		for (let frame = 0; frame < end; ++frame) {
+			const sample = Math.round(12_000 * Math.sin(2 * Math.PI * 440 * frame / sampleRate));
+			wave.writeInt16LE(sample, 44 + frame * 4);
+			wave.writeInt16LE(-sample, 46 + frame * 4);
+		}
+		await writeFile(join(exchange, 'input', `${asset}.wav`), wave);
+		const peer = launchTracktionPeer({ executable, exchangeDirectory: exchange, projectDirectory: join(root, 'project'),
+			stateDirectory: join(root, 'state'), mode: 'create', sampleRate });
+		try {
+			const [track] = (await peer.request({ kind: 'project', offset: 0 })).tracks;
+			assert.ok(track);
+			await peer.request({ kind: 'importFile', revision: 0, trackId: track.id, asset, name: 'Opposite stereo tone', start: 0 });
+			const command = { kind: 'renderPcm', revision: 1, start: 0, end, asset } as const;
+			for (const [playbackRate, outputAsset] of [[0.5, 'b'], [1, 'c'], [1.37, 'f'], [2, 'd']] as const) {
+				const name = outputAsset.repeat(32);
+				await peer.request({ ...command, asset: name, playbackRate });
+				const pcm = waveData(await readFile(join(exchange, 'output', `${name}.wav`)));
+				const frames = Math.round(end / playbackRate);
+				assert.equal(pcm.length, frames * 8);
+				const from = Math.floor(frames / 4);
+				const to = from + 12_000;
+				let peak = 0, crossings = 0;
+				for (let frame = from; frame < to; ++frame) {
+					const left = pcm.readFloatLE(frame * 8);
+					const right = pcm.readFloatLE(frame * 8 + 4);
+					assert.ok(Math.abs(left + right) < .001, `stereo polarity at ${frame}, playback rate ${playbackRate}`);
+					peak = Math.max(peak, Math.abs(left));
+					if (left > 0 && pcm.readFloatLE((frame - 1) * 8) <= 0) crossings++;
+				}
+				assert.ok(peak > .2);
+				assert.ok(Math.abs(crossings * 4 - 440) <= 8, `pitch at playback rate ${playbackRate}: ${crossings * 4} Hz`);
+			}
+			await assert.rejects(peer.request({ ...command, playbackRate: 0.49 }), /playback rate/u);
+			await assert.rejects(peer.request({ ...command, start: 1, playbackRate: 1.37 }), /playback rate or range/u);
+			await assert.rejects(peer.request({ ...command, end: 4 * 1024 * 1024 + 1, playbackRate: 0.5 }), /exceeds 64 MiB/u);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 void test('Cancelling the desktop snapshot export closes its peer and removes the staged Edit', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-cancel-'));
 	const owner = {};
@@ -228,8 +279,13 @@ void test('Cancelling the desktop snapshot export closes its peer and removes th
 	}, { handle: (channel, handler) => { handlers.set(channel, handler); }, documentFor: () => owner });
 	try {
 		const bytes = new Uint8Array(await (await legacySoundscaperArchive()).arrayBuffer());
+		const request = { maximumBytes: bytes.byteLength, start: 0, end: 128, playbackRate: 2 };
+		await assert.rejects(invoke(tracktionRenderArchiveChannels.begin, { ...request, start: 1 }), /playback rate or range/u);
+		await assert.rejects(invoke(tracktionRenderArchiveChannels.begin, { ...request, stream: true }), /playback rate or range/u);
+		await assert.rejects(invoke(tracktionRenderArchiveChannels.begin,
+			{ ...request, clipInput: { end: 64, isolateStart: false } }), /playback rate or range/u);
 		const { writeId } = await invoke(tracktionRenderArchiveChannels.begin,
-			{ maximumBytes: bytes.byteLength, start: 64, end: 128 }) as { writeId: string };
+			request) as { writeId: string };
 		await invoke(tracktionRenderArchiveChannels.write, { writeId, offset: 0, bytes });
 		const result = invoke(tracktionRenderArchiveChannels.finish, writeId);
 		await Promise.race([waiting, result]);
