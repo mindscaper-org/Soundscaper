@@ -76,10 +76,10 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 	const widths = resolveTerminalChannelWidths(project, project.masterChannels);
 	let id = 0;
 	const nextId = () => ++id;
-	const routing = buildLegacyTracktionRouting(project, tracks, widths.tracks, nextId);
 	const timing = createRuntimeProjectionContext();
 	const beatFrame = (beat: RationalInput) => timing.resolveBeatFrame(beat, tempoMap, sampleRate);
 	const automation = buildLegacyTracktionAutomation(project, beatFrame, playbackRate);
+	const routing = buildLegacyTracktionRouting(project, tracks, widths.tracks, nextId, automation.edges);
 
 	const clips = new Map(project.clips.map((clip) => [clip.id, clip]));
 	const media = new Map(project.sources.map((source, index): [string, EditMedia] => {
@@ -93,25 +93,25 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 	const volume = (strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted = false, curves?: string, channelCount = 2) =>
 		element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(muted ? 0 : strip.gain),
 			pan: strip.pan, soundscaperPanChannels: channelCount }, curves);
-	// A native track mute can silence the input to its pre-fader sends. In
-	// keyed Edits place the project's mute and solo decision at the fader.
-	const explicitMutes = routing.detectors.length > 0;
+	const { explicitMutes } = routing;
 	const muteState = (strip: Pick<AudioTrackLeaf, 'mute' | 'solo'>) =>
 		({ mute: !explicitMutes && strip.mute, solo: !explicitMutes && strip.solo });
 	const stripPlugins = (source: MixerEndpointV21, strip: Pick<AudioTrackLeaf, 'gain' | 'pan' | 'mute' | 'effectsActive'>
 		& { readonly effects: readonly Readonly<Record<string, unknown>>[] }, channelCount: number): string[] => {
 		const sends = routing.sends(source);
-		const faderMuted = explicitMutes && (strip.mute || !routing.soloOpen(source));
-		const send = ({ bus, level, enabled }: (typeof sends)[number]) =>
-			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level) });
+		const curves = automation.strip(source);
+		const faderMuted = explicitMutes && (!routing.soloOpen(source) || (strip.mute && !curves?.mute));
+		const send = ({ bus, level, enabled, curve }: (typeof sends)[number]) =>
+			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level) }, curve);
 		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, effectId => routing.detector(source, effectId)),
 			...sends.filter(({ position }) => position === 'pre-fader').map(send),
-			volume(strip, faderMuted, faderMuted ? undefined : automation(source), channelCount),
+			volume(strip, faderMuted, faderMuted ? undefined : curves?.xml, channelCount),
 			...sends.filter(({ position }) => position === 'post-fader').map(send)];
 	};
 	const masterStrip = { kind: 'master' } as const;
-	const masterMuted = master.mute || routing.masterOutputSilent || !routing.soloOpen(masterStrip);
-	const masterVolume = element('MASTERVOLUME', {}, volume(master, masterMuted, masterMuted ? undefined : automation(masterStrip)));
+	const masterCurves = automation.strip(masterStrip);
+	const masterMuted = (master.mute && !masterCurves?.mute) || routing.masterOutputSilent || !routing.soloOpen(masterStrip);
+	const masterVolume = element('MASTERVOLUME', {}, volume(master, masterMuted, masterMuted ? undefined : masterCurves?.xml));
 	const masterEffects = legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId,
 		effectId => routing.detector({ kind: 'master' }, effectId));
 	const timeline = tracks.map((track) => {
@@ -150,7 +150,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		});
 		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id: trackId, name: track.name, soundscaperStripId: tracktionStripToken(track.id), ...muteState(track), ...colour(track.color) },
-			[synth, ...plugins, destination, ...items].join('\n'));
+			[synth, ...plugins, destination, routing.outputGain(source), ...items].join('\n'));
 	});
 	const buses = routing.buses.map((bus) => {
 		const id = nextId();
@@ -159,7 +159,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		const input = auxiliary === undefined ? '' : element('PLUGIN', { type: 'auxreturn', id: nextId(), enabled: true, busNum: auxiliary });
 		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id, name: bus.name, soundscaperStripId: tracktionStripToken(bus.id), soundscaperMixerStrip: true, ...muteState(bus), ...colour(bus.color) },
-			[input, ...stripPlugins(source, bus, bus.channelCount), destination].join('\n'));
+			[input, ...stripPlugins(source, bus, bus.channelCount), destination, routing.outputGain(source)].join('\n'));
 	});
 	const detectorTracks: string[] = [];
 	for (const { trackId, taps } of routing.detectors) {
@@ -180,6 +180,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			loopPoint2: project.loop.endFrame / sampleRate / playbackRate }),
 		legacyTracktionMarkers(project, playbackRate, nextId),
 		masterVolume,
+		routing.outputGain(masterStrip),
 		...(masterEffects.length ? [element('MASTERPLUGINS', {}, masterEffects.join('\n'))] : []),
 		...(routing.auxNumbers.size ? [element('AUXBUSNAMES', {}, project.mixer.sends.map((bus, index) =>
 			element('NAME', { bus: index, name: bus.name })).join('\n'))] : []),

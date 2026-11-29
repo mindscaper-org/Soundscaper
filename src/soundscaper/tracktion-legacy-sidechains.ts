@@ -4,6 +4,7 @@ import type { MixerEdgePositionV21, MixerEdgeV21, MixerEndpointV21 } from '../co
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
+import { tracktionConstantGain } from './tracktion-legacy-automation.ts';
 
 export interface TracktionDetectorTap {
 	readonly bus: number;
@@ -20,6 +21,13 @@ export interface TracktionAuxRoute {
 	readonly position: MixerEdgePositionV21;
 	readonly level: number;
 	readonly enabled: boolean;
+	readonly curve?: string;
+}
+
+export function tracktionAuxLevel(level: number, curve: string | undefined, mappingGain = 1) {
+	if (curve) return { level: mappingGain, curve };
+	const gain = level * mappingGain;
+	return gain > 10 ** .3 ? { level: 1, curve: tracktionConstantGain(gain) } : { level: gain };
 }
 
 export function buildTracktionSidechains(
@@ -28,6 +36,7 @@ export function buildTracktionSidechains(
 	firstAuxBus: number,
 	nextId: () => number,
 	addSend: (stripKey: string, route: TracktionAuxRoute) => void,
+	curves: ReadonlyMap<string, string>,
 ) {
 	const targets = new Map<string, Map<string, Detector>>();
 	const detectors: Detector[] = [];
@@ -37,7 +46,7 @@ export function buildTracktionSidechains(
 		const { strip, effectId } = edge.destination;
 		const sourceWidth = width(edge.source);
 		const targetWidth = width(strip);
-		if (edge.source.kind === 'master' || sourceWidth > 2 || targetWidth > 2 || edge.level > 10 ** (6 / 20)) {
+		if (edge.source.kind === 'master' || sourceWidth > 2 || targetWidth > 2) {
 			throw new UnsupportedTracktionProjection('This Soundscaper sidechain is outside the supported Tracktion routing range.');
 		}
 		const target = mixerEndpointKeyV21(strip);
@@ -56,7 +65,8 @@ export function buildTracktionSidechains(
 			tap = { bus: nextBus++, ...(map !== '' && map !== '0:0,1:1' && { channelMap: map }) };
 			detector.taps.set(map, tap);
 		}
-		addSend(mixerEndpointKeyV21(edge.source), { bus: tap.bus, position: edge.position, level: edge.level * gain, enabled: edge.enabled });
+		addSend(mixerEndpointKeyV21(edge.source), { bus: tap.bus, position: edge.position, enabled: edge.enabled,
+			...tracktionAuxLevel(edge.level, curves.get(edge.id), gain) });
 	}
 	return {
 		detectors,

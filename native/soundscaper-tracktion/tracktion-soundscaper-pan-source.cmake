@@ -4,6 +4,8 @@ function(soundscaper_prepare_tracktion_pan source destination)
 	set(directory "modules/tracktion_engine/plugins/internal")
 	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-soundscaper-pan.inc"
 		"${destination}/${directory}/soundscaper_pan.inc" COPYONLY)
+	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-soundscaper-curve.inc"
+		"${destination}/${directory}/soundscaper_curve.inc" COPYONLY)
 	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/dsp/fader.h"
 		"${destination}/${directory}/soundscaper_fader.h" COPYONLY)
 	set(relative "${directory}/tracktion_VolumeAndPan.h")
@@ -20,7 +22,7 @@ class VolumeAndPanPlugin  : public Plugin]=] code "${code}")
 	string(REPLACE "    void setSmoothedValueTargets (TimePosition, bool);" [=[
     const int soundscaperPanChannels;
     std::atomic<float> soundscaperVolumePreview { -1.0f }, soundscaperPanPreview { 2.0f };
-    std::vector<SoundscaperFaderPoint> soundscaperGainCurve, soundscaperPanCurve;
+    std::vector<SoundscaperFaderPoint> soundscaperGainCurve, soundscaperPanCurve, soundscaperMuteCurve;
     SoundscaperFaderPreview soundscaperGainRamp, soundscaperPanRamp;
     double soundscaperFaderRate = 48000.0;
     void readSoundscaperAutomation();

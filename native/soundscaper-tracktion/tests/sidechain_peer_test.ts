@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
+import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
 import { waveData } from './wave_fixture.ts';
 
@@ -24,6 +26,38 @@ test('Tracktion Gate opens and closes on an external detector', async () => {
 	const pcm = await render(entries);
 	for (let channel = 0; channel < 2; ++channel) {
 		assert.deepEqual([8_000, 24_000, 40_000].map(frame => pcm.readInt16LE(frame * 4 + channel * 2)), [512, 2048, 512]);
+	}
+});
+
+test('A Soundscaper sidechain level lane controls only the Tracktion detector', async () => {
+	const sourceIds = ['program', 'key'];
+	const key = { kind: 'track', id: 'key' } as const;
+	const gate = { id: 'gate', type: 'gate', enabled: true, params: { threshold: -20, rangeDb: -12.041199826559248,
+		attack: 0, release: .01, hold: 0 } };
+	const base = createSoundscaperProject({ sampleRate: 48_000,
+		sources: sourceIds.map(id => ({ id, sampleRate: 48_000, frameCount: 48_000, channelCount: 2 })),
+		tracks: [{ id: 'program', type: 'audio', clipIds: ['program'], effects: [gate] }, { id: key.id, type: 'audio', clipIds: ['key'], mute: true }],
+		clips: sourceIds.map(id => ({ id, sourceId: id, durationFrames: 48_000, sourceDurationFrames: 48_000 })) });
+	const edges = [...base.mixer.edges, { id: 'detector', kind: 'sidechain', source: key,
+		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: 'program' }, effectId: gate.id },
+		position: 'pre-fader', level: 0, enabled: true, channelMap: [0, 1] }];
+	const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer, edges }, automationLanes: [
+		{ id: 'detector-level', address: { kind: 'edge', edgeId: 'detector', parameterId: 'level' }, timebase: 'absolute-samples',
+			points: [{ id: 'off', position: 0, value: 0 }, { id: 'on', position: 24_000, value: 1 }], segments: [{ kind: 'hold' }] },
+	] });
+	const { edit, media } = buildLegacyTracktionEdit(project);
+	const original = sidechainProjectEntries();
+	const entries: Record<string, Uint8Array> = { 'project.tracktionedit': Buffer.from(edit) };
+	for (const [id, code] of [['program', 'ab'], ['key', 'ce']] as const) {
+		const item = media.get(id);
+		assert.ok(item);
+		const wave = original[`media/${code.repeat(16)}.wav`];
+		assert.ok(wave);
+		entries[item.path] = wave;
+	}
+	const pcm = await render(entries);
+	for (let channel = 0; channel < 2; ++channel) {
+		assert.deepEqual([8_000, 21_000, 24_010, 40_000].map(frame => pcm.readInt16LE(frame * 4 + channel * 2)), [512, 512, 2048, 512]);
 	}
 });
 

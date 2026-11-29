@@ -43,6 +43,12 @@ with a linear amplitude ramp, eased curve, Bézier curve or gain outside the
 fader range uses the Rust extension in the same plugin. The extension
 interpolates the prepared points against Tracktion's render clock in playback
 and export. Temporary fader previews blend back into the current curve.
+The fader also applies discrete track, bus and master mute at the authored
+sample. Pre-fader sends and detector taps keep receiving their input while
+the mute lane closes the post-fader signal. Independent send, sidechain and
+assignment gain envelopes use the same Rust interpolation in Tracktion's
+routing gain nodes. Assignment gain follows the send taps, and the master
+output gain follows the master fader.
 Tracktion's ripple and insert paste operations move its built-in automation in
 the same undo transaction as the clip edit. The shared editor projects its
 authored curves again when a timeline edit changes their timing. The same Edit
@@ -92,8 +98,7 @@ The shared delivery pipeline encodes and publishes each stem in the archive.
 The Gate uses a Rust envelope processor in a Tracktion built-in plug-in on
 desktop and WASM. Tracktion auxiliary sends carry each key signal from its
 authored fader tap to an inaudible detector return during playback, full mixes,
-and track stems. Keyed Edits apply the project mute and solo decisions after
-the pre-fader taps.
+and track stems.
 
 Individual clip deliveries stage selected sample-anchored and supported
 beat-anchored audio with its detector inputs in a separate Edit. The projection

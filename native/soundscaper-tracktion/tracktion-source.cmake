@@ -30,6 +30,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/tracktion-transport-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-edit-file-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-audio-end-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-render-routing-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-routing-gain-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-delay-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-soundscaper-pan-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-metronome-source.cmake")
@@ -41,6 +42,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_AudioFileUtils.cpp" EXCLUDE
 		PATTERN "tracktion_AudioFileUtils.h" EXCLUDE
 		PATTERN "tracktion_AutomatableEditItem.cpp" EXCLUDE
+		PATTERN "tracktion_AuxSendNode.cpp" EXCLUDE
 		PATTERN "tracktion_Clip.cpp" EXCLUDE
 		PATTERN "tracktion_Clip.h" EXCLUDE
 		PATTERN "tracktion_ClipEffects.cpp" EXCLUDE
@@ -63,6 +65,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_InputDevice.h" EXCLUDE
 		PATTERN "tracktion_EngineBehaviour.h" EXCLUDE
 		PATTERN "tracktion_DeviceManager.cpp" EXCLUDE
+		PATTERN "tracktion_TestNodes.h" EXCLUDE
 		PATTERN "tracktion_TimeStretch.cpp" EXCLUDE
 		PATTERN "tracktion_TimeStretch.h" EXCLUDE
 		PATTERN "tracktion_WarpTimeRenderJob.h" EXCLUDE
@@ -463,6 +466,7 @@ const juce::Array<Clip*>& ClipOwner::getClips() const]=]
 	soundscaper_prepare_tracktion_transport("${source}" "${destination}")
 	soundscaper_prepare_tracktion_delay("${source}" "${destination}")
 	soundscaper_prepare_tracktion_pan("${source}" "${destination}")
+	soundscaper_prepare_tracktion_routing_gain("${source}" "${destination}")
 	soundscaper_prepare_tracktion_metronome("${source}" "${destination}")
 	# A held BPM needs its original double precision across the whole segment.
 	# The Bézier endpoints are floats and can shift a click on a long timeline.

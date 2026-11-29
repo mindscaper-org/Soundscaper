@@ -24,6 +24,10 @@ struct Cursor<'a> {
 // knot without moving a discontinuity by a sample on a supported clock.
 const TIME_EPSILON: f64 = 1e-10;
 
+unsafe fn curve<'a>(points: *const FaderPoint, count: usize) -> &'a [FaderPoint] {
+    if count == 0 { &[] } else { slice::from_raw_parts(points, count) }
+}
+
 impl<'a> Cursor<'a> {
     fn new(points: &'a [FaderPoint], time: f64, fallback: f32) -> Self {
         let next = points.partition_point(|point| point.time <= time + TIME_EPSILON);
@@ -121,14 +125,15 @@ pub unsafe extern "C" fn soundscaper_tracktion_automate_fader(
     gain_count: usize,
     pan: *const FaderPoint,
     pan_count: usize,
+    mute: *const FaderPoint,
+    mute_count: usize,
     gain_ramp: &mut PreviewRamp,
     pan_ramp: &mut PreviewRamp,
     settings: &FaderBlock,
 ) {
-    let gain = if gain_count == 0 { &[] } else { slice::from_raw_parts(gain, gain_count) };
-    let pan = if pan_count == 0 { &[] } else { slice::from_raw_parts(pan, pan_count) };
-    let mut gain = Cursor::new(gain, settings.time, settings.gain);
-    let mut pan = Cursor::new(pan, settings.time, settings.pan);
+    let mut gain = Cursor::new(curve(gain, gain_count), settings.time, settings.gain);
+    let mut pan = Cursor::new(curve(pan, pan_count), settings.time, settings.pan);
+    let mut mute = Cursor::new(curve(mute, mute_count), settings.time, 0.0);
     let gain_override = (settings.gain_preview >= 0.0).then_some(settings.gain_preview);
     let pan_override = (settings.pan_preview <= 1.0).then_some(settings.pan_preview);
     let mono = settings.mono != 0;
@@ -136,7 +141,8 @@ pub unsafe extern "C" fn soundscaper_tracktion_automate_fader(
     let (mut retained, mut crossed) = (0.0, 0.0);
     for frame in 0..frames {
         let time = settings.time + frame as f64 * settings.sample_period;
-        let level = gain_ramp.sample(gain.at(time), gain_override, settings.ramp_frames) * settings.polarity;
+        let level = gain_ramp.sample(gain.at(time), gain_override, settings.ramp_frames)
+            * settings.polarity * (1.0 - mute.at(time));
         let position = pan_ramp.sample(pan.at(time), pan_override, settings.ramp_frames);
         if cached_pan != position {
             (retained, crossed) = pan_coefficients(position, mono);
@@ -155,6 +161,23 @@ pub unsafe extern "C" fn soundscaper_tracktion_automate_fader(
         };
         *left.add(frame) = a * level;
         *right.add(frame) = b * level;
+    }
+}
+
+/// Applies a validated gain envelope in place to one planar Tracktion channel.
+#[no_mangle]
+pub unsafe extern "C" fn soundscaper_tracktion_apply_gain_curve(
+    samples: *mut f32,
+    frames: usize,
+    points: *const FaderPoint,
+    count: usize,
+    time: f64,
+    sample_period: f64,
+    multiplier: f32,
+) {
+    let mut gain = Cursor::new(curve(points, count), time, 1.0);
+    for frame in 0..frames {
+        *samples.add(frame) *= gain.at(time + frame as f64 * sample_period) * multiplier;
     }
 }
 
@@ -180,7 +203,8 @@ mod tests {
             settings.time = offset as f64 * settings.sample_period;
             unsafe {
                 soundscaper_tracktion_automate_fader(left.as_mut_ptr().add(offset), right.as_mut_ptr().add(offset),
-                    3, gain.as_ptr(), gain.len(), core::ptr::null(), 0, &mut gain_ramp, &mut pan_ramp, &settings);
+                    3, gain.as_ptr(), gain.len(), core::ptr::null(), 0, core::ptr::null(), 0,
+                    &mut gain_ramp, &mut pan_ramp, &settings);
             }
         }
         assert_eq!(left, [1.0, 1.5, 2.0, 2.5, 0.5, 0.5]);

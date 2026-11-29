@@ -24,4 +24,8 @@ struct SoundscaperFaderBlock
 
 extern "C" void soundscaper_tracktion_automate_fader (float* left, float* right, size_t frames,
     const SoundscaperFaderPoint* gain, size_t gainCount, const SoundscaperFaderPoint* pan, size_t panCount,
+    const SoundscaperFaderPoint* mute, size_t muteCount,
     SoundscaperFaderPreview* gainPreview, SoundscaperFaderPreview* panPreview, const SoundscaperFaderBlock*);
+
+extern "C" void soundscaper_tracktion_apply_gain_curve (float* samples, size_t frames,
+    const SoundscaperFaderPoint* points, size_t count, double time, double samplePeriod, float multiplier);

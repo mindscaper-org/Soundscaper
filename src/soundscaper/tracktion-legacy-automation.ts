@@ -11,35 +11,44 @@ import type { RationalInput } from '../common/editor/timeline-time.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 
-type StripLane = Readonly<{ lane: AutomationLaneV21; gain: boolean }>;
+type StripParameter = Extract<AutomationLaneV21['address'], { kind: 'strip' }>['parameterId'];
+type StripLane = Readonly<{ lane: AutomationLaneV21; parameter: StripParameter }>;
 type CurvePoint = Readonly<{ frame: number; value: number; linear: boolean }>;
 
 export function buildLegacyTracktionAutomation(project: SoundscaperProject, beatFrame: (beat: RationalInput) => number,
-	playbackRate: number): (source: MixerEndpointV21) => string | undefined {
+	playbackRate: number) {
 	const strips = new Map<string, StripLane[]>();
+	const edges = new Map<string, string>();
+	const edgeIds = new Set(project.mixer.edges.map(({ id }) => id));
+	const framesPerSecond = project.sampleRate * playbackRate;
 	const tracks = new Set(project.tracks.filter(({ type }) => type === 'audio').map(({ id }) => id));
 	const buses = new Set([...project.mixer.groups, ...project.mixer.sends].map(({ id }) => id));
 	for (const lane of project.automationLanes) {
 		const { address } = lane;
-		if (address.kind !== 'strip' || (address.parameterId !== 'gain' && address.parameterId !== 'pan')) throw unsupported('target');
+		if (address.kind === 'edge' && edgeIds.has(address.edgeId)) {
+			edges.set(address.edgeId, envelope(compiledPoints(lane, project, beatFrame), 'SOUNDSCAPERGAIN', framesPerSecond));
+			continue;
+		}
+		if (address.kind !== 'strip') throw unsupported('target');
 		if (address.strip.kind !== 'master' && !(address.strip.kind === 'track' ? tracks : buses).has(address.strip.id)) throw unsupported('target');
 		const key = mixerEndpointKeyV21(address.strip);
-		const entry = { lane, gain: address.parameterId === 'gain' };
+		const entry = { lane, parameter: address.parameterId };
 		const previous = strips.get(key);
 		if (previous) previous.push(entry);
 		else strips.set(key, [entry]);
 	}
-	const curves = new Map<string, string>();
+	const curves = new Map<string, Readonly<{ xml: string; mute: boolean }>>();
 	for (const [key, lanes] of strips) {
 		const master = key === mixerEndpointKeyV21({ kind: 'master' });
-		const native = lanes.map(({ lane, gain }) => stockPoints(lane, gain, project, beatFrame));
+		const native = lanes.map(({ lane, parameter }) => parameter === 'mute' ? null : stockPoints(lane, parameter === 'gain', project, beatFrame));
 		const extended = native.some(points => points === null);
-		curves.set(key, lanes.map(({ lane, gain }, index) => {
-			const points = extended ? compiledPoints(lane, project, beatFrame) : native[index]!;
-			return writeCurve(points, gain, master, extended, project.sampleRate * playbackRate);
-		}).join('\n'));
+		const xml = lanes.map(({ lane, parameter }, index) => extended
+			? envelope(compiledPoints(lane, project, beatFrame), parameter === 'mute' ? 'SOUNDSCAPERMUTE'
+				: parameter === 'gain' ? 'SOUNDSCAPERGAIN' : 'SOUNDSCAPERPAN', framesPerSecond)
+			: stockCurve(native[index]!, parameter === 'gain', master, framesPerSecond)).join('\n');
+		curves.set(key, { xml, mute: lanes.some(({ parameter }) => parameter === 'mute') });
 	}
-	return (source) => curves.get(mixerEndpointKeyV21(source));
+	return { strip: (source: MixerEndpointV21) => curves.get(mixerEndpointKeyV21(source)), edges };
 }
 
 function stockPoints(lane: AutomationLaneV21, gain: boolean, project: SoundscaperProject,
@@ -70,15 +79,27 @@ function compiledPoints(lane: AutomationLaneV21, { tempoMap, sampleRate }: Sound
 	}
 }
 
-function writeCurve(points: readonly CurvePoint[], gain: boolean, master: boolean, extended: boolean, framesPerSecond: number): string {
-	const xml = points.map(({ frame, value, linear }) => {
-		const time = frame / framesPerSecond;
-		if (!Number.isFinite(time) || time < 0 || time > 48 * 3600) throw unsupported('position');
-		return extended ? element('POINT', { time, value, linear })
-			: element('POINT', { t: time, v: gain ? legacyFaderPosition(value) : value, c: linear ? 0 : 1 });
-	}).join('\n');
-	if (extended) return element(gain ? 'SOUNDSCAPERGAIN' : 'SOUNDSCAPERPAN', {}, xml);
+function stockCurve(points: readonly CurvePoint[], gain: boolean, master: boolean, framesPerSecond: number): string {
+	const xml = points.map(({ frame, value, linear }) => element('POINT', {
+		t: seconds(frame, framesPerSecond), v: gain ? legacyFaderPosition(value) : value, c: linear ? 0 : 1,
+	})).join('\n');
 	return element('AUTOMATIONCURVE', { paramID: `${master ? 'master ' : ''}${gain ? 'volume' : 'pan'}` }, xml);
+}
+
+function envelope(points: readonly CurvePoint[], type: string, framesPerSecond: number): string {
+	return element(type, {}, points.map(({ frame, value, linear }) => element('POINT', {
+		time: seconds(frame, framesPerSecond), value, linear,
+	})).join('\n'));
+}
+
+export function tracktionConstantGain(value: number): string {
+	return envelope([{ frame: 0, value, linear: false }], 'SOUNDSCAPERGAIN', 1);
+}
+
+function seconds(frame: number, framesPerSecond: number): number {
+	const time = frame / framesPerSecond;
+	if (!Number.isFinite(time) || time < 0 || time > 48 * 3600) throw unsupported('position');
+	return time;
 }
 
 // Tracktion VolumeAndPan stores the fader position rather than linear gain.

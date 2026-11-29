@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+function(soundscaper_prepare_tracktion_routing_gain source destination)
+	set(graph "modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h")
+	soundscaper_read_tracktion_source("${source}" "${graph}"
+		"8b5bd54999a62e26733c0472cff99c3d9553397d944e904daac4478db7557f2d" code)
+	string(REPLACE [=[
+class GainNode final : public Node
+{
+public:
+]=] [=[
+class GainNode final : public Node
+{
+public:
+    using SoundscaperBlockGain = std::function<void (choc::buffer::ChannelArrayView<float>, juce::Range<int64_t>, float, int)>;
+
+    void setSoundscaperBlockGain (SoundscaperBlockGain gain) { soundscaperBlockGain = std::move (gain); }
+
+    void prepareToPlay (const PlaybackInitialisationInfo&) override
+    {
+        if (soundscaperBlockGain)
+            soundscaperLatency = getNodeProperties().latencyNumSamples;
+    }
+
+]=] code "${code}")
+	string(REPLACE [=[
+        float gain = gainFunction();
+
+        if (gain == lastGain)
+]=] [=[
+        float gain = gainFunction();
+
+        if (soundscaperBlockGain)
+        {
+            soundscaperBlockGain (pc.buffers.audio, pc.referenceSampleRange, gain, soundscaperLatency);
+            return;
+        }
+
+        if (gain == lastGain)
+]=] code "${code}")
+	string(REPLACE "    float lastGain = 0.0f;\n    size_t nodeHash = 0;"
+		"    SoundscaperBlockGain soundscaperBlockGain;\n    int soundscaperLatency = 0;\n    float lastGain = 0.0f;\n    size_t nodeHash = 0;" code "${code}")
+	string(REPLACE [=[
+    std::function<float()> getGainFunction()
+]=] [=[
+    void setSoundscaperBlockGain (GainNode::SoundscaperBlockGain gain) { soundscaperBlockGain = std::move (gain); }
+    const GainNode::SoundscaperBlockGain& getSoundscaperBlockGain() const { return soundscaperBlockGain; }
+
+    std::function<float()> getGainFunction()
+]=] code "${code}")
+	string(REPLACE "    const int busID;\n    std::function<float()> gainFunction;"
+		"    const int busID;\n    GainNode::SoundscaperBlockGain soundscaperBlockGain;\n    std::function<float()> gainFunction;" code "${code}")
+	string(REPLACE [=[
+                ownedNodes.push_back (makeNode<GainNode> (std::move (sends[(size_t) i]), std::move (gainFunction), returnNodeID));
+]=] [=[
+                auto node = std::make_unique<GainNode> (sends[(size_t) i], std::move (gainFunction), returnNodeID);
+                node->setSoundscaperBlockGain (sends[(size_t) i]->getSoundscaperBlockGain());
+                ownedNodes.push_back (std::move (node));
+]=] code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${graph}" CONTENT "${code}" @ONLY)
+
+	set(directory "modules/tracktion_engine/playback/graph")
+	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-routing-gain.inc"
+		"${destination}/${directory}/soundscaper_routing_gain.inc" COPYONLY)
+	set(aux_send "${directory}/tracktion_AuxSendNode.cpp")
+	soundscaper_read_tracktion_source("${source}" "${aux_send}"
+		"58d79bb59e402f758244e9cba74e2ea49b10c293b830d5899f3842f9d2ed5919" code)
+	string(REPLACE "namespace tracktion::inline engine {" [=[
+namespace tracktion::inline engine {
+
+#include "soundscaper_routing_gain.inc"
+]=] code "${code}")
+	string(REPLACE "    isInitialised = true;" [=[
+    setSoundscaperBlockGain (soundscaperRoutingGain (sendPlugin.state, playHeadState, info.sampleRate));
+    isInitialised = true;]=] code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${aux_send}" CONTENT "${code}" @ONLY)
+endfunction()
+
+function(soundscaper_patch_tracktion_output_gain code output)
+	string(REPLACE [=[
+std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at, const CreateNodeParams& params)
+]=] [=[
+std::unique_ptr<Node> createSoundscaperOutputGain (std::unique_ptr<Node> node, const juce::ValueTree& state,
+                                                 const CreateNodeParams& params)
+{
+    if (const auto envelope = state.getChildWithName ("SOUNDSCAPEROUTPUT"); envelope.isValid())
+    {
+        auto gain = soundscaperRoutingGain (envelope, params.processState.playHeadState, params.sampleRate);
+        if (gain)
+        {
+            auto processor = std::make_unique<GainNode> (std::move (node), [] { return 1.0f; });
+            processor->setSoundscaperBlockGain (std::move (gain));
+            return processor;
+        }
+    }
+
+    return node;
+}
+
+std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at, const CreateNodeParams& params)
+]=] code "${code}")
+	string(REPLACE [=[
+    return node;
+}
+
+//==============================================================================
+std::unique_ptr<tracktion::graph::Node> createNodeForSubmixTrack]=] [=[
+    return createSoundscaperOutputGain (std::move (node), at.state, params);
+}
+
+//==============================================================================
+std::unique_ptr<tracktion::graph::Node> createNodeForSubmixTrack]=] code "${code}")
+	string(REPLACE [=[
+    if (auto masterVolPlugin = edit.getMasterVolumePlugin())
+        node = createNodeForPlugin (*masterVolPlugin, nullptr, std::move (node), params);
+
+    return node;
+]=] [=[
+    if (auto masterVolPlugin = edit.getMasterVolumePlugin())
+        node = createNodeForPlugin (*masterVolPlugin, nullptr, std::move (node), params);
+
+    return createSoundscaperOutputGain (std::move (node), edit.state, params);
+]=] code "${code}")
+	set(${output} "${code}" PARENT_SCOPE)
+endfunction()
