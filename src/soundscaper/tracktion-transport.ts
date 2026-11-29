@@ -9,6 +9,20 @@ import { secondsToSampleFrame } from '../common/editor/timeline-time.ts';
 export type StartOnCaptureClock = (sessionId: string, context: EngineAudioContext,
 	confirmStartFrame: (latencyFrames: number) => Promise<number>, signal: AbortSignal) => Promise<void>;
 
+export function createTracktionStartGate(context: EngineAudioContext) {
+	const frame = new BigInt64Array(new SharedArrayBuffer(BigInt64Array.BYTES_PER_ELEMENT));
+	Atomics.store(frame, 0, -1n);
+	return {
+		shared: frame.buffer,
+		release(start: number) {
+			if (!Number.isSafeInteger(start) || start <= secondsToSampleFrame(context.currentTime, context.sampleRate, 'enclosingEnd')) {
+				throw new RangeError('The Tracktion playback start is no longer in the future.');
+			}
+			Atomics.store(frame, 0, BigInt(start));
+		},
+	};
+}
+
 export async function confirmTracktionStartFrame(context: EngineAudioContext, time: number, hook?: ClockedPlaybackStartHook): Promise<number> {
 	const earliest = Math.max(time, context.currentTime + clockedPlaybackStartLeadSeconds(Boolean(hook)));
 	const nextFrame = secondsToSampleFrame(earliest, context.sampleRate, 'enclosingEnd');

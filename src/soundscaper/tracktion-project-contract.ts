@@ -4,6 +4,7 @@ import type { TracktionAudioDeviceCommand, TracktionAudioDeviceReply } from './t
 import type { TracktionAutomationCommand, TracktionAutomationPage } from './tracktion-automation-contract.ts';
 import type { TracktionEffectCommand, TracktionEffectInstallation, TracktionEffectPage } from './tracktion-effect-contract.ts';
 import type { TracktionFilterControl } from './tracktion-filter-contract.ts';
+import type { TracktionHostedOutputCommand, TracktionHostedOutputPacket } from './tracktion-hosted-output-contract.ts';
 import type { TracktionRoutingCommand, TracktionTrackMix, TracktionTrackRouting } from './tracktion-routing-contract.ts';
 
 export const TRACKTION_TRACK_PAGE_SIZE = 64;
@@ -165,6 +166,7 @@ export type TracktionProjectCommand =
 	| (Session & TracktionEffectCommand)
 	| (Session & Readonly<{ kind: 'transportObservation' }>)
 	| (Session & TracktionTransportCommand)
+	| (Session & TracktionHostedOutputCommand)
 	| (Session & TracktionRecordingCommand)
 	| (Session & Readonly<{ kind: 'close' }>);
 
@@ -180,7 +182,9 @@ export type TracktionProjectReply<Command extends TracktionProjectCommand> =
 					: Command extends TracktionAudioDeviceCommand ? TracktionAudioDeviceReply<Command>
 						: Command extends { kind: 'import' | 'render' | 'archive' } ? TracktionEditResult | null
 							: Command extends { kind: 'transportObservation' } ? TracktionTransportObservation
-								: Command extends TracktionTransportCommand | { kind: 'startRecording' } ? TracktionTransportView
+								: Command extends { kind: 'readHostedOutput' } ? TracktionHostedOutputPacket
+								: Command extends { kind: 'completeHostedPlayback' } ? TracktionTransportObservation
+								: Command extends TracktionTransportCommand | { kind: 'startRecording' | 'prepareHostedOutput' } ? TracktionTransportView
 									: Command extends { kind: 'setAutomationPoint' } ? TracktionAutomationPointResult
 										: Command extends { kind: 'finishRecording' } ? TracktionRecordingResult
 											: Command extends { kind: 'close' } ? null : TracktionEditResult;

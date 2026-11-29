@@ -21,7 +21,7 @@ import { authoredWildcardResponseHeaders } from './scripts/lib/static-response-h
 import { enforceStartupGraphBudgets } from './scripts/lib/startup-graph-budget.mjs';
 import { createTranslationCatalogBundlePlugin } from './scripts/lib/translation-catalog-bundle.mjs';
 import { localDownloadPagePlugin } from './scripts/lib/vite-download-page.ts';
-import { tracktionWebEngine } from './scripts/lib/vite-tracktion-web.mjs';
+import { tracktionDesktopWorklet, tracktionWebEngine } from './scripts/lib/vite-tracktion-web.mjs';
 import layerAudacityDesignSystemCss, {
 	getLayeredDesignSystemFiles,
 	isDesignSystemCssFile,
@@ -125,7 +125,7 @@ export default defineConfig({
 				});
 			},
 		},
-		...(productId === 'soundscaper' && !desktopCodecComposition ? [tracktionWebEngine(import.meta.dirname)] : []),
+		...(productId === 'soundscaper' ? [desktopCodecComposition ? tracktionDesktopWorklet() : tracktionWebEngine(import.meta.dirname)] : []),
 		productSubstitutionPlugin({
 			productId, desktopCodecComposition, repositoryRoot: import.meta.dirname,
 		}),

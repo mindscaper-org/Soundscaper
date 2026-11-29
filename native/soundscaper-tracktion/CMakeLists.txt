@@ -85,6 +85,7 @@ if(BUILD_TESTING)
 			native/soundscaper-tracktion/tests/render_peer_test.ts
 			native/soundscaper-tracktion/tests/pipewire_output_test.ts
 			native/soundscaper-tracktion/tests/live_input_peer_test.ts
+			native/soundscaper-tracktion/tests/hosted_output_peer_test.ts
 			native/soundscaper-tracktion/tests/offline_effect_peer_test.ts native/soundscaper-tracktion/tests/plugin_library_test.ts)
 	add_test(NAME soundscaper_tracktion_audio_queue
 		COMMAND "${SOUNDSCAPER_TRACKTION_NODE}" --import tsx --test native/soundscaper-tracktion/tests/audio_queue_test.ts)

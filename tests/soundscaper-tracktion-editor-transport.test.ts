@@ -14,12 +14,14 @@ import { MockAudioContext } from './helpers/mock-audio-context.js';
 
 const sessionId = 'tracktion-transport';
 
-function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirstSelection = false, canOpen = () => true, refreshPlayingProject, startOnCaptureClock }: {
+function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirstSelection = false, canOpen = () => true,
+	refreshPlayingProject, startOnCaptureClock, separateCaptureClockSession }: {
 	prepareOutput?: () => Promise<void>;
 	refuseFirstSelection?: boolean;
 	canOpen?: () => boolean;
 	refreshPlayingProject?: (project: EngineProject, session: string) => Promise<boolean>;
 	startOnCaptureClock?: TracktionEditorPlayback['startOnCaptureClock'];
+	separateCaptureClockSession?: true;
 } = {}) {
 	let cursor = 0;
 	let playing = false;
@@ -43,6 +45,7 @@ function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirs
 	const playback: TracktionEditorPlayback = {
 		...(refreshPlayingProject && { refreshPlayingProject }),
 		...(startOnCaptureClock && { startOnCaptureClock }),
+		...(separateCaptureClockSession && { separateCaptureClockSession }),
 		request: request as TracktionEditorPlayback['request'],
 		open: async (_project, _signal, rate) => { rates.push(rate); return canOpen() ? sessionId : null; },
 		dispose: async () => {},
@@ -86,6 +89,28 @@ test('Tracktion reports graph latency during recorder confirmation and schedules
 		engine.pause();
 		assert.equal(engine.getPlaybackAudibleStartTime(), null);
 		assert.equal(engine.requiresClockedRecordingResume?.(), true);
+	} finally { await engine.dispose(); }
+});
+
+test('desktop ordinary Play opens a device Edit and recording resume reuses its hosted Edit', async () => {
+	const context = new MockAudioContext();
+	const { engine, commands, rates } = fixture({ audioContextFactory: () => context as unknown as AudioContext }, {
+		separateCaptureClockSession: true,
+		async startOnCaptureClock(_session, _clock, confirm) { await confirm(0); },
+	});
+	try {
+		await engine.play();
+		engine.stop();
+		assert.equal(rates.length, 1);
+		await engine.playAt(.25, 120);
+		assert.equal(rates.length, 2);
+		engine.pause();
+		await engine.play({ onBeforeStart: async time => time });
+		assert.equal(rates.length, 2);
+		engine.stop();
+		await engine.play();
+		assert.equal(rates.length, 3);
+		assert.equal(commands.filter(({ kind }) => kind === 'prepareOutput').length, 2);
 	} finally { await engine.dispose(); }
 });
 

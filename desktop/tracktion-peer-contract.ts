@@ -19,6 +19,8 @@ import type { TracktionRenderClipInput } from '../src/soundscaper/tracktion-snap
 
 import { readTracktionAudioDeviceReply } from './tracktion-audio-device-wire.ts';
 import { readTracktionLiveInput, readTracktionLiveInputBlock, type TracktionLiveInputWireBlock } from './tracktion-live-input-wire.ts';
+import { readTracktionHostedOutput } from './tracktion-hosted-output-wire.ts';
+import type { TracktionHostedOutputCommand, TracktionHostedOutputPacket } from '../src/soundscaper/tracktion-hosted-output-contract.ts';
 import type { TracktionEffectScope, TracktionOfflineEffectIdentity } from './tracktion-offline-effects.ts';
 
 export const TRACKTION_CONTROL_BYTES = 64 * 1024;
@@ -52,6 +54,7 @@ export type TracktionCommand =
 	| UseAudioProfile
 	| Readonly<{ kind: 'openCapture'; channelCount: number }>
 	| Readonly<{ kind: 'readCapture'; frames: number }>
+	| TracktionHostedOutputCommand
 	| Readonly<{ kind: 'preparePlaybackEffects' }>
 	| Readonly<{ kind: 'servicePlaybackEffects' }>
 	| Readonly<{ kind: 'transportObservation' }>
@@ -60,6 +63,9 @@ export type TracktionCommand =
 
 export type TracktionReply<Command extends TracktionCommand> = Command extends { kind: 'openCapture' } ? TracktionLiveInput
 	: Command extends { kind: 'readCapture' } ? TracktionLiveInputWireBlock
+	: Command extends { kind: 'readHostedOutput' } ? TracktionHostedOutputPacket<string>
+	: Command extends { kind: 'prepareHostedOutput' } ? TracktionTransportView
+	: Command extends { kind: 'completeHostedPlayback' } ? TracktionTransportObservation
 	: Command extends { kind: 'preparePlaybackEffects' } ? boolean
 	: Command extends { kind: 'servicePlaybackEffects' } ? Readonly<{ processed: number; playing: boolean }>
 	: Command extends { kind: 'project' } ? TracktionProjectPage
@@ -76,7 +82,7 @@ export type TracktionReply<Command extends TracktionCommand> = Command extends {
 								: Command extends { kind: 'finishRecording' } ? TracktionRecordingResult : TracktionEditResult;
 
 const transportKinds = new Set<TracktionCommand['kind']>([
-	'transportStatus', 'prepareOutput', 'play', 'playSelection', 'stop', 'seek', 'setLoop', 'setPlaybackMonitoring',
+	'transportStatus', 'prepareOutput', 'prepareHostedOutput', 'play', 'playSelection', 'stop', 'seek', 'setLoop', 'setPlaybackMonitoring',
 	'setAutomationPreview', 'setRoutingPreview', 'setFilterPreview', 'startRecording',
 ]);
 
@@ -84,7 +90,7 @@ export class TracktionRejectedCommand extends Error {}
 
 export function tracktionEffectCommandScope(command: TracktionCommand): TracktionEffectScope | null {
 	switch (command.kind) {
-		case 'preparePlaybackEffects': case 'servicePlaybackEffects': return 'playback';
+		case 'preparePlaybackEffects': case 'servicePlaybackEffects': case 'readHostedOutput': return 'playback';
 		case 'render': case 'renderPcm': case 'renderPcmFile': return 'render';
 		default: return null;
 	}
@@ -110,6 +116,8 @@ export function inspectTracktionReply<Command extends TracktionCommand>(
 	const { value } = readClosedDomainRecord(parsed, 'Tracktion success', ['ok', 'value']);
 	if (command.kind === 'openCapture') return readTracktionLiveInput(value, command.channelCount) as TracktionReply<Command>;
 	if (command.kind === 'readCapture') return readTracktionLiveInputBlock(value, command.frames) as TracktionReply<Command>;
+	if (command.kind === 'readHostedOutput') return readTracktionHostedOutput(value, command.blocks) as TracktionReply<Command>;
+	if (command.kind === 'completeHostedPlayback') return readTracktionTransport(value, false) as TracktionReply<Command>;
 	if (command.kind === 'preparePlaybackEffects') {
 		if (typeof value !== 'boolean') throw new TypeError('Invalid Tracktion playback effect preparation.');
 		return value as TracktionReply<Command>;

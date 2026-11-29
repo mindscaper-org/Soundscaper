@@ -2,7 +2,6 @@
 
 import { PROJECT_COMMAND_COPY_BY_LOCALE } from '../common/i18n/project-command-copy.js';
 import type { EngineAudioContext } from '../common/editor/engine/public-api.ts';
-import { secondsToSampleFrame } from '../common/editor/timeline-time.ts';
 import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 
 import type { TracktionAudioBuffers } from './tracktion-audio-queue.ts';
@@ -11,7 +10,7 @@ import type {
 	TracktionBrowserPlaybackEnd, TracktionOpenedProject, TracktionProjectBridge, TracktionProjectCommand, TracktionProjectPage, TracktionProjectReply,
 	TracktionTransportObservation, TracktionTransportView,
 } from './tracktion-project-contract.ts';
-import { startTracktionPlayback, startTracktionRecording, type StartOnCaptureClock } from './tracktion-transport.ts';
+import { createTracktionStartGate, startTracktionPlayback, startTracktionRecording, type StartOnCaptureClock } from './tracktion-transport.ts';
 import type { TracktionSnapshotRenderRange } from './tracktion-snapshot-render-contract.ts';
 import { TracktionWebAudio } from './tracktion-web-audio.ts';
 import type { TracktionLocalProject } from './tracktion-web-project-library.ts';
@@ -251,18 +250,14 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 	return {
 		setBrowserOutputDevice: (deviceId) => audio.setOutputDevice(deviceId),
 		async startOnCaptureClock(sessionId, context, confirmStartFrame, signal) {
-			const frame = new BigInt64Array(new SharedArrayBuffer(BigInt64Array.BYTES_PER_ELEMENT));
-			Atomics.store(frame, 0, -1n);
-			const clock = { context, startFrame: frame.buffer };
+			const gate = createTracktionStartGate(context);
+			const clock = { context, startFrame: gate.shared };
 			const request = ((command) => execute(command, clock)) as TracktionProjectBridge['request'];
 			try {
 				const transport = await startTracktionPlayback({ request }, sessionId, undefined, signal);
 				const start = await raceAbortableRead(() => confirmStartFrame(transport.latencyFrames ?? 0), signal, 'immediate');
 				signal.throwIfAborted();
-				if (start <= secondsToSampleFrame(context.currentTime, context.sampleRate, 'enclosingEnd')) {
-					throw new RangeError('The Tracktion playback start is no longer in the future.');
-				}
-				Atomics.store(frame, 0, BigInt(start));
+				gate.release(start);
 			} catch (error) {
 				await execute({ kind: 'stop', sessionId }).catch(() => undefined);
 				throw error;

@@ -51,6 +51,21 @@ export function tracktionWebEngine(root) {
 	};
 }
 
+export function tracktionDesktopWorklet() {
+	return {
+		name: 'soundscaper-tracktion-desktop-worklet',
+		apply: 'build',
+		async buildStart() {
+			const directory = await mkdtemp(resolve(tmpdir(), 'tracktion-desktop-worklet-'));
+			try {
+				await buildTracktionAudioWorklet(directory);
+				const name = 'tracktion-audio-worklet.js';
+				this.emitFile({ type: 'asset', fileName: 'tracktion/' + name, source: await readFile(resolve(directory, name)) });
+			} finally { await rm(directory, { recursive: true, force: true }); }
+		},
+	};
+}
+
 async function prepare(root) {
 	const core = await prepareTracktionWasmCore(root);
 	const directory = await mkdtemp(resolve(tmpdir(), 'tracktion-web-workers-'));

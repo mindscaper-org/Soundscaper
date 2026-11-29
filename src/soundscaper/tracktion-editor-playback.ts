@@ -8,6 +8,7 @@ import { serializeTracktionOperations, uploadDesktopTracktionArchive, type Track
 import type { TracktionEditProjection, TracktionPlaybackArchiveProjection } from './tracktion-edit-projection.ts';
 import type { TracktionLiveEdit } from './tracktion-editor-edit.ts';
 import type { TracktionEditorPlayback } from './tracktion-editor-engine.ts';
+import type { createTracktionDesktopClockedOutput } from './tracktion-desktop-clocked-output.ts';
 import type { TracktionSavedEffectAvailability } from './tracktion-effect-contract.ts';
 import type { TracktionOpenedProject, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
@@ -110,10 +111,24 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 	const serialize = serializeTracktionOperations();
 	const serializeUpload = serializeTracktionOperations();
 	let sessionId: string | null = null;
+	let clockedOutput: ReturnType<typeof createTracktionDesktopClockedOutput> | undefined;
 	const subscribeLoss = desktop.onProjectLost;
+	const request: TracktionProjectBridge['request'] = command => {
+		if (command.kind === 'stop' || command.kind === 'close') clockedOutput?.stop(command.sessionId);
+		return serialize(() => desktop.request(command));
+	};
 	return {
-		request: ((command) => serialize(() => desktop.request(command))) as TracktionProjectBridge['request'],
+		request,
+		...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) ? {
+			separateCaptureClockSession: true as const,
+			async startOnCaptureClock(...args: Parameters<NonNullable<TracktionEditorPlayback['startOnCaptureClock']>>) {
+				const { createTracktionDesktopClockedOutput } = await import('./tracktion-desktop-clocked-output.ts');
+				clockedOutput ??= createTracktionDesktopClockedOutput(request);
+				await clockedOutput.startOnCaptureClock(...args);
+			},
+		} : {}),
 		...(subscribeLoss && { onProjectLost: (listener: Parameters<typeof subscribeLoss>[0]) => subscribeLoss((id, message, clipboard) => {
+			clockedOutput?.stop(id);
 			if (sessionId === id) sessionId = null;
 			listener(id, message, clipboard);
 		}) }),
@@ -131,6 +146,7 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 			return opened;
 		}),
 		dispose: () => serialize(async () => {
+			clockedOutput?.stop();
 			if (sessionId) await desktop.request({ kind: 'close', sessionId });
 			sessionId = null;
 		}),

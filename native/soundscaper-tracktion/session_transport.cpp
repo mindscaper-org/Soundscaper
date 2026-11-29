@@ -56,6 +56,7 @@ Session::~Session()
 void Session::preparePlayback(int blockFrames, bool monoInput)
 {
 	auto& s = *state;
+	if (s.playback && s.playbackBlockFrames == blockFrames && s.hostedMonoInput == monoInput) return;
 	if (s.systemOutput || s.playback != nullptr || blockFrames < 32 || blockFrames > 4096)
 		throw std::invalid_argument("Tracktion playback requires one device block size from 32 to 4096");
 #if JUCE_WASM

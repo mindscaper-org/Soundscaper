@@ -58,6 +58,7 @@ interface ActiveProject {
 	readonly exchange: string;
 	readonly peer: TracktionProjectPeer;
 	readonly savedEffects: boolean;
+	readonly detachedPlayback: boolean;
 	playbackEffectsPrepared: boolean;
 	audioPreferencesApplied: boolean;
 	savedRevision: number;
@@ -260,6 +261,14 @@ export class TracktionProjectService {
 			return active.peer.request(withoutSession(command));
 		});
 		if (command.kind === 'prepareOutput') return this.#prepareOutput(active, signal);
+		if (command.kind === 'prepareHostedOutput' || command.kind === 'readHostedOutput' || command.kind === 'completeHostedPlayback') {
+			if (!active.detachedPlayback) throw new Error('Hosted output requires a detached Tracktion playback Edit.');
+			if (command.kind === 'readHostedOutput') {
+				const packet = await active.peer.request(withoutSession(command));
+				return { ...packet, pcm: Uint8Array.from(Buffer.from(packet.pcm, 'base64')).buffer };
+			}
+			return active.peer.request(withoutSession(command));
+		}
 		if ((command.kind === 'play' || command.kind === 'playSelection') && active.savedEffects && !active.playbackEffectsPrepared) {
 			await active.peer.request({ kind: 'preparePlaybackEffects' });
 			this.#assertOwner(owner, signal);
@@ -333,6 +342,7 @@ export class TracktionProjectService {
 				? { ...location, mode: 'create', sampleRate: command.sampleRate }
 				: { ...location, mode: 'open' });
 			candidate = { owner, directory, scratch, exchange, peer, audioPreferencesApplied: false, savedEffects, playbackEffectsPrepared: false,
+				detachedPlayback: projection !== undefined,
 				savedRevision: 0, savedEdit: initialEdit, id: randomBytes(16).toString('hex') };
 			this.#assertOwner(owner, signal);
 			const opened = await describe(candidate);

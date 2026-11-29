@@ -4,6 +4,7 @@ import { readClosedDomainField, readClosedDomainRecord } from '../src/common/fou
 import { isTracktionAutomationParameter, isTracktionAutomationValue, TRACKTION_AUTOMATION_RANGES } from '../src/soundscaper/tracktion-automation-contract.ts';
 import { isTracktionPlaybackRate } from '../src/soundscaper/tracktion-edit-projection.ts';
 import { isTracktionFilterControl } from '../src/soundscaper/tracktion-filter-contract.ts';
+import { TRACKTION_HOSTED_OUTPUT_MAX_BLOCKS } from '../src/soundscaper/tracktion-hosted-output-contract.ts';
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
 import { readTracktionCompressor, readTracktionTrackOutput } from '../src/soundscaper/tracktion-routing-contract.ts';
 
@@ -56,6 +57,9 @@ const fields = {
 	transportStatus: ['kind', 'sessionId'],
 	transportObservation: ['kind', 'sessionId'],
 	prepareOutput: ['kind', 'sessionId'],
+	prepareHostedOutput: ['kind', 'sessionId'],
+	readHostedOutput: ['kind', 'sessionId', 'blocks'],
+	completeHostedPlayback: ['kind', 'sessionId'],
 	play: ['kind', 'sessionId', 'frame'],
 	playSelection: ['kind', 'sessionId', 'start', 'end'],
 	stop: ['kind', 'sessionId'],
@@ -183,6 +187,9 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 	}
 	if (kind === 'create' && (Number(request.sampleRate) < 8_000 || Number(request.sampleRate) > 192_000)) {
 		throw new TypeError('Invalid Tracktion sample rate.');
+	}
+	if (kind === 'readHostedOutput' && (Number(request.blocks) < 1 || Number(request.blocks) > TRACKTION_HOSTED_OUTPUT_MAX_BLOCKS)) {
+		throw new RangeError('The Tracktion hosted output read is out of range.');
 	}
 	if ((range || rangedRender || kind === 'trim' || kind === 'setLoop' || kind === 'playSelection') && Number(request.start) >= Number(request.end)) {
 		throw new RangeError('The Tracktion range is empty.');

@@ -13,13 +13,14 @@ import { verifyTracktionExistingUi } from './lib/tracktion-existing-ui-check.ts'
 import { verifyTracktionExportAudio } from './lib/tracktion-export-audio-check.ts';
 import { verifyTracktionPlaySelection } from './lib/tracktion-play-selection-check.ts';
 import { verifyTracktionProjectLibrary } from './lib/tracktion-project-library-check.ts';
-import { verifyTracktionDesktopRecording } from './lib/tracktion-recording-check.ts';
+import { verifyTracktionDesktopOverdub, verifyTracktionDesktopRecording } from './lib/tracktion-recording-check.ts';
 
 const args = process.argv.slice(2);
-if (args.some(arg => arg.startsWith('--') && arg !== '--recording' && arg !== '--library')) {
-	throw new Error('Usage: test-tracktion-desktop-stage.mjs [APPLICATION] [--recording | --library]');
+if (args.some(arg => arg.startsWith('--') && !['--recording', '--overdub', '--library'].includes(arg))) {
+	throw new Error('Usage: test-tracktion-desktop-stage.mjs [APPLICATION] [--recording | --overdub | --library]');
 }
 const recording = args.includes('--recording');
+const overdub = args.includes('--overdub');
 const projectLibrary = args.includes('--library');
 const stagedApplication = resolve(args.find((arg) => !arg.startsWith('--')) ?? '.desktop-build/app');
 const scratch = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-stage-'));
@@ -47,15 +48,18 @@ try {
 		assert.equal(nativeEdit, true, 'Playback opened the recovered project in a native Tracktion Edit.');
 		console.log('The existing editor saved, reopened and recovered a desktop library project and played it through Tracktion.');
 	}
-	else if (recording) {
+	else if (recording || overdub) {
 		const captureRoot = join(await application.evaluate(({ app }) => app.getPath('userData')), 'Edit Sessions');
 		await mkdir(captureRoot, { recursive: true });
 		let nativeCapture = false;
 		const captures = watch(captureRoot, (_event, path) => { if (path?.startsWith('capture-')) nativeCapture = true; });
-		try { await verifyTracktionDesktopRecording(window); }
+		try {
+			await (overdub ? verifyTracktionDesktopOverdub(window) : verifyTracktionDesktopRecording(window));
+		}
 		finally { captures.close(); }
 		assert.equal(nativeCapture, true, 'The existing Record command started the native Tracktion capture peer.');
-		console.log('The existing Soundscaper editor recorded native Tracktion audio and supported undo and redo.');
+		console.log(overdub ? 'The Soundscaper editor recorded native Tracktion audio and played the backing Edit on the recorder clock.'
+			: 'The existing Soundscaper editor recorded native Tracktion audio and supported undo and redo.');
 	}
 	else {
 		const sessionRoot = join(profile, 'Edit Sessions');

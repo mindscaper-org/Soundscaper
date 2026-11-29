@@ -8,6 +8,10 @@
 #include "peer_routing.h"
 #include "session.h"
 
+#if ! JUCE_WASM
+#include "peer_hosted_output.h"
+#endif
+
 #include <algorithm>
 #include <stdexcept>
 
@@ -121,15 +125,21 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	const auto& request = *payload;
 	const auto kind = text(request, "kind", 24);
 	const auto integer = [&request](const char* field) { return boundedInteger(request, field); };
-#if JUCE_WASM
 	if (kind == "completeHostedPlayback")
 	{
 		requireFields(request, {});
 		session.completeHostedPlayback();
 		return transportObservation(session);
 	}
-#endif
 #if ! JUCE_WASM
+	if (kind == "prepareHostedOutput")
+	{
+		requireFields(request, {});
+		session.preparePlayback(peer_hosted_output::blockFrames, false);
+		session.primeHostedPlayback();
+		return transportView(session);
+	}
+	if (kind == "readHostedOutput") return peer_hosted_output::read(session, request);
 	if (kind == "preparePlaybackEffects" || kind == "servicePlaybackEffects")
 	{
 		requireFields(request, {});

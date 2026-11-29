@@ -22,6 +22,7 @@ export interface TracktionEditorPlayback extends TracktionProjectBridge {
 	onSessionReplaced?(listener: (sessionId: string) => void): () => void;
 	setBrowserOutputDevice?(deviceId: string): Promise<void>;
 	startOnCaptureClock?: StartOnCaptureClock;
+	separateCaptureClockSession?: true;
 	refreshPlayingProject?(project: EngineProject, sessionId: string, signal?: AbortSignal | null): Promise<boolean>;
 	dispose(): Promise<void>;
 }
@@ -92,7 +93,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine), frequency: engine.setPlaybackFrequencyRange.bind(engine),
 		latency: engine.getPlaybackGraphLatencyFrames.bind(engine), audibleStart: engine.getPlaybackAudibleStartTime.bind(engine),
 	};
-	let active: Readonly<{ project: EngineProject; sessionId: string; rate: number }> | null = null;
+	let active: Readonly<{ project: EngineProject; sessionId: string; rate: number; hosted: boolean }> | null = null;
 	const automationPreview = createTracktionAutomationPreview(playback, () => active?.sessionId ?? null, serialize,
 		address => hasTracktionResonantFilter(active?.project, address));
 	let monitoring: Readonly<{ sessionId: string; rate: number; enabled: boolean; gain: number; pending: Promise<void> }> | null = null;
@@ -129,11 +130,12 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		return result;
 	}
 
-	async function openSession(current: EngineProject, rate: number | undefined, signal: AbortSignal): Promise<string | null> {
+	async function openSession(current: EngineProject, rate: number | undefined, signal: AbortSignal, clocked = false): Promise<string | null> {
 		const speed = rate ?? 1;
-		if (active?.project === current && active.rate === speed) return active.sessionId;
+		const hosted = clocked && playback.separateCaptureClockSession === true;
+		if (active?.project === current && active.rate === speed && active.hosted === hosted) return active.sessionId;
 		const sessionId = await playback.open(current, signal, rate);
-		if (sessionId) active = { project: current, sessionId, rate: speed };
+		if (sessionId) active = { project: current, sessionId, rate: speed, hosted };
 		return sessionId;
 	}
 
@@ -271,7 +273,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		return await serialize(async () => {
 			const current = project;
 			if (!current || signal.aborted) return true;
-			const sessionId = await openSession(current, mode === 'naive' ? rate : undefined, signal);
+			const sessionId = await openSession(current, mode === 'naive' ? rate : undefined, signal, clock !== undefined);
 			if (signal.aborted) return true;
 			if (!sessionId) return false;
 			const { loop, durationFrames } = existing.state();
