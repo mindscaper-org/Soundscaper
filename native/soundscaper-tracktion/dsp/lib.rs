@@ -17,7 +17,9 @@ mod dynamics_true_peak;
 mod fade;
 mod fader;
 mod filter;
+mod fir_equalizer;
 mod gate;
+mod graphic_eq_curve;
 mod hum_removal;
 mod noise_gate;
 #[cfg(not(target_arch = "wasm32"))]

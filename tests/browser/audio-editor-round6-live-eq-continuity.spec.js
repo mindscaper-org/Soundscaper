@@ -27,11 +27,16 @@ test('a live Graphic EQ band edit preserves the already audible recording at unc
 	await expect.poll(() => page.evaluate(time => window.__round6EqOutput.at(-1).time - time, healthyAt)).toBeGreaterThan(.3);
 	const healthy = await page.evaluate(time => window.__round6EqOutput.filter(sample => sample.time > time), healthyAt);
 	expect(Math.min(...healthy.map(sample => sample.rms))).toBeGreaterThan(.2);
+	const baselineRms = healthy.reduce((sum, sample) => sum + sample.rms, 0) / healthy.length;
 	const changedAt = await page.evaluate(() => window.__round6EqOutput.at(-1).time);
 	await band.focus();
 	await band.press('ArrowUp');
 	await expect(band).toHaveAttribute('aria-valuenow', '1');
 	await expect.poll(() => page.evaluate(time => window.__round6EqOutput.at(-1).time - time, changedAt)).toBeGreaterThan(.4);
+	await expect.poll(() => page.evaluate(time => {
+		const samples = window.__round6EqOutput.filter(sample => sample.time > time + .25);
+		return samples.length ? samples.reduce((sum, sample) => sum + sample.rms, 0) / samples.length : 0;
+	}, changedAt)).toBeGreaterThan(baselineRms * 1.06);
 	const changed = await page.evaluate(time => window.__round6EqOutput.filter(sample => sample.time > time), changedAt);
 	console.log('ordinary live Graphic EQ edit native output', {
 		beforeMinimumRms: Math.min(...healthy.map(sample => sample.rms)),

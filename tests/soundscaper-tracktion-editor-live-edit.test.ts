@@ -195,6 +195,28 @@ test('keeps the Click Removal window queued when active settings change', () => 
 	}
 });
 
+test('sends all Graphic EQ bands to the active insert and rebuilds for a different FIR length', () => {
+	function withEq(gain: number, filterLength = 8191) {
+		const gains = Array.from({ length: 31 }, (_, index) => index === 17 ? gain : 0);
+		const effects = [{ id: 'graphic', type: 'audacity-graphic-eq', enabled: true,
+			params: { gains, filterLength, interpolation: 'cosine' } }];
+		return createSoundscaperProject({ ...project, master: { ...project.master, effects } });
+	}
+	const before = snapshot(withEq(0));
+	const after = withEq(5);
+	const change = tracktionLiveRackChange(before, snapshot(after), after);
+	assert.equal(change?.kind, 'setRackEffectSettings');
+	if (change?.kind !== 'setRackEffectSettings') throw new Error('Expected a live Graphic EQ settings update');
+	assert.equal(change.rackId, tracktionRackEffectId('master', null, 'graphic'));
+	assert.equal(change.effectType, 'audacity-graphic-eq');
+	assert.equal(change.settings.filterLength, 8191);
+	assert.equal(change.settings.interpolation, 1);
+	assert.equal(change.settings.band17, 5);
+	assert.equal(Object.keys(change.settings).length, 33);
+	const resized = withEq(5, 2049);
+	assert.equal(tracktionLiveRackChange(snapshot(after), snapshot(resized), resized), null);
+});
+
 test('keeps the underlying rack controls callable after installing the Tracktion controls', () => {
 	const engine = { configureRackEffect: () => 8 };
 	const send = () => { throw new Error('A stopped editor has no live Tracktion insert'); };

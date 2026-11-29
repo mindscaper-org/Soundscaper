@@ -7,7 +7,7 @@ import { canUpdateTracktionRackSettings, isTracktionRackSettingsType, readTrackt
 const effectTypes = new Map(Object.entries(tracktionRackPluginTypes).map(([effect, plugin]): [string, string] => [plugin, effect]));
 // Match the opening tag only. Comparing the remaining XML also checks any automation body.
 const insertPattern = new RegExp(`(<PLUGIN type="(${[...effectTypes.keys()].join('|')})" [^<>]*?soundscaperRackId="([a-f0-9]{64})")([^<>]+?)\\/?>`, 'gu');
-const attributePattern = / ([a-zA-Z]+)="([^"]+)"/gu;
+const attributePattern = / ([a-zA-Z][a-zA-Z0-9]*)="([^"]+)"/gu;
 
 function parseSettings(attrs: string) {
 	return Object.fromEntries(Array.from(attrs.matchAll(attributePattern), match => [match[1], Number(match[2])]));

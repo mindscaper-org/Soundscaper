@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
+import { initializePffft } from '../../src/common/editor/pffft.js';
+import { graphicEqProject } from '../../native/soundscaper-tracktion/tests/graphic_eq_fixture.ts';
 import { multichannelRackCases } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
-import { multichannelRackArchive } from '../helpers/tracktion-wide-rack-archive.ts';
+import { multichannelRackArchive, tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, chooseCommandAction, chooseDropdown, closeDialog, commitInput, disableNativeSavePicker,
-	importFiles, openEffectsForTrack, openExportDialog, waitForProjectActivation } from './audio-editor-test-helpers.js';
+	importFiles, openEffectsForTrack, openExportDialog, readDownloadBytes, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
@@ -28,8 +30,8 @@ test('an unsupported track rack reports the Tracktion error on Play and Export',
 	const editor = await bootEditor(page, '/embed/en/');
 	await importFiles(editor, [createWavFixture({ name: 'Rack rejection.wav', sampleRate: 48_000, duration: 2 })]);
 	const panel = await openEffectsForTrack(editor, 1);
-	await addRackEffect(page, panel, 'track', 'Graphic EQ');
-	await closeDialog(page.getByRole('dialog', { name: 'Graphic EQ', exact: true }));
+	await addRackEffect(page, panel, 'track', 'Filter Curve EQ');
+	await closeDialog(page.getByRole('dialog', { name: 'Filter Curve EQ', exact: true }));
 	await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
 	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot play this project.' })).toBeVisible();
 	await page.getByRole('region', { name: 'Unknown error' }).getByRole('button', { name: 'Close', exact: true }).click();
@@ -38,6 +40,33 @@ test('an unsupported track rack reports the Tracktion error on Play and Export',
 	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot render this project or audio range.' })).toBeVisible();
 	await expect(exportDialog.locator('[data-export-download]')).toBeHidden();
 	expect(await page.evaluate(() => globalThis.timelineBufferStarts)).toBe(0);
+});
+
+test('a saved Graphic EQ rack exports every frame through Tracktion', async ({ page }) => {
+	await initializePffft();
+	const { project, source, pcm, expected } = graphicEqProject();
+	const file = await tracktionAudioFixtureArchive(project, [{ source, pcm }], 'Graphic EQ');
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	const dialog = await openExportDialog(page, editor);
+	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '32-bit Float');
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const link = dialog.locator('[data-export-download]');
+	await expect(link).toHaveAttribute('href', /^blob:/u);
+	const { channels } = readWavePcm(await readDownloadBytes(page, link));
+	expect(channels).toHaveLength(expected.length);
+	for (const [channel, output] of channels.entries()) {
+		const reference = expected[channel];
+		expect(output).toHaveLength(reference.length);
+		let error = 0;
+		for (const [frame, sample] of output.entries()) error = Math.max(error, Math.abs(sample - reference[frame]));
+		expect(error).toBeLessThan(2e-6);
+	}
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
 });
 
 const filters = [

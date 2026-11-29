@@ -23,6 +23,7 @@ export const tracktionRackPluginTypes = {
 	'audacity-classic-filters': 'soundscaperClassicFilter',
 	'audacity-click-removal': 'soundscaperClickRemoval',
 	'audacity-compressor': 'soundscaperAudacityCompressor',
+	'audacity-graphic-eq': 'soundscaperGraphicEq',
 	'audacity-limiter': 'soundscaperAudacityLimiter',
 	'audacity-phaser': 'soundscaperAudacityPhaser',
 	'audacity-reverb': 'soundscaperAudacityReverb',
@@ -81,11 +82,14 @@ const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]
 	reverb: ['decay', 'preDelay'],
 	'audacity-classic-filters': ['family', 'direction', 'order'],
 	'audacity-compressor': ['lookaheadMs'],
+	'audacity-graphic-eq': ['filterLength'],
 	'audacity-limiter': ['lookaheadMs', 'limitTruePeaks'],
 	'audacity-phaser': ['stages'],
 	'audacity-reverb': ['preDelay'],
 	'audacity-distortion': ['mode', 'dcBlock'],
 };
+const graphicEq = AUDACITY_EFFECT_DEFINITIONS['audacity-graphic-eq'].params;
+const graphicEqBandFields = graphicEq.gains.frequencies.map((_: number, index: number) => `band${String(index).padStart(2, '0')}`);
 
 export function isTracktionRackSettingsType(type: unknown): type is TracktionRackSettingsType {
 	return typeof type === 'string' && Object.hasOwn(tracktionRackPluginTypes, type);
@@ -117,6 +121,20 @@ function inRange(number: unknown, minimum: number, maximum: number): number is n
 }
 
 export function readTracktionRackSettings(type: TracktionRackSettingsType, value: unknown): Settings {
+	if (type === 'audacity-graphic-eq') {
+		const settings = readClosedDomainRecord(value, 'Tracktion Graphic EQ settings', ['filterLength', 'interpolation', ...graphicEqBandFields]);
+		const { filterLength, interpolation } = settings;
+		if (!inRange(filterLength, 21, 8191) || !Number.isInteger(filterLength) || filterLength % 2 !== 1
+			|| !inRange(interpolation, 0, graphicEq.interpolation.options.length - 1) || !Number.isInteger(interpolation)) {
+			throw new RangeError('Invalid Tracktion Graphic EQ geometry.');
+		}
+		const bands = graphicEqBandFields.map((field: string) => {
+			const gain = settings[field];
+			if (!inRange(gain, graphicEq.gains.minimum, graphicEq.gains.maximum)) throw new RangeError(`Invalid Tracktion Graphic EQ ${field}.`);
+			return [field, gain] as const;
+		});
+		return { filterLength, interpolation, ...Object.fromEntries(bands) };
+	}
 	if (type === 'noise-gate' || type === 'compressor' || type === 'limiter' || type === 'reverb' || type === 'hum-removal' || isBandDynamicsEffect(type)) {
 		const ranges = editorRanges[type];
 		const settings = readClosedDomainRecord(value, 'Tracktion rack settings', Object.keys(ranges));
@@ -153,6 +171,14 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 	}
 	if (isBandDynamicsEffect(type)) return normalizeBandDynamicsParams(type, input);
 	const settings = normalizeAudacityEffectParams(type, input) as Readonly<Record<string, unknown>>;
+	if (type === 'audacity-graphic-eq') {
+		const { filterLength, interpolation, gains } = settings;
+		if (!Array.isArray(gains)) throw new TypeError('Graphic EQ requires a band gain array.');
+		return readTracktionRackSettings(type, {
+			filterLength, interpolation: graphicEq.interpolation.options.findIndex((option: Readonly<{ value: unknown }>) => option.value === interpolation),
+			...Object.fromEntries(graphicEqBandFields.map((field: string, index: number) => [field, gains[index]])),
+		});
+	}
 	const fields = audacityFields(type);
 	return readTracktionRackSettings(type, Object.fromEntries(Object.entries(settings).map(([field, value]) =>
 		[field, fields[field]?.options?.findIndex(option => option.value === value) ?? (typeof value === 'boolean' ? Number(value) : value)])));

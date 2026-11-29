@@ -13,6 +13,7 @@ import { createBitcrusherProcessor } from '../../../src/common/editor/first-part
 import { createDeesserProcessor } from '../../../src/common/editor/first-party-effects/deesser/dsp.ts';
 import { createMultibandCompressorProcessor } from '../../../src/common/editor/first-party-effects/multiband-compressor/dsp.ts';
 import { createTremoloProcessor } from '../../../src/common/editor/first-party-effects/standard/tremolo-dsp.ts';
+import { initializePffft } from '../../../src/common/editor/pffft.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import type { TracktionTransportView } from '../../../src/soundscaper/tracktion-project-contract.ts';
@@ -259,6 +260,8 @@ for (const { type, initial, change, topology } of [
 		change: { bassDb: 7.2, volumeDb: 4.1 }, topology: null },
 	{ type: 'audacity-distortion', initial: { mode: 'even-harmonics', dcBlock: true, parameter1: 37, parameter2: 43 },
 		change: { parameter1: 83, parameter2: 71 }, topology: { dcBlock: false } },
+	{ type: 'audacity-graphic-eq', initial: { filterLength: 257, interpolation: 'cosine', gains: Array.from({ length: 31 }, (_, index) => index % 5 - 2) },
+		change: { interpolation: 'cubic', gains: Array.from({ length: 31 }, (_, index) => 6 - index % 7) }, topology: { filterLength: 255 } },
 	{ type: 'deesser', initial: { frequency: 5750, threshold: -45.4, reduction: 16 },
 		change: { frequency: 2950, threshold: -30.2, attack: .004 }, topology: null },
 	{ type: 'multiband-compressor', initial: { lowCrossover: 280, lowThreshold: -36, midThreshold: -38, highThreshold: -42 },
@@ -273,6 +276,7 @@ for (const { type, initial, change, topology } of [
 	test(`Tracktion retains ${type} state across an ordinary live edit`, async () => {
 		const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 		assert.ok(executable);
+		if (type === 'audacity-graphic-eq') await initializePffft();
 		const width = 2;
 		const sampleRate = 48_000;
 		const source = { id: 'music', sampleRate, frameCount: 12_071, channelCount: width };

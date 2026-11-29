@@ -12,6 +12,7 @@
 #include "session_room_reverb.h"
 #include "session_hum_removal.h"
 #include "session_click_removal.h"
+#include "session_graphic_eq.h"
 #include "session_saved_compressor.h"
 #include "session_saved_limiter.h"
 
@@ -253,7 +254,8 @@ public:
 		const auto leading = std::llround((startTime - context.editTime.getStart().inSeconds()) * rate);
 		const auto skip = std::clamp(leading, 0LL, static_cast<long long>(context.bufferNumSamples));
 		if (skip == context.bufferNumSamples) return;
-		if (const auto values = settings.take()) Filter::prepare(&processor, rate, &*values);
+		if constexpr (requires { Filter::applyPending(processor); }) Filter::applyPending(processor);
+		else if (const auto values = settings.take()) Filter::prepare(&processor, rate, &*values);
 		const auto planes = buffer->getArrayOfWritePointers();
 		const auto programme = static_cast<std::size_t>(std::min(channels, buffer->getNumChannels()));
 		const auto start = static_cast<std::size_t>(context.bufferStartSample + skip);
@@ -286,6 +288,7 @@ public:
 			else return Filter::compatible(authored, next);
 		};
 		if (!compatible()) throw std::invalid_argument("Changing filter topology requires a new playback graph");
+		if constexpr (requires { Filter::publish(processor, rate, next); }) Filter::publish(processor, rate, next);
 		settings.store(next);
 		return true;
 	}
@@ -340,6 +343,7 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<RoomReverbInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<HumRemovalInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<ClickRemovalInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<GraphicEqInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<SavedCompressorInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<SavedLimiterInsert>>();
 }
