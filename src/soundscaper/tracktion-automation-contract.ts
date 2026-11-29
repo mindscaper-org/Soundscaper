@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+
 export const TRACKTION_AUTOMATION_RANGES = { gainDb: [-100, 6], pan: [-1, 1] } as const;
 export const TRACKTION_AUTOMATION_PAGE_SIZE = 32;
+const textEncoder = new TextEncoder();
 
 export type TracktionAutomationParameter = keyof typeof TRACKTION_AUTOMATION_RANGES;
 
@@ -35,4 +39,9 @@ export function isTracktionAutomationParameter(value: unknown): value is Trackti
 
 export function isTracktionAutomationValue(value: unknown, [minimum, maximum]: readonly [number, number]): value is number {
 	return typeof value === 'number' && Number.isFinite(value) && value >= minimum && value <= maximum;
+}
+
+/** Encode arbitrary project IDs for XML and the fixed-size command envelope. */
+export function tracktionStripToken(id: string): string {
+	return bytesToHex(sha256(textEncoder.encode(JSON.stringify(id))));
 }

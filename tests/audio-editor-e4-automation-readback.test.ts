@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
-import { access } from 'node:fs/promises';
 import test from 'node:test';
 import { createMixerParameterActions } from '../src/common/editor/controller/composition/internal/mixer-parameter-actions.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -11,14 +10,22 @@ import { scheduleAutomationLaneV21 } from '../src/common/editor/engine/automatio
 import { engineAutomationControlMethods } from '../src/common/editor/engine/automation-control-v21.ts';
 import { ENGINE_ASSERT_ACTIVE } from '../src/common/editor/engine/runtime-symbols.ts';
 import type { EngineRuntimeHost } from '../src/common/editor/engine/runtime-types.ts';
+import { createSoundscaperAutomationControllerBinding } from '../src/soundscaper/editor-automation-controller.ts';
 
-for (const module of [
-	'editor-automation-controller.ts',
-	'editor-automation-session.ts',
-	'editor-automation-session-types.ts',
-	'editor-automation-control-value.ts',
-]) test(`the retired automation module ${module} is absent`, async () => {
-	await assert.rejects(access(new URL(`../src/soundscaper/${module}`, import.meta.url)), { code: 'ENOENT' });
+for (const mode of ['touch', 'latch', 'write', 'trim'] as const) test(`cancelled ${mode} restores the future lane schedule without changing history`, () => {
+	const f = fixture();
+	const binding = f.createGestureBinding();
+	try {
+		binding.actions.setMode(mode, 'gain');
+		const token = binding.actions.beginGesture('gain', .7);
+		binding.actions.previewGesture(token, .9);
+		f.context.currentTime = 1.5;
+		binding.actions.cancelGesture(token);
+		assert.equal(f.commits(), 0);
+		assert.ok(f.events.some(event => event.value === .8 && event.time === 4));
+		assert.equal(f.events.at(-1)?.time, 10);
+		assert.equal(binding.actions.getSnapshot().active, false);
+	} finally { binding.dispose(); }
 });
 
 test('the active mixer cancels a preview and restores the future lane without changing history', () => {
@@ -168,6 +175,13 @@ function fixture(options: Readonly<{ loop?: boolean; startFrame?: number; sample
 	const runtime = engine as unknown as EngineRuntimeHost;
 	const preview = (value: number) => engineAutomationControlMethods.previewScheduledParameter.call(runtime, lane.address, value);
 	const restore = () => engineAutomationControlMethods.restoreScheduledAutomationLane.call(runtime, lane);
+	const commit = () => { commits++; throw new Error('Cancel must never publish a command.'); };
+	const createGestureBinding = () => createSoundscaperAutomationControllerBinding({ project,
+		engine: { getState: () => ({ state: 'playing' }), getPositionFrames: engine.getPositionFrames,
+			subscribePosition: () => () => {}, subscribeState: () => () => {},
+			previewScheduledParameter: (_, value) => preview(value), restoreScheduledAutomationLane: restore },
+		actions: { edit: { commit } }, getSnapshot: () => ({ transportState: 'playing' }), subscribe: () => () => {},
+	});
 	const mixer = createMixerParameterActions({
 		getProject: () => project,
 		state: { readOnly: false },
@@ -176,8 +190,8 @@ function fixture(options: Readonly<{ loop?: boolean; startFrame?: number; sample
 			previewScheduledParameter: (_, value) => preview(value),
 			restoreScheduledAutomationLane: restore,
 		},
-		commit: () => { commits++; throw new Error('Cancel must never publish a command.'); },
+		commit,
 	});
-	return { mixer, preview, restore, engine, context, events, packets, registry, lane,
+	return { mixer, preview, restore, engine, context, events, packets, registry, lane, createGestureBinding,
 		onWrite(callback: () => void) { onWrite = callback; }, commits: () => commits };
 }

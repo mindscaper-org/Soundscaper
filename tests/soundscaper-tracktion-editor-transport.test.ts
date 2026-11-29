@@ -188,6 +188,26 @@ test('Play at Speed at unity still requests speed projection admission', async (
 	} finally { await engine.dispose(); }
 });
 
+test('an edit during Tracktion Play Selection keeps its stop boundary and playback origin', async () => {
+	const { engine, commands, project } = fixture();
+	try {
+		assert.ok(project);
+		engine.setPlayRange({ startFrame: 9_000, endFrame: 30_000 });
+		engine.seek(12_000);
+		await engine.play();
+		engine.seek(20_000);
+		await engine.applyProject({ ...project, master: { ...project.master, gain: 0.5 } }, new Map());
+		assert.equal(engine.getState().state, 'playing');
+		assert.equal(engine.getPositionFrames(), 20_000);
+		assert.deepEqual(commands.filter(({ kind }) => kind === 'playSelection'), [
+			{ kind: 'playSelection', sessionId, start: 12_000, end: 30_000 },
+			{ kind: 'playSelection', sessionId, start: 20_000, end: 30_000 },
+		]);
+		engine.stop();
+		assert.equal(engine.getPositionFrames(), 12_000);
+	} finally { await engine.dispose(); }
+});
+
 test('an edit during Tracktion varispeed stages the new mix at the same rate and cursor', async () => {
 	const { engine, commands, rates, project } = fixture();
 	try {

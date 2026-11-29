@@ -27,6 +27,24 @@ std::array<te::AutomatableParameter*, 2> trackAutomationParameters(te::AudioTrac
 	return {};
 }
 
+void Session::setAutomationPreview(const juce::String& stripId, bool mixerStrip, TrackParameter key, std::optional<float> value)
+{
+	for (auto* track : te::getAudioTracks(*state->edit))
+	{
+		if (track->state.getProperty("soundscaperStripId").toString() != stripId
+		    || static_cast<bool>(track->state.getProperty("soundscaperMixerStrip", false)) != mixerStrip) continue;
+		if (auto* fader = track->getVolumePlugin())
+		{
+			const auto pan = key == TrackParameter::pan;
+			if (value && !pan) value = te::gainToVolumeFaderPosition(*value);
+			fader->setSoundscaperPreview(pan, value);
+			return;
+		}
+		break;
+	}
+	throw std::invalid_argument("The Soundscaper mixer strip is unavailable");
+}
+
 AutomationPage Session::trackAutomation(Revision expected, TrackId track, TrackParameter key, std::size_t offset, std::size_t limit) const
 {
 	auto& s = *state;

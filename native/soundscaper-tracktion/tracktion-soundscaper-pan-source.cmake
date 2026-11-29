@@ -8,10 +8,14 @@ function(soundscaper_prepare_tracktion_pan source destination)
 	soundscaper_read_tracktion_source("${source}" "${relative}"
 		"e733f0b64716a5b09f819c88e7af1f92b92bf4560b22e90b7337db25425377c8" code)
 	string(REPLACE "return numInputs;" "return soundscaperPanChannels == 1 ? std::max (2, numInputs) : numInputs;" code "${code}")
+	string(REPLACE "    void setPan (float pan);" [=[
+    void setPan (float pan);
+    void setSoundscaperPreview (bool panParameter, std::optional<float>) noexcept;]=] code "${code}")
 	string(REPLACE "    void setSmoothedValueTargets (TimePosition, bool);" [=[
     const int soundscaperPanChannels;
+    std::atomic<float> soundscaperVolumePreview { -1.0f }, soundscaperPanPreview { 2.0f };
     juce::SmoothedValue<float> rightIntoLeft, leftIntoRight;
-    void setSoundscaperPanTargets (float);
+    void setSoundscaperPanTargets (float, float);
     void applySoundscaperPan (juce::AudioBuffer<float>&, int, int);
     void setSmoothedValueTargets (TimePosition, bool);]=] code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
@@ -31,12 +35,16 @@ function(soundscaper_prepare_tracktion_pan source destination)
 
 void VolumeAndPanPlugin::setSmoothedValueTargets]=] code "${code}")
 	string(REPLACE "    auto sliderPos = getSliderPos() + getVCAPosDelta (time);" [=[
-    auto sliderPos = getSliderPos() + getVCAPosDelta (time);
+    const auto previewVolume = soundscaperVolumePreview.load (std::memory_order_relaxed);
+    const auto previewPan = soundscaperPanPreview.load (std::memory_order_relaxed);
+    const auto sliderPos = (previewVolume < 0.0f ? getSliderPos() : previewVolume) + getVCAPosDelta (time);
+    const auto currentPan = previewPan > 1.0f ? getPan() : previewPan;
     if (soundscaperPanChannels == 1 || soundscaperPanChannels == 2)
     {
-        setSoundscaperPanTargets (sliderPos);
+        setSoundscaperPanTargets (sliderPos, currentPan);
         return;
     }]=] code "${code}")
+	string(REPLACE "(sliderPos, getPan(), getPanLaw(), gainL, gainR)" "(sliderPos, currentPan, getPanLaw(), gainL, gainR)" code "${code}")
 	string(REPLACE [=[
             smoothedGainL.applyGain (buffer->getWritePointer (0, fc.bufferStartSample), fc.bufferNumSamples);
 

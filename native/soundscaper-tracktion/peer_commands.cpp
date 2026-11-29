@@ -189,6 +189,18 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		const auto offset = arrayIndex(request, "offset");
 		return projectPageReply(session.projectPage(offset, trackPageSize), offset);
 	}
+	if (kind == "setAutomationPreview")
+	{
+		requireFields(request, {"stripId", "stripKind", "parameter", "value"});
+		const auto strip = text(request, "stripKind", 10);
+		if (strip != "track" && strip != "mixer-node") throw std::invalid_argument("The Soundscaper mixer strip kind is invalid");
+		const auto parameter = trackParameter(request);
+		const auto gain = parameter == TrackParameter::gainDb;
+		const auto preview = request.getProperty("value").isVoid() ? std::nullopt
+			: std::optional{mixerValue(request, "value", gain ? 0.0f : -1.0f, gain ? 4.0f : 1.0f)};
+		session.setAutomationPreview(text(request, "stripId", 512), strip == "mixer-node", parameter, preview);
+		return transportView(session);
+	}
 	if (kind == "transportStatus" || kind == "prepareOutput" || kind == "play" || kind == "playSelection"
 	    || kind == "stop" || kind == "seek" || kind == "setLoop" || kind == "setPlaybackMonitoring")
 	{

@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-void VolumeAndPanPlugin::setSoundscaperPanTargets (float sliderPos)
+void VolumeAndPanPlugin::setSoundscaperPreview (bool panParameter, std::optional<float> value) noexcept
+{
+    if (panParameter)
+        soundscaperPanPreview.store (value.value_or (2.0f), std::memory_order_relaxed);
+    else
+        soundscaperVolumePreview.store (value.value_or (-1.0f), std::memory_order_relaxed);
+}
+
+void VolumeAndPanPlugin::setSoundscaperPanTargets (float sliderPos, float position)
 {
     const auto fader = volumeFaderPositionToGain (sliderPos) * (polarity ? -1.0f : 1.0f);
-    const auto position = getPan();
     const auto halfPi = juce::MathConstants<double>::halfPi;
     if (soundscaperPanChannels == 1)
     {

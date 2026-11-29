@@ -8,7 +8,74 @@ import { createSoundscaperProject } from '../../src/soundscaper/editor-project.t
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 
+test.describe('Tracktion live automation', () => {
+	test.use({ browserCoverage: false, bypassCSP: true });
+	test('auditions Touch, restores the Tracktion curve on Escape, and continues after release', async ({ page }) => {
+		const { project, editor, volume, readFrame, readPeak } = await openTracktionAutomation(page, 'touch');
+		const opened = await persistedProject(page, project.id);
+		const gainAt = (gain) => .25 * Math.SQRT1_2 * gain;
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(readPeak).toBeCloseTo(gainAt(.2), 4);
+		await volume.focus();
+		await page.keyboard.down('ArrowLeft');
+		await expect.poll(readPeak, { timeout: 3000 }).toBeGreaterThan(gainAt(.3));
+		await page.keyboard.press('Escape'); await page.keyboard.up('ArrowLeft');
+		await expect.poll(readPeak).toBeCloseTo(gainAt(.2), 4);
+		await expect.poll(readFrame, { timeout: 10_000 }).toBeGreaterThan(210_000);
+		await expect.poll(readPeak).toBeCloseTo(gainAt(.8), 4);
+		const stored = await persistedProject(page, project.id);
+		expect(stored.automationLanes).toEqual(opened.automationLanes);
+		expect(stored.revision).toBe(opened.revision);
+		await volume.focus();
+		await page.keyboard.down('ArrowLeft');
+		const start = await readFrame();
+		await expect.poll(readFrame).toBeGreaterThan(start + 4_800);
+		const releasedAt = await readFrame();
+		await page.keyboard.up('ArrowLeft');
+		await expect.poll(readFrame, { timeout: 10_000 }).toBeGreaterThan(releasedAt + 12_000);
+		await expect.poll(async () => (await persistedProject(page, project.id)).automationLanes[0].points
+			.some(({ id }) => id.startsWith('automation-capture-'))).toBe(true);
+		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+	});
+
+	for (const mode of ['latch', 'write']) test(`${mode} samples the Tracktion clock until Stop`, async ({ page }) => {
+		const { project, editor, volume, readFrame, readPeak } = await openTracktionAutomation(page, mode);
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		if (mode === 'latch') {
+			await expect.poll(readPeak).toBeCloseTo(.25 * Math.SQRT1_2 * .2, 4);
+			await volume.focus(); await page.keyboard.press('ArrowLeft');
+		}
+		await expect.poll(readPeak).toBeGreaterThan(.12);
+		const active = await readFrame();
+		await expect.poll(readFrame).toBeGreaterThan(active + 9_600);
+		expect(await readPeak()).toBeGreaterThan(.12);
+		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+		await expect.poll(async () => (await persistedProject(page, project.id)).automationLanes[0].points
+			.findLast(({ id }) => id.startsWith('automation-capture-'))?.position ?? -1).toBeGreaterThan(active);
+	});
+});
+
+async function openTracktionAutomation(page, mode) {
+	const { project, blob } = await archive(`tracktion-${mode}`);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Automation.sscape', mimeType: 'application/zip',
+		buffer: Buffer.from(await blob.arrayBuffer()) });
+	await expect(editor).toHaveAttribute('data-project-id', project.id); await waitForProjectActivation(editor);
+	const row = editor.locator('[data-track-row][data-track-id="voice"]');
+	await chooseTrackMenuAction(page, editor, row, 'Add automation');
+	await row.getByRole('combobox', { name: 'Automation mode' }).selectOption(mode);
+	const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+	return { project, editor, volume: row.getByRole('slider', { name: 'Volume', exact: true }),
+		readFrame: async () => Number(await playhead.getAttribute('aria-valuenow')),
+		readPeak: () => page.evaluate(() => {
+			const window = globalThis.__tracktionListening.streams[0]?.slice(-512) ?? [];
+			return window.length === 512 ? Math.max(...window) : -1;
+		}),
+	};
+}
 
 for (const mode of ['read', 'touch']) for (const native of [false, true]) for (const cancel of [false, true]) {
 	test(`cancelled ${mode} retains the future gain step, native=${native}, cancel=${cancel}`, async ({ page, browserName }) => {

@@ -18,6 +18,7 @@ namespace juce
 {
 class File;
 class MidiBuffer;
+class String;
 template <typename Sample> class AudioBuffer;
 }
 
@@ -228,6 +229,7 @@ public:
 	void seek(Frame);
 	void setLoop(bool enabled, Frame start, Frame end);
 	void setPlaybackMonitoring(bool metronome, float gain, double rate);
+	void setAutomationPreview(const juce::String& stripId, bool mixerStrip, TrackParameter, std::optional<float>);
 	Frame playbackPosition() const;
 	void stop();
 	void completeHostedPlayback();

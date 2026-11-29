@@ -20,7 +20,7 @@ import { createSoundscaperPlaybackProjectService } from '../editor-project-playb
 import { hasSoundscaperProjectOpenRecovery, withSoundscaperProjectRecovery } from '../editor-project-recovery-binding.ts';
 import { createSoundscaperScapeNativeRuntime } from '../editor-scape-native.ts';
 import { createTracktionEditorEngine } from '../tracktion-editor-engine.ts';
-import { withTracktionEditorFreeze } from '../tracktion-editor-freeze.ts';
+import { withTracktionEditorWorkflows } from '../tracktion-editor-workflows.ts';
 import { createTracktionEditorPlayback } from '../tracktion-editor-playback.ts';
 import { createTracktionEditorProjectEnvironment } from '../tracktion-editor-project-environment.ts';
 import type { TracktionDesktopLiveInput } from '../tracktion-live-input-contract.ts';
@@ -85,7 +85,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 				return await createTracktionAudioMixStream(store)(request);
 			} }),
 		});
-		return withTracktionEditorFreeze(withSoundscaperProjectRecovery(controller, store), store, playback);
+		return withTracktionEditorWorkflows(withSoundscaperProjectRecovery(controller, store), store, playback);
 	},
 	constructionCleanupMessage: 'Soundscaper startup and cleanup both failed.',
 	controllerAndEnvironmentDisposalMessage: 'Soundscaper editor cleanup failed.',

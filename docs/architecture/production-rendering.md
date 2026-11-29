@@ -144,6 +144,12 @@ committed curve. Scheduling resolves authored lane time through the shared time
 model and is owned by
 [`automation-lane-scheduler-v21.ts`](../../src/common/editor/engine/automation-lane-scheduler-v21.ts).
 
+During Tracktion playback, the same gesture controller follows Tracktion's
+transport position. Gain and pan gestures publish temporary targets to the
+native fader, where Tracktion smooths them. Escape and gesture retirement clear
+the targets so the authored curve continues at the current playhead. The
+temporary values stay outside the Edit file, revision, and undo history.
+
 ## Mixer graph and latency compensation
 
 The mixer is an explicit graph. Nodes and edges describe track assignment,

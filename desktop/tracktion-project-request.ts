@@ -61,6 +61,7 @@ const fields = {
 	seek: ['kind', 'sessionId', 'frame'],
 	setLoop: ['kind', 'sessionId', 'enabled', 'start', 'end'],
 	setPlaybackMonitoring: ['kind', 'sessionId', 'enabled', 'gain', 'rate'],
+	setAutomationPreview: ['kind', 'sessionId', 'stripId', 'stripKind', 'parameter', 'value'],
 	startRecording: ['kind', 'sessionId', 'revision', 'trackId', 'frame'],
 	finishRecording: ['kind', 'sessionId', 'revision', 'discard'],
 	close: ['kind', 'sessionId'],
@@ -102,6 +103,14 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 	}
 	if ('parameter' in request && !isTracktionAutomationParameter(request.parameter)) {
 		throw new TypeError('Invalid Tracktion automation parameter.');
+	}
+	if (kind === 'setAutomationPreview') {
+		if (typeof request.stripId !== 'string' || !/^[a-f0-9]{64}$/u.test(request.stripId)
+			|| (request.stripKind !== 'track' && request.stripKind !== 'mixer-node')
+			|| (request.value !== null && !isTracktionAutomationValue(request.value, request.parameter === 'gainDb' ? [0, 4] : [-1, 1]))) {
+			throw new TypeError('Invalid Tracktion automation preview.');
+		}
+		return request as TracktionProjectCommand;
 	}
 	if (kind === 'setAutomationPoint' && (!isTracktionAutomationParameter(request.parameter)
 		|| !isTracktionAutomationValue(request.value, TRACKTION_AUTOMATION_RANGES[request.parameter])
