@@ -183,6 +183,12 @@ when the source-bound manifests still declare them `ci-generated` and the
 installed package contains no corresponding payload. Tagged package audits
 require the full built payload closure.
 
+In **Desktop preview and nightly**, the professional-native self-test harness
+uses committed authenticated AI runtime snapshots. This lets the native matrix
+start as soon as its verified source cache is available. Packaging waits for
+the native test results and the published AI runtime handoffs from the current
+run.
+
 Pinned GitHub release downloads can recover from a failing public download URL
 through the official release-asset API. The fallback selects the exact tag,
 filename and original URL; existing archive length, SHA-256 and native

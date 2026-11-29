@@ -451,13 +451,13 @@ jobs:
 
   professional-native-build:
     name: Build and self-test professional-native targets
-    needs: [professional-native-source, prepare-assistance-runtime-handoff]
+    # The self-test harness uses the committed AI runtime snapshots.
+    needs: professional-native-source
     permissions:
       contents: read
     uses: ./.github/workflows/soundscaper-professional-native-build.yml
     with:
       source-cache-artifact: desktop-professional-native-source-cache
-      assistance-runtime-handoff-artifact-prefix: assistance-runtime-handoff
 
   milestone-5-native-audit-source:
     name: Verify additional Framescaper package-audit sources
