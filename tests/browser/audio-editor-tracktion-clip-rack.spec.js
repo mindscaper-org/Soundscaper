@@ -7,7 +7,7 @@ import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, chooseDropdown, clipByName, closeDialog, commitInput, disableNativeSavePicker,
 	importFiles, openClipProperties, openExportDialog, readDownloadBytes, showClipTimingFields } from './audio-editor-test-helpers.js';
-import { setClipGain } from './audio-editor-clip-settings-test-helpers.js';
+import { chooseClipMediaSetting, setClipGain } from './audio-editor-clip-settings-test-helpers.js';
 import { setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
@@ -54,8 +54,8 @@ test('Clip Properties feeds clip gain and fade into a Tracktion filter before it
 	]);
 });
 
-test('Clip Properties keeps a Tracktion delay tail past the last clip in playback and export', async ({ page }) => {
-	const { editor, input } = await prepareClipRack(page, 'Feedback delay', { time: 4.5, mix: 1, feedback: 0 });
+for (const channelCount of [1, 2]) test(`Clip Properties keeps a Tracktion delay tail on a ${channelCount}-channel clip in playback and export`, async ({ page }) => {
+	const { editor, input } = await prepareClipRack(page, 'Feedback delay', { time: 4.5, mix: 1, feedback: 0 }, channelCount);
 	const exported = await exportSamples(page, editor, { includeTail: true });
 	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: bodyFrames + delayFrames }]);
 	expect(exported.length).toBe(bodyFrames + delayFrames);
@@ -82,17 +82,46 @@ test('Clip Properties uses the Tracktion Gate and bypasses the clip rack on dema
 	]);
 });
 
-async function prepareClipRack(page, name, params) {
+for (const channelCount of [1, 2]) test(`Tracktion plays and exports clip polarity and Invert inserts with ${channelCount} source channels`, async ({ page }) => {
 	await disableNativeSavePicker(page);
 	await observeTracktionRenders(page);
 	await installTracktionListeningCapture(page);
 	const editor = await bootEditor(page, '/embed/en/');
-	const fixture = createWavFixture({ name: 'Clip rack source.wav', sampleRate, frequency: 1000, duration: .5, channelCount: 2 });
+	const fixture = createWavFixture({ name: 'Polarity.wav', sampleRate, frequency: 1000, duration: .5, channelCount });
+	await importFiles(editor, [fixture]);
+	const panel = await openClipProperties(page, editor, clipByName(editor, fixture.name));
+	await showClipTimingFields(panel);
+	const frames = [942, 2923, 4753, 16_623];
+	const original = await exportSamples(page, editor);
+	expect(Math.abs(original[frames[0]])).toBeGreaterThan(.1);
+	const originalPlayback = await playClipSamples(page, editor, frames, 0);
+	await editor.getByRole('button', { name: 'Play', exact: true }).waitFor();
+	await chooseClipMediaSetting(panel, 'Invert');
+	const inverted = await exportSamples(page, editor);
+	for (const frame of frames) expect(inverted[frame]).toBeCloseTo(-original[frame], 4);
+	const invertedPlayback = await playClipSamples(page, editor, frames, 1);
+	for (const [index, value] of invertedPlayback.entries()) expect(value).toBeCloseTo(-originalPlayback[index], 4);
+	await editor.getByRole('button', { name: 'Play', exact: true }).waitFor();
+	await panel.getByText('Effects', { exact: true }).click();
+	await addRackEffect(page, panel, 'track', 'Invert');
+	const twice = await exportSamples(page, editor);
+	for (const frame of frames) expect(twice[frame]).toBeCloseTo(original[frame], 4);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([
+		{ start: 0, end: bodyFrames }, { start: 0, end: bodyFrames }, { start: 0, end: bodyFrames },
+	]);
+});
+
+async function prepareClipRack(page, name, params, channelCount = 2) {
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	const fixture = createWavFixture({ name: 'Clip rack source.wav', sampleRate, frequency: 1000, duration: .5, channelCount });
 	// A short silent lead-in leaves the stock clip-start de-click ramp outside the test input.
 	for (let frame = 0; frame < bodyFrames; frame++) {
-		const offset = 44 + frame * 4;
+		const offset = 44 + frame * channelCount * 2;
 		fixture.buffer.writeInt16LE(frame < 480 ? 0 : 12_288, offset);
-		fixture.buffer.writeInt16LE(frame < 480 ? 0 : -4096, offset + 2);
+		if (channelCount === 2) fixture.buffer.writeInt16LE(frame < 480 ? 0 : -4096, offset + 2);
 	}
 	await importFiles(editor, [fixture]);
 	const panel = await openClipProperties(page, editor, clipByName(editor, fixture.name));
@@ -110,7 +139,8 @@ async function prepareClipRack(page, name, params) {
 	const { clips: [clip] } = await persistedProject(page, await editor.getAttribute('data-project-id'));
 	expect(clip.fadeOutFrames).toBe(fadeFrames);
 	expect(clip.gain).toBeCloseTo(10 ** (-6 / 20), 7);
-	const input = readWavePcm(fixture.buffer).channels[0].map((sample, frame) => sample * clip.gain
+	const trackGain = channelCount === 1 ? Math.SQRT1_2 : 1;
+	const input = readWavePcm(fixture.buffer).channels[0].map((sample, frame) => sample * clip.gain * trackGain
 		* evaluateClipFadeAt(frame, bodyFrames, clip.fadeInFrames, 'in', clip.fadeInShape)
 		* evaluateClipFadeAt(frame, bodyFrames, fadeFrames, 'out', clip.fadeOutShape));
 	return { editor, input, panel };
@@ -118,9 +148,13 @@ async function prepareClipRack(page, name, params) {
 
 async function expectClipSamples(page, editor, exported, expected, frames) {
 	for (const frame of frames) expect(exported[frame]).toBeCloseTo(expected[frame], 4);
-	await editor.getByRole('button', { name: 'Play', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 12_000 })
-		.toBeGreaterThan(frames.at(-1));
-	const played = await page.evaluate(frames => frames.map(frame => globalThis.__tracktionListening.streams[0][frame]), frames);
+	const played = await playClipSamples(page, editor, frames, 0);
 	for (const [index, frame] of frames.entries()) expect(played[index]).toBeCloseTo(expected[frame], 4);
+}
+
+async function playClipSamples(page, editor, frames, stream) {
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(stream => globalThis.__tracktionListening.streams[stream]?.length ?? 0, stream), { timeout: 12_000 })
+		.toBeGreaterThan(frames.at(-1));
+	return page.evaluate(({ frames, stream }) => frames.map(frame => globalThis.__tracktionListening.streams[stream][frame]), { frames, stream });
 }

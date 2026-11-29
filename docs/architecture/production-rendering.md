@@ -124,7 +124,10 @@ effective fade windows feed the rack, so filter releases and feedback
 repeats continue after the clip's input ends. The clip graph schedules
 the authored rack's bounded tail. Normal playback includes that tail
 even on the last clip, and the delivery planner controls whether an
-export includes it.
+export includes it. The clip's Invert switch and Invert rack inserts use
+the Tracktion Volume and Pan plug-in's polarity control. Converted effects
+that process each input channel independently preserve the incoming channel
+count before the mixer applies panning.
 
 The shared partial-overlap resolver supplies Tracktion with the effective clip
 fade windows for playback and renders. Contained clips sum at their authored

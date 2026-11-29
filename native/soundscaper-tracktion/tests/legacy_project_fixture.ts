@@ -24,7 +24,7 @@ export async function legacySoundscaperArchive({ effect = false, bus = false, au
 	const project = createSoundscaperProject({
 		title, sources: [source],
 		...(selection && { selection: { ...selection, trackIds: ['one'], clipIds: [] } }),
-		...(effect ? { master: { effects: [{ id: 'effect', type: 'audacity-invert', enabled: true, params: {} }] } } : {}),
+		...(effect ? { master: { effects: [{ id: 'effect', type: 'audacity-phaser', enabled: true, params: {} }] } } : {}),
 		...(bus ? { mixer: drumBus() } : aux ? { mixer: auxBus(aux) } : {}),
 		...(automation ? { automationLanes: [{
 			id: 'gain-lane', address: { kind: 'strip', strip: { kind: 'track', id: 'one' }, parameterId: 'gain' },

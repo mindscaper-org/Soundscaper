@@ -56,7 +56,15 @@ function(soundscaper_patch_tracktion_clip_rack_graph input output)
 		"        TimeRange timeRange;\n        bool allowDefaultDecay;\n    };\n\n    std::vector<ClipNodeEntry>" code "${code}")
 	string(REPLACE "combiner->addInput (std::move (e.node), e.timeRange);"
 		"combiner->addInput (std::move (e.node), e.timeRange, e.allowDefaultDecay);" code "${code}")
-	set(${output} "${code}" PARENT_SCOPE)
+	# A polarity insert changes the sign of the incoming channels without
+	# introducing a stereo conversion before the strip's own panning stage.
+	string(REPLACE "    const int pluginInputChannels = mainInputBus.getNumChannels();" [=[
+    const bool preserveChannels = plugin.state.getProperty ("soundscaperPreserveChannels", false);
+    const int pluginInputChannels = preserveChannels ? incomingChannels : mainInputBus.getNumChannels();]=] patched "${code}")
+	if(patched STREQUAL code)
+		message(FATAL_ERROR "The Tracktion plug-in channel preservation patch no longer matches")
+	endif()
+	set(${output} "${patched}" PARENT_SCOPE)
 endfunction()
 
 function(soundscaper_prepare_tracktion_clip_combiner source destination)

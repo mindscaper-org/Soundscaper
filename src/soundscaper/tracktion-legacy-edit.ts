@@ -211,7 +211,7 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	const { sampleRate } = project;
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (durationFrames === undefined || timelineStartFrame === undefined) unsupported('unresolved audio clips');
-	if (clip.inverted || clip.envelope.length || clip.groupId || clip.avLinkId || (!timelineOnly && clip.binItemId)
+	if (clip.envelope.length || clip.groupId || clip.avLinkId || (!timelineOnly && clip.binItemId)
 		|| Object.keys(clip.opaqueExtensions).length) unsupported('audio clip processing or links');
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');
