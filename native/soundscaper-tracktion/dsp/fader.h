@@ -18,7 +18,7 @@ struct SoundscaperFaderPreview
 struct SoundscaperFaderBlock
 {
     double time, samplePeriod;
-    float gain, pan, gainPreview, panPreview, polarity;
+    float gain, pan, gainPreview, panPreview, postGain;
     uint32_t rampFrames, mono;
 };
 

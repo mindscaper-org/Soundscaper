@@ -12,8 +12,27 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { projectForTracktionEdit } from '../src/soundscaper/tracktion-editor-render.ts';
 import { stageLegacyTracktionArchive } from '../src/soundscaper/tracktion-legacy-archive.ts';
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
+import { projectTracktionMix, readTracktionMixProject } from '../src/soundscaper/tracktion-mix-project.ts';
 import { rewriteScapeManifest } from './helpers/scape-archive-rewrite.js';
 import { tracktionFolderProject } from './helpers/tracktion-folder-project.ts';
+import { tracktionVcaProject } from './helpers/tracktion-vca-project.ts';
+
+test('a neutral-master delivery keeps bus and track VCA gains while its mute override opens them', () => {
+	const { project: base } = tracktionVcaProject();
+	const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer,
+		vcas: base.mixer.vcas.map(vca => ({ ...vca, mute: true })) } });
+	const neutral = readTracktionMixProject(projectTracktionMix(project, { includeMaster: false, respectMuteSolo: false }));
+	assert.ok(neutral);
+	assert.deepEqual(neutral.mixer.vcas.map(({ gain, mute, members }) => ({ gain, mute, members })), [
+		{ gain: .5, mute: false, members: [{ kind: 'track', id: 'voice' }, { kind: 'mixer-node', id: 'group' }] },
+		{ gain: .5, mute: false, members: [{ kind: 'track', id: 'voice' }, { kind: 'mixer-node', id: 'post' }] },
+	]);
+	assert.equal(project.mixer.vcas[1]?.mute, true);
+	assert.equal(project.mixer.vcas[1]?.members.at(-1)?.kind, 'master');
+	const stem = stemProject(project, 'voice');
+	assert.equal(stem.mixer.vcas[1]?.mute, true);
+	assert.deepEqual(stem.mixer.vcas[1]?.members, [{ kind: 'track', id: 'voice' }, { kind: 'mixer-node', id: 'post' }]);
+});
 
 test('plays reversed MIDI as a trimmed WaveClip alongside inline notes on the same track', () => {
 	const note = { id: 'voice', pitch: 69, startFrame: 0, durationFrames: 48_000, channel: 0, velocity: 100 };

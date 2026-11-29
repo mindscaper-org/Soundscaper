@@ -53,7 +53,7 @@ pub struct FaderBlock {
     pan: f32,
     gain_preview: f32,
     pan_preview: f32,
-    polarity: f32,
+    post_gain: f32,
     ramp_frames: u32,
     mono: u32,
 }
@@ -93,7 +93,7 @@ pub unsafe extern "C" fn soundscaper_tracktion_automate_fader(
     for frame in 0..frames {
         let time = settings.time + frame as f64 * settings.sample_period;
         let level = gain_ramp.sample(gain.at(time), gain_override, settings.ramp_frames)
-            * settings.polarity * (1.0 - mute.at(time));
+            * settings.post_gain * (1.0 - mute.at(time));
         let position = pan_ramp.sample(pan.at(time), pan_override, settings.ramp_frames);
         if cached_pan != position {
             (retained, crossed) = pan_coefficients(position, mono);
@@ -174,7 +174,7 @@ mod tests {
         let gain = [point(0.0, 1.0, true), point(0.5, 3.0, false), point(0.5, 0.5, false)];
         let mut settings = FaderBlock {
             time: 0.0, sample_period: 0.125, gain: 1.0, pan: 0.0,
-            gain_preview: -1.0, pan_preview: 2.0, polarity: 1.0, ramp_frames: 4, mono: 0,
+            gain_preview: -1.0, pan_preview: 2.0, post_gain: 0.25, ramp_frames: 4, mono: 0,
         };
         let mut left = [1.0; 6];
         let mut right = [-1.0; 6];
@@ -187,7 +187,7 @@ mod tests {
                     &mut gain_ramp, &mut pan_ramp, &settings);
             }
         }
-        assert_eq!(left, [1.0, 1.5, 2.0, 2.5, 0.5, 0.5]);
+        assert_eq!(left, [0.25, 0.375, 0.5, 0.625, 0.125, 0.125]);
         assert_eq!(right, left.map(|value| -value));
     }
 

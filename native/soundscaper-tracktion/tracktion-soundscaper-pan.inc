@@ -4,6 +4,9 @@
 
 void VolumeAndPanPlugin::readSoundscaperAutomation()
 {
+    const auto vcaGain = static_cast<float> (state.getProperty ("soundscaperVcaGain", 1.0));
+    if (std::isfinite (vcaGain) && vcaGain >= 0.0f)
+        soundscaperVcaGain = vcaGain;
     soundscaperGainCurve = readSoundscaperFaderCurve (state.getChildWithName ("SOUNDSCAPERGAIN"), 0.0, 4.0);
     soundscaperPanCurve = readSoundscaperFaderCurve (state.getChildWithName ("SOUNDSCAPERPAN"), -1.0, 1.0);
     soundscaperMuteCurve = readSoundscaperFaderCurve (state.getChildWithName ("SOUNDSCAPERMUTE"), 0.0, 1.0);
@@ -22,7 +25,7 @@ bool VolumeAndPanPlugin::applySoundscaperAutomation (const PluginRenderContext& 
         fc.editTime.getStart().inSeconds(), 1.0 / soundscaperFaderRate,
         volumeFaderPositionToGain (getSliderPos() + vca), getPan(),
         previewVolume < 0.0f ? -1.0f : volumeFaderPositionToGain (previewVolume + vca), previewPan,
-        polarity ? -1.0f : 1.0f, static_cast<uint32_t> (soundscaperFaderRate * smoothingRampTimeSeconds),
+        polarity ? -soundscaperVcaGain : soundscaperVcaGain, static_cast<uint32_t> (soundscaperFaderRate * smoothingRampTimeSeconds),
         soundscaperPanChannels == 1 ? 1u : 0u
     };
     soundscaper_tracktion_automate_fader (fc.destBuffer->getWritePointer (0, fc.bufferStartSample),
@@ -43,7 +46,7 @@ void VolumeAndPanPlugin::setSoundscaperPreview (bool panParameter, std::optional
 
 void VolumeAndPanPlugin::setSoundscaperPanTargets (float sliderPos, float position)
 {
-    const auto fader = volumeFaderPositionToGain (sliderPos) * (polarity ? -1.0f : 1.0f);
+    const auto fader = volumeFaderPositionToGain (sliderPos) * (polarity ? -soundscaperVcaGain : soundscaperVcaGain);
     const auto halfPi = juce::MathConstants<double>::halfPi;
     if (soundscaperPanChannels == 1)
     {

@@ -29,7 +29,9 @@ export function projectProductionStemSnapshot(value: unknown, trackId: string): 
 			kind: 'track', id: String(track.id),
 		})) ? track.mute === true : true,
 	}));
-	project.mixer = isolation.graph;
+	project.mixer = { ...isolation.graph, vcas: isolation.graph.vcas.map(vca => ({
+		...vca, members: vca.members.filter(member => member.kind !== 'master'),
+	})) };
 	project.automationLanes = project.automationLanes.filter(value => {
 		const { address } = normalizeAutomationLaneV21(value);
 		if (address.kind === 'edge') return isolation.retainedEdges.has(address.edgeId);

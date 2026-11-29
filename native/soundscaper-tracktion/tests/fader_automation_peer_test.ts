@@ -11,11 +11,11 @@ import { createSoundscaperProject } from '../../../src/soundscaper/editor-projec
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
-void test('Tracktion renders track and master gain against the original clock after a cold seek', async () => {
+for (const useVcas of [false, true]) void test(`Tracktion renders track and master gain after a cold seek${useVcas ? ' with overlapping VCAs' : ''}`, async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);
 	const source = { id: 'tone', sampleRate: 48_000, frameCount: 24_000, channelCount: 2 };
-	const project = createSoundscaperProject({ sampleRate: 48_000, sources: [source],
+	const base = createSoundscaperProject({ sampleRate: 48_000, sources: [source],
 		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
 		clips: [{ id: 'clip', sourceId: source.id, durationFrames: source.frameCount, sourceDurationFrames: source.frameCount }],
 		automationLanes: [
@@ -27,6 +27,10 @@ void test('Tracktion renders track and master gain against the original clock af
 					{ id: 'last', position: 24_000, value: .8 }], segments: [{ kind: 'linear' }] },
 		],
 	});
+	const project = useVcas ? createSoundscaperProject({ ...base, mixer: { ...base.mixer, vcas: [
+		{ id: 'vca-a', name: 'Group control', gain: .5, mute: false, members: [{ kind: 'track', id: 'track' }, { kind: 'master' }] },
+		{ id: 'vca-b', name: 'Track control', gain: .5, mute: false, members: [{ kind: 'track', id: 'track' }] },
+	] } }) : base;
 	const { edit, media } = buildLegacyTracktionEdit(project);
 	const item = media.get(source.id);
 	assert.ok(item);
@@ -48,7 +52,7 @@ void test('Tracktion renders track and master gain against the original clock af
 			assert.equal(pcm.length, (end - start) * 8);
 			for (let frame = start; frame < end; frame++) {
 				const progress = frame / source.frameCount;
-				const expected = .125 * (.5 + 2 * progress) * (.2 + .6 * progress);
+				const expected = .125 * (.5 + 2 * progress) * (.2 + .6 * progress) * (useVcas ? .125 : 1);
 				const offset = (frame - start) * 8;
 				assert.ok(Math.abs(pcm.readFloatLE(offset) - expected) < 1e-7, `left at ${frame}: ${pcm.readFloatLE(offset)}`);
 				assert.ok(Math.abs(pcm.readFloatLE(offset + 4) + expected / 2) < 1e-7, `right at ${frame}: ${pcm.readFloatLE(offset + 4)}`);

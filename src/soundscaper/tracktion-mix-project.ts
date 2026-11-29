@@ -42,6 +42,10 @@ export function projectTracktionMix(project: unknown, { includeMaster, respectMu
 		mixer: {
 			...mixer,
 			edges,
+			vcas: mixer.vcas.map(vca => ({ ...vca,
+				...(bypassMaster && { members: vca.members.filter(member => member.kind !== 'master') }),
+				...(bypassMuteSolo && { mute: false }),
+			})),
 			...(bypassMuteSolo && {
 				groups: mixer.groups.map(clearMuteSolo),
 				cues: mixer.cues.map(clearMuteSolo),

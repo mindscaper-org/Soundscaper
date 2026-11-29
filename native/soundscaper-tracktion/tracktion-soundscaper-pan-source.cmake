@@ -21,6 +21,7 @@ class VolumeAndPanPlugin  : public Plugin]=] code "${code}")
     void setSoundscaperPreview (bool panParameter, std::optional<float>) noexcept;]=] code "${code}")
 	string(REPLACE "    void setSmoothedValueTargets (TimePosition, bool);" [=[
     const int soundscaperPanChannels;
+    float soundscaperVcaGain = 1.0f;
     std::atomic<float> soundscaperVolumePreview { -1.0f }, soundscaperPanPreview { 2.0f };
     std::vector<SoundscaperFaderPoint> soundscaperGainCurve, soundscaperPanCurve, soundscaperMuteCurve;
     SoundscaperFaderPreview soundscaperGainRamp, soundscaperPanRamp;

@@ -111,9 +111,12 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	}));
 	const midiFallbacks = new Set<string>();
 	const retainedSources = new Set<string>();
-	const volume = (strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted = false, curves?: string, channelCount = 2) =>
-		element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(strip.gain),
-			pan: strip.pan, soundscaperPanChannels: channelCount }, muted ? tracktionClosedMute : curves);
+	const volume = (source: StripRef, strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted: boolean, curves: string | undefined, channelCount: number) => {
+		const vcaGain = routing.vcaGain(source);
+		return element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(strip.gain),
+			pan: strip.pan, soundscaperPanChannels: channelCount, ...(vcaGain !== 1 && { soundscaperVcaGain: vcaGain }) },
+		muted ? tracktionClosedMute : curves);
+	};
 	const { explicitMutes } = routing;
 	const muteState = (strip: Pick<AudioTrackLeaf, 'mute' | 'solo'>) =>
 		({ mute: !explicitMutes && strip.mute, solo: !explicitMutes && strip.solo });
@@ -131,13 +134,13 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			installedEffect: channelCount === 2 ? savedPlugins.plugin : undefined,
 		}),
 			...sends.filter(({ position }) => position === 'pre-fader').map(send),
-			volume(strip, faderMuted, curves?.xml, channelCount),
+			volume(source, strip, faderMuted, curves?.xml, channelCount),
 			...sends.filter(({ position }) => position === 'post-fader').map(send)];
 	};
 	const masterStrip = { kind: 'master' } as const;
 	const masterCurves = automation.strip(masterStrip);
 	const masterMuted = (master.mute && !masterCurves?.mute) || routing.masterOutputSilent || !routing.soloOpen(masterStrip);
-	const masterVolume = element('MASTERVOLUME', {}, volume(master, masterMuted, masterCurves?.xml, project.masterChannels));
+	const masterVolume = element('MASTERVOLUME', {}, volume(masterStrip, master, masterMuted, masterCurves?.xml, project.masterChannels));
 	const masterEffects = legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate, {
 		strip: masterStrip, detectorFor: effectId => routing.detector(masterStrip, effectId), automationFor: effectId => automation.effect(masterStrip, effectId),
 		installedEffect: project.masterChannels === 2 ? savedPlugins.plugin : undefined,

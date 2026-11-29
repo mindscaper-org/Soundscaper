@@ -1,11 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { unzipSync } from 'fflate';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
+import { tracktionVcaProject } from '../helpers/tracktion-vca-project.ts';
+import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, disableNativeSavePicker, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, chooseDropdown, disableNativeSavePicker, openExportDialog,
+	readDownloadBytes, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
@@ -13,6 +17,55 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.use({ browserCoverage: false, bypassCSP: true });
+
+test('Tracktion applies overlapping VCAs and keeps the pre-fader send audible when muted', async ({ page }) => {
+	const { project, source } = tracktionVcaProject();
+	const { file } = await routingArchive(project, source);
+	await disableNativeSavePicker(page);
+	await installTracktionListeningCapture(page);
+	await observeTracktionRenders(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	const mixer = editor.locator('[data-mixer-panel]');
+	await mixer.getByRole('button', { name: 'Routing graph', exact: true }).click();
+	const graph = mixer.locator('[data-soundscaper-routing-graph]');
+	await graph.locator('[data-routing-node="vca:programme"] .kw-routing-graph__node-main').click();
+	const inspector = graph.getByRole('complementary', { name: 'Routing inspector', exact: true });
+	const save = inspector.getByRole('button', { name: 'Save VCA', exact: true });
+	const settledLevel = () => page.evaluate(() => {
+		const samples = globalThis.__tracktionListening.streams.at(-1)?.slice(-512) ?? [];
+		return samples.length === 512 && Math.max(...samples) - Math.min(...samples) < .00001 ? samples[0] : -1;
+	});
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	// The voice feeds both the group and post send after its two VCAs. The pre send stays at input level.
+	await expect.poll(settledLevel).toBeCloseTo(.140625, 5);
+	await inspector.getByRole('spinbutton', { name: 'Gain', exact: true }).fill('1');
+	await save.click();
+	await expect.poll(settledLevel).toBeCloseTo(.171875, 5);
+	await inspector.getByRole('checkbox', { name: 'Mute', exact: true }).check();
+	await save.click();
+	await expect.poll(settledLevel).toBeCloseTo(.125, 5);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+	const exported = await exportSamples(page, editor);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
+	expect(exported).toHaveLength(source.frameCount);
+	expect(exported[48_000]).toBeCloseTo(.125, 5);
+	const delivery = await openExportDialog(page, editor);
+	await chooseDropdown(page, delivery.locator('[data-export-field="output"]'), 'Individual stems (split by tracks)');
+	await delivery.getByRole('button', { name: 'Export', exact: true }).click();
+	const archive = await readDownloadBytes(page, delivery.locator('[data-export-download]'));
+	const stems = Object.values(unzipSync(archive));
+	expect(stems).toHaveLength(1);
+	const { channels: [left, right] } = readWavePcm(stems[0]);
+	expect(left[48_000]).toBeCloseTo(.25, 5);
+	expect(right[48_000]).toBeCloseTo(-.125, 5);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([
+		{ start: 0, end: source.frameCount }, { start: 0, end: source.frameCount },
+	]);
+});
 
 for (const kind of ['assignment', 'send']) test(`Tracktion auditions and cancels Routing Graph ${kind} automation`, async ({ page }) => {
 	const { project, file } = await routingGestureArchive(kind);

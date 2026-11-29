@@ -215,6 +215,13 @@ audio available and preventing leaf automation or gain previews from
 reopening it. Individual clip and stem renders preserve their isolated
 programme override while retaining the detector gates in their snapshot.
 
+Tracktion represents VCA membership as a gain multiplier on every addressed
+fader. Overlapping memberships multiply and a muted VCA closes the affected
+post-fader paths while their pre-fader sends and detectors remain live. The
+fader applies the multiplier to its static level, gain automation, and gain
+previews. A neutral-master delivery omits the master's VCA
+memberships and retains those on its tracks and buses.
+
 Plugin delay compensation (PDC) is derived runtime state. It depends on the
 validated graph, active effect latencies, and sample rate and is never persisted
 in the project. The graph-owned compiler in

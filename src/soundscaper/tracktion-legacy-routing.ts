@@ -2,9 +2,10 @@
 
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 
-import { createProjectSoloGainResolverV21 } from '../common/editor/engine/project-strip-control-index-v21.ts';
+import { createProjectSoloGainResolverV21, createProjectVcaGainResolverV21 } from '../common/editor/engine/project-strip-control-index-v21.ts';
 import { defaultMixerChannelMapV21, type MixerEdgeV21, type MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
+import type { StripRef } from '../common/editor/parameter-address.ts';
 import type { AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
@@ -18,8 +19,9 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	trackWidths: ReadonlyMap<string, number>, nextId: () => number, curves: ReadonlyMap<string, string>) {
 	const { groups, sends, cues, vcas, outputs, edges } = project.mixer;
 	const [main] = outputs;
-	if (cues.length || vcas.length || outputs.length !== 1 || main?.role !== 'main'
+	if (cues.length || outputs.length !== 1 || main?.role !== 'main'
 		|| main.channelCount !== project.masterChannels) throw unsupportedRouting();
+	const vcaGain = createProjectVcaGainResolverV21(vcas);
 	const buses = [...groups, ...sends];
 	const groupNumbers = new Map(groups.map(({ id }, index) => [id, tracks.length + index + 1]));
 	const auxNumbers = new Map(sends.map(({ id }, index) => [id, index]));
@@ -87,6 +89,11 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		...sidechains,
 		soloOpen(source: MixerEndpointV21): boolean {
 			return soloOpen?.(mixerEndpointKeyV21(source)) ?? true;
+		},
+		vcaGain(source: StripRef): number {
+			const gain = vcaGain(source, true);
+			if (!Number.isFinite(Math.fround(gain))) throw unsupportedRouting();
+			return gain;
 		},
 		masterOutputSilent: destinations.get(mixerEndpointKeyV21({ kind: 'master' })) === '(none)',
 		outputGain(source: MixerEndpointV21): string | undefined {
