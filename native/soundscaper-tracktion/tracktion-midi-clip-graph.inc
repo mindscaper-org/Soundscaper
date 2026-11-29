@@ -37,3 +37,47 @@ std::unique_ptr<Node> soundscaperMidiClipFades (MidiClip& clip, std::unique_ptr<
                                         AudioFadeCurve::linear, AudioFadeCurve::linear, true);
     return node;
 }
+
+std::unique_ptr<Node> createNodeForSoundscaperMidiClip (MidiClip& clip, const TrackMuteState& trackMuteState,
+                                                        const CreateNodeParams& params, ClipRole role)
+{
+    auto node = createNodeForMidiClip (clip, trackMuteState, params, role);
+    auto* plugins = clip.getPluginList();
+    const auto& channels = clip.getSoundscaperMidiChannels();
+    if (plugins == nullptr || plugins->size() <= channels.size())
+        return node;
+
+    if (params.includePlugins)
+    {
+        for (auto plugin : *plugins)
+            plugin->initialiseFully();
+        node = createNodeForPlugin (*(*plugins)[0], &trackMuteState, std::move (node), params);
+    }
+
+    if (! channels.isEmpty())
+    {
+        // The track Combiner follows a single chain into each clip. Use a
+        // nested Combiner to schedule the parallel oscillator chains together.
+        auto mix = std::make_unique<CombiningNode> (clip.itemID, params.processState);
+        const auto range = clip.getEditTimeRange();
+        mix->addInput (std::move (node), range, false);
+        for (int index = 0; index < channels.size(); ++index)
+        {
+            auto* synth = (*plugins)[index + 1];
+            auto channel = createNodeForMidiClip (clip, trackMuteState, params, role, channels[index], synth->itemID);
+            if (params.includePlugins)
+                channel = createNodeForPlugin (*synth, &trackMuteState, std::move (channel), params);
+            mix->addInput (std::move (channel), range, false);
+        }
+        node = std::move (mix);
+    }
+
+    if (! params.includePlugins)
+        return node;
+
+    // A clip insert sees the combined output of all its MIDI channels.
+    node = soundscaperApplyClipGain (clip, clip.getEditTimeRange(), std::move (node), params);
+    node = soundscaperMidiClipFades (clip, std::move (node), params);
+    return createPluginNodeForList (*plugins, &trackMuteState, std::move (node), params.processState.playHeadState,
+                                    params, channels.size() + 1);
+}

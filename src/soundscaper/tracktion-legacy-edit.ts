@@ -144,8 +144,13 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const crossfades = instrument && !timelineOnly ? undefined : automaticClipCrossfadeRanges(trackClips, {
 			id: clip => clip.id, startFrame: clip => clip.timelineStartFrame ?? 0, durationFrames: clip => clip.durationFrames ?? 0,
 		});
-		const clipSynth = instrument && trackClips.some(clip => clip.fadeInFrames || clip.fadeOutFrames
-			|| clip.gain !== 1 || clip.envelope.length || crossfades?.has(clip.id));
+		const midiRacks = new Map<string, NonNullable<ReturnType<typeof legacyTracktionClipRack>>>();
+		if (instrument) for (const clip of trackClips) {
+			const rack = legacyTracktionClipRack(clip, nextId, sampleRate);
+			if (rack) midiRacks.set(clip.id, rack);
+		}
+		const clipSynth = instrument && (midiRacks.size > 0 || trackClips.some(clip => clip.fadeInFrames || clip.fadeOutFrames
+			|| clip.gain !== 1 || clip.envelope.length || crossfades?.has(clip.id)));
 		const synth = instrument && !clipSynth ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
 		const items = trackClips.flatMap((clip) => {
 			const item = media.get(clip.sourceId);
@@ -166,8 +171,10 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			if (score) {
 				if (!instrument) return unsupported('MIDI clips without a supported instrument');
 				midiFallbacks.add(clip.sourceId);
+				const rack = midiRacks.get(clip.id);
+				if (rack && rack.tail > 0) hasClipTails = true;
 				return legacyMidiClips(project, clip, item.source, score, instrument, nextId, { groupID,
-					...(clipSynth && { clipSynth: true, crossfades: crossfades?.get(clip.id) }),
+					...(clipSynth && { clipSynth: true, crossfades: crossfades?.get(clip.id), rack }),
 					nativeBeatAtTime: dynamicMusicalTiming ? tempoSequence.beatAtTime : undefined });
 			}
 			if (instrument) unsupported('audio clips on a MIDI instrument track');

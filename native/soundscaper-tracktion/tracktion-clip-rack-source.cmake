@@ -6,12 +6,7 @@ function(soundscaper_patch_tracktion_clip_rack_tail input output)
 		[=[TimeDuration AudioClipBase::getTail() const
 {
     const auto araTail = araProxy != nullptr ? araProxy->getTail() : TimeDuration();
-    const auto tail = static_cast<double> (state.getProperty ("soundscaperClipRackTail", 0.0));
-    if (! std::isfinite (tail) || tail <= 0.0)
-        return araTail;
-
-    const auto available = std::max (0.0, (Edit::getMaximumEditEnd() - getPosition().getEnd()).inSeconds());
-    return std::max (araTail, TimeDuration::fromSeconds (std::min ({ tail, available, 10.0 })));
+    return std::max (araTail, Clip::getTail());
 }]=] code "${input}")
 	if(code STREQUAL input)
 		message(FATAL_ERROR "The Tracktion clip rack tail patch no longer matches")

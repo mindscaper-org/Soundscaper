@@ -32,7 +32,30 @@ test('a MIDI edge fade applies to the clip oscillator before the shared track ra
 	assert.match(edit, /<SOUNDSCAPERMIDIFADES [^>]*inDuration="0\.002"[^>]*outDuration="0\.1"[^>]*outExponent="0\.625"/u);
 });
 
-test('MIDI clip gain and envelopes are staged on every channel of the affected clip', () => {
+test('a multichannel MIDI clip has a single native insert rack and delay tail', () => {
+	const clip = createMidiClip({ id: 'notes', title: 'Keys', sourceId: 'source', durationFrames: 24_000,
+		effects: [{ id: 'echo', type: 'delay', enabled: true, params: { time: 4.5, feedback: 0, mix: 1 } }],
+		notes: [
+			{ id: 'a', pitch: 69, startFrame: 0, durationFrames: 24_000, channel: 0, velocity: 100 },
+			{ id: 'b', pitch: 81, startFrame: 0, durationFrames: 24_000, channel: 15, velocity: 100 },
+		] });
+	const project = createSoundscaperProject({ clips: [clip], sources: [{ id: 'source', frameCount: 24_000, channelCount: 2 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })] });
+	const staged = projectForTracktionEdit(project);
+	assert.ok(staged);
+	const { edit } = buildLegacyTracktionEdit(staged, { timelineOnly: true });
+	assert.equal([...edit.matchAll(/<MIDICLIP /gu)].length, 1);
+	assert.equal([...edit.matchAll(/type="4osc"/gu)].length, 2);
+	assert.equal([...edit.matchAll(/type="delay"/gu)].length, 1);
+	assert.match(edit, /soundscaperClipTails="1"/u);
+	assert.match(edit, /<MIDICLIP [^>]*soundscaperClipRackTail="4\.5"[^>]*>\s*<SEQUENCE [^>]*channelNumber="1"/u);
+	assert.match(edit, /<SOUNDSCAPERMIDICHANNEL>\s*<SEQUENCE [^>]*channelNumber="16"/u);
+	const bypassed = { ...project, clips: [{ ...clip, effectsActive: false }] };
+	assert.ok(projectForTracktionEdit(bypassed));
+	assert.doesNotMatch(buildLegacyTracktionEdit(bypassed).edit, /type="delay"|soundscaperClipTail/u);
+});
+
+test('a multichannel MIDI clip stages its gain and envelope after its oscillators', () => {
 	const clip = createMidiClip({ id: 'notes', sourceId: 'source', durationFrames: 24_000, sourceStartFrame: 4_800,
 		gain: 3, envelope: [{ frame: 12_000, value: .5 }], notes: [
 			{ id: 'a', pitch: 69, startFrame: 4_800, durationFrames: 24_000, channel: 0, velocity: 100 },
@@ -47,10 +70,8 @@ test('MIDI clip gain and envelopes are staged on every channel of the affected c
 	assert.ok(staged);
 	const { edit } = buildLegacyTracktionEdit(staged, { timelineOnly: true });
 	const channelEnvelopes = [...edit.matchAll(/<SOUNDSCAPERCLIPGAIN sourceOffset="0\.1" multiplier="3">([\s\S]*?)<\/SOUNDSCAPERCLIPGAIN>/gu)];
-	assert.equal(channelEnvelopes.length, 2);
-	for (const [, points] of channelEnvelopes) {
-		assert.match(points!, /<POINT time="0" value="1" linear="1"\/>\s*<POINT time="0\.25" value="0\.5" linear="1"\/>/u);
-	}
+	assert.equal(channelEnvelopes.length, 1);
+	assert.match(channelEnvelopes[0]![1]!, /<POINT time="0" value="1" linear="1"\/>\s*<POINT time="0\.25" value="0\.5" linear="1"\/>/u);
 	assert.match(edit, /<SOUNDSCAPERCLIPGAIN sourceOffset="0" multiplier="0"\/>/u);
 	assert.equal([...edit.matchAll(/type="4osc"/gu)].length, 3, 'only the clip graphs host oscillators');
 	assert.equal(buildLegacyTracktionEdit(project).edit, edit, 'native Edit conversion retains the same gain controls');

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { createMidiClip, createMidiTrack } from '../../../src/common/editor/midi-factory.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
@@ -54,3 +55,72 @@ void test('a cropped clip rack feeds its long tail without processing another cl
 		} finally { await peer.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
+
+void test('one MIDI clip rack gates both channels together and keeps its cropped delay tail', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000, length = 24_000, delay = 216_000, inputEnd = 12_000;
+	const wet = createMidiClip({ id: 'wet', sourceId: 'notes', durationFrames: length,
+		notes: [
+			{ id: 'low', pitch: 69, startFrame: 0, durationFrames: length, channel: 0, velocity: 100 },
+			{ id: 'high', pitch: 81, startFrame: 0, durationFrames: length, channel: 15, velocity: 100 },
+		],
+		effects: [
+			{ id: 'gate', type: 'gate', enabled: true, params: { threshold: -20, rangeDb: -80, attack: 0, release: .01, hold: .25 } },
+			{ id: 'delay', type: 'delay', enabled: true, params: { time: delay / sampleRate, feedback: 0, mix: 1 } },
+		],
+	});
+	const dry = createMidiClip({ id: 'dry', sourceId: 'notes', timelineStartFrame: 1_200, durationFrames: 7_200,
+		notes: [{ id: 'dry', pitch: 57, startFrame: 0, durationFrames: 7_200, channel: 0, velocity: 100 }],
+	});
+	const project = createSoundscaperProject({ sampleRate, sources: [{ id: 'notes', sampleRate, frameCount: length, channelCount: 2 }],
+		clips: [wet, dry], tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [wet.id, dry.id] })] });
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const root = await mkdtemp(join(tmpdir(), 'tracktion-midi-rack-'));
+	const projectDirectory = join(root, 'edit');
+	const exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(projectDirectory, 'project.tracktionedit'), edit);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			const end = delay + 16_000;
+			const asset = '41'.repeat(16);
+			await peer.request({ kind: 'renderPcm', revision: 0, start: 0, end, asset,
+				clipInput: { end: inputEnd, isolateStart: false } });
+			const pcm = waveData(await readFile(join(output, asset + '.wav')));
+			assert.equal(pcm.length, end * 8);
+			const dryTone = magnitude(pcm, 2_400, 220, sampleRate);
+			assert.ok(dryTone > .04 && dryTone < .1, `expected a dry tone below the gate threshold, got ${dryTone}`);
+			for (const frequency of [440, 880]) {
+				assert.ok(magnitude(pcm, 2_400, frequency, sampleRate) < .001, 'the processed clip is wet-only');
+				const ratio = magnitude(pcm, delay + 6_000, frequency, sampleRate) / dryTone;
+				assert.ok(ratio > .9 && ratio < 1.1, `the combined input opens the gate for ${frequency} Hz, got ${ratio}`);
+			}
+			assert.ok(magnitude(pcm, delay + 2_400, 220, sampleRate) < .001, 'the overlapping dry clip never reaches the delay');
+			assert.ok(pcm.subarray((delay + inputEnd) * 8).every(byte => byte === 0), 'the delay repeats only the surviving input');
+
+			await peer.request({ kind: 'deleteRange', revision: 0, mode: 'allTracks', trackId: null, start: 4_800, end: 7_200 });
+			const split = '42'.repeat(16);
+			await peer.request({ kind: 'renderPcm', revision: 1, start: 0, end, asset: split });
+			const joined = waveData(await readFile(join(output, split + '.wav')));
+			for (const frequency of [440, 880]) {
+				const ratio = magnitude(joined, delay + 9_600, frequency, sampleRate) / dryTone;
+				assert.ok(ratio > .9 && ratio < 1.1, `both channels reach the right split's rack, got ${ratio} at ${frequency} Hz`);
+			}
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
+function magnitude(data: Buffer, first: number, frequency: number, sampleRate: number) {
+	const frames = 2_400;
+	let real = 0, imaginary = 0;
+	for (let index = 0; index < frames; index++) {
+		const sample = data.readFloatLE((first + index) * 8);
+		const phase = 2 * Math.PI * frequency * index / sampleRate;
+		real += sample * Math.cos(phase);
+		imaginary += sample * Math.sin(phase);
+	}
+	return 2 * Math.hypot(real, imaginary) / frames;
+}

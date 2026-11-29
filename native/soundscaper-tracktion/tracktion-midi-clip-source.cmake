@@ -7,10 +7,13 @@ function(soundscaper_prepare_tracktion_midi_clip source destination)
 		"491306d60abc97ea80187df3c329723fabfdbe208997a2d35154d0aa63593d68" code)
 	string(REPLACE "    LiveClipLevel getLiveClipLevel();" [=[
     LiveClipLevel getLiveClipLevel();
-    PluginList* getPluginList() override { return soundscaperSynth.get(); }
+    PluginList* getPluginList() override { return soundscaperPlugins.get(); }
+    const juce::OwnedArray<MidiList>& getSoundscaperMidiChannels() const { return soundscaperChannels; }
 
 private:
-    std::unique_ptr<PluginList> soundscaperSynth;
+    void initialiseSoundscaperMidi();
+    juce::OwnedArray<MidiList> soundscaperChannels;
+    std::unique_ptr<PluginList> soundscaperPlugins;
 
 public:]=] patched "${code}")
 	if(patched STREQUAL code)
@@ -20,50 +23,116 @@ public:]=] patched "${code}")
 
 	soundscaper_patch_tracktion_source("${source}" "${destination}" "${clips}/tracktion_MidiClip.cpp"
 		"a2bbf974b56e3e809379f6f3300f77fcff81f4af2c3578b9cad7d91ad50aed6f"
-		"    Clip::initialise();"
-		[=[    Clip::initialise();
+		"void MidiClip::initialise()\n{\n    Clip::initialise();"
+		[=[void MidiClip::initialiseSoundscaperMidi()
+{
+    if (! state.getChildWithName ("SOUNDSCAPERMIDIFADES").isValid())
+        return;
 
-    if (state.getChildWithName ("SOUNDSCAPERMIDIFADES").isValid())
-    {
-        auto plugin = state.getChildWithName (IDs::PLUGIN);
-        const auto plugins = std::count_if (state.begin(), state.end(),
-                                            [] (const auto& child) { return child.hasType (IDs::PLUGIN); });
-        if (plugins == 1 && plugin[IDs::type].toString() == "4osc")
+    std::vector<juce::ValueTree> channels;
+    for (auto child : state)
+        if (child.hasType ("SOUNDSCAPERMIDICHANNEL"))
         {
-            soundscaperSynth = std::make_unique<PluginList> (edit);
-            soundscaperSynth->setTrackAndClip (getTrack(), this);
-            soundscaperSynth->initialise (state);
+            auto sequence = child.getChildWithName (IDs::SEQUENCE);
+            if (! sequence.isValid() || channels.size() == 15)
+                return;
+            channels.push_back (sequence);
         }
-    }]=])
 
-	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-midi-clip-fade.inc"
-		"${destination}/modules/tracktion_engine/playback/graph/soundscaper_midi_clip_fade.inc" COPYONLY)
+    const auto synths = channels.size() + 1;
+    size_t pluginCount = 0;
+    for (auto child : state)
+        if (child.hasType (IDs::PLUGIN))
+        {
+            if (pluginCount++ < synths && child[IDs::type].toString() != "4osc")
+                return;
+        }
+
+    if (pluginCount < synths || (pluginCount > synths && ! state.hasProperty ("soundscaperClipRackTail")))
+        return;
+
+    for (auto& sequence : channels)
+        soundscaperChannels.add (new MidiList (sequence, getUndoManager()));
+
+    soundscaperPlugins = std::make_unique<PluginList> (edit);
+    soundscaperPlugins->setTrackAndClip (getTrack(), this);
+    soundscaperPlugins->initialise (state);
+}
+
+void MidiClip::initialise()
+{
+    Clip::initialise();
+    initialiseSoundscaperMidi();]=])
+
+	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-midi-clip-graph.inc"
+		"${destination}/modules/tracktion_engine/playback/graph/soundscaper_midi_clip_graph.inc" COPYONLY)
 endfunction()
 
 function(soundscaper_patch_tracktion_midi_clip_graph input output)
 	string(REPLACE [=[
-std::unique_ptr<tracktion::graph::Node> createNodeForClip (Clip& clip, const TrackMuteState& trackMuteState,]=] [=[
-#include "soundscaper_midi_clip_fade.inc"
+                                                               const CreateNodeParams& params, ClipRole role)
+{
+    CRASH_TRACER
+    const bool generateMPE = clip.getMPEMode();]=] [=[
+                                                               const CreateNodeParams& params, ClipRole role,
+                                                               MidiList* extraSequence = nullptr, EditItemID extraID = {})
+{
+    CRASH_TRACER
+    auto& sourceSequence = extraSequence != nullptr ? *extraSequence : clip.getSequence();
+    const auto nodeID = extraSequence != nullptr ? extraID : clip.itemID;
+    const bool generateMPE = clip.getMPEMode();]=] code "${input}")
+	string(REPLACE "clip.getMidiChannel().getChannelNumber(), 1);"
+		"sourceSequence.getMidiChannel().getChannelNumber(), 1);" code "${code}")
+	string(REPLACE "clip.getSequence().exportToPlaybackMidiSequence (clip, timeBase, generateMPE)"
+		"sourceSequence.exportToPlaybackMidiSequence (clip, timeBase, generateMPE)" code "${code}")
+	string(REPLACE [=[
+                                                 clip.itemID,
+                                                 clip.getQuantisation(),]=] [=[
+                                                 nodeID,
+                                                 clip.getQuantisation(),]=] code "${code}")
+	string(REPLACE "    sequences.emplace_back (clip.getSequenceLooped().exportToPlaybackMidiSequence (clip, timeBase, generateMPE));"
+		[=[    if (extraSequence == nullptr)
+        sequences.emplace_back (clip.getSequenceLooped().exportToPlaybackMidiSequence (clip, timeBase, generateMPE));
+    else
+    {
+        auto loop = clip.isLooping() ? clip.createSequenceLooped (sourceSequence) : nullptr;
+        sequences.emplace_back ((loop ? *loop : sourceSequence).exportToPlaybackMidiSequence (clip, timeBase, generateMPE));
+    }]=] code "${code}")
+	string(REPLACE [=[
+                                      clip.itemID,
+                                      [&trackMuteState]]=] [=[
+                                      nodeID,
+                                      [&trackMuteState]]=] code "${code}")
+	string(REPLACE [=[
+                                                                 tracktion::graph::PlayHeadState&, const CreateNodeParams&);
 
-std::unique_ptr<tracktion::graph::Node> createNodeForClip (Clip& clip, const TrackMuteState& trackMuteState,]=] code "${input}")
+std::unique_ptr<tracktion::graph::Node> createPluginNodeForTrack]=] [=[
+                                                                 tracktion::graph::PlayHeadState&, const CreateNodeParams&, int firstPlugin = 0);
+
+std::unique_ptr<Node> createNodeForPlugin (Plugin&, const TrackMuteState*, std::unique_ptr<Node>, const CreateNodeParams&);
+
+std::unique_ptr<tracktion::graph::Node> createPluginNodeForTrack]=] code "${code}")
+	string(REPLACE [=[
+                                                                 tracktion::graph::PlayHeadState& playHeadState, const CreateNodeParams& params)
+{
+    for (auto p : list)
+    {]=] [=[
+                                                                 tracktion::graph::PlayHeadState& playHeadState, const CreateNodeParams& params,
+                                                                 int firstPlugin)
+{
+    for (int index = firstPlugin; index < list.size(); ++index)
+    {
+        auto* p = list[index];]=] code "${code}")
+	string(REPLACE [=[
+std::unique_ptr<tracktion::graph::Node> createNodeForClip (Clip& clip, const TrackMuteState& trackMuteState,]=] [=[
+#include "soundscaper_midi_clip_graph.inc"
+
+std::unique_ptr<tracktion::graph::Node> createNodeForClip (Clip& clip, const TrackMuteState& trackMuteState,]=] code "${code}")
 	string(REPLACE [=[
     if (auto midiClip = dynamic_cast<MidiClip*> (&clip))
         return createNodeForMidiClip (*midiClip, trackMuteState, params, role);]=] [=[
     if (auto midiClip = dynamic_cast<MidiClip*> (&clip))
-    {
-        auto node = createNodeForMidiClip (*midiClip, trackMuteState, params, role);
-        if (node && params.includePlugins)
-            if (auto plugins = midiClip->getPluginList())
-            {
-                for (auto plugin : *plugins)
-                    plugin->initialiseFully();
-                node = createPluginNodeForList (*plugins, &trackMuteState, std::move (node),
-                                                params.processState.playHeadState, params);
-                node = soundscaperApplyClipGain (*midiClip, midiClip->getEditTimeRange(), std::move (node), params);
-                node = soundscaperMidiClipFades (*midiClip, std::move (node), params);
-            }
-        return node;
-    }]=] patched "${code}")
+        return createNodeForSoundscaperMidiClip (*midiClip, trackMuteState, params, role);]=] patched "${code}")
 	if(patched STREQUAL code OR code STREQUAL input)
 		message(FATAL_ERROR "The Tracktion MIDI clip graph patch no longer matches")
 	endif()

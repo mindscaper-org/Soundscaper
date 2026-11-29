@@ -251,38 +251,7 @@ RenderManager::Job::Ptr ClipEffects::createRenderJob (const AudioFile& destFile,
         elementState.removeProperty (IDs::parameters, nullptr);
 ]=])
 
-	# A sample-aligned translation of a clip does not change its duration.
-	# Avoid dispatching a second position change for floating-point roundoff.
-	soundscaper_patch_tracktion_source("${source}" "${destination}"
-		"modules/tracktion_engine/model/clips/tracktion_Clip.h"
-		"e01e4bd07de729f4300ecfda606aad6c6b78a8bf13e064f637936fd0fa476dcf"
-		"    void setPosition (ClipPosition newPosition);"
-		"    void setPosition (ClipPosition newPosition);\n    void setPositionForSampleMove (ClipPosition newPosition);\n    void setPositionPreservingGainFades (ClipPosition newPosition);")
-	soundscaper_patch_tracktion_source("${source}" "${destination}"
-		"modules/tracktion_engine/model/clips/tracktion_Clip.cpp"
-		"842ef51ed376afccfc43b938a557fdbccdb76e11b6837333f199cb692e407c96"
-		"void Clip::setStart (TimePosition newStart, bool preserveSync, bool keepLength)"
-		[=[void Clip::setPositionForSampleMove (ClipPosition newPosition)
-{
-    const auto newStart = newPosition.getStart();
-    const auto newEnd = newPosition.getEnd();
-    const auto currentLength = length.get();
-    const auto currentEnd = clipStart.get() + currentLength;
-    const auto timeScale = std::max ({ 1.0, currentEnd.inSeconds(), newEnd.inSeconds() });
-    const auto tolerance = std::numeric_limits<double>::epsilon() * timeScale;
-
-    if (newStart >= 0_tp && newEnd <= Edit::getMaximumEditEnd()
-        && newPosition.offset >= 0_td && newPosition.offset == offset.get()
-        && std::abs ((newPosition.getLength() - currentLength).inSeconds()) <= tolerance)
-    {
-        clipStart = newStart;
-        return;
-    }
-
-    setPosition (newPosition);
-}
-
-void Clip::setStart (TimePosition newStart, bool preserveSync, bool keepLength)]=])
+	soundscaper_prepare_tracktion_clip_model("${source}" "${destination}")
 
 	# Keep the original split margin for other clip types. Audio clips can
 	# split at any valid project sample.

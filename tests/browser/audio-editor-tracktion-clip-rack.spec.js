@@ -3,6 +3,7 @@
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js';
 import { evaluateClipFadeAt } from '../../src/common/editor/audio-clip-transition-gain.ts';
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
+import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, chooseDropdown, clipByName, closeDialog, commitInput, disableNativeSavePicker,
@@ -81,6 +82,63 @@ test('Clip Properties uses the Tracktion Gate and bypasses the clip rack on dema
 		{ start: 0, end: bodyFrames }, { start: 0, end: bodyFrames },
 	]);
 });
+
+test('a multichannel MIDI clip insert plays and exports its native tail, then bypasses from Clip Properties', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	const body = 6_000, delay = 12_000;
+	const buffer = Buffer.from(writeMidiFile({ sampleRate, tempos: [{ frame: 0, bpm: 120 }], signatures: [],
+		tracks: [{ name: 'Two MIDI channels', durationFrames: body, notes: [
+			{ id: 'low', pitch: 69, channel: 0, velocity: 100, startFrame: 0, durationFrames: body },
+			{ id: 'high', pitch: 81, channel: 15, velocity: 100, startFrame: 0, durationFrames: body },
+		] }] }));
+	await importFiles(editor, [{ name: 'Two MIDI channels.mid', mimeType: 'audio/midi', buffer }]);
+	const clip = clipByName(editor, 'Two MIDI channels');
+	const panel = await openClipProperties(page, editor, clip);
+	await showClipTimingFields(panel);
+	await setClipTimeFrames(panel, 'durationFrame', body);
+	await panel.getByText('Effects', { exact: true }).click();
+	await addRackEffect(page, panel, 'track', 'Feedback delay');
+	const effect = page.getByRole('dialog', { name: 'Feedback delay', exact: true });
+	for (const [key, value] of [['time', .25], ['mix', 1], ['feedback', 0]]) {
+		await commitInput(effect.locator(`[data-effect-param="${key}"] input`), String(value));
+	}
+	await closeDialog(effect);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	const exported = await exportSamples(page, editor, { includeTail: true });
+	expect(exported).toHaveLength(body + delay);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 12_000 })
+		.toBeGreaterThan(delay + body - 256);
+	const playback = await page.evaluate(() => globalThis.__tracktionListening.streams[0]);
+	for (const samples of [playback, exported]) {
+		for (const hz of [440, 880]) {
+			expect(toneMagnitude(samples.slice(1_200, 3_600), hz)).toBeLessThan(.001);
+			expect(toneMagnitude(samples.slice(delay + 1_200, delay + 3_600), hz)).toBeGreaterThan(.025);
+		}
+	}
+	await editor.getByRole('button', { name: 'Play', exact: true }).waitFor();
+	await panel.getByRole('button', { name: 'Disable all track effects', exact: true }).click();
+	await expect(panel.getByRole('button', { name: 'Enable all track effects', exact: true })).toBeVisible();
+	const bypassed = await exportSamples(page, editor, { includeTail: true });
+	expect(bypassed).toHaveLength(body);
+	for (const hz of [440, 880]) expect(toneMagnitude(bypassed.slice(1_200, 3_600), hz)).toBeGreaterThan(.025);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([
+		{ start: 0, end: body + delay }, { start: 0, end: body },
+	]);
+});
+
+function toneMagnitude(samples, frequency) {
+	let real = 0, imaginary = 0;
+	for (const [frame, sample] of samples.entries()) {
+		const phase = 2 * Math.PI * frequency * frame / sampleRate;
+		real += sample * Math.cos(phase);
+		imaginary += sample * Math.sin(phase);
+	}
+	return 2 * Math.hypot(real, imaginary) / samples.length;
+}
 
 for (const channelCount of [1, 2]) test(`Tracktion plays and exports clip polarity and Invert inserts with ${channelCount} source channels`, async ({ page }) => {
 	await disableNativeSavePicker(page);

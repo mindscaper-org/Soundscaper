@@ -1,5 +1,53 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
+function(soundscaper_prepare_tracktion_clip_model source destination)
+	# A sample-aligned translation of a clip does not change its duration.
+	# Avoid dispatching a second position change for floating-point roundoff.
+	set(clip_header "modules/tracktion_engine/model/clips/tracktion_Clip.h")
+	soundscaper_read_tracktion_source("${source}" "${clip_header}"
+		"e01e4bd07de729f4300ecfda606aad6c6b78a8bf13e064f637936fd0fa476dcf" code)
+	string(REPLACE "    void setPosition (ClipPosition newPosition);"
+		"    void setPosition (ClipPosition newPosition);\n    void setPositionForSampleMove (ClipPosition newPosition);\n    void setPositionPreservingGainFades (ClipPosition newPosition);" code "${code}")
+	string(REPLACE "virtual TimeDuration getTail() const                  { return {}; }"
+		"virtual TimeDuration getTail() const;" code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${clip_header}" CONTENT "${code}" @ONLY)
+	soundscaper_patch_tracktion_source("${source}" "${destination}"
+		"modules/tracktion_engine/model/clips/tracktion_Clip.cpp"
+		"842ef51ed376afccfc43b938a557fdbccdb76e11b6837333f199cb692e407c96"
+		"void Clip::setStart (TimePosition newStart, bool preserveSync, bool keepLength)"
+		[=[TimeDuration Clip::getTail() const
+{
+    const auto tail = static_cast<double> (state.getProperty ("soundscaperClipRackTail", 0.0));
+    if (! std::isfinite (tail) || tail <= 0.0)
+        return {};
+
+    const auto available = std::max (0.0, (Edit::getMaximumEditEnd() - getPosition().getEnd()).inSeconds());
+    return TimeDuration::fromSeconds (std::min ({ tail, available, 10.0 }));
+}
+
+void Clip::setPositionForSampleMove (ClipPosition newPosition)
+{
+    const auto newStart = newPosition.getStart();
+    const auto newEnd = newPosition.getEnd();
+    const auto currentLength = length.get();
+    const auto currentEnd = clipStart.get() + currentLength;
+    const auto timeScale = std::max ({ 1.0, currentEnd.inSeconds(), newEnd.inSeconds() });
+    const auto tolerance = std::numeric_limits<double>::epsilon() * timeScale;
+
+    if (newStart >= 0_tp && newEnd <= Edit::getMaximumEditEnd()
+        && newPosition.offset >= 0_td && newPosition.offset == offset.get()
+        && std::abs ((newPosition.getLength() - currentLength).inSeconds()) <= tolerance)
+    {
+        clipStart = newStart;
+        return;
+    }
+
+    setPosition (newPosition);
+}
+
+void Clip::setStart (TimePosition newStart, bool preserveSync, bool keepLength)]=])
+endfunction()
+
 function(soundscaper_prepare_tracktion_split_fades source destination clip_owner clip_owner_code)
 	set(fade_module "modules/tracktion_engine/model/clips")
 	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-split-fade.inc"
