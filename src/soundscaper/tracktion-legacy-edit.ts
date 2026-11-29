@@ -30,7 +30,6 @@ import { legacyMidiChannelMix } from './tracktion-legacy-midi-mix.ts';
 import { legacyMidiNeedsClipSynth } from './tracktion-legacy-midi-notes.ts';
 import { legacyMidiClipTiming } from './tracktion-legacy-midi-timing.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
-import type { TracktionDetectorTap } from './tracktion-legacy-sidechains.ts';
 import { buildLegacyTracktionTempo } from './tracktion-legacy-tempo.ts';
 import { createTracktionSavedPluginProjection } from './tracktion-saved-plugin-projection.ts';
 
@@ -257,19 +256,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		[masterBus === undefined ? '' : auxiliaryInput(masterBus, routing.inputWidth(masterStrip)), ...stripPlugins(masterStrip, master, project.masterChannels),
 			outputDevice(routing.destination(masterStrip)),
 			routing.outputGain(masterStrip)].join('\n')) : '';
-	const detectorTracks: string[] = [];
-	for (const { trackId, taps } of routing.detectors) {
-		const destination = `track ${timeline.length + buses.length + detectorTracks.length + 1 + Number(routing.masterOnTrack)}`;
-		const tapPlugins = ({ bus, channelMap }: TracktionDetectorTap): string =>
-			auxiliaryInput(bus)
-			+ (channelMap ? element('PLUGIN', { type: 'channelMapper', id: nextId(), enabled: true, channelMap }) : '');
-		const [onlyTap] = taps.values();
-		detectorTracks.push(element('TRACK', { id: trackId, name: 'Gate detector' },
-			(taps.size === 1 && onlyTap ? tapPlugins(onlyTap) : '') + outputDevice('(none)')));
-		if (taps.size > 1) for (const tap of taps.values()) {
-			detectorTracks.push(element('TRACK', { id: nextId(), name: 'Gate detector input' }, tapPlugins(tap) + outputDevice(destination)));
-		}
-	}
+	const detectorTracks = routing.detectors.map(({ trackId, bus, width }) => element('TRACK', { id: trackId, name: 'Gate detector' },
+		auxiliaryInput(bus, width) + outputDevice('(none)')));
 	const masterReturn = routing.masterOnTrack || masterBus === undefined ? '' : element('TRACK', { id: nextId(), name: 'Master input' },
 		auxiliaryInput(masterBus, routing.inputWidth(masterStrip)) + outputDevice('(default audio output)'));
 	const edit = element('EDIT', { soundscaperProjectSampleRate: sampleRate, alwaysUseRelativePaths: true,

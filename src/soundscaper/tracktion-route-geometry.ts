@@ -47,7 +47,7 @@ export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], de
 		for (const edge of source.outgoing) {
 			const { destination } = edge;
 			if (destination.kind === 'effect-sidechain') continue;
-			const route = mapTracktionRoute(edge, sourceWidth, source.rackWidth, declared(destination));
+			const route = resolveTracktionRouteLayout(edge, sourceWidth, source.rackWidth, declared(destination));
 			routes.set(edge.id, route);
 			const target = node(destination);
 			target.width = Math.max(target.width, route.width);
@@ -65,7 +65,7 @@ export function tracktionWideSpeakerMix(input: number, output: number): string |
 	return input !== output && Math.max(input, output) > 2 ? `${input}:${output}` : undefined;
 }
 
-function mapTracktionRoute(edge: MixerEdgeV21, sourceWidth: number, rackWidth: number, destinationWidth: number): RouteGeometry {
+export function resolveTracktionRouteLayout(edge: MixerEdgeV21, sourceWidth: number, rackWidth: number, destinationWidth: number): RouteGeometry {
 	const post = edge.position === 'post-fader' && sourceWidth <= 2;
 	const tapWidth = post ? 2 : sourceWidth;
 	const signalWidth = post ? 2 : rackWidth;

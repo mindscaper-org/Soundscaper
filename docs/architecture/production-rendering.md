@@ -139,9 +139,9 @@ delivery when its incoming signal is wider than stereo or its output is
 surround. An implicit stereo route to mono Main keeps its stereo pair for
 monitoring and folds to mono for delivery. Tracktion remaps the signal at the
 rack insert that changes channel count. Delay uses speaker mixing. Standard filters and stereo native plug-ins
-use discrete channels. A stereo-to-mono Gate detects the original stereo
-signal before selecting the first programme channel. Pre-fader sends and
-fader panning use the resulting rack output.
+use discrete channels. A Gate detects all incoming programme channels before
+selecting the rack's output channels. Pre-fader sends and fader panning use the
+resulting rack output.
 
 Recording against a Tracktion Edit uses the recorder's audio context for backing
 playback. Tracktion renders at the context's sample rate and keeps clip and
@@ -153,8 +153,11 @@ and resume repeat that confirmation on the same clock.
 
 The Gate uses a Rust envelope processor in a Tracktion built-in plug-in on
 desktop and WASM. Tracktion auxiliary sends carry each key signal from its
-authored fader tap to an inaudible detector return during playback, full mixes,
-and track stems.
+authored fader tap, apply its channel map and automated level, and sum the
+signals in one inaudible return. The detector uses the peak across that return
+to drive one envelope for the entire programme. Both signals can carry up to
+32 channels during playback, full mixes, and track stems. Older Tracktion
+Edits retain their stereo programme layout.
 
 Track, bus, and master rack filters use the Tracktion LowPass plug-in with a
 Rust extension for Soundscaper's first-order and cascaded low-pass and high-pass

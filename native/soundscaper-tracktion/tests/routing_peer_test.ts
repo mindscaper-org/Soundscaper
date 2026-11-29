@@ -15,6 +15,7 @@ import { readTracktionRoutingTrackId, type TracktionCompressor } from '../../../
 import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main_fixture.ts';
 import { implicitRoutingModes, implicitRoutingProject, implicitRoutingStep } from './implicit_routing_fixture.ts';
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './master_routing_fixture.ts';
+import { multichannelGateCases, multichannelGateProject } from './multichannel_gate_fixture.ts';
 import { multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
@@ -23,7 +24,8 @@ import { implicitSurroundProject, implicitSurroundRoutes, surroundRouteStep, tra
 import { pcm16Fixture, waveData, wavFixture } from './wave_fixture.ts';
 
 async function renderLegacyRouting(project: SoundscaperProject, source: Readonly<{ id: string; frameCount: number; channelCount: number }>,
-	start: number, end: number, { useLegacyMonoProperty = false, wave = wavFixture(source.frameCount, source.channelCount === 1 ? 1 : 2) } = {}): Promise<Buffer> {
+	start: number, end: number, { useLegacyMonoProperty = false, wave = wavFixture(source.frameCount, source.channelCount === 1 ? 1 : 2),
+		additionalWaves = new Map<string, Buffer>() } = {}): Promise<Buffer> {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable, 'Build the Tracktion peer first.');
 	const { edit, media } = buildLegacyTracktionEdit(project);
@@ -37,8 +39,12 @@ async function renderLegacyRouting(project: SoundscaperProject, source: Readonly
 		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
 		const xml = useLegacyMonoProperty ? edit.replace('soundscaperChannelMap="FF"', 'soundscaperMonoRoute="fold"') : edit;
 		if (useLegacyMonoProperty) assert.notEqual(xml, edit);
-		await Promise.all([writeFile(join(projectDirectory, item.path), wave),
-			writeFile(join(projectDirectory, 'project.tracktionedit'), xml)]);
+		await Promise.all([writeFile(join(projectDirectory, item.path), wave), writeFile(join(projectDirectory, 'project.tracktionedit'), xml),
+			...[...additionalWaves].map(([id, bytes]) => {
+				const item = media.get(id);
+				assert.ok(item);
+				return writeFile(join(projectDirectory, item.path), bytes);
+			})]);
 		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
 		try {
 			const asset = 'a'.repeat(32);
@@ -86,6 +92,18 @@ for (const scenario of multichannelRackCases) test(`Tracktion renders the multic
 	for (const [channel, plane] of expected.entries()) {
 		for (let frame = 0; frame < source.frameCount; frame++) {
 			const actual = rendered.readFloatLE((frame * scenario.width + channel) * 4);
+			assert.ok(Math.abs(actual - plane[frame]!) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${plane[frame]}`);
+		}
+	}
+});
+
+for (const mode of multichannelGateCases) test(`Tracktion renders a multichannel Gate with ${mode}`, async () => {
+	const { project, source, pcm, takes, expected } = multichannelGateProject(mode);
+	const additionalWaves = new Map(takes.slice(1).map(take => [take.source.id, pcm16Fixture(take.pcm, source.sampleRate)]));
+	const rendered = await renderLegacyRouting(project, source, 0, source.frameCount, { wave: pcm16Fixture(pcm, source.sampleRate), additionalWaves });
+	for (const [channel, plane] of expected.entries()) {
+		for (let frame = 0; frame < source.frameCount; frame++) {
+			const actual = rendered.readFloatLE((frame * expected.length + channel) * 4);
 			assert.ok(Math.abs(actual - plane[frame]!) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${plane[frame]}`);
 		}
 	}

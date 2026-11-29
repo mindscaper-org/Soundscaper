@@ -269,15 +269,32 @@ std::unique_ptr<tracktion::graph::Node> createNodeForSubmixTrack]=] code "${code
 		message(FATAL_ERROR "The Tracktion rack channel mapping patch no longer matches")
 	endif()
 	string(REPLACE [=[
+    // Wires always use two source channels for the plugin's track, regardless of the
+    // track's actual channel count (see guessSidechainRouting() and the sidechain editor UI)
+    constexpr int trackChannels = 2;
+]=] [=[
+    // Tracktion's own wires retain their stereo prefix. A converted Gate
+    // carries the programme width so the detector starts after its last lane.
+    const int trackChannels = std::clamp (static_cast<int> (plugin.state.getProperty ("soundscaperGateProgrammeChannels", 2)), 1, 32);
+]=] with_sidechain "${patched}")
+	if(with_sidechain STREQUAL patched)
+		message(FATAL_ERROR "The Tracktion Gate sidechain wire patch no longer matches")
+	endif()
+	string(REPLACE [=[
     // Query the incoming channel count from the input node
 ]=] [=[
     if (plugin.isEnabled())
+    {
         node = soundscaperMixSpeakers (std::move (node), plugin.state.getProperty ("soundscaperSpeakerMix"));
+        const auto programme = static_cast<int> (plugin.state.getProperty ("soundscaperGateProgrammeChannels", 0));
+        if (programme > 0 && programme <= 32 && node->getNodeProperties().numberOfChannels != programme)
+            node = makeNode<ChannelRemappingNode> (std::move (node), ChannelMap::identity (programme));
+    }
 
     // Query the incoming channel count from the input node
-]=] with_panner "${patched}")
-	if(with_panner STREQUAL patched)
-		message(FATAL_ERROR "The Tracktion speaker panner input patch no longer matches")
+]=] with_layout "${with_sidechain}")
+	if(with_layout STREQUAL with_sidechain)
+		message(FATAL_ERROR "The Tracktion plug-in input layout patch no longer matches")
 	endif()
-	set(${output} "${with_panner}" PARENT_SCOPE)
+	set(${output} "${with_layout}" PARENT_SCOPE)
 endfunction()

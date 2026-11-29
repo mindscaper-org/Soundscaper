@@ -12,8 +12,10 @@ import { tracktionCueProject } from '../helpers/tracktion-cue-project.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from '../../native/soundscaper-tracktion/tests/parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from '../../native/soundscaper-tracktion/tests/rack_width_fixture.ts';
 import { implicitSurroundProject, implicitSurroundRoutes, surroundRouteStep, tracktionSurroundProject } from '../../native/soundscaper-tracktion/tests/surround_routing_fixture.ts';
+import { gateStep, multichannelGateProject } from '../../native/soundscaper-tracktion/tests/multichannel_gate_fixture.ts';
 import { tracktionVcaProject } from '../helpers/tracktion-vca-project.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
+import { tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, chooseDropdown, disableNativeSavePicker, openExportDialog,
 	readDownloadBytes, waitForProjectActivation } from './audio-editor-test-helpers.js';
@@ -21,6 +23,7 @@ import { exportSamples } from './helpers/round2-audio-export.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+import { expectTracktionSurroundRack } from './helpers/tracktion-wide-rack-checks.ts';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.use({ browserCoverage: false, bypassCSP: true });
@@ -340,6 +343,29 @@ for (const mode of implicitSurroundRoutes) test(`Tracktion plays and exports imp
 		expect(pcm[surroundRouteStep]).toBeCloseTo(after[channel], 5);
 	}
 	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
+});
+
+test('the Routing Graph remaps a surround Gate detector through Tracktion', async ({ page }) => {
+	const { project, source, takes, expected } = multichannelGateProject('summed 5.1 key');
+	const initial = { ...project, mixer: { ...project.mixer, edges: project.mixer.edges.map(edge => edge.id === 'rear-key'
+		? { ...edge, channelMap: [-1, -1, 0, -1, -1, -1] } : edge) } };
+	const file = await tracktionAudioFixtureArchive(initial, takes, '5.1 Gate key');
+	await installTracktionListeningCapture(page);
+	await observeTracktionRenders(page);
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	await editor.locator('[data-mixer-panel]').getByRole('button', { name: 'Routing graph', exact: true }).click();
+	await editor.getByRole('button', { name: /sidechain connection from Track: Rear detector/u }).click();
+	const inspector = editor.getByRole('complementary', { name: 'Connection inspector', exact: true });
+	await inspector.getByRole('combobox', { name: /^Destination 3/u }).selectOption({ label: 'Source 6' });
+	await inspector.getByRole('button', { name: 'Save connection', exact: true }).click();
+	await expect.poll(async () => (await persistedProject(page, project.id)).mixer.edges.find(edge => edge.id === 'rear-key').channelMap)
+		.toEqual([-1, -1, 5, -1, -1, -1]);
+	await expectTracktionSurroundRack(page, editor, expected, source.frameCount, [12_017, 20_991, 21_056, 23_005, gateStep, gateStep + 877, 41_299]);
 });
 
 test('Tracktion plays and exports parallel mixer assignments after an edit in the Routing Graph', async ({ page }) => {

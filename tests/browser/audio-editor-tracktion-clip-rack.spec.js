@@ -2,11 +2,12 @@
 
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js';
 import { multichannelRackCases } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
+import { gateParameters, gateStep, multichannelGateProject } from '../../native/soundscaper-tracktion/tests/multichannel_gate_fixture.ts';
 import { evaluateClipFadeAt } from '../../src/common/editor/audio-clip-transition-gain.ts';
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
-import { multichannelRackArchive } from '../helpers/tracktion-wide-rack-archive.ts';
+import { multichannelRackArchive, tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, chooseDropdown, clipByName, closeDialog, commitInput, disableNativeSavePicker,
 	importFiles, openClipProperties, openExportDialog, readDownloadBytes, showClipTimingFields, waitForProjectActivation } from './audio-editor-test-helpers.js';
@@ -24,6 +25,28 @@ const sampleRate = 48_000;
 const bodyFrames = 24_000;
 const fadeFrames = 2_400;
 const delayFrames = 216_000;
+
+test('Clip Properties adds a 5.1 clip Gate that detects the rear channel through Tracktion', async ({ page }) => {
+	const { project, source, takes, expected } = multichannelGateProject('5.1 clip self detection', false);
+	const file = await tracktionAudioFixtureArchive(project, takes, '5.1 clip Gate');
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	const panel = await openClipProperties(page, editor, clipByName(editor, 'Programme'));
+	await panel.getByText('Effects', { exact: true }).click();
+	await addRackEffect(page, panel, 'track', 'Gate');
+	const effect = page.getByRole('dialog', { name: 'Gate', exact: true });
+	for (const [key, value] of Object.entries(gateParameters)) {
+		await commitInput(effect.locator(`[data-effect-param="${key}"] input`), String(value));
+	}
+	await closeDialog(effect);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	await expectTracktionSurroundRack(page, editor, expected, source.frameCount, [4003, 12_001, 12_119, 18_179, gateStep, gateStep + 877, 41_299]);
+});
 
 test('Clip Properties adds a Tracktion delay to a 5.1 clip', async ({ page }) => {
 	const scenario = multichannelRackCases.find(({ label }) => label === 'clip delay');

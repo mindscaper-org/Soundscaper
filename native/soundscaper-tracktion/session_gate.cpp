@@ -29,8 +29,12 @@ public:
 	juce::String getName() const override { return "Gate"; }
 	juce::String getPluginType() override { return xmlTypeName; }
 	juce::String getSelectableDescription() override { return getName(); }
-	BusLayout getBusses() const override { return BusLayout::singleStereoInOut(); }
-	int getNumOutputChannelsGivenInputs(int numInputs) override { return std::min(numInputs, 2); }
+	BusLayout getBusses() const override
+	{
+		const auto programme = te::ChannelConfiguration::discreteChannels(programmeWidth());
+		return BusLayout::singleInOut(programme, programme);
+	}
+	int getNumOutputChannelsGivenInputs(int numInputs) override { return std::min(numInputs, programmeWidth()); }
 	bool canSidechain() override { return true; }
 
 	void initialise(const te::PluginInitialisationInfo& info) override
@@ -46,6 +50,7 @@ public:
 		};
 		gate = {parameters.closedGain, 0};
 		keyed = getSidechainSourceID().isValid();
+		programmeChannels = programmeWidth();
 	}
 	void deinitialise() override {}
 
@@ -53,13 +58,12 @@ public:
 	{
 		auto* buffer = context.destBuffer;
 		if (!buffer || buffer->getNumChannels() == 0 || context.bufferNumSamples <= 0) return;
-		const auto start = context.bufferStartSample;
-		const auto channels = buffer->getNumChannels();
-		auto* left = buffer->getWritePointer(0, start);
-		auto* right = channels >= 2 ? buffer->getWritePointer(1, start) : nullptr;
-		const auto* detectorLeft = keyed ? (channels >= 3 ? buffer->getReadPointer(2, start) : nullptr) : left;
-		const auto* detectorRight = keyed ? (channels >= 4 ? buffer->getReadPointer(3, start) : nullptr) : right;
-		soundscaper_tracktion_process_gate(&gate, &parameters, left, right, detectorLeft, detectorRight,
+		const auto channels = buffer->getArrayOfWritePointers();
+		const auto programme = std::min(buffer->getNumChannels(), programmeChannels);
+		const auto* detector = keyed ? channels + programme : channels;
+		const auto detectorChannels = keyed ? buffer->getNumChannels() - programme : programme;
+		soundscaper_tracktion_process_gate(&gate, &parameters, channels, static_cast<std::size_t>(programme),
+			detector, static_cast<std::size_t>(detectorChannels), static_cast<std::size_t>(context.bufferStartSample),
 			static_cast<std::size_t>(context.bufferNumSamples));
 	}
 
@@ -69,6 +73,11 @@ public:
 	}
 
 private:
+	int programmeWidth() const
+	{
+		return std::clamp(static_cast<int>(state.getProperty("soundscaperGateProgrammeChannels", 2)), 1, 32);
+	}
+
 	static double bounded(double value, double fallback, double minimum, double maximum)
 	{
 		return std::isfinite(value) ? std::clamp(value, minimum, maximum) : fallback;
@@ -77,6 +86,7 @@ private:
 	juce::CachedValue<double> threshold, rangeDb, attack, release, hold;
 	GateParameters parameters;
 	GateState gate;
+	int programmeChannels = 2;
 	bool keyed = false;
 };
 }

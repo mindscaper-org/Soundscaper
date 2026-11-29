@@ -9,12 +9,13 @@ import { isTracktionResonantFilter, tracktionFilterToken } from './tracktion-fil
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import { legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
+import type { TracktionDetector } from './tracktion-legacy-sidechains.ts';
 
 interface StripRackControls {
 	readonly strip: StripRef;
 	readonly signalChannels: number;
 	readonly declaredChannels: number;
-	detectorFor(effectId: unknown): number | undefined;
+	detectorFor(effectId: unknown): TracktionDetector | undefined;
 	automationFor(effectId: string): string | undefined;
 	readonly installedEffect: ((effect: RackEffect, id: number, mapping?: ChannelMapping) => string) | undefined;
 }
@@ -53,13 +54,13 @@ function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'g
 }
 
 function effectChannelMapping(mode: NonNullable<ReturnType<typeof channelMode>>, incoming: number, declared: number): ChannelMapping {
+	// A self-keyed Gate detects the full signal before its fixed-width output.
+	if (mode === 'gate') return { soundscaperRackOutput: `${incoming}:${declared}` };
 	if (Math.max(incoming, declared) > 2) {
 		const layout = `${incoming}:${declared}`;
 		return mode === 'speakers' ? { soundscaperSpeakerMix: layout } : { soundscaperRackInput: layout };
 	}
 	if (declared === 2) return { soundscaperRackInput: mode === 'speakers' ? 'LL' : 'L-' };
-	// The Gate sees the original input for detection, even when it emits only channel zero.
-	if (mode === 'gate') return { soundscaperRackOutput: 'L' };
 	return { soundscaperRackInput: mode === 'speakers' ? 'F' : 'L' };
 }
 
@@ -79,6 +80,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 	let signalChannels = initialChannels;
 	return effects.map((effect) => {
 		const { id, type, params } = effect;
+		const incoming = signalChannels;
 		let mapping: ChannelMapping | undefined;
 		if (controls && signalChannels !== controls.declaredChannels) {
 			const mode = channelMode(effect);
@@ -90,7 +92,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 		if (type === 'native-plugin' && installedEffect) return installedEffect(effect, nextId(), mapping);
 		const values = params && typeof params === 'object' ? params as Readonly<Record<string, unknown>> : {};
 		if (type === 'audacity-invert') return polarity(nextId(), signalChannels);
-		if (type === 'gate') return gate(values, nextId(), controls?.detectorFor(id), mapping);
+		if (type === 'gate') return gate(values, nextId(), incoming, controls?.detectorFor(id), mapping);
 		if (type === 'delay') return element('PLUGIN', {
 			type: 'delay', id: nextId(), enabled: true, ...preserveChannels, ...mapping,
 			...(signalChannels > 2 && { soundscaperDelayChannels: signalChannels }),
@@ -113,7 +115,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 }
 
 function checkRackWidth(effects: readonly RackEffect[], channelCount: number): void {
-	if (channelCount > 2 && effects.some(({ type }) => type !== 'audacity-invert' && type !== 'delay'
+	if (channelCount > 2 && effects.some(({ type }) => type !== 'audacity-invert' && type !== 'delay' && type !== 'gate'
 		&& !isTracktionResonantFilter(type) && !(typeof type === 'string' && isStandardFilterEffect(type)))) {
 		throw new UnsupportedTracktionProjection('This Soundscaper effect rack requires multichannel plug-in processing.');
 	}
@@ -138,11 +140,11 @@ function standardFilter(type: StandardFilterEffectType, values: Readonly<Record<
 	}
 }
 
-function gate(values: Readonly<Record<string, unknown>>, id: number, detector: number | undefined, mapping?: ChannelMapping): string {
-	const wires = detector === undefined ? undefined : element('SIDECHAINCONNECTIONS', {},
-		[0, 1, 2, 3].map(channel => element('SIDECHAINCONNECTION', { srcChan: channel, dstChan: channel })).join('\n'));
-	return element('PLUGIN', { type: 'soundscaperGate', id, enabled: true, ...mapping,
-		...(detector === undefined ? preserveChannels : { sidechainSourceID: detector }),
+function gate(values: Readonly<Record<string, unknown>>, id: number, programmeChannels: number, detector: TracktionDetector | undefined, mapping?: ChannelMapping): string {
+	const wires = detector && element('SIDECHAINCONNECTIONS', {}, Array.from({ length: programmeChannels + detector.width }, (_, channel) =>
+		element('SIDECHAINCONNECTION', { srcChan: channel, dstChan: channel })).join('\n'));
+	return element('PLUGIN', { type: 'soundscaperGate', id, enabled: true, ...preserveChannels, ...mapping,
+		soundscaperGateProgrammeChannels: programmeChannels, ...(detector && { sidechainSourceID: detector.trackId }),
 		threshold: bounded(values.threshold, -50, 0, -100), rangeDb: bounded(values.rangeDb, -80, 0, -100),
 		attack: bounded(values.attack, .005, 1), release: bounded(values.release, .1, 3, .01), hold: bounded(values.hold, .05, 2),
 	}, wires);

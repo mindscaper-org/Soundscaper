@@ -22,6 +22,6 @@ struct GateState
 	std::uint32_t holdRemaining = 0;
 };
 
-extern "C" void soundscaper_tracktion_process_gate(GateState*, const GateParameters*, float* left, float* right,
-	const float* detectorLeft, const float* detectorRight, std::size_t frames);
+extern "C" void soundscaper_tracktion_process_gate(GateState*, const GateParameters*, float* const* programme, std::size_t programmeChannels,
+	float* const* detector, std::size_t detectorChannels, std::size_t start, std::size_t frames);
 }
