@@ -4,6 +4,7 @@ import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js';
 import { multichannelRackCases } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
 import { gateParameters, gateStep, multichannelGateProject } from '../../native/soundscaper-tracktion/tests/multichannel_gate_fixture.ts';
 import { evaluateClipFadeAt } from '../../src/common/editor/audio-clip-transition-gain.ts';
+import { truePeakLimiterLatency } from '../../src/common/editor/audacity-effects/true-peak-limiter-parameters.ts';
 import { noiseGateLatencyFrames } from '../../src/common/editor/first-party-effects/standard/noise-gate-definition.ts';
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
@@ -86,6 +87,9 @@ for (const [label, name, scales] of [
 	['clip De-esser', 'De-esser', { frequency: 1, threshold: 1, reduction: 1, attack: 1, release: 1 }],
 	['clip Multiband Compressor', 'Multiband compressor', { lowCrossover: 1, highCrossover: 1, lowThreshold: 1,
 		lowRatio: 1, lowGain: 1, midThreshold: 1, midRatio: 1, midGain: 1, highThreshold: 1, highRatio: 1, highGain: 1, attack: 1, release: 1 }],
+	['clip Audacity Compressor', 'Compressor', { thresholdDb: 1, makeupGainDb: 1, kneeWidthDb: 1,
+		ratio: 1, lookaheadMs: 1, attackMs: 1, releaseMs: 1 }],
+	['clip Audacity Limiter with true peak', 'Limiter', { thresholdDb: 1, makeupTargetDb: 1, kneeWidthDb: 1, lookaheadMs: 1, releaseMs: 1 }],
 ]) test(`Clip Properties adds ${name} to a 5.1 clip using Tracktion`, async ({ page }) => {
 	const scenario = multichannelRackCases.find(item => item.label === label);
 	const { project, source, expected, file } = await multichannelRackArchive(scenario, false);
@@ -113,9 +117,12 @@ for (const [label, name, scales] of [
 		await chooseDropdown(page, dialog.locator('[data-effect-param="mode"]'), 'Soft Clipping');
 		await dialog.locator('[data-effect-param="dcBlock"]').getByRole('checkbox').check();
 	}
+	if (scenario.type === 'audacity-limiter') await dialog.getByRole('checkbox', { name: 'Limit True Peaks', exact: true }).check();
 	await closeDialog(dialog);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
-	const latency = scenario.type === 'noise-gate' ? noiseGateLatencyFrames(scenario.params, source.sampleRate) : 0;
+	const latency = scenario.type === 'noise-gate' ? noiseGateLatencyFrames(scenario.params, source.sampleRate)
+		: scenario.type === 'audacity-compressor' ? Math.trunc(scenario.params.lookaheadMs * source.sampleRate / 1000)
+			: scenario.type === 'audacity-limiter' ? truePeakLimiterLatency(scenario.params.lookaheadMs, source.sampleRate) : 0;
 	await expectTracktionSurroundRack(page, editor, expected, source.frameCount, [545, 605, 1321, 5384, 12_411, 14_679, 35_111], latency);
 });
 

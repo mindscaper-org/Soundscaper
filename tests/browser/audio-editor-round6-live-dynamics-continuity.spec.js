@@ -6,9 +6,10 @@ import { resolve } from 'node:path';
 import { resolveSoundscaperBrowserAssetsDirectory } from './helpers/production-build-paths.js';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, commitInput, importFiles, openEffectsForTrack, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 
 // Counting render-thread blocks changes the realtime deadline being measured.
-test.use({ browserCoverage: false });
+test.use({ browserCoverage: false, bypassCSP: true });
 
 const OUTPUT_PROBE = `class DynamicsOutputProbe extends AudioWorkletProcessor {
 	constructor() { super(); this.batch = []; }
@@ -32,18 +33,10 @@ test('a live Compressor release edit preserves the already audible recording at 
 	// from the disposable test site with Vite's normal origin/security headers.
 	await writeFile(probePath, OUTPUT_PROBE);
 	try {
+		await installTracktionListeningCapture(page);
 		await page.addInitScript(moduleUrl => {
 			window.__round6DynamicsOutput = [];
 			window.__round6DynamicsProbeError = null;
-			window.__round6DynamicsBufferedSources = [];
-			const start = AudioBufferSourceNode.prototype.start;
-			AudioBufferSourceNode.prototype.start = function (...arguments_) {
-				if (this.buffer) window.__round6DynamicsBufferedSources.push({
-					frames: this.buffer.length, sampleRate: this.buffer.sampleRate, channels: this.buffer.numberOfChannels,
-					quarterCycleSample: this.buffer.getChannelData(0)[12],
-				});
-				return Reflect.apply(start, this, arguments_);
-			};
 			const modules = new WeakMap();
 			const connect = AudioNode.prototype.connect;
 			AudioNode.prototype.connect = function (destination, ...ports) {
@@ -64,9 +57,7 @@ test('a live Compressor release edit preserves the already audible recording at 
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [createWavFixture({ name: 'continuous Compressor recording.wav',
 			frequency: 1000, duration: 16, sampleRate: 48_000, channelCount: 1, channelAmplitudes: [.6] })]);
-		// Reopening this short recording activates its resident AudioBuffer path.
-		// The continuity assertion then isolates the live DSP edit from streamed
-		// source/storage scheduling on the browser's main thread.
+		// Verify the effect after activating a saved project in the normal editor.
 		const projectId = await editor.getAttribute('data-project-id');
 		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 		await page.reload();
@@ -80,12 +71,8 @@ test('a live Compressor release edit preserves the already audible recording at 
 			await commitInput(dialog.locator(`[data-effect-param="${name}"] input[type="number"]`), value);
 		}
 		const release = dialog.locator('[data-effect-param="releaseMs"] input[type="number"]');
-		await editor.getByRole('button', { name: 'Play', exact: true }).click();
-		await expect.poll(() => page.evaluate(() => window.__round6DynamicsBufferedSources)).toContainEqual(expect.objectContaining({
-			frames: 768_000, sampleRate: 48_000, channels: 1,
-		}));
-		await expect.poll(() => page.evaluate(() => window.__round6DynamicsBufferedSources
-			.find(source => source.frames === 768_000)?.quarterCycleSample)).toBeCloseTo(.6, 3);
+		await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0)).toBeGreaterThan(12_000);
 		await expect.poll(() => page.evaluate(() => {
 			if (window.__round6DynamicsProbeError) throw new Error(window.__round6DynamicsProbeError);
 			return window.__round6DynamicsOutput.length;
@@ -113,7 +100,9 @@ test('a live Compressor release edit preserves the already audible recording at 
 			lostFrames: changed.filter(sample => sample.rms < .01).reduce((sum, sample) => sum + sample.frames, 0),
 		});
 		expect(Math.min(...changed.map(sample => sample.rms))).toBeGreaterThan(.2);
-		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+		expect(await page.evaluate(() => ({ count: globalThis.__tracktionListening.streams.length,
+			release: globalThis.__tracktionListening.rackEdits.at(-1)?.settings.releaseMs }))).toEqual({ count: 1, release: 101 });
+		await editor.getByRole('button', { name: 'Stop', exact: true }).press('Enter');
 	} finally {
 		await rm(probePath, { force: true });
 	}

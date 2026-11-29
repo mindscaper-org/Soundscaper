@@ -14,6 +14,8 @@ export const tracktionRackPluginTypes = {
 	'multiband-compressor': 'soundscaperMultibandCompressor',
 	'audacity-bass-treble': 'soundscaperBassTreble',
 	'audacity-classic-filters': 'soundscaperClassicFilter',
+	'audacity-compressor': 'soundscaperAudacityCompressor',
+	'audacity-limiter': 'soundscaperAudacityLimiter',
 	'audacity-phaser': 'soundscaperAudacityPhaser',
 	'audacity-wahwah': 'soundscaperWahwah',
 	'audacity-distortion': 'soundscaperDistortion',
@@ -45,6 +47,8 @@ const dynamicsRanges = { deesser: DEESSER_EFFECT_DEFINITION.ranges, 'multiband-c
 const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]>> = {
 	'noise-gate': ['lookahead'],
 	'audacity-classic-filters': ['family', 'direction', 'order'],
+	'audacity-compressor': ['lookaheadMs'],
+	'audacity-limiter': ['lookaheadMs', 'limitTruePeaks'],
 	'audacity-phaser': ['stages'],
 	'audacity-distortion': ['mode', 'dcBlock'],
 };
@@ -117,15 +121,19 @@ export function validateTracktionRackId(rackId: unknown): void {
 	if (typeof rackId !== 'string' || !/^[a-f0-9]{64}$/u.test(rackId)) throw new TypeError('Invalid Tracktion rack ID.');
 }
 
+export function isTracktionDynamicsAnalysisType(type: unknown): type is 'multiband-compressor' | 'audacity-compressor' | 'audacity-limiter' {
+	return type === 'multiband-compressor' || type === 'audacity-compressor' || type === 'audacity-limiter';
+}
+
 export function readTracktionDynamicsAnalysis(value: unknown): DynamicsAnalysisWindow | null {
 	if (value === null) return null;
 	const { sequence, effectType, frames, seconds, inputPeak, outputPeak, reductionDb } = readClosedDomainRecord(
 		value, 'Tracktion rack activity', ['sequence', 'effectType', 'frames', 'seconds', 'inputPeak', 'outputPeak', 'reductionDb']);
-	if (effectType !== 'multiband-compressor'
+	if (!isTracktionDynamicsAnalysisType(effectType)
 		|| !inRange(sequence, 1, Number.MAX_SAFE_INTEGER) || !Number.isSafeInteger(sequence)
 		|| !inRange(frames, 1, Number.MAX_SAFE_INTEGER) || !Number.isSafeInteger(frames)
 		|| typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0
 		|| !inRange(inputPeak, 0, Number.MAX_VALUE) || !inRange(outputPeak, 0, Number.MAX_VALUE)
-		|| !inRange(reductionDb, -60.000001, 0)) throw new RangeError('Invalid Tracktion rack activity.');
+		|| !inRange(reductionDb, -Number.MAX_VALUE, 0)) throw new RangeError('Invalid Tracktion rack activity.');
 	return { sequence, effectType, frames, seconds, inputPeak, outputPeak, reductionDb };
 }

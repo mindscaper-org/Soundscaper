@@ -1,11 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { expect, test, toneA } from './audio-editor-test-fixtures.js';
+import { expect, test, longTone } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, closeDialog, importFiles, openEffectsForTrack, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 
-test('Limiter offers true peak limiting below its knobs and persists the choice', async ({ page }) => {
+test.use({ bypassCSP: true });
+
+test('Limiter offers true peak limiting below its knobs, updates playback and persists the choice', async ({ page }) => {
+	await installTracktionListeningCapture(page);
 	const editor = await bootEditor(page, '/embed/en/');
-	await importFiles(editor, [toneA]);
+	await importFiles(editor, [longTone]);
 	const panel = await openEffectsForTrack(editor, 1);
 	await addRackEffect(page, panel, 'track', 'Limiter');
 	let dialog = page.getByRole('dialog', { name: 'Limiter', exact: true });
@@ -18,8 +22,16 @@ test('Limiter offers true peak limiting below its knobs and persists the choice'
 	const releaseKnob = await release.getByRole('slider').boundingBox();
 	expect(bounds.y).toBeGreaterThanOrEqual(releaseBounds.y + releaseBounds.height);
 	expect(primaryKnob.y).toBeLessThan(releaseKnob.y);
+	await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0)).toBeGreaterThan(2048);
+	const streams = await page.evaluate(() => globalThis.__tracktionListening.streams.length);
 	await checkbox.check();
 	await expect(checkbox).toBeChecked();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams.length)).toBeGreaterThan(streams);
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams.at(-1)?.length ?? 0)).toBeGreaterThan(2048);
+	await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+	await expect(dialog.locator('[data-dynamics-activity-output]')).not.toHaveText('—');
+	await editor.getByRole('button', { name: 'Stop', exact: true }).press('Enter');
 	await closeDialog(dialog);
 	const projectId = await editor.getAttribute('data-project-id');
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');

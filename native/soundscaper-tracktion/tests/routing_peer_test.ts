@@ -18,7 +18,7 @@ import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main
 import { implicitRoutingModes, implicitRoutingProject, implicitRoutingStep } from './implicit_routing_fixture.ts';
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './master_routing_fixture.ts';
 import { multichannelGateCases, multichannelGateProject } from './multichannel_gate_fixture.ts';
-import { multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
+import { audacityDynamicsReference, multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
@@ -109,6 +109,29 @@ test('Tracktion compensates fractional Noise Gate lookahead when the entire expo
 		for (const [channel, plane] of expected.entries()) {
 			assert.ok(Math.abs(rendered.readFloatLE((frame * 2 + channel) * 4) - plane[frame]!) < 2e-6);
 		}
+	}
+});
+
+test('Tracktion flushes the true-peak Limiter latency and clip tail through a partial block', async () => {
+	const sampleRate = 48_000;
+	const frameCount = 1851, end = frameCount + 99;
+	const source = { id: 'impulse', sampleRate, channelCount: 2, frameCount };
+	const type = 'audacity-limiter';
+	const params = { limitTruePeaks: true, lookaheadMs: 16.107, releaseMs: 7.23, thresholdDb: -14, makeupTargetDb: -9 };
+	const project = createSoundscaperProject({ sampleRate, sources: [source], tracks: [{ id: 'track', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: source.id, durationFrames: frameCount, sourceDurationFrames: frameCount,
+			effects: [{ id: 'limiter', type, enabled: true, params }] }] });
+	const planes = [.75, -.5].map(peak => {
+		const plane = new Float32Array(frameCount);
+		plane[frameCount - 1] = peak;
+		return plane;
+	});
+	const expected = audacityDynamicsReference(type, params, sampleRate, planes, end);
+	assert.ok(Math.abs(expected[0]![frameCount]!) > .005);
+	const rendered = await renderLegacyRouting(project, source, 0, end, { wave: pcm16Fixture(planes, sampleRate) });
+	for (const [channel, plane] of expected.entries()) for (let frame = 0; frame < end; frame++) {
+		const actual = rendered.readFloatLE((frame * 2 + channel) * 4);
+		assert.ok(Math.abs(actual - plane[frame]!) < 2e-6, `channel ${channel} frame ${frame}: ${actual} versus ${plane[frame]}`);
 	}
 });
 

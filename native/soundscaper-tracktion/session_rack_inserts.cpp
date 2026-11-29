@@ -5,6 +5,7 @@
 #include "dsp/audacity_filters.h"
 #include "dsp/bass_treble.h"
 #include "peer_rack_controls.h"
+#include "session_audacity_dynamics.h"
 #include "session_band_dynamics.h"
 #include "session_rack_settings.h"
 
@@ -197,7 +198,12 @@ class RackInsertPlugin final : public RackInsertBase
 public:
 	static constexpr auto xmlTypeName = Filter::xmlType;
 
-	explicit RackInsertPlugin(te::PluginCreationInfo info) : RackInsertBase(info) { restorePluginStateFromValueTree(state); }
+	explicit RackInsertPlugin(te::PluginCreationInfo info) : RackInsertBase(info)
+	{
+		if constexpr (requires { Filter::latency(rate, authored); })
+			rate = static_cast<double>(edit.state.getProperty("soundscaperProjectSampleRate", rate));
+		restorePluginStateFromValueTree(state);
+	}
 	~RackInsertPlugin() override { notifyListenersOfDeletion(); }
 
 	juce::String getName() const override { return Filter::name; }
@@ -209,6 +215,11 @@ public:
 		return BusLayout::singleInOut(layout, layout);
 	}
 	int getNumOutputChannelsGivenInputs(int) override { return width(); }
+	double getLatencySeconds() override
+	{
+		if constexpr (requires { Filter::latency(rate, authored); }) return Filter::latency(rate, authored);
+		return 0.0;
+	}
 
 	void initialise(const te::PluginInitialisationInfo& info) override
 	{
@@ -290,6 +301,8 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<Distortion>>();
 	plugins.createBuiltInType<RackInsertPlugin<DeesserInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<MultibandInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<AudacityCompressorInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<AudacityLimiterInsert>>();
 }
 
 juce::var dispatchRackEffectSettings(Session& session, const juce::DynamicObject& request)

@@ -161,7 +161,7 @@ pub struct Multiband {
 }
 
 #[repr(C)]
-pub struct BandPeaks { input: f64, output: f64, minimum_gain: f64 }
+pub struct DynamicsPeaks { pub input: f64, pub output: f64, pub reduction_db: f64 }
 
 #[no_mangle]
 pub extern "C" fn soundscaper_tracktion_prepare_multiband(state: &mut Multiband, rate: f64, settings: &MultibandSettings) {
@@ -186,19 +186,20 @@ pub extern "C" fn soundscaper_tracktion_reset_multiband(state: &mut Multiband) {
 /// Each plane covers the given in-place sample range. A null meter keeps analysis out of the sample loop.
 #[no_mangle]
 pub unsafe extern "C" fn soundscaper_tracktion_multiband(state: &mut Multiband, channels: *const *mut f32,
-    width: usize, start: usize, frames: usize, peaks: *mut BandPeaks) {
+    width: usize, start: usize, frames: usize, peaks: *mut DynamicsPeaks) {
     let channels = core::slice::from_raw_parts(channels, width.min(CHANNELS));
     if let Some(peaks) = peaks.as_mut() {
         process_multiband::<true>(state, channels, start, frames, peaks);
     } else {
-        let mut unused = BandPeaks { input: 0.0, output: 0.0, minimum_gain: 1.0 };
+        let mut unused = DynamicsPeaks { input: 0.0, output: 0.0, reduction_db: 0.0 };
         process_multiband::<false>(state, channels, start, frames, &mut unused);
     }
 }
 
 unsafe fn process_multiband<const METER: bool>(state: &mut Multiband, channels: &[*mut f32], start: usize, frames: usize,
-    peaks: &mut BandPeaks) {
+    peaks: &mut DynamicsPeaks) {
     let mut bands = [[0.0; 4]; CHANNELS];
+    let mut minimum_gain = 1.0_f64;
     for frame in start..start + frames {
         let lower = state.lower.tick();
         let upper = state.upper.tick();
@@ -220,7 +221,7 @@ unsafe fn process_multiband<const METER: bool>(state: &mut Multiband, channels: 
             .zip(&mut state.makeup).zip(state.target_makeup).zip(power) {
             *makeup += state.smoothing * (target - *makeup);
             let gain = compressor.gain(power);
-            if METER { peaks.minimum_gain = peaks.minimum_gain.min(gain); }
+            if METER { minimum_gain = minimum_gain.min(gain); }
             *delta = gain * *makeup - 1.0;
         }
         let [low_gain, mid_gain, high_gain] = correction;
@@ -229,5 +230,8 @@ unsafe fn process_multiband<const METER: bool>(state: &mut Multiband, channels: 
             *channel.add(frame) = value as f32;
             if METER { peaks.output = peaks.output.max(value.abs()); }
         }
+    }
+    if METER && minimum_gain < 1.0 {
+        peaks.reduction_db = peaks.reduction_db.min(20.0 * unsafe { log10(minimum_gain) });
     }
 }

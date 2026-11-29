@@ -43,7 +43,7 @@ struct MultibandState
 	BandCrossoverHistory history[32][2];
 	double makeup[3], targetMakeup[3], smoothing;
 };
-struct BandPeaks { double input, output, minimumGain; };
+struct DynamicsPeaks { double input, output, reductionDb; };
 
 extern "C" {
 	void soundscaper_tracktion_prepare_deesser(DeesserState*, double, const DeesserSettings*);
@@ -51,6 +51,6 @@ extern "C" {
 	void soundscaper_tracktion_deesser(DeesserState*, float* const*, std::size_t, std::size_t, std::size_t);
 	void soundscaper_tracktion_prepare_multiband(MultibandState*, double, const MultibandSettings*);
 	void soundscaper_tracktion_reset_multiband(MultibandState*);
-	void soundscaper_tracktion_multiband(MultibandState*, float* const*, std::size_t, std::size_t, std::size_t, BandPeaks*);
+	void soundscaper_tracktion_multiband(MultibandState*, float* const*, std::size_t, std::size_t, std::size_t, DynamicsPeaks*);
 }
 }

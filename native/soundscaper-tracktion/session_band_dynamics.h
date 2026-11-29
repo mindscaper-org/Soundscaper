@@ -2,14 +2,8 @@
 
 #pragma once
 
-#include "dsp/band_dynamics.h"
+#include "session_dynamics_meter.h"
 #include "session_rack_settings.h"
-
-#include <algorithm>
-#include <atomic>
-#include <cmath>
-#include <cstdint>
-#include <memory>
 
 namespace soundscaper::tracktion_backend
 {
@@ -35,84 +29,10 @@ struct DeesserInsert
 	static bool compatible(const Settings&, const Settings&) { return true; }
 };
 
-class BandDynamicsMeter
-{
-public:
-	// The audio thread only collects while the activity panel requests a window.
-	BandPeaks* begin()
-	{
-		if (!collecting) collecting = requested.exchange(false, std::memory_order_acquire);
-		return collecting ? &peaks : nullptr;
-	}
-
-	void finish(std::size_t length, double rate)
-	{
-		frames += length;
-		if (frames < static_cast<std::size_t>(std::max(1.0, std::round(rate / 60)))) return;
-		const juce::SpinLock::ScopedTryLockType hold(lock);
-		if (!hold.isLocked()) return;
-		latest = { peaks, frames, ++sequence, epoch.load(std::memory_order_relaxed), rate };
-		clearWindow();
-	}
-
-	juce::var read()
-	{
-		Snapshot result;
-		{
-			const juce::SpinLock::ScopedLockType hold(lock);
-			result = latest;
-		}
-		requested.store(true, std::memory_order_release);
-		if (result.frames == 0 || result.epoch != epoch.load(std::memory_order_acquire)) return {};
-		auto value = std::make_unique<juce::DynamicObject>();
-		value->setProperty("sequence", result.sequence);
-		value->setProperty("effectType", "multiband-compressor");
-		value->setProperty("frames", static_cast<juce::int64>(result.frames));
-		value->setProperty("seconds", static_cast<double>(result.frames) / result.rate);
-		value->setProperty("inputPeak", result.peaks.input);
-		value->setProperty("outputPeak", result.peaks.output);
-		value->setProperty("reductionDb", 20 * std::log10(std::max(1e-30, result.peaks.minimumGain)));
-		return juce::var(value.release());
-	}
-
-	void reset()
-	{
-		epoch.fetch_add(1, std::memory_order_release);
-		if (collecting) requested.store(true, std::memory_order_release);
-		clearWindow();
-	}
-
-private:
-	struct Snapshot
-	{
-		BandPeaks peaks;
-		std::size_t frames;
-		juce::int64 sequence;
-		std::uint32_t epoch;
-		double rate;
-	};
-
-	void clearWindow()
-	{
-		collecting = false;
-		frames = 0;
-		peaks = { 0, 0, 1 };
-	}
-
-	std::atomic<bool> requested { false };
-	std::atomic<std::uint32_t> epoch { 0 };
-	juce::SpinLock lock;
-	Snapshot latest {};
-	BandPeaks peaks { 0, 0, 1 };
-	std::size_t frames = 0;
-	juce::int64 sequence = 0;
-	bool collecting = false;
-};
-
 struct MultibandInsert
 {
 	using Settings = MultibandSettings;
-	struct State { MultibandState dsp; BandDynamicsMeter meter; double rate; };
+	struct State { MultibandState dsp; RackDynamicsMeter meter; double rate; };
 	static constexpr const char* xmlType = "soundscaperMultibandCompressor";
 	static constexpr const char* effectType = "multiband-compressor";
 	static constexpr const char* name = "Multiband Compressor";
@@ -149,6 +69,6 @@ struct MultibandInsert
 		soundscaper_tracktion_multiband(&state->dsp, channels, width, start, frames, peaks);
 		if (peaks) state->meter.finish(frames, state->rate);
 	}
-	static juce::var analysis(State& state) { return state.meter.read(); }
+	static juce::var analysis(State& state) { return state.meter.read(effectType); }
 };
 }

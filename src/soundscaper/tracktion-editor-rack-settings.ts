@@ -5,7 +5,7 @@ import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
 import { projectRackEffect } from '../common/editor/engine/project-effects.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import type { TracktionProjectBridge } from './tracktion-project-contract.ts';
-import { canUpdateTracktionRackSettings, isTracktionRackSettingsType, readTracktionDynamicsAnalysis,
+import { canUpdateTracktionRackSettings, isTracktionDynamicsAnalysisType, isTracktionRackSettingsType, readTracktionDynamicsAnalysis,
 	tracktionRackEffectId, tracktionRackSettings } from './tracktion-rack-settings-contract.ts';
 
 type ConfigureRackEffect = EnginePublicApi['configureRackEffect'];
@@ -45,7 +45,7 @@ export function createTracktionDynamicsAnalysis(bridge: TracktionProjectBridge, 
 	return (scope, targetId, effectId) => {
 		const edit = active();
 		const effect = edit && projectRackEffect(edit.project, scope, targetId, effectId);
-		if (!edit || effect?.type !== 'multiband-compressor' || effect.enabled === false || effect.bypassed === true) {
+		if (!edit || !effect || !isTracktionDynamicsAnalysisType(effect.type) || effect.enabled === false || effect.bypassed === true) {
 			activity = null;
 			return null;
 		}
@@ -59,7 +59,7 @@ export function createTracktionDynamicsAnalysis(bridge: TracktionProjectBridge, 
 			current.nextRead = now + 32;
 			void bridge.request({ kind: 'readDynamicsAnalysis', sessionId: edit.sessionId, rackId }).then(value => {
 				const reading = readTracktionDynamicsAnalysis(value);
-				if (reading && reading.sequence === current.sourceSequence) return;
+				if (reading && (reading.sequence === current.sourceSequence || reading.effectType !== effect.type)) return;
 				current.sourceSequence = reading?.sequence ?? 0;
 				current.reading = reading ? { ...reading, sequence: ++sequence } : null;
 			}).catch(() => { current.reading = null; }).finally(() => { current.pending = false; });

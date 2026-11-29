@@ -8,6 +8,7 @@ function(soundscaper_prepare_tracktion_plugin_reset source destination)
     static bool shouldUseFineGrainAutomation (Plugin& p)
 ]=] [=[
     const juce::Identifier soundscaperResetOnPlayheadJump ("soundscaperResetOnPlayheadJump");
+    const juce::Identifier soundscaperRackId ("soundscaperRackId");
 
     static bool shouldUseFineGrainAutomation (Plugin& p)
 ]=] code "${code}")
@@ -23,7 +24,15 @@ function(soundscaper_prepare_tracktion_plugin_reset source destination)
 	if(patched STREQUAL code)
 		message(FATAL_ERROR "The Tracktion plug-in transport reset patch no longer matches")
 	endif()
-	file(CONFIGURE OUTPUT "${destination}/${plugin_node}" CONTENT "${patched}" @ONLY)
+	# Editor rack inserts apply their render boundary to incoming samples. They
+	# do not consume Tracktion's latency-shifted plug-in automation clock.
+	string(REPLACE "             editTime + automationAdjustmentTime,"
+		"             plugin->state.hasProperty (soundscaperRackId) ? editTime : editTime + automationAdjustmentTime,"
+		code "${patched}")
+	if(code STREQUAL patched)
+		message(FATAL_ERROR "The Tracktion rack input clock patch no longer matches")
+	endif()
+	file(CONFIGURE OUTPUT "${destination}/${plugin_node}" CONTENT "${code}" @ONLY)
 endfunction()
 
 function(soundscaper_patch_tracktion_clip_rack_tail input output)

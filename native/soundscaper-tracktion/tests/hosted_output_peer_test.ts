@@ -210,6 +210,10 @@ for (const { type, initial, change, topology } of [
 		change: { frequency: 2950, threshold: -30.2, attack: .004 }, topology: null },
 	{ type: 'multiband-compressor', initial: { lowCrossover: 280, lowThreshold: -36, midThreshold: -38, highThreshold: -42 },
 		change: { lowCrossover: 760, lowGain: 7, highRatio: 11, release: .043 }, topology: null },
+	{ type: 'audacity-compressor', initial: { thresholdDb: -31.7, makeupGainDb: 4, attackMs: 1.73, lookaheadMs: 2.783 },
+		change: { makeupGainDb: -2, thresholdDb: -28.3, attackMs: 1.3 }, topology: { lookaheadMs: 4.7 } },
+	{ type: 'audacity-limiter', initial: { thresholdDb: -25, makeupTargetDb: -18, releaseMs: 17.3, lookaheadMs: 1.732 },
+		change: { makeupTargetDb: -9, thresholdDb: -17, releaseMs: 6.2 }, topology: { limitTruePeaks: true } },
 ] as const) {
 	test(`Tracktion retains ${type} state across an ordinary live edit`, async () => {
 		const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
@@ -227,6 +231,7 @@ for (const { type, initial, change, topology } of [
 			frame < 128 ? 0 : Math.round(6000 * Math.sin(2 * Math.PI * frame * frequency / sampleRate)) / 32_768));
 		const boundary = 8 * 128;
 		const filter = hostedRackProcessor(type, sampleRate, width, initial);
+		const hasActivity = type === 'multiband-compressor' || type === 'audacity-compressor' || type === 'audacity-limiter';
 		const expected = input.map(() => new Float32Array(3 * boundary));
 		const settings = tracktionRackSettings(type, { ...initial, ...change });
 		const rackId = tracktionRackEffectId('track', 'track', 'filter');
@@ -246,9 +251,9 @@ for (const { type, initial, change, topology } of [
 				}
 				assert.equal(ready.ready, true);
 				const activity = { kind: 'readDynamicsAnalysis', rackId } as const;
-				if (type === 'multiband-compressor') assert.equal(await peer.request(activity), null);
+				if (hasActivity) assert.equal(await peer.request(activity), null);
 				await peer.request({ kind: 'play', frame: 0 });
-				if (type === 'multiband-compressor') assert.equal(await peer.request(activity), null);
+				if (hasActivity) assert.equal(await peer.request(activity), null);
 				for (let block = 0; block < 3; block++) {
 					if (block === 1) {
 						if (topology) await assert.rejects(peer.request({ kind: 'setRackEffectSettings', rackId, effectType: type,
@@ -258,7 +263,10 @@ for (const { type, initial, change, topology } of [
 					}
 					const start = block * boundary;
 					const range = (plane: Float32Array) => plane.subarray(start, start + boundary);
-					filter.process(input.map(range), expected.map(range));
+					for (let frame = 0; frame < boundary; frame += 128) {
+						const quantum = (plane: Float32Array) => range(plane).subarray(frame, frame + 128);
+						filter.process(input.map(quantum), expected.map(quantum));
+					}
 					const { pcm, frames } = await peer.request({ kind: 'readHostedOutput', blocks: 8 });
 					assert.equal(frames, boundary);
 					const bytes = Buffer.from(pcm, 'base64');
@@ -268,13 +276,15 @@ for (const { type, initial, change, topology } of [
 						assert.ok(Math.abs(actual - plane[start + frame]!) < 2e-6,
 							`${type} channel ${channel}, frame ${start + frame}: ${actual} versus ${plane[start + frame]}`);
 					}
-					if (block === 0 && type === 'multiband-compressor') {
+					if (block === 0 && hasActivity) {
 						const reading = await peer.request(activity);
 						assert.ok(reading);
+						assert.equal(reading.effectType, type);
 						assert.equal(reading.sequence, 1);
 						assert.ok(reading.frames >= Math.round(sampleRate / 60) && reading.frames <= frames);
 						assert.ok(Math.abs(reading.seconds - reading.frames / sampleRate) < 1e-12);
-						assert.ok(Math.abs(reading.inputPeak - peakPrefix(input, reading.frames)) < 2e-6);
+						const delay = 'lookaheadMs' in initial ? Math.trunc(initial.lookaheadMs * sampleRate / 1000) : 0;
+						assert.ok(Math.abs(reading.inputPeak - peakPrefix(input, reading.frames - delay)) < 2e-6);
 						assert.ok(Math.abs(reading.outputPeak - peakPrefix(expected, reading.frames)) < 2e-6);
 						assert.ok(reading.reductionDb < -.2);
 					}

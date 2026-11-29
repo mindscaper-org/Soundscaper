@@ -23,6 +23,9 @@ const distortion = { thresholdDb: -19.3, noiseFloorDb: -59.5, parameter1: 66.5, 
 const deesser = { frequency: 5130, threshold: -37.4, reduction: 12.7, attack: .0013, release: .053 };
 const multiband = { lowCrossover: 253, highCrossover: 3670, lowThreshold: -28, lowRatio: 3, lowGain: 3,
 	midThreshold: -30, midRatio: 2, midGain: -2, highThreshold: -27, highRatio: 7, highGain: 4, attack: .012, release: .073 };
+const compressor = { thresholdDb: -21.5, makeupGainDb: 3.4, kneeWidthDb: 8.3, ratio: 6.2,
+	lookaheadMs: 13.87, attackMs: 3.1, releaseMs: 27.2 };
+const limiter = { thresholdDb: -10.4, makeupTargetDb: -4.7, kneeWidthDb: 3.4, lookaheadMs: 2.763, releaseMs: 9.8 };
 const eq = { outputGain: -3.6, bands: [
 	{ id: 'low-cut', enabled: true, type: 'highpass', frequency: 89, gain: 0, q: .8, slope: 48 },
 	{ id: 'bell', enabled: true, type: 'peaking', frequency: 1105, gain: -12, q: 1.19, slope: 12 },
@@ -121,6 +124,16 @@ export const multichannelRackCases = [
 		params: { ...multiband, lowRatio: 1, midRatio: 1, highRatio: 1, lowGain: 0, midGain: 0, highGain: 0 }, input: 32, width: 32 },
 	{ label: '8 kHz track Multiband Compressor near Nyquist', scope: 'track', type: 'multiband-compressor', sampleRate: 8000,
 		params: { ...multiband, highCrossover: 3999 }, input: 2, width: 2 },
+	{ label: 'clip Audacity Compressor', scope: 'clip', type: 'audacity-compressor', params: compressor, input: 6, width: 6 },
+	{ label: '32-channel Master Audacity Compressor', scope: 'master', type: 'audacity-compressor',
+		params: { ...compressor, lookaheadMs: 1000 }, input: 32, width: 32 },
+	{ label: '8 kHz group Audacity Compressor without lookahead', scope: 'group', type: 'audacity-compressor', sampleRate: 8000,
+		params: { ...compressor, lookaheadMs: 0 }, input: 2, width: 2 },
+	{ label: 'wide group Audacity Limiter', scope: 'group', type: 'audacity-limiter', params: limiter, input: 4, width: 6 },
+	{ label: 'clip Audacity Limiter with true peak', scope: 'clip', type: 'audacity-limiter',
+		params: { ...limiter, limitTruePeaks: true }, input: 6, width: 6 },
+	{ label: '44.1 kHz track Audacity Limiter with true peak', scope: 'track', type: 'audacity-limiter', sampleRate: 44_100,
+		params: { ...limiter, limitTruePeaks: true, lookaheadMs: 7.237 }, input: 2, width: 2 },
 ] as const;
 
 export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
@@ -156,6 +169,11 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 			const at = 2 * Math.PI * localFrame / sampleRate;
 			return Math.round(4608 * Math.sin((143 + channel * 7) * at)
 				+ 2600 * Math.sin((1055 + channel * 43) * at) + sibilance * Math.sin((7209 + channel * 451) * at)) / 32_768;
+		}
+		if (scenario.type === 'audacity-compressor' || scenario.type === 'audacity-limiter') {
+			const level = (localFrame % 3607 < 2301 ? 24_500 : 2980) / (channel === 0 ? 1 : 3);
+			const phase = channel * .127 + localFrame * (scenario.type === 'audacity-limiter' ? .39 : 2523 / sampleRate);
+			return Math.round(level * Math.sin(2 * Math.PI * phase)) / 32_768;
 		}
 		const level = scenario.type === 'audacity-distortion' ? 22_937
 			: scenario.type === 'noise-gate' && (channel % 2 !== 0 || (localFrame >= 12_000 && localFrame < 19_951)) ? 570 : 4608;
@@ -212,6 +230,8 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 	} else if (scenario.type === 'audacity-bass-treble' || scenario.type === 'audacity-classic-filters'
 		|| scenario.type === 'audacity-wahwah' || scenario.type === 'audacity-phaser' || scenario.type === 'audacity-distortion') {
 		createAudacityLiveProcessor(scenario.type, sampleRate, scenario.params).process(input, expected);
+	} else if (scenario.type === 'audacity-compressor' || scenario.type === 'audacity-limiter') {
+		return { project, source, pcm, expected: audacityDynamicsReference(scenario.type, scenario.params, sampleRate, input, frameCount) };
 	} else if (scenario.type === 'eq') {
 		const routed = hasBus ? [input[0]!, input[1]!, input[4]!, input[5]!, input[2]!, input[3]!]
 			: scenario.label === 'narrowing Master Parametric EQ' ? input.map((plane, index) => plane.map((sample, frame) =>
@@ -223,4 +243,26 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 			.processBlock(input, expected, frameCount);
 	}
 	return { project, source, pcm, expected };
+}
+
+export function audacityDynamicsReference(type: 'audacity-compressor' | 'audacity-limiter', params: Readonly<Record<string, unknown>>,
+	sampleRate: number, input: readonly Float32Array[], frameCount: number): Float32Array[] {
+	const processor = createAudacityLiveProcessor(type, sampleRate, params);
+	const expected = input.map(() => new Float32Array(frameCount));
+	const block = input.map(() => new Float32Array(128));
+	const output = input.map(() => new Float32Array(128));
+	const extent = frameCount + processor.latencyFrames;
+	for (let offset = 0; offset < extent; offset += 128) {
+		for (const [channel, buffer] of block.entries()) {
+			buffer.fill(0);
+			buffer.set(input[channel]!.subarray(offset, offset + 128));
+		}
+		processor.process(block, output);
+		const start = Math.max(0, processor.latencyFrames - offset);
+		const end = Math.min(128, extent - offset);
+		for (const [channel, plane] of output.entries()) {
+			if (end > start) expected[channel]!.set(plane.subarray(start, end), offset + start - processor.latencyFrames);
+		}
+	}
+	return expected;
 }

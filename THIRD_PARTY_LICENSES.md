@@ -204,6 +204,8 @@ Audacity's Compressor and Limiter incorporate SimpleCompressor code:
 
 - SimpleCompressor — Copyright © 2019 Daniel Rudrich; GPL-3.0-only; source: <https://github.com/DanielRudrich/SimpleCompressor>
 
+The Rust Tracktion Compressor and Limiter ports in `native/soundscaper-tracktion/dsp/` adapt this release's `CompressorProcessor.cpp` and `SimpleCompressor/LookAheadGainReduction.cpp` from `libraries/lib-dynamic-range-processor/`. Their headers retain the upstream attribution. The port reuses preallocated detector and audio history during real-time processing.
+
 The port deliberately includes no SoX/libsoxr, SoundTouch, or SBSMS code. Reverb is a repository-owned browser adaptation using a Schroeder topology, and all time/pitch processing uses the separately noticed StaffPad engine below.
 
 The effect registry covers Audacity's menu-visible native processors and browser adaptations. Generate-menu modules (DTMF, Chirp, Noise, Silence, and Tone) and Analyze operations are implemented as separate editor operations rather than processor plug-ins.

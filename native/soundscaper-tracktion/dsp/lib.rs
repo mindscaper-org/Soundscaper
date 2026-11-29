@@ -3,12 +3,15 @@
 #![cfg_attr(not(test), no_std)]
 
 mod audacity_distortion;
+mod audacity_dynamics;
 mod audacity_modulation;
 mod band_dynamics;
 mod bass_treble;
 mod bitcrusher;
 mod classic_filter;
 mod curve;
+mod dynamics_lookahead;
+mod dynamics_true_peak;
 mod fade;
 mod fader;
 mod filter;
