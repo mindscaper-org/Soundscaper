@@ -28,7 +28,7 @@ export const tracktionRenderFileChannels = {
 	release: 'soundscaper-tracktion:render-file:release',
 } as const;
 
-type RenderRange = TracktionSnapshotRenderRange & { readonly stream: boolean };
+type RenderRange = TracktionSnapshotRenderRange & { readonly stream: boolean; readonly channelCount: number };
 type RenderResult = ArrayBuffer | TracktionRenderFile;
 
 interface Peer {
@@ -59,16 +59,20 @@ export function registerTracktionSnapshotRenderIpc(ports: RenderPorts, scope: Pi
 
 function readAdmission(input: unknown) {
 	const required = ['maximumBytes', 'start', 'end'];
-	const { maximumBytes, start, end, cutPreview, clipInput, stream, playbackRate } = readClosedDomainRecord(input, 'Tracktion snapshot render',
-		[...required, 'cutPreview', 'clipInput', 'stream', 'playbackRate'], required);
+	const { maximumBytes, start, end, cutPreview, clipInput, stream, playbackRate, channelCount = 2 } = readClosedDomainRecord(input, 'Tracktion snapshot render',
+		[...required, 'cutPreview', 'clipInput', 'stream', 'playbackRate', 'channelCount'], required);
 	const valid = stream === true ? isTracktionFileRenderRange : isTracktionSnapshotRenderRange;
-	if ((stream !== undefined && typeof stream !== 'boolean') || typeof start !== 'number' || typeof end !== 'number' || !valid(start, end)) {
+	if ((stream !== undefined && typeof stream !== 'boolean') || typeof start !== 'number' || typeof end !== 'number'
+		|| typeof channelCount !== 'number' || !valid(start, end, channelCount)) {
 		throw new TypeError('The Tracktion snapshot render range is invalid.');
 	}
 	if (cutPreview !== undefined && clipInput !== undefined) throw new TypeError('A Tracktion cut preview cannot specify clip input bounds.');
 	if (playbackRate !== undefined && (start !== 0 || stream || cutPreview !== undefined || clipInput !== undefined
-		|| !isTracktionPreparedSpeedRender(end, playbackRate))) throw new TypeError('The Tracktion render playback rate or range is invalid.');
-	const context = { start, end, stream: stream === true,
+		|| !isTracktionPreparedSpeedRender(end, playbackRate)
+		|| !isTracktionSnapshotRenderRange(0, Math.round(end / playbackRate), channelCount))) {
+		throw new TypeError('The Tracktion render playback rate or range is invalid.');
+	}
+	const context = { start, end, channelCount, stream: stream === true,
 		...(playbackRate !== undefined && { playbackRate }),
 		...(cutPreview !== undefined && { cutPreview: readCutPreview(cutPreview, start, end) }),
 		...(clipInput !== undefined && { clipInput: readClipInput(clipInput, start, end) }) };
@@ -103,9 +107,10 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 		const projectDirectory = join(scratch, 'project');
 		const exchangeDirectory = join(scratch, 'exchange');
 		const { start, end, cutPreview, clipInput, stream, playbackRate } = range;
-		const maximumBytes = tracktionRenderPcmBytes(0, tracktionRenderFrameCount(range)) + 4096;
-		await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
+		const maximumBytes = tracktionRenderPcmBytes(0, tracktionRenderFrameCount(range), range.channelCount) + 4096;
+		const stagedWidth = await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
 			{ timelineOnly: true, renderNativePlugins: true, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
+		if (stagedWidth !== range.channelCount) throw new Error('The Tracktion render channel count disagrees with the staged project.');
 		await Promise.all(['input', 'output'].map((name) => mkdir(join(exchangeDirectory, name), { recursive: true, mode: 0o700 })));
 		if (stream) {
 			const disk = await statfs(exchangeDirectory, { bigint: true });

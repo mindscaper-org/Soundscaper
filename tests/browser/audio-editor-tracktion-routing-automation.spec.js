@@ -11,6 +11,7 @@ import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from '../../n
 import { tracktionCueProject } from '../helpers/tracktion-cue-project.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from '../../native/soundscaper-tracktion/tests/parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from '../../native/soundscaper-tracktion/tests/rack_width_fixture.ts';
+import { surroundRouteStep, tracktionSurroundProject } from '../../native/soundscaper-tracktion/tests/surround_routing_fixture.ts';
 import { tracktionVcaProject } from '../helpers/tracktion-vca-project.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
@@ -256,6 +257,44 @@ for (const { type, route, name, dryRight } of [
 	for (const [channel, pcm] of channels.entries()) {
 		expect(pcm[rackWidthProbeFrames[0]]).toBeCloseTo(scenario.before[channel], 5);
 		expect(pcm[rackWidthProbeFrames[1]]).toBeCloseTo(scenario.after[channel], 5);
+	}
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
+});
+
+test('Tracktion monitors a 5.1 mix and exports all six mapped channels', async ({ page }) => {
+	const { project, source, input, before, after } = tracktionSurroundProject();
+	const { file } = await routingArchive(project, source, input);
+	await installTracktionListeningCapture(page, 1);
+	await observeTracktionRenders(page);
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	await editor.locator('[data-mixer-panel]').getByRole('button', { name: 'Routing graph', exact: true }).click();
+	await editor.getByRole('button', { name: /assignment connection from Track: Voice to Group: Surround/u }).click();
+	const inspector = editor.getByRole('complementary', { name: 'Connection inspector', exact: true });
+	const monitorRight = channels => .5 * (channels[1] + Math.SQRT1_2 * (channels[2] + channels[5]));
+	const level = () => settledListeningLevel(page);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(level).toBeCloseTo(monitorRight(before), 5);
+	await expect.poll(level).toBeCloseTo(monitorRight(after), 5);
+	await inspector.getByRole('combobox', { name: /^Destination 6/u }).selectOption({ label: 'Silence' });
+	await inspector.getByRole('button', { name: 'Save connection', exact: true }).click();
+	const silentRear = channels => [...channels.slice(0, 5), 0];
+	await expect.poll(level).toBeCloseTo(monitorRight(silentRear(after)), 5);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+
+	const dialog = await openExportDialog(page, editor);
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const link = dialog.locator('[data-export-download]');
+	await expect(link).toHaveAttribute('href', /^blob:/u, { timeout: 20_000 });
+	const { channels } = readWavePcm(await readDownloadBytes(page, link));
+	expect(channels).toHaveLength(6);
+	for (const [channel, pcm] of channels.entries()) {
+		expect(pcm[surroundRouteStep - 1]).toBeCloseTo(silentRear(before)[channel], 5);
+		expect(pcm[surroundRouteStep]).toBeCloseTo(silentRear(after)[channel], 5);
 	}
 	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
 });

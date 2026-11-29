@@ -16,8 +16,9 @@ public:
     {
         std::function<void (choc::buffer::ChannelArrayView<float>, juce::Range<int64_t>, float, int)> process;
         int minimumChannels = 0;
+        std::vector<int> sourceForChannel;
 
-        explicit operator bool() const noexcept { return bool (process); }
+        explicit operator bool() const noexcept { return bool (process) || ! sourceForChannel.empty(); }
     };
 
     void setSoundscaperBlockGain (SoundscaperBlockGain gain) { soundscaperBlockGain = std::move (gain); }
@@ -33,7 +34,9 @@ public:
         if (nodeHash != 0)
             hash_combine (props.nodeID, nodeHash);
 ]=] [=[
-        props.numberOfChannels = std::max (props.numberOfChannels, soundscaperBlockGain.minimumChannels);
+        props.numberOfChannels = soundscaperBlockGain.sourceForChannel.empty()
+            ? std::max (props.numberOfChannels, soundscaperBlockGain.minimumChannels)
+            : static_cast<int> (soundscaperBlockGain.sourceForChannel.size());
         if (nodeHash != 0)
             hash_combine (props.nodeID, nodeHash);
 ]=] code "${code}")
@@ -51,15 +54,32 @@ public:
 ]=] [=[
         const auto source = input->getProcessedOutput();
         const auto channels = source.audio.getNumChannels();
-        if (pc.buffers.audio.getNumChannels() != channels)
+        const auto destinations = pc.buffers.audio.getNumChannels();
+        const auto& map = soundscaperBlockGain.sourceForChannel;
+        if (! map.empty())
+        {
+            for (choc::buffer::ChannelCount channel = 0; channel < destinations; ++channel)
+            {
+                auto output = pc.buffers.audio.getChannel (channel);
+                const auto inputChannel = map[channel];
+                if (inputChannel >= 0 && static_cast<choc::buffer::ChannelCount> (inputChannel) < channels)
+                    copy (output, source.audio.getChannel (static_cast<choc::buffer::ChannelCount> (inputChannel)));
+                else
+                    output.clear();
+            }
+        }
+        else
+        {
+        if (destinations != channels)
             pc.buffers.audio.clear();
         if (channels > 0)
             copy (pc.buffers.audio.getFirstChannels (channels), source.audio);
+        }
         pc.buffers.midi.mergeFrom (source.midi);
 
         float gain = gainFunction();
 
-        if (soundscaperBlockGain)
+        if (soundscaperBlockGain.process)
         {
             soundscaperBlockGain.process (pc.buffers.audio, pc.referenceSampleRange, gain, soundscaperLatency);
             return;

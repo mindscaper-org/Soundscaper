@@ -37,7 +37,9 @@ export function tracktionRackOutputWidth(owner: RackOwner | undefined, incoming:
 export function legacyTracktionEffects(effects: readonly RackEffect[], active: boolean,
 	nextId: () => number, sampleRate: number, controls: StripRackControls): string[] {
 	if (!active) return [];
-	return effectPlugins(effects.filter(activeEffect), nextId, sampleRate, controls);
+	const rack = effects.filter(activeEffect);
+	checkRackWidth(rack, Math.max(controls.signalChannels, controls.declaredChannels));
+	return effectPlugins(rack, nextId, sampleRate, controls);
 }
 
 function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'gate' | undefined {
@@ -57,18 +59,19 @@ function effectChannelMapping(mode: NonNullable<ReturnType<typeof channelMode>>,
 	return { soundscaperRackInput: mode === 'speakers' ? 'F' : 'L' };
 }
 
-export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => number, sampleRate: number,
+export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => number, sampleRate: number, channelCount: number,
 	installedEffect?: StripRackControls['installedEffect']) {
 	const effects = clip.effectsActive === false ? [] : (clip.effects ?? []).filter(activeEffect);
 	if (!clip.inverted && !effects.length) return undefined;
-	const plugins = clip.inverted ? [polarity(nextId())] : [];
-	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect));
+	checkRackWidth(effects, channelCount);
+	const plugins = clip.inverted ? [polarity(nextId(), channelCount)] : [];
+	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect, channelCount));
 	const tail = clip.gain === 0 ? 0 : rackTailFrames(effects, sampleRate) / sampleRate;
 	return { plugins, tail };
 }
 
 function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls,
-	installedEffect = controls?.installedEffect) {
+	installedEffect = controls?.installedEffect, initialChannels = controls?.signalChannels ?? 2) {
 	let signalChannels = controls?.signalChannels;
 	return effects.map((effect) => {
 		const { id, type, params } = effect;
@@ -82,7 +85,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 		}
 		if (type === 'native-plugin' && installedEffect) return installedEffect(effect, nextId(), mapping);
 		const values = params && typeof params === 'object' ? params as Readonly<Record<string, unknown>> : {};
-		if (type === 'audacity-invert') return polarity(nextId());
+		if (type === 'audacity-invert') return polarity(nextId(), signalChannels ?? initialChannels);
 		if (type === 'gate') return gate(values, nextId(), controls?.detectorFor(id), mapping);
 		if (type === 'delay') return element('PLUGIN', {
 			type: 'delay', id: nextId(), enabled: true, ...preserveChannels, ...mapping,
@@ -104,9 +107,15 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 	});
 }
 
-function polarity(id: number): string {
+function checkRackWidth(effects: readonly RackEffect[], channelCount: number): void {
+	if (channelCount > 2 && effects.some(({ type }) => type !== 'audacity-invert')) {
+		throw new UnsupportedTracktionProjection('This Soundscaper effect rack requires multichannel plug-in processing.');
+	}
+}
+
+function polarity(id: number, channelCount: number): string {
 	return element('PLUGIN', { type: 'volume', id, enabled: true, volume: legacyFaderPosition(1),
-		polarity: true, ignoreVca: true, soundscaperPanChannels: 2, ...preserveChannels });
+		polarity: true, ignoreVca: true, soundscaperPanChannels: Math.max(2, channelCount), ...preserveChannels });
 }
 
 function standardFilter(type: StandardFilterEffectType, values: Readonly<Record<string, unknown>>, id: number, sampleRate: number, mapping?: ChannelMapping): string {

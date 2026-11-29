@@ -59,7 +59,7 @@ void VolumeAndPanPlugin::setSmoothedValueTargets]=] code "${code}")
     const auto previewPan = soundscaperPanPreview.load (std::memory_order_relaxed);
     const auto sliderPos = (previewVolume < 0.0f ? getSliderPos() : previewVolume) + getVCAPosDelta (time);
     const auto currentPan = previewPan > 1.0f ? getPan() : previewPan;
-    if (soundscaperPanChannels == 1 || soundscaperPanChannels == 2)
+    if (soundscaperPanChannels > 0)
     {
         setSoundscaperPanTargets (sliderPos, currentPan);
         return;
@@ -76,7 +76,7 @@ void VolumeAndPanPlugin::setSmoothedValueTargets]=] code "${code}")
             smoothedGainL.applyGain (buffer->getWritePointer (0, fc.bufferStartSample), fc.bufferNumSamples);
 
             if (numChansIn > 1)]=] [=[
-            if (numChansIn >= 2 && (soundscaperPanChannels == 1 || soundscaperPanChannels == 2))
+            if ((numChansIn >= 2 && soundscaperPanChannels > 0) || soundscaperPanChannels > 2)
                 applySoundscaperPan (*buffer, fc.bufferStartSample, fc.bufferNumSamples);
             else
             {

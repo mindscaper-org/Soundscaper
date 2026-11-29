@@ -55,7 +55,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
 	const varispeed = playbackRate !== 1;
 	const projectBinOutsideTimeline = timelineOnly || varispeed;
-	if ((project.masterChannels !== 1 && project.masterChannels !== 2) || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
+	if (project.masterChannels > 32 || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
 	if (!timelineOnly && project.nativePluginStates.length) unsupported('plug-in state');
 	if (!timelineOnly && (project.sequences.length !== 1 || project.trackFolders.length)) unsupported('multiple sequences or track folders');
 	const signatureMap = project.signatureMap as unknown as SignatureMap;
@@ -104,7 +104,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 
 	const clips = new Map(project.clips.map((clip) => [clip.id, clip]));
 	const media = new Map(project.sources.map((source, index): [string, EditMedia] => {
-		if (source.kind !== 'audio' || source.channelCount > 2 || source.sampleRate < 8_000 || source.sampleRate > 192_000
+		if (source.kind !== 'audio' || source.channelCount > 32 || source.sampleRate < 8_000 || source.sampleRate > 192_000
 			|| !source.frameCount) unsupported('this source audio format');
 		if (Object.keys(source.opaqueExtensions).length) unsupported('audio source extensions');
 		return [source.id, { source, path: `media/${(index + 1).toString(16).padStart(32, '0')}.wav` }];
@@ -114,7 +114,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const volume = (source: StripRef, strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted: boolean, curves: string | undefined) => {
 		const vcaGain = routing.vcaGain(source);
 		return element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(strip.gain),
-			pan: strip.pan, soundscaperPanChannels: routing.rackWidth(source), ...(vcaGain !== 1 && { soundscaperVcaGain: vcaGain }) },
+			pan: strip.pan, soundscaperPanChannels: routing.panWidth(source), ...(vcaGain !== 1 && { soundscaperVcaGain: vcaGain }) },
 		muted ? tracktionClosedMute : curves);
 	};
 	const { explicitMutes } = routing;
@@ -125,9 +125,10 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const sends = routing.sends(source);
 		const curves = automation.strip(source);
 		const faderMuted = explicitMutes && (!routing.soloOpen(source) || (strip.mute && !curves?.mute));
-		const send = ({ bus, level, enabled, curve, edgeId, channelMap, renderMonoFold }: (typeof sends)[number]) =>
+		const send = ({ bus, level, enabled, curve, edgeId, channelMap, discreteMap, renderMonoFold }: (typeof sends)[number]) =>
 			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level),
 				...(channelMap && { soundscaperChannelMap: channelMap }),
+				...(discreteMap && { soundscaperDiscreteChannelMap: discreteMap }),
 				...(renderMonoFold && { soundscaperFoldOutputForRender: true }),
 				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
 		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
@@ -171,6 +172,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		});
 		const midiRacks = new Map<string, NonNullable<ReturnType<typeof legacyTracktionClipRack>>>();
 		const clipRack = (clip: (typeof trackClips)[number]) => legacyTracktionClipRack(clip, nextId, sampleRate,
+			media.get(clip.sourceId)?.source.channelCount ?? 2,
 			media.get(clip.sourceId)?.source.channelCount === 2 ? savedPlugins.plugin : undefined);
 		if (instrument) for (const clip of trackClips) {
 			const rack = clipRack(clip);
@@ -267,6 +269,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const masterReturn = routing.masterOnTrack || masterBus === undefined ? '' : element('TRACK', { id: nextId(), name: 'Master input' },
 		auxiliaryInput(masterBus) + outputDevice('(default audio output)'));
 	const edit = element('EDIT', { soundscaperProjectSampleRate: sampleRate, alwaysUseRelativePaths: true,
+		...(project.masterChannels > 2 && { soundscaperMasterChannels: project.masterChannels }),
 		...(routing.mainAuxInput !== undefined && { soundscaperMainAuxBus: routing.mainAuxInput }),
 		...(hasClipTails ? { soundscaperClipTails: true } : {}) }, [
 		tempoSequence.xml,

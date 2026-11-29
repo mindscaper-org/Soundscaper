@@ -115,6 +115,26 @@ pub unsafe extern "C" fn soundscaper_tracktion_automate_fader(
     }
 }
 
+/// Apply the same gain and mute envelope to each discrete programme channel.
+#[no_mangle]
+pub unsafe extern "C" fn soundscaper_tracktion_automate_discrete_fader(
+    channels: *const *mut f32, channel_count: usize, start: usize, frames: usize,
+    gain: *const FaderPoint, gain_count: usize, mute: *const FaderPoint, mute_count: usize,
+    gain_ramp: &mut PreviewRamp, settings: &FaderBlock,
+) {
+    let mut gain = Cursor::new(curve(gain, gain_count), settings.time, settings.gain);
+    let mut mute = Cursor::new(curve(mute, mute_count), settings.time, 0.0);
+    let gain_override = (settings.gain_preview >= 0.0).then_some(settings.gain_preview);
+    for frame in 0..frames {
+        let time = settings.time + frame as f64 * settings.sample_period;
+        let level = gain_ramp.sample(gain.at(time), gain_override, settings.ramp_frames)
+            * settings.post_gain * (1.0 - mute.at(time));
+        for channel in 0..channel_count {
+            *(*channels.add(channel)).add(start + frame) *= level;
+        }
+    }
+}
+
 fn select_route_sample(source: i32, left: f32, right: f32) -> f32 {
     match source {
         0 => left,

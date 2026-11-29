@@ -47,7 +47,7 @@ inline RenderRange read(const juce::DynamicObject& request, const juce::String& 
 	const auto start = ranged ? boundedInteger(request, "start") : Frame{};
 	const auto end = ranged ? boundedInteger(request, "end") : session.mixEnd();
 	const auto frames = end - start;
-	constexpr auto maximumFrames = 8 * 1024 * 1024;
+	const auto maximumFrames = (64 * 1024 * 1024) / (session.renderChannels() * static_cast<int>(sizeof(float)));
 	if (kind == "renderPcm" && (frames > maximumFrames || (playbackRate && std::llround(frames / *playbackRate) > maximumFrames)))
 		throw std::invalid_argument("The Tracktion float PCM range exceeds 64 MiB");
 	return {start, end, floatPcm ? Session::RenderFormat::float32 : Session::RenderFormat::wav16, clipInput, playbackRate};

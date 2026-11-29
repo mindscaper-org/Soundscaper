@@ -97,12 +97,57 @@ tracktion::graph::GainNode::SoundscaperBlockGain soundscaperRoutingGain (const j
     auto points = readSoundscaperFaderCurve (node.getChildWithName ("SOUNDSCAPERGAIN"), 0.0, 4.0);
     const auto channelMap = forRendering && static_cast<bool> (node.getProperty ("soundscaperFoldOutputForRender", false))
         ? std::optional { SoundscaperChannelMap { -2, -2 } } : readSoundscaperChannelMap (node);
-    if (points.empty() && ! channelMap)
-        return {};
-
     const auto edgeId = node.getProperty ("soundscaperEdgeId").toString();
     auto control = ! forRendering && edgeId.isNotEmpty() ? edit.soundscaperRoutingPreview (edgeId) : nullptr;
-    return soundscaperBlockGain (std::move (points), clock, sampleRate, 0.0, std::move (control), channelMap);
+    auto gain = soundscaperBlockGain (std::move (points), clock, sampleRate, 0.0, std::move (control), channelMap);
+    const auto wide = node.getProperty ("soundscaperDiscreteChannelMap").toString();
+    if (wide.isNotEmpty() && wide.length() <= 127)
+    {
+        auto entries = juce::StringArray::fromTokens (wide, ",", "");
+        if (entries.size() <= 32)
+        {
+            for (const auto& entry : entries)
+            {
+                const auto sourceChannel = entry.getIntValue();
+                if (sourceChannel < -1 || sourceChannel >= 32 || entry != juce::String (sourceChannel))
+                {
+                    gain.sourceForChannel.clear();
+                    break;
+                }
+                gain.sourceForChannel.push_back (sourceChannel);
+            }
+        }
+    }
+    return gain;
+}
+
+ChannelMap soundscaperMonitorChannelMap (int programme, int device)
+{
+    if (device >= programme)
+    {
+        auto map = ChannelMap::identity (programme);
+        map.entries.push_back ({ 0, device - 1, 0.0f });
+        return map;
+    }
+    ChannelMap map;
+    const auto add = [&](int source, int ear, float level)
+    {
+        map.entries.push_back ({ source, device == 1 ? 0 : ear, device == 1 ? level * 0.5f : level });
+    };
+    const auto front = programme == 6 ? 0.5f : 1.0f;
+    add (0, 0, front);
+    add (1, 1, front);
+    if (programme == 6)
+    {
+        constexpr auto related = 0.3535533905932738f;
+        add (2, 0, related);
+        add (2, 1, related);
+        add (4, 0, related);
+        add (5, 1, related);
+    }
+    if (device > 2)
+        map.entries.push_back ({ 0, device - 1, 0.0f });
+    return map;
 }
 
 std::unique_ptr<graph::Node> soundscaperApplyClipGain (const Clip& clip, EditTimeRange clipRange,

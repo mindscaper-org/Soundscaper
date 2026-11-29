@@ -72,5 +72,18 @@ std::unique_ptr<tracktion::graph::Node> createMasterFadeInOutNode (Edit& edit,
 	if(patched STREQUAL live_main)
 		message(FATAL_ERROR "The Tracktion render Main output patch no longer matches")
 	endif()
+	string(REPLACE [=[
+                    if (incomingChannels > deviceChannels)
+]=] [=[
+                    const auto programmeChannels = static_cast<int> (edit.state.getProperty ("soundscaperMasterChannels", 2));
+                    if (programmeChannels > 2 && programmeChannels <= 32 && deviceChannels > 0)
+                        node = tracktion::graph::makeNode<ChannelRemappingNode> (std::move (node),
+                                                                                 soundscaperMonitorChannelMap (programmeChannels, deviceChannels));
+                    else if (incomingChannels > deviceChannels)
+]=] with_monitor "${patched}")
+	if(with_monitor STREQUAL patched)
+		message(FATAL_ERROR "The Tracktion surround monitoring patch no longer matches")
+	endif()
+	set(patched "${with_monitor}")
 	set(${output} "${patched}" PARENT_SCOPE)
 endfunction()

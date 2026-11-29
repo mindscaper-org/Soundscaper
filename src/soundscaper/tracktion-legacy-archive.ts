@@ -23,8 +23,8 @@ interface LegacyProjectOutput {
 /** Write into the caller's unpublished project directory. The caller owns rollback. */
 export async function stageLegacyTracktionArchive(
 	input: ScapeProjectInput, output: LegacyProjectOutput, signal?: AbortSignal, maximumExpandedBytes?: number, projection?: TracktionEditProjection,
-): Promise<void> {
-	await withScapeProjectInput(input, signal, async (entries) => {
+): Promise<number> {
+	return await withScapeProjectInput(input, signal, async (entries) => {
 		const limits = maximumExpandedBytes === undefined ? {} : { maximumExpandedBytes };
 		const { manifest, projectText, entryByName, expandedByteBudget } = await readScapeArchiveEnvelope(entries, limits, signal,
 			projection?.renderNativePlugins ? [SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND] : []);
@@ -90,5 +90,6 @@ export async function stageLegacyTracktionArchive(
 		}
 		signal?.throwIfAborted();
 		await output.writeFile('project.tracktionedit', (append) => append(editBytes), editBytes.byteLength);
+		return Math.max(2, project.masterChannels);
 	});
 }

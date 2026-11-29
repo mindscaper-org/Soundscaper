@@ -2,7 +2,6 @@
 
 export const tracktionSnapshotPcmBytes = 64 * 1024 * 1024;
 export const tracktionRenderReadBytes = 1024 * 1024;
-const stereoFloatFrameBytes = 2 * Float32Array.BYTES_PER_ELEMENT;
 
 export interface TracktionRenderFile {
 	readonly id: string;
@@ -38,19 +37,20 @@ export function tracktionRenderFrameCount({ start, end, playbackRate = 1 }: Trac
 	return Math.round((end - start) / playbackRate);
 }
 
-export function isTracktionSnapshotRenderRange(start: unknown, end: unknown): boolean {
-	return typeof start === 'number' && typeof end === 'number' && isTracktionFileRenderRange(start, end)
-		&& tracktionRenderPcmBytes(start, end) <= tracktionSnapshotPcmBytes;
+export function isTracktionSnapshotRenderRange(start: unknown, end: unknown, channelCount = 2): boolean {
+	return typeof start === 'number' && typeof end === 'number' && isTracktionFileRenderRange(start, end, channelCount)
+		&& tracktionRenderPcmBytes(start, end, channelCount) <= tracktionSnapshotPcmBytes;
 }
 
-export function isTracktionFileRenderRange(start: unknown, end: unknown): boolean {
-	return typeof start === 'number' && Number.isSafeInteger(start) && start >= 0
+export function isTracktionFileRenderRange(start: unknown, end: unknown, channelCount = 2): boolean {
+	return Number.isInteger(channelCount) && channelCount >= 2 && channelCount <= 32
+		&& typeof start === 'number' && Number.isSafeInteger(start) && start >= 0
 		&& typeof end === 'number' && Number.isSafeInteger(end) && end > start
-		&& Number.isSafeInteger(tracktionRenderPcmBytes(start, end) + 4096);
+		&& Number.isSafeInteger(tracktionRenderPcmBytes(start, end, channelCount) + 4096);
 }
 
-export function tracktionRenderPcmBytes(start: number, end: number): number {
-	return (end - start) * stereoFloatFrameBytes;
+export function tracktionRenderPcmBytes(start: number, end: number, channelCount = 2): number {
+	return (end - start) * channelCount * Float32Array.BYTES_PER_ELEMENT;
 }
 
 export function isTracktionCutPreviewTrack(value: unknown): value is string {

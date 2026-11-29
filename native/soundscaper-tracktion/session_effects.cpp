@@ -152,13 +152,13 @@ private:
 
 #include "session_effect_bindings.inc"
 
-bool isCompleteWav(const juce::File& file, int sampleRate, Frame frames, int bitDepth)
+bool isCompleteWav(const juce::File& file, int sampleRate, Frame frames, int bitDepth, int channels)
 {
 	auto input = file.createInputStream();
 	if (!input) return false;
 	juce::WavAudioFormat format;
 	const std::unique_ptr<juce::AudioFormatReader> reader(format.createReaderFor(input.release(), true));
-	return reader && reader->sampleRate == sampleRate && reader->numChannels == 2
+	return reader && reader->sampleRate == sampleRate && static_cast<int>(reader->numChannels) == channels
 		&& reader->bitsPerSample == bitDepth && reader->usesFloatingPointData == (bitDepth == 32)
 		&& reader->lengthInSamples == frames;
 }
@@ -168,22 +168,23 @@ bool stretchRenderMix(te::Engine& engine, const juce::File& source, const juce::
 {
 	const std::unique_ptr<juce::AudioFormatReader> reader(te::AudioFileUtils::createReaderFor(engine, source));
 	if (!reader) return false;
+	const auto channels = static_cast<int>(reader->numChannels);
 	constexpr auto block = 1024;
 	constexpr auto maxInput = 2 * block + 1;
 	te::TimeStretcher stretch;
-	stretch.initialise(sampleRate, block, 2, te::TimeStretcher::signalsmithDefault, {}, false);
+	stretch.initialise(sampleRate, block, channels, te::TimeStretcher::signalsmithDefault, {}, false);
 	if (!stretch.setSpeedAndPitch(static_cast<float>(1.0 / playbackRate), 0.0f)) return false;
 	int inputLatency = 0;
 	const auto preroll = stretch.getPrerollFrames(maxInput, &inputLatency);
 	if (preroll <= inputLatency) return false;
 
-	juce::AudioBuffer<float> input(2, std::max(preroll, maxInput)), output(2, block);
+	juce::AudioBuffer<float> input(channels, std::max(preroll, maxInput)), output(channels, block);
 	input.clear();
 	if (!reader->read(&input, inputLatency, preroll - inputLatency, 0, true, true)) return false;
 	stretch.preroll(input.getArrayOfReadPointers(), preroll);
 	const auto initialRead = preroll - inputLatency;
 	te::AudioFileWriter writer(te::AudioFile(engine, destination), engine.getAudioFileFormatManager().getWavFormat(),
-	                           2, sampleRate, 32, {}, 0);
+	                           channels, sampleRate, 32, {}, 0);
 	if (!writer.isOpen()) return false;
 	Frame consumed = 0;
 	for (Frame frame = 0; frame < outputFrames; frame += block)
@@ -423,6 +424,11 @@ void Session::removeOfflineEffect(Revision expected, TrackId track, std::uint64_
 
 Frame Session::mixEnd() const { return state->mixEnd(); }
 
+int Session::renderChannels() const
+{
+	return std::clamp(static_cast<int>(state->edit->state.getProperty("soundscaperMasterChannels", 2)), 2, 32);
+}
+
 Frame Session::State::mixEnd() const
 {
 	return tracktion::toSamples(edit->getAudioClipEnd(), sampleRate);
@@ -444,6 +450,7 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	    || !(*playbackRate >= 0.5 && *playbackRate <= 2.0)))
 		throw std::invalid_argument("The Tracktion render playback rate or range is invalid");
 	const auto bitDepth = format == RenderFormat::float32 ? 32 : 16;
+	const auto channels = renderChannels();
 	const auto isCancelled = [cancelled] { return cancelled != nullptr && cancelled->load(); };
 	if (isCancelled())
 		throw std::runtime_error("The Tracktion render was cancelled");
@@ -479,6 +486,7 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	params.blockSizeForAudio = bindings.renderBlockSize();
 	params.bitDepth = bitDepth;
 	params.canRenderInMono = false;
+	params.channelConfig = te::ChannelConfiguration::canonical(channels);
 	params.checkNodesForAudio = false;
 	params.useMasterPlugins = true;
 	auto task = te::render_utils::createRenderTask(params, "Soundscaper render", nullptr, nullptr);
@@ -490,7 +498,7 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 		throw std::runtime_error("The Tracktion render was cancelled");
 	if (bindings.failed.load())
 		throw std::invalid_argument("An isolated Tracktion effect failed during rendering");
-	if (task->errorMessage.isNotEmpty() || !isCompleteWav(params.destFile, s.sampleRate, end - start, bitDepth))
+	if (task->errorMessage.isNotEmpty() || !isCompleteWav(params.destFile, s.sampleRate, end - start, bitDepth, channels))
 		throw std::invalid_argument("Tracktion could not write a complete WAV export");
 	if (unstretched)
 	{
@@ -498,7 +506,7 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 		const auto stretched = stretchRenderMix(s.engine, unstretched->getFile(), staging.getFile(),
 		                                        s.sampleRate, frames, *playbackRate, cancelled);
 		if (isCancelled()) throw std::runtime_error("The Tracktion render was cancelled");
-		if (!stretched || !isCompleteWav(staging.getFile(), s.sampleRate, frames, bitDepth))
+		if (!stretched || !isCompleteWav(staging.getFile(), s.sampleRate, frames, bitDepth, channels))
 			throw std::invalid_argument("Tracktion could not write a complete pitch-preserving playback mix");
 	}
 	if (!staging.overwriteTargetFileWithTemporary())

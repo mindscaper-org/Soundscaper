@@ -29,6 +29,11 @@ extern "C" void soundscaper_tracktion_automate_fader (float* left, float* right,
 
 extern "C" void soundscaper_tracktion_route_channels (float* left, float* right, size_t frames, int32_t leftSource, int32_t rightSource);
 
+extern "C" void soundscaper_tracktion_automate_discrete_fader (
+    float* const* channels, size_t channelCount, size_t start, size_t frames,
+    const SoundscaperFaderPoint* gain, size_t gainCount, const SoundscaperFaderPoint* mute, size_t muteCount,
+    SoundscaperFaderPreview* gainPreview, const SoundscaperFaderBlock*);
+
 extern "C" void soundscaper_tracktion_apply_gain_curve (float* samples, size_t frames,
     const SoundscaperFaderPoint* points, size_t count, double time, double samplePeriod, float multiplier,
     float preview, uint32_t previewFrames, SoundscaperFaderPreview*);

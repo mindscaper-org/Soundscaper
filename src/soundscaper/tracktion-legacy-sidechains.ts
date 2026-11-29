@@ -24,6 +24,7 @@ export interface TracktionAuxRoute {
 	readonly curve?: string;
 	readonly edgeId?: string;
 	readonly channelMap?: string;
+	readonly discreteMap?: string;
 	readonly renderMonoFold?: true;
 }
 

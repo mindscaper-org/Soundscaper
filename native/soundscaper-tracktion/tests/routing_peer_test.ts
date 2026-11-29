@@ -18,6 +18,7 @@ import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './maste
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
+import { surroundRouteStep, tracktionSurroundProject } from './surround_routing_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
 async function renderLegacyRouting(project: SoundscaperProject, source: Readonly<{ id: string; frameCount: number; channelCount: number }>,
@@ -42,11 +43,42 @@ async function renderLegacyRouting(project: SoundscaperProject, source: Readonly
 			const asset = 'a'.repeat(32);
 			await peer.request({ kind: 'renderPcm', revision: 0, start, end, asset });
 			const pcm = waveData(await readFile(join(output, `${asset}.wav`)));
-			assert.equal(pcm.length, (end - start) * 8);
+			assert.equal(pcm.length, (end - start) * Math.max(2, project.masterChannels) * 4);
 			return pcm;
 		} finally { await peer.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 }
+
+for (const [width, outputWidth] of [[4, 4], [6, 6], [6, 2]] as const) test(`Tracktion renders a ${width}-channel group to ${outputWidth} channels`, async () => {
+	const { project, source, input, before, after } = tracktionSurroundProject(width, outputWidth);
+	const wave = Buffer.alloc(44 + source.frameCount * width * 2);
+	wavFixture(1).copy(wave, 0, 0, 44);
+	wave.writeUInt32LE(wave.length - 8, 4);
+	wave.writeUInt16LE(width, 22);
+	wave.writeUInt32LE(source.sampleRate * width * 2, 28);
+	wave.writeUInt16LE(width * 2, 32);
+	wave.writeUInt32LE(wave.length - 44, 40);
+	for (let frame = 0; frame < source.frameCount; frame++) {
+		for (const [channel, value] of input.entries()) wave.writeInt16LE(value * 32_768, 44 + (frame * width + channel) * 2);
+	}
+	const start = surroundRouteStep - 761, end = surroundRouteStep + 853;
+	const pcm = await renderLegacyRouting(project, source, start, end, { wave });
+	for (let frame = start; frame < end; frame++) {
+		for (const [channel, expected] of (frame < surroundRouteStep ? before : after).entries()) {
+			assert.equal(pcm.readFloatLE(((frame - start) * outputWidth + channel) * 4), expected, `frame ${frame}, channel ${channel}`);
+		}
+	}
+});
+
+test('An implicit wide route into stereo Main requires speaker downmixing', () => {
+	const { project } = tracktionSurroundProject(6, 2);
+	const output = project.mixer.outputs.find(({ role }) => role === 'main');
+	assert.ok(output);
+	const edges = project.mixer.edges.map(edge => edge.id === 'group-master'
+		? { ...edge, destination: { kind: 'output' as const, id: output.id }, channelMap: [] }
+		: edge);
+	assert.throws(() => buildLegacyTracktionEdit({ ...project, mixer: { ...project.mixer, edges } }), /mixer routing/u);
+});
 
 for (const { label, options, before, after } of [
 	{ label: 'with stereo assignments', options: {}, before: [.029296875, -.0146484375], after: [.03515625, -.017578125] },

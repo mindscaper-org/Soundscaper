@@ -73,15 +73,17 @@ with an optional detector track. Routes use native Edit state and support undo
 and redo. The session checks the proposed connection against output, sidechain,
 submix, and auxiliary dependencies before creating it.
 
-The shared Export Audio dialog uses Tracktion for offline stereo mixes that a
-Tracktion Edit can represent. Each export stages an Edit isolated from the
-live playback session. Desktop uploads the input archive in bounded chunks,
-and the browser worker reads its archive by range. Both use the same archive
-staging code as playback. The renderer returns project-rate float PCM with the
-planned pre-roll. Soundscaper discards that pre-roll before
-applying the selected output channel mapping, encoding, metadata, conformance,
-and publication. Ordinary long desktop mixes render one float WAV in scratch
-storage. The editor reads it in bounded ranges and feeds the existing streaming
+The shared Export Audio dialog uses Tracktion for supported offline mixes,
+including four-channel and 5.1 mixes with explicit channel routing. Each export
+stages an Edit isolated from the live playback session. Desktop uploads the
+input archive in bounded chunks, and the browser worker reads its archive by
+range. Both use the same archive staging code as playback. The renderer
+returns project-rate float PCM with the
+planned pre-roll and preserves the programme channels for encoding. Soundscaper
+discards the pre-roll before applying the selected output channel mapping,
+encoding, metadata, conformance, and publication. Ordinary long desktop mixes
+render one float WAV in scratch storage. The editor reads it in bounded ranges
+and feeds the existing streaming
 encoder after trimming pre-roll. The render file belongs to the exporting
 document and is removed on completion, cancellation, or document replacement.
 For effect tails, Tracktion trims clip input at the delivery boundary in the
@@ -122,6 +124,10 @@ For explicit mono and stereo channel maps, the Rust routing processor selects
 each destination channel before summing the connection into its bus. The same
 mapping runs on direct outputs, sends, and Master output, preserving authored
 silence and the stereo pan of a mono strip.
+Tracktion also selects individual channels on wider routes and uses the Rust
+fader's gain and mute across the full signal. On stereo outputs, a 5.1 mix
+follows Soundscaper's monitor fold-down, including its center and surround
+levels. The LFE channel stays in the full-width export.
 Empty maps carry the signal's channel count through assignments and sends.
 Tracktion pans the resulting bus input at its routed width. An implicit stereo
 route to mono Main keeps its stereo pair for monitoring and folds to mono for

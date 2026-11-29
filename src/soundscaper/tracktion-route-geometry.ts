@@ -15,6 +15,7 @@ interface RoutingNode {
 interface RouteGeometry {
 	readonly width: number;
 	readonly map?: string;
+	readonly discreteMap?: string;
 }
 
 /** An implicit connection carries its tap width. A bus panner sees the widest incoming signal. */
@@ -61,8 +62,7 @@ export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], de
 }
 
 function mapTracktionRoute(edge: MixerEdgeV21, sourceWidth: number, rackWidth: number, destinationWidth: number): RouteGeometry {
-	if (sourceWidth > 2 || destinationWidth > 2) throw unsupportedChannels();
-	const post = edge.position === 'post-fader';
+	const post = edge.position === 'post-fader' && sourceWidth <= 2;
 	const tapWidth = post ? 2 : sourceWidth;
 	const signalWidth = post ? 2 : rackWidth;
 	const authored = edge.channelMap;
@@ -75,6 +75,13 @@ function mapTracktionRoute(edge: MixerEdgeV21, sourceWidth: number, rackWidth: n
 		return { width: signalWidth, ...(signalWidth === 1 && { map: 'LL' }) };
 	}
 	if (map.some(channel => channel >= tapWidth)) throw unsupportedChannels();
+	if (signalWidth > 2 || destinationWidth > 2) {
+		const channels = Array.from({ length: Math.max(2, destinationWidth) }, (_, index) => {
+			const input = map[destinationWidth === 1 ? 0 : index] ?? -1;
+			return input < signalWidth ? input : -1;
+		});
+		return { width: destinationWidth, discreteMap: channels.join(',') };
+	}
 	const select = (channel = -1) => channel < signalWidth ? '-LR'.charAt(channel + 1) : '-';
 	const left = select(map[0]);
 	const right = destinationWidth === 1 ? left : select(map[1]);
