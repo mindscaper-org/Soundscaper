@@ -7,14 +7,12 @@ import { effectParameterInventory, stripParameterDescriptor } from '../common/ed
 import { compileAutomationLaneEventsV21 } from '../common/editor/engine/automation-lane-scheduler-v21.ts';
 import type { MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
-import type { ParameterAddress } from '../common/editor/parameter-address.ts';
 import type { RationalInput } from '../common/editor/timeline-time.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
-import { isTracktionResonantFilter } from './tracktion-legacy-effects.ts';
+import { isTracktionFilterControl, isTracktionResonantFilter, type FilterAddress } from './tracktion-filter-contract.ts';
 
 type StripParameter = Extract<AutomationLaneV21['address'], { kind: 'strip' }>['parameterId'];
-type EffectAddress = Extract<ParameterAddress, { kind: 'effect' }>;
 type StripLane = Readonly<{ lane: AutomationLaneV21; parameter: StripParameter }>;
 type CurvePoint = Readonly<{ frame: number; value: number; linear: boolean }>;
 
@@ -68,8 +66,8 @@ function effectKey(source: MixerEndpointV21, effectId: string): string {
 	return JSON.stringify([mixerEndpointKeyV21(source), effectId]);
 }
 
-function resonantFilterDescriptor(project: SoundscaperProject, { strip, effectId, elementId, parameterId }: EffectAddress) {
-	if (elementId !== undefined || (parameterId !== 'frequency' && parameterId !== 'q')) return undefined;
+function resonantFilterDescriptor(project: SoundscaperProject, { strip, effectId, elementId, parameterId }: FilterAddress) {
+	if (elementId !== undefined || !isTracktionFilterControl(parameterId)) return undefined;
 	const track = strip.kind === 'track' ? project.tracks.find(({ id }) => id === strip.id) : undefined;
 	const bus = strip.kind === 'mixer-node' ? [...project.mixer.groups, ...project.mixer.sends].find(({ id }) => id === strip.id) : undefined;
 	const owner = strip.kind === 'master' ? project.master : track?.type === 'audio' ? track : bus;

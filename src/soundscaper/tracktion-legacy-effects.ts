@@ -3,15 +3,13 @@
 import { AUDIO_EFFECT_DEFINITIONS } from '../common/editor/effects.js';
 import { isStandardFilterEffect, normalizeStandardFilterParams,
 	type StandardFilterEffectType } from '../common/editor/first-party-effects/standard/filters-definition.ts';
+import type { StripRef } from '../common/editor/parameter-address.ts';
+import { isTracktionResonantFilter, tracktionFilterToken } from './tracktion-filter-contract.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 
-export function isTracktionResonantFilter(type: unknown): type is 'lowpass' | 'highpass' {
-	return type === 'lowpass' || type === 'highpass';
-}
-
 export function legacyTracktionEffects(effects: readonly Readonly<Record<string, unknown>>[], active: boolean,
-	nextId: () => number, sampleRate: number, detectorFor: (effectId: unknown) => number | undefined,
+	nextId: () => number, sampleRate: number, strip: StripRef, detectorFor: (effectId: unknown) => number | undefined,
 	automationFor: (effectId: string) => string | undefined): string[] {
 	if (!active) return [];
 	return effects.filter(({ enabled, bypassed }) => enabled !== false && bypassed !== true).map(({ id, type, params }) => {
@@ -27,6 +25,7 @@ export function legacyTracktionEffects(effects: readonly Readonly<Record<string,
 			const { defaults, ranges } = AUDIO_EFFECT_DEFINITIONS[type];
 			return element('PLUGIN', { type: 'lowpass', id: nextId(), enabled: true,
 				soundscaperFilterShape: type === 'lowpass' ? 1 : 2, soundscaperFilterOrder: 2,
+				...(typeof id === 'string' && { soundscaperFilterId: tracktionFilterToken(strip, id) }),
 				soundscaperFrequency: bounded(values.frequency, defaults.frequency, Number(ranges.frequency[1]), Number(ranges.frequency[0])),
 				soundscaperQuality: bounded(values.q, defaults.q, Number(ranges.q[1]), Number(ranges.q[0])),
 			}, typeof id === 'string' ? automationFor(id) : undefined);

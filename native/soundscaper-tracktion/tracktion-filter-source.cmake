@@ -12,11 +12,15 @@ function(soundscaper_prepare_tracktion_filters source destination)
 	string(REPLACE "namespace tracktion::inline engine {" [=[namespace tracktion::inline engine {
 
 #include "soundscaper_filter.h"]=] code "${code}")
+	string(REPLACE "    void deinitialise() override;" [=[
+    void deinitialise() override;
+    void setSoundscaperFilterPreview (bool quality, std::optional<float>) noexcept;]=] code "${code}")
 	string(REPLACE "    juce::IIRFilter filter[2];" [=[
     juce::IIRFilter filter[2];
     bool useSoundscaperFilter = false;
     SoundscaperFilterState soundscaperFilter {};
     std::vector<SoundscaperFaderPoint> soundscaperFrequency, soundscaperQuality;
+    std::atomic<float> soundscaperFrequencyPreview {-1.0f}, soundscaperQualityPreview {-1.0f};
     bool prepareSoundscaperFilter (double);
     void applySoundscaperFilter (const PluginRenderContext&);]=] code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)

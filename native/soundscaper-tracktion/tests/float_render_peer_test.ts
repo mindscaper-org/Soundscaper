@@ -8,12 +8,23 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { readTracktionProjectRequest } from '../../../desktop/tracktion-project-request.ts';
 import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels } from '../../../desktop/tracktion-snapshot-render.ts';
 import { inspectWavBlobPcm } from '../../../src/common/editor/wav-import.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { legacySoundscaperArchive } from './legacy_project_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
+
+void test('desktop Tracktion render requests require either both bounds or neither', () => {
+	const mix = { kind: 'render', revision: 2, sessionId: '1'.repeat(32) } as const;
+	const range = { ...mix, start: 4, end: 8 };
+	assert.deepEqual(readTracktionProjectRequest(mix), mix);
+	assert.deepEqual(readTracktionProjectRequest(range), range);
+	assert.throws(() => readTracktionProjectRequest({ ...mix, start: 4 }), /end/u);
+	assert.throws(() => readTracktionProjectRequest({ ...mix, end: 8 }), /start/u);
+	assert.throws(() => readTracktionProjectRequest({ ...mix, start: 4, end: 4 }), /empty/u);
+});
 
 void test('Tracktion maps a trimmed source through a fractional warp on a cold seek and input crop', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;

@@ -3,6 +3,7 @@
 import type { TracktionAudioDeviceCommand, TracktionAudioDeviceReply } from './tracktion-audio-device-contract.ts';
 import type { TracktionAutomationCommand, TracktionAutomationPage } from './tracktion-automation-contract.ts';
 import type { TracktionEffectCommand, TracktionEffectInstallation, TracktionEffectPage } from './tracktion-effect-contract.ts';
+import type { TracktionFilterControl } from './tracktion-filter-contract.ts';
 import type { TracktionRoutingCommand, TracktionTrackMix, TracktionTrackRouting } from './tracktion-routing-contract.ts';
 
 export const TRACKTION_TRACK_PAGE_SIZE = 64;
@@ -111,6 +112,7 @@ export type TracktionTransportCommand =
 	// Preview values use the editor's linear gain and pan units.
 	| Readonly<{ kind: 'setAutomationPreview'; stripId: string; stripKind: 'track' | 'mixer-node'; parameter: 'gainDb' | 'pan'; value: number | null }>
 	| Readonly<{ kind: 'setRoutingPreview'; edgeId: string; value: number | null }>
+	| Readonly<{ kind: 'setFilterPreview'; filterId: string; control: TracktionFilterControl; value: number | null }>
 	| Readonly<{ kind: 'setLoop'; enabled: boolean; start: number; end: number }>
 	| Readonly<{ kind: 'setPlaybackMonitoring'; enabled: boolean; gain: number; rate: number }>;
 

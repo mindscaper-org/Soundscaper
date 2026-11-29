@@ -2,6 +2,7 @@
 
 use core::f64::consts::{PI, TAU};
 use super::curve::{curve, Cursor, FaderPoint};
+use super::fader::PreviewRamp;
 
 extern "C" {
     fn sin(angle: f64) -> f64;
@@ -65,6 +66,16 @@ pub struct FilterState {
     frequency: f64,
     quality: f64,
     sections: u32,
+    frequency_ramp: PreviewRamp,
+    quality_ramp: PreviewRamp,
+}
+
+#[repr(C)]
+pub struct FilterBlock {
+    time: f64,
+    frequency_preview: f32,
+    quality_preview: f32,
+    preview_frames: u32,
 }
 
 impl FilterState {
@@ -159,6 +170,8 @@ pub extern "C" fn soundscaper_tracktion_prepare_filter(state: &mut FilterState, 
     state.settings = *settings;
     state.left = [Delay::default(); MAX_SECTIONS];
     state.right = [Delay::default(); MAX_SECTIONS];
+    state.frequency_ramp = PreviewRamp::default();
+    state.quality_ramp = PreviewRamp::default();
     state.configure(settings.frequency, settings.quality);
 }
 
@@ -167,17 +180,29 @@ pub extern "C" fn soundscaper_tracktion_prepare_filter(state: &mut FilterState, 
 #[no_mangle]
 pub unsafe extern "C" fn soundscaper_tracktion_filter(
     state: &mut FilterState, left: *mut f32, right: *mut f32, frames: usize,
-    time: f64, frequency: *const FaderPoint, frequency_count: usize, quality: *const FaderPoint, quality_count: usize,
+    block: &FilterBlock, frequency: *const FaderPoint, frequency_count: usize, quality: *const FaderPoint, quality_count: usize,
 ) {
-    let automated = frequency_count != 0 || quality_count != 0;
+    let frequency_override = (block.frequency_preview >= 0.0).then_some(block.frequency_preview);
+    let quality_override = (block.quality_preview >= 0.0).then_some(block.quality_preview);
+    let preview = block.preview_frames != 0 && (frequency_override.is_some() || quality_override.is_some()
+        || state.frequency_ramp.active() || state.quality_ramp.active());
+    let automated = frequency_count != 0 || quality_count != 0 || preview;
+    if !automated && (state.frequency != state.settings.frequency || state.quality != state.settings.quality) {
+        state.configure(state.settings.frequency, state.settings.quality);
+    }
     let period = 1.0 / state.settings.sample_rate;
-    let mut frequency = Cursor::new(curve(frequency, frequency_count), time, state.settings.frequency as f32);
-    let mut quality = Cursor::new(curve(quality, quality_count), time, state.settings.quality as f32);
+    let mut frequency = Cursor::new(curve(frequency, frequency_count), block.time, state.settings.frequency as f32);
+    let mut quality = Cursor::new(curve(quality, quality_count), block.time, state.settings.quality as f32);
     for frame in 0..frames {
         if automated {
-            let time = time + frame as f64 * period;
-            let frequency = f64::from(frequency.at(time));
-            let quality = f64::from(quality.at(time));
+            let time = block.time + frame as f64 * period;
+            let mut cutoff = frequency.at(time);
+            let mut q = quality.at(time);
+            if preview {
+                cutoff = state.frequency_ramp.sample(cutoff, frequency_override, block.preview_frames);
+                q = state.quality_ramp.sample(q, quality_override, block.preview_frames);
+            }
+            let (frequency, quality) = (f64::from(cutoff), f64::from(q));
             if state.frequency != frequency || state.quality != quality {
                 state.configure(frequency, quality);
             }

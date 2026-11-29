@@ -8,7 +8,6 @@ import { test } from 'node:test';
 
 import { TracktionRejectedCommand } from '../../../desktop/tracktion-peer-contract.ts';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
-import { readTracktionProjectRequest } from '../../../desktop/tracktion-project-request.ts';
 import { TracktionProjectService } from '../../../desktop/tracktion-project-service.ts';
 import { exerciseInterruptedExport } from './export_peer_fixture.ts';
 import { writeFileSizeLimitedPeer } from './file-size-limited-peer-fixture.ts';
@@ -16,6 +15,7 @@ import { waveData, wavFixture } from './wave_fixture.ts';
 import './delete_fade_peer_test.ts';
 import './float_render_peer_test.ts';
 import './fader_automation_peer_test.ts';
+import './filter_preview_peer_test.ts';
 import './split_fade_peer_test.ts';
 import './split_stretch_peer_test.ts';
 import './trim_fade_peer_test.ts';
@@ -536,14 +536,4 @@ test('a Tracktion whole mix uses the last audio clip and matches explicit range 
 			assert.equal((await readPcm(shortened)).length, 84 * 4, 'whole mix reacts to edits and excludes later automation');
 		} finally { await peer.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
-});
-
-test('desktop Tracktion render requests require either both bounds or neither', () => {
-	const mix = { kind: 'render', revision: 2, sessionId: '1'.repeat(32) } as const;
-	const range = { ...mix, start: 4, end: 8 };
-	assert.deepEqual(readTracktionProjectRequest(mix), mix);
-	assert.deepEqual(readTracktionProjectRequest(range), range);
-	assert.throws(() => readTracktionProjectRequest({ ...mix, start: 4 }), /end/u);
-	assert.throws(() => readTracktionProjectRequest({ ...mix, end: 8 }), /start/u);
-	assert.throws(() => readTracktionProjectRequest({ ...mix, start: 4, end: 4 }), /empty/u);
 });

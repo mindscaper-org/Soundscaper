@@ -21,7 +21,20 @@ inline TrackParameter trackParameter(const juce::DynamicObject& request)
 
 inline juce::var dispatchPreview(Session& session, const juce::DynamicObject& request, const juce::String& kind)
 {
-	if (kind == "setRoutingPreview")
+	if (kind == "setFilterPreview")
+	{
+		requireFields(request, {"filterId", "control", "value"});
+		const auto filter = text(request, "filterId", 64);
+		if (filter.length() != 64 || !filter.containsOnly("0123456789abcdef"))
+			throw std::invalid_argument("The Soundscaper filter identity is invalid");
+		const auto control = text(request, "control", 9);
+		if (control != "frequency" && control != "q") throw std::invalid_argument("The Soundscaper filter control is invalid");
+		const auto quality = control == "q";
+		const auto preview = request.getProperty("value").isVoid() ? std::nullopt
+			: std::optional{mixerValue(request, "value", quality ? 0.1f : 10.0f, quality ? 30.0f : 24000.0f)};
+		session.setFilterPreview(filter, quality, preview);
+	}
+	else if (kind == "setRoutingPreview")
 	{
 		requireFields(request, {"edgeId", "value"});
 		const auto edge = text(request, "edgeId", 64);

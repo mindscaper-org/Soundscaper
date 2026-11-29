@@ -5,11 +5,13 @@ import { clampFrame, normalizePlayAtSpeedRate } from '../common/editor/engine/bu
 import { cancelCutPreviewRender } from '../common/editor/engine/cut-preview.ts';
 import type { EngineRuntimeOptions } from '../common/editor/engine/lifecycle.ts';
 import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
+import { projectEffectRacks } from '../common/editor/engine/project-effects.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import { createTracktionAutomationPreview } from './tracktion-automation-preview.ts';
 import { tracktionPlaybackFrame } from './tracktion-edit-projection.ts';
 import { createTracktionEditorScrub } from './tracktion-editor-scrub.ts';
+import { isTracktionResonantFilter, type FilterAddress } from './tracktion-filter-contract.ts';
 import type { TracktionPlaybackBand, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { startTracktionPlayback } from './tracktion-transport.ts';
 
@@ -67,7 +69,8 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine), frequency: engine.setPlaybackFrequencyRange.bind(engine),
 	};
 	let active: Readonly<{ project: EngineProject; sessionId: string; rate: number }> | null = null;
-	const automationPreview = createTracktionAutomationPreview(playback, () => active?.sessionId ?? null, serialize);
+	const automationPreview = createTracktionAutomationPreview(playback, () => active?.sessionId ?? null, serialize,
+		address => hasTracktionResonantFilter(active?.project, address));
 	let monitoring: Readonly<{ sessionId: string; rate: number; enabled: boolean; gain: number; pending: Promise<void> }> | null = null;
 	let metronomeEnabled = false;
 	let start: AbortController | null = null;
@@ -386,4 +389,14 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		},
 	};
 	return Object.assign(engine, methods);
+}
+
+function hasTracktionResonantFilter(project: EngineProject | undefined, { strip, effectId }: FilterAddress): boolean {
+	const id = strip.kind === 'master' ? null : strip.id;
+	for (const { scope, targetId, effects } of projectEffectRacks(project)) {
+		if (targetId !== id || (strip.kind === 'mixer-node' ? (scope !== 'group' && scope !== 'send') : strip.kind !== scope)) continue;
+		return effects.some(effect => effect.id === effectId && isTracktionResonantFilter(effect.type)
+			&& effect.enabled !== false && effect.bypassed !== true);
+	}
+	return false;
 }

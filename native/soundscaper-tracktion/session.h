@@ -231,6 +231,7 @@ public:
 	void setPlaybackMonitoring(bool metronome, float gain, double rate);
 	void setAutomationPreview(const juce::String& stripId, bool mixerStrip, TrackParameter, std::optional<float>);
 	void setRoutingPreview(const juce::String& edgeId, std::optional<float>);
+	void setFilterPreview(const juce::String& filterId, bool quality, std::optional<float>);
 	Frame playbackPosition() const;
 	void stop();
 	void completeHostedPlayback();

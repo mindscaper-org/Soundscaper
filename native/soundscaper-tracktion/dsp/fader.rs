@@ -18,7 +18,9 @@ pub struct PreviewRamp {
 }
 
 impl PreviewRamp {
-    fn sample(&mut self, authored: f32, target: Option<f32>, ramp_frames: u32) -> f32 {
+    pub fn active(&self) -> bool { self.weight > 0.0 }
+
+    pub fn sample(&mut self, authored: f32, target: Option<f32>, ramp_frames: u32) -> f32 {
         let delta = 1.0 / ramp_frames.max(1) as f32;
         if let Some(target) = target {
             if self.weight == 0.0 {

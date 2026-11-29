@@ -183,7 +183,7 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		const auto offset = arrayIndex(request, "offset");
 		return projectPageReply(session.projectPage(offset, trackPageSize), offset);
 	}
-	if (kind == "setAutomationPreview" || kind == "setRoutingPreview")
+	if (kind == "setAutomationPreview" || kind == "setRoutingPreview" || kind == "setFilterPreview")
 		return peer_automation::dispatchPreview(session, request, kind);
 	if (kind == "transportStatus" || kind == "prepareOutput" || kind == "play" || kind == "playSelection"
 	    || kind == "stop" || kind == "seek" || kind == "setLoop" || kind == "setPlaybackMonitoring")

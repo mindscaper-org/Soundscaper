@@ -88,3 +88,35 @@ test('the routing override reaches the same hashed edge in the staged Edit and r
 	assert.throws(() => readTracktionProjectRequest({ ...seen.at(-1), edgeId: trackId }), /routing preview/u);
 	assert.throws(() => readTracktionProjectRequest({ ...seen.at(-1), value: 4.1 }), /routing preview/u);
 });
+
+test('resonant cutoff and Q previews target their rack instance independently', async () => {
+	const effectId = 'Filter / "Voice"';
+	const effect = { id: effectId, type: 'lowpass', enabled: true, params: { frequency: 1000, q: .707 } };
+	const project = createSoundscaperProject({ tracks: [{ id: trackId, type: 'audio', effects: [effect] }] });
+	const { edit } = buildLegacyTracktionEdit(project);
+	const filterId = /soundscaperFilterId="([a-f0-9]{64})"/u.exec(edit)?.[1];
+	assert.ok(filterId);
+
+	const seen: TracktionProjectCommand[] = [];
+	const sessionId = 'b'.repeat(32);
+	const gate = deferred<void>();
+	let drain: Promise<void> | undefined;
+	const preview = createTracktionAutomationPreview({ async request(command) { seen.push(readTracktionProjectRequest(command)); } },
+		() => sessionId, run => drain = gate.promise.then(run), ({ effectId: candidate }) => candidate === effectId);
+	const cutoff = { kind: 'effect', strip: gain.strip, effectId, parameterId: 'frequency' } as const;
+	const q = { ...cutoff, parameterId: 'q' } as const;
+	assert.equal(preview.set(sessionId, { ...q, effectId: 'Other filter' }, 2), false);
+	assert.equal(preview.set(sessionId, { ...q, elementId: 'band' }, 2), false);
+	assert.equal(preview.set(sessionId, cutoff, 270), true);
+	assert.equal(preview.set(sessionId, q, 2), true);
+	assert.equal(preview.set(sessionId, cutoff, 1500), true);
+	gate.resolve();
+	await drain;
+	const command = { kind: 'setFilterPreview', sessionId, filterId } as const;
+	assert.deepEqual(seen, [{ ...command, control: 'frequency', value: 1500 }, { ...command, control: 'q', value: 2 }]);
+	assert.equal(preview.restore(q), true);
+	await drain;
+	assert.deepEqual(seen.at(-1), { ...command, control: 'q', value: null });
+	assert.throws(() => readTracktionProjectRequest({ ...command, control: 'slope', value: 12 }), /filter preview/u);
+	assert.throws(() => readTracktionProjectRequest({ ...command, control: 'q', value: 31 }), /filter preview/u);
+});

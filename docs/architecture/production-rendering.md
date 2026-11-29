@@ -109,7 +109,10 @@ Rust extension for Soundscaper's first-order and cascaded low-pass and high-pass
 responses, notch and shelf responses, and resonant low-pass and high-pass.
 Each channel has independent filter history and uses coefficients for the
 render clock. Resonant cutoff and Q lanes use the prepared Soundscaper envelope
-points in playback and export.
+points in playback and export. The existing effect dialog sends Touch previews
+to the playing filter instance. The processor blends temporary cutoff and Q
+values into the authored lane and returns to the current lane value on cancel
+or release. Temporary values stay out of the saved Edit and offline renders.
 
 Individual clip deliveries stage selected sample-anchored and supported
 beat-anchored audio with its detector inputs in a separate Edit. The projection

@@ -3,6 +3,7 @@
 import { readClosedDomainField, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import { isTracktionAutomationParameter, isTracktionAutomationValue, TRACKTION_AUTOMATION_RANGES } from '../src/soundscaper/tracktion-automation-contract.ts';
 import { isTracktionPlaybackRate } from '../src/soundscaper/tracktion-edit-projection.ts';
+import { isTracktionFilterControl } from '../src/soundscaper/tracktion-filter-contract.ts';
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
 import { readTracktionCompressor, readTracktionTrackOutput } from '../src/soundscaper/tracktion-routing-contract.ts';
 
@@ -63,6 +64,7 @@ const fields = {
 	setPlaybackMonitoring: ['kind', 'sessionId', 'enabled', 'gain', 'rate'],
 	setAutomationPreview: ['kind', 'sessionId', 'stripId', 'stripKind', 'parameter', 'value'],
 	setRoutingPreview: ['kind', 'sessionId', 'edgeId', 'value'],
+	setFilterPreview: ['kind', 'sessionId', 'filterId', 'control', 'value'],
 	startRecording: ['kind', 'sessionId', 'revision', 'trackId', 'frame'],
 	finishRecording: ['kind', 'sessionId', 'revision', 'discard'],
 	close: ['kind', 'sessionId'],
@@ -117,6 +119,13 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 		if (typeof request.edgeId !== 'string' || !/^[a-f0-9]{64}$/u.test(request.edgeId)
 			|| (request.value !== null && !isTracktionAutomationValue(request.value, [0, 4]))) {
 			throw new TypeError('Invalid Tracktion routing preview.');
+		}
+		return request as TracktionProjectCommand;
+	}
+	if (kind === 'setFilterPreview') {
+		if (typeof request.filterId !== 'string' || !/^[a-f0-9]{64}$/u.test(request.filterId) || !isTracktionFilterControl(request.control)
+			|| (request.value !== null && !isTracktionAutomationValue(request.value, request.control === 'q' ? [.1, 30] : [10, 24_000]))) {
+			throw new TypeError('Invalid Tracktion filter preview.');
 		}
 		return request as TracktionProjectCommand;
 	}

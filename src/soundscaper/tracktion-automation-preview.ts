@@ -2,26 +2,29 @@
 
 import { normalizeParameterAddress } from '../common/editor/parameter-address.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
+import { isTracktionFilterControl, tracktionFilterToken, type FilterAddress } from './tracktion-filter-contract.ts';
 import type { TracktionTransportCommand } from './tracktion-project-contract.ts';
 
-type Preview = Extract<TracktionTransportCommand, { kind: 'setAutomationPreview' | 'setRoutingPreview' }>;
+type Preview = Extract<TracktionTransportCommand, { kind: 'setAutomationPreview' | 'setRoutingPreview' | 'setFilterPreview' }>;
 type PreviewRequest = Preview & Readonly<{ sessionId: string }>;
 
 /** Coalesce live overrides by address before they cross the playback bridge. */
 export function createTracktionAutomationPreview(bridge: Readonly<{ request(command: PreviewRequest): Promise<unknown> }>, getSessionId: () => string | null,
-	serialize: (run: () => Promise<void>) => Promise<void>) {
+	serialize: (run: () => Promise<void>) => Promise<void>, canPreviewFilter: (address: FilterAddress) => boolean = () => false) {
 	const pending = new Map<string, PreviewRequest>();
 	const previews = new Map<string, PreviewRequest>();
 	let draining = false;
 
 	function set(sessionId: string, target: unknown, value: number): boolean {
 		const address = previewAddress(target);
-		if (!address) return false;
+		if (!address || (address.type === 'filter' && !canPreviewFilter(address.address))) return false;
 		const { key } = address;
 		const previous = previews.get(key);
 		if (previous?.sessionId === sessionId && previous.value === value) return true;
 		const command: PreviewRequest = previous ? { ...previous, sessionId, value }
 			: address.type === 'edge' ? { kind: 'setRoutingPreview', sessionId, edgeId: tracktionAutomationToken(address.id), value }
+			: address.type === 'filter' ? { kind: 'setFilterPreview', sessionId, filterId: tracktionFilterToken(address.address.strip, address.address.effectId),
+				control: address.control, value }
 				: { kind: 'setAutomationPreview', sessionId, stripId: tracktionAutomationToken(address.id),
 					stripKind: address.stripKind, parameter: address.parameter, value };
 		previews.set(key, command);
@@ -72,6 +75,10 @@ export function createTracktionAutomationPreview(bridge: Readonly<{ request(comm
 function previewAddress(target: unknown) {
 	const address = normalizeParameterAddress(target);
 	if (address.kind === 'edge') return { type: 'edge', key: JSON.stringify(['edge', address.edgeId]), id: address.edgeId } as const;
+	if (address.kind === 'effect' && address.elementId === undefined && isTracktionFilterControl(address.parameterId)) {
+		const { strip, effectId, parameterId: control } = address;
+		return { type: 'filter', key: JSON.stringify(['filter', strip.kind, 'id' in strip ? strip.id : null, effectId, control]), address, control } as const;
+	}
 	if (address.kind !== 'strip' || address.strip.kind === 'master' || address.parameterId === 'mute') return null;
 	const parameter = address.parameterId === 'gain' ? 'gainDb' : 'pan';
 	const { id, kind: stripKind } = address.strip;

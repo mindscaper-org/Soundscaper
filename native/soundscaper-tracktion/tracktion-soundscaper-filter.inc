@@ -32,7 +32,24 @@ void LowPassPlugin::applySoundscaperFilter (const PluginRenderContext& fc)
 
     const auto start = fc.bufferStartSample;
     auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1, start) : nullptr;
+    const SoundscaperFilterBlock block {
+        fc.editTime.getStart().inSeconds(),
+        soundscaperFrequencyPreview.load (std::memory_order_relaxed),
+        soundscaperQualityPreview.load (std::memory_order_relaxed),
+        fc.isRendering ? 0u : static_cast<uint32_t> (sampleRate * 0.015),
+    };
     soundscaper_tracktion_filter (&soundscaperFilter, buffer.getWritePointer (0, start), right,
-        static_cast<size_t> (fc.bufferNumSamples), fc.editTime.getStart().inSeconds(),
+        static_cast<size_t> (fc.bufferNumSamples), &block,
         soundscaperFrequency.data(), soundscaperFrequency.size(), soundscaperQuality.data(), soundscaperQuality.size());
+}
+
+void LowPassPlugin::setSoundscaperFilterPreview (bool quality, std::optional<float> value) noexcept
+{
+    if (quality)
+        soundscaperQualityPreview.store (value.value_or (-1.0f), std::memory_order_relaxed);
+    else
+    {
+        const auto highPass = static_cast<int> (state.getProperty ("soundscaperFilterShape", 0)) == 2;
+        soundscaperFrequencyPreview.store (std::min (value.value_or (-1.0f), highPass ? 20000.0f : 24000.0f), std::memory_order_relaxed);
+    }
 }

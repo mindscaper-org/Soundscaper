@@ -50,6 +50,27 @@ void Session::setRoutingPreview(const juce::String& edgeId, std::optional<float>
 	state->edit->setSoundscaperRoutingPreview(edgeId, value.value_or(-1.0f));
 }
 
+void Session::setFilterPreview(const juce::String& filterId, bool quality, std::optional<float> value)
+{
+	const auto apply = [&](const te::PluginList& list)
+	{
+		for (auto* plugin : list.getPlugins())
+		{
+			if (auto* filter = dynamic_cast<te::LowPassPlugin*>(plugin);
+			    filter && filter->state.getProperty("soundscaperFilterId").toString() == filterId)
+			{
+				filter->setSoundscaperFilterPreview(quality, value);
+				return true;
+			}
+		}
+		return false;
+	};
+	for (auto* track : te::getAudioTracks(*state->edit))
+		if (apply(track->pluginList)) return;
+	if (apply(state->edit->getMasterPluginList())) return;
+	throw std::invalid_argument("The Soundscaper filter is unavailable");
+}
+
 AutomationPage Session::trackAutomation(Revision expected, TrackId track, TrackParameter key, std::size_t offset, std::size_t limit) const
 {
 	auto& s = *state;
