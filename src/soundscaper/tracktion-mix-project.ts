@@ -6,14 +6,15 @@ import { isRuntimeProjectProjection } from '../common/editor/runtime-clip-projec
 import { inheritTrackFolderMediaStateProjectionV12, isTrackFolderMediaStateProjectionV12 } from '../common/editor/track-folder-media-runtime.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 import { unwrapTracktionFolderProjection } from './tracktion-folder-snapshot.ts';
+import { canonicalTracktionSequenceScope } from './tracktion-sequence-snapshot.ts';
 
 export function readTracktionMixProject(input: unknown): SoundscaperProject | null {
 	try {
-		const project = unwrapTracktionFolderProjection(persistedMixProject(input));
+		const project = canonicalTracktionSequenceScope(unwrapTracktionFolderProjection(persistedMixProject(input)));
 		return validateSoundscaperProject(project) ? project : null;
 	}
 	catch (error) {
-		if (error instanceof TypeError || error instanceof RangeError) return null;
+		if (error instanceof TypeError || error instanceof RangeError || error instanceof ReferenceError) return null;
 		throw error;
 	}
 }

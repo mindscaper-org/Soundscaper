@@ -262,6 +262,9 @@ use leased origin-private scratch storage when available. The worker reserves
 exact file sizes and limits each converted Edit to 128 MiB within the 512 MiB
 Wasm heap. Cancellation releases temporary archives and unpublished Edits.
 Temporary playback and render Edits include clips placed from the Project Bin.
+Playback includes tracks from every timeline sequence on Soundscaper's project
+sample clock. Audio delivery stages only its owning sequence and the media its
+render snapshot references. A mastering order selects the sequence it belongs to.
 The saved Soundscaper document
 retains the bin and each clip's provenance. Repeated playback of the same
 document snapshot reuses the session. Play Selection temporarily overrides the

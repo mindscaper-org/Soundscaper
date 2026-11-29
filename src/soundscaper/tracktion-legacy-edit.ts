@@ -45,7 +45,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const projectBinOutsideTimeline = timelineOnly || varispeed;
 	if (project.masterChannels !== 2 || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
 	if (project.nativePluginStates.length) unsupported('plug-in state');
-	if (project.sequences.length !== 1 || (!timelineOnly && project.trackFolders.length)) unsupported('multiple sequences or track folders');
+	if (!timelineOnly && (project.sequences.length !== 1 || project.trackFolders.length)) unsupported('multiple sequences or track folders');
 	const signatureMap = project.signatureMap as unknown as SignatureMap;
 	const dynamicMusicalTiming = tempoMap.events.length > 1 || signatureMap.events.length > 1;
 	const tempoSequence = buildLegacyTracktionTempo(tempoMap, signatureMap, sampleRate);
@@ -58,6 +58,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.musicalTimeline
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.timelineAnnotations
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioWarp
+			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.sequenceTiming)
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze)
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.masteringSequences)
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.trackFolders)
