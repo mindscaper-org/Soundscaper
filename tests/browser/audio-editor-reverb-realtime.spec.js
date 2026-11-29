@@ -7,8 +7,13 @@ import {
 	addRackEffect, bootEditor, chooseDropdown, chooseFileAction,
 	chooseNestedCommandAction, closeDialog, closeEffectsPanel, collectClientErrors,
 	commitInput, disableNativeSavePicker, downloadBytes, importFiles,
-	openEffectsForTrack, openExportDialog, registerAudioEditorHooks, waitForEditor,
+	openEffectsForTrack, openExportDialog, registerAudioEditorHooks, waitForEditor, waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { audacityReverbTailProject } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
+import { tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
 import {
 	audacityXmlAttribute, audacityXmlChildren, createAudacityXmlNode,
 	decodeAudacityBinaryXml, encodeAudacityBinaryXml,
@@ -75,6 +80,7 @@ test.describe('Audacity Reverb realtime rack', () => {
 		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved', { timeout: 10_000 });
 		await page.reload();
 		editor = await waitForEditor(page);
+		await waitForProjectActivation(editor);
 		panel = await openEffectsForTrack(editor, 1);
 		dialog = await openReverb(page, panel);
 		await expect(parameter(dialog, 'Room size').getByRole('spinbutton')).toHaveValue('80');
@@ -93,10 +99,40 @@ test.describe('Audacity Reverb realtime rack', () => {
 		const downloadPromise = page.waitForEvent('download');
 		await link.click();
 		const bytes = await downloadBytes(await downloadPromise);
-		// Wet-only mutes the dry branch, so nonzero exported samples exercise the
-		// Reverb processor in the offline worklet rather than only passing dry audio.
+		// Wet-only mutes the dry branch, so nonzero samples exercise the processor.
 		expect(wavPeak(bytes)).toBeGreaterThan(0.0001);
 		expect(errors).toEqual([]);
+	});
+
+	test.describe('Tracktion playback output', () => {
+		test.use({ bypassCSP: true, browserCoverage: false });
+
+		test('plays a wet-only Reverb clip and exports its complete Tracktion tail', async ({ page }) => {
+			test.setTimeout(60_000);
+			const { project, source, pcm, expected, end } = audacityReverbTailProject();
+			const archive = await tracktionAudioFixtureArchive(project, [{ source, pcm }], 'Wet-only Reverb clip');
+			const errors = collectClientErrors(page);
+			await disableNativeSavePicker(page);
+			await installTracktionListeningCapture(page);
+			await observeTracktionRenders(page);
+			const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+			await editor.locator('[data-aup4-input]').setInputFiles(archive);
+			await expect(editor).toHaveAttribute('data-project-id', project.id, { timeout: 20_000 });
+			await waitForProjectActivation(editor);
+			const firstWet = expected[0].findIndex(sample => Math.abs(sample) > .004);
+			expect(firstWet).toBeGreaterThan(931);
+			await editor.getByRole('button', { name: 'Play', exact: true }).click();
+			await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 20_000 })
+				.toBeGreaterThan(firstWet + 128);
+			const live = await page.evaluate(frames => globalThis.__tracktionListening.streams[0].slice(0, frames), firstWet + 128);
+			expect(maxSampleError(live, expected[0])).toBeLessThan(2e-6);
+			await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+			const exported = await exportSamples(page, editor, { includeTail: true });
+			expect(exported).toHaveLength(end);
+			expect(maxSampleError(exported, expected[0])).toBeLessThan(2e-6);
+			expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end }]);
+			expect(errors).toEqual([]);
+		});
 	});
 
 	test('imports native realtime Reverb as editable, exports its native settings, and reopens without missing effects', async ({ page }) => {
@@ -135,6 +171,12 @@ test.describe('Audacity Reverb realtime rack', () => {
 		expect(errors).toEqual([]);
 	});
 });
+
+function maxSampleError(actual, expected) {
+	let maximum = 0;
+	for (const [frame, sample] of actual.entries()) maximum = Math.max(maximum, Math.abs(sample - expected[frame]));
+	return maximum;
+}
 
 async function openAup4(page, editor, bytes, name) {
 	const chooser = page.waitForEvent('filechooser');

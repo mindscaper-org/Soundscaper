@@ -6,6 +6,7 @@
 #include "dsp/bass_treble.h"
 #include "peer_rack_controls.h"
 #include "session_audacity_dynamics.h"
+#include "session_audacity_reverb.h"
 #include "session_band_dynamics.h"
 #include "session_rack_settings.h"
 #include "session_saved_compressor.h"
@@ -277,7 +278,11 @@ public:
 		if (type != Filter::effectType) return false;
 		if (request.getProperties().size() != Filter::fields) throw std::invalid_argument("The Tracktion rack settings are malformed");
 		const auto next = Filter::read(request);
-		if (!Filter::compatible(authored, next)) throw std::invalid_argument("Changing filter topology requires a new playback graph");
+		const auto compatible = [&] {
+			if constexpr (requires { Filter::compatible(authored, next, rate); }) return Filter::compatible(authored, next, rate);
+			else return Filter::compatible(authored, next);
+		};
+		if (!compatible()) throw std::invalid_argument("Changing filter topology requires a new playback graph");
 		settings.store(next);
 		return true;
 	}
@@ -328,6 +333,7 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<MultibandInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<AudacityCompressorInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<AudacityLimiterInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<AudacityReverbInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<SavedCompressorInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<SavedLimiterInsert>>();
 }

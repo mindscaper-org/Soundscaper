@@ -13,7 +13,7 @@ function parseSettings(attrs: string) {
 	return Object.fromEntries(Array.from(attrs.matchAll(attributePattern), match => [match[1], Number(match[2])]));
 }
 
-export function tracktionLiveRackSettings(current: TracktionLiveEdit, next: TracktionLiveEdit): TracktionRackSettingsCommand | null {
+export function tracktionLiveRackSettings(current: TracktionLiveEdit, next: TracktionLiveEdit, sampleRate?: number): TracktionRackSettingsCommand | null {
 	if (current.mediaKey !== next.mediaKey || current.xml === next.xml) return null;
 	const previous = new Map(Array.from(current.xml.matchAll(insertPattern), match => [match[3], match] as const));
 	for (const proposed of next.xml.matchAll(insertPattern)) {
@@ -27,7 +27,7 @@ export function tracktionLiveRackSettings(current: TracktionLiveEdit, next: Trac
 		if (!isTracktionRackSettingsType(effectType)) return null;
 		const settings = readTracktionRackSettings(effectType, parseSettings(attrs));
 		const oldSettings = readTracktionRackSettings(effectType, parseSettings(before[4]!));
-		if (!canUpdateTracktionRackSettings(effectType, oldSettings, settings)) return null;
+		if (!canUpdateTracktionRackSettings(effectType, oldSettings, settings, sampleRate)) return null;
 		return { kind: 'setRackEffectSettings', rackId, effectType, settings };
 	}
 	return null;

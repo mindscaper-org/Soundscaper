@@ -267,6 +267,8 @@ for (const { type, initial, change, topology } of [
 		change: { makeupGainDb: -2, thresholdDb: -28.3, attackMs: 1.3 }, topology: { lookaheadMs: 4.7 } },
 	{ type: 'audacity-limiter', initial: { thresholdDb: -25, makeupTargetDb: -18, releaseMs: 17.3, lookaheadMs: 1.732 },
 		change: { makeupTargetDb: -9, thresholdDb: -17, releaseMs: 6.2 }, topology: { limitTruePeaks: true } },
+	{ type: 'audacity-reverb', initial: { preDelay: 5.3, roomSize: 65, reverberance: 78, wetGainDb: -8 },
+		change: { preDelay: 5.298, wetGainDb: 2, dryGainDb: -10, toneLow: 31, stereoWidth: 56, wetOnly: true }, topology: { preDelay: 7.1 } },
 ] as const) {
 	test(`Tracktion retains ${type} state across an ordinary live edit`, async () => {
 		const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
@@ -340,6 +342,15 @@ for (const { type, initial, change, topology } of [
 						assert.ok(Math.abs(reading.inputPeak - peakPrefix(input, reading.frames - delay)) < 2e-6);
 						assert.ok(Math.abs(reading.outputPeak - peakPrefix(expected, reading.frames)) < 2e-6);
 						assert.ok(reading.reductionDb < -.2);
+					}
+				}
+				if (type === 'audacity-reverb') {
+					await peer.request({ kind: 'seek', frame: 5001 });
+					const { pcm, frames } = await peer.request({ kind: 'readHostedOutput', blocks: 8 });
+					assert.equal(frames, boundary);
+					const bytes = Buffer.from(pcm, 'base64');
+					for (let offset = 0; offset < bytes.length; offset += 4) {
+						assert.equal(Math.abs(bytes.readFloatLE(offset)), 0, 'A seek clears earlier wet history');
 					}
 				}
 			} finally { await peer.close(); }

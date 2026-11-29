@@ -10,7 +10,7 @@ import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.t
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import { createTracktionAutomationPreview, hasTracktionEffectAutomationPreview } from './tracktion-automation-preview.ts';
 import { tracktionPlaybackFrame } from './tracktion-edit-projection.ts';
-import { createTracktionDynamicsAnalysis, createTracktionRackSettingsControl } from './tracktion-editor-rack-settings.ts';
+import { createTracktionDynamicsAnalysis, createTracktionRackSettingsControl, type SendTracktionRackSettings } from './tracktion-editor-rack-settings.ts';
 import { createTracktionEditorEqControls } from './tracktion-editor-eq-controls.ts';
 import { createTracktionEditorScrub } from './tracktion-editor-scrub.ts';
 import { isTracktionHostedOutputRate } from './tracktion-hosted-output-contract.ts';
@@ -27,6 +27,7 @@ export interface TracktionEditorPlayback extends TracktionProjectBridge {
 	separateCaptureClockSession?: true;
 	refreshPlayingProject?(project: EngineProject, sessionId: string, signal?: AbortSignal | null): Promise<boolean>;
 	refreshStoppedProject?(project: EngineProject, sessionId: string, signal: AbortSignal): Promise<boolean>;
+	sendRackEffectSettings?: SendTracktionRackSettings;
 	dispose(): Promise<void>;
 }
 
@@ -365,7 +366,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 		ownsTimelineAudio: true,
 		...tracktionTimelineRendering(() => project, () => existing.state().durationFrames, options),
 		...createTracktionEditorEqControls(engine, playback, activePlayingEdit),
-		configureRackEffect: createTracktionRackSettingsControl(engine, playback, activePlayingEdit),
+		configureRackEffect: createTracktionRackSettingsControl(engine, playback.sendRackEffectSettings ?? (command => playback.request(command)), activePlayingEdit),
 		readDynamicsAnalysis: createTracktionDynamicsAnalysis(playback, activePlayingEdit),
 		requiresRackEffectProjectSync: () => run?.state === 'playing' && active !== null,
 		loadProject(next, buffers, settings) {

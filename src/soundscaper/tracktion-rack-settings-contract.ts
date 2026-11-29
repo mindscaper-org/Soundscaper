@@ -20,6 +20,7 @@ export const tracktionRackPluginTypes = {
 	'audacity-compressor': 'soundscaperAudacityCompressor',
 	'audacity-limiter': 'soundscaperAudacityLimiter',
 	'audacity-phaser': 'soundscaperAudacityPhaser',
+	'audacity-reverb': 'soundscaperAudacityReverb',
 	'audacity-wahwah': 'soundscaperWahwah',
 	'audacity-distortion': 'soundscaperDistortion',
 } as const;
@@ -49,7 +50,7 @@ type Parameter = Readonly<{
 	even?: boolean;
 	options?: readonly Readonly<{ value: unknown }>[];
 }>;
-type AudacityFilterType = Exclude<TracktionRackSettingsType, 'noise-gate' | 'compressor' | 'limiter' | DynamicsEffectType>;
+type AudacityRackType = Exclude<TracktionRackSettingsType, 'noise-gate' | 'compressor' | 'limiter' | DynamicsEffectType>;
 
 export type TracktionRackSettingsCommand = Readonly<{
 	kind: 'setRackEffectSettings';
@@ -74,6 +75,7 @@ const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]
 	'audacity-compressor': ['lookaheadMs'],
 	'audacity-limiter': ['lookaheadMs', 'limitTruePeaks'],
 	'audacity-phaser': ['stages'],
+	'audacity-reverb': ['preDelay'],
 	'audacity-distortion': ['mode', 'dcBlock'],
 };
 
@@ -86,11 +88,14 @@ export function tracktionRackEffectId(scope: string, target: unknown, effect: st
 	return tracktionAutomationToken(JSON.stringify([kind, kind === 'master' ? null : String(target), effect]));
 }
 
-export function canUpdateTracktionRackSettings(type: TracktionRackSettingsType, previous: Settings, next: Settings): boolean {
+export function canUpdateTracktionRackSettings(type: TracktionRackSettingsType, previous: Settings, next: Settings, sampleRate?: number): boolean {
+	if (type === 'audacity-reverb' && sampleRate !== undefined && previous.preDelay !== undefined && next.preDelay !== undefined) {
+		return Math.round(previous.preDelay / 1000 * sampleRate) === Math.round(next.preDelay / 1000 * sampleRate);
+	}
 	return (fixedGeometry[type] ?? []).every(field => previous[field] === next[field]);
 }
 
-function audacityFields(type: AudacityFilterType): Readonly<Record<string, Parameter>> {
+function audacityFields(type: AudacityRackType): Readonly<Record<string, Parameter>> {
 	return AUDACITY_EFFECT_DEFINITIONS[type].params;
 }
 

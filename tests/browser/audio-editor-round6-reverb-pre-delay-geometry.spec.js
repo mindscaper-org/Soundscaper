@@ -6,6 +6,14 @@ import { addRackEffect, bootEditor, commitInput, importFiles, openEffectsForTrac
 test('a sub-sample Reverb pre-delay edit retains its already audible tail', async ({ page }) => {
 	await page.addInitScript(() => {
 		window.__round6ReverbOutput = [];
+		const edits = window.__round6ReverbEdits = [];
+		const post = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...ports) {
+			if (message?.request?.kind === 'setRackEffectSettings' && message.request.effectType === 'audacity-reverb') {
+				edits.push(message.request.settings.preDelay);
+			}
+			return Reflect.apply(post, this, [message, ...ports]);
+		};
 		const connect = AudioNode.prototype.connect;
 		AudioNode.prototype.connect = function (destination, ...ports) {
 			const result = Reflect.apply(connect, this, [destination, ...ports]);
@@ -53,5 +61,7 @@ test('a sub-sample Reverb pre-delay edit retains its already audible tail', asyn
 		beforePeak: Math.max(...window.__round6ReverbOutput.filter(sample => sample.time <= time).map(({ peak }) => peak)),
 		afterPeak: Math.max(...window.__round6ReverbOutput.filter(sample => sample.time > time + .5).map(({ peak }) => peak)),
 	}), changedAt));
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	expect(await page.evaluate(() => window.__round6ReverbEdits)).toEqual([10.01]);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 });

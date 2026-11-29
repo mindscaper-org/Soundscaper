@@ -38,7 +38,7 @@ export type TracktionLiveEdit = NonNullable<ReturnType<typeof readTracktionLiveE
 type ClipMove = Readonly<{ kind: 'moveClip'; clipId: string; trackId: string; start: number }>;
 
 export function tracktionLiveRackChange(current: TracktionLiveEdit, next: TracktionLiveEdit, project: EngineProject) {
-	return tracktionLiveRackSettings(current, next) ?? readTracktionLiveRackControl(current, next) ?? tracktionLiveParametricEq(current, next, project);
+	return tracktionLiveRackSettings(current, next, project.sampleRate) ?? readTracktionLiveRackControl(current, next) ?? tracktionLiveParametricEq(current, next, project);
 }
 
 export function tracktionLiveClipMove(current: TracktionLiveEdit, next: TracktionLiveEdit): ClipMove | 'unchanged' | null {

@@ -8,6 +8,7 @@ import { serializeTracktionOperations, uploadDesktopTracktionArchive, type Track
 import type { TracktionEditProjection, TracktionPlaybackArchiveProjection } from './tracktion-edit-projection.ts';
 import type { TracktionLiveEdit } from './tracktion-editor-edit.ts';
 import type { TracktionEditorPlayback } from './tracktion-editor-engine.ts';
+import { createTracktionRackSettingsSender } from './tracktion-editor-rack-settings.ts';
 import type { createTracktionDesktopClockedOutput } from './tracktion-desktop-clocked-output.ts';
 import type { TracktionSavedEffectAvailability } from './tracktion-effect-contract.ts';
 import type { TracktionOpenedProject, TracktionProjectBridge } from './tracktion-project-contract.ts';
@@ -28,6 +29,7 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 	const supportsSavedEffects = typeof desktop?.checkSavedPlaybackEffects === 'function';
 	const host = desktop ? desktopPlayback(desktop, store) : webPlayback(store);
 	const serializeTransport = serializeTracktionOperations();
+	const rackSettings = createTracktionRackSettingsSender(command => host.request(command));
 	const replaced = new Set<(sessionId: string) => void>();
 	let currentSession: string | null = null;
 	let live: { sessionId: string; revision: number; edit: TracktionLiveEdit } | null = null;
@@ -47,7 +49,8 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 			const control = playing && tracktionLiveRackChange(current.edit, next, project);
 			if (!control) return false;
 			live = null;
-			const reply = await host.request({ ...control, sessionId }).catch(() => null);
+			const reply = await (control.kind === 'setRackEffectSettings' ? rackSettings.send({ ...control, sessionId })
+				: host.request({ ...control, sessionId })).catch(() => null);
 			if (!reply) return false;
 			live = { ...current, edit: next };
 			return true;
@@ -62,6 +65,7 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 	const playback: TracktionEditorPlayback = {
 		...host,
 		serializeTransport,
+		sendRackEffectSettings: rackSettings.send,
 		onSessionReplaced(listener) { replaced.add(listener); return () => { replaced.delete(listener); }; },
 		async open(project, signal, rate) {
 			const projection = rate !== undefined || supportsSavedEffects
@@ -76,6 +80,7 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 			if (opened) {
 				const previous = currentSession;
 				currentSession = opened.sessionId;
+				rackSettings.clear();
 				if (previous) for (const listener of replaced) listener(previous);
 			}
 			live = opened && 'liveEdit' in staged
@@ -87,6 +92,7 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 		async dispose() {
 			live = null;
 			currentSession = null;
+			rackSettings.clear();
 			replaced.clear();
 			await serializeTransport(host.dispose);
 		},

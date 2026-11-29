@@ -6,13 +6,34 @@ import { projectRackEffect } from '../common/editor/engine/project-effects.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import type { TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { canUpdateTracktionRackSettings, isTracktionDynamicsAnalysisType, isTracktionRackSettingsType, readTracktionDynamicsAnalysis,
-	tracktionRackEffectId, tracktionRackSettings } from './tracktion-rack-settings-contract.ts';
+	tracktionRackEffectId, tracktionRackSettings, type TracktionRackSettingsCommand } from './tracktion-rack-settings-contract.ts';
 
 type ConfigureRackEffect = EnginePublicApi['configureRackEffect'];
 type ActiveEdit = Readonly<{ project: EngineProject; sessionId: string }>;
 type Activity = { key: string; reading: DynamicsAnalysisWindow | null; sourceSequence: number; pending: boolean; nextRead: number };
+type SettingsRequest = TracktionRackSettingsCommand & Readonly<{ sessionId: string }>;
+export type SendTracktionRackSettings = (command: SettingsRequest) => Promise<unknown>;
 
-export function createTracktionRackSettingsControl(engine: Pick<EnginePublicApi, 'configureRackEffect'>, bridge: TracktionProjectBridge,
+/** A preview and its subsequent document commit can share one native acknowledgment. */
+export function createTracktionRackSettingsSender(request: SendTracktionRackSettings) {
+	const sent = new Map<string, { command: SettingsRequest; reply: Promise<unknown> }>();
+	const send: SendTracktionRackSettings = command => {
+		const { rackId, sessionId, effectType, settings } = command;
+		const previous = sent.get(rackId);
+		const prior = previous?.command;
+		if (previous && prior?.sessionId === sessionId && prior.effectType === effectType
+			&& Object.entries(prior.settings).every(([key, value]) => settings[key] === value)) return previous.reply;
+		const reply: Promise<unknown> = request(command).catch((error: unknown) => {
+			if (sent.get(rackId)?.reply === reply) sent.delete(rackId);
+			throw error;
+		});
+		sent.set(rackId, { command, reply });
+		return reply;
+	};
+	return { send, clear: () => sent.clear() };
+}
+
+export function createTracktionRackSettingsControl(engine: Pick<EnginePublicApi, 'configureRackEffect'>, send: SendTracktionRackSettings,
 	active: () => ActiveEdit | null): ConfigureRackEffect {
 	const configure = engine.configureRackEffect.bind(engine);
 	let revision = 0;
@@ -32,9 +53,9 @@ export function createTracktionRackSettingsControl(engine: Pick<EnginePublicApi,
 			}
 		}
 		const previous = tracktionRackSettings(effectType, effect.params ?? {});
-		if (!canUpdateTracktionRackSettings(effectType, previous, settings)) return false;
+		if (!canUpdateTracktionRackSettings(effectType, previous, settings, current.project.sampleRate)) return false;
 		const rackId = tracktionRackEffectId(scope, targetId, effectId);
-		void bridge.request({ kind: 'setRackEffectSettings', sessionId: current.sessionId, rackId, effectType, settings }).catch(console.error);
+		void send({ kind: 'setRackEffectSettings', sessionId: current.sessionId, rackId, effectType, settings }).catch(console.error);
 		return ++revision;
 	};
 }

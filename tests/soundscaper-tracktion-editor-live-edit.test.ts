@@ -5,11 +5,12 @@ import test from 'node:test';
 
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readTracktionLiveEdit, tracktionLiveClipMove, tracktionLiveRackChange } from '../src/soundscaper/tracktion-editor-edit.ts';
-import { createTracktionRackSettingsControl } from '../src/soundscaper/tracktion-editor-rack-settings.ts';
+import { createTracktionRackSettingsControl, createTracktionRackSettingsSender } from '../src/soundscaper/tracktion-editor-rack-settings.ts';
 import { tracktionLiveParametricEq } from '../src/soundscaper/tracktion-live-parametric-eq.ts';
 import { tracktionParametricEqId } from '../src/soundscaper/tracktion-parametric-eq-contract.ts';
 import { tracktionRackEffectId } from '../src/soundscaper/tracktion-rack-settings-contract.ts';
 import { readTracktionLiveRackControl } from '../src/soundscaper/tracktion-rack-control.ts';
+import { deferred } from './helpers/async-test-control.ts';
 
 const project = createSoundscaperProject({
 	sampleRate: 48_000,
@@ -146,12 +147,53 @@ test('updates Compressor makeup on the playing Edit while preserving an authored
 	assert.equal(tracktionLiveRackChange(snapshot(before), snapshot(changedCurve), changedCurve), null);
 });
 
+test('preserves the Reverb tail across pre-delay edits that resolve to the same sample', () => {
+	function withReverb(preDelay: number) {
+		const effects = [{ id: 'reverb', type: 'audacity-reverb', enabled: true, params: { preDelay } }];
+		return createSoundscaperProject({ ...project, master: { ...project.master, effects } });
+	}
+	const before = withReverb(10);
+	const edited = withReverb(10.01);
+	assert.deepEqual(tracktionLiveRackChange(snapshot(before), snapshot(edited), edited), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('master', null, 'reverb'), effectType: 'audacity-reverb',
+		settings: { roomSize: 75, preDelay: 10.01, reverberance: 50, damping: 50, toneLow: 100, toneHigh: 100,
+			wetGainDb: -1, dryGainDb: -1, stereoWidth: 100, wetOnly: 0 },
+	});
+	const moved = withReverb(10.02);
+	assert.equal(tracktionLiveRackChange(snapshot(edited), snapshot(moved), moved), null);
+});
+
 test('keeps the underlying rack controls callable after installing the Tracktion controls', () => {
 	const engine = { configureRackEffect: () => 8 };
-	const bridge = { request: () => { throw new Error('A stopped editor has no live Tracktion insert'); } };
-	const configure = createTracktionRackSettingsControl(engine, bridge, () => null);
+	const send = () => { throw new Error('A stopped editor has no live Tracktion insert'); };
+	const configure = createTracktionRackSettingsControl(engine, send, () => null);
 	Object.assign(engine, { configureRackEffect: configure });
 	assert.equal(configure('track', 'track', 'gate', { stereoLink: 'independent' }), 8);
+});
+
+test('a rack commit shares the preview acknowledgment and retries failed or superseded settings', async () => {
+	const request = { kind: 'setRackEffectSettings', effectType: 'audacity-reverb', rackId: 'rack', sessionId: 'session',
+		settings: { preDelay: 10.01 } } as const;
+	let sent = 0;
+	const acknowledgement = deferred<void>();
+	const updates = createTracktionRackSettingsSender(async () => {
+		if (++sent === 1) await acknowledgement.promise;
+	});
+	const preview = updates.send(request);
+	const commit = updates.send({ ...request, settings: { ...request.settings } });
+	assert.equal(commit, preview);
+	assert.equal(sent, 1);
+	acknowledgement.reject(new Error('Rejected preview'));
+	await assert.rejects(commit, /Rejected preview/u);
+	await updates.send(request);
+	await updates.send(request);
+	assert.equal(sent, 2);
+	await updates.send({ ...request, settings: { preDelay: 10.02 } });
+	await updates.send(request);
+	assert.equal(sent, 4);
+	updates.clear();
+	await updates.send(request);
+	assert.equal(sent, 5);
 });
 
 test('only changes Classic Filters and Phaser settings in place when their topology is stable', () => {

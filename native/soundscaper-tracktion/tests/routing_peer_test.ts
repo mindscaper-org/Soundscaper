@@ -18,7 +18,7 @@ import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main
 import { implicitRoutingModes, implicitRoutingProject, implicitRoutingStep } from './implicit_routing_fixture.ts';
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './master_routing_fixture.ts';
 import { multichannelGateCases, multichannelGateProject } from './multichannel_gate_fixture.ts';
-import { audacityDynamicsReference, multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
+import { audacityDynamicsReference, audacityReverbTailProject, multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
 import { savedCompressorAutomationProject, savedCompressorReference } from './saved_compressor_fixture.ts';
@@ -98,6 +98,20 @@ for (const scenario of multichannelRackCases) test(`Tracktion renders the multic
 			const actual = rendered.readFloatLE((frame * scenario.width + channel) * 4);
 			assert.ok(Math.abs(actual - plane[frame]!) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${plane[frame]}`);
 		}
+	}
+});
+
+test('Tracktion renders the Audacity Reverb clip tail after the last source sample', async () => {
+	const { project, source, pcm, expected, end } = audacityReverbTailProject(6);
+	const output = await renderLegacyRouting(project, source, 0, end, { wave: pcm16Fixture(pcm, source.sampleRate) });
+	assert.ok(expected[0]!.subarray(source.frameCount).some(sample => Math.abs(sample) > .004));
+	for (const [channel, plane] of expected.entries()) {
+		let error = 0;
+		for (let frame = source.frameCount; frame < end; frame++) {
+			const offset = (frame * source.channelCount + channel) * 4;
+			error = Math.max(error, Math.abs(output.readFloatLE(offset) - plane[frame]!));
+		}
+		assert.ok(error < 2e-6, `channel ${channel}, maximum tail error ${error}`);
 	}
 });
 

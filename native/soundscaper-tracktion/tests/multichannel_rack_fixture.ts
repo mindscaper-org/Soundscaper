@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createAudacityLiveProcessor } from '../../../src/common/editor/audacity-effects/live.js';
+import { audacityBrowserReverbTailFrames } from '../../../src/common/editor/audacity-effects/reverb-parameters.ts';
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import { createDeesserProcessor } from '../../../src/common/editor/first-party-effects/deesser/dsp.ts';
 import { createMultibandCompressorProcessor } from '../../../src/common/editor/first-party-effects/multiband-compressor/dsp.ts';
@@ -26,6 +27,8 @@ const multiband = { lowCrossover: 253, highCrossover: 3670, lowThreshold: -28, l
 const compressor = { thresholdDb: -21.5, makeupGainDb: 3.4, kneeWidthDb: 8.3, ratio: 6.2,
 	lookaheadMs: 13.87, attackMs: 3.1, releaseMs: 27.2 };
 const limiter = { thresholdDb: -10.4, makeupTargetDb: -4.7, kneeWidthDb: 3.4, lookaheadMs: 2.763, releaseMs: 9.8 };
+const reverb = { roomSize: 68.7, preDelay: 37.193, reverberance: 71.2, damping: 92, toneLow: 34, toneHigh: 53,
+	wetGainDb: -3.1, dryGainDb: -6.2, stereoWidth: 36, wetOnly: false };
 const eq = { outputGain: -3.6, bands: [
 	{ id: 'low-cut', enabled: true, type: 'highpass', frequency: 89, gain: 0, q: .8, slope: 48 },
 	{ id: 'bell', enabled: true, type: 'peaking', frequency: 1105, gain: -12, q: 1.19, slope: 12 },
@@ -134,6 +137,13 @@ export const multichannelRackCases = [
 		params: { ...limiter, limitTruePeaks: true }, input: 6, width: 6 },
 	{ label: '44.1 kHz track Audacity Limiter with true peak', scope: 'track', type: 'audacity-limiter', sampleRate: 44_100,
 		params: { ...limiter, limitTruePeaks: true, lookaheadMs: 7.237 }, input: 2, width: 2 },
+	{ label: 'clip Audacity Reverb', scope: 'clip', type: 'audacity-reverb', params: reverb, input: 6, width: 6 },
+	{ label: 'wide group Audacity Reverb', scope: 'group', type: 'audacity-reverb',
+		params: { ...reverb, preDelay: 0, wetOnly: true }, input: 4, width: 6 },
+	{ label: 'narrowing Master Audacity Reverb', scope: 'master', type: 'audacity-reverb', sampleRate: 44_100,
+		params: { ...reverb, toneHigh: 18, stereoWidth: 0 }, input: 6, width: 2 },
+	{ label: '32-channel 192 kHz Master Audacity Reverb', scope: 'master', type: 'audacity-reverb', sampleRate: 192_000,
+		params: { ...reverb, preDelay: 200, stereoWidth: 100, wetOnly: true }, input: 32, width: 32 },
 ] as const;
 
 export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
@@ -228,7 +238,8 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 		gate.processBlock(delayed, output, length);
 		return { project, source, pcm, expected: output.map(plane => plane.slice(gate.latencyFrames)) };
 	} else if (scenario.type === 'audacity-bass-treble' || scenario.type === 'audacity-classic-filters'
-		|| scenario.type === 'audacity-wahwah' || scenario.type === 'audacity-phaser' || scenario.type === 'audacity-distortion') {
+		|| scenario.type === 'audacity-wahwah' || scenario.type === 'audacity-phaser' || scenario.type === 'audacity-distortion'
+		|| scenario.type === 'audacity-reverb') {
 		createAudacityLiveProcessor(scenario.type, sampleRate, scenario.params).process(input, expected);
 	} else if (scenario.type === 'audacity-compressor' || scenario.type === 'audacity-limiter') {
 		return { project, source, pcm, expected: audacityDynamicsReference(scenario.type, scenario.params, sampleRate, input, frameCount) };
@@ -265,4 +276,24 @@ export function audacityDynamicsReference(type: 'audacity-compressor' | 'audacit
 		}
 	}
 	return expected;
+}
+
+export function audacityReverbTailProject(channelCount = 2) {
+	const sampleRate = 48_000, frameCount = 22_137;
+	const source = createAudioSource({ id: 'impulse', sampleRate, frameCount, channelCount });
+	const params = { ...reverb, preDelay: 72.37, stereoWidth: 47, wetOnly: true };
+	const effect = { id: 'room', type: 'audacity-reverb', enabled: true, params };
+	const clip = createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: frameCount, effects: [effect] });
+	const track = createAudioTrack({ id: 'voice', name: 'Voice', clipIds: [clip.id] });
+	const project = createSoundscaperProject({ sampleRate, masterChannels: channelCount, sources: [source], clips: [clip], tracks: [track] });
+	const end = frameCount + Math.min(sampleRate * 10, audacityBrowserReverbTailFrames(sampleRate, params));
+	const input = Array.from({ length: channelCount }, (_, channel) => {
+		const plane = new Float32Array(end);
+		plane[931 + channel * 71] = (19 + channel) / 64;
+		plane[frameCount - 2 - channel * 11] = -(13 + channel) / 64;
+		return plane;
+	});
+	const expected = input.map(() => new Float32Array(end));
+	createAudacityLiveProcessor('audacity-reverb', sampleRate, params).process(input, expected);
+	return { project, source, pcm: input.map(plane => plane.subarray(0, frameCount)), expected, end };
 }
