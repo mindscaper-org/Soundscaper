@@ -15,10 +15,12 @@ import {
 } from '../../common/editor/ui/audio-editor-web-bootstrap.tsx';
 import { bundledCatalogForLocale, resolveCatalog } from '../../common/i18n/runtime.js';
 import { EditorStartupProgress } from '../../common/site/EditorStartupProgress.tsx';
+import { createSoundscaperAudioTrackFreezePlaybackService } from '../editor-audio-track-freeze-playback.ts';
 import { createSoundscaperPlaybackProjectService } from '../editor-project-playback.ts';
 import { hasSoundscaperProjectOpenRecovery, withSoundscaperProjectRecovery } from '../editor-project-recovery-binding.ts';
 import { createSoundscaperScapeNativeRuntime } from '../editor-scape-native.ts';
 import { createTracktionEditorEngine } from '../tracktion-editor-engine.ts';
+import { withTracktionEditorFreeze } from '../tracktion-editor-freeze.ts';
 import { createTracktionEditorPlayback } from '../tracktion-editor-playback.ts';
 import { createTracktionEditorProjectEnvironment } from '../tracktion-editor-project-environment.ts';
 import type { TracktionDesktopLiveInput } from '../tracktion-live-input-contract.ts';
@@ -43,10 +45,11 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 		const { soundscaperTracktion } = globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopLiveInput };
 		let engine: EnginePublicApi;
 		let recordingInput: RecordingHardwareInput | undefined;
+		const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
 		const controller = createAudioEditorController(null, {
 			productId: 'soundscaper', headless: true, ...presentation, fileService, store,
 			projectRuntime: runtime, sessionController: runtime.createSessionController(), acquireProjectLock: runtime.acquireProjectLock,
-			playbackProjectService: createSoundscaperPlaybackProjectService(), scapeProjectRuntime: createSoundscaperScapeNativeRuntime(),
+			playbackProjectService: playback, scapeProjectRuntime: createSoundscaperScapeNativeRuntime(),
 			async adaptAudacityProject(project, routing) {
 				const { importSoundscaperAudacityProject } = await import('../editor-audacity-project-import.ts');
 				return importSoundscaperAudacityProject(project, routing);
@@ -82,7 +85,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 				return await createTracktionAudioMixStream(store)(request);
 			} }),
 		});
-		return withSoundscaperProjectRecovery(controller, store);
+		return withTracktionEditorFreeze(withSoundscaperProjectRecovery(controller, store), store, playback);
 	},
 	constructionCleanupMessage: 'Soundscaper startup and cleanup both failed.',
 	controllerAndEnvironmentDisposalMessage: 'Soundscaper editor cleanup failed.',

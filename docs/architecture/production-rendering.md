@@ -205,6 +205,11 @@ master processing therefore remain live. The graph and PDC plan used for normal
 rendering also define the freeze capture; freeze does not maintain a second
 render graph.
 
+The Tracktion editor captures supported racks in a detached Edit with unity
+track gain and the track's own channel layout. Playback and delivery stage the
+verified frozen source through the same Tracktion path as arrangement media.
+Racks that still use Soundscaper's compatibility renderer are captured there.
+
 Freeze retains the track's declared channel width. A rack that expands a mono
 source to stereo must first be rendered to a matching-width track; Freeze
 refuses that capture instead of folding its image to mono. Bypassed widening

@@ -22,6 +22,8 @@ import {
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { canStageTracktionEdit } from '../src/soundscaper/tracktion-editor-render.ts';
+import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
 
 const NOW = '2026-08-14T12:00:00.000Z';
 
@@ -84,6 +86,8 @@ test('browser freeze actions accept detached controller snapshots through render
 	assert.deepEqual(playbackProjection.requiredAudioSourceIds, ['voice-freeze-1']);
 	assert.equal(projectedTrack(playbackProjection.project).effectsActive, false);
 	assert.equal(projectedClip(playbackProjection.project).sourceId, 'voice-freeze-1');
+	assert.equal(canStageTracktionEdit(playbackProjection.project), true);
+	assert.equal(buildLegacyTracktionEdit(playbackProjection.project, { timelineOnly: true }).omitMedia('voice-source'), true);
 	const reopenedPlayback = createSoundscaperAudioTrackFreezePlaybackService(
 		createSoundscaperPlaybackProjectService(),
 		store,
@@ -110,7 +114,10 @@ test('browser freeze actions accept detached controller snapshots through render
 	);
 	await degradedPlayback.prepareProjectForActivation?.(current);
 	assert.equal(degradedPlayback.getFreezeStatus(current, 'voice'), 'unknown');
-	assert.equal(projectedClip(degradedPlayback.projectForPlayback(current).project).sourceId, 'voice-source');
+	const degradedProjection = degradedPlayback.projectForPlayback(current).project;
+	assert.equal(projectedClip(degradedProjection).sourceId, 'voice-source');
+	assert.equal(canStageTracktionEdit(degradedProjection), true);
+	assert.equal(buildLegacyTracktionEdit(degradedProjection, { timelineOnly: true }).omitMedia('voice-freeze-1'), true);
 	degradedPlayback.dispose();
 	store.seed('voice-freeze-1', [Float32Array.from({ length: 8 }, (_, index) => (index + 1) / 8)]);
 	current = applySoundscaperProjectCommand(current, {

@@ -14,6 +14,9 @@ import {
 	type TransientAnalysisPcmStore,
 } from '../common/editor/controller/analysis/transient-analysis-pcm-access.ts';
 import { normalizeMixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
+import { createAudioClip } from '../common/editor/project-media-factory.ts';
+import type { ProjectFeatureRequirementsManifest } from '../common/editor/project-feature-requirements.ts';
+import { reconcileProjectOwnedFeatureRequirements } from '../common/editor/project-owned-feature-requirements.ts';
 import {
 	inheritTrackFolderMediaStateProjectionV12,
 } from '../common/editor/track-folder-media-runtime.ts';
@@ -347,8 +350,16 @@ function projectVerifiedFreezes(
 	// the trust behind, which makes the rebuilt document one the engine refuses on
 	// load. Inheriting it is what says this derivation is the same projection with
 	// the frozen renders swapped in.
-	const rebuilt = Object.freeze({
+	const renderProject = {
 		...project, tracks: Object.freeze(projectedTracks), clips, automationLanes: lanes, mixer,
+	};
+	const manifest = project.featureRequirements as ProjectFeatureRequirementsManifest;
+	const replacedRequirements = new Set(admissions.map(({ trackId }) => soundscaperAudioTrackFreezeRequirementId(trackId)));
+	const rebuilt = Object.freeze({
+		...renderProject,
+		featureRequirements: reconcileProjectOwnedFeatureRequirements(renderProject, {
+			...manifest, requirements: manifest.requirements.filter(({ id }) => !replacedRequirements.has(id)),
+		}),
 	});
 	return Object.freeze({
 		project: inheritTrackFolderMediaStateProjectionV12(project, rebuilt),
@@ -357,17 +368,11 @@ function projectVerifiedFreezes(
 }
 
 function renderedFreezeClip(id: string, freeze: AudioTrackFreezeV1): DataRecord {
-	return Object.freeze({
-		id, kind: 'audio', sourceId: freeze.derivedSourceId, title: 'Frozen track render',
+	return Object.freeze(createAudioClip({
+		id, sourceId: freeze.derivedSourceId, title: 'Frozen track render',
 		timelineStartFrame: freeze.renderStartFrame, sourceStartFrame: 0,
 		sourceDurationFrames: freeze.renderFrameCount, durationFrames: freeze.renderFrameCount,
-		trimStartFrames: 0, trimEndFrames: 0, gain: 1, fadeInFrames: 0, fadeOutFrames: 0,
-		reversed: false, inverted: false, envelope: Object.freeze([]), groupId: null, color: 'auto',
-		pitchCents: 0, speedRatio: 1, preserveFormants: false, stretchToTempo: false,
-		renderCacheRevision: 0, avLinkId: null, binItemId: null, opaqueExtensions: Object.freeze({}),
-		anchor: 'sample', musicalStartBeat: null, musicalExtent: 'fixedSamples',
-		musicalDurationBeats: null, warpMap: null,
-	});
+	}));
 }
 
 function identitiesMatchDescriptors(

@@ -12,7 +12,8 @@ import { createStoredChunkProvider, SOURCE_CHUNK_FRAMES } from '../common/editor
 import { soundscaperFreezeTailFrames } from './editor-audio-track-freeze-tail.ts';
 import { audioBufferChannels, type PlanarPcm } from '../common/editor/engine/buffer-math.ts';
 import { compileProjectPathPdcPlanV21 } from '../common/editor/engine/project-path-pdc-plan-v21.ts';
-import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
+import type { ProductAudioMixRenderer } from '../common/editor/engine/product-audio-mix-renderer.ts';
+import type { EnginePublicApi, EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import type { EngineSourceResolver } from '../common/editor/engine/types.ts';
 import { createDefaultMixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import { createAudioSource } from '../common/editor/project-media-factory.ts';
@@ -66,6 +67,7 @@ export interface FreezeStage {
 export interface FreezeTimePitchRenderOptions {
 	readonly sourceResolver?: EngineSourceResolver;
 	readonly prepareTimePitchCaches?: (project: DataRecord, signal?: AbortSignal) => Promise<unknown>;
+	readonly renderProductAudio?: ProductAudioMixRenderer;
 }
 
 export function planFreezeRange(project: SoundscaperProject, trackId: string) {
@@ -115,6 +117,29 @@ export async function renderFreezeBody(
 	const sourceIds = new Set(clips.map((clip) => String(clip.sourceId)));
 	const sources = dataArray(runtime.sources, 'runtime project.sources')
 		.filter((source) => sourceIds.has(String(source.id)));
+	const latency = compileProjectPathPdcPlanV21(request.project, { sampleRate: request.sampleRate })
+		.freezeLatencyFramesByTrack.get(request.trackId) ?? 0;
+	const laneEndFrame = request.renderStartFrame + request.renderFrameCount
+		- soundscaperFreezeTailFrames(track, clips, request.sampleRate, runtime.automationLanes);
+	const renderProject = freezeRenderProject(runtime, track, clips, sources);
+	const range = {
+		startFrame: request.renderStartFrame,
+		endFrame: laneEndFrame,
+		includeTail: (request.renderStartFrame + request.renderFrameCount - laneEndFrame) / request.sampleRate,
+		includeMaster: false,
+		includeTrackPan: false,
+		respectMuteSolo: false,
+		outputFrames: request.renderFrameCount,
+		preRollFrames: latency,
+		signal: request.signal,
+	} satisfies EngineRenderMixOptions;
+	throwIfAborted(request.signal);
+	if (options.renderProductAudio) {
+		const rendered = await options.renderProductAudio(renderProject, range, request.signal ?? null);
+		throwIfAborted(request.signal);
+		assertCurrentSoundscaperFreezeProject(controller, ticket);
+		if (rendered) return renderedFreezeBody(rendered.channels, rendered.sampleRate);
+	}
 	const providers = new Map<string, ReturnType<typeof createStoredChunkProvider>>();
 	const engine = createEngine();
 	let failure: unknown = null;
@@ -127,11 +152,6 @@ export async function renderFreezeBody(
 			if (!metadata) throw new Error(`Stored PCM for ${String(source.id)} is unavailable.`);
 			providers.set(String(source.id), createStoredChunkProvider(store, source as never, metadata));
 		}
-		const latency = compileProjectPathPdcPlanV21(request.project, { sampleRate: request.sampleRate })
-			.freezeLatencyFramesByTrack.get(request.trackId) ?? 0;
-		const laneEndFrame = request.renderStartFrame + request.renderFrameCount
-			- soundscaperFreezeTailFrames(track, clips, request.sampleRate, runtime.automationLanes);
-		const renderProject = freezeRenderProject(runtime, track, clips, sources);
 		if (options.prepareTimePitchCaches) {
 			await options.prepareTimePitchCaches(renderProject, request.signal);
 			throwIfAborted(request.signal);
@@ -151,31 +171,23 @@ export async function renderFreezeBody(
 			}
 		}
 		engine.loadProject(renderProject as never, new Map(), { chunkSources: providers });
-		const rendered = await engine.renderTrack(request.trackId, {
-			startFrame: request.renderStartFrame,
-			endFrame: laneEndFrame,
-			includeTail: (request.renderStartFrame + request.renderFrameCount - laneEndFrame) / request.sampleRate,
-			includeMaster: false,
-			includeTrackPan: false,
-			respectMuteSolo: false,
-			outputFrames: request.renderFrameCount,
-			preRollFrames: latency,
-			signal: request.signal,
-		});
+		const rendered = await engine.renderTrack(request.trackId, range);
 		assertCurrentSoundscaperFreezeProject(controller, ticket);
-		const output = audioBufferChannels(rendered as AudioBuffer | PlanarPcm);
-		if (output.length !== renderProject.masterChannels || output.some(channel => channel.length !== request.renderFrameCount)
-			|| ('sampleRate' in rendered && rendered.sampleRate !== request.sampleRate)) {
-			throw new RangeError('The offline freeze renderer returned unexpected PCM geometry.');
-		}
-		const channels = Object.freeze(output.map(channel => channel.slice()));
-		const body = Object.freeze({ channels, frameCount: request.renderFrameCount, sampleRate: request.sampleRate });
-		return Object.freeze({ body, frameCount: body.frameCount, sampleRate: body.sampleRate, channelCount: channels.length });
+		return renderedFreezeBody(audioBufferChannels(rendered as AudioBuffer | PlanarPcm),
+			'sampleRate' in rendered ? rendered.sampleRate : request.sampleRate);
 	} catch (error) {
 		failure = error;
 		throw error;
 	} finally {
 		await cleanupRenderResources(engine, providers, failure);
+	}
+
+	function renderedFreezeBody(output: readonly Float32Array[], sampleRate: number) {
+		if (output.length !== renderProject.masterChannels || output.some(channel => channel.length !== request.renderFrameCount)
+			|| sampleRate !== request.sampleRate) throw new RangeError('The offline freeze renderer returned unexpected PCM geometry.');
+		const channels = Object.freeze(output.map(channel => channel.slice()));
+		const body = Object.freeze({ channels, frameCount: request.renderFrameCount, sampleRate });
+		return Object.freeze({ body, frameCount: body.frameCount, sampleRate, channelCount: channels.length });
 	}
 }
 

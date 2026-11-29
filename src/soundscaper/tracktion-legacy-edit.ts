@@ -54,6 +54,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.musicalTimeline
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.timelineAnnotations
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioWarp
+			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze)
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.masteringSequences)
 			&& !(projectBinOutsideTimeline && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
@@ -65,7 +66,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 	const tracks = project.tracks.flatMap((track) => {
 		if (track.type === 'label') return [];
 		if (track.type !== 'audio') unsupported(`${track.type} tracks`);
-		if (track.audioFreeze) unsupported('track freeze state');
+		if (!timelineOnly && track.audioFreeze) unsupported('track freeze state');
 		return [track];
 	});
 	if (previewTrackId !== undefined && !tracks.some(({ id }) => id === previewTrackId)) {
