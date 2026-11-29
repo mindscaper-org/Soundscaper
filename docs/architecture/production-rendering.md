@@ -129,6 +129,12 @@ the Tracktion Volume and Pan plug-in's polarity control. Converted effects
 that process each input channel independently preserve the incoming channel
 count before the mixer applies panning.
 
+The clip gain tool supplies a clip-local linear envelope to a Tracktion gain
+node upstream of the rack. The node uses the same Rust interpolation as
+routing gain. Front trims and splits preserve the envelope clock through the
+clip offset, including when Cut Preview moves the surviving fragments.
+Varispeed scales the point times with the rest of the clip.
+
 The shared partial-overlap resolver supplies Tracktion with the effective clip
 fade windows for playback and renders. Contained clips sum at their authored
 levels. Tracktion's fade node evaluates linear and constant-power gains, and a

@@ -6,18 +6,15 @@
 
 namespace
 {
-tracktion::graph::GainNode::SoundscaperBlockGain soundscaperRoutingGain (const juce::ValueTree& node,
-    Edit& edit, tracktion::graph::PlayHeadState& clock, double sampleRate, bool forRendering)
+tracktion::graph::GainNode::SoundscaperBlockGain soundscaperBlockGain (std::vector<SoundscaperFaderPoint> points,
+    tracktion::graph::PlayHeadState& clock, double sampleRate, double origin, std::shared_ptr<std::atomic<float>> control = {})
 {
-    auto points = readSoundscaperFaderCurve (node.getChildWithName ("SOUNDSCAPERGAIN"), 0.0, 4.0);
     if (points.empty())
         return {};
 
-    const auto edgeId = node.getProperty ("soundscaperEdgeId").toString();
-    auto control = ! forRendering && edgeId.isNotEmpty() ? edit.soundscaperRoutingPreview (edgeId) : nullptr;
     const auto previewFrames = static_cast<uint32_t> (sampleRate * 0.015);
     return [points = std::move (points), control = std::move (control), ramp = SoundscaperFaderPreview {},
-            &clock, sampleRate, previewFrames]
+            &clock, sampleRate, previewFrames, origin]
         (choc::buffer::ChannelArrayView<float> audio, juce::Range<int64_t> frames, float gain, int latencySamples) mutable
     {
         if (gain == 0.0f)
@@ -27,7 +24,7 @@ tracktion::graph::GainNode::SoundscaperBlockGain soundscaperRoutingGain (const j
         }
 
         const auto timelineFrame = clock.playHead.referenceSamplePositionToTimelinePosition (frames.getStart());
-        const auto time = double (timelineFrame - latencySamples) / sampleRate;
+        const auto time = double (timelineFrame - latencySamples) / sampleRate - origin;
         const auto preview = control ? control->load (std::memory_order_relaxed) : -1.0f;
         const auto rampActive = preview >= 0.0f || ramp.weight > 0.0f;
         auto channelRamp = ramp;
@@ -39,5 +36,38 @@ tracktion::graph::GainNode::SoundscaperBlockGain soundscaperRoutingGain (const j
         }
         ramp = channelRamp;
     };
+}
+
+tracktion::graph::GainNode::SoundscaperBlockGain soundscaperRoutingGain (const juce::ValueTree& node,
+    Edit& edit, tracktion::graph::PlayHeadState& clock, double sampleRate, bool forRendering)
+{
+    auto points = readSoundscaperFaderCurve (node.getChildWithName ("SOUNDSCAPERGAIN"), 0.0, 4.0);
+    if (points.empty())
+        return {};
+
+    const auto edgeId = node.getProperty ("soundscaperEdgeId").toString();
+    auto control = ! forRendering && edgeId.isNotEmpty() ? edit.soundscaperRoutingPreview (edgeId) : nullptr;
+    return soundscaperBlockGain (std::move (points), clock, sampleRate, 0.0, std::move (control));
+}
+
+tracktion::graph::GainNode::SoundscaperBlockGain soundscaperClipEnvelope (const AudioClipBase& clip,
+    EditTimeRange clipRange, tracktion::graph::PlayHeadState& clock, double sampleRate)
+{
+    const auto state = clip.state.getChildWithName ("SOUNDSCAPERCLIPGAIN");
+    if (! state.isValid())
+        return {};
+
+    const auto sourceOffset = static_cast<double> (state.getProperty ("sourceOffset", -1.0));
+    if (! std::isfinite (sourceOffset) || sourceOffset < 0.0)
+        return {};
+
+    // Trims change the current offset and splits copy the authored source offset.
+    // Ripple moves change the media origin by the same amount as the kept audio.
+    const auto clipStart = toTime (clipRange, clip.edit.tempoSequence).getStart();
+    const auto origin = (clipStart - clip.getPosition().offset).inSeconds() + sourceOffset;
+    // The full Edit byte limit bounds clip envelopes, which have no point-count
+    // limit in the authored document.
+    auto points = readSoundscaperFaderCurve (state, 0.0, 16.0, std::nullopt);
+    return soundscaperBlockGain (std::move (points), clock, sampleRate, origin);
 }
 }

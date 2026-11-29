@@ -4,6 +4,18 @@ import type { ClipCrossfadeRanges } from '../common/editor/audio-clip-overlap.ts
 import type { AudioClipLeaf } from '../common/editor/project-media-types.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 
+export function legacyTracktionClipEnvelope(points: AudioClipLeaf['envelope'], durationFrames: number,
+	framesPerSecond: number, sourceOffset: number): string | undefined {
+	if (!points.length) return undefined;
+	const point = (frame: number, value: number) => element('POINT', { time: frame / framesPerSecond, value, linear: true });
+	const children = points[0]!.frame > 0 ? [point(0, 1)] : [];
+	for (const { frame, value } of points) {
+		children.push(point(Math.min(frame, durationFrames), value));
+		if (frame >= durationFrames) break;
+	}
+	return element('SOUNDSCAPERCLIPGAIN', { sourceOffset }, children.join('\n'));
+}
+
 export function legacyTracktionFades(clip: AudioClipLeaf, crossfades: ClipCrossfadeRanges | undefined,
 	durationFrames: number, framesPerSecond: number, sourceOffset: number) {
 	const duration = durationFrames / framesPerSecond;

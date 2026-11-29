@@ -17,6 +17,7 @@ import './float_render_peer_test.ts';
 import './fader_automation_peer_test.ts';
 import './filter_preview_peer_test.ts';
 import './clip_rack_peer_test.ts';
+import './clip_envelope_peer_test.ts';
 import './split_fade_peer_test.ts';
 import './split_stretch_peer_test.ts';
 import './trim_fade_peer_test.ts';

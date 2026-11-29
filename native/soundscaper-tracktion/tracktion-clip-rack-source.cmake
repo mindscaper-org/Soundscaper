@@ -30,6 +30,13 @@ function(soundscaper_patch_tracktion_clip_rack_graph input output)
         if (auto pluginList = clip.getPluginList())]=] [=[
         wave->setSoundscaperWarp (clip.state);
 
+    if (auto gain = soundscaperClipEnvelope (clip, clipTimeRangeToUse, params.processState.playHeadState, params.sampleRate))
+    {
+        auto processor = std::make_unique<GainNode> (std::move (node), [] { return 1.0f; });
+        processor->setSoundscaperBlockGain (std::move (gain));
+        node = std::move (processor);
+    }
+
     const bool fadeBeforeRack = role != ClipRole::launcher && clip.state.hasProperty ("soundscaperClipRackTail");
     if (fadeBeforeRack)
         node = createFadeNodeForClip (clip, clipTimeRangeToUse, std::move (node), params);

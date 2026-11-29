@@ -4,10 +4,11 @@
 
 namespace
 {
-std::vector<SoundscaperFaderPoint> readSoundscaperFaderCurve (const juce::ValueTree& node, double minimum, double maximum)
+std::vector<SoundscaperFaderPoint> readSoundscaperFaderCurve (const juce::ValueTree& node, double minimum, double maximum,
+                                                           std::optional<int> pointLimit = 16384)
 {
     const auto count = node.getNumChildren();
-    if (count < 1 || count > 16384)
+    if (count < 1 || (pointLimit && count > *pointLimit))
         return {};
 
     std::vector<SoundscaperFaderPoint> points;

@@ -20,7 +20,7 @@ import { buildLegacyTracktionAutomation, legacyFaderPosition } from './tracktion
 import { legacyTracktionClipTime } from './tracktion-legacy-clip-time.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionClipRack, legacyTracktionEffects } from './tracktion-legacy-effects.ts';
-import { legacyTracktionFades } from './tracktion-legacy-fades.ts';
+import { legacyTracktionClipEnvelope, legacyTracktionFades } from './tracktion-legacy-fades.ts';
 import { legacyTracktionMarkers } from './tracktion-legacy-markers.ts';
 import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } from './tracktion-legacy-midi.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
@@ -211,20 +211,21 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	const { sampleRate } = project;
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (durationFrames === undefined || timelineStartFrame === undefined) unsupported('unresolved audio clips');
-	if (clip.envelope.length || clip.groupId || clip.avLinkId || (!timelineOnly && clip.binItemId)
+	if (clip.groupId || clip.avLinkId || (!timelineOnly && clip.binItemId)
 		|| Object.keys(clip.opaqueExtensions).length) unsupported('audio clip processing or links');
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');
 	}
 	const { offset, speed, pitch, stretchMode, warp } = legacyTracktionClipTime(project, { ...clip, durationFrames, timelineStartFrame }, source, playbackRate);
 	const { windows, ...fades } = legacyTracktionFades(clip, crossfades, durationFrames, sampleRate * playbackRate, offset);
-	const children = [warp, windows].filter(Boolean).concat(rack?.plugins ?? []);
+	const envelope = legacyTracktionClipEnvelope(clip.envelope, durationFrames, sampleRate * playbackRate, offset);
+	const children = [warp, windows, envelope].filter(Boolean).concat(rack?.plugins ?? []);
 	return element('AUDIOCLIP', {
 		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
 		offset, speed, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
 		isReversed: clip.reversed, elastiqueMode: stretchMode,
 		...(pitch && { pitchChange: pitch }),
-		...(rack && { soundscaperClipRackTail: rack.tail }),
+		...((rack || envelope) && { soundscaperClipRackTail: rack?.tail ?? 0 }),
 		mute: gain === 0, gain: gain === 0 ? 0 : 20 * Math.log10(gain),
 		...fades,
 		...colour(clip.color),
