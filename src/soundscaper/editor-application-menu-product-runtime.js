@@ -49,7 +49,8 @@ export function createApplicationMenuProductItems({
 		editingBlocked: editBlocked,
 		readOnly: snapshot.readOnly === true,
 		copy,
-	}, { open: (surface, stablePluginId) => nativeRuntime?.open(surface, stablePluginId) });
+	}, { open: (surface, stablePluginId) => nativeRuntime?.open(surface, stablePluginId),
+		openTracktionEffectManager: actions.openTracktionEffectManager });
 	const araItems = createAraApplicationMenuItems({ productId, project, available: Boolean(actions.araClipEditing),
 		selectedClipId: snapshot.selectedClipId, editingBlocked: editBlocked, readOnly: snapshot.readOnly === true, copy },
 		() => actions.araClipEditing?.open());

@@ -252,6 +252,13 @@ session services the isolated host between transport requests. Play and seek
 advance the queue's generation so a late result cannot enter the new timeline
 position.
 
+In the regular desktop editor, Effect → Plugin Manager lists stereo effects
+that support playback and rendering. Adding one uses the registry's installation
+grant and captures authenticated default state from a short-lived host. The
+editor persists that body in the project library and adds the slot and state
+reference in one undoable revision. Playback opens the same saved state through
+the Tracktion effect binding used for existing projects.
+
 ### Bundled JUCE effects
 
 The professional host build also produces `soundscaper_juce_effects.clap`,

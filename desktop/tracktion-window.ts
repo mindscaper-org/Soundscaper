@@ -15,6 +15,7 @@ import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
 import { DesktopMainWindowClose } from './main-window-recovery.ts';
 import { serveStaticFile } from './protocol.js';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
+import { registerTracktionEffectAuthoringIpc, TRACKTION_EFFECT_AUTHORING } from './tracktion-effect-authoring-ipc.ts';
 import { createTracktionLiveInputService, tracktionLiveInputChannels } from './tracktion-live-input.ts';
 import type { TracktionLinkedMedia } from './tracktion-linked-media.ts';
 import { readTracktionEffectIdentity, type TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
@@ -130,6 +131,7 @@ export async function openTracktionWindow(options: {
 	});
 	let documentOwner = {};
 	const ownerFor = () => documentOwner;
+	const effectAuthoring = registerTracktionEffectAuthoringIpc({ handle, documentFor: ownerFor }, options.pluginLibrary?.authoring);
 	const renders = registerTracktionSnapshotRenderIpc({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
 	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
 	const libraryIpc = options.projectLibrary.registerRenderer({
@@ -148,6 +150,7 @@ export async function openTracktionWindow(options: {
 		const retired = documentOwner;
 		documentOwner = {};
 		pendingProjects.retire(retired);
+		effectAuthoring.revoke(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
 			archives.revokeOwner(retired), renders.revokeOwner(retired)]).catch(console.error);
 	}
@@ -175,6 +178,8 @@ export async function openTracktionWindow(options: {
 		pendingProjects.detach();
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
 		ipcMain.removeHandler(SAVED_EFFECT_AVAILABILITY);
+		ipcMain.removeHandler(TRACKTION_EFFECT_AUTHORING);
+		effectAuthoring.dispose();
 		for (const channels of [tracktionPlaybackArchiveChannels, tracktionRenderArchiveChannels, tracktionRenderFileChannels]) {
 			for (const channel of Object.values(channels)) ipcMain.removeHandler(channel);
 		}

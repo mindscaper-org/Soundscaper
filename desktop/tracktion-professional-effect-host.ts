@@ -3,7 +3,7 @@
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import type { NativeMainMessagePort } from './native-audio-helper-adapter.ts';
 import type { NativePluginPersistentSession } from './native-plugin-helper-adapter.ts';
-import type { TracktionOfflineEffectInstance } from './tracktion-offline-effects.ts';
+import type { TracktionProfessionalEffectInstance } from './tracktion-plugin-library.ts';
 
 type PendingRequest = Readonly<{
 	id: string;
@@ -13,7 +13,7 @@ type PendingRequest = Readonly<{
 }>;
 
 /** Keep the existing supervised plug-in RPC port in trusted main for a detached Tracktion render. */
-export async function openTracktionProfessionalEffect(session: NativePluginPersistentSession, savedState?: Uint8Array): Promise<TracktionOfflineEffectInstance | null> {
+export async function openTracktionProfessionalEffect(session: NativePluginPersistentSession, savedState?: Uint8Array): Promise<TracktionProfessionalEffectInstance | null> {
 	let port: NativeMainMessagePort;
 	try { port = claimControlPort(session); }
 	catch (error) { await session.close(); throw error; }
@@ -94,6 +94,12 @@ export async function openTracktionProfessionalEffect(session: NativePluginPersi
 		}
 		return {
 			latencyFrames,
+			async saveState() {
+				const reply = readClosedDomainRecord(await request('save-state'), 'Tracktion captured effect state',
+					['protocolVersion', 'kind', 'requestId', 'bytes', 'authentication']);
+				if (reply.protocolVersion !== 1 || reply.kind !== 'state') throw new Error('The isolated Tracktion effect did not save its state.');
+				return session.authenticateState(reply);
+			},
 			async process(input, output) {
 				const frameCount = input[0].length;
 				const sampleBlock = await request('process', { input, output, frameCount });

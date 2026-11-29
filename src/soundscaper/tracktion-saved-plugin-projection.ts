@@ -26,7 +26,7 @@ export function createTracktionSavedPluginProjection(states: readonly Soundscape
 	const instances = new Set<string>();
 	const bodies = new Set<string>();
 	return {
-		bodies,
+		bodies, instances,
 		plugin(effect: Readonly<Record<string, unknown>>, id: number): string {
 			const { params: { instanceId }, context } = normalizeNativePluginEffect(effect);
 			const state = byInstance.get(instanceId);

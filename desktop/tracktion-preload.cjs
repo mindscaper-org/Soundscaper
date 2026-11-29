@@ -2,10 +2,16 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 const projectLostChannel = 'soundscaper-tracktion:project-lost';
+const effectAuthoringChannel = 'soundscaper-tracktion:effect-authoring';
 
 contextBridge.exposeInMainWorld('soundscaperTracktion', Object.freeze({
 	request: (command) => ipcRenderer.invoke('soundscaper-tracktion:project-request', command),
 	checkSavedPlaybackEffects: (effects) => ipcRenderer.invoke('soundscaper-tracktion:saved-effect-availability', effects),
+	effectAuthoring: Object.freeze({
+		catalog: () => ipcRenderer.invoke(effectAuthoringChannel, { kind: 'catalog' }),
+		scan: () => ipcRenderer.invoke(effectAuthoringChannel, { kind: 'scan' }),
+		initialize: ({ installationId, sampleRate }) => ipcRenderer.invoke(effectAuthoringChannel, { kind: 'initialize', installationId, sampleRate }),
+	}),
 	beginPlaybackArchive: (request) => ipcRenderer.invoke('soundscaper-tracktion:playback-archive:begin', request),
 	writePlaybackArchive: (request) => ipcRenderer.invoke('soundscaper-tracktion:playback-archive:write', request),
 	finishPlaybackArchive: (id) => ipcRenderer.invoke('soundscaper-tracktion:playback-archive:finish', id),

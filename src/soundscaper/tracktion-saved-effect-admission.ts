@@ -12,6 +12,9 @@ export function createTracktionSavedEffectAdmission(bridge?: TracktionSavedEffec
 		available(projectId: string, state: SoundscaperNativePluginState): boolean {
 			return byProject.get(projectId)?.has(effectKey(state)) === true;
 		},
+		admit(projectId: string, state: SoundscaperNativePluginState): void {
+			byProject.set(projectId, new Set([...(byProject.get(projectId) ?? []), effectKey(state)]));
+		},
 		async prepare(project: unknown, { signal }: Readonly<{ signal?: AbortSignal }> = {}): Promise<void> {
 			if (!bridge || !isSoundscaperProductionProject(project)) return;
 			const authored = project as SoundscaperProject;
@@ -22,8 +25,8 @@ export function createTracktionSavedEffectAdmission(bridge?: TracktionSavedEffec
 			signal?.throwIfAborted();
 			const { readTracktionEditorEdit } = await import('./tracktion-editor-edit.ts');
 			const snapshot = readTracktionEditorEdit(authored, { renderNativePlugins: true });
-			const admitted = snapshot?.effectStateBodies;
-			const states = authored.nativePluginStates.filter(state => state.continuity === 'live' && admitted?.has(state.stateBody.bodyId));
+			const admitted = snapshot?.effectInstances;
+			const states = authored.nativePluginStates.filter(state => state.continuity === 'live' && admitted?.has(state.instanceId));
 			signal?.throwIfAborted();
 			const available = states.length ? await bridge.checkSavedPlaybackEffects(states.map(state => ({
 				format: state.format, stableId: state.stablePluginId, sha256: state.binarySha256,

@@ -264,7 +264,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		...buses,
 		...detectorTracks,
 	].join('\n'));
-	return { edit, media, effectStateBodies: savedPlugins.bodies, omitMedia: (sourceId: string) => (timelineOnly || previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
+	return { edit, media, effectStateBodies: savedPlugins.bodies, effectInstances: savedPlugins.instances, omitMedia: (sourceId: string) => (timelineOnly || previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
 		&& !retainedSources.has(sourceId) };
 }
 

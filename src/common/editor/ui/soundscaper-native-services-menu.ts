@@ -69,6 +69,7 @@ export interface SoundscaperNativeServicesMenuInput {
 
 export interface SoundscaperNativeServicesMenuActions {
 	open(surface: SoundscaperNativeServiceSurface, stablePluginId?: string): unknown;
+	openTracktionEffectManager?(): unknown;
 }
 
 const EMPTY: SoundscaperNativeServicesMenuItems = Object.freeze({
@@ -84,17 +85,19 @@ export function createSoundscaperNativeServicesMenuItems(
 	// A build with no native runtime at all — the browser editor — gets no
 	// native entries whatsoever rather than a menu full of permanently grey
 	// rows advertising a tier that product cannot have.
-	if (input.productId !== 'soundscaper' || !input.runtimeAvailable || input.snapshot === null) return EMPTY;
+	if (input.productId !== 'soundscaper') return EMPTY;
+	const openManager = actions.openTracktionEffectManager;
+	if ((!input.runtimeAvailable || input.snapshot === null) && !openManager) return EMPTY;
 	const copy = resolveSoundscaperNativeServicesCopy(input.copy);
-	const snapshot = input.snapshot;
-	const pluginReason = pluginUnavailableReason(copy, snapshot);
-
 	const manage = entry({
 		id: 'native-effect-manage',
 		label: copy.pluginManage,
 		disabledReason: null,
-		open: actions.open,
+		open: openManager ?? actions.open,
 	});
+	const snapshot = input.snapshot;
+	if (!input.runtimeAvailable || snapshot === null) return Object.freeze({ ...EMPTY, effect: Object.freeze([manage]) });
+	const pluginReason = pluginUnavailableReason(copy, snapshot);
 	const analyzer = entry({
 		id: 'native-analyzer-use',
 		label: copy.vampAnalyzers,

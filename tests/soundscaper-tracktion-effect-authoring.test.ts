@@ -1,0 +1,87 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+
+import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
+import { createSoundscaperProjectFeatureCompatibilityService } from '../src/soundscaper/editor-project-feature-compatibility.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { createTracktionEffectAuthoring, type TracktionEffectAuthoringController } from '../src/soundscaper/tracktion-effect-authoring.ts';
+import { readTracktionEditorEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
+import { createTracktionSavedEffectAdmission } from '../src/soundscaper/tracktion-saved-effect-admission.ts';
+
+const installationId = 'i' + 'a'.repeat(15);
+const identity = { format: 'clap', stableId: 'test.gain', sha256: 'b'.repeat(64) };
+const bytes = Uint8Array.of(14, 51);
+
+test('authoring persists the default state and commits an immediately admitted Tracktion rack slot', async () => {
+	const fixture = authoringFixture();
+	const insert = fixture.authoring.target();
+	assert.ok(insert);
+	assert.equal(await insert.add(installationId), true);
+	assert.equal(fixture.project.revision, 1);
+	assert.equal(fixture.project.nativePluginStates.length, 1);
+	const [state] = fixture.project.nativePluginStates;
+	assert.equal(state?.stablePluginId, identity.stableId);
+	assert.equal(state?.binarySha256, identity.sha256);
+	assert.equal(state?.latencySamples, 37);
+	assert.deepEqual(fixture.events, ['open', 'persist', 'commit']);
+	const compatibility = createSoundscaperProjectFeatureCompatibilityService(fixture.admission.available);
+	const playback = createSoundscaperPlaybackProjectService({ compatibility });
+	const playable = playback.projectForPlayback(fixture.project).project;
+	assert.equal(playable.nativePluginStates[0]?.continuity, 'live');
+	assert.ok(readTracktionEditorEdit(playable, { renderNativePlugins: true })?.edit.includes(identity.stableId));
+});
+
+test('authoring neither publishes a cancelled grant nor commits into a newer project activation', async () => {
+	const fixture = authoringFixture();
+	const target = fixture.authoring.target();
+	assert.ok(target);
+	fixture.allow(false);
+	assert.equal(await target.add(installationId), false);
+	assert.deepEqual(fixture.events, ['open']);
+	fixture.allow(true);
+	fixture.onPersist(() => fixture.reopen());
+	await assert.rejects(target.add(installationId), /project changed/iu);
+	assert.equal(fixture.project.revision, 0);
+	assert.deepEqual(fixture.events, ['open', 'open', 'persist']);
+});
+
+function authoringFixture() {
+	let project = createSoundscaperProject({ id: 'song', sampleRate: 48_000,
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: 'source', durationFrames: 512, sourceDurationFrames: 512 }],
+		sources: [{ id: 'source', frameCount: 512, channelCount: 2 }] });
+	let generation = 1;
+	let permitted = true;
+	let afterPersist = () => {};
+	const events: string[] = [];
+	const controller: TracktionEffectAuthoringController = {
+		get project() { return project; },
+		getSnapshot: () => ({ selectedTrackId: 'track' }),
+		captureProjectGeneration: () => ({ generation, projectId: project.id }),
+		assertProjectGeneration: (token) => { if (token.generation !== generation) throw new Error('The project changed.'); },
+		actions: { edit: { commit(command) { events.push('commit'); project = applySoundscaperProjectCommand(project, command); return project; } } },
+	};
+	const admission = createTracktionSavedEffectAdmission();
+	const authoring = createTracktionEffectAuthoring(controller, {
+		async catalog() { return []; },
+		async scan() { return []; },
+		async initialize(request) {
+			events.push('open');
+			assert.deepEqual(request, { installationId, sampleRate: 48_000 });
+			return permitted ? { identity, bytes, latencyFrames: 37 } : null;
+		},
+	}, { async persistNativePluginState(received) {
+		events.push('persist');
+		assert.deepEqual(received, bytes);
+		const sha256 = createHash('sha256').update(received).digest('hex');
+		afterPersist();
+		return { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength: bytes.length, sha256 };
+	} }, admission);
+	return { get project() { return project; }, authoring, admission, events,
+		allow: (allowed: boolean) => { permitted = allowed; },
+		onPersist: (callback: () => void) => { afterPersist = callback; }, reopen: () => { generation++; } };
+}

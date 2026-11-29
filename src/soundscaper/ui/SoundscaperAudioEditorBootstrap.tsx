@@ -25,7 +25,7 @@ import { withTracktionEditorWorkflows } from '../tracktion-editor-workflows.ts';
 import { createTracktionEditorPlayback } from '../tracktion-editor-playback.ts';
 import { createTracktionEditorProjectEnvironment } from '../tracktion-editor-project-environment.ts';
 import type { TracktionDesktopLiveInput } from '../tracktion-live-input-contract.ts';
-import type { TracktionSavedEffectAvailability } from '../tracktion-effect-contract.ts';
+import type { TracktionEffectAuthoringBridge, TracktionSavedEffectAvailability } from '../tracktion-effect-contract.ts';
 import { createTracktionSavedEffectAdmission } from '../tracktion-saved-effect-admission.ts';
 
 type Copy = Readonly<Record<string, string>>;
@@ -45,7 +45,8 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 	},
 	createController({ runtime, store, desktopProjectLibrary }, presentation: Presentation, fileService, monoConfirmation, sizeConfirmation) {
 		desktopProjectLibrary?.setFileSizeWarningConfirmation(sizeConfirmation.confirm);
-		const { soundscaperTracktion } = globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopLiveInput & TracktionSavedEffectAvailability };
+		const { soundscaperTracktion } = globalThis as typeof globalThis & { soundscaperTracktion?:
+			TracktionDesktopLiveInput & TracktionSavedEffectAvailability & { readonly effectAuthoring?: TracktionEffectAuthoringBridge } };
 		let engine: EnginePublicApi;
 		let recordingInput: RecordingHardwareInput | undefined;
 		const renderSavedNativePlugins = soundscaperTracktion != null && 'beginRenderArchive' in soundscaperTracktion
@@ -97,7 +98,10 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 				return await createTracktionAudioMixStream(store)(request);
 			} }),
 		});
-		return withTracktionEditorWorkflows(withSoundscaperProjectRecovery(controller, store), store, playback);
+		const authoringBridge = soundscaperTracktion?.effectAuthoring;
+		return withTracktionEditorWorkflows(withSoundscaperProjectRecovery(controller, store), store, playback,
+			desktopProjectLibrary && effectBridge && authoringBridge
+				? { bridge: authoringBridge, library: desktopProjectLibrary, admission: savedEffects } : undefined);
 	},
 	constructionCleanupMessage: 'Soundscaper startup and cleanup both failed.',
 	controllerAndEnvironmentDisposalMessage: 'Soundscaper editor cleanup failed.',

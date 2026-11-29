@@ -35,6 +35,8 @@ test('Tracktion attaches only exact stereo effect installations admitted by the 
 	let authenticated = true;
 	let prompts = 0;
 	let opened = 0;
+	let closed = 0;
+	const initialState = Uint8Array.of(29, 0, 128);
 	const library = createTracktionPluginLibrary({
 		registry, prepareCatalog: async () => undefined, rebind: async () => authenticated,
 		scan: async () => undefined, isEnabled: () => enabled, isFormatActive: (format) => format === 'clap',
@@ -45,13 +47,17 @@ test('Tracktion attaches only exact stereo effect installations admitted by the 
 		open: async (id, rate, frames) => {
 			opened += 1;
 			assert.deepEqual([id, rate, frames], [installationId, 48_000, 128]);
-			return { latencyFrames: 0, async process() {}, async close() {} };
+			return { latencyFrames: 0, async process() {}, async saveState() { return initialState; },
+				async close() { closed += 1; } };
 		},
 	});
 	assert.deepEqual(await library.catalog(), [{ id: installationId, name: 'Gain', vendor: 'Fixture', format: 'clap', allowed: false }]);
 	const { signal } = new AbortController();
 	assert.equal(await library.openStereo(effect, 48_000, 128), null);
-	assert.equal(prompts, 0, 'reopening a project or exporting cannot prompt for or grant execution');
+	assert.equal(await library.authoring?.initialize(installationId, 48_000, signal), null);
+	assert.equal(prompts, 1, 'explicit insertion can request an installation grant');
+	assert.equal(opened, 0);
+	prompts = 0;
 	assert.equal(await library.select(installationId, signal), null);
 	confirmed = true;
 	assert.deepEqual(await library.select(installationId, signal), effect);
@@ -77,9 +83,12 @@ test('Tracktion attaches only exact stereo effect installations admitted by the 
 	registry.allow(offlineInstall.installationId);
 	assert.equal(await library.canOpenStereo(offlineOnly), false);
 	assert.equal(await library.openStereo(offlineOnly, 48_000, 128, undefined, 'playback'), null);
+	assert.deepEqual((await library.authoring?.catalog())?.map(({ id }) => id), [installationId]);
+	assert.deepEqual(await library.authoring?.initialize(installationId, 48_000, signal), { identity: effect, bytes: initialState, latencyFrames: 0 });
+	assert.equal(closed, 1, 'initial state is captured without keeping an unused host alive');
 	enabled = false;
 	assert.equal(await library.openStereo(effect, 48_000, 128), null);
-	assert.equal(opened, 1);
+	assert.equal(opened, 2);
 });
 
 test('Tracktion restores saved effect state on the production helper RPC and refuses a later latency change', async () => {
@@ -103,6 +112,7 @@ test('Tracktion restores saved effect state on the production helper RPC and ref
 				latency = 32;
 				return true;
 			},
+			async savePluginState() { return Uint8Array.of(gain); },
 			async processPluginBlock(_instance: unknown, _frames: number, input: readonly Float32Array[], output: readonly Float32Array[]) {
 				for (const [index, source] of input.entries()) output[index]!.set(source.map((sample) => sample * gain));
 			},
@@ -133,6 +143,7 @@ test('Tracktion restores saved effect state on the production helper RPC and ref
 	const processor = await openTracktionProfessionalEffect(session, savedState);
 	assert.ok(processor);
 	try {
+		assert.deepEqual(await processor.saveState(), savedState);
 		const input = [Float32Array.of(0.25, 0.3), Float32Array.of(-0.125, 0.1)] as const;
 		const output = [new Float32Array(2), new Float32Array(2)] as const;
 		assert.equal(processor.latencyFrames, 32);

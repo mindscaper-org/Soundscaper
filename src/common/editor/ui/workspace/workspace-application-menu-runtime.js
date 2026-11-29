@@ -166,6 +166,8 @@ export function createWorkspaceApplicationMenus({
 				framescaperNativeServices: framescaperRuntime.framescaperNativeServices,
 				soundscaperWorkflow,
 				soundscaperNativeServices,
+				openTracktionEffectManager: controller?.openTracktionEffectManager
+					? () => run(() => controller.openTracktionEffectManager({ copy, locale })) : undefined,
 				araClipEditing: fileService.isDesktop === true && controller?.araClipEditing ? {
 					open: () => run(() => import('./AraClipEditorSurface.tsx').then(({ openAraClipEditorSurface }) =>
 						openAraClipEditorSurface({ controller, copy, locale }))),

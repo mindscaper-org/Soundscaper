@@ -11,6 +11,7 @@ import {
 	createSoundscaperNativeServicesMenuItems,
 } from '../src/common/editor/ui/soundscaper-native-services-menu.ts';
 import { resolveSoundscaperNativeServicesSnapshot } from '../src/common/editor/ui/soundscaper-native-services-bridge.ts';
+import { createApplicationMenuProductItems as createSoundscaperMenuItems } from '../src/soundscaper/editor-application-menu-product-runtime.js';
 
 const HEALTHY: SoundscaperNativeServicesSnapshot = Object.freeze({
 	enabled: true,
@@ -68,6 +69,19 @@ test('a healthy tier opens each surface exactly once per click', () => {
 	find(items.effect, 'native-effect-manage').onClick?.();
 	find(items.analyze, 'native-analyzer-use').onClick?.();
 	assert.deepEqual(opened, ['native-effect-manage', 'native-analyzer-use']);
+});
+
+test('the Tracktion desktop bridge opens the normal Plugin Manager menu without the old runtime', () => {
+	let opened = 0;
+	const items = createSoundscaperMenuItems({ productId: 'soundscaper', project: null, editBlocked: false,
+		copy: {}, actions: { openTracktionEffectManager: () => { opened++; } } });
+	const manager = items.effect.find(({ id }) => id === 'native-effect-manage');
+	assert.ok(manager);
+	assert.equal(manager.label, 'Plugin Manager');
+	assert.equal(manager.disabled, false);
+	manager.onClick?.();
+	assert.equal(opened, 1);
+	assert.deepEqual(items.analyze, []);
 });
 
 test('the audio switch does not disable independently enabled effects or analyzers', () => {

@@ -27,6 +27,18 @@ export interface TracktionSavedEffectAvailability {
 	checkSavedPlaybackEffects(effects: readonly TracktionSavedEffectIdentity[]): Promise<readonly boolean[]>;
 }
 
+export interface TracktionInitialEffectState {
+	readonly identity: TracktionSavedEffectIdentity;
+	readonly bytes: Uint8Array;
+	readonly latencyFrames: number;
+}
+
+export interface TracktionEffectAuthoringBridge {
+	catalog(): Promise<readonly TracktionEffectInstallation[]>;
+	scan(): Promise<readonly TracktionEffectInstallation[]>;
+	initialize(request: Readonly<{ installationId: string; sampleRate: number }>): Promise<TracktionInitialEffectState | null>;
+}
+
 type Track = Readonly<{ revision: number; trackId: string }>;
 
 export type TracktionEffectEdit = Track & (
