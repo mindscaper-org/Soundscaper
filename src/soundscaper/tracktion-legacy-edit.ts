@@ -109,7 +109,9 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			volume(strip, faderMuted, faderMuted ? undefined : automation(source), channelCount),
 			...sends.filter(({ position }) => position === 'post-fader').map(send)];
 	};
-	const masterVolume = element('MASTERVOLUME', {}, volume(master, master.mute || routing.masterOutputSilent || !routing.soloOpen({ kind: 'master' })));
+	const masterStrip = { kind: 'master' } as const;
+	const masterMuted = master.mute || routing.masterOutputSilent || !routing.soloOpen(masterStrip);
+	const masterVolume = element('MASTERVOLUME', {}, volume(master, masterMuted, masterMuted ? undefined : automation(masterStrip)));
 	const masterEffects = legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId,
 		effectId => routing.detector({ kind: 'master' }, effectId));
 	const timeline = tracks.map((track) => {

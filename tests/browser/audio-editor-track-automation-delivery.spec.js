@@ -14,16 +14,19 @@ import {
 	waitForEditor,
 } from './audio-editor-test-helpers.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 
 const TONE_AMPLITUDE = 0.25;
 const RAMP_END_GAIN = 0.2;
 
 test.describe('Soundscaper track automation delivery', () => {
 	registerAudioEditorHooks();
+	test.use({ browserCoverage: false, bypassCSP: true });
 
 	test('renders a UI-authored gain ramp into the downloaded WAV after reload', async ({ page }) => {
 		test.setTimeout(90_000);
 		await disableNativeSavePicker(page);
+		await observeTracktionRenders(page);
 		const errors = collectClientErrors(page);
 		const tone = createWavFixture({
 			name: 'automation-delivery-tone.wav',
@@ -69,6 +72,7 @@ test.describe('Soundscaper track automation delivery', () => {
 		const download = dialog.locator('[data-export-download]');
 		await expect(download).toBeVisible({ timeout: 20_000 });
 		const probe = await decodeRmsWindows(page, await readDownloadBytes(page, download));
+		expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }]);
 
 		expect(probe.duration).toBeCloseTo(1, 3);
 		expect(probe.channelCount).toBe(2);

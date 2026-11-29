@@ -3,5 +3,6 @@
 #![cfg_attr(not(test), no_std)]
 
 mod fade;
+mod fader;
 mod gate;
 mod warp;

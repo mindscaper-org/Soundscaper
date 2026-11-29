@@ -34,14 +34,19 @@ not duplicated facts in an automation editor or video inspector.
 
 ## Audio automation
 
-On the Tracktion branch, Soundscaper stores track gain and pan automation in
-the volume and pan plugin in each native Edit. The editor addresses points by
-project sample frame or musical beat. The conversion resolves beats through
-the tempo map and gain through Tracktion's fader scale.
-Tracktion evaluates and smooths the curves in both live playback and export.
-Track ripple and insert paste use Tracktion's automation gap operations in the
-same undo transaction as the clip edit. The same Edit representation runs in
-the desktop peer and browser WASM core.
+On the Tracktion branch, Soundscaper stores mixer and master gain and pan
+automation in the volume and pan plugins in each native Edit. The editor
+addresses points by project sample frame or musical beat. Conversion resolves
+beats through the tempo map. Held gain within Tracktion's fader range and
+held or linear pan can use Tracktion's built-in automation curves. A strip
+with a linear amplitude ramp, eased curve, Bézier curve or gain outside the
+fader range uses the Rust extension in the same plugin. The extension
+interpolates the prepared points against Tracktion's render clock in playback
+and export. Temporary fader previews blend back into the current curve.
+Tracktion's ripple and insert paste operations move its built-in automation in
+the same undo transaction as the clip edit. The shared editor projects its
+authored curves again when a timeline edit changes their timing. The same Edit
+representation runs in the desktop peer and browser WASM core.
 
 Whole-track duplication uses Tracktion's track clipboard within the Edit. It
 remaps track, clip and effect identities, carries the mixer and automation

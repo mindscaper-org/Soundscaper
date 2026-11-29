@@ -1,5 +1,56 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+namespace
+{
+std::vector<SoundscaperFaderPoint> readSoundscaperFaderCurve (const juce::ValueTree& node, double minimum, double maximum)
+{
+    const auto count = node.getNumChildren();
+    if (count < 1 || count > 16384)
+        return {};
+
+    std::vector<SoundscaperFaderPoint> points;
+    points.reserve (size_t (count));
+    for (const auto& child : node)
+    {
+        const auto time = static_cast<double> (child.getProperty ("time", -1.0));
+        const auto value = static_cast<double> (child.getProperty ("value", std::numeric_limits<double>::quiet_NaN()));
+        if (! (time >= 0.0 && time <= 48.0 * 3600.0 && value >= minimum && value <= maximum)
+            || (! points.empty() && time < points.back().time))
+            return {};
+        points.push_back ({ time, static_cast<float> (value), static_cast<bool> (child["linear"]) ? 1u : 0u });
+    }
+    return points;
+}
+}
+
+void VolumeAndPanPlugin::readSoundscaperAutomation()
+{
+    soundscaperGainCurve = readSoundscaperFaderCurve (state.getChildWithName ("SOUNDSCAPERGAIN"), 0.0, 4.0);
+    soundscaperPanCurve = readSoundscaperFaderCurve (state.getChildWithName ("SOUNDSCAPERPAN"), -1.0, 1.0);
+}
+
+bool VolumeAndPanPlugin::applySoundscaperAutomation (const PluginRenderContext& fc)
+{
+    if ((soundscaperGainCurve.empty() && soundscaperPanCurve.empty()) || fc.destBuffer->getNumChannels() != 2)
+        return false;
+
+    const auto previewVolume = soundscaperVolumePreview.load (std::memory_order_relaxed);
+    const auto previewPan = soundscaperPanPreview.load (std::memory_order_relaxed);
+    const auto vca = getVCAPosDelta (fc.editTime.getStart());
+    const SoundscaperFaderBlock settings {
+        fc.editTime.getStart().inSeconds(), 1.0 / soundscaperFaderRate,
+        volumeFaderPositionToGain (getSliderPos() + vca), getPan(),
+        previewVolume < 0.0f ? -1.0f : volumeFaderPositionToGain (previewVolume + vca), previewPan,
+        polarity ? -1.0f : 1.0f, static_cast<uint32_t> (soundscaperFaderRate * smoothingRampTimeSeconds),
+        soundscaperPanChannels == 1 ? 1u : 0u
+    };
+    soundscaper_tracktion_automate_fader (fc.destBuffer->getWritePointer (0, fc.bufferStartSample),
+        fc.destBuffer->getWritePointer (1, fc.bufferStartSample), size_t (fc.bufferNumSamples),
+        soundscaperGainCurve.data(), soundscaperGainCurve.size(), soundscaperPanCurve.data(), soundscaperPanCurve.size(),
+        &soundscaperGainRamp, &soundscaperPanRamp, &settings);
+    return true;
+}
+
 void VolumeAndPanPlugin::setSoundscaperPreview (bool panParameter, std::optional<float> value) noexcept
 {
     if (panParameter)

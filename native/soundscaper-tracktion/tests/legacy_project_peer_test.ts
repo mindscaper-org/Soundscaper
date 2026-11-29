@@ -132,8 +132,20 @@ test('desktop opens an editable legacy Soundscaper archive as a separate Trackti
 
 		selected = join(root, 'Linear gain.sscape');
 		await writeFile(selected, Buffer.from(await (await legacySoundscaperArchive({ automation: 'linear' })).arrayBuffer()));
-		await assert.rejects(service.request(owner, { kind: 'open' }), /automation interpolation/u);
-		assert.deepEqual(await service.request(owner, { kind: 'project', sessionId: automated.sessionId, offset: 0 }), automated.project);
+		const linear = await service.request(owner, { kind: 'open' });
+		assert.ok(linear && 'sessionId' in linear);
+		await service.request(owner, { kind: 'render', sessionId: linear.sessionId, revision: 0 });
+		const linearMix = waveData(await readFile(output));
+		assert.equal(linearMix.length, automatedMix.length);
+		assert.ok(Math.abs(linearMix.readInt16LE(12_000 * 4) - 3072) <= 1);
+		assert.ok(Math.abs(linearMix.readInt16LE(36_000 * 4) - 2048) <= 1);
+		await service.request(owner, { kind: 'save', sessionId: linear.sessionId, revision: 0 });
+		await service.request(owner, { kind: 'close', sessionId: linear.sessionId });
+		selected = join(destination, linear.name, 'project.tracktionedit');
+		const coldLinear = await service.request(owner, { kind: 'open' });
+		assert.ok(coldLinear && 'sessionId' in coldLinear);
+		await service.request(owner, { kind: 'render', sessionId: coldLinear.sessionId, revision: 0 });
+		assert.deepEqual(waveData(await readFile(output)), linearMix);
 	} finally {
 		try { await service.dispose(); }
 		finally { await rm(root, { recursive: true, force: true }); }
