@@ -38,7 +38,17 @@ export function tracktionTimelineRendering(getProject: () => EngineProject | nul
 	return {
 		async renderMix(options = {}) {
 			const { project, range } = request(options);
-			return await buffered(project, range);
+			const rendered = await buffered(project, range);
+			return {
+				...rendered,
+				length: rendered.frameCount,
+				numberOfChannels: rendered.channels.length,
+				getChannelData(channel: number) {
+					const samples = rendered.channels[channel];
+					if (!samples) throw new RangeError('The Tracktion render has no such channel.');
+					return samples;
+				},
+			};
 		},
 		async renderMixRealtime(options = {}) {
 			const { project, range, sampleRate } = request(options);

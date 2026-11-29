@@ -1,8 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createMixRenderSnapshot } from '../src/common/editor/controller/track-audio/mix-render-model.ts';
+import type { ControllerProject } from '../src/common/editor/controller/track-audio/track-domain-types.ts';
 import { buildProjectGraphV21 } from '../src/common/editor/engine/project-graph-v21.ts';
 import { audibleEffectTailGraphV21 } from '../src/common/editor/project-effect-tail-gates-v21.ts';
+import { resolveRuntimeProjectProjection } from '../src/common/editor/runtime-clip-projection.ts';
+import { readTracktionEditorEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
+import { projectTracktionMix } from '../src/soundscaper/tracktion-mix-project.ts';
 import { vcaPrintProject } from './helpers/next-vca-print-project.ts';
 
 interface TestParam { value: number; setValueAtTime(value: number): void; }
@@ -43,4 +48,15 @@ test('NP041: bypassing listening gates still retains a deliberately zero VCA gai
 	const graph = audibleEffectTailGraphV21(project, project.mixer, { includeMaster: false, respectMuteSolo: false });
 	assert.equal(graph.edges.some(edge => edge.source.kind === 'track' && edge.source.id === 'one'), false);
 	assert.equal(project.mixer.vcas[0]?.gain, 0);
+});
+
+test('Tracktion admits a mix snapshot derived from the command timing projection', () => {
+	const { project } = vcaPrintProject();
+	const command = resolveRuntimeProjectProjection(project) as unknown as ControllerProject;
+	const snapshot = createMixRenderSnapshot(command, command.tracks, { mixDown: true, renderEffects: true });
+	const staged = projectTracktionMix(snapshot, { includeMaster: false, respectMuteSolo: true });
+	const mix = readTracktionEditorEdit(staged);
+	assert.ok(mix);
+	assert.equal(mix.project.mixer.vcas[0]?.mute, false);
+	assert.equal(mix.project.mixer.vcas[0]?.gain, .5);
 });

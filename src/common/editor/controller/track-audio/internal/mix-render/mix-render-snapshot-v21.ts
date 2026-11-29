@@ -15,6 +15,7 @@ import {
 	type MixerGraphV21,
 } from '../../../../mixer-graph-v21.ts';
 import type { ProjectFeatureRequirementsManifest } from '../../../../project-feature-requirements.ts';
+import { brandRuntimeProjectProjection, isRuntimeProjectProjection } from '../../../../runtime-clip-projection.ts';
 import { resolveTerminalChannelWidths } from '../../../../terminal-channel-widths.ts';
 import {
 	inheritTrackFolderMediaStateProjectionV12,
@@ -53,6 +54,7 @@ export function prepareMixRenderSnapshotsV21(authored: ControllerProject): Reado
 	individualPreFaderWidth(track: ControllerTrack, renderEffects?: boolean): number | null;
 	individualPrintLaneCommands(sourceId: string, targetId: string, createId: (prefix: string) => string): AudioEditorCommand[];
 }> {
+	const resolvedTiming = isRuntimeProjectProjection(authored);
 	const project = projectTrackFolderMediaStateV12(authored);
 	const graph = normalizeMixerGraphV21(project.mixer);
 	const selectMedia = createMixRenderMediaIndex(project);
@@ -87,7 +89,7 @@ export function prepareMixRenderSnapshotsV21(authored: ControllerProject): Reado
 			const preWidth = target && individualPreFaderWidth(target, renderEffects);
 			if (target && preWidth != null) prepareIndividualPreFaderSnapshot(snapshot, target.id, preWidth, authoredMixRenderAdm(authored) === null);
 			prepareMixRenderAudibility(snapshot, targetIds, nodeIds);
-			return reconcileMixRenderRequirementsV21(snapshot);
+			return reconcileMixRenderRequirementsV21(snapshot, resolvedTiming);
 		}
 		const edges = graph.edges.filter((edge) => edgeSurvivesCombined(
 			edge, renderTrackIds, targetIds, retainedNodeIds, nodeIds, detectors.edgeIds, renderEffects,
@@ -115,7 +117,7 @@ export function prepareMixRenderSnapshotsV21(authored: ControllerProject): Reado
 			&& (renderEffects || !laneTargetsEffect(lane))
 		));
 		prepareMixRenderAudibility(snapshot, targetIds, nodeIds);
-		return reconcileMixRenderRequirementsV21(snapshot);
+		return reconcileMixRenderRequirementsV21(snapshot, resolvedTiming);
 	}
 }
 
@@ -274,11 +276,12 @@ function edgeSurvivesCombined(
 
 function reconcileMixRenderRequirementsV21(
 	snapshot: MutableMixRenderProjectV21,
+	resolvedTiming: boolean,
 ): MutableMixRenderProjectV21 {
 	const owned = inheritTrackFolderMediaStateProjectionV12(snapshot, cloneProject(snapshot)) as MutableMixRenderProjectV21;
 	owned.mixer = normalizeMixerGraphV21(owned.mixer) as MutableMixRenderProjectV21['mixer'];
 	projectTransientRenderFeatures(owned);
-	return owned;
+	return resolvedTiming ? brandRuntimeProjectProjection(owned) : owned;
 }
 
 function laneSurvivesMixSnapshot(

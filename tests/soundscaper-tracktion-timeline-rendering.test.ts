@@ -30,6 +30,11 @@ test('timeline rendering streams only Tracktion PCM and never calls the legacy r
 		const rendered = await engine.renderMix(range);
 		assert.ok('channels' in rendered);
 		assert.deepEqual(rendered.channels, [Float32Array.of(1, 2, 3, 4, 5)]);
+		assert.ok('length' in rendered && 'numberOfChannels' in rendered);
+		assert.equal(rendered.length, 5);
+		assert.equal(rendered.numberOfChannels, 1);
+		assert.ok('getChannelData' in rendered && typeof rendered.getChannelData === 'function');
+		assert.equal(rendered.getChannelData(0), rendered.channels[0]);
 		const offsets: number[] = [];
 		const samples: number[] = [];
 		const result = await engine.renderMixToSink({ ...range, chunkFrames: 2, sink: (channels, metadata) => {
