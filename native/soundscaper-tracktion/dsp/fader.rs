@@ -1,62 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use core::{f64::consts::FRAC_PI_2, slice};
+use core::f64::consts::FRAC_PI_2;
+use super::curve::{curve, Cursor, FaderPoint};
 
 extern "C" {
     fn sin(angle: f64) -> f64;
     fn cos(angle: f64) -> f64;
-}
-
-#[repr(C)]
-pub struct FaderPoint {
-    time: f64,
-    value: f32,
-    linear: u32,
-}
-
-struct Cursor<'a> {
-    remaining: &'a [FaderPoint],
-    previous: Option<&'a FaderPoint>,
-    fallback: f32,
-}
-
-// Graph timestamps arrive as seconds. Tolerate their rounding at an exact
-// knot without moving a discontinuity by a sample on a supported clock.
-const TIME_EPSILON: f64 = 1e-10;
-
-unsafe fn curve<'a>(points: *const FaderPoint, count: usize) -> &'a [FaderPoint] {
-    if count == 0 { &[] } else { slice::from_raw_parts(points, count) }
-}
-
-impl<'a> Cursor<'a> {
-    fn new(points: &'a [FaderPoint], time: f64, fallback: f32) -> Self {
-        let next = points.partition_point(|point| point.time <= time + TIME_EPSILON);
-        Self {
-            remaining: points.get(next..).unwrap_or_default(),
-            previous: points.get(..next).and_then(|earlier| earlier.last()),
-            fallback,
-        }
-    }
-
-    fn at(&mut self, time: f64) -> f32 {
-        while let Some((next, remaining)) = self.remaining.split_first() {
-            if next.time > time + TIME_EPSILON {
-                break;
-            }
-            self.previous = Some(next);
-            self.remaining = remaining;
-        }
-        let next = self.remaining.first();
-        let Some(previous) = self.previous else {
-            return next.map_or(self.fallback, |first| first.value);
-        };
-        if let Some(next) = next.filter(|_| previous.linear != 0) {
-            let fraction = ((time - previous.time) / (next.time - previous.time)).clamp(0.0, 1.0);
-            (f64::from(previous.value) + f64::from(next.value - previous.value) * fraction) as f32
-        } else {
-            previous.value
-        }
-    }
 }
 
 #[derive(Default)]

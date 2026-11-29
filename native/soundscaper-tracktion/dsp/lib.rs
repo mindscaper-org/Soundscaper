@@ -2,7 +2,9 @@
 
 #![cfg_attr(not(test), no_std)]
 
+mod curve;
 mod fade;
 mod fader;
+mod filter;
 mod gate;
 mod warp;

@@ -3,15 +3,18 @@
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 
 import type { AutomationLaneV21 } from '../common/editor/automation-lane-v21.ts';
-import { stripParameterDescriptor } from '../common/editor/effect-parameter-descriptors.ts';
+import { effectParameterInventory, stripParameterDescriptor } from '../common/editor/effect-parameter-descriptors.ts';
 import { compileAutomationLaneEventsV21 } from '../common/editor/engine/automation-lane-scheduler-v21.ts';
 import type { MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
+import type { ParameterAddress } from '../common/editor/parameter-address.ts';
 import type { RationalInput } from '../common/editor/timeline-time.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
+import { isTracktionResonantFilter } from './tracktion-legacy-effects.ts';
 
 type StripParameter = Extract<AutomationLaneV21['address'], { kind: 'strip' }>['parameterId'];
+type EffectAddress = Extract<ParameterAddress, { kind: 'effect' }>;
 type StripLane = Readonly<{ lane: AutomationLaneV21; parameter: StripParameter }>;
 type CurvePoint = Readonly<{ frame: number; value: number; linear: boolean }>;
 
@@ -19,6 +22,7 @@ export function buildLegacyTracktionAutomation(project: SoundscaperProject, beat
 	playbackRate: number) {
 	const strips = new Map<string, StripLane[]>();
 	const edges = new Map<string, string>();
+	const effects = new Map<string, string>();
 	const edgeIds = new Set(project.mixer.edges.map(({ id }) => id));
 	const framesPerSecond = project.sampleRate * playbackRate;
 	const tracks = new Set(project.tracks.filter(({ type }) => type === 'audio').map(({ id }) => id));
@@ -27,6 +31,14 @@ export function buildLegacyTracktionAutomation(project: SoundscaperProject, beat
 		const { address } = lane;
 		if (address.kind === 'edge' && edgeIds.has(address.edgeId)) {
 			edges.set(address.edgeId, envelope(compiledPoints(lane, project, beatFrame), 'SOUNDSCAPERGAIN', framesPerSecond));
+			continue;
+		}
+		if (address.kind === 'effect') {
+			const descriptor = resonantFilterDescriptor(project, address);
+			if (!descriptor) throw unsupported('target');
+			const tag = address.parameterId === 'q' ? 'SOUNDSCAPERQUALITY' : 'SOUNDSCAPERFREQUENCY';
+			const key = effectKey(address.strip, address.effectId);
+			effects.set(key, (effects.get(key) ?? '') + envelope(compiledPoints(lane, project, beatFrame, descriptor), tag, framesPerSecond));
 			continue;
 		}
 		if (address.kind !== 'strip') throw unsupported('target');
@@ -48,7 +60,23 @@ export function buildLegacyTracktionAutomation(project: SoundscaperProject, beat
 			: stockCurve(native[index]!, parameter === 'gain', master, framesPerSecond)).join('\n');
 		curves.set(key, { xml, mute: lanes.some(({ parameter }) => parameter === 'mute') });
 	}
-	return { strip: (source: MixerEndpointV21) => curves.get(mixerEndpointKeyV21(source)), edges };
+	return { strip: (source: MixerEndpointV21) => curves.get(mixerEndpointKeyV21(source)), edges,
+		effect: (source: MixerEndpointV21, effectId: string) => effects.get(effectKey(source, effectId)) };
+}
+
+function effectKey(source: MixerEndpointV21, effectId: string): string {
+	return JSON.stringify([mixerEndpointKeyV21(source), effectId]);
+}
+
+function resonantFilterDescriptor(project: SoundscaperProject, { strip, effectId, elementId, parameterId }: EffectAddress) {
+	if (elementId !== undefined || (parameterId !== 'frequency' && parameterId !== 'q')) return undefined;
+	const track = strip.kind === 'track' ? project.tracks.find(({ id }) => id === strip.id) : undefined;
+	const bus = strip.kind === 'mixer-node' ? [...project.mixer.groups, ...project.mixer.sends].find(({ id }) => id === strip.id) : undefined;
+	const owner = strip.kind === 'master' ? project.master : track?.type === 'audio' ? track : bus;
+	const effect = owner?.effects.find(({ id }) => id === effectId);
+	if (!effect || !isTracktionResonantFilter(effect.type)) return undefined;
+	return effectParameterInventory(strip, effect, { sampleRate: project.sampleRate }).descriptors.find(({ address, automatable }) =>
+		automatable && address.kind === 'effect' && address.parameterId === parameterId);
 }
 
 function stockPoints(lane: AutomationLaneV21, gain: boolean, project: SoundscaperProject,
@@ -63,14 +91,14 @@ function stockPoints(lane: AutomationLaneV21, gain: boolean, project: Soundscape
 }
 
 function compiledPoints(lane: AutomationLaneV21, { tempoMap, sampleRate }: SoundscaperProject,
-	beatFrame: (beat: RationalInput) => number): CurvePoint[] {
+	beatFrame: (beat: RationalInput) => number, descriptor = stripParameterDescriptor(lane.address)): CurvePoint[] {
 	try {
 		const last = lane.points.at(-1)!.position;
 		const end = typeof last === 'number' ? last : beatFrame(last);
 		// The compatibility scheduler already bounds smooth interpolation error
 		// and inserts tempo boundaries before projecting beats to the audio clock.
 		const events = compileAutomationLaneEventsV21(lane, {
-			fromFrame: 0, toFrame: Math.max(1, end), sampleRate, tempoMap, descriptor: stripParameterDescriptor(lane.address),
+			fromFrame: 0, toFrame: Math.max(1, end), sampleRate, tempoMap, descriptor,
 		});
 		return events.map(({ frame, value }, index) => ({ frame, value, linear: events[index + 1]?.kind === 'linear' }));
 	} catch (error) {

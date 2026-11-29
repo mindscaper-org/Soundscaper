@@ -104,7 +104,8 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		const send = ({ bus, level, enabled, curve, edgeId }: (typeof sends)[number]) =>
 			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level),
 				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
-		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, effectId => routing.detector(source, effectId)),
+		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate,
+			effectId => routing.detector(source, effectId), effectId => automation.effect(source, effectId)),
 			...sends.filter(({ position }) => position === 'pre-fader').map(send),
 			volume(strip, faderMuted, faderMuted ? undefined : curves?.xml, channelCount),
 			...sends.filter(({ position }) => position === 'post-fader').map(send)];
@@ -113,8 +114,8 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 	const masterCurves = automation.strip(masterStrip);
 	const masterMuted = (master.mute && !masterCurves?.mute) || routing.masterOutputSilent || !routing.soloOpen(masterStrip);
 	const masterVolume = element('MASTERVOLUME', {}, volume(master, masterMuted, masterMuted ? undefined : masterCurves?.xml));
-	const masterEffects = legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId,
-		effectId => routing.detector({ kind: 'master' }, effectId));
+	const masterEffects = legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate,
+		effectId => routing.detector(masterStrip, effectId), effectId => automation.effect(masterStrip, effectId));
 	const timeline = tracks.map((track) => {
 		const trackId = nextId();
 		const instrument = legacyMidiInstrument(track);

@@ -104,6 +104,13 @@ desktop and WASM. Tracktion auxiliary sends carry each key signal from its
 authored fader tap to an inaudible detector return during playback, full mixes,
 and track stems.
 
+Track, bus, and master rack filters use the Tracktion LowPass plug-in with a
+Rust extension for Soundscaper's first-order and cascaded low-pass and high-pass
+responses, notch and shelf responses, and resonant low-pass and high-pass.
+Each channel has independent filter history and uses coefficients for the
+render clock. Resonant cutoff and Q lanes use the prepared Soundscaper envelope
+points in playback and export.
+
 Individual clip deliveries stage selected sample-anchored and supported
 beat-anchored audio with its detector inputs in a separate Edit. The projection
 preserves clip delivery's neutral master and ignores mixer mute and solo,

@@ -1,10 +1,18 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { AUDIO_EFFECT_DEFINITIONS } from '../common/editor/effects.js';
+import { isStandardFilterEffect, normalizeStandardFilterParams,
+	type StandardFilterEffectType } from '../common/editor/first-party-effects/standard/filters-definition.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 
-export function legacyTracktionEffects(effects: readonly Readonly<Record<string, unknown>>[], active: boolean, nextId: () => number,
-	detectorFor: (effectId: unknown) => number | undefined): string[] {
+export function isTracktionResonantFilter(type: unknown): type is 'lowpass' | 'highpass' {
+	return type === 'lowpass' || type === 'highpass';
+}
+
+export function legacyTracktionEffects(effects: readonly Readonly<Record<string, unknown>>[], active: boolean,
+	nextId: () => number, sampleRate: number, detectorFor: (effectId: unknown) => number | undefined,
+	automationFor: (effectId: string) => string | undefined): string[] {
 	if (!active) return [];
 	return effects.filter(({ enabled, bypassed }) => enabled !== false && bypassed !== true).map(({ id, type, params }) => {
 		const values = params && typeof params === 'object' ? params as Readonly<Record<string, unknown>> : {};
@@ -15,8 +23,31 @@ export function legacyTracktionEffects(effects: readonly Readonly<Record<string,
 			soundscaperDelaySeconds: bounded(values.time ?? values.delayTime, 0.25, 5),
 			soundscaperDelayFeedback: bounded(values.feedback, 0.25, 0.95),
 		});
+		if (isTracktionResonantFilter(type)) {
+			const { defaults, ranges } = AUDIO_EFFECT_DEFINITIONS[type];
+			return element('PLUGIN', { type: 'lowpass', id: nextId(), enabled: true,
+				soundscaperFilterShape: type === 'lowpass' ? 1 : 2, soundscaperFilterOrder: 2,
+				soundscaperFrequency: bounded(values.frequency, defaults.frequency, Number(ranges.frequency[1]), Number(ranges.frequency[0])),
+				soundscaperQuality: bounded(values.q, defaults.q, Number(ranges.q[1]), Number(ranges.q[0])),
+			}, typeof id === 'string' ? automationFor(id) : undefined);
+		}
+		if (typeof type === 'string' && isStandardFilterEffect(type)) return standardFilter(type, values, nextId(), sampleRate);
 		throw new UnsupportedTracktionProjection('This Soundscaper project uses plug-in or effect state that Tracktion project conversion does not support yet.');
 	});
+}
+
+function standardFilter(type: StandardFilterEffectType, values: Readonly<Record<string, unknown>>, id: number, sampleRate: number): string {
+	try {
+		const { frequency, rolloff, q, gain, filterType } = normalizeStandardFilterParams(type, sampleRate, values);
+		const shapes = { 'lowpass-filter': 1, 'highpass-filter': 2, 'notch-filter': 3, 'shelf-filter': filterType === 'low' ? 4 : 5 };
+		return element('PLUGIN', { type: 'lowpass', id, enabled: true,
+			soundscaperFilterShape: shapes[type], soundscaperFilterOrder: rolloff === undefined ? 2 : Number(rolloff) / 6,
+			soundscaperFrequency: Number(frequency), soundscaperQuality: Number(q ?? 0), soundscaperFilterGain: Number(gain ?? 0),
+		});
+	} catch (error) {
+		if (error instanceof RangeError) throw new UnsupportedTracktionProjection(error.message);
+		throw error;
+	}
 }
 
 function gate(values: Readonly<Record<string, unknown>>, id: number, detector: number | undefined): string {

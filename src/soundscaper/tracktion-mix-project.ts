@@ -38,10 +38,11 @@ export function projectTracktionMix(project: unknown, { includeMaster, respectMu
 				sends: mixer.sends.map(clearMuteSolo),
 			}),
 		},
-		automationLanes: persisted.automationLanes.filter(({ address }) => address.kind === 'edge'
-			? retainedEdgeIds?.has(address.edgeId) !== false
-			: address.kind !== 'strip' || ((!bypassMaster || address.strip.kind !== 'master')
-				&& (!bypassMuteSolo || address.parameterId !== 'mute'))),
+		automationLanes: persisted.automationLanes.filter(({ address }) => {
+			if (address.kind === 'edge') return retainedEdgeIds?.has(address.edgeId) !== false;
+			if (bypassMaster && address.strip.kind === 'master') return false;
+			return !bypassMuteSolo || address.kind !== 'strip' || address.parameterId !== 'mute';
+		}),
 	};
 	return { ...snapshot, featureRequirements: reconcileProjectOwnedFeatureRequirements(snapshot, snapshot.featureRequirements) };
 }
