@@ -217,11 +217,11 @@ jobs:
 
   tests:
     name: Tests / ${{ matrix.shard }}
-    needs: quality
+    needs: build
     strategy:
       fail-fast: false
       # Balance module and integration suites across four stable artifact slots.
-      # Wait for static checks before starting the test runners.
+      # The build publishes the test fixture. The other static jobs can overlap.
       matrix:
         shard: [common-1, common-2, framescaper, soundscaper]
     runs-on: ubuntu-24.04
@@ -513,16 +513,8 @@ jobs:
             platform: mac
             arch: arm64
             node_arch: arm64
-          - runner: ubuntu-22.04
-            platform: linux
-            arch: x64
-            node_arch: x64
-          - runner: ubuntu-24.04-arm
-            platform: linux
-            arch: arm64
-            node_arch: arm64
     runs-on: ${{ matrix.target.runner }}
-    env:
+    env: &desktop-package-env
       SCAPE_PRODUCT: ${{ matrix.product }}
       SCAPE_MAC_SIGNING: ${{ vars.MAC_SIGNING_ENABLED == 'true' && github.ref_type == 'tag' && 'true' || 'false' }}
       SCAPE_WIN_SIGNING: ${{ github.ref_type == 'tag' && vars.WINDOWS_SIGNING_MODE || 'none' }}
@@ -540,7 +532,7 @@ jobs:
       AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
       AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
       AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
-    steps:
+    steps: &desktop-package-steps
       - name: Check out source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -811,12 +803,33 @@ jobs:
         if: always() && runner.os == 'macOS' && env.SCAPE_MAC_SIGNING == 'true'
         run: node scripts/desktop-signing-keychain.mjs cleanup
 
+  package-linux:
+    name: Package ${{ matrix.product }} / ${{ matrix.target.platform }} / ${{ matrix.target.arch }}
+    needs: [quality, tests, publish-assistance-runtime-handoff, professional-native-build, milestone-5-native-audit-source]
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        product: ${{ fromJSON(needs.quality.outputs.release-products) }}
+        target:
+          - runner: ubuntu-22.04
+            platform: linux
+            arch: x64
+            node_arch: x64
+          - runner: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+            node_arch: arm64
+    runs-on: ${{ matrix.target.runner }}
+    env: *desktop-package-env
+    steps: *desktop-package-steps
+
   release-inventory:
     name: Assemble the release inventory
     # The selected release scope is exact: a product tag assembles ten packages
     # and five runtime manifests for that product only, plus its Flatpaks.
     # Both channels verify the packages before assembling the release inventory.
-    needs: [quality, package, flatpak, milestone-5-native-audit-source]
+    needs: [quality, package, package-linux, flatpak, milestone-5-native-audit-source]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -980,7 +993,7 @@ jobs:
 
   flatpak:
     name: Flatpak ${{ matrix.product }} / linux / ${{ matrix.target.arch }}
-    needs: [quality, package]
+    needs: [quality, package-linux]
     timeout-minutes: 45
     strategy:
       fail-fast: false

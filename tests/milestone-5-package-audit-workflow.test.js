@@ -39,9 +39,9 @@ test('desktop packaging audits ten nightly product targets while tags select one
 	assert.match(packageJob, /name: Audit the desktop package/u);
 	assert.match(qualityJob, /resolveProductReleaseTag[\s\S]*?release \? \[release\.productId\] : \['soundscaper', 'framescaper'\]/u);
 	assert.match(qualityJob, /package-audit-arguments:[\s\S]*?package-audit-arguments=' \+ \(release \? '--product ' \+ release\.productId : ''\)/u);
-	assert.match(packageJob, /strategy:\s+fail-fast: false\s+matrix:\s+product: \$\{\{ fromJSON\(needs\.quality\.outputs\.release-products\) \}\}[\s\S]*?platform: win\s+arch: x64[\s\S]*?platform: win\s+arch: arm64[\s\S]*?platform: mac\s+arch: arm64[\s\S]*?platform: linux\s+arch: x64[\s\S]*?platform: linux\s+arch: arm64/u);
+	assert.match(packageJob, /strategy:\s+fail-fast: false\s+matrix:\s+product: \$\{\{ fromJSON\(needs\.quality\.outputs\.release-products\) \}\}[\s\S]*?platform: win\s+arch: x64[\s\S]*?platform: win\s+arch: arm64[\s\S]*?platform: mac\s+arch: arm64/u);
 	assert.match(packageJob, /milestone-5-package-audit-\$\{\{ matrix\.product \}\}-\$\{\{ matrix\.target\.platform \}\}-\$\{\{ matrix\.target\.arch \}\}\.json/u);
-	assert.match(aggregateJob, /needs: \[quality, package, flatpak, milestone-5-native-audit-source\]/u);
+	assert.match(aggregateJob, /needs: \[quality, package, package-linux, flatpak, milestone-5-native-audit-source\]/u);
 	assert.match(aggregateJob, /Verify nightly installers against their target audit hashes\s+if: github\.ref_type != 'tag'/u);
 	assert.match(aggregateJob, /ref: \$\{\{ github\.sha \}\}/u);
 	assert.match(

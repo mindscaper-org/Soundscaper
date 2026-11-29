@@ -7,7 +7,7 @@ import { extractJob, npmScriptsRunBy, readWorkflow } from './helpers/workflow-jo
 
 test('desktop distribution job environments do not reference an unassigned runner', async () => {
 	const workflow = await readWorkflow('desktop-preview.yml');
-	const jobEnvironments = workflow.matchAll(/^ {4}env:\n(?: {6}[^\n]*\n)*/gmu);
+	const jobEnvironments = workflow.matchAll(/^ {4}env:(?: &[\w-]+)?\n(?: {6}[^\n]*\n)*/gmu);
 	for (const [environment] of jobEnvironments) {
 		// GitHub validates job env before it assigns a runner. Runner-bound paths
 		// must be resolved by a step, where the runner context is available.

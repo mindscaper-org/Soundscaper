@@ -213,10 +213,16 @@ that gate except the Node suite.
 
 Desktop preview and nightly split that static gate into four independent jobs:
 lint, type checks, architecture/audits, and product site builds. The `quality`
-aggregate requires every job to succeed before Node tests and distribution
-consumers proceed, and forwards the build's product release scope. The build
-job also checks its emitted transfer documents and prepares the single shared
-desktop test runtime. Browser testing and combined coverage remain in Quality.
+aggregate requires every job to succeed and forwards the build's product
+release scope. The build job checks its emitted transfer documents and prepares
+the shared desktop test runtime. Once that job succeeds, the Node shards can
+run alongside the other static checks. Distribution consumers require both
+the aggregate and the Node tests to pass. Flatpak can start after the audited
+Linux packages are ready, and release inventory waits for both package matrices
+and Flatpak. Browser testing and combined coverage remain in Quality.
+
+CI shares a pool of 20 runners. A single Desktop preview and nightly run can
+request up to 18 concurrently, including the reusable native and AI jobs.
 
 Handbook checks, builds, browser workflows and publication run separately in
 the **Handbook** workflow, weekly on Monday at 04:43 UTC or manually on `main`.

@@ -398,7 +398,7 @@ test('the desktop nightly assembles the release inventory rather than leaving it
 		'the job must collect every target in the resolved product scope');
 	assert.match(job, /destination="release\/desktop\/\$\{file##\*\/\}"\s+test ! -e "\$destination"\s+mv -- "\$file" "\$destination"/u,
 		'verified target files must land in the release directory without overwriting an existing file');
-	assert.match(job, /needs: \[quality, package, flatpak, milestone-5-native-audit-source\]/u,
+	assert.match(job, /needs: \[quality, package, package-linux, flatpak, milestone-5-native-audit-source\]/u,
 		'the assembler needs the resolved scope, every package format, and the native audit sources');
 	assert.match(job,
 		/npm run desktop:release-assets -- \$\{\{ needs\.quality\.outputs\.release-assembler-arguments \}\}/u,

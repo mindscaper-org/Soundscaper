@@ -7,7 +7,7 @@ import { extractJob, readWorkflow } from './helpers/workflow-jobs.js';
 
 test('Flatpak CI repackages the audited Linux packages for the selected products', async () => {
 	const job = extractJob(await readWorkflow('desktop-preview.yml'), 'flatpak');
-	assert.match(job, /needs: \[quality, package\]/u);
+	assert.match(job, /needs: \[quality, package-linux\]/u);
 	assert.match(job, /product: \$\{\{ fromJSON\(needs\.quality\.outputs\.release-products\) \}\}/u);
 	assert.match(job, /runner: ubuntu-24\.04\s+arch: x64\s+flatpak_arch: x86_64/u);
 	assert.match(job, /runner: ubuntu-24\.04-arm\s+arch: arm64\s+flatpak_arch: aarch64/u);
@@ -47,7 +47,7 @@ test('Flatpak bundles join the release checksum inventory while their manifests 
 	assert.match(job, /if-no-files-found: error/u);
 	assert.match(job, /retention-days: 14/u);
 	const release = extractJob(workflow, 'release-inventory');
-	assert.match(release, /needs: \[quality, package, flatpak, milestone-5-native-audit-source\]/u);
+	assert.match(release, /needs: \[quality, package, package-linux, flatpak, milestone-5-native-audit-source\]/u);
 	assert.match(release, /pattern: flatpak-\$\{\{ needs\.quality\.outputs\.release-product-pattern \}\}-linux-\*/u);
 	assert.ok(release.indexOf('Collect Flatpak bundles') > release.indexOf('Re-audit tagged packages'));
 	for (const match of job.matchAll(/uses: [^@\s]+@([^\s]+)/gu)) {
