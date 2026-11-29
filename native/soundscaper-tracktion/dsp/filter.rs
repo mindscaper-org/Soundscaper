@@ -13,6 +13,7 @@ extern "C" {
 }
 
 const MAX_SECTIONS: usize = 4;
+const MAX_CHANNELS: usize = 32;
 const LOW_PASS: u32 = 1;
 const HIGH_PASS: u32 = 2;
 const NOTCH: u32 = 3;
@@ -61,8 +62,7 @@ struct Delay {
 pub struct FilterState {
     settings: FilterSettings,
     coefficients: [Coefficients; MAX_SECTIONS],
-    left: [Delay; MAX_SECTIONS],
-    right: [Delay; MAX_SECTIONS],
+    history: [[Delay; MAX_SECTIONS]; MAX_CHANNELS],
     frequency: f64,
     quality: f64,
     sections: u32,
@@ -168,20 +168,20 @@ fn sample(input: f32, coefficients: &[Coefficients], history: &mut [Delay], sect
 #[no_mangle]
 pub extern "C" fn soundscaper_tracktion_prepare_filter(state: &mut FilterState, settings: &FilterSettings) {
     state.settings = *settings;
-    state.left = [Delay::default(); MAX_SECTIONS];
-    state.right = [Delay::default(); MAX_SECTIONS];
+    state.history = [[Delay::default(); MAX_SECTIONS]; MAX_CHANNELS];
     state.frequency_ramp = PreviewRamp::default();
     state.quality_ramp = PreviewRamp::default();
     state.configure(settings.frequency, settings.quality);
 }
 
 /// Tracktion owns the state and supplies validated settings and point arrays.
-/// A null right channel denotes a mono buffer.
+/// The channel pointers describe disjoint planar buffers of at least `start + frames` samples.
 #[no_mangle]
 pub unsafe extern "C" fn soundscaper_tracktion_filter(
-    state: &mut FilterState, left: *mut f32, right: *mut f32, frames: usize,
+    state: &mut FilterState, channels: *const *mut f32, channel_count: usize, start: usize, frames: usize,
     block: &FilterBlock, frequency: *const FaderPoint, frequency_count: usize, quality: *const FaderPoint, quality_count: usize,
 ) {
+    let channels = core::slice::from_raw_parts(channels, channel_count.min(MAX_CHANNELS));
     let frequency_override = (block.frequency_preview >= 0.0).then_some(block.frequency_preview);
     let quality_override = (block.quality_preview >= 0.0).then_some(block.quality_preview);
     let preview = block.preview_frames != 0 && (frequency_override.is_some() || quality_override.is_some()
@@ -190,11 +190,11 @@ pub unsafe extern "C" fn soundscaper_tracktion_filter(
     if !automated && (state.frequency != state.settings.frequency || state.quality != state.settings.quality) {
         state.configure(state.settings.frequency, state.settings.quality);
     }
-    let period = 1.0 / state.settings.sample_rate;
-    let mut frequency = Cursor::new(curve(frequency, frequency_count), block.time, state.settings.frequency as f32);
-    let mut quality = Cursor::new(curve(quality, quality_count), block.time, state.settings.quality as f32);
-    for frame in 0..frames {
-        if automated {
+    if automated {
+        let period = 1.0 / state.settings.sample_rate;
+        let mut frequency = Cursor::new(curve(frequency, frequency_count), block.time, state.settings.frequency as f32);
+        let mut quality = Cursor::new(curve(quality, quality_count), block.time, state.settings.quality as f32);
+        for frame in 0..frames {
             let time = block.time + frame as f64 * period;
             let mut cutoff = frequency.at(time);
             let mut q = quality.at(time);
@@ -206,16 +206,65 @@ pub unsafe extern "C" fn soundscaper_tracktion_filter(
             if state.frequency != frequency || state.quality != quality {
                 state.configure(frequency, quality);
             }
+            for (channel, history) in channels.iter().zip(state.history.iter_mut()) {
+                let value = (*channel).add(start + frame);
+                *value = sample(*value, &state.coefficients, history, state.sections);
+            }
         }
-        let l = left.add(frame);
-        *l = sample(*l, &state.coefficients, &mut state.left, state.sections);
-        if !right.is_null() {
-            let r = right.add(frame);
-            *r = sample(*r, &state.coefficients, &mut state.right, state.sections);
+    } else {
+        for (channel, history) in channels.iter().zip(state.history.iter_mut()) {
+            let plane = core::slice::from_raw_parts_mut((*channel).add(start), frames);
+            for value in plane {
+                *value = sample(*value, &state.coefficients, history, state.sections);
+            }
         }
     }
-    for delay in state.left.iter_mut().chain(state.right.iter_mut()) {
+    for delay in state.history[..channels.len()].iter_mut().flatten() {
         if delay.first.abs() < 1e-30 { delay.first = 0.0; }
         if delay.second.abs() < 1e-30 { delay.second = 0.0; }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multichannel_filter_uses_one_automation_clock_and_independent_histories() {
+        const FRAMES: usize = 128;
+        let shape = FilterSettings { sample_rate: 48_000.0, frequency: 1_400.0, quality: 0.707,
+            gain_db: 0.0, shape: LOW_PASS, order: 2 };
+        let points = [FaderPoint { time: 0.0, value: 1_400.0, linear: 0 },
+            FaderPoint { time: 41.0 / shape.sample_rate, value: 5_000.0, linear: 0 }];
+        let process = |planes: &mut [[f32; FRAMES]], cutoff: &[FaderPoint]| {
+            // The FFI state contains only integer and floating-point fields.
+            let mut state: FilterState = unsafe { core::mem::zeroed() };
+            soundscaper_tracktion_prepare_filter(&mut state, &shape);
+            let channels: Vec<_> = planes.iter_mut().map(|plane| plane.as_mut_ptr()).collect();
+            for (start, frames) in [(0, 57), (57, FRAMES - 57)] {
+                let block = FilterBlock { time: start as f64 / shape.sample_rate, frequency_preview: -1.0,
+                    quality_preview: -1.0, preview_frames: 0 };
+                unsafe {
+                    soundscaper_tracktion_filter(&mut state, channels.as_ptr(), channels.len(), start, frames,
+                        &block, cutoff.as_ptr(), cutoff.len(), core::ptr::null(), 0);
+                }
+            }
+        };
+        let input = core::array::from_fn(|index| if index % 5 == 0 { 0.25 } else { -0.125 });
+        let mut mono = [input];
+        process(&mut mono, &points);
+        let mut dry_cutoff = [input];
+        process(&mut dry_cutoff, &[]);
+        assert_ne!(mono[0][57], dry_cutoff[0][57]);
+
+        let mut wide: [[f32; FRAMES]; MAX_CHANNELS] = core::array::from_fn(|channel| {
+            let scale = if channel == 3 { 0.0 } else if channel % 2 == 0 { -0.5 } else { 1.0 };
+            input.map(|value| value * scale)
+        });
+        process(&mut wide, &points);
+        for (channel, plane) in wide.iter().enumerate() {
+            let scale = if channel == 3 { 0.0 } else if channel % 2 == 0 { -0.5 } else { 1.0 };
+            assert_eq!(*plane, mono[0].map(|value| value * scale));
+        }
     }
 }

@@ -1,19 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js';
+import { multichannelRackCases } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
 import { evaluateClipFadeAt } from '../../src/common/editor/audio-clip-transition-gain.ts';
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
+import { multichannelRackArchive } from '../helpers/tracktion-wide-rack-archive.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, chooseDropdown, clipByName, closeDialog, commitInput, disableNativeSavePicker,
-	importFiles, openClipProperties, openExportDialog, readDownloadBytes, showClipTimingFields } from './audio-editor-test-helpers.js';
+	importFiles, openClipProperties, openExportDialog, readDownloadBytes, showClipTimingFields, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { chooseClipMediaSetting, setClipGain } from './audio-editor-clip-settings-test-helpers.js';
 import { setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+import { expectTracktionSurroundRack } from './helpers/tracktion-wide-rack-checks.ts';
 
 test.use({ browserCoverage: false, bypassCSP: true });
 
@@ -21,6 +24,28 @@ const sampleRate = 48_000;
 const bodyFrames = 24_000;
 const fadeFrames = 2_400;
 const delayFrames = 216_000;
+
+test('Clip Properties adds a Tracktion delay to a 5.1 clip', async ({ page }) => {
+	const scenario = multichannelRackCases.find(({ label }) => label === 'clip delay');
+	const { project, source, expected, file } = await multichannelRackArchive(scenario, false);
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	const clip = editor.locator('[data-clip-id="clip"]');
+	const panel = await openClipProperties(page, editor, clip);
+	await panel.getByText('Effects', { exact: true }).click();
+	await addRackEffect(page, panel, 'track', 'Feedback delay');
+	const effect = page.getByRole('dialog', { name: 'Feedback delay', exact: true });
+	for (const [key, value] of Object.entries(scenario.params)) {
+		await commitInput(effect.locator(`[data-effect-param="${key}"] input`), String(value));
+	}
+	await closeDialog(effect);
+	await expectTracktionSurroundRack(page, editor, expected, source.frameCount, [561, 1217, 1555, 1973, 5801, 31_547, 37_113]);
+});
 
 test('Clip Properties feeds clip gain and fade into a Tracktion filter before its audible release', async ({ page }) => {
 	const { editor, input } = await prepareClipRack(page, 'Low-pass filter', { frequency: 5 });

@@ -15,6 +15,9 @@ function(soundscaper_prepare_tracktion_filters source destination)
 	string(REPLACE "    void deinitialise() override;" [=[
     void deinitialise() override;
     void setSoundscaperFilterPreview (bool quality, std::optional<float>) noexcept;]=] code "${code}")
+	string(REPLACE "return juce::jmin (numInputChannels, 2);" [=[
+return juce::jmin (numInputChannels, static_cast<int> (state.getProperty ("soundscaperFilterShape", 0)) > 0
+       ? SoundscaperFilterState::maxChannels : 2);]=] code "${code}")
 	string(REPLACE "    juce::IIRFilter filter[2];" [=[
     juce::IIRFilter filter[2];
     bool useSoundscaperFilter = false;

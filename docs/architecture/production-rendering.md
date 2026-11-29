@@ -159,9 +159,10 @@ and track stems.
 Track, bus, and master rack filters use the Tracktion LowPass plug-in with a
 Rust extension for Soundscaper's first-order and cascaded low-pass and high-pass
 responses, notch and shelf responses, and resonant low-pass and high-pass.
-Each channel has independent filter history and uses coefficients for the
-render clock. Resonant cutoff and Q lanes use the prepared Soundscaper envelope
-points in playback and export. The existing effect dialog sends Touch previews
+The filter keeps independent histories for up to 32 channels and computes one
+set of coefficients per cutoff and Q value on the render clock. Resonant cutoff
+and Q lanes use the prepared Soundscaper envelope points in playback and export.
+The existing effect dialog sends Touch previews
 to the playing filter instance. The processor blends temporary cutoff and Q
 values into the authored lane and returns to the current lane value on cancel
 or release. Temporary values stay out of the saved Edit and offline renders.
@@ -204,7 +205,9 @@ for repeated regions and places them at the authored offsets and gaps.
 
 Converted Soundscaper feedback delays use Tracktion's built-in Delay buffer
 with sample-rounded offsets, linear wet and dry gains, and the stored
-feedback ratio. The compatibility parameters apply in native and WASM Edits.
+feedback ratio. Clip and mixer racks support up to 32 independent feedback
+buffers on desktop and WASM. The plug-in allocates its buffers during
+initialisation and uses speaker placement when the rack changes width.
 
 The shared editor uses the automation model below.
 

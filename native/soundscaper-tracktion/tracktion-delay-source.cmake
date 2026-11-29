@@ -2,10 +2,22 @@
 
 function(soundscaper_prepare_tracktion_delay source destination)
 	set(directory "modules/tracktion_engine/plugins/effects")
-	soundscaper_patch_tracktion_source("${source}" "${destination}" "${directory}/tracktion_Delay.h"
-		"91a15d41f1bab72f6c78a6ad0fa2a2e84c3811047a87ce42557d79ec78d87408"
-		"    DelayBufferBase delayBuffer;"
-		"    DelayBufferBase delayBuffer;\n    int soundscaperDelayFrames = 0;\n    double soundscaperDelayFeedback = 0.0;")
+	set(header "${directory}/tracktion_Delay.h")
+	soundscaper_read_tracktion_source("${source}" "${header}"
+		"91a15d41f1bab72f6c78a6ad0fa2a2e84c3811047a87ce42557d79ec78d87408" code)
+	string(REPLACE "return juce::jmin (numInputChannels, 2);" "return juce::jmin (numInputChannels, soundscaperDelayChannels());" code "${code}")
+	string(REPLACE "    DelayBufferBase delayBuffer;" [=[
+    DelayBufferBase delayBuffer;
+    juce::AudioBuffer<float> soundscaperExtraDelay;
+    int soundscaperDelayFrames = 0;
+    double soundscaperDelayFeedback = 0.0;
+
+    int soundscaperDelayChannels() const
+    {
+        return state.hasProperty ("soundscaperDelaySeconds")
+            ? std::clamp (static_cast<int> (state.getProperty ("soundscaperDelayChannels", 2)), 2, 32) : 2;
+    }]=] code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${header}" CONTENT "${code}" @ONLY)
 	set(relative "${directory}/tracktion_Delay.cpp")
 	soundscaper_read_tracktion_source("${source}" "${relative}"
 		"3b4c758b298fdfd9d43934cc0db5b72376ca33ef7d05722e4b82503d49a16fa1" code)
@@ -24,6 +36,25 @@ function(soundscaper_prepare_tracktion_delay source destination)
 		message(FATAL_ERROR "The Tracktion Soundscaper delay initialisation patch no longer matches")
 	endif()
 	set(code "${patched}")
+	string(REPLACE [=[
+    delayBuffer.ensureMaxBufferSize (lengthInSamples);
+    delayBuffer.clearBuffer();
+]=] [=[
+    delayBuffer.ensureMaxBufferSize (lengthInSamples);
+    delayBuffer.clearBuffer();
+    const auto extra = soundscaperDelayFrames > 0 ? soundscaperDelayChannels() - 2 : 0;
+    soundscaperExtraDelay.setSize (extra, extra > 0 ? lengthInSamples : 0);
+    soundscaperExtraDelay.clear();
+]=] code "${code}")
+	string(REPLACE "    delayBuffer.releaseBuffer();" "    delayBuffer.releaseBuffer();\n    soundscaperExtraDelay.setSize (0, 0);" code "${code}")
+	string(REPLACE [=[void DelayPlugin::reset()
+{
+    delayBuffer.clearBuffer();
+]=] [=[void DelayPlugin::reset()
+{
+    delayBuffer.clearBuffer();
+    soundscaperExtraDelay.clear();
+]=] code "${code}")
 
 	string(REPLACE [=[    const int lengthInSamples = (int) (lengthMs * sampleRate / 1000.0);]=] [=[
     const int lengthInSamples = soundscaperDelayFrames > 0 ? soundscaperDelayFrames
@@ -31,6 +62,27 @@ function(soundscaper_prepare_tracktion_delay source destination)
     const auto soundscaperMix = static_cast<double> (mixProportion->getCurrentValue());]=] patched "${code}")
 	if(patched STREQUAL code)
 		message(FATAL_ERROR "The Tracktion Soundscaper delay length patch no longer matches")
+	endif()
+	set(code "${patched}")
+	string(REPLACE [=[
+    clearChannels (*fc.destBuffer, 2, -1, fc.bufferStartSample, fc.bufferNumSamples);
+
+    for (int chan = std::min (2, fc.destBuffer->getNumChannels()); --chan >= 0;)
+    {
+        float* const d = fc.destBuffer->getWritePointer (chan, fc.bufferStartSample);
+        float* const buf = (float*) delayBuffer.buffers[chan].getData();
+]=] [=[
+    const auto supportedChannels = 2 + soundscaperExtraDelay.getNumChannels();
+    clearChannels (*fc.destBuffer, supportedChannels, -1, fc.bufferStartSample, fc.bufferNumSamples);
+
+    for (int chan = std::min (supportedChannels, fc.destBuffer->getNumChannels()); --chan >= 0;)
+    {
+        float* const d = fc.destBuffer->getWritePointer (chan, fc.bufferStartSample);
+        float* const buf = chan < 2 ? static_cast<float*> (delayBuffer.buffers[chan].getData())
+                                   : soundscaperExtraDelay.getWritePointer (chan - 2);
+]=] patched "${code}")
+	if(patched STREQUAL code)
+		message(FATAL_ERROR "The Tracktion multichannel delay patch no longer matches")
 	endif()
 	set(code "${patched}")
 

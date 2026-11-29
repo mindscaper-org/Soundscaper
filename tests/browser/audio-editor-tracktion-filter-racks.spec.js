@@ -1,13 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
+import { multichannelRackCases } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
+import { multichannelRackArchive } from '../helpers/tracktion-wide-rack-archive.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, chooseCommandAction, chooseDropdown, closeDialog, commitInput, disableNativeSavePicker,
-	importFiles, openEffectsForTrack } from './audio-editor-test-helpers.js';
+	importFiles, openEffectsForTrack, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+import { expectTracktionSurroundRack } from './helpers/tracktion-wide-rack-checks.ts';
 
 test.use({ browserCoverage: false, bypassCSP: true });
 
@@ -63,3 +66,26 @@ async function openGroupEffects(page, editor) {
 		.getByRole('button', { name: 'Select effect', exact: true }).first().click();
 	return editor.locator('[data-workspace-panel="effects"]');
 }
+
+test('the Mixer adds a shelf filter to 5.1 Master and Tracktion processes every channel', async ({ page }) => {
+	const scenario = multichannelRackCases.find(({ label }) => label === 'wide Master shelf');
+	const { project, source, expected, file } = await multichannelRackArchive(scenario, false);
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	const master = editor.locator('.kw-audio-editor__mixer-channel--master');
+	await master.getByRole('button', { name: 'Select effect', exact: true }).first().click();
+	const effects = editor.locator('[data-workspace-panel="effects"]');
+	await addRackEffect(page, effects, 'master', 'Shelf filter');
+	const effect = page.getByRole('dialog', { name: 'Shelf filter', exact: true });
+	await chooseDropdown(page, effect.getByRole('group', { name: 'Filter type', exact: true }), 'High shelf');
+	await commitInput(effect.locator('[data-effect-param="frequency"]').getByRole('spinbutton'), String(scenario.params.frequency));
+	await commitInput(effect.locator('[data-effect-param="gain"]').getByRole('spinbutton'), String(scenario.params.gain));
+	await closeDialog(effect);
+	await expectTracktionSurroundRack(page, editor, expected, source.frameCount, [560, 1593, 4121, 5103, 32_411, 35_503, 39_635]);
+});

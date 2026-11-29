@@ -15,11 +15,12 @@ import { readTracktionRoutingTrackId, type TracktionCompressor } from '../../../
 import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main_fixture.ts';
 import { implicitRoutingModes, implicitRoutingProject, implicitRoutingStep } from './implicit_routing_fixture.ts';
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './master_routing_fixture.ts';
+import { multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
 import { implicitSurroundProject, implicitSurroundRoutes, surroundRouteStep, tracktionSurroundProject } from './surround_routing_fixture.ts';
-import { waveData, wavFixture } from './wave_fixture.ts';
+import { pcm16Fixture, waveData, wavFixture } from './wave_fixture.ts';
 
 async function renderLegacyRouting(project: SoundscaperProject, source: Readonly<{ id: string; frameCount: number; channelCount: number }>,
 	start: number, end: number, { useLegacyMonoProperty = false, wave = wavFixture(source.frameCount, source.channelCount === 1 ? 1 : 2) } = {}): Promise<Buffer> {
@@ -77,6 +78,17 @@ for (const [width, outputWidth] of [[4, 4], [6, 6], [6, 2]] as const) test(`Trac
 
 for (const mode of implicitSurroundRoutes) test(`Tracktion preserves implicit surround conversion through ${mode}`, async () => {
 	await assertSurroundRender(implicitSurroundProject(mode), 1e-7);
+});
+
+for (const scenario of multichannelRackCases) test(`Tracktion renders the multichannel ${scenario.label} rack`, async () => {
+	const { project, source, pcm, expected } = multichannelRackProject(scenario);
+	const rendered = await renderLegacyRouting(project, source, 0, source.frameCount, { wave: pcm16Fixture(pcm, source.sampleRate) });
+	for (const [channel, plane] of expected.entries()) {
+		for (let frame = 0; frame < source.frameCount; frame++) {
+			const actual = rendered.readFloatLE((frame * scenario.width + channel) * 4);
+			assert.ok(Math.abs(actual - plane[frame]!) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${plane[frame]}`);
+		}
+	}
 });
 
 for (const { label, options, before, after } of [

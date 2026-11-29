@@ -30,15 +30,14 @@ void LowPassPlugin::applySoundscaperFilter (const PluginRenderContext& fc)
     if (buffer.getNumChannels() == 0 || fc.bufferNumSamples <= 0)
         return;
 
-    const auto start = fc.bufferStartSample;
-    auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1, start) : nullptr;
     const SoundscaperFilterBlock block {
         fc.editTime.getStart().inSeconds(),
         soundscaperFrequencyPreview.load (std::memory_order_relaxed),
         soundscaperQualityPreview.load (std::memory_order_relaxed),
         fc.isRendering ? 0u : static_cast<uint32_t> (sampleRate * 0.015),
     };
-    soundscaper_tracktion_filter (&soundscaperFilter, buffer.getWritePointer (0, start), right,
+    soundscaper_tracktion_filter (&soundscaperFilter, buffer.getArrayOfWritePointers(),
+        static_cast<size_t> (buffer.getNumChannels()), static_cast<size_t> (fc.bufferStartSample),
         static_cast<size_t> (fc.bufferNumSamples), &block,
         soundscaperFrequency.data(), soundscaperFrequency.size(), soundscaperQuality.data(), soundscaperQuality.size());
 }

@@ -1,0 +1,66 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import { createStandardFilterProcessor } from '../../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
+import type { MixerEdgeV21, MixerStripV21 } from '../../../src/common/editor/mixer-graph-v21.ts';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../../../src/common/editor/project-media-factory.ts';
+import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
+
+const sampleRate = 48_000;
+const frameCount = 72_000;
+const delayFrames = 816;
+const delay = { time: delayFrames / sampleRate, mix: .6, feedback: .38 };
+export const multichannelRackCases = [
+	{ label: 'clip high-pass', scope: 'clip', type: 'highpass-filter', params: { frequency: 910, rolloff: 48 }, input: 6, width: 6 },
+	{ label: 'stereo Master low-pass', scope: 'master', type: 'lowpass-filter', params: { frequency: 810, rolloff: 6 }, input: 6, width: 2 },
+	{ label: 'wide group notch', scope: 'group', type: 'notch-filter', params: { frequency: 1234, q: 3 }, input: 4, width: 6 },
+	{ label: 'wide group delay', scope: 'group', type: 'delay', params: delay, input: 4, width: 6 },
+	{ label: 'clip delay', scope: 'clip', type: 'delay', params: delay, input: 6, width: 6 },
+	{ label: 'wide Master shelf', scope: 'master', type: 'shelf-filter', params: { frequency: 950, gain: -12, filterType: 'high' }, input: 6, width: 6 },
+	{ label: '32-channel Master delay', scope: 'master', type: 'delay', params: delay, input: 32, width: 32 },
+] as const;
+
+export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
+	const source = createAudioSource({ id: 'programme', sampleRate, channelCount: scenario.input, frameCount });
+	const effect = { id: 'rack', type: scenario.type, params: scenario.params, enabled: true };
+	const clip = createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: frameCount,
+		effects: active && scenario.scope === 'clip' ? [effect] : [] });
+	const voice = createAudioTrack({ id: 'voice', name: 'Voice', clipIds: [clip.id] });
+	const master = { kind: 'master' } as const;
+	const group = { kind: 'mixer-node', id: 'rack-group' } as const;
+	const base = createSoundscaperProject({ id: `wide-rack-${multichannelRackCases.indexOf(scenario)}`, sampleRate,
+		masterChannels: scenario.width, sources: [source], clips: [clip], tracks: [voice] });
+	const hasBus = scenario.scope === 'group';
+	const strip: MixerStripV21 = { id: group.id, name: 'Programme bus', gain: 1, pan: 0, mute: false, solo: false, collapsed: false,
+		effectsActive: true, effects: active && hasBus ? [effect] : [], channelCount: scenario.width, color: '#43536d' };
+	const edges: MixerEdgeV21[] = [
+		{ id: 'voice-out', kind: 'assignment', source: { kind: 'track', id: voice.id }, destination: hasBus ? group : master,
+			position: 'post-fader', level: 1, enabled: true, channelMap: [] },
+		...base.mixer.edges.filter(edge => edge.source.kind === 'master'),
+	];
+	if (hasBus) edges.push({ id: 'bus-out', kind: 'assignment', source: group, destination: master,
+		position: 'post-fader', level: 1, enabled: true, channelMap: [] });
+	const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer, groups: hasBus ? [strip] : [], edges },
+		master: { ...base.master, effects: active && scenario.scope === 'master' ? [effect] : [] } });
+	const pcm = Array.from({ length: scenario.input }, (_, channel) => Float32Array.from({ length: frameCount }, (_, frame) => {
+		const localFrame = frame - 544 - channel * 13;
+		if (localFrame < 0 || localFrame >= 35_000 || (channel === 3 && scenario.type !== 'delay')) return 0;
+		return Math.round(4608 * Math.sin(2 * Math.PI * (517 + channel * 277) * localFrame / sampleRate)) / 32_768;
+	}));
+	const input = Array.from({ length: scenario.width }, (_, index) => pcm[index] ?? new Float32Array(frameCount));
+	const expected = input.map(() => new Float32Array(frameCount));
+	if (scenario.type === 'delay') {
+		const mapped = hasBus ? [input[0]!, input[1]!, input[4]!, input[5]!, input[2]!, input[3]!] : input;
+		for (const [channel, plane] of mapped.entries()) {
+			const history = new Float32Array(frameCount);
+			for (let frame = 0; frame < frameCount; frame++) {
+				const feedback = history[frame - delayFrames] ?? 0;
+				expected[channel]![frame] = plane[frame]! * (1 - delay.mix) + feedback * delay.mix;
+				history[frame] = plane[frame]! + feedback * delay.feedback;
+			}
+		}
+	} else {
+		createStandardFilterProcessor({ type: scenario.type, params: scenario.params, sampleRate, channelCount: scenario.width })
+			.processBlock(input, expected, frameCount);
+	}
+	return { project, source, pcm, expected };
+}

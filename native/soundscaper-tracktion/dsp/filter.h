@@ -16,7 +16,8 @@ struct SoundscaperFilterState
     struct Delay { double first, second; };
     SoundscaperFilterSettings settings;
     Coefficient coefficients[4];
-    Delay left[4], right[4];
+    static constexpr int maxChannels = 32;
+    Delay history[maxChannels][4];
     double frequency, quality;
     uint32_t sections;
     SoundscaperFaderPreview frequencyRamp, qualityRamp;
@@ -30,6 +31,7 @@ struct SoundscaperFilterBlock
 };
 
 extern "C" void soundscaper_tracktion_prepare_filter (SoundscaperFilterState*, const SoundscaperFilterSettings*);
-extern "C" void soundscaper_tracktion_filter (SoundscaperFilterState*, float* left, float* right, size_t frames,
+extern "C" void soundscaper_tracktion_filter (SoundscaperFilterState*, float* const* channels, size_t channelCount,
+    size_t start, size_t frames,
     const SoundscaperFilterBlock*, const SoundscaperFaderPoint* frequency, size_t frequencyCount,
     const SoundscaperFaderPoint* quality, size_t qualityCount);

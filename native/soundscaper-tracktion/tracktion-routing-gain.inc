@@ -49,7 +49,7 @@ std::unique_ptr<graph::Node> soundscaperRemapRackChannels (std::unique_ptr<graph
         map.entries.push_back ({ 0, 1, 0.0f });
     }
     else
-        return node;
+        return soundscaperMixSpeakers (std::move (node), value, true);
     return std::make_unique<ChannelRemappingNode> (std::move (node), std::move (map));
 }
 
