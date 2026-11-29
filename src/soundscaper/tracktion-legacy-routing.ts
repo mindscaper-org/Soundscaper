@@ -23,6 +23,14 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	const auxiliaryBuses = [...sends, ...cues];
 	const buses = [...groups, ...auxiliaryBuses];
 	const busTrackNumbers = new Map(buses.map(({ id }, index) => [id, tracks.length + index + 1]));
+	const masterRoutes = edges.filter(edge => edge.source.kind === 'master' && edge.enabled
+		&& (edge.destination.kind !== 'output' || edge.destination.id === main.id)
+		&& (edge.kind !== 'assignment' || edge.level !== 0 || curves.has(edge.id)));
+	// The device master has one post-fader output. Use a Tracktion mixer track
+	// when the authored master needs the same independent taps as other strips.
+	const masterOnTrack = masterRoutes.length > 1
+		|| masterRoutes.some(edge => edge.destination.kind !== 'output' || edge.position !== 'post-fader');
+	const masterTrackNumber = masterOnTrack ? tracks.length + buses.length + 1 : undefined;
 	const auxNumbers = new Map(auxiliaryBuses.map(({ id }, index) => [id, index]));
 	let nextAuxBus = auxNumbers.size;
 	let masterAuxInput: number | undefined;
@@ -49,6 +57,8 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	};
 	for (const edge of edges) {
 		if (edge.kind === 'sidechain') continue;
+		const fromMaster = edge.source.kind === 'master';
+		if (fromMaster && !edge.enabled) continue;
 		// The editor monitors the main logical output. Other outputs terminate
 		// here, while their sources can still feed the programme via other taps.
 		if (edge.destination.kind === 'output' && edge.destination.id !== main.id) continue;
@@ -60,7 +70,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		const channelMap = edge.enabled && (edge.level !== 0 || curve)
 			? resolveTracktionChannelMap(edge, sourceWidth, destinationWidth) : undefined;
 		if (edge.kind === 'send') {
-			if (edge.source.kind === 'master' || edge.destination.kind !== 'mixer-node' || !busTrackNumbers.has(edge.destination.id)) {
+			if (edge.destination.kind !== 'mixer-node' || !busTrackNumbers.has(edge.destination.id)) {
 				throw unsupportedRouting();
 			}
 			addSend(key, { bus: auxInput(edge.destination.id), position: edge.position, enabled: edge.enabled,
@@ -68,13 +78,10 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 			continue;
 		}
 		if (edge.kind !== 'assignment') throw unsupportedRouting();
-		const busTrack = edge.destination.kind === 'mixer-node' ? busTrackNumbers.get(edge.destination.id) : undefined;
-		if (edge.source.kind === 'master') {
-			if (edge.destination.kind !== 'output' || edge.destination.id !== main.id || edge.position !== 'post-fader' || destinations.has(key)) {
-				throw unsupportedRouting();
-			}
-		} else if (edge.destination.kind !== 'output' && edge.destination.kind !== 'master' && busTrack === undefined) throw unsupportedRouting();
-		const directMain = edge.destination.kind === 'output' && edge.source.kind !== 'master';
+		const busTrack = edge.destination.kind === 'mixer-node' ? busTrackNumbers.get(edge.destination.id)
+			: edge.destination.kind === 'master' ? masterTrackNumber : undefined;
+		if (edge.destination.kind !== 'output' && edge.destination.kind !== 'master' && busTrack === undefined) throw unsupportedRouting();
+		const directMain = edge.destination.kind === 'output' && (!fromMaster || masterOnTrack);
 		if (directMain || destinations.has(key) || edge.position === 'pre-fader') {
 			// A Tracktion strip has one direct output. Its other programme
 			// assignments use aux returns, including the Main return after the master.
@@ -97,7 +104,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	const sidechains = buildTracktionSidechains(edges, width, nextAuxBus, nextId, addSend, curves);
 	// Keep pre-fader taps running and let the authored graph resolve solo
 	// reachability across both the direct and auxiliary routes.
-	const explicitMutes = usesAuxAssignments || cues.length > 0 || outputs.length > 1 || project.trackFolders.length > 0 || sidechains.detectors.length > 0
+	const explicitMutes = masterOnTrack || usesAuxAssignments || cues.length > 0 || outputs.length > 1 || project.trackFolders.length > 0 || sidechains.detectors.length > 0
 		|| edges.some(edge => edge.kind === 'send' && edge.enabled && edge.position === 'pre-fader')
 		|| project.automationLanes.some(({ address }) => address.kind === 'strip' && address.parameterId === 'mute');
 	const soloOpen = explicitMutes ? createProjectSoloGainResolverV21(project.mixer, tracks, true) : undefined;
@@ -105,6 +112,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		buses,
 		auxiliaryBuses,
 		auxNumbers,
+		masterOnTrack,
 		masterAuxInput,
 		mainAuxInput,
 		explicitMutes,

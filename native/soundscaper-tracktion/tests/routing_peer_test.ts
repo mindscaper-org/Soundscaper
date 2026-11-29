@@ -13,6 +13,7 @@ import type { SoundscaperProject } from '../../../src/soundscaper/editor-project
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { readTracktionRoutingTrackId, type TracktionCompressor } from '../../../src/soundscaper/tracktion-routing-contract.ts';
 import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main_fixture.ts';
+import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './master_routing_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
@@ -103,6 +104,26 @@ for (const scenario of ['parallel to master', 'master muted', 'direct only']) te
 		assert.ok(Math.abs(pcm.readFloatLE(offset + 4) - right) < 1e-7, `right at ${frame}: ${pcm.readFloatLE(offset + 4)}`);
 	}
 });
+
+for (const { label, viaBuses, auxiliaryMasterInput } of [
+	{ label: 'to Main', viaBuses: false, auxiliaryMasterInput: false },
+	{ label: 'through buses', viaBuses: true, auxiliaryMasterInput: false },
+	{ label: 'through buses from an auxiliary Master input', viaBuses: true, auxiliaryMasterInput: true },
+]) for (const muteMaster of [false, true]) {
+	test(`Tracktion routes Master taps ${label} ${muteMaster ? 'with Master muted' : 'in parallel'}`, async () => {
+		const { project, source } = tracktionMasterRoutingProject({ muteMaster, viaBuses, auxiliaryMasterInput });
+		const start = masterRoutingChangeFrame - 1_327, end = masterRoutingChangeFrame + 1_281;
+		const pcm = await renderLegacyRouting(project, source, start, end);
+		for (let frame = start; frame < end; frame += 1) {
+			const offset = (frame - start) * 8;
+			const direct = frame < masterRoutingChangeFrame ? .25 : .75;
+			const left = .0625 * direct - (muteMaster ? 0 : .03125);
+			const right = -.125 * direct + (muteMaster ? 0 : .0078125) - (auxiliaryMasterInput ? .015625 : 0);
+			assert.ok(Math.abs(pcm.readFloatLE(offset) - left) < 1e-7, `left at ${frame}: ${pcm.readFloatLE(offset)}`);
+			assert.ok(Math.abs(pcm.readFloatLE(offset + 4) - right) < 1e-7, `right at ${frame}: ${pcm.readFloatLE(offset + 4)}`);
+		}
+	});
+}
 
 test('Tracktion authors a group output and a compressor keyed by a detector track', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;

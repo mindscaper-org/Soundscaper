@@ -6,6 +6,7 @@ import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { directMainChangeFrame, tracktionDirectMainProject } from '../../native/soundscaper-tracktion/tests/direct_main_fixture.ts';
+import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from '../../native/soundscaper-tracktion/tests/master_routing_fixture.ts';
 import { tracktionCueProject } from '../helpers/tracktion-cue-project.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from '../../native/soundscaper-tracktion/tests/parallel_assignment_fixture.ts';
 import { tracktionVcaProject } from '../helpers/tracktion-vca-project.ts';
@@ -20,6 +21,31 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.use({ browserCoverage: false, bypassCSP: true });
+
+test('Tracktion preserves Master pre-fader routing when the Mixer mutes Master', async ({ page }) => {
+	const { project, source } = tracktionMasterRoutingProject({ viaBuses: true });
+	const { file } = await routingArchive(project, source);
+	await installTracktionListeningCapture(page);
+	await observeTracktionRenders(page);
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	const master = editor.locator('.kw-audio-editor__mixer-channel--master');
+	const mute = master.getByRole('button', { name: 'Mute', exact: true });
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(.03125, 5);
+	await mute.click();
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(.09375, 5);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+
+	const samples = await exportSamples(page, editor);
+	expect(samples[masterRoutingChangeFrame - 1]).toBeCloseTo(.03125, 5);
+	expect(samples[masterRoutingChangeFrame]).toBeCloseTo(.09375, 5);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
+});
 
 test('Tracktion plays direct Main assignments around the master fader and effect rack', async ({ page }) => {
 	const { project, source } = tracktionDirectMainProject();

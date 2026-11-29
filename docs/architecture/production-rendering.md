@@ -114,6 +114,10 @@ automation. Each destination sums its direct and auxiliary inputs before
 effects and fader processing. The master input uses a shared auxiliary return
 into Tracktion's master graph.
 
+When Master has independent pre-fader, parallel, bus, or detector routes, it
+uses a Tracktion mixer track and the device master runs at unity. Its effects
+feed the pre-fader taps, and its fader and mute control the post-fader taps.
+
 For explicit mono and stereo channel maps, the Rust routing processor selects
 each destination channel before summing the connection into its bus. The same
 mapping runs on direct outputs, sends, and Master output, preserving authored

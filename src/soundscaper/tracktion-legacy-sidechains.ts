@@ -48,7 +48,7 @@ export function buildTracktionSidechains(
 		const { strip, effectId } = edge.destination;
 		const sourceWidth = width(edge.source);
 		const targetWidth = width(strip);
-		if (edge.source.kind === 'master' || sourceWidth > 2 || targetWidth > 2) {
+		if (sourceWidth > 2 || targetWidth > 2) {
 			throw new UnsupportedTracktionProjection('This Soundscaper sidechain is outside the supported Tracktion routing range.');
 		}
 		const target = mixerEndpointKeyV21(strip);

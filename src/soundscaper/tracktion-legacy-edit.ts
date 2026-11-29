@@ -140,8 +140,9 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const masterStrip = { kind: 'master' } as const;
 	const masterCurves = automation.strip(masterStrip);
 	const masterMuted = (master.mute && !masterCurves?.mute) || routing.masterOutputSilent || !routing.soloOpen(masterStrip);
-	const masterVolume = element('MASTERVOLUME', {}, volume(masterStrip, master, masterMuted, masterCurves?.xml, project.masterChannels));
-	const masterEffects = legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate, {
+	const masterVolume = routing.masterOnTrack ? '' : element('MASTERVOLUME', {},
+		volume(masterStrip, master, masterMuted, masterCurves?.xml, project.masterChannels));
+	const masterEffects = routing.masterOnTrack ? [] : legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate, {
 		strip: masterStrip, detectorFor: effectId => routing.detector(masterStrip, effectId), automationFor: effectId => automation.effect(masterStrip, effectId),
 		installedEffect: project.masterChannels === 2 ? savedPlugins.plugin : undefined,
 	});
@@ -242,9 +243,14 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		return element('TRACK', { id, name: bus.name, soundscaperStripId: tracktionAutomationToken(bus.id), soundscaperMixerStrip: true, ...muteState(bus), ...colour(bus.color) },
 			[input, ...stripPlugins(source, bus, bus.channelCount), destination, routing.outputGain(source)].join('\n'));
 	});
+	const masterBus = routing.masterAuxInput;
+	const masterTrack = routing.masterOnTrack ? element('TRACK', { id: nextId(), name: 'Master', soundscaperMixerStrip: true },
+		[masterBus === undefined ? '' : auxiliaryInput(masterBus), ...stripPlugins(masterStrip, master, project.masterChannels),
+			outputDevice(routing.destination(masterStrip)),
+			routing.outputGain(masterStrip)].join('\n')) : '';
 	const detectorTracks: string[] = [];
 	for (const { trackId, taps } of routing.detectors) {
-		const destination = `track ${timeline.length + buses.length + detectorTracks.length + 1}`;
+		const destination = `track ${timeline.length + buses.length + detectorTracks.length + 1 + Number(routing.masterOnTrack)}`;
 		const tapPlugins = ({ bus, channelMap }: TracktionDetectorTap): string =>
 			auxiliaryInput(bus)
 			+ (channelMap ? element('PLUGIN', { type: 'channelMapper', id: nextId(), enabled: true, channelMap }) : '');
@@ -255,8 +261,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			detectorTracks.push(element('TRACK', { id: nextId(), name: 'Gate detector input' }, tapPlugins(tap) + outputDevice(destination)));
 		}
 	}
-	const masterInput = routing.masterAuxInput === undefined ? '' : element('TRACK', { id: nextId(), name: 'Master input' },
-		auxiliaryInput(routing.masterAuxInput) + outputDevice('(default audio output)'));
+	const masterReturn = routing.masterOnTrack || masterBus === undefined ? '' : element('TRACK', { id: nextId(), name: 'Master input' },
+		auxiliaryInput(masterBus) + outputDevice('(default audio output)'));
 	const edit = element('EDIT', { soundscaperProjectSampleRate: sampleRate, alwaysUseRelativePaths: true,
 		...(routing.mainAuxInput !== undefined && { soundscaperMainAuxBus: routing.mainAuxInput }),
 		...(hasClipTails ? { soundscaperClipTails: true } : {}) }, [
@@ -265,14 +271,15 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			loopPoint2: project.loop.endFrame / sampleRate / playbackRate }),
 		legacyTracktionMarkers(project, playbackRate, nextId),
 		masterVolume,
-		routing.outputGain(masterStrip),
+		routing.masterOnTrack ? '' : routing.outputGain(masterStrip),
 		...(masterEffects.length ? [element('MASTERPLUGINS', {}, masterEffects.join('\n'))] : []),
 		...(routing.auxiliaryBuses.length ? [element('AUXBUSNAMES', {}, routing.auxiliaryBuses.map((bus, index) =>
 			element('NAME', { bus: index, name: bus.name })).join('\n'))] : []),
 		...timeline,
 		...buses,
+		masterTrack,
 		...detectorTracks,
-		masterInput,
+		masterReturn,
 	].join('\n'));
 	return { edit, media, effectStateBodies: savedPlugins.bodies, effectInstances: savedPlugins.instances, omitMedia: (sourceId: string) => (timelineOnly || previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
 		&& !retainedSources.has(sourceId) };
