@@ -59,6 +59,7 @@ std::unique_ptr<tracktion::graph::Node> createNodeForClip (Clip& clip, const Tra
                     plugin->initialiseFully();
                 node = createPluginNodeForList (*plugins, &trackMuteState, std::move (node),
                                                 params.processState.playHeadState, params);
+                node = soundscaperApplyClipGain (*midiClip, midiClip->getEditTimeRange(), std::move (node), params);
                 node = soundscaperMidiClipFades (*midiClip, std::move (node), params);
             }
         return node;

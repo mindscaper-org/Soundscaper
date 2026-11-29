@@ -10,7 +10,7 @@ import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/e
 import { resolveRuntimeClipProjection } from '../common/editor/runtime-clip-projection.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
-import { legacyTracktionFades } from './tracktion-legacy-fades.ts';
+import { legacyTracktionClipEnvelope, legacyTracktionFades } from './tracktion-legacy-fades.ts';
 
 // Ordinals of Oscillator::Waves in the pinned Tracktion engine.
 const shapes: Readonly<Record<string, number>> = { sine: 1, square: 2, sawtooth: 3, triangle: 4 };
@@ -51,8 +51,7 @@ export function legacyMidiClips(
 	{ groupID, nativeBeatAtTime, clipSynth, crossfades }: MidiClipProjection,
 ): string[] {
 	if (clip.reversed || clip.inverted || clip.pitchCents || clip.speedRatio !== 1 || clip.stretchToTempo || clip.warpMap
-		|| clip.gain !== 1 || clip.envelope.length || (!clipSynth && (clip.fadeInFrames || clip.fadeOutFrames)) || clip.effects?.length
-		|| clip.avLinkId || clip.binItemId
+		|| clip.effects?.length || clip.avLinkId || clip.binItemId
 		|| Object.keys(clip.opaqueExtensions).some((key) => key !== MIDI_EXTENSION_KEY && key !== MIDI_COMPACT_SCORE_KEY)) {
 		unsupportedMidi('clip processing or links');
 	}
@@ -92,6 +91,7 @@ export function legacyMidiClips(
 		? nativeBeatAtTime(origin + frame / source.sampleRate) - originBeat
 		: frame * beatPerFrame;
 	const fades = clipSynth ? midiClipFades(clip, crossfades, durationFrames, sampleRate, offset) : '';
+	const gain = legacyTracktionClipEnvelope(clip.envelope, durationFrames, sampleRate, offset, clip.gain) ?? '';
 	return [...channels].map(([channel, { notes, events }]) => {
 		const items = notes.map(({ pitch, startFrame, durationFrames, velocity }) => {
 			const beat = beatAtFrame(startFrame);
@@ -106,7 +106,7 @@ export function legacyMidiClips(
 		const synth = clipSynth ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
 		return element('MIDICLIP', { id: nextId(), name, start, length: durationFrames / sampleRate,
 			...(groupID !== undefined && { groupID }),
-			offset, sync: clip.anchor === 'sample' ? 1 : 0, ...colour(clip.color) }, sequence + synth + fades);
+			offset, sync: clip.anchor === 'sample' ? 1 : 0, ...colour(clip.color) }, sequence + synth + gain + fades);
 	});
 }
 

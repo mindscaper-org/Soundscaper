@@ -50,16 +50,17 @@ tracktion::graph::GainNode::SoundscaperBlockGain soundscaperRoutingGain (const j
     return soundscaperBlockGain (std::move (points), clock, sampleRate, 0.0, std::move (control));
 }
 
-tracktion::graph::GainNode::SoundscaperBlockGain soundscaperClipEnvelope (const AudioClipBase& clip,
-    EditTimeRange clipRange, tracktion::graph::PlayHeadState& clock, double sampleRate)
+std::unique_ptr<graph::Node> soundscaperApplyClipGain (const Clip& clip, EditTimeRange clipRange,
+    std::unique_ptr<graph::Node> node, const CreateNodeParams& params)
 {
     const auto state = clip.state.getChildWithName ("SOUNDSCAPERCLIPGAIN");
     if (! state.isValid())
-        return {};
+        return node;
 
     const auto sourceOffset = static_cast<double> (state.getProperty ("sourceOffset", -1.0));
-    if (! std::isfinite (sourceOffset) || sourceOffset < 0.0)
-        return {};
+    const auto gain = static_cast<double> (state.getProperty ("multiplier", 1.0));
+    if (! std::isfinite (sourceOffset) || sourceOffset < 0.0 || ! std::isfinite (gain) || gain < 0.0 || gain > 16.0)
+        return node;
 
     // Trims change the current offset and splits copy the authored source offset.
     // Ripple moves change the media origin by the same amount as the kept audio.
@@ -68,6 +69,12 @@ tracktion::graph::GainNode::SoundscaperBlockGain soundscaperClipEnvelope (const 
     // The full Edit byte limit bounds clip envelopes, which have no point-count
     // limit in the authored document.
     auto points = readSoundscaperFaderCurve (state, 0.0, 16.0, std::nullopt);
-    return soundscaperBlockGain (std::move (points), clock, sampleRate, origin);
+    if (gain == 1.0 && points.empty())
+        return node;
+
+    auto processor = std::make_unique<graph::GainNode> (std::move (node), [gain] { return static_cast<float> (gain); });
+    processor->setSoundscaperBlockGain (soundscaperBlockGain (std::move (points), params.processState.playHeadState,
+                                                            params.sampleRate, origin));
+    return processor;
 }
 }

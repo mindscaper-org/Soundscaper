@@ -266,9 +266,10 @@ Playback includes tracks from every timeline sequence on Soundscaper's project
 sample clock. Audio delivery stages only its owning sequence and the media its
 render snapshot references. A mastering order selects the sequence it belongs to.
 Tracktion playback and delivery Edits carry native audio and MIDI clip group IDs.
-On MIDI tracks with fades, each clip's Tracktion oscillator feeds the native fade
-node before the clips reach the shared track effects and mixer routes. The fade
-uses the authored source position so cropping the render preserves its shape.
+On MIDI tracks with clip gain, envelopes, or fades, each clip's Tracktion
+oscillator feeds its own gain and fade nodes before the clips reach the shared
+track effects and mixer routes. The envelope and fades use the authored source
+position so cropping the render preserves their shape.
 The saved Soundscaper document
 retains the bin and each clip's provenance. Repeated playback of the same
 document snapshot reuses the session. Play Selection temporarily overrides the

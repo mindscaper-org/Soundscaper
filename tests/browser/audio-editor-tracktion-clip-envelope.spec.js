@@ -2,8 +2,9 @@
 
 import { envelopeValueAtFrame } from '../../src/common/editor/automation.js';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
+import { setClipGain } from './audio-editor-clip-settings-test-helpers.js';
 import { setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
-import { bootEditor, clipByName, closeClipProperties, disableNativeSavePicker, importFiles, openClipProperties,
+import { bootEditor, chooseNestedCommandAction, clipByName, closeClipProperties, disableNativeSavePicker, importFiles, openClipProperties,
 	showClipTimingFields } from './audio-editor-test-helpers.js';
 import { addClipGainPoint, persistedProject } from './helpers/complex-editing-workflows.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
@@ -24,16 +25,7 @@ test('the clip gain tool feeds Tracktion playback and export after trimming and 
 	}
 	await importFiles(editor, [fixture]);
 	const target = clipByName(editor, fixture.name);
-	const points = await addClipGainPoint(page, editor, target, .42);
-	const handle = await points.first().boundingBox();
-	expect(handle).not.toBeNull();
-	const x = handle.x + handle.width / 2;
-	const y = handle.y + handle.height / 2;
-	await page.mouse.move(x, y);
-	await page.mouse.down();
-	await page.mouse.move(x, y + 20, { steps: 4 });
-	await page.mouse.up();
-	await editor.getByRole('button', { name: 'Clip gain', exact: true }).click();
+	await attenuateClipEnvelope(page, editor, target, .42);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	const projectId = await editor.getAttribute('data-project-id');
 	const original = (await persistedProject(page, projectId)).clips[0];
@@ -65,6 +57,68 @@ test('the clip gain tool feeds Tracktion playback and export after trimming and 
 	await editor.getByRole('button', { name: 'Play at speed', exact: true }).click();
 	await expectPlayback(page, frames, 1, 2, expected);
 });
+
+test('MIDI Clip Properties gain and an edited envelope reach Tracktion playback and WAV export', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
+	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
+	await editor.getByRole('button', { name: 'Add note', exact: true }).click();
+	const target = clipByName(editor, 'MIDI track (beta)');
+	await expect(target).toBeVisible();
+	let properties = await openClipProperties(page, editor, target);
+	await showClipTimingFields(properties);
+	await setClipTimeFrames(properties, 'durationFrame', 6_000);
+	await closeClipProperties(properties);
+	const reference = await exportSamples(page, editor);
+	properties = await openClipProperties(page, editor, target);
+	await setClipGain(properties, -12);
+	await closeClipProperties(properties);
+	await attenuateClipEnvelope(page, editor, target, .5);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	const projectId = await editor.getAttribute('data-project-id');
+	const { durationFrames, envelope, gain } = (await persistedProject(page, projectId)).clips[0];
+	expect(durationFrames).toBe(6_000);
+	expect(envelope).toHaveLength(1);
+	expect(envelope[0].frame).toBeGreaterThan(1_480);
+	expect(envelope[0].frame).toBeLessThan(3_570);
+	expect(envelope[0].value).toBeLessThan(.85);
+	expect(gain).toBeCloseTo(10 ** (-12 / 20), 4);
+	const exported = await exportSamples(page, editor);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual(
+		Array(2).fill({ start: 0, end: durationFrames }));
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 12_000 })
+		.toBeGreaterThan(5_700);
+	const playback = await page.evaluate(() => globalThis.__tracktionListening.streams[0].slice(0, 5_700));
+	// The native oscillator starts at a random phase. Compare energy over many cycles.
+	const expected = reference.map((sample, frame) => sample * gain * envelopeValueAtFrame(envelope, frame, durationFrames));
+	for (const [start, end] of [[480, 2_440], [3_690, 5_700]]) {
+		const volume = rms(expected.slice(start, end));
+		expect(volume).toBeGreaterThan(.003);
+		expect(Math.abs(rms(exported.slice(start, end)) / volume - 1)).toBeLessThan(.05);
+		expect(Math.abs(rms(playback.slice(start, end)) / volume - 1)).toBeLessThan(.05);
+	}
+});
+
+async function attenuateClipEnvelope(page, editor, clip, position) {
+	const points = await addClipGainPoint(page, editor, clip, position);
+	const handle = await points.first().boundingBox();
+	expect(handle).not.toBeNull();
+	const x = handle.x + handle.width / 2;
+	const y = handle.y + handle.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x, y + 20, { steps: 4 });
+	await page.mouse.up();
+	await editor.getByRole('button', { name: 'Clip gain', exact: true }).click();
+}
+
+function rms(samples) {
+	return Math.sqrt(samples.reduce((energy, sample) => energy + sample ** 2, 0) / samples.length);
+}
 
 async function expectPlayback(page, frames, stream, rate, expected) {
 	const nativeFrames = frames.map(frame => Math.floor(frame / rate));

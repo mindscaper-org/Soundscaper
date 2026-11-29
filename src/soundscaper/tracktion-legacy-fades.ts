@@ -5,15 +5,16 @@ import type { AudioClipLeaf } from '../common/editor/project-media-types.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 
 export function legacyTracktionClipEnvelope(points: AudioClipLeaf['envelope'], durationFrames: number,
-	framesPerSecond: number, sourceOffset: number): string | undefined {
-	if (!points.length) return undefined;
+	framesPerSecond: number, sourceOffset: number, multiplier = 1): string | undefined {
+	if (!points.length && multiplier === 1) return undefined;
 	const point = (frame: number, value: number) => element('POINT', { time: frame / framesPerSecond, value, linear: true });
-	const children = points[0]!.frame > 0 ? [point(0, 1)] : [];
+	const children = points[0] && points[0].frame > 0 ? [point(0, 1)] : [];
 	for (const { frame, value } of points) {
 		children.push(point(Math.min(frame, durationFrames), value));
 		if (frame >= durationFrames) break;
 	}
-	return element('SOUNDSCAPERCLIPGAIN', { sourceOffset }, children.join('\n'));
+	return element('SOUNDSCAPERCLIPGAIN', { sourceOffset, ...(multiplier !== 1 && { multiplier }) },
+		children.length ? children.join('\n') : undefined);
 }
 
 export function legacyTracktionFades(clip: AudioClipLeaf, crossfades: ClipCrossfadeRanges | undefined,

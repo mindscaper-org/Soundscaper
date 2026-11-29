@@ -144,7 +144,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const crossfades = instrument && !timelineOnly ? undefined : automaticClipCrossfadeRanges(trackClips, {
 			id: clip => clip.id, startFrame: clip => clip.timelineStartFrame ?? 0, durationFrames: clip => clip.durationFrames ?? 0,
 		});
-		const clipSynth = instrument && timelineOnly && trackClips.some(clip => clip.fadeInFrames || clip.fadeOutFrames || crossfades?.has(clip.id));
+		const clipSynth = instrument && trackClips.some(clip => clip.fadeInFrames || clip.fadeOutFrames
+			|| clip.gain !== 1 || clip.envelope.length || crossfades?.has(clip.id));
 		const synth = instrument && !clipSynth ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
 		const items = trackClips.flatMap((clip) => {
 			const item = media.get(clip.sourceId);

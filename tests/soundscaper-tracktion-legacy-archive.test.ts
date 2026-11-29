@@ -32,6 +32,30 @@ test('a MIDI edge fade applies to the clip oscillator before the shared track ra
 	assert.match(edit, /<SOUNDSCAPERMIDIFADES [^>]*inDuration="0\.002"[^>]*outDuration="0\.1"[^>]*outExponent="0\.625"/u);
 });
 
+test('MIDI clip gain and envelopes are staged on every channel of the affected clip', () => {
+	const clip = createMidiClip({ id: 'notes', sourceId: 'source', durationFrames: 24_000, sourceStartFrame: 4_800,
+		gain: 3, envelope: [{ frame: 12_000, value: .5 }], notes: [
+			{ id: 'a', pitch: 69, startFrame: 4_800, durationFrames: 24_000, channel: 0, velocity: 100 },
+			{ id: 'b', pitch: 81, startFrame: 4_800, durationFrames: 24_000, channel: 1, velocity: 100 },
+		] });
+	const silent = createMidiClip({ id: 'silent', title: 'Silent', sourceId: 'source', durationFrames: 24_000, gain: 0 });
+	const project = createSoundscaperProject({ sampleRate: 48_000, clips: [clip, silent],
+		sources: [{ id: 'source', frameCount: 28_800, channelCount: 2 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id, silent.id] })],
+	});
+	const staged = projectForTracktionEdit(project);
+	assert.ok(staged);
+	const { edit } = buildLegacyTracktionEdit(staged, { timelineOnly: true });
+	const channelEnvelopes = [...edit.matchAll(/<SOUNDSCAPERCLIPGAIN sourceOffset="0\.1" multiplier="3">([\s\S]*?)<\/SOUNDSCAPERCLIPGAIN>/gu)];
+	assert.equal(channelEnvelopes.length, 2);
+	for (const [, points] of channelEnvelopes) {
+		assert.match(points!, /<POINT time="0" value="1" linear="1"\/>\s*<POINT time="0\.25" value="0\.5" linear="1"\/>/u);
+	}
+	assert.match(edit, /<SOUNDSCAPERCLIPGAIN sourceOffset="0" multiplier="0"\/>/u);
+	assert.equal([...edit.matchAll(/type="4osc"/gu)].length, 3, 'only the clip graphs host oscillators');
+	assert.equal(buildLegacyTracktionEdit(project).edit, edit, 'native Edit conversion retains the same gain controls');
+});
+
 test('Tracktion retains native audio and MIDI clip groups during playback and isolates the cut preview', () => {
 	const groupId = 'voice-and-keys';
 	const body = { sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000 };

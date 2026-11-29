@@ -15,7 +15,8 @@ import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-leg
 import { assertTone, legacyMidiArchive } from './midi_fixture.ts';
 import { waveData } from './wave_fixture.ts';
 
-test('a MIDI fade leaves an overlapping oscillator audible through the shared track delay', async () => {
+for (const withGain of [false, true]) test(
+	`a MIDI fade ${withGain ? 'and gain envelope leave' : 'leaves'} an overlapping oscillator audible through the shared track delay`, async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);
 	const rate = 48_000, length = 24_000, delay = 6_000;
@@ -24,7 +25,11 @@ test('a MIDI fade leaves an overlapping oscillator audible through the shared tr
 		sourceDurationFrames: frames, fadeInFrames, fadeInShape: 2, fadeOutFrames, fadeOutShape: 2,
 		notes: [{ id: 'note', pitch, startFrame: 0, durationFrames: frames, channel: 0, velocity: 100 }],
 	});
-	const clips = [clip('faded', 69, 0, length, 14_400, 4_800), clip('retained', 81, 2_400, 19_200)];
+	const faded = clip('faded', 69, 0, length, 14_400, 4_800);
+	const controlled = { ...faded, gain: .5, envelope: [{ frame: 0, value: .5 }, { frame: 9_600, value: .5 },
+		{ frame: 14_400, value: 1 }] };
+	const muted = { ...clip('muted', 57, 2_400, 19_200), gain: 0 };
+	const clips = [withGain ? controlled : faded, clip('retained', 81, 2_400, 19_200), ...(withGain ? [muted] : [])];
 	const project = createSoundscaperProject({ sampleRate: rate, clips,
 		sources: [{ id: 'source', sampleRate: rate, frameCount: length, channelCount: 2 }],
 		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: clips.map(({ id }) => id),
@@ -45,20 +50,26 @@ test('a MIDI fade leaves an overlapping oscillator audible through the shared tr
 			const pcm = waveData(await readFile(join(output, asset + '.wav')));
 			assert.equal(pcm.length, (length + delay) * 8);
 			assert.ok(pcm.subarray(0, delay * 8).every(byte => byte === 0), 'only the delay return is audible');
-			const magnitude = (data: Buffer, offset: number, pitch: number) => {
+			const magnitude = (data: Buffer, offset: number, pitch: number, frames = 1_200) => {
 				let real = 0, imaginary = 0;
-				for (let index = 0; index < 1_200; index++) {
+				for (let index = 0; index < frames; index++) {
 					const sample = data.readFloatLE((delay + offset + index) * 8);
 					const phase = 2 * Math.PI * pitch * index / rate;
 					real += sample * Math.cos(phase);
 					imaginary += sample * Math.sin(phase);
 				}
-				return 2 * Math.hypot(real, imaginary) / 1_200;
+				return 2 * Math.hypot(real, imaginary) / frames;
 			};
 			const early = magnitude(pcm, 4_200, 440), full = magnitude(pcm, 16_200, 440);
 			const earlyOverlap = magnitude(pcm, 4_200, 880), laterOverlap = magnitude(pcm, 16_200, 880);
 			assert.ok(full > .03 && laterOverlap > .03, 'both native oscillators reach the delay');
-			assert.ok(Math.abs(early / full - .25) < .018, 'the delayed attack has the authored fade shape');
+			const earlyRatio = early / full;
+			assert.ok(Math.abs(earlyRatio - (withGain ? .125 : .25)) < .018, `unexpected delayed attack ratio ${earlyRatio}`);
+			if (withGain) {
+				assert.ok(Math.abs(full / laterOverlap - .5) < .02, 'clip gain is applied after the oscillator');
+				const mutedMagnitude = magnitude(pcm, 16_200, 220, 2_400);
+				assert.ok(mutedMagnitude < .001, `the muted clip contributed a ${mutedMagnitude} tone`);
+			}
 			const endRatio = magnitude(pcm, 22_200, 440) / full;
 			assert.ok(Math.abs(endRatio - Math.sin(Math.PI / 8) ** 2) < .018, `unexpected delayed fade-out ratio ${endRatio}`);
 			assert.ok(Math.abs(earlyOverlap / laterOverlap - 1) < .02, 'the fade does not change the other clip');
