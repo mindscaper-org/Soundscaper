@@ -111,6 +111,11 @@ automation. Each destination sums its direct and auxiliary inputs before
 effects and fader processing. The master input uses a shared auxiliary return
 into Tracktion's master graph.
 
+For explicit mono and stereo channel maps, the Rust routing processor selects
+each destination channel before summing the connection into its bus. The same
+mapping runs on direct outputs, sends, and Master output, preserving authored
+silence and the stereo pan of a mono strip.
+
 Recording against a Tracktion Edit uses the recorder's audio context for backing
 playback. Tracktion renders at the context's sample rate and keeps clip and
 transport positions on the project clock. It primes its output queue and reports

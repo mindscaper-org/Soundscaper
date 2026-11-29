@@ -7,16 +7,19 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import type { MixerEdgeV21, MixerStripV21 } from '../../../src/common/editor/mixer-graph-v21.ts';
+import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
+import type { SoundscaperProject } from '../../../src/soundscaper/editor-project-validation.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { readTracktionRoutingTrackId, type TracktionCompressor } from '../../../src/soundscaper/tracktion-routing-contract.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
-for (const mutedPreFader of [false, true]) test(`Tracktion combines parallel assignments before each destination fader${mutedPreFader ? ' with muted pre-fader taps' : ''}`, async () => {
+async function renderLegacyRouting(project: SoundscaperProject, source: Readonly<{ id: string; frameCount: number; channelCount: number }>,
+	start: number, end: number, useLegacyMonoProperty = false): Promise<Buffer> {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable, 'Build the Tracktion peer first.');
-	const { project, source } = tracktionParallelAssignmentProject({ mutedPreFader });
 	const { edit, media } = buildLegacyTracktionEdit(project);
 	const item = media.get(source.id);
 	assert.ok(item);
@@ -26,23 +29,62 @@ for (const mutedPreFader of [false, true]) test(`Tracktion combines parallel ass
 	const output = join(exchangeDirectory, 'output');
 	try {
 		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
-		await Promise.all([writeFile(join(projectDirectory, item.path), wavFixture(source.frameCount)),
-			writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+		const xml = useLegacyMonoProperty ? edit.replace('soundscaperChannelMap="FF"', 'soundscaperMonoRoute="fold"') : edit;
+		if (useLegacyMonoProperty) assert.notEqual(xml, edit);
+		await Promise.all([writeFile(join(projectDirectory, item.path), wavFixture(source.frameCount, source.channelCount === 1 ? 1 : 2)),
+			writeFile(join(projectDirectory, 'project.tracktionedit'), xml)]);
 		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
 		try {
 			const asset = 'a'.repeat(32);
-			const start = assignmentChangeFrame - 1_303, end = assignmentChangeFrame + 1_271;
 			await peer.request({ kind: 'renderPcm', revision: 0, start, end, asset });
 			const pcm = waveData(await readFile(join(output, `${asset}.wav`)));
 			assert.equal(pcm.length, (end - start) * 8);
-			for (let frame = start; frame < end; frame += 1) {
-				const offset = (frame - start) * 8;
-				const expected = .125 * (mutedPreFader ? .1484375 : frame < assignmentChangeFrame ? .234375 : .28125);
-				assert.ok(Math.abs(pcm.readFloatLE(offset) - expected) < 1e-7, `left at ${frame}: ${pcm.readFloatLE(offset)}`);
-				assert.ok(Math.abs(pcm.readFloatLE(offset + 4) + expected / 2) < 1e-7, `right at ${frame}: ${pcm.readFloatLE(offset + 4)}`);
-			}
+			return pcm;
 		} finally { await peer.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
+}
+
+for (const { label, options, before, after } of [
+	{ label: 'with stereo assignments', options: {}, before: [.029296875, -.0146484375], after: [.03515625, -.017578125] },
+	{ label: 'with muted pre-fader taps', options: { mutedPreFader: true }, before: [.0185546875, -.00927734375], after: [.0185546875, -.00927734375] },
+	{ label: 'with custom channel maps', options: { customMaps: true }, before: [-.0087890625, .005859375], after: [-.0087890625, .01171875] },
+] as const) test(`Tracktion combines parallel assignments before each destination fader ${label}`, async () => {
+	const { project, source } = tracktionParallelAssignmentProject(options);
+	const start = assignmentChangeFrame - 1_303, end = assignmentChangeFrame + 1_271;
+	const pcm = await renderLegacyRouting(project, source, start, end);
+	for (let frame = start; frame < end; frame += 1) {
+		const offset = (frame - start) * 8;
+		const [left, right] = frame < assignmentChangeFrame ? before : after;
+		assert.ok(Math.abs(pcm.readFloatLE(offset) - left) < 1e-7, `left at ${frame}: ${pcm.readFloatLE(offset)}`);
+		assert.ok(Math.abs(pcm.readFloatLE(offset + 4) - right) < 1e-7, `right at ${frame}: ${pcm.readFloatLE(offset + 4)}`);
+	}
+});
+
+for (const scenario of ['pre-fader', 'post-fader', 'mono bus', 'saved mono bus'] as const) test(`Tracktion maps mono input through a ${scenario} route`, async () => {
+	const source = { id: 'tone', sampleRate: 48_000, channelCount: 1, frameCount: 12_000 };
+	const preFader = scenario === 'pre-fader';
+	const monoBus = scenario === 'mono bus' || scenario === 'saved mono bus';
+	const bus = { kind: 'mixer-node', id: 'mono-bus' } as const;
+	const master = { kind: 'master' } as const;
+	const base = createSoundscaperProject({ sampleRate: 48_000, sources: [source],
+		tracks: [{ id: 'voice', type: 'audio', pan: 1, mute: preFader, clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: source.id, durationFrames: source.frameCount }] });
+	const group: MixerStripV21 = { id: bus.id, name: 'Mono bus', gain: 1, pan: -1, channelCount: 1,
+		color: '#405060', mute: false, solo: false, collapsed: false, effectsActive: true, effects: [] };
+	const busOut: MixerEdgeV21 = { id: 'bus-master', kind: 'assignment', source: bus, destination: master,
+		position: 'post-fader', level: 1, enabled: true, channelMap: [0, 0] };
+	const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer,
+		groups: monoBus ? [group] : [],
+		edges: [...base.mixer.edges.map(edge => edge.source.kind === 'track' ? {
+			...edge, destination: monoBus ? bus : master, position: preFader ? 'pre-fader' as const : 'post-fader' as const,
+			channelMap: monoBus ? [0] : preFader ? [-1, 0] : [0, 0],
+		} : edge), ...(monoBus ? [busOut] : [])],
+	} });
+	const pcm = await renderLegacyRouting(project, source, 1_024, 3_072, scenario === 'saved mono bus');
+	const expected = monoBus ? [.0625, 0] : [0, .125];
+	for (const channel of [0, 1]) {
+		assert.ok(Math.abs(pcm.readFloatLE(4_096 + channel * 4) - expected[channel]!) < 1e-7, `channel ${channel}: ${pcm.readFloatLE(4_096 + channel * 4)}`);
+	}
 });
 
 test('Tracktion authors a group output and a compressor keyed by a detector track', async () => {

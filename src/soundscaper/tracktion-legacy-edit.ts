@@ -125,9 +125,9 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const sends = routing.sends(source);
 		const curves = automation.strip(source);
 		const faderMuted = explicitMutes && (!routing.soloOpen(source) || (strip.mute && !curves?.mute));
-		const send = ({ bus, level, enabled, curve, edgeId, monoRoute }: (typeof sends)[number]) =>
+		const send = ({ bus, level, enabled, curve, edgeId, channelMap }: (typeof sends)[number]) =>
 			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level),
-				...(monoRoute && { soundscaperMonoRoute: monoRoute }),
+				...(channelMap && { soundscaperChannelMap: channelMap }),
 				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
 		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
 			strip: source, detectorFor: effectId => routing.detector(source, effectId), automationFor: effectId => automation.effect(source, effectId),

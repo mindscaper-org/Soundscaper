@@ -20,6 +20,46 @@ import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.use({ browserCoverage: false, bypassCSP: true });
 
+test('Tracktion plays and exports a custom channel map edited in the Routing Graph', async ({ page }) => {
+	const source = createAudioSource({ id: 'tone', sampleRate: 48_000, frameCount: 576_000, channelCount: 2 });
+	const base = createSoundscaperProject({ id: 'tracktion-channel-map', sources: [source],
+		tracks: [createAudioTrack({ id: 'voice', name: 'Voice', clipIds: ['clip'] })],
+		clips: [createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: source.frameCount })] });
+	const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer,
+		edges: base.mixer.edges.map(edge => edge.source.kind === 'track' ? { ...edge, id: 'voice-mapped', channelMap: [1, 0] } : edge),
+	} });
+	const { file } = await routingArchive(project, source);
+	await installTracktionListeningCapture(page, 1);
+	await observeTracktionRenders(page);
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	await editor.locator('[data-mixer-panel]').getByRole('button', { name: 'Routing graph', exact: true }).click();
+	const graph = editor.locator('[data-soundscaper-routing-graph]');
+	await graph.getByRole('button', { name: /assignment connection from Track: Voice to Master/u }).click();
+	const inspector = graph.getByRole('complementary', { name: 'Connection inspector', exact: true });
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(.25, 5);
+	await inspector.getByRole('combobox', { name: /^Destination 2/u }).selectOption({ label: 'Silence' });
+	await inspector.getByRole('button', { name: 'Save connection', exact: true }).click();
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(0, 5);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+
+	const delivery = await openExportDialog(page, editor);
+	await delivery.getByRole('button', { name: 'Export', exact: true }).click();
+	const link = delivery.locator('[data-export-download]');
+	await expect(link).toHaveAttribute('href', /^blob:/u, { timeout: 20_000 });
+	const bytes = await readDownloadBytes(page, link);
+	const { channels } = readWavePcm(bytes);
+	expect(channels).toHaveLength(2);
+	expect(channels[0][48_000]).toBeCloseTo(-.125, 5);
+	expect(channels[1][48_000]).toBeCloseTo(0, 5);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
+});
+
 test('Tracktion plays and exports parallel mixer assignments after an edit in the Routing Graph', async ({ page }) => {
 	const { project, source } = tracktionParallelAssignmentProject();
 	const { file } = await routingArchive(project, source);

@@ -20,7 +20,7 @@ std::unique_ptr<Node> soundscaperMidiSynth (MidiClip& clip, Plugin& synth, const
     const auto position = clip.getPosition();
     const auto origin = (position.getStart() - position.offset).inSeconds() + offset;
     auto processor = std::make_unique<GainNode> (std::move (node), [] { return 1.0f; });
-    processor->setSoundscaperBlockGain (
+    processor->setSoundscaperBlockGain ({
         [curves = std::move (curves), &clock = params.processState.playHeadState, rate = params.sampleRate, origin]
         (choc::buffer::ChannelArrayView<float> audio, juce::Range<int64_t> frames, float gain, int latency)
         {
@@ -29,7 +29,7 @@ std::unique_ptr<Node> soundscaperMidiSynth (MidiClip& clip, Plugin& synth, const
             for (choc::buffer::ChannelCount channel = 0; channel < audio.getNumChannels() && channel < curves.size(); ++channel)
                 soundscaper_tracktion_apply_gain_curve (audio.getIterator (channel).sample, audio.getNumFrames(),
                     curves[channel].data(), curves[channel].size(), time, 1.0 / rate, gain, -1.0f, 0, nullptr);
-        });
+        }});
     return processor;
 }
 

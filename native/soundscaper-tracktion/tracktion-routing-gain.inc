@@ -6,26 +6,53 @@
 
 namespace
 {
-tracktion::graph::GainNode::SoundscaperBlockGain soundscaperBlockGain (std::vector<SoundscaperFaderPoint> points,
-    tracktion::graph::PlayHeadState& clock, double sampleRate, double origin, std::shared_ptr<std::atomic<float>> control = {}, uint32_t monoRoute = 0)
+struct SoundscaperChannelMap
 {
-    if (points.empty() && monoRoute == 0)
+    int32_t left, right;
+};
+
+std::optional<SoundscaperChannelMap> readSoundscaperChannelMap (const juce::ValueTree& node)
+{
+    const auto map = node.getProperty ("soundscaperChannelMap").toString();
+    if (map.length() == 2)
+    {
+        const juce::String sources ("F-LR");
+        const auto left = sources.indexOfChar (map[0]);
+        const auto right = sources.indexOfChar (map[1]);
+        if (left >= 0 && right >= 0)
+            return SoundscaperChannelMap { left - 2, right - 2 };
+    }
+
+    // Native Edits saved by earlier peers use one mono source for both channels.
+    const auto mono = node.getProperty ("soundscaperMonoRoute").toString();
+    if (mono == "fold") return SoundscaperChannelMap { -2, -2 };
+    if (mono == "left") return SoundscaperChannelMap { 0, 0 };
+    if (mono == "right") return SoundscaperChannelMap { 1, 1 };
+    if (mono == "silence") return SoundscaperChannelMap { -1, -1 };
+    return {};
+}
+
+tracktion::graph::GainNode::SoundscaperBlockGain soundscaperBlockGain (std::vector<SoundscaperFaderPoint> points,
+    tracktion::graph::PlayHeadState& clock, double sampleRate, double origin, std::shared_ptr<std::atomic<float>> control = {},
+    std::optional<SoundscaperChannelMap> channelMap = {})
+{
+    if (points.empty() && ! channelMap)
         return {};
 
     const auto previewFrames = static_cast<uint32_t> (sampleRate * 0.015);
-    return [points = std::move (points), control = std::move (control), ramp = SoundscaperFaderPreview {},
-            &clock, sampleRate, previewFrames, origin, monoRoute]
+    return { [points = std::move (points), control = std::move (control), ramp = SoundscaperFaderPreview {},
+            &clock, sampleRate, previewFrames, origin, channelMap]
         (choc::buffer::ChannelArrayView<float> audio, juce::Range<int64_t> frames, float gain, int latencySamples) mutable
     {
-        if (gain == 0.0f || monoRoute == 4)
+        if (gain == 0.0f || (channelMap && channelMap->left == -1 && channelMap->right == -1))
         {
             audio.clear();
             return;
         }
 
-        if (monoRoute != 0 && audio.getNumChannels() == 2)
-            soundscaper_tracktion_route_mono (audio.getIterator (0).sample, audio.getIterator (1).sample,
-                                             audio.getNumFrames(), monoRoute);
+        if (channelMap && audio.getNumChannels() >= 2)
+            soundscaper_tracktion_route_channels (audio.getIterator (0).sample, audio.getIterator (1).sample,
+                                                 audio.getNumFrames(), channelMap->left, channelMap->right);
         if (points.empty() && gain == 1.0f)
             return;
 
@@ -41,21 +68,20 @@ tracktion::graph::GainNode::SoundscaperBlockGain soundscaperBlockGain (std::vect
                 points.size(), time, 1.0 / sampleRate, gain, preview, previewFrames, rampActive ? &channelRamp : nullptr);
         }
         ramp = channelRamp;
-    };
+    }, channelMap ? 2 : 0 };
 }
 
 tracktion::graph::GainNode::SoundscaperBlockGain soundscaperRoutingGain (const juce::ValueTree& node,
     Edit& edit, tracktion::graph::PlayHeadState& clock, double sampleRate, bool forRendering)
 {
     auto points = readSoundscaperFaderCurve (node.getChildWithName ("SOUNDSCAPERGAIN"), 0.0, 4.0);
-    const auto mode = node.getProperty ("soundscaperMonoRoute").toString();
-    const auto monoRoute = mode == "fold" ? 1u : mode == "left" ? 2u : mode == "right" ? 3u : mode == "silence" ? 4u : 0u;
-    if (points.empty() && monoRoute == 0)
+    const auto channelMap = readSoundscaperChannelMap (node);
+    if (points.empty() && ! channelMap)
         return {};
 
     const auto edgeId = node.getProperty ("soundscaperEdgeId").toString();
     auto control = ! forRendering && edgeId.isNotEmpty() ? edit.soundscaperRoutingPreview (edgeId) : nullptr;
-    return soundscaperBlockGain (std::move (points), clock, sampleRate, 0.0, std::move (control), monoRoute);
+    return soundscaperBlockGain (std::move (points), clock, sampleRate, 0.0, std::move (control), channelMap);
 }
 
 std::unique_ptr<graph::Node> soundscaperApplyClipGain (const Clip& clip, EditTimeRange clipRange,

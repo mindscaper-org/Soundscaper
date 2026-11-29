@@ -12,7 +12,13 @@ public:
 class GainNode final : public Node
 {
 public:
-    using SoundscaperBlockGain = std::function<void (choc::buffer::ChannelArrayView<float>, juce::Range<int64_t>, float, int)>;
+    struct SoundscaperBlockGain
+    {
+        std::function<void (choc::buffer::ChannelArrayView<float>, juce::Range<int64_t>, float, int)> process;
+        int minimumChannels = 0;
+
+        explicit operator bool() const noexcept { return bool (process); }
+    };
 
     void setSoundscaperBlockGain (SoundscaperBlockGain gain) { soundscaperBlockGain = std::move (gain); }
 
@@ -24,20 +30,46 @@ public:
 
 ]=] code "${code}")
 	string(REPLACE [=[
+        if (nodeHash != 0)
+            hash_combine (props.nodeID, nodeHash);
+]=] [=[
+        props.numberOfChannels = std::max (props.numberOfChannels, soundscaperBlockGain.minimumChannels);
+        if (nodeHash != 0)
+            hash_combine (props.nodeID, nodeHash);
+]=] code "${code}")
+	set(beforeGainProcess "${code}")
+	string(REPLACE [=[
+        jassert (pc.buffers.audio.getNumChannels() == input->getProcessedOutput().audio.getNumChannels());
+
+        // Just pass out input on to our output
+        copy (pc.buffers.audio, input->getProcessedOutput().audio);
+        pc.buffers.midi.mergeFrom (input->getProcessedOutput().midi);
+
         float gain = gainFunction();
 
         if (gain == lastGain)
 ]=] [=[
+        const auto source = input->getProcessedOutput();
+        const auto channels = source.audio.getNumChannels();
+        if (pc.buffers.audio.getNumChannels() != channels)
+            pc.buffers.audio.clear();
+        if (channels > 0)
+            copy (pc.buffers.audio.getFirstChannels (channels), source.audio);
+        pc.buffers.midi.mergeFrom (source.midi);
+
         float gain = gainFunction();
 
         if (soundscaperBlockGain)
         {
-            soundscaperBlockGain (pc.buffers.audio, pc.referenceSampleRange, gain, soundscaperLatency);
+            soundscaperBlockGain.process (pc.buffers.audio, pc.referenceSampleRange, gain, soundscaperLatency);
             return;
         }
 
         if (gain == lastGain)
 ]=] code "${code}")
+	if(code STREQUAL beforeGainProcess)
+		message(FATAL_ERROR "The Tracktion routing gain process patch no longer matches")
+	endif()
 	string(REPLACE "    float lastGain = 0.0f;\n    size_t nodeHash = 0;"
 		"    SoundscaperBlockGain soundscaperBlockGain;\n    int soundscaperLatency = 0;\n    float lastGain = 0.0f;\n    size_t nodeHash = 0;" code "${code}")
 	string(REPLACE [=[

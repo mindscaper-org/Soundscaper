@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { MixerEdgePositionV21, MixerEdgeV21, MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
-import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
+import { mixerEndpointKeyV21, pannedMixerChannelMapV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import { tracktionConstantGain } from './tracktion-legacy-automation.ts';
@@ -16,8 +16,6 @@ interface Detector {
 	readonly taps: Map<string, TracktionDetectorTap>;
 }
 
-export type TracktionMonoRoute = 'fold' | 'left' | 'right' | 'silence';
-
 export interface TracktionAuxRoute {
 	readonly bus: number;
 	readonly position: MixerEdgePositionV21;
@@ -25,7 +23,7 @@ export interface TracktionAuxRoute {
 	readonly enabled: boolean;
 	readonly curve?: string;
 	readonly edgeId?: string;
-	readonly monoRoute?: TracktionMonoRoute;
+	readonly channelMap?: string;
 }
 
 export function tracktionAuxLevel(level: number, curve: string | undefined, edgeId: string, mappingGain = 1) {
@@ -88,8 +86,7 @@ function detectorChannelMap(authored: readonly number[], sourceWidth: number, ta
 	}
 	const runtimeWidth = postFader ? 2 : sourceWidth;
 	if (!authored.length) return { map: runtimeWidth === 1 ? '0:0,0:1' : '0:0,1:1', gain: 1 };
-	const channels = authored.slice(0, targetWidth).map((source, destination) =>
-		runtimeWidth !== sourceWidth && source === 0 ? destination : source);
+	const channels = pannedMixerChannelMapV21(authored, runtimeWidth, sourceWidth).slice(0, targetWidth);
 	const routes: string[] = [];
 	for (let destination = 0; destination < 2; destination += 1) {
 		const source = channels[targetWidth === 1 ? 0 : destination];

@@ -115,22 +115,26 @@ pub unsafe extern "C" fn soundscaper_tracktion_automate_fader(
     }
 }
 
-/// Route a validated stereo pair to mono and mirror it for Tracktion's two-channel device.
+fn select_route_sample(source: i32, left: f32, right: f32) -> f32 {
+    match source {
+        0 => left,
+        1 => right,
+        -2 => (left + right) * 0.5,
+        _ => 0.0,
+    }
+}
+
+/// Map a stereo pair in place. Each destination selects left, right, the average or silence.
 #[no_mangle]
-pub unsafe extern "C" fn soundscaper_tracktion_route_mono(
-    left: *mut f32, right: *mut f32, frames: usize, mode: u32,
+pub unsafe extern "C" fn soundscaper_tracktion_route_channels(
+    left: *mut f32, right: *mut f32, frames: usize, left_source: i32, right_source: i32,
 ) {
     for frame in 0..frames {
         let left = left.add(frame);
         let right = right.add(frame);
-        let output = match mode {
-            1 => (*left + *right) * 0.5,
-            2 => *left,
-            3 => *right,
-            _ => return,
-        };
-        *left = output;
-        *right = output;
+        let (l, r) = (*left, *right);
+        *left = select_route_sample(left_source, l, r);
+        *right = select_route_sample(right_source, l, r);
     }
 }
 
@@ -192,13 +196,19 @@ mod tests {
     }
 
     #[test]
-    fn mono_route_folds_a_panned_pair_or_selects_the_authored_channel() {
-        for (mode, expected) in [(1, [0.25, 0.0]), (2, [0.5, -0.5]), (3, [0.0, 0.5])] {
+    fn routing_can_swap_duplicate_fold_or_silence_channels_in_place() {
+        for (destinations, expected) in [
+            ((1, 0), ([0.0, 0.5], [0.5, -0.5])),
+            ((0, 0), ([0.5, -0.5], [0.5, -0.5])),
+            ((-2, -2), ([0.25, 0.0], [0.25, 0.0])),
+            ((-1, 1), ([0.0, 0.0], [0.0, 0.5])),
+        ] {
             let mut left = [0.5, -0.5];
             let mut right = [0.0, 0.5];
-            unsafe { soundscaper_tracktion_route_mono(left.as_mut_ptr(), right.as_mut_ptr(), 2, mode); }
-            assert_eq!(left, expected);
-            assert_eq!(right, expected);
+            unsafe {
+                soundscaper_tracktion_route_channels(left.as_mut_ptr(), right.as_mut_ptr(), 2, destinations.0, destinations.1);
+            }
+            assert_eq!((left, right), expected);
         }
     }
 

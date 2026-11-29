@@ -1,23 +1,24 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-export function wavFixture(samples = 64): Buffer {
+export function wavFixture(samples = 64, channels: 1 | 2 = 2): Buffer {
 	const rate = 48_000;
-	const pcm = Buffer.alloc(44 + samples * 4);
+	const stride = channels * 2;
+	const pcm = Buffer.alloc(44 + samples * stride);
 	pcm.write('RIFF');
 	pcm.writeUInt32LE(pcm.byteLength - 8, 4);
 	pcm.write('WAVEfmt ', 8);
 	pcm.writeUInt32LE(16, 16);
 	pcm.writeUInt16LE(1, 20);
-	pcm.writeUInt16LE(2, 22);
+	pcm.writeUInt16LE(channels, 22);
 	pcm.writeUInt32LE(rate, 24);
-	pcm.writeUInt32LE(rate * 4, 28);
-	pcm.writeUInt16LE(4, 32);
+	pcm.writeUInt32LE(rate * stride, 28);
+	pcm.writeUInt16LE(stride, 32);
 	pcm.writeUInt16LE(16, 34);
 	pcm.write('data', 36);
-	pcm.writeUInt32LE(samples * 4, 40);
+	pcm.writeUInt32LE(samples * stride, 40);
 	for (let frame = 0; frame < samples; frame += 1) {
-		pcm.writeInt16LE(4096, 44 + frame * 4);
-		pcm.writeInt16LE(-2048, 46 + frame * 4);
+		pcm.writeInt16LE(4096, 44 + frame * stride);
+		if (channels === 2) pcm.writeInt16LE(-2048, 46 + frame * stride);
 	}
 	return pcm;
 }
