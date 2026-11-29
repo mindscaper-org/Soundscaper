@@ -21,6 +21,7 @@ function(soundscaper_patch_tracktion_source source destination relative expected
 endfunction()
 
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-warp-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-clip-rack-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-wave-rate-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-automation-splice.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-fade-source.cmake")
@@ -49,7 +50,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_ClipEffects.h" EXCLUDE
 		PATTERN "tracktion_ClipOwner.h" EXCLUDE
 		PATTERN "tracktion_ClipTrack.cpp" EXCLUDE
-		PATTERN "tracktion_CombiningNode.cpp" EXCLUDE
+		REGEX "tracktion_CombiningNode[.](cpp|h)$" EXCLUDE
 		REGEX "tracktion_ClickNode[.](cpp|h)$" EXCLUDE
 		PATTERN "tracktion_TrackUtils.h" EXCLUDE
 		PATTERN "tracktion_TransportControl.cpp" EXCLUDE
@@ -80,13 +81,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		REGEX "tracktion_(ClipOwner|EditNodeBuilder)[.]cpp$" EXCLUDE)
 	soundscaper_patch_tracktion_wave_rate("${source}" "${destination}")
 	soundscaper_prepare_tracktion_shaped_fades("${source}" "${destination}")
-	soundscaper_patch_tracktion_source("${source}" "${destination}"
-		"modules/tracktion_engine/playback/graph/tracktion_CombiningNode.cpp"
-		"43d1a78c47cc59820c03006bacbff18d9dfcc68627024e7820abd949f53636ac"
-		"    beatRange = BeatRange (beatRange.getStart(), beatRange.getLength() + combining_node_utils::decayTimeAllowance);"
-		[=[    // A bare WaveNode emits audio only within its clip range and has no plugin tail.
-    if (dynamic_cast<WaveNode*> (input.get()) == nullptr)
-        beatRange = BeatRange (beatRange.getStart(), beatRange.getLength() + combining_node_utils::decayTimeAllowance);]=])
+	soundscaper_prepare_tracktion_clip_combiner("${source}" "${destination}")
 	soundscaper_patch_tracktion_automation_splice("${source}" "${destination}")
 	soundscaper_prepare_tracktion_stretch_segments("${source}" "${destination}")
 
@@ -138,6 +133,7 @@ void AudioClipBase::createNewProxyAsync()
     }]=] code "${code}")
 	soundscaper_patch_tracktion_warp_segments("${code}" code)
 	soundscaper_patch_tracktion_split_stretch_proxy("${code}" code)
+	soundscaper_patch_tracktion_clip_rack_tail("${code}" code)
 	file(CONFIGURE OUTPUT "${destination}/${audio_clip}" CONTENT "${code}" @ONLY)
 	soundscaper_patch_tracktion_source("${source}" "${destination}"
 		"modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h"

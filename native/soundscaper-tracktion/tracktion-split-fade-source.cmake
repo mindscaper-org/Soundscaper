@@ -122,6 +122,7 @@ bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
 	set(clip_plugins "    // Plugins\n    if (params.includePlugins)\n    {\n        if (auto pluginList = clip.getPluginList())")
 	string(REPLACE "    }\n\n${clip_plugins}"
 		"    }\n\n    if (auto* wave = dynamic_cast<WaveNode*> (node.get()))\n        wave->setSoundscaperWarp (clip.state);\n\n${clip_plugins}" code "${code}")
+	soundscaper_patch_tracktion_clip_rack_graph("${code}" code)
 	string(REPLACE "std::move (finalNode), audibleTimeToUpdate);"
 		"std::move (finalNode), audibleTimeToUpdate, epc.transport);" code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${node_builder}" CONTENT "${code}" @ONLY)

@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+function(soundscaper_patch_tracktion_clip_rack_tail input output)
+	string(REPLACE
+		"TimeDuration AudioClipBase::getTail() const  { return araProxy != nullptr ? araProxy->getTail() : TimeDuration(); }"
+		[=[TimeDuration AudioClipBase::getTail() const
+{
+    const auto araTail = araProxy != nullptr ? araProxy->getTail() : TimeDuration();
+    const auto tail = static_cast<double> (state.getProperty ("soundscaperClipRackTail", 0.0));
+    if (! std::isfinite (tail) || tail <= 0.0)
+        return araTail;
+
+    const auto available = std::max (0.0, (Edit::getMaximumEditEnd() - getPosition().getEnd()).inSeconds());
+    return std::max (araTail, TimeDuration::fromSeconds (std::min ({ tail, available, 10.0 })));
+}]=] code "${input}")
+	if(code STREQUAL input)
+		message(FATAL_ERROR "The Tracktion clip rack tail patch no longer matches")
+	endif()
+	set(${output} "${code}" PARENT_SCOPE)
+endfunction()
+
+function(soundscaper_patch_tracktion_clip_rack_graph input output)
+	# Only converted clip racks receive already-faded source audio.
+	string(REPLACE [=[
+        wave->setSoundscaperWarp (clip.state);
+
+    // Plugins
+    if (params.includePlugins)
+    {
+        if (auto pluginList = clip.getPluginList())]=] [=[
+        wave->setSoundscaperWarp (clip.state);
+
+    const bool fadeBeforeRack = role != ClipRole::launcher && clip.state.hasProperty ("soundscaperClipRackTail");
+    if (fadeBeforeRack)
+        node = createFadeNodeForClip (clip, clipTimeRangeToUse, std::move (node), params);
+
+    // Plugins
+    if (params.includePlugins)
+    {
+        if (auto pluginList = clip.getPluginList())]=] code "${input}")
+	if(code STREQUAL input)
+		message(FATAL_ERROR "The Tracktion clip rack graph patch no longer matches")
+	endif()
+	string(REPLACE [=[
+    // Create FadeInOutNode
+    if (role != ClipRole::launcher)
+        node = createFadeNodeForClip (clip, clipTimeRangeToUse]=] [=[
+    // Create FadeInOutNode
+    if (role != ClipRole::launcher && ! fadeBeforeRack)
+        node = createFadeNodeForClip (clip, clipTimeRangeToUse]=] code "${code}")
+	string(REPLACE "combiner->addInput (std::move (clipNode), timeRange);"
+		"combiner->addInput (std::move (clipNode), timeRange, ! clip->state.hasProperty (\"soundscaperClipRackTail\"));" code "${code}")
+	string(REPLACE "clipEntries.push_back ({ std::move (clipNode), timeRange });"
+		"clipEntries.push_back ({ std::move (clipNode), timeRange, ! clip->state.hasProperty (\"soundscaperClipRackTail\") });" code "${code}")
+	string(REPLACE "        TimeRange timeRange;\n    };\n\n    std::vector<ClipNodeEntry>"
+		"        TimeRange timeRange;\n        bool allowDefaultDecay;\n    };\n\n    std::vector<ClipNodeEntry>" code "${code}")
+	string(REPLACE "combiner->addInput (std::move (e.node), e.timeRange);"
+		"combiner->addInput (std::move (e.node), e.timeRange, e.allowDefaultDecay);" code "${code}")
+	set(${output} "${code}" PARENT_SCOPE)
+endfunction()
+
+function(soundscaper_prepare_tracktion_clip_combiner source destination)
+	set(directory "modules/tracktion_engine/playback/graph")
+	set(relative "${directory}/tracktion_CombiningNode.h")
+	soundscaper_read_tracktion_source("${source}" "${relative}"
+		"29505f56f013019624fd3c3b872d605cddda8e9dfcad7b51361dd99f9e61638f" code)
+	string(REPLACE "void addInput (std::unique_ptr<Node>, TimeRange);"
+		"void addInput (std::unique_ptr<Node>, TimeRange, bool allowDefaultDecay = true);" code "${code}")
+	string(REPLACE "void addInput (std::unique_ptr<Node>, BeatRange);"
+		"void addInput (std::unique_ptr<Node>, BeatRange, bool allowDefaultDecay = true);" code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
+
+	set(relative "${directory}/tracktion_CombiningNode.cpp")
+	soundscaper_read_tracktion_source("${source}" "${relative}"
+		"43d1a78c47cc59820c03006bacbff18d9dfcc68627024e7820abd949f53636ac" code)
+	string(REPLACE "CombiningNode::addInput (std::unique_ptr<Node> input, TimeRange time)"
+		"CombiningNode::addInput (std::unique_ptr<Node> input, TimeRange time, bool allowDefaultDecay)" code "${code}")
+	string(REPLACE "addInput (std::move (input), toBeats (*getProcessState().getTempoSequence(), time));"
+		"addInput (std::move (input), toBeats (*getProcessState().getTempoSequence(), time), allowDefaultDecay);" code "${code}")
+	string(REPLACE "CombiningNode::addInput (std::unique_ptr<Node> input, BeatRange beatRange)"
+		"CombiningNode::addInput (std::unique_ptr<Node> input, BeatRange beatRange, bool allowDefaultDecay)" code "${code}")
+	string(REPLACE "    beatRange = BeatRange (beatRange.getStart(), beatRange.getLength() + combining_node_utils::decayTimeAllowance);"
+		[=[    // The converted rack supplies its exact tail. A bare WaveNode needs none.
+    if (allowDefaultDecay && dynamic_cast<WaveNode*> (input.get()) == nullptr)
+        beatRange = BeatRange (beatRange.getStart(), beatRange.getLength() + combining_node_utils::decayTimeAllowance);]=] code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
+endfunction()

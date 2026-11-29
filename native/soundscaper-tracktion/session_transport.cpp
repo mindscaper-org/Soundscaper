@@ -225,10 +225,21 @@ bool Session::playbackReady() const
 
 bool Session::isPlaying() const { return state->edit->getTransport().isPlaying(); }
 
+Frame Session::State::playbackMixEnd() const
+{
+	auto end = edit->getAudioClipEnd();
+	if (static_cast<bool>(edit->state.getProperty("soundscaperClipTails", false)))
+		for (auto* track : te::getAudioTracks(*edit))
+			for (auto* clip : track->getClips())
+				if (clip->state.hasProperty("soundscaperClipRackTail"))
+					end = std::max(end, clip->getPosition().getEnd() + clip->getTail());
+	return tracktion::toSamples(end, sampleRate);
+}
+
 void Session::State::refreshPlaybackEnd()
 {
 	if (!playbackSelectionEnd && playbackEnd.load() >= 0 && hostedCompletedFrame.load() < 0)
-		playbackEnd.store(mixEnd());
+		playbackEnd.store(playbackMixEnd());
 }
 
 bool Session::outputInterrupted() const
@@ -338,7 +349,7 @@ void Session::play(Frame start, bool withoutLoop, std::optional<Frame> selection
 	transport.soundscaperSelectionEndSeconds.store(endSeconds);
 	s.playbackSelectionEnd = selectionEnd;
 	const auto end = selectionEnd ? *selectionEnd
-		: (te::soundscaperPlaybackLoops(transport) || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd());
+		: (te::soundscaperPlaybackLoops(transport) || s.edit->getIsPreviewEdit() ? Frame{-1} : s.playbackMixEnd());
 	s.hostedCompletedFrame.store(-1);
 	s.playbackEnd.store(end);
 	transport.setPosition(!selectionEnd && end > 0 && start >= end ? tracktion::TimePosition{} : requested);
@@ -381,7 +392,7 @@ void Session::setLoop(bool enabled, Frame start, Frame end)
 	transport.looping = enabled;
 	if (s.playbackSelectionEnd) return;
 	s.hostedCompletedFrame.store(-1);
-	s.playbackEnd.store(te::soundscaperPlaybackLoops(transport) || !isPlaying() || s.edit->getIsPreviewEdit() ? Frame{-1} : s.mixEnd());
+	s.playbackEnd.store(te::soundscaperPlaybackLoops(transport) || !isPlaying() || s.edit->getIsPreviewEdit() ? Frame{-1} : s.playbackMixEnd());
 }
 
 void Session::setPlaybackMonitoring(bool metronome, float gain, double rate)

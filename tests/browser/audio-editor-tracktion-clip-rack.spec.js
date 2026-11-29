@@ -1,0 +1,126 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js';
+import { evaluateClipFadeAt } from '../../src/common/editor/audio-clip-transition-gain.ts';
+import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
+import { readWavePcm } from '../helpers/read-wave-pcm.ts';
+import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
+import { addRackEffect, bootEditor, chooseDropdown, clipByName, closeDialog, commitInput, disableNativeSavePicker,
+	importFiles, openClipProperties, openExportDialog, readDownloadBytes, showClipTimingFields } from './audio-editor-test-helpers.js';
+import { setClipGain } from './audio-editor-clip-settings-test-helpers.js';
+import { setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
+import { persistedProject } from './helpers/complex-editing-workflows.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+
+test.use({ browserCoverage: false, bypassCSP: true });
+
+const sampleRate = 48_000;
+const bodyFrames = 24_000;
+const fadeFrames = 2_400;
+const delayFrames = 216_000;
+
+test('Clip Properties feeds clip gain and fade into a Tracktion filter before its audible release', async ({ page }) => {
+	const { editor, input } = await prepareClipRack(page, 'Low-pass filter', { frequency: 5 });
+	const exported = await exportSamples(page, editor, { includeTail: true });
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: exported.length }]);
+	const expected = new Float32Array(exported.length);
+	const dry = new Float32Array(exported.length);
+	dry.set(input);
+	createStandardFilterProcessor({ type: 'lowpass-filter', sampleRate, channelCount: 1,
+		params: { frequency: 5, rolloff: 6 } }).processBlock([dry], [expected], dry.length);
+	expect(expected[bodyFrames + 128]).toBeGreaterThan(.03);
+	const frames = [941, 4755, bodyFrames - 1700, bodyFrames - 64, bodyFrames + 128, bodyFrames + 960];
+	await expectClipSamples(page, editor, exported, expected, frames);
+	expect(Math.abs(exported.at(-1))).toBeLessThan(.0001);
+	await editor.getByRole('button', { name: 'Play', exact: true }).waitFor();
+
+	const dialog = await openExportDialog(page, editor);
+	await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Individual clips (split by clips)');
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const download = dialog.locator('[data-export-download]');
+	await expect(download).toBeVisible();
+	const archive = new ZipReader(new Uint8ArrayReader(await readDownloadBytes(page, download)), { useWebWorkers: false });
+	try {
+		const entries = await archive.getEntries();
+		expect(entries).toHaveLength(1);
+		const pcm = readWavePcm(await entries[0].getData(new Uint8ArrayWriter()));
+		expect(pcm.channels[0]).toHaveLength(bodyFrames);
+		for (const frame of frames.filter(frame => frame < bodyFrames)) expect(pcm.channels[0][frame]).toBeCloseTo(expected[frame], 4);
+	} finally { await archive.close(); }
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([
+		{ start: 0, end: exported.length }, { start: 0, end: bodyFrames },
+	]);
+});
+
+test('Clip Properties keeps a Tracktion delay tail past the last clip in playback and export', async ({ page }) => {
+	const { editor, input } = await prepareClipRack(page, 'Feedback delay', { time: 4.5, mix: 1, feedback: 0 });
+	const exported = await exportSamples(page, editor, { includeTail: true });
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: bodyFrames + delayFrames }]);
+	expect(exported.length).toBe(bodyFrames + delayFrames);
+	const expected = new Float32Array(exported.length);
+	expected.set(input, delayFrames);
+	const frames = [941, bodyFrames - 64, delayFrames + 941, delayFrames + 4755,
+		delayFrames + bodyFrames - 1700, delayFrames + bodyFrames - 640];
+	await expectClipSamples(page, editor, exported, expected, frames);
+});
+
+test('Clip Properties uses the Tracktion Gate and bypasses the clip rack on demand', async ({ page }) => {
+	const { editor, input, panel } = await prepareClipRack(page, 'Gate', { threshold: -6, rangeDb: -30 });
+	const exported = await exportSamples(page, editor);
+	const frames = [941, 4755, bodyFrames - 1700, bodyFrames - 64];
+	await expectClipSamples(page, editor, exported, input.map(sample => sample * 10 ** (-30 / 20)), frames);
+	await editor.getByRole('button', { name: 'Play', exact: true }).waitFor();
+	await panel.getByRole('button', { name: 'Disable all track effects', exact: true }).click();
+	await expect(panel.getByRole('button', { name: 'Enable all track effects', exact: true })).toBeVisible();
+	const bypassed = await exportSamples(page, editor);
+	expect(bypassed).toHaveLength(bodyFrames);
+	for (const frame of frames) expect(bypassed[frame]).toBeCloseTo(input[frame], 4);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([
+		{ start: 0, end: bodyFrames }, { start: 0, end: bodyFrames },
+	]);
+});
+
+async function prepareClipRack(page, name, params) {
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	const fixture = createWavFixture({ name: 'Clip rack source.wav', sampleRate, frequency: 1000, duration: .5, channelCount: 2 });
+	// A short silent lead-in leaves the stock clip-start de-click ramp outside the test input.
+	for (let frame = 0; frame < bodyFrames; frame++) {
+		const offset = 44 + frame * 4;
+		fixture.buffer.writeInt16LE(frame < 480 ? 0 : 12_288, offset);
+		fixture.buffer.writeInt16LE(frame < 480 ? 0 : -4096, offset + 2);
+	}
+	await importFiles(editor, [fixture]);
+	const panel = await openClipProperties(page, editor, clipByName(editor, fixture.name));
+	await setClipGain(panel, -6);
+	await showClipTimingFields(panel);
+	await setClipTimeFrames(panel, 'fadeOutFrame', fadeFrames);
+	await panel.getByText('Effects', { exact: true }).click();
+	await addRackEffect(page, panel, 'track', name);
+	const dialog = page.getByRole('dialog', { name, exact: true });
+	for (const [key, value] of Object.entries(params)) {
+		await commitInput(dialog.locator(`[data-effect-param="${key}"] input`), String(value));
+	}
+	await closeDialog(dialog);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	const { clips: [clip] } = await persistedProject(page, await editor.getAttribute('data-project-id'));
+	expect(clip.fadeOutFrames).toBe(fadeFrames);
+	expect(clip.gain).toBeCloseTo(10 ** (-6 / 20), 7);
+	const input = readWavePcm(fixture.buffer).channels[0].map((sample, frame) => sample * clip.gain
+		* evaluateClipFadeAt(frame, bodyFrames, clip.fadeInFrames, 'in', clip.fadeInShape)
+		* evaluateClipFadeAt(frame, bodyFrames, fadeFrames, 'out', clip.fadeOutShape));
+	return { editor, input, panel };
+}
+
+async function expectClipSamples(page, editor, exported, expected, frames) {
+	for (const frame of frames) expect(exported[frame]).toBeCloseTo(expected[frame], 4);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 12_000 })
+		.toBeGreaterThan(frames.at(-1));
+	const played = await page.evaluate(frames => frames.map(frame => globalThis.__tracktionListening.streams[0][frame]), frames);
+	for (const [index, frame] of frames.entries()) expect(played[index]).toBeCloseTo(expected[frame], 4);
+}

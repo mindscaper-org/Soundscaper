@@ -1,20 +1,45 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { AUDIO_EFFECT_DEFINITIONS } from '../common/editor/effects.js';
+import { AUDIO_EFFECT_DEFINITIONS, rackTailFrames } from '../common/editor/effects.js';
 import { isStandardFilterEffect, normalizeStandardFilterParams,
 	type StandardFilterEffectType } from '../common/editor/first-party-effects/standard/filters-definition.ts';
 import type { StripRef } from '../common/editor/parameter-address.ts';
+import type { AudioClipLeaf } from '../common/editor/project-media-types.ts';
 import { isTracktionResonantFilter, tracktionFilterToken } from './tracktion-filter-contract.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 
-export function legacyTracktionEffects(effects: readonly Readonly<Record<string, unknown>>[], active: boolean,
-	nextId: () => number, sampleRate: number, strip: StripRef, detectorFor: (effectId: unknown) => number | undefined,
-	automationFor: (effectId: string) => string | undefined): string[] {
+interface StripRackControls {
+	readonly strip: StripRef;
+	detectorFor(effectId: unknown): number | undefined;
+	automationFor(effectId: string): string | undefined;
+}
+
+type RackEffect = Readonly<Record<string, unknown>>;
+
+function enabledEffects(effects: readonly RackEffect[]) {
+	return effects.filter(({ enabled, bypassed }) => enabled !== false && bypassed !== true);
+}
+
+export function legacyTracktionEffects(effects: readonly RackEffect[], active: boolean,
+	nextId: () => number, sampleRate: number, controls: StripRackControls): string[] {
 	if (!active) return [];
-	return effects.filter(({ enabled, bypassed }) => enabled !== false && bypassed !== true).map(({ id, type, params }) => {
+	return effectPlugins(enabledEffects(effects), nextId, sampleRate, controls);
+}
+
+export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => number, sampleRate: number) {
+	if (!clip.effects?.length || clip.effectsActive === false) return undefined;
+	const effects = enabledEffects(clip.effects);
+	if (!effects.length) return undefined;
+	const plugins = effectPlugins(effects, nextId, sampleRate);
+	const tail = clip.gain === 0 ? 0 : rackTailFrames(effects, sampleRate) / sampleRate;
+	return { plugins, tail };
+}
+
+function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls) {
+	return effects.map(({ id, type, params }) => {
 		const values = params && typeof params === 'object' ? params as Readonly<Record<string, unknown>> : {};
-		if (type === 'gate') return gate(values, nextId(), detectorFor(id));
+		if (type === 'gate') return gate(values, nextId(), controls?.detectorFor(id));
 		if (type === 'delay') return element('PLUGIN', {
 			type: 'delay', id: nextId(), enabled: true,
 			mix: bounded(values.mix, 0.25, 1),
@@ -25,10 +50,10 @@ export function legacyTracktionEffects(effects: readonly Readonly<Record<string,
 			const { defaults, ranges } = AUDIO_EFFECT_DEFINITIONS[type];
 			return element('PLUGIN', { type: 'lowpass', id: nextId(), enabled: true,
 				soundscaperFilterShape: type === 'lowpass' ? 1 : 2, soundscaperFilterOrder: 2,
-				...(typeof id === 'string' && { soundscaperFilterId: tracktionFilterToken(strip, id) }),
+				...(controls && typeof id === 'string' && { soundscaperFilterId: tracktionFilterToken(controls.strip, id) }),
 				soundscaperFrequency: bounded(values.frequency, defaults.frequency, Number(ranges.frequency[1]), Number(ranges.frequency[0])),
 				soundscaperQuality: bounded(values.q, defaults.q, Number(ranges.q[1]), Number(ranges.q[0])),
-			}, typeof id === 'string' ? automationFor(id) : undefined);
+			}, typeof id === 'string' ? controls?.automationFor(id) : undefined);
 		}
 		if (typeof type === 'string' && isStandardFilterEffect(type)) return standardFilter(type, values, nextId(), sampleRate);
 		throw new UnsupportedTracktionProjection('This Soundscaper project uses plug-in or effect state that Tracktion project conversion does not support yet.');

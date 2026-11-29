@@ -135,6 +135,7 @@ struct Session::State
 	void commit(bool keepsPlaybackMedia = false);
 	void rollback();
 	Frame mixEnd() const;
+	Frame playbackMixEnd() const;
 	void refreshPlaybackEnd();
 	std::vector<ClipId> deleteRange(RangeDeleteMode, std::optional<TrackId>, Frame start, Frame end, const std::function<void()>& publish = {});
 

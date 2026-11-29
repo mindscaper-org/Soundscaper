@@ -119,6 +119,13 @@ beat-anchored audio with its detector inputs in a separate Edit. The projection
 preserves clip delivery's neutral master and ignores mixer mute and solo,
 including on detector strips.
 
+Converted clip racks run as Tracktion clip plug-ins. Clip gain and the
+effective fade windows feed the rack, so filter releases and feedback
+repeats continue after the clip's input ends. The clip graph schedules
+the authored rack's bounded tail. Normal playback includes that tail
+even on the last clip, and the delivery planner controls whether an
+export includes it.
+
 The shared partial-overlap resolver supplies Tracktion with the effective clip
 fade windows for playback and renders. Contained clips sum at their authored
 levels. Tracktion's fade node evaluates linear and constant-power gains, and a
