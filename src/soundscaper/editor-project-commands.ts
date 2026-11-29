@@ -11,6 +11,7 @@ import {
 	type AssistanceAssetUpsertCommandV1,
 } from '../common/editor/assistance/assistance-asset-command-v1.ts';
 import { snapshotInertEditorCommand } from '../common/editor/commands/editor-command-snapshot.ts';
+import { retainedClipEffectRacks } from '../common/editor/commands/retained-clip-effect-racks.ts';
 import { withSoundscaperDefaultMicrofades } from './editor-project-default-microfades.ts';
 import type { AudioEditorCommand } from '../common/editor/commands/protocol.ts';
 import { projectForCommandConsumers } from '../common/editor/project-current-runtime.ts';
@@ -28,6 +29,7 @@ import {
 	type SoundscaperProjectCommandOptions as SoundscaperProjectFoundationCommandOptions,
 } from './editor-project-command-foundation.ts';
 import { normalizeSoundscaperNativePluginStates } from './editor-native-plugin-state.ts';
+import { forkNativeClipBindings, nativePluginSlotKey } from './editor-native-clip-bindings.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import {
 	validateSoundscaperProject,
@@ -60,6 +62,7 @@ export type SoundscaperNativePluginBindingCommand = Readonly<{
 	readonly type: 'native-plugin/bind';
 	readonly operation: 'author' | 'restore';
 	readonly trackId: string;
+	readonly clipId?: string;
 	readonly effect: unknown;
 	readonly state: unknown;
 }>;
@@ -96,8 +99,14 @@ export function applySoundscaperProjectCommand(
 		return finalize(structuredClone(result) as Record<string, unknown>, project, options);
 	}
 	if (hasTrackPlaylistCommand(command)) {
-		return finalize(applyTrackPlaylistCommandTree(project, command,
-			(current, child) => applySoundscaperProjectCommand(current, child, options)), project, options);
+		const draft = applyTrackPlaylistCommandTree(project, command,
+			(current, child) => applySoundscaperProjectCommand(current, child, options));
+		if (command.type === 'track/playlist-remove' && project.nativePluginStates.length) {
+			const before = nativePluginRackProjections(project);
+			const after = nativePluginRackProjections(draft as unknown as SoundscaperProject);
+			draft.nativePluginStates = project.nativePluginStates.filter(({ instanceId }) => !before.has(instanceId) || after.has(instanceId));
+		}
+		return finalize(draft, project, options);
 	}
 	if (SESSION_SNAPSHOT_COMMAND_TYPES.some(type => type === command.type)) {
 		const draft = structuredClone(project) as Record<string, unknown>;
@@ -175,10 +184,14 @@ function snapshotNativePluginStateCommand(
 		if (typeof value.trackId !== 'string' || !value.trackId) {
 			throw new TypeError('A native plug-in binding track ID is required.');
 		}
+		if (value.clipId !== undefined && (typeof value.clipId !== 'string' || !value.clipId)) {
+			throw new TypeError('Invalid native plug-in binding clip ID.');
+		}
 		return Object.freeze({
 			type: value.type,
 			operation,
 			trackId: value.trackId,
+			...(value.clipId !== undefined && { clipId: value.clipId }),
 			effect: normalizeNativePluginEffect(value.effect),
 			state: nativePluginState(value.state),
 		});
@@ -208,14 +221,21 @@ function applyNativePluginBindingCommand(
 	const effect = normalizeNativePluginEffect(command.effect);
 	const state = nativePluginState(command.state);
 	assertNativePluginBinding(effect, state);
-	if (command.operation === 'restore') assertRestoredEffectIdentity(project, command.trackId, effect);
+	const track = project.tracks.find(candidate => candidate.id === command.trackId);
+	if (!track || track.type !== 'audio') throw new ReferenceError(`Unknown audio track: ${command.trackId}.`);
+	const clip = command.clipId === undefined ? undefined : project.clips.find(candidate => candidate.id === command.clipId);
+	if (command.clipId !== undefined && (clip?.kind !== 'audio' || !track.clipIds.includes(clip.id))) {
+		throw new ReferenceError(`Unknown audio clip on this track: ${command.clipId}.`);
+	}
+	if (command.operation === 'restore') assertRestoredEffectIdentity(clip?.kind === 'audio' ? clip.effects ?? [] : track.effects, effect);
+	const owner = { scope: clip ? 'clip' : 'track', trackId: clip?.id ?? track.id };
 	const rackCommand = command.operation === 'author'
 		? {
-			type: 'effect/add', scope: 'track', trackId: command.trackId,
+			type: 'effect/add', ...owner,
 			effect,
 		}
 		: {
-			type: 'effect/update', scope: 'track', trackId: command.trackId,
+			type: 'effect/update', ...owner,
 			effectId: effect.id,
 			changes: {
 				enabled: effect.enabled,
@@ -268,14 +288,8 @@ function assertNativePluginBinding(
 	}
 }
 
-function assertRestoredEffectIdentity(
-	project: SoundscaperProject,
-	trackId: string,
-	effect: NativePluginRackEffect,
-): void {
-	const track = project.tracks.find((candidate) => candidate.id === trackId);
-	if (!track || track.type !== 'audio') throw new ReferenceError(`Unknown audio track: ${trackId}.`);
-	const currentValue = track.effects.find((candidate) => candidate.id === effect.id);
+function assertRestoredEffectIdentity(rack: readonly Readonly<Record<string, unknown>>[], effect: NativePluginRackEffect): void {
+	const currentValue = rack.find(candidate => candidate.id === effect.id);
 	if (!currentValue) throw new ReferenceError(`Unknown effect: ${effect.id}.`);
 	const current = normalizeNativePluginEffect(currentValue);
 	if (current.params.instanceId !== effect.params.instanceId
@@ -334,9 +348,10 @@ function applyInheritedCommand(
 	options: SoundscaperProjectCommandOptions,
 ): SoundscaperProject {
 	const inherited = applySoundscaperProjectFoundationCommand(project, command, options);
-	const applied = options.microfadeNewClips === true
+	const faded = options.microfadeNewClips === true
 		? withSoundscaperDefaultMicrofades(project, inherited) : inherited;
-	assertNoNewNativePluginRackBindings(project, applied);
+	const { project: applied, addedSlots } = forkNativeClipBindings(project, faded);
+	assertNoNewNativePluginRackBindings(project, applied, addedSlots);
 	assertNoNewSidechainsIntoFrozenRacks(project, applied);
 	if (applied.nativePluginStates.length === 0) return applied;
 	const before = nativePluginRackProjections(project);
@@ -349,7 +364,7 @@ function applyInheritedCommand(
 		if (prior.bypassed === current.bypassed || (!current.bypassed && !state.enabled)) return [state];
 		return [{ ...state, bypassed: current.bypassed, continuity: current.bypassed ? 'bypass' as const : 'live' as const }];
 	});
-	if (retainedStates.length === applied.nativePluginStates.length
+	if (addedSlots.size === 0 && retainedStates.length === applied.nativePluginStates.length
 		&& retainedStates.every((state, index) => state === applied.nativePluginStates[index])) return applied;
 	const draft = structuredClone(applied) as unknown as Record<string, unknown>;
 	draft.nativePluginStates = normalizeSoundscaperNativePluginStates(retainedStates);
@@ -388,10 +403,11 @@ function assertNoNewSidechainsIntoFrozenRacks(
 function assertNoNewNativePluginRackBindings(
 	previous: SoundscaperProject,
 	next: SoundscaperProject,
+	copiedClips: ReadonlySet<string>,
 ): void {
 	const previousSlots = nativePluginRackSlots(previous);
 	for (const slot of nativePluginRackSlots(next)) {
-		if (!previousSlots.has(slot)) {
+		if (!previousSlots.has(slot) && !copiedClips.has(slot)) {
 			throw new RangeError('A native plug-in rack slot requires the atomic native plug-in binding command.');
 		}
 	}
@@ -407,10 +423,11 @@ function nativePluginRackSlots(project: SoundscaperProject): ReadonlySet<string>
 			if (!effectValue || typeof effectValue !== 'object' || Array.isArray(effectValue)) continue;
 			const effect = effectValue as Readonly<Record<string, unknown>>;
 			if (effect.type !== 'native-plugin') continue;
-			slots.add(JSON.stringify([scope, owner.id ?? null, effect.id]));
+			slots.add(nativePluginSlotKey(scope, owner.id, effect.id));
 		}
 	};
 	for (const track of project.tracks) collect('track', track);
+	for (const clip of project.clips) if (clip.kind === 'audio') collect('clip', clip);
 	collect('master', project.master);
 	for (const [kind, owners] of [
 		['group', project.mixer.groups],
@@ -433,6 +450,7 @@ function nativePluginRackProjections(project: SoundscaperProject): ReadonlyMap<s
 			effects.set(projection.params.instanceId, projection);
 		}
 	};
+	for (const rack of retainedClipEffectRacks(project)) collect({ effects: rack });
 	for (const track of project.tracks) collect(track);
 	collect(project.master);
 	for (const owners of [project.mixer.groups, project.mixer.sends, project.mixer.cues]) {

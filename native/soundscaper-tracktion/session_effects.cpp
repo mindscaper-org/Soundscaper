@@ -150,35 +150,7 @@ private:
 	double latencySeconds = 0.0;
 };
 
-class RenderBindings
-{
-public:
-	~RenderBindings()
-	{
-		for (auto* effect : effects) effect->release();
-	}
-
-	void attach(te::Edit& edit, OfflineEffectHost* host, int rate)
-	{
-		for (auto* plugin : te::getAllPlugins(edit, false))
-			if (auto* effect = dynamic_cast<OfflineEffectPlugin*>(plugin); effect && effect->isEnabled())
-			{
-				if (!host) throw std::invalid_argument("The Tracktion render requires its isolated effects");
-				effects.push_back(effect);
-				effect->bind(*host, rate, failed);
-			}
-	}
-
-	int renderBlockSize() const noexcept
-	{
-		return effects.empty() ? nativeRenderBlockSize : isolatedEffectBlockSize;
-	}
-
-	std::atomic_bool failed{false};
-
-private:
-	std::vector<OfflineEffectPlugin*> effects;
-};
+#include "session_effect_bindings.inc"
 
 bool isCompleteWav(const juce::File& file, int sampleRate, Frame frames, int bitDepth)
 {
@@ -377,27 +349,19 @@ void registerSessionEffectPlugins(te::Engine& engine)
 
 bool hasEnabledOfflineEffect(te::Edit& edit)
 {
-	const auto isEnabledOfflineEffect = [](auto* plugin)
-	{
-		return dynamic_cast<OfflineEffectPlugin*>(plugin) && plugin->isEnabled();
-	};
-	// The cache includes all instantiated effects, including ones retained for Undo.
-	// Only enumerate clip and track attachments when an enabled effect could be present.
-	if (!std::ranges::any_of(edit.getPluginCache().getPlugins(), isEnabledOfflineEffect)) return false;
-	return std::ranges::any_of(te::getAllPlugins(edit, false), isEnabledOfflineEffect);
+	return !enabledOfflineEffects(edit).empty();
 }
 
 void requireLiveEffectSupport(te::Edit& edit, int sampleRate, int deviceFrames)
 {
-	if (!hasEnabledOfflineEffect(edit)) return;
+	const auto attached = enabledOfflineEffects(edit);
+	if (attached.empty()) return;
 #if ! JUCE_WASM
 	if (sampleRate > 0 && deviceFrames > 0)
 	{
-		const auto attached = te::getAllPlugins(edit, false);
-		if (std::ranges::all_of(attached, [=](auto* plugin)
+		if (std::ranges::all_of(attached, [=](auto* effect)
 		{
-			const auto* effect = dynamic_cast<OfflineEffectPlugin*>(plugin);
-			return !effect || !effect->isEnabled() || (effect->playback && effect->playback->matches(sampleRate, deviceFrames));
+			return effect->playback && effect->playback->matches(sampleRate, deviceFrames);
 		})) return;
 	}
 #else

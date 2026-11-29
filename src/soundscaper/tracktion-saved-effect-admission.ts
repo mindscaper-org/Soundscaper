@@ -41,5 +41,5 @@ export function createTracktionSavedEffectAdmission(bridge?: TracktionSavedEffec
 }
 
 function effectKey(state: SoundscaperNativePluginState): string {
-	return JSON.stringify([state.instanceId, state.format, state.stablePluginId, state.binarySha256]);
+	return JSON.stringify([state.format, state.stablePluginId, state.binarySha256]);
 }

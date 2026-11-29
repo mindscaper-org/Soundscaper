@@ -30,19 +30,21 @@ export function legacyTracktionEffects(effects: readonly RackEffect[], active: b
 	return effectPlugins(enabledEffects(effects), nextId, sampleRate, controls);
 }
 
-export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => number, sampleRate: number) {
+export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => number, sampleRate: number,
+	installedEffect?: StripRackControls['installedEffect']) {
 	const effects = clip.effectsActive === false ? [] : enabledEffects(clip.effects ?? []);
 	if (!clip.inverted && !effects.length) return undefined;
 	const plugins = clip.inverted ? [polarity(nextId())] : [];
-	plugins.push(...effectPlugins(effects, nextId, sampleRate));
+	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect));
 	const tail = clip.gain === 0 ? 0 : rackTailFrames(effects, sampleRate) / sampleRate;
 	return { plugins, tail };
 }
 
-function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls) {
+function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls,
+	installedEffect = controls?.installedEffect) {
 	return effects.map((effect) => {
 		const { id, type, params } = effect;
-		if (type === 'native-plugin' && controls?.installedEffect) return controls.installedEffect(effect, nextId());
+		if (type === 'native-plugin' && installedEffect) return installedEffect(effect, nextId());
 		const values = params && typeof params === 'object' ? params as Readonly<Record<string, unknown>> : {};
 		if (type === 'audacity-invert') return polarity(nextId());
 		if (type === 'gate') return gate(values, nextId(), controls?.detectorFor(id));

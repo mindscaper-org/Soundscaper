@@ -64,6 +64,32 @@ test('Effect > JUCE selects Chorus and saves Tracktion parameters for the specif
 	await expect(dialog.getByRole('combobox', { name: 'Audio Plugins', exact: true }).locator('option')).toHaveCount(3);
 });
 
+test('Plugin Manager keeps a native clip effect separate from its track rack', async ({ page }) => {
+	await page.addInitScript(installDesktopProjectLibrary, { nativePluginStates: true });
+	await page.addInitScript(installTracktionEffectHost);
+	await installDesktopSpeedWarmupManifest(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	await importFiles(editor, [createWavFixture({ name: 'clip-source.wav', duration: 1, channelCount: 2 })]);
+	await editor.locator('[data-clip-id] .clip-header').click();
+	await chooseNestedCommandAction(page, editor, 'Effect', ['JUCE', 'Chorus']);
+	const dialog = page.getByRole('dialog', { name: 'Plugin Manager', exact: true });
+	const target = dialog.getByRole('combobox', { name: 'Effect target' });
+	const rack = dialog.getByRole('combobox', { name: 'Audio Plugins', exact: true });
+	await expect(target).toHaveValue('track');
+	await expect(target.getByRole('option', { name: /^Clip ·/u })).toContainText('clip-source');
+	await target.selectOption('clip');
+	await dialog.getByRole('button', { name: 'Add effect', exact: true }).click();
+	await expect(rack.locator('option:checked')).toHaveText('1. JUCE Chorus');
+	await dialog.getByRole('slider').first().press('End');
+	await dialog.getByRole('button', { name: 'Apply effect', exact: true }).click();
+	await target.selectOption('track');
+	await expect(rack).toBeHidden();
+	await target.selectOption('clip');
+	await rack.selectOption({ label: '1. JUCE Chorus' });
+	await dialog.getByRole('button', { name: 'Plug-in parameters', exact: true }).click();
+	await expect(dialog.getByRole('slider').first()).toHaveValue('1');
+});
+
 function installTracktionEffectHost() {
 	globalThis.soundscaperDesktop = { v1: {} };
 	const identity = { format: 'clap', stableId: 'org.soundscaper.juce.chorus', sha256: 'c'.repeat(64) };

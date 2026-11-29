@@ -14,7 +14,7 @@ import type { createTracktionSavedEffectAdmission } from './tracktion-saved-effe
 
 export interface TracktionEffectAuthoringController {
 	readonly project: unknown;
-	getSnapshot(): AudioEditorEditBlockingSnapshot & Readonly<{ selectedTrackId?: string | null }>;
+	getSnapshot(): AudioEditorEditBlockingSnapshot & Readonly<{ selectedTrackId?: string | null; selectedClipId?: string | null }>;
 	captureProjectGeneration(projectId?: string | null): EditorProjectToken;
 	assertProjectGeneration(token: EditorProjectToken): void;
 	readonly actions: Readonly<{ edit: Readonly<{ commit(command: SoundscaperNativePluginBindingCommand): unknown }> }>;
@@ -28,31 +28,38 @@ export function createTracktionEffectAuthoring(controller: TracktionEffectAuthor
 	return {
 		catalog: () => bridge.catalog(),
 		scan: () => bridge.scan(),
-		target() {
+		target(scope: 'track' | 'clip' = 'track') {
 			const project = controller.project;
 			if (!project || !validateSoundscaperProject(project)) return null;
-			const { selectedTrackId } = controller.getSnapshot();
-			const track = project.tracks.find(candidate => candidate.id === selectedTrackId && candidate.type === 'audio');
+			const { selectedTrackId, selectedClipId } = controller.getSnapshot();
+			const clip = scope === 'clip' ? project.clips.find(candidate => candidate.id === selectedClipId) : undefined;
+			if (scope === 'clip' && clip?.kind !== 'audio') return null;
+			const track = project.tracks.find(candidate => candidate.type === 'audio'
+				&& (clip ? candidate.clipIds.includes(clip.id) : candidate.id === selectedTrackId));
 			if (!track) return null;
-			const trackId = track.id;
+			const binding = { trackId: track.id, ...(clip && { clipId: clip.id }) };
 			const token = controller.captureProjectGeneration(project.id);
 			function active() {
 				controller.assertProjectGeneration(token);
 				const value = controller.project;
 				const project = validateSoundscaperProject(value) ? value : null;
-				const target = project?.tracks.find(candidate => candidate.id === trackId);
-				return project && target?.type === 'audio' ? { project, track: target } : null;
+				const target = project?.tracks.find(candidate => candidate.id === binding.trackId);
+				if (!project || target?.type !== 'audio') return null;
+				const leaf = binding.clipId && target.clipIds.includes(binding.clipId)
+					? project.clips.find(candidate => candidate.id === binding.clipId) : undefined;
+				if (binding.clipId && leaf?.kind !== 'audio') return null;
+				return { project, rack: leaf?.kind === 'audio' ? leaf.effects ?? [] : target.effects };
 			}
 			function current() {
 				const selection = active();
 				if (!selection || selectAudioEditorEditBlock(controller.getSnapshot()).blocked) {
-					throw new Error('The selected audio track is unavailable for editing.');
+					throw new Error('The selected audio rack is unavailable for editing.');
 				}
 				return selection;
 			}
 			function attached(effectId: string) {
-				const { project: active, track: selected } = current();
-				const slot = selected.effects.find(candidate => candidate.id === effectId && candidate.type === 'native-plugin');
+				const { project: active, rack } = current();
+				const slot = rack.find(candidate => candidate.id === effectId && candidate.type === 'native-plugin');
 				if (!slot) throw new Error('The selected effect was removed.');
 				const effect = normalizeNativePluginEffect(slot);
 				const state = active.nativePluginStates.find(candidate => candidate.instanceId === effect.params.instanceId);
@@ -80,15 +87,15 @@ export function createTracktionEffectAuthoring(controller: TracktionEffectAuthor
 					if (updated.latencyFrames === base.state.latencySamples && equalState(updated.bytes, request.bytes)) return;
 					const body = await library.persistNativePluginState(updated.bytes);
 					const { effect, state } = assertBinding();
-					controller.actions.edit.commit({ type: 'native-plugin/bind', operation: 'restore', trackId,
+					controller.actions.edit.commit({ type: 'native-plugin/bind', operation: 'restore', ...binding,
 						effect: { ...effect, params: { ...effect.params, latencyFrames: updated.latencyFrames } },
 						state: { ...state, latencySamples: updated.latencyFrames, stateBody: body } });
 				}
 			}
 			return {
-				name: track.name,
+				name: clip?.title ?? track.name,
 				hasVendorWindows: Boolean(bridge.vendor),
-				effects: () => active()?.track.effects.filter(effect => effect.type === 'native-plugin').map(normalizeNativePluginEffect) ?? [],
+				effects: () => active()?.rack.filter(effect => effect.type === 'native-plugin').map(normalizeNativePluginEffect) ?? [],
 				async openParameters(effectId: string) {
 					const { request, assertBinding, commit } = await openSavedBinding(effectId);
 					const parameters = await bridge.parameters(request);
@@ -137,7 +144,7 @@ export function createTracktionEffectAuthoring(controller: TracktionEffectAuthor
 					const effect = createNativePluginEffect({ params: { instanceId, latencyFrames: state.latencySamples },
 						context: { format, stablePluginId, binarySha256 } });
 					const command: SoundscaperNativePluginBindingCommand = { type: 'native-plugin/bind', operation: 'author',
-						trackId, effect, state };
+						...binding, effect, state };
 					const preview = applySoundscaperProjectCommand(current().project, command);
 					const edit = readTracktionEditorEdit(preview, { renderNativePlugins: true });
 					if (!edit?.effectInstances.has(instanceId)) throw new Error('This routing or effect chain cannot play the selected plug-in through Tracktion.');

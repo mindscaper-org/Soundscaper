@@ -37,6 +37,71 @@ test('authoring persists the default state and commits an immediately admitted T
 	assert.ok(readTracktionEditorEdit(playable, { renderNativePlugins: true })?.edit.includes(identity.stableId));
 });
 
+test('a native clip insert keeps its state on the clip through editing, splitting and bypass', async () => {
+	const fixture = authoringFixture();
+	const target = fixture.authoring.target('clip');
+	assert.ok(target);
+	const effectId = await target.add(installationId);
+	assert.ok(effectId);
+	const [audioTrack] = fixture.project.tracks;
+	assert.ok(audioTrack?.type === 'audio');
+	assert.equal(audioTrack.effects.length, 0);
+	const [authoredClip] = fixture.project.clips;
+	assert.ok(authoredClip?.kind === 'audio');
+	assert.equal(authoredClip.effects?.[0]?.id, effectId);
+	const editor = await target.openParameters(effectId);
+	await editor.apply([{ index: 0, value: 0.75 }]);
+	const original = fixture.project.nativePluginStates[0];
+	assert.ok(original);
+	const snapshot = readTracktionEditorEdit(fixture.project, { renderNativePlugins: true });
+	assert.ok(snapshot);
+	assert.ok(snapshot.effectInstances.has(original.instanceId));
+	assert.match(snapshot.edit, /<AUDIOCLIP[^>]*>[\s\S]*<PLUGIN type="soundscaperOfflineEffect"/u);
+	const unavailable = createSoundscaperPlaybackProjectService().projectForPlayback(fixture.project).project;
+	const [dryClip] = unavailable.clips;
+	assert.ok(dryClip?.kind === 'audio');
+	assert.equal(dryClip.effects?.[0]?.bypassed, true);
+	assert.equal(authoredClip.effects?.[0]?.bypassed, false);
+
+	fixture.commit({ type: 'clip/split', clipId: 'clip', atFrame: 256, rightClipId: 'right' });
+	const [left, right] = fixture.project.nativePluginStates;
+	assert.equal(left?.instanceId, original.instanceId);
+	assert.notEqual(right?.instanceId, original.instanceId);
+	assert.deepEqual(right?.stateBody, original.stateBody);
+	const compatibility = createSoundscaperProjectFeatureCompatibilityService(fixture.admission.available);
+	const playback = createSoundscaperPlaybackProjectService({ compatibility });
+	assert.equal(readTracktionEditorEdit(playback.projectForPlayback(fixture.project).project, { renderNativePlugins: true })?.effectInstances.size, 2);
+	fixture.commit({ type: 'effect/update', scope: 'clip', trackId: 'clip', effectId, changes: { bypassed: true } });
+	assert.equal(fixture.project.nativePluginStates[0]?.continuity, 'bypass');
+	assert.equal(fixture.project.nativePluginStates[1]?.continuity, 'live');
+	fixture.commit({ type: 'effect/remove', scope: 'clip', trackId: 'clip', effectId });
+	assert.deepEqual(fixture.project.nativePluginStates, [right]);
+});
+
+test('track playlists keep independent native clip states and restore their saved placements', async () => {
+	const fixture = authoringFixture();
+	const target = fixture.authoring.target('clip');
+	assert.ok(target);
+	const effectId = await target.add(installationId);
+	assert.ok(effectId);
+	const [original] = fixture.project.nativePluginStates;
+	assert.ok(original);
+	fixture.commit({ type: 'track/playlist-create', trackId: 'track', id: 'copy', name: 'Copy',
+		originalId: 'original', originalName: 'Original', mode: 'duplicate' });
+	assert.equal(fixture.project.nativePluginStates.length, 2);
+	const [independent] = target.effects();
+	assert.notEqual(independent?.params.instanceId, original.instanceId);
+	fixture.commit({ type: 'effect/remove', scope: 'clip', trackId: 'clip', effectId });
+	assert.deepEqual(fixture.project.nativePluginStates, [original]);
+	fixture.commit({ type: 'track/playlist-create', trackId: 'track', id: 'empty', name: 'Empty',
+		originalId: 'ignored', originalName: 'Original', mode: 'empty' });
+	fixture.commit({ type: 'track/playlist-activate', trackId: 'track', id: 'original' });
+	assert.equal(target.effects()[0]?.params.instanceId, original.instanceId);
+	fixture.commit({ type: 'track/playlist-activate', trackId: 'track', id: 'empty' });
+	fixture.commit({ type: 'track/playlist-remove', trackId: 'track', id: 'original' });
+	assert.deepEqual(fixture.project.nativePluginStates, []);
+});
+
 test('authoring neither publishes a cancelled grant nor commits into a newer project activation', async () => {
 	const fixture = authoringFixture();
 	const target = fixture.authoring.target();
@@ -120,7 +185,7 @@ function authoringFixture() {
 	const bodies = new Map<string, { kind: 'native-plugin-state'; bodyId: string; byteLength: number; sha256: string; bytes: Uint8Array }>();
 	const controller: TracktionEffectAuthoringController = {
 		get project() { return project; },
-		getSnapshot: () => ({ selectedTrackId: 'track' }),
+		getSnapshot: () => ({ selectedTrackId: 'track', selectedClipId: 'clip' }),
 		captureProjectGeneration: () => ({ generation, projectId: project.id }),
 		assertProjectGeneration: (token) => { if (token.generation !== generation) throw new Error('The project changed.'); },
 		actions: { edit: { commit(command) { events.push('commit'); project = applySoundscaperProjectCommand(project, command); return project; } } },
@@ -167,6 +232,7 @@ function authoringFixture() {
 		return descriptor;
 	} }, admission);
 	return { get project() { return project; }, authoring, admission, events,
+		commit(command: Parameters<typeof applySoundscaperProjectCommand>[1]) { project = applySoundscaperProjectCommand(project, command); },
 		allow: (allowed: boolean) => { permitted = allowed; },
 		onPersist: (callback: () => void) => { afterPersist = callback; },
 		onUpdate: (callback: () => void) => { onUpdate = callback; }, reopen: () => { generation++; } };

@@ -5,6 +5,7 @@ import { applyTrackPlaylistCommand } from '../common/editor/commands/track-playl
 import { TRACK_PLAYLIST_COMMAND_TYPES, type TrackPlaylistCommand } from '../common/editor/commands/track-playlist.ts';
 import { createRackWidthTopologyAdmission } from '../common/editor/commands/rack-width-topology-admission.ts';
 import { createClipControlTopologyAdmission } from '../common/editor/commands/clip-control-topology-admission.ts';
+import { forkNativeClipBindings } from './editor-native-clip-bindings.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 
 /** Capture persisted timing, before the inherited command adapter resolves sample coordinates. */
@@ -25,5 +26,8 @@ export function applyTrackPlaylistCommandTree(project: SoundscaperProject, comma
 	const draft = structuredClone(project) as Record<string, unknown>;
 	applyTrackPlaylistCommand(draft, command as TrackPlaylistCommand);
 	for (const admission of admissions) admission.assertPersistedResult(draft);
+	if (command.type === 'track/playlist-create' && command.mode === 'duplicate') {
+		return forkNativeClipBindings(project, draft as unknown as SoundscaperProject, command).project as unknown as Record<string, unknown>;
+	}
 	return draft;
 }

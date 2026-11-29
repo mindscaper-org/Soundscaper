@@ -259,15 +259,20 @@ editor persists that body in the project library and adds the slot and state
 reference in one undoable revision. Playback opens the same saved state through
 the Tracktion effect binding used for existing projects.
 
+With an audio clip selected, Effect target chooses its clip rack or its track
+rack. Tracktion opens the clip's saved stereo effect on that clip's graph.
+Splits and duplicate playlists give copied clips independent effect instances
+that initially reference the same saved state body.
+
 The Plugin Manager opens generated controls for an inserted effect and can
-reopen them for any saved effect on the selected track. Applying parameter
+reopen them for any saved effect in the selected rack. Applying parameter
 changes restores the exact saved state in an isolated host, updates the
 parameters and captures authenticated state with the new latency. A single edit
 publishes that state for Tracktion playback and export. Effect → JUCE selects
 the matching installed effect by stable ID.
 
 The Plugin Manager can open a vendor interface in an isolated editor instance
-restored from the selected track's saved effect. Main keeps the authenticated
+restored from the selected rack's saved effect. Main keeps the authenticated
 window capability and gives the editor an opaque, document-scoped lease.
 Closing the interface through Plugin Manager captures its state and updates the
 Tracktion rack in one undoable edit. Discard, navigation, or project replacement

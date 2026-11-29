@@ -6,11 +6,72 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { createTracktionOfflineRender } from '../../../desktop/tracktion-offline-effects.ts';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { createNativePluginEffect } from '../../../src/common/editor/native-plugin-effect.ts';
 import { createMidiClip, createMidiTrack } from '../../../src/common/editor/midi-factory.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
+
+void test('a saved stereo clip plug-in binds once and processes only its own clip in the Tracktion render', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const source = { id: 'tone', sampleRate: 48_000, frameCount: 6_000, channelCount: 2 };
+	const identity = { format: 'clap', stablePluginId: 'test.clip-gain', binarySha256: 'a'.repeat(64) };
+	const instanceId = 'saved-clip-gain';
+	const sha256 = 'b'.repeat(64);
+	const effect = createNativePluginEffect({ id: 'gain', context: identity, params: { instanceId, latencyFrames: 0 } });
+	const project = createSoundscaperProject({ sources: [source],
+		tracks: [{ id: 'voice', type: 'audio', clipIds: ['wet', 'dry'] }],
+		clips: [
+			{ id: 'wet', sourceId: source.id, durationFrames: 6_000, sourceDurationFrames: 6_000, effects: [effect] },
+			{ id: 'dry', sourceId: source.id, timelineStartFrame: 8_000, durationFrames: 6_000, sourceDurationFrames: 6_000 },
+		],
+		nativePluginStates: [{ ...identity, instanceId, enabled: true, bypassed: false, continuity: 'live', latencySamples: 0,
+			stateBody: { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength: 1, sha256 } }],
+	});
+	const { edit, media } = buildLegacyTracktionEdit(project, { timelineOnly: true, renderNativePlugins: true });
+	const item = media.get(source.id);
+	assert.ok(item);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-native-clip-rack-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	let opened = 0;
+	let closed = 0;
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await Promise.all([writeFile(join(projectDirectory, item.path), wavFixture(source.frameCount)),
+			writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' },
+			() => createTracktionOfflineRender({
+				async openStereo(saved, rate, frames, state) {
+					assert.deepEqual(saved, { format: 'clap', stableId: identity.stablePluginId, sha256: identity.binarySha256 });
+					assert.deepEqual([rate, frames], [48_000, 128]);
+					assert.deepEqual(state, Uint8Array.of(2));
+					opened++;
+					return { latencyFrames: 0, async process(input, output) {
+						input.forEach((plane, channel) => output[channel]!.set(plane.map(sample => sample * state[0]!)));
+					}, async close() { closed++; } };
+				},
+			}, async digest => {
+				assert.equal(digest, sha256);
+				return Uint8Array.of(2);
+			}));
+		try {
+			const asset = '62'.repeat(16);
+			await peer.request({ kind: 'renderPcm', revision: 0, start: 0, end: 14_000, asset });
+			const pcm = waveData(await readFile(join(output, `${asset}.wav`)));
+			for (const [frame, expected] of [[2000, .25], [7000, 0], [10000, .125]] as const) {
+				assert.ok(Math.abs(pcm.readFloatLE(frame * 8) - expected) < 1e-6, `left at frame ${frame}`);
+				assert.ok(Math.abs(pcm.readFloatLE(frame * 8 + 4) + expected / 2) < 1e-6, `right at frame ${frame}`);
+			}
+			assert.equal(opened, 1);
+			assert.equal(closed, 1);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
 
 void test('a cropped clip rack feeds its long tail without processing another clip on the same track', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;

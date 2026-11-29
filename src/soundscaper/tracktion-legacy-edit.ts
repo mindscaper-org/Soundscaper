@@ -163,8 +163,10 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			id: clip => clip.id, startFrame: clip => clip.timelineStartFrame ?? 0, durationFrames: clip => clip.durationFrames ?? 0,
 		});
 		const midiRacks = new Map<string, NonNullable<ReturnType<typeof legacyTracktionClipRack>>>();
+		const clipRack = (clip: (typeof trackClips)[number]) => legacyTracktionClipRack(clip, nextId, sampleRate,
+			media.get(clip.sourceId)?.source.channelCount === 2 ? savedPlugins.plugin : undefined);
 		if (instrument) for (const clip of trackClips) {
-			const rack = legacyTracktionClipRack(clip, nextId, sampleRate);
+			const rack = clipRack(clip);
 			if (rack) midiRacks.set(clip.id, rack);
 		}
 		const midiClips = midiInstrument && trackClips.map(clip => {
@@ -218,7 +220,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			if (movableClips && clip.anchor === 'sample' && groupID === undefined && clip.timelineStartFrame !== undefined) {
 				movableClips.set(clipXmlId, { trackId, start: clip.timelineStartFrame });
 			}
-			const rack = instrument ? midiRacks.get(clip.id) : legacyTracktionClipRack(clip, nextId, sampleRate);
+			const rack = instrument ? midiRacks.get(clip.id) : clipRack(clip);
 			if (rack && rack.tail > 0) hasClipTails = true;
 			const wave = midiInstrument ? removeMidiClipData(clip) : clip;
 			return waveClip(wave, item, project, playbackRate, clipXmlId, groupID, timelineOnly, crossfades?.get(clip.id), rack);

@@ -32,7 +32,8 @@ import {
 	SOUNDSCAPER_PRODUCTION_PROJECT_FIELDS,
 	validateSoundscaperProductionProject,
 } from './editor-project-production-validation.ts';
-import { validateSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
+import { reconcileSoundscaperProjectFeatureRequirements, validateSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
+import type { ProjectFeatureRequirementsManifest } from '../common/editor/project-feature-requirement-types.ts';
 
 export {
 	PROJECT_SCHEMA_VERSION,
@@ -112,7 +113,11 @@ function validateAdditions(project: Record<string, unknown>): void {
 		readClosedDomainField(project, 'assistanceAssets', 'Soundscaper project'),
 	);
 	validateAssistanceAssetSourceBindingsV1(assets, project.sources);
-	validateTrackPlaylists(project, validateSoundscaperProject, prepareSoundscaperPlaylistValidation);
+	validateTrackPlaylists(project, value => {
+		const draft = value as Record<string, unknown>;
+		draft.featureRequirements = reconcileSoundscaperProjectFeatureRequirements(draft, draft.featureRequirements as ProjectFeatureRequirementsManifest);
+		return validateSoundscaperProject(draft);
+	}, prepareSoundscaperPlaylistValidation);
 	validateSubprojectLinks(project);
 	validateSessionSnapshots(project, validateSoundscaperProject);
 }

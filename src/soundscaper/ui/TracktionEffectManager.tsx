@@ -19,6 +19,7 @@ import TracktionEffectParameters from './TracktionEffectParameters.tsx';
 type Controller = TracktionEffectAuthoringController & Readonly<{ subscribe(listener: () => void): () => void }>;
 type Authoring = ReturnType<typeof createTracktionEffectAuthoring>;
 type EffectTarget = NonNullable<ReturnType<Authoring['target']>>;
+type EffectTargets = Readonly<Record<'track' | 'clip', EffectTarget | null>>;
 type ParameterState = Awaited<ReturnType<EffectTarget['openParameters']>>;
 type VendorEditor = Awaited<ReturnType<EffectTarget['openVendorWindow']>>;
 type Presentation = Readonly<{ copy: Readonly<Record<string, string>>; locale: string }>;
@@ -26,7 +27,7 @@ type Presentation = Readonly<{ copy: Readonly<Record<string, string>>; locale: s
 export function openTracktionEffectManager(controller: Controller, authoring: Authoring, presentation: Presentation, requestedStableId?: string): () => void {
 	const parent = document.querySelector('[data-audio-editor]') ?? document.body;
 	const restoreFocus = captureNativeProcessingReturnFocus(document);
-	const target = authoring.target();
+	const targets = { track: authoring.target(), clip: authoring.target('clip') };
 	const container = parent.appendChild(document.createElement('div'));
 	const root = createRoot(container);
 	let closed = false;
@@ -37,15 +38,15 @@ export function openTracktionEffectManager(controller: Controller, authoring: Au
 	}
 	root.render(<EditorComponentCopyProvider {...presentation}>
 		<TracktionEffectManagerDialog controller={controller} authoring={authoring} copy={presentation.copy}
-			target={target} requestedStableId={requestedStableId} close={close} />
+			targets={targets} requestedStableId={requestedStableId} close={close} />
 	</EditorComponentCopyProvider>);
 	return close;
 }
 
-function TracktionEffectManagerDialog({ controller, authoring, target, requestedStableId, copy, close }: Readonly<{
+function TracktionEffectManagerDialog({ controller, authoring, targets, requestedStableId, copy, close }: Readonly<{
 	controller: Controller;
 	authoring: Authoring;
-	target: EffectTarget | null;
+	targets: EffectTargets;
 	requestedStableId?: string;
 	copy: Presentation['copy'];
 	close(): void;
@@ -57,6 +58,7 @@ function TracktionEffectManagerDialog({ controller, authoring, target, requested
 	const [openedSession] = useState(sessionKey);
 	const [choices, setChoices] = useState<readonly TracktionEffectInstallation[]>([]);
 	const [selected, setSelected] = useState('');
+	const [scope, setScope] = useState<'track' | 'clip'>(targets.track ? 'track' : 'clip');
 	const [effectId, setEffectId] = useState('');
 	const [parameters, setParameters] = useState<ParameterState | null>(null);
 	const [vendorOpen, setVendorOpen] = useState(false);
@@ -93,6 +95,7 @@ function TracktionEffectManagerDialog({ controller, authoring, target, requested
 	}
 
 	const choice = choices.find(({ id }) => selected === id);
+	const target = targets[scope];
 	const blocked = selectAudioEditorEditBlock(snapshot).blocked || sessionKey !== openedSession;
 	const attached = sessionKey === openedSession ? target?.effects() ?? [] : [];
 	const attachedSelection = attached.find(effect => effect.id === effectId);
@@ -142,7 +145,17 @@ function TracktionEffectManagerDialog({ controller, authoring, target, requested
 				setSelected(previous => previous || (requestedStableId ? value.find(choice => choice.stableId === requestedStableId)?.id ?? '' : ''));
 			})}>{text.scanPluginFolders}</Button>
 			{!busy && choices.length === 0 && <p>{text.noInstalledPlugins}</p>}
-			<p>{target?.name || text.selectAudioTrack}</p>
+			{targets.track && targets.clip ? <label className="kw-audio-editor-dialog__field">
+				<EditorControlLabel>{copy.effectTarget ?? 'Effect target'}</EditorControlLabel>
+				<select value={scope} disabled={busy || vendorOpen} onChange={event => {
+					setScope(event.currentTarget.value === 'clip' ? 'clip' : 'track');
+					setEffectId('');
+					setParameters(null);
+				}}>
+					<option value="track">{copy.track ?? 'Track'} · {targets.track.name}</option>
+					<option value="clip">{copy.clip ?? 'Clip'} · {targets.clip.name}</option>
+				</select>
+			</label> : <p>{target?.name || text.selectAudioTrack}</p>}
 			<Button variant="primary" disabled={busy || blocked || vendorOpen || !target || !choice} onClick={() => run(async () => {
 				const added = target && choice && await target.add(choice.id);
 				if (added && mounted.current) await editEffect(added);

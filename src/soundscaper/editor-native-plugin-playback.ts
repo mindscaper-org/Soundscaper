@@ -88,6 +88,7 @@ export function projectNativePluginPlayback<Project extends object>(
 	return Object.freeze({
 		...record,
 		tracks: Object.freeze(tracks),
+		clips: Object.freeze(dataArray(record.clips).map(clip => clip.kind === 'audio' ? projectRack(clip, affected) : clip)),
 		mixer: projectedMixer,
 		master: projectRack(dataRecord(record.master) ?? {}, affected),
 		nativePluginStates: Object.freeze(projectedStates),

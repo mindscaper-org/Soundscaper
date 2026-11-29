@@ -13,15 +13,15 @@ bool Session::preparePlaybackEffects(OfflineEffectHost& host)
 	s.requireNoRecording();
 	if (isPlaying()) throw std::invalid_argument("Stop Tracktion before preparing its live effects");
 	const auto [rate, frames] = s.playbackEffectFormat();
+	const auto effects = enabledOfflineEffects(*s.edit);
 	std::vector<std::pair<OfflineEffectPlugin*, std::unique_ptr<PlaybackEffectProcessor>>> prepared;
-	if (hasEnabledOfflineEffect(*s.edit))
+	if (!effects.empty())
 	{
 		if ((!s.playback && !s.hasSystemOutput()) || rate < 8000 || rate > 192000 || frames < 1 || frames > 8192)
 			throw std::invalid_argument("Prepare a Tracktion playback device before opening live effects");
 		static_assert(playbackEffectBlockFrames == isolatedEffectBlockSize);
-		for (auto* plugin : te::getAllPlugins(*s.edit, false))
-			if (auto* effect = dynamic_cast<OfflineEffectPlugin*>(plugin); effect && effect->isEnabled())
-				prepared.emplace_back(effect, std::make_unique<PlaybackEffectProcessor>(effect->open(host, rate), rate, frames));
+		for (auto* effect : effects)
+			prepared.emplace_back(effect, std::make_unique<PlaybackEffectProcessor>(effect->open(host, rate), rate, frames));
 	}
 	if (prepared.empty() && s.playbackEffects.empty()) return false;
 	s.playbackEffects.reserve(prepared.size());
