@@ -46,6 +46,13 @@ export const PRODUCT_STAND_IN_ALIASES = Object.freeze([
 		desktopCodecRuntime: null,
 	},
 	{
+		find: /^\.\/effect-worklets\.ts$/u,
+		sourcePaths: ['src/common/editor/engine/effect-worklets.ts'],
+		standIn: 'src/soundscaper/tracktion-project-effect-worklets.ts',
+		product: 'soundscaper',
+		desktopCodecRuntime: null,
+	},
+	{
 		find: /^(?:\.\/|\.\.\/)soundscaper-workflow-product-runtime\.tsx$/u,
 		sourcePaths: ['src/common/editor/ui/soundscaper-workflow-product-runtime.tsx'],
 		standIn: 'src/framescaper/editor-soundscaper-workflow-product-runtime.tsx',
@@ -300,7 +307,7 @@ export function productSubstitutionPlugin(composition) {
 				if (output.type !== 'chunk') continue;
 				for (const id of Object.keys(output.modules)) {
 					const path = id.replaceAll('\\', '/').split('?')[0];
-					if (/\/src\/common\/editor\/engine\/(?:rendering(?:-offline-mix)?|web-audio-timeline-(?:transport|scheduler)|playback-graph|clip-scheduler)\.ts$/u.test(path)) {
+					if (/\/src\/common\/editor\/(?:engine\/(?:rendering(?:-offline-mix)?|web-audio-timeline-(?:transport|scheduler)|playback-graph|clip-scheduler|effect-worklets)\.ts|audacity-effects\/live-worklet\.js)$/u.test(path)) {
 						this.error(`Soundscaper bundles Web Audio timeline code in ${output.fileName}.`);
 					}
 				}

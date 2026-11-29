@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyEffect, effectGraphKey, readParametricEqSpectrumEntry, type EffectAnalyserEntry } from '../src/common/editor/engine/effect-rack.ts';
-import { ensureParametricEqWorklet } from '../src/common/editor/engine/effect-worklets.ts';
+import { ensureParametricEqWorklet } from '../src/common/editor/engine/parametric-eq-worklet.ts';
 
 /** A single Fourier-bin signal, with native speaker downmix at each analyser. */
 class SignalNode {

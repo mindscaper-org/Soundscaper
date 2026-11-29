@@ -7,7 +7,7 @@ import { isBandDynamicsEffect } from '../first-party-effects/dynamics/definition
 import { ensureBandDynamicsWorklet, isBandDynamicsWorkletLoaded } from './band-dynamics-node.ts';
 import { isStandardEffect } from '../first-party-effects/standard/definition.ts';
 import { ensureStandardEffectWorklet, isStandardEffectWorkletLoaded, ensureStandardDelayRuntime } from './standard-effect-node.ts';
-import { loadParametricEqWasmModule } from '../parametric-eq/wasm-loader.js';
+import { ensureParametricEqWorklet, getParametricEqWasmModule, isParametricEqWorkletLoaded } from './parametric-eq-worklet.ts';
 import { loadPffftWasmModule } from '../pffft-wasm-loader.js';
 import { isParametricEqType, projectEffectRacks } from './project-effects.ts';
 import type { EngineEffect, EngineProject } from './types.ts';
@@ -21,9 +21,7 @@ const delayWorklet = workletModuleLoadOnce(delayWorkletModuleUrl);
 const bitcrusherWorklet = workletModuleLoadOnce(bitcrusherWorkletModuleUrl);
 const audacityWorklet = workletModuleLoadOnce(audacityWorkletModuleUrl);
 const audacityReadyContexts = new WeakSet<BaseAudioContext>();
-const parametricEqWorklet = workletModuleLoadOnce(parametricEqWorkletModuleUrl);
 const audacityPffftWasmModules = new WeakMap<BaseAudioContext, WebAssembly.Module>();
-const parametricEqWasmModules = new WeakMap<BaseAudioContext, WebAssembly.Module>();
 const audacityReadyLoads = new WeakMap<BaseAudioContext, Promise<void>>();
 
 export const AUDACITY_WORKLET_READY_TIMEOUT_MS = 10_000;
@@ -48,14 +46,6 @@ export function getAudacityPffftWasmModule(context: BaseAudioContext): WebAssemb
 	return audacityPffftWasmModules.get(context);
 }
 
-export function isParametricEqWorkletLoaded(context: BaseAudioContext): boolean {
-	return parametricEqWorklet.isLoaded(context);
-}
-
-export function getParametricEqWasmModule(context: BaseAudioContext): WebAssembly.Module | undefined {
-	return parametricEqWasmModules.get(context);
-}
-
 export async function ensureProjectWorklets(
 	context: BaseAudioContext,
 	project: EngineProject,
@@ -73,8 +63,8 @@ export async function ensureProjectWorklets(
 	const usesAudacity = projectUsesAudacityWorklet(project);
 	const needsAudacity = usesAudacity && !audacityReadyContexts.has(context);
 	const usesParametricEq = projectUsesParametricEqWorklet(project);
-	const needsParametricEq = usesParametricEq && !parametricEqWorklet.isLoaded(context);
-	const needsParametricEqWasm = usesParametricEq && !parametricEqWasmModules.has(context);
+	const needsParametricEq = usesParametricEq && !isParametricEqWorkletLoaded(context);
+	const needsParametricEqWasm = usesParametricEq && !getParametricEqWasmModule(context);
 	const usesNativePlugin = projectUsesNativePluginWorklet(project);
 	const usesAutoTune = projectUsesEffect(project, type => type === 'auto-tune');
 	if (!needsDynamics && !needsDelay && !needsBitcrusher && !needsBandDynamics && !needsAudacity && !needsParametricEq
@@ -195,22 +185,6 @@ export function warmAudacityWorklet(
 	});
 }
 
-export async function ensureParametricEqWorklet(context: BaseAudioContext): Promise<WebAssembly.Module> {
-	if (!context.audioWorklet?.addModule || typeof globalThis.AudioWorkletNode !== 'function') {
-		throw new Error('This browser cannot run the parametric EQ without bypassing it.');
-	}
-	let module = parametricEqWasmModules.get(context);
-	if (!(module instanceof WebAssembly.Module)) {
-		module = await loadParametricEqWasmModule();
-		if (!(module instanceof WebAssembly.Module)) {
-			throw new Error('The parametric EQ WASM module could not be compiled.');
-		}
-		parametricEqWasmModules.set(context, module);
-	}
-	await parametricEqWorklet.ensure(context);
-	return module;
-}
-
 function workletModuleLoadOnce(
 	moduleUrl: () => URL | string | Promise<URL | string>,
 ): AudioWorkletLoadOnce {
@@ -251,14 +225,6 @@ async function bitcrusherWorkletModuleUrl(): Promise<URL | string> {
 		return module.default;
 	}
 	return new URL('../bitcrusher-worklet.js', import.meta.url);
-}
-
-async function parametricEqWorkletModuleUrl(): Promise<URL | string> {
-	if (import.meta.env?.DEV || import.meta.env?.PROD) {
-		const module = await import('../parametric-eq/worklet.js?worker&url');
-		return module.default;
-	}
-	return new URL('../parametric-eq/worklet.js', import.meta.url);
 }
 
 function projectUsesDynamicsWorklet(project: EngineProject): boolean {

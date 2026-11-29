@@ -136,6 +136,15 @@ test('Soundscaper excludes the Web Audio clip scheduler in both production compo
 	}
 });
 
+test('Soundscaper excludes the Web Audio project effect loader in both production compositions', () => {
+	const consumer = resolve(repositoryRoot, 'src/common/editor/engine/project-refresh-handoff.ts');
+	const standIn = resolve(repositoryRoot, 'src/soundscaper/tracktion-project-effect-worklets.ts');
+	for (const composition of COMPOSITIONS) {
+		assert.equal(productSubstitutionForImport('./effect-worklets.ts', consumer, { ...composition, repositoryRoot }),
+			composition.productId === 'soundscaper' ? standIn : null);
+	}
+});
+
 interface ModuleImport {
 	readonly specifier: string;
 	readonly names: readonly string[];

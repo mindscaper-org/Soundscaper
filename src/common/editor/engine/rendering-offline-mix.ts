@@ -14,8 +14,8 @@ import { setOfflineAutoTuneControlWindows } from './auto-tune-control.ts';
 import { scheduleRenderTimeline } from './rendering-timeline.ts';
 import {
 	ensureProjectWorklets,
-	getParametricEqWasmModule,
 } from './effect-worklets.ts';
+import { getParametricEqWasmModule } from './parametric-eq-worklet.ts';
 import {
 	buildProjectGraph,
 	projectGraphLatencyFrames,

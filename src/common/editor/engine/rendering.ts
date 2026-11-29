@@ -21,8 +21,8 @@ import type { ScheduledChunkStreamUnderrun } from './clip-scheduler.ts';
 import { scheduleRenderTimeline } from './rendering-timeline.ts';
 import {
 	ensureProjectWorklets,
-	getParametricEqWasmModule,
 } from './effect-worklets.ts';
+import { getParametricEqWasmModule } from './parametric-eq-worklet.ts';
 import {
 	buildProjectGraph,
 	projectGraphLatencyFrames,

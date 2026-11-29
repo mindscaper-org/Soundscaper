@@ -3,7 +3,7 @@
 import { registerParallelStackPlayback, parallelStackWorkerCount, type ParallelStackPlaybackRequest } from '../../../engine/parallel-stack-playback.ts';
 import { publishParallelStackStatus, readParallelStackPreferences, parallelStackConfigurationRevision, type ParallelStackPreferences } from '../../../engine/parallel-stack-preferences.ts';
 import type { ProjectGraph } from '../../../engine/project-graph.ts';
-import { getParametricEqWasmModule } from '../../../engine/effect-worklets.ts';
+import { getParametricEqWasmModule } from '../../../engine/parametric-eq-worklet.ts';
 
 export interface ParallelStackRegistrationResources {
 	readonly preferences: () => ParallelStackPreferences;

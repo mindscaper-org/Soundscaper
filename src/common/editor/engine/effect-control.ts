@@ -21,7 +21,7 @@ import {
 } from './effect-rack.ts';
 import {
 	ensureParametricEqWorklet,
-} from './effect-worklets.ts';
+} from './parametric-eq-worklet.ts';
 import {
 	cloneMessageValue,
 	projectRackEffect,

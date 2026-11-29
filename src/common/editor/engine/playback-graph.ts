@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { getParametricEqWasmModule } from './effect-worklets.ts';
+import { getParametricEqWasmModule } from './parametric-eq-worklet.ts';
 import { buildProjectGraph, type ProjectGraph } from './project-graph.ts';
 import { prepareParallelStackPlayback, parallelStackPlaybackEnabled } from './parallel-stack-playback.ts';
 import { publishParallelStackStatus } from './parallel-stack-preferences.ts';

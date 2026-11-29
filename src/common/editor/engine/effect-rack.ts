@@ -34,8 +34,8 @@ import {
 	getAudacityPffftWasmModule,
 	isAudacityWorkletLoaded,
 	isDynamicsWorkletLoaded,
-	isParametricEqWorkletLoaded,
 } from './effect-worklets.ts';
+import { isParametricEqWorkletLoaded } from './parametric-eq-worklet.ts';
 import {
 	registerEffectAudioParam,
 } from './effect-parameter-bindings.ts';

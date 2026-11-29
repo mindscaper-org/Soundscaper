@@ -11,7 +11,7 @@ import {
 } from '../../../engine/parallel-stack-protocol.ts';
 import type { ParallelStackPlan } from '../../../engine/parallel-stack-types.ts';
 import type { ProjectGraph } from '../../../engine/project-graph.ts';
-import { getParametricEqWasmModule } from '../../../engine/effect-worklets.ts';
+import { getParametricEqWasmModule } from '../../../engine/parametric-eq-worklet.ts';
 import { createParallelStackEffectMailbox } from '../../../engine/parallel-stack-effect-mailbox.ts';
 import { registerParallelStackLiveControls } from '../../../engine/parallel-stack-live-controls.ts';
 import { sharedIdleEffectControl, sharedIdleEffectControls } from '../../../engine/idle-effect-host.ts';
