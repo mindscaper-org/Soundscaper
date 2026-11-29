@@ -66,7 +66,7 @@ export function automaticClipCrossfadeRanges<T>(
 	clips: readonly T[],
 	accessors: ClipOverlapAccessors<T>,
 	normalizeRanges: FrameRangeNormalizer = mergeFrameRanges,
-	overlaps: readonly PartialClipOverlap<T>[] = findPartialClipOverlaps(clips, accessors),
+	overlaps?: readonly PartialClipOverlap<T>[],
 ): Map<string, ClipCrossfadeRanges> {
 	const ranges = new Map<string, {
 		crossfadeInRanges: FrameRange[];
@@ -75,7 +75,21 @@ export function automaticClipCrossfadeRanges<T>(
 		String(accessors.id(clip)),
 		{ crossfadeInRanges: [], crossfadeOutRanges: [] },
 	]));
-	for (const overlap of overlaps) {
+	if (!overlaps && normalizeRanges === mergeFrameRanges && ranges.size === clips.length) {
+		const spans = clips.flatMap((clip) => {
+			const id = accessors.id(clip);
+			const duration = accessors.durationFrames(clip);
+			if (id == null || !(duration > 0)) return [];
+			const start = accessors.startFrame(clip);
+			return [{ id: String(id), start, end: start + duration }];
+		});
+		if (spans.every(({ start, end }) => Number.isFinite(start) && Number.isFinite(end))) {
+			mergeOverlappingEdges(spans.map(({ id, start, end }) => ({ id, start: -end, end: -start })), ranges, true);
+			mergeOverlappingEdges(spans, ranges, false);
+			return ranges;
+		}
+	}
+	for (const overlap of overlaps ?? findPartialClipOverlaps(clips, accessors)) {
 		ranges.get(String(accessors.id(overlap.left)))?.crossfadeOutRanges.push([
 			overlap.startFrame - overlap.leftStartFrame,
 			overlap.endFrame - overlap.leftStartFrame,
@@ -89,6 +103,28 @@ export function automaticClipCrossfadeRanges<T>(
 		crossfadeInRanges: normalizeRanges(value.crossfadeInRanges),
 		crossfadeOutRanges: normalizeRanges(value.crossfadeOutRanges),
 	}]));
+}
+
+type ClipSpan = Readonly<{ id: string; start: number; end: number }>;
+type MutableCrossfadeRanges = { crossfadeInRanges: FrameRange[]; crossfadeOutRanges: FrameRange[] };
+
+function mergeOverlappingEdges(spans: ClipSpan[], ranges: ReadonlyMap<string, MutableCrossfadeRanges>, reversed: boolean): void {
+	// All proper overlaps on the outgoing edge share its end. The earliest
+	// later start whose clip extends past that end covers the other windows.
+	// Reversing time applies the same scan to the incoming edge.
+	spans.sort((left, right) => left.start - right.start || right.end - left.end);
+	const candidates: ClipSpan[] = [];
+	for (let index = spans.length - 1; index >= 0; index -= 1) {
+		const clip = spans[index]!;
+		while (candidates.length && candidates.at(-1)!.end <= clip.end) candidates.pop();
+		const next = candidates.at(-1);
+		if (next && next.start < clip.end) {
+			const edges = ranges.get(clip.id)!;
+			if (reversed) edges.crossfadeInRanges.push([0, clip.end - next.start]);
+			else edges.crossfadeOutRanges.push([next.start - clip.start, clip.end - clip.start]);
+		}
+		candidates.push(clip);
+	}
 }
 
 /** Sort and merge touching or overlapping frame-boundary ranges. */

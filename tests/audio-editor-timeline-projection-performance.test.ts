@@ -19,6 +19,17 @@ void test('crossfade range preparation consumes one owned overlap analysis witho
 	assert.equal(reads, 0);
 });
 
+void test('merged crossfade edges match pairwise analysis for dense overlaps and tied boundaries', () => {
+	const clips = Array.from({ length: 180 }, (_, index) => ({
+		id: `clip-${index}`, start: index % 10 * 15, duration: 2 + index * 13 % 300,
+	}));
+	const accessors = { id: (clip: typeof clips[number]) => clip.id,
+		startFrame: (clip: typeof clips[number]) => clip.start, durationFrames: (clip: typeof clips[number]) => clip.duration };
+	const pairs = findPartialClipOverlaps(clips, accessors);
+	assert.ok(pairs.length > 2_000);
+	assert.deepEqual(automaticClipCrossfadeRanges(clips, accessors), automaticClipCrossfadeRanges(clips, accessors, undefined, pairs));
+});
+
 void test('annotation viewport queries preserve minimum-width regions, marker hit margins, order and retained focus', () => {
 	const annotations: RuntimeTimelineAnnotationProjection[] = Array.from({ length: 10_000 }, (_, index) => ({
 		id: String(index), sequenceId: 'main', kind: index % 2 ? 'marker' : 'region', anchor: 'sample', name: '', color: 'blue', batchId: null,
