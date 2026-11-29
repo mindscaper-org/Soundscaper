@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, execSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -20,7 +20,7 @@ if (process.argv.length > (coreDestination ? 4 : 3) || (process.argv.length > 2 
 	throw new Error('Usage: probe-tracktion-wasm.mjs [--graph | --browser | --build-browser | --build-browser-core DIRECTORY]');
 }
 if (browserBuild) {
-	execFileSync('npm', ['run', 'build'], { cwd: resolve(cache, '..'), stdio: 'inherit' });
+	execSync('npm run build', { cwd: resolve(cache, '..'), stdio: 'inherit' });
 	process.exit(0);
 }
 const sources = await provisionTracktionSources();

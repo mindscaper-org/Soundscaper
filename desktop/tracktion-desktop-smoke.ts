@@ -35,10 +35,10 @@ export async function probeTracktionDesktop(
 	}
 	const { webContents } = editor.window;
 	const existingEditor = await webContents.executeJavaScript(`new Promise((resolve) => {
-		const bound = () => document.querySelector('#kw-audio-editor-design-system[data-audio-editor-bound="true"]') !== null;
-		if (bound()) { resolve(true); return; }
+		const ready = () => document.querySelector('#kw-audio-editor-design-system[data-audio-editor-bound="true"][data-editor-ready="true"]:not([data-project-activation-pending="true"])') !== null;
+		if (ready()) { resolve(true); return; }
 		const observer = new MutationObserver(() => {
-			if (!bound()) return;
+			if (!ready()) return;
 			clearTimeout(timeout);
 			observer.disconnect();
 			resolve(true);
