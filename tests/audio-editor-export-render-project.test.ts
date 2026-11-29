@@ -26,15 +26,9 @@ import { cloneSoundscaperProject, createSoundscaperProject } from '../src/sounds
 /**
  * What an export renders is the projection playback renders, detached.
  *
- * Playback and export are the same render here, so the export document is a copy
- * of the delivery projection — and that projection is deliberately not canonical.
- * Folder media state is flattened onto the leaves under a marker the closed V23
- * record does not know, and a frozen track has had its render substituted and its
- * freeze record removed. Both export paths copied it with the product's canonical
- * clone, which validates, so exporting failed on exactly the documents that play:
- * a project with a folder, and a project with a fresh freeze. Worse, the throw
- * happened after the export flag was set and outside its cleanup, leaving the
- * editor stuck reporting an export in progress.
+ * Playback and export consume the same media. The detached export project
+ * carries the trusted folder projection and any verified freeze substitutions
+ * through to delivery.
  */
 
 const NOW = '2026-08-19T12:00:00.000Z';
@@ -56,7 +50,7 @@ test('the export document keeps a folder projection the canonical clone refuses'
 	assert.equal(track?.mute, true, 'the folder mute must still reach the leaf that inherits it');
 });
 
-test('the export document keeps a frozen track the canonical clone refuses', () => {
+test('the export document keeps the verified frozen audio in a canonical snapshot', () => {
 	const { project, freeze, derivedSource } = frozenFixture();
 	const playback = createSoundscaperAudioTrackFreezePlaybackService(
 		createSoundscaperPlaybackProjectService(), pcmStore(),
@@ -66,7 +60,7 @@ test('the export document keeps a frozen track the canonical clone refuses', () 
 		sourceContentIdentities: [{ sourceId: 'voice-source', contentSha256: CONTENT_SHA256 }],
 	});
 	const delivered = playback.projectForAudioRenderedFallbackDelivery(project).project;
-	assert.throws(() => cloneSoundscaperProject(delivered as never));
+	assert.doesNotThrow(() => cloneSoundscaperProject(delivered as never));
 
 	const exportProject = createExportRenderProject(delivered);
 	const clips = (exportProject as unknown as {
@@ -78,7 +72,7 @@ test('the export document keeps a frozen track the canonical clone refuses', () 
 	);
 });
 
-test('a frozen native delivery stem consumes its already-realized freeze requirement', () => {
+test('a frozen native delivery removes its realized freeze requirement before preparing a stem', () => {
 	const { project, freeze, derivedSource } = frozenFixture();
 	const playback = createSoundscaperAudioTrackFreezePlaybackService(
 		createSoundscaperPlaybackProjectService(), pcmStore(),
@@ -89,9 +83,12 @@ test('a frozen native delivery stem consumes its already-realized freeze require
 	});
 	const delivered = playback.projectForAudioRenderedFallbackDelivery(project).project;
 	const exportProject = createExportRenderProject(delivered);
+	assert.equal(project.featureRequirements.requirements.some(({ featureId }) => (
+		featureId === PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze
+	)), true, 'the authored project retains its freeze declaration');
 	assert.equal(exportProject.featureRequirements.requirements.some(({ featureId }) => (
 		featureId === PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze
-	)), true, 'the delivery projection still carries the declaration whose fallback it realized');
+	)), false, 'the delivery projection uses the verified PCM clip');
 
 	const stem = stemProject(exportProject as never, 'voice') as unknown as typeof project;
 	const track = stem.tracks.find(({ id }) => id === 'voice');
