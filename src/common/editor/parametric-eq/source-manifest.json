@@ -22,7 +22,12 @@
 		{ "path": "../staffpad/licenses/MUSL.txt", "sha256": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af" }
 	],
 	"sourceFiles": [
-		{ "path": "parametric_eq_wasm.cpp", "sha256": "bf872aa217d9ad9361a139556b54c3e40ee99e40856859e71727f22c92ab91b9", "origin": "soundscaper" },
+		{ "path": "parametric_eq_configuration.cpp", "sha256": "cf0727b87ccc45c602ff66963f8f5f805970dceff519219c443e75c09bf751c8", "origin": "soundscaper" },
+		{ "path": "parametric_eq_design.cpp", "sha256": "16f90fda3fca8a2fa99119d6e153e30999ab679da5bb89fd74da56fc96ae52c8", "origin": "soundscaper" },
+		{ "path": "parametric_eq_processing.cpp", "sha256": "f56137099b7aee43899373f531f7e91bcc21eb7f164ed8c5e58439b329c96872", "origin": "soundscaper" },
+		{ "path": "parametric_eq_processor.h", "sha256": "34fe0282f20cef8b7fca8cbfbe1197c9ee44abe6a3c1cc52860a70458c86d1f2", "origin": "soundscaper" },
+		{ "path": "parametric_eq_response.cpp", "sha256": "d1426dbfb56edb44e681253cc3985041124fc471aa4186139a9c9a2cf31618bf", "origin": "soundscaper" },
+		{ "path": "parametric_eq_wasm.cpp", "sha256": "dbed2bea513f8c4575d2fbe11f0f7cb7dea68732b6d4ccfa6a9532dc28ea6dcd", "origin": "soundscaper" },
 		{ "path": "parametric_eq_wasm.h", "sha256": "70ed84f17d6bffc380c4ca42724e483faf27461a8b8e06c657d9c81423670d8e", "origin": "soundscaper" },
 		{ "path": "vendor/signalsmith/vicanek_reference.h", "sha256": "cb3f88e036b3f3b9c28559129741323dc2d22de4d59784f4bd74e9d213e65601", "origin": "signalsmith-extracted" }
 	],
@@ -41,6 +46,10 @@
 		{ "path": "worklet.js", "sha256": "46a6861ccb73bcbdfe2728564d0de0fc6dd8e019fdbe54b26f053402b2904bbf" }
 	],
 	"compiledSources": [
+		"parametric_eq_configuration.cpp",
+		"parametric_eq_design.cpp",
+		"parametric_eq_processing.cpp",
+		"parametric_eq_response.cpp",
 		"parametric_eq_wasm.cpp"
 	],
 	"forbiddenRuntimeTokens": [
@@ -55,7 +64,7 @@
 	],
 	"wasm": {
 		"path": "parametric-eq.wasm",
-		"sha256": "4cfa05e8183c8d992237c6abb62dee4fa33aada9e3e56c31c09f8e03b9523af4",
+		"sha256": "10df1c328fd770ff9a4325844ef1c1b4e1e5a172d6904372f03752e5989b6182",
 		"maximumBytes": 262144,
 		"initialMemoryBytes": 1048576,
 		"maximumMemoryBytes": 1048576,

@@ -22,10 +22,10 @@ test('the pinned parametric EQ WASM passes its fixed-memory reproducibility audi
 	const audit = await auditParametricEqWasm();
 	assert.deepEqual(audit.findings, []);
 	assert.equal(audit.ok, true);
-	assert.equal(audit.wasmBytes, 50_489);
+	assert.equal(audit.wasmBytes, 49_642);
 	assert.equal(
 		audit.wasmSha256,
-		'4cfa05e8183c8d992237c6abb62dee4fa33aada9e3e56c31c09f8e03b9523af4',
+		'10df1c328fd770ff9a4325844ef1c1b4e1e5a172d6904372f03752e5989b6182',
 	);
 });
 

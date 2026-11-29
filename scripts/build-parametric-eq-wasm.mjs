@@ -36,7 +36,6 @@ verifyCompiler();
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), 'soundscaper-parametric-eq-wasm-'));
 try {
-	const objectPath = join(temporaryDirectory, 'parametric_eq_wasm.o');
 	const commonArguments = [
 		'-std=c++17',
 		'-O3',
@@ -53,20 +52,18 @@ try {
 		`-ffile-prefix-map=${root}=.`,
 		`-fdebug-prefix-map=${root}=.`,
 	];
-	run(emxx, [
-		...commonArguments,
-		'-c',
-		join(nativeDirectory, manifest.compiledSources[0]),
-		'-o',
-		objectPath,
-	]);
+	const objectPaths = manifest.compiledSources.map((source) => {
+		const object = join(temporaryDirectory, source + '.o');
+		run(emxx, [...commonArguments, '-c', join(nativeDirectory, source), '-o', object]);
+		return object;
+	});
 
 	const exportedFunctions = manifest.wasm.requiredExports
 		.filter((name) => name.startsWith('peq_'))
 		.map((name) => `_${name}`);
 	const temporaryOutput = join(temporaryDirectory, 'parametric-eq.wasm');
 	run(emxx, [
-		objectPath,
+		...objectPaths,
 		'-O3',
 		'-flto',
 		'-mno-simd128',
