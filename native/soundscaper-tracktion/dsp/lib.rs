@@ -4,6 +4,7 @@
 
 mod audacity_distortion;
 mod audacity_modulation;
+mod band_dynamics;
 mod bass_treble;
 mod bitcrusher;
 mod classic_filter;

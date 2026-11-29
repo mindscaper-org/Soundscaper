@@ -1,12 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { AUDACITY_EFFECT_DEFINITIONS, normalizeAudacityEffectParams } from '../common/editor/audacity-effects/manifest.js';
+import type { DynamicsAnalysisWindow } from '../common/editor/engine/dynamics-analysis-telemetry.ts';
+import { DEESSER_EFFECT_DEFINITION, isBandDynamicsEffect, MULTIBAND_COMPRESSOR_EFFECT_DEFINITION,
+	normalizeBandDynamicsParams, type DynamicsEffectType } from '../common/editor/first-party-effects/dynamics/definition.ts';
 import { NOISE_GATE_EFFECT_DEFINITION, normalizeNoiseGateParams } from '../common/editor/first-party-effects/standard/noise-gate-definition.ts';
 import { readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 
 export const tracktionRackPluginTypes = {
 	'noise-gate': 'soundscaperGate',
+	deesser: 'soundscaperDeesser',
+	'multiband-compressor': 'soundscaperMultibandCompressor',
 	'audacity-bass-treble': 'soundscaperBassTreble',
 	'audacity-classic-filters': 'soundscaperClassicFilter',
 	'audacity-phaser': 'soundscaperAudacityPhaser',
@@ -24,7 +29,7 @@ type Parameter = Readonly<{
 	even?: boolean;
 	options?: readonly Readonly<{ value: unknown }>[];
 }>;
-type AudacityFilterType = Exclude<TracktionRackSettingsType, 'noise-gate'>;
+type AudacityFilterType = Exclude<TracktionRackSettingsType, 'noise-gate' | DynamicsEffectType>;
 
 export type TracktionRackSettingsCommand = Readonly<{
 	kind: 'setRackEffectSettings';
@@ -33,7 +38,10 @@ export type TracktionRackSettingsCommand = Readonly<{
 	settings: Settings;
 }>;
 
+export type TracktionDynamicsAnalysisRequest = Readonly<{ kind: 'readDynamicsAnalysis'; rackId: string }>;
+
 const gateRanges = { ...NOISE_GATE_EFFECT_DEFINITION.ranges, stereoLink: [0, 1] } as const;
+const dynamicsRanges = { deesser: DEESSER_EFFECT_DEFINITION.ranges, 'multiband-compressor': MULTIBAND_COMPRESSOR_EFFECT_DEFINITION.ranges } as const;
 const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]>> = {
 	'noise-gate': ['lookahead'],
 	'audacity-classic-filters': ['family', 'direction', 'order'],
@@ -63,12 +71,13 @@ function inRange(number: unknown, minimum: number, maximum: number): number is n
 }
 
 export function readTracktionRackSettings(type: TracktionRackSettingsType, value: unknown): Settings {
-	if (type === 'noise-gate') {
-		const settings = readClosedDomainRecord(value, 'Tracktion Noise Gate settings', Object.keys(gateRanges));
-		return Object.fromEntries(Object.entries(gateRanges).map(([field, [minimum, maximum]]) => {
+	if (type === 'noise-gate' || isBandDynamicsEffect(type)) {
+		const ranges = type === 'noise-gate' ? gateRanges : dynamicsRanges[type];
+		const settings = readClosedDomainRecord(value, 'Tracktion dynamics settings', Object.keys(ranges));
+		return Object.fromEntries(Object.entries(ranges).map(([field, [minimum, maximum]]) => {
 			const number = settings[field];
 			if (!inRange(number, minimum, maximum) || (field === 'stereoLink' && !Number.isInteger(number))) {
-				throw new RangeError(`Invalid Tracktion Noise Gate parameter ${field}.`);
+				throw new RangeError(`Invalid Tracktion dynamics parameter ${field}.`);
 			}
 			return [field, number];
 		}));
@@ -89,6 +98,7 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 		const { stereoLink, ...numeric } = normalizeNoiseGateParams(input);
 		return readTracktionRackSettings(type, { ...numeric, stereoLink: stereoLink === 'linked' ? 1 : 0 });
 	}
+	if (isBandDynamicsEffect(type)) return normalizeBandDynamicsParams(type, input);
 	const settings = normalizeAudacityEffectParams(type, input) as Readonly<Record<string, unknown>>;
 	const fields = audacityFields(type);
 	return readTracktionRackSettings(type, Object.fromEntries(Object.entries(settings).map(([field, value]) =>
@@ -96,8 +106,26 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 }
 
 export function validateTracktionRackSettingsRequest(request: Readonly<Record<string, unknown>>): void {
-	if (typeof request.rackId !== 'string' || !/^[a-f0-9]{64}$/u.test(request.rackId) || !isTracktionRackSettingsType(request.effectType)) {
+	validateTracktionRackId(request.rackId);
+	if (!isTracktionRackSettingsType(request.effectType)) {
 		throw new TypeError('Invalid Tracktion rack effect settings handle.');
 	}
 	readTracktionRackSettings(request.effectType, request.settings);
+}
+
+export function validateTracktionRackId(rackId: unknown): void {
+	if (typeof rackId !== 'string' || !/^[a-f0-9]{64}$/u.test(rackId)) throw new TypeError('Invalid Tracktion rack ID.');
+}
+
+export function readTracktionDynamicsAnalysis(value: unknown): DynamicsAnalysisWindow | null {
+	if (value === null) return null;
+	const { sequence, effectType, frames, seconds, inputPeak, outputPeak, reductionDb } = readClosedDomainRecord(
+		value, 'Tracktion rack activity', ['sequence', 'effectType', 'frames', 'seconds', 'inputPeak', 'outputPeak', 'reductionDb']);
+	if (effectType !== 'multiband-compressor'
+		|| !inRange(sequence, 1, Number.MAX_SAFE_INTEGER) || !Number.isSafeInteger(sequence)
+		|| !inRange(frames, 1, Number.MAX_SAFE_INTEGER) || !Number.isSafeInteger(frames)
+		|| typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0
+		|| !inRange(inputPeak, 0, Number.MAX_VALUE) || !inRange(outputPeak, 0, Number.MAX_VALUE)
+		|| !inRange(reductionDb, -60.000001, 0)) throw new RangeError('Invalid Tracktion rack activity.');
+	return { sequence, effectType, frames, seconds, inputPeak, outputPeak, reductionDb };
 }

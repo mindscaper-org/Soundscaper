@@ -30,6 +30,27 @@ test('the detached Tracktion timeline keeps placed material and omits only take-
 	assert.deepEqual(project, authored);
 });
 
+for (const channelCount of [1, 6]) test(`Tracktion isolates an unwarped ${channelCount}-channel selection before effects processing`, () => {
+	const project = createSoundscaperProject({
+		sampleRate: 48_000, masterChannels: Math.max(2, channelCount),
+		sources: [{ id: 'source', sampleRate: 48_000, channelCount, frameCount: 12_000 }],
+		tracks: [{ id: 'track', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: 'source', timelineStartFrame: 1000, durationFrames: 6000,
+			sourceStartFrame: 2400, sourceDurationFrames: 6000, effectsActive: false }],
+	});
+	const projected = projectTracktionDryClip(project, {
+		trackId: 'track', startFrame: 900, endFrame: 6200, outputFrames: 5300,
+		includeMaster: false, includeTrackPan: false, respectMuteSolo: false,
+	});
+	assert.ok(projected);
+	assert.equal(projected.channelCount, channelCount);
+	assert.equal(projected.project.masterChannels, Math.max(2, channelCount));
+	assert.equal(projected.project.tracks[0]?.type === 'audio' && projected.project.tracks[0].pan, channelCount === 1 ? -1 : 0);
+	assert.equal(projected.project.clips[0]?.timelineStartFrame, 1000);
+	assert.equal(projected.project.clips[0]?.sourceStartFrame, 2400);
+	assert.ok(readTracktionEditorEdit(projected.project));
+});
+
 for (const channelCount of [1, 2]) test(`a dry take render preserves ${channelCount} source channels and absolute region clocks`, () => {
 	const audition = createAudioPreviewProject({
 		sampleRate: 48_000, masterChannels: channelCount,

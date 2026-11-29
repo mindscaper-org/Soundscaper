@@ -83,6 +83,9 @@ for (const [label, name, scales] of [
 	['clip Phaser', 'Phaser', { stages: 1, dryWet: 1, frequency: 1, phaseDegrees: 1, depth: 1, feedbackPercent: 1, outputGainDb: 1 }],
 	['clip Wahwah', 'Wahwah', { frequency: 1, phaseDegrees: 1, depthPercent: 1, resonance: 1, frequencyOffsetPercent: 1, outputGainDb: 1 }],
 	['clip Distortion with DC block', 'Distortion', { thresholdDb: 1, parameter1: 1, parameter2: 1 }],
+	['clip De-esser', 'De-esser', { frequency: 1, threshold: 1, reduction: 1, attack: 1, release: 1 }],
+	['clip Multiband Compressor', 'Multiband compressor', { lowCrossover: 1, highCrossover: 1, lowThreshold: 1,
+		lowRatio: 1, lowGain: 1, midThreshold: 1, midRatio: 1, midGain: 1, highThreshold: 1, highRatio: 1, highGain: 1, attack: 1, release: 1 }],
 ]) test(`Clip Properties adds ${name} to a 5.1 clip using Tracktion`, async ({ page }) => {
 	const scenario = multichannelRackCases.find(item => item.label === label);
 	const { project, source, expected, file } = await multichannelRackArchive(scenario, false);

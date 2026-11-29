@@ -4,7 +4,8 @@ import type { TracktionAudioDeviceCommand, TracktionAudioDeviceReply } from './t
 import type { TracktionAutomationCommand, TracktionAutomationPage } from './tracktion-automation-contract.ts';
 import type { TracktionEffectCommand, TracktionEffectInstallation, TracktionEffectPage } from './tracktion-effect-contract.ts';
 import type { TracktionFilterControl } from './tracktion-filter-contract.ts';
-import type { TracktionRackSettingsCommand } from './tracktion-rack-settings-contract.ts';
+import type { DynamicsAnalysisWindow } from '../common/editor/engine/dynamics-analysis-telemetry.ts';
+import type { TracktionDynamicsAnalysisRequest, TracktionRackSettingsCommand } from './tracktion-rack-settings-contract.ts';
 import type { TracktionRackControlCommand } from './tracktion-rack-control.ts';
 import type { TracktionEqControl, TracktionEqSpectrum, TracktionEqSpectrumRequest } from './tracktion-parametric-eq-contract.ts';
 import type { TracktionHostedOutputCommand, TracktionHostedOutputPacket } from './tracktion-hosted-output-contract.ts';
@@ -174,6 +175,7 @@ export type TracktionProjectCommand =
 	| (Session & Readonly<{ kind: 'transportObservation' }>)
 	| (Session & TracktionTransportCommand)
 	| (Session & TracktionEqSpectrumRequest)
+	| (Session & TracktionDynamicsAnalysisRequest)
 	| (Session & TracktionHostedOutputCommand)
 	| (Session & TracktionRecordingCommand)
 	| (Session & Readonly<{ kind: 'close' }>);
@@ -181,6 +183,7 @@ export type TracktionProjectCommand =
 export type TracktionProjectReply<Command extends TracktionProjectCommand> =
 	Command extends { kind: 'create' | 'open' } ? TracktionOpenedProject | null
 		: Command extends TracktionEqSpectrumRequest ? TracktionEqSpectrum | null
+		: Command extends TracktionDynamicsAnalysisRequest ? DynamicsAnalysisWindow | null
 		: Command extends { kind: 'project' } ? TracktionProjectPage
 			: Command extends { kind: 'trackAutomation' } ? TracktionAutomationPage
 				: Command extends { kind: 'clips' } ? TracktionClipPage

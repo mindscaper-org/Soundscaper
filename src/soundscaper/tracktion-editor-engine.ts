@@ -10,7 +10,7 @@ import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.t
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import { createTracktionAutomationPreview, hasTracktionResonantFilter } from './tracktion-automation-preview.ts';
 import { tracktionPlaybackFrame } from './tracktion-edit-projection.ts';
-import { createTracktionRackSettingsControl } from './tracktion-editor-rack-settings.ts';
+import { createTracktionDynamicsAnalysis, createTracktionRackSettingsControl } from './tracktion-editor-rack-settings.ts';
 import { createTracktionEditorEqControls } from './tracktion-editor-eq-controls.ts';
 import { createTracktionEditorScrub } from './tracktion-editor-scrub.ts';
 import { isTracktionHostedOutputRate } from './tracktion-hosted-output-contract.ts';
@@ -366,6 +366,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 		...tracktionTimelineRendering(() => project, () => existing.state().durationFrames, options),
 		...createTracktionEditorEqControls(engine, playback, activePlayingEdit),
 		configureRackEffect: createTracktionRackSettingsControl(engine, playback, activePlayingEdit),
+		readDynamicsAnalysis: createTracktionDynamicsAnalysis(playback, activePlayingEdit),
 		requiresRackEffectProjectSync: () => run?.state === 'playing' && active !== null,
 		loadProject(next, buffers, settings) {
 			replaceProject(next);

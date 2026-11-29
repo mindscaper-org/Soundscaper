@@ -10,6 +10,8 @@ import { setTimeout } from 'node:timers/promises';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { createAudacityLiveProcessor } from '../../../src/common/editor/audacity-effects/live.js';
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
+import { createDeesserProcessor } from '../../../src/common/editor/first-party-effects/deesser/dsp.ts';
+import { createMultibandCompressorProcessor } from '../../../src/common/editor/first-party-effects/multiband-compressor/dsp.ts';
 import { createTremoloProcessor } from '../../../src/common/editor/first-party-effects/standard/tremolo-dsp.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
@@ -204,6 +206,10 @@ for (const { type, initial, change, topology } of [
 		change: { bassDb: 7.2, volumeDb: 4.1 }, topology: null },
 	{ type: 'audacity-distortion', initial: { mode: 'even-harmonics', dcBlock: true, parameter1: 37, parameter2: 43 },
 		change: { parameter1: 83, parameter2: 71 }, topology: { dcBlock: false } },
+	{ type: 'deesser', initial: { frequency: 5750, threshold: -45.4, reduction: 16 },
+		change: { frequency: 2950, threshold: -30.2, attack: .004 }, topology: null },
+	{ type: 'multiband-compressor', initial: { lowCrossover: 280, lowThreshold: -36, midThreshold: -38, highThreshold: -42 },
+		change: { lowCrossover: 760, lowGain: 7, highRatio: 11, release: .043 }, topology: null },
 ] as const) {
 	test(`Tracktion retains ${type} state across an ordinary live edit`, async () => {
 		const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
@@ -217,10 +223,10 @@ for (const { type, initial, change, topology } of [
 		const { edit, media } = buildLegacyTracktionEdit(project);
 		const item = media.get(source.id);
 		assert.ok(item);
-		const input = [317, 828].map(frequency => Float32Array.from({ length: source.frameCount }, (_, frame) =>
+		const input = (type === 'deesser' ? [8113, 832] : [317, 828]).map(frequency => Float32Array.from({ length: source.frameCount }, (_, frame) =>
 			frame < 128 ? 0 : Math.round(6000 * Math.sin(2 * Math.PI * frame * frequency / sampleRate)) / 32_768));
 		const boundary = 8 * 128;
-		const filter = createAudacityLiveProcessor(type, sampleRate, initial);
+		const filter = hostedRackProcessor(type, sampleRate, width, initial);
 		const expected = input.map(() => new Float32Array(3 * boundary));
 		const settings = tracktionRackSettings(type, { ...initial, ...change });
 		const rackId = tracktionRackEffectId('track', 'track', 'filter');
@@ -239,7 +245,10 @@ for (const { type, initial, change, topology } of [
 					ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate });
 				}
 				assert.equal(ready.ready, true);
+				const activity = { kind: 'readDynamicsAnalysis', rackId } as const;
+				if (type === 'multiband-compressor') assert.equal(await peer.request(activity), null);
 				await peer.request({ kind: 'play', frame: 0 });
+				if (type === 'multiband-compressor') assert.equal(await peer.request(activity), null);
 				for (let block = 0; block < 3; block++) {
 					if (block === 1) {
 						if (topology) await assert.rejects(peer.request({ kind: 'setRackEffectSettings', rackId, effectType: type,
@@ -259,8 +268,31 @@ for (const { type, initial, change, topology } of [
 						assert.ok(Math.abs(actual - plane[start + frame]!) < 2e-6,
 							`${type} channel ${channel}, frame ${start + frame}: ${actual} versus ${plane[start + frame]}`);
 					}
+					if (block === 0 && type === 'multiband-compressor') {
+						const reading = await peer.request(activity);
+						assert.ok(reading);
+						assert.equal(reading.sequence, 1);
+						assert.ok(reading.frames >= Math.round(sampleRate / 60) && reading.frames <= frames);
+						assert.ok(Math.abs(reading.seconds - reading.frames / sampleRate) < 1e-12);
+						assert.ok(Math.abs(reading.inputPeak - peakPrefix(input, reading.frames)) < 2e-6);
+						assert.ok(Math.abs(reading.outputPeak - peakPrefix(expected, reading.frames)) < 2e-6);
+						assert.ok(reading.reductionDb < -.2);
+					}
 				}
 			} finally { await peer.close(); }
 		} finally { await rm(root, { recursive: true, force: true }); }
 	});
+}
+
+function hostedRackProcessor(type: string, sampleRate: number, channelCount: number, params: Readonly<Record<string, unknown>>) {
+	const create = type === 'deesser' ? createDeesserProcessor : type === 'multiband-compressor' ? createMultibandCompressorProcessor : null;
+	if (!create) return createAudacityLiveProcessor(type, sampleRate, params);
+	const processor = create({ sampleRate, channelCount, params });
+	return { updateParams: processor.updateParams, process(input: Float32Array[], output: Float32Array[]) {
+		processor.processBlock(input, output, output[0]!.length);
+	} };
+}
+
+function peakPrefix(channels: Float32Array[], frames: number): number {
+	return Math.max(...channels.flatMap(channel => Array.from(channel.subarray(0, frames), Math.abs)));
 }

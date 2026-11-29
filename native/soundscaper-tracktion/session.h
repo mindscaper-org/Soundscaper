@@ -266,6 +266,7 @@ public:
 
 private:
 	friend juce::var dispatchRackEffectSettings(Session&, const juce::DynamicObject&);
+	friend juce::var dispatchRackDynamicsAnalysis(Session&, const juce::DynamicObject&);
 	friend juce::var dispatchParametricEq(Session&, const juce::DynamicObject&, const juce::String&);
 	void watchAudioDevice();
 	struct State;

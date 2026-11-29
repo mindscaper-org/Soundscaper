@@ -2,6 +2,8 @@
 
 import { createAudacityLiveProcessor } from '../../../src/common/editor/audacity-effects/live.js';
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
+import { createDeesserProcessor } from '../../../src/common/editor/first-party-effects/deesser/dsp.ts';
+import { createMultibandCompressorProcessor } from '../../../src/common/editor/first-party-effects/multiband-compressor/dsp.ts';
 import { createStandardFilterProcessor } from '../../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import { createNoiseGateProcessor } from '../../../src/common/editor/first-party-effects/standard/noise-gate-dsp.ts';
 import { createTremoloProcessor } from '../../../src/common/editor/first-party-effects/standard/tremolo-dsp.ts';
@@ -10,14 +12,17 @@ import type { MixerEdgeV21, MixerStripV21 } from '../../../src/common/editor/mix
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 
-const sampleRate = 48_000;
+const defaultSampleRate = 48_000;
 const frameCount = 72_000;
 const delayFrames = 816;
-const delay = { time: delayFrames / sampleRate, mix: .6, feedback: .38 };
+const delay = { time: delayFrames / defaultSampleRate, mix: .6, feedback: .38 };
 const noiseGate = { threshold: -21, rangeDb: -42, attack: .014, hold: .021, release: .073, lookahead: .013781,
 	gateFrequency: 1201, stereoLink: 'linked' };
 const bassTreble = { bassDb: 8.5, trebleDb: -11.7, volumeDb: -3.2 };
 const distortion = { thresholdDb: -19.3, noiseFloorDb: -59.5, parameter1: 66.5, parameter2: 73.4, repeats: 3 };
+const deesser = { frequency: 5130, threshold: -37.4, reduction: 12.7, attack: .0013, release: .053 };
+const multiband = { lowCrossover: 253, highCrossover: 3670, lowThreshold: -28, lowRatio: 3, lowGain: 3,
+	midThreshold: -30, midRatio: 2, midGain: -2, highThreshold: -27, highRatio: 7, highGain: 4, attack: .012, release: .073 };
 const eq = { outputGain: -3.6, bands: [
 	{ id: 'low-cut', enabled: true, type: 'highpass', frequency: 89, gain: 0, q: .8, slope: 48 },
 	{ id: 'bell', enabled: true, type: 'peaking', frequency: 1105, gain: -12, q: 1.19, slope: 12 },
@@ -47,9 +52,9 @@ export const multichannelRackCases = [
 	{ label: 'group Tremolo', scope: 'group', type: 'tremolo', params: { waveform: 'triangle', phase: 80, depth: 50, frequency: 16 }, input: 6, width: 6 },
 	{ label: 'narrowing Master Tremolo', scope: 'master', type: 'tremolo', params: { waveform: 'sawtooth', phase: 42, depth: 72, frequency: 6.25 }, input: 6, width: 2 },
 	{ label: '32-channel Master Tremolo', scope: 'master', type: 'tremolo', params: { waveform: 'inverse-sawtooth', phase: 144, depth: 93, frequency: 88.125 }, input: 32, width: 32 },
-	{ label: 'clip Audacity Echo', scope: 'clip', type: 'audacity-echo', params: { delaySeconds: 1816.75 / sampleRate, decay: .72 }, input: 6, width: 6 },
-	{ label: 'narrowing Master Audacity Echo', scope: 'master', type: 'audacity-echo', params: { delaySeconds: 2017.75 / sampleRate, decay: .96 }, input: 6, width: 2 },
-	{ label: '32-channel Master Audacity Echo', scope: 'master', type: 'audacity-echo', params: { delaySeconds: 1027.75 / sampleRate, decay: .71 }, input: 32, width: 32 },
+	{ label: 'clip Audacity Echo', scope: 'clip', type: 'audacity-echo', params: { delaySeconds: 1816.75 / defaultSampleRate, decay: .72 }, input: 6, width: 6 },
+	{ label: 'narrowing Master Audacity Echo', scope: 'master', type: 'audacity-echo', params: { delaySeconds: 2017.75 / defaultSampleRate, decay: .96 }, input: 6, width: 2 },
+	{ label: '32-channel Master Audacity Echo', scope: 'master', type: 'audacity-echo', params: { delaySeconds: 1027.75 / defaultSampleRate, decay: .71 }, input: 32, width: 32 },
 	{ label: 'offset clip Tremolo', scope: 'clip', type: 'tremolo', params: { waveform: 'sine', phase: 36, depth: 100, frequency: 9.1 }, input: 6, width: 6 },
 	{ label: 'clip Parametric EQ', scope: 'clip', type: 'eq', params: eq, input: 6, width: 6 },
 	{ label: 'track Parametric EQ', scope: 'track', type: 'eq', params: eq, input: 2, width: 2 },
@@ -104,16 +109,29 @@ export const multichannelRackCases = [
 		label: `track Distortion ${mode}`, scope: 'track' as const, type: 'audacity-distortion' as const,
 		params: { ...distortion, mode }, input: 2, width: 2,
 	})),
+	{ label: 'clip De-esser', scope: 'clip', type: 'deesser', params: deesser, input: 6, width: 6 },
+	{ label: 'stereo Master De-esser', scope: 'master', type: 'deesser',
+		params: { ...deesser, frequency: 16_000 }, input: 6, width: 2 },
+	{ label: '32-channel Master De-esser', scope: 'master', type: 'deesser', params: deesser, input: 32, width: 32 },
+	{ label: '8 kHz track De-esser above Nyquist', scope: 'track', type: 'deesser', sampleRate: 8000,
+		params: { ...deesser, frequency: 16_000 }, input: 2, width: 2 },
+	{ label: 'clip Multiband Compressor', scope: 'clip', type: 'multiband-compressor', params: multiband, input: 6, width: 6 },
+	{ label: 'wide group Multiband Compressor', scope: 'group', type: 'multiband-compressor', params: multiband, input: 4, width: 6 },
+	{ label: '32-channel Master Multiband Compressor', scope: 'master', type: 'multiband-compressor',
+		params: { ...multiband, lowRatio: 1, midRatio: 1, highRatio: 1, lowGain: 0, midGain: 0, highGain: 0 }, input: 32, width: 32 },
+	{ label: '8 kHz track Multiband Compressor near Nyquist', scope: 'track', type: 'multiband-compressor', sampleRate: 8000,
+		params: { ...multiband, highCrossover: 3999 }, input: 2, width: 2 },
 ] as const;
 
 export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
+	const sampleRate = 'sampleRate' in scenario ? scenario.sampleRate : defaultSampleRate;
 	const source = createAudioSource({ id: 'programme', sampleRate, channelCount: scenario.input, frameCount });
 	const effect = { id: 'rack', type: scenario.type, params: scenario.params, enabled: true };
 	const offset = scenario.label === 'offset clip Tremolo' ? 7417 : 0;
 	const clip = createAudioClip({ id: 'clip', sourceId: source.id, timelineStartFrame: offset, durationFrames: frameCount - offset,
 		effects: active && scenario.scope === 'clip' ? [effect] : [] });
 	const voice = createAudioTrack({ id: 'voice', name: 'Voice', clipIds: [clip.id],
-		effects: active && scenario.scope === 'track' ? [effect] : [] });
+		effects: active && scenario.scope === 'track' ? [effect] : [] }, sampleRate);
 	const master = { kind: 'master' } as const;
 	const group = { kind: 'mixer-node', id: 'rack-group' } as const;
 	const base = createSoundscaperProject({ id: `wide-rack-${multichannelRackCases.indexOf(scenario)}`, sampleRate,
@@ -133,6 +151,12 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 	const pcm = Array.from({ length: scenario.input }, (_, channel) => Float32Array.from({ length: frameCount }, (_, frame) => {
 		const localFrame = frame - 544 - channel * 13;
 		if (localFrame < 0 || localFrame >= 35_000 || (channel === 3 && scenario.type !== 'delay')) return 0;
+		if (scenario.type === 'deesser' || scenario.type === 'multiband-compressor') {
+			const sibilance = localFrame % 8500 < 4200 ? (channel === 0 ? 14_000 : 2200) : 0;
+			const at = 2 * Math.PI * localFrame / sampleRate;
+			return Math.round(4608 * Math.sin((143 + channel * 7) * at)
+				+ 2600 * Math.sin((1055 + channel * 43) * at) + sibilance * Math.sin((7209 + channel * 451) * at)) / 32_768;
+		}
 		const level = scenario.type === 'audacity-distortion' ? 22_937
 			: scenario.type === 'noise-gate' && (channel % 2 !== 0 || (localFrame >= 12_000 && localFrame < 19_951)) ? 570 : 4608;
 		const frequency = scenario.label === 'track near-Nyquist Classic Filters' ? 23_999 : 517 + channel * 277;
@@ -171,6 +195,9 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 	} else if (scenario.type === 'bitcrusher') {
 		createBitcrusherProcessor({ params: scenario.params, sampleRate, channelCount: scenario.width })
 			.processBlock(input, expected, frameCount);
+	} else if (scenario.type === 'deesser' || scenario.type === 'multiband-compressor') {
+		const create = scenario.type === 'deesser' ? createDeesserProcessor : createMultibandCompressorProcessor;
+		create({ params: scenario.params, sampleRate, channelCount: scenario.width }).processBlock(input, expected, frameCount);
 	} else if (scenario.type === 'noise-gate') {
 		const gate = createNoiseGateProcessor({ params: scenario.params, sampleRate, channelCount: scenario.width });
 		const length = frameCount + gate.latencyFrames;

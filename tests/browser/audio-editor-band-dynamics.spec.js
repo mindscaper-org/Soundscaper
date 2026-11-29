@@ -1,22 +1,26 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { expect, test, longTone, monoTone, readFile } from './audio-editor-test-fixtures.js';
+import { createWavFixture, expect, test, longTone, monoTone, readFile } from './audio-editor-test-fixtures.js';
 import {
 	addRackEffect, bootEditor, chooseCommandAction, chooseNestedCommandAction, closeDialog,
 	collectClientErrors, effectSourceMetadata, importFiles, openEffectsForTrack, registerAudioEditorHooks, waitForEditor,
-	chooseDropdown, closeEffectsPanel, disableNativeSavePicker, openExportDialog,
+	chooseDropdown, closeEffectsPanel, commitInput, disableNativeSavePicker, openExportDialog,
 } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 
 test.describe('de-esser and multiband compressor', () => {
+	test.use({ bypassCSP: true });
 	registerAudioEditorHooks();
 	for (const effect of [
-		{ name: 'De-esser', category: 'Noise removal and repair', parameter: 'Maximum reduction', value: '12' },
-		{ name: 'Multiband compressor', category: 'Volume and compression', parameter: 'High threshold', value: '-36' },
+		{ name: 'De-esser', category: 'Noise removal and repair', parameter: 'Maximum reduction', value: '12', channels: 1 },
+		{ name: 'Multiband compressor', category: 'Volume and compression', parameter: 'High threshold', value: '-36', channels: 6 },
 	]) {
 		test(`${effect.name} opens from the menu, applies and undoes`, async ({ page }) => {
+			await observeTracktionRenders(page);
 			const errors = collectClientErrors(page);
 			const editor = await bootEditor(page, '/embed/en/');
-			await importFiles(editor, [monoTone]);
+			await importFiles(editor, [createWavFixture({ name: 'selection-tone.wav', frequency: 440, channelCount: effect.channels })]);
 			await chooseCommandAction(page, editor, 'Select', 'Select all');
 			await chooseNestedCommandAction(page, editor, 'Effect', [effect.category, effect.name]);
 			const dialog = page.getByRole('dialog', { name: 'Apply effect', exact: true });
@@ -27,12 +31,14 @@ test.describe('de-esser and multiband compressor', () => {
 			await dialog.getByRole('button', { name: 'Apply to selection', exact: true }).click();
 			await expect(dialog).toBeHidden();
 			await expect.poll(async () => (await effectSourceMetadata(page)).some(source =>
-				String(source.name).toLowerCase().includes(effect.name.toLowerCase()))).toBe(true);
+				source.channelCount === effect.channels && String(source.name).toLowerCase().includes(effect.name.toLowerCase()))).toBe(true);
+			expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 38_400 }]);
 			await editor.getByRole('button', { name: 'Undo', exact: true }).click();
 			expect(errors).toEqual([]);
 		});
 
-		test(`${effect.name} loads its worklet and retains rack settings after reload`, async ({ page }) => {
+		test(`${effect.name} plays through Tracktion and retains rack settings after reload`, async ({ page }) => {
+			await installTracktionListeningCapture(page);
 			const errors = collectClientErrors(page);
 			const editor = await bootEditor(page, '/embed/en/');
 			await importFiles(editor, [monoTone]);
@@ -47,6 +53,7 @@ test.describe('de-esser and multiband compressor', () => {
 			await closeDialog(dialog);
 			await editor.getByRole('button', { name: 'Play', exact: true }).click();
 			await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+			await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0)).toBeGreaterThan(4800);
 			await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 			await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 			await page.reload();
@@ -59,8 +66,9 @@ test.describe('de-esser and multiband compressor', () => {
 			expect(errors).toEqual([]);
 		});
 
-		test(`${effect.name} renders through the offline export worklet`, async ({ page }) => {
+		test(`${effect.name} renders through Tracktion WASM export`, async ({ page }) => {
 			await disableNativeSavePicker(page);
+			await observeTracktionRenders(page);
 			const errors = collectClientErrors(page);
 			const editor = await bootEditor(page, '/embed/en/');
 			await importFiles(editor, [monoTone]);
@@ -82,11 +90,13 @@ test.describe('de-esser and multiband compressor', () => {
 			}
 			expect(bytes.toString('ascii', offset, offset + 4)).toBe('data');
 			expect(bytes.subarray(offset + 8).some(value => value !== 0)).toBe(true);
+			expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toHaveLength(1);
 			expect(errors).toEqual([]);
 		});
 	}
 
-	test('multiband compressor reuses the live compressor input and output graph', async ({ page }) => {
+	test('Multiband compressor shows Tracktion activity and changes gain on the running insert', async ({ page }) => {
+		await installTracktionListeningCapture(page);
 		const errors = collectClientErrors(page);
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [longTone]);
@@ -101,22 +111,27 @@ test.describe('de-esser and multiband compressor', () => {
 		await expect(dialog.locator('.audio-editor-audacity-layout__card')).toHaveCount(0);
 		await expect(dialog.locator('[data-multiband-compressor-group="low"]')).toBeVisible();
 
-		await dialog.getByRole('spinbutton', { name: 'Low threshold', exact: true }).fill('-48');
-		await dialog.getByRole('spinbutton', { name: 'Low threshold', exact: true }).press('Tab');
-		await dialog.getByRole('spinbutton', { name: 'Low ratio', exact: true }).fill('20');
-		await dialog.getByRole('spinbutton', { name: 'Low ratio', exact: true }).press('Tab');
-		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		const threshold = dialog.getByRole('spinbutton', { name: 'Low threshold', exact: true });
+		await commitInput(threshold, '-48');
+		await commitInput(dialog.getByRole('spinbutton', { name: 'Low ratio', exact: true }), '20');
+		await commitInput(dialog.getByRole('spinbutton', { name: 'Mid ratio', exact: true }), '1');
+		await commitInput(dialog.getByRole('spinbutton', { name: 'High ratio', exact: true }), '1');
+		await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
 		await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 
 		const activity = dialog.locator('[data-dynamics-activity]');
 		await expect(activity.locator('[data-dynamics-activity-input]')).not.toHaveText('—');
 		await expect(activity.locator('[data-dynamics-activity-output]')).not.toHaveText('—');
-		await expect.poll(
-			async () => Number.parseFloat(String(await activity.locator('[data-dynamics-activity-reduction]').textContent())
-				.replace(/[^\d.-]/gu, '')),
-			{ timeout: 10_000 },
-		).toBeLessThan(0);
-		await editor.getByRole('button', { name: 'Pause', exact: true }).click();
+		const reduction = async () => Number.parseFloat(String(await activity.locator('[data-dynamics-activity-reduction]').textContent())
+			.replace(/[^\d.-]/gu, ''));
+		await expect.poll(reduction).toBeLessThan(-6);
+		await commitInput(threshold, '0');
+		await expect.poll(reduction).toBeGreaterThan(-.5);
+		expect(await page.evaluate(() => {
+			const { streams, rackEdits } = globalThis.__tracktionListening;
+			return { outputStreams: streams.length, threshold: rackEdits.at(-1)?.settings.lowThreshold };
+		})).toEqual({ outputStreams: 1, threshold: 0 });
+		await editor.getByRole('button', { name: 'Stop', exact: true }).press('Enter');
 		expect(errors).toEqual([]);
 	});
 });

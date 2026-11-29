@@ -5,6 +5,7 @@
 #include "dsp/audacity_filters.h"
 #include "dsp/bass_treble.h"
 #include "peer_rack_controls.h"
+#include "session_band_dynamics.h"
 #include "session_rack_settings.h"
 
 #include <algorithm>
@@ -182,21 +183,22 @@ struct Distortion
 	}
 };
 
-class AudacityFilterBase : public te::Plugin
+class RackInsertBase : public te::Plugin
 {
 public:
 	using Plugin::Plugin;
 	virtual bool update(const juce::String& type, const juce::DynamicObject&) = 0;
+	virtual juce::var readDynamics() = 0;
 };
 
 template <typename Filter>
-class AudacityFilterPlugin final : public AudacityFilterBase
+class RackInsertPlugin final : public RackInsertBase
 {
 public:
 	static constexpr auto xmlTypeName = Filter::xmlType;
 
-	explicit AudacityFilterPlugin(te::PluginCreationInfo info) : AudacityFilterBase(info) { restorePluginStateFromValueTree(state); }
-	~AudacityFilterPlugin() override { notifyListenersOfDeletion(); }
+	explicit RackInsertPlugin(te::PluginCreationInfo info) : RackInsertBase(info) { restorePluginStateFromValueTree(state); }
+	~RackInsertPlugin() override { notifyListenersOfDeletion(); }
 
 	juce::String getName() const override { return Filter::name; }
 	juce::String getPluginType() override { return xmlTypeName; }
@@ -244,11 +246,17 @@ public:
 	bool update(const juce::String& type, const juce::DynamicObject& request) override
 	{
 		if (type != Filter::effectType) return false;
-		if (request.getProperties().size() != Filter::fields) throw std::invalid_argument("The Tracktion filter settings are malformed");
+		if (request.getProperties().size() != Filter::fields) throw std::invalid_argument("The Tracktion rack settings are malformed");
 		const auto next = Filter::read(request);
 		if (!Filter::compatible(authored, next)) throw std::invalid_argument("Changing filter topology requires a new playback graph");
 		settings.store(next);
 		return true;
+	}
+
+	juce::var readDynamics() override
+	{
+		if constexpr (requires { Filter::analysis(processor); }) return Filter::analysis(processor);
+		return {};
 	}
 
 private:
@@ -260,35 +268,50 @@ private:
 	double rate = 48'000, startTime = 0;
 	int channels = 2;
 };
+
+te::Plugin* findRackInsert(te::Edit& edit, const juce::DynamicObject& request)
+{
+	const auto id = peer_request::text(request, "rackId", 64);
+	if (id.length() != 64 || !id.containsOnly("abcdef0123456789"))
+		throw std::invalid_argument("The Tracktion rack ID is invalid");
+	for (auto* plugin : te::getAllPlugins(edit, false))
+		if (plugin && plugin->state.getProperty("soundscaperRackId").toString() == id) return plugin;
+	return nullptr;
+}
 }
 
-void registerAudacityFilterPlugins(te::Engine& engine)
+void registerRackInsertPlugins(te::Engine& engine)
 {
 	auto& plugins = engine.getPluginManager();
-	plugins.createBuiltInType<AudacityFilterPlugin<BassTreble>>();
-	plugins.createBuiltInType<AudacityFilterPlugin<ClassicFilter>>();
-	plugins.createBuiltInType<AudacityFilterPlugin<PhaserFilter>>();
-	plugins.createBuiltInType<AudacityFilterPlugin<WahwahFilter>>();
-	plugins.createBuiltInType<AudacityFilterPlugin<Distortion>>();
+	plugins.createBuiltInType<RackInsertPlugin<BassTreble>>();
+	plugins.createBuiltInType<RackInsertPlugin<ClassicFilter>>();
+	plugins.createBuiltInType<RackInsertPlugin<PhaserFilter>>();
+	plugins.createBuiltInType<RackInsertPlugin<WahwahFilter>>();
+	plugins.createBuiltInType<RackInsertPlugin<Distortion>>();
+	plugins.createBuiltInType<RackInsertPlugin<DeesserInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<MultibandInsert>>();
 }
 
 juce::var dispatchRackEffectSettings(Session& session, const juce::DynamicObject& request)
 {
 	using namespace peer_request;
 	requireFields(request, { "rackId", "effectType", "settings" });
-	const auto id = text(request, "rackId", 64);
 	const auto type = text(request, "effectType", 24);
 	const auto* settings = request.getProperty("settings").getDynamicObject();
-	if (id.length() != 64 || !id.containsOnly("abcdef0123456789") || !settings)
-		throw std::invalid_argument("The Tracktion rack settings are invalid");
-	for (auto* plugin : te::getAllPlugins(*session.state->edit, false))
+	if (!settings) throw std::invalid_argument("The Tracktion rack settings are invalid");
+	if (auto* plugin = findRackInsert(*session.state->edit, request))
 	{
-		if (!plugin || plugin->state.getProperty("soundscaperRackId").toString() != id) continue;
 		if (type == "noise-gate" && updateNoiseGatePlugin(*plugin, *settings)) return peer_reply::transportView(session);
-		if (auto* filter = dynamic_cast<AudacityFilterBase*>(plugin); filter && filter->update(type, *settings))
+		if (auto* filter = dynamic_cast<RackInsertBase*>(plugin); filter && filter->update(type, *settings))
 			return peer_reply::transportView(session);
-		break;
 	}
 	throw std::invalid_argument("The Tracktion rack insert is unavailable");
+}
+
+juce::var dispatchRackDynamicsAnalysis(Session& session, const juce::DynamicObject& request)
+{
+	peer_request::requireFields(request, { "rackId" });
+	auto* insert = dynamic_cast<RackInsertBase*>(findRackInsert(*session.state->edit, request));
+	return session.isPlaying() && insert && insert->isEnabled() ? insert->readDynamics() : juce::var {};
 }
 }

@@ -1,13 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { DynamicsAnalysisWindow } from '../common/editor/engine/dynamics-analysis-telemetry.ts';
 import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
 import { projectRackEffect } from '../common/editor/engine/project-effects.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import type { TracktionProjectBridge } from './tracktion-project-contract.ts';
-import { canUpdateTracktionRackSettings, isTracktionRackSettingsType, tracktionRackEffectId, tracktionRackSettings } from './tracktion-rack-settings-contract.ts';
+import { canUpdateTracktionRackSettings, isTracktionRackSettingsType, readTracktionDynamicsAnalysis,
+	tracktionRackEffectId, tracktionRackSettings } from './tracktion-rack-settings-contract.ts';
 
 type ConfigureRackEffect = EnginePublicApi['configureRackEffect'];
 type ActiveEdit = Readonly<{ project: EngineProject; sessionId: string }>;
+type Activity = { key: string; reading: DynamicsAnalysisWindow | null; sourceSequence: number; pending: boolean; nextRead: number };
 
 export function createTracktionRackSettingsControl(engine: Pick<EnginePublicApi, 'configureRackEffect'>, bridge: TracktionProjectBridge,
 	active: () => ActiveEdit | null): ConfigureRackEffect {
@@ -33,5 +36,34 @@ export function createTracktionRackSettingsControl(engine: Pick<EnginePublicApi,
 		const rackId = tracktionRackEffectId(scope, targetId, effectId);
 		void bridge.request({ kind: 'setRackEffectSettings', sessionId: current.sessionId, rackId, effectType, settings }).catch(console.error);
 		return ++revision;
+	};
+}
+
+export function createTracktionDynamicsAnalysis(bridge: TracktionProjectBridge, active: () => ActiveEdit | null): EnginePublicApi['readDynamicsAnalysis'] {
+	let activity: Activity | null = null;
+	let sequence = 0;
+	return (scope, targetId, effectId) => {
+		const edit = active();
+		const effect = edit && projectRackEffect(edit.project, scope, targetId, effectId);
+		if (!edit || effect?.type !== 'multiband-compressor' || effect.enabled === false || effect.bypassed === true) {
+			activity = null;
+			return null;
+		}
+		const rackId = tracktionRackEffectId(scope, targetId, effectId);
+		const key = edit.sessionId + rackId;
+		if (activity?.key !== key) activity = { key, reading: null, sourceSequence: 0, pending: false, nextRead: 0 };
+		const current = activity;
+		const now = performance.now();
+		if (!current.pending && now >= current.nextRead) {
+			current.pending = true;
+			current.nextRead = now + 32;
+			void bridge.request({ kind: 'readDynamicsAnalysis', sessionId: edit.sessionId, rackId }).then(value => {
+				const reading = readTracktionDynamicsAnalysis(value);
+				if (reading && reading.sequence === current.sourceSequence) return;
+				current.sourceSequence = reading?.sequence ?? 0;
+				current.reading = reading ? { ...reading, sequence: ++sequence } : null;
+			}).catch(() => { current.reading = null; }).finally(() => { current.pending = false; });
+		}
+		return current.reading;
 	};
 }

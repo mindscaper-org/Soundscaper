@@ -20,7 +20,7 @@ const FRAME_INTERVAL_MS = 33;
  * Effects that can say what they are doing.
  *
  * The Audacity compressor and limiter and the first-party multiband compressor
- * report their readings from their live worklets. The native rack compressor
+ * report readings from the running processor. The native rack compressor
  * and limiter are browser DynamicsCompressorNodes and the legacy compressor runs
  * over a whole selection, so none of those can report; an empty panel would read
  * as a fault.

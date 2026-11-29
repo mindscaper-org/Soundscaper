@@ -438,7 +438,7 @@ const juce::Array<Clip*>& ClipOwner::getClips() const]=]
         return dynamic_cast<const VolumeAndPanPlugin*> (plugin) == nullptr
             && type != "soundscaperGate" && type != "soundscaperBassTreble"
             && type != "soundscaperClassicFilter" && type != "soundscaperAudacityPhaser" && type != "soundscaperWahwah"
-            && type != "soundscaperDistortion";
+            && type != "soundscaperDistortion" && type != "soundscaperDeesser" && type != "soundscaperMultibandCompressor";
     });]=] code "${code}")
 	string(REPLACE
 		[=[    else
