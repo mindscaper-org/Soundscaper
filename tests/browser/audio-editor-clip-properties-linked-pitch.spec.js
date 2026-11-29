@@ -13,6 +13,41 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 
 test.describe('Tracktion clip speed', () => {
 	test.use({ browserCoverage: false, bypassCSP: true });
+	test('preserves voice resonances when pitching a clip and playing it at speed through Tracktion', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		await observeTracktionRenders(page);
+		await installTracktionListeningCapture(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		const voice = harmonicVoice();
+		await importFiles(editor, [voice]);
+		const clip = clipByName(editor, voice.name);
+		let properties = await openClipProperties(page, editor, clip);
+		await commitInput(clipField(properties, 'pitchCents'), '12');
+		await expectClipMediaSettingChecked(properties, 'Optimize for voice / preserve formants', false);
+		await closeClipProperties(properties);
+		const shifted = await exportSamples(page, editor);
+		properties = await openClipProperties(page, editor, clip);
+		await chooseClipMediaSetting(properties, 'Optimize for voice / preserve formants');
+		await expectClipMediaSettingChecked(properties, 'Optimize for voice / preserve formants', true);
+		await closeClipProperties(properties);
+		const preserved = await exportSamples(page, editor);
+		expect(preserved).toHaveLength(72_000);
+		expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual(Array(2).fill({ start: 0, end: 72_000 }));
+		expect(voiceAmplitude(shifted, 1320)).toBeGreaterThan(voiceAmplitude(shifted, 660) * 2);
+		assertVoiceResonances(preserved);
+
+		await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+		await editor.getByRole('button', { name: 'Play options', exact: true }).click();
+		const preservePitch = editor.getByRole('menuitem', { name: 'Preserve pitch', exact: true });
+		if (await preservePitch.getAttribute('aria-checked') === 'true') await preservePitch.click();
+		await editor.getByRole('slider', { name: 'Playback speed', exact: true }).fill('2');
+		await page.keyboard.press('Escape');
+		await editor.getByRole('button', { name: 'Play at speed', exact: true }).click();
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 })
+			.toBeGreaterThan(31_200);
+		assertVoiceResonances(await page.evaluate(() => globalThis.__tracktionListening.streams[0]), 2);
+	});
+
 	for (const linked of [true, false]) test(`${linked ? 'linked' : 'independent'} clip speed plays and exports through Tracktion`, async ({ page }) => {
 		await disableNativeSavePicker(page);
 		await observeTracktionRenders(page);
@@ -56,6 +91,38 @@ test.describe('Tracktion clip speed', () => {
 		expect(Math.max(...baked.map((value, frame) => Math.abs(value - before[frame])))).toBeLessThan(.0001);
 	});
 });
+
+function harmonicVoice() {
+	const wave = createWavFixture({ name: 'Harmonic voice.wav', frequency: 110, duration: 1.5, channelCount: 1 });
+	const weights = Array.from({ length: 20 }, (_, i) => {
+		const f = 110 * (i + 1);
+		return .12 * Math.exp(-(((f - 660) / 145) ** 2)) + .08 * Math.exp(-(((f - 1540) / 195) ** 2)) + .09 / (1 + i);
+	});
+	for (let frame = 0; frame < 72_000; ++frame) {
+		const phase = 2 * Math.PI * 110 * frame / 48_000;
+		const sample = weights.reduce((sum, weight, i) => sum + weight * Math.sin((i + 1) * phase), 0);
+		wave.buffer.writeInt16LE(Math.round(sample * 32_767), 44 + frame * 2);
+	}
+	return wave;
+}
+
+function voiceAmplitude(samples, frequency) {
+	let sine = 0;
+	let cosine = 0;
+	for (let frame = 12_000; frame < 31_200; ++frame) {
+		const phase = 2 * Math.PI * frequency * frame / 48_000;
+		sine += samples[frame] * Math.sin(phase);
+		cosine += samples[frame] * Math.cos(phase);
+	}
+	return 2 * Math.hypot(sine, cosine) / 19_200;
+}
+
+function assertVoiceResonances(samples, rate = 1) {
+	const amplitude = frequency => voiceAmplitude(samples, frequency * rate);
+	expect(amplitude(220)).toBeGreaterThan(Math.max(.001, amplitude(110) * 3));
+	expect(amplitude(660)).toBeGreaterThan(amplitude(1320) * 2);
+	expect(amplitude(1540)).toBeGreaterThan(amplitude(3080) * 2);
+}
 
 test.describe('clip properties pitch and normalization', () => {
 	registerAudioEditorHooks();

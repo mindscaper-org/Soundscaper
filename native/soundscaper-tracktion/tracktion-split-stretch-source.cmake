@@ -88,5 +88,8 @@ function(soundscaper_patch_tracktion_split_stretch_graph input output)
             speed = soundscaper_split_stretch::loopPlaybackRate (clip);
         }
         else if (! clip.usesTimeStretchedProxy())]=] code "${code}")
+	string(REPLACE "        double speed = 1.0;"
+		"        double speed = soundscaper_split_stretch::playbackRate (clip);"
+		code "${code}")
 	set(${output} "${code}" PARENT_SCOPE)
 endfunction()

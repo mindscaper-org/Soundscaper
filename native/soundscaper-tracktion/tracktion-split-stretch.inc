@@ -60,10 +60,29 @@ inline std::optional<ClipPosition> loopPeriod (const AudioClipBase& clip)
     return ClipPosition { { {}, period }, origin };
 }
 
+inline double playbackRate (const AudioClipBase& clip)
+{
+    const auto rate = static_cast<double> (clip.state.getProperty ("soundscaperStretchPlaybackRate", 1.0));
+    if (rate == 1.0 || ! (rate >= 0.01 && rate <= 3.0) || ! supportsWindow (clip))
+        return 1.0;
+    const auto position = clip.getPosition();
+    const auto length = position.getLength().inSeconds() * rate;
+    const auto offset = position.getOffset().inSeconds() * rate;
+    const auto maximum = Edit::getMaximumEditEnd().inSeconds();
+    if (! (length > 0.0 && length <= maximum && offset >= 0.0 && offset <= maximum))
+        return 1.0;
+    return rate;
+}
+
 inline std::optional<ClipPosition> proxyWindow (const AudioClipBase& clip)
 {
     if (const auto period = loopPeriod (clip))
         return period;
+    if (const auto rate = playbackRate (clip); rate != 1.0)
+    {
+        const auto position = clip.getPosition();
+        return ClipPosition { { {}, position.getLength() * rate }, position.getOffset() * rate };
+    }
     return read (clip);
 }
 

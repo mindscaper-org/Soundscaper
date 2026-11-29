@@ -168,6 +168,10 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			const source = media.get(clip.sourceId)?.source;
 			if (!source) throw new Error('The Soundscaper clip is missing its audio source.');
 			const timing = legacyMidiClipTiming(project, clip, source, playbackRate);
+			if (timing.formantStretch) {
+				if (timelineOnly) return undefined;
+				unsupported('MIDI clip’s formant-preserving transform');
+			}
 			return { score, timing, mix: legacyMidiChannelMix(score, clip, source, timing) };
 		});
 		const clipSynth = instrument && (midiRacks.size > 0
@@ -272,7 +276,8 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');
 	}
-	const { offset, speed, pitch, stretchMode, warp, loop } = legacyTracktionClipTime(project, { ...clip, durationFrames, timelineStartFrame }, source, playbackRate);
+	const { offset, speed, pitch, stretchMode, warp, loop, stretchPlaybackRate } =
+		legacyTracktionClipTime(project, { ...clip, durationFrames, timelineStartFrame }, source, playbackRate);
 	const { windows, ...fades } = legacyTracktionFades(clip, crossfades, durationFrames, sampleRate * playbackRate, offset);
 	const envelope = legacyTracktionClipEnvelope(clip.envelope, durationFrames, sampleRate * playbackRate, offset);
 	const children = [warp, windows, envelope].filter(Boolean).concat(rack?.plugins ?? []);
@@ -281,8 +286,10 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 		...(groupID !== undefined && { groupID }),
 		offset, speed, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
 		...(loop && { ...loop, soundscaperClipLoop: true }),
+		...(stretchPlaybackRate !== undefined && { soundscaperStretchPlaybackRate: stretchPlaybackRate }),
 		isReversed: clip.reversed, elastiqueMode: stretchMode,
 		...(pitch && { pitchChange: pitch }),
+		...(pitch && clip.preserveFormants && { elastiqueOptions: '1/0/0/1/64' }),
 		...((rack || envelope) && { soundscaperClipRackTail: rack?.tail ?? 0 }),
 		mute: gain === 0, gain: gain === 0 ? 0 : 20 * Math.log10(gain),
 		...fades,

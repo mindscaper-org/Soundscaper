@@ -9,6 +9,7 @@ import { legacyTracktionLinearRate, legacyTracktionWarp } from './tracktion-lega
 type ResolvedClip = AudioClipLeaf & Readonly<{ durationFrames: number; timelineStartFrame: number }>;
 type TracktionClipTime = Readonly<{
 	offset: number; speed: number; pitch: number; stretchMode: number; warp?: string;
+	stretchPlaybackRate?: number;
 	loop?: Readonly<{ loopStart: number; loopLength: number; soundscaperLoopProxyRate?: number }>;
 }>;
 
@@ -34,8 +35,9 @@ export function legacyTracktionClipTime(project: AudioWarpRuntimeProject, clip: 
 	if (loop) {
 		const stretch = pitch !== 0 || preservePitchOnRetime;
 		const sourceRate = clip.sourceDurationFrames / source.sampleRate / duration;
-		if (stretch && (sourceRate < .01 || sourceRate > 20 || duration * source.sampleRate < 1
-			|| (pitch !== 0 && clip.preserveFormants))) throw unsupported('this independent clip loop stretch');
+		if (stretch && (sourceRate < .01 || sourceRate > 20 || duration * source.sampleRate < 1)) {
+			throw unsupported('this independent clip loop stretch');
+		}
 		const playedRate = sourceRate * playbackRate;
 		// Tracktion adds the source loop origin when wrapping the clip-relative offset.
 		return { offset: loop.offsetFrames / project.sampleRate / playbackRate,
@@ -43,14 +45,14 @@ export function legacyTracktionClipTime(project: AudioWarpRuntimeProject, clip: 
 			loop: { loopStart: position / playedRate, loopLength: duration / playbackRate,
 				...(stretch && { soundscaperLoopProxyRate: playbackRate }) } };
 	}
-	if (preservePitchOnRetime) {
-		const speed = clip.sourceDurationFrames / source.sampleRate / duration;
+	if (pitch !== 0 || preservePitchOnRetime) {
+		if (geometryChangesRate && !preservePitchOnRetime) throw unsupported('this independent clip pitch');
+		const speed = preservePitchOnRetime ? clip.sourceDurationFrames / source.sampleRate / duration : 1;
 		// Tracktion's stock clip stretch ratio range.
-		if (speed < .01 || speed > 20 || playbackRate !== 1
-			|| (pitch !== 0 && clip.preserveFormants)) throw unsupported('this independent clip stretch');
-		return { offset: position / speed, speed, pitch, stretchMode: 15 };
+		if (speed < .01 || speed > 20) throw unsupported('this independent clip stretch');
+		return { offset: position / speed / playbackRate, speed, pitch, stretchMode: 15,
+			...(playbackRate !== 1 && { stretchPlaybackRate: playbackRate }) };
 	}
-	if (pitch !== 0 && (geometryChangesRate || playbackRate !== 1 || clip.preserveFormants)) throw unsupported('this independent clip pitch');
 	if (geometryChangesRate) return rateMap(legacyTracktionLinearRate(duration / playbackRate, offsetFrames, offsetFrames + clip.sourceDurationFrames));
 	return { offset: position / playbackRate, speed: playbackRate, pitch, stretchMode: 0 };
 }

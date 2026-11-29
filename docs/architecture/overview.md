@@ -279,7 +279,11 @@ end frame, accounting for graph latency. Dragging the playhead uses the same
 bounded transport for short scrub auditions and leaves the cursor paused at
 the last dragged position. Tracktion renders independent clip pitch changes
 with its stretch proxy and checks that the playback graph can read that proxy
-before starting the audition. Play selected frequencies uses the
+before starting the audition. The clip's formant option enables compensation
+in the bundled Signalsmith stretcher. MIDI clips with that transform pass their
+synthesized source through the same proxy and keep their score editable.
+Varispeed applies the transport rate after the independent clip transform.
+Play selected frequencies uses the
 same time bound and adds a filter to Tracktion's final device output stage.
 The filter is scoped to audition playback and leaves the Edit and offline
 render graph unchanged. For supported varispeed playback, the temporary Edit

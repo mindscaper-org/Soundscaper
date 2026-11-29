@@ -101,18 +101,11 @@ test('independent MIDI clip speed and pitch and project playback speed use Track
 	expect(await page.evaluate(() => globalThis.staffPadPlaybacks)).toBe(0);
 });
 
-test('MIDI formant-preserving playback still renders its source on demand', async ({ page }) => {
+test('MIDI formant-preserving pitch plays and exports through Tracktion', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
 	await observeStaffPad(page);
-	await page.addInitScript(() => {
-		globalThis.compatibilityPcm = [];
-		const start = AudioBufferSourceNode.prototype.start;
-		AudioBufferSourceNode.prototype.start = function (...args) {
-			if (this.context instanceof AudioContext && this.buffer) {
-				globalThis.compatibilityPcm.push(Array.from(this.buffer.getChannelData(0).slice(0, 4_800)));
-			}
-			return Reflect.apply(start, this, args);
-		};
-	});
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	const buffer = Buffer.from(writeMidiFile({ sampleRate: 48_000, tempos: [], signatures: [], tracks: [
 		{ name: 'Voice finish', durationFrames: 192_000, notes: [
@@ -125,12 +118,14 @@ test('MIDI formant-preserving playback still renders its source on demand', asyn
 	await chooseClipMediaSetting(properties, 'Optimize for voice / preserve formants');
 	await expectClipMediaSettingChecked(properties, 'Optimize for voice / preserve formants', true);
 	await closeClipProperties(properties);
-	expect(await page.evaluate(() => globalThis.staffPadPlaybacks)).toBe(0);
+	const pcm = await exportSamples(page, editor);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 192_000 }]);
+	assertTone(pcm, 12_000, 659.26);
+	await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => globalThis.staffPadPlaybacks)).toBe(1);
-	await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-	await expect.poll(() => page.evaluate(() => globalThis.compatibilityPcm.some(samples =>
-		samples.some(sample => Math.abs(sample) > .02)))).toBe(true);
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0)).toBeGreaterThan(16_800);
+	assertTone(await page.evaluate(() => globalThis.__tracktionListening.streams[0]), 12_000, 659.26);
+	expect(await page.evaluate(() => globalThis.staffPadPlaybacks)).toBe(0);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 });
 

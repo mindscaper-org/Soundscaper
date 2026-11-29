@@ -46,6 +46,19 @@ void TimeStretcher::preroll (const float* const* inChannels, int frames)
 }
 
 int TimeStretcher::getFramesNeeded() const]=] code "${code}")
+	# Use the clip's existing formant option for the bundled Signalsmith backend.
+	string(REPLACE "TimeStretcher::Mode mode, bool realtime)"
+		"TimeStretcher::Mode mode, bool realtime, bool preserveFormants)"
+		code "${code}")
+	string(REPLACE "        const bool splitComputation = realtime;"
+		"        stretch.setFormantFactor (1.0f, preserveFormants);\n        const bool splitComputation = realtime;"
+		code "${code}")
+	string(REPLACE [=[            juce::ignoreUnused (options);
+            stretcher = std::make_unique<SignalsmithStretcher> (sourceSampleRate, samplesPerBlock, numChannels,
+                                                                mode, realtime);]=]
+		[=[            stretcher = std::make_unique<SignalsmithStretcher> (sourceSampleRate, samplesPerBlock, numChannels,
+                                                                mode, realtime, options.preserveFormants);]=]
+		code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${stretch}" CONTENT "${code}" @ONLY)
 
 	# The original file belongs to Soundscaper's project, so there may be no

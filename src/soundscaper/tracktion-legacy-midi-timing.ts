@@ -18,13 +18,11 @@ export function legacyMidiClipTiming(project: SoundscaperProject, clip: AudioCli
 	const independent = !clip.linkPitchAndTempo && (clip.pitchCents !== 0 || clip.speedRatio !== 1
 		|| (clip.anchor === 'musical' && clip.musicalExtent === 'beat'));
 	const rate = (clip.sourceDurationFrames * project.sampleRate) / (durationFrames * source.sampleRate);
-	if (independent && clip.preserveFormants && (clip.pitchCents !== 0 || rate !== 1)) {
-		throw new UnsupportedTracktionProjection('Tracktion cannot represent this MIDI clip’s formant-preserving transform.');
-	}
+	const formantStretch = independent && clip.preserveFormants && (clip.pitchCents !== 0 || rate !== 1);
 	const framesPerSecond = source.sampleRate * rate * playbackRate;
 	const oscillatorRate = independent ? playbackRate : rate * playbackRate;
 	const transpose = (independent ? clip.pitchCents / 100 : 0) + 12 * Math.log2(oscillatorRate);
-	return { start, duration, durationFrames, projectRate, framesPerSecond, oscillatorRate, transpose,
+	return { start, duration, durationFrames, projectRate, framesPerSecond, oscillatorRate, transpose, formantStretch,
 		offset: clip.sourceStartFrame / framesPerSecond };
 }
 

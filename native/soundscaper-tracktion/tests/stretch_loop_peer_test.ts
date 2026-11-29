@@ -12,19 +12,20 @@ import { createSoundscaperProject } from '../../../src/soundscaper/editor-projec
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
-for (const { sampleRate, sourceFrames, period, pitchCents, reversed, playbackRate } of [
+for (const { sampleRate, sourceFrames, period, pitchCents, reversed, playbackRate, preserveFormants = false } of [
 	{ sampleRate: 48_000, sourceFrames: 30_000, period: 15_000, pitchCents: 700, reversed: false, playbackRate: 1 },
+	{ sampleRate: 48_000, sourceFrames: 30_000, period: 15_000, pitchCents: 700, reversed: false, playbackRate: 2, preserveFormants: true },
 	{ sampleRate: 48_000, sourceFrames: 19_200, period: 19_200, pitchCents: -300, reversed: true, playbackRate: 1 },
 	{ sampleRate: 44_100, sourceFrames: 24_251, period: 13_238, pitchCents: -300, reversed: false, playbackRate: 2 },
 ]) {
-	void test(`Tracktion matches stretched cycles over 1,000 repeats at ${sampleRate} Hz (reverse=${reversed}, transport=${playbackRate})`, async () => {
+	void test(`Tracktion matches stretched cycles over 1,000 repeats at ${sampleRate} Hz (reverse=${reversed}, transport=${playbackRate}, formants=${preserveFormants})`, async () => {
 		const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 		assert.ok(executable);
 		const projectRate = 48_000;
 		const source = { id: 'source', sampleRate, frameCount: 48_000, channelCount: 2 };
 		const offset = 1_218, secondStart = 3 * period;
 		const clip = { sourceId: source.id, sourceStartFrame: 4_800, sourceDurationFrames: sourceFrames,
-			speedRatio: (sourceFrames * projectRate) / (period * sampleRate), pitchCents, reversed };
+			speedRatio: (sourceFrames * projectRate) / (period * sampleRate), pitchCents, reversed, preserveFormants };
 		const project = createSoundscaperProject({ sampleRate: projectRate, sources: [source],
 			tracks: [{ id: 'keys', type: 'audio', clipIds: ['short', 'long'] }], clips: [
 				{ ...clip, id: 'short', timelineStartFrame: 0, durationFrames: period * 2,

@@ -64,7 +64,26 @@ test('stages a loop with its independent stretch and the separate transport rate
 	assert.ok(projectForTracktionEdit(project));
 	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true, playbackRate: 2 });
 	assert.match(edit, /length="0\.5" offset="0\.03125" speed="2"[^>]*loopStart="0\.0625" loopLength="0\.125"[^>]*soundscaperLoopProxyRate="2"[^>]*elastiqueMode="15" pitchChange="7"/u);
-	assert.equal(projectForTracktionEdit({ ...project, clips: [{ ...project.clips[0]!, preserveFormants: true }] }), null);
+	const voice = { ...project, clips: [{ ...project.clips[0]!, preserveFormants: true }] };
+	assert.ok(projectForTracktionEdit(voice));
+	assert.match(buildLegacyTracktionEdit(voice, { timelineOnly: true, playbackRate: 2 }).edit,
+		/soundscaperLoopProxyRate="2"[^>]*elastiqueMode="15"[^>]*elastiqueOptions="1\/0\/0\/1\/64"/u);
+});
+
+test('stages MIDI formant preservation after synthesis and keeps the authored score', () => {
+	const clip = createMidiClip({ id: 'voice', sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000,
+		pitchCents: 700, preserveFormants: true,
+		notes: [{ id: 'n', pitch: 69, startFrame: 0, durationFrames: 48_000, channel: 0, velocity: 100 }] });
+	const project = createSoundscaperProject({ sampleRate: 48_000, clips: [clip],
+		sources: [{ id: 'source', frameCount: 48_000, channelCount: 1 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+	});
+	assert.ok(projectForTracktionEdit(project));
+	const { edit, omitMedia } = buildLegacyTracktionEdit(project, { timelineOnly: true, playbackRate: 2 });
+	assert.match(edit, /<AUDIOCLIP [^>]*length="0\.5"[^>]*elastiqueMode="15"[^>]*pitchChange="7"[^>]*elastiqueOptions="1\/0\/0\/1\/64"/u);
+	assert.doesNotMatch(edit, /<MIDICLIP|type="4osc"/u);
+	assert.equal(omitMedia('source'), false);
+	assert.throws(() => buildLegacyTracktionEdit(project), /MIDI clip’s formant-preserving transform/u);
 });
 
 test('projects warped MIDI and library instruments through their playable waveform sources', () => {
