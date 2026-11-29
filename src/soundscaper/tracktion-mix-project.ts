@@ -3,12 +3,17 @@
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import { reconcileProjectOwnedFeatureRequirements } from '../common/editor/project-owned-feature-requirements.ts';
 import { isRuntimeProjectProjection } from '../common/editor/runtime-clip-projection.ts';
+import { inheritTrackFolderMediaStateProjectionV12, isTrackFolderMediaStateProjectionV12 } from '../common/editor/track-folder-media-runtime.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
+import { unwrapTracktionFolderProjection } from './tracktion-folder-snapshot.ts';
 
-export function isTracktionMixProject(project: unknown): project is SoundscaperProject {
-	try { return validateSoundscaperProject(project); }
+export function readTracktionMixProject(input: unknown): SoundscaperProject | null {
+	try {
+		const project = unwrapTracktionFolderProjection(persistedMixProject(input));
+		return validateSoundscaperProject(project) ? project : null;
+	}
 	catch (error) {
-		if (error instanceof TypeError || error instanceof RangeError) return false;
+		if (error instanceof TypeError || error instanceof RangeError) return null;
 		throw error;
 	}
 }
@@ -17,8 +22,8 @@ export function projectTracktionMix(project: unknown, { includeMaster, respectMu
 	const bypassMaster = includeMaster === false;
 	const bypassMuteSolo = respectMuteSolo === false;
 	if (!bypassMaster && !bypassMuteSolo) return project;
-	const persisted = persistedMixProject(project);
-	if (!isTracktionMixProject(persisted)) return null;
+	const persisted = readTracktionMixProject(project);
+	if (!persisted) return null;
 
 	const { master, mixer } = persisted;
 	const edges = bypassMaster ? mixer.edges.filter(({ destination }) =>
@@ -29,6 +34,7 @@ export function projectTracktionMix(project: unknown, { includeMaster, respectMu
 		master: bypassMaster ? { ...master, gain: 1, pan: 0, mute: false, solo: false, effects: [], effectsActive: false }
 			: bypassMuteSolo ? clearMuteSolo(master) : master,
 		tracks: bypassMuteSolo ? persisted.tracks.map(track => track.type === 'audio' ? clearMuteSolo(track) : track) : persisted.tracks,
+		trackFolders: bypassMuteSolo ? persisted.trackFolders.map(clearMuteSolo) : persisted.trackFolders,
 		mixer: {
 			...mixer,
 			edges,
@@ -57,11 +63,12 @@ function persistedMixProject(project: unknown): unknown {
 	if (snapshot.projectBin.clips.length || snapshot.timelineAnnotations?.length
 		|| clips.some(({ kind }) => kind !== 'audio')) return null;
 	// Restore the clip's authored coordinates before staging the isolated Edit.
-	return { ...snapshot, clips: clips.map(({ timelineStartFrame, durationFrames, timelineEndFrame: _timelineEnd,
+	const restored = { ...snapshot, clips: clips.map(({ timelineStartFrame, durationFrames, timelineEndFrame: _timelineEnd,
 		sourceEndFrame: _sourceEnd, sequenceStartFrame: _sequenceStart, sequenceEndFrame: _sequenceEnd,
 		coordinateDomain: _domain, ...clip }) => ({
 		...clip,
 		...(clip.anchor === 'sample' && { timelineStartFrame }),
 		...(clip.musicalExtent !== 'beat' && { durationFrames }),
 	})) };
+	return isTrackFolderMediaStateProjectionV12(project) ? inheritTrackFolderMediaStateProjectionV12(project, restored) : restored;
 }

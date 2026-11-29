@@ -16,7 +16,8 @@ import type { RationalInput } from '../common/editor/timeline-time.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 import { isTracktionPlaybackRate, type TracktionEditProjection } from './tracktion-edit-projection.ts';
-import { buildLegacyTracktionAutomation, legacyFaderPosition } from './tracktion-legacy-automation.ts';
+import { materializeTracktionFolderState } from './tracktion-folder-snapshot.ts';
+import { buildLegacyTracktionAutomation, legacyFaderPosition, tracktionClosedMute } from './tracktion-legacy-automation.ts';
 import { legacyTracktionClipTime } from './tracktion-legacy-clip-time.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionClipRack, legacyTracktionEffects } from './tracktion-legacy-effects.ts';
@@ -36,14 +37,15 @@ function unsupported(feature: string): never {
 	throw new UnsupportedTracktionProjection(`This Soundscaper project uses ${feature}, which Tracktion project conversion does not support yet.`);
 }
 
-export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewTrackId, playbackRate = 1, timelineOnly = false }: TracktionEditProjection = {}) {
+export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTrackId, playbackRate = 1, timelineOnly = false }: TracktionEditProjection = {}) {
+	const project = timelineOnly ? materializeTracktionFolderState(input) : input;
 	const { sampleRate, master, tempoMap } = project;
 	if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
 	const varispeed = playbackRate !== 1;
 	const projectBinOutsideTimeline = timelineOnly || varispeed;
 	if (project.masterChannels !== 2 || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
 	if (project.nativePluginStates.length) unsupported('plug-in state');
-	if (project.sequences.length !== 1 || project.trackFolders.length) unsupported('multiple sequences or track folders');
+	if (project.sequences.length !== 1 || (!timelineOnly && project.trackFolders.length)) unsupported('multiple sequences or track folders');
 	const signatureMap = project.signatureMap as unknown as SignatureMap;
 	const dynamicMusicalTiming = tempoMap.events.length > 1 || signatureMap.events.length > 1;
 	const tempoSequence = buildLegacyTracktionTempo(tempoMap, signatureMap, sampleRate);
@@ -58,6 +60,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioWarp
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze)
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.masteringSequences)
+			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.trackFolders)
 			&& !(projectBinOutsideTimeline && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
@@ -92,8 +95,8 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 	const midiFallbacks = new Set<string>();
 	const retainedSources = new Set<string>();
 	const volume = (strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted = false, curves?: string, channelCount = 2) =>
-		element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(muted ? 0 : strip.gain),
-			pan: strip.pan, soundscaperPanChannels: channelCount }, curves);
+		element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(strip.gain),
+			pan: strip.pan, soundscaperPanChannels: channelCount }, muted ? tracktionClosedMute : curves);
 	const { explicitMutes } = routing;
 	const muteState = (strip: Pick<AudioTrackLeaf, 'mute' | 'solo'>) =>
 		({ mute: !explicitMutes && strip.mute, solo: !explicitMutes && strip.solo });
@@ -109,13 +112,13 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			strip: source, detectorFor: effectId => routing.detector(source, effectId), automationFor: effectId => automation.effect(source, effectId),
 		}),
 			...sends.filter(({ position }) => position === 'pre-fader').map(send),
-			volume(strip, faderMuted, faderMuted ? undefined : curves?.xml, channelCount),
+			volume(strip, faderMuted, curves?.xml, channelCount),
 			...sends.filter(({ position }) => position === 'post-fader').map(send)];
 	};
 	const masterStrip = { kind: 'master' } as const;
 	const masterCurves = automation.strip(masterStrip);
 	const masterMuted = (master.mute && !masterCurves?.mute) || routing.masterOutputSilent || !routing.soloOpen(masterStrip);
-	const masterVolume = element('MASTERVOLUME', {}, volume(master, masterMuted, masterMuted ? undefined : masterCurves?.xml));
+	const masterVolume = element('MASTERVOLUME', {}, volume(master, masterMuted, masterCurves?.xml));
 	const masterEffects = legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate, {
 		strip: masterStrip, detectorFor: effectId => routing.detector(masterStrip, effectId), automationFor: effectId => automation.effect(masterStrip, effectId),
 	});

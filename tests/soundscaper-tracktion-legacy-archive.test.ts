@@ -4,10 +4,38 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { legacySoundscaperArchive } from '../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
+import { stemProject } from '../src/common/editor/controller/export/temporary-export.ts';
+import { projectTrackFolderMediaStateV12, TRACK_FOLDER_STATE_PROJECTION_MARKER } from '../src/common/editor/track-folder-media-runtime.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { projectForTracktionEdit } from '../src/soundscaper/tracktion-editor-render.ts';
 import { stageLegacyTracktionArchive } from '../src/soundscaper/tracktion-legacy-archive.ts';
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
 import { rewriteScapeManifest } from './helpers/scape-archive-rewrite.js';
+import { tracktionFolderProject } from './helpers/tracktion-folder-project.ts';
+
+test('Tracktion staging keeps trusted folder gates and isolated stem overrides out of the saved project', () => {
+	const project = tracktionFolderProject({ mute: true, solo: true });
+	const media = projectTrackFolderMediaStateV12(project);
+	const staged = projectForTracktionEdit(media);
+	assert.ok(staged);
+	assert.equal(Object.hasOwn(staged, TRACK_FOLDER_STATE_PROJECTION_MARKER), false);
+	assert.deepEqual(staged.tracks.map(track => track.type === 'audio' && [track.mute, track.solo]),
+		[[true, false], [true, true], [false, false]]);
+	assert.equal(staged.automationLanes.length, 0);
+	assert.equal(project.automationLanes.length, 1);
+	assert.equal(project.trackFolders[0]!.mute, true);
+	assert.equal(project.trackFolders[1]!.solo, true);
+	assert.deepEqual(staged.mixer, project.mixer);
+	assert.equal(projectForTracktionEdit({ ...media }), null, 'a copied marker cannot grant custody');
+	assert.throws(() => buildLegacyTracktionEdit(project), /track folders/u);
+	const { edit } = buildLegacyTracktionEdit(staged, { timelineOnly: true });
+	assert.match(edit, /<TRACK [^>]*name="Ambience"[^>]*>\s*<PLUGIN [^>]*type="auxsend"[^>]*\/>\s*<PLUGIN [^>]*type="volume"[^>]*>\s*<SOUNDSCAPERMUTE>\s*<POINT time="0" value="1"/u);
+
+	const stem = projectForTracktionEdit(stemProject(media, 'ambience'));
+	assert.ok(stem);
+	assert.deepEqual(stem.tracks.map(track => track.type === 'audio' && [track.mute, track.solo]),
+		[[true, false], [false, false], [true, false]]);
+});
 
 test('the Tracktion archive converter checks the PCM digest before writing an Edit', async () => {
 	const original = await legacySoundscaperArchive();

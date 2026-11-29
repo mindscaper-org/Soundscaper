@@ -19,7 +19,7 @@ import {
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { canStageTracktionEdit } from '../src/soundscaper/tracktion-editor-render.ts';
+import { projectForTracktionEdit } from '../src/soundscaper/tracktion-editor-render.ts';
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
 
 import { deferred, MemoryFreezeStore } from './helpers/freeze-memory-store.ts';
@@ -85,7 +85,7 @@ test('browser freeze actions accept detached controller snapshots through render
 	assert.deepEqual(playbackProjection.requiredAudioSourceIds, ['voice-freeze-1']);
 	assert.equal(projectedTrack(playbackProjection.project).effectsActive, false);
 	assert.equal(projectedClip(playbackProjection.project).sourceId, 'voice-freeze-1');
-	assert.equal(canStageTracktionEdit(playbackProjection.project), true);
+	assert.ok(projectForTracktionEdit(playbackProjection.project));
 	assert.equal(buildLegacyTracktionEdit(playbackProjection.project, { timelineOnly: true }).omitMedia('voice-source'), true);
 	const reopenedPlayback = createSoundscaperAudioTrackFreezePlaybackService(
 		createSoundscaperPlaybackProjectService(),
@@ -115,7 +115,7 @@ test('browser freeze actions accept detached controller snapshots through render
 	assert.equal(degradedPlayback.getFreezeStatus(current, 'voice'), 'unknown');
 	const degradedProjection = degradedPlayback.projectForPlayback(current).project;
 	assert.equal(projectedClip(degradedProjection).sourceId, 'voice-source');
-	assert.equal(canStageTracktionEdit(degradedProjection), true);
+	assert.ok(projectForTracktionEdit(degradedProjection));
 	assert.equal(buildLegacyTracktionEdit(degradedProjection, { timelineOnly: true }).omitMedia('voice-freeze-1'), true);
 	degradedPlayback.dispose();
 	store.seed('voice-freeze-1', [Float32Array.from({ length: 8 }, (_, index) => (index + 1) / 8)]);

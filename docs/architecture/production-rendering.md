@@ -207,6 +207,14 @@ and is implemented by
 [`folder-mixer-graph-v21.ts`](../../src/common/editor/folder-mixer-graph-v21.ts).
 Code should not infer a second bus hierarchy from track nesting.
 
+Tracktion playback and delivery use the authored group assignments for
+nested folders. The temporary Scape snapshot carries the resolved leaf mute
+and solo states while retaining group gains, routes, and detector taps.
+Tracktion closes the post-fader gate for inherited mute, keeping pre-fader
+audio available and preventing leaf automation or gain previews from
+reopening it. Individual clip and stem renders preserve their isolated
+programme override while retaining the detector gates in their snapshot.
+
 Plugin delay compensation (PDC) is derived runtime state. It depends on the
 validated graph, active effect latencies, and sample rate and is never persisted
 in the project. The graph-owned compiler in

@@ -37,7 +37,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	const sidechains = buildTracktionSidechains(edges, width, sends.length, nextId, addSend, curves);
 	// A native track mute can prevent pre-fader signals from entering the
 	// graph. Keep the sources running when these taps or mute lanes need them.
-	const explicitMutes = sidechains.detectors.length > 0
+	const explicitMutes = project.trackFolders.length > 0 || sidechains.detectors.length > 0
 		|| edges.some(edge => edge.kind === 'send' && edge.enabled && edge.position === 'pre-fader')
 		|| project.automationLanes.some(({ address }) => address.kind === 'strip' && address.parameterId === 'mute');
 	const soloOpen = explicitMutes ? createProjectSoloGainResolverV21(project.mixer, tracks, true) : undefined;

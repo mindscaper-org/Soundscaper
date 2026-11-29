@@ -23,8 +23,8 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 		...host,
 		async open(project, signal, rate) {
 			const projection = rate === undefined ? undefined : { playbackRate: rate };
-			if (!(await import('./tracktion-editor-render.ts')).canStageTracktionEdit(project, projection)) return null;
-			return await host.stage(project, signal, projection);
+			const staged = (await import('./tracktion-editor-render.ts')).projectForTracktionEdit(project, projection);
+			return staged ? await host.stage(staged, signal, projection) : null;
 		},
 	};
 }

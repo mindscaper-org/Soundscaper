@@ -122,6 +122,8 @@ export function tracktionConstantGain(value: number): string {
 	return envelope([{ frame: 0, value, linear: false }], 'SOUNDSCAPERGAIN', 1);
 }
 
+export const tracktionClosedMute = envelope([{ frame: 0, value: 1, linear: false }], 'SOUNDSCAPERMUTE', 1);
+
 function seconds(frame: number, framesPerSecond: number): number {
 	const time = frame / framesPerSecond;
 	if (!Number.isFinite(time) || time < 0 || time > 48 * 3600) throw unsupported('position');

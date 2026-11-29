@@ -15,7 +15,7 @@ import { projectTracktionDryClip } from './tracktion-dry-clip-project.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionEdit } from './tracktion-legacy-edit.ts';
-import { isTracktionMixProject, projectTracktionMix } from './tracktion-mix-project.ts';
+import { projectTracktionMix, readTracktionMixProject } from './tracktion-mix-project.ts';
 import {
 	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
 	type TracktionRenderFile, type TracktionSnapshotRenderRange,
@@ -55,8 +55,8 @@ export function createTracktionAudioMixStream(store: AudioEditorProjectStore): O
 		if (!desktop || typeof desktop.readRenderFile !== 'function') return null;
 		const range = mixRange(options, isTracktionFileRenderRange);
 		if (!range || (!preferStreaming && isTracktionSnapshotRenderRange(range.start, range.end))) return null;
-		const snapshotProject = projectTracktionMix(project, options);
-		if (!canStageTracktionEdit(snapshotProject)) return null;
+		const snapshotProject = projectForTracktionEdit(projectTracktionMix(project, options));
+		if (!snapshotProject) return null;
 		const { discard, ...snapshot } = range;
 		const file = await renderDesktopArchive(desktop, snapshotProject, store, snapshot, signal, true);
 		if (file instanceof ArrayBuffer) throw new Error('Tracktion did not return a render file.');
@@ -98,10 +98,11 @@ export function createTracktionSpeedMixRenderer(store: AudioEditorProjectStore):
 	};
 }
 
-async function renderProject(project: unknown, range: RenderRange, store: AudioEditorProjectStore, signal?: AbortSignal) {
+async function renderProject(input: unknown, range: RenderRange, store: AudioEditorProjectStore, signal?: AbortSignal) {
 	signal?.throwIfAborted();
 	const { discard, ...snapshot } = range;
-	if (!canStageTracktionEdit(project, snapshot.cutPreview && { previewTrackId: snapshot.cutPreview.trackId })) return null;
+	const project = projectForTracktionEdit(input, snapshot.cutPreview && { previewTrackId: snapshot.cutPreview.trackId });
+	if (!project) return null;
 	const bytes = await renderOnHost(project, store, snapshot, signal);
 	if (!bytes) return null;
 	const channels = await readTracktionPcm(bytes, project.sampleRate, range, signal);
@@ -124,13 +125,14 @@ function mixRange(options: EngineRenderMixOptions, valid = isTracktionSnapshotRe
 		...((tail > 0 || isolateStart) && { clipInput: { end: endFrame, isolateStart } }) } : null;
 }
 
-export function canStageTracktionEdit(project: unknown, projection?: TracktionEditProjection): project is SoundscaperProject {
-	if (!isTracktionMixProject(project)) return false;
+export function projectForTracktionEdit(input: unknown, projection?: TracktionEditProjection): SoundscaperProject | null {
+	const project = readTracktionMixProject(input);
+	if (!project) return null;
 	try {
 		const { edit } = buildLegacyTracktionEdit(project, { ...projection, timelineOnly: true });
-		return new TextEncoder().encode(edit).byteLength <= 16 * 1024 * 1024;
+		return new TextEncoder().encode(edit).byteLength <= 16 * 1024 * 1024 ? project : null;
 	} catch (error) {
-		if (error instanceof UnsupportedTracktionProjection) return false;
+		if (error instanceof UnsupportedTracktionProjection) return null;
 		throw error;
 	}
 }
