@@ -119,3 +119,24 @@ test('keeps the underlying rack controls callable after installing the Tracktion
 	Object.assign(engine, { configureRackEffect: configure });
 	assert.equal(configure('track', 'track', 'gate', { stereoLink: 'independent' }), 8);
 });
+
+test('only changes Classic Filters and Phaser settings in place when their topology is stable', () => {
+	function withFilter(type: string, params: Readonly<Record<string, unknown>>) {
+		const effects = [{ id: 'filter', type, params, enabled: true }];
+		return createSoundscaperProject({ ...project, tracks: project.tracks.map(track => ({ ...track, effects })) });
+	}
+	const classic = withFilter('audacity-classic-filters', { family: 'chebyshev-ii', direction: 'highpass', order: 7 });
+	const changed = withFilter('audacity-classic-filters', { family: 'chebyshev-ii', direction: 'highpass', order: 7, cutoffHz: 440 });
+	assert.deepEqual(tracktionLiveRackChange(snapshot(classic), snapshot(changed), changed), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('track', 'track', 'filter'), effectType: 'audacity-classic-filters',
+		settings: { family: 2, direction: 1, order: 7, cutoffHz: 440, passbandRippleDb: 1, stopbandAttenuationDb: 30 },
+	});
+	const differentFamily = withFilter('audacity-classic-filters', { family: 'chebyshev-i', direction: 'highpass', order: 7 });
+	assert.equal(tracktionLiveRackChange(snapshot(changed), snapshot(differentFamily), differentFamily), null);
+
+	const phaser = withFilter('audacity-phaser', { stages: 8 });
+	const faster = withFilter('audacity-phaser', { stages: 8, frequency: 2.1 });
+	assert.equal(tracktionLiveRackChange(snapshot(phaser), snapshot(faster), faster)?.kind, 'setRackEffectSettings');
+	const deeper = withFilter('audacity-phaser', { stages: 10, frequency: 2.1 });
+	assert.equal(tracktionLiveRackChange(snapshot(faster), snapshot(deeper), deeper), null);
+});

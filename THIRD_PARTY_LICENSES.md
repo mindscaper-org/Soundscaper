@@ -192,7 +192,7 @@ Audacity is distributed under GPLv3. Many individual source files are GPL-2.0-or
 
 Original code is copyright the Audacity Team and the individual authors named in the retained source-file headers. The SimpleCompressor portion retains its separate notice below.
 
-The Rust Bass and Treble insert at `native/soundscaper-tracktion/dsp/bass_treble.rs` adapts the same release's `libraries/lib-builtin-effects/BassTrebleBase.cpp` for Tracktion. The insert preserves the source attribution and uses GPL-3.0-only.
+The Rust Tracktion inserts in `native/soundscaper-tracktion/dsp/` use the same GPL-3.0-only adaptations. The Bass and Treble insert adapts `BassTrebleBase.cpp`, the Classic Filters insert adapts `ScienFilterBase.cpp`, and the modulation inserts adapt `PhaserBase.cpp` and `WahWahBase.cpp` from that release's `libraries/lib-builtin-effects/` directory. Their source headers retain the upstream attribution.
 
 The Filter Curve EQ envelope model and actual FIR response display in `filter-curve.ts` and `filter-curve-response.ts` also adapt `libraries/lib-builtin-effects/EqualizationCurvesList.cpp` and `src/effects/EqualizationPanel.cpp` at that same revision, retaining their authorship and GPLv3 notices. They share interpolation with the audio processor and support the browser curve editor's point controls.
 

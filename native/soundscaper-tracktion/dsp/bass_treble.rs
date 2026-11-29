@@ -76,7 +76,6 @@ pub extern "C" fn soundscaper_tracktion_prepare_bass_treble(state: &mut BassTreb
     state.bass = Shelf::design(250.0, bass, rate, false);
     state.treble = Shelf::design(4000.0, treble, rate, true);
     state.gain = unsafe { exp(LN_10 * volume / 20.0) };
-    soundscaper_tracktion_reset_bass_treble(state);
 }
 
 #[no_mangle]

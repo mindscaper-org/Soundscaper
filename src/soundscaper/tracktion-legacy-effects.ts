@@ -16,7 +16,7 @@ import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts'
 import { legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionParametricEq } from './tracktion-legacy-parametric-eq.ts';
-import { isTracktionRackSettingsType, tracktionRackEffectId, tracktionRackSettings, type TracktionRackSettingsType } from './tracktion-rack-settings-contract.ts';
+import { isTracktionRackSettingsType, tracktionRackEffectId, tracktionRackPluginTypes, tracktionRackSettings, type TracktionRackSettingsType } from './tracktion-rack-settings-contract.ts';
 import type { TracktionDetector } from './tracktion-legacy-sidechains.ts';
 
 interface StripRackControls {
@@ -193,8 +193,9 @@ function configuredInsert(type: TracktionRackSettingsType, values: RackEffect, i
 		const gate = type === 'noise-gate';
 		if (gate && (settings.gateFrequency ?? 0) >= sampleRate / 2) throw new RangeError('Noise Gate frequency must be below Nyquist.');
 		return element('PLUGIN', {
-			type: gate ? 'soundscaperGate' : 'soundscaperBassTreble', id, enabled: true, ...preserveChannels, ...mapping,
-			...(gate ? { soundscaperNoiseGate: true, soundscaperGateProgrammeChannels: channels } : { soundscaperToneChannels: channels }),
+			type: tracktionRackPluginTypes[type], id, enabled: true, ...preserveChannels, ...mapping,
+			...(gate ? { soundscaperNoiseGate: true, soundscaperGateProgrammeChannels: channels }
+				: { [type === 'audacity-bass-treble' ? 'soundscaperToneChannels' : 'soundscaperFilterChannels']: channels }),
 			soundscaperResetOnPlayheadJump: true, soundscaperRackId: rackId, ...settings,
 		});
 	} catch (error) {

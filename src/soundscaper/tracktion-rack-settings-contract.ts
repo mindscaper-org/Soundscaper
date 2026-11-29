@@ -1,24 +1,46 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { AUDACITY_EFFECT_DEFINITIONS, normalizeAudacityEffectParams } from '../common/editor/audacity-effects/manifest.js';
 import { NOISE_GATE_EFFECT_DEFINITION, normalizeNoiseGateParams } from '../common/editor/first-party-effects/standard/noise-gate-definition.ts';
 import { readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 
-const ranges = {
-	'noise-gate': { ...NOISE_GATE_EFFECT_DEFINITION.ranges, stereoLink: [0, 1] },
-	'audacity-bass-treble': { bassDb: [-30, 30], trebleDb: [-30, 30], volumeDb: [-30, 30] },
+export const tracktionRackPluginTypes = {
+	'noise-gate': 'soundscaperGate',
+	'audacity-bass-treble': 'soundscaperBassTreble',
+	'audacity-classic-filters': 'soundscaperClassicFilter',
+	'audacity-phaser': 'soundscaperAudacityPhaser',
+	'audacity-wahwah': 'soundscaperWahwah',
 } as const;
 
-export type TracktionRackSettingsType = keyof typeof ranges;
+export type TracktionRackSettingsType = keyof typeof tracktionRackPluginTypes;
+type Settings = Readonly<Record<string, number>>;
+type Parameter = Readonly<{
+	kind?: string;
+	minimum?: number;
+	maximum?: number;
+	integer?: boolean;
+	even?: boolean;
+	options?: readonly Readonly<{ value: unknown }>[];
+}>;
+type AudacityFilterType = Exclude<TracktionRackSettingsType, 'noise-gate'>;
+
 export type TracktionRackSettingsCommand = Readonly<{
 	kind: 'setRackEffectSettings';
 	rackId: string;
 	effectType: TracktionRackSettingsType;
-	settings: Readonly<Record<string, number>>;
+	settings: Settings;
 }>;
 
+const gateRanges = { ...NOISE_GATE_EFFECT_DEFINITION.ranges, stereoLink: [0, 1] } as const;
+const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]>> = {
+	'noise-gate': ['lookahead'],
+	'audacity-classic-filters': ['family', 'direction', 'order'],
+	'audacity-phaser': ['stages'],
+};
+
 export function isTracktionRackSettingsType(type: unknown): type is TracktionRackSettingsType {
-	return type === 'noise-gate' || type === 'audacity-bass-treble';
+	return typeof type === 'string' && Object.hasOwn(tracktionRackPluginTypes, type);
 }
 
 export function tracktionRackEffectId(scope: string, target: unknown, effect: string): string {
@@ -26,25 +48,49 @@ export function tracktionRackEffectId(scope: string, target: unknown, effect: st
 	return tracktionAutomationToken(JSON.stringify([kind, kind === 'master' ? null : String(target), effect]));
 }
 
-export function readTracktionRackSettings(type: TracktionRackSettingsType, value: unknown): Readonly<Record<string, number>> {
-	const limits = ranges[type];
-	const settings = readClosedDomainRecord(value, 'Tracktion rack effect settings', Object.keys(limits));
-	return Object.fromEntries(Object.entries(limits).map(([field, [minimum, maximum]]) => {
+export function canUpdateTracktionRackSettings(type: TracktionRackSettingsType, previous: Settings, next: Settings): boolean {
+	return (fixedGeometry[type] ?? []).every(field => previous[field] === next[field]);
+}
+
+function audacityFields(type: AudacityFilterType): Readonly<Record<string, Parameter>> {
+	return AUDACITY_EFFECT_DEFINITIONS[type].params;
+}
+
+function inRange(number: unknown, minimum: number, maximum: number): number is number {
+	return typeof number === 'number' && Number.isFinite(number) && number >= minimum && number <= maximum;
+}
+
+export function readTracktionRackSettings(type: TracktionRackSettingsType, value: unknown): Settings {
+	if (type === 'noise-gate') {
+		const settings = readClosedDomainRecord(value, 'Tracktion Noise Gate settings', Object.keys(gateRanges));
+		return Object.fromEntries(Object.entries(gateRanges).map(([field, [minimum, maximum]]) => {
+			const number = settings[field];
+			if (!inRange(number, minimum, maximum) || (field === 'stereoLink' && !Number.isInteger(number))) {
+				throw new RangeError(`Invalid Tracktion Noise Gate parameter ${field}.`);
+			}
+			return [field, number];
+		}));
+	}
+	const fields = audacityFields(type);
+	const settings = readClosedDomainRecord(value, 'Tracktion Audacity filter settings', Object.keys(fields));
+	return Object.fromEntries(Object.entries(fields).map(([field, descriptor]) => {
 		const number = settings[field];
-		if (typeof number !== 'number' || !Number.isFinite(number) || number < minimum || number > maximum
-			|| (field === 'stereoLink' && !Number.isInteger(number))) {
-			throw new RangeError(`Invalid Tracktion rack effect parameter ${field}.`);
-		}
+		const { options, minimum = 0, maximum = (options?.length ?? 0) - 1, integer, even } = descriptor;
+		if (!inRange(number, minimum, maximum) || ((integer || options) && !Number.isInteger(number))
+			|| (even && number % 2 !== 0)) throw new RangeError(`Invalid Tracktion filter parameter ${field}.`);
 		return [field, number];
 	}));
 }
 
-export function tracktionRackSettings(type: TracktionRackSettingsType, input: Readonly<Record<string, unknown>>) {
+export function tracktionRackSettings(type: TracktionRackSettingsType, input: Readonly<Record<string, unknown>>): Settings {
 	if (type === 'noise-gate') {
 		const { stereoLink, ...numeric } = normalizeNoiseGateParams(input);
 		return readTracktionRackSettings(type, { ...numeric, stereoLink: stereoLink === 'linked' ? 1 : 0 });
 	}
-	return readTracktionRackSettings(type, Object.fromEntries(Object.keys(ranges[type]).map(field => [field, Number(input[field] ?? 0)])));
+	const settings = normalizeAudacityEffectParams(type, input) as Readonly<Record<string, unknown>>;
+	const fields = audacityFields(type);
+	return readTracktionRackSettings(type, Object.fromEntries(Object.entries(settings).map(([field, value]) =>
+		[field, fields[field]?.options?.findIndex(option => option.value === value) ?? value])));
 }
 
 export function validateTracktionRackSettingsRequest(request: Readonly<Record<string, unknown>>): void {

@@ -2,8 +2,10 @@
 
 #![cfg_attr(not(test), no_std)]
 
+mod audacity_modulation;
 mod bass_treble;
 mod bitcrusher;
+mod classic_filter;
 mod curve;
 mod fade;
 mod fader;

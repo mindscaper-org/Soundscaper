@@ -19,7 +19,7 @@ namespace soundscaper::tracktion_backend
 void registerBitcrusherPlugin(te::Engine&);
 void registerTremoloPlugin(te::Engine&);
 void registerParametricEqPlugin(te::Engine&);
-void registerBassTreblePlugin(te::Engine&);
+void registerAudacityFilterPlugins(te::Engine&);
 
 namespace
 {
@@ -354,7 +354,7 @@ void registerSessionEffectPlugins(te::Engine& engine)
 	registerBitcrusherPlugin(engine);
 	registerTremoloPlugin(engine);
 	registerParametricEqPlugin(engine);
-	registerBassTreblePlugin(engine);
+	registerAudacityFilterPlugins(engine);
 }
 
 bool hasEnabledOfflineEffect(te::Edit& edit)

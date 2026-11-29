@@ -3,10 +3,12 @@
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, closeDialog, commitInput, disableNativeSavePicker,
 	importFiles, openEffectsForTrack } from './audio-editor-test-helpers.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 
 test('Include tails completes the ordinary Phaser feedback release', async ({ page }) => {
 	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	await importFiles(editor, [createWavFixture({ name: 'phaser bass recording.wav', frequency: 40,
 		duration: 1, channelCount: 2, channelAmplitudes: [.1, .1] })]);
@@ -28,6 +30,7 @@ test('Include tails completes the ordinary Phaser feedback release', async ({ pa
 	expect(Math.max(...bypassed.slice(43_200, 47_000).map(Math.abs))).toBeGreaterThan(.08);
 	await slot.getByRole('button', { name: 'Enable effect', exact: true }).click();
 	const wet = await exportSamples(page, editor, { includeTail: true });
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges.at(-1))).toEqual({ start: 0, end: wet.length });
 	expect(wet.length).toBeGreaterThan(48_128);
 	expect(Math.max(...wet.slice(48_000, 48_128).map(Math.abs))).toBeGreaterThan(.05);
 	expect(Math.max(...wet.slice(-128).map(Math.abs))).toBeLessThan(.0001);

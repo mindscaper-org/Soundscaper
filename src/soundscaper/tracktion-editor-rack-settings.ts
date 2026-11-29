@@ -4,7 +4,7 @@ import type { EnginePublicApi } from '../common/editor/engine/public-api.ts';
 import { projectRackEffect } from '../common/editor/engine/project-effects.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import type { TracktionProjectBridge } from './tracktion-project-contract.ts';
-import { isTracktionRackSettingsType, tracktionRackEffectId, tracktionRackSettings } from './tracktion-rack-settings-contract.ts';
+import { canUpdateTracktionRackSettings, isTracktionRackSettingsType, tracktionRackEffectId, tracktionRackSettings } from './tracktion-rack-settings-contract.ts';
 
 type ConfigureRackEffect = EnginePublicApi['configureRackEffect'];
 type ActiveEdit = Readonly<{ project: EngineProject; sessionId: string }>;
@@ -27,9 +27,9 @@ export function createTracktionRackSettingsControl(engine: Pick<EnginePublicApi,
 			if (sampleRate !== undefined && (settings.gateFrequency ?? 0) >= sampleRate / 2) {
 				throw new RangeError('Noise Gate frequency must be below Nyquist.');
 			}
-			const previous = tracktionRackSettings(effectType, effect.params ?? {});
-			if (settings.lookahead !== previous.lookahead) return false;
 		}
+		const previous = tracktionRackSettings(effectType, effect.params ?? {});
+		if (!canUpdateTracktionRackSettings(effectType, previous, settings)) return false;
 		const rackId = tracktionRackEffectId(scope, targetId, effectId);
 		void bridge.request({ kind: 'setRackEffectSettings', sessionId: current.sessionId, rackId, effectType, settings }).catch(console.error);
 		return ++revision;

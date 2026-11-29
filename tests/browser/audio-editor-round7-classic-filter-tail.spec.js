@@ -3,10 +3,12 @@
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, closeDialog, commitInput, disableNativeSavePicker,
 	importFiles, openEffectsForTrack } from './audio-editor-test-helpers.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 
 test('Export includes the audible release of a Classic Filters rack insert', async ({ page }) => {
 	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	await importFiles(editor, [createWavFixture({ name: 'low frequency recording.wav', sampleRate: 48_000,
 		frequency: 10, duration: 1, channelCount: 2, channelAmplitudes: [.5, .5] })]);
@@ -16,6 +18,7 @@ test('Export includes the audible release of a Classic Filters rack insert', asy
 	await commitInput(dialog.getByRole('spinbutton', { name: 'Cutoff frequency (Hz)', exact: true }), '10');
 	await closeDialog(dialog);
 	const samples = await exportSamples(page, editor, { includeTail: true });
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: samples.length }]);
 	expect(samples.length).toBeGreaterThan(48_128);
 	expect(Math.max(...samples.slice(48_000, 48_128).map(Math.abs))).toBeGreaterThan(.1);
 	expect(Math.max(...samples.slice(-128).map(Math.abs))).toBeLessThan(.0001);

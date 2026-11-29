@@ -8,11 +8,13 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { createAudacityLiveProcessor } from '../../../src/common/editor/audacity-effects/live.js';
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import { createTremoloProcessor } from '../../../src/common/editor/first-party-effects/standard/tremolo-dsp.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import type { TracktionTransportView } from '../../../src/soundscaper/tracktion-project-contract.ts';
+import { tracktionRackEffectId, tracktionRackSettings } from '../../../src/soundscaper/tracktion-rack-settings-contract.ts';
 import { multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { pcm16Fixture, wavFixture } from './wave_fixture.ts';
 
@@ -184,6 +186,76 @@ for (const label of ['track Tremolo', 'narrowing Master Audacity Echo'] as const
 							const index = (Math.floor(offset / 128) * 256 + channel * 128 + offset % 128) * 4;
 							assert.ok(Math.abs(bytes.readFloatLE(index) - plane[start + offset]!) <= 2e-6, `${label} channel ${channel}, frame ${start + offset}`);
 						}
+					}
+				}
+			} finally { await peer.close(); }
+		} finally { await rm(root, { recursive: true, force: true }); }
+	});
+}
+
+for (const { type, initial, change, topology } of [
+	{ type: 'audacity-classic-filters', initial: { family: 'chebyshev-i', cutoffHz: 650, order: 5, passbandRippleDb: 4 },
+		change: { cutoffHz: 1400, passbandRippleDb: 2 }, topology: { order: 8 } },
+	{ type: 'audacity-phaser', initial: { stages: 18, frequency: .8, depth: 212, feedbackPercent: 79, phaseDegrees: 81 },
+		change: { frequency: 3.1, feedbackPercent: -36 }, topology: { stages: 24 } },
+	{ type: 'audacity-wahwah', initial: { frequency: .4, phaseDegrees: 127, depthPercent: 84, resonance: 6 },
+		change: { frequency: 3.5, resonance: 7.2 }, topology: null },
+	{ type: 'audacity-bass-treble', initial: { bassDb: 14.8, trebleDb: -11, volumeDb: -5.1 },
+		change: { bassDb: 7.2, volumeDb: 4.1 }, topology: null },
+] as const) {
+	test(`Tracktion retains ${type} state across an ordinary live edit`, async () => {
+		const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+		assert.ok(executable);
+		const width = 2;
+		const sampleRate = 48_000;
+		const source = { id: 'music', sampleRate, frameCount: 12_071, channelCount: width };
+		const project = createSoundscaperProject({ sampleRate, sources: [source],
+			tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'], effects: [{ id: 'filter', type, params: initial, enabled: true }] }],
+			clips: [{ id: 'clip', sourceId: source.id, durationFrames: source.frameCount, sourceDurationFrames: source.frameCount }] });
+		const { edit, media } = buildLegacyTracktionEdit(project);
+		const item = media.get(source.id);
+		assert.ok(item);
+		const input = [317, 828].map(frequency => Float32Array.from({ length: source.frameCount }, (_, frame) =>
+			frame < 128 ? 0 : Math.round(6000 * Math.sin(2 * Math.PI * frame * frequency / sampleRate)) / 32_768));
+		const boundary = 8 * 128;
+		const filter = createAudacityLiveProcessor(type, sampleRate, initial);
+		const expected = input.map(() => new Float32Array(3 * boundary));
+		const settings = tracktionRackSettings(type, { ...initial, ...change });
+		const rackId = tracktionRackEffectId('track', 'track', 'filter');
+		const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-audacity-filter-'));
+		try {
+			const projectDirectory = join(root, 'edit');
+			await mkdir(join(projectDirectory, 'media'), { recursive: true });
+			await Promise.all([writeFile(join(projectDirectory, item.path), pcm16Fixture(input, sampleRate)),
+				writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+			const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory: join(root, 'exchange'),
+				stateDirectory: join(root, 'state'), mode: 'open' });
+			try {
+				let ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate });
+				for (let attempt = 0; !ready.ready && attempt < 100; attempt++) {
+					await setTimeout(20);
+					ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate });
+				}
+				assert.equal(ready.ready, true);
+				await peer.request({ kind: 'play', frame: 0 });
+				for (let block = 0; block < 3; block++) {
+					if (block === 1) {
+						if (topology) await assert.rejects(peer.request({ kind: 'setRackEffectSettings', rackId, effectType: type,
+							settings: tracktionRackSettings(type, { ...initial, ...topology }) }), /topology/u);
+						assert.equal((await peer.request({ kind: 'setRackEffectSettings', rackId, effectType: type, settings })).playing, true);
+						filter.updateParams(change);
+					}
+					const start = block * boundary;
+					const range = (plane: Float32Array) => plane.subarray(start, start + boundary);
+					filter.process(input.map(range), expected.map(range));
+					const { pcm, frames } = await peer.request({ kind: 'readHostedOutput', blocks: 8 });
+					assert.equal(frames, boundary);
+					const bytes = Buffer.from(pcm, 'base64');
+					for (let frame = 0; frame < frames; frame++) for (const [channel, plane] of expected.entries()) {
+						const sampleIndex = (Math.floor(frame / 128) * 256 + channel * 128 + frame % 128) * 4;
+						const actual = bytes.readFloatLE(sampleIndex);
+						assert.ok(Math.abs(actual - plane[start + frame]!) < 2e-6,
+							`${type} channel ${channel}, frame ${start + frame}: ${actual} versus ${plane[start + frame]}`);
 					}
 				}
 			} finally { await peer.close(); }

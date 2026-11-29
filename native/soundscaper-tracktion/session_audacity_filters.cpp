@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#include "session_state.h"
+#include "dsp/audacity_filters.h"
+#include "dsp/bass_treble.h"
+#include "peer_rack_controls.h"
+#include "session_rack_settings.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace soundscaper::tracktion_backend
+{
+bool updateNoiseGatePlugin(te::Plugin&, const juce::DynamicObject&);
+
+namespace
+{
+template <typename Source>
+std::uint32_t integerSetting(const Source& source, const char* field, double low, double high)
+{
+	const auto value = rackSetting(source, field, low, high);
+	if (std::floor(value) != value) throw std::invalid_argument("The Tracktion filter parameter must be an integer");
+	return static_cast<std::uint32_t>(value);
+}
+
+struct BassTreble
+{
+	struct Settings
+	{
+		double bass, treble, volume;
+		bool operator==(const Settings&) const = default;
+	};
+	using State = BassTrebleState;
+
+	static constexpr const char* xmlType = "soundscaperBassTreble";
+	static constexpr const char* effectType = "audacity-bass-treble";
+	static constexpr const char* name = "Bass and Treble";
+	static constexpr const char* channelField = "soundscaperToneChannels";
+	static constexpr int fields = 3;
+	static constexpr auto reset = soundscaper_tracktion_reset_bass_treble;
+	static constexpr auto process = soundscaper_tracktion_bass_treble;
+
+	template <typename Source>
+	static Settings read(const Source& value)
+	{
+		return { rackSetting(value, "bassDb", -30, 30), rackSetting(value, "trebleDb", -30, 30),
+			rackSetting(value, "volumeDb", -30, 30) };
+	}
+	static bool compatible(const Settings&, const Settings&) { return true; }
+	static void prepare(State* state, double rate, const Settings* values)
+	{
+		soundscaper_tracktion_prepare_bass_treble(state, rate, values->bass, values->treble, values->volume);
+	}
+};
+
+struct ClassicFilter
+{
+	using Settings = ClassicFilterSettings;
+	using State = ClassicFilterState;
+	static constexpr const char* xmlType = "soundscaperClassicFilter";
+	static constexpr const char* effectType = "audacity-classic-filters";
+	static constexpr const char* name = "Classic Filters";
+	static constexpr const char* channelField = "soundscaperFilterChannels";
+	static constexpr int fields = 6;
+	static constexpr auto prepare = soundscaper_tracktion_prepare_classic_filter;
+	static constexpr auto reset = soundscaper_tracktion_reset_classic_filter;
+	static constexpr auto process = soundscaper_tracktion_classic_filter;
+
+	template <typename Source>
+	static Settings read(const Source& value)
+	{
+		return { rackSetting(value, "cutoffHz", 1, 23'999), rackSetting(value, "passbandRippleDb", 0, 100),
+			rackSetting(value, "stopbandAttenuationDb", 0, 100), integerSetting(value, "family", 0, 2),
+			integerSetting(value, "direction", 0, 1), integerSetting(value, "order", 1, 10) };
+	}
+	static bool compatible(const Settings& a, const Settings& b)
+	{
+		return a.family == b.family && a.highpass == b.highpass && a.order == b.order;
+	}
+};
+
+struct PhaserFilter
+{
+	using Settings = PhaserSettings;
+	using State = PhaserState;
+	static constexpr const char* xmlType = "soundscaperAudacityPhaser";
+	static constexpr const char* effectType = "audacity-phaser";
+	static constexpr const char* name = "Phaser";
+	static constexpr const char* channelField = "soundscaperFilterChannels";
+	static constexpr int fields = 7;
+	static constexpr auto prepare = soundscaper_tracktion_prepare_phaser;
+	static constexpr auto reset = soundscaper_tracktion_reset_phaser;
+	static constexpr auto process = soundscaper_tracktion_phaser;
+
+	template <typename Source>
+	static Settings read(const Source& value)
+	{
+		const auto stages = integerSetting(value, "stages", 2, 24);
+		if (stages % 2 != 0) throw std::invalid_argument("The Tracktion Phaser stage count must be even");
+		return { rackSetting(value, "frequency", .001, 4), rackSetting(value, "phaseDegrees", 0, 360),
+			static_cast<double>(integerSetting(value, "depth", 0, 255)), static_cast<double>(integerSetting(value, "dryWet", 0, 255)),
+			static_cast<double>(rackSetting(value, "feedbackPercent", -100, 100)),
+			rackSetting(value, "outputGainDb", -30, 30), stages };
+	}
+	static bool compatible(const Settings& a, const Settings& b) { return a.stages == b.stages; }
+};
+
+struct WahwahFilter
+{
+	using Settings = WahwahSettings;
+	using State = WahwahState;
+	static constexpr const char* xmlType = "soundscaperWahwah";
+	static constexpr const char* effectType = "audacity-wahwah";
+	static constexpr const char* name = "Wahwah";
+	static constexpr const char* channelField = "soundscaperFilterChannels";
+	static constexpr int fields = 6;
+	static constexpr auto prepare = soundscaper_tracktion_prepare_wahwah;
+	static constexpr auto reset = soundscaper_tracktion_reset_wahwah;
+	static constexpr auto process = soundscaper_tracktion_wahwah;
+
+	template <typename Source>
+	static Settings read(const Source& value)
+	{
+		return { rackSetting(value, "frequency", .1, 4), rackSetting(value, "phaseDegrees", 0, 360),
+			static_cast<double>(integerSetting(value, "depthPercent", 0, 100)), rackSetting(value, "resonance", .1, 10),
+			static_cast<double>(integerSetting(value, "frequencyOffsetPercent", 0, 100)), rackSetting(value, "outputGainDb", -30, 30) };
+	}
+	static bool compatible(const Settings&, const Settings&) { return true; }
+};
+
+class AudacityFilterBase : public te::Plugin
+{
+public:
+	using Plugin::Plugin;
+	virtual bool update(const juce::String& type, const juce::DynamicObject&) = 0;
+};
+
+template <typename Filter>
+class AudacityFilterPlugin final : public AudacityFilterBase
+{
+public:
+	static constexpr auto xmlTypeName = Filter::xmlType;
+
+	explicit AudacityFilterPlugin(te::PluginCreationInfo info) : AudacityFilterBase(info) { restorePluginStateFromValueTree(state); }
+	~AudacityFilterPlugin() override { notifyListenersOfDeletion(); }
+
+	juce::String getName() const override { return Filter::name; }
+	juce::String getPluginType() override { return xmlTypeName; }
+	juce::String getSelectableDescription() override { return getName(); }
+	BusLayout getBusses() const override
+	{
+		const auto layout = te::ChannelConfiguration::discreteChannels(width());
+		return BusLayout::singleInOut(layout, layout);
+	}
+	int getNumOutputChannelsGivenInputs(int) override { return width(); }
+
+	void initialise(const te::PluginInitialisationInfo& info) override
+	{
+		channels = width();
+		rate = info.sampleRate;
+		startTime = static_cast<double>(edit.state.getProperty("soundscaperRenderStart", 0.0));
+		const auto values = settings.initialise();
+		Filter::prepare(&processor, rate, &values);
+		reset();
+	}
+	void deinitialise() override {}
+	void reset() override { Filter::reset(&processor); }
+
+	void applyToBuffer(const te::PluginRenderContext& context) override
+	{
+		auto* buffer = context.destBuffer;
+		if (!buffer || buffer->getNumChannels() == 0 || context.bufferNumSamples <= 0 || !context.isPlaying) return;
+		const auto leading = std::llround((startTime - context.editTime.getStart().inSeconds()) * rate);
+		const auto skip = std::clamp(leading, 0LL, static_cast<long long>(context.bufferNumSamples));
+		if (skip == context.bufferNumSamples) return;
+		if (const auto values = settings.take()) Filter::prepare(&processor, rate, &*values);
+		Filter::process(&processor, buffer->getArrayOfWritePointers(),
+			static_cast<std::size_t>(std::min(channels, buffer->getNumChannels())),
+			static_cast<std::size_t>(context.bufferStartSample + skip), static_cast<std::size_t>(context.bufferNumSamples - skip));
+	}
+
+	void restorePluginStateFromValueTree(const juce::ValueTree& value) override
+	{
+		authored = Filter::read(value);
+		settings.store(authored);
+	}
+
+	bool update(const juce::String& type, const juce::DynamicObject& request) override
+	{
+		if (type != Filter::effectType) return false;
+		if (request.getProperties().size() != Filter::fields) throw std::invalid_argument("The Tracktion filter settings are malformed");
+		const auto next = Filter::read(request);
+		if (!Filter::compatible(authored, next)) throw std::invalid_argument("Changing filter topology requires a new playback graph");
+		settings.store(next);
+		return true;
+	}
+
+private:
+	int width() const { return std::clamp(static_cast<int>(state.getProperty(Filter::channelField, 2)), 1, 32); }
+
+	typename Filter::Settings authored {};
+	RackSettingsMailbox<typename Filter::Settings> settings;
+	typename Filter::State processor {};
+	double rate = 48'000, startTime = 0;
+	int channels = 2;
+};
+}
+
+void registerAudacityFilterPlugins(te::Engine& engine)
+{
+	auto& plugins = engine.getPluginManager();
+	plugins.createBuiltInType<AudacityFilterPlugin<BassTreble>>();
+	plugins.createBuiltInType<AudacityFilterPlugin<ClassicFilter>>();
+	plugins.createBuiltInType<AudacityFilterPlugin<PhaserFilter>>();
+	plugins.createBuiltInType<AudacityFilterPlugin<WahwahFilter>>();
+}
+
+juce::var dispatchRackEffectSettings(Session& session, const juce::DynamicObject& request)
+{
+	using namespace peer_request;
+	requireFields(request, { "rackId", "effectType", "settings" });
+	const auto id = text(request, "rackId", 64);
+	const auto type = text(request, "effectType", 24);
+	const auto* settings = request.getProperty("settings").getDynamicObject();
+	if (id.length() != 64 || !id.containsOnly("abcdef0123456789") || !settings)
+		throw std::invalid_argument("The Tracktion rack settings are invalid");
+	for (auto* plugin : te::getAllPlugins(*session.state->edit, false))
+	{
+		if (!plugin || plugin->state.getProperty("soundscaperRackId").toString() != id) continue;
+		if (type == "noise-gate" && updateNoiseGatePlugin(*plugin, *settings)) return peer_reply::transportView(session);
+		if (auto* filter = dynamic_cast<AudacityFilterBase*>(plugin); filter && filter->update(type, *settings))
+			return peer_reply::transportView(session);
+		break;
+	}
+	throw std::invalid_argument("The Tracktion rack insert is unavailable");
+}
+}

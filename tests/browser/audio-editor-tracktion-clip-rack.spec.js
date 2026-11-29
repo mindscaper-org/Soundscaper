@@ -79,6 +79,9 @@ for (const [label, name, keys] of [
 for (const [label, name, scales] of [
 	['clip Noise Gate with lookahead', 'Noise gate', { threshold: 1, attack: 1000, hold: 1000, release: 1000, rangeDb: 1, gateFrequency: .001 }],
 	['clip Bass and Treble', 'Bass and Treble', { bassDb: 1, trebleDb: 1, volumeDb: 1 }],
+	['clip Classic Filters Butterworth', 'Classic Filters', { order: 1, cutoffHz: 1 }],
+	['clip Phaser', 'Phaser', { stages: 1, dryWet: 1, frequency: 1, phaseDegrees: 1, depth: 1, feedbackPercent: 1, outputGainDb: 1 }],
+	['clip Wahwah', 'Wahwah', { frequency: 1, phaseDegrees: 1, depthPercent: 1, resonance: 1, frequencyOffsetPercent: 1, outputGainDb: 1 }],
 ]) test(`Clip Properties adds ${name} to a 5.1 clip using Tracktion`, async ({ page }) => {
 	const scenario = multichannelRackCases.find(item => item.label === label);
 	const { project, source, expected, file } = await multichannelRackArchive(scenario, false);

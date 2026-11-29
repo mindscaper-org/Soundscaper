@@ -68,6 +68,30 @@ export const multichannelRackCases = [
 	{ label: 'wide group Bass and Treble', scope: 'group', type: 'audacity-bass-treble', params: bassTreble, input: 4, width: 6 },
 	{ label: '32-channel Master Bass and Treble', scope: 'master', type: 'audacity-bass-treble',
 		params: { bassDb: 2.7, trebleDb: 13.3, volumeDb: -.2 }, input: 32, width: 32 },
+	{ label: 'clip Classic Filters Butterworth', scope: 'clip', type: 'audacity-classic-filters',
+		params: { family: 'butterworth', direction: 'lowpass', cutoffHz: 1789, order: 10 }, input: 6, width: 6 },
+	{ label: 'wide group Classic Filters Chebyshev I', scope: 'group', type: 'audacity-classic-filters',
+		params: { family: 'chebyshev-i', direction: 'lowpass', cutoffHz: 1205, order: 7, passbandRippleDb: 3.2 }, input: 4, width: 6 },
+	{ label: '32-channel Master Classic Filters Chebyshev II', scope: 'master', type: 'audacity-classic-filters',
+		params: { family: 'chebyshev-ii', direction: 'highpass', cutoffHz: 415, order: 9, stopbandAttenuationDb: 73.4 }, input: 32, width: 32 },
+	{ label: 'track Classic Filters Chebyshev I high-pass', scope: 'track', type: 'audacity-classic-filters',
+		params: { family: 'chebyshev-i', direction: 'highpass', cutoffHz: 600, order: 8, passbandRippleDb: 1.8 }, input: 2, width: 2 },
+	{ label: 'track Classic Filters Chebyshev II low-pass', scope: 'track', type: 'audacity-classic-filters',
+		params: { family: 'chebyshev-ii', direction: 'lowpass', cutoffHz: 1100, order: 4, stopbandAttenuationDb: 28.2 }, input: 2, width: 2 },
+	{ label: 'track near-Nyquist Classic Filters', scope: 'track', type: 'audacity-classic-filters',
+		params: { family: 'butterworth', direction: 'highpass', cutoffHz: 23_999, order: 1 }, input: 2, width: 2 },
+	{ label: 'clip Phaser', scope: 'clip', type: 'audacity-phaser',
+		params: { stages: 12, dryWet: 171, frequency: .715, phaseDegrees: 24.9, depth: 142, feedbackPercent: -44, outputGainDb: -2.6 },
+		input: 6, width: 6 },
+	{ label: '32-channel Master Phaser', scope: 'master', type: 'audacity-phaser',
+		params: { stages: 24, dryWet: 201, frequency: 1.825, phaseDegrees: 198.9, depth: 229, feedbackPercent: 63, outputGainDb: -4.8 },
+		input: 32, width: 32 },
+	{ label: 'clip Wahwah', scope: 'clip', type: 'audacity-wahwah',
+		params: { frequency: 2.35, phaseDegrees: 49.2, depthPercent: 53, resonance: 3.3, frequencyOffsetPercent: 23, outputGainDb: -6.1 },
+		input: 6, width: 6 },
+	{ label: 'wide group Wahwah', scope: 'group', type: 'audacity-wahwah',
+		params: { frequency: .11, phaseDegrees: 90.5, depthPercent: 95, resonance: 9.1, frequencyOffsetPercent: 9, outputGainDb: -6.3 },
+		input: 4, width: 6 },
 ] as const;
 
 export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
@@ -98,7 +122,8 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 		const localFrame = frame - 544 - channel * 13;
 		if (localFrame < 0 || localFrame >= 35_000 || (channel === 3 && scenario.type !== 'delay')) return 0;
 		const level = scenario.type === 'noise-gate' && (channel % 2 !== 0 || (localFrame >= 12_000 && localFrame < 19_951)) ? 570 : 4608;
-		return Math.round(level * Math.sin(2 * Math.PI * (517 + channel * 277) * localFrame / sampleRate)) / 32_768;
+		const frequency = scenario.label === 'track near-Nyquist Classic Filters' ? 23_999 : 517 + channel * 277;
+		return Math.round(level * Math.sin(2 * Math.PI * frequency * localFrame / sampleRate)) / 32_768;
 	}));
 	const input = Array.from({ length: scenario.width }, (_, index) => {
 		const plane = pcm[index];
@@ -144,7 +169,8 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 		const output = delayed.map(() => new Float32Array(length));
 		gate.processBlock(delayed, output, length);
 		return { project, source, pcm, expected: output.map(plane => plane.slice(gate.latencyFrames)) };
-	} else if (scenario.type === 'audacity-bass-treble') {
+	} else if (scenario.type === 'audacity-bass-treble' || scenario.type === 'audacity-classic-filters'
+		|| scenario.type === 'audacity-wahwah' || scenario.type === 'audacity-phaser') {
 		createAudacityLiveProcessor(scenario.type, sampleRate, scenario.params).process(input, expected);
 	} else if (scenario.type === 'eq') {
 		const routed = hasBus ? [input[0]!, input[1]!, input[4]!, input[5]!, input[2]!, input[3]!]
