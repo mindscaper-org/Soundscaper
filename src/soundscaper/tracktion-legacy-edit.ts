@@ -111,10 +111,10 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	}));
 	const midiFallbacks = new Set<string>();
 	const retainedSources = new Set<string>();
-	const volume = (source: StripRef, strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted: boolean, curves: string | undefined, channelCount: number) => {
+	const volume = (source: StripRef, strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted: boolean, curves: string | undefined) => {
 		const vcaGain = routing.vcaGain(source);
 		return element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(strip.gain),
-			pan: strip.pan, soundscaperPanChannels: channelCount, ...(vcaGain !== 1 && { soundscaperVcaGain: vcaGain }) },
+			pan: strip.pan, soundscaperPanChannels: routing.inputWidth(source), ...(vcaGain !== 1 && { soundscaperVcaGain: vcaGain }) },
 		muted ? tracktionClosedMute : curves);
 	};
 	const { explicitMutes } = routing;
@@ -125,25 +125,28 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const sends = routing.sends(source);
 		const curves = automation.strip(source);
 		const faderMuted = explicitMutes && (!routing.soloOpen(source) || (strip.mute && !curves?.mute));
-		const send = ({ bus, level, enabled, curve, edgeId, channelMap }: (typeof sends)[number]) =>
+		const send = ({ bus, level, enabled, curve, edgeId, channelMap, renderMonoFold }: (typeof sends)[number]) =>
 			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level),
 				...(channelMap && { soundscaperChannelMap: channelMap }),
+				...(renderMonoFold && { soundscaperFoldOutputForRender: true }),
 				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
 		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
 			strip: source, detectorFor: effectId => routing.detector(source, effectId), automationFor: effectId => automation.effect(source, effectId),
+			signalChannels: routing.inputWidth(source), declaredChannels: channelCount,
 			installedEffect: channelCount === 2 ? savedPlugins.plugin : undefined,
 		}),
 			...sends.filter(({ position }) => position === 'pre-fader').map(send),
-			volume(source, strip, faderMuted, curves?.xml, channelCount),
+			volume(source, strip, faderMuted, curves?.xml),
 			...sends.filter(({ position }) => position === 'post-fader').map(send)];
 	};
 	const masterStrip = { kind: 'master' } as const;
 	const masterCurves = routing.masterOnTrack ? undefined : automation.strip(masterStrip, true);
 	const masterMuted = (master.mute && !masterCurves?.mute) || routing.masterOutputSilent || !routing.soloOpen(masterStrip);
 	const masterVolume = routing.masterOnTrack ? '' : element('MASTERVOLUME', {},
-		volume(masterStrip, master, masterMuted, masterCurves?.xml, project.masterChannels));
+		volume(masterStrip, master, masterMuted, masterCurves?.xml));
 	const masterEffects = routing.masterOnTrack ? [] : legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate, {
 		strip: masterStrip, detectorFor: effectId => routing.detector(masterStrip, effectId), automationFor: effectId => automation.effect(masterStrip, effectId),
+		signalChannels: routing.inputWidth(masterStrip), declaredChannels: project.masterChannels,
 		installedEffect: project.masterChannels === 2 ? savedPlugins.plugin : undefined,
 	});
 	let hasClipTails = false;

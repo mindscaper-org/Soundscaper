@@ -122,6 +122,11 @@ For explicit mono and stereo channel maps, the Rust routing processor selects
 each destination channel before summing the connection into its bus. The same
 mapping runs on direct outputs, sends, and Master output, preserving authored
 silence and the stereo pan of a mono strip.
+Empty maps carry the signal's channel count through assignments and sends.
+Tracktion pans the resulting bus input at its routed width. An implicit stereo
+route to mono Main keeps its stereo pair for monitoring and folds to mono for
+delivery. A rack that forces a different width from its input still uses
+compatibility playback and rendering.
 
 Recording against a Tracktion Edit uses the recorder's audio context for backing
 playback. Tracktion renders at the context's sample rate and keeps clip and

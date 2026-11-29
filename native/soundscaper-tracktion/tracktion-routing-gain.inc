@@ -75,7 +75,8 @@ tracktion::graph::GainNode::SoundscaperBlockGain soundscaperRoutingGain (const j
     Edit& edit, tracktion::graph::PlayHeadState& clock, double sampleRate, bool forRendering)
 {
     auto points = readSoundscaperFaderCurve (node.getChildWithName ("SOUNDSCAPERGAIN"), 0.0, 4.0);
-    const auto channelMap = readSoundscaperChannelMap (node);
+    const auto channelMap = forRendering && static_cast<bool> (node.getProperty ("soundscaperFoldOutputForRender", false))
+        ? std::optional { SoundscaperChannelMap { -2, -2 } } : readSoundscaperChannelMap (node);
     if (points.empty() && ! channelMap)
         return {};
 

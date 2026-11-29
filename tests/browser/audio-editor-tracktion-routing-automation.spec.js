@@ -6,6 +6,7 @@ import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { directMainChangeFrame, tracktionDirectMainProject } from '../../native/soundscaper-tracktion/tests/direct_main_fixture.ts';
+import { implicitRoutingProject, implicitRoutingStep } from '../../native/soundscaper-tracktion/tests/implicit_routing_fixture.ts';
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from '../../native/soundscaper-tracktion/tests/master_routing_fixture.ts';
 import { tracktionCueProject } from '../helpers/tracktion-cue-project.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from '../../native/soundscaper-tracktion/tests/parallel_assignment_fixture.ts';
@@ -171,6 +172,45 @@ test('Tracktion plays and exports a custom channel map edited in the Routing Gra
 	expect(channels).toHaveLength(2);
 	expect(channels[0][48_000]).toBeCloseTo(-.125, 5);
 	expect(channels[1][48_000]).toBeCloseTo(0, 5);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
+});
+
+for (const mode of ['send', 'mono-output']) test(`Tracktion keeps the implicit ${mode} route through playback and export`, async ({ page }) => {
+	const { project, source, programme, delivery } = implicitRoutingProject(mode);
+	const { file } = await routingArchive(project, source);
+	await installTracktionListeningCapture(page, 1);
+	await observeTracktionRenders(page);
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	await editor.locator('[data-mixer-panel]').getByRole('button', { name: 'Routing graph', exact: true }).click();
+	const connection = mode === 'send' ? /send connection from Track: Voice to Send: Return/u
+		: /assignment connection from Track: Voice to Master, .*0 channel map/u;
+	await editor.getByRole('button', { name: connection }).click();
+	const inspector = editor.getByRole('complementary', { name: 'Connection inspector', exact: true });
+	const level = () => settledListeningLevel(page);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(level).toBeCloseTo(programme[1] * 2, 5);
+	await expect.poll(level).toBeCloseTo(programme[1], 5);
+	await inspector.getByRole('checkbox', { name: 'Enabled', exact: true }).uncheck();
+	await inspector.getByRole('button', { name: 'Save connection', exact: true }).click();
+	await expect.poll(level).toBeCloseTo(0, 5);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+	await chooseCommandAction(page, editor, 'Edit', 'Undo');
+
+	const dialog = await openExportDialog(page, editor);
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const link = dialog.locator('[data-export-download]');
+	await expect(link).toHaveAttribute('href', /^blob:/u, { timeout: 20_000 });
+	const { channels } = readWavePcm(await readDownloadBytes(page, link));
+	expect(channels).toHaveLength(delivery.length);
+	for (const [channel, samples] of channels.entries()) {
+		expect(samples[implicitRoutingStep - 1]).toBeCloseTo(delivery[channel] * 2, 5);
+		expect(samples[implicitRoutingStep]).toBeCloseTo(delivery[channel], 5);
+	}
 	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
 });
 

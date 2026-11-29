@@ -13,6 +13,7 @@ import type { SoundscaperProject } from '../../../src/soundscaper/editor-project
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { readTracktionRoutingTrackId, type TracktionCompressor } from '../../../src/soundscaper/tracktion-routing-contract.ts';
 import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main_fixture.ts';
+import { implicitRoutingModes, implicitRoutingProject, implicitRoutingStep } from './implicit_routing_fixture.ts';
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './master_routing_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
@@ -86,6 +87,21 @@ for (const scenario of ['pre-fader', 'post-fader', 'mono bus', 'saved mono bus']
 	const expected = monoBus ? [.0625, 0] : [0, .125];
 	for (const channel of [0, 1]) {
 		assert.ok(Math.abs(pcm.readFloatLE(4_096 + channel * 4) - expected[channel]!) < 1e-7, `channel ${channel}: ${pcm.readFloatLE(4_096 + channel * 4)}`);
+	}
+});
+
+for (const mode of implicitRoutingModes) test(`Tracktion preserves implicit channel widths for ${mode}`, async () => {
+	const { project, source, delivery } = implicitRoutingProject(mode);
+	const start = implicitRoutingStep - 1_103, end = implicitRoutingStep + 1_271;
+	const pcm = await renderLegacyRouting(project, source, start, end);
+	for (let frame = start; frame < end; frame += 1) {
+		const offset = (frame - start) * 8;
+		const level = frame < implicitRoutingStep ? 1 : .5;
+		for (const channel of [0, 1]) {
+			const value = pcm.readFloatLE(offset + channel * 4);
+			const expected = (delivery[channel] ?? delivery[0]!) * level;
+			assert.ok(Math.abs(value - expected) < 1e-7, `frame ${frame}, channel ${channel}: ${value} instead of ${expected}`);
+		}
 	}
 });
 

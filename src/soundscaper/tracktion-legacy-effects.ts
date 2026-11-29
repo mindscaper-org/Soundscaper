@@ -12,6 +12,8 @@ import { element } from './tracktion-legacy-edit-xml.ts';
 
 interface StripRackControls {
 	readonly strip: StripRef;
+	readonly signalChannels: number;
+	readonly declaredChannels: number;
 	detectorFor(effectId: unknown): number | undefined;
 	automationFor(effectId: string): string | undefined;
 	readonly installedEffect: ((effect: RackEffect, id: number) => string) | undefined;
@@ -27,7 +29,19 @@ function enabledEffects(effects: readonly RackEffect[]) {
 export function legacyTracktionEffects(effects: readonly RackEffect[], active: boolean,
 	nextId: () => number, sampleRate: number, controls: StripRackControls): string[] {
 	if (!active) return [];
-	return effectPlugins(enabledEffects(effects), nextId, sampleRate, controls);
+	const rack = enabledEffects(effects);
+	if (controls.signalChannels !== controls.declaredChannels && rack.some(effectPinsStripChannels)) {
+		throw new UnsupportedTracktionProjection('This Soundscaper effect rack changes the width of its routed input.');
+	}
+	return effectPlugins(rack, nextId, sampleRate, controls);
+}
+
+function effectPinsStripChannels({ type, params }: RackEffect): boolean {
+	if (type === 'delay') {
+		const settings = params as Readonly<{ mix?: unknown }> | undefined;
+		return bounded(settings?.mix, 0.25, 1) > 0;
+	}
+	return type === 'gate' || type === 'native-plugin' || (typeof type === 'string' && isStandardFilterEffect(type));
 }
 
 export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => number, sampleRate: number,

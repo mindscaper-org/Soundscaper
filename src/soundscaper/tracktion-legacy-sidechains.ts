@@ -24,6 +24,7 @@ export interface TracktionAuxRoute {
 	readonly curve?: string;
 	readonly edgeId?: string;
 	readonly channelMap?: string;
+	readonly renderMonoFold?: true;
 }
 
 export function tracktionAuxLevel(level: number, curve: string | undefined, edgeId: string, mappingGain = 1) {
@@ -35,6 +36,7 @@ export function tracktionAuxLevel(level: number, curve: string | undefined, edge
 export function buildTracktionSidechains(
 	edges: readonly MixerEdgeV21[],
 	width: (endpoint: MixerEndpointV21) => number,
+	inputWidth: (endpoint: MixerEndpointV21) => number,
 	firstAuxBus: number,
 	nextId: () => number,
 	addSend: (stripKey: string, route: TracktionAuxRoute) => void,
@@ -61,7 +63,8 @@ export function buildTracktionSidechains(
 			detectors.push(detector);
 		}
 		const postFader = edge.position === 'post-fader';
-		const { map, gain } = detectorChannelMap(edge.channelMap, sourceWidth, targetWidth, postFader);
+		const tapWidth = !edge.channelMap.length && !postFader ? inputWidth(edge.source) : sourceWidth;
+		const { map, gain } = detectorChannelMap(edge.channelMap, tapWidth, targetWidth, postFader);
 		let tap = detector.taps.get(map);
 		if (!tap) {
 			tap = { bus: nextBus++, ...(map !== '' && map !== '0:0,1:1' && { channelMap: map }) };
