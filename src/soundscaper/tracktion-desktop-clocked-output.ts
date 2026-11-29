@@ -61,8 +61,6 @@ export function createTracktionDesktopClockedOutput(request: TracktionProjectBri
 		}, 4);
 	}
 
-	const prepare = ((command: TracktionProjectCommand) => request(command.kind === 'prepareOutput'
-		? { ...command, kind: 'prepareHostedOutput' } : command)) as TracktionProjectBridge['request'];
 	const startOnCaptureClock: StartOnCaptureClock = async (sessionId, context, confirmStartFrame, signal) => {
 		signal.throwIfAborted();
 		stop();
@@ -72,6 +70,8 @@ export function createTracktionDesktopClockedOutput(request: TracktionProjectBri
 		const gate = createTracktionStartGate(context);
 		const run = active = { sessionId, abort: new AbortController(), output: new TracktionAudioQueue(audio.outputBuffer()), ended: false };
 		const pending = AbortSignal.any([signal, run.abort.signal]);
+		const prepare = ((command: TracktionProjectCommand) => request(command.kind === 'prepareOutput'
+			? { ...command, kind: 'prepareHostedOutput', sampleRate: context.sampleRate } : command)) as TracktionProjectBridge['request'];
 		try {
 			const transport = await startTracktionPlayback({ request: prepare }, sessionId, undefined, pending);
 			await fill(run);

@@ -53,12 +53,13 @@ Session::~Session()
 #endif
 }
 
-void Session::preparePlayback(int blockFrames, bool monoInput)
+void Session::preparePlayback(int blockFrames, bool monoInput, int deviceSampleRate)
 {
 	auto& s = *state;
-	if (s.playback && s.playbackBlockFrames == blockFrames && s.hostedMonoInput == monoInput) return;
-	if (s.systemOutput || s.playback != nullptr || blockFrames < 32 || blockFrames > 4096)
-		throw std::invalid_argument("Tracktion playback requires one device block size from 32 to 4096");
+	const auto rate = deviceSampleRate == 0 ? s.sampleRate : deviceSampleRate;
+	if (s.playback && s.playbackBlockFrames == blockFrames && s.hostedMonoInput == monoInput && s.hostedSampleRate == rate) return;
+	if (s.systemOutput || s.playback != nullptr || blockFrames < 32 || blockFrames > 4096 || rate < 8000 || rate > 192000)
+		throw std::invalid_argument("Tracktion hosted playback requires a fixed device format");
 #if JUCE_WASM
 	// The hosted graph can open its WAV readers as soon as it is allocated.
 	// Finish stretch proxies using the renderer's Tracktion preparation path first.
@@ -70,7 +71,7 @@ void Session::preparePlayback(int blockFrames, bool monoInput)
 	devices.setCpuLimitBeforeMuting(1.0);
 	auto& playback = devices.getHostedAudioDeviceInterface();
 	te::HostedAudioDeviceInterface::Parameters format;
-	format.sampleRate = s.sampleRate;
+	format.sampleRate = rate;
 	format.blockSize = blockFrames;
 	format.inputChannels = monoInput ? 1 : 0;
 	format.outputChannels = 2;
@@ -82,6 +83,7 @@ void Session::preparePlayback(int blockFrames, bool monoInput)
 	s.edit->dispatchPendingUpdatesSynchronously();
 	s.edit->getTransport().ensureContextAllocated();
 	s.playbackBlockFrames = blockFrames;
+	s.hostedSampleRate = rate;
 	s.hostedMonoInput = monoInput;
 	s.playback = &playback;
 }
@@ -485,10 +487,11 @@ bool Session::processPlaybackBlock(juce::AudioBuffer<float>& audio, juce::MidiBu
 	if (!monoInput && end >= 0)
 		if (auto* context = s.edit->getTransport().getCurrentPlaybackContext())
 		{
-			// Hosted output runs at the project rate. The graph's position is
-			// the start of this callback and its latency shifts the audio inside it.
-			const auto first = tracktion::toSamples(context->getPosition(), s.sampleRate) - context->getLatencySamples();
-			const auto remaining = end - first;
+			// The Edit's endpoint is a project frame. The samples moving through
+			// the graph, including its latency, use the hosted device clock.
+			const auto first = tracktion::toSamples(context->getPosition(), s.hostedSampleRate) - context->getLatencySamples();
+			const auto last = tracktion::toSamples(tracktion::TimePosition::fromSamples(end, s.sampleRate), s.hostedSampleRate);
+			const auto remaining = last - first;
 			if (remaining <= frames)
 			{
 				const auto valid = static_cast<int>(std::max(Frame{}, remaining));

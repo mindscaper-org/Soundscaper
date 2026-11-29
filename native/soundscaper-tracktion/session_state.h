@@ -171,6 +171,7 @@ struct Session::State
 	int sampleRate = 0;
 	te::HostedAudioDeviceInterface* playback = nullptr;
 	int playbackBlockFrames = 0;
+	int hostedSampleRate = 0;
 	bool hostedMonoInput = false;
 	bool systemOutput = false;
 	bool outputWasInterrupted = false;

@@ -141,8 +141,8 @@ changing the playback Edit. It supplies bounded float PCM packets to the capture
 worklet, and the existing recorder owns waveform preview, take placement,
 recovery, and undo.
 
-During an overdub at the recording context's sample rate, a detached native
-Tracktion Edit runs on Tracktion's hosted device. The desktop renderer pulls
+During an overdub, a detached native Tracktion Edit runs on Tracktion's hosted
+device at the recording context's sample rate. The desktop renderer pulls
 bounded PCM packets into the backing worklet on the recorder's clock. Leaving
 that mode retires the hosted stream. The regular Play command uses a Tracktion
 Edit connected to the selected native output device.

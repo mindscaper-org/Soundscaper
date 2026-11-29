@@ -13,6 +13,7 @@ import { createTracktionAutomationPreview } from './tracktion-automation-preview
 import { tracktionPlaybackFrame } from './tracktion-edit-projection.ts';
 import { createTracktionEditorScrub } from './tracktion-editor-scrub.ts';
 import { isTracktionResonantFilter, type FilterAddress } from './tracktion-filter-contract.ts';
+import { isTracktionHostedOutputRate } from './tracktion-hosted-output-contract.ts';
 import type { TracktionPlaybackBand, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { confirmTracktionStartFrame, startTracktionPlayback, type StartOnCaptureClock } from './tracktion-transport.ts';
 
@@ -93,7 +94,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine), frequency: engine.setPlaybackFrequencyRange.bind(engine),
 		latency: engine.getPlaybackGraphLatencyFrames.bind(engine), audibleStart: engine.getPlaybackAudibleStartTime.bind(engine),
 	};
-	let active: Readonly<{ project: EngineProject; sessionId: string; rate: number; hosted: boolean }> | null = null;
+	let active: Readonly<{ project: EngineProject; sessionId: string; rate: number; hostedRate: number | undefined }> | null = null;
 	const automationPreview = createTracktionAutomationPreview(playback, () => active?.sessionId ?? null, serialize,
 		address => hasTracktionResonantFilter(active?.project, address));
 	let monitoring: Readonly<{ sessionId: string; rate: number; enabled: boolean; gain: number; pending: Promise<void> }> | null = null;
@@ -130,12 +131,12 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		return result;
 	}
 
-	async function openSession(current: EngineProject, rate: number | undefined, signal: AbortSignal, clocked = false): Promise<string | null> {
+	async function openSession(current: EngineProject, rate: number | undefined, signal: AbortSignal, captureRate?: number): Promise<string | null> {
 		const speed = rate ?? 1;
-		const hosted = clocked && playback.separateCaptureClockSession === true;
-		if (active?.project === current && active.rate === speed && active.hosted === hosted) return active.sessionId;
+		const hostedRate = playback.separateCaptureClockSession || current.sampleRate !== captureRate ? captureRate : undefined;
+		if (active?.project === current && active.rate === speed && active.hostedRate === hostedRate) return active.sessionId;
 		const sessionId = await playback.open(current, signal, rate);
-		if (sessionId) active = { project: current, sessionId, rate: speed, hosted };
+		if (sessionId) active = { project: current, sessionId, rate: speed, hostedRate };
 		return sessionId;
 	}
 
@@ -273,7 +274,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		return await serialize(async () => {
 			const current = project;
 			if (!current || signal.aborted) return true;
-			const sessionId = await openSession(current, mode === 'naive' ? rate : undefined, signal, clock !== undefined);
+			const sessionId = await openSession(current, mode === 'naive' ? rate : undefined, signal, clock?.context.sampleRate);
 			if (signal.aborted) return true;
 			if (!sessionId) return false;
 			const { loop, durationFrames } = existing.state();
@@ -331,7 +332,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		try {
 			const context = await engine.getAudioContext();
 			abort.signal.throwIfAborted();
-			if (context.sampleRate !== current.sampleRate) return undefined;
+			if (!isTracktionHostedOutputRate(context.sampleRate)) return undefined;
 			const played = await beginPlayback(1, 'normal', abort.signal, { context, time, hook });
 			abort.signal.throwIfAborted();
 			return typeof played === 'object' ? played.time : undefined;

@@ -156,7 +156,8 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			return await send(message, input, buffers);
 		};
 		if (request.kind === 'prepareOutput') {
-			const [, reply] = await Promise.all([audio.prepare(current.sampleRate, clock?.context), sendToProject(request)]);
+			const sampleRate = clock?.context.sampleRate ?? current.sampleRate;
+			const [, reply] = await Promise.all([audio.prepare(sampleRate, clock?.context), sendToProject(clock ? { ...request, sampleRate } : request)]);
 			return reply.value;
 		}
 		const startsPlayback = request.kind === 'play' || request.kind === 'playSelection';

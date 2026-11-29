@@ -208,7 +208,7 @@ public:
 	// The host opens its own device and supplies exactly one stereo block at a time.
 	// Setup and transport commands run on the message thread. The host stops
 	// delivering blocks at the start and end of recording and before teardown.
-	void preparePlayback(int blockFrames, bool monoInput = false);
+	void preparePlayback(int blockFrames, bool monoInput = false, int deviceSampleRate = 0);
 	void primeHostedPlayback();
 	void prepareSystemOutput();
 #if !defined(__EMSCRIPTEN__)

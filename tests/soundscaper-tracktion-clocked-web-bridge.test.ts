@@ -10,10 +10,12 @@ import { browserFixture, installGlobals } from './helpers/tracktion-web-dialog-f
 
 class ProjectWorker extends EventTarget {
 	readonly requests: string[] = [];
+	outputRate?: number;
 
-	postMessage({ id, request }: { id: number; request: { kind: string } }): void {
+	postMessage({ id, request }: { id: number; request: { kind: string; sampleRate?: number } }): void {
 		const { kind } = request;
 		this.requests.push(kind);
+		if (kind === 'prepareOutput' && request.sampleRate !== undefined) this.outputRate = request.sampleRate;
 		const value = kind === 'create'
 			? { revision: 0, sampleRate: 48_000, canUndo: false, canRedo: false, nextOffset: null, tracks: [] }
 			: { ready: true, playing: kind === 'play', recording: false, frame: 0 };
@@ -35,7 +37,7 @@ test('cancelling a clocked browser start retires the gated output without closin
 	let gate: BigInt64Array | undefined;
 	let disconnected = false;
 	const capture = {
-		currentTime: 1, sampleRate: 48_000, state: 'running', destination: {},
+		currentTime: 1, sampleRate: 44_100, state: 'running', destination: {},
 		resume: () => Promise.resolve(), audioWorklet: { addModule: () => Promise.resolve() },
 		suspend() { assert.fail('The recorder still owns the capture clock'); },
 		close() { assert.fail('The recorder still owns the capture context'); },
@@ -59,6 +61,7 @@ test('cancelling a clocked browser start retires the gated output without closin
 		abort.abort();
 		await assert.rejects(pending, { name: 'AbortError' });
 		assert.deepEqual(worker.requests, ['create', 'prepareOutput', 'play', 'stop']);
+		assert.equal(worker.outputRate, capture.sampleRate);
 		assert.equal(disconnected, true);
 		assert.ok(gate);
 		assert.equal(Atomics.load(gate, 0), -1n);

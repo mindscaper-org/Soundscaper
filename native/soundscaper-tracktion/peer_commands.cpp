@@ -134,8 +134,10 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 #if ! JUCE_WASM
 	if (kind == "prepareHostedOutput")
 	{
-		requireFields(request, {});
-		session.preparePlayback(peer_hosted_output::blockFrames, false);
+		requireFields(request, {"sampleRate"});
+		const auto rate = audioNumber(request, "sampleRate", 192000);
+		if (rate < 8000) throw std::invalid_argument("The Tracktion device sample rate is invalid");
+		session.preparePlayback(peer_hosted_output::blockFrames, false, rate);
 		session.primeHostedPlayback();
 		return transportView(session);
 	}

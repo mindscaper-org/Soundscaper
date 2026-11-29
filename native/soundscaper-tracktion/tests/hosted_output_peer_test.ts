@@ -12,7 +12,7 @@ import { createSoundscaperProject } from '../../../src/soundscaper/editor-projec
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { wavFixture } from './wave_fixture.ts';
 
-test('the desktop Tracktion peer streams the loaded Edit from its exact seek through the last sample', async () => {
+for (const sampleRate of [48_000, 44_100, 96_000]) test(`Tracktion streams its Edit at ${sampleRate} Hz on the hosted device`, async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);
 	const source = { id: 'guide', sampleRate: 48_000, frameCount: 12_345, channelCount: 2 };
@@ -27,36 +27,45 @@ test('the desktop Tracktion peer streams the loaded Edit from its exact seek thr
 	try {
 		await mkdir(join(projectDirectory, 'media'), { recursive: true });
 		const wave = wavFixture(source.frameCount);
-		for (let frame = 0; frame < source.frameCount; frame++) wave.writeInt16LE(2048 + frame % 997, 44 + frame * 4);
+		const sameRate = sampleRate === source.sampleRate;
+		const tone = (frame: number, rate: number) => Math.sin(2 * Math.PI * 480 * frame / rate);
+		for (let frame = 0; frame < source.frameCount; frame++) {
+			const left = sameRate ? 2048 + frame % 997 : Math.round(4096 * tone(frame, source.sampleRate));
+			wave.writeInt16LE(left, 44 + frame * 4);
+		}
 		await Promise.all([writeFile(join(projectDirectory, item.path), wave), writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
 		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory: join(root, 'exchange'),
 			stateDirectory: join(root, 'state'), mode: 'open' });
 		try {
 			const start = 523;
+			const first = Math.round(start * sampleRate / source.sampleRate);
+			const end = Math.round(source.frameCount * sampleRate / source.sampleRate);
 			await peer.request({ kind: 'seek', frame: start });
-			let ready = await peer.request({ kind: 'prepareHostedOutput' });
+			let ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate });
 			for (let attempt = 0; !ready.ready && attempt < 100; attempt++) {
 				await setTimeout(20);
-				ready = await peer.request({ kind: 'prepareHostedOutput' });
+				ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate });
 			}
 			assert.equal(ready.ready, true);
+			assert.equal((await peer.request({ kind: 'project', offset: 0 })).sampleRate, source.sampleRate);
 			assert.equal((await peer.request({ kind: 'play', frame: start })).playing, true);
-			let frame = start;
-			for (let packet = 0; packet < 16; packet++) {
+			let frame = first;
+			for (let packet = 0; packet < 32; packet++) {
 				const { pcm, frames, ended } = await peer.request({ kind: 'readHostedOutput', blocks: 8 });
 				const data = Buffer.from(pcm, 'base64');
 				assert.equal(data.byteLength, Math.ceil(frames / 128) * 1024);
 				for (let offset = 0; offset < frames; offset++, frame++) {
 					// Tracktion fades its playback discontinuity over the first samples.
-					if (frame - start < 64) continue;
+					if (frame - first < 64 || (!sameRate && end - frame < 64)) continue;
 					const index = (Math.floor(offset / 128) * 256 + offset % 128) * 4;
-					assert.ok(Math.abs(data.readFloatLE(index) - (2048 + frame % 997) / 65536) < 1e-7, `left frame ${frame}`);
+					const expected = sameRate ? (2048 + frame % 997) / 65536 : .0625 * tone(frame, sampleRate);
+					assert.ok(Math.abs(data.readFloatLE(index) - expected) < (sameRate ? 1e-7 : .006), `left frame ${frame}`);
 					assert.ok(Math.abs(data.readFloatLE(index + 512) + .03125) < 1e-7, `right frame ${frame}`);
 				}
 				if (ended) break;
 			}
-			assert.equal(frame, source.frameCount);
-			assert.deepEqual(await peer.request({ kind: 'completeHostedPlayback' }), { frame, playing: false, recording: false });
+			assert.equal(frame, end);
+			assert.deepEqual(await peer.request({ kind: 'completeHostedPlayback' }), { frame: source.frameCount, playing: false, recording: false });
 		} finally { await peer.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 });

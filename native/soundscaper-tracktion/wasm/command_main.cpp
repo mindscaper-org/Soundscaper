@@ -24,11 +24,11 @@ std::mutex playbackMutex;
 bool playbackPrepared = false;
 std::unique_ptr<Session> session;
 
-void prepareHostedDevice(bool primeStoppedPlayback = false)
+void prepareHostedDevice(bool primeStoppedPlayback = false, int sampleRate = 0)
 {
 	const std::scoped_lock lock(playbackMutex);
-	if (!playbackPrepared) session->preparePlayback(blockFrames, true);
-	else if (primeStoppedPlayback) session->primeHostedPlayback();
+	session->preparePlayback(blockFrames, true, sampleRate);
+	if (playbackPrepared && primeStoppedPlayback) session->primeHostedPlayback();
 	playbackPrepared = true;
 }
 
@@ -84,9 +84,12 @@ juce::var execute(const juce::var& request)
 	if (!session) throw std::invalid_argument("There is no open Tracktion project");
 	if (kind == "prepareOutput")
 	{
-		if (object->getProperties().size() != 1)
+		const auto hasRate = object->hasProperty("sampleRate");
+		const auto& rate = object->getProperty("sampleRate");
+		if (object->getProperties().size() != (hasRate ? 2 : 1)
+		    || (hasRate && (!rate.isInt() || static_cast<int>(rate) < 8000 || static_cast<int>(rate) > 192000)))
 			throw std::invalid_argument("The Tracktion playback command is invalid");
-		prepareHostedDevice(true);
+		prepareHostedDevice(true, hasRate ? static_cast<int>(rate) : 0);
 		juce::DynamicObject::Ptr status = new juce::DynamicObject();
 		status->setProperty("kind", "transportStatus");
 		return dispatch(*session, exchange, clipboard, juce::var(status.get()));

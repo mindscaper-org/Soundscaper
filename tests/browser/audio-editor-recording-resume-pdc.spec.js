@@ -5,14 +5,17 @@ import {createSoundscaperProject} from '../../src/soundscaper/editor-project.ts'
 import {createAudioSource,createAudioClip,createAudioTrack} from '../../src/common/editor/project-media-factory.ts';
 import {createProjectStore} from '../../src/common/editor/storage.js';
 import {exportScapeProject} from '../../src/common/editor/scape-project.js';
-for(const lookahead of [0,100])test(`ordinary Record Resume postfader loopback lookahead=${lookahead}`,async({page})=>{
+for (const [lookahead, projectRate] of [[0, 48_000], [100, 48_000], [0, 44_100], [0, 96_000]]) test(`ordinary Record Resume postfader loopback lookahead=${lookahead} projectRate=${projectRate}`, async ({ page }) => {
 	// Loop actual programme output into a real microphone MediaStream; capture PCM is not stubbed.
 	await page.addInitScript(()=>{
 		const Native=AudioContext,Node=AudioWorkletNode,connect=AudioNode.prototype.connect;
 		const state=window.__resumePdc={context:null,stream:null,events:[],chunks:[],tracktionStarts:[]};
 		function shared() {
-			if (!state.context || state.context.state === 'closed') {
+			if (!state.context) {
 				state.context = new Native({ sampleRate: 48000 });
+				// The fixture owns the fixed-rate device and its microphone stream.
+				// Project activation may retire its editor context while the input pool keeps that stream.
+				state.context.close = async () => {};
 				state.destination = state.context.createMediaStreamDestination();
 				state.stream = state.destination.stream;
 				// A real loopback has a causal delay. Firefox silences a feedback
@@ -55,9 +58,23 @@ for(const lookahead of [0,100])test(`ordinary Record Resume postfader loopback l
 			getUserMedia:async()=>{shared();await state.context.resume();return state.stream;}
 		}});
 	});
-	const source=createAudioSource({id:'source',sampleRate:48000,channelCount:1,frameCount:240000});
-	const project=createSoundscaperProject({id:`resume-pdc-${lookahead}`,sampleRate:48000,sources:[source],clips:[createAudioClip({id:'bed',title:'Programme',sourceId:source.id,durationFrames:source.frameCount})],tracks:[createAudioTrack({id:'track',name:'Programme',clipIds:['bed'],effects:lookahead?[{id:'compressor',type:'audacity-compressor',enabled:true,params:{lookaheadMs:lookahead}}]:[]})]});
-	const store=createProjectStore({indexedDB:null,preferOpfs:false,databaseName:crypto.randomUUID()});let buffer;try{const writer=await store.beginSourceWrite(source.storageKey,source);for(let offset=0;offset<source.frameCount;offset+=source.chunkFrames)await writer.write([Float32Array.from({length:Math.min(source.chunkFrames,source.frameCount-offset)},(_,n)=>.2*Math.sin(2*Math.PI*512*(n+offset)/48000))]);await writer.commit();buffer=Buffer.from(await(await exportScapeProject(project,store)).blob.arrayBuffer());}finally{await store.close();}
+	const source = createAudioSource({ id: 'source', sampleRate: projectRate, channelCount: 1, frameCount: projectRate * 5 });
+	const project = createSoundscaperProject({ id: `resume-pdc-${lookahead}-${projectRate}`, sampleRate: projectRate, sources: [source],
+		clips: [createAudioClip({ id: 'bed', title: 'Programme', sourceId: source.id, durationFrames: source.frameCount })],
+		tracks: [createAudioTrack({ id: 'track', name: 'Programme', clipIds: ['bed'], effects: lookahead
+			? [{ id: 'compressor', type: 'audacity-compressor', enabled: true, params: { lookaheadMs: lookahead } }] : [] })] });
+	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
+	let buffer;
+	try {
+		const writer = await store.beginSourceWrite(source.storageKey, source);
+		for (let offset = 0; offset < source.frameCount; offset += source.chunkFrames) {
+			const length = Math.min(source.chunkFrames, source.frameCount - offset);
+			await writer.write([Float32Array.from({ length }, (_, frame) => .2 * Math.sin(2 * Math.PI * 512 * (frame + offset) / projectRate))]);
+		}
+		await writer.commit();
+		const { blob } = await exportScapeProject(project, store);
+		buffer = Buffer.from(await blob.arrayBuffer());
+	} finally { await store.close(); }
 	const editor=await bootEditor(page,'/embed/en/');await editor.locator('[data-aup4-input]').setInputFiles({name:'Programme.sscape',mimeType:'application/zip',buffer});await expect(editor).toHaveAttribute('data-project-id',project.id);await waitForProjectActivation(editor);
 	const record=editor.locator('[data-transport="record"] .kw-audio-editor__split-button-main button');await expect(record).toBeEnabled();await record.click();
 	await expect(record).toHaveAccessibleName('Pause recording');

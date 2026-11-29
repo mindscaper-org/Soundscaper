@@ -92,11 +92,14 @@ test('Tracktion reports graph latency during recorder confirmation and schedules
 	} finally { await engine.dispose(); }
 });
 
-test('desktop ordinary Play opens a device Edit and recording resume reuses its hosted Edit', async () => {
-	const context = new MockAudioContext();
+for (const platform of ['desktop', 'browser']) test(`${platform} regular Play and rate-mismatched capture use the correct Tracktion Edit`, async () => {
+	const context = new MockAudioContext({ sampleRate: 44_100 });
 	const { engine, commands, rates } = fixture({ audioContextFactory: () => context as unknown as AudioContext }, {
-		separateCaptureClockSession: true,
-		async startOnCaptureClock(_session, _clock, confirm) { await confirm(0); },
+		...(platform === 'desktop' && { separateCaptureClockSession: true }),
+		async startOnCaptureClock(_session, clock, confirm) {
+			assert.equal(clock.sampleRate, 44_100);
+			await confirm(0);
+		},
 	});
 	try {
 		await engine.play();
