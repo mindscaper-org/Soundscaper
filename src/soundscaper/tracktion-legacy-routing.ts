@@ -26,6 +26,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	const auxNumbers = new Map(auxiliaryBuses.map(({ id }, index) => [id, index]));
 	let nextAuxBus = auxNumbers.size;
 	let masterAuxInput: number | undefined;
+	let mainAuxInput: number | undefined;
 	let usesAuxAssignments = false;
 	const busWidths = new Map(buses.map(({ id, channelCount }) => [id, channelCount]));
 	const destinations = new Map<string, string>();
@@ -72,11 +73,13 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 			if (edge.destination.kind !== 'output' || edge.destination.id !== main.id || edge.position !== 'post-fader' || destinations.has(key)) {
 				throw unsupportedRouting();
 			}
-		} else if (edge.destination.kind !== 'master' && busTrack === undefined) throw unsupportedRouting();
-		if (destinations.has(key) || edge.position === 'pre-fader') {
+		} else if (edge.destination.kind !== 'output' && edge.destination.kind !== 'master' && busTrack === undefined) throw unsupportedRouting();
+		const directMain = edge.destination.kind === 'output' && edge.source.kind !== 'master';
+		if (directMain || destinations.has(key) || edge.position === 'pre-fader') {
 			// A Tracktion strip has one direct output. Its other programme
-			// assignments arrive through native aux returns before the destination rack.
-			const bus = edge.destination.kind === 'master' ? (masterAuxInput ??= nextAuxBus++)
+			// assignments use aux returns, including the Main return after the master.
+			const bus = directMain ? (mainAuxInput ??= nextAuxBus++)
+				: edge.destination.kind === 'master' ? (masterAuxInput ??= nextAuxBus++)
 				: edge.destination.kind === 'mixer-node' ? auxInput(edge.destination.id) : undefined;
 			if (bus === undefined) throw unsupportedRouting();
 			addSend(key, { bus, position: edge.position, enabled: true, ...(channelMap && { channelMap }), ...tracktionAuxLevel(edge.level, curve, edge.id) });
@@ -103,6 +106,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		auxiliaryBuses,
 		auxNumbers,
 		masterAuxInput,
+		mainAuxInput,
 		explicitMutes,
 		...sidechains,
 		soloOpen(source: MixerEndpointV21): boolean {

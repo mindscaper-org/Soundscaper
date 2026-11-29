@@ -258,6 +258,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const masterInput = routing.masterAuxInput === undefined ? '' : element('TRACK', { id: nextId(), name: 'Master input' },
 		auxiliaryInput(routing.masterAuxInput) + outputDevice('(default audio output)'));
 	const edit = element('EDIT', { soundscaperProjectSampleRate: sampleRate, alwaysUseRelativePaths: true,
+		...(routing.mainAuxInput !== undefined && { soundscaperMainAuxBus: routing.mainAuxInput }),
 		...(hasClipTails ? { soundscaperClipTails: true } : {}) }, [
 		tempoSequence.xml,
 		element('TRANSPORT', { looping: project.loop.enabled, loopPoint1: project.loop.startFrame / sampleRate / playbackRate,

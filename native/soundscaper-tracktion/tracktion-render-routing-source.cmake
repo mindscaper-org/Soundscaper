@@ -34,5 +34,43 @@ function(soundscaper_patch_tracktion_render_routing code output)
 	if(patched STREQUAL code)
 		message(FATAL_ERROR "The Tracktion render routing patch no longer matches")
 	endif()
+
+	string(REPLACE [=[
+std::unique_ptr<tracktion::graph::Node> createMasterFadeInOutNode (Edit& edit,
+]=] [=[
+std::unique_ptr<Node> createSoundscaperMainOutput (Edit& edit, PlayHeadState& playHeadState,
+                                                   std::unique_ptr<Node> node, const CreateNodeParams& params)
+{
+    auto mastered = createMasterPluginsNode (edit, playHeadState, std::move (node), params);
+    const auto bus = static_cast<int> (edit.state.getProperty ("soundscaperMainAuxBus", -1));
+    if (bus >= 0)
+        return makeNode<ReturnNode> (std::move (mastered), bus);
+
+    return mastered;
+}
+
+std::unique_ptr<tracktion::graph::Node> createMasterFadeInOutNode (Edit& edit,
+]=] with_main "${patched}")
+	if(with_main STREQUAL patched)
+		message(FATAL_ERROR "The Tracktion Main output patch no longer matches")
+	endif()
+	string(REPLACE [=[
+                node = createMasterPluginsNode (edit, playHeadState, std::move (node), params);
+]=] [=[
+                node = createSoundscaperMainOutput (edit, playHeadState, std::move (node), params);
+]=] live_main "${with_main}")
+	if(live_main STREQUAL with_main)
+		message(FATAL_ERROR "The Tracktion playback Main output patch no longer matches")
+	endif()
+	string(REPLACE [=[
+    auto node = std::unique_ptr<Node> (std::move (sumNode));
+    node = createMasterPluginsNode (edit, playHeadState, std::move (node), params);
+]=] [=[
+    auto node = std::unique_ptr<Node> (std::move (sumNode));
+    node = createSoundscaperMainOutput (edit, playHeadState, std::move (node), params);
+]=] patched "${live_main}")
+	if(patched STREQUAL live_main)
+		message(FATAL_ERROR "The Tracktion render Main output patch no longer matches")
+	endif()
 	set(${output} "${patched}" PARENT_SCOPE)
 endfunction()

@@ -12,6 +12,7 @@ import { createSoundscaperProject } from '../../../src/soundscaper/editor-projec
 import type { SoundscaperProject } from '../../../src/soundscaper/editor-project-validation.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { readTracktionRoutingTrackId, type TracktionCompressor } from '../../../src/soundscaper/tracktion-routing-contract.ts';
+import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
@@ -84,6 +85,22 @@ for (const scenario of ['pre-fader', 'post-fader', 'mono bus', 'saved mono bus']
 	const expected = monoBus ? [.0625, 0] : [0, .125];
 	for (const channel of [0, 1]) {
 		assert.ok(Math.abs(pcm.readFloatLE(4_096 + channel * 4) - expected[channel]!) < 1e-7, `channel ${channel}: ${pcm.readFloatLE(4_096 + channel * 4)}`);
+	}
+});
+
+for (const scenario of ['parallel to master', 'master muted', 'direct only']) test(`Tracktion preserves direct Main routes ${scenario}`, async () => {
+	const { project, source } = tracktionDirectMainProject({
+		muteMaster: scenario === 'master muted', directOnly: scenario === 'direct only',
+	});
+	const start = directMainChangeFrame - 1_317, end = directMainChangeFrame + 1_273;
+	const pcm = await renderLegacyRouting(project, source, start, end);
+	for (let frame = start; frame < end; frame += 1) {
+		const offset = (frame - start) * 8;
+		const direct = frame < directMainChangeFrame ? .25 : .75;
+		const left = -.0625 * direct + (scenario === 'parallel to master' ? -.015625 : 0);
+		const right = .125 * direct - (scenario === 'parallel to master' ? 0 : .0078125);
+		assert.ok(Math.abs(pcm.readFloatLE(offset) - left) < 1e-7, `left at ${frame}: ${pcm.readFloatLE(offset)}`);
+		assert.ok(Math.abs(pcm.readFloatLE(offset + 4) - right) < 1e-7, `right at ${frame}: ${pcm.readFloatLE(offset + 4)}`);
 	}
 });
 

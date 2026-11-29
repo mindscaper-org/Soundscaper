@@ -5,6 +5,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
+import { directMainChangeFrame, tracktionDirectMainProject } from '../../native/soundscaper-tracktion/tests/direct_main_fixture.ts';
 import { tracktionCueProject } from '../helpers/tracktion-cue-project.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from '../../native/soundscaper-tracktion/tests/parallel_assignment_fixture.ts';
 import { tracktionVcaProject } from '../helpers/tracktion-vca-project.ts';
@@ -19,6 +20,40 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.use({ browserCoverage: false, bypassCSP: true });
+
+test('Tracktion plays direct Main assignments around the master fader and effect rack', async ({ page }) => {
+	const { project, source } = tracktionDirectMainProject();
+	const { file } = await routingArchive(project, source);
+	await installTracktionListeningCapture(page);
+	await observeTracktionRenders(page);
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	await editor.locator('[data-mixer-panel]').getByRole('button', { name: 'Routing graph', exact: true }).click();
+	const graph = editor.locator('[data-soundscaper-routing-graph]');
+	await graph.getByRole('button', { name: /assignment connection from Master to Output: Main output/u }).click();
+	const inspector = graph.getByRole('complementary', { name: 'Connection inspector', exact: true });
+
+	const before = await exportSamples(page, editor);
+	expect(before[directMainChangeFrame - 1]).toBeCloseTo(-.0625, 5);
+	expect(before[directMainChangeFrame]).toBeCloseTo(-.125, 5);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(-.125, 5);
+	await inspector.getByRole('checkbox', { name: 'Enabled', exact: true }).uncheck();
+	await inspector.getByRole('button', { name: 'Save connection', exact: true }).click();
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(-.09375, 5);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+
+	const after = await exportSamples(page, editor);
+	expect(after[directMainChangeFrame - 1]).toBeCloseTo(-.03125, 5);
+	expect(after[directMainChangeFrame]).toBeCloseTo(-.09375, 5);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([
+		{ start: 0, end: source.frameCount }, { start: 0, end: source.frameCount },
+	]);
+});
 
 test('Tracktion plays and exports a custom channel map edited in the Routing Graph', async ({ page }) => {
 	const source = createAudioSource({ id: 'tone', sampleRate: 48_000, frameCount: 576_000, channelCount: 2 });

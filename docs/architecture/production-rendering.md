@@ -103,6 +103,9 @@ Cue buses in the Routing Graph use Tracktion auxiliary returns with their
 own rack, fader, and automation. Playback and mix export connect the logical
 Main output to the device or render sink. Cues that feed Main pass through
 their authored routes. Secondary logical outputs stay isolated from that mix.
+Direct assignments from tracks and buses to Main use a Tracktion auxiliary
+return after the master effects, fader, and output assignment. The device and
+render sink receive the sum even when the master output assignment is disabled.
 
 When a track or mixer bus feeds other buses or the master, its first post-fader
 assignment uses a direct Tracktion output. Additional assignments and pre-fader
