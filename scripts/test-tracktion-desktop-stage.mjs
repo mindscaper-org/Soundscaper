@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { watch } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -65,7 +65,13 @@ try {
 		console.log('The existing Soundscaper editor recorded native Tracktion audio and supported undo and redo.');
 	}
 	else {
+		const sessionRoot = join(profile, 'Edit Sessions');
+		await mkdir(sessionRoot, { recursive: true });
 		await verifyTracktionExistingUi(window);
+		const files = await readdir(sessionRoot, { recursive: true });
+		const nativeEdit = files.find(path => /^edit-[^/\\]+[/\\]project[/\\]project\.tracktionedit$/u.test(path));
+		assert.ok(nativeEdit, 'Play in the existing Soundscaper editor must stage a native Tracktion Edit.');
+		assert.match(await readFile(join(sessionRoot, nativeEdit), 'utf8'), /<EDIT\b/u);
 		await verifyTracktionPlaySelection(window);
 		const renderRoot = join(await application.evaluate(({ app }) => app.getPath('userData')), 'Edit Sessions');
 		let nativeRender = false;
