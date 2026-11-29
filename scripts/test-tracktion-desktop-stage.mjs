@@ -82,7 +82,21 @@ try {
 		console.log('The existing Soundscaper editor played and exported through native Tracktion.');
 	}
 } finally {
-	try { await application?.close(); }
+	try {
+		if (application) {
+			const child = application.process();
+			try {
+				// The scratch profile is disposable. Destroying its windows lets main drain the native peers.
+				await application.evaluate(({ BrowserWindow }) => {
+					setImmediate(() => {
+						for (const window of BrowserWindow.getAllWindows()) window.destroy();
+					});
+				}).catch((error) => {
+					if (child.exitCode === null && child.signalCode === null) throw error;
+				});
+			} finally { await application.close(); }
+		}
+	}
 	finally { await rm(scratch, { recursive: true, force: true }); }
 }
 
