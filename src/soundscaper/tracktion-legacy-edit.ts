@@ -14,6 +14,7 @@ import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/e
 import { createRuntimeProjectionContext, resolveRuntimeClipProjection } from '../common/editor/runtime-clip-projection.ts';
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import type { RationalInput } from '../common/editor/timeline-time.ts';
+import { soundscaperNativePluginFeatureId } from './editor-native-plugin-requirements.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 import { isTracktionPlaybackRate, type TracktionEditProjection } from './tracktion-edit-projection.ts';
@@ -31,6 +32,7 @@ import { legacyMidiClipTiming } from './tracktion-legacy-midi-timing.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 import type { TracktionDetectorTap } from './tracktion-legacy-sidechains.ts';
 import { buildLegacyTracktionTempo } from './tracktion-legacy-tempo.ts';
+import { createTracktionSavedPluginProjection } from './tracktion-saved-plugin-projection.ts';
 
 interface EditMedia {
 	readonly path: string;
@@ -46,7 +48,7 @@ export interface TracktionWavePlacement {
 	readonly start: number;
 }
 
-export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTrackId, playbackRate = 1, timelineOnly = false }: TracktionEditProjection = {},
+export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTrackId, playbackRate = 1, timelineOnly = false, renderNativePlugins = false }: TracktionEditProjection = {},
 	movableClips?: Map<number, TracktionWavePlacement>) {
 	const project = timelineOnly ? materializeTracktionFolderState(input) : input;
 	const { sampleRate, master, tempoMap } = project;
@@ -54,11 +56,12 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const varispeed = playbackRate !== 1;
 	const projectBinOutsideTimeline = timelineOnly || varispeed;
 	if ((project.masterChannels !== 1 && project.masterChannels !== 2) || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
-	if (project.nativePluginStates.length) unsupported('plug-in state');
+	if (!timelineOnly && project.nativePluginStates.length) unsupported('plug-in state');
 	if (!timelineOnly && (project.sequences.length !== 1 || project.trackFolders.length)) unsupported('multiple sequences or track folders');
 	const signatureMap = project.signatureMap as unknown as SignatureMap;
 	const dynamicMusicalTiming = tempoMap.events.length > 1 || signatureMap.events.length > 1;
 	const tempoSequence = buildLegacyTracktionTempo(tempoMap, signatureMap, sampleRate);
+	const pluginFeatures = new Set(project.nativePluginStates.map(({ instanceId, format }) => soundscaperNativePluginFeatureId(instanceId, format)));
 	if (project.takeGroups.length || (!projectBinOutsideTimeline && project.projectBin.clips.length)
 		|| (!timelineOnly && project.masteringSequences.length) || project.assistanceAssets.length
 		|| project.featureRequirements.requirements.some(({ featureId }) =>
@@ -68,6 +71,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.musicalTimeline
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.timelineAnnotations
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioWarp
+			&& !pluginFeatures.has(featureId)
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.sequenceTiming)
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze)
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.masteringSequences)
@@ -89,6 +93,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		throw new Error('The Soundscaper preview track is unavailable.');
 	}
 	const widths = resolveTerminalChannelWidths(project, project.masterChannels);
+	const savedPlugins = createTracktionSavedPluginProjection(renderNativePlugins ? project.nativePluginStates : []);
 	let id = 0;
 	const nextId = () => ++id;
 	const groups = new Map<string, number>();
@@ -123,6 +128,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
 		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
 			strip: source, detectorFor: effectId => routing.detector(source, effectId), automationFor: effectId => automation.effect(source, effectId),
+			installedEffect: channelCount === 2 ? savedPlugins.plugin : undefined,
 		}),
 			...sends.filter(({ position }) => position === 'pre-fader').map(send),
 			volume(strip, faderMuted, curves?.xml, channelCount),
@@ -134,6 +140,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const masterVolume = element('MASTERVOLUME', {}, volume(master, masterMuted, masterCurves?.xml, project.masterChannels));
 	const masterEffects = legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate, {
 		strip: masterStrip, detectorFor: effectId => routing.detector(masterStrip, effectId), automationFor: effectId => automation.effect(masterStrip, effectId),
+		installedEffect: project.masterChannels === 2 ? savedPlugins.plugin : undefined,
 	});
 	let hasClipTails = false;
 	const timeline = tracks.map((track) => {
@@ -257,7 +264,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		...buses,
 		...detectorTracks,
 	].join('\n'));
-	return { edit, media, omitMedia: (sourceId: string) => (timelineOnly || previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
+	return { edit, media, effectStateBodies: savedPlugins.bodies, omitMedia: (sourceId: string) => (timelineOnly || previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
 		&& !retainedSources.has(sourceId) };
 }
 

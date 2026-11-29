@@ -74,6 +74,7 @@ std::unique_ptr<OfflineEffectInstance> PeerEffectHost::openStereo(const OfflineE
 	request->setProperty("format", juce::String(key.format));
 	request->setProperty("stableId", juce::String(key.stableId));
 	request->setProperty("sha256", juce::String(key.sha256));
+	if (!key.stateSha256.empty()) request->setProperty("stateSha256", juce::String(key.stateSha256));
 	request->setProperty("sampleRate", rate);
 	request->setProperty("maximumFrames", frames);
 	const auto latency = exchange(request);

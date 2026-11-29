@@ -3,6 +3,7 @@
 import type { utilityProcess } from 'electron/main';
 
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
+import { readTracktionEffectState } from './tracktion-effect-state-files.ts';
 import { createTracktionOfflineRender, type TracktionOfflineEffectHost, type TracktionOfflineEffectRender } from './tracktion-offline-effects.ts';
 import {
 	inspectTracktionReply, tracktionCommandTimeout, TracktionRejectedCommand, type TracktionCommand, type TracktionReply,
@@ -105,13 +106,14 @@ export async function startTracktionUtilitySession(
 	await waitForReply(READY_TIMEOUT_MS);
 
 	let busy = false;
+	const loadEffectState = options.allowSavedEffectState ? (digest: string) => readTracktionEffectState(options.projectDirectory, digest) : undefined;
 	async function request<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>> {
 		if (closed) throw new Error('The Tracktion utility is closed.');
 		if (busy) throw new Error('The Tracktion utility already has a command in flight.');
 		busy = true;
 		sequence += 1;
 		try {
-			effectRender = command.kind === 'render' || command.kind === 'renderPcm' || command.kind === 'renderPcmFile' ? createTracktionOfflineRender(effects) : undefined;
+			effectRender = command.kind === 'render' || command.kind === 'renderPcm' || command.kind === 'renderPcmFile' ? createTracktionOfflineRender(effects, loadEffectState) : undefined;
 			const reply = await waitForReply(tracktionCommandTimeout(command) + 1_000, () => {
 				child.postMessage({ kind: 'request', sequence, command });
 			});

@@ -13,7 +13,7 @@ type PendingRequest = Readonly<{
 }>;
 
 /** Keep the existing supervised plug-in RPC port in trusted main for a detached Tracktion render. */
-export async function openTracktionProfessionalEffect(session: NativePluginPersistentSession): Promise<TracktionOfflineEffectInstance | null> {
+export async function openTracktionProfessionalEffect(session: NativePluginPersistentSession, savedState?: Uint8Array): Promise<TracktionOfflineEffectInstance | null> {
 	let port: NativeMainMessagePort;
 	try { port = claimControlPort(session); }
 	catch (error) { await session.close(); throw error; }
@@ -71,6 +71,11 @@ export async function openTracktionProfessionalEffect(session: NativePluginPersi
 			() => stop(new Error('The isolated professional effect stopped.')),
 			() => stop(new Error('The isolated professional effect failed.')),
 		);
+		if (savedState) {
+			const restored = readClosedDomainRecord(await request('load-state', { bytes: savedState }), 'Tracktion effect state response',
+				['protocolVersion', 'kind', 'requestId']);
+			if (restored.protocolVersion !== 1 || restored.kind !== 'state-loaded') throw new Error('The isolated Tracktion effect did not restore its saved state.');
+		}
 		const topology = readClosedDomainRecord(await request('topology'), 'Tracktion effect topology', [
 			'protocolVersion', 'kind', 'requestId', 'inputChannels', 'outputChannels',
 		]);
@@ -78,7 +83,15 @@ export async function openTracktionProfessionalEffect(session: NativePluginPersi
 			await close();
 			return null;
 		}
-		const latencyFrames = session.reportedLatencyFrames;
+		let latencyFrames = session.reportedLatencyFrames;
+		if (savedState) {
+			const latency = readClosedDomainRecord(await request('latency'), 'Tracktion effect latency',
+				['protocolVersion', 'kind', 'requestId', 'reportedLatencyFrames']);
+			const frames = latency.reportedLatencyFrames;
+			if (latency.protocolVersion !== 1 || latency.kind !== 'latency' || typeof frames !== 'number'
+				|| !Number.isSafeInteger(frames) || frames < 0 || frames > 1_048_576) throw new Error('The isolated Tracktion effect returned invalid latency.');
+			latencyFrames = frames;
+		}
 		return {
 			latencyFrames,
 			async process(input, output) {

@@ -81,7 +81,7 @@ export function createSoundscaperNativePluginStateScapeExtension():
 				throw new Error('A native plug-in state export body failed its SHA-256.')
 			}
 		},
-		validateImportAssets: (project: unknown, manifest: ScapeManifest) => validateImportAssets(project, manifest),
+		validateImportAssets: validateSoundscaperScapeNativePluginStateAssets,
 		stageImportAssets: (request: ScapeProjectAssetExtensionImportRequest) => stageImportAssets(request),
 		validateReboundProject: (project: unknown) => { validateSoundscaperProject(project) },
 		sourceStorageRole: () => 'none',
@@ -138,7 +138,7 @@ function exportAsset(body: Readonly<SoundscaperNativePluginStateBody>): PlannedS
 	})
 }
 
-function validateImportAssets(project: unknown, manifest: ScapeManifest): NativeStateValidation {
+export function validateSoundscaperScapeNativePluginStateAssets(project: unknown, manifest: ScapeManifest): NativeStateValidation {
 	const expected = new Map(uniqueProjectBodies(project).map((body) => [body.bodyId, body]))
 	const descriptors = manifest.assets.filter(
 		({ kind }) => kind === SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND,

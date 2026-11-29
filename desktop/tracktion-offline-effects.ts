@@ -13,7 +13,7 @@ export interface TracktionOfflineEffectInstance {
 
 /** Installed effect resolution and isolation belong to the trusted desktop host. */
 export interface TracktionOfflineEffectHost {
-	openStereo(identity: TracktionOfflineEffectIdentity, rate: number, maximumFrames: number): Promise<TracktionOfflineEffectInstance | null>;
+	openStereo(identity: TracktionOfflineEffectIdentity, rate: number, maximumFrames: number, savedState?: Uint8Array): Promise<TracktionOfflineEffectInstance | null>;
 }
 
 export interface TracktionOfflineEffectRender {
@@ -24,9 +24,12 @@ export interface TracktionOfflineEffectRender {
 const MAXIMUM_FRAMES = 128;
 const MAXIMUM_LATENCY = 1_048_576;
 const COMMON_FIELDS = ['kind', 'operation', 'instance', 'sequence'] as const;
+const OPEN_FIELDS = [...COMMON_FIELDS, 'format', 'stableId', 'sha256', 'sampleRate', 'maximumFrames'] as const;
 const FORMATS = new Set(['clap', 'vst3', 'vst2', 'au', 'ladspa', 'lv2']);
+const SHA256 = /^[a-f0-9]{64}$/u;
 
-export function createTracktionOfflineRender(host?: TracktionOfflineEffectHost): TracktionOfflineEffectRender {
+export function createTracktionOfflineRender(host?: TracktionOfflineEffectHost,
+	loadState?: (digest: string) => Promise<Uint8Array>): TracktionOfflineEffectRender {
 	const instances = new Map<number, TracktionOfflineEffectInstance>();
 	let sequence = 0;
 	let created = 0;
@@ -34,7 +37,7 @@ export function createTracktionOfflineRender(host?: TracktionOfflineEffectHost):
 
 	async function respond(message: unknown) {
 		const request = readClosedDomainRecord(message, 'Tracktion effect request', [
-			...COMMON_FIELDS, 'format', 'stableId', 'sha256', 'sampleRate', 'maximumFrames', 'frames', 'pcm',
+			...OPEN_FIELDS, 'stateSha256', 'frames', 'pcm',
 		], COMMON_FIELDS);
 		if (disposed || request.kind !== 'offlineEffect' || request.sequence !== sequence + 1) {
 			throw new TypeError('Invalid Tracktion effect request sequence.');
@@ -46,9 +49,10 @@ export function createTracktionOfflineRender(host?: TracktionOfflineEffectHost):
 		});
 		switch (request.operation) {
 			case 'open': {
-				readClosedDomainRecord(message, 'Tracktion effect open', [
-					...COMMON_FIELDS, 'format', 'stableId', 'sha256', 'sampleRate', 'maximumFrames',
-				]);
+				const { stateSha256 } = readClosedDomainRecord(message, 'Tracktion effect open', [...OPEN_FIELDS, 'stateSha256'], OPEN_FIELDS);
+				if (stateSha256 !== undefined && (typeof stateSha256 !== 'string' || !SHA256.test(stateSha256))) {
+					throw new TypeError('Invalid Tracktion effect state digest.');
+				}
 				if (id !== created + 1 || request.maximumFrames !== MAXIMUM_FRAMES) {
 					throw new TypeError('Invalid Tracktion effect instance or block size.');
 				}
@@ -56,7 +60,9 @@ export function createTracktionOfflineRender(host?: TracktionOfflineEffectHost):
 				const identity = readIdentity(request);
 				const rate = boundedInt(request.sampleRate, 8_000, 192_000);
 				try {
-					const instance = await host?.openStereo(identity, rate, MAXIMUM_FRAMES);
+					const state = stateSha256 === undefined ? undefined : await loadState?.(stateSha256);
+				if (disposed || (stateSha256 !== undefined && !state)) return reply(false);
+					const instance = await host?.openStereo(identity, rate, MAXIMUM_FRAMES, state);
 					if (!instance) return reply(false);
 					if (disposed) {
 						await instance.close();
@@ -111,7 +117,7 @@ function readIdentity(value: Record<string, unknown>): TracktionOfflineEffectIde
 	const { format, stableId, sha256 } = value;
 	if (typeof format !== 'string' || !FORMATS.has(format) || typeof stableId !== 'string' || stableId.length === 0
 		|| stableId.includes('\0') || Buffer.byteLength(stableId, 'utf8') > 512
-		|| typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(sha256)) {
+		|| typeof sha256 !== 'string' || !SHA256.test(sha256)) {
 		throw new TypeError('Invalid Tracktion effect installation identity.');
 	}
 	return { format, stableId, sha256 };

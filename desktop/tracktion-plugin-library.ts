@@ -20,7 +20,7 @@ export function createTracktionPluginLibrary(options: Readonly<{
 	authorize: (choice: TracktionEffectInstallation, signal: AbortSignal) => Promise<unknown>;
 	isEnabled: () => boolean;
 	isFormatActive: (format: string) => boolean;
-	open: (installationId: string, rate: number, frames: number) => Promise<TracktionOfflineEffectInstance | null>;
+	open: (installationId: string, rate: number, frames: number, savedState?: Uint8Array) => Promise<TracktionOfflineEffectInstance | null>;
 }>): TracktionPluginLibrary {
 	const { registry, isEnabled, isFormatActive } = options;
 	function identityFor(installationId: string): TracktionOfflineEffectIdentity | null {
@@ -68,13 +68,13 @@ export function createTracktionPluginLibrary(options: Readonly<{
 			signal.throwIfAborted();
 			return identityFor(installationId);
 		},
-		async openStereo(identity, rate, frames) {
+		async openStereo(identity, rate, frames, savedState) {
 			if (!isEnabled()) return null;
 			const installationId = installationIdFor(identity.sha256, identity.stableId);
 			if (!await options.rebind(installationId)) return null;
 			const current = identityFor(installationId);
 			if (!current || current.format !== identity.format || current.stableId !== identity.stableId || current.sha256 !== identity.sha256) return null;
-			return await options.open(installationId, rate, frames);
+			return await options.open(installationId, rate, frames, savedState);
 		},
 	});
 }

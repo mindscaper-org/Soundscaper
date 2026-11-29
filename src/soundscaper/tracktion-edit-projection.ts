@@ -8,6 +8,8 @@ export interface TracktionEditProjection {
 	readonly previewTrackId?: string;
 	readonly playbackRate?: number;
 	readonly timelineOnly?: boolean;
+	/** The trusted desktop render path owns this flag. */
+	readonly renderNativePlugins?: boolean;
 }
 
 export function isTracktionPlaybackRate(value: unknown): value is number {

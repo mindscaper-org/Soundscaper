@@ -9,6 +9,7 @@ import { resolveRenderPreRollFrames } from '../common/editor/engine/rendering-ra
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { inspectWavBlobPcm } from '../common/editor/wav-import.js';
 import { createWavBlobPcmChunkReader, type WavBlobPcmSource } from '../common/editor/wav-pcm-chunk-reader.ts';
+import { soundscaperNativePluginFeatureId } from './editor-native-plugin-requirements.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
 import { projectTracktionDryClip } from './tracktion-dry-clip-project.ts';
@@ -55,7 +56,7 @@ export function createTracktionAudioMixStream(store: AudioEditorProjectStore): O
 		if (!desktop || typeof desktop.readRenderFile !== 'function') return null;
 		const range = mixRange(options, isTracktionFileRenderRange);
 		if (!range || (!preferStreaming && isTracktionSnapshotRenderRange(range.start, range.end))) return null;
-		const snapshotProject = projectForTracktionEdit(projectTracktionMix(project, options));
+		const snapshotProject = projectForTracktionRender(projectTracktionMix(project, options), true);
 		if (!snapshotProject) return null;
 		const { discard, ...snapshot } = range;
 		const file = await renderDesktopArchive(desktop, snapshotProject, store, snapshot, signal, true);
@@ -101,7 +102,7 @@ export function createTracktionPreparedSpeedRenderer(store: AudioEditorProjectSt
 async function renderProject(input: unknown, range: RenderRange, store: AudioEditorProjectStore, signal?: AbortSignal) {
 	signal?.throwIfAborted();
 	const { discard, ...snapshot } = range;
-	const project = projectForTracktionEdit(input, snapshot.cutPreview && { previewTrackId: snapshot.cutPreview.trackId });
+	const project = projectForTracktionRender(input, !!desktopRenderBridge(), snapshot.cutPreview?.trackId);
 	if (!project) return null;
 	const bytes = await renderOnHost(project, store, snapshot, signal);
 	if (!bytes) return null;
@@ -129,6 +130,18 @@ export function projectForTracktionEdit(input: unknown, projection?: TracktionEd
 	return readTracktionEditorEdit(input, projection)?.project ?? null;
 }
 
+function projectForTracktionRender(input: unknown, desktop: boolean, previewTrackId?: string): SoundscaperProject | null {
+	const snapshot = readTracktionEditorEdit(input, { renderNativePlugins: desktop, ...(previewTrackId && { previewTrackId }) });
+	if (!snapshot) return null;
+	const { project, effectStateBodies } = snapshot;
+	if (!desktop || !project.nativePluginStates.length) return project;
+	const omitted = new Set(project.nativePluginStates.flatMap(({ stateBody, instanceId, format }) =>
+		effectStateBodies.has(stateBody.bodyId) ? [] : [soundscaperNativePluginFeatureId(instanceId, format)]));
+	return { ...project, nativePluginStates: project.nativePluginStates.filter(({ stateBody }) => effectStateBodies.has(stateBody.bodyId)),
+		featureRequirements: { ...project.featureRequirements,
+			requirements: project.featureRequirements.requirements.filter(({ featureId }) => !omitted.has(featureId)) } };
+}
+
 async function renderOnHost(project: SoundscaperProject, store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange,
 	signal?: AbortSignal): Promise<ArrayBuffer | null> {
 	const desktop = desktopRenderBridge();
@@ -154,7 +167,7 @@ async function renderDesktopArchive(desktop: TracktionDesktopRenderBridge, proje
 		begin: (maximumBytes) => desktop.beginRenderArchive({ ...range, maximumBytes, stream }),
 		write: desktop.writeRenderArchive, finish: desktop.finishRenderArchive,
 		abort: desktop.abortRenderArchive,
-	}, project, store, signal));
+	}, project, store, signal, project.nativePluginStates.length > 0));
 }
 
 async function renderWebArchive(archive: Blob, range: TracktionSnapshotRenderRange, signal?: AbortSignal): Promise<ArrayBuffer> {

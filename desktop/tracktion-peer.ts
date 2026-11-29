@@ -16,6 +16,7 @@ export type TracktionLaunch = Readonly<{
 	stateDirectory: string;
 	exchangeDirectory: string;
 	clipboardDirectory?: string;
+	allowSavedEffectState?: boolean;
 }> & (Readonly<{ mode: 'create'; sampleRate: number }> | Readonly<{ mode: 'open' }>);
 
 const SHUTDOWN_TIMEOUT_MS = 3_000;

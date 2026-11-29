@@ -14,6 +14,7 @@ interface StripRackControls {
 	readonly strip: StripRef;
 	detectorFor(effectId: unknown): number | undefined;
 	automationFor(effectId: string): string | undefined;
+	readonly installedEffect: ((effect: RackEffect, id: number) => string) | undefined;
 }
 
 type RackEffect = Readonly<Record<string, unknown>>;
@@ -39,7 +40,9 @@ export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => numbe
 }
 
 function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls) {
-	return effects.map(({ id, type, params }) => {
+	return effects.map((effect) => {
+		const { id, type, params } = effect;
+		if (type === 'native-plugin' && controls?.installedEffect) return controls.installedEffect(effect, nextId());
 		const values = params && typeof params === 'object' ? params as Readonly<Record<string, unknown>> : {};
 		if (type === 'audacity-invert') return polarity(nextId());
 		if (type === 'gate') return gate(values, nextId(), controls?.detectorFor(id));

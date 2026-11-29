@@ -72,18 +72,29 @@ test('Tracktion attaches only exact stereo effect installations admitted by the 
 	assert.equal(opened, 1);
 });
 
-test('Tracktion processes audio on the production helper RPC and refuses a changed latency', async () => {
+test('Tracktion restores saved effect state on the production helper RPC and refuses a later latency change', async () => {
 	let hostClosed = false;
-	let latency = 32;
+	let latency = 0;
+	let gain = 1;
+	const savedState = Uint8Array.of(2);
 	const runner = createNativePersistentPluginJobRunner({
 		addonPath: binaryPath, addonSha256: effect.sha256,
 		hashFile: async () => ({ byteLength: 32, sha256: effect.sha256 }),
 		loadAddon: async () => ({
 			async openPluginInstance() { return {}; },
 			async pluginLatencyFrames() { return latency; },
-			pluginAudioTopology() { return { inputChannels: 2, outputChannels: 2 }; },
+			pluginAudioTopology() {
+				assert.equal(gain, 2);
+				return { inputChannels: 2, outputChannels: 2 };
+			},
+			async loadPluginState(_instance: unknown, input: Uint8Array) {
+				assert.deepEqual(input, savedState);
+				gain = input[0]!;
+				latency = 32;
+				return true;
+			},
 			async processPluginBlock(_instance: unknown, _frames: number, input: readonly Float32Array[], output: readonly Float32Array[]) {
-				for (const [index, source] of input.entries()) output[index]!.set(source.map((sample) => sample * 2));
+				for (const [index, source] of input.entries()) output[index]!.set(source.map((sample) => sample * gain));
 			},
 			async closePluginInstance() { hostClosed = true; },
 		}),
@@ -109,7 +120,7 @@ test('Tracktion processes audio on the production helper RPC and refuses a chang
 			},
 		},
 	});
-	const processor = await openTracktionProfessionalEffect(session);
+	const processor = await openTracktionProfessionalEffect(session, savedState);
 	assert.ok(processor);
 	try {
 		const input = [Float32Array.of(0.25, 0.3), Float32Array.of(-0.125, 0.1)] as const;

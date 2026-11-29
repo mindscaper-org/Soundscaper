@@ -56,7 +56,7 @@ export function createTracktionPluginRuntime({ registry, allowances, quarantine,
 			})();
 			return catalogStarted;
 		},
-		open: async (installationId, sampleRate, maximumFrames) => {
+		open: async (installationId, sampleRate, maximumFrames, savedState) => {
 			const grant = registry.hostGrantFor(installationId);
 			if (!isEnabled() || !isFormatActive(grant.format)) return null;
 			const { supervisor } = createHostHelper(grant);
@@ -70,7 +70,7 @@ export function createTracktionPluginRuntime({ registry, allowances, quarantine,
 					(result) => recordFault(quarantine, grant.binarySha256, result?.reason),
 					(error) => recordFault(quarantine, grant.binarySha256, error?.cause_),
 				).catch(console.error);
-				const effect = await openTracktionProfessionalEffect(session);
+				const effect = await openTracktionProfessionalEffect(session, savedState);
 				if (!effect) return null;
 				delegated = true;
 				return {

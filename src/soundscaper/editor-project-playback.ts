@@ -30,7 +30,7 @@ import { projectNativePluginPlayback } from './editor-native-plugin-playback.ts'
 const EMPTY = Object.freeze([]) as readonly string[]
 
 /** Apply exact baseline compatibility before any transient playback or delivery projection. */
-export function createSoundscaperPlaybackProjectService(): PlaybackProjectService {
+export function createSoundscaperPlaybackProjectService({ renderSavedNativePlugins = false } = {}): PlaybackProjectService {
 	const compatibility = createSoundscaperProjectFeatureCompatibilityService()
 	return Object.freeze({
 		projectForPlayback,
@@ -62,16 +62,15 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 		}) as PlaybackProjectProjection<Project>
 	}
 
-	// Playback and export are the same render: delivery reapplies the exact
-	// native-plug-in and effect bypasses playback applied, so a bypassed effect
-	// never reappears in the delivered file.
+	// Desktop Tracktion opens its own isolated instances for delivery. Keep
+	// the authored rack in that snapshot so the host can restore exact state.
 	function projectForAudioRenderedFallbackDelivery<Project extends object>(project: Project) {
 		if (!isExactSoundscaperProject(project)) return opaque(project)
 		validateSoundscaperProject(project)
 		const featureRequirementsReport = compatibility.evaluate(project)
 		const mediaProject = projectTrackFolderMediaStateV12(project)
 		const features = composeProjectFeatureAudioPlaybackProjection(mediaProject, featureRequirementsReport, {
-			productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport),
+			...(renderSavedNativePlugins ? {} : { productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport) }),
 		})
 		return Object.freeze({
 			project: inheritTrackFolderMediaStateProjectionV12(mediaProject, features.project),

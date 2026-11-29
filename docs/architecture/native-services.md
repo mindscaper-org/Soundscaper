@@ -235,6 +235,14 @@ binary additionally binds platform, architecture, version, and digest. An extern
 changed digest requires an explicit allow decision; path ordering never resolves
 a stable-ID collision silently.
 
+For a desktop Tracktion WAV export, the renderer makes a temporary Edit with
+the active stereo rack entries. The archive staging step verifies the saved
+state by SHA-256. The isolated host restores those bytes into the exact allowed
+installation and reports its current topology and latency before Tracktion
+starts processing. Export is available from the read-only workspace for projects
+with active saved effects. Bypassed rack entries stay in the Soundscaper
+document while Tracktion plays the timeline.
+
 ### Bundled JUCE effects
 
 The professional host build also produces `soundscaper_juce_effects.clap`,

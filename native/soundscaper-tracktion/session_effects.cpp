@@ -21,13 +21,19 @@ constexpr int maximumLatencyFrames = 1'048'576;
 const juce::Identifier formatProperty("soundscaperEffectFormat");
 const juce::Identifier stableIdProperty("soundscaperEffectStableId");
 const juce::Identifier digestProperty("soundscaperEffectSha256");
+const juce::Identifier stateDigestProperty("soundscaperEffectStateSha256");
+
+bool isSha256(const std::string& digest)
+{
+	return digest.size() == 64 && digest.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
 
 void validateIdentity(const OfflineEffectIdentity& effect)
 {
 	constexpr std::array<std::string_view, 6> formats{"clap", "vst3", "vst2", "au", "ladspa", "lv2"};
 	if (std::ranges::find(formats, effect.format) == formats.end() || effect.stableId.empty()
 	    || effect.stableId.size() > 512 || effect.stableId.find('\0') != std::string::npos
-	    || effect.sha256.size() != 64 || effect.sha256.find_first_not_of("0123456789abcdef") != std::string::npos)
+	    || !isSha256(effect.sha256) || (!effect.stateSha256.empty() && !isSha256(effect.stateSha256)))
 		throw std::invalid_argument("The Tracktion effect installation identity is invalid");
 }
 
@@ -49,7 +55,7 @@ public:
 	OfflineEffectIdentity identity() const
 	{
 		return {state[formatProperty].toString().toStdString(), state[stableIdProperty].toString().toStdString(),
-		        state[digestProperty].toString().toStdString()};
+		        state[digestProperty].toString().toStdString(), state[stateDigestProperty].toString().toStdString()};
 	}
 
 	void bind(OfflineEffectHost& host, int sampleRate, std::atomic_bool& renderFailed)

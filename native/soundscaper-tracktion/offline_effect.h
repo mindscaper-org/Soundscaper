@@ -14,6 +14,7 @@ struct OfflineEffectIdentity
 	std::string format;
 	std::string stableId;
 	std::string sha256;
+	std::string stateSha256{};
 	bool operator==(const OfflineEffectIdentity&) const = default;
 };
 

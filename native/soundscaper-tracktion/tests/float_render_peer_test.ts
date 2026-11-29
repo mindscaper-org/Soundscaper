@@ -7,13 +7,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { readTracktionEffectState } from '../../../desktop/tracktion-effect-state-files.ts';
+import { createTracktionOfflineRender } from '../../../desktop/tracktion-offline-effects.ts';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { readTracktionProjectRequest } from '../../../desktop/tracktion-project-request.ts';
-import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels } from '../../../desktop/tracktion-snapshot-render.ts';
+import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels, tracktionRenderFileChannels } from '../../../desktop/tracktion-snapshot-render.ts';
 import { inspectWavBlobPcm } from '../../../src/common/editor/wav-import.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
+import { createTracktionAudioMixRenderer, createTracktionAudioMixStream } from '../../../src/soundscaper/tracktion-editor-render.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
+import { tracktionSavedPluginStatePath } from '../../../src/soundscaper/tracktion-saved-plugin-projection.ts';
 import { legacySoundscaperArchive } from './legacy_project_fixture.ts';
+import { tracktionSavedPluginProject } from './saved_effect_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
 void test('desktop Tracktion render requests require either both bounds or neither', () => {
@@ -293,6 +298,77 @@ void test('Cancelling the desktop snapshot export closes its peer and removes th
 		assert.deepEqual(await readdir(root), []);
 	} finally {
 		await service.dispose();
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+void test('the desktop mix renderer restores a saved rack effect in buffered and streamed Tracktion exports', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-saved-effect-'));
+	const { project, store, bytes, identity, stateBody } = await tracktionSavedPluginProject();
+	const handlers = new Map<string, (event: unknown, request: unknown) => unknown>();
+	const owner = {};
+	const { begin, write, finish, abort } = tracktionRenderArchiveChannels;
+	const bound = (channel: string) => async (request: unknown) => {
+		const handler = handlers.get(channel);
+		assert.ok(handler);
+		return await handler(null, request);
+	};
+	let closes = 0;
+	let corrupt = false;
+	const service = registerTracktionSnapshotRenderIpc({
+		scratchRoot: root,
+		async startPeer(location) {
+			assert.equal(location.allowSavedEffectState, true);
+			const { projectDirectory } = location;
+			if (corrupt) await writeFile(join(projectDirectory, tracktionSavedPluginStatePath(stateBody.sha256)), Uint8Array.of(8));
+			return launchTracktionPeer({ ...location, executable }, () => createTracktionOfflineRender({
+				async openStereo(key, rate, maximumFrames, restored) {
+					assert.deepEqual(key, { format: identity.format, stableId: identity.stablePluginId, sha256: identity.binarySha256 });
+					assert.equal(rate, 48_000);
+					assert.equal(maximumFrames, 128);
+					assert.deepEqual(restored, bytes);
+					return {
+						latencyFrames: 0,
+						async process(input, output) {
+							for (const [channel, plane] of input.entries()) output[channel]!.set(plane.map(sample => sample * restored![0]! / 10));
+						},
+						async close() { closes += 1; },
+					};
+				},
+			}, (digest) => readTracktionEffectState(projectDirectory, digest)));
+		},
+	}, { handle: (channel, handler) => { handlers.set(channel, handler); }, documentFor: () => owner });
+	const existing = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperTracktion');
+	Object.defineProperty(globalThis, 'soundscaperTracktion', { configurable: true, value: {
+		beginRenderArchive: bound(begin), writeRenderArchive: bound(write), finishRenderArchive: bound(finish), abortRenderArchive: bound(abort),
+		readRenderFile: bound(tracktionRenderFileChannels.read), releaseRenderFile: bound(tracktionRenderFileChannels.release),
+	} });
+	const range = { startFrame: 0, endFrame: 512, outputFrames: 512 } as const;
+	const assertPcm = (channels: readonly Float32Array[]) => {
+		assert.equal(channels.length, 2);
+		assert.equal(channels[0]?.length, 512);
+		assert.ok(Math.abs(channels[0]![256]! - .29) < .00001);
+		assert.ok(Math.abs(channels[1]![256]! + .3625) < .00001);
+	};
+	try {
+		const render = createTracktionAudioMixRenderer(store);
+		const buffered = await render(project, range, null);
+		assert.ok(buffered);
+		assertPcm(buffered.channels);
+		const stream = await createTracktionAudioMixStream(store)({ project, range, preferStreaming: true, signal: new AbortController().signal });
+		assert.ok(stream);
+		try { for await (const channels of stream.chunks) assertPcm(channels); }
+		finally { await stream.dispose(); }
+		assert.equal(closes, 2);
+		corrupt = true;
+		await assert.rejects(render(project, range, null), /isolated Tracktion effect is unavailable/u);
+		assert.deepEqual(await readdir(root), []);
+	} finally {
+		if (existing) Object.defineProperty(globalThis, 'soundscaperTracktion', existing);
+		else Reflect.deleteProperty(globalThis, 'soundscaperTracktion');
+		await Promise.all([service.dispose(), store.close()]);
 		await rm(root, { recursive: true, force: true });
 	}
 });

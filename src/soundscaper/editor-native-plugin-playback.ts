@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { ProjectFeatureRequirementsReport } from '../common/editor/project-feature-requirement-types.ts'
+import { nativePluginOfflineInstanceIds } from '../common/editor/engine/native-plugin-offline-admission.ts'
 import { nativePluginRuntimeAvailable } from '../common/editor/native-plugin-realtime-node.js'
 import {
 	nativeStates, SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX,
@@ -14,10 +15,12 @@ export function nativePluginCapabilitySets(
 ): Readonly<{ known: ReadonlySet<string>; available: ReadonlySet<string> }> {
 	const known = new Set<string>()
 	const available = new Set<string>()
-	for (const state of nativeStates(project)) {
+	const states = nativeStates(project)
+	const active = new Set(states.length ? nativePluginOfflineInstanceIds(project) : [])
+	for (const state of states) {
 		const featureId = soundscaperNativePluginFeatureId(state.instanceId, state.format)
 		known.add(featureId)
-		if (nativePluginRuntimeAvailable(state.instanceId, state.format)) available.add(featureId)
+		if ((!active.has(state.instanceId) && state.bypassed) || nativePluginRuntimeAvailable(state.instanceId, state.format)) available.add(featureId)
 	}
 	return Object.freeze({ known, available })
 }

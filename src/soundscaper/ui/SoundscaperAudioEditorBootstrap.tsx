@@ -45,7 +45,9 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 		const { soundscaperTracktion } = globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopLiveInput };
 		let engine: EnginePublicApi;
 		let recordingInput: RecordingHardwareInput | undefined;
-		const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
+		const renderSavedNativePlugins = soundscaperTracktion != null && 'beginRenderArchive' in soundscaperTracktion
+			&& typeof soundscaperTracktion.beginRenderArchive === 'function';
+		const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService({ renderSavedNativePlugins }), store);
 		const tracktion = createTracktionEditorPlayback(store);
 		const controller = createAudioEditorController(null, {
 			productId: 'soundscaper', headless: true, ...presentation, fileService, store,

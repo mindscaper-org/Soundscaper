@@ -38,7 +38,7 @@ interface Peer {
 
 interface RenderPorts {
 	readonly scratchRoot: string;
-	startPeer(location: Readonly<{ mode: 'open'; projectDirectory: string; exchangeDirectory: string; stateDirectory: string }>): Promise<Peer>;
+	startPeer(location: Readonly<{ mode: 'open'; projectDirectory: string; exchangeDirectory: string; stateDirectory: string; allowSavedEffectState: true }>): Promise<Peer>;
 }
 
 export function registerTracktionSnapshotRenderIpc(ports: RenderPorts, scope: Pick<TracktionIpcScope, 'handle' | 'documentFor'>) {
@@ -105,7 +105,7 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 		const { start, end, cutPreview, clipInput, stream, playbackRate } = range;
 		const maximumBytes = tracktionRenderPcmBytes(0, tracktionRenderFrameCount(range)) + 4096;
 		await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
-			{ timelineOnly: true, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
+			{ timelineOnly: true, renderNativePlugins: true, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
 		await Promise.all(['input', 'output'].map((name) => mkdir(join(exchangeDirectory, name), { recursive: true, mode: 0o700 })));
 		if (stream) {
 			const disk = await statfs(exchangeDirectory, { bigint: true });
@@ -113,7 +113,7 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 		}
 		signal.throwIfAborted();
 		const asset = randomBytes(16).toString('hex');
-		const peer = await ports.startPeer({ mode: 'open', projectDirectory, exchangeDirectory, stateDirectory: join(scratch, 'state') });
+		const peer = await ports.startPeer({ mode: 'open', projectDirectory, exchangeDirectory, stateDirectory: join(scratch, 'state'), allowSavedEffectState: true });
 		const cancel = () => { void peer.close().catch(console.error); };
 		signal.addEventListener('abort', cancel, { once: true });
 		try {
