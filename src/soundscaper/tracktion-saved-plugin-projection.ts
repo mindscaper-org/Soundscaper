@@ -27,7 +27,7 @@ export function createTracktionSavedPluginProjection(states: readonly Soundscape
 	const bodies = new Set<string>();
 	return {
 		bodies, instances,
-		plugin(effect: Readonly<Record<string, unknown>>, id: number): string {
+		plugin(effect: Readonly<Record<string, unknown>>, id: number, mapping?: Readonly<Record<string, string>>): string {
 			const { params: { instanceId }, context } = normalizeNativePluginEffect(effect);
 			const state = byInstance.get(instanceId);
 			if (!state || state.continuity !== 'live' || instances.has(instanceId) || state.format !== context.format
@@ -37,7 +37,7 @@ export function createTracktionSavedPluginProjection(states: readonly Soundscape
 			}
 			instances.add(instanceId);
 			bodies.add(state.stateBody.bodyId);
-			return element('PLUGIN', { type: 'soundscaperOfflineEffect', id, enabled: true,
+			return element('PLUGIN', { ...mapping, type: 'soundscaperOfflineEffect', id, enabled: true,
 				soundscaperEffectFormat: state.format, soundscaperEffectStableId: state.stablePluginId,
 				soundscaperEffectSha256: state.binarySha256, soundscaperEffectStateSha256: state.stateBody.sha256 });
 		},

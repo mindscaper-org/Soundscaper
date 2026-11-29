@@ -125,8 +125,11 @@ silence and the stereo pan of a mono strip.
 Empty maps carry the signal's channel count through assignments and sends.
 Tracktion pans the resulting bus input at its routed width. An implicit stereo
 route to mono Main keeps its stereo pair for monitoring and folds to mono for
-delivery. A rack that forces a different width from its input still uses
-compatibility playback and rendering.
+delivery. Tracktion remaps the signal at the rack insert that changes channel
+count. Delay uses speaker mixing. Standard filters and stereo native plug-ins
+use discrete channels. A stereo-to-mono Gate detects the original stereo
+signal before selecting the first programme channel. Pre-fader sends and
+fader panning use the resulting rack output.
 
 Recording against a Tracktion Edit uses the recorder's audio context for backing
 playback. Tracktion renders at the context's sample rate and keeps clip and

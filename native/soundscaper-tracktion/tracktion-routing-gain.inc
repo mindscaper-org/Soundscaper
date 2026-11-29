@@ -32,6 +32,26 @@ std::optional<SoundscaperChannelMap> readSoundscaperChannelMap (const juce::Valu
     return {};
 }
 
+std::unique_ptr<graph::Node> soundscaperRemapRackChannels (std::unique_ptr<graph::Node> node, const juce::var& value)
+{
+    const auto layout = value.toString();
+    ChannelMap map;
+    if (layout == "F")
+        map = ChannelMap::stereoToMono();
+    else if (layout == "L")
+        map = ChannelMap::identity (1);
+    else if (layout == "LL")
+        map = ChannelMap::monoToStereo();
+    else if (layout == "L-")
+    {
+        map = ChannelMap::identity (1);
+        map.entries.push_back ({ 0, 1, 0.0f });
+    }
+    else
+        return node;
+    return std::make_unique<ChannelRemappingNode> (std::move (node), std::move (map));
+}
+
 tracktion::graph::GainNode::SoundscaperBlockGain soundscaperBlockGain (std::vector<SoundscaperFaderPoint> points,
     tracktion::graph::PlayHeadState& clock, double sampleRate, double origin, std::shared_ptr<std::atomic<float>> control = {},
     std::optional<SoundscaperChannelMap> channelMap = {})

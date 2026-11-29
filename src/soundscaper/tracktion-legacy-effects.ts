@@ -16,37 +16,50 @@ interface StripRackControls {
 	readonly declaredChannels: number;
 	detectorFor(effectId: unknown): number | undefined;
 	automationFor(effectId: string): string | undefined;
-	readonly installedEffect: ((effect: RackEffect, id: number) => string) | undefined;
+	readonly installedEffect: ((effect: RackEffect, id: number, mapping?: ChannelMapping) => string) | undefined;
 }
 
 type RackEffect = Readonly<Record<string, unknown>>;
+type ChannelMapping = Readonly<Record<string, string>>;
+type RackOwner = Readonly<{ effectsActive?: boolean; effects: readonly RackEffect[] }>;
 const preserveChannels = { soundscaperPreserveChannels: true } as const;
 
-function enabledEffects(effects: readonly RackEffect[]) {
-	return effects.filter(({ enabled, bypassed }) => enabled !== false && bypassed !== true);
+function activeEffect({ enabled, bypassed }: RackEffect): boolean {
+	return enabled !== false && bypassed !== true;
+}
+
+/** The rack's first width-setting processor determines its pre-fader tap width. */
+export function tracktionRackOutputWidth(owner: RackOwner | undefined, incoming: number, declared: number): number {
+	return owner?.effectsActive !== false && owner?.effects.some(effect => activeEffect(effect) && channelMode(effect))
+		? declared : incoming;
 }
 
 export function legacyTracktionEffects(effects: readonly RackEffect[], active: boolean,
 	nextId: () => number, sampleRate: number, controls: StripRackControls): string[] {
 	if (!active) return [];
-	const rack = enabledEffects(effects);
-	if (controls.signalChannels !== controls.declaredChannels && rack.some(effectPinsStripChannels)) {
-		throw new UnsupportedTracktionProjection('This Soundscaper effect rack changes the width of its routed input.');
-	}
-	return effectPlugins(rack, nextId, sampleRate, controls);
+	return effectPlugins(effects.filter(activeEffect), nextId, sampleRate, controls);
 }
 
-function effectPinsStripChannels({ type, params }: RackEffect): boolean {
+function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'gate' | undefined {
 	if (type === 'delay') {
 		const settings = params as Readonly<{ mix?: unknown }> | undefined;
-		return bounded(settings?.mix, 0.25, 1) > 0;
+		return bounded(settings?.mix, 0.25, 1) > 0 ? 'speakers' : undefined;
 	}
-	return type === 'gate' || type === 'native-plugin' || (typeof type === 'string' && isStandardFilterEffect(type));
+	if (type === 'gate') return 'gate';
+	if (type === 'native-plugin' || (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
+	return undefined;
+}
+
+function effectChannelMapping(mode: NonNullable<ReturnType<typeof channelMode>>, declared: number): ChannelMapping {
+	if (declared === 2) return { soundscaperRackInput: mode === 'speakers' ? 'LL' : 'L-' };
+	// The Gate sees the original input for detection, even when it emits only channel zero.
+	if (mode === 'gate') return { soundscaperRackOutput: 'L' };
+	return { soundscaperRackInput: mode === 'speakers' ? 'F' : 'L' };
 }
 
 export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => number, sampleRate: number,
 	installedEffect?: StripRackControls['installedEffect']) {
-	const effects = clip.effectsActive === false ? [] : enabledEffects(clip.effects ?? []);
+	const effects = clip.effectsActive === false ? [] : (clip.effects ?? []).filter(activeEffect);
 	if (!clip.inverted && !effects.length) return undefined;
 	const plugins = clip.inverted ? [polarity(nextId())] : [];
 	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect));
@@ -56,14 +69,23 @@ export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => numbe
 
 function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls,
 	installedEffect = controls?.installedEffect) {
+	let signalChannels = controls?.signalChannels;
 	return effects.map((effect) => {
 		const { id, type, params } = effect;
-		if (type === 'native-plugin' && installedEffect) return installedEffect(effect, nextId());
+		let mapping: ChannelMapping | undefined;
+		if (controls && signalChannels !== controls.declaredChannels) {
+			const mode = channelMode(effect);
+			if (mode) {
+				signalChannels = controls.declaredChannels;
+				mapping = effectChannelMapping(mode, signalChannels);
+			}
+		}
+		if (type === 'native-plugin' && installedEffect) return installedEffect(effect, nextId(), mapping);
 		const values = params && typeof params === 'object' ? params as Readonly<Record<string, unknown>> : {};
 		if (type === 'audacity-invert') return polarity(nextId());
-		if (type === 'gate') return gate(values, nextId(), controls?.detectorFor(id));
+		if (type === 'gate') return gate(values, nextId(), controls?.detectorFor(id), mapping);
 		if (type === 'delay') return element('PLUGIN', {
-			type: 'delay', id: nextId(), enabled: true, ...preserveChannels,
+			type: 'delay', id: nextId(), enabled: true, ...preserveChannels, ...mapping,
 			mix: bounded(values.mix, 0.25, 1),
 			soundscaperDelaySeconds: bounded(values.time ?? values.delayTime, 0.25, 5),
 			soundscaperDelayFeedback: bounded(values.feedback, 0.25, 0.95),
@@ -77,7 +99,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 				soundscaperQuality: bounded(values.q, defaults.q, Number(ranges.q[1]), Number(ranges.q[0])),
 			}, typeof id === 'string' ? controls?.automationFor(id) : undefined);
 		}
-		if (typeof type === 'string' && isStandardFilterEffect(type)) return standardFilter(type, values, nextId(), sampleRate);
+		if (typeof type === 'string' && isStandardFilterEffect(type)) return standardFilter(type, values, nextId(), sampleRate, mapping);
 		throw new UnsupportedTracktionProjection('This Soundscaper project uses plug-in or effect state that Tracktion project conversion does not support yet.');
 	});
 }
@@ -87,11 +109,11 @@ function polarity(id: number): string {
 		polarity: true, ignoreVca: true, soundscaperPanChannels: 2, ...preserveChannels });
 }
 
-function standardFilter(type: StandardFilterEffectType, values: Readonly<Record<string, unknown>>, id: number, sampleRate: number): string {
+function standardFilter(type: StandardFilterEffectType, values: Readonly<Record<string, unknown>>, id: number, sampleRate: number, mapping?: ChannelMapping): string {
 	try {
 		const { frequency, rolloff, q, gain, filterType } = normalizeStandardFilterParams(type, sampleRate, values);
 		const shapes = { 'lowpass-filter': 1, 'highpass-filter': 2, 'notch-filter': 3, 'shelf-filter': filterType === 'low' ? 4 : 5 };
-		return element('PLUGIN', { type: 'lowpass', id, enabled: true, ...preserveChannels,
+		return element('PLUGIN', { type: 'lowpass', id, enabled: true, ...preserveChannels, ...mapping,
 			soundscaperFilterShape: shapes[type], soundscaperFilterOrder: rolloff === undefined ? 2 : Number(rolloff) / 6,
 			soundscaperFrequency: Number(frequency), soundscaperQuality: Number(q ?? 0), soundscaperFilterGain: Number(gain ?? 0),
 		});
@@ -101,10 +123,10 @@ function standardFilter(type: StandardFilterEffectType, values: Readonly<Record<
 	}
 }
 
-function gate(values: Readonly<Record<string, unknown>>, id: number, detector: number | undefined): string {
+function gate(values: Readonly<Record<string, unknown>>, id: number, detector: number | undefined, mapping?: ChannelMapping): string {
 	const wires = detector === undefined ? undefined : element('SIDECHAINCONNECTIONS', {},
 		[0, 1, 2, 3].map(channel => element('SIDECHAINCONNECTION', { srcChan: channel, dstChan: channel })).join('\n'));
-	return element('PLUGIN', { type: 'soundscaperGate', id, enabled: true,
+	return element('PLUGIN', { type: 'soundscaperGate', id, enabled: true, ...mapping,
 		...(detector === undefined ? preserveChannels : { sidechainSourceID: detector }),
 		threshold: bounded(values.threshold, -50, 0, -100), rangeDb: bounded(values.rangeDb, -80, 0, -100),
 		attack: bounded(values.attack, .005, 1), release: bounded(values.release, .1, 3, .01), hold: bounded(values.hold, .05, 2),

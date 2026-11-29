@@ -10,6 +10,7 @@ import { implicitRoutingProject, implicitRoutingStep } from '../../native/sounds
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from '../../native/soundscaper-tracktion/tests/master_routing_fixture.ts';
 import { tracktionCueProject } from '../helpers/tracktion-cue-project.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from '../../native/soundscaper-tracktion/tests/parallel_assignment_fixture.ts';
+import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from '../../native/soundscaper-tracktion/tests/rack_width_fixture.ts';
 import { tracktionVcaProject } from '../helpers/tracktion-vca-project.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
@@ -210,6 +211,51 @@ for (const mode of ['send', 'mono-output']) test(`Tracktion keeps the implicit $
 	for (const [channel, samples] of channels.entries()) {
 		expect(samples[implicitRoutingStep - 1]).toBeCloseTo(delivery[channel] * 2, 5);
 		expect(samples[implicitRoutingStep]).toBeCloseTo(delivery[channel], 5);
+	}
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
+});
+
+for (const { type, route, name, dryRight } of [
+	{ type: 'delay', route: 'send', name: 'Feedback delay', dryRight: -.03125 },
+	{ type: 'lowpass-filter', route: 'mono-pre-fader', name: 'Low-pass filter', dryRight: .0625 * Math.SQRT1_2 },
+	{ type: 'gate', route: 'mono-master', name: 'Gate', dryRight: -.015625 },
+]) test(`Tracktion changes the routed width when the Mixer powers ${name} on and off`, async ({ page }) => {
+	const scenario = rackWidthCases.find(item => item.effect === type && item.route === route);
+	const { project, source, samples } = rackWidthProject(scenario);
+	const { file } = await routingArchive(project, source, samples);
+	await installTracktionListeningCapture(page, 1);
+	await observeTracktionRenders(page);
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	const mixer = editor.locator('[data-mixer-panel]');
+	const effect = mixer.getByRole('button', { name, exact: true });
+	const disable = mixer.getByRole('button', { name: 'Disable effect', exact: true });
+	const enable = mixer.getByRole('button', { name: 'Enable effect', exact: true });
+	const level = () => settledListeningLevel(page);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(level).toBeCloseTo(scenario.before[1], 5);
+	await expect.poll(level).toBeCloseTo(scenario.after[1], 5);
+	await effect.hover();
+	await disable.click();
+	await expect.poll(level).toBeCloseTo(dryRight, 5);
+	await effect.hover();
+	await enable.click();
+	await expect.poll(level).toBeCloseTo(scenario.after[1], 5);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+
+	const dialog = await openExportDialog(page, editor);
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const link = dialog.locator('[data-export-download]');
+	await expect(link).toHaveAttribute('href', /^blob:/u, { timeout: 20_000 });
+	const { channels } = readWavePcm(await readDownloadBytes(page, link));
+	expect(channels).toHaveLength(project.masterChannels);
+	for (const [channel, pcm] of channels.entries()) {
+		expect(pcm[rackWidthProbeFrames[0]]).toBeCloseTo(scenario.before[channel], 5);
+		expect(pcm[rackWidthProbeFrames[1]]).toBeCloseTo(scenario.after[channel], 5);
 	}
 	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
 });
@@ -456,13 +502,13 @@ async function routingGestureArchive(kind) {
 	return await routingArchive(project, source);
 }
 
-async function routingArchive(project, source) {
+async function routingArchive(project, source, samples = [.25, -.125]) {
 	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
 	try {
 		const writer = await store.beginSourceWrite(source.storageKey, source);
 		for (let frame = 0; frame < source.frameCount; frame += source.chunkFrames) {
 			const length = Math.min(source.chunkFrames, source.frameCount - frame);
-			await writer.write([new Float32Array(length).fill(.25), new Float32Array(length).fill(-.125)]);
+			await writer.write(samples.map(sample => new Float32Array(length).fill(sample)));
 		}
 		await writer.commit();
 		const { blob } = await exportScapeProject(project, store);

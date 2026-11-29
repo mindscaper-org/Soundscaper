@@ -6,8 +6,10 @@ import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts'
 
 type Width = (endpoint: MixerEndpointV21) => number;
 interface RoutingNode {
+	readonly endpoint: MixerEndpointV21;
 	pending: number;
 	width: number;
+	rackWidth: number;
 	outgoing: MixerEdgeV21[];
 }
 interface RouteGeometry {
@@ -16,14 +18,15 @@ interface RouteGeometry {
 }
 
 /** An implicit connection carries its tap width. A bus panner sees the widest incoming signal. */
-export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], declared: Width, mainId: string) {
+export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], declared: Width,
+	rackOutput: (source: MixerEndpointV21, incoming: number, declared: number) => number, mainId: string) {
 	const nodes = new Map<string, RoutingNode>();
 	const routes = new Map<string, RouteGeometry>();
 	const node = (endpoint: MixerEndpointV21): RoutingNode => {
 		const key = mixerEndpointKeyV21(endpoint);
 		const existing = nodes.get(key);
 		if (existing) return existing;
-		const added: RoutingNode = { pending: 0, width: 0, outgoing: [] };
+		const added: RoutingNode = { endpoint, pending: 0, width: 0, rackWidth: 0, outgoing: [] };
 		nodes.set(key, added);
 		return added;
 	};
@@ -36,12 +39,13 @@ export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], de
 	}
 	const ready = [...nodes.values()].filter(({ pending }) => pending === 0);
 	for (let index = 0; index < ready.length; index++) {
-		const { width, outgoing } = ready[index]!;
-		for (const edge of outgoing) {
+		const source = ready[index]!;
+		const sourceWidth = declared(source.endpoint);
+		source.rackWidth = rackOutput(source.endpoint, source.width || sourceWidth, sourceWidth);
+		for (const edge of source.outgoing) {
 			const { destination } = edge;
 			if (destination.kind === 'effect-sidechain') continue;
-			const source = declared(edge.source);
-			const route = mapTracktionRoute(edge, source, width || source, declared(destination));
+			const route = mapTracktionRoute(edge, sourceWidth, source.rackWidth, declared(destination));
 			routes.set(edge.id, route);
 			if (destination.kind === 'output') continue;
 			const target = node(destination);
@@ -52,14 +56,15 @@ export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], de
 	return {
 		routes,
 		inputWidth: (source: MixerEndpointV21) => nodes.get(mixerEndpointKeyV21(source))?.width || declared(source),
+		rackWidth: (source: MixerEndpointV21) => nodes.get(mixerEndpointKeyV21(source))?.rackWidth || declared(source),
 	};
 }
 
-function mapTracktionRoute(edge: MixerEdgeV21, sourceWidth: number, inputWidth: number, destinationWidth: number): RouteGeometry {
+function mapTracktionRoute(edge: MixerEdgeV21, sourceWidth: number, rackWidth: number, destinationWidth: number): RouteGeometry {
 	if (sourceWidth > 2 || destinationWidth > 2) throw unsupportedChannels();
 	const post = edge.position === 'post-fader';
 	const tapWidth = post ? 2 : sourceWidth;
-	const signalWidth = post ? 2 : inputWidth;
+	const signalWidth = post ? 2 : rackWidth;
 	const authored = edge.channelMap;
 	if (post && sourceWidth === 1 && destinationWidth === 1 && authored.length === 1 && authored[0] === 0) {
 		return { width: 1, map: 'FF' };

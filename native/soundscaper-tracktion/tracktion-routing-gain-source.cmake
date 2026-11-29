@@ -201,5 +201,19 @@ std::unique_ptr<tracktion::graph::Node> createNodeForSubmixTrack]=] code "${code
 
     return createSoundscaperOutputGain (std::move (node), edit.state, edit, params);
 ]=] code "${code}")
+	string(REPLACE [=[
+            node = createNodeForPlugin (*p, trackMuteState, std::move (node), params);
+]=] [=[
+            const auto remapChannels = p->isEnabled() && ! p->isDisabled();
+            if (remapChannels)
+                node = soundscaperRemapRackChannels (std::move (node), p->state.getProperty ("soundscaperRackInput"));
+            node = createNodeForPlugin (*p, trackMuteState, std::move (node), params);
+            if (remapChannels)
+                node = soundscaperRemapRackChannels (std::move (node), p->state.getProperty ("soundscaperRackOutput"));
+]=] patched "${code}")
+	if(patched STREQUAL code)
+		message(FATAL_ERROR "The Tracktion rack channel mapping patch no longer matches")
+	endif()
+	set(code "${patched}")
 	set(${output} "${code}" PARENT_SCOPE)
 endfunction()

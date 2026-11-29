@@ -114,7 +114,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const volume = (source: StripRef, strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted: boolean, curves: string | undefined) => {
 		const vcaGain = routing.vcaGain(source);
 		return element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(strip.gain),
-			pan: strip.pan, soundscaperPanChannels: routing.inputWidth(source), ...(vcaGain !== 1 && { soundscaperVcaGain: vcaGain }) },
+			pan: strip.pan, soundscaperPanChannels: routing.rackWidth(source), ...(vcaGain !== 1 && { soundscaperVcaGain: vcaGain }) },
 		muted ? tracktionClosedMute : curves);
 	};
 	const { explicitMutes } = routing;

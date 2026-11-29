@@ -36,7 +36,7 @@ export function tracktionAuxLevel(level: number, curve: string | undefined, edge
 export function buildTracktionSidechains(
 	edges: readonly MixerEdgeV21[],
 	width: (endpoint: MixerEndpointV21) => number,
-	inputWidth: (endpoint: MixerEndpointV21) => number,
+	rackWidth: (endpoint: MixerEndpointV21) => number,
 	firstAuxBus: number,
 	nextId: () => number,
 	addSend: (stripKey: string, route: TracktionAuxRoute) => void,
@@ -63,8 +63,7 @@ export function buildTracktionSidechains(
 			detectors.push(detector);
 		}
 		const postFader = edge.position === 'post-fader';
-		const tapWidth = !edge.channelMap.length && !postFader ? inputWidth(edge.source) : sourceWidth;
-		const { map, gain } = detectorChannelMap(edge.channelMap, tapWidth, targetWidth, postFader);
+		const { map, gain } = detectorChannelMap(edge.channelMap, sourceWidth, rackWidth(edge.source), targetWidth, postFader);
 		let tap = detector.taps.get(map);
 		if (!tap) {
 			tap = { bus: nextBus++, ...(map !== '' && map !== '0:0,1:1' && { channelMap: map }) };
@@ -81,19 +80,23 @@ export function buildTracktionSidechains(
 	};
 }
 
-function detectorChannelMap(authored: readonly number[], sourceWidth: number, targetWidth: number, postFader: boolean) {
+function detectorChannelMap(authored: readonly number[], sourceWidth: number, rackWidth: number, targetWidth: number, postFader: boolean) {
 	// Stereo pan widens a mono strip after its fader. A mono connection at
 	// the detector boundary folds that panned pair with the speaker downmix.
 	if (postFader && sourceWidth === 1 && targetWidth === 1 && authored.length === 1 && authored[0] === 0) {
 		return { map: '0:0,1:0,0:1,1:1', gain: 0.5 };
 	}
-	const runtimeWidth = postFader ? 2 : sourceWidth;
-	if (!authored.length) return { map: runtimeWidth === 1 ? '0:0,0:1' : '0:0,1:1', gain: 1 };
-	const channels = pannedMixerChannelMapV21(authored, runtimeWidth, sourceWidth).slice(0, targetWidth);
+	const declaredTapWidth = postFader ? 2 : sourceWidth;
+	const signalWidth = postFader ? 2 : rackWidth;
+	const channels = pannedMixerChannelMapV21(authored, declaredTapWidth, sourceWidth);
+	if (!channels.length || (declaredTapWidth === targetWidth && channels.length === targetWidth
+		&& channels.every((channel, index) => channel === index))) {
+		return { map: signalWidth === 1 ? '0:0,0:1' : '0:0,1:1', gain: 1 };
+	}
 	const routes: string[] = [];
 	for (let destination = 0; destination < 2; destination += 1) {
 		const source = channels[targetWidth === 1 ? 0 : destination];
-		if (source !== undefined && source >= 0 && source < runtimeWidth) routes.push(`${source}:${destination}`);
+		if (source !== undefined && source >= 0 && source < signalWidth) routes.push(`${source}:${destination}`);
 	}
 	return { map: routes.join(','), gain: routes.length ? 1 : 0 };
 }

@@ -16,11 +16,12 @@ import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main
 import { implicitRoutingModes, implicitRoutingProject, implicitRoutingStep } from './implicit_routing_fixture.ts';
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './master_routing_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
+import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
 async function renderLegacyRouting(project: SoundscaperProject, source: Readonly<{ id: string; frameCount: number; channelCount: number }>,
-	start: number, end: number, useLegacyMonoProperty = false): Promise<Buffer> {
+	start: number, end: number, { useLegacyMonoProperty = false, wave = wavFixture(source.frameCount, source.channelCount === 1 ? 1 : 2) } = {}): Promise<Buffer> {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable, 'Build the Tracktion peer first.');
 	const { edit, media } = buildLegacyTracktionEdit(project);
@@ -34,7 +35,7 @@ async function renderLegacyRouting(project: SoundscaperProject, source: Readonly
 		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
 		const xml = useLegacyMonoProperty ? edit.replace('soundscaperChannelMap="FF"', 'soundscaperMonoRoute="fold"') : edit;
 		if (useLegacyMonoProperty) assert.notEqual(xml, edit);
-		await Promise.all([writeFile(join(projectDirectory, item.path), wavFixture(source.frameCount, source.channelCount === 1 ? 1 : 2)),
+		await Promise.all([writeFile(join(projectDirectory, item.path), wave),
 			writeFile(join(projectDirectory, 'project.tracktionedit'), xml)]);
 		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
 		try {
@@ -83,7 +84,7 @@ for (const scenario of ['pre-fader', 'post-fader', 'mono bus', 'saved mono bus']
 			channelMap: monoBus ? [0] : preFader ? [-1, 0] : [0, 0],
 		} : edge), ...(monoBus ? [busOut] : [])],
 	} });
-	const pcm = await renderLegacyRouting(project, source, 1_024, 3_072, scenario === 'saved mono bus');
+	const pcm = await renderLegacyRouting(project, source, 1_024, 3_072, { useLegacyMonoProperty: scenario === 'saved mono bus' });
 	const expected = monoBus ? [.0625, 0] : [0, .125];
 	for (const channel of [0, 1]) {
 		assert.ok(Math.abs(pcm.readFloatLE(4_096 + channel * 4) - expected[channel]!) < 1e-7, `channel ${channel}: ${pcm.readFloatLE(4_096 + channel * 4)}`);
@@ -101,6 +102,25 @@ for (const mode of implicitRoutingModes) test(`Tracktion preserves implicit chan
 			const value = pcm.readFloatLE(offset + channel * 4);
 			const expected = (delivery[channel] ?? delivery[0]!) * level;
 			assert.ok(Math.abs(value - expected) < 1e-7, `frame ${frame}, channel ${channel}: ${value} instead of ${expected}`);
+		}
+	}
+});
+
+for (const scenario of rackWidthCases) test(`Tracktion adapts the ${scenario.effect} rack on a ${scenario.route} route`, async () => {
+	const { project, source, samples } = rackWidthProject(scenario);
+	const wave = wavFixture(source.frameCount, samples.length === 1 ? 1 : 2);
+	for (let frame = 0; frame < source.frameCount; frame++) {
+		for (const [channel, sample] of samples.entries()) {
+			wave.writeInt16LE(sample * 32_768, 44 + (frame * samples.length + channel) * 2);
+		}
+	}
+	const [first, last] = rackWidthProbeFrames;
+	const start = first - 512, end = last + 512;
+	const pcm = await renderLegacyRouting(project, source, start, end, { wave });
+	for (const [index, frame] of rackWidthProbeFrames.entries()) {
+		for (const [channel, expected] of (index === 0 ? scenario.before : scenario.after).entries()) {
+			const value = pcm.readFloatLE((frame - start) * 8 + channel * 4);
+			assert.ok(Math.abs(value - expected) < .000002, `frame ${frame}, channel ${channel}: ${value} instead of ${expected}`);
 		}
 	}
 });

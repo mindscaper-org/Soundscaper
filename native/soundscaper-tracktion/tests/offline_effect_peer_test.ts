@@ -11,7 +11,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { createTracktionOfflineRender, type TracktionOfflineEffectHost } from '../../../desktop/tracktion-offline-effects.ts';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
+import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { writeAlsaOutputFixture } from './alsa_fixture.ts';
+import { implicitRoutingProject } from './implicit_routing_fixture.ts';
+import { tracktionSavedPluginProject } from './saved_effect_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
 const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
@@ -27,6 +31,54 @@ const gainFixture = `
 		process.stdout.write(JSON.stringify({ pid: process.pid, samples: output }) + '\\n');
 	});
 `;
+
+test('a stereo native insert on a mono-fed return receives a silent right channel', async () => {
+	const { project: saved, store, bytes, stateBody, identity } = await tracktionSavedPluginProject();
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-effect-width-'));
+	try {
+		const { project: routed, source } = implicitRoutingProject('mono-pre-fader');
+		const effectTrack = saved.tracks[0];
+		assert.equal(effectTrack?.type, 'audio');
+		const project = createSoundscaperProject({ ...routed, nativePluginStates: saved.nativePluginStates,
+			mixer: { ...routed.mixer, sends: routed.mixer.sends.map(strip => ({ ...strip, effects: effectTrack.effects })) } });
+		const { edit, media } = buildLegacyTracktionEdit(project, { timelineOnly: true, renderNativePlugins: true });
+		assert.match(edit, /soundscaperRackInput="L-".*type="soundscaperOfflineEffect"/u);
+		const item = media.get(source.id);
+		assert.ok(item);
+		const projectDirectory = join(root, 'project'), exchangeDirectory = join(root, 'exchange');
+		const output = join(exchangeDirectory, 'output');
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await Promise.all([writeFile(join(projectDirectory, item.path), wavFixture(source.frameCount, 1)),
+			writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+		let receivedAudio = false;
+		const host: TracktionOfflineEffectHost = {
+			async openStereo(openedIdentity, _rate, _frames, state) {
+				assert.deepEqual(openedIdentity, { format: identity.format, stableId: identity.stablePluginId, sha256: identity.binarySha256 });
+				assert.deepEqual(state, bytes);
+				return { latencyFrames: 0, async process(input, result) {
+					assert.ok(input[1].every(sample => sample === 0));
+					for (const [frame, sample] of input[0].entries()) {
+						if (sample > .1) receivedAudio = true;
+						result[0][frame] = sample * 2;
+					}
+				}, async close() {} };
+			},
+		};
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' },
+			() => createTracktionOfflineRender(host, async (digest) => { assert.equal(digest, stateBody.sha256); return bytes; }));
+		try {
+			const asset = '2'.repeat(32);
+			await peer.request({ kind: 'renderPcm', revision: 0, start: 0, end: 4096, asset });
+			const pcm = waveData(await readFile(join(output, `${asset}.wav`)));
+			assert.ok(receivedAudio);
+			assert.equal(pcm.readFloatLE(2048 * 8), .25);
+			assert.equal(pcm.readFloatLE(2048 * 8 + 4), 0);
+		} finally { await peer.close(); }
+	} finally {
+		await store.close();
+		await rm(root, { recursive: true, force: true });
+	}
+});
 
 test('Tracktion recognizes enabled offline effects on clips in opened Edits', { skip: process.platform !== 'linux' }, async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-clip-effect-'));
