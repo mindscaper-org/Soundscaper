@@ -8,9 +8,11 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
-import { wavFixture } from './wave_fixture.ts';
+import { multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
+import { pcm16Fixture, wavFixture } from './wave_fixture.ts';
 
 for (const sampleRate of [48_000, 44_100, 96_000]) test(`Tracktion streams its Edit at ${sampleRate} Hz on the hosted device`, async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
@@ -66,6 +68,57 @@ for (const sampleRate of [48_000, 44_100, 96_000]) test(`Tracktion streams its E
 			}
 			assert.equal(frame, end);
 			assert.deepEqual(await peer.request({ kind: 'completeHostedPlayback' }), { frame: source.frameCount, playing: false, recording: false });
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('Bitcrusher restarts its hold and dither after a hosted seek and replay', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const scenario = multichannelRackCases.find(({ label }) => label === 'narrowing Master Bitcrusher');
+	assert.ok(scenario);
+	const { params } = scenario;
+	const { project, source, pcm } = multichannelRackProject(scenario);
+	const { edit, media } = buildLegacyTracktionEdit(project);
+	const item = media.get(source.id);
+	assert.ok(item);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-bitcrusher-output-'));
+	try {
+		const projectDirectory = join(root, 'edit');
+		await mkdir(join(projectDirectory, 'media'), { recursive: true });
+		await Promise.all([writeFile(join(projectDirectory, item.path), pcm16Fixture(pcm, source.sampleRate)),
+			writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory: join(root, 'exchange'),
+			stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			const first = 8_113, second = 18_401;
+			await peer.request({ kind: 'seek', frame: first });
+			let ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate: source.sampleRate });
+			for (let attempt = 0; !ready.ready && attempt < 100; attempt++) {
+				await setTimeout(20);
+				ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate: source.sampleRate });
+			}
+			assert.equal(ready.ready, true);
+			async function verify(start: number, label: string) {
+				const length = 1024;
+				const input = pcm.slice(0, 2).map(plane => plane.subarray(start, start + length));
+				const expected = input.map(() => new Float32Array(length));
+				createBitcrusherProcessor({ params, channelCount: 2 }).processBlock(input, expected, length);
+				const { pcm: samples, frames } = await peer.request({ kind: 'readHostedOutput', blocks: 8 });
+				assert.equal(frames, length);
+				const bytes = Buffer.from(samples, 'base64');
+				for (let frame = 64; frame < length; frame++) for (const [channel, plane] of expected.entries()) {
+					const offset = (Math.floor(frame / 128) * 256 + channel * 128 + frame % 128) * 4;
+					assert.ok(Math.abs(bytes.readFloatLE(offset) - plane[frame]!) < 2e-6, `${label} channel ${channel}, frame ${frame}`);
+				}
+			}
+			await peer.request({ kind: 'play', frame: first });
+			await verify(first, 'play');
+			await peer.request({ kind: 'seek', frame: second });
+			await verify(second, 'seek');
+			await peer.request({ kind: 'stop' });
+			await peer.request({ kind: 'play', frame: first });
+			await verify(first, 'replay');
 		} finally { await peer.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 });

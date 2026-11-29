@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { AUDIO_EFFECT_DEFINITIONS, rackTailFrames } from '../common/editor/effects.js';
+import { BITCRUSHER_DITHER_MODES, BITCRUSHER_INTERPOLATION_MODES, BITCRUSHER_EFFECT_DEFINITION,
+	BITCRUSHER_MAXIMUM_BITS, BITCRUSHER_MINIMUM_BITS, BITCRUSHER_MAXIMUM_DOWNSAMPLING } from '../common/editor/first-party-effects/bitcrusher/definition.js';
 import { isStandardFilterEffect, normalizeStandardFilterParams,
 	type StandardFilterEffectType } from '../common/editor/first-party-effects/standard/filters-definition.ts';
 import type { StripRef } from '../common/editor/parameter-address.ts';
@@ -49,7 +51,7 @@ function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'g
 		return bounded(settings?.mix, 0.25, 1) > 0 ? 'speakers' : undefined;
 	}
 	if (type === 'gate') return 'gate';
-	if (type === 'native-plugin' || (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
+	if (type === 'native-plugin' || type === 'bitcrusher' || (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
 	return undefined;
 }
 
@@ -93,6 +95,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 		const values = params && typeof params === 'object' ? params as Readonly<Record<string, unknown>> : {};
 		if (type === 'audacity-invert') return polarity(nextId(), signalChannels);
 		if (type === 'gate') return gate(values, nextId(), incoming, controls?.detectorFor(id), mapping);
+		if (type === 'bitcrusher') return bitcrusher(values, nextId(), signalChannels, mapping);
 		if (type === 'delay') return element('PLUGIN', {
 			type: 'delay', id: nextId(), enabled: true, ...preserveChannels, ...mapping,
 			...(signalChannels > 2 && { soundscaperDelayChannels: signalChannels }),
@@ -115,7 +118,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 }
 
 function checkRackWidth(effects: readonly RackEffect[], channelCount: number): void {
-	if (channelCount > 2 && effects.some(({ type }) => type !== 'audacity-invert' && type !== 'delay' && type !== 'gate'
+	if (channelCount > 2 && effects.some(({ type }) => type !== 'audacity-invert' && type !== 'delay' && type !== 'gate' && type !== 'bitcrusher'
 		&& !isTracktionResonantFilter(type) && !(typeof type === 'string' && isStandardFilterEffect(type)))) {
 		throw new UnsupportedTracktionProjection('This Soundscaper effect rack requires multichannel plug-in processing.');
 	}
@@ -124,6 +127,18 @@ function checkRackWidth(effects: readonly RackEffect[], channelCount: number): v
 function polarity(id: number, channelCount: number): string {
 	return element('PLUGIN', { type: 'volume', id, enabled: true, volume: legacyFaderPosition(1),
 		polarity: true, ignoreVca: true, soundscaperPanChannels: Math.max(2, channelCount), ...preserveChannels });
+}
+
+function bitcrusher(values: Readonly<Record<string, unknown>>, id: number, channelCount: number, mapping?: ChannelMapping): string {
+	const { defaults } = BITCRUSHER_EFFECT_DEFINITION;
+	const mode = (choices: readonly string[], value: unknown) => Math.max(0, choices.indexOf(String(value)));
+	return element('PLUGIN', { type: 'soundscaperBitcrusher', id, enabled: true, ...preserveChannels, ...mapping,
+		soundscaperBitcrusherChannels: channelCount, soundscaperResetOnPlayheadJump: true,
+		bitDepth: Math.round(bounded(values.bitDepth, defaults.bitDepth, BITCRUSHER_MAXIMUM_BITS, BITCRUSHER_MINIMUM_BITS)),
+		downsampling: bounded(values.downsampling, defaults.downsampling, BITCRUSHER_MAXIMUM_DOWNSAMPLING, 1),
+		mix: bounded(values.mix, defaults.mix, 100),
+		dither: mode(BITCRUSHER_DITHER_MODES, values.dither), interpolation: mode(BITCRUSHER_INTERPOLATION_MODES, values.interpolation),
+	});
 }
 
 function standardFilter(type: StandardFilterEffectType, values: Readonly<Record<string, unknown>>, id: number, sampleRate: number, mapping?: ChannelMapping): string {

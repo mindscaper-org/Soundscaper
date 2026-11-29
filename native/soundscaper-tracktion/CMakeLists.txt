@@ -23,7 +23,7 @@ add_subdirectory("${tracktion_build_source}" tracktion EXCLUDE_FROM_ALL)
 
 find_program(SOUNDSCAPER_TRACKTION_RUSTC NAMES rustc REQUIRED)
 set(dsp_dir "${CMAKE_CURRENT_SOURCE_DIR}/dsp")
-set(dsp_sources "${dsp_dir}/lib.rs" "${dsp_dir}/curve.rs" "${dsp_dir}/fade.rs" "${dsp_dir}/fader.rs" "${dsp_dir}/filter.rs"
+set(dsp_sources "${dsp_dir}/lib.rs" "${dsp_dir}/bitcrusher.rs" "${dsp_dir}/curve.rs" "${dsp_dir}/fade.rs" "${dsp_dir}/fader.rs" "${dsp_dir}/filter.rs"
 	"${dsp_dir}/gate.rs" "${dsp_dir}/playback_effect.rs" "${dsp_dir}/upsample.rs" "${dsp_dir}/warp.rs" "${dsp_dir}/rust-toolchain.toml")
 set(dsp_object "${CMAKE_CURRENT_BINARY_DIR}/soundscaper_dsp${CMAKE_CXX_OUTPUT_EXTENSION}")
 add_custom_command(OUTPUT "${dsp_object}"
@@ -36,7 +36,8 @@ set_source_files_properties("${dsp_object}" PROPERTIES EXTERNAL_OBJECT TRUE GENE
 # Link the pinned engine once for the native peer and the C++ session test.
 add_library(soundscaper_tracktion_session STATIC
 	session.cpp session_paging.cpp session_automation.cpp session_range.cpp session_clipboard.cpp session_transport.cpp session_recording.cpp
-	session_device.cpp session_live_input.cpp session_spectral_output.cpp session_effects.cpp session_gate.cpp session_routing.cpp session_media.cpp project_archive.cpp
+	session_device.cpp session_live_input.cpp session_spectral_output.cpp session_effects.cpp session_gate.cpp session_bitcrusher.cpp
+	session_routing.cpp session_media.cpp project_archive.cpp
 	"${dsp_object}")
 target_compile_features(soundscaper_tracktion_session PUBLIC cxx_std_20)
 target_compile_definitions(soundscaper_tracktion_session PUBLIC

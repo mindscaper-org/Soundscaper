@@ -52,6 +52,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_ClipEffects.h" EXCLUDE
 		PATTERN "tracktion_ClipOwner.h" EXCLUDE
 		PATTERN "tracktion_ClipTrack.cpp" EXCLUDE
+		PATTERN "tracktion_PluginNode.cpp" EXCLUDE
 		REGEX "tracktion_MidiClip[.](cpp|h)$" EXCLUDE
 		PATTERN "tracktion_MidiList.cpp" EXCLUDE
 		REGEX "tracktion_CombiningNode[.](cpp|h)$" EXCLUDE
@@ -88,6 +89,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 	soundscaper_patch_tracktion_wave_rate("${source}" "${destination}")
 	soundscaper_prepare_tracktion_shaped_fades("${source}" "${destination}")
 	soundscaper_prepare_tracktion_clip_combiner("${source}" "${destination}")
+	soundscaper_prepare_tracktion_plugin_reset("${source}" "${destination}")
 	soundscaper_prepare_tracktion_midi_clip("${source}" "${destination}")
 	soundscaper_patch_tracktion_automation_splice("${source}" "${destination}")
 	soundscaper_prepare_tracktion_stretch_segments("${source}" "${destination}")

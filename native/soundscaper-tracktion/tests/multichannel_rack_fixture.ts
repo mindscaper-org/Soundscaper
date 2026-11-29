@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import { createStandardFilterProcessor } from '../../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import type { MixerEdgeV21, MixerStripV21 } from '../../../src/common/editor/mixer-graph-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../../src/common/editor/project-media-factory.ts';
@@ -17,6 +18,11 @@ export const multichannelRackCases = [
 	{ label: 'clip delay', scope: 'clip', type: 'delay', params: delay, input: 6, width: 6 },
 	{ label: 'wide Master shelf', scope: 'master', type: 'shelf-filter', params: { frequency: 950, gain: -12, filterType: 'high' }, input: 6, width: 6 },
 	{ label: '32-channel Master delay', scope: 'master', type: 'delay', params: delay, input: 32, width: 32 },
+	{ label: 'clip Bitcrusher', scope: 'clip', type: 'bitcrusher', params: { bitDepth: 5, downsampling: 9.5, mix: 73, dither: 'shaped', interpolation: 'cubic' }, input: 6, width: 6 },
+	{ label: 'track Bitcrusher', scope: 'track', type: 'bitcrusher', params: { bitDepth: 3, downsampling: 10, mix: 100, dither: 'none', interpolation: 'sample-hold' }, input: 2, width: 2 },
+	{ label: 'group Bitcrusher', scope: 'group', type: 'bitcrusher', params: { bitDepth: 7, downsampling: 13.25, mix: 90, dither: 'rectangular', interpolation: 'linear' }, input: 6, width: 6 },
+	{ label: 'narrowing Master Bitcrusher', scope: 'master', type: 'bitcrusher', params: { bitDepth: 8, downsampling: 4.5, mix: 64, dither: 'triangular-highpass', interpolation: 'smooth' }, input: 6, width: 2 },
+	{ label: '32-channel Master Bitcrusher', scope: 'master', type: 'bitcrusher', params: { bitDepth: 12, downsampling: 2.75, mix: 83, dither: 'triangular', interpolation: 'sample-hold' }, input: 32, width: 32 },
 ] as const;
 
 export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
@@ -24,7 +30,8 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 	const effect = { id: 'rack', type: scenario.type, params: scenario.params, enabled: true };
 	const clip = createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: frameCount,
 		effects: active && scenario.scope === 'clip' ? [effect] : [] });
-	const voice = createAudioTrack({ id: 'voice', name: 'Voice', clipIds: [clip.id] });
+	const voice = createAudioTrack({ id: 'voice', name: 'Voice', clipIds: [clip.id],
+		effects: active && scenario.scope === 'track' ? [effect] : [] });
 	const master = { kind: 'master' } as const;
 	const group = { kind: 'mixer-node', id: 'rack-group' } as const;
 	const base = createSoundscaperProject({ id: `wide-rack-${multichannelRackCases.indexOf(scenario)}`, sampleRate,
@@ -58,6 +65,9 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 				history[frame] = plane[frame]! + feedback * delay.feedback;
 			}
 		}
+	} else if (scenario.type === 'bitcrusher') {
+		createBitcrusherProcessor({ params: scenario.params, sampleRate, channelCount: scenario.width })
+			.processBlock(input, expected, frameCount);
 	} else {
 		createStandardFilterProcessor({ type: scenario.type, params: scenario.params, sampleRate, channelCount: scenario.width })
 			.processBlock(input, expected, frameCount);

@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(test), no_std)]
 
+mod bitcrusher;
 mod curve;
 mod fade;
 mod fader;

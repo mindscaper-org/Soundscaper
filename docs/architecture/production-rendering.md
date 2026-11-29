@@ -170,6 +170,13 @@ to the playing filter instance. The processor blends temporary cutoff and Q
 values into the authored lane and returns to the current lane value on cancel
 or release. Temporary values stay out of the saved Edit and offline renders.
 
+Bitcrusher inserts in clips, tracks, buses, and Master use a Tracktion plug-in
+with a Rust processor. It preserves the saved quantizer depth, fractional
+decimation, reconstruction, dither, and wet mix on up to 32 discrete channels.
+The hold phase and seeded dither persist across blocks and start at the
+requested render interval after Tracktion warms the graph. Play and seek
+commands restart the processor at the new position.
+
 Individual clip deliveries stage selected sample-anchored and supported
 beat-anchored audio with its detector inputs in a separate Edit. The projection
 preserves clip delivery's neutral master and ignores mixer mute and solo,

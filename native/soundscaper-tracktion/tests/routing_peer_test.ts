@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import type { MixerEdgeV21, MixerStripV21 } from '../../../src/common/editor/mixer-graph-v21.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import type { SoundscaperProject } from '../../../src/soundscaper/editor-project-validation.ts';
@@ -91,6 +92,24 @@ for (const scenario of multichannelRackCases) test(`Tracktion renders the multic
 	const rendered = await renderLegacyRouting(project, source, 0, source.frameCount, { wave: pcm16Fixture(pcm, source.sampleRate) });
 	for (const [channel, plane] of expected.entries()) {
 		for (let frame = 0; frame < source.frameCount; frame++) {
+			const actual = rendered.readFloatLE((frame * scenario.width + channel) * 4);
+			assert.ok(Math.abs(actual - plane[frame]!) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${plane[frame]}`);
+		}
+	}
+});
+
+test('Tracktion starts Bitcrusher dither and decimation at a non-block-aligned render start', async () => {
+	const scenario = multichannelRackCases.find(({ label }) => label === 'group Bitcrusher');
+	assert.ok(scenario);
+	const { project, source, pcm } = multichannelRackProject(scenario);
+	const start = 10_007, end = 15_314;
+	const input = pcm.map(plane => plane.subarray(start, end));
+	const expected = input.map(plane => new Float32Array(plane.length));
+	createBitcrusherProcessor({ params: scenario.params, sampleRate: source.sampleRate, channelCount: scenario.width })
+		.processBlock(input, expected, end - start);
+	const rendered = await renderLegacyRouting(project, source, start, end, { wave: pcm16Fixture(pcm, source.sampleRate) });
+	for (const [channel, plane] of expected.entries()) {
+		for (let frame = 0; frame < plane.length; frame++) {
 			const actual = rendered.readFloatLE((frame * scenario.width + channel) * 4);
 			assert.ok(Math.abs(actual - plane[frame]!) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${plane[frame]}`);
 		}

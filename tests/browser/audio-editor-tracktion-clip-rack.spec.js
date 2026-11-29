@@ -26,6 +26,52 @@ const bodyFrames = 24_000;
 const fadeFrames = 2_400;
 const delayFrames = 216_000;
 
+test('Clip Properties adds a 5.1 Bitcrusher with noise-shaped dither and cubic reconstruction', async ({ page }) => {
+	const scenario = multichannelRackCases.find(({ label }) => label === 'clip Bitcrusher');
+	const { project, source, expected, file } = await multichannelRackArchive(scenario, false);
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	const panel = await openClipProperties(page, editor, editor.locator('[data-clip-id="clip"]'));
+	await panel.getByText('Effects', { exact: true }).click();
+	await addRackEffect(page, panel, 'track', 'Bitcrusher');
+	const effect = page.getByRole('dialog', { name: 'Bitcrusher', exact: true });
+	for (const key of ['bitDepth', 'downsampling', 'mix']) {
+		await commitInput(effect.locator(`[data-effect-param="${key}"] input`), String(scenario.params[key]));
+	}
+	await chooseDropdown(page, effect.getByRole('group', { name: 'Dither', exact: true }), 'Noise-shaped');
+	await chooseDropdown(page, effect.getByRole('group', { name: 'Interpolation', exact: true }), 'Cubic');
+	await closeDialog(effect);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	await expectTracktionSurroundRack(page, editor, expected, source.frameCount, [1209, 1210, 1555, 3191, 6992, 12_411, 43_018]);
+});
+
+test('Play restarts Master Bitcrusher dither and decimation after Stop', async ({ page }) => {
+	const scenario = multichannelRackCases.find(({ label }) => label === 'narrowing Master Bitcrusher');
+	const { project, expected, file } = await multichannelRackArchive(scenario);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	const frames = [702, 919, 1103, 1551, 2443, 3197, 4289, 6581];
+	for (const run of [0, 1]) {
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(() => page.evaluate(run => globalThis.__tracktionListening.streams[run]?.length ?? 0, run))
+			.toBeGreaterThan(frames.at(-1));
+		const actual = await page.evaluate(({ frames, run }) =>
+			frames.map(frame => globalThis.__tracktionListening.streams[run][frame]), { frames, run });
+		for (const [index, frame] of frames.entries()) {
+			expect(actual[index], `playback ${run + 1}, frame ${frame}`).toBeCloseTo(expected[0][frame], 5);
+		}
+		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+	}
+});
+
 test('Clip Properties adds a 5.1 clip Gate that detects the rear channel through Tracktion', async ({ page }) => {
 	const { project, source, takes, expected } = multichannelGateProject('5.1 clip self detection', false);
 	const file = await tracktionAudioFixtureArchive(project, takes, '5.1 clip Gate');

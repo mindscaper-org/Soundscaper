@@ -16,6 +16,8 @@
 
 namespace soundscaper::tracktion_backend
 {
+void registerBitcrusherPlugin(te::Engine&);
+
 namespace
 {
 constexpr int isolatedEffectBlockSize = 128;
@@ -346,6 +348,7 @@ void registerSessionEffectPlugins(te::Engine& engine)
 {
 	engine.getPluginManager().createBuiltInType<OfflineEffectPlugin>();
 	registerGatePlugin(engine);
+	registerBitcrusherPlugin(engine);
 }
 
 bool hasEnabledOfflineEffect(te::Edit& edit)
@@ -464,6 +467,7 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	const auto renderEdit = s.makeEdit(s.edit->state.createCopy(), te::Edit::forRendering);
 	if (!renderEdit)
 		throw std::runtime_error("Cannot detach the Tracktion Edit for rendering");
+	renderEdit->state.setProperty("soundscaperRenderStart", from.inSeconds(), nullptr);
 	if (clipInput)
 		restrictRenderClipInput(*renderEdit, s.sampleRate, clipInput->isolateStart ? std::optional<Frame>(start) : std::nullopt, clipInput->end);
 	const auto* sourceFailure = prepareRenderClips(*renderEdit, derivedSources, cancelled);

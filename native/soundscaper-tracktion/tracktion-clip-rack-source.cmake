@@ -1,5 +1,31 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
+function(soundscaper_prepare_tracktion_plugin_reset source destination)
+	set(plugin_node "modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp")
+	soundscaper_read_tracktion_source("${source}" "${plugin_node}"
+		"160639af7e01a5698cc320114fb6da5c906f4f4e150c9a819acd74d2435a9699" code)
+	string(REPLACE [=[
+    static bool shouldUseFineGrainAutomation (Plugin& p)
+]=] [=[
+    const juce::Identifier soundscaperResetOnPlayheadJump ("soundscaperResetOnPlayheadJump");
+
+    static bool shouldUseFineGrainAutomation (Plugin& p)
+]=] code "${code}")
+	string(REPLACE [=[
+    bool isAllNotesOff = inputBuffers.midi.isAllNotesOff || playHeadState.didPlayheadJump();
+]=] [=[
+    const auto playheadJumped = playHeadState.didPlayheadJump();
+    bool isAllNotesOff = inputBuffers.midi.isAllNotesOff || playheadJumped;
+
+    if (! isRendering && playheadJumped && plugin->state.hasProperty (soundscaperResetOnPlayheadJump))
+        plugin->reset();
+]=] patched "${code}")
+	if(patched STREQUAL code)
+		message(FATAL_ERROR "The Tracktion plug-in transport reset patch no longer matches")
+	endif()
+	file(CONFIGURE OUTPUT "${destination}/${plugin_node}" CONTENT "${patched}" @ONLY)
+endfunction()
+
 function(soundscaper_patch_tracktion_clip_rack_tail input output)
 	string(REPLACE
 		"TimeDuration AudioClipBase::getTail() const  { return araProxy != nullptr ? araProxy->getTail() : TimeDuration(); }"
