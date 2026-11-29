@@ -2,6 +2,7 @@
 
 #include "session_state.h"
 #include "dsp/gate.h"
+#include "session_noise_gate.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,11 @@ public:
 
 	explicit GatePlugin(te::PluginCreationInfo info) : Plugin(info)
 	{
+		if (static_cast<bool>(state["soundscaperNoiseGate"]))
+		{
+			noiseGate = std::make_unique<NoiseGate>(state);
+			return;
+		}
 		auto* undo = getUndoManager();
 		threshold.referTo(state, "threshold", undo, -50.0);
 		rangeDb.referTo(state, "rangeDb", undo, -80.0);
@@ -26,7 +32,7 @@ public:
 	}
 	~GatePlugin() override { notifyListenersOfDeletion(); }
 
-	juce::String getName() const override { return "Gate"; }
+	juce::String getName() const override { return noiseGate ? "Noise Gate" : "Gate"; }
 	juce::String getPluginType() override { return xmlTypeName; }
 	juce::String getSelectableDescription() override { return getName(); }
 	BusLayout getBusses() const override
@@ -35,10 +41,17 @@ public:
 		return BusLayout::singleInOut(programme, programme);
 	}
 	int getNumOutputChannelsGivenInputs(int numInputs) override { return std::min(numInputs, programmeWidth()); }
-	bool canSidechain() override { return true; }
+	bool canSidechain() override { return noiseGate == nullptr; }
+	double getLatencySeconds() override { return noiseGate ? noiseGate->latency() : 0.0; }
 
 	void initialise(const te::PluginInitialisationInfo& info) override
 	{
+		programmeChannels = programmeWidth();
+		if (noiseGate)
+		{
+			noiseGate->initialise(info.sampleRate, programmeChannels);
+			return;
+		}
 		const auto coefficient = [rate = info.sampleRate](double seconds) { return seconds > 0.0 ? std::exp(-1.0 / (seconds * rate)) : 0.0; };
 		const auto gain = [](double db) { return std::pow(10.0, db / 20.0); };
 		parameters = {
@@ -50,9 +63,9 @@ public:
 		};
 		gate = {parameters.closedGain, 0};
 		keyed = getSidechainSourceID().isValid();
-		programmeChannels = programmeWidth();
 	}
 	void deinitialise() override {}
+	void reset() override { if (noiseGate) noiseGate->reset(); }
 
 	void applyToBuffer(const te::PluginRenderContext& context) override
 	{
@@ -60,6 +73,11 @@ public:
 		if (!buffer || buffer->getNumChannels() == 0 || context.bufferNumSamples <= 0) return;
 		const auto channels = buffer->getArrayOfWritePointers();
 		const auto programme = std::min(buffer->getNumChannels(), programmeChannels);
+		if (noiseGate)
+		{
+			if (context.isPlaying) noiseGate->process(*buffer, programme, context.bufferStartSample, context.bufferNumSamples);
+			return;
+		}
 		const auto* detector = keyed ? channels + programme : channels;
 		const auto detectorChannels = keyed ? buffer->getNumChannels() - programme : programme;
 		soundscaper_tracktion_process_gate(&gate, &parameters, channels, static_cast<std::size_t>(programme),
@@ -69,7 +87,19 @@ public:
 
 	void restorePluginStateFromValueTree(const juce::ValueTree& value) override
 	{
+		if (noiseGate)
+		{
+			noiseGate->restore(value);
+			return;
+		}
 		te::copyPropertiesToCachedValues(value, threshold, rangeDb, attack, release, hold);
+	}
+
+	bool setNoiseGateSettings(const juce::DynamicObject& settings)
+	{
+		if (!noiseGate) return false;
+		noiseGate->update(settings);
+		return true;
 	}
 
 private:
@@ -86,6 +116,7 @@ private:
 	juce::CachedValue<double> threshold, rangeDb, attack, release, hold;
 	GateParameters parameters;
 	GateState gate;
+	std::unique_ptr<NoiseGate> noiseGate;
 	int programmeChannels = 2;
 	bool keyed = false;
 };
@@ -94,5 +125,11 @@ private:
 void registerGatePlugin(te::Engine& engine)
 {
 	engine.getPluginManager().createBuiltInType<GatePlugin>();
+}
+
+bool updateNoiseGatePlugin(te::Plugin& plugin, const juce::DynamicObject& settings)
+{
+	auto* gate = dynamic_cast<GatePlugin*>(&plugin);
+	return gate && gate->setNoiseGateSettings(settings);
 }
 }

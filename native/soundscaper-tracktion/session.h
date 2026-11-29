@@ -265,6 +265,7 @@ public:
 	            std::optional<double> playbackRate = std::nullopt);
 
 private:
+	friend juce::var dispatchRackEffectSettings(Session&, const juce::DynamicObject&);
 	friend juce::var dispatchParametricEq(Session&, const juce::DynamicObject&, const juce::String&);
 	void watchAudioDevice();
 	struct State;

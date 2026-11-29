@@ -2,7 +2,7 @@
 
 // Observe the real output worklet after it consumes native PCM. The cursor
 // identifies actual frames, excluding padding and underrun silence.
-const captureOutput = channel => `
+const captureOutput = channels => `
 const registerListeningProcessor = (name, Processor) => registerProcessor(name, class extends Processor {
 	constructor(options) {
 		super(options);
@@ -13,7 +13,11 @@ const registerListeningProcessor = (name, Processor) => registerProcessor(name, 
 		const running = super.process(inputs, outputs, parameters);
 		const count = (Atomics.load(this.captureCursor, 1) - before) >>> 0;
 		if (count) {
-			const samples = outputs[0][${channel}].slice(0, count);
+			const channels = ${JSON.stringify(channels)}.map(index => outputs[0][index]);
+			const samples = new Float32Array(count * channels.length);
+			for (let frame = 0; frame < count; frame++) {
+				for (let index = 0; index < channels.length; index++) samples[frame * channels.length + index] = channels[index][frame];
+			}
 			this.port.postMessage(samples, [samples.buffer]);
 		}
 		return running;
@@ -22,7 +26,8 @@ const registerListeningProcessor = (name, Processor) => registerProcessor(name, 
 `;
 
 export async function installTracktionListeningCapture(page, channel = 0) {
-	const capture = captureOutput(channel);
+	const channels = Array.isArray(channel) ? channel : [channel];
+	const capture = captureOutput(channels);
 	const routedPath = page.context().browser().browserType().name() === 'chromium' ? null : '/__test__/tracktion-listening-capture.worklet.js';
 	if (routedPath) await page.route(`**${routedPath}`, async (route) => {
 		const original = new URL('/tracktion/tracktion-audio-worklet.js', route.request().url()).href;
@@ -30,8 +35,8 @@ export async function installTracktionListeningCapture(page, channel = 0) {
 		const source = (await response.text()).replace('registerProcessor(', 'registerListeningProcessor(');
 		await route.fulfill({ contentType: 'text/javascript', body: capture + source });
 	});
-	await page.addInitScript(({ source, routedPath }) => {
-		const listening = globalThis.__tracktionListening = { streams: [], legacyClicks: 0, settings: [] };
+	await page.addInitScript(({ source, routedPath, width }) => {
+		const listening = globalThis.__tracktionListening = { streams: [], legacyClicks: 0, settings: [], rackEdits: [] };
 		globalThis.AudioContext = new Proxy(AudioContext, {
 			construct(target, args) {
 				const context = Reflect.construct(target, args);
@@ -51,6 +56,9 @@ export async function installTracktionListeningCapture(page, channel = 0) {
 		const post = Worker.prototype.postMessage;
 		Worker.prototype.postMessage = function (message, ...ports) {
 			if (message?.request?.kind === 'setPlaybackMonitoring') listening.settings.push(message.request);
+			if (message?.request?.kind === 'setRackEffectSettings') {
+				listening.rackEdits.push({ ...message.request, frame: (listening.streams.at(-1)?.length ?? 0) / width });
+			}
 			return Reflect.apply(post, this, [message, ...ports]);
 		};
 		const start = OscillatorNode.prototype.start;
@@ -70,7 +78,7 @@ export async function installTracktionListeningCapture(page, channel = 0) {
 				return node;
 			},
 		});
-	}, { source: capture, routedPath });
+	}, { source: capture, routedPath, width: channels.length });
 }
 
 export async function toggleVisibleMetronome(page, editor) {

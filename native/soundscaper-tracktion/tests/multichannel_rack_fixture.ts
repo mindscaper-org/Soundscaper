@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createAudacityLiveProcessor } from '../../../src/common/editor/audacity-effects/live.js';
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import { createStandardFilterProcessor } from '../../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
+import { createNoiseGateProcessor } from '../../../src/common/editor/first-party-effects/standard/noise-gate-dsp.ts';
 import { createTremoloProcessor } from '../../../src/common/editor/first-party-effects/standard/tremolo-dsp.ts';
 import { processParametricEqChannels } from '../../../src/common/editor/parametric-eq/core.js';
 import type { MixerEdgeV21, MixerStripV21 } from '../../../src/common/editor/mixer-graph-v21.ts';
@@ -12,6 +14,9 @@ const sampleRate = 48_000;
 const frameCount = 72_000;
 const delayFrames = 816;
 const delay = { time: delayFrames / sampleRate, mix: .6, feedback: .38 };
+const noiseGate = { threshold: -21, rangeDb: -42, attack: .014, hold: .021, release: .073, lookahead: .013781,
+	gateFrequency: 1201, stereoLink: 'linked' };
+const bassTreble = { bassDb: 8.5, trebleDb: -11.7, volumeDb: -3.2 };
 const eq = { outputGain: -3.6, bands: [
 	{ id: 'low-cut', enabled: true, type: 'highpass', frequency: 89, gain: 0, q: .8, slope: 48 },
 	{ id: 'bell', enabled: true, type: 'peaking', frequency: 1105, gain: -12, q: 1.19, slope: 12 },
@@ -50,6 +55,19 @@ export const multichannelRackCases = [
 	{ label: 'wide group Parametric EQ', scope: 'group', type: 'eq', params: eq, input: 4, width: 6 },
 	{ label: 'narrowing Master Parametric EQ', scope: 'master', type: 'eq', params: eq, input: 6, width: 2 },
 	{ label: '32-channel Master Parametric EQ', scope: 'master', type: 'eq', params: maximumEq, input: 32, width: 32 },
+	{ label: 'clip Noise Gate with lookahead', scope: 'clip', type: 'noise-gate', params: noiseGate, input: 6, width: 6 },
+	{ label: 'track independent Noise Gate', scope: 'track', type: 'noise-gate',
+		params: { ...noiseGate, stereoLink: 'independent', lookahead: .0081, gateFrequency: 0 }, input: 2, width: 2 },
+	{ label: 'wide group Noise Gate', scope: 'group', type: 'noise-gate',
+		params: { ...noiseGate, lookahead: 0, rangeDb: -100 }, input: 4, width: 6 },
+	{ label: '32-channel Master Noise Gate', scope: 'master', type: 'noise-gate',
+		params: { ...noiseGate, lookahead: .05759, gateFrequency: 0 }, input: 32, width: 32 },
+	{ label: 'clip Bass and Treble', scope: 'clip', type: 'audacity-bass-treble', params: bassTreble, input: 6, width: 6 },
+	{ label: 'track Bass and Treble', scope: 'track', type: 'audacity-bass-treble',
+		params: { bassDb: -15.5, trebleDb: 12.1, volumeDb: 1.3 }, input: 2, width: 2 },
+	{ label: 'wide group Bass and Treble', scope: 'group', type: 'audacity-bass-treble', params: bassTreble, input: 4, width: 6 },
+	{ label: '32-channel Master Bass and Treble', scope: 'master', type: 'audacity-bass-treble',
+		params: { bassDb: 2.7, trebleDb: 13.3, volumeDb: -.2 }, input: 32, width: 32 },
 ] as const;
 
 export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
@@ -79,7 +97,8 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 	const pcm = Array.from({ length: scenario.input }, (_, channel) => Float32Array.from({ length: frameCount }, (_, frame) => {
 		const localFrame = frame - 544 - channel * 13;
 		if (localFrame < 0 || localFrame >= 35_000 || (channel === 3 && scenario.type !== 'delay')) return 0;
-		return Math.round(4608 * Math.sin(2 * Math.PI * (517 + channel * 277) * localFrame / sampleRate)) / 32_768;
+		const level = scenario.type === 'noise-gate' && (channel % 2 !== 0 || (localFrame >= 12_000 && localFrame < 19_951)) ? 570 : 4608;
+		return Math.round(level * Math.sin(2 * Math.PI * (517 + channel * 277) * localFrame / sampleRate)) / 32_768;
 	}));
 	const input = Array.from({ length: scenario.width }, (_, index) => {
 		const plane = pcm[index];
@@ -114,6 +133,19 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 	} else if (scenario.type === 'bitcrusher') {
 		createBitcrusherProcessor({ params: scenario.params, sampleRate, channelCount: scenario.width })
 			.processBlock(input, expected, frameCount);
+	} else if (scenario.type === 'noise-gate') {
+		const gate = createNoiseGateProcessor({ params: scenario.params, sampleRate, channelCount: scenario.width });
+		const length = frameCount + gate.latencyFrames;
+		const delayed = input.map(plane => {
+			const padded = new Float32Array(length);
+			padded.set(plane);
+			return padded;
+		});
+		const output = delayed.map(() => new Float32Array(length));
+		gate.processBlock(delayed, output, length);
+		return { project, source, pcm, expected: output.map(plane => plane.slice(gate.latencyFrames)) };
+	} else if (scenario.type === 'audacity-bass-treble') {
+		createAudacityLiveProcessor(scenario.type, sampleRate, scenario.params).process(input, expected);
 	} else if (scenario.type === 'eq') {
 		const routed = hasBus ? [input[0]!, input[1]!, input[4]!, input[5]!, input[2]!, input[3]!]
 			: scenario.label === 'narrowing Master Parametric EQ' ? input.map((plane, index) => plane.map((sample, frame) =>

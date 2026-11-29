@@ -4,6 +4,7 @@ import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js';
 import { multichannelRackCases } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
 import { gateParameters, gateStep, multichannelGateProject } from '../../native/soundscaper-tracktion/tests/multichannel_gate_fixture.ts';
 import { evaluateClipFadeAt } from '../../src/common/editor/audio-clip-transition-gain.ts';
+import { noiseGateLatencyFrames } from '../../src/common/editor/first-party-effects/standard/noise-gate-definition.ts';
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
@@ -73,6 +74,58 @@ for (const [label, name, keys] of [
 	await closeDialog(effect);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	await expectTracktionSurroundRack(page, editor, expected, source.frameCount, [561, 1556, 3721, 5384, 7755, 12_411, 38_817]);
+});
+
+for (const [label, name, scales] of [
+	['clip Noise Gate with lookahead', 'Noise gate', { threshold: 1, attack: 1000, hold: 1000, release: 1000, rangeDb: 1, gateFrequency: .001 }],
+	['clip Bass and Treble', 'Bass and Treble', { bassDb: 1, trebleDb: 1, volumeDb: 1 }],
+]) test(`Clip Properties adds ${name} to a 5.1 clip using Tracktion`, async ({ page }) => {
+	const scenario = multichannelRackCases.find(item => item.label === label);
+	const { project, source, expected, file } = await multichannelRackArchive(scenario, false);
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	const panel = await openClipProperties(page, editor, editor.locator('[data-clip-id="clip"]'));
+	await panel.getByText('Effects', { exact: true }).click();
+	await addRackEffect(page, panel, 'track', name);
+	const dialog = page.getByRole('dialog', { name, exact: true });
+	for (const [parameter, scale] of Object.entries(scales)) {
+		await commitInput(dialog.locator(`[data-effect-param="${parameter}"] input[type="number"]`),
+			String(Number((scenario.params[parameter] * scale).toFixed(6))));
+	}
+	if (scenario.type === 'noise-gate') {
+		await dialog.getByRole('button', { name: 'More options', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Advanced settings', exact: true }).click();
+		await commitInput(dialog.getByRole('spinbutton', { name: 'Lookahead', exact: true }), String(scenario.params.lookahead));
+	}
+	await closeDialog(dialog);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	const latency = scenario.type === 'noise-gate' ? noiseGateLatencyFrames(scenario.params, source.sampleRate) : 0;
+	await expectTracktionSurroundRack(page, editor, expected, source.frameCount, [545, 605, 1321, 5384, 12_411, 14_679, 35_111], latency);
+});
+
+test('Bass and Treble output volume changes on the playing Tracktion rack', async ({ page }) => {
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+	await importFiles(editor, [createWavFixture({ name: 'Bass and Treble programme.wav', frequency: 750,
+		duration: 12, sampleRate, channelCount: 2, channelAmplitudes: [.25, .25] })]);
+	const panel = await openEffectsForTrack(editor, 1);
+	await addRackEffect(page, panel, 'track', 'Bass and Treble');
+	const dialog = page.getByRole('dialog', { name: 'Bass and Treble', exact: true });
+	await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+	const peak = () => page.evaluate(() => Math.max(0, ...(globalThis.__tracktionListening.streams[0]?.slice(-2048) ?? []).map(Math.abs)));
+	await expect.poll(peak).toBeCloseTo(.25, 3);
+	await commitInput(dialog.getByRole('spinbutton', { name: 'Output volume (dB)', exact: true }), '6');
+	await expect.poll(peak).toBeCloseTo(.25 * 10 ** (.3), 3);
+	expect(await page.evaluate(() => {
+		const { rackEdits, streams } = globalThis.__tracktionListening;
+		return { volume: rackEdits.at(-1)?.settings.volumeDb, outputStreams: streams.length };
+	})).toEqual({ volume: 6, outputStreams: 1 });
+	await editor.getByRole('button', { name: 'Stop', exact: true }).press('Enter');
 });
 
 test('changing Tremolo depth keeps the running Tracktion oscillator in phase', async ({ page }) => {

@@ -3,7 +3,7 @@
 import { PARAMETRIC_EQ_BAND_TYPES, PARAMETRIC_EQ_MAXIMUM_BANDS, PARAMETRIC_EQ_SLOPES } from '../common/editor/first-party-effects/parametric-eq/definition.js';
 import { packParametricEqParams } from '../common/editor/parametric-eq/parameters.js';
 import { readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
-import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
+import { tracktionRackEffectId } from './tracktion-rack-settings-contract.ts';
 
 export interface TracktionEqBand {
 	readonly slot: string;
@@ -51,8 +51,7 @@ const inRange = (value: unknown, minimum: number, maximum: number): value is num
 const slotId = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 160 && !value.includes('\0');
 
 export function tracktionParametricEqId(scope: string, target: unknown, effect: string): string {
-	const kind = scope === 'group' || scope === 'send' ? 'mixer-node' : scope;
-	return tracktionAutomationToken(JSON.stringify([kind, kind === 'master' ? null : String(target), effect]));
+	return tracktionRackEffectId(scope, target, effect);
 }
 
 export function validateTracktionEqRequest(request: Readonly<Record<string, unknown>>): void {

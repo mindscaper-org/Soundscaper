@@ -7,6 +7,7 @@ import { isTracktionFilterControl } from '../src/soundscaper/tracktion-filter-co
 import { isTracktionHostedOutputRate, TRACKTION_HOSTED_OUTPUT_MAX_BLOCKS } from '../src/soundscaper/tracktion-hosted-output-contract.ts';
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
 import { isTracktionRackControl, isTracktionRackControlValue } from '../src/soundscaper/tracktion-rack-control.ts';
+import { validateTracktionRackSettingsRequest } from '../src/soundscaper/tracktion-rack-settings-contract.ts';
 import { validateTracktionEqRequest } from '../src/soundscaper/tracktion-parametric-eq-contract.ts';
 import { readTracktionCompressor, readTracktionTrackOutput } from '../src/soundscaper/tracktion-routing-contract.ts';
 
@@ -72,6 +73,7 @@ const fields = {
 	setRoutingPreview: ['kind', 'sessionId', 'edgeId', 'value'],
 	setFilterPreview: ['kind', 'sessionId', 'filterId', 'control', 'value'],
 	setRackControl: ['kind', 'sessionId', 'pluginId', 'control', 'value'],
+	setRackEffectSettings: ['kind', 'sessionId', 'rackId', 'effectType', 'settings'],
 	setParametricEq: ['kind', 'sessionId', 'eqId', 'settings', 'immediate'],
 	auditionParametricEqBand: ['kind', 'sessionId', 'eqId', 'bandId'],
 	readParametricEqSpectrum: ['kind', 'sessionId', 'eqId'],
@@ -145,6 +147,10 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 			|| !isTracktionRackControl(request.control) || !isTracktionRackControlValue(request.control, request.value)) {
 			throw new TypeError('Invalid Tracktion rack control.');
 		}
+		return request as TracktionProjectCommand;
+	}
+	if (kind === 'setRackEffectSettings') {
+		validateTracktionRackSettingsRequest(request);
 		return request as TracktionProjectCommand;
 	}
 	if (kind === 'setParametricEq' || kind === 'auditionParametricEqBand' || kind === 'readParametricEqSpectrum') {

@@ -16,6 +16,7 @@ import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts'
 import { legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionParametricEq } from './tracktion-legacy-parametric-eq.ts';
+import { isTracktionRackSettingsType, tracktionRackEffectId, tracktionRackSettings, type TracktionRackSettingsType } from './tracktion-rack-settings-contract.ts';
 import type { TracktionDetector } from './tracktion-legacy-sidechains.ts';
 
 interface StripRackControls {
@@ -58,7 +59,7 @@ function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'g
 	if (type === 'gate') return 'gate';
 	if (type === 'eq') return 'speakers';
 	if (type === 'native-plugin' || type === 'bitcrusher' || type === 'tremolo' || type === 'audacity-echo'
-		|| (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
+		|| isTracktionRackSettingsType(type) || (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
 	return undefined;
 }
 
@@ -105,6 +106,10 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 		if (type === 'bitcrusher') return bitcrusher(values, nextId(), signalChannels, mapping);
 		if (type === 'tremolo') return tremolo(values, nextId(), signalChannels, mapping);
 		if (type === 'audacity-echo') return audacityEcho(values, nextId(), signalChannels, mapping);
+		if (isTracktionRackSettingsType(type) && typeof id === 'string') {
+			const owner = controls?.strip ?? { kind: 'clip', id: clipId ?? '' };
+			return configuredInsert(type, values, nextId(), signalChannels, sampleRate, tracktionRackEffectId(owner.kind, 'id' in owner ? owner.id : null, id), mapping);
+		}
 		if (type === 'eq' && typeof id === 'string') return legacyTracktionParametricEq(values, nextId(), signalChannels,
 			controls?.strip ?? { kind: 'clip', id: clipId ?? '' }, id, mapping);
 		if (type === 'delay') return element('PLUGIN', {
@@ -130,7 +135,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 
 function checkRackWidth(effects: readonly RackEffect[], channelCount: number): void {
 	if (channelCount > 2 && effects.some(({ type }) => type !== 'audacity-invert' && type !== 'delay' && type !== 'gate' && type !== 'bitcrusher'
-		&& type !== 'tremolo' && type !== 'audacity-echo' && type !== 'eq'
+		&& type !== 'tremolo' && type !== 'audacity-echo' && type !== 'eq' && !isTracktionRackSettingsType(type)
 		&& !isTracktionResonantFilter(type) && !(typeof type === 'string' && isStandardFilterEffect(type)))) {
 		throw new UnsupportedTracktionProjection('This Soundscaper effect rack requires multichannel plug-in processing.');
 	}
@@ -174,6 +179,23 @@ function audacityEcho(values: Readonly<Record<string, unknown>>, id: number, cha
 		return element('PLUGIN', { type: 'delay', id, enabled: true, ...preserveChannels, ...mapping,
 			soundscaperEcho: true, soundscaperResetOnPlayheadJump: true, soundscaperDelayChannels: channelCount,
 			soundscaperDelaySeconds: Number(settings.delaySeconds), soundscaperDelayFeedback: Number(settings.decay),
+		});
+	} catch (error) {
+		if (error instanceof RangeError) throw new UnsupportedTracktionProjection(error.message);
+		throw error;
+	}
+}
+
+function configuredInsert(type: TracktionRackSettingsType, values: RackEffect, id: number, channels: number, sampleRate: number,
+	rackId: string, mapping?: ChannelMapping): string {
+	try {
+		const settings = tracktionRackSettings(type, values);
+		const gate = type === 'noise-gate';
+		if (gate && (settings.gateFrequency ?? 0) >= sampleRate / 2) throw new RangeError('Noise Gate frequency must be below Nyquist.');
+		return element('PLUGIN', {
+			type: gate ? 'soundscaperGate' : 'soundscaperBassTreble', id, enabled: true, ...preserveChannels, ...mapping,
+			...(gate ? { soundscaperNoiseGate: true, soundscaperGateProgrammeChannels: channels } : { soundscaperToneChannels: channels }),
+			soundscaperResetOnPlayheadJump: true, soundscaperRackId: rackId, ...settings,
 		});
 	} catch (error) {
 		if (error instanceof RangeError) throw new UnsupportedTracktionProjection(error.message);

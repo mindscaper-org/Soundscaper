@@ -418,13 +418,25 @@ const juce::Array<Clip*>& ClipOwner::getClips() const]=]
         return WriteResult::failed;
     }
 ]=] code "${code}")
-	# Process the same pre-roll blocks without wall-clock delays for native
-	# gain and pan. Other plugins retain Tracktion's existing warm-up timing.
+	# A latency-compensated slice may begin within a block. Preserve the
+	# slice offset when wrapping it for WAV delivery, also on a short range.
+	set(beforeLatencySlice "${code}")
+	string(REPLACE "blockOffset = destView.getNumFrames() - blockSize;"
+		"blockOffset = numToDrop;" code "${code}")
+	string(REPLACE "juce::AudioBuffer<float> buffer (block.data.channels, numOutputChans, blockSizeSamples);"
+		"auto buffer = tracktion::graph::toAudioBuffer (block);" code "${code}")
+	if(code STREQUAL beforeLatencySlice)
+		message(FATAL_ERROR "The Tracktion render latency slice patch no longer matches")
+	endif()
+	# Process the same pre-roll blocks without wall-clock delays for the
+	# synchronous rack processors. Asynchronous plugins still get warm-up time.
 	string(REPLACE "    plugins = findAllPlugins (*nodePlayer->getNode());"
 		[=[    plugins = findAllPlugins (*nodePlayer->getNode());
     waitDuringPreroll = r.realTimeRender || std::any_of (plugins.begin(), plugins.end(), [] (const Plugin* plugin)
     {
-        return dynamic_cast<const VolumeAndPanPlugin*> (plugin) == nullptr;
+        const auto type = plugin->state.getProperty (IDs::type).toString();
+        return dynamic_cast<const VolumeAndPanPlugin*> (plugin) == nullptr
+            && type != "soundscaperGate" && type != "soundscaperBassTreble";
     });]=] code "${code}")
 	string(REPLACE
 		[=[    else

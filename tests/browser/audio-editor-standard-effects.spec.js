@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { createAup3Fixture, createWavFixture, expect, test, toneA } from './audio-editor-test-fixtures.js';
 import {
 	addRackEffect, bootEditor, chooseCommandAction, chooseDropdown, chooseFileAction, chooseNestedCommandAction,
@@ -148,38 +149,43 @@ test.describe('regular effects converted from Nyquist', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('changing realtime gate lookahead keeps playback running and restores the setting', async ({ page }) => {
-		await recordStandardEffectNodes(page);
-		const errors = collectClientErrors(page);
-		let editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
-		await importFiles(editor, [createWavFixture({ name: 'live-gate-lookahead.wav', frequency: 440, duration: 30 })]);
-		let panel = await openEffectsForTrack(editor, 1);
-		await addRackEffect(page, panel, 'track', 'Noise gate');
-		await closeDialog(page.getByRole('dialog', { name: 'Noise gate', exact: true }));
-		await editor.getByRole('button', { name: 'Play', exact: true }).click();
-		await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-		const created = await page.evaluate(() => globalThis.__standardEffectNodes.created);
-		const slot = panel.getByRole('group', { name: 'Noise gate', exact: true });
-		await slot.getByRole('button', { name: 'Select effect', exact: true }).click();
-		const dialog = page.getByRole('dialog', { name: 'Noise gate', exact: true });
-		await dialog.getByRole('button', { name: 'More options', exact: true }).click();
-		await page.getByRole('menuitem', { name: 'Advanced settings', exact: true }).click();
-		await commitInput(dialog.getByRole('spinbutton', { name: 'Lookahead', exact: true }), '0.03');
-		await expect(dialog.getByRole('spinbutton', { name: 'Lookahead', exact: true })).toHaveValue('0.03');
-		await expect.poll(() => page.evaluate(() => globalThis.__standardEffectNodes.created)).toBeGreaterThan(created);
-		await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-		await closeDialog(dialog);
-		await editor.locator('[data-transport="stop"] button').click();
-		await expect(page.locator('[data-editor-toast="workspace-error"], [data-editor-toast="workspace-status-error"]')).toHaveCount(0);
-		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved', { timeout: 10000 });
-		await page.reload();
-		editor = await waitForEditor(page);
-		panel = await openEffectsForTrack(editor, 1);
-		await panel.getByRole('group', { name: 'Noise gate', exact: true }).getByRole('button', { name: 'Select effect', exact: true }).click();
-		await page.getByRole('dialog', { name: 'Noise gate', exact: true }).getByRole('button', { name: 'More options', exact: true }).click();
-		await page.getByRole('menuitem', { name: 'Advanced settings', exact: true }).click();
-		await expect(page.getByRole('dialog', { name: 'Noise gate', exact: true }).getByRole('spinbutton', { name: 'Lookahead', exact: true })).toHaveValue('0.03');
-		expect(errors).toEqual([]);
+	test.describe('Tracktion Noise gate lookahead', () => {
+		test.use({ bypassCSP: true });
+		test('changing realtime gate lookahead keeps playback running and restores the setting', async ({ page }) => {
+			await installTracktionListeningCapture(page);
+			const errors = collectClientErrors(page);
+			let editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+			await importFiles(editor, [createWavFixture({ name: 'live-gate-lookahead.wav', frequency: 440, duration: 30 })]);
+			let panel = await openEffectsForTrack(editor, 1);
+			await addRackEffect(page, panel, 'track', 'Noise gate');
+			await closeDialog(page.getByRole('dialog', { name: 'Noise gate', exact: true }));
+			await editor.getByRole('button', { name: 'Play', exact: true }).click();
+			await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+			await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0)).toBeGreaterThan(1024);
+			const created = await page.evaluate(() => globalThis.__tracktionListening.streams.length);
+			const slot = panel.getByRole('group', { name: 'Noise gate', exact: true });
+			await slot.getByRole('button', { name: 'Select effect', exact: true }).click();
+			const dialog = page.getByRole('dialog', { name: 'Noise gate', exact: true });
+			await dialog.getByRole('button', { name: 'More options', exact: true }).click();
+			await page.getByRole('menuitem', { name: 'Advanced settings', exact: true }).click();
+			await commitInput(dialog.getByRole('spinbutton', { name: 'Lookahead', exact: true }), '0.03');
+			await expect(dialog.getByRole('spinbutton', { name: 'Lookahead', exact: true })).toHaveValue('0.03');
+			await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams.length)).toBeGreaterThan(created);
+			await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams.at(-1)?.length ?? 0)).toBeGreaterThan(1024);
+			await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+			await closeDialog(dialog);
+			await editor.locator('[data-transport="stop"] button').click();
+			await expect(page.locator('[data-editor-toast="workspace-error"], [data-editor-toast="workspace-status-error"]')).toHaveCount(0);
+			await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved', { timeout: 10000 });
+			await page.reload();
+			editor = await waitForEditor(page);
+			panel = await openEffectsForTrack(editor, 1);
+			await panel.getByRole('group', { name: 'Noise gate', exact: true }).getByRole('button', { name: 'Select effect', exact: true }).click();
+			await page.getByRole('dialog', { name: 'Noise gate', exact: true }).getByRole('button', { name: 'More options', exact: true }).click();
+			await page.getByRole('menuitem', { name: 'Advanced settings', exact: true }).click();
+			await expect(page.getByRole('dialog', { name: 'Noise gate', exact: true }).getByRole('spinbutton', { name: 'Lookahead', exact: true })).toHaveValue('0.03');
+			expect(errors).toEqual([]);
+		});
 	});
 
 	test('pitched realtime Delay loads StaffPad and keeps playing through live pitch changes', async ({ page }) => {

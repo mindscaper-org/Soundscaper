@@ -2,12 +2,14 @@
 
 #![cfg_attr(not(test), no_std)]
 
+mod bass_treble;
 mod bitcrusher;
 mod curve;
 mod fade;
 mod fader;
 mod filter;
 mod gate;
+mod noise_gate;
 #[cfg(not(target_arch = "wasm32"))]
 mod playback_effect;
 mod tremolo;

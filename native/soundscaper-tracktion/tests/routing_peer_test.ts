@@ -99,6 +99,61 @@ for (const scenario of multichannelRackCases) test(`Tracktion renders the multic
 	}
 });
 
+test('Tracktion compensates fractional Noise Gate lookahead when the entire export fits in one block', async () => {
+	const scenario = multichannelRackCases.find(({ label }) => label === 'track independent Noise Gate')!;
+	const { project, source, pcm, expected } = multichannelRackProject(scenario);
+	const end = 601;
+	const rendered = await renderLegacyRouting(project, source, 0, end, { wave: pcm16Fixture(pcm, source.sampleRate) });
+	assert.ok(Math.abs(expected[0]![end - 1]!) > .001);
+	for (let frame = 0; frame < end; frame++) {
+		for (const [channel, plane] of expected.entries()) {
+			assert.ok(Math.abs(rendered.readFloatLE((frame * 2 + channel) * 4) - plane[frame]!) < 2e-6);
+		}
+	}
+});
+
+test('Tracktion aligns an independent Noise Gate with a parallel dry track', async () => {
+	const scenario = multichannelRackCases.find(({ label }) => label === 'track independent Noise Gate')!;
+	const { project, source, pcm, expected } = multichannelRackProject(scenario);
+	const clips = [...project.clips, { ...project.clips[0]!, id: 'dry-clip' }];
+	const tracks = [...project.tracks, { ...project.tracks[0]!, id: 'dry', name: 'Dry', effects: [], clipIds: ['dry-clip'], gain: .5 }];
+	const edges: MixerEdgeV21[] = [...project.mixer.edges, { id: 'dry-out', kind: 'assignment', source: { kind: 'track', id: 'dry' },
+		destination: { kind: 'master' }, position: 'post-fader', level: 1, enabled: true, channelMap: [] }];
+	const parallel = createSoundscaperProject({ sampleRate: source.sampleRate, clips, tracks, sources: project.sources, mixer: { ...project.mixer, edges } });
+	const end = 12_313;
+	const rendered = await renderLegacyRouting(parallel, source, 0, end, { wave: pcm16Fixture(pcm, source.sampleRate) });
+	for (let frame = 0; frame < end; frame++) {
+		for (const [channel, plane] of expected.entries()) {
+			const target = plane[frame]! + .5 * pcm[channel]![frame]!;
+			const actual = rendered.readFloatLE((frame * 2 + channel) * 4);
+			assert.ok(Math.abs(actual - target) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${target}`);
+		}
+	}
+});
+
+test('Tracktion flushes a clip Noise Gate through the last delayed sample and aligns a dry clip', async () => {
+	const sampleRate = 48_000;
+	const source = { id: 'programme', sampleRate, channelCount: 2, frameCount: 4801 };
+	const wetEnd = 1503, dryStart = 3727, dryEnd = 6020;
+	const project = createSoundscaperProject({ sampleRate, sources: [source],
+		clips: [{ id: 'wet', sourceId: source.id, durationFrames: wetEnd, sourceDurationFrames: wetEnd,
+			effects: [{ id: 'gate', type: 'noise-gate', enabled: true, params: { lookahead: .02381, rangeDb: 0 } }] },
+		{ id: 'dry', sourceId: source.id, timelineStartFrame: dryStart, durationFrames: dryEnd - dryStart,
+			sourceDurationFrames: dryEnd - dryStart }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['wet', 'dry'] }],
+	});
+	const planes = [.125, -.25].map(sample => new Float32Array(source.frameCount).fill(sample));
+	const rendered = await renderLegacyRouting(project, source, 0, dryEnd + 500, { wave: pcm16Fixture(planes, sampleRate) });
+	for (let frame = 0; frame < dryEnd + 500; frame++) {
+		const audible = frame < wetEnd || (frame >= dryStart && frame < dryEnd);
+		for (const [channel, plane] of planes.entries()) {
+			const actual = rendered.readFloatLE((frame * 2 + channel) * 4);
+			const expected = audible ? plane[0]! : 0;
+			assert.ok(Math.abs(actual - expected) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${expected}`);
+		}
+	}
+});
+
 test('Tracktion Parametric EQ renders a clip filter release after its last source sample', async () => {
 	const sampleRate = 48_000;
 	const frameCount = 2303;

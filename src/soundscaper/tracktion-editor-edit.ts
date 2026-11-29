@@ -7,6 +7,7 @@ import { buildLegacyTracktionEdit, type TracktionWavePlacement } from './trackti
 import { maximumTracktionEditBytes } from './tracktion-legacy-edit-xml.ts';
 import { readTracktionMixProject } from './tracktion-mix-project.ts';
 import { tracktionLiveParametricEq } from './tracktion-live-parametric-eq.ts';
+import { tracktionLiveRackSettings } from './tracktion-live-rack-settings.ts';
 import { readTracktionLiveRackControl } from './tracktion-rack-control.ts';
 
 export function readTracktionEditorEdit(input: unknown, projection?: TracktionEditProjection,
@@ -37,7 +38,7 @@ export type TracktionLiveEdit = NonNullable<ReturnType<typeof readTracktionLiveE
 type ClipMove = Readonly<{ kind: 'moveClip'; clipId: string; trackId: string; start: number }>;
 
 export function tracktionLiveRackChange(current: TracktionLiveEdit, next: TracktionLiveEdit, project: EngineProject) {
-	return readTracktionLiveRackControl(current, next) ?? tracktionLiveParametricEq(current, next, project);
+	return tracktionLiveRackSettings(current, next) ?? readTracktionLiveRackControl(current, next) ?? tracktionLiveParametricEq(current, next, project);
 }
 
 export function tracktionLiveClipMove(current: TracktionLiveEdit, next: TracktionLiveEdit): ClipMove | 'unchanged' | null {

@@ -7,16 +7,18 @@
 
 namespace soundscaper::tracktion_backend
 {
+juce::var dispatchRackEffectSettings(Session&, const juce::DynamicObject&);
 juce::var dispatchParametricEq(Session&, const juce::DynamicObject&, const juce::String& kind);
 
 inline bool isRackControlCommand(const juce::String& kind)
 {
-	return kind == "setRackControl" || kind == "setParametricEq"
+	return kind == "setRackControl" || kind == "setRackEffectSettings" || kind == "setParametricEq"
 		|| kind == "auditionParametricEqBand" || kind == "readParametricEqSpectrum";
 }
 
 inline juce::var dispatchRackControl(Session& session, const juce::DynamicObject& request, const juce::String& kind)
 {
+	if (kind == "setRackEffectSettings") return dispatchRackEffectSettings(session, request);
 	if (kind != "setRackControl") return dispatchParametricEq(session, request, kind);
 	peer_request::requireFields(request, {"pluginId", "control", "value"});
 	const auto& value = request.getProperty("value");

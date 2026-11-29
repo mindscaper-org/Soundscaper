@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { readTracktionLiveEdit, tracktionLiveClipMove } from '../src/soundscaper/tracktion-editor-edit.ts';
+import { readTracktionLiveEdit, tracktionLiveClipMove, tracktionLiveRackChange } from '../src/soundscaper/tracktion-editor-edit.ts';
+import { createTracktionRackSettingsControl } from '../src/soundscaper/tracktion-editor-rack-settings.ts';
 import { tracktionLiveParametricEq } from '../src/soundscaper/tracktion-live-parametric-eq.ts';
 import { tracktionParametricEqId } from '../src/soundscaper/tracktion-parametric-eq-contract.ts';
+import { tracktionRackEffectId } from '../src/soundscaper/tracktion-rack-settings-contract.ts';
 import { readTracktionLiveRackControl } from '../src/soundscaper/tracktion-rack-control.ts';
 
 const project = createSoundscaperProject({
@@ -77,4 +79,43 @@ test('adopts EQ output and topology changes on the same Tracktion Edit', () => {
 			immediate: false });
 	const mixerEdit = withEq(6, [band], .5);
 	assert.equal(tracktionLiveParametricEq(snapshot(before), snapshot(mixerEdit), mixerEdit), null);
+});
+
+test('updates Noise Gate controls without replacing the Edit when lookahead is unchanged', () => {
+	function withGate(params: Readonly<Record<string, unknown>>) {
+		const effects = [{ id: 'gate', type: 'noise-gate', params, enabled: true }];
+		return createSoundscaperProject({ ...project, master: { ...project.master, effects } });
+	}
+	const before = withGate({ lookahead: .01, rangeDb: -72, stereoLink: 'independent' });
+	const edited = withGate({ lookahead: .01, rangeDb: -54, stereoLink: 'linked' });
+	assert.deepEqual(tracktionLiveRackChange(snapshot(before), snapshot(edited), edited), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('master', null, 'gate'), effectType: 'noise-gate',
+		settings: { threshold: -40, attack: .01, lookahead: .01, hold: .05, release: .1, rangeDb: -54, gateFrequency: 0, stereoLink: 1 },
+	});
+	const changedDelay = withGate({ lookahead: .025, rangeDb: -54, stereoLink: 'linked' });
+	assert.equal(tracktionLiveRackChange(snapshot(edited), snapshot(changedDelay), changedDelay), null);
+});
+
+test('updates all Bass and Treble controls on one running insert', () => {
+	function withTone(params: Readonly<Record<string, unknown>>, muted = false) {
+		const effects = [{ id: 'tone', type: 'audacity-bass-treble', params, enabled: true }];
+		return createSoundscaperProject({ ...project, tracks: project.tracks.map(track => ({ ...track, effects, mute: muted })) });
+	}
+	const before = withTone({});
+	const params = { bassDb: -13.4, trebleDb: 9.8, volumeDb: 3.7 };
+	const edited = withTone(params);
+	assert.deepEqual(tracktionLiveRackChange(snapshot(before), snapshot(edited), edited), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('track', 'track', 'tone'),
+		effectType: 'audacity-bass-treble', settings: params,
+	});
+	const mixed = withTone(params, true);
+	assert.equal(tracktionLiveRackChange(snapshot(before), snapshot(mixed), mixed), null);
+});
+
+test('keeps the underlying rack controls callable after installing the Tracktion controls', () => {
+	const engine = { configureRackEffect: () => 8 };
+	const bridge = { request: () => { throw new Error('A stopped editor has no live Tracktion insert'); } };
+	const configure = createTracktionRackSettingsControl(engine, bridge, () => null);
+	Object.assign(engine, { configureRackEffect: configure });
+	assert.equal(configure('track', 'track', 'gate', { stereoLink: 'independent' }), 8);
 });
