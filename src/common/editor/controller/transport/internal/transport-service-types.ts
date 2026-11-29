@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { EngineFallbackPlaybackSources, EnginePlayAtSpeedOptions, EnginePublicApi } from '../../../engine/public-api.ts';
+import type { EnginePlayAtSpeedOptions, EnginePublicApi } from '../../../engine/public-api.ts';
 import type { calculateAudioEditorMetronomeSchedule } from '../transport-model.ts';
 import type { ControllerTransportState } from '../transport-state.ts';
 
@@ -34,8 +34,8 @@ export type TransportEngine = Pick<EnginePublicApi,
 	| 'pause' | 'play' | 'playAtSpeed' | 'playCutPreview'
 	| 'seek' | 'setLoop' | 'setPlayRange' | 'setPlaybackFrequencyRange' | 'stop'
 > & Partial<Pick<EnginePublicApi,
-	'getPlaybackDestination' | 'getCutPreviewSegments' | 'setPlaybackMetronome' | 'scrub' | 'endScrub'
->> & EngineFallbackPlaybackSources;
+	'getPlaybackDestination' | 'getCutPreviewSegments' | 'setPlaybackMetronome' | 'scrub' | 'endScrub' | 'ownsTimelineAudio'
+>>;
 
 export interface TransportServiceState extends Pick<ControllerTransportState,
 	| 'metronomeAnchor' | 'metronomeEnabled' | 'metronomePending' | 'metronomeTimer'

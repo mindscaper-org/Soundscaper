@@ -79,9 +79,11 @@ export function createControllerResources(options: ControllerResourceOptions, ca
 	const engine = options.engine || (options.playbackEngineFactory ?? createAudioEditorEngine)({
 		onPosition: callbacks.onPosition, onMeter: callbacks.onMeter, onState: callbacks.onState,
 	});
-	if (options.productId === 'soundscaper') enableParallelProductionMeterSessionV21(engine);
-	if (options.productId === 'soundscaper') enablePlaybackMeterDemand(engine);
-	if (options.productId === 'soundscaper') enableParallelEffectStackPlayback(engine);
+	if (options.productId === 'soundscaper' && !engine.ownsTimelineAudio) {
+		enableParallelProductionMeterSessionV21(engine);
+		enablePlaybackMeterDemand(engine);
+		enableParallelEffectStackPlayback(engine);
+	}
 	const renderEngineFactory = options.engineFactory || createAudioEditorEngine;
 	const previews = createPlaybackPreviewEngines(
 		(previewOptions?: EngineRuntimeOptions, factory: typeof createAudioEditorEngine = renderEngineFactory) => factory(previewOptions), () => engine.getPlaybackGain(),
@@ -105,7 +107,7 @@ export function createControllerResources(options: ControllerResourceOptions, ca
 		onWarning: (warning: Readonly<{ stageCount: number }>) => setLocalizedStatus(callbacks.setStatus, callbacks.copy, "staffPadRangeWarning", { stageCount: String(warning.stageCount) }),
 	});
 	const clipTimePitchSourceResolver = clipTimePitchCache.createEngineSourceResolver();
-	engine.setSourceResolver?.(clipTimePitchSourceResolver);
+	if (!engine.ownsTimelineAudio) engine.setSourceResolver?.(clipTimePitchSourceResolver);
 	const ffmpeg: ControllerCodecRuntime = options.ffmpeg || createEditorCodecRuntime({
 		onLoading: () => setLocalizedStatus(callbacks.setStatus, callbacks.copy, "ffmpegLoading"),
 		onProgress: callbacks.updateExportProgress, fileService, confirmFileSizeWarning: options.confirmFileSizeWarning,

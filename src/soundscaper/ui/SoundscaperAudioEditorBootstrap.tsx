@@ -57,6 +57,15 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 		const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService({ renderSavedNativePlugins, compatibility,
 			...(effectBridge && { prepareProjectForActivation: savedEffects.prepare }) }), store);
 		const tracktion = createTracktionEditorPlayback(store);
+		const renderTimeline: import('../../common/editor/engine/product-audio-mix-renderer.ts').ProductAudioMixRenderer = async (...args) => {
+			const { createTracktionAudioMixRenderer } = await import('../tracktion-editor-render.ts');
+			return await createTracktionAudioMixRenderer(store)(...args);
+		};
+		const openTimelineRenderStream: OpenProductAudioMixStream | undefined = soundscaperTracktion ? async (request) => {
+			const { createTracktionAudioMixStream } = await import('../tracktion-editor-render.ts');
+			return await createTracktionAudioMixStream(store)(request);
+		} : undefined;
+		const renderers = { renderTimeline, ...(openTimelineRenderStream && { openTimelineRenderStream }) };
 		const controller = createAudioEditorController(null, {
 			productId: 'soundscaper', headless: true, ...presentation, fileService, store,
 			projectRuntime: runtime, sessionController: runtime.createSessionController(), acquireProjectLock: runtime.acquireProjectLock,
@@ -69,7 +78,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 			confirmMonoConversion: monoConfirmation.confirm, confirmFileSizeWarning: sizeConfirmation.confirm,
 			onProjectOpenFailure: (projectId, error) => hasSoundscaperProjectOpenRecovery(store, projectId, error),
 			playbackEngineFactory: (options = {}) => engine = createTracktionEditorEngine({
-				...options,
+				...options, ...renderers,
 				async cutPreviewRenderer(request) {
 					const { createTracktionCutPreviewRenderer } = await import('../tracktion-editor-render.ts');
 					return await createTracktionCutPreviewRenderer(store)(request);
@@ -79,7 +88,8 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 					return await createTracktionPreparedSpeedRenderer(store)(request);
 				},
 			}, tracktion),
-			audioPreviewEngineFactory: (options = {}) => createTracktionEditorEngine(options, tracktion.audition),
+			audioPreviewEngineFactory: (options = {}) => createTracktionEditorEngine({ ...options, ...renderers }, tracktion.audition),
+			engineFactory: (options = {}) => createTracktionEditorEngine({ ...options, ...renderers }, tracktion.audition),
 			...(soundscaperTracktion?.openCapture && { recordingHardwareInput: {
 				async request(options) {
 					const { createTracktionDesktopRecordingInput } = await import('../tracktion-desktop-recording-input.ts');
@@ -89,14 +99,8 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 				},
 				release(stream) { recordingInput?.release(stream); },
 			} }),
-			async renderProductAudioMix(...args) {
-				const { createTracktionAudioMixRenderer } = await import('../tracktion-editor-render.ts');
-				return await createTracktionAudioMixRenderer(store)(...args);
-			},
-			...(soundscaperTracktion && { async openProductAudioMixStream(request: Parameters<OpenProductAudioMixStream>[0]) {
-				const { createTracktionAudioMixStream } = await import('../tracktion-editor-render.ts');
-				return await createTracktionAudioMixStream(store)(request);
-			} }),
+			renderProductAudioMix: renderTimeline,
+			...(openTimelineRenderStream && { openProductAudioMixStream: openTimelineRenderStream }),
 		});
 		const authoringBridge = soundscaperTracktion?.effectAuthoring;
 		return withTracktionEditorWorkflows(withSoundscaperProjectRecovery(controller, store), store, playback,

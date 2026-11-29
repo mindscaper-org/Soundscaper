@@ -6,13 +6,39 @@ import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { multichannelRackArchive } from '../helpers/tracktion-wide-rack-archive.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, chooseCommandAction, chooseDropdown, closeDialog, commitInput, disableNativeSavePicker,
-	importFiles, openEffectsForTrack, waitForProjectActivation } from './audio-editor-test-helpers.js';
+	importFiles, openEffectsForTrack, openExportDialog, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 import { expectTracktionSurroundRack } from './helpers/tracktion-wide-rack-checks.ts';
 
 test.use({ browserCoverage: false, bypassCSP: true });
+
+test('an unsupported track rack reports the Tracktion error on Play and Export', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await installTracktionListeningCapture(page);
+	await page.addInitScript(() => {
+		globalThis.timelineBufferStarts = 0;
+		const start = AudioBufferSourceNode.prototype.start;
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			globalThis.timelineBufferStarts++;
+			return Reflect.apply(start, this, args);
+		};
+	});
+	const editor = await bootEditor(page, '/embed/en/');
+	await importFiles(editor, [createWavFixture({ name: 'Rack rejection.wav', sampleRate: 48_000, duration: 2 })]);
+	const panel = await openEffectsForTrack(editor, 1);
+	await addRackEffect(page, panel, 'track', 'Click Removal');
+	await closeDialog(page.getByRole('dialog', { name: 'Click Removal', exact: true }));
+	await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot play this project.' })).toBeVisible();
+	await page.getByRole('region', { name: 'Unknown error' }).getByRole('button', { name: 'Close', exact: true }).click();
+	const exportDialog = await openExportDialog(page, editor);
+	await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot render this project or audio range.' })).toBeVisible();
+	await expect(exportDialog.locator('[data-export-download]')).toBeHidden();
+	expect(await page.evaluate(() => globalThis.timelineBufferStarts)).toBe(0);
+});
 
 const filters = [
 	{ name: 'Low-pass filter', type: 'lowpass-filter', params: { frequency: 700, rolloff: 6 } },

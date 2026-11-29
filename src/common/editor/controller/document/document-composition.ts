@@ -245,7 +245,7 @@ export function createDocumentComposition(dependencies: DocumentCompositionDepen
 		seekPlayhead: (frame) => engine.seek(frame),
 		projectHasTimePitchClips: (project) => sources.timePitchCaches.projectHasTimePitchClips(project),
 		hasPendingPlaybackCachePreparation: () => sources.timePitchCaches.hasPlaybackCachePreparation(),
-		beginPlaybackCachePreparation: engine.setFallbackPlaybackSourcePreparer ? async () => undefined
+		beginPlaybackCachePreparation: engine.ownsTimelineAudio ? async () => undefined
 			: sources.timePitchCaches.beginPlaybackCachePreparation,
 		applyProjectToPlaybackEngine: (project) => sources.playbackApply.apply(project),
 		captureProject,

@@ -10,14 +10,12 @@ type Gesture = {
 	range: ReadRange;
 	session?: string | null;
 	pending?: Promise<boolean>;
-	fallbackReady?: boolean;
 };
 
 /** A cold drag can move while Tracktion is staging the Edit. Only its latest cursor starts audio. */
 export function createTracktionEditorScrub(bridge: TracktionProjectBridge,
 	open: (signal: AbortSignal) => Promise<string | null>,
-	serialize: <Value>(action: () => Promise<Value>) => Promise<Value>,
-	prepareFallback: (signal: AbortSignal) => Promise<void>) {
+	serialize: <Value>(action: () => Promise<Value>) => Promise<Value>) {
 	let gesture: Gesture | undefined;
 
 	async function audition(request: ReadRange): Promise<boolean> {
@@ -30,12 +28,7 @@ export function createTracktionEditorScrub(bridge: TracktionProjectBridge,
 			if (current.session === undefined) current.session = await open(signal);
 			if (signal.aborted) return true;
 			const sessionId = current.session;
-			if (!sessionId) {
-				if (!current.fallbackReady) await prepareFallback(signal);
-				if (signal.aborted) return true;
-				current.fallbackReady = true;
-				return false;
-			}
+			if (!sessionId) throw new Error('Tracktion cannot scrub this project.');
 			await startTracktionScrub(bridge, sessionId, () => current.range(), signal);
 			return true;
 		});

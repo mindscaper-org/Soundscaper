@@ -51,7 +51,7 @@ export function createEditorTransportService<Project extends TransportProject = 
 	const cutMetronome = createCutPreviewMetronome();
 	let foregroundPlayPreparation: symbol | null = null;
 	let transportRequestGeneration = 0;
-	const preparePlayback = engine.setFallbackPlaybackSourcePreparer ? async () => undefined : beginPlaybackCachePreparation;
+	const preparePlayback = engine.ownsTimelineAudio ? async () => undefined : beginPlaybackCachePreparation;
 	const scrubbing = createTimePitchScrub({ engine, getProject, normalizeFrame: normalizePlaybackFrame,
 		blocked: () => state.disposed || Boolean(state.recordingStarting || state.recordingAdmissionPending || state.timedRecordingPreparing || state.timedRecording || state.recorder),
 		assertSources: () => { if (hasMissingTimelineSources()) throw createLocalizedError(Error, copy, 'localSourcesMissing'); },

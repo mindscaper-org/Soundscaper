@@ -20,8 +20,6 @@ export function withTracktionEditorWorkflows(controller: ReturnType<typeof creat
 			const { createTracktionFreezeRenderer } = await import('./tracktion-freeze-render.ts');
 			return await createTracktionFreezeRenderer(store)(...args);
 		},
-		prepareTimePitchCaches: (project, signal) => controller.prepareCommittedTimePitchCaches(project, signal),
-		sourceResolver: controller.clipTimePitchCache.createEngineSourceResolver(),
 	});
 	const automation = createSoundscaperAutomationControllerBinding(controller);
 	const descriptors = Object.getOwnPropertyDescriptors(controller);

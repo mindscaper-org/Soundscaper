@@ -85,7 +85,7 @@ export const ENGINE_PUBLIC_METHOD_NAMES = [
 ] as const satisfies readonly (keyof EnginePublicApi)[];
 
 export type EnginePublicRegistryIsComplete = Assert<
-	keyof EnginePublicApi extends typeof ENGINE_PUBLIC_METHOD_NAMES[number] ? true : false
+	Exclude<keyof EnginePublicApi, 'ownsTimelineAudio'> extends typeof ENGINE_PUBLIC_METHOD_NAMES[number] ? true : false
 >;
 
 export function installEngineRuntimeMethods(target: object): void {

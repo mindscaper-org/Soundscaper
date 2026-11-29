@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { EngineFallbackPlaybackSources, EnginePublicApi } from '../../engine/public-api.ts';
+import type { EnginePublicApi } from '../../engine/public-api.ts';
 import type {
 	ClipTimePitchCacheServiceDependencies,
 	ClipTimePitchPreparationWriteScope,
@@ -47,7 +47,7 @@ export type SourceRuntimeCompositionStore =
 
 export type SourceRuntimeCompositionEngine = Pick<EnginePublicApi,
 	| 'applyProject' | 'getAudioContext' | 'getState' | 'stop'
-> & EngineFallbackPlaybackSources;
+>;
 
 export interface SourceRuntimeCompositionDependencies<
 	RenderEngine extends ClipTimePitchRenderEngine = ClipTimePitchRenderEngine,

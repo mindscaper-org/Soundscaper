@@ -7,6 +7,7 @@ import { configureMasterLoudnessMeterChannelCount, configureNativeSurroundDestin
 import { inheritTrackFolderMediaStateProjectionV12, projectTrackFolderMediaStateV12 } from '../track-folder-media-runtime.ts';
 import { resolveProjectGraphSelection } from './project-graph-selection.ts';
 import { resolveTimePitchPlaybackProject } from '../clip-time-pitch-playback-projection.ts';
+import { resolveRuntimeProjectProjection } from '../runtime-clip-projection.ts';
 import { capturePlaybackSourceResolver } from './playback-source-resolver.ts';
 import { throwIfAborted } from './async-utils.ts';
 import { ENGINE_ASSERT_ACTIVE, ENGINE_CANCEL_SCRUB, ENGINE_HALT_GRAPH, ENGINE_SET_STATE, ENGINE_EMIT_POSITION } from './runtime-symbols.ts';
@@ -18,21 +19,21 @@ loadProject(project, sourceBuffers = new Map(), options = {}) {
 		throwIfAborted(options.signal);
 		this[ENGINE_CANCEL_SCRUB]();
 		this[ENGINE_HALT_GRAPH]();
-		const mediaProject = project ? projectTrackFolderMediaStateV12(project) : project;
+		const mediaProject = project && !this.ownsTimelineAudio ? projectTrackFolderMediaStateV12(project) : project;
 		const resolvedProject = mediaProject?.schemaVersion
-			? resolveTimePitchPlaybackProject(mediaProject)
+			? (this.ownsTimelineAudio ? resolveRuntimeProjectProjection(mediaProject) : resolveTimePitchPlaybackProject(mediaProject))
 			: mediaProject;
 		const runtimeProject = mediaProject && resolvedProject
 			? inheritTrackFolderMediaStateProjectionV12(mediaProject, resolvedProject)
 			: resolvedProject;
 		this.project = runtimeProject || null;
 		this.documentProject = project ?? null;
-		capturePlaybackSourceResolver(this);
-		// One builder per session. Resolved here, and only here, so a scheduler,
-		// a scrub and a render of this project can never disagree about it.
-		this.projectGraphSelection = runtimeProject
-			? options.graph ?? resolveProjectGraphSelection(runtimeProject)
-			: null;
+		if (!this.ownsTimelineAudio) {
+			capturePlaybackSourceResolver(this);
+			this.projectGraphSelection = runtimeProject ? options.graph ?? resolveProjectGraphSelection(runtimeProject) : null;
+			this.sources = sourceBuffers instanceof Map ? new Map(sourceBuffers) : new Map(Object.entries(sourceBuffers || {}));
+			if (options.chunkSources !== undefined) this.setChunkSources(options.chunkSources);
+		}
 		if (this.context && runtimeProject && !isBorrowedRealtimeContext(this, this.context)) {
 			configureNativeSurroundDestination(this.context.destination, Number(runtimeProject.masterChannels) || 2);
 		}
@@ -55,8 +56,6 @@ loadProject(project, sourceBuffers = new Map(), options = {}) {
 			this.masterLoudnessMeterPromise = null;
 			this.masterLoudnessMeterError = null;
 		}
-		this.sources = sourceBuffers instanceof Map ? new Map(sourceBuffers) : new Map(Object.entries(sourceBuffers || {}));
-		if (options.chunkSources !== undefined) this.setChunkSources(options.chunkSources);
 		this.durationFrames = getProjectDurationFrames(runtimeProject);
 		this.playbackDurationFrames = getProjectTimelineDurationFrames(runtimeProject);
 		this.playbackRate = 1;

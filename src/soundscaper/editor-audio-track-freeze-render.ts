@@ -138,7 +138,8 @@ export async function renderFreezeBody(
 		const rendered = await options.renderProductAudio(renderProject, range, request.signal ?? null);
 		throwIfAborted(request.signal);
 		assertCurrentSoundscaperFreezeProject(controller, ticket);
-		if (rendered) return renderedFreezeBody(rendered.channels, rendered.sampleRate);
+		if (!rendered) throw new Error('Tracktion cannot render this track freeze.');
+		return renderedFreezeBody(rendered.channels, rendered.sampleRate);
 	}
 	const providers = new Map<string, ReturnType<typeof createStoredChunkProvider>>();
 	const engine = createEngine();

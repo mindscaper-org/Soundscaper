@@ -6,8 +6,8 @@ import { hasProjectBinMediaAuthority } from '../../../../project-schema-version.
 
 import type {
 	EngineChunkSourceInput,
-	EngineFallbackPlaybackSources,
 	EngineLoadProjectOptions,
+	EnginePublicApi,
 	EngineSourceBufferInput,
 } from '../../../../engine/public-api.ts';
 import type { EngineProject, EngineSourceResolver } from '../../../../engine/types.ts';
@@ -34,7 +34,7 @@ export interface ProjectBinPlaybackEngine {
 	stop(): void;
 }
 
-export interface ProjectBinPreviewEngine extends EngineFallbackPlaybackSources {
+export interface ProjectBinPreviewEngine extends Pick<EnginePublicApi, 'ownsTimelineAudio'> {
 	loadProject(
 		project: EngineProject | null,
 		sourceBuffers?: EngineSourceBufferInput,
@@ -219,14 +219,10 @@ export function createProjectBinPreviewService(
 	}
 
 	async function prepareAudition(project: ProjectBinProject, signal: AbortSignal): Promise<void> {
-		const clipIds = previewClipIds;
-		const prepare = async (abort: AbortSignal) => {
+		if (!previewEngine?.ownsTimelineAudio) {
 			await dependencies.prepareTimePitchCaches?.({ ...project, clips: [...project.clips, ...projectBinClips(project)] },
-				abort, { clipIds });
-		};
-		if (previewEngine?.setFallbackPlaybackSourcePreparer) {
-			previewEngine.setFallbackPlaybackSourcePreparer((_id, fallback) => prepare(fallback.signal));
-		} else await prepare(signal);
+				signal, { clipIds: previewClipIds });
+		}
 	}
 
 	async function retireFailedPreview(

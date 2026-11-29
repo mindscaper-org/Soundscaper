@@ -8,7 +8,6 @@ import {
 	assertCurrentSoundscaperFreezeProject,
 	captureSoundscaperFreezeProject, type SoundscaperFreezeCurrencyController, type SoundscaperFreezeTicket,
 } from './editor-audio-track-freeze-currency.ts';
-import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
 import { createAudioClip } from '../common/editor/project-media-factory.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
@@ -81,7 +80,7 @@ export function createSoundscaperAudioFreezeActions(
 	assertDependencies(environment, controller, options);
 	const validateProject = options.validateProject ?? validateSoundscaperProject;
 	const createId = options.createId ?? defaultId;
-	const createRenderEngine = options.createRenderEngine ?? createAudioEditorEngine;
+	const createRenderEngine = options.createRenderEngine ?? (() => { throw new Error('The Soundscaper freeze renderer is unavailable.'); });
 	const coordinator = createAudioTrackFreezeCoordinatorV21<
 		SoundscaperProject, ProjectTicket, FreezeBody, FreezeStage
 	>({

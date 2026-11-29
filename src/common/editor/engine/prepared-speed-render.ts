@@ -36,6 +36,7 @@ export async function prepareSpeedRender(engine: EngineRuntimeHost, speed: numbe
 		? await engine.preparedSpeedRenderer({ project: document, endFrame: durationFrames, playbackRate: speed, signal }) : null;
 	throwIfAborted(signal); assertCurrent();
 	if (!processed) {
+		if (engine.ownsTimelineAudio) throw new Error('The product backend must render pitch-preserving playback.');
 		if (engine.preparedSpeedRenderer) capturePlaybackSourceResolver(engine);
 		const rendered = await engine.renderMix({ startFrame: 0, endFrame: engine.durationFrames, includeTail: true, signal, onProgress });
 		throwIfAborted(signal); assertCurrent();

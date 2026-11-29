@@ -2,7 +2,7 @@
 
 import { clipSourceTrimFields, type ClipSourceTrim } from '../../../clip-source-trim.ts';
 import type { AudioEditorCommand } from '../../../commands/protocol.ts';
-import type { EngineChunkSourceInput, EngineFallbackPlaybackSources, EngineLoadProjectOptions, EngineSourceBufferInput } from '../../../engine/public-api.ts';
+import type { EngineChunkSourceInput, EngineLoadProjectOptions, EnginePublicApi, EngineSourceBufferInput } from '../../../engine/public-api.ts';
 import type { EngineProject, EngineSourceResolver } from '../../../engine/types.ts';
 import { EDITOR_PROJECT_TASK_SCOPE, type EditorControllerLifetime, type EditorProjectToken, type EditorTaskScope } from '../../shared/lifecycle.ts';
 import { createClipSourcePreviewProject, sourcePreviewTarget, type ClipSourcePreviewProject } from './clip-source-preview-project.ts';
@@ -19,7 +19,7 @@ export interface ClipSourcePreviewSnapshot {
 	readonly selection: ClipSourcePreviewRange | null;
 	readonly loopRange: ClipSourcePreviewRange | null;
 }
-export interface ClipSourcePreviewEngine extends Partial<EngineFallbackPlaybackSources> {
+export interface ClipSourcePreviewEngine extends Pick<EnginePublicApi, 'ownsTimelineAudio'> {
 	loadProject(project: EngineProject, buffers: EngineSourceBufferInput, options: EngineLoadProjectOptions): unknown;
 	play(): Promise<unknown>;
 	pause(): void;
@@ -153,11 +153,7 @@ export function createClipSourcePreviewService(dependencies: ClipSourcePreviewDe
 			}
 			const preparedIds = preview.clipSourcePreviewPreparedClipIds;
 			const clipIds = Array.isArray(preparedIds) ? preparedIds.map(String) : [clipId];
-			if (engine.setFallbackPlaybackSourcePreparer) {
-				engine.setFallbackPlaybackSourcePreparer(async (_id, fallback) => {
-					await resources.prepare(project, fallback.signal, { clipIds });
-				});
-			} else await resources.prepare(project, abort.signal, { clipIds });
+			if (!engine.ownsTimelineAudio) await resources.prepare(project, abort.signal, { clipIds });
 			if (!isCurrent()) return;
 			dependencies.assertProject(token);
 			const savedPosition = snapshot.positionFrame;

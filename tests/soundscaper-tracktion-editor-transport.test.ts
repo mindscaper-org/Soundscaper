@@ -3,10 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { EngineRuntimeOptions } from '../src/common/editor/engine/lifecycle.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
 import { secondsToSampleFrame } from '../src/common/editor/timeline-time.ts';
-import { createTracktionEditorEngine, type TracktionEditorPlayback } from '../src/soundscaper/tracktion-editor-engine.ts';
+import { createTracktionEditorEngine, type TracktionEditorEngineOptions, type TracktionEditorPlayback } from '../src/soundscaper/tracktion-editor-engine.ts';
 import type { TracktionProjectCommand, TracktionTransportObservation } from '../src/soundscaper/tracktion-project-contract.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { createProject } from './helpers/audio-editor-runtime-harness.js';
@@ -14,7 +13,7 @@ import { MockAudioContext } from './helpers/mock-audio-context.js';
 
 const sessionId = 'tracktion-transport';
 
-function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirstSelection = false, canOpen = () => true,
+function fixture(options: TracktionEditorEngineOptions = {}, { prepareOutput, refuseFirstSelection = false, canOpen = () => true,
 	refreshPlayingProject, startOnCaptureClock, separateCaptureClockSession }: {
 	prepareOutput?: () => Promise<void>;
 	refuseFirstSelection?: boolean;
@@ -169,52 +168,112 @@ test('Stop and Play while a live Tracktion edit is pending start the updated edi
 	} finally { acknowledge.resolve(false); await engine.dispose(); }
 });
 
-test('a live edit that Tracktion cannot stage prepares fresh sources for the replacement playback', async () => {
+test('a live edit that Tracktion cannot stage stops playback and retains the edited document', async () => {
 	let supported = true;
-	const context = new MockAudioContext();
 	const { engine, project, commands } = fixture({
-		audioContextFactory: () => context as unknown as AudioContext,
+		audioContextFactory: () => { throw new Error('The timeline must not start a Web Audio graph'); },
 	}, { canOpen: () => supported });
-	const preparations: unknown[][] = [];
-	engine.setFallbackPlaybackSourcePreparer?.(async (id, _abort, waitForFresh) => {
-		preparations.push([id, waitForFresh]);
-	});
 	try {
 		assert.ok(project);
 		await engine.play();
-		assert.deepEqual(preparations, []);
 		engine.seek(12_000);
 		supported = false;
 		const replacement = { ...project, master: { ...project.master, gain: .5 } };
-		await engine.applyProject(replacement, new Map());
-		assert.equal(engine.getState().state, 'playing');
+		await assert.rejects(engine.applyProject(replacement, new Map()), /Tracktion/u);
+		assert.equal(engine.getState().state, 'stopped');
 		assert.equal(engine.getPositionFrames(), 12_000);
-		assert.deepEqual(preparations, [[project.id, true]]);
+		supported = true;
+		await engine.play();
 		assert.deepEqual(commands.filter(({ kind }) => kind === 'play' || kind === 'stop').map(({ kind }) => kind),
-			['play', 'stop']);
+			['play', 'stop', 'play']);
 	} finally { await engine.dispose(); }
 });
 
-test('Stop cancels pending fallback source preparation after a Tracktion rejection', async () => {
-	const context = new MockAudioContext();
+test('a Tracktion rejection reaches Play and Scrub without opening a Web Audio context', async () => {
 	const { engine } = fixture({
-		audioContextFactory: () => context as unknown as AudioContext,
+		audioContextFactory: () => { throw new Error('The timeline must not start a Web Audio graph'); },
 	}, { canOpen: () => false });
-	const entered = deferred<AbortSignal>();
-	const ready = deferred<void>();
-	engine.setFallbackPlaybackSourcePreparer?.(async (_id, abort) => {
-		entered.resolve(abort.signal);
-		await ready.promise;
+	try {
+		await assert.rejects(engine.play(), /Tracktion/u);
+		await assert.rejects(engine.playAtSpeed(1.5), /Tracktion/u);
+		assert.equal(engine.getState().state, 'stopped');
+		await assert.rejects(engine.scrub(12_000), /Tracktion/u);
+		await assert.rejects(engine.playAt(1, 128), /Tracktion/u);
+	} finally { await engine.dispose(); }
+});
+
+test('unsupported cut and pitch-preserving renders surface the Tracktion error before opening a Web Audio context', async () => {
+	const { engine } = fixture({ audioContextFactory: () => { throw new Error('The timeline must not start a Web Audio graph'); },
+		cutPreviewRenderer: async () => null, preparedSpeedRenderer: async () => null });
+	try {
+		await assert.rejects(engine.playCutPreview({ startFrame: 1200, endFrame: 2400 }), /Tracktion/u);
+		await assert.rejects(engine.playAtSpeed(1.5, { preservePitch: true,
+			pitchPreserver: async () => { throw new Error('The renderer must use Tracktion'); },
+		}), /Tracktion/u);
+	} finally { await engine.dispose(); }
+});
+
+test('timeline rendering streams only Tracktion PCM and never calls the legacy renderer', async () => {
+	const { engine } = fixture({
+		offlineAudioContextFactory: null,
+		softwareRenderer: async () => { throw new Error('The legacy renderer must not run'); },
+		async renderTimeline(_project, range) {
+			assert.equal(range.outputFrames, 5);
+			return { channels: [Float32Array.of(1, 2, 3, 4, 5)], sampleRate: 48_000, frameCount: 5 };
+		},
 	});
 	try {
-		const play = engine.play();
-		const signal = await entered.promise;
-		engine.stop();
-		assert.equal(signal.aborted, true);
-		ready.resolve();
-		await play;
-		assert.equal(engine.getState().state, 'stopped');
-	} finally { ready.resolve(); await engine.dispose(); }
+		const range = { startFrame: 40, endFrame: 45 };
+		const rendered = await engine.renderMix(range);
+		assert.ok('channels' in rendered);
+		assert.deepEqual(rendered.channels, [Float32Array.of(1, 2, 3, 4, 5)]);
+		const offsets: number[] = [];
+		const samples: number[] = [];
+		const result = await engine.renderMixToSink({ ...range, chunkFrames: 2, sink: (channels, metadata) => {
+			offsets.push(metadata.frameOffset!);
+			samples.push(...channels[0]!);
+		} });
+		assert.deepEqual(result, { sampleRate: 48_000, channelCount: 1, frameCount: 5, chunkCount: 3 });
+		assert.deepEqual(offsets, [0, 2, 4]);
+		assert.deepEqual(samples, [1, 2, 3, 4, 5]);
+	} finally { await engine.dispose(); }
+});
+
+test('a rejected Tracktion render reaches the caller without a legacy render', async () => {
+	const { engine } = fixture({
+		offlineAudioContextFactory: null,
+		softwareRenderer: async () => { throw new Error('The legacy renderer must not run'); },
+		renderTimeline: async () => null,
+	});
+	try {
+		await assert.rejects(engine.renderMix({ startFrame: 0, endFrame: 120 }), /Tracktion/u);
+		await assert.rejects(engine.renderMixToSink({ startFrame: 0, endFrame: 120, sink: () => {} }), /Tracktion/u);
+	} finally { await engine.dispose(); }
+});
+
+test('an aborted native render stream releases its Tracktion file', async () => {
+	let released = false;
+	const abort = new AbortController();
+	const { engine } = fixture({
+		async openTimelineRenderStream() {
+			return {
+				sampleRate: 48_000, frameCount: 4,
+				chunks: (async function* () { yield [Float32Array.of(1, 2, 3, 4)]; })(),
+				async dispose() { released = true; },
+			};
+		},
+		renderTimeline: async () => { throw new Error('The native file already has the audio'); },
+	});
+	try {
+		await assert.rejects(engine.renderMixToSink({
+			startFrame: 0, endFrame: 4, chunkFrames: 2, signal: abort.signal,
+			sink: (channels) => {
+				assert.deepEqual(channels, [Float32Array.of(1, 2)]);
+				abort.abort();
+			},
+		}), { name: 'AbortError' });
+		assert.equal(released, true);
+	} finally { await engine.dispose(); }
 });
 
 test('Tracktion scrubbing auditions the latest cursor, keeps it paused and reuses the Edit for Play', async () => {

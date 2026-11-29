@@ -56,6 +56,12 @@ test('freeze render retires stored source readers when engine disposal throws sy
 		(error: unknown) => error instanceof AggregateError && error.errors[0] === engineFailure,
 	);
 	assert.deepEqual(events, ['engine-dispose', 'source-reader-released']);
+
+	await assert.rejects(renderFreezeBody(store, { project }, () => assert.fail('The legacy freeze renderer must not run'),
+		{ project, trackId: 'voice', renderStartFrame: 12, renderFrameCount: 8, sampleRate: 48_000 },
+		{ renderProductAudio: async () => null }),
+	/Tracktion cannot render this track freeze\./u);
+	assert.deepEqual(events, ['engine-dispose', 'source-reader-released']);
 });
 
 test('freeze prepares a pitched clip and installs its source resolver before rendering', async () => {

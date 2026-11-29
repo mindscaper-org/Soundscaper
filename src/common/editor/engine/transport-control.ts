@@ -83,6 +83,7 @@ async play({ clockedStart = false, onBeforeStart } = {}) {
 		if (!this.project) throw new Error('Load an audio editor project before playback.');
 		const previewResume = this.state === 'paused' ? resumeCutPreview(this) : null;
 		if (this.state === 'playing' || previewResume) return previewResume ?? undefined;
+		if (this.ownsTimelineAudio) throw new Error('The product backend owns timeline playback.');
 		capturePlaybackSourceResolver(this);
 		this[ENGINE_CANCEL_SCRUB]();
 		const generation = this.scrubGeneration;
@@ -141,7 +142,8 @@ async playAtSpeed(rate, {
 		resetPlaybackFrequencyRange(this);
 		if (!this.project) throw new Error('Load an audio editor project before playback.');
 		if (this.state === 'playing') return;
-		capturePlaybackSourceResolver(this);
+		if (this.ownsTimelineAudio && !preservePitch) throw new Error('The product backend owns timeline playback.');
+		if (!this.ownsTimelineAudio) capturePlaybackSourceResolver(this);
 		this[ENGINE_CANCEL_SCRUB]();
 		const generation = this.scrubGeneration;
 		const normalizedRate = normalizePlayAtSpeedRate(rate);
@@ -203,6 +205,7 @@ async playAtSpeed(rate, {
 
 async playAt(this: EngineRuntimeHost, contextTime, fromFrame = this.positionFrame, onBeforeStart) {
 		this[ENGINE_ASSERT_ACTIVE]();
+		if (this.ownsTimelineAudio) throw new Error('The product backend owns clocked timeline playback.');
 		resetPlaybackFrequencyRange(this);
 		if (!this.project) throw new Error('Load an audio editor project before playback.');
 		resetPlaybackSession(this);
@@ -319,7 +322,7 @@ async scrub(frame, { durationMs = DEFAULT_SCRUB_FRAME_MS } = {}) {
 		const nextFrame = clampFrame(frame, 0, this.playbackDurationFrames);
 		const frameMs = clamp(Number(durationMs) || DEFAULT_SCRUB_FRAME_MS, 16, 250);
 		if (!this.scrubbing) {
-			capturePlaybackSourceResolver(this);
+			if (!this.ownsTimelineAudio) capturePlaybackSourceResolver(this);
 			this[ENGINE_CANCEL_SCRUB]();
 			this[ENGINE_HALT_GRAPH]();
 			this.scrubbing = true;
@@ -341,8 +344,9 @@ async scrub(frame, { durationMs = DEFAULT_SCRUB_FRAME_MS } = {}) {
 		};
 		if (this.scrubAuditioner) {
 			if (await this.scrubAuditioner(range) || !range()) return this.positionFrame;
-			capturePlaybackSourceResolver(this);
 		}
+		if (this.ownsTimelineAudio) throw new Error('The product backend owns timeline scrub audio.');
+		if (this.scrubAuditioner) capturePlaybackSourceResolver(this);
 		const context = await this.getAudioContext();
 		if (projectHasAuthoredAudioWarp(this.project)
 			&& this.getAudioWarpRenderStatus().path === 'exact-offline') {

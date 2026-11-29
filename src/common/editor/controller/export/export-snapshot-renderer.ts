@@ -81,9 +81,9 @@ async function renderSnapshot(
 		throwIfAborted(signal);
 		if (rendered) return rendered;
 	}
-	if (prepareTimePitchCaches) await prepareCommittedTimePitchCaches(snapshot, signal);
 	const renderEngine = createCacheAwareRenderEngine();
 	try {
+		if (prepareTimePitchCaches && !renderEngine.ownsTimelineAudio) await prepareCommittedTimePitchCaches(snapshot, signal);
 		if (chunkSources === null) renderEngine.loadProject(snapshot, sourceMap);
 		else renderEngine.loadProject(snapshot, sourceMap, { chunkSources });
 		const rendered = await renderEngine.renderMix({ ...withRenderProgress(range), signal });

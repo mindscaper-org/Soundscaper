@@ -5,7 +5,7 @@ import { clampFrame, normalizePlayAtSpeedRate } from '../common/editor/engine/bu
 import type { ClockedPlaybackStartHook } from '../common/editor/engine/clocked-playback-start.ts';
 import { cancelCutPreviewRender } from '../common/editor/engine/cut-preview.ts';
 import type { EngineRuntimeOptions } from '../common/editor/engine/lifecycle.ts';
-import type { EngineAudioContext, EngineFallbackPlaybackSourcePreparer, EngineFallbackPlaybackSources, EngineMixerParameterPreview, EnginePlayAtSpeedOptions, EnginePublicApi, EngineRackEffectCommit } from '../common/editor/engine/public-api.ts';
+import type { EngineAudioContext, EngineMixerParameterPreview, EnginePlayAtSpeedOptions, EnginePublicApi, EngineRackEffectCommit } from '../common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import { createTracktionAutomationPreview, hasTracktionResonantFilter } from './tracktion-automation-preview.ts';
@@ -15,6 +15,7 @@ import { createTracktionEditorEqControls } from './tracktion-editor-eq-controls.
 import { createTracktionEditorScrub } from './tracktion-editor-scrub.ts';
 import { isTracktionHostedOutputRate } from './tracktion-hosted-output-contract.ts';
 import type { TracktionPlaybackBand, TracktionProjectBridge } from './tracktion-project-contract.ts';
+import { tracktionTimelineRendering, type TracktionTimelineRenderers } from './tracktion-timeline-rendering.ts';
 import { confirmTracktionStartFrame, startTracktionPlayback, type StartOnCaptureClock } from './tracktion-transport.ts';
 
 export interface TracktionEditorPlayback extends TracktionProjectBridge {
@@ -27,6 +28,8 @@ export interface TracktionEditorPlayback extends TracktionProjectBridge {
 	refreshPlayingProject?(project: EngineProject, sessionId: string, signal?: AbortSignal | null): Promise<boolean>;
 	dispose(): Promise<void>;
 }
+
+export type TracktionEditorEngineOptions = EngineRuntimeOptions & TracktionTimelineRenderers;
 
 type PlaybackMode = 'normal' | 'naive';
 type ClockedPlayback = Readonly<{ context: EngineAudioContext; time: number; latencyFrames: number }>;
@@ -41,10 +44,9 @@ type TracktionRun = Readonly<{
 }>;
 
 /** The editor's Play command, position and transport state share the Tracktion clock. */
-export function createTracktionEditorEngine(options: EngineRuntimeOptions, playback: TracktionEditorPlayback): EnginePublicApi & EngineFallbackPlaybackSources & EngineMixerParameterPreview & EngineRackEffectCommit {
+export function createTracktionEditorEngine(options: TracktionEditorEngineOptions, playback: TracktionEditorPlayback): EnginePublicApi & EngineMixerParameterPreview & EngineRackEffectCommit {
 	let run: TracktionRun | null = null;
 	let project: EngineProject | null = null;
-	let prepareSources: EngineFallbackPlaybackSourcePreparer | undefined;
 	const positionListeners = new Set<NonNullable<EngineRuntimeOptions['onPosition']>>();
 	const stateListeners = new Set<NonNullable<EngineRuntimeOptions['onState']>>();
 	if (options.onPosition) positionListeners.add(options.onPosition);
@@ -55,24 +57,19 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		const sessionId = project && await openSession(project, undefined, signal);
 		if (sessionId && !signal.aborted) await configureMonitoring(sessionId, 1, false);
 		return sessionId;
-	}, serialize, async signal => {
-		if (project) await prepareFallback(project, signal);
-	});
+	}, serialize);
 	const engine = createAudioEditorEngine({ ...options,
-		// The detached Edit consumes the document snapshot. The shared engine adds
-		// transient clip and source fields for its own playback graph.
 		async cutPreviewRenderer(request) {
-			const current = project ?? request.project;
-			const native = await options.cutPreviewRenderer?.({ ...request, project: current });
-			if (native) return native;
-			await prepareFallback(current, request.signal);
-			return null;
+			const rendered = await options.cutPreviewRenderer?.({ ...request, project: project ?? request.project });
+			request.signal.throwIfAborted();
+			if (!rendered) throw new Error('Tracktion cannot render this cut preview.');
+			return rendered;
 		},
 		async preparedSpeedRenderer(request) {
 			const rendered = await options.preparedSpeedRenderer?.(request);
-			if (rendered) return rendered;
-			await prepareFallback(request.project, request.signal);
-			return null;
+			request.signal?.throwIfAborted();
+			if (!rendered) throw new Error('Tracktion cannot render this pitch-preserving playback.');
+			return rendered;
 		},
 		scrubAuditioner: scrubber.audition,
 		onPosition: (frame, duration) => { if (run?.state !== 'playing') publishPosition(frame, duration); },
@@ -86,9 +83,8 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		load: engine.loadProject.bind(engine), apply: engine.applyProject.bind(engine), dispose: engine.dispose.bind(engine),
 		position: engine.getPositionFrames.bind(engine), state: engine.getState.bind(engine),
 		play: engine.play.bind(engine), speed: engine.playAtSpeed.bind(engine),
-		playAt: engine.playAt.bind(engine), cut: engine.playCutPreview.bind(engine),
+		cut: engine.playCutPreview.bind(engine),
 		gain: engine.setPlaybackGain.bind(engine), output: engine.setOutputDevice.bind(engine),
-		previewParameter: engine.previewScheduledParameter.bind(engine), restoreLane: engine.restoreScheduledAutomationLane.bind(engine),
 		scrub: engine.scrub.bind(engine), endScrub: engine.endScrub.bind(engine),
 		seek: engine.seek.bind(engine), pause: engine.pause.bind(engine), stop: engine.stop.bind(engine),
 		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine), frequency: engine.setPlaybackFrequencyRange.bind(engine),
@@ -109,20 +105,6 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 	let frequency: TracktionPlaybackBand | null = null;
 	let selectionRun: Readonly<{ from: number; start: number; end: number }> | null = null;
 	let pendingGraphLatency: number | undefined;
-
-	async function prepareFallback(current: EngineProject, signal?: AbortSignal | null, waitForFresh = false): Promise<void> {
-		if (!prepareSources) return;
-		signal?.throwIfAborted();
-		const abort = new AbortController();
-		const cancel = () => abort.abort();
-		signal?.addEventListener('abort', cancel, { once: true });
-		try {
-			await prepareSources(current.id, abort, waitForFresh);
-			abort.signal.throwIfAborted();
-		} finally {
-			signal?.removeEventListener('abort', cancel);
-		}
-	}
 
 	function serialize<Value>(action: () => Promise<Value>): Promise<Value> {
 		if (playback.serializeTransport) return playback.serializeTransport(action);
@@ -163,10 +145,12 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		return frame === tracktionPlaybackFrame(durationFrames, rate) ? durationFrames : Math.round(frame * rate);
 	}
 
-	function needsSharedLoop(loop: ReturnType<EnginePublicApi['setLoop']>, rate: number): boolean {
+	function assertTracktionLoop(loop: ReturnType<EnginePublicApi['setLoop']>, rate: number): void {
 		const sampleRate = project?.sampleRate ?? 48_000;
-		return loop.enabled && ((loop.endFrame - loop.startFrame) / rate < 0.01 * sampleRate
-			|| loop.endFrame / rate > 48 * 3600 * sampleRate);
+		if (loop.enabled && ((loop.endFrame - loop.startFrame) / rate < 0.01 * sampleRate
+			|| loop.endFrame / rate > 48 * 3600 * sampleRate)) {
+			throw new Error('This loop is outside Tracktion’s playback range.');
+		}
 	}
 
 	function end(state: 'paused' | 'stopped', frame = position): void {
@@ -269,17 +253,18 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		});
 	}
 
-	async function beginPlayback(rate: number, mode: PlaybackMode, signal: AbortSignal, clock?: ClockedStart): Promise<boolean | ClockedPlayback> {
+	async function beginPlayback(rate: number, mode: PlaybackMode, signal: AbortSignal, clock?: ClockedStart): Promise<ClockedPlayback | undefined> {
 		cancelCutPreviewRender(engine);
 		const selection = mode === 'normal' ? range : null;
 		const band = frequency;
 		return await serialize(async () => {
 			const current = project;
-			if (!current || signal.aborted) return true;
+			if (!current || signal.aborted) return;
 			const sessionId = await openSession(current, mode === 'naive' ? rate : undefined, signal, clock?.context.sampleRate);
-			if (signal.aborted) return true;
-			if (!sessionId) return false;
+			if (signal.aborted) return;
+			if (!sessionId) throw new Error('Tracktion cannot play this project.');
 			const { loop, durationFrames } = existing.state();
+			if (!selection) assertTracktionLoop(loop, rate);
 			const from = existing.position();
 			const startFrame = tracktionPlaybackFrame(loop.startFrame, rate);
 			const endFrame = tracktionPlaybackFrame(loop.endFrame, rate);
@@ -294,7 +279,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			const origin = select?.start ?? (loop.enabled && (cursor < loop.startFrame || cursor >= loop.endFrame)
 				? loop.startFrame : cursor);
 			if (!select) await playback.request({ kind: 'seek', sessionId, frame: tracktionPlaybackFrame(origin, rate) });
-			if (signal.aborted) return true;
+			if (signal.aborted) return;
 			await playback.setBrowserOutputDevice?.(engine.getOutputDeviceState().preferredDeviceId);
 			await configureMonitoring(sessionId, rate, !clock && metronomeEnabled);
 			let clocked: ClockedPlayback | undefined;
@@ -311,21 +296,23 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 					if (!clocked) throw new Error('Tracktion did not schedule playback on the capture clock.');
 				} finally { pendingGraphLatency = undefined; }
 			} else await startTracktionPlayback(playback, sessionId, select ?? undefined, signal);
-			if (signal.aborted) { await playback.request({ kind: 'stop', sessionId }); return true; }
+			if (signal.aborted) { await playback.request({ kind: 'stop', sessionId }); return; }
 			selectionRun = select && selection && { from: select.start, start: selection.startFrame, end: select.end };
 			run = { state: 'playing', origin: run?.origin ?? origin, from: origin, rate, mode, ...(clocked && { clocked }) };
 			report(origin);
 			publishState('playing');
 			timer = setInterval(() => observe(sessionId), 50);
-			return clocked ?? true;
+			return clocked;
 		});
 	}
 
-	async function playOnCaptureClock(time: number, from: number, hook?: ClockedPlaybackStartHook): Promise<number | undefined> {
-		const current = project;
+	async function playOnCaptureClock(time: number, from: number, hook?: ClockedPlaybackStartHook, rate = 1,
+		mode: PlaybackMode = 'normal'): Promise<number> {
 		const { loop, durationFrames, cutPreview } = existing.state();
-		if (!playback.startOnCaptureClock || !current || cutPreview || needsSharedLoop(loop, 1)
-			|| (!loop.enabled && from >= durationFrames)) return undefined;
+		if (!playback.startOnCaptureClock || !project || cutPreview) {
+			throw new Error('Tracktion cannot start playback on the recording clock.');
+		}
+		assertTracktionLoop(loop, rate);
 		halt('paused');
 		range = existing.range(null);
 		run = null;
@@ -334,44 +321,39 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		try {
 			const context = await engine.getAudioContext();
 			abort.signal.throwIfAborted();
-			if (!isTracktionHostedOutputRate(context.sampleRate)) return undefined;
-			const played = await beginPlayback(1, 'normal', abort.signal, { context, time, hook });
+			if (!isTracktionHostedOutputRate(context.sampleRate)) {
+				throw new Error('Tracktion cannot use this recording sample rate.');
+			}
+			if (!loop.enabled && from >= durationFrames) {
+				return await confirmTracktionStartFrame(context, time, hook) / context.sampleRate;
+			}
+			const played = await beginPlayback(rate, mode, abort.signal, { context, time, hook });
 			abort.signal.throwIfAborted();
-			return typeof played === 'object' ? played.time : undefined;
+			if (!played) throw new Error('Tracktion did not start playback on the recording clock.');
+			return played.time;
 		} finally { if (start === abort) start = null; }
 	}
 
-	async function playWithFallback(rate: number, mode: PlaybackMode, playOptions?: EnginePlayAtSpeedOptions,
-		waitForFresh = false): Promise<void> {
-		const current = project;
+	async function playTimeline(rate: number, mode: PlaybackMode, playOptions?: EnginePlayAtSpeedOptions): Promise<void> {
 		const signal = playOptions?.signal;
-		if (!current || run?.state === 'playing' || signal?.aborted) return;
+		if (!project || run?.state === 'playing' || signal?.aborted) return;
 		transportRevision += 1;
 		start?.abort();
 		const abort = new AbortController();
 		const cancel = () => abort.abort();
 		start = abort;
 		signal?.addEventListener('abort', cancel, { once: true });
-		try {
-			if (mode === 'naive' && playOptions?.preservePitch) {
-				await existing.speed(rate, { ...playOptions, signal: abort.signal });
-				return;
-			}
-			if (((mode === 'naive' || !range) && needsSharedLoop(existing.state().loop, rate))
-				|| !await beginPlayback(rate, mode, abort.signal)) {
-				await prepareSources?.(current.id, abort, waitForFresh);
-				if (abort.signal.aborted) return;
-				if (mode === 'normal') await existing.play(playOptions);
-				else await existing.speed(rate, { ...playOptions, signal: abort.signal });
-			}
-		} catch (error) { if (!abort.signal.aborted) throw error; }
+		try { await beginPlayback(rate, mode, abort.signal); }
+		catch (error) { if (!abort.signal.aborted) throw error; }
 		finally {
 			signal?.removeEventListener('abort', cancel);
 			if (start === abort) start = null;
 		}
 	}
 
-	const methods: Partial<EnginePublicApi> & EngineFallbackPlaybackSources & EngineMixerParameterPreview & EngineRackEffectCommit = {
+	const methods: Partial<EnginePublicApi> & EngineMixerParameterPreview & EngineRackEffectCommit = {
+		ownsTimelineAudio: true,
+		...tracktionTimelineRendering(() => project, () => existing.state().durationFrames, options),
 		...createTracktionEditorEqControls(engine, playback, activePlayingEdit),
 		configureRackEffect: createTracktionRackSettingsControl(engine, playback, activePlayingEdit),
 		requiresRackEffectProjectSync: () => run?.state === 'playing' && active !== null,
@@ -388,13 +370,6 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				&& next && project && next.id === project.id && next.sampleRate === project.sampleRate
 				? { run, position, range, frequency } : null;
 			if (resume) halt('paused');
-			else if (next && next !== project) {
-				const shared = existing.state();
-				if (shared.state === 'playing' && shared.playbackMode !== 'staffpad' && !shared.cutPreview) {
-					await prepareFallback(next, settings?.signal, true);
-					if (settings?.signal?.aborted || settings?.isCurrent?.() === false) return;
-				}
-			}
 			const applied = existing.apply(next, buffers, settings);
 			const revision = transportRevision;
 			await applied;
@@ -411,30 +386,37 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 					return;
 				}
 				const { rate, mode } = resumeCurrent.run;
-				await playWithFallback(rate, mode, settings?.signal && { signal: settings.signal }, true);
+				try { await playTimeline(rate, mode, settings?.signal && { signal: settings.signal }); }
+				catch (error) {
+					if (project === next && run?.state === 'paused') end('stopped', resumeCurrent.position);
+					throw error;
+				}
 			} else if (run || start) replaceProject(next);
 			else project = next;
 		},
-		setFallbackPlaybackSourcePreparer(prepare) { prepareSources = prepare; },
 		async play(playOptions) {
 			if (!project || engine.getState().state === 'playing') return;
 			finishScrub();
 			if (playOptions?.onBeforeStart) {
-				if (await playOnCaptureClock(0, existing.position(), playOptions.onBeforeStart) !== undefined) return;
-				return await existing.play(playOptions);
+				await playOnCaptureClock(0, existing.position(), playOptions.onBeforeStart);
+				return;
 			}
 			if (!range && existing.state().cutPreview) return await existing.play(playOptions);
 			metronomeEnabled = playOptions?.clockedStart ?? metronomeEnabled;
-			await playWithFallback(1, 'normal', playOptions);
+			await playTimeline(1, 'normal', playOptions);
 		},
 		async playAtSpeed(rate, playOptions) {
 			if (engine.getState().state === 'playing') return;
 			finishScrub();
-			if (!project) return await existing.speed(rate, playOptions);
+			if (!project) return;
 			metronomeEnabled = playOptions?.clockedStart ?? metronomeEnabled;
-			const speed = normalizePlayAtSpeedRate(rate);
-			if (playOptions?.onBeforeStart) return await existing.speed(speed, playOptions);
-			await playWithFallback(speed, 'naive', playOptions);
+			const speed = normalizePlayAtSpeedRate(rate, playOptions?.preservePitch);
+			if (playOptions?.preservePitch) return await existing.speed(speed, playOptions);
+			if (playOptions?.onBeforeStart) {
+				await playOnCaptureClock(0, existing.position(), playOptions.onBeforeStart, speed, 'naive');
+				return;
+			}
+			await playTimeline(speed, 'naive', playOptions);
 		},
 		setPlaybackMetronome(enabled) {
 			metronomeEnabled = enabled;
@@ -456,9 +438,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		},
 		async playAt(time, from = existing.position(), onBeforeStart) {
 			finishScrub();
-			const started = await playOnCaptureClock(Number(time) || 0, from, onBeforeStart);
-			if (started !== undefined) return started;
-			return await existing.playAt(time, from, onBeforeStart);
+			return await playOnCaptureClock(Number(time) || 0, from, onBeforeStart);
 		},
 		getPlaybackGraphLatencyFrames: () => pendingGraphLatency ?? (run?.state === 'playing' ? run.clocked?.latencyFrames : undefined) ?? existing.latency(),
 		getPlaybackAudibleStartTime() {
@@ -493,12 +473,11 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			return run?.state === 'playing' && active ? automationPreview.set(active.sessionId, address, value) : false;
 		},
 		previewScheduledParameter(address, value) {
-			return run?.state === 'playing' && active ? automationPreview.set(active.sessionId, address, value)
-				: existing.previewParameter(address, value);
+			return run?.state === 'playing' && active ? automationPreview.set(active.sessionId, address, value) : false;
 		},
 		restoreScheduledAutomationLane(lane) {
 			const { address } = normalizeAutomationLaneV21(lane);
-			return automationPreview.restore(address) || existing.restoreLane(lane);
+			return automationPreview.restore(address);
 		},
 		pause: () => halt('paused'),
 		stop: () => halt('stopped'),
@@ -514,13 +493,13 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			return next;
 		},
 		setLoop(...loop) {
+			const previous = existing.state().loop;
 			const normalized = existing.loop(...loop);
 			if (run?.state === 'playing' && active && normalized.endFrame > normalized.startFrame) {
-				if (!selectionRun && needsSharedLoop(normalized, run.rate)) {
-					const { mode, rate } = run;
-					halt('paused');
-					void playWithFallback(rate, mode).catch(console.error);
-					return normalized;
+				try { if (!selectionRun) assertTracktionLoop(normalized, run.rate); }
+				catch (error) {
+					existing.loop(previous);
+					throw error;
 				}
 				void playback.request({ kind: 'setLoop', sessionId: active.sessionId,
 					enabled: normalized.enabled, start: tracktionPlaybackFrame(normalized.startFrame, run.rate),

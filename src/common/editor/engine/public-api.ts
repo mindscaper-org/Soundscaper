@@ -141,15 +141,6 @@ export interface EnginePlayOptions {
 	readonly onBeforeStart?: import('./clocked-playback-start.ts').ClockedPlaybackStartHook;
 }
 
-export type EngineFallbackPlaybackSourcePreparer = (
-	projectId: unknown, abort: AbortController, waitForFresh: boolean,
-) => Promise<void>;
-
-/** A product backend asks the source controller for PCM only when its compatibility graph needs it. */
-export interface EngineFallbackPlaybackSources {
-	setFallbackPlaybackSourcePreparer?(prepare: EngineFallbackPlaybackSourcePreparer): void;
-}
-
 export interface EngineMixerParameterPreview {
 	/** Audition a live mixer fader override. Null releases it back to the current Edit. */
 	previewMixerParameter(address: unknown, value: number | null): boolean;
@@ -251,6 +242,8 @@ export interface EngineRenderToSinkOptions extends Omit<EngineRealtimeRenderOpti
 /** Public contract shared by the runtime host, constructor, and API registry. */
 export interface EnginePublicApi {
 	readonly sampleRate: number;
+	/** The backend stages its own timeline media for playback and rendering. */
+	readonly ownsTimelineAudio?: true;
 	loadProject(project: EngineProject | null, sourceBuffers?: EngineSourceBufferInput, options?: EngineLoadProjectOptions): this;
 	applyProject(project: EngineProject | null, sourceBuffers?: EngineSourceBufferInput, options?: EngineLoadProjectOptions): Promise<void>;
 	setSourceResolver(sourceResolver?: EngineSourceResolver | null): this;

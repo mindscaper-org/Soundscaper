@@ -254,7 +254,11 @@ Soundscaper mounts the shared timeline and workspace in both builds. The desktop
 stage check and browser smoke both exercise this workspace. Its Play
 and Play Selection commands stage the supported document and source audio in a
 temporary Tracktion Edit. Desktop streams through the native peer, and the
-browser uses the WASM worker and its AudioWorklet. The desktop playback adapter
+browser uses the WASM worker and its AudioWorklet. The timeline, clip and
+Project Bin auditions, and mix rendering require Tracktion. Unsupported
+projects or ranges surface an error in the editor. Cut preview and
+pitch-preserving playback read Tracktion-rendered PCM.
+The desktop playback adapter
 streams the project archive into main-owned scratch storage in bounded chunks.
 The converter reads it by range and releases the archive after opening the Edit.
 Cancellation and renderer replacement retire the desktop upload and its files.
