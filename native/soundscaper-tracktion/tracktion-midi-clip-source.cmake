@@ -66,10 +66,11 @@ void MidiClip::initialise()
 
 	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-midi-clip-graph.inc"
 		"${destination}/modules/tracktion_engine/playback/graph/soundscaper_midi_clip_graph.inc" COPYONLY)
-	soundscaper_prepare_tracktion_midi_panic("${source}" "${destination}")
+	soundscaper_prepare_tracktion_midi_note_stops("${source}" "${destination}")
+	soundscaper_prepare_tracktion_midi_handoffs("${source}" "${destination}")
 endfunction()
 
-function(soundscaper_prepare_tracktion_midi_panic source destination)
+function(soundscaper_prepare_tracktion_midi_note_stops source destination)
 	set(plugin "modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp")
 	soundscaper_read_tracktion_source("${source}" "${plugin}"
 		"4d7e223dce1da9c9a1cceea489c67061097022be68e3706b207cfc490432f237" original)
@@ -87,13 +88,56 @@ function(soundscaper_prepare_tracktion_midi_panic source destination)
 ]=] [=[
     setCurrentPlaybackSampleRate (info.sampleRate);
 
-    if (bool (state.getProperty ("soundscaperMidiPanic", false)))
+    if (bool (state.getProperty ("soundscaperMidiPanic", false))
+        || bool (state.getProperty ("soundscaperMidiSwitches", false)))
         setMinimumRenderingSubdivisionSize (1, true);
-]=] patched "${code}")
-	if(code STREQUAL original OR patched STREQUAL code)
-		message(FATAL_ERROR "The Tracktion All Sound Off patch no longer matches")
+]=] exact "${code}")
+	string(REPLACE [=[
+    void noteStopped (bool allowTailOff) override
+    {
+        if (allowTailOff)
+]=] [=[
+    void noteStopped (bool allowTailOff) override
+    {
+        // A converted mono key handoff can end one voice while others stay held.
+        const bool switched = currentlyPlayingNote.noteOffVelocity.as7BitInt() == 127
+                              && bool (synth.state.getProperty ("soundscaperMidiSwitches", false));
+        if (allowTailOff && ! switched)
+]=] patched "${exact}")
+	if(code STREQUAL original OR exact STREQUAL code OR patched STREQUAL exact)
+		message(FATAL_ERROR "The Tracktion MIDI note stop patches no longer match")
 	endif()
 	file(CONFIGURE OUTPUT "${destination}/${plugin}" CONTENT "${patched}" @ONLY)
+endfunction()
+
+function(soundscaper_prepare_tracktion_midi_handoffs source destination)
+	set(list "modules/tracktion_engine/midi/tracktion_MidiList.cpp")
+	soundscaper_read_tracktion_source("${source}" "${list}"
+		"161898bf64101cb385b7ef5a99d18bedd8ad5909fa0d422a4ae734ec70fe1a79" original)
+	string(REPLACE [=[
+    auto time = edge == startEdge ? getEditStartTime (clip)
+                                  : std::min (getEditEndTime (clip), pos.getEnd()) - TimeDuration::fromSeconds (0.0001);
+]=] [=[
+    const auto early = getNoteOffVelocity() == 127 && bool (clip.state.getProperty ("soundscaperMidiSwitches", false))
+                        ? TimeDuration() : TimeDuration::fromSeconds (0.0001);
+    auto time = edge == startEdge ? getEditStartTime (clip)
+                                  : std::min (getEditEndTime (clip), pos.getEnd()) - early;
+]=] code "${original}")
+	string(REPLACE [=[
+    auto time = edge == startEdge ? clip.getQuantisation().roundBeatToNearest (startBeat + toDuration (clip.getContentStartBeat()))
+                                  : std::min (clip.getQuantisation().roundBeatToNearest (startBeat + toDuration (clip.getContentStartBeat()))
+                                              + lengthInBeats, clip.edit.tempoSequence.toBeats (pos.getEnd())) - 0.00001_bd;
+]=] [=[
+    const auto early = getNoteOffVelocity() == 127 && bool (clip.state.getProperty ("soundscaperMidiSwitches", false))
+                        ? BeatDuration() : 0.00001_bd;
+    auto time = edge == startEdge ? clip.getQuantisation().roundBeatToNearest (startBeat + toDuration (clip.getContentStartBeat()))
+                                  : std::min (clip.getQuantisation().roundBeatToNearest (startBeat + toDuration (clip.getContentStartBeat()))
+                                              + lengthInBeats, clip.edit.tempoSequence.toBeats (pos.getEnd())) - early;
+]=] patched "${code}")
+	if(code STREQUAL original OR patched STREQUAL code)
+		message(FATAL_ERROR "The Tracktion MIDI handoff timing patches no longer match")
+	endif()
+	file(CONFIGURE OUTPUT "${destination}/${list}" CONTENT "${patched}" @ONLY)
 endfunction()
 
 function(soundscaper_patch_tracktion_midi_clip_graph input output)

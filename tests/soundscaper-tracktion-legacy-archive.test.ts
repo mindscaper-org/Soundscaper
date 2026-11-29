@@ -126,6 +126,32 @@ test('Tracktion preserves causal same-frame MIDI key releases in its playable no
 	assert.match(edit, /<MIDICLIP [^>]*>[\s\S]*<CONTROL [^>]*type="120"[\s\S]*soundscaperMidiPanic="1"/u);
 });
 
+test('Tracktion projects a pedal-held Poly chord through a Mono interval and back', () => {
+	const clip = createMidiClip({ id: 'notes', sourceId: 'source', durationFrames: 24_000, notes: [
+		{ id: 'low', pitch: 57, startFrame: 0, durationFrames: 24_000, channel: 0, velocity: 100 },
+		{ id: 'high', pitch: 69, startFrame: 2_400, durationFrames: 21_600, channel: 0, velocity: 90 },
+		{ id: 'other-channel', pitch: 81, startFrame: 0, durationFrames: 24_000, channel: 1, velocity: 100 },
+	], interchange: { tempos: [], signatures: [], events: [
+		{ frame: 0, status: 0xb0, data: [64, 127] },
+		{ frame: 4_800, status: 0xb0, data: [126, 1], releaseId: 'mono' },
+		{ frame: 12_000, status: 0xb0, data: [127, 0], releaseId: 'poly' },
+		{ frame: 19_200, status: 0xb0, data: [64, 0] },
+	] } });
+	const project = createSoundscaperProject({ sampleRate: 48_000, clips: [clip],
+		sources: [{ id: 'source', frameCount: 24_000, channelCount: 1 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+	});
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const notes = [...edit.matchAll(/<NOTE p="(\d+)" b="([^"]+)" l="([^"]+)" v="(\d+)" c="0"(?: lift="(127)")?\/>/gu)];
+	assert.deepEqual(notes.map(([, pitch, start, length, velocity, lift]) =>
+		[Number(pitch), Math.round(Number(start) * 24_000), Math.round(Number(length) * 24_000), Number(velocity), Number(lift ?? 0)]), [
+		[57, 0, 4_800, 100, 127], [57, 12_000, 7_200, 100, 0], [69, 2_400, 16_800, 90, 0], [81, 0, 24_000, 100, 0],
+	]);
+	assert.equal([...edit.matchAll(/<PLUGIN [^>]*soundscaperMidiSwitches="1"/gu)].length, 1);
+	assert.match(edit, /<MIDICLIP [^>]*soundscaperMidiSwitches="1"/u);
+	assert.doesNotMatch(edit, /<CONTROL [^>]*type="(?:64|126|127)"/u);
+});
+
 test('Tracktion retains native audio and MIDI clip groups during playback and isolates the cut preview', () => {
 	const groupId = 'voice-and-keys';
 	const body = { sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000 };

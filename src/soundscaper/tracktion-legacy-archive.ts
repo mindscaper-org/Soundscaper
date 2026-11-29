@@ -10,6 +10,7 @@ import { createWavStreamEncoder, inspectWavLayout } from '../common/editor/wav.j
 import { verifyScapeAssetBytes, verifyScapeExtractedAsset } from '../common/scape/asset-bytes.ts';
 import { PROJECT_SCHEMA_VERSION, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { buildLegacyTracktionEdit } from './tracktion-legacy-edit.ts';
+import { maximumTracktionEditBytes } from './tracktion-legacy-edit-xml.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 
 interface LegacyProjectOutput {
@@ -33,7 +34,7 @@ export async function stageLegacyTracktionArchive(
 		if (!validateSoundscaperProject(project)) throw new Error('The Soundscaper project is invalid.');
 		const { edit, media, omitMedia } = buildLegacyTracktionEdit(project, projection);
 		const editBytes = encoder.encode(edit);
-		if (editBytes.length > 16 * 1024 * 1024) throw new Error('The converted Tracktion Edit exceeds 16 MiB.');
+		if (editBytes.length > maximumTracktionEditBytes) throw new Error('The converted Tracktion Edit exceeds 16 MiB.');
 		const assets = indexScapeProjectAssets(project, manifest);
 		const audioChunkBudget = new ScapeAudioChunkBudget();
 		for (const [id, { source, path }] of media) {

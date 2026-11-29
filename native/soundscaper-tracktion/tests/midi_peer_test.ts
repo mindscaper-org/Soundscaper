@@ -150,6 +150,67 @@ test('Tracktion plays pedal-held key releases across a cold crop and stops the a
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion switches the active Mono key at its source frame and restores Poly chords', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000, durationFrames = 72_000, handoff = 10_003;
+	const note = (id: string, pitch: number, startFrame: number, end: number, channel = 0) => ({
+		id, pitch, startFrame, durationFrames: end - startFrame, channel, velocity: 100,
+	});
+	const clip = createMidiClip({ id: 'clip', sourceId: 'source', durationFrames, notes: [
+		note('held', 57, 0, 30_000), note('latest', 69, handoff, 20_000),
+		note('poly-low', 57, 34_000, 47_000), note('poly-high', 69, 37_000, 47_000),
+		note('first-press', 57, 49_000, 70_000), { ...note('repeated-press', 57, 54_000, 60_000), velocity: 40 },
+		note('isolated', 81, 0, durationFrames, 15),
+	], interchange: { tempos: [], signatures: [], events: [
+		{ frame: 0, status: 0xb0, data: [10, 0] },
+		{ frame: 0, status: 0xbf, data: [10, 127] },
+		{ frame: 0, status: 0xb0, data: [126, 1], releaseId: 'mono' },
+		{ frame: 34_000, status: 0xb0, data: [127, 0], releaseId: 'poly' },
+		{ frame: 48_000, status: 0xb0, data: [126, 1], releaseId: 'mono-again' },
+	] } });
+	const project = createSoundscaperProject({ sampleRate, clips: [clip],
+		sources: [{ id: 'source', sampleRate, frameCount: durationFrames, channelCount: 2 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+	});
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const root = await mkdtemp(join(tmpdir(), 'tracktion-midi-mono-'));
+	const projectDirectory = join(root, 'edit'), exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(projectDirectory, 'project.tracktionedit'), edit);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			const asset = '63'.repeat(16);
+			await peer.request({ kind: 'renderPcm', revision: 0, start: 0, end: durationFrames, asset });
+			const pcm = waveData(await readFile(join(output, asset + '.wav')));
+			for (const [frame, low, high] of [[2_400, true, false], [12_000, false, true], [22_000, true, false], [40_800, true, true]] as const) {
+				const lowTone = stereoToneMagnitude(pcm, frame, 220, 0, sampleRate);
+				const highTone = stereoToneMagnitude(pcm, frame, 440, 0, sampleRate);
+				assert.ok(low ? lowTone > .06 : lowTone < .001, `unexpected A3 amplitude ${lowTone} at ${frame}`);
+				assert.ok(high ? highTone > .06 : highTone < .001, `unexpected A4 amplitude ${highTone} at ${frame}`);
+				assert.ok(stereoToneMagnitude(pcm, frame, 880, 1, sampleRate) > .06, 'Mono leaves the other channel sounding');
+			}
+			const sample = (frame: number) => Math.abs(pcm.readFloatLE(frame * 8));
+			const handoffSamples = Array.from({ length: 8 }, (_, index) => sample(handoff - 7 + index));
+			assert.ok(sample(handoff - 1) > .005, `the previous key is sounding just before the handoff: ${handoffSamples.join(', ')}`);
+			assert.ok(sample(handoff) < .004, 'its release tail ends at the handoff sample');
+			const firstPress = stereoToneMagnitude(pcm, 50_000, 220, 0, sampleRate);
+			const repeatedPress = stereoToneMagnitude(pcm, 55_000, 220, 0, sampleRate);
+			const resumedPress = stereoToneMagnitude(pcm, 62_000, 220, 0, sampleRate);
+			assert.ok(firstPress > .06 && repeatedPress > .008 && repeatedPress < firstPress * .75,
+				`a repeated pitch replaces the old key with its own attack velocity: ${firstPress}, ${repeatedPress}`);
+			assert.ok(Math.abs(firstPress - resumedPress) < .001, 'releasing the repeat resumes the original key');
+			const crop = '64'.repeat(16), start = 21_000, end = 26_000;
+			await peer.request({ kind: 'renderPcm', revision: 0, start, end, asset: crop, clipInput: { end, isolateStart: true } });
+			const cropped = waveData(await readFile(join(output, crop + '.wav')));
+			assert.ok(stereoToneMagnitude(cropped, 600, 220, 0, sampleRate) > .06, 'cold crop finds the resumed key');
+			assert.ok(stereoToneMagnitude(cropped, 600, 440, 0, sampleRate) < .001);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('Tracktion applies MIDI channel pan, volume and expression on the source clock', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);

@@ -2,6 +2,8 @@
 
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 
+export const maximumTracktionEditBytes = 16 * 1024 * 1024;
+
 type Attributes = Readonly<Record<string, string | number | boolean>>;
 
 export function colour(color: string): Attributes {

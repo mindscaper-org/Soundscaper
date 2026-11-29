@@ -15,6 +15,7 @@ import { projectTracktionDryClip } from './tracktion-dry-clip-project.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionEdit } from './tracktion-legacy-edit.ts';
+import { maximumTracktionEditBytes } from './tracktion-legacy-edit-xml.ts';
 import { projectTracktionMix, readTracktionMixProject } from './tracktion-mix-project.ts';
 import {
 	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
@@ -130,7 +131,7 @@ export function projectForTracktionEdit(input: unknown, projection?: TracktionEd
 	if (!project) return null;
 	try {
 		const { edit } = buildLegacyTracktionEdit(project, { ...projection, timelineOnly: true });
-		return new TextEncoder().encode(edit).byteLength <= 16 * 1024 * 1024 ? project : null;
+		return new TextEncoder().encode(edit).byteLength <= maximumTracktionEditBytes ? project : null;
 	} catch (error) {
 		if (error instanceof UnsupportedTracktionProjection) return null;
 		throw error;

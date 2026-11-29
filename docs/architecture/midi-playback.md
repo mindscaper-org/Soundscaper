@@ -112,6 +112,13 @@ the source clock. All Sound Off goes to the affected channel's oscillator at its
 authored sample. The piano roll and Soundscaper project retain the original
 key lengths and controller events.
 
+Mono and Poly mode changes use the same per-channel held-key rules. The
+temporary Edit plays the latest sounding key during a Mono interval, resumes
+an earlier key if it is still held, and restores overlapping voices in Poly
+mode. At a Mono handoff, the preceding Tracktion voice stops at the cut sample
+and a resumed key starts its native envelope. A key that remains audible across
+a mode change keeps one continuous note in the Edit.
+
 Imported MIDI ports retain separate channel/controller namespaces for every
 instrument engine. Library and native instruments use one isolated synth per
 note-bearing destination and sum their output. Native event preparation stays

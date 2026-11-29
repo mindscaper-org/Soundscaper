@@ -52,6 +52,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_ClipOwner.h" EXCLUDE
 		PATTERN "tracktion_ClipTrack.cpp" EXCLUDE
 		REGEX "tracktion_MidiClip[.](cpp|h)$" EXCLUDE
+		PATTERN "tracktion_MidiList.cpp" EXCLUDE
 		REGEX "tracktion_CombiningNode[.](cpp|h)$" EXCLUDE
 		REGEX "tracktion_ClickNode[.](cpp|h)$" EXCLUDE
 		PATTERN "tracktion_TrackUtils.h" EXCLUDE
