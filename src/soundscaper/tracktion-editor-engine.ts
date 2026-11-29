@@ -26,6 +26,7 @@ export interface TracktionEditorPlayback extends TracktionProjectBridge {
 	startOnCaptureClock?: StartOnCaptureClock;
 	separateCaptureClockSession?: true;
 	refreshPlayingProject?(project: EngineProject, sessionId: string, signal?: AbortSignal | null): Promise<boolean>;
+	refreshStoppedProject?(project: EngineProject, sessionId: string, signal: AbortSignal): Promise<boolean>;
 	dispose(): Promise<void>;
 }
 
@@ -116,7 +117,16 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 	async function openSession(current: EngineProject, rate: number | undefined, signal: AbortSignal, captureRate?: number): Promise<string | null> {
 		const speed = rate ?? 1;
 		const hostedRate = playback.separateCaptureClockSession || current.sampleRate !== captureRate ? captureRate : undefined;
-		if (active?.project === current && active.rate === speed && active.hostedRate === hostedRate) return active.sessionId;
+		const cached = active;
+		if (cached?.rate === speed && cached.hostedRate === hostedRate) {
+			if (cached.project === current) return cached.sessionId;
+			if (cached.project.id === current.id && cached.project.sampleRate === current.sampleRate
+				&& await playback.refreshStoppedProject?.(current, cached.sessionId, signal) && active === cached) {
+				active = { ...cached, project: current };
+				return cached.sessionId;
+			}
+		}
+		signal.throwIfAborted();
 		const sessionId = await playback.open(current, signal, rate);
 		if (sessionId) active = { project: current, sessionId, rate: speed, hostedRate };
 		return sessionId;

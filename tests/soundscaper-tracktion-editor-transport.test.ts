@@ -14,11 +14,12 @@ import { MockAudioContext } from './helpers/mock-audio-context.js';
 const sessionId = 'tracktion-transport';
 
 function fixture(options: TracktionEditorEngineOptions = {}, { prepareOutput, refuseFirstSelection = false, canOpen = () => true,
-	refreshPlayingProject, startOnCaptureClock, separateCaptureClockSession }: {
+	refreshPlayingProject, refreshStoppedProject, startOnCaptureClock, separateCaptureClockSession }: {
 	prepareOutput?: () => Promise<void>;
 	refuseFirstSelection?: boolean;
 	canOpen?: () => boolean;
 	refreshPlayingProject?: (project: EngineProject, session: string) => Promise<boolean>;
+	refreshStoppedProject?: (project: EngineProject, session: string) => Promise<boolean>;
 	startOnCaptureClock?: TracktionEditorPlayback['startOnCaptureClock'];
 	separateCaptureClockSession?: true;
 } = {}) {
@@ -43,6 +44,7 @@ function fixture(options: TracktionEditorEngineOptions = {}, { prepareOutput, re
 	};
 	const playback: TracktionEditorPlayback = {
 		...(refreshPlayingProject && { refreshPlayingProject }),
+		...(refreshStoppedProject && { refreshStoppedProject }),
 		...(startOnCaptureClock && { startOnCaptureClock }),
 		...(separateCaptureClockSession && { separateCaptureClockSession }),
 		request: request as TracktionEditorPlayback['request'],
@@ -186,6 +188,26 @@ test('a live edit that Tracktion cannot stage stops playback and retains the edi
 		await engine.play();
 		assert.deepEqual(commands.filter(({ kind }) => kind === 'play' || kind === 'stop').map(({ kind }) => kind),
 			['play', 'stop', 'play']);
+	} finally { await engine.dispose(); }
+});
+
+test('an edit accepted by the stopped Tracktion session reuses native media at replay', async () => {
+	const refreshed: EngineProject[] = [];
+	const { engine, project, rates } = fixture({}, { async refreshStoppedProject(next, session) {
+		assert.equal(session, sessionId);
+		refreshed.push(next);
+		return true;
+	} });
+	try {
+		assert.ok(project);
+		await engine.play();
+		engine.stop();
+		const replacement = { ...project };
+		await engine.applyProject(replacement, new Map());
+		await engine.play();
+		assert.equal(engine.getState().state, 'playing');
+		assert.deepEqual(refreshed, [replacement]);
+		assert.deepEqual(rates, [undefined]);
 	} finally { await engine.dispose(); }
 });
 

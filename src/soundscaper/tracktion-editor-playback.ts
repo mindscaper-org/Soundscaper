@@ -31,6 +31,34 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 	const replaced = new Set<(sessionId: string) => void>();
 	let currentSession: string | null = null;
 	let live: { sessionId: string; revision: number; edit: TracktionLiveEdit } | null = null;
+
+	async function refreshEdit(project: EngineProject, sessionId: string, playing: boolean, signal?: AbortSignal | null) {
+		const current = live;
+		if (current?.sessionId !== sessionId) return false;
+		const { readTracktionLiveEdit, tracktionLiveClipMove, tracktionLiveRackChange } = await import('./tracktion-editor-edit.ts');
+		if (signal?.aborted || live !== current) return false;
+		const next = readTracktionLiveEdit(project, { renderNativePlugins: supportsSavedEffects })?.liveEdit;
+		if (!next) return false;
+		const change = tracktionLiveClipMove(current.edit, next);
+		if (change === 'unchanged') return true;
+		if (!change) {
+			// Runtime controls apply to the playing graph, so stopped rack edits
+			// still require a new Edit with the authored plug-in state.
+			const control = playing && tracktionLiveRackChange(current.edit, next, project);
+			if (!control) return false;
+			live = null;
+			const reply = await host.request({ ...control, sessionId }).catch(() => null);
+			if (!reply) return false;
+			live = { ...current, edit: next };
+			return true;
+		}
+		live = null;
+		const reply = await host.request({ ...change, sessionId, revision: current.revision }).catch(() => null);
+		if (reply?.placedClip?.clip.start !== change.start) return false;
+		live = { sessionId, revision: reply.revision, edit: next };
+		return true;
+	}
+
 	const playback: TracktionEditorPlayback = {
 		...host,
 		serializeTransport,
@@ -54,30 +82,8 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 				? { sessionId: opened.sessionId, revision: opened.project.revision, edit: staged.liveEdit } : null;
 			return opened?.sessionId ?? null;
 		},
-		async refreshPlayingProject(project, sessionId, signal) {
-			const current = live;
-			if (current?.sessionId !== sessionId) return false;
-		const { readTracktionLiveEdit, tracktionLiveClipMove, tracktionLiveRackChange } = await import('./tracktion-editor-edit.ts');
-			if (signal?.aborted) return false;
-			const next = readTracktionLiveEdit(project, { renderNativePlugins: supportsSavedEffects })?.liveEdit;
-			if (!next) return false;
-			const change = tracktionLiveClipMove(current.edit, next);
-			if (change === 'unchanged') return true;
-			if (!change) {
-			const control = tracktionLiveRackChange(current.edit, next, project);
-				if (!control || signal?.aborted) return false;
-				live = null;
-				const reply = await host.request({ ...control, sessionId }).catch(() => null);
-				if (!reply) return false;
-				live = { ...current, edit: next };
-				return true;
-			}
-			live = null;
-			const reply = await host.request({ ...change, sessionId, revision: current.revision }).catch(() => null);
-			if (reply?.placedClip?.clip.start !== change.start) return false;
-			live = { sessionId, revision: reply.revision, edit: next };
-			return true;
-		},
+		refreshPlayingProject: (project, sessionId, signal) => refreshEdit(project, sessionId, true, signal),
+		refreshStoppedProject: (project, sessionId, signal) => refreshEdit(project, sessionId, false, signal),
 		async dispose() {
 			live = null;
 			currentSession = null;

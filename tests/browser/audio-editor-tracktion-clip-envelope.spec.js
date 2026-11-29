@@ -13,6 +13,48 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 
 test.use({ browserCoverage: false, bypassCSP: true });
 
+test('moving a stopped clip replays through the same Tracktion Edit and media', async ({ page }) => {
+	await installTracktionListeningCapture(page);
+	await page.addInitScript(() => {
+		globalThis.tracktionPlacements = [];
+		const post = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...ports) {
+			const request = message?.request;
+			if (request?.kind === 'openPlaybackArchive' || request?.kind === 'moveClip') {
+				globalThis.tracktionPlacements.push({ kind: request.kind, start: request.start });
+			}
+			return Reflect.apply(post, this, [message, ...ports]);
+		};
+	});
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	const fixture = createWavFixture({ name: 'Reusable playback media.wav', frequency: 750, duration: 2, sampleRate: 48_000,
+		channelCount: 2, channelAmplitudes: [.25, .25] });
+	await importFiles(editor, [fixture]);
+	const play = editor.getByRole('button', { name: 'Play', exact: true });
+	const stop = editor.getByRole('button', { name: 'Stop', exact: true });
+	const capturedFrames = () => page.evaluate(() => globalThis.__tracktionListening.streams.flat().length);
+	await play.click();
+	await expect.poll(capturedFrames).toBeGreaterThan(4096);
+	await stop.click();
+	const panel = await openClipProperties(page, editor, clipByName(editor, fixture.name));
+	await showClipTimingFields(panel);
+	await setClipTimeFrames(panel, 'startFrame', 24_000);
+	await closeClipProperties(panel);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	const previous = await capturedFrames();
+	await play.click();
+	await expect.poll(capturedFrames).toBeGreaterThan(previous + 30_000);
+	const result = await page.evaluate(before => {
+		const pcm = globalThis.__tracktionListening.streams.flat().slice(before);
+		return { requests: globalThis.tracktionPlacements, early: Math.max(...pcm.slice(4800, 9600).map(Math.abs)),
+			later: Math.max(...pcm.slice(26_000, 30_000).map(Math.abs)) };
+	}, previous);
+	expect(result.requests).toEqual([{ kind: 'openPlaybackArchive', start: undefined }, { kind: 'moveClip', start: 24_000 }]);
+	expect(result.early).toBe(0);
+	expect(result.later).toBeCloseTo(.25, 3);
+	await stop.click();
+});
+
 test('the clip gain tool feeds Tracktion playback and export after trimming and at double speed', async ({ page }) => {
 	await disableNativeSavePicker(page);
 	await observeTracktionRenders(page);
