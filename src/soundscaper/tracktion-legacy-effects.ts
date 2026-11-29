@@ -57,7 +57,7 @@ function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'o
 		return bounded(settings?.mix, 0.25, 1) > 0 ? 'speakers' : undefined;
 	}
 	if (type === 'gate' || type === 'limiter') return 'output';
-	if (type === 'eq') return 'speakers';
+	if (type === 'eq' || type === 'compressor') return 'speakers';
 	if (type === 'native-plugin' || type === 'bitcrusher' || type === 'tremolo' || type === 'audacity-echo'
 		|| isTracktionRackSettingsType(type) || (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
 	return undefined;
@@ -110,7 +110,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 			const owner = controls?.strip ?? { kind: 'clip', id: clipId ?? '' };
 			const rackId = tracktionRackEffectId(owner.kind, 'id' in owner ? owner.id : null, id);
 			return type === 'limiter' ? savedLimiter(values, nextId(), incoming, rackId, controls?.detectorFor(id), mapping)
-				: configuredInsert(type, values, nextId(), signalChannels, sampleRate, rackId, mapping);
+				: configuredInsert(type, values, nextId(), signalChannels, sampleRate, rackId, mapping, controls?.automationFor(id));
 		}
 		if (type === 'eq' && typeof id === 'string') return legacyTracktionParametricEq(values, nextId(), signalChannels,
 			controls?.strip ?? { kind: 'clip', id: clipId ?? '' }, id, mapping);
@@ -136,9 +136,9 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 }
 
 function checkRackWidth(effects: readonly RackEffect[], channelCount: number): void {
-	if (channelCount > 2 && effects.some(({ type }) => type !== 'audacity-invert' && type !== 'delay' && type !== 'gate' && type !== 'bitcrusher'
-		&& type !== 'tremolo' && type !== 'audacity-echo' && type !== 'eq' && !isTracktionRackSettingsType(type)
-		&& !isTracktionResonantFilter(type) && !(typeof type === 'string' && isStandardFilterEffect(type)))) {
+	if (channelCount > 2 && !effects.every(({ type }) => type !== 'compressor' && (type === 'audacity-invert' || type === 'delay'
+		|| type === 'gate' || type === 'bitcrusher' || type === 'tremolo' || type === 'audacity-echo' || type === 'eq'
+		|| isTracktionRackSettingsType(type) || isTracktionResonantFilter(type) || (typeof type === 'string' && isStandardFilterEffect(type))))) {
 		throw new UnsupportedTracktionProjection('This Soundscaper effect rack requires multichannel plug-in processing.');
 	}
 }
@@ -189,7 +189,7 @@ function audacityEcho(values: Readonly<Record<string, unknown>>, id: number, cha
 }
 
 function configuredInsert(type: TracktionRackSettingsType, values: RackEffect, id: number, channels: number, sampleRate: number,
-	rackId: string, mapping?: ChannelMapping): string {
+	rackId: string, mapping?: ChannelMapping, automation?: string): string {
 	try {
 		const settings = tracktionRackSettings(type, values);
 		const gate = type === 'noise-gate';
@@ -199,7 +199,7 @@ function configuredInsert(type: TracktionRackSettingsType, values: RackEffect, i
 			...(gate ? { soundscaperNoiseGate: true, soundscaperGateProgrammeChannels: channels }
 				: { [type === 'audacity-bass-treble' ? 'soundscaperToneChannels' : 'soundscaperFilterChannels']: channels }),
 			soundscaperResetOnPlayheadJump: true, soundscaperRackId: rackId, ...settings,
-		});
+		}, automation);
 	} catch (error) {
 		if (error instanceof RangeError) throw new UnsupportedTracktionProjection(error.message);
 		throw error;

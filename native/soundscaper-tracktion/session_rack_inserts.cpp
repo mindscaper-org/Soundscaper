@@ -8,6 +8,7 @@
 #include "session_audacity_dynamics.h"
 #include "session_band_dynamics.h"
 #include "session_rack_settings.h"
+#include "session_saved_compressor.h"
 #include "session_saved_limiter.h"
 
 #include <algorithm>
@@ -234,6 +235,7 @@ public:
 		const auto values = settings.initialise();
 		if constexpr (requires { Filter::allocate(processor, rate, channels, values); })
 			Filter::allocate(processor, rate, channels, values);
+		if constexpr (requires { Filter::readCurves(processor, state); }) Filter::readCurves(processor, state);
 		Filter::prepare(&processor, rate, &values);
 		reset();
 	}
@@ -258,6 +260,9 @@ public:
 			const auto width = keyed ? static_cast<std::size_t>(buffer->getNumChannels()) - programme : programme;
 			Filter::processKeyed(&processor, planes, programme, detector, width, start, frames);
 		}
+		else if constexpr (requires { Filter::processOnTimeline(&processor, planes, programme, start, frames, startTime, rate); })
+			Filter::processOnTimeline(&processor, planes, programme, start, frames,
+				context.editTime.getStart().inSeconds() + static_cast<double>(skip) / rate, rate);
 		else Filter::process(&processor, planes, programme, start, frames);
 	}
 
@@ -281,6 +286,12 @@ public:
 	{
 		if constexpr (requires { Filter::analysis(processor); }) return Filter::analysis(processor);
 		return {};
+	}
+
+	void setControlPreview(std::size_t index, std::optional<float> value)
+		requires requires (typename Filter::State& target) { Filter::preview(target, index, value); }
+	{
+		Filter::preview(processor, index, value);
 	}
 
 private:
@@ -317,6 +328,7 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<MultibandInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<AudacityCompressorInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<AudacityLimiterInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<SavedCompressorInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<SavedLimiterInsert>>();
 }
 
@@ -334,6 +346,22 @@ juce::var dispatchRackEffectSettings(Session& session, const juce::DynamicObject
 			return peer_reply::transportView(session);
 	}
 	throw std::invalid_argument("The Tracktion rack insert is unavailable");
+}
+
+juce::var dispatchSavedCompressorPreview(Session& session, const juce::DynamicObject& request)
+{
+	using namespace peer_request;
+	requireFields(request, { "rackId", "control", "value" });
+	auto* plugin = dynamic_cast<RackInsertPlugin<SavedCompressorInsert>*>(findRackInsert(*session.state->edit, request));
+	if (!plugin) throw std::invalid_argument("The Soundscaper Compressor is unavailable");
+	const auto name = text(request, "control", 9);
+	const auto& controls = SavedCompressorInsert::controls;
+	const auto found = std::find_if(controls.begin(), controls.end(), [&](const auto& control) { return name == control.name; });
+	if (found == controls.end()) throw std::invalid_argument("The Soundscaper Compressor control is invalid");
+	const auto preview = request.getProperty("value").isVoid() ? std::nullopt
+		: std::optional{static_cast<float>(rackSetting(request, "value", found->minimum, found->maximum))};
+	plugin->setControlPreview(static_cast<std::size_t>(found - controls.begin()), preview);
+	return peer_reply::transportView(session);
 }
 
 juce::var dispatchRackDynamicsAnalysis(Session& session, const juce::DynamicObject& request)

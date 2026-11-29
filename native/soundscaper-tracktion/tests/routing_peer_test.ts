@@ -21,6 +21,7 @@ import { multichannelGateCases, multichannelGateProject } from './multichannel_g
 import { audacityDynamicsReference, multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
+import { savedCompressorAutomationProject, savedCompressorReference } from './saved_compressor_fixture.ts';
 import { savedLimiterCases, savedLimiterProject } from './saved_limiter_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
 import { implicitSurroundProject, implicitSurroundRoutes, surroundRouteStep, tracktionSurroundProject } from './surround_routing_fixture.ts';
@@ -238,6 +239,67 @@ test('Tracktion renders a long Audacity Echo clip repeat beyond the source and t
 		assert.ok(Math.abs(rendered.readFloatLE(frame * 8 + 4) - right) < 2e-6, `right at ${frame}`);
 	}
 });
+
+test('Tracktion renders the saved Compressor soft knee and keeps anti-phase stereo linked', async () => {
+	const sampleRate = 48_000;
+	const source = { id: 'source', sampleRate, frameCount: 48_000, channelCount: 2 };
+	const project = createSoundscaperProject({ sampleRate, sources: [source],
+		clips: [{ id: 'clip', sourceId: source.id, durationFrames: source.frameCount }],
+		tracks: [{ id: 'programme', clipIds: ['clip'], effects: [{ id: 'compressor', type: 'compressor', enabled: true, params: {} }] }],
+	});
+	const input = Float32Array.from({ length: source.frameCount }, (_, frame) => {
+		if (frame < 500) return 0;
+		const peak = frame < 12_000 || frame >= 24_000 ? .125 : .75;
+		return frame % 32 < 16 ? peak : -peak;
+	});
+	const wave = pcm16Fixture([input, input.map(value => -value)], sampleRate);
+	const output = await renderLegacyRouting(project, source, 0, source.frameCount, { wave });
+	// The original Chromium/WebKit DynamicsCompressorNode has 288 frames of delay at 48 kHz.
+	assert.equal(output.readFloatLE(499 * 8), 0);
+	assert.notEqual(output.readFloatLE(500 * 8), 0);
+	for (const [frame, expected] of [[800, .03991221], [4096, .11191739], [10240, .15792681], [12321, .70560008],
+		[18432, .70454955], [24321, .11902332], [27648, .14547449], [44032, .1617858]] as const) {
+		const offset = (frame - 288) * 8;
+		assert.ok(Math.abs(output.readFloatLE(offset) - expected) < 2e-5, `left at ${frame}: ${output.readFloatLE(offset)}`);
+		assert.ok(Math.abs(output.readFloatLE(offset + 4) + expected) < 2e-5, `right at ${frame}`);
+	}
+});
+
+test('Tracktion renders the saved Compressor at its original control clock with all five authored curves', async () => {
+	const { project, source, pcm } = savedCompressorAutomationProject();
+	const output = await renderLegacyRouting(project, source, 0, source.frameCount, { wave: pcm16Fixture(pcm, source.sampleRate) });
+	for (const [frame, expected] of savedCompressorReference) {
+		assert.ok(Math.abs(output.readFloatLE(frame * 8) - expected) < 2e-5, `left at ${frame}: ${output.readFloatLE(frame * 8)}`);
+		assert.ok(Math.abs(output.readFloatLE(frame * 8 + 4) + .5 * expected) < 2e-5, `right at ${frame}: ${output.readFloatLE(frame * 8 + 4)}`);
+	}
+});
+
+for (const [scope, sampleRate, first, last] of [['clip', 44_100, .13200712, .34859034], ['master', 192_000, .05702616, .13375323]] as const) {
+	test(`Tracktion compensates the saved Compressor on the ${scope} at ${sampleRate} Hz`, async () => {
+		const frameCount = 3329;
+		const source = { id: 'mono', sampleRate, frameCount, channelCount: 1 };
+		const params = { threshold: 0, knee: 0, ratio: 1 };
+		const effect = { id: 'compressor', type: 'compressor', enabled: true, params };
+		const project = createSoundscaperProject({ sampleRate, sources: [source], masterChannels: 1,
+			tracks: [{ id: 'programme', clipIds: ['clip'] }],
+			clips: [{ id: 'clip', sourceId: source.id, durationFrames: frameCount, effects: scope === 'clip' ? [effect] : [] }],
+			master: { effects: scope === 'master' ? [effect] : [] },
+		});
+		const dry = new Float32Array(frameCount);
+		dry[2104] = .25;
+		dry[frameCount - 1] = .5;
+		const wave = pcm16Fixture([dry], sampleRate);
+		const output = await renderLegacyRouting(project, source, 0, frameCount, { wave });
+		const dryProject = createSoundscaperProject({ ...project, master: { ...project.master, effects: [] },
+			clips: project.clips.map(clip => ({ ...clip, effects: [] })) });
+		const baseline = await renderLegacyRouting(dryProject, source, 0, frameCount, { wave });
+		for (let frame = 0; frame < frameCount; frame++) {
+			// The original node's output at each impulse, scaled by the surrounding mono routing.
+			const expected = baseline.readFloatLE(frame * 8) * (frame === 2104 ? first / .25 : last / .5);
+			assert.ok(Math.abs(output.readFloatLE(frame * 8) - expected) < 2e-6, `${scope} at ${frame}: ${output.readFloatLE(frame * 8)}`);
+		}
+	});
+}
 
 for (const scenario of savedLimiterCases) test(`Tracktion renders the saved Limiter on the ${scenario.label}`, async () => {
 	const { project, source, pcm, expected, keySource, keyPcm } = savedLimiterProject(scenario);

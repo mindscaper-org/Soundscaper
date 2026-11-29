@@ -96,6 +96,11 @@ The downloaded source archives retain the engine, framework and embedded depende
 The desktop and browser builds enable Tracktion's bundled Signalsmith Stretch and Signalsmith Linear
 implementations for Warp Time. Both MIT licenses ship in the Tracktion notice inventory.
 
+The saved Soundscaper Compressor insert adapts Chromium `156.0.8078.4`
+[`dynamics_compressor.cc`](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.4/third_party/blink/renderer/platform/audio/dynamics_compressor.cc)
+(SHA-256 `14f1ac7ee487ba94d6f244b0efbad5c27c7cbf36ea9aa7abdeab7bf1f1f6e86a`).
+The [three-clause BSD notice](LICENSES/chromium-dynamics-compressor.txt) ships with the Tracktion corresponding-source notices.
+
 ## Soundscaper professional-native desktop payload
 
 OrbitAmp 0.10.1 is built as a VST3 effect from Darwin’s Cat’s pinned source and

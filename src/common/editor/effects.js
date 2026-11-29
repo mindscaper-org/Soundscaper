@@ -20,7 +20,7 @@ import { projectEffectTailFramesV21 } from './project-effect-tail-v21.ts';
 import { nativeFilterTailFrames } from './native-filter-release.ts';
 import { secondsToSampleFrame } from './timeline-time.ts';
 import { parametricEqTailFrames } from './first-party-effects/parametric-eq/coefficients.ts';
-import { DEESSER_EFFECT_DEFINITION, MULTIBAND_COMPRESSOR_EFFECT_DEFINITION, SAVED_LIMITER_EFFECT_DEFINITION,
+import { DEESSER_EFFECT_DEFINITION, MULTIBAND_COMPRESSOR_EFFECT_DEFINITION, SAVED_COMPRESSOR_EFFECT_DEFINITION, SAVED_LIMITER_EFFECT_DEFINITION,
 	bandDynamicsTailSeconds, isBandDynamicsEffect } from './first-party-effects/dynamics/definition.ts';
 import { STANDARD_FILTER_EFFECT_DEFINITIONS } from './first-party-effects/standard/filters-definition.ts';
 import { STANDARD_MODULATION_EFFECT_DEFINITIONS } from './first-party-effects/standard/modulation-definition.ts';
@@ -89,17 +89,7 @@ export const AUDIO_EFFECT_DEFINITIONS = Object.freeze({
 		},
 	},
 	eq: PARAMETRIC_EQ_EFFECT_DEFINITION,
-	compressor: {
-		defaults: { threshold: -24, knee: 30, ratio: 4, attack: 0.003, release: 0.25, makeupGain: 0 },
-		ranges: {
-			threshold: [-100, 0, { unit: 'dB', step: 0.1, taper: 'decibel' }],
-			knee: [0, 40, { unit: 'dB', step: 0.1, taper: 'linear' }],
-			ratio: [1, 20, { unit: ':1', step: 0.1, taper: 'logarithmic' }],
-			attack: [0, 1, { unit: 's', step: 0.001, taper: 'linear' }],
-			release: [0.01, 2, { unit: 's', step: 0.001, taper: 'logarithmic' }],
-			makeupGain: [-24, 24, { unit: 'dB', step: 0.1, taper: 'decibel', automatable: false, automationBlockReason: 'Makeup gain currently changes the native effect graph topology.' }],
-		},
-	},
+	compressor: SAVED_COMPRESSOR_EFFECT_DEFINITION,
 	limiter: SAVED_LIMITER_EFFECT_DEFINITION,
 	gate: {
 		defaults: { threshold: -50, attack: 0.005, hold: 0.05, release: 0.1, rangeDb: -80 },

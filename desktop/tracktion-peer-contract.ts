@@ -90,7 +90,7 @@ export type TracktionReply<Command extends TracktionCommand> = Command extends {
 
 const transportKinds = new Set<TracktionCommand['kind']>([
 	'transportStatus', 'prepareOutput', 'prepareHostedOutput', 'play', 'playSelection', 'stop', 'seek', 'setLoop', 'setPlaybackMonitoring',
-	'setAutomationPreview', 'setRoutingPreview', 'setFilterPreview', 'setRackControl', 'startRecording',
+	'setAutomationPreview', 'setRoutingPreview', 'setFilterPreview', 'setCompressorPreview', 'setRackControl', 'startRecording',
 	'setRackEffectSettings', 'setParametricEq', 'auditionParametricEqBand',
 ]);
 

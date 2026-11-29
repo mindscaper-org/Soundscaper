@@ -8,7 +8,7 @@ import type { EngineRuntimeOptions } from '../common/editor/engine/lifecycle.ts'
 import type { EngineAudioContext, EngineMixerParameterPreview, EnginePlayAtSpeedOptions, EnginePublicApi, EngineRackEffectCommit } from '../common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
-import { createTracktionAutomationPreview, hasTracktionResonantFilter } from './tracktion-automation-preview.ts';
+import { createTracktionAutomationPreview, hasTracktionEffectAutomationPreview } from './tracktion-automation-preview.ts';
 import { tracktionPlaybackFrame } from './tracktion-edit-projection.ts';
 import { createTracktionDynamicsAnalysis, createTracktionRackSettingsControl } from './tracktion-editor-rack-settings.ts';
 import { createTracktionEditorEqControls } from './tracktion-editor-eq-controls.ts';
@@ -93,7 +93,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 	};
 	let active: Readonly<{ project: EngineProject; sessionId: string; rate: number; hostedRate: number | undefined }> | null = null;
 	const automationPreview = createTracktionAutomationPreview(playback, () => active?.sessionId ?? null, serialize,
-		address => hasTracktionResonantFilter(active?.project, address));
+		address => hasTracktionEffectAutomationPreview(active?.project, address));
 	let monitoring: Readonly<{ sessionId: string; rate: number; enabled: boolean; gain: number; pending: Promise<void> }> | null = null;
 	let metronomeEnabled = false;
 	let start: AbortController | null = null;

@@ -5,7 +5,8 @@ import { canUpdateTracktionRackSettings, isTracktionRackSettingsType, readTrackt
 	tracktionRackPluginTypes, type TracktionRackSettingsCommand } from './tracktion-rack-settings-contract.ts';
 
 const effectTypes = new Map(Object.entries(tracktionRackPluginTypes).map(([effect, plugin]): [string, string] => [plugin, effect]));
-const insertPattern = new RegExp(`(<PLUGIN type="(${[...effectTypes.keys()].join('|')})" [^<>]*?soundscaperRackId="([a-f0-9]{64})")([^<>]+)\\/>`, 'gu');
+// Match the opening tag only. Comparing the remaining XML also checks any automation body.
+const insertPattern = new RegExp(`(<PLUGIN type="(${[...effectTypes.keys()].join('|')})" [^<>]*?soundscaperRackId="([a-f0-9]{64})")([^<>]+?)\\/?>`, 'gu');
 const attributePattern = / ([a-zA-Z]+)="([^"]+)"/gu;
 
 function parseSettings(attrs: string) {

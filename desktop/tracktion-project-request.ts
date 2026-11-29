@@ -7,7 +7,8 @@ import { isTracktionFilterControl } from '../src/soundscaper/tracktion-filter-co
 import { isTracktionHostedOutputRate, TRACKTION_HOSTED_OUTPUT_MAX_BLOCKS } from '../src/soundscaper/tracktion-hosted-output-contract.ts';
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
 import { isTracktionRackControl, isTracktionRackControlValue } from '../src/soundscaper/tracktion-rack-control.ts';
-import { validateTracktionRackId, validateTracktionRackSettingsRequest } from '../src/soundscaper/tracktion-rack-settings-contract.ts';
+import { isTracktionCompressorControl, tracktionCompressorControlRange,
+	validateTracktionRackId, validateTracktionRackSettingsRequest } from '../src/soundscaper/tracktion-rack-settings-contract.ts';
 import { validateTracktionEqRequest } from '../src/soundscaper/tracktion-parametric-eq-contract.ts';
 import { readTracktionCompressor, readTracktionTrackOutput } from '../src/soundscaper/tracktion-routing-contract.ts';
 
@@ -72,6 +73,7 @@ const fields = {
 	setAutomationPreview: ['kind', 'sessionId', 'stripId', 'stripKind', 'parameter', 'value'],
 	setRoutingPreview: ['kind', 'sessionId', 'edgeId', 'value'],
 	setFilterPreview: ['kind', 'sessionId', 'filterId', 'control', 'value'],
+	setCompressorPreview: ['kind', 'sessionId', 'rackId', 'control', 'value'],
 	setRackControl: ['kind', 'sessionId', 'pluginId', 'control', 'value'],
 	setRackEffectSettings: ['kind', 'sessionId', 'rackId', 'effectType', 'settings'],
 	setParametricEq: ['kind', 'sessionId', 'eqId', 'settings', 'immediate'],
@@ -140,6 +142,14 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 		if (typeof request.filterId !== 'string' || !/^[a-f0-9]{64}$/u.test(request.filterId) || !isTracktionFilterControl(request.control)
 			|| (request.value !== null && !isTracktionAutomationValue(request.value, request.control === 'q' ? [.1, 30] : [10, 24_000]))) {
 			throw new TypeError('Invalid Tracktion filter preview.');
+		}
+		return request as TracktionProjectCommand;
+	}
+	if (kind === 'setCompressorPreview') {
+		validateTracktionRackId(request.rackId);
+		if (!isTracktionCompressorControl(request.control)
+			|| (request.value !== null && !isTracktionAutomationValue(request.value, tracktionCompressorControlRange(request.control)))) {
+			throw new TypeError('Invalid Tracktion Compressor preview.');
 		}
 		return request as TracktionProjectCommand;
 	}

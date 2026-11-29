@@ -127,6 +127,25 @@ test('updates saved Limiter ceiling and release in place and rebuilds for lookah
 	assert.equal(tracktionLiveRackChange(snapshot(edited), snapshot(changedDelay), changedDelay), null);
 });
 
+test('updates Compressor makeup on the playing Edit while preserving an authored threshold curve', () => {
+	function withCompressor(makeupGain: number, threshold: number) {
+		const effects = [{ id: 'compressor', type: 'compressor', params: { makeupGain }, enabled: true }];
+		return createSoundscaperProject({ ...project, tracks: project.tracks.map(track => ({ ...track, effects })),
+			automationLanes: [{ id: 'threshold', address: { kind: 'effect', strip: { kind: 'track', id: 'track' },
+				effectId: 'compressor', parameterId: 'threshold' }, timebase: 'absolute-samples',
+				points: [{ id: 'point', position: 0, value: threshold }], segments: [] }],
+		});
+	}
+	const before = withCompressor(0, -30);
+	const edited = withCompressor(-12, -30);
+	assert.deepEqual(tracktionLiveRackChange(snapshot(before), snapshot(edited), edited), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('track', 'track', 'compressor'), effectType: 'compressor',
+		settings: { threshold: -24, knee: 30, ratio: 4, attack: .003, release: .25, makeupGain: -12 },
+	});
+	const changedCurve = withCompressor(-12, -18);
+	assert.equal(tracktionLiveRackChange(snapshot(before), snapshot(changedCurve), changedCurve), null);
+});
+
 test('keeps the underlying rack controls callable after installing the Tracktion controls', () => {
 	const engine = { configureRackEffect: () => 8 };
 	const bridge = { request: () => { throw new Error('A stopped editor has no live Tracktion insert'); } };

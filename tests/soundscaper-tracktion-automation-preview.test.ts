@@ -148,3 +148,30 @@ test('resonant cutoff and Q previews target their rack instance independently', 
 	assert.throws(() => readTracktionProjectRequest({ ...command, control: 'slope', value: 12 }), /filter preview/u);
 	assert.throws(() => readTracktionProjectRequest({ ...command, control: 'q', value: 31 }), /filter preview/u);
 });
+
+test('saved Compressor Touch preview can override and restore an authored threshold without changing settings', async () => {
+	const effectId = 'Saved compressor';
+	const address = { kind: 'effect', strip: gain.strip, effectId, parameterId: 'threshold' } as const;
+	const project = createSoundscaperProject({ tracks: [{ id: trackId, type: 'audio', effects: [
+		{ id: effectId, type: 'compressor', enabled: true, params: { threshold: -18 } },
+	] }], automationLanes: [{ id: 'threshold', address, timebase: 'absolute-samples',
+		points: [{ id: 'initial', position: 0, value: -30 }], segments: [] }] });
+	const { edit } = buildLegacyTracktionEdit(project);
+	const rackId = /soundscaperRackId="([a-f0-9]{64})"/u.exec(edit)?.[1];
+	assert.ok(rackId);
+	assert.match(edit, /<SOUNDSCAPERTHRESHOLD>\s*<POINT time="0" value="-30" linear="0"\/>/u);
+	const seen: TracktionProjectCommand[] = [];
+	const sessionId = 'c'.repeat(32);
+	let drain: Promise<void> | undefined;
+	const preview = createTracktionAutomationPreview({ async request(command) { seen.push(readTracktionProjectRequest(command)); } },
+		() => sessionId, run => drain = run(), ({ effectId: candidate }) => candidate === effectId);
+	assert.equal(preview.set(sessionId, { ...address, parameterId: 'makeupGain' }, 0), false);
+	assert.equal(preview.set(sessionId, address, -3), true);
+	await drain;
+	assert.equal(preview.restore(address), true);
+	await drain;
+	const command = { kind: 'setCompressorPreview', sessionId, rackId, control: 'threshold' } as const;
+	assert.deepEqual(seen, [{ ...command, value: -3 }, { ...command, value: null }]);
+	assert.throws(() => readTracktionProjectRequest({ ...command, value: 1 }), /[Cc]ompressor preview/u);
+	assert.throws(() => readTracktionProjectRequest({ ...command, control: 'makeupGain', value: -4 }), /[Cc]ompressor preview/u);
+});

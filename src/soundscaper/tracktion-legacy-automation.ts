@@ -7,10 +7,12 @@ import { effectParameterInventory, stripParameterDescriptor } from '../common/ed
 import { compileAutomationLaneEventsV21 } from '../common/editor/engine/automation-lane-scheduler-v21.ts';
 import type { MixerEndpointV21, MixerStripV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
+import type { ParameterAddress } from '../common/editor/parameter-address.ts';
 import type { RationalInput } from '../common/editor/timeline-time.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
-import { isTracktionFilterControl, isTracktionResonantFilter, type FilterAddress } from './tracktion-filter-contract.ts';
+import { isTracktionFilterControl, isTracktionResonantFilter } from './tracktion-filter-contract.ts';
+import { isTracktionCompressorControl, tracktionCompressorCurveTags } from './tracktion-rack-settings-contract.ts';
 
 type StripParameter = Extract<AutomationLaneV21['address'], { kind: 'strip' }>['parameterId'];
 type StripLane = Readonly<{ lane: AutomationLaneV21; parameter: StripParameter }>;
@@ -32,9 +34,9 @@ export function buildLegacyTracktionAutomation(project: SoundscaperProject, beat
 			continue;
 		}
 		if (address.kind === 'effect') {
-			const descriptor = resonantFilterDescriptor(project, address, buses);
-			if (!descriptor) throw unsupported('target');
-			const tag = address.parameterId === 'q' ? 'SOUNDSCAPERQUALITY' : 'SOUNDSCAPERFREQUENCY';
+			const projection = effectAutomation(project, address, buses);
+			if (!projection) throw unsupported('target');
+			const { tag, descriptor } = projection;
 			const key = effectKey(address.strip, address.effectId);
 			effects.set(key, (effects.get(key) ?? '') + envelope(compiledPoints(lane, project, beatFrame, descriptor), tag, framesPerSecond));
 			continue;
@@ -68,15 +70,20 @@ function effectKey(source: MixerEndpointV21, effectId: string): string {
 	return JSON.stringify([mixerEndpointKeyV21(source), effectId]);
 }
 
-function resonantFilterDescriptor(project: SoundscaperProject, { strip, effectId, elementId, parameterId }: FilterAddress,
+function effectAutomation(project: SoundscaperProject, { strip, effectId, elementId, parameterId }: Extract<ParameterAddress, { kind: 'effect' }>,
 	buses: ReadonlyMap<string, MixerStripV21>) {
-	if (elementId !== undefined || !isTracktionFilterControl(parameterId)) return undefined;
+	if (elementId !== undefined) return undefined;
 	const track = strip.kind === 'track' ? project.tracks.find(({ id }) => id === strip.id) : undefined;
 	const owner = strip.kind === 'master' ? project.master : strip.kind === 'mixer-node' ? buses.get(strip.id) : track?.type === 'audio' ? track : undefined;
 	const effect = owner?.effects.find(({ id }) => id === effectId);
-	if (!effect || !isTracktionResonantFilter(effect.type)) return undefined;
-	return effectParameterInventory(strip, effect, { sampleRate: project.sampleRate }).descriptors.find(({ address, automatable }) =>
+	if (!effect) return undefined;
+	const tag = effect.type === 'compressor' && isTracktionCompressorControl(parameterId) ? tracktionCompressorCurveTags[parameterId]
+		: isTracktionResonantFilter(effect.type) && isTracktionFilterControl(parameterId)
+			? (parameterId === 'q' ? 'SOUNDSCAPERQUALITY' : 'SOUNDSCAPERFREQUENCY') : undefined;
+	if (!tag) return undefined;
+	const descriptor = effectParameterInventory(strip, effect, { sampleRate: project.sampleRate }).descriptors.find(({ address, automatable }) =>
 		automatable && address.kind === 'effect' && address.parameterId === parameterId);
+	return descriptor && { tag, descriptor };
 }
 
 function stockPoints(lane: AutomationLaneV21, gain: boolean, project: SoundscaperProject,

@@ -42,6 +42,20 @@ export const MULTIBAND_COMPRESSOR_EFFECT_DEFINITION = Object.freeze({
 	},
 });
 
+/** Parameter contract for the Web Audio compressor stored in older projects. */
+export const SAVED_COMPRESSOR_EFFECT_DEFINITION = {
+	defaults: { threshold: -24, knee: 30, ratio: 4, attack: .003, release: .25, makeupGain: 0 },
+	ranges: {
+		threshold: [-100, 0, { unit: 'dB', step: .1, taper: 'decibel' }],
+		knee: [0, 40, { unit: 'dB', step: .1, taper: 'linear' }],
+		ratio: [1, 20, { unit: ':1', step: .1, taper: 'logarithmic' }],
+		attack: [0, 1, { unit: 's', step: .001, taper: 'linear' }],
+		release: [.01, 2, { unit: 's', step: .001, taper: 'logarithmic' }],
+		makeupGain: [-24, 24, { unit: 'dB', step: .1, taper: 'decibel', automatable: false,
+			automationBlockReason: 'Makeup gain currently changes the native effect graph topology.' }],
+	},
+} as const;
+
 /** Parameter contract for the sample-peak limiter stored in older projects. */
 export const SAVED_LIMITER_EFFECT_DEFINITION = {
 	defaults: { ceiling: -1, lookahead: .005, release: .1 },

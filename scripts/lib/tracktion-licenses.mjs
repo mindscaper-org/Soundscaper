@@ -20,6 +20,7 @@ export async function tracktionNotices(repositoryRoot) {
 	}
 	noticeFiles.push(['tracktion/README.md', join(sources.tracktion, 'README.md')]);
 	const result = new Map(await Promise.all(noticeFiles.map(async ([name, path]) => [name, await readFile(path)])));
+	const chromiumNotice = await readFile(join(repositoryRoot, 'LICENSES/chromium-dynamics-compressor.txt'), 'utf8');
 	result.set('CORRESPONDING-SOURCE.txt', Buffer.from([
 		'Soundscaper Tracktion Engine and JUCE source and build materials',
 		'The exact upstream archives and their SHA-256 digests are in sources.json.',
@@ -28,6 +29,8 @@ export async function tracktionNotices(repositoryRoot) {
 		'Authenticated archive extraction: scripts/lib/tracktion-sources.mjs',
 		'WASM build and toolchain pin: scripts/probe-tracktion-wasm.mjs',
 		'',
+		'The saved Soundscaper Compressor insert adapts Chromium 156.0.8078.4 dynamics_compressor.cc.',
+		chromiumNotice,
 	].join('\n')));
 	return result;
 }

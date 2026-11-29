@@ -5,7 +5,7 @@ import type { TracktionAutomationCommand, TracktionAutomationPage } from './trac
 import type { TracktionEffectCommand, TracktionEffectInstallation, TracktionEffectPage } from './tracktion-effect-contract.ts';
 import type { TracktionFilterControl } from './tracktion-filter-contract.ts';
 import type { DynamicsAnalysisWindow } from '../common/editor/engine/dynamics-analysis-telemetry.ts';
-import type { TracktionDynamicsAnalysisRequest, TracktionRackSettingsCommand } from './tracktion-rack-settings-contract.ts';
+import type { TracktionCompressorControl, TracktionDynamicsAnalysisRequest, TracktionRackSettingsCommand } from './tracktion-rack-settings-contract.ts';
 import type { TracktionRackControlCommand } from './tracktion-rack-control.ts';
 import type { TracktionEqControl, TracktionEqSpectrum, TracktionEqSpectrumRequest } from './tracktion-parametric-eq-contract.ts';
 import type { TracktionHostedOutputCommand, TracktionHostedOutputPacket } from './tracktion-hosted-output-contract.ts';
@@ -120,6 +120,7 @@ export type TracktionTransportCommand =
 		{ stripKind: 'master'; stripId: null } | { stripKind: 'track' | 'mixer-node'; stripId: string })>
 	| Readonly<{ kind: 'setRoutingPreview'; edgeId: string; value: number | null }>
 	| Readonly<{ kind: 'setFilterPreview'; filterId: string; control: TracktionFilterControl; value: number | null }>
+	| Readonly<{ kind: 'setCompressorPreview'; rackId: string; control: TracktionCompressorControl; value: number | null }>
 	| TracktionRackControlCommand
 	| TracktionRackSettingsCommand
 	| TracktionEqControl
