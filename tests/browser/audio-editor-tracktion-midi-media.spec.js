@@ -1,0 +1,110 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import { expect, test } from './audio-editor-test-fixtures.js';
+import {
+	bootEditor, chooseNestedCommandAction, clipByName, closeClipProperties, disableNativeSavePicker, importFiles, openClipProperties,
+} from './audio-editor-test-helpers.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
+
+test.use({ bypassCSP: true });
+
+test('the existing Reverse control sends synthesized MIDI audio to Tracktion playback and export', async ({ page }) => {
+	const { editor, clip } = await setup(page, [note('low', 69, 0, 12_000), note('high', 81, 36_000, 12_000)]);
+	await selectInstrument(page, editor, clip, 'sine');
+	const properties = await openClipProperties(page, editor, clip);
+	const reverse = properties.getByRole('switch', { name: 'Reverse', exact: true });
+	await reverse.click();
+	await expect(reverse).toBeChecked();
+	await closeClipProperties(properties);
+
+	const exported = await exportSamples(page, editor);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }]);
+	const playback = await listen(page, editor);
+	for (const samples of [exported, playback]) {
+		assertTone(samples, 3_000, 880);
+		assertTone(samples, 39_000, 440);
+		expect(samples.slice(16_000, 32_000).every(value => Math.abs(value) < .0001)).toBe(true);
+		// A reversed release grows more slowly than a reversed attack fades.
+		const sourceFrame = 47_703;
+		const amplitude = Math.min(1, (48_000 - sourceFrame) / 384) * 100 / 127 * .18;
+		const expected = Math.SQRT1_2 * Math.tanh(amplitude * Math.sin(2 * Math.PI * 880 * (sourceFrame - 36_000) / 48_000));
+		expect(Math.abs(samples[48_000 - sourceFrame - 1] - expected)).toBeLessThan(.001);
+	}
+});
+
+test('Audio warp and transients changes the source rate of a MIDI clip through Tracktion', async ({ page }) => {
+	const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)]);
+	await clip.press('Enter');
+	await chooseNestedCommandAction(page, editor, 'Effect', ['Pitch and tempo', 'Audio warp and transients']);
+	const warp = page.getByRole('dialog', { name: 'Audio warp and transients', exact: true });
+	await warp.getByRole('button', { name: 'Create identity warp map', exact: true }).click();
+	await expect(warp).toContainText('Identity warp map created.');
+	await warp.getByLabel('Outer position', { exact: true }).fill('24000');
+	await warp.getByLabel('Source sample', { exact: true }).fill('36000');
+	await warp.getByRole('button', { name: 'Add marker', exact: true }).click();
+	await expect(warp.getByLabel('Marker 1 source sample', { exact: true })).toHaveValue('36000/1');
+	await warp.getByRole('button', { name: 'Close', exact: true }).click();
+	const exported = await exportSamples(page, editor);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }]);
+	for (const samples of [exported, await listen(page, editor)]) {
+		assertTone(samples, 12_000, 660);
+		assertTone(samples, 30_000, 220);
+	}
+});
+
+for (const instrument of ['fluidsynth', 'libadlmidi']) test(`${instrument} sources reach Tracktion after an Instrument change`, async ({ page }) => {
+	const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)]);
+	await selectInstrument(page, editor, clip, instrument);
+	const exported = await exportSamples(page, editor);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }]);
+	const played = await listen(page, editor);
+	for (const samples of [exported, played]) {
+		expect(Math.max(...samples.slice(12_000, 16_800).map(Math.abs))).toBeGreaterThan(.002);
+	}
+	const differences = exported.slice(12_000, 16_800).map((value, index) => Math.abs(value - played[index + 12_000]));
+	expect(Math.max(...differences)).toBeLessThan(.00015);
+});
+
+function note(id, pitch, startFrame, durationFrames) {
+	return { id, pitch, startFrame, durationFrames, channel: 0, velocity: 100 };
+}
+
+async function setup(page, notes) {
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	const buffer = Buffer.from(writeMidiFile({ sampleRate: 48_000, tempos: [], signatures: [], tracks: [
+		{ name: 'MIDI source', durationFrames: 48_000, notes },
+	] }));
+	await importFiles(editor, [{ name: 'MIDI source.mid', mimeType: 'audio/midi', buffer }]);
+	return { editor, clip: clipByName(editor, 'MIDI source') };
+}
+
+async function selectInstrument(page, editor, clip, instrument) {
+	await clip.click();
+	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
+	const select = editor.getByRole('combobox', { name: 'Instrument', exact: true });
+	await select.selectOption(instrument);
+	await expect(select).toHaveValue(instrument);
+	await expect(editor.getByText('All changes saved locally', { exact: true })).toBeVisible();
+}
+
+async function listen(page, editor) {
+	await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 })
+		.toBeGreaterThan(44_000);
+	return await page.evaluate(() => globalThis.__tracktionListening.streams[0]);
+}
+
+function assertTone(samples, start, frequency) {
+	const range = samples.slice(start, start + 4_800);
+	expect(range).toHaveLength(4_800);
+	expect(Math.max(...range.map(Math.abs))).toBeGreaterThan(.02);
+	const cycles = range.filter((value, index) => index > 0 && range[index - 1] <= 0 && value > 0).length;
+	expect(Math.abs(cycles - frequency / 10)).toBeLessThanOrEqual(1);
+}

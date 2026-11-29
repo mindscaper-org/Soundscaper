@@ -39,10 +39,11 @@ interface MidiClipProjection {
 	readonly mix?: ReadonlyMap<number, string> | undefined;
 }
 
-export function legacyMidiInstrument(track: AudioTrackLeaf): LegacyInstrument | undefined {
+export function legacyMidiInstrument(track: AudioTrackLeaf, timelineOnly: boolean): LegacyInstrument | 'source' | undefined {
 	const data = readMidiTrack(track);
 	if (!data) return undefined;
 	if (Object.keys(track.opaqueExtensions).some((key) => key !== MIDI_EXTENSION_KEY)) unsupportedMidi('track extensions');
+	if (timelineOnly && (data.instrument === 'libadlmidi' || data.instrument === 'fluidsynth')) return 'source';
 	if (typeof data.instrument !== 'string' || !Object.hasOwn(shapes, data.instrument)) unsupportedMidi('instrument');
 	return { waveform: shapes[data.instrument]!, ...(data.program === undefined ? {} : { program: data.program }) };
 }

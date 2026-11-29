@@ -124,6 +124,14 @@ when the editor links pitch and tempo. Ordinary varispeed playback scales the
 same clip clock again. The temporary Edit seeks and renders with the same
 timing and pitch while MIDI file delivery retains the authored note pitches.
 
+The regular editor stages reversed and warped MIDI as Tracktion wave clips.
+Tracktion applies the transform to the synthesized source, including its
+attacks, releases and controller changes, then applies the clip and mixer
+processing. FluidSynth and libADLMIDI supply their PCM through the same source
+path. The project continues to own the instrument and editable MIDI data.
+On tracks with both wave and inline MIDI clips, the inline oscillators live
+on their own clips and the track receives both signals.
+
 The Soundscaper transport lets Tracktion stage the Edit before preparing any
 StaffPad clip caches. The compatibility graph requests its cache when it
 takes over playback or a preview. A live handoff to that graph waits for the

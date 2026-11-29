@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import { legacySoundscaperArchive } from '../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
 import { stemProject } from '../src/common/editor/controller/export/temporary-export.ts';
+import { withClipLoop } from '../src/common/editor/audio-clip-loop.ts';
 import { createMidiClip, createMidiTrack } from '../src/common/editor/midi-factory.ts';
 import { projectTrackFolderMediaStateV12, TRACK_FOLDER_STATE_PROJECTION_MARKER } from '../src/common/editor/track-folder-media-runtime.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -13,6 +14,50 @@ import { stageLegacyTracktionArchive } from '../src/soundscaper/tracktion-legacy
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
 import { rewriteScapeManifest } from './helpers/scape-archive-rewrite.js';
 import { tracktionFolderProject } from './helpers/tracktion-folder-project.ts';
+
+test('plays reversed MIDI as a trimmed WaveClip alongside inline notes on the same track', () => {
+	const note = { id: 'voice', pitch: 69, startFrame: 0, durationFrames: 48_000, channel: 0, velocity: 100 };
+	const clip = { sourceDurationFrames: 24_000, durationFrames: 24_000, sourceStartFrame: 6_000, notes: [note] };
+	const first = createMidiClip({ ...clip, id: 'reversed', title: 'Reversed', sourceId: 'backward', reversed: true });
+	const second = createMidiClip({ ...clip, id: 'score', title: 'Score', sourceId: 'forward', timelineStartFrame: 48_000 });
+	const project = createSoundscaperProject({ sampleRate: 48_000, clips: [first, second],
+		sources: ['backward', 'forward'].map(id => ({ id, frameCount: 48_000, channelCount: 1 })),
+		tracks: [createMidiTrack({ id: 'keys', clipIds: [first.id, second.id] })],
+	});
+	assert.ok(projectForTracktionEdit(project));
+	const { edit, omitMedia } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	assert.match(edit, /<AUDIOCLIP [^>]*name="Reversed" start="0" length="0\.5" offset="0\.375"[^>]*isReversed="1"/u);
+	assert.match(edit, /<MIDICLIP [^>]*name="Score"[^>]*>\s*<SEQUENCE[\s\S]+?<PLUGIN [^>]*type="4osc"/u);
+	assert.doesNotMatch(edit.split('<AUDIOCLIP')[0]!, /type="4osc"/u);
+	assert.equal(omitMedia('backward'), false);
+	assert.equal(omitMedia('forward'), true);
+	assert.throws(() => buildLegacyTracktionEdit(project), /legacy MIDI clip processing/u);
+
+	const loop = { ...first, durationFrames: 48_000, opaqueExtensions: withClipLoop(first.opaqueExtensions, { periodFrames: 24_000, offsetFrames: 0 }) };
+	assert.equal(projectForTracktionEdit({ ...project, clips: [loop, second] }), null);
+});
+
+test('projects warped MIDI and library instruments through their playable waveform sources', () => {
+	const clip = createMidiClip({ id: 'notes', sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000,
+		notes: [{ id: 'middle', pitch: 69, startFrame: 12_000, durationFrames: 24_000, channel: 0, velocity: 100 }],
+	});
+	for (const instrument of ['sine', 'fluidsynth', 'libadlmidi'] as const) {
+		const project = createSoundscaperProject({ sampleRate: 48_000,
+			sources: [{ id: 'source', frameCount: 48_000, channelCount: instrument === 'sine' ? 1 : 2 }],
+			tracks: [createMidiTrack({ id: 'keys', instrument, clipIds: [clip.id] })],
+			clips: [instrument !== 'sine' ? clip : { ...clip, warpMap: { feature: 'audio-warp', points: [
+				{ outer: 0, source: 0, mode: 'forward' }, { outer: 24_000, source: 36_000, mode: 'forward' },
+				{ outer: 48_000, source: 48_000, mode: 'forward' },
+			] } }],
+		});
+		assert.ok(projectForTracktionEdit(project), instrument);
+		const { edit, omitMedia } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+		assert.match(edit, /<AUDIOCLIP [^>]*source="media\/\w+\.wav"/u);
+		assert.doesNotMatch(edit, /<MIDICLIP|type="4osc"/u);
+		assert.equal(omitMedia('source'), false);
+		if (instrument === 'sine') assert.match(edit, /<POINT time="0\.5" sourceFrame="36000"\/>/u);
+	}
+});
 
 test('a MIDI edge fade applies to the clip oscillator before the shared track rack', () => {
 	const clip = createMidiClip({ id: 'notes', sourceId: 'source', durationFrames: 24_000, fadeInFrames: 96,
