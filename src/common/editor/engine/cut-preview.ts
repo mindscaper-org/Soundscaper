@@ -4,6 +4,7 @@ import { audioBufferChannels, clampFrame } from './buffer-math.ts';
 import { createAnalyser } from './effect-rack.ts';
 import { playbackOutputDestination } from './playback-output.ts';
 import { resetPlaybackSession } from './playback-session.ts';
+import { capturePlaybackSourceResolver } from './playback-source-resolver.ts';
 import { ScheduledParameterRegistry } from './scheduled-parameter-registry.ts';
 import { createStripMeterAnalyserBankV21 } from './strip-meter-analyser-bank-v21.ts';
 import { soundscaperNativeAudioDestination } from '../soundscaper-native-audio-renderer.ts';
@@ -221,6 +222,7 @@ export const engineCutPreviewMethods = {
 				project, trackId: String(track.id), cutStart: start, cutEnd: end, beforeStart, afterEnd, signal: pending.signal,
 			}) : null;
 			if (!isCurrent()) return;
+			if (!native && this.cutPreviewRenderer) capturePlaybackSourceResolver(this);
 			const rendered = native ?? await this.renderMix({ startFrame: joinedRanges[0]!.startFrame, endFrame: joinedRanges.at(-1)!.endFrame,
 				joinedRanges, outputFrames: totalFrames, trackId: track.id, includeTail: false,
 				respectMuteSolo: true, signal: pending.signal });

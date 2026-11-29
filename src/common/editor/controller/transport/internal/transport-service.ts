@@ -51,10 +51,11 @@ export function createEditorTransportService<Project extends TransportProject = 
 	const cutMetronome = createCutPreviewMetronome();
 	let foregroundPlayPreparation: symbol | null = null;
 	let transportRequestGeneration = 0;
+	const preparePlayback = engine.setFallbackPlaybackSourcePreparer ? async () => undefined : beginPlaybackCachePreparation;
 	const scrubbing = createTimePitchScrub({ engine, getProject, normalizeFrame: normalizePlaybackFrame,
 		blocked: () => state.disposed || Boolean(state.recordingStarting || state.recordingAdmissionPending || state.timedRecordingPreparing || state.timedRecording || state.recorder),
 		assertSources: () => { if (hasMissingTimelineSources()) throw createLocalizedError(Error, copy, 'localSourcesMissing'); },
-		prepare: (project, abortController) => beginPlaybackCachePreparation(project, { abortController }),
+		prepare: (project, abortController) => preparePlayback(project, { abortController }),
 	});
 
 	function requireProject(): Project {
@@ -127,7 +128,7 @@ export function createEditorTransportService<Project extends TransportProject = 
 		if (preservePitch) setLocalizedStatus(setStatus, copy, "playAtSpeedPreparing");
 		else publishDocumentSnapshot();
 		try {
-			await beginPlaybackCachePreparation(snapshot, { abortController: abort });
+			await preparePlayback(snapshot, { abortController: abort });
 			throwIfAborted(abort.signal);
 			if (snapshot !== getProject()) throw abortError();
 			engine.setPlayRange?.(null);
@@ -181,7 +182,7 @@ export function createEditorTransportService<Project extends TransportProject = 
 			cancelPlayAtSpeedPreparation();
 			cancelPlaybackCachePreparation();
 			const snapshot = requireProject();
-			await beginPlaybackCachePreparation(snapshot);
+			await preparePlayback(snapshot);
 			if (generation !== transportRequestGeneration || snapshot !== getProject()) return;
 			return engine.playCutPreview({ startFrame: selection.startFrame, endFrame: selection.endFrame, trackIds: selection.trackIds });
 		}
@@ -207,7 +208,7 @@ export function createEditorTransportService<Project extends TransportProject = 
 			const preparation = Symbol('foreground-play-preparation');
 			foregroundPlayPreparation = preparation;
 			try {
-				await beginPlaybackCachePreparation(snapshot);
+				await preparePlayback(snapshot);
 				if (generation !== transportRequestGeneration || foregroundPlayPreparation !== preparation || snapshot !== getProject()) return;
 				if (spectral) return await playSpectralSelection(engine, spectral, () => generation === transportRequestGeneration && foregroundPlayPreparation === preparation, { clockedStart: state.metronomeEnabled });
 				engine.setPlaybackFrequencyRange?.(null);

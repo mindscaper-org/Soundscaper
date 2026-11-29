@@ -56,6 +56,7 @@ test('independent MIDI clip speed and pitch and project playback speed use Track
 	await disableNativeSavePicker(page);
 	await observeTracktionRenders(page);
 	await installTracktionListeningCapture(page);
+	await observeStaffPad(page);
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	const buffer = Buffer.from(writeMidiFile({ sampleRate: 48_000, tempos: [], signatures: [], tracks: [
 		{ name: 'Retimed voice', durationFrames: 96_000, notes: [
@@ -97,7 +98,60 @@ test('independent MIDI clip speed and pitch and project playback speed use Track
 	expect(pcm.slice(2_700, 4_500).every(sample => Math.abs(sample) < .0001)).toBe(true);
 	assertTone(pcm, 6_000, 1_318.51);
 	assertTone(pcm, 13_200, 1_479.98);
+	expect(await page.evaluate(() => globalThis.staffPadPlaybacks)).toBe(0);
 });
+
+test('MIDI formant-preserving playback still renders its source on demand', async ({ page }) => {
+	await observeStaffPad(page);
+	await page.addInitScript(() => {
+		globalThis.compatibilityPcm = [];
+		const start = AudioBufferSourceNode.prototype.start;
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			if (this.context instanceof AudioContext && this.buffer) {
+				globalThis.compatibilityPcm.push(Array.from(this.buffer.getChannelData(0).slice(0, 4_800)));
+			}
+			return Reflect.apply(start, this, args);
+		};
+	});
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	const buffer = Buffer.from(writeMidiFile({ sampleRate: 48_000, tempos: [], signatures: [], tracks: [
+		{ name: 'Voice finish', durationFrames: 192_000, notes: [
+			{ id: 'n', pitch: 69, velocity: 100, channel: 0, startFrame: 0, durationFrames: 192_000 },
+		] },
+	] }));
+	await importFiles(editor, [{ name: 'Voice finish.mid', mimeType: 'audio/midi', buffer }]);
+	const properties = await openClipProperties(page, editor, clipByName(editor, 'Voice finish'));
+	await commitInput(clipField(properties, 'pitchCents'), '7');
+	await chooseClipMediaSetting(properties, 'Optimize for voice / preserve formants');
+	await expectClipMediaSettingChecked(properties, 'Optimize for voice / preserve formants', true);
+	await closeClipProperties(properties);
+	expect(await page.evaluate(() => globalThis.staffPadPlaybacks)).toBe(0);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.staffPadPlaybacks)).toBe(1);
+	await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+	await expect.poll(() => page.evaluate(() => globalThis.compatibilityPcm.some(samples =>
+		samples.some(sample => Math.abs(sample) > .02)))).toBe(true);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+});
+
+async function observeStaffPad(page) {
+	await page.addInitScript(() => {
+		globalThis.staffPadPlaybacks = 0;
+		globalThis.Worker = new Proxy(globalThis.Worker, {
+			construct(target, args) {
+				const worker = Reflect.construct(target, args);
+				if (args[1]?.name === 'audacity-staffpad-render') {
+					const post = worker.postMessage.bind(worker);
+					worker.postMessage = (message, ...options) => {
+						if (message?.type === 'render') globalThis.staffPadPlaybacks++;
+						post(message, ...options);
+					};
+				}
+				return worker;
+			},
+		});
+	});
+}
 
 function assertTone(samples, start, expected) {
 	const portion = samples.slice(start, start + 4_800);

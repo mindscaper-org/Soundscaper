@@ -124,6 +124,11 @@ when the editor links pitch and tempo. Ordinary varispeed playback scales the
 same clip clock again. The temporary Edit seeks and renders with the same
 timing and pitch while MIDI file delivery retains the authored note pitches.
 
+The Soundscaper transport lets Tracktion stage the Edit before preparing any
+StaffPad clip caches. The compatibility graph requests its cache when it
+takes over playback or a preview. A live handoff to that graph waits for the
+edited sources and can be canceled with the transport.
+
 The Tracktion playback Edit uses the authored score's sounding note lengths
 for sustain, sostenuto, and All Notes Off or Omni mode releases. A cold seek
 can restart a pedal-held voice after its key release and honor pedal-up on

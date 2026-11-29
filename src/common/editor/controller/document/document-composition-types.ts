@@ -6,7 +6,7 @@ import type { FramescaperImageSourceV1, FramescaperImageClipV1 } from '../../tim
 import type { ProjectDocumentBody } from '../../project-document-body-types.ts';
 import type { HistoryOperationMetadata } from './internal/history-operation-metadata.ts';
 
-import type { EnginePublicApi } from '../../engine/public-api.ts';
+import type { EngineFallbackPlaybackSources, EnginePublicApi } from '../../engine/public-api.ts';
 import type { EditorCommandCapabilities } from './internal/command-capability-policy.ts';
 import type { EditorControllerLifetime } from '../shared/lifecycle.ts';
 import type { ControllerDocumentScope } from './controller-document-scope.ts';
@@ -142,7 +142,7 @@ export interface DocumentCompositionDependencies {
 	readonly capabilities: EditorCommandCapabilities;
 	readonly session: DocumentSessionPort;
 	readonly store: DocumentCompositionStore;
-	readonly engine: Pick<EnginePublicApi, 'getPositionFrames' | 'getState' | 'seek'>;
+	readonly engine: Pick<EnginePublicApi, 'getPositionFrames' | 'getState' | 'seek'> & EngineFallbackPlaybackSources;
 	readonly sourceBuffers: ReadonlyMap<string, unknown>;
 	readonly sourcePeaks: ReadonlyMap<string, unknown>;
 	/** The render cache that pins clip renders, and the bin's staged sources retention must keep. */

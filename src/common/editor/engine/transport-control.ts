@@ -339,7 +339,10 @@ async scrub(frame, { durationMs = DEFAULT_SCRUB_FRAME_MS } = {}) {
 			const end = Math.min(this.playbackDurationFrames, start + frameCount);
 			return this.scrubbing && generation === this.scrubGeneration && this.project && end > start ? { start, end } : null;
 		};
-		if (this.scrubAuditioner && (await this.scrubAuditioner(range) || !range())) return this.positionFrame;
+		if (this.scrubAuditioner) {
+			if (await this.scrubAuditioner(range) || !range()) return this.positionFrame;
+			capturePlaybackSourceResolver(this);
+		}
 		const context = await this.getAudioContext();
 		if (projectHasAuthoredAudioWarp(this.project)
 			&& this.getAudioWarpRenderStatus().path === 'exact-offline') {

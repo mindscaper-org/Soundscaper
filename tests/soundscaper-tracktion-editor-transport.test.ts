@@ -13,9 +13,10 @@ import { MockAudioContext } from './helpers/mock-audio-context.js';
 
 const sessionId = 'tracktion-transport';
 
-function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirstSelection = false }: {
+function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirstSelection = false, canOpen = () => true }: {
 	prepareOutput?: () => Promise<void>;
 	refuseFirstSelection?: boolean;
+	canOpen?: () => boolean;
 } = {}) {
 	let cursor = 0;
 	let playing = false;
@@ -38,7 +39,7 @@ function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirs
 	};
 	const playback: TracktionEditorPlayback = {
 		request: request as TracktionEditorPlayback['request'],
-		open: async (_project, _signal, rate) => { rates.push(rate); return sessionId; },
+		open: async (_project, _signal, rate) => { rates.push(rate); return canOpen() ? sessionId : null; },
 		dispose: async () => {},
 		onPlaybackEnded(listener) { playbackEnded = listener; return () => { playbackEnded = undefined; }; },
 	};
@@ -52,6 +53,54 @@ function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirs
 		playbackEnded?.(sessionId, { frame, playing, recording: false });
 	} };
 }
+
+test('a live edit that Tracktion cannot stage prepares fresh sources for the replacement playback', async () => {
+	let supported = true;
+	const context = new MockAudioContext();
+	const { engine, project, commands } = fixture({
+		audioContextFactory: () => context as unknown as AudioContext,
+	}, { canOpen: () => supported });
+	const preparations: unknown[][] = [];
+	engine.setFallbackPlaybackSourcePreparer?.(async (id, _abort, waitForFresh) => {
+		preparations.push([id, waitForFresh]);
+	});
+	try {
+		assert.ok(project);
+		await engine.play();
+		assert.deepEqual(preparations, []);
+		engine.seek(12_000);
+		supported = false;
+		const replacement = { ...project, master: { ...project.master, gain: .5 } };
+		await engine.applyProject(replacement, new Map());
+		assert.equal(engine.getState().state, 'playing');
+		assert.equal(engine.getPositionFrames(), 12_000);
+		assert.deepEqual(preparations, [[project.id, true]]);
+		assert.deepEqual(commands.filter(({ kind }) => kind === 'play' || kind === 'stop').map(({ kind }) => kind),
+			['play', 'stop']);
+	} finally { await engine.dispose(); }
+});
+
+test('Stop cancels pending fallback source preparation after a Tracktion rejection', async () => {
+	const context = new MockAudioContext();
+	const { engine } = fixture({
+		audioContextFactory: () => context as unknown as AudioContext,
+	}, { canOpen: () => false });
+	const entered = deferred<AbortSignal>();
+	const ready = deferred<void>();
+	engine.setFallbackPlaybackSourcePreparer?.(async (_id, abort) => {
+		entered.resolve(abort.signal);
+		await ready.promise;
+	});
+	try {
+		const play = engine.play();
+		const signal = await entered.promise;
+		engine.stop();
+		assert.equal(signal.aborted, true);
+		ready.resolve();
+		await play;
+		assert.equal(engine.getState().state, 'stopped');
+	} finally { ready.resolve(); await engine.dispose(); }
+});
 
 test('Tracktion scrubbing auditions the latest cursor, keeps it paused and reuses the Edit for Play', async () => {
 	const preparing = deferred<void>();

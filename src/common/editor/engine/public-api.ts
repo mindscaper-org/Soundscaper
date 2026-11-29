@@ -141,6 +141,15 @@ export interface EnginePlayOptions {
 	readonly onBeforeStart?: import('./clocked-playback-start.ts').ClockedPlaybackStartHook;
 }
 
+export type EngineFallbackPlaybackSourcePreparer = (
+	projectId: unknown, abort: AbortController, waitForFresh: boolean,
+) => Promise<void>;
+
+/** A product backend asks the source controller for PCM only when its compatibility graph needs it. */
+export interface EngineFallbackPlaybackSources {
+	setFallbackPlaybackSourcePreparer?(prepare: EngineFallbackPlaybackSourcePreparer): void;
+}
+
 export interface EnginePlayAtSpeedOptions extends EnginePlayOptions {
 	readonly preservePitch?: boolean;
 	readonly pitchPreserver?: EnginePitchPreserver | null;

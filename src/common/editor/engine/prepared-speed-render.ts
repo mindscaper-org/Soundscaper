@@ -7,6 +7,7 @@ import type { PlanarPcm } from './buffer-math.ts';
 import type { EnginePitchPreserver, EngineProgress } from './public-api.ts';
 import type { EngineRuntimeHost } from './runtime-types.ts';
 import type { EngineProject } from './types.ts';
+import { capturePlaybackSourceResolver } from './playback-source-resolver.ts';
 
 export type EngineSpeedMixRenderer = (request: Readonly<{
 	project: EngineProject;
@@ -32,6 +33,7 @@ export async function prepareSpeedRender(engine: EngineRuntimeHost, speed: numbe
 	const mix = document && engine.speedMixRenderer
 		? await engine.speedMixRenderer({ project: document, endFrame: preparedSpeedTimelineFrames(engine), signal }) : null;
 	throwIfAborted(signal); assertCurrent();
+	if (!mix && engine.speedMixRenderer) capturePlaybackSourceResolver(engine);
 	const rendered = mix ?? await engine.renderMix({ startFrame: 0, endFrame: engine.durationFrames, includeTail: true, signal, onProgress });
 	throwIfAborted(signal); assertCurrent();
 	const channels = audioBufferChannels(rendered);

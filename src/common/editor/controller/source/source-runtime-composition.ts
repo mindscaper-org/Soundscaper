@@ -256,6 +256,14 @@ export function createSourceRuntimeComposition<RenderEngine extends ClipTimePitc
 		getPlaybackState: () => engine.getState().state,
 		handleError: dependencies.handleError,
 	});
+	engine.setFallbackPlaybackSourcePreparer?.(async (projectId, abortController, waitForFresh) => {
+		abortController.signal.throwIfAborted();
+		const snapshot = dependencies.getProject();
+		if (!snapshot || snapshot.id !== projectId) throw new DOMException('The playback project changed.', 'AbortError');
+		// The cache service owns any background refresh after the first usable source is ready.
+		void await timePitchCaches.beginPlaybackCachePreparation(snapshot, { abortController, waitForFresh });
+		if (dependencies.getProject() !== snapshot) throw new DOMException('The playback project changed.', 'AbortError');
+	});
 	const baseSourceLifecycle = createSourceLifecycleService<AudioBuffer, SourceRuntimeProject, StoredChunkProvider>({
 		MAXIMUM_WAVEFORM_PCM_WINDOW_ENTRIES,
 		MAXIMUM_WAVEFORM_PCM_WINDOW_FRAMES,
