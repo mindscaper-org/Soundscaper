@@ -231,8 +231,10 @@ export function createTrackAudioComposition(dependencies: TrackAudioCompositionD
 		createId: createStableId,
 		captureProject,
 		assertProject,
-		createPreviewEngine: dependencies.createPreviewEngine,
-		stopPlayback: async () => { engine.stop(); await dependencies.stopProjectBinPreview(); },
+		...(dependencies.takeCompPlayback ?? {
+			createPreviewEngine: dependencies.createPreviewEngine,
+			stopPlayback: async () => { engine.stop(); await dependencies.stopProjectBinPreview(); },
+		}),
 		renderSnapshot: exportService.renderSnapshot,
 		setStatus: dependencies.setStatus,
 	});

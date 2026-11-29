@@ -23,9 +23,9 @@ export function projectTracktionDryClip(snapshot: unknown, options: EngineRender
 	if (track?.type !== 'audio' || track.id !== options.trackId) return null;
 	const clipIds = new Set(track.clipIds);
 	const clips = project.clips.filter(clip => clipIds.has(clip.id));
-	if (!clips.every(clip => clip.kind === 'audio') || !clips.every(clip => clip.effectsActive === false)
-		|| !clips.some(clip => clip.warpMap != null || clip.linkPitchAndTempo || clip.pitchCents !== 0 || clip.speedRatio !== 1
-			|| (clip.anchor === 'musical' && clip.musicalExtent === 'beat'))) return null;
+	if (!clips.length || !clips.every(clip => clip.kind === 'audio' && clip.effectsActive === false)) return null;
+	if (project.schemaFamily !== undefined && !clips.some(clip => clip.warpMap != null || clip.linkPitchAndTempo
+		|| clip.pitchCents !== 0 || clip.speedRatio !== 1 || (clip.anchor === 'musical' && clip.musicalExtent === 'beat'))) return null;
 	const sourceIds = new Set(clips.map(clip => clip.sourceId));
 	const sources = project.sources.filter(source => sourceIds.has(source.id));
 	const channels = resolveTerminalChannelWidths({ ...project, clips, sources }, project.masterChannels).tracks.get(track.id);

@@ -65,11 +65,12 @@ function stageCurrentArrangement(input: unknown): unknown {
 	if (!isSoundscaperProductionProject(input)) return input;
 	const project = input as SoundscaperProject;
 	const { metadata } = project;
-	if (!Object.hasOwn(metadata, 'sessionSnapshots') && !Object.hasOwn(metadata, 'trackPlaylists')) return project;
-	// Recall installs the selected arrangement in the timeline. Saved alternatives
-	// can reference tracks outside an export scope.
+	if (!project.takeGroups.length
+		&& !Object.hasOwn(metadata, 'sessionSnapshots') && !Object.hasOwn(metadata, 'trackPlaylists')) return project;
+	// Recall and Flatten publish ordinary timeline clips. The detached mix
+	// does not need the alternative arrangements or their unused source media.
 	const { sessionSnapshots: _sessionSnapshots, trackPlaylists: _trackPlaylists, ...current } = metadata;
-	const snapshot = compactProjectSourceMetadata({ ...project, metadata: current });
+	const snapshot = compactProjectSourceMetadata({ ...project, takeGroups: [], metadata: current });
 	return { ...snapshot, featureRequirements: reconcileProjectOwnedFeatureRequirements(snapshot, snapshot.featureRequirements) };
 }
 

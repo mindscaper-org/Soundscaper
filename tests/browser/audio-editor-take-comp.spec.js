@@ -1,6 +1,7 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 
 import {
+	createAudioClip,
 	createAudioSource,
 	createAudioTrack,
 } from '../../src/common/editor/project-media-factory.ts';
@@ -13,9 +14,14 @@ import {
 	bootEditor,
 	clipByName,
 	collectClientErrors,
+	disableNativeSavePicker,
 	registerAudioEditorHooks,
 	stubStorageEstimate,
+	waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 import { TRACK_MENU_TRIGGER, chooseTrackMenuAction } from './helpers/track-menu.js';
 
 const FRAME_COUNT = 12_000;
@@ -25,6 +31,50 @@ const TRACK_ID = 'take-comp-track';
 
 test.describe('take lane and comp workflow', () => {
 	registerAudioEditorHooks();
+	test.describe('Tracktion playback', () => {
+		test.use({ bypassCSP: true });
+
+		test('the existing take controls audition and flatten through Tracktion', async ({ page }) => {
+			await disableNativeSavePicker(page);
+			await observeTracktionRenders(page);
+			await installTracktionListeningCapture(page);
+			const editor = await bootEditor(page, '/embed/en/');
+			await openTakeCompArchive(editor, await createTakeCompArchive(true));
+			await expect(editor).toHaveAttribute('data-project-id', PROJECT_ID);
+			await waitForProjectActivation(editor);
+			const timelinePlay = editor.getByRole('button', { name: 'Play', exact: true });
+			const listen = async (index, frames) => {
+				await expect.poll(() => page.evaluate(stream => globalThis.__tracktionListening.streams[stream]?.length ?? 0, index)).toBe(frames);
+				return await page.evaluate(stream => globalThis.__tracktionListening.streams[stream], index);
+			};
+			await timelinePlay.click();
+			const timeline = await listen(0, 24_000);
+			expect(Math.max(...timeline.slice(600, 9_500).map(Math.abs))).toBeLessThan(.0001);
+			assertTakeTone(timeline, 14_000, 220);
+			await expect(timelinePlay).toBeVisible();
+
+			const dialog = await openTakeCompDialog(page, editor);
+			await dialog.getByRole('button', { name: 'Audition Take A', exact: true }).click();
+			assertTakeTone(await listen(1, 9_900), 1_000, 330);
+			await dialog.getByRole('button', { name: 'Audition lane', exact: true }).nth(1).click();
+			assertTakeTone(await listen(2, 9_900), 1_000, 660);
+			await dialog.getByRole('button', { name: 'Flatten comp', exact: true }).click();
+			await expect(dialog).toContainText('Take comp flattened.');
+			expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 100, end: 10_000 }]);
+			await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
+
+			const samples = await exportSamples(page, editor);
+			expect(samples).toHaveLength(24_000);
+			expect(Math.max(...samples.slice(200, 550).map(Math.abs))).toBeLessThan(.0001);
+			assertTakeTone(samples, 1_000, 330);
+			assertTakeTone(samples, 6_000, 660);
+			expect(Math.max(...samples.slice(9_500, 11_500).map(Math.abs))).toBeLessThan(.0001);
+			assertTakeTone(samples, 14_000, 220);
+			await editor.getByRole('button', { name: 'Undo', exact: true }).click();
+			const reopened = await openTakeCompDialog(page, editor);
+			await expect(reopened.getByRole('table', { name: 'Comp regions', exact: true }).getByRole('row')).toHaveCount(3);
+		});
+	});
 
 	test('Soundscaper reaches every comp edit through its menu and publishes flattened PCM', async ({ browserName, page }) => {
 		test.setTimeout(120_000);
@@ -165,18 +215,18 @@ async function openTakeCompDialog(page, editor) {
 	return dialog;
 }
 
-async function openTakeCompArchive(editor) {
+async function openTakeCompArchive(editor, archive) {
 	await editor.locator('[data-aup4-input]').setInputFiles({
 		name: 'take-comp-workflow.scape',
 		mimeType: SCAPE_MIME_TYPE,
-		buffer: await takeCompArchive(),
+		buffer: archive ?? await takeCompArchive(),
 	});
 }
 
 let archivePromise;
 function takeCompArchive() { return archivePromise ||= createTakeCompArchive(); }
 
-async function createTakeCompArchive() {
+async function createTakeCompArchive(includeTimeline = false) {
 	const store = createProjectStore({
 		indexedDB: null,
 		databaseName: `browser-take-comp-fixture-${String(Date.now())}`,
@@ -192,19 +242,24 @@ async function createTakeCompArchive() {
 			frameCount: FRAME_COUNT, channelCount: 1, sampleRate: SAMPLE_RATE,
 		}),
 	];
+	const backing = includeTimeline ? createAudioSource({ id: 'backing', storageKey: 'backing',
+		name: 'Backing', frameCount: FRAME_COUNT, channelCount: 1, sampleRate: SAMPLE_RATE }) : null;
 	try {
 		await Promise.all([
 			persistTone(store, sources[0], 330),
 			persistTone(store, sources[1], 660),
+			...(backing ? [persistTone(store, backing, 220)] : []),
 		]);
 		const project = createSoundscaperProject({
 			id: PROJECT_ID,
 			title: 'Browser take comp project',
 			now: '2026-08-12T12:00:00.000Z',
 			sampleRate: SAMPLE_RATE,
-			masterChannels: 1,
-			sources,
-			tracks: [createAudioTrack({ id: TRACK_ID, name: 'Vocal', clipIds: [] })],
+			masterChannels: backing ? 2 : 1,
+			sources: backing ? [...sources, backing] : sources,
+			tracks: [createAudioTrack({ id: TRACK_ID, name: 'Vocal', clipIds: backing ? ['backing-clip'] : [] })],
+			clips: backing ? [createAudioClip({ id: 'backing-clip', sourceId: backing.id,
+				timelineStartFrame: 12_000, durationFrames: FRAME_COUNT })] : [],
 			sequences: [{ id: 'main-sequence', trackIds: [TRACK_ID] }],
 			primarySequenceId: 'main-sequence',
 			takeGroups: [{
@@ -217,8 +272,8 @@ async function createTakeCompArchive() {
 					{ id: 'take-b', laneId: 'lane-b', sourceId: 'source-b', startSample: 100, endSample: 10_000, sourceStartSample: 200 },
 				],
 				compRegions: [
-					{ id: 'region-a', takeId: 'take-a', startSample: 100, endSample: 5000 },
-					{ id: 'region-b', takeId: 'take-b', startSample: 5000, endSample: 10_000 },
+					{ id: 'region-a', takeId: 'take-a', startSample: backing ? 600 : 100, endSample: 5000 },
+					{ id: 'region-b', takeId: 'take-b', startSample: 5000, endSample: backing ? 9_400 : 10_000 },
 				],
 			}],
 		});
@@ -259,4 +314,12 @@ async function installAudioResumeProbe(page) {
 
 function audioResumeCount(page) {
 	return page.evaluate(() => globalThis.__takeCompAudioResumes);
+}
+
+function assertTakeTone(samples, start, frequency) {
+	const pcm = samples.slice(start, start + 2_400);
+	expect(pcm).toHaveLength(2_400);
+	expect(Math.max(...pcm.map(Math.abs))).toBeGreaterThan(.08);
+	const cycles = pcm.filter((value, index) => index > 0 && pcm[index - 1] <= 0 && value > 0).length;
+	expect(Math.abs(cycles - frequency / 20)).toBeLessThanOrEqual(1);
 }

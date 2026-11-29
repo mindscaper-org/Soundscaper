@@ -8,7 +8,7 @@ import { loadSourceProvenanceDerivation } from '../../../../source-provenance-de
 import { readTakeCompProjectGroups, type TakeCompProject } from './take-comp-project.ts';
 import type { TakeCompDocumentGroup, TakeCompDocumentTake } from '../../../../take-comp-document-v17.ts';
 import type { TakeCompFlattenTakeSegment } from '../../../../take-comp-domain.ts';
-import type { EngineChunkSourceInput, EngineSourceBufferInput } from '../../../../engine/public-api.ts';
+import type { EngineChunkSourceInput, EngineRenderMixOptions, EngineSourceBufferInput } from '../../../../engine/public-api.ts';
 import type { EngineProject } from '../../../../engine/types.ts';
 import type { DerivedSourceService } from '../derived-audio/derived-source-service.ts';
 import type { AudioBufferLike } from '../../../source/source-audio.ts';
@@ -45,7 +45,8 @@ export interface TakeCompFlattenServiceDependencies {
 		signal: AbortSignal,
 		chunkSources: EngineChunkSourceInput,
 		prepareTimePitchCaches?: boolean,
-	): Promise<AudioBufferLike>;
+		productRange?: EngineRenderMixOptions,
+	): Promise<AudioBufferLike | Readonly<{ channels: readonly Float32Array[]; sampleRate: number; frameCount: number }>>;
 	renderPublication?(
 		preparation: PreparedTakeCompFlatten,
 		context: Readonly<{ readonly project: TakeCompProject; readonly signal: AbortSignal }>,
@@ -104,22 +105,28 @@ export function createTakeCompFlattenService(dependencies: TakeCompFlattenServic
 		preparation: PreparedTakeCompFlatten,
 		ownership: Readonly<{ project: EditorProjectToken; task: EditorTaskScope }>,
 	): Promise<TakeCompFlattenPublication> {
-		const renderProject = flattenRenderProject(project, group, preparation, dependencies.createId);
+		const { project: renderProject, trackId } = flattenRenderProject(project, group, preparation, dependencies.createId);
 		const sourceIds = (renderProject.sources ?? []).map(({ id }) => String(id));
 		const audioSources = sourceIds.map((id) => {
 			const source = findControllerSource(project, id);
 			if (!source) throw new RangeError(`Take comp flatten requires a PCM source: ${id}.`);
 			return source;
 		});
-		const rendered = await dependencies.renderSnapshot(renderProject, {
+		const range = {
 			startFrame: preparation.renderPlan.startSample,
 			endFrame: preparation.renderPlan.endSample,
 			outputFrames: preparation.renderPlan.endSample - preparation.renderPlan.startSample,
 			includeMaster: false,
 			includeTrackPan: false,
 			respectMuteSolo: false,
-		}, dependencies.sourceBuffers, ownership.task.signal, dependencies.sourceChunkProviders, false);
+		};
+		const productRange = { ...range, trackId };
+		const result = await dependencies.renderSnapshot(renderProject, range, dependencies.sourceBuffers,
+			ownership.task.signal, dependencies.sourceChunkProviders, false, productRange);
 		assertOwned(ownership);
+		const rendered = 'getChannelData' in result ? result
+			: { length: result.frameCount, sampleRate: result.sampleRate, numberOfChannels: result.channels.length,
+				getChannelData: (channel: number) => result.channels[channel]! };
 		const duration = preparation.renderPlan.endSample - preparation.renderPlan.startSample;
 		if (rendered.length !== duration || rendered.sampleRate !== project.sampleRate) {
 			throw new RangeError('Flatten renderer returned an inexact take group extent.');
@@ -166,7 +173,7 @@ function flattenRenderProject(
 	group: TakeCompDocumentGroup,
 	preparation: PreparedTakeCompFlatten,
 	createId: (prefix: string) => string,
-): EngineProject {
+): Readonly<{ project: EngineProject; trackId: string }> {
 	const takeById = new Map(group.takes.map((take) => [take.id, take]));
 	const takeSegments = preparation.renderPlan.segments.filter(
 		(segment): segment is TakeCompFlattenTakeSegment => segment.kind === 'take',
@@ -189,7 +196,7 @@ function flattenRenderProject(
 		mute: false,
 		solo: false,
 	};
-	return createAudioPreviewProject({
+	const snapshot = createAudioPreviewProject({
 		title: 'Take comp render',
 		sampleRate: project.sampleRate,
 		masterChannels: sources.length ? Math.max(...sources.map(source => Number(source.channelCount))) : 2,
@@ -197,6 +204,7 @@ function flattenRenderProject(
 		clips,
 		tracks: [track],
 	});
+	return { project: snapshot, trackId: track.id };
 }
 
 function flattenSegmentClip(
@@ -213,6 +221,7 @@ function flattenSegmentClip(
 		durationFrames: duration,
 		sourceStartFrame: take.sourceStartSample + segment.startSample - take.startSample,
 		sourceDurationFrames: duration,
+		effectsActive: false,
 		groupId: null,
 		avLinkId: null,
 		binItemId: null,

@@ -119,6 +119,7 @@ export interface TrackAudioCompositionDependencies {
 	readonly export: TrackAudioExportPorts;
 	readonly createRenderEngine: MixRenderServiceDependencies['createRenderEngine'];
 	readonly createPreviewEngine: TakeCompCompositionDependencies['createPreviewEngine'];
+	readonly takeCompPlayback?: Pick<TakeCompCompositionDependencies, 'createPreviewEngine' | 'stopPlayback'>;
 	readonly stopProjectBinPreview: () => Promise<unknown>;
 	readonly prepareCommittedTimePitchCaches: MixRenderServiceDependencies['prepareCommittedTimePitchCaches'] & ExportSnapshotRendererRuntime['prepareCommittedTimePitchCaches'];
 	readonly getProject: () => TrackAudioCompositionProject | null;
