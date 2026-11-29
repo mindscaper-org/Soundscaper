@@ -10,6 +10,8 @@ test.use({ bypassCSP: true });
 
 test('extending a MIDI key retains Omni-off release in native PCM export', async ({ page }) => {
 	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	const track = [0, 0x90, 60, 100, 0x83, 0x60, 0xb0, 124, 0, 0x8b, 0x20, 0x80, 60, 0, 0, 0xff, 0x2f, 0];
 	const buffer = Buffer.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0,
@@ -27,6 +29,13 @@ test('extending a MIDI key retains Omni-off release in native PCM export', async
 	expect(samples.slice(4800, 9600).some(value => Math.abs(value) > 0.02)).toBe(true);
 	const peak = samples.slice(30_000, 40_000).reduce((maximum, value) => Math.max(maximum, Math.abs(value)), 0);
 	expect(peak).toBeLessThan(0.0001);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: samples.length }]);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 12_000 })
+		.toBeGreaterThan(40_000);
+	const playback = await page.evaluate(() => globalThis.__tracktionListening.streams[0].slice(4_800, 40_000));
+	expect(playback.slice(0, 4_800).some(value => Math.abs(value) > .02)).toBe(true);
+	expect(playback.slice(30_000 - 4_800).every(value => Math.abs(value) < .0001)).toBe(true);
 });
 
 
@@ -59,6 +68,7 @@ test('imported MIDI channel pan reaches stereo WAV delivery through the built-in
 
 test('imported sostenuto retains released notes until pedal-up in built-in audio export', async ({ page }) => {
 	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	const track = [0, 0x90, 69, 100, 120, 0xb0, 66, 127, 120, 0x80, 69, 0,
 		0x83, 0x60, 0xb0, 66, 0, 0x81, 0x70, 0xff, 0x2f, 0];
@@ -68,4 +78,5 @@ test('imported sostenuto retains released notes until pedal-up in built-in audio
 	const samples = await exportSamples(page, editor);
 	expect(samples.slice(18_000, 24_000).some(value => Math.abs(value) > .02)).toBe(true);
 	expect(samples.slice(40_000, 44_000).every(value => Math.abs(value) < .0001)).toBe(true);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: samples.length }]);
 });

@@ -105,6 +105,13 @@ The engine holds each setting until the next controller event on the source
 clock. An input crop retains the setting at its first sample. The clip and
 track effects receive the resulting channel mix.
 
+The Tracktion playback Edit uses the authored score's sounding note lengths
+for sustain, sostenuto, and All Notes Off or Omni mode releases. A cold seek
+can restart a pedal-held voice after its key release and honor pedal-up on
+the source clock. All Sound Off goes to the affected channel's oscillator at its
+authored sample. The piano roll and Soundscaper project retain the original
+key lengths and controller events.
+
 Imported MIDI ports retain separate channel/controller namespaces for every
 instrument engine. Library and native instruments use one isolated synth per
 note-bearing destination and sum their output. Native event preparation stays

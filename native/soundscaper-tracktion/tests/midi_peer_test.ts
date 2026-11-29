@@ -91,6 +91,65 @@ for (const withGain of [false, true]) test(
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion plays pedal-held key releases across a cold crop and stops the affected channel at panic', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000, durationFrames = 36_000, panicFrame = 22_117;
+	const clip = createMidiClip({ id: 'clip', sourceId: 'source', durationFrames,
+		notes: [
+			{ id: 'captured', pitch: 69, startFrame: 0, durationFrames: 10_000, channel: 0, velocity: 100 },
+			{ id: 'sustained', pitch: 69, startFrame: 16_000, durationFrames: 20_000, channel: 0, velocity: 100 },
+			{ id: 'after-panic', pitch: 69, startFrame: 28_000, durationFrames: 8_000, channel: 0, velocity: 100 },
+			{ id: 'other-channel', pitch: 81, startFrame: 0, durationFrames, channel: 15, velocity: 100 },
+		],
+		interchange: { tempos: [], signatures: [], events: [
+			{ frame: 0, status: 0xb0, data: [10, 0] },
+			{ frame: 0, status: 0xbf, data: [10, 127] },
+			{ frame: 4_000, status: 0xb0, data: [66, 127] },
+			{ frame: 6_000, status: 0xb0, data: [124, 0], releaseId: 'omni-off' },
+			{ frame: 12_000, status: 0xb0, data: [66, 0] },
+			{ frame: 15_840, status: 0xb0, data: [64, 127] },
+			{ frame: 19_200, status: 0xb0, data: [123, 0], releaseId: 'all-notes-off' },
+			{ frame: panicFrame, status: 0xb0, data: [120, 0] },
+			{ frame: 26_000, status: 0xb0, data: [64, 0] },
+		] },
+	});
+	const project = createSoundscaperProject({ sampleRate, clips: [clip],
+		sources: [{ id: 'source', sampleRate, frameCount: durationFrames, channelCount: 2 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+	});
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const root = await mkdtemp(join(tmpdir(), 'tracktion-midi-release-'));
+	const projectDirectory = join(root, 'edit'), exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(projectDirectory, 'project.tracktionedit'), edit);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			async function render(asset: string, start: number, end: number) {
+				await peer.request({ kind: 'renderPcm', revision: 0, start, end, asset,
+					...(start > 0 && { clipInput: { end, isolateStart: true } }) });
+				return waveData(await readFile(join(output, asset + '.wav')));
+			}
+			const pcm = await render('61'.repeat(16), 0, durationFrames);
+			const tone = (data: Buffer, from: number, frequency = 440, channel: 0 | 1 = 0) =>
+				stereoToneMagnitude(data, from, frequency, channel, sampleRate);
+			assert.ok(tone(pcm, 8_400) > .06, 'sostenuto holds the released key');
+			assert.ok(tone(pcm, 13_000) < .001, 'pedal-up ends the captured note');
+			assert.ok(tone(pcm, 19_400) > .06, 'All Notes Off leaves the sustained note sounding');
+			for (let frame = panicFrame; frame < 28_000; ++frame)
+				assert.ok(pcm.readFloatLE(frame * 8) === 0, `All Sound Off must silence the left channel at frame ${frame}`);
+			assert.ok(tone(pcm, 23_000, 880, 1) > .06, 'panic stays on its own MIDI channel');
+			assert.ok(tone(pcm, 30_000) > .06, 'the next key sounds after panic');
+
+			const cropped = await render('62'.repeat(16), 7_200, 15_600);
+			assert.ok(tone(cropped, 600) > .06, 'cold crop restarts the already released sostenuto note');
+			assert.ok(tone(cropped, 5_800) < .001, 'the reconstructed note honors its source pedal-up time');
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('Tracktion applies MIDI channel pan, volume and expression on the source clock', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);

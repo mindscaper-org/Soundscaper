@@ -66,6 +66,34 @@ void MidiClip::initialise()
 
 	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-midi-clip-graph.inc"
 		"${destination}/modules/tracktion_engine/playback/graph/soundscaper_midi_clip_graph.inc" COPYONLY)
+	soundscaper_prepare_tracktion_midi_panic("${source}" "${destination}")
+endfunction()
+
+function(soundscaper_prepare_tracktion_midi_panic source destination)
+	set(plugin "modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp")
+	soundscaper_read_tracktion_source("${source}" "${plugin}"
+		"4d7e223dce1da9c9a1cceea489c67061097022be68e3706b207cfc490432f237" original)
+	string(REPLACE [=[
+    controllerValues[controllerNumber] = float (controllerValue) / 127.0f;
+]=] [=[
+    controllerValues[controllerNumber] = float (controllerValue) / 127.0f;
+
+    // Converted clips give each MIDI channel its own oscillator instance.
+    if (controllerNumber == 120 && bool (state.getProperty ("soundscaperMidiPanic", false)))
+        turnOffAllVoices (false);
+]=] code "${original}")
+	string(REPLACE [=[
+    setCurrentPlaybackSampleRate (info.sampleRate);
+]=] [=[
+    setCurrentPlaybackSampleRate (info.sampleRate);
+
+    if (bool (state.getProperty ("soundscaperMidiPanic", false)))
+        setMinimumRenderingSubdivisionSize (1, true);
+]=] patched "${code}")
+	if(code STREQUAL original OR patched STREQUAL code)
+		message(FATAL_ERROR "The Tracktion All Sound Off patch no longer matches")
+	endif()
+	file(CONFIGURE OUTPUT "${destination}/${plugin}" CONTENT "${patched}" @ONLY)
 endfunction()
 
 function(soundscaper_patch_tracktion_midi_clip_graph input output)

@@ -100,6 +100,32 @@ test('Tracktion stages MIDI channel pan for stereo sources and retains the geome
 	assert.match(mono, /<LEFT>([\s\S]*?)<\/LEFT><RIGHT>\1<\/RIGHT>/u);
 });
 
+test('Tracktion preserves causal same-frame MIDI key releases in its playable notes', () => {
+	const releaseId = 'omni-off';
+	const clip = createMidiClip({ id: 'notes', sourceId: 'source', durationFrames: 24_000, notes: [
+		{ id: 'sustained', pitch: 69, startFrame: 0, durationFrames: 24_000, channel: 0, velocity: 100,
+			onsetStop: { kind: 'all-notes-off', channel: 0, frame: 0, releaseId, soundEndFrame: 12_000 } },
+		{ id: 'panic', pitch: 72, startFrame: 0, durationFrames: 24_000, channel: 0, velocity: 100,
+			onsetStop: { kind: 'all-sound-off', channel: 0, frame: 0 } },
+		{ id: 'after-release', pitch: 81, startFrame: 0, durationFrames: 24_000, channel: 0, velocity: 100 },
+	], interchange: { tempos: [], signatures: [], events: [
+		{ frame: 0, status: 0xb0, data: [120, 0] },
+		{ frame: 0, status: 0xb0, data: [64, 127] },
+		{ frame: 0, status: 0xb0, data: [124, 0], releaseId },
+		{ frame: 12_000, status: 0xb0, data: [64, 0] },
+	] } });
+	const project = createSoundscaperProject({ sampleRate: 48_000, clips: [clip],
+		sources: [{ id: 'source', frameCount: 24_000, channelCount: 1 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+	});
+	assert.ok(projectForTracktionEdit(project));
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	assert.match(edit, /<NOTE p="69" b="0" l="0\.5"/u);
+	assert.match(edit, /<NOTE p="81" b="0" l="1"/u);
+	assert.doesNotMatch(edit, /<NOTE p="72"|<CONTROL [^>]*type="(?:64|124)"/u);
+	assert.match(edit, /<MIDICLIP [^>]*>[\s\S]*<CONTROL [^>]*type="120"[\s\S]*soundscaperMidiPanic="1"/u);
+});
+
 test('Tracktion retains native audio and MIDI clip groups during playback and isolates the cut preview', () => {
 	const groupId = 'voice-and-keys';
 	const body = { sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000 };

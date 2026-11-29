@@ -25,6 +25,7 @@ import { legacyTracktionClipEnvelope, legacyTracktionFades } from './tracktion-l
 import { legacyTracktionMarkers } from './tracktion-legacy-markers.ts';
 import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } from './tracktion-legacy-midi.ts';
 import { legacyMidiChannelMix } from './tracktion-legacy-midi-mix.ts';
+import { legacyMidiNeedsClipSynth } from './tracktion-legacy-midi-notes.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 import type { TracktionDetectorTap } from './tracktion-legacy-sidechains.ts';
 import { buildLegacyTracktionTempo } from './tracktion-legacy-tempo.ts';
@@ -155,7 +156,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			const source = media.get(clip.sourceId)?.source;
 			return { score, mix: score && source ? legacyMidiChannelMix(score, clip, source) : undefined };
 		}) : undefined;
-		const clipSynth = instrument && (midiRacks.size > 0 || midiClips?.some(({ mix }) => mix) || trackClips.some(clip => clip.fadeInFrames || clip.fadeOutFrames
+		const clipSynth = instrument && (midiRacks.size > 0 || midiClips?.some(({ score, mix }) => mix || (score && legacyMidiNeedsClipSynth(score)))
+			|| trackClips.some(clip => clip.fadeInFrames || clip.fadeOutFrames
 			|| clip.gain !== 1 || clip.envelope.length || crossfades?.has(clip.id)));
 		const synth = instrument && !clipSynth ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
 		const items = trackClips.flatMap((clip, index) => {
