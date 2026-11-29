@@ -174,10 +174,20 @@ pub unsafe extern "C" fn soundscaper_tracktion_apply_gain_curve(
     time: f64,
     sample_period: f64,
     multiplier: f32,
+    preview: f32,
+    preview_frames: u32,
+    ramp: *mut PreviewRamp,
 ) {
     let mut gain = Cursor::new(curve(points, count), time, 1.0);
+    let preview = (preview >= 0.0).then_some(preview);
+    let mut ramp = ramp.as_mut();
     for frame in 0..frames {
-        *samples.add(frame) *= gain.at(time + frame as f64 * sample_period) * multiplier;
+        let authored = gain.at(time + frame as f64 * sample_period);
+        let value = match ramp.as_deref_mut() {
+            Some(ramp) => ramp.sample(authored, preview, preview_frames),
+            None => authored,
+        };
+        *samples.add(frame) *= value * multiplier;
     }
 }
 

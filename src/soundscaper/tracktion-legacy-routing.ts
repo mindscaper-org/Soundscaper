@@ -8,6 +8,7 @@ import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 import type { AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
+import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 import { tracktionConstantGain } from './tracktion-legacy-automation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 import { buildTracktionSidechains, tracktionAuxLevel, type TracktionAuxRoute } from './tracktion-legacy-sidechains.ts';
@@ -53,7 +54,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		if (edge.kind === 'send') {
 			const bus = edge.destination.kind === 'mixer-node' ? auxNumbers.get(edge.destination.id) : undefined;
 			if (edge.source.kind === 'master' || bus === undefined) throw unsupportedRouting();
-			addSend(key, { bus, position: edge.position, enabled: edge.enabled, ...tracktionAuxLevel(edge.level, curve) });
+			addSend(key, { bus, position: edge.position, enabled: edge.enabled, ...tracktionAuxLevel(edge.level, curve, edge.id) });
 			continue;
 		}
 		if (edge.kind !== 'assignment' || edge.position !== 'post-fader') throw unsupportedRouting();
@@ -66,7 +67,10 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		const destination = !edge.enabled || (edge.level === 0 && !curve) ? '(none)'
 			: edge.destination.kind === 'mixer-node' ? `track ${groupNumbers.get(edge.destination.id)!}` : '(default audio output)';
 		destinations.set(key, destination);
-		if (destination !== '(none)' && (curve || edge.level !== 1)) outputGains.set(key, curve ?? tracktionConstantGain(edge.level));
+		if (destination !== '(none)' && (curve || edge.level !== 1)) {
+			outputGains.set(key, element('SOUNDSCAPEROUTPUT', curve ? { soundscaperEdgeId: tracktionAutomationToken(edge.id) } : {},
+				curve ?? tracktionConstantGain(edge.level)));
+		}
 	}
 	if (destinations.size !== tracks.length + buses.length + 1
 		|| buses.some(({ channelCount }) => channelCount !== project.masterChannels)) throw unsupportedRouting();
@@ -80,8 +84,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		},
 		masterOutputSilent: destinations.get(mixerEndpointKeyV21({ kind: 'master' })) === '(none)',
 		outputGain(source: MixerEndpointV21): string | undefined {
-			const gain = outputGains.get(mixerEndpointKeyV21(source));
-			return gain && element('SOUNDSCAPEROUTPUT', {}, gain);
+			return outputGains.get(mixerEndpointKeyV21(source));
 		},
 		sends(source: MixerEndpointV21): readonly TracktionAuxRoute[] { return auxRoutes.get(mixerEndpointKeyV21(source)) ?? []; },
 		destination(source: MixerEndpointV21): string {

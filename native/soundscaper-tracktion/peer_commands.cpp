@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "peer_commands.h"
+#include "peer_automation.h"
 #include "peer_reply.h"
 #include "peer_request.h"
 #include "peer_routing.h"
@@ -30,14 +31,7 @@ using peer_request::itemId;
 using peer_request::mixerValue;
 using peer_request::requireFields;
 using peer_request::text;
-
-TrackParameter trackParameter(const juce::DynamicObject& request)
-{
-	const auto parameter = text(request, "parameter", 6);
-	if (parameter == "gainDb") return TrackParameter::gainDb;
-	if (parameter == "pan") return TrackParameter::pan;
-	throw std::invalid_argument("The Tracktion automation parameter is unsupported");
-}
+using peer_automation::trackParameter;
 
 #if ! JUCE_WASM
 std::string deviceId(const juce::DynamicObject& request, const char* field, bool defaultAllowed = false)
@@ -189,18 +183,8 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		const auto offset = arrayIndex(request, "offset");
 		return projectPageReply(session.projectPage(offset, trackPageSize), offset);
 	}
-	if (kind == "setAutomationPreview")
-	{
-		requireFields(request, {"stripId", "stripKind", "parameter", "value"});
-		const auto strip = text(request, "stripKind", 10);
-		if (strip != "track" && strip != "mixer-node") throw std::invalid_argument("The Soundscaper mixer strip kind is invalid");
-		const auto parameter = trackParameter(request);
-		const auto gain = parameter == TrackParameter::gainDb;
-		const auto preview = request.getProperty("value").isVoid() ? std::nullopt
-			: std::optional{mixerValue(request, "value", gain ? 0.0f : -1.0f, gain ? 4.0f : 1.0f)};
-		session.setAutomationPreview(text(request, "stripId", 512), strip == "mixer-node", parameter, preview);
-		return transportView(session);
-	}
+	if (kind == "setAutomationPreview" || kind == "setRoutingPreview")
+		return peer_automation::dispatchPreview(session, request, kind);
 	if (kind == "transportStatus" || kind == "prepareOutput" || kind == "play" || kind == "playSelection"
 	    || kind == "stop" || kind == "seek" || kind == "setLoop" || kind == "setPlaybackMonitoring")
 	{

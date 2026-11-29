@@ -22,10 +22,11 @@ export interface TracktionAuxRoute {
 	readonly level: number;
 	readonly enabled: boolean;
 	readonly curve?: string;
+	readonly edgeId?: string;
 }
 
-export function tracktionAuxLevel(level: number, curve: string | undefined, mappingGain = 1) {
-	if (curve) return { level: mappingGain, curve };
+export function tracktionAuxLevel(level: number, curve: string | undefined, edgeId: string, mappingGain = 1) {
+	if (curve) return { level: mappingGain, curve, edgeId };
 	const gain = level * mappingGain;
 	return gain > 10 ** .3 ? { level: 1, curve: tracktionConstantGain(gain) } : { level: gain };
 }
@@ -66,7 +67,7 @@ export function buildTracktionSidechains(
 			detector.taps.set(map, tap);
 		}
 		addSend(mixerEndpointKeyV21(edge.source), { bus: tap.bus, position: edge.position, enabled: edge.enabled,
-			...tracktionAuxLevel(edge.level, curves.get(edge.id), gain) });
+			...tracktionAuxLevel(edge.level, curves.get(edge.id), edge.id, gain) });
 	}
 	return {
 		detectors,

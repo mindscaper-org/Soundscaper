@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { normalizeParameterAddress } from '../common/editor/parameter-address.ts';
-import { tracktionStripToken } from './tracktion-automation-contract.ts';
+import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 import type { TracktionTransportCommand } from './tracktion-project-contract.ts';
 
-type Preview = Extract<TracktionTransportCommand, { kind: 'setAutomationPreview' }>;
+type Preview = Extract<TracktionTransportCommand, { kind: 'setAutomationPreview' | 'setRoutingPreview' }>;
 type PreviewRequest = Preview & Readonly<{ sessionId: string }>;
 
-/** Send the newest fader value per strip without building a queue of slider events. */
+/** Coalesce live overrides by address before they cross the playback bridge. */
 export function createTracktionAutomationPreview(bridge: Readonly<{ request(command: PreviewRequest): Promise<unknown> }>, getSessionId: () => string | null,
 	serialize: (run: () => Promise<void>) => Promise<void>) {
 	const pending = new Map<string, PreviewRequest>();
@@ -15,22 +15,26 @@ export function createTracktionAutomationPreview(bridge: Readonly<{ request(comm
 	let draining = false;
 
 	function set(sessionId: string, target: unknown, value: number): boolean {
-		const strip = previewStrip(target);
-		if (!strip) return false;
-		const { key, id, ...address } = strip;
+		const address = previewAddress(target);
+		if (!address) return false;
+		const { key } = address;
 		const previous = previews.get(key);
 		if (previous?.sessionId === sessionId && previous.value === value) return true;
-		const command = { kind: 'setAutomationPreview', sessionId, ...address, stripId: previous?.stripId ?? tracktionStripToken(id), value } as const;
+		const command: PreviewRequest = previous ? { ...previous, sessionId, value }
+			: address.type === 'edge' ? { kind: 'setRoutingPreview', sessionId, edgeId: tracktionAutomationToken(address.id), value }
+				: { kind: 'setAutomationPreview', sessionId, stripId: tracktionAutomationToken(address.id),
+					stripKind: address.stripKind, parameter: address.parameter, value };
 		previews.set(key, command);
 		send(key, command);
 		return true;
 	}
 
 	function restore(target: unknown): boolean {
-		const strip = previewStrip(target);
-		const preview = strip && previews.get(strip.key);
+		const address = previewAddress(target);
+		if (!address) return false;
+		const preview = previews.get(address.key);
 		if (!preview) return false;
-		clear(strip.key, preview);
+		clear(address.key, preview);
 		return true;
 	}
 
@@ -65,10 +69,11 @@ export function createTracktionAutomationPreview(bridge: Readonly<{ request(comm
 	return { set, restore, clearAll };
 }
 
-function previewStrip(target: unknown) {
+function previewAddress(target: unknown) {
 	const address = normalizeParameterAddress(target);
+	if (address.kind === 'edge') return { type: 'edge', key: JSON.stringify(['edge', address.edgeId]), id: address.edgeId } as const;
 	if (address.kind !== 'strip' || address.strip.kind === 'master' || address.parameterId === 'mute') return null;
 	const parameter = address.parameterId === 'gain' ? 'gainDb' : 'pan';
 	const { id, kind: stripKind } = address.strip;
-	return { key: JSON.stringify([stripKind, id, parameter]), id, stripKind, parameter } as const;
+	return { type: 'strip', key: JSON.stringify([stripKind, id, parameter]), id, stripKind, parameter } as const;
 }

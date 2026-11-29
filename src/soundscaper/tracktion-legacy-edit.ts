@@ -14,7 +14,7 @@ import { createRuntimeProjectionContext, resolveRuntimeClipProjection } from '..
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import type { RationalInput } from '../common/editor/timeline-time.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
-import { tracktionStripToken } from './tracktion-automation-contract.ts';
+import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 import { isTracktionPlaybackRate, type TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionAutomation, legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { legacyTracktionClipTime } from './tracktion-legacy-clip-time.ts';
@@ -101,8 +101,9 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		const sends = routing.sends(source);
 		const curves = automation.strip(source);
 		const faderMuted = explicitMutes && (!routing.soloOpen(source) || (strip.mute && !curves?.mute));
-		const send = ({ bus, level, enabled, curve }: (typeof sends)[number]) =>
-			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level) }, curve);
+		const send = ({ bus, level, enabled, curve, edgeId }: (typeof sends)[number]) =>
+			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level),
+				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
 		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, effectId => routing.detector(source, effectId)),
 			...sends.filter(({ position }) => position === 'pre-fader').map(send),
 			volume(strip, faderMuted, faderMuted ? undefined : curves?.xml, channelCount),
@@ -149,7 +150,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			return waveClip(clip, item, project, playbackRate, nextId(), timelineOnly, crossfades?.get(clip.id));
 		});
 		const destination = outputDevice(routing.destination(source));
-		return element('TRACK', { id: trackId, name: track.name, soundscaperStripId: tracktionStripToken(track.id), ...muteState(track), ...colour(track.color) },
+		return element('TRACK', { id: trackId, name: track.name, soundscaperStripId: tracktionAutomationToken(track.id), ...muteState(track), ...colour(track.color) },
 			[synth, ...plugins, destination, routing.outputGain(source), ...items].join('\n'));
 	});
 	const buses = routing.buses.map((bus) => {
@@ -158,7 +159,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		const auxiliary = routing.auxNumbers.get(bus.id);
 		const input = auxiliary === undefined ? '' : element('PLUGIN', { type: 'auxreturn', id: nextId(), enabled: true, busNum: auxiliary });
 		const destination = outputDevice(routing.destination(source));
-		return element('TRACK', { id, name: bus.name, soundscaperStripId: tracktionStripToken(bus.id), soundscaperMixerStrip: true, ...muteState(bus), ...colour(bus.color) },
+		return element('TRACK', { id, name: bus.name, soundscaperStripId: tracktionAutomationToken(bus.id), soundscaperMixerStrip: true, ...muteState(bus), ...colour(bus.color) },
 			[input, ...stripPlugins(source, bus, bus.channelCount), destination, routing.outputGain(source)].join('\n'));
 	});
 	const detectorTracks: string[] = [];

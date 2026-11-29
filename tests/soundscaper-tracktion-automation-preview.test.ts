@@ -8,10 +8,12 @@ import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-proje
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
 import { deferred } from './helpers/async-test-control.ts';
+import { readTracktionProjectRequest } from '../desktop/tracktion-project-request.ts';
 
 const trackId = '舞台 / "Voice" & \ud800';
 const stripId = createHash('sha256').update(JSON.stringify(trackId)).digest('hex');
 const gain = { kind: 'strip', strip: { kind: 'track', id: trackId }, parameterId: 'gain' } as const;
+const edge = { kind: 'edge', edgeId: trackId, parameterId: 'level' } as const;
 
 test('the staged Edit uses the same bounded strip identity for an arbitrary project ID', () => {
 	const project = createSoundscaperProject({ tracks: [{ id: trackId, type: 'audio' }] });
@@ -54,4 +56,35 @@ test('preview values queued for a replaced Tracktion session are discarded', asy
 	gate.resolve();
 	await drain;
 	assert.deepEqual(seen, [{ kind: 'setAutomationPreview', sessionId: 'second', stripId, stripKind: 'track', parameter: 'gainDb', value: .6 }]);
+});
+
+test('the routing override reaches the same hashed edge in the staged Edit and remains distinct from its strip', async () => {
+	const base = createSoundscaperProject({ tracks: [{ id: trackId, type: 'audio' }] });
+	const edges = base.mixer.edges.map(edge => edge.source.kind === 'track' ? { ...edge, id: trackId, level: 0 } : edge);
+	const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer, edges }, automationLanes: [
+		{ id: 'route', address: edge, timebase: 'absolute-samples', points: [{ id: 'closed', position: 0, value: 0 }], segments: [] },
+	] });
+	const { edit } = buildLegacyTracktionEdit(project);
+	assert.ok(edit.includes(`<SOUNDSCAPEROUTPUT soundscaperEdgeId="${stripId}">`));
+	assert.match(edit, /<DEVICE name="\(default audio output\)"\/>\s*<\/OUTPUTDEVICES>\s*<SOUNDSCAPEROUTPUT/u);
+	assert.doesNotMatch(buildLegacyTracktionEdit(base).edit, /SOUNDSCAPEROUTPUT|soundscaperEdgeId/u);
+
+	const seen: TracktionProjectCommand[] = [];
+	const sessionId = 'a'.repeat(32);
+	const gate = deferred<void>();
+	let drain: Promise<void> | undefined;
+	const preview = createTracktionAutomationPreview({ async request(command) { seen.push(readTracktionProjectRequest(command)); } },
+		() => sessionId, run => drain = gate.promise.then(run));
+	assert.equal(preview.set(sessionId, edge, 1), true);
+	assert.equal(preview.set(sessionId, gain, .25), true);
+	assert.equal(preview.set(sessionId, edge, 0), true);
+	gate.resolve();
+	await drain;
+	assert.deepEqual(seen, [{ kind: 'setRoutingPreview', sessionId, edgeId: stripId, value: 0 },
+		{ kind: 'setAutomationPreview', sessionId, stripId, stripKind: 'track', parameter: 'gainDb', value: .25 }]);
+	assert.equal(preview.restore(edge), true);
+	await drain;
+	assert.deepEqual(seen.at(-1), { kind: 'setRoutingPreview', sessionId, edgeId: stripId, value: null });
+	assert.throws(() => readTracktionProjectRequest({ ...seen.at(-1), edgeId: trackId }), /routing preview/u);
+	assert.throws(() => readTracktionProjectRequest({ ...seen.at(-1), value: 4.1 }), /routing preview/u);
 });

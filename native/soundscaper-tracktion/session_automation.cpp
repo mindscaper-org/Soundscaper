@@ -45,6 +45,11 @@ void Session::setAutomationPreview(const juce::String& stripId, bool mixerStrip,
 	throw std::invalid_argument("The Soundscaper mixer strip is unavailable");
 }
 
+void Session::setRoutingPreview(const juce::String& edgeId, std::optional<float> value)
+{
+	state->edit->setSoundscaperRoutingPreview(edgeId, value.value_or(-1.0f));
+}
+
 AutomationPage Session::trackAutomation(Revision expected, TrackId track, TrackParameter key, std::size_t offset, std::size_t limit) const
 {
 	auto& s = *state;

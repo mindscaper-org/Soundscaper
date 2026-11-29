@@ -62,30 +62,78 @@ public:
 	set(directory "modules/tracktion_engine/playback/graph")
 	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-routing-gain.inc"
 		"${destination}/${directory}/soundscaper_routing_gain.inc" COPYONLY)
-	set(aux_send "${directory}/tracktion_AuxSendNode.cpp")
-	soundscaper_read_tracktion_source("${source}" "${aux_send}"
-		"58d79bb59e402f758244e9cba74e2ea49b10c293b830d5899f3842f9d2ed5919" code)
-	string(REPLACE "namespace tracktion::inline engine {" [=[
-namespace tracktion::inline engine {
+endfunction()
+
+function(soundscaper_patch_tracktion_route_preview code output)
+	string(REPLACE [=[private:
+    //==============================================================================
+    const int instanceId;]=] [=[
+    std::shared_ptr<std::atomic<float>> soundscaperRoutingPreview (const juce::String& edge)
+    {
+        const std::scoped_lock lock (soundscaperRoutingPreviewMutex);
+        auto& preview = soundscaperRoutingPreviews[edge];
+        if (! preview)
+            preview = std::make_shared<std::atomic<float>> (-1.0f);
+        return preview;
+    }
+
+    void setSoundscaperRoutingPreview (const juce::String& edge, float value)
+    {
+        const std::scoped_lock lock (soundscaperRoutingPreviewMutex);
+        if (const auto preview = soundscaperRoutingPreviews.find (edge); preview != soundscaperRoutingPreviews.end())
+            preview->second->store (value, std::memory_order_relaxed);
+    }
+
+private:
+    //==============================================================================
+    std::mutex soundscaperRoutingPreviewMutex;
+    std::map<juce::String, std::shared_ptr<std::atomic<float>>> soundscaperRoutingPreviews;
+    const int instanceId;]=] patched "${code}")
+	if(patched STREQUAL code)
+		message(FATAL_ERROR "The Tracktion route preview patch no longer matches")
+	endif()
+	set(${output} "${patched}" PARENT_SCOPE)
+endfunction()
+
+function(soundscaper_patch_tracktion_routing_gain code output)
+	string(REPLACE [=[
+namespace tracktion::inline engine
+{
+]=] [=[
+namespace tracktion::inline engine
+{
 
 #include "soundscaper_routing_gain.inc"
 ]=] code "${code}")
-	string(REPLACE "    isInitialised = true;" [=[
-    setSoundscaperBlockGain (soundscaperRoutingGain (sendPlugin.state, playHeadState, info.sampleRate));
-    isInitialised = true;]=] code "${code}")
-	file(CONFIGURE OUTPUT "${destination}/${aux_send}" CONTENT "${code}" @ONLY)
-endfunction()
-
-function(soundscaper_patch_tracktion_output_gain code output)
+	string(REPLACE [=[
+            if (sendPlugin->isEnabled())
+                node = makeNode<AuxSendNode> (std::move (node), sendPlugin->busNumber,
+                                              SampleRateAndBlockSize { params.sampleRate, params.blockSize },
+                                              *sendPlugin,
+                                              playHeadState, trackMuteState,
+                                              list.getEdit().engine.getEngineBehaviour().shouldProcessAuxSendWhenTrackIsMuted (*sendPlugin));
+]=] [=[
+            if (sendPlugin->isEnabled())
+            {
+                auto& edit = list.getEdit();
+                auto send = std::make_unique<AuxSendNode> (std::move (node), sendPlugin->busNumber,
+                                                          SampleRateAndBlockSize { params.sampleRate, params.blockSize },
+                                                          *sendPlugin, playHeadState, trackMuteState,
+                                                          edit.engine.getEngineBehaviour().shouldProcessAuxSendWhenTrackIsMuted (*sendPlugin));
+                send->setSoundscaperBlockGain (soundscaperRoutingGain (sendPlugin->state, edit, playHeadState,
+                                                                      params.sampleRate, params.forRendering));
+                node = std::move (send);
+            }
+]=] code "${code}")
 	string(REPLACE [=[
 std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at, const CreateNodeParams& params)
 ]=] [=[
-std::unique_ptr<Node> createSoundscaperOutputGain (std::unique_ptr<Node> node, const juce::ValueTree& state,
+std::unique_ptr<Node> createSoundscaperOutputGain (std::unique_ptr<Node> node, const juce::ValueTree& state, Edit& edit,
                                                  const CreateNodeParams& params)
 {
     if (const auto envelope = state.getChildWithName ("SOUNDSCAPEROUTPUT"); envelope.isValid())
     {
-        auto gain = soundscaperRoutingGain (envelope, params.processState.playHeadState, params.sampleRate);
+        auto gain = soundscaperRoutingGain (envelope, edit, params.processState.playHeadState, params.sampleRate, params.forRendering);
         if (gain)
         {
             auto processor = std::make_unique<GainNode> (std::move (node), [] { return 1.0f; });
@@ -105,7 +153,7 @@ std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at,
 
 //==============================================================================
 std::unique_ptr<tracktion::graph::Node> createNodeForSubmixTrack]=] [=[
-    return createSoundscaperOutputGain (std::move (node), at.state, params);
+    return createSoundscaperOutputGain (std::move (node), at.state, at.edit, params);
 }
 
 //==============================================================================
@@ -119,7 +167,7 @@ std::unique_ptr<tracktion::graph::Node> createNodeForSubmixTrack]=] code "${code
     if (auto masterVolPlugin = edit.getMasterVolumePlugin())
         node = createNodeForPlugin (*masterVolPlugin, nullptr, std::move (node), params);
 
-    return createSoundscaperOutputGain (std::move (node), edit.state, params);
+    return createSoundscaperOutputGain (std::move (node), edit.state, edit, params);
 ]=] code "${code}")
 	set(${output} "${code}" PARENT_SCOPE)
 endfunction()

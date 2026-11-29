@@ -5,13 +5,64 @@ import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, disableNativeSavePicker, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, disableNativeSavePicker, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.use({ browserCoverage: false, bypassCSP: true });
+
+for (const kind of ['assignment', 'send']) test(`Tracktion auditions and cancels Routing Graph ${kind} automation`, async ({ page }) => {
+	const { project, file } = await routingGestureArchive(kind);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	const track = editor.locator('[data-track-row][data-track-id="voice"]');
+	await chooseTrackMenuAction(page, editor, track, 'Add automation');
+	await track.getByRole('combobox', { name: 'Automation parameter' }).selectOption({ label: kind === 'send' ? 'Send to Pre' : 'Assignment to Master' });
+	await track.getByRole('combobox', { name: 'Automation mode' }).selectOption('touch');
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	const mixer = editor.locator('[data-mixer-panel]');
+	await mixer.getByRole('button', { name: 'Routing graph', exact: true }).click();
+	const graph = mixer.locator('[data-soundscaper-routing-graph]');
+	await graph.locator('[data-routing-edge="voice-preview"]').click();
+	const level = graph.getByLabel('Level (dB)', { exact: true });
+	const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+	const frame = async () => Number(await playhead.getAttribute('aria-valuenow'));
+	const peak = () => page.evaluate(() => {
+		const window = globalThis.__tracktionListening.streams.at(-1)?.slice(-512) ?? [];
+		return window.length === 512 ? Math.max(...window) : -1;
+	});
+	const baseline = await persistedProject(page, project.id);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(peak).toBeCloseTo(.05, 4);
+	await level.fill('0');
+	await expect.poll(peak, { timeout: 2_000 }).toBeCloseTo(.25, 4);
+	await level.press('Escape');
+	await expect.poll(peak).toBeCloseTo(.05, 4);
+	await expect.poll(frame, { timeout: 10_000 }).toBeGreaterThan(211_200);
+	await expect.poll(peak).toBeCloseTo(.2, 4);
+	const canceled = await persistedProject(page, project.id);
+	expect(canceled.revision).toBe(baseline.revision);
+	expect(canceled.automationLanes).toEqual(baseline.automationLanes);
+	await level.fill('-12');
+	await expect.poll(peak).toBeCloseTo(.25 * 10 ** (-12 / 20), 4);
+	const start = await frame();
+	await expect.poll(frame).toBeGreaterThan(start + 7_200);
+	await level.press('Tab');
+	await expect.poll(async () => (await persistedProject(page, project.id)).automationLanes[0].points
+		.some(({ id }) => id.startsWith('automation-capture-'))).toBe(true);
+	const released = await frame();
+	await expect.poll(frame).toBeGreaterThan(released + 9_600);
+	await expect.poll(peak).toBeCloseTo(.2, 4);
+	const saved = await persistedProject(page, project.id);
+	expect(saved.mixer.edges.find(({ id }) => id === 'voice-preview').level).toBe(0);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+});
 
 test('Tracktion plays and exports automated assignments and send taps around a mute step', async ({ page }) => {
 	const { project, file } = await sendAutomationArchive();
@@ -73,6 +124,31 @@ async function sendAutomationArchive() {
 			levelLane('voice-master', 78_900, .1, 1, 'linear'), levelLane('master-out', 91_000, .4, .8, 'linear'),
 			muteLane('mute', voice, 42_013, 48_000), muteLane('mute-master', { kind: 'master' }, 66_014, 70_017)],
 	});
+	return await routingArchive(project, source);
+}
+
+async function routingGestureArchive(kind) {
+	const source = createAudioSource({ id: 'tone', sampleRate: 48_000, frameCount: 576_000, channelCount: 2 });
+	const voice = { kind: 'track', id: 'voice' };
+	const base = createSoundscaperProject({ id: `route-preview-${kind}`, sources: [source],
+		tracks: [createAudioTrack({ id: 'voice', name: 'Voice', clipIds: ['clip'] })],
+		clips: [createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: source.frameCount, sourceDurationFrames: source.frameCount })] });
+	const bus = { kind: 'mixer-node', id: 'pre' };
+	const send = kind === 'send';
+	const edges = base.mixer.edges.map(edge => edge.source.kind === 'track'
+		? { ...edge, id: send ? edge.id : 'voice-preview', level: 0 } : edge);
+	if (send) edges.push(
+		{ id: 'voice-preview', kind: 'send', source: voice, destination: bus, position: 'pre-fader', level: 0, enabled: true, channelMap: [0, 1] },
+		{ id: 'pre-master', kind: 'assignment', source: bus, destination: { kind: 'master' }, position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1] });
+	const project = createSoundscaperProject({ ...base,
+		mixer: { ...base.mixer, edges, sends: send ? [{ id: 'pre', name: 'Pre', color: '#405060', gain: 1, pan: 0, mute: false, solo: false,
+			collapsed: false, effectsActive: true, effects: [], channelCount: 2 }] : [] },
+		automationLanes: [levelLane('voice-preview', 192_000, .2, .8, 'hold')],
+	});
+	return await routingArchive(project, source);
+}
+
+async function routingArchive(project, source) {
 	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
 	try {
 		const writer = await store.beginSourceWrite(source.storageKey, source);

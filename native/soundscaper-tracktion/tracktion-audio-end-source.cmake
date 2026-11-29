@@ -11,6 +11,7 @@ function(soundscaper_prepare_tracktion_audio_end source destination)
 	string(REPLACE "{ totalEditLength = {}; }" "{ totalEditLength.reset(); audioClipEnd.reset(); }" code "${code}")
 	string(REPLACE "    mutable std::optional<TimeDuration> totalEditLength;"
 		"    mutable std::optional<TimeDuration> totalEditLength;\n    mutable std::optional<TimePosition> audioClipEnd;" code "${code}")
+	soundscaper_patch_tracktion_route_preview("${code}" code)
 	file(CONFIGURE OUTPUT "${destination}/${edit}.h" CONTENT "${code}" @ONLY)
 
 	# Use the same invalidation as the full Edit length. Marker and other

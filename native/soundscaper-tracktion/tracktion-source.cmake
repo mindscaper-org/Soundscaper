@@ -42,7 +42,6 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_AudioFileUtils.cpp" EXCLUDE
 		PATTERN "tracktion_AudioFileUtils.h" EXCLUDE
 		PATTERN "tracktion_AutomatableEditItem.cpp" EXCLUDE
-		PATTERN "tracktion_AuxSendNode.cpp" EXCLUDE
 		PATTERN "tracktion_Clip.cpp" EXCLUDE
 		PATTERN "tracktion_Clip.h" EXCLUDE
 		PATTERN "tracktion_ClipEffects.cpp" EXCLUDE

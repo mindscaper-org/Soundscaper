@@ -62,6 +62,7 @@ const fields = {
 	setLoop: ['kind', 'sessionId', 'enabled', 'start', 'end'],
 	setPlaybackMonitoring: ['kind', 'sessionId', 'enabled', 'gain', 'rate'],
 	setAutomationPreview: ['kind', 'sessionId', 'stripId', 'stripKind', 'parameter', 'value'],
+	setRoutingPreview: ['kind', 'sessionId', 'edgeId', 'value'],
 	startRecording: ['kind', 'sessionId', 'revision', 'trackId', 'frame'],
 	finishRecording: ['kind', 'sessionId', 'revision', 'discard'],
 	close: ['kind', 'sessionId'],
@@ -109,6 +110,13 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 			|| (request.stripKind !== 'track' && request.stripKind !== 'mixer-node')
 			|| (request.value !== null && !isTracktionAutomationValue(request.value, request.parameter === 'gainDb' ? [0, 4] : [-1, 1]))) {
 			throw new TypeError('Invalid Tracktion automation preview.');
+		}
+		return request as TracktionProjectCommand;
+	}
+	if (kind === 'setRoutingPreview') {
+		if (typeof request.edgeId !== 'string' || !/^[a-f0-9]{64}$/u.test(request.edgeId)
+			|| (request.value !== null && !isTracktionAutomationValue(request.value, [0, 4]))) {
+			throw new TypeError('Invalid Tracktion routing preview.');
 		}
 		return request as TracktionProjectCommand;
 	}

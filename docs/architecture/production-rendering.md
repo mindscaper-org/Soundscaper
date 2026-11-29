@@ -49,6 +49,10 @@ the mute lane closes the post-fader signal. Independent send, sidechain and
 assignment gain envelopes use the same Rust interpolation in Tracktion's
 routing gain nodes. Assignment gain follows the send taps, and the master
 output gain follows the master fader.
+The existing mixer controls audition an armed connection on its Tracktion
+routing node. Temporary levels belong to the active Edit's playback graph.
+Releasing or canceling the override blends back into the running envelope.
+Offline renders and saved Edits use the authored levels.
 Tracktion's ripple and insert paste operations move its built-in automation in
 the same undo transaction as the clip edit. The shared editor projects its
 authored curves again when a timeline edit changes their timing. The same Edit

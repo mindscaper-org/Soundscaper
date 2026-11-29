@@ -42,6 +42,6 @@ export function isTracktionAutomationValue(value: unknown, [minimum, maximum]: r
 }
 
 /** Encode arbitrary project IDs for XML and the fixed-size command envelope. */
-export function tracktionStripToken(id: string): string {
+export function tracktionAutomationToken(id: string): string {
 	return bytesToHex(sha256(textEncoder.encode(JSON.stringify(id))));
 }
