@@ -177,6 +177,17 @@ The hold phase and seeded dither persist across blocks and start at the
 requested render interval after Tracktion warms the graph. Play and seek
 commands restart the processor at the new position.
 
+Tremolo uses a Rust oscillator in the Tracktion clip, track, bus, and Master
+racks. It shares one gain across the channels and accounts for elapsed
+playback when a clip enters the graph. A frequency, depth, or waveform edit
+keeps the running phase when the projected Edit's graph stays in place. A
+phase edit starts the oscillator from the new setting.
+
+Audacity Echo uses Tracktion's Delay buffers with a floored sample offset and
+an additive wet level. The existing live ranges bound delay and decay. A
+decay edit with the same graph keeps the accumulated repeats in the buffer.
+Tracktion invalidates the history on explicit playback seeks and restarts.
+
 Individual clip deliveries stage selected sample-anchored and supported
 beat-anchored audio with its detector inputs in a separate Edit. The projection
 preserves clip delivery's neutral master and ignores mixer mute and solo,

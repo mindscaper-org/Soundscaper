@@ -60,9 +60,19 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 			const { readTracktionLiveEdit, tracktionLiveClipMove } = await import('./tracktion-editor-edit.ts');
 			if (signal?.aborted) return false;
 			const next = readTracktionLiveEdit(project, { renderNativePlugins: supportsSavedEffects })?.liveEdit;
-			const change = next && tracktionLiveClipMove(current.edit, next);
-			if (!change || !next) return false;
+			if (!next) return false;
+			const change = tracktionLiveClipMove(current.edit, next);
 			if (change === 'unchanged') return true;
+			if (!change) {
+				const { readTracktionLiveRackControl } = await import('./tracktion-rack-control.ts');
+				const control = readTracktionLiveRackControl(current.edit, next);
+				if (!control || signal?.aborted) return false;
+				live = null;
+				const reply = await host.request({ ...control, sessionId }).catch(() => null);
+				if (!reply) return false;
+				live = { ...current, edit: next };
+				return true;
+			}
 			live = null;
 			const reply = await host.request({ ...change, sessionId, revision: current.revision }).catch(() => null);
 			if (reply?.placedClip?.clip.start !== change.start) return false;

@@ -208,6 +208,15 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	}
 	if (kind == "setAutomationPreview" || kind == "setRoutingPreview" || kind == "setFilterPreview")
 		return peer_automation::dispatchPreview(session, request, kind);
+	if (kind == "setRackControl")
+	{
+		requireFields(request, {"pluginId", "control", "value"});
+		const auto& value = request.getProperty("value");
+		if (!value.isDouble() && !value.isInt() && !value.isInt64())
+			throw std::invalid_argument("The Tracktion rack value must be numeric");
+		session.setRackControl(itemId(request, "pluginId"), text(request, "control", 9), static_cast<double>(value));
+		return transportView(session);
+	}
 	if (kind == "transportStatus" || kind == "prepareOutput" || kind == "play" || kind == "playSelection"
 	    || kind == "stop" || kind == "seek" || kind == "setLoop" || kind == "setPlaybackMonitoring")
 	{

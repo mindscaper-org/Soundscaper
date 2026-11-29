@@ -10,7 +10,7 @@ import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { multichannelRackArchive, tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, chooseDropdown, clipByName, closeDialog, commitInput, disableNativeSavePicker,
-	importFiles, openClipProperties, openExportDialog, readDownloadBytes, showClipTimingFields, waitForProjectActivation } from './audio-editor-test-helpers.js';
+	importFiles, openClipProperties, openEffectsForTrack, openExportDialog, readDownloadBytes, showClipTimingFields, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { chooseClipMediaSetting, setClipGain } from './audio-editor-clip-settings-test-helpers.js';
 import { setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
@@ -25,6 +25,64 @@ const sampleRate = 48_000;
 const bodyFrames = 24_000;
 const fadeFrames = 2_400;
 const delayFrames = 216_000;
+
+for (const [label, name, keys] of [
+	['clip Tremolo', 'Tremolo', ['depth', 'phase', 'frequency']],
+	['clip Audacity Echo', 'Echo', ['delaySeconds', 'decay']],
+]) test(`Clip Properties adds a 5.1 ${name} on Tracktion`, async ({ page }) => {
+	const scenario = multichannelRackCases.find(item => item.label === label);
+	const { project, source, expected, file } = await multichannelRackArchive(scenario, false);
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	const panel = await openClipProperties(page, editor, editor.locator('[data-clip-id="clip"]'));
+	await panel.getByText('Effects', { exact: true }).click();
+	await addRackEffect(page, panel, 'track', name);
+	const effect = page.getByRole('dialog', { name, exact: true });
+	for (const key of keys) {
+		await commitInput(effect.locator(`[data-effect-param="${key}"] input[type="number"]`), String(scenario.params[key]));
+	}
+	if (name === 'Tremolo') {
+		await chooseDropdown(page, effect.getByRole('group', { name: 'Waveform', exact: true }), 'Square');
+	}
+	await closeDialog(effect);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	await expectTracktionSurroundRack(page, editor, expected, source.frameCount, [561, 1556, 3721, 5384, 7755, 12_411, 38_817]);
+});
+
+test('changing Tremolo depth keeps the running Tracktion oscillator in phase', async ({ page }) => {
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+	const recording = createWavFixture({ name: 'Tremolo programme.wav', sampleRate, duration: 8, channelCount: 1 });
+	for (let i = 44; i < recording.buffer.length; i += 2) recording.buffer.writeInt16LE(8192, i);
+	await importFiles(editor, [recording]);
+	const panel = await openEffectsForTrack(editor, 1);
+	await addRackEffect(page, panel, 'track', 'Tremolo');
+	const effect = page.getByRole('dialog', { name: 'Tremolo', exact: true });
+	await commitInput(effect.locator('[data-effect-param="frequency"] input[type="number"]'), '1.15');
+	const depth = effect.locator('[data-effect-param="depth"] input[type="number"]');
+	await commitInput(depth, '0');
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0)).toBeGreaterThan(12_000);
+	await commitInput(depth, '100');
+	await expect.poll(() => page.evaluate(rate => {
+		const pcm = globalThis.__tracktionListening.streams[0];
+		const dry = pcm[4096];
+		const start = pcm.length - 2048;
+		let error = 0;
+		for (let frame = start; frame < pcm.length; frame += 31) {
+			const gain = .5 - .5 * Math.cos(2 * Math.PI * 1.15 * frame / rate);
+			error = Math.max(error, Math.abs(dry * gain - pcm[frame]));
+		}
+		return error;
+	}, sampleRate)).toBeLessThan(.00001);
+	expect(await page.evaluate(() => globalThis.__tracktionListening.streams.length)).toBe(1);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+});
 
 test('Clip Properties adds a 5.1 Bitcrusher with noise-shaped dither and cubic reconstruction', async ({ page }) => {
 	const scenario = multichannelRackCases.find(({ label }) => label === 'clip Bitcrusher');

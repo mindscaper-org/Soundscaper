@@ -9,8 +9,10 @@ import { setTimeout } from 'node:timers/promises';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
+import { createTremoloProcessor } from '../../../src/common/editor/first-party-effects/standard/tremolo-dsp.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
+import type { TracktionTransportView } from '../../../src/soundscaper/tracktion-project-contract.ts';
 import { multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { pcm16Fixture, wavFixture } from './wave_fixture.ts';
 
@@ -122,3 +124,69 @@ test('Bitcrusher restarts its hold and dither after a hosted seek and replay', a
 		} finally { await peer.close(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
+
+for (const label of ['track Tremolo', 'narrowing Master Audacity Echo'] as const) {
+	test(`Tracktion retains ${label} history when a hosted rack control changes`, async () => {
+		const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+		assert.ok(executable);
+		const scenario = multichannelRackCases.find(item => item.label === label);
+		assert.ok(scenario?.type === 'tremolo' || scenario?.type === 'audacity-echo');
+		const { project, source, pcm } = multichannelRackProject(scenario);
+		const { edit, media } = buildLegacyTracktionEdit(project);
+		const tremolo = scenario.type === 'tremolo';
+		const pluginId = (tremolo ? /<PLUGIN type="soundscaperTremolo" id="(\d+)"/u : /<PLUGIN type="delay" id="(\d+)"/u).exec(edit)?.[1];
+		const item = media.get(source.id);
+		assert.ok(pluginId && item);
+		const count = 3 * 1024;
+		const boundary = 1024;
+		const input = pcm.slice(0, 2).map(plane => plane.subarray(0, count));
+		const expected = input.map(() => new Float32Array(count));
+		if (tremolo) {
+			const processor = createTremoloProcessor({ params: scenario.params, sampleRate: source.sampleRate, channelCount: 2 });
+			processor.processBlock(input, expected, boundary);
+			processor.updateParams({ frequency: 12.5 });
+			processor.processBlock(input.map(plane => plane.subarray(boundary)), expected.map(plane => plane.subarray(boundary)), count - boundary);
+		} else {
+			const lag = Math.floor(scenario.params.delaySeconds * source.sampleRate);
+			for (const [channel, signal] of input.entries()) {
+				const plane = expected[channel]!;
+				for (let frame = 0; frame < count; frame++) {
+					plane[frame] = signal[frame]! + (plane[frame - lag] ?? 0) * (frame < boundary ? scenario.params.decay : .3);
+				}
+			}
+		}
+		const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-rack-controls-'));
+		try {
+			const projectDirectory = join(root, 'edit');
+			await mkdir(join(projectDirectory, 'media'), { recursive: true });
+			await Promise.all([writeFile(join(projectDirectory, item.path), pcm16Fixture(pcm, source.sampleRate)),
+				writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+			const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory: join(root, 'exchange'),
+				stateDirectory: join(root, 'state'), mode: 'open' });
+			try {
+				let ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate: source.sampleRate });
+				for (let attempt = 0; !ready.ready && attempt < 100; attempt++) {
+					await setTimeout(20);
+					ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate: source.sampleRate });
+				}
+				assert.equal(ready.ready, true);
+				await peer.request({ kind: 'play', frame: 0 });
+				for (let start = 0; start < count; start += boundary) {
+					if (start === boundary) {
+						const reply: TracktionTransportView = await peer.request({ kind: 'setRackControl', pluginId, control: tremolo ? 'frequency' : 'decay', value: tremolo ? 12.5 : .3 });
+						assert.equal(reply.playing, true);
+					}
+					const { pcm: data, frames } = await peer.request({ kind: 'readHostedOutput', blocks: 8 });
+					assert.equal(frames, boundary);
+					const bytes = Buffer.from(data, 'base64');
+					for (let offset = Math.max(0, 64 - start); offset < frames; offset++) {
+						for (const [channel, plane] of expected.entries()) {
+							const index = (Math.floor(offset / 128) * 256 + channel * 128 + offset % 128) * 4;
+							assert.ok(Math.abs(bytes.readFloatLE(index) - plane[start + offset]!) <= 2e-6, `${label} channel ${channel}, frame ${start + offset}`);
+						}
+					}
+				}
+			} finally { await peer.close(); }
+		} finally { await rm(root, { recursive: true, force: true }); }
+	});
+}

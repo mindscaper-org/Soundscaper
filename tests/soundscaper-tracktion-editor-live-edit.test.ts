@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readTracktionLiveEdit, tracktionLiveClipMove } from '../src/soundscaper/tracktion-editor-edit.ts';
+import { readTracktionLiveRackControl } from '../src/soundscaper/tracktion-rack-control.ts';
 
 const project = createSoundscaperProject({
 	sampleRate: 48_000,
@@ -40,4 +41,22 @@ test('rebuilds when the move changes crossfades, moves another clip, or changes 
 		{ ...project, sources: project.sources.map(source => ({ ...source, storageKey: 'different-audio' })) },
 		{ ...project, master: { ...project.master, gain: .5 } },
 	]) assert.equal(tracktionLiveClipMove(first, snapshot(replacement)), null);
+});
+
+test('keeps the graph for one Tremolo control or Echo decay and isolates changes to other geometry', () => {
+	const tremolo = { type: 'tremolo', id: 'oscillator', enabled: true, params: { frequency: 4, depth: 90 } };
+	const echo = { type: 'audacity-echo', id: 'echo', enabled: true, params: { delaySeconds: .16, decay: .72 } };
+	function withRack(effects: readonly (typeof tremolo | typeof echo)[], gain = 1) {
+		return snapshot(createSoundscaperProject({ ...project, master: { ...project.master, effects, gain } }));
+	}
+	const current = withRack([tremolo, echo]);
+	const faster = { ...tremolo, params: { ...tremolo.params, frequency: 9.5 } };
+	const quieter = { ...echo, params: { ...echo.params, decay: .35 } };
+	assert.deepEqual(readTracktionLiveRackControl(current, withRack([faster, echo])),
+		{ kind: 'setRackControl', pluginId: /<PLUGIN type="soundscaperTremolo" id="(\d+)"/u.exec(current.xml)![1], control: 'frequency', value: 9.5 });
+	assert.deepEqual(readTracktionLiveRackControl(current, withRack([tremolo, quieter])),
+		{ kind: 'setRackControl', pluginId: /<PLUGIN type="delay" id="(\d+)"/u.exec(current.xml)![1], control: 'decay', value: .35 });
+	assert.equal(readTracktionLiveRackControl(current, withRack([faster, quieter])), null);
+	assert.equal(readTracktionLiveRackControl(current, withRack([tremolo, quieter], .5)), null);
+	assert.equal(readTracktionLiveRackControl(current, withRack([tremolo, { ...echo, params: { ...echo.params, delaySeconds: .5 } }])), null);
 });

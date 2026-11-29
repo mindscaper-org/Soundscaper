@@ -116,6 +116,25 @@ test('Tracktion starts Bitcrusher dither and decimation at a non-block-aligned r
 	}
 });
 
+test('Tracktion renders a long Audacity Echo clip repeat beyond the source and the Feedback Delay limit', async () => {
+	const sampleRate = 48_000, frames = 4096, pulse = 3072, lag = 288_091;
+	const source = { id: 'source', sampleRate, frameCount: frames, channelCount: 2 };
+	const project = createSoundscaperProject({ sources: [source], sampleRate,
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: source.id, durationFrames: frames, sourceDurationFrames: frames,
+			effects: [{ id: 'echo', type: 'audacity-echo', enabled: true, params: { delaySeconds: (lag + .75) / sampleRate, decay: .625 } }] }],
+	});
+	const input = [new Float32Array(frames), new Float32Array(frames)];
+	input[0]![pulse] = .25;
+	input[1]![pulse] = -.125;
+	const rendered = await renderLegacyRouting(project, source, 0, pulse + lag + 2, { wave: pcm16Fixture(input, sampleRate) });
+	for (const [frame, left, right] of [[pulse, .25, -.125], [pulse + lag - 1, 0, 0],
+		[pulse + lag, .15625, -.078125], [pulse + lag + 1, 0, 0]] as const) {
+		assert.ok(Math.abs(rendered.readFloatLE(frame * 8) - left) < 2e-6, `left at ${frame}`);
+		assert.ok(Math.abs(rendered.readFloatLE(frame * 8 + 4) - right) < 2e-6, `right at ${frame}`);
+	}
+});
+
 for (const mode of multichannelGateCases) test(`Tracktion renders a multichannel Gate with ${mode}`, async () => {
 	const { project, source, pcm, takes, expected } = multichannelGateProject(mode);
 	const additionalWaves = new Map(takes.slice(1).map(take => [take.source.id, pcm16Fixture(take.pcm, source.sampleRate)]));

@@ -4,6 +4,7 @@ import type { TracktionAudioDeviceCommand, TracktionAudioDeviceReply } from './t
 import type { TracktionAutomationCommand, TracktionAutomationPage } from './tracktion-automation-contract.ts';
 import type { TracktionEffectCommand, TracktionEffectInstallation, TracktionEffectPage } from './tracktion-effect-contract.ts';
 import type { TracktionFilterControl } from './tracktion-filter-contract.ts';
+import type { TracktionRackControlCommand } from './tracktion-rack-control.ts';
 import type { TracktionHostedOutputCommand, TracktionHostedOutputPacket } from './tracktion-hosted-output-contract.ts';
 import type { TracktionRoutingCommand, TracktionTrackMix, TracktionTrackRouting } from './tracktion-routing-contract.ts';
 
@@ -116,6 +117,7 @@ export type TracktionTransportCommand =
 		{ stripKind: 'master'; stripId: null } | { stripKind: 'track' | 'mixer-node'; stripId: string })>
 	| Readonly<{ kind: 'setRoutingPreview'; edgeId: string; value: number | null }>
 	| Readonly<{ kind: 'setFilterPreview'; filterId: string; control: TracktionFilterControl; value: number | null }>
+	| TracktionRackControlCommand
 	| Readonly<{ kind: 'setLoop'; enabled: boolean; start: number; end: number }>
 	| Readonly<{ kind: 'setPlaybackMonitoring'; enabled: boolean; gain: number; rate: number }>;
 

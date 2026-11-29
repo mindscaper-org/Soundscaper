@@ -10,5 +10,6 @@ mod filter;
 mod gate;
 #[cfg(not(target_arch = "wasm32"))]
 mod playback_effect;
+mod tremolo;
 mod upsample;
 mod warp;

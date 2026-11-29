@@ -6,6 +6,7 @@ import { isTracktionPlaybackRate } from '../src/soundscaper/tracktion-edit-proje
 import { isTracktionFilterControl } from '../src/soundscaper/tracktion-filter-contract.ts';
 import { isTracktionHostedOutputRate, TRACKTION_HOSTED_OUTPUT_MAX_BLOCKS } from '../src/soundscaper/tracktion-hosted-output-contract.ts';
 import type { TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
+import { isTracktionRackControl, isTracktionRackControlValue } from '../src/soundscaper/tracktion-rack-control.ts';
 import { readTracktionCompressor, readTracktionTrackOutput } from '../src/soundscaper/tracktion-routing-contract.ts';
 
 import { readTracktionAudioDeviceId, readTracktionAudioSetup, tracktionAudioSetupFields } from './tracktion-audio-device-wire.ts';
@@ -69,6 +70,7 @@ const fields = {
 	setAutomationPreview: ['kind', 'sessionId', 'stripId', 'stripKind', 'parameter', 'value'],
 	setRoutingPreview: ['kind', 'sessionId', 'edgeId', 'value'],
 	setFilterPreview: ['kind', 'sessionId', 'filterId', 'control', 'value'],
+	setRackControl: ['kind', 'sessionId', 'pluginId', 'control', 'value'],
 	startRecording: ['kind', 'sessionId', 'revision', 'trackId', 'frame'],
 	finishRecording: ['kind', 'sessionId', 'revision', 'discard'],
 	close: ['kind', 'sessionId'],
@@ -131,6 +133,13 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 		if (typeof request.filterId !== 'string' || !/^[a-f0-9]{64}$/u.test(request.filterId) || !isTracktionFilterControl(request.control)
 			|| (request.value !== null && !isTracktionAutomationValue(request.value, request.control === 'q' ? [.1, 30] : [10, 24_000]))) {
 			throw new TypeError('Invalid Tracktion filter preview.');
+		}
+		return request as TracktionProjectCommand;
+	}
+	if (kind === 'setRackControl') {
+		if (typeof request.pluginId !== 'string' || !ITEM_ID.test(request.pluginId)
+			|| !isTracktionRackControl(request.control) || !isTracktionRackControlValue(request.control, request.value)) {
+			throw new TypeError('Invalid Tracktion rack control.');
 		}
 		return request as TracktionProjectCommand;
 	}

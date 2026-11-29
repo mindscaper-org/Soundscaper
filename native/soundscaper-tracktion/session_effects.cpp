@@ -17,6 +17,7 @@
 namespace soundscaper::tracktion_backend
 {
 void registerBitcrusherPlugin(te::Engine&);
+void registerTremoloPlugin(te::Engine&);
 
 namespace
 {
@@ -349,6 +350,7 @@ void registerSessionEffectPlugins(te::Engine& engine)
 	engine.getPluginManager().createBuiltInType<OfflineEffectPlugin>();
 	registerGatePlugin(engine);
 	registerBitcrusherPlugin(engine);
+	registerTremoloPlugin(engine);
 }
 
 bool hasEnabledOfflineEffect(te::Edit& edit)

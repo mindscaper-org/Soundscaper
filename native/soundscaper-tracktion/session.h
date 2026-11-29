@@ -237,6 +237,7 @@ public:
 	void setMasterAutomationPreview(TrackParameter, std::optional<float>);
 	void setRoutingPreview(const juce::String& edgeId, std::optional<float>);
 	void setFilterPreview(const juce::String& filterId, bool quality, std::optional<float>);
+	void setRackControl(std::uint64_t pluginId, const juce::String& control, double value);
 	Frame playbackPosition() const;
 	int playbackLatencyFrames() const;
 	void stop();

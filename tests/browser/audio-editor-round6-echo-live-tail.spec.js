@@ -2,8 +2,12 @@
 
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { addRackEffect, bootEditor, commitInput, importFiles, openEffectsForTrack } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+
+test.use({ browserCoverage: false, bypassCSP: true });
 
 test('changing ordinary Echo decay retains the already audible repeating recording', async ({ page }) => {
+	await installTracktionListeningCapture(page);
 	await page.addInitScript(() => {
 		window.__round6EchoOutput = [];
 		const connect = AudioNode.prototype.connect;
@@ -42,6 +46,7 @@ test('changing ordinary Echo decay retains the already audible repeating recordi
 	await commitInput(dialog.locator('[data-effect-param="decay"] input'), '.7');
 	await expect.poll(() => page.evaluate(time => Math.max(0, ...window.__round6EchoOutput
 		.filter(sample => sample.time > time + .5).map(({ peak }) => peak)), changedAt)).toBeGreaterThan(.04);
+	expect(await page.evaluate(() => window.__tracktionListening.streams.length)).toBe(1);
 	console.log('ordinary live Echo change output', await page.evaluate(time => ({
 		beforePeak: Math.max(...window.__round6EchoOutput.filter(sample => sample.time <= time).map(({ peak }) => peak)),
 		afterPeak: Math.max(...window.__round6EchoOutput.filter(sample => sample.time > time + .5).map(({ peak }) => peak)),

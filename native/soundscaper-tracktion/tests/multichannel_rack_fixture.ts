@@ -2,6 +2,7 @@
 
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import { createStandardFilterProcessor } from '../../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
+import { createTremoloProcessor } from '../../../src/common/editor/first-party-effects/standard/tremolo-dsp.ts';
 import type { MixerEdgeV21, MixerStripV21 } from '../../../src/common/editor/mixer-graph-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
@@ -23,12 +24,22 @@ export const multichannelRackCases = [
 	{ label: 'group Bitcrusher', scope: 'group', type: 'bitcrusher', params: { bitDepth: 7, downsampling: 13.25, mix: 90, dither: 'rectangular', interpolation: 'linear' }, input: 6, width: 6 },
 	{ label: 'narrowing Master Bitcrusher', scope: 'master', type: 'bitcrusher', params: { bitDepth: 8, downsampling: 4.5, mix: 64, dither: 'triangular-highpass', interpolation: 'smooth' }, input: 6, width: 2 },
 	{ label: '32-channel Master Bitcrusher', scope: 'master', type: 'bitcrusher', params: { bitDepth: 12, downsampling: 2.75, mix: 83, dither: 'triangular', interpolation: 'sample-hold' }, input: 32, width: 32 },
+	{ label: 'clip Tremolo', scope: 'clip', type: 'tremolo', params: { waveform: 'square', phase: -37, depth: 86, frequency: 11.35 }, input: 6, width: 6 },
+	{ label: 'track Tremolo', scope: 'track', type: 'tremolo', params: { waveform: 'sine', phase: -140, depth: 64, frequency: 4 }, input: 2, width: 2 },
+	{ label: 'group Tremolo', scope: 'group', type: 'tremolo', params: { waveform: 'triangle', phase: 80, depth: 50, frequency: 16 }, input: 6, width: 6 },
+	{ label: 'narrowing Master Tremolo', scope: 'master', type: 'tremolo', params: { waveform: 'sawtooth', phase: 42, depth: 72, frequency: 6.25 }, input: 6, width: 2 },
+	{ label: '32-channel Master Tremolo', scope: 'master', type: 'tremolo', params: { waveform: 'inverse-sawtooth', phase: 144, depth: 93, frequency: 88.125 }, input: 32, width: 32 },
+	{ label: 'clip Audacity Echo', scope: 'clip', type: 'audacity-echo', params: { delaySeconds: 1816.75 / sampleRate, decay: .72 }, input: 6, width: 6 },
+	{ label: 'narrowing Master Audacity Echo', scope: 'master', type: 'audacity-echo', params: { delaySeconds: 2017.75 / sampleRate, decay: .96 }, input: 6, width: 2 },
+	{ label: '32-channel Master Audacity Echo', scope: 'master', type: 'audacity-echo', params: { delaySeconds: 1027.75 / sampleRate, decay: .71 }, input: 32, width: 32 },
+	{ label: 'offset clip Tremolo', scope: 'clip', type: 'tremolo', params: { waveform: 'sine', phase: 36, depth: 100, frequency: 9.1 }, input: 6, width: 6 },
 ] as const;
 
 export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
 	const source = createAudioSource({ id: 'programme', sampleRate, channelCount: scenario.input, frameCount });
 	const effect = { id: 'rack', type: scenario.type, params: scenario.params, enabled: true };
-	const clip = createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: frameCount,
+	const offset = scenario.label === 'offset clip Tremolo' ? 7417 : 0;
+	const clip = createAudioClip({ id: 'clip', sourceId: source.id, timelineStartFrame: offset, durationFrames: frameCount - offset,
 		effects: active && scenario.scope === 'clip' ? [effect] : [] });
 	const voice = createAudioTrack({ id: 'voice', name: 'Voice', clipIds: [clip.id],
 		effects: active && scenario.scope === 'track' ? [effect] : [] });
@@ -53,7 +64,14 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 		if (localFrame < 0 || localFrame >= 35_000 || (channel === 3 && scenario.type !== 'delay')) return 0;
 		return Math.round(4608 * Math.sin(2 * Math.PI * (517 + channel * 277) * localFrame / sampleRate)) / 32_768;
 	}));
-	const input = Array.from({ length: scenario.width }, (_, index) => pcm[index] ?? new Float32Array(frameCount));
+	const input = Array.from({ length: scenario.width }, (_, index) => {
+		const plane = pcm[index];
+		if (!plane) return new Float32Array(frameCount);
+		if (!offset) return plane;
+		const placed = new Float32Array(frameCount);
+		placed.set(plane.subarray(0, frameCount - offset), offset);
+		return placed;
+	});
 	const expected = input.map(() => new Float32Array(frameCount));
 	if (scenario.type === 'delay') {
 		const mapped = hasBus ? [input[0]!, input[1]!, input[4]!, input[5]!, input[2]!, input[3]!] : input;
@@ -65,6 +83,17 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 				history[frame] = plane[frame]! + feedback * delay.feedback;
 			}
 		}
+	} else if (scenario.type === 'audacity-echo') {
+		const lag = Math.floor(scenario.params.delaySeconds * sampleRate);
+		for (const [channel, plane] of input.entries()) {
+			const output = expected[channel]!;
+			for (let frame = 0; frame < frameCount; frame++) {
+				output[frame] = plane[frame]! + (output[frame - lag] ?? 0) * scenario.params.decay;
+			}
+		}
+	} else if (scenario.type === 'tremolo') {
+		createTremoloProcessor({ params: scenario.params, sampleRate, channelCount: scenario.width })
+			.processBlock(input, expected, frameCount);
 	} else if (scenario.type === 'bitcrusher') {
 		createBitcrusherProcessor({ params: scenario.params, sampleRate, channelCount: scenario.width })
 			.processBlock(input, expected, frameCount);

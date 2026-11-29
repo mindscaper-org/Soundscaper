@@ -47,7 +47,12 @@ for (const effectName of ['Tremolo', 'Invert']) for (const topology of ['mono', 
 			const sounding = globalThis.__rackChannelOutput.filter(value => value.rms[0] > .1);
 			return sounding.length ? sounding.at(-1).time - sounding[0].time : 0;
 		})).toBeGreaterThan(.6);
-		const rms = await page.evaluate(() => globalThis.__rackChannelOutput.filter(value => value.rms[0] > .1).at(-1).rms);
+		const rms = await page.evaluate(() => {
+			const sounding = globalThis.__rackChannelOutput.filter(value => value.rms[0] > .1);
+			// Compare sustained power across blocks to avoid measuring a different phase of the test tone.
+			const settled = sounding.filter(value => value.time >= sounding[0].time + .1);
+			return [0, 1].map(channel => Math.sqrt(settled.reduce((power, value) => power + value.rms[channel] ** 2, 0) / settled.length));
+		});
 		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 		return rms;
 	}

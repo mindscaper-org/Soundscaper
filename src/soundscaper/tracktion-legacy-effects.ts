@@ -1,10 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { liveParamRanges, validateLiveParamRanges } from '../common/editor/audacity-effects/live-capabilities.js';
+import { normalizeAudacityEffectParams } from '../common/editor/audacity-effects/manifest.js';
 import { AUDIO_EFFECT_DEFINITIONS, rackTailFrames } from '../common/editor/effects.js';
 import { BITCRUSHER_DITHER_MODES, BITCRUSHER_INTERPOLATION_MODES, BITCRUSHER_EFFECT_DEFINITION,
 	BITCRUSHER_MAXIMUM_BITS, BITCRUSHER_MINIMUM_BITS, BITCRUSHER_MAXIMUM_DOWNSAMPLING } from '../common/editor/first-party-effects/bitcrusher/definition.js';
 import { isStandardFilterEffect, normalizeStandardFilterParams,
 	type StandardFilterEffectType } from '../common/editor/first-party-effects/standard/filters-definition.ts';
+import { normalizeStandardModulationParams,
+	STANDARD_MODULATION_EFFECT_DEFINITIONS } from '../common/editor/first-party-effects/standard/modulation-definition.ts';
 import type { StripRef } from '../common/editor/parameter-address.ts';
 import type { AudioClipLeaf } from '../common/editor/project-media-types.ts';
 import { isTracktionResonantFilter, tracktionFilterToken } from './tracktion-filter-contract.ts';
@@ -51,7 +55,8 @@ function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'g
 		return bounded(settings?.mix, 0.25, 1) > 0 ? 'speakers' : undefined;
 	}
 	if (type === 'gate') return 'gate';
-	if (type === 'native-plugin' || type === 'bitcrusher' || (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
+	if (type === 'native-plugin' || type === 'bitcrusher' || type === 'tremolo' || type === 'audacity-echo'
+		|| (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
 	return undefined;
 }
 
@@ -96,6 +101,8 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 		if (type === 'audacity-invert') return polarity(nextId(), signalChannels);
 		if (type === 'gate') return gate(values, nextId(), incoming, controls?.detectorFor(id), mapping);
 		if (type === 'bitcrusher') return bitcrusher(values, nextId(), signalChannels, mapping);
+		if (type === 'tremolo') return tremolo(values, nextId(), signalChannels, mapping);
+		if (type === 'audacity-echo') return audacityEcho(values, nextId(), signalChannels, mapping);
 		if (type === 'delay') return element('PLUGIN', {
 			type: 'delay', id: nextId(), enabled: true, ...preserveChannels, ...mapping,
 			...(signalChannels > 2 && { soundscaperDelayChannels: signalChannels }),
@@ -119,6 +126,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 
 function checkRackWidth(effects: readonly RackEffect[], channelCount: number): void {
 	if (channelCount > 2 && effects.some(({ type }) => type !== 'audacity-invert' && type !== 'delay' && type !== 'gate' && type !== 'bitcrusher'
+		&& type !== 'tremolo' && type !== 'audacity-echo'
 		&& !isTracktionResonantFilter(type) && !(typeof type === 'string' && isStandardFilterEffect(type)))) {
 		throw new UnsupportedTracktionProjection('This Soundscaper effect rack requires multichannel plug-in processing.');
 	}
@@ -139,6 +147,34 @@ function bitcrusher(values: Readonly<Record<string, unknown>>, id: number, chann
 		mix: bounded(values.mix, defaults.mix, 100),
 		dither: mode(BITCRUSHER_DITHER_MODES, values.dither), interpolation: mode(BITCRUSHER_INTERPOLATION_MODES, values.interpolation),
 	});
+}
+
+function tremolo(values: Readonly<Record<string, unknown>>, id: number, channelCount: number, mapping?: ChannelMapping): string {
+	try {
+		const { waveform, frequency, depth, phase } = normalizeStandardModulationParams('tremolo', values);
+		return element('PLUGIN', { type: 'soundscaperTremolo', id, enabled: true, ...preserveChannels, ...mapping,
+			soundscaperTremoloChannels: channelCount, soundscaperResetOnPlayheadJump: true, frequency, depth, phase,
+			waveform: STANDARD_MODULATION_EFFECT_DEFINITIONS.tremolo.choices.waveform.options.indexOf(waveform),
+		});
+	} catch (error) {
+		if (error instanceof RangeError) throw new UnsupportedTracktionProjection(error.message);
+		throw error;
+	}
+}
+
+function audacityEcho(values: Readonly<Record<string, unknown>>, id: number, channelCount: number, mapping?: ChannelMapping): string {
+	try {
+		const type = 'audacity-echo';
+		const settings = normalizeAudacityEffectParams(type, values) as Readonly<Record<string, unknown>>;
+		validateLiveParamRanges({ type, paramRanges: liveParamRanges(type) }, settings);
+		return element('PLUGIN', { type: 'delay', id, enabled: true, ...preserveChannels, ...mapping,
+			soundscaperEcho: true, soundscaperResetOnPlayheadJump: true, soundscaperDelayChannels: channelCount,
+			soundscaperDelaySeconds: Number(settings.delaySeconds), soundscaperDelayFeedback: Number(settings.decay),
+		});
+	} catch (error) {
+		if (error instanceof RangeError) throw new UnsupportedTracktionProjection(error.message);
+		throw error;
+	}
 }
 
 function standardFilter(type: StandardFilterEffectType, values: Readonly<Record<string, unknown>>, id: number, sampleRate: number, mapping?: ChannelMapping): string {
