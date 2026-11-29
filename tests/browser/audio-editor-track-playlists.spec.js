@@ -96,28 +96,18 @@ test('track playlists preserve edits, undo switches, rename and persist across r
 	expect(errors).toEqual([]);
 });
 
-for (const native of [false, true]) test(`a restored MIDI playlist uses the instrument currently assigned to its track${native ? ' through Tracktion' : ''}`, async ({ page }) => {
-	if (native) await installTracktionListeningCapture(page);
-	else await page.addInitScript(() => {
-		const OriginalWorker = globalThis.Worker;
-		globalThis.__playlistMidiInstruments = [];
-		globalThis.Worker = class extends OriginalWorker {
-			constructor(url, options) { super(url, options); this.midi = options?.name === 'soundscaper-midi'; }
-			postMessage(message, options) {
-				if (this.midi && message.instrument) globalThis.__playlistMidiInstruments.push(message.instrument);
-				super.postMessage(message, options);
-			}
-		};
-	});
+for (const [fade, suffix] of [[null, ''], [0, ' without clip fades'], [3_600, ' with a longer clip fade']]) test(
+	`a restored MIDI playlist uses the instrument currently assigned to its track${suffix}`, async ({ page }) => {
+	await installTracktionListeningCapture(page);
 	const errors = collectClientErrors(page), editor = await bootEditor(page, '/embed/en/');
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	await editor.getByRole('button', { name: 'Add note', exact: true }).click();
 	await expect(editor.getByRole('combobox', { name: 'Selected note', exact: true }).getByRole('option')).toHaveCount(2);
-	if (native) {
+	if (fade !== null) {
 		const properties = await openClipProperties(page, editor, clipByName(editor, 'MIDI track (beta)'));
-		await setClipTimeFrames(properties, 'fadeInFrame', 0);
-		await setClipTimeFrames(properties, 'fadeOutFrame', 0);
+		await setClipTimeFrames(properties, 'fadeInFrame', fade);
+		if (!fade) await setClipTimeFrames(properties, 'fadeOutFrame', 0);
 	}
 	let dialog = await openPlaylists(page, editor);
 	await dialog.getByRole('textbox', { name: 'Playlist name', exact: true }).fill('Second take');
@@ -131,23 +121,28 @@ for (const native of [false, true]) test(`a restored MIDI playlist uses the inst
 	await dialog.getByRole('button', { name: 'Activate playlist', exact: true }).click();
 	await dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click();
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
-	if (native) await expectTracktionSquare(page);
-	else await expect.poll(() => page.evaluate(() => globalThis.__playlistMidiInstruments.at(-1))).toBe('square');
+	await expectTracktionSquare(page, fade > 0);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	expect(errors).toEqual([]);
 });
 
-async function expectTracktionSquare(page) {
+async function expectTracktionSquare(page, longFade) {
 	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 12_000 })
 		.toBeGreaterThan(5_400);
-	const samples = await page.evaluate(() => globalThis.__tracktionListening.streams[0].slice(1_800, 5_400));
+	const samples = await page.evaluate(() => globalThis.__tracktionListening.streams[0].slice(0, 5_400));
+	const full = samples.slice(3_600);
 	const fundamental = 440 * 2 ** ((60 - 69) / 12);
-	const firstHarmonic = toneMagnitude(samples, fundamental);
-	const ratio = toneMagnitude(samples, 3 * fundamental) / firstHarmonic;
+	const firstHarmonic = toneMagnitude(full, fundamental);
+	const ratio = toneMagnitude(full, 3 * fundamental) / firstHarmonic;
 	expect(firstHarmonic).toBeGreaterThan(.02);
 	// A square retains a third harmonic near one third of its fundamental. A triangle is near one ninth.
 	expect(ratio).toBeGreaterThan(.22);
 	expect(ratio).toBeLessThan(.44);
+	if (longFade) {
+		const attackRatio = toneMagnitude(samples.slice(1_200, 1_800), fundamental) / firstHarmonic;
+		expect(attackRatio).toBeGreaterThan(.3);
+		expect(attackRatio).toBeLessThan(.8);
+	}
 }
 
 function toneMagnitude(samples, frequency) {

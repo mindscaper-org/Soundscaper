@@ -9,8 +9,76 @@ import { unzipSync } from 'fflate';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { TracktionProjectService } from '../../../desktop/tracktion-project-service.ts';
+import { createMidiClip, createMidiTrack } from '../../../src/common/editor/midi-factory.ts';
+import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
+import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { assertTone, legacyMidiArchive } from './midi_fixture.ts';
 import { waveData } from './wave_fixture.ts';
+
+test('a MIDI fade leaves an overlapping oscillator audible through the shared track delay', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const rate = 48_000, length = 24_000, delay = 6_000;
+	const clip = (id: string, pitch: number, start: number, frames: number, fadeInFrames = 0, fadeOutFrames = 0) => createMidiClip({
+		id, sourceId: 'source', timelineStartFrame: start, durationFrames: frames,
+		sourceDurationFrames: frames, fadeInFrames, fadeInShape: 2, fadeOutFrames, fadeOutShape: 2,
+		notes: [{ id: 'note', pitch, startFrame: 0, durationFrames: frames, channel: 0, velocity: 100 }],
+	});
+	const clips = [clip('faded', 69, 0, length, 14_400, 4_800), clip('retained', 81, 2_400, 19_200)];
+	const project = createSoundscaperProject({ sampleRate: rate, clips,
+		sources: [{ id: 'source', sampleRate: rate, frameCount: length, channelCount: 2 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: clips.map(({ id }) => id),
+			effects: [{ id: 'delay', type: 'delay', enabled: true, params: { time: delay / rate, feedback: 0, mix: 1 } }] })],
+	});
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const root = await mkdtemp(join(tmpdir(), 'tracktion-midi-fades-'));
+	const projectDirectory = join(root, 'edit');
+	const exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(projectDirectory, 'project.tracktionedit'), edit);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			const asset = '41'.repeat(16);
+			await peer.request({ kind: 'renderPcm', revision: 0, start: 0, end: length + delay, asset });
+			const pcm = waveData(await readFile(join(output, asset + '.wav')));
+			assert.equal(pcm.length, (length + delay) * 8);
+			assert.ok(pcm.subarray(0, delay * 8).every(byte => byte === 0), 'only the delay return is audible');
+			const magnitude = (data: Buffer, offset: number, pitch: number) => {
+				let real = 0, imaginary = 0;
+				for (let index = 0; index < 1_200; index++) {
+					const sample = data.readFloatLE((delay + offset + index) * 8);
+					const phase = 2 * Math.PI * pitch * index / rate;
+					real += sample * Math.cos(phase);
+					imaginary += sample * Math.sin(phase);
+				}
+				return 2 * Math.hypot(real, imaginary) / 1_200;
+			};
+			const early = magnitude(pcm, 4_200, 440), full = magnitude(pcm, 16_200, 440);
+			const earlyOverlap = magnitude(pcm, 4_200, 880), laterOverlap = magnitude(pcm, 16_200, 880);
+			assert.ok(full > .03 && laterOverlap > .03, 'both native oscillators reach the delay');
+			assert.ok(Math.abs(early / full - .25) < .018, 'the delayed attack has the authored fade shape');
+			const endRatio = magnitude(pcm, 22_200, 440) / full;
+			assert.ok(Math.abs(endRatio - Math.sin(Math.PI / 8) ** 2) < .018, `unexpected delayed fade-out ratio ${endRatio}`);
+			assert.ok(Math.abs(earlyOverlap / laterOverlap - 1) < .02, 'the fade does not change the other clip');
+			const crop = '42'.repeat(16), start = 4_200, inputEnd = 18_000, end = length + delay;
+			await peer.request({ kind: 'renderPcm', revision: 0, start, end, asset: crop, clipInput: { end: inputEnd, isolateStart: true } });
+			const cropped = waveData(await readFile(join(output, crop + '.wav')));
+			assert.equal(cropped.length, (end - start) * 8);
+			assert.ok(cropped.subarray(0, delay * 8).every(byte => byte === 0), 'isolated selection starts with an empty delay');
+			assert.ok(cropped.subarray((delay + 1_200) * 8, (delay + 6_000) * 8).some(byte => byte !== 0), 'the cropped MIDI is audible');
+			assert.ok(cropped.subarray((inputEnd + delay - start) * 8).every(byte => byte === 0), 'the synth is gated at the cropped clip edge');
+
+			await peer.request({ kind: 'deleteRange', revision: 0, mode: 'allTracks', trackId: null, start: 6_000, end: 8_400 });
+			const cut = '43'.repeat(16);
+			await peer.request({ kind: 'renderPcm', revision: 1, start: 0, end: end - 2_400, asset: cut });
+			const joined = waveData(await readFile(join(output, cut + '.wav')));
+			const splitRatio = magnitude(joined, 9_000, 440) / magnitude(pcm, 11_400, 440);
+			assert.ok(Math.abs(splitRatio - 1) < .02, `unexpected right split fade ratio ${splitRatio}`);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test('Tracktion renders, edits, saves and archives an inline MIDI clip without WAV media', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;

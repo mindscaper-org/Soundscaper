@@ -2,6 +2,7 @@
 
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 
+import type { ClipCrossfadeRanges } from '../common/editor/audio-clip-overlap.ts';
 import { MIDI_COMPACT_SCORE_KEY } from '../common/editor/midi-compact-score.ts';
 import type { MidiFileEvent } from '../common/editor/midi-file-types.ts';
 import { MIDI_EXTENSION_KEY, readMidiTrack, type MidiClipData, type MidiNote } from '../common/editor/midi-model.ts';
@@ -9,6 +10,7 @@ import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/e
 import { resolveRuntimeClipProjection } from '../common/editor/runtime-clip-projection.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
+import { legacyTracktionFades } from './tracktion-legacy-fades.ts';
 
 // Ordinals of Oscillator::Waves in the pinned Tracktion engine.
 const shapes: Readonly<Record<string, number>> = { sine: 1, square: 2, sawtooth: 3, triangle: 4 };
@@ -21,6 +23,13 @@ const channelPressure = 0x1007;
 interface LegacyInstrument {
 	readonly waveform: number;
 	readonly program?: number;
+}
+
+interface MidiClipProjection {
+	readonly groupID: number | undefined;
+	readonly nativeBeatAtTime: ((seconds: number) => number) | undefined;
+	readonly clipSynth?: boolean;
+	readonly crossfades?: ClipCrossfadeRanges | undefined;
 }
 
 export function legacyMidiInstrument(track: AudioTrackLeaf): LegacyInstrument | undefined {
@@ -38,11 +47,11 @@ export function legacyMidiInstrumentPlugin(waveform: number, id: number): string
 
 export function legacyMidiClips(
 	project: SoundscaperProject, clip: AudioClipLeaf & Readonly<Record<string, unknown>>, source: AudioSourceLeaf,
-	score: MidiClipData, instrument: LegacyInstrument, nextId: () => number, groupID: number | undefined,
-	nativeBeatAtTime?: (seconds: number) => number,
+	score: MidiClipData, instrument: LegacyInstrument, nextId: () => number,
+	{ groupID, nativeBeatAtTime, clipSynth, crossfades }: MidiClipProjection,
 ): string[] {
 	if (clip.reversed || clip.inverted || clip.pitchCents || clip.speedRatio !== 1 || clip.stretchToTempo || clip.warpMap
-		|| clip.gain !== 1 || clip.envelope.length || clip.fadeInFrames || clip.fadeOutFrames || clip.effects?.length
+		|| clip.gain !== 1 || clip.envelope.length || (!clipSynth && (clip.fadeInFrames || clip.fadeOutFrames)) || clip.effects?.length
 		|| clip.avLinkId || clip.binItemId
 		|| Object.keys(clip.opaqueExtensions).some((key) => key !== MIDI_EXTENSION_KEY && key !== MIDI_COMPACT_SCORE_KEY)) {
 		unsupportedMidi('clip processing or links');
@@ -82,6 +91,7 @@ export function legacyMidiClips(
 	const beatAtFrame = (frame: number): number => nativeBeatAtTime
 		? nativeBeatAtTime(origin + frame / source.sampleRate) - originBeat
 		: frame * beatPerFrame;
+	const fades = clipSynth ? midiClipFades(clip, crossfades, durationFrames, sampleRate, offset) : '';
 	return [...channels].map(([channel, { notes, events }]) => {
 		const items = notes.map(({ pitch, startFrame, durationFrames, velocity }) => {
 			const beat = beatAtFrame(startFrame);
@@ -93,10 +103,19 @@ export function legacyMidiClips(
 		for (const event of events) items.push(controller(event, beatAtFrame(event.frame)));
 		const sequence = element('SEQUENCE', { ver: 1, channelNumber: channel + 1 }, items.join('\n'));
 		const name = channels.size === 1 ? clip.title : `${clip.title} (Ch ${channel + 1})`;
+		const synth = clipSynth ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
 		return element('MIDICLIP', { id: nextId(), name, start, length: durationFrames / sampleRate,
 			...(groupID !== undefined && { groupID }),
-			offset, sync: clip.anchor === 'sample' ? 1 : 0, ...colour(clip.color) }, sequence);
+			offset, sync: clip.anchor === 'sample' ? 1 : 0, ...colour(clip.color) }, sequence + synth + fades);
 	});
+}
+
+function midiClipFades(clip: AudioClipLeaf, crossfades: ClipCrossfadeRanges | undefined, durationFrames: number,
+	sampleRate: number, sourceOffset: number): string {
+	const { fadeIn, fadeOut, fadeInType, fadeOutType } = legacyTracktionFades(clip, crossfades, durationFrames, sampleRate, sourceOffset);
+	return element('SOUNDSCAPERMIDIFADES', { sourceOffset, duration: durationFrames / sampleRate,
+		inDuration: fadeIn, outDuration: fadeOut, inLinear: fadeInType === 1, outLinear: fadeOutType === 1,
+		inExponent: clip.fadeInShape ?? 1, outExponent: clip.fadeOutShape ?? 1 });
 }
 
 function controller(event: MidiFileEvent, b: number): string {

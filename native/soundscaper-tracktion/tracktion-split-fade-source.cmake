@@ -79,6 +79,15 @@ bool containsAnyMIDIClips]=] code "${code}")
 
 bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
 	soundscaper_patch_tracktion_split_stretch_owner("${code}" code)
+	string(REPLACE [=[
+        edit.createNewItemID().writeID (newClipState, nullptr);
+        assignNewIDsToAutomationCurveModifiers (clip.edit, newClipState);]=] [=[
+        edit.createNewItemID().writeID (newClipState, nullptr);
+        if (newClipState.hasType (IDs::MIDICLIP) && clip.getPluginList() != nullptr)
+            for (auto child : newClipState)
+                if (child.hasType (IDs::PLUGIN))
+                    edit.createNewItemID().writeID (child, nullptr);
+        assignNewIDsToAutomationCurveModifiers (clip.edit, newClipState);]=] code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${clip_owner}" CONTENT "${code}" @ONLY)
 
 	set(node_builder "modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp")
@@ -123,6 +132,7 @@ bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
 	string(REPLACE "    }\n\n${clip_plugins}"
 		"    }\n\n    if (auto* wave = dynamic_cast<WaveNode*> (node.get()))\n        wave->setSoundscaperWarp (clip.state);\n\n${clip_plugins}" code "${code}")
 	soundscaper_patch_tracktion_clip_rack_graph("${code}" code)
+	soundscaper_patch_tracktion_midi_clip_graph("${code}" code)
 	string(REPLACE "std::move (finalNode), audibleTimeToUpdate);"
 		"std::move (finalNode), audibleTimeToUpdate, epc.transport);" code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${node_builder}" CONTENT "${code}" @ONLY)

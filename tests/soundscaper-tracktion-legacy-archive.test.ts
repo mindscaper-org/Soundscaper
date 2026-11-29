@@ -14,6 +14,24 @@ import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-ed
 import { rewriteScapeManifest } from './helpers/scape-archive-rewrite.js';
 import { tracktionFolderProject } from './helpers/tracktion-folder-project.ts';
 
+test('a MIDI edge fade applies to the clip oscillator before the shared track rack', () => {
+	const clip = createMidiClip({ id: 'notes', sourceId: 'source', durationFrames: 24_000, fadeInFrames: 96,
+		fadeOutFrames: 4_800, fadeInShape: 1, fadeOutShape: .625, notes: [
+			{ id: 'a', pitch: 69, startFrame: 0, durationFrames: 24_000, channel: 0, velocity: 100 },
+		] });
+	const project = createSoundscaperProject({ sampleRate: 48_000,
+		sources: [{ id: 'source', frameCount: 24_000, channelCount: 2 }], clips: [clip],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id],
+			effects: [{ id: 'echo', type: 'delay', enabled: true, params: { time: .5, feedback: 0, mix: 1 } }] })],
+	});
+	const staged = projectForTracktionEdit(project);
+	assert.ok(staged);
+	const { edit } = buildLegacyTracktionEdit(staged, { timelineOnly: true });
+	assert.match(edit, /<TRACK [^>]*>[\s\S]*<PLUGIN [^>]*type="delay"[^>]*[\s\S]*<MIDICLIP [^>]*>[\s\S]*<PLUGIN [^>]*type="4osc"/u);
+	assert.doesNotMatch(edit, /<PLUGIN [^>]*type="4osc"[^>]*>[\s\S]*<MIDICLIP/u);
+	assert.match(edit, /<SOUNDSCAPERMIDIFADES [^>]*inDuration="0\.002"[^>]*outDuration="0\.1"[^>]*outExponent="0\.625"/u);
+});
+
 test('Tracktion retains native audio and MIDI clip groups during playback and isolates the cut preview', () => {
 	const groupId = 'voice-and-keys';
 	const body = { sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000 };

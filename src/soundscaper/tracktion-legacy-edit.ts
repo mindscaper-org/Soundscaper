@@ -130,21 +130,22 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const instrument = legacyMidiInstrument(track);
 		if (varispeed && instrument) unsupported('MIDI instrument varispeed');
 		if (!instrument && Object.keys(track.opaqueExtensions).length) unsupported('track extensions');
-		const synth = instrument ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
 		const source = { kind: 'track', id: track.id } as const;
 		const plugins = stripPlugins(source, track, widths.tracks.get(track.id) ?? project.masterChannels);
 		const trackClips = (previewTrackId === undefined || track.id === previewTrackId ? track.clipIds : []).map((clipId) => {
 			const clip = clips.get(clipId);
 			if (clip?.kind !== 'audio') return unsupported('non-audio clips');
-			if (!instrument && clip.anchor === 'musical') {
+			if (clip.anchor === 'musical') {
 				const { timelineStartFrame, durationFrames } = resolveRuntimeClipProjection(project, clip, timing);
 				return { ...clip, timelineStartFrame, durationFrames };
 			}
 			return clip;
 		});
-		const crossfades = instrument ? undefined : automaticClipCrossfadeRanges(trackClips, {
+		const crossfades = instrument && !timelineOnly ? undefined : automaticClipCrossfadeRanges(trackClips, {
 			id: clip => clip.id, startFrame: clip => clip.timelineStartFrame ?? 0, durationFrames: clip => clip.durationFrames ?? 0,
 		});
+		const clipSynth = instrument && timelineOnly && trackClips.some(clip => clip.fadeInFrames || clip.fadeOutFrames || crossfades?.has(clip.id));
+		const synth = instrument && !clipSynth ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
 		const items = trackClips.flatMap((clip) => {
 			const item = media.get(clip.sourceId);
 			if (!item) throw new Error('The Soundscaper clip is missing its audio source.');
@@ -164,8 +165,9 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			if (score) {
 				if (!instrument) return unsupported('MIDI clips without a supported instrument');
 				midiFallbacks.add(clip.sourceId);
-				return legacyMidiClips(project, clip, item.source, score, instrument, nextId, groupID,
-					dynamicMusicalTiming ? tempoSequence.beatAtTime : undefined);
+				return legacyMidiClips(project, clip, item.source, score, instrument, nextId, { groupID,
+					...(clipSynth && { clipSynth: true, crossfades: crossfades?.get(clip.id) }),
+					nativeBeatAtTime: dynamicMusicalTiming ? tempoSequence.beatAtTime : undefined });
 			}
 			if (instrument) unsupported('audio clips on a MIDI instrument track');
 			retainedSources.add(clip.sourceId);
