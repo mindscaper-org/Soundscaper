@@ -111,6 +111,7 @@ export interface ClipTimePitchRenderServiceDependencies {
 	readonly sourceChunkFrames: number;
 	getProject(): ClipTransformProject;
 	renderLinkedOutput?(project: ClipTransformProject, clip: ClipTransformClip, source: ClipTransformSource, signal: AbortSignal): Promise<AudioBufferLike>;
+	renderIndependentOutput?(project: ClipTransformProject, clip: ClipTransformClip, source: ClipTransformSource, signal: AbortSignal): Promise<AudioBufferLike | null>;
 	getSelectedClipId(): string | null;
 	editingBlocked(): boolean;
 	captureProject(): EditorProjectToken;
@@ -181,9 +182,13 @@ export function createClipTimePitchRenderService(
 				if (!dependencies.renderLinkedOutput) throw new Error('Linked clip rendering is unavailable.');
 				buffer = await dependencies.renderLinkedOutput(project, clip, source, task.signal);
 			} else {
-				const entry = await dependencies.prepareCommittedOutput(playbackClip, source, { signal: task.signal });
+				buffer = await dependencies.renderIndependentOutput?.(project, playbackClip, source, task.signal) ?? undefined;
 				assertOwned(task, projectToken, fingerprint);
-				buffer = (await dependencies.materializeEntry(entry, task.signal)).audioBuffer;
+				if (!buffer) {
+					const entry = await dependencies.prepareCommittedOutput(playbackClip, source, { signal: task.signal });
+					assertOwned(task, projectToken, fingerprint);
+					buffer = (await dependencies.materializeEntry(entry, task.signal)).audioBuffer;
+				}
 			}
 			assertOwned(task, projectToken, fingerprint);
 			if (!buffer) throw new Error('The committed time/pitch cache did not materialize audio.');

@@ -225,6 +225,12 @@ sample. Playback and offline rendering use the same rate-changing warp map
 and retain its phase when seeking or cropping the input range. Destructive
 selection effects capture this warped signal before the track panner.
 
+Linked clip speed uses the same reader with a linear source map. Independent
+speed changes use Tracktion's Signalsmith stretch proxies when the source
+clock and stretch settings fit the native renderer. Render pitch and speed
+can bake the matching pre-fader Tracktion signal in the source's channel layout
+and keeps the clip gain, fades, and effects on the arrangement.
+
 ## Proxies and derived media
 
 Video import publishes the original, its exact timing asset, and any extracted

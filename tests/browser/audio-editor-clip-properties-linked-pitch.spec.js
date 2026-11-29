@@ -3,9 +3,59 @@
 import { expect, test, longTone, createWavFixture } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor, clipByName, clipField, collectClientErrors, commitInput,
-	chooseCommandAction, importFiles, openClipProperties, openSourceMonitor, registerAudioEditorHooks, waitForEditor, waitForProjectActivation,
+	chooseCommandAction, closeClipProperties, disableNativeSavePicker, importFiles, openClipProperties, openSourceMonitor,
+	registerAudioEditorHooks, waitForEditor, waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
 import { chooseClipMediaSetting, chooseClipPitchUnit, expectClipMediaSettingChecked } from './audio-editor-clip-settings-test-helpers.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+
+test.describe('Tracktion clip speed', () => {
+	test.use({ browserCoverage: false, bypassCSP: true });
+	for (const linked of [true, false]) test(`${linked ? 'linked' : 'independent'} clip speed plays and exports through Tracktion`, async ({ page }) => {
+		await disableNativeSavePicker(page);
+		await observeTracktionRenders(page);
+		await installTracktionListeningCapture(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		const tone = createWavFixture({ name: 'Clip speed.wav', frequency: 440, duration: 1.5, channelCount: 1 });
+		await importFiles(editor, [tone]);
+		const clip = clipByName(editor, tone.name);
+		const properties = await openClipProperties(page, editor, clip);
+		if (linked) {
+			await commitInput(clipField(properties, 'pitchCents'), '3');
+			await chooseClipMediaSetting(properties, 'Link pitch and tempo');
+			await expectClipMediaSettingChecked(properties, 'Link pitch and tempo', true);
+		}
+		await commitInput(clipField(properties, 'speedRatio'), '150');
+		await expect(clipField(properties, 'speedRatio')).toHaveValue('150');
+		await closeClipProperties(properties);
+		const end = 48_000;
+		const checkPitch = (samples) => {
+			const cycles = samples.slice(9_600, 38_400).reduce((count, value, i, window) =>
+				count + Number(i > 0 && value > 0 && window[i - 1] <= 0), 0);
+			expect(Math.abs(cycles / .6 - (linked ? 660 : 440))).toBeLessThan(5);
+			expect(Math.max(...samples.slice(9_600, 18_000).map(Math.abs))).toBeGreaterThan(.1);
+		};
+		const before = await exportSamples(page, editor);
+		expect(before).toHaveLength(end);
+		expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end }]);
+		checkPitch(before);
+		await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 })
+			.toBeGreaterThan(38_400);
+		checkPitch(await page.evaluate(() => globalThis.__tracktionListening.streams[0]));
+		await expect(editor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+		await clip.getByRole('button', { name: 'Clip menu', exact: true }).click();
+		await page.locator('.audio-editor-clip-context-menu').getByRole('menuitem', { name: 'Render pitch and speed', exact: true }).click();
+		await expect(clipByName(editor, `${tone.name} — Render pitch and speed`)).toBeVisible();
+		expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end }, { start: 0, end }]);
+		const baked = await exportSamples(page, editor);
+		expect(baked).toHaveLength(end);
+		expect(Math.max(...baked.map((value, frame) => Math.abs(value - before[frame])))).toBeLessThan(.0001);
+	});
+});
 
 test.describe('clip properties pitch and normalization', () => {
 	registerAudioEditorHooks();

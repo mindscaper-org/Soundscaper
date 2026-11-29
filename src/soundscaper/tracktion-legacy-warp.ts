@@ -10,11 +10,16 @@ export function legacyTracktionWarp(project: AudioWarpRuntimeProject, clip: Audi
 	const stop = timelineStartFrame + durationFrames;
 	const segments = buildAudioWarpRuntimeSegments(project, clip, { startFrame: timelineStartFrame, endFrame: stop, sourceSampleRate });
 	const framesPerSecond = project.sampleRate * playbackRate;
-	const point = (frame: number, source: { num: number; den: number }) => element('POINT', {
-		time: (frame - timelineStartFrame) / framesPerSecond,
-		sourceFrame: source.num / source.den,
-	});
+	const point = (frame: number, source: { num: number; den: number }) => warpPoint((frame - timelineStartFrame) / framesPerSecond, source.num / source.den);
 	const points = segments.map(segment => point(segment.timelineStartFrame, segment.sourceStartFrame));
 	points.push(point(stop, segments.at(-1)!.sourceEndFrame));
 	return element('SOUNDSCAPERWARP', {}, points.join('\n'));
+}
+
+export function legacyTracktionLinearRate(duration: number, startFrame: number, endFrame: number): string {
+	return element('SOUNDSCAPERWARP', {}, `${warpPoint(0, startFrame)}\n${warpPoint(duration, endFrame)}`);
+}
+
+function warpPoint(time: number, sourceFrame: number): string {
+	return element('POINT', { time, sourceFrame });
 }

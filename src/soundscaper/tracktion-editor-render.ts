@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { OpenProductAudioMixStream, ProductAudioMixRenderer } from '../common/editor/controller/export/export-snapshot-renderer.ts';
+import type { OpenProductAudioMixStream } from '../common/editor/controller/export/export-snapshot-renderer.ts';
 import type { EngineCutPreviewRenderer } from '../common/editor/engine/cut-preview.ts';
 import type { EngineSpeedMixRenderer } from '../common/editor/engine/prepared-speed-render.ts';
+import type { ProductAudioMixRenderer } from '../common/editor/engine/product-audio-mix-renderer.ts';
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import { resolveRenderPreRollFrames } from '../common/editor/engine/rendering-range.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
@@ -10,7 +11,7 @@ import { inspectWavBlobPcm } from '../common/editor/wav-import.js';
 import { createWavBlobPcmChunkReader, type WavBlobPcmSource } from '../common/editor/wav-pcm-chunk-reader.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
-import { projectTracktionDryWarp } from './tracktion-dry-warp-project.ts';
+import { projectTracktionDryClip } from './tracktion-dry-clip-project.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionEdit } from './tracktion-legacy-edit.ts';
@@ -37,11 +38,11 @@ const serializeDesktopRenders = serializeTracktionOperations();
 export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore): ProductAudioMixRenderer {
 	return async (project, options, signal) => {
 		signal?.throwIfAborted();
-		const dryWarp = projectTracktionDryWarp(project, options);
-		if (dryWarp) {
+		const dryClip = projectTracktionDryClip(project, options);
+		if (dryClip) {
 			const range = mixRange({ ...options, trackId: null, includeTrackPan: true });
-			const rendered = range ? await renderProject(dryWarp.project, range, store, signal ?? undefined) : null;
-			return rendered && { ...rendered, channels: rendered.channels.slice(0, dryWarp.channelCount) };
+			const rendered = range ? await renderProject(dryClip.project, range, store, signal ?? undefined) : null;
+			return rendered && { ...rendered, channels: rendered.channels.slice(0, dryClip.channelCount) };
 		}
 		const range = mixRange(options);
 		return range ? await renderProject(projectTracktionMix(project, options), range, store, signal ?? undefined) : null;

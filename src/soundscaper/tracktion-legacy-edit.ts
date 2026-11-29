@@ -16,6 +16,7 @@ import type { RationalInput } from '../common/editor/timeline-time.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { isTracktionPlaybackRate, type TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionAutomation, legacyFaderPosition } from './tracktion-legacy-automation.ts';
+import { legacyTracktionClipTime } from './tracktion-legacy-clip-time.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionEffects } from './tracktion-legacy-effects.ts';
 import { legacyTracktionFades } from './tracktion-legacy-fades.ts';
@@ -24,7 +25,6 @@ import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } fro
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 import type { TracktionDetectorTap } from './tracktion-legacy-sidechains.ts';
 import { buildLegacyTracktionTempo } from './tracktion-legacy-tempo.ts';
-import { legacyTracktionWarp } from './tracktion-legacy-warp.ts';
 
 interface EditMedia {
 	readonly path: string;
@@ -195,23 +195,19 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	id: number, timelineOnly: boolean, crossfades: ClipCrossfadeRanges | undefined): string {
 	const { sampleRate } = project;
 	const { durationFrames, timelineStartFrame, gain } = clip;
-	if (durationFrames === undefined || timelineStartFrame === undefined
-		|| clip.stretchToTempo || (!clip.warpMap && (clip.speedRatio !== 1 || (playbackRate !== 1 && clip.pitchCents !== 0)
-			|| durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate))) unsupported('retimed audio clips');
+	if (durationFrames === undefined || timelineStartFrame === undefined) unsupported('unresolved audio clips');
 	if (clip.inverted || clip.envelope.length || clip.effects?.length || clip.groupId || clip.avLinkId || (!timelineOnly && clip.binItemId)
 		|| Object.keys(clip.opaqueExtensions).length) unsupported('audio clip processing or links');
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');
 	}
-	const offsetFrames = clip.reversed ? source.frameCount - clip.sourceStartFrame - clip.sourceDurationFrames : clip.sourceStartFrame;
-	const warp = clip.warpMap ? legacyTracktionWarp(project, { ...clip, durationFrames, timelineStartFrame }, source.sampleRate, playbackRate) : undefined;
-	const offset = warp ? 0 : offsetFrames / source.sampleRate / playbackRate;
+	const { offset, speed, pitch, stretchMode, warp } = legacyTracktionClipTime(project, { ...clip, durationFrames, timelineStartFrame }, source, playbackRate);
 	const { windows, ...fades } = legacyTracktionFades(clip, crossfades, durationFrames, sampleRate * playbackRate, offset);
 	return element('AUDIOCLIP', {
 		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
-		offset, speed: warp ? 1 : playbackRate, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
-		isReversed: clip.reversed, elastiqueMode: 0,
-		...(!warp && clip.pitchCents && { pitchChange: clip.pitchCents / 100 }),
+		offset, speed, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
+		isReversed: clip.reversed, elastiqueMode: stretchMode,
+		...(pitch && { pitchChange: pitch }),
 		mute: gain === 0, gain: gain === 0 ? 0 : 20 * Math.log10(gain),
 		...fades,
 		...colour(clip.color),

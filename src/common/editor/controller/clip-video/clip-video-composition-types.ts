@@ -69,6 +69,7 @@ export type ClipVideoCompositionEngine = Pick<EnginePublicApi,
 export interface ClipVideoCompositionDependencies {
 	readonly sourcePreview?: ClipSourcePreviewResources;
 	readonly createLinkedRenderEngine?: ClipSourcePreviewResources['createEngine'];
+	readonly renderProductAudioMix?: import('../../engine/product-audio-mix-renderer.ts').ProductAudioMixRenderer;
 	readonly state: ClipVideoCompositionState;
 	readonly copy: ClipVideoCompositionCopy;
 	readonly lifetime: Pick<EditorControllerLifetime, 'assertActive' | 'signal' | 'startTask'>;

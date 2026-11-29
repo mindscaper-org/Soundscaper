@@ -32,7 +32,7 @@ type ScapeInspectionRuntime = ScapeProjectFileServiceRuntime<ScapeProjectInspect
 export interface ControllerOptions extends ControllerResourceOptions, ControllerTimerOptions {
 	readonly productSequenceActions?: ReturnType<typeof import('./product-action-runtime.ts').productActionRuntime>['productSequenceActions'];
 	readonly productVideoExportStrategy?: import('../export/product-video-export-strategy.ts').ProductVideoExportStrategy;
-	readonly renderProductAudioMix?: import('../export/export-snapshot-renderer.ts').ProductAudioMixRenderer;
+	readonly renderProductAudioMix?: import('../../engine/product-audio-mix-renderer.ts').ProductAudioMixRenderer;
 	readonly openProductAudioMixStream?: import('../export/export-snapshot-renderer.ts').OpenProductAudioMixStream;
 	readonly productId?: string;
 	readonly product?: Readonly<{ id: string }>;

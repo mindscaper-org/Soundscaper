@@ -123,7 +123,8 @@ export function createEffectAudioService<Buffer = EffectAudioBuffer>(runtime: Ef
 			respectMuteSolo: authoredControlContext,
 			outputFrames: endFrame - startFrame,
 		};
-		const productRange = processing === 'dry' && snapshot.clips.some(clip => clip.warpMap != null) ? range : undefined;
+		const productRange = processing === 'dry' && snapshot.clips.some(clip => clip.warpMap != null || clip.pitchCents || (clip.speedRatio ?? 1) !== 1
+			|| (clip.anchor === 'musical' && clip.musicalExtent === 'beat')) ? range : undefined;
 		const rendered = await runtime.renderSnapshot(snapshot, range, runtime.sourceBuffers, signal, productRange);
 		signal?.throwIfAborted();
 		runtime.assertProject(token);

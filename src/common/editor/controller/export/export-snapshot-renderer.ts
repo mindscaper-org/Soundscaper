@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { EngineRenderMixOptions } from '../../engine/public-api.ts';
+import type { ProductAudioMixRenderer } from '../../engine/product-audio-mix-renderer.ts';
 
 /**
  * The offline render one delivery asks for.
@@ -18,12 +19,6 @@ import type { EngineRenderMixOptions } from '../../engine/public-api.ts';
 // The export service's legacy JavaScript ports are narrowed as their owners migrate.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type RuntimeValue = any;
-
-export type ProductAudioMixRenderer = (project: unknown, range: EngineRenderMixOptions, signal: AbortSignal | null) => Promise<Readonly<{
-	channels: readonly Float32Array[];
-	sampleRate: number;
-	frameCount: number;
-}> | null>;
 
 export interface ProductAudioMixStream {
 	readonly sampleRate: number;

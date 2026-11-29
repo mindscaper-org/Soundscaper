@@ -20,7 +20,7 @@ import { createClipPropertyService } from './internal/clip/clip-property-service
 import { loadStoredSourceChannels } from '../../clip-time-pitch-cache-channels.js';
 import { linkedSourceContentDigest } from '../../linked-source-cache-content.ts';
 import { createClipTimePitchRenderService } from './clip-time-pitch-render-service.ts';
-import { renderLinkedClipAudio } from './internal/linked-clip-render.ts';
+import { renderLinkedClipAudio, renderProductClipAudio } from './internal/linked-clip-render.ts';
 import { renderClipNormalizationAudio } from './internal/clip-normalization-render.ts';
 import { analyzeClipNormalizationChannels } from './internal/clip-normalization-analysis.ts';
 import { createClipTransformService } from './internal/clip/clip-transform-service.ts';
@@ -244,8 +244,9 @@ export function createClipVideoComposition(dependencies: ClipVideoCompositionDep
 	const clipTimePitchRender: ClipTimePitchRender = createClipTimePitchRenderService({
 		renderLinkedOutput: (project, clip, source, signal) => {
 			if (!dependencies.sourcePreview) throw new Error('Linked clip rendering requires source audio resources.');
-			return renderLinkedClipAudio({ ...dependencies.sourcePreview, createEngine: dependencies.createLinkedRenderEngine ?? dependencies.sourcePreview.createEngine }, project, clip, source, signal);
+			return renderLinkedClipAudio({ ...dependencies.sourcePreview, createEngine: dependencies.createLinkedRenderEngine ?? dependencies.sourcePreview.createEngine }, project, clip, source, signal, dependencies.renderProductAudioMix);
 		},
+		...(dependencies.renderProductAudioMix && { renderIndependentOutput: renderProductClipAudio.bind(null, dependencies.renderProductAudioMix) }),
 		lifetime,
 		copy,
 		store: dependencies.store,

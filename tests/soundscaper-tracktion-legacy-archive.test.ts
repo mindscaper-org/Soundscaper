@@ -75,3 +75,21 @@ test('Tracktion preserves musical warp marker timing and absolute source coordin
 	assert.deepEqual([...edit.matchAll(/<POINT time="([^"]+)" sourceFrame="([^"]+)"\/>/gu)].map(([, time, source]) => [Number(time), Number(source)]),
 		[[0, 4_410], [.125, 11_025], [.25, 16_170], [.75, 26_460]]);
 });
+
+test('Tracktion stages the linked and independent speed clocks for the same trimmed source', () => {
+	const input = {
+		sampleRate: 48_000,
+		sources: [{ id: 'tone', sampleRate: 44_100, frameCount: 44_100, channelCount: 2 }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+	};
+	const clip = { id: 'clip', sourceId: 'tone', sourceStartFrame: 4_410, sourceDurationFrames: 22_050,
+		durationFrames: 12_000, timelineStartFrame: 6_000, speedRatio: 2 };
+	const linked = createSoundscaperProject({ ...input, clips: [{ ...clip, reversed: true, linkPitchAndTempo: true, pitchCents: 300 }] });
+	const { edit: rateEdit } = buildLegacyTracktionEdit(linked, { playbackRate: 2 });
+	assert.match(rateEdit, /<AUDIOCLIP [^>]* start="0.0625" length="0.125" offset="0" speed="1" sync="1" isReversed="1" elastiqueMode="0"/u);
+	assert.match(rateEdit, /<POINT time="0" sourceFrame="17640"\/>\n<POINT time="0.125" sourceFrame="39690"\/>/u);
+	assert.ok(!rateEdit.includes('pitchChange='));
+	const independent = createSoundscaperProject({ ...input, clips: [clip] });
+	const { edit: stretchEdit } = buildLegacyTracktionEdit(independent);
+	assert.match(stretchEdit, /<AUDIOCLIP [^>]* start="0.125" length="0.25" offset="0.05" speed="2" sync="1" isReversed="0" elastiqueMode="15"/u);
+});
