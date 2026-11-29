@@ -258,6 +258,8 @@ browser uses the WASM worker and its AudioWorklet. The timeline, clip and
 Project Bin auditions, and mix rendering require Tracktion. Unsupported
 projects or ranges surface an error in the editor. Cut preview and
 pitch-preserving playback read Tracktion-rendered PCM.
+The Soundscaper product build excludes the shared Web Audio timeline renderers.
+Track and PCM sink methods dispatch through the installed Tracktion renderer.
 The desktop playback adapter
 streams the project archive into main-owned scratch storage in bounded chunks.
 The converter reads it by range and releases the archive after opening the Edit.

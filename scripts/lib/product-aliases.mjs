@@ -29,6 +29,13 @@ import { dirname, resolve } from 'node:path';
 /** @type {readonly ProductStandInAlias[]} */
 export const PRODUCT_STAND_IN_ALIASES = Object.freeze([
 	{
+		find: /^\.\/rendering\.ts$/u,
+		sourcePaths: ['src/common/editor/engine/rendering.ts'],
+		standIn: 'src/soundscaper/tracktion-rendering-methods.ts',
+		product: 'soundscaper',
+		desktopCodecRuntime: null,
+	},
+	{
 		find: /^(?:\.\/|\.\.\/)soundscaper-workflow-product-runtime\.tsx$/u,
 		sourcePaths: ['src/common/editor/ui/soundscaper-workflow-product-runtime.tsx'],
 		standIn: 'src/framescaper/editor-soundscaper-workflow-product-runtime.tsx',
@@ -262,7 +269,10 @@ export function createProductSubstitutionResolver(repositoryRoot, rows) {
 	};
 }
 
-/** @param {Readonly<{productId: string, desktopCodecComposition?: boolean, repositoryRoot: string}>} composition */
+/**
+ * @param {Readonly<{productId: string, desktopCodecComposition?: boolean, repositoryRoot: string}>} composition
+ * @returns {import('vite').Plugin}
+ */
 export function productSubstitutionPlugin(composition) {
 	const resolveSubstitution = createProductSubstitutionResolver(
 		composition.repositoryRoot, productStandInAliasesFor(composition),
@@ -273,6 +283,18 @@ export function productSubstitutionPlugin(composition) {
 		/** @param {string} specifier @param {string | undefined} importer */
 		resolveId(specifier, importer) {
 			return resolveSubstitution(specifier, importer);
+		},
+		generateBundle(_options, bundle) {
+			if (composition.productId !== 'soundscaper') return;
+			for (const output of Object.values(bundle)) {
+				if (output.type !== 'chunk') continue;
+				for (const id of Object.keys(output.modules)) {
+					const path = id.replaceAll('\\', '/').split('?')[0];
+					if (/\/src\/common\/editor\/engine\/rendering(?:-offline-mix)?\.ts$/u.test(path)) {
+						this.error(`Soundscaper bundles a Web Audio timeline renderer in ${output.fileName}.`);
+					}
+				}
+			}
 		},
 	};
 }

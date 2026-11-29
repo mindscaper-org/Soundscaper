@@ -109,6 +109,15 @@ test('desktop Soundscaper does not compose Framescaper capture setup surfaces', 
 	}
 });
 
+test('Soundscaper uses the Tracktion render dispatch in both production compositions', () => {
+	const runtime = resolve(repositoryRoot, 'src/common/editor/engine/runtime-methods.ts');
+	const standIn = resolve(repositoryRoot, 'src/soundscaper/tracktion-rendering-methods.ts');
+	for (const composition of COMPOSITIONS) {
+		assert.equal(productSubstitutionForImport('./rendering.ts', runtime, { ...composition, repositoryRoot }),
+			composition.productId === 'soundscaper' ? standIn : null);
+	}
+});
+
 interface ModuleImport {
 	readonly specifier: string;
 	readonly names: readonly string[];

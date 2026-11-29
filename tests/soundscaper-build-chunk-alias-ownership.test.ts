@@ -7,6 +7,7 @@ import { chunkGroupForModulePath } from '../scripts/lib/build-chunk-groups.mjs';
 
 test('Soundscaper browser alias targets have explicit semantic chunk owners', () => {
 	for (const [path, owner] of [
+		['src/soundscaper/tracktion-rendering-methods.ts', 'editor-engine'],
 		['src/soundscaper/framescaper-capture-copy.js', 'editor-copy'],
 		['src/soundscaper/editor-capture-toolbar-control.tsx', 'editor-shell'],
 		['src/soundscaper/editor-framescaper-overlay-model.ts', 'editor-shell'],
