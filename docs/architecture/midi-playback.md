@@ -105,6 +105,11 @@ The engine holds each setting until the next controller event on the source
 clock. An input crop retains the setting at its first sample. The clip and
 track effects receive the resulting channel mix.
 
+Tracktion's built-in oscillators apply pitch wheel and RPN 0 sensitivity on
+each channel's source clock. Changing the range also bends notes that are
+already held. The clipped Edit carries the bend in effect at its start and
+the later steps, so seeking, looping, and WAV rendering use the same range.
+
 The Tracktion playback Edit uses the authored score's sounding note lengths
 for sustain, sostenuto, and All Notes Off or Omni mode releases. A cold seek
 can restart a pedal-held voice after its key release and honor pedal-up on

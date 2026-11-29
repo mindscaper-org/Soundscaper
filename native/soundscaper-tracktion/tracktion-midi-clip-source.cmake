@@ -107,7 +107,88 @@ function(soundscaper_prepare_tracktion_midi_note_stops source destination)
 	if(code STREQUAL original OR exact STREQUAL code OR patched STREQUAL exact)
 		message(FATAL_ERROR "The Tracktion MIDI note stop patches no longer match")
 	endif()
-	file(CONFIGURE OUTPUT "${destination}/${plugin}" CONTENT "${patched}" @ONLY)
+	soundscaper_patch_tracktion_midi_pitch("${source}" "${destination}" "${patched}" pitch)
+	file(CONFIGURE OUTPUT "${destination}/${plugin}" CONTENT "${pitch}" @ONLY)
+endfunction()
+
+function(soundscaper_patch_tracktion_midi_pitch source destination input output)
+	set(header "modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.h")
+	soundscaper_patch_tracktion_source("${source}" "${destination}" "${header}"
+		"6c28b034272b2b85630c4e22c689b7d6bcd4c526da4358440f4789763bcdb2ed"
+		"    float getCurrentTempo()                             { return currentTempo; }\n\nprivate:"
+		[=[    float getCurrentTempo()                             { return currentTempo; }
+
+    double getSoundscaperPitchBend (const juce::MPENote& note) const noexcept
+    {
+        return soundscaperBend.empty() ? note.totalPitchbendInSemitones : soundscaperSemitones;
+    }
+
+    double getSoundscaperPitchLimit() const noexcept { return soundscaperPitchLimit; }
+
+private:
+    std::vector<SoundscaperFaderPoint> soundscaperBend;
+    double soundscaperPitchOrigin = 0.0;
+    double soundscaperPitchLimit = std::numeric_limits<double>::infinity();
+    float soundscaperSemitones = 0.0f;]=])
+	string(REPLACE [=[
+            double note = activeNoteSmoothed + currentlyPlayingNote.totalPitchbendInSemitones;
+]=] [=[
+            double note = activeNoteSmoothed + synth.getSoundscaperPitchBend (currentlyPlayingNote);
+]=] voice "${input}")
+	string(REPLACE [=[
+            o.setNote (float (note));
+            o.setGain (juce::Decibels::decibelsToGain (paramValue (synth.oscParams[idx]->level)));
+]=] [=[
+            const auto pitchLimit = synth.getSoundscaperPitchLimit();
+            o.setNote (float (std::min (note, pitchLimit)));
+            o.setGain (note < pitchLimit ? juce::Decibels::decibelsToGain (paramValue (synth.oscParams[idx]->level)) : 0.0f);
+]=] limited "${voice}")
+	string(REPLACE [=[
+    reverb.setSampleRate (info.sampleRate);
+]=] [=[
+    const auto pitch = state.getChildWithName ("SOUNDSCAPERMIDIBEND");
+    soundscaperBend = readSoundscaperFaderCurve (pitch, -129.0, 129.0, std::nullopt);
+    soundscaperPitchLimit = std::numeric_limits<double>::infinity();
+    if (! soundscaperBend.empty())
+    {
+        const auto offset = static_cast<double> (pitch.getProperty ("sourceOffset", -1.0));
+        if (auto* clip = getOwnerClip(); clip != nullptr && std::isfinite (offset) && offset >= 0.0)
+        {
+            const auto pos = clip->getPosition();
+            soundscaperPitchOrigin = (pos.getStart() - pos.offset).inSeconds() + offset;
+            soundscaperPitchLimit = 69.0 + 12.0 * std::log2 (info.sampleRate / 880.0);
+        }
+        else
+            soundscaperBend.clear();
+    }
+
+    reverb.setSampleRate (info.sampleRate);
+]=] initialised "${limited}")
+	string(REPLACE [=[
+        while (todo > 0)
+        {
+            int thisBlock = std::min (32, todo);
+]=] [=[
+        // Re-evaluate from Edit time so seeks, loops and cropped renders use the same bend.
+        const auto period = 1.0 / getSampleRate();
+        const auto pitchStart = fc.editTime.getStart().inSeconds() - soundscaperPitchOrigin;
+        int pitchFrames = 0;
+        while (todo > 0)
+        {
+            int thisBlock = std::min (32, todo);
+            if (! soundscaperBend.empty())
+            {
+                if (pitchFrames == 0)
+                    pitchFrames = static_cast<int> (soundscaper_tracktion_pitch_span (soundscaperBend.data(), soundscaperBend.size(),
+                        pitchStart + (pos - fc.bufferStartSample) * period, period, size_t (todo), &soundscaperSemitones));
+                thisBlock = std::min (thisBlock, pitchFrames);
+                pitchFrames -= thisBlock;
+            }
+]=] patched "${initialised}")
+	if(voice STREQUAL input OR limited STREQUAL voice OR initialised STREQUAL limited OR patched STREQUAL initialised)
+		message(FATAL_ERROR "The Tracktion MIDI pitch patches no longer match")
+	endif()
+	set(${output} "${patched}" PARENT_SCOPE)
 endfunction()
 
 function(soundscaper_prepare_tracktion_midi_handoffs source destination)

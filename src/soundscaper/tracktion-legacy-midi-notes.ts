@@ -4,6 +4,7 @@ import { compileMidiExpression, midiExpressionStateIndex, midiNoteSoundEnd, type
 import { createMidiMonoVoiceIndex } from '../common/editor/engine/midi-mono-voices.ts';
 import type { MidiFileEvent } from '../common/editor/midi-file-types.ts';
 import type { MidiClipData, MidiNote } from '../common/editor/midi-model.ts';
+import { isMidiPitchWheel } from './tracktion-legacy-midi-pitch.ts';
 
 type FrameRange = { readonly start: number; readonly end: number };
 type Voice = { readonly index: number; readonly note: MidiNote; readonly startFrame: number; readonly soundEnd: number };
@@ -28,7 +29,8 @@ export function isMidiAllSoundOff(event: MidiFileEvent): boolean {
 }
 
 export function legacyMidiNeedsClipSynth(score: MidiClipData): boolean {
-	return score.interchange?.events.some(event => isMidiAllSoundOff(event) || controllerNumber(event) === 126) ?? false;
+	return score.interchange?.events.some(event => isMidiAllSoundOff(event) || isMidiPitchWheel(event)
+		|| controllerNumber(event) === 126) ?? false;
 }
 
 /** Project sounding keys onto ordinary Tracktion notes on the source clock. */

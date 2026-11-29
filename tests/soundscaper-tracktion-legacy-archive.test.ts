@@ -152,6 +152,29 @@ test('Tracktion projects a pedal-held Poly chord through a Mono interval and bac
 	assert.doesNotMatch(edit, /<CONTROL [^>]*type="(?:64|126|127)"/u);
 });
 
+test('Tracktion stages the pitch in effect at a saved MIDI trim and folds same-frame RPN changes', () => {
+	const clip = createMidiClip({ id: 'notes', sourceId: 'source', sourceStartFrame: 9_600, durationFrames: 9_600,
+		notes: [{ id: 'held', pitch: 69, startFrame: 0, durationFrames: 24_000, channel: 0, velocity: 100 }],
+		interchange: { tempos: [], signatures: [], events: [
+			{ frame: 0, status: 0xb0, data: [101, 0] }, { frame: 0, status: 0xb0, data: [100, 0] },
+			{ frame: 0, status: 0xb0, data: [6, 12] }, { frame: 2_400, status: 0xe0, data: [127, 127] },
+			{ frame: 12_000, status: 0xb0, data: [6, 7] }, { frame: 12_000, status: 0xb0, data: [38, 50] },
+			{ frame: 14_400, status: 0xb0, data: [121, 0] }, { frame: 15_000, status: 0xb0, data: [6, 12] },
+			{ frame: 16_800, status: 0xe0, data: [0, 0] }, { frame: 19_200, status: 0xe0, data: [0, 64] },
+		] },
+	});
+	const project = createSoundscaperProject({ sampleRate: 48_000, clips: [clip],
+		sources: [{ id: 'source', sampleRate: 48_000, frameCount: 24_000, channelCount: 1 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+	});
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const curve = /<SOUNDSCAPERMIDIBEND sourceOffset="0\.2">([\s\S]*?)<\/SOUNDSCAPERMIDIBEND>/u.exec(edit)?.[1];
+	assert.ok(curve);
+	const points = [...curve.matchAll(/<POINT time="([^"]+)" value="([^"]+)"\/>/gu)];
+	assert.deepEqual(points.map(([, time, value]) => [Number(time), Math.round(Number(value) * 16_384)]),
+		[[0, 24 * 8191], [0.05, 15 * 8191], [0.1, 0], [0.15, -15 * 8192]]);
+});
+
 test('Tracktion retains native audio and MIDI clip groups during playback and isolates the cut preview', () => {
 	const groupId = 'voice-and-keys';
 	const body = { sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000 };

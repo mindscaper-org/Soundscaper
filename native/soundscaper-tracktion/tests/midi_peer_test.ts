@@ -211,6 +211,71 @@ test('Tracktion switches the active Mono key at its source frame and restores Po
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion follows MIDI pitch-bend sensitivity changes on held notes and cold crops', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000, durationFrames = 72_000;
+	const clip = createMidiClip({ id: 'clip', sourceId: 'source', durationFrames, notes: [
+		{ id: 'bent', pitch: 69, startFrame: 0, durationFrames, channel: 0, velocity: 100 },
+		{ id: 'unbent', pitch: 69, startFrame: 0, durationFrames, channel: 1, velocity: 100 },
+	], interchange: { tempos: [], signatures: [], events: [
+		{ frame: 0, status: 0xb0, data: [10, 0] },
+		{ frame: 0, status: 0xb1, data: [10, 127] },
+		{ frame: 0, status: 0xb0, data: [101, 0] },
+		{ frame: 0, status: 0xb0, data: [100, 0] },
+		{ frame: 0, status: 0xb0, data: [6, 12] },
+		{ frame: 4_803, status: 0xe0, data: [127, 127] },
+		{ frame: 14_411, status: 0xb0, data: [6, 7] },
+		{ frame: 14_411, status: 0xb0, data: [38, 50] },
+		{ frame: 24_005, status: 0xb0, data: [99, 1] },
+		{ frame: 24_005, status: 0xb0, data: [6, 0] },
+		{ frame: 33_603, status: 0xb0, data: [121, 0] },
+		{ frame: 43_209, status: 0xe0, data: [0, 0] },
+		{ frame: 53_001, status: 0xb0, data: [101, 0] },
+		{ frame: 53_001, status: 0xb0, data: [100, 0] },
+		{ frame: 53_001, status: 0xb0, data: [6, 127] },
+		{ frame: 53_001, status: 0xe0, data: [127, 127] },
+		{ frame: 63_005, status: 0xe0, data: [0, 64] },
+	] } });
+	const project = createSoundscaperProject({ sampleRate, clips: [clip],
+		sources: [{ id: 'source', sampleRate, frameCount: durationFrames, channelCount: 2 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+	});
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const root = await mkdtemp(join(tmpdir(), 'tracktion-midi-bend-'));
+	const projectDirectory = join(root, 'edit'), exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(projectDirectory, 'project.tracktionedit'), edit);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			async function render(asset: string, start: number, end: number) {
+				await peer.request({ kind: 'renderPcm', revision: 0, start, end, asset, ...(start > 0 && { clipInput: { end, isolateStart: true } }) });
+				return waveData(await readFile(join(output, asset + '.wav')));
+			}
+			const pcm = await render('65'.repeat(16), 0, durationFrames);
+			const expectedPitch = (data: Buffer, frame: number, semitones: number, channel: 0 | 1 = 0) => {
+				const hz = 440 * 2 ** (semitones / 12);
+				const matched = stereoToneMagnitude(data, frame, hz, channel, sampleRate);
+				assert.ok(matched > .06, `Expected ${hz} Hz at frame ${frame}, measured amplitude ${matched}`);
+			};
+			for (const [frame, semitones] of [[1_200, 0], [7_200, 12 * 8191 / 8192], [17_000, 7.5 * 8191 / 8192],
+				[27_000, 7.5 * 8191 / 8192], [37_000, 0], [47_000, -7.5], [66_000, 0]] as const) {
+				expectedPitch(pcm, frame, semitones);
+				expectedPitch(pcm, frame, 0, 1);
+			}
+			assert.ok(Math.abs(pcm.readFloatLE(53_000 * 8)) > 0.001, 'the note sounds through the sample before the bend');
+			for (let frame = 53_001; frame < 63_005; ++frame)
+				assert.equal(pcm.readFloatLE(frame * 8), 0, `the bend must silence the oscillator above Nyquist at ${frame}`);
+			expectedPitch(pcm, 55_000, 0, 1);
+			const cropped = await render('66'.repeat(16), 16_000, 30_000);
+			expectedPitch(cropped, 1_200, 7.5 * 8191 / 8192);
+			expectedPitch(cropped, 11_000, 7.5 * 8191 / 8192);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('Tracktion applies MIDI channel pan, volume and expression on the source clock', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);

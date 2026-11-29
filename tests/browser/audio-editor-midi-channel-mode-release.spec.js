@@ -8,6 +8,35 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 
 test.use({ bypassCSP: true });
 
+test('the existing editor follows imported pitch-bend sensitivity in playback and WAV export', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	const track = [0, 0xb0, 101, 0, 0, 0xb0, 100, 0, 0, 0xb0, 6, 12, 0, 0x90, 69, 100,
+		96, 0xe0, 127, 127, 0x82, 0x20, 0xb0, 6, 0, 0x84, 0x20, 0x80, 69, 0, 64, 0xff, 0x2f, 0];
+	const buffer = Buffer.from([77, 84, 104, 100, 0, 0, 0, 6, 0, 0, 0, 1, 1, 224,
+		77, 84, 114, 107, 0, 0, 0, track.length, ...track]);
+	await editor.locator('[data-import-input]').setInputFiles({ name: 'bend-range.mid', mimeType: 'audio/midi', buffer });
+	await expect(editor).toHaveAttribute('data-clip-count', '1');
+	const samples = await exportSamples(page, editor);
+	checkPitch(samples, 7_200, 880);
+	checkPitch(samples, 26_400, 440);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: samples.length }]);
+
+	const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+	await playhead.press('Home');
+	await playhead.press('Shift+ArrowRight');
+	await playhead.press('Shift+ArrowRight');
+	await expect(playhead).toHaveAttribute('aria-valuenow', '9600');
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 12_000 })
+		.toBeGreaterThan(24_000);
+	const playback = await page.evaluate(() => globalThis.__tracktionListening.streams[0].slice(0, 24_000));
+	checkPitch(playback, 1_200, 880);
+	checkPitch(playback, 16_800, 440);
+});
+
 test('the existing editor plays the latest Mono key, resumes a held key, and restores Poly chords through Tracktion', async ({ page }) => {
 	await disableNativeSavePicker(page);
 	await observeTracktionRenders(page);
@@ -118,4 +147,13 @@ function checkMonoAndPoly(samples) {
 			else expect(magnitude).toBeLessThan(.003);
 		}
 	}
+}
+
+function checkPitch(samples, start, expectedHz) {
+	const length = 4_800;
+	const window = samples.slice(start, start + length);
+	expect(window).toHaveLength(length);
+	expect(window.some(sample => Math.abs(sample) > .025)).toBe(true);
+	const cycles = window.filter((sample, index) => index > 0 && sample > 0 && window[index - 1] <= 0).length;
+	expect(Math.abs(cycles - expectedHz * length / 48_000)).toBeLessThanOrEqual(1);
 }
