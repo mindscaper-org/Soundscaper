@@ -57,7 +57,8 @@ function(soundscaper_prepare_tracktion_source source destination)
 		REGEX "tracktion_CombiningNode[.](cpp|h)$" EXCLUDE
 		REGEX "tracktion_ClickNode[.](cpp|h)$" EXCLUDE
 		PATTERN "tracktion_TrackUtils.h" EXCLUDE
-		PATTERN "tracktion_TransportControl.cpp" EXCLUDE
+		PATTERN "tracktion_PlayHeadPositionNode.h" EXCLUDE
+		REGEX "tracktion_TransportControl[.](cpp|h)$" EXCLUDE
 		PATTERN "tracktion_Delay.cpp" EXCLUDE
 		PATTERN "tracktion_Delay.h" EXCLUDE
 		REGEX "tracktion_FourOscPlugin[.](cpp|h)$" EXCLUDE

@@ -2,6 +2,7 @@
 
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { app, Menu, type BrowserWindow } from 'electron/main';
 
@@ -71,7 +72,7 @@ async function start(): Promise<void> {
 	let linkedMedia: TracktionLinkedMedia | undefined;
 	try {
 		const libraryEntry = join(editorServicesRoot, 'tracktion-project-library.mjs');
-		const { openTracktionProjectLibrary } = await import(libraryEntry) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
+		const { openTracktionProjectLibrary } = await import(pathToFileURL(libraryEntry).href) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
 		library = await openTracktionProjectLibrary({
 			configRoot: storage?.configRoot ?? profile, appDataPath: storage?.projectLibraryAppData ?? profile,
 			onLeaseLost: (error) => {
@@ -80,7 +81,7 @@ async function start(): Promise<void> {
 			},
 		});
 		const mediaEntry = join(editorServicesRoot, 'tracktion-linked-media.mjs');
-		const { openTracktionLinkedMedia } = await import(mediaEntry) as { openTracktionLinkedMedia: typeof OpenTracktionLinkedMedia };
+		const { openTracktionLinkedMedia } = await import(pathToFileURL(mediaEntry).href) as { openTracktionLinkedMedia: typeof OpenTracktionLinkedMedia };
 		linkedMedia = await openTracktionLinkedMedia(join(storage?.dataRoot ?? profile, 'linked-video-locators-project-v1.json'),
 			storage?.configRoot ?? profile, storage?.projectsDirectory);
 		editor = await openTracktionWindow({

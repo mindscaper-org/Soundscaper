@@ -21,13 +21,13 @@ guardrails, reproducibility/notice audits, unit coverage, and the production
 build. The external EBU R128 conformance corpus is intentionally separate; run
 `npm run audit:ebu-r128 -- --test-set /path/to/test-set` when changing metering.
 
-To run the Soundscaper editor from the checkout with the native Tracktion
-peer and an isolated profile, build the peer and desktop renderer first.
+Run the Soundscaper editor with the native Tracktion backend using
+`npm run desktop:dev`. The command builds the peer and the regular editor
+before opening the app. To use an isolated development profile, pass its path
+to Electron.
 
 ```sh
-node scripts/test-tracktion-session.mjs --build-peer
-npm run build:tracktion:editor
-npm exec -- electron . --user-data-dir="$PWD/private/tracktion-local-profile"
+npm run desktop:dev -- --user-data-dir="$PWD/private/tracktion-local-profile"
 ```
 
 For development, inspect an explicit module target or the checks affected by
