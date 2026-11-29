@@ -18,7 +18,7 @@ import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './maste
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
-import { surroundRouteStep, tracktionSurroundProject } from './surround_routing_fixture.ts';
+import { implicitSurroundProject, implicitSurroundRoutes, surroundRouteStep, tracktionSurroundProject } from './surround_routing_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
 async function renderLegacyRouting(project: SoundscaperProject, source: Readonly<{ id: string; frameCount: number; channelCount: number }>,
@@ -49,8 +49,8 @@ async function renderLegacyRouting(project: SoundscaperProject, source: Readonly
 	} finally { await rm(root, { recursive: true, force: true }); }
 }
 
-for (const [width, outputWidth] of [[4, 4], [6, 6], [6, 2]] as const) test(`Tracktion renders a ${width}-channel group to ${outputWidth} channels`, async () => {
-	const { project, source, input, before, after } = tracktionSurroundProject(width, outputWidth);
+async function assertSurroundRender({ project, source, input, before, after }: ReturnType<typeof tracktionSurroundProject>, tolerance = 0) {
+	const width = source.channelCount, outputWidth = Math.max(2, project.masterChannels);
 	const wave = Buffer.alloc(44 + source.frameCount * width * 2);
 	wavFixture(1).copy(wave, 0, 0, 44);
 	wave.writeUInt32LE(wave.length - 8, 4);
@@ -65,19 +65,18 @@ for (const [width, outputWidth] of [[4, 4], [6, 6], [6, 2]] as const) test(`Trac
 	const pcm = await renderLegacyRouting(project, source, start, end, { wave });
 	for (let frame = start; frame < end; frame++) {
 		for (const [channel, expected] of (frame < surroundRouteStep ? before : after).entries()) {
-			assert.equal(pcm.readFloatLE(((frame - start) * outputWidth + channel) * 4), expected, `frame ${frame}, channel ${channel}`);
+			const value = pcm.readFloatLE(((frame - start) * outputWidth + channel) * 4);
+			assert.ok(Math.abs(value - expected) <= tolerance, `frame ${frame}, channel ${channel}: ${value} should be ${expected}`);
 		}
 	}
+}
+
+for (const [width, outputWidth] of [[4, 4], [6, 6], [6, 2]] as const) test(`Tracktion renders a ${width}-channel group to ${outputWidth} channels`, async () => {
+	await assertSurroundRender(tracktionSurroundProject(width, outputWidth));
 });
 
-test('An implicit wide route into stereo Main requires speaker downmixing', () => {
-	const { project } = tracktionSurroundProject(6, 2);
-	const output = project.mixer.outputs.find(({ role }) => role === 'main');
-	assert.ok(output);
-	const edges = project.mixer.edges.map(edge => edge.id === 'group-master'
-		? { ...edge, destination: { kind: 'output' as const, id: output.id }, channelMap: [] }
-		: edge);
-	assert.throws(() => buildLegacyTracktionEdit({ ...project, mixer: { ...project.mixer, edges } }), /mixer routing/u);
+for (const mode of implicitSurroundRoutes) test(`Tracktion preserves implicit surround conversion through ${mode}`, async () => {
+	await assertSurroundRender(implicitSurroundProject(mode), 1e-7);
 });
 
 for (const { label, options, before, after } of [

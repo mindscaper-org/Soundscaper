@@ -113,7 +113,9 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const retainedSources = new Set<string>();
 	const volume = (source: StripRef, strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted: boolean, curves: string | undefined) => {
 		const vcaGain = routing.vcaGain(source);
+		const speakerMix = routing.panSpeakerMix(source);
 		return element('PLUGIN', { type: 'volume', id: nextId(), enabled: true, volume: legacyFaderPosition(strip.gain),
+			...(speakerMix && { soundscaperSpeakerMix: speakerMix }),
 			pan: strip.pan, soundscaperPanChannels: routing.panWidth(source), ...(vcaGain !== 1 && { soundscaperVcaGain: vcaGain }) },
 		muted ? tracktionClosedMute : curves);
 	};
@@ -125,10 +127,11 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const sends = routing.sends(source);
 		const curves = automation.strip(source);
 		const faderMuted = explicitMutes && (!routing.soloOpen(source) || (strip.mute && !curves?.mute));
-		const send = ({ bus, level, enabled, curve, edgeId, channelMap, discreteMap, renderMonoFold }: (typeof sends)[number]) =>
+		const send = ({ bus, level, enabled, curve, edgeId, channelMap, discreteMap, speakerMix, renderMonoFold }: (typeof sends)[number]) =>
 			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level),
 				...(channelMap && { soundscaperChannelMap: channelMap }),
 				...(discreteMap && { soundscaperDiscreteChannelMap: discreteMap }),
+				...(speakerMix && { soundscaperSpeakerMix: speakerMix }),
 				...(renderMonoFold && { soundscaperFoldOutputForRender: true }),
 				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
 		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
@@ -238,19 +241,20 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		return element('TRACK', { id: trackId, name: track.name, soundscaperStripId: tracktionAutomationToken(track.id), ...muteState(track), ...colour(track.color) },
 			[synth, ...plugins, destination, routing.outputGain(source), ...items].join('\n'));
 	});
-	const auxiliaryInput = (bus: number) => element('PLUGIN', { type: 'auxreturn', id: nextId(), enabled: true, busNum: bus });
+	const auxiliaryInput = (bus: number, width = 2) => element('PLUGIN', { type: 'auxreturn', id: nextId(), enabled: true, busNum: bus,
+		...(width > 2 && { soundscaperAuxInputChannels: width }) });
 	const buses = routing.buses.map((bus) => {
 		const id = nextId();
 		const source = { kind: 'mixer-node', id: bus.id } as const;
 		const auxiliary = routing.auxNumbers.get(bus.id);
-		const input = auxiliary === undefined ? '' : auxiliaryInput(auxiliary);
+		const input = auxiliary === undefined ? '' : auxiliaryInput(auxiliary, routing.inputWidth(source));
 		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id, name: bus.name, soundscaperStripId: tracktionAutomationToken(bus.id), soundscaperMixerStrip: true, ...muteState(bus), ...colour(bus.color) },
 			[input, ...stripPlugins(source, bus, bus.channelCount), destination, routing.outputGain(source)].join('\n'));
 	});
 	const masterBus = routing.masterAuxInput;
 	const masterTrack = routing.masterOnTrack ? element('TRACK', { id: nextId(), name: 'Master', soundscaperMasterStrip: true },
-		[masterBus === undefined ? '' : auxiliaryInput(masterBus), ...stripPlugins(masterStrip, master, project.masterChannels),
+		[masterBus === undefined ? '' : auxiliaryInput(masterBus, routing.inputWidth(masterStrip)), ...stripPlugins(masterStrip, master, project.masterChannels),
 			outputDevice(routing.destination(masterStrip)),
 			routing.outputGain(masterStrip)].join('\n')) : '';
 	const detectorTracks: string[] = [];
@@ -267,10 +271,11 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		}
 	}
 	const masterReturn = routing.masterOnTrack || masterBus === undefined ? '' : element('TRACK', { id: nextId(), name: 'Master input' },
-		auxiliaryInput(masterBus) + outputDevice('(default audio output)'));
+		auxiliaryInput(masterBus, routing.inputWidth(masterStrip)) + outputDevice('(default audio output)'));
 	const edit = element('EDIT', { soundscaperProjectSampleRate: sampleRate, alwaysUseRelativePaths: true,
 		...(project.masterChannels > 2 && { soundscaperMasterChannels: project.masterChannels }),
 		...(routing.mainAuxInput !== undefined && { soundscaperMainAuxBus: routing.mainAuxInput }),
+		...(routing.mainSpeakerMix && { soundscaperMainSpeakerMix: routing.mainSpeakerMix }),
 		...(hasClipTails ? { soundscaperClipTails: true } : {}) }, [
 		tempoSequence.xml,
 		element('TRANSPORT', { looping: project.loop.enabled, loopPoint1: project.loop.startFrame / sampleRate / playbackRate,

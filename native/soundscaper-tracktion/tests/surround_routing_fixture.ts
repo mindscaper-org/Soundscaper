@@ -5,6 +5,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../../../s
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 
 export const surroundRouteStep = 48_013;
+export const implicitSurroundRoutes = ['stereo Master', 'direct stereo Main', 'quad into 5.1', 'direct mono Main', 'direct quad Main'] as const;
 
 export function tracktionSurroundProject(channelCount = 6, masterChannels = channelCount) {
 	const source = createAudioSource({ id: 'programme', sampleRate: 48_000, frameCount: 384_000, channelCount });
@@ -39,4 +40,42 @@ export function tracktionSurroundProject(channelCount = 6, masterChannels = chan
 	const input = identity.map(index => (index + 1) / 128);
 	const output = (level: number) => (narrow ?? identity).map(index => (input[direct[index]!]! + (input[send[index]!] ?? 0) * level) * .5);
 	return { project, source, input, before: output(.125), after: output(.5) };
+}
+
+export function implicitSurroundProject(mode: typeof implicitSurroundRoutes[number]) {
+	const widerMix = mode === 'quad into 5.1';
+	const width = mode === 'direct mono Main' ? 1 : mode === 'direct quad Main' ? 4 : widerMix ? 6 : 2;
+	const { project, source, input } = tracktionSurroundProject(6, width);
+	const master = { kind: 'master' } as const;
+	const mainId = project.mixer.outputs.find(output => output.role === 'main')!.id;
+	const direct = mode.startsWith('direct');
+	const destination = direct ? { kind: 'output' as const, id: mainId } : master;
+	const edges = project.mixer.edges.map(edge => edge.id === 'group-master' ? { ...edge, destination, channelMap: [] } : edge);
+	const groups = [...project.mixer.groups];
+	const quad = { kind: 'mixer-node', id: 'quad' } as const;
+	if (widerMix) {
+		groups.push({ ...groups[0]!, id: quad.id, name: 'Quad', gain: .25, channelCount: 4 });
+		edges.push({ id: 'voice-quad', kind: 'assignment', source: { kind: 'track', id: 'voice' }, destination: quad,
+			position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1, 2, 3] },
+		{ id: 'quad-master', kind: 'assignment', source: quad, destination: master,
+			position: 'post-fader', level: 1, enabled: true, channelMap: [] });
+	}
+	const programme = (level: number) => [...input].reverse()
+		.map((value, channel) => (value + (channel % 2 === 0 ? input[channel + 1]! * level : 0)) * .5);
+	const output = (level: number) => {
+		const wide = programme(level);
+		const [left, right, center, , rearLeft, rearRight] = wide as [number, number, number, number, number, number];
+		if (widerMix) return [input[0]!, input[1]!, 0, 0, input[2]!, input[3]!].map((value, channel) => wide[channel]! + value * .25);
+		if (width === 1) return [Math.SQRT1_2 * (left + right) + center + .5 * (rearLeft + rearRight)];
+		if (width === 4) return [left + Math.SQRT1_2 * center, right + Math.SQRT1_2 * center, rearLeft, rearRight];
+		return [left + Math.SQRT1_2 * (center + rearLeft), right + Math.SQRT1_2 * (center + rearRight)];
+	};
+	const leftMonitor = (level: number) => {
+		if (direct) return programme(level)[0]!;
+		const mix = output(level);
+		return widerMix ? .5 * (mix[0]! + Math.SQRT1_2 * (mix[2]! + mix[4]!)) : mix[0]!;
+	};
+	const id = `tracktion-implicit-surround-${implicitSurroundRoutes.indexOf(mode)}`;
+	return { project: createSoundscaperProject({ ...project, id, mixer: { ...project.mixer, edges, groups } }), source, input,
+		before: output(.125), after: output(.5), monitorBefore: leftMonitor(.125), monitorAfter: leftMonitor(.5) };
 }

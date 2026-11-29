@@ -25,6 +25,7 @@ export interface TracktionAuxRoute {
 	readonly edgeId?: string;
 	readonly channelMap?: string;
 	readonly discreteMap?: string;
+	readonly speakerMix?: string;
 	readonly renderMonoFold?: true;
 }
 

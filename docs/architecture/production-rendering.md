@@ -129,10 +129,16 @@ fader's gain and mute across the full signal. On stereo outputs, a 5.1 mix
 follows Soundscaper's monitor fold-down, including its center and surround
 levels. The LFE channel stays in the full-width export.
 Empty maps carry the signal's channel count through assignments and sends.
-Tracktion pans the resulting bus input at its routed width. An implicit stereo
-route to mono Main keeps its stereo pair for monitoring and folds to mono for
-delivery. Tracktion remaps the signal at the rack insert that changes channel
-count. Delay uses speaker mixing. Standard filters and stereo native plug-ins
+Tracktion mixes inputs to the receiving bus's widest signal before summing.
+Its channel remapper follows the shared graph's speaker placement. A stereo
+strip folds quad or 5.1 before its panner, after the pre-fader taps.
+[Web Audio channel mixing](https://www.w3.org/TR/webaudio-1.0/#channel-up-mixing-and-down-mixing)
+
+Main uses discrete channel selection for playback and speaker mixing for
+delivery when its incoming signal is wider than stereo or its output is
+surround. An implicit stereo route to mono Main keeps its stereo pair for
+monitoring and folds to mono for delivery. Tracktion remaps the signal at the
+rack insert that changes channel count. Delay uses speaker mixing. Standard filters and stereo native plug-ins
 use discrete channels. A stereo-to-mono Gate detects the original stereo
 signal before selecting the first programme channel. Pre-fader sends and
 fader panning use the resulting rack output.

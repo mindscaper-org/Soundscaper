@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../../plugins/internal/soundscaper_curve.inc"
+#include "soundscaper_speaker_mixing.inc"
 
 namespace
 {
@@ -100,6 +101,10 @@ tracktion::graph::GainNode::SoundscaperBlockGain soundscaperRoutingGain (const j
     const auto edgeId = node.getProperty ("soundscaperEdgeId").toString();
     auto control = ! forRendering && edgeId.isNotEmpty() ? edit.soundscaperRoutingPreview (edgeId) : nullptr;
     auto gain = soundscaperBlockGain (std::move (points), clock, sampleRate, 0.0, std::move (control), channelMap);
+    if (auto map = readSoundscaperSpeakerMap (node.getProperty ("soundscaperSpeakerMix")))
+        gain.remapOutput = [map = std::move (*map)] (std::unique_ptr<graph::Node> input) {
+            return std::make_unique<ChannelRemappingNode> (std::move (input), map);
+        };
     const auto wide = node.getProperty ("soundscaperDiscreteChannelMap").toString();
     if (wide.isNotEmpty() && wide.length() <= 127)
     {

@@ -11,7 +11,7 @@ import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from '../../n
 import { tracktionCueProject } from '../helpers/tracktion-cue-project.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from '../../native/soundscaper-tracktion/tests/parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from '../../native/soundscaper-tracktion/tests/rack_width_fixture.ts';
-import { surroundRouteStep, tracktionSurroundProject } from '../../native/soundscaper-tracktion/tests/surround_routing_fixture.ts';
+import { implicitSurroundProject, implicitSurroundRoutes, surroundRouteStep, tracktionSurroundProject } from '../../native/soundscaper-tracktion/tests/surround_routing_fixture.ts';
 import { tracktionVcaProject } from '../helpers/tracktion-vca-project.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
@@ -295,6 +295,49 @@ test('Tracktion monitors a 5.1 mix and exports all six mapped channels', async (
 	for (const [channel, pcm] of channels.entries()) {
 		expect(pcm[surroundRouteStep - 1]).toBeCloseTo(silentRear(before)[channel], 5);
 		expect(pcm[surroundRouteStep]).toBeCloseTo(silentRear(after)[channel], 5);
+	}
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
+});
+
+for (const mode of implicitSurroundRoutes) test(`Tracktion plays and exports implicit surround through ${mode}`, async ({ page }) => {
+	const { project, source, input, before, after, monitorBefore, monitorAfter } = implicitSurroundProject(mode);
+	const editMap = mode === 'direct stereo Main';
+	const initial = editMap ? { ...project, mixer: { ...project.mixer, edges: project.mixer.edges.map(edge => edge.id === 'group-master'
+		? { ...edge, channelMap: [5, 3] } : edge) } } : project;
+	const { file } = await routingArchive(initial, source, input);
+	await installTracktionListeningCapture(page);
+	await observeTracktionRenders(page);
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	if (editMap) {
+		await chooseCommandAction(page, editor, 'Window', 'Mixer');
+		await editor.locator('[data-mixer-panel]').getByRole('button', { name: 'Routing graph', exact: true }).click();
+		await editor.getByRole('button', { name: /assignment connection from Group: Surround to Output: Main output/u }).click();
+		const inspector = editor.getByRole('complementary', { name: 'Connection inspector', exact: true });
+		const rows = inspector.getByRole('checkbox', { name: /Remove row/u });
+		await expect(rows).toHaveCount(2);
+		for (const row of await rows.all()) await row.check();
+		await inspector.getByRole('button', { name: 'Save connection', exact: true }).click();
+		await expect.poll(async () => (await persistedProject(page, project.id)).mixer.edges.find(edge => edge.id === 'group-master').channelMap).toEqual([]);
+	}
+	const level = () => settledListeningLevel(page);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(level).toBeCloseTo(monitorBefore, 5);
+	await expect.poll(level).toBeCloseTo(monitorAfter, 5);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+
+	const dialog = await openExportDialog(page, editor);
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const link = dialog.locator('[data-export-download]');
+	await expect(link).toHaveAttribute('href', /^blob:/u, { timeout: 20_000 });
+	const { channels } = readWavePcm(await readDownloadBytes(page, link));
+	expect(channels).toHaveLength(project.masterChannels);
+	for (const [channel, pcm] of channels.entries()) {
+		expect(pcm[surroundRouteStep - 1]).toBeCloseTo(before[channel], 5);
+		expect(pcm[surroundRouteStep]).toBeCloseTo(after[channel], 5);
 	}
 	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
 });

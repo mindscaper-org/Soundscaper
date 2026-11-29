@@ -17,11 +17,21 @@ public:
         std::function<void (choc::buffer::ChannelArrayView<float>, juce::Range<int64_t>, float, int)> process;
         int minimumChannels = 0;
         std::vector<int> sourceForChannel;
+        std::function<std::unique_ptr<Node> (std::unique_ptr<Node>)> remapOutput;
 
-        explicit operator bool() const noexcept { return bool (process) || ! sourceForChannel.empty(); }
+        explicit operator bool() const noexcept { return bool (process) || ! sourceForChannel.empty() || bool (remapOutput); }
     };
 
     void setSoundscaperBlockGain (SoundscaperBlockGain gain) { soundscaperBlockGain = std::move (gain); }
+
+    static std::unique_ptr<Node> withSoundscaperBlockGain (std::unique_ptr<GainNode> node, SoundscaperBlockGain gain)
+    {
+        auto remapOutput = std::move (gain.remapOutput);
+        node->setSoundscaperBlockGain (std::move (gain));
+        if (remapOutput)
+            return remapOutput (std::move (node));
+        return node;
+    }
 
     void prepareToPlay (const PlaybackInitialisationInfo&) override
     {
@@ -70,10 +80,10 @@ public:
         }
         else
         {
-        if (destinations != channels)
-            pc.buffers.audio.clear();
-        if (channels > 0)
-            copy (pc.buffers.audio.getFirstChannels (channels), source.audio);
+            if (destinations != channels)
+                pc.buffers.audio.clear();
+            if (channels > 0)
+                copy (pc.buffers.audio.getFirstChannels (channels), source.audio);
         }
         pc.buffers.midi.mergeFrom (source.midi);
 
@@ -103,17 +113,36 @@ public:
 	string(REPLACE "    const int busID;\n    std::function<float()> gainFunction;"
 		"    const int busID;\n    GainNode::SoundscaperBlockGain soundscaperBlockGain;\n    std::function<float()> gainFunction;" code "${code}")
 	string(REPLACE [=[
+    ReturnNode (std::unique_ptr<Node> inputNode, int busIDToUse)
+        : input (std::move (inputNode)), busID (busIDToUse)
+]=] [=[
+    ReturnNode (std::unique_ptr<Node> inputNode, int busIDToUse, int channelHint = 0)
+        : input (std::move (inputNode)), busID (busIDToUse), soundscaperChannelHint (channelHint)
+]=] code "${code}")
+	string(REPLACE [=[
+        constexpr size_t returnNodeMagicHash = size_t (0x72657475726e);
+]=] [=[
+        // Plug-ins reserve their channels before ReturnNode finds its sends.
+        if (! hasInitialised)
+            props.numberOfChannels = std::max (props.numberOfChannels, soundscaperChannelHint);
+
+        constexpr size_t returnNodeMagicHash = size_t (0x72657475726e);
+]=] code "${code}")
+	string(REPLACE "    bool hasInitialised = false, canUseSourceBuffers = false;"
+		"    int soundscaperChannelHint = 0;\n    bool hasInitialised = false, canUseSourceBuffers = false;" code "${code}")
+	string(REPLACE [=[
                 ownedNodes.push_back (makeNode<GainNode> (std::move (sends[(size_t) i]), std::move (gainFunction), returnNodeID));
 ]=] [=[
                 auto node = std::make_unique<GainNode> (sends[(size_t) i], std::move (gainFunction), returnNodeID);
-                node->setSoundscaperBlockGain (sends[(size_t) i]->getSoundscaperBlockGain());
-                ownedNodes.push_back (std::move (node));
+                ownedNodes.push_back (GainNode::withSoundscaperBlockGain (std::move (node), sends[(size_t) i]->getSoundscaperBlockGain()));
 ]=] code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${graph}" CONTENT "${code}" @ONLY)
 
 	set(directory "modules/tracktion_engine/playback/graph")
 	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-routing-gain.inc"
 		"${destination}/${directory}/soundscaper_routing_gain.inc" COPYONLY)
+	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-speaker-mixing.inc"
+		"${destination}/${directory}/soundscaper_speaker_mixing.inc" COPYONLY)
 endfunction()
 
 function(soundscaper_patch_tracktion_route_preview code output)
@@ -189,8 +218,7 @@ std::unique_ptr<Node> createSoundscaperOutputGain (std::unique_ptr<Node> node, c
         if (gain)
         {
             auto processor = std::make_unique<GainNode> (std::move (node), [] { return 1.0f; });
-            processor->setSoundscaperBlockGain (std::move (gain));
-            return processor;
+            return GainNode::withSoundscaperBlockGain (std::move (processor), std::move (gain));
         }
     }
 
@@ -198,6 +226,12 @@ std::unique_ptr<Node> createSoundscaperOutputGain (std::unique_ptr<Node> node, c
 }
 
 std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at, const CreateNodeParams& params)
+]=] code "${code}")
+	string(REPLACE [=[
+                node = makeNode<ReturnNode> (std::move (node), returnPlugin->busNumber);
+]=] [=[
+                node = makeNode<ReturnNode> (std::move (node), returnPlugin->busNumber,
+                    std::clamp (static_cast<int> (returnPlugin->state.getProperty ("soundscaperAuxInputChannels", 0)), 0, 32));
 ]=] code "${code}")
 	string(REPLACE [=[
     return node;
@@ -234,6 +268,16 @@ std::unique_ptr<tracktion::graph::Node> createNodeForSubmixTrack]=] code "${code
 	if(patched STREQUAL code)
 		message(FATAL_ERROR "The Tracktion rack channel mapping patch no longer matches")
 	endif()
-	set(code "${patched}")
-	set(${output} "${code}" PARENT_SCOPE)
+	string(REPLACE [=[
+    // Query the incoming channel count from the input node
+]=] [=[
+    if (plugin.isEnabled())
+        node = soundscaperMixSpeakers (std::move (node), plugin.state.getProperty ("soundscaperSpeakerMix"));
+
+    // Query the incoming channel count from the input node
+]=] with_panner "${patched}")
+	if(with_panner STREQUAL patched)
+		message(FATAL_ERROR "The Tracktion speaker panner input patch no longer matches")
+	endif()
+	set(${output} "${with_panner}" PARENT_SCOPE)
 endfunction()

@@ -44,9 +44,12 @@ std::unique_ptr<Node> createSoundscaperMainOutput (Edit& edit, PlayHeadState& pl
     auto mastered = createMasterPluginsNode (edit, playHeadState, std::move (node), params);
     const auto bus = static_cast<int> (edit.state.getProperty ("soundscaperMainAuxBus", -1));
     if (bus >= 0)
-        return makeNode<ReturnNode> (std::move (mastered), bus);
+        mastered = makeNode<ReturnNode> (std::move (mastered), bus);
 
-    return mastered;
+    // Live playback uses discrete channels at the Main boundary. Delivery
+    // matches the speaker interpretation of Soundscaper's offline output.
+    return soundscaperMixSpeakers (std::move (mastered), edit.state.getProperty ("soundscaperMainSpeakerMix"),
+                                   ! params.forRendering);
 }
 
 std::unique_ptr<tracktion::graph::Node> createMasterFadeInOutNode (Edit& edit,

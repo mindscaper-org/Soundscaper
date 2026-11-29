@@ -36,11 +36,12 @@ export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], de
 		if (edge.destination.kind === 'output' && edge.destination.id !== mainId) continue;
 		// A silent but enabled route still contributes its channel count.
 		node(edge.source).outgoing.push(edge);
-		if (edge.destination.kind !== 'output') node(edge.destination).pending++;
+		node(edge.destination).pending++;
 	}
 	const ready = [...nodes.values()].filter(({ pending }) => pending === 0);
 	for (let index = 0; index < ready.length; index++) {
 		const source = ready[index]!;
+		if (source.endpoint.kind === 'output') continue;
 		const sourceWidth = declared(source.endpoint);
 		source.rackWidth = rackOutput(source.endpoint, source.width || sourceWidth, sourceWidth);
 		for (const edge of source.outgoing) {
@@ -48,7 +49,6 @@ export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], de
 			if (destination.kind === 'effect-sidechain') continue;
 			const route = mapTracktionRoute(edge, sourceWidth, source.rackWidth, declared(destination));
 			routes.set(edge.id, route);
-			if (destination.kind === 'output') continue;
 			const target = node(destination);
 			target.width = Math.max(target.width, route.width);
 			if (--target.pending === 0) ready.push(target);
@@ -59,6 +59,10 @@ export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], de
 		inputWidth: (source: MixerEndpointV21) => nodes.get(mixerEndpointKeyV21(source))?.width || declared(source),
 		rackWidth: (source: MixerEndpointV21) => nodes.get(mixerEndpointKeyV21(source))?.rackWidth || declared(source),
 	};
+}
+
+export function tracktionWideSpeakerMix(input: number, output: number): string | undefined {
+	return input !== output && Math.max(input, output) > 2 ? `${input}:${output}` : undefined;
 }
 
 function mapTracktionRoute(edge: MixerEdgeV21, sourceWidth: number, rackWidth: number, destinationWidth: number): RouteGeometry {
