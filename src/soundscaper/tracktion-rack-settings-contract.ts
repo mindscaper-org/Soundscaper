@@ -11,6 +11,7 @@ export const tracktionRackPluginTypes = {
 	'audacity-classic-filters': 'soundscaperClassicFilter',
 	'audacity-phaser': 'soundscaperAudacityPhaser',
 	'audacity-wahwah': 'soundscaperWahwah',
+	'audacity-distortion': 'soundscaperDistortion',
 } as const;
 
 export type TracktionRackSettingsType = keyof typeof tracktionRackPluginTypes;
@@ -37,6 +38,7 @@ const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]
 	'noise-gate': ['lookahead'],
 	'audacity-classic-filters': ['family', 'direction', 'order'],
 	'audacity-phaser': ['stages'],
+	'audacity-distortion': ['mode', 'dcBlock'],
 };
 
 export function isTracktionRackSettingsType(type: unknown): type is TracktionRackSettingsType {
@@ -75,8 +77,8 @@ export function readTracktionRackSettings(type: TracktionRackSettingsType, value
 	const settings = readClosedDomainRecord(value, 'Tracktion Audacity filter settings', Object.keys(fields));
 	return Object.fromEntries(Object.entries(fields).map(([field, descriptor]) => {
 		const number = settings[field];
-		const { options, minimum = 0, maximum = (options?.length ?? 0) - 1, integer, even } = descriptor;
-		if (!inRange(number, minimum, maximum) || ((integer || options) && !Number.isInteger(number))
+		const { kind, options, minimum = 0, maximum = kind === 'boolean' ? 1 : (options?.length ?? 0) - 1, integer, even } = descriptor;
+		if (!inRange(number, minimum, maximum) || ((integer || options || kind === 'boolean') && !Number.isInteger(number))
 			|| (even && number % 2 !== 0)) throw new RangeError(`Invalid Tracktion filter parameter ${field}.`);
 		return [field, number];
 	}));
@@ -90,7 +92,7 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 	const settings = normalizeAudacityEffectParams(type, input) as Readonly<Record<string, unknown>>;
 	const fields = audacityFields(type);
 	return readTracktionRackSettings(type, Object.fromEntries(Object.entries(settings).map(([field, value]) =>
-		[field, fields[field]?.options?.findIndex(option => option.value === value) ?? value])));
+		[field, fields[field]?.options?.findIndex(option => option.value === value) ?? (typeof value === 'boolean' ? Number(value) : value)])));
 }
 
 export function validateTracktionRackSettingsRequest(request: Readonly<Record<string, unknown>>): void {

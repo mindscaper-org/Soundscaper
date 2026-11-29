@@ -202,6 +202,8 @@ for (const { type, initial, change, topology } of [
 		change: { frequency: 3.5, resonance: 7.2 }, topology: null },
 	{ type: 'audacity-bass-treble', initial: { bassDb: 14.8, trebleDb: -11, volumeDb: -5.1 },
 		change: { bassDb: 7.2, volumeDb: 4.1 }, topology: null },
+	{ type: 'audacity-distortion', initial: { mode: 'even-harmonics', dcBlock: true, parameter1: 37, parameter2: 43 },
+		change: { parameter1: 83, parameter2: 71 }, topology: { dcBlock: false } },
 ] as const) {
 	test(`Tracktion retains ${type} state across an ordinary live edit`, async () => {
 		const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;

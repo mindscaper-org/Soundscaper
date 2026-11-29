@@ -437,7 +437,8 @@ const juce::Array<Clip*>& ClipOwner::getClips() const]=]
         const auto type = plugin->state.getProperty (IDs::type).toString();
         return dynamic_cast<const VolumeAndPanPlugin*> (plugin) == nullptr
             && type != "soundscaperGate" && type != "soundscaperBassTreble"
-            && type != "soundscaperClassicFilter" && type != "soundscaperAudacityPhaser" && type != "soundscaperWahwah";
+            && type != "soundscaperClassicFilter" && type != "soundscaperAudacityPhaser" && type != "soundscaperWahwah"
+            && type != "soundscaperDistortion";
     });]=] code "${code}")
 	string(REPLACE
 		[=[    else

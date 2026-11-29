@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(test), no_std)]
 
+mod audacity_distortion;
 mod audacity_modulation;
 mod bass_treble;
 mod bitcrusher;

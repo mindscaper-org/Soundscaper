@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "session_state.h"
+#include "dsp/audacity_distortion.h"
 #include "dsp/audacity_filters.h"
 #include "dsp/bass_treble.h"
 #include "peer_rack_controls.h"
 #include "session_rack_settings.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <vector>
 
 namespace soundscaper::tracktion_backend
 {
@@ -128,6 +131,57 @@ struct WahwahFilter
 	static bool compatible(const Settings&, const Settings&) { return true; }
 };
 
+struct Distortion
+{
+	struct Settings
+	{
+		DistortionSettings parameters;
+		bool dcBlock;
+		DistortionCurve curve;
+		bool operator==(const Settings& other) const { return parameters == other.parameters && dcBlock == other.dcBlock; }
+	};
+	struct State
+	{
+		DistortionCurve curve;
+		std::array<DistortionDcHistory, 32> history;
+		std::vector<float> rings;
+		std::size_t window;
+	};
+
+	static constexpr const char* xmlType = "soundscaperDistortion";
+	static constexpr const char* effectType = "audacity-distortion";
+	static constexpr const char* name = "Distortion";
+	static constexpr const char* channelField = "soundscaperFilterChannels";
+	static constexpr int fields = 7;
+
+	template <typename Source>
+	static Settings read(const Source& value)
+	{
+		Settings settings { { rackSetting(value, "thresholdDb", -100, 0), rackSetting(value, "noiseFloorDb", -80, -20),
+			rackSetting(value, "parameter1", 0, 100), rackSetting(value, "parameter2", 0, 100),
+			integerSetting(value, "mode", 0, 10), integerSetting(value, "repeats", 0, 5) },
+			integerSetting(value, "dcBlock", 0, 1) == 1, {} };
+		soundscaper_tracktion_prepare_distortion(&settings.curve, &settings.parameters);
+		return settings;
+	}
+	static bool compatible(const Settings& a, const Settings& b)
+	{
+		return a.dcBlock == b.dcBlock && a.parameters.mode == b.parameters.mode;
+	}
+	static void allocate(State& state, double rate, int width, const Settings& values)
+	{
+		state.window = values.dcBlock ? static_cast<std::size_t>(std::max(1.0, std::floor(rate / 20))) : 0;
+		state.rings.resize(state.window * static_cast<std::size_t>(width));
+	}
+	static void prepare(State* state, double, const Settings* values) { state->curve = values->curve; }
+	static void reset(State* state) { state->history.fill({}); }
+	static void process(State* state, float* const* channels, std::size_t width, std::size_t start, std::size_t frames)
+	{
+		soundscaper_tracktion_distortion(&state->curve, channels, width, start, frames,
+			state->history.data(), state->rings.data(), state->window);
+	}
+};
+
 class AudacityFilterBase : public te::Plugin
 {
 public:
@@ -160,6 +214,8 @@ public:
 		rate = info.sampleRate;
 		startTime = static_cast<double>(edit.state.getProperty("soundscaperRenderStart", 0.0));
 		const auto values = settings.initialise();
+		if constexpr (requires { Filter::allocate(processor, rate, channels, values); })
+			Filter::allocate(processor, rate, channels, values);
 		Filter::prepare(&processor, rate, &values);
 		reset();
 	}
@@ -213,6 +269,7 @@ void registerAudacityFilterPlugins(te::Engine& engine)
 	plugins.createBuiltInType<AudacityFilterPlugin<ClassicFilter>>();
 	plugins.createBuiltInType<AudacityFilterPlugin<PhaserFilter>>();
 	plugins.createBuiltInType<AudacityFilterPlugin<WahwahFilter>>();
+	plugins.createBuiltInType<AudacityFilterPlugin<Distortion>>();
 }
 
 juce::var dispatchRackEffectSettings(Session& session, const juce::DynamicObject& request)

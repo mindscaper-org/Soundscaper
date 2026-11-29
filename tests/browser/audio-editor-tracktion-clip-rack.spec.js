@@ -82,6 +82,7 @@ for (const [label, name, scales] of [
 	['clip Classic Filters Butterworth', 'Classic Filters', { order: 1, cutoffHz: 1 }],
 	['clip Phaser', 'Phaser', { stages: 1, dryWet: 1, frequency: 1, phaseDegrees: 1, depth: 1, feedbackPercent: 1, outputGainDb: 1 }],
 	['clip Wahwah', 'Wahwah', { frequency: 1, phaseDegrees: 1, depthPercent: 1, resonance: 1, frequencyOffsetPercent: 1, outputGainDb: 1 }],
+	['clip Distortion with DC block', 'Distortion', { thresholdDb: 1, parameter1: 1, parameter2: 1 }],
 ]) test(`Clip Properties adds ${name} to a 5.1 clip using Tracktion`, async ({ page }) => {
 	const scenario = multichannelRackCases.find(item => item.label === label);
 	const { project, source, expected, file } = await multichannelRackArchive(scenario, false);
@@ -104,6 +105,10 @@ for (const [label, name, scales] of [
 		await dialog.getByRole('button', { name: 'More options', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'Advanced settings', exact: true }).click();
 		await commitInput(dialog.getByRole('spinbutton', { name: 'Lookahead', exact: true }), String(scenario.params.lookahead));
+	}
+	if (scenario.type === 'audacity-distortion') {
+		await chooseDropdown(page, dialog.locator('[data-effect-param="mode"]'), 'Soft Clipping');
+		await dialog.locator('[data-effect-param="dcBlock"]').getByRole('checkbox').check();
 	}
 	await closeDialog(dialog);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
@@ -128,6 +133,27 @@ test('Bass and Treble output volume changes on the playing Tracktion rack', asyn
 		const { rackEdits, streams } = globalThis.__tracktionListening;
 		return { volume: rackEdits.at(-1)?.settings.volumeDb, outputStreams: streams.length };
 	})).toEqual({ volume: 6, outputStreams: 1 });
+	await editor.getByRole('button', { name: 'Stop', exact: true }).press('Enter');
+});
+
+test('Distortion clipping threshold changes on the playing Tracktion rack', async ({ page }) => {
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+	await importFiles(editor, [createWavFixture({ name: 'Distortion programme.wav', frequency: 750,
+		duration: 12, sampleRate, channelCount: 2, channelAmplitudes: [.25, .25] })]);
+	const panel = await openEffectsForTrack(editor, 1);
+	await addRackEffect(page, panel, 'track', 'Distortion');
+	const dialog = page.getByRole('dialog', { name: 'Distortion', exact: true });
+	await commitInput(dialog.locator('[data-effect-param="parameter2"] input[type="number"]'), '0');
+	await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+	const peak = () => page.evaluate(() => Math.max(0, ...(globalThis.__tracktionListening.streams[0]?.slice(-2048) ?? []).map(Math.abs)));
+	await expect.poll(peak).toBeCloseTo(.375, 3);
+	await commitInput(dialog.locator('[data-effect-param="thresholdDb"] input[type="number"]'), '-18');
+	await expect.poll(peak).toBeCloseTo(10 ** (-18 / 20), 3);
+	expect(await page.evaluate(() => {
+		const { rackEdits, streams } = globalThis.__tracktionListening;
+		return { threshold: rackEdits.at(-1)?.settings.thresholdDb, outputStreams: streams.length };
+	})).toEqual({ threshold: -18, outputStreams: 1 });
 	await editor.getByRole('button', { name: 'Stop', exact: true }).press('Enter');
 });
 

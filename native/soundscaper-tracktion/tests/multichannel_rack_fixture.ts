@@ -17,6 +17,7 @@ const delay = { time: delayFrames / sampleRate, mix: .6, feedback: .38 };
 const noiseGate = { threshold: -21, rangeDb: -42, attack: .014, hold: .021, release: .073, lookahead: .013781,
 	gateFrequency: 1201, stereoLink: 'linked' };
 const bassTreble = { bassDb: 8.5, trebleDb: -11.7, volumeDb: -3.2 };
+const distortion = { thresholdDb: -19.3, noiseFloorDb: -59.5, parameter1: 66.5, parameter2: 73.4, repeats: 3 };
 const eq = { outputGain: -3.6, bands: [
 	{ id: 'low-cut', enabled: true, type: 'highpass', frequency: 89, gain: 0, q: .8, slope: 48 },
 	{ id: 'bell', enabled: true, type: 'peaking', frequency: 1105, gain: -12, q: 1.19, slope: 12 },
@@ -92,6 +93,17 @@ export const multichannelRackCases = [
 	{ label: 'wide group Wahwah', scope: 'group', type: 'audacity-wahwah',
 		params: { frequency: .11, phaseDegrees: 90.5, depthPercent: 95, resonance: 9.1, frequencyOffsetPercent: 9, outputGainDb: -6.3 },
 		input: 4, width: 6 },
+	{ label: 'clip Distortion with DC block', scope: 'clip', type: 'audacity-distortion',
+		params: { ...distortion, mode: 'soft-clipping', dcBlock: true }, input: 6, width: 6 },
+	{ label: 'wide group Distortion cubic', scope: 'group', type: 'audacity-distortion',
+		params: { ...distortion, mode: 'cubic' }, input: 4, width: 6 },
+	{ label: '32-channel Master Distortion rectifier', scope: 'master', type: 'audacity-distortion',
+		params: { ...distortion, mode: 'rectifier', dcBlock: true }, input: 32, width: 32 },
+	...['hard-clipping', 'soft-overdrive', 'medium-overdrive', 'hard-overdrive', 'even-harmonics',
+		'expand-compress', 'leveller', 'hard-limiter'].map(mode => ({
+		label: `track Distortion ${mode}`, scope: 'track' as const, type: 'audacity-distortion' as const,
+		params: { ...distortion, mode }, input: 2, width: 2,
+	})),
 ] as const;
 
 export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
@@ -121,7 +133,8 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 	const pcm = Array.from({ length: scenario.input }, (_, channel) => Float32Array.from({ length: frameCount }, (_, frame) => {
 		const localFrame = frame - 544 - channel * 13;
 		if (localFrame < 0 || localFrame >= 35_000 || (channel === 3 && scenario.type !== 'delay')) return 0;
-		const level = scenario.type === 'noise-gate' && (channel % 2 !== 0 || (localFrame >= 12_000 && localFrame < 19_951)) ? 570 : 4608;
+		const level = scenario.type === 'audacity-distortion' ? 22_937
+			: scenario.type === 'noise-gate' && (channel % 2 !== 0 || (localFrame >= 12_000 && localFrame < 19_951)) ? 570 : 4608;
 		const frequency = scenario.label === 'track near-Nyquist Classic Filters' ? 23_999 : 517 + channel * 277;
 		return Math.round(level * Math.sin(2 * Math.PI * frequency * localFrame / sampleRate)) / 32_768;
 	}));
@@ -170,7 +183,7 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 		gate.processBlock(delayed, output, length);
 		return { project, source, pcm, expected: output.map(plane => plane.slice(gate.latencyFrames)) };
 	} else if (scenario.type === 'audacity-bass-treble' || scenario.type === 'audacity-classic-filters'
-		|| scenario.type === 'audacity-wahwah' || scenario.type === 'audacity-phaser') {
+		|| scenario.type === 'audacity-wahwah' || scenario.type === 'audacity-phaser' || scenario.type === 'audacity-distortion') {
 		createAudacityLiveProcessor(scenario.type, sampleRate, scenario.params).process(input, expected);
 	} else if (scenario.type === 'eq') {
 		const routed = hasBus ? [input[0]!, input[1]!, input[4]!, input[5]!, input[2]!, input[3]!]
