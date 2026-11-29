@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
+import { readNativePluginParameterDescriptors, readNativePluginParameterValue } from '../src/common/editor/native-plugin-parameters.ts';
 import type { NativeMainMessagePort } from './native-audio-helper-adapter.ts';
 import type { NativePluginPersistentSession } from './native-plugin-helper-adapter.ts';
 import type { TracktionProfessionalEffectInstance } from './tracktion-plugin-library.ts';
@@ -64,6 +65,47 @@ export async function openTracktionProfessionalEffect(session: NativePluginPersi
 		});
 	}
 
+	async function topologyIsStereo(): Promise<boolean> {
+		const topology = readClosedDomainRecord(await request('topology'), 'Tracktion effect topology', [
+			'protocolVersion', 'kind', 'requestId', 'inputChannels', 'outputChannels',
+		]);
+		return topology.protocolVersion === 1 && topology.kind === 'topology'
+			&& topology.inputChannels === 2 && topology.outputChannels === 2;
+	}
+
+	async function readLatency(): Promise<number> {
+		const latency = readClosedDomainRecord(await request('latency'), 'Tracktion effect latency',
+			['protocolVersion', 'kind', 'requestId', 'reportedLatencyFrames']);
+		const frames = latency.reportedLatencyFrames;
+		if (latency.protocolVersion !== 1 || latency.kind !== 'latency' || typeof frames !== 'number'
+			|| !Number.isSafeInteger(frames) || frames < 0 || frames > 1_048_576) throw new Error('The isolated Tracktion effect returned invalid latency.');
+		return frames;
+	}
+
+	async function saveState(): Promise<Uint8Array> {
+		const reply = readClosedDomainRecord(await request('save-state'), 'Tracktion captured effect state',
+			['protocolVersion', 'kind', 'requestId', 'bytes', 'authentication']);
+		if (reply.protocolVersion !== 1 || reply.kind !== 'state') throw new Error('The isolated Tracktion effect did not save its state.');
+		return session.authenticateState(reply);
+	}
+
+	async function describeParameters() {
+		const reply = readClosedDomainRecord(await request('parameters'), 'Tracktion effect parameters',
+			['protocolVersion', 'kind', 'requestId', 'parameters']);
+		const parameters = readNativePluginParameterDescriptors(reply.parameters);
+		if (reply.protocolVersion !== 1 || reply.kind !== 'parameters' || !parameters) throw new Error('The isolated Tracktion effect returned invalid parameters.');
+		return parameters;
+	}
+
+	async function parameterValue(kind: 'parameter-get' | 'parameter-set', index: number, value?: number) {
+		const reply = readClosedDomainRecord(await request(kind, { index, ...(value !== undefined && { value }) }),
+			'Tracktion effect parameter value', ['protocolVersion', 'kind', 'requestId', 'index', 'value']);
+		if (reply.protocolVersion !== 1 || reply.kind !== 'parameter-value' || reply.index !== index) {
+			throw new Error('The isolated Tracktion effect returned the wrong parameter.');
+		}
+		return readNativePluginParameterValue(reply.value);
+	}
+
 	try {
 		if (port.on) port.on('message', listener);
 		else port.onmessage = listener;
@@ -76,29 +118,38 @@ export async function openTracktionProfessionalEffect(session: NativePluginPersi
 				['protocolVersion', 'kind', 'requestId']);
 			if (restored.protocolVersion !== 1 || restored.kind !== 'state-loaded') throw new Error('The isolated Tracktion effect did not restore its saved state.');
 		}
-		const topology = readClosedDomainRecord(await request('topology'), 'Tracktion effect topology', [
-			'protocolVersion', 'kind', 'requestId', 'inputChannels', 'outputChannels',
-		]);
-		if (topology.protocolVersion !== 1 || topology.kind !== 'topology' || topology.inputChannels !== 2 || topology.outputChannels !== 2) {
+		if (!await topologyIsStereo()) {
 			await close();
 			return null;
 		}
-		let latencyFrames = session.reportedLatencyFrames;
-		if (savedState) {
-			const latency = readClosedDomainRecord(await request('latency'), 'Tracktion effect latency',
-				['protocolVersion', 'kind', 'requestId', 'reportedLatencyFrames']);
-			const frames = latency.reportedLatencyFrames;
-			if (latency.protocolVersion !== 1 || latency.kind !== 'latency' || typeof frames !== 'number'
-				|| !Number.isSafeInteger(frames) || frames < 0 || frames > 1_048_576) throw new Error('The isolated Tracktion effect returned invalid latency.');
-			latencyFrames = frames;
-		}
+		const latencyFrames = savedState ? await readLatency() : session.reportedLatencyFrames;
 		return {
 			latencyFrames,
-			async saveState() {
-				const reply = readClosedDomainRecord(await request('save-state'), 'Tracktion captured effect state',
-					['protocolVersion', 'kind', 'requestId', 'bytes', 'authentication']);
-				if (reply.protocolVersion !== 1 || reply.kind !== 'state') throw new Error('The isolated Tracktion effect did not save its state.');
-				return session.authenticateState(reply);
+			saveState,
+			async readParameters(signal) {
+				const descriptions = await describeParameters();
+				const parameters = [];
+				for (const descriptor of descriptions) {
+					signal.throwIfAborted();
+					parameters.push({ ...descriptor, value: await parameterValue('parameter-get', descriptor.index) });
+				}
+				return parameters;
+			},
+			async updateParameters(changes, signal) {
+				const descriptors = await describeParameters();
+				for (const { index, value } of changes) {
+					const descriptor = descriptors[index];
+					if (!descriptor || value < descriptor.minimumValue || value > descriptor.maximumValue) {
+						throw new RangeError('A changed Tracktion effect parameter is outside its range.');
+					}
+				}
+				for (const { index, value } of changes) {
+					signal.throwIfAborted();
+					await parameterValue('parameter-set', index, value);
+				}
+				signal.throwIfAborted();
+				if (!await topologyIsStereo()) throw new Error('The updated effect no longer exposes a stereo instance.');
+				return { bytes: await saveState(), latencyFrames: await readLatency() };
 			},
 			async process(input, output) {
 				const frameCount = input[0].length;

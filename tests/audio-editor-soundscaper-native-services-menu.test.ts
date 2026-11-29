@@ -84,6 +84,19 @@ test('the Tracktion desktop bridge opens the normal Plugin Manager menu without 
 	assert.deepEqual(items.analyze, []);
 });
 
+test('Tracktion routes the bundled JUCE shortcut to the exact effect in Plugin Manager', () => {
+	const requests: (string | undefined)[] = [];
+	const { effect } = createSoundscaperNativeServicesMenuItems(
+		{ productId: 'soundscaper', runtimeAvailable: false, snapshot: null, effectTargetAvailable: true },
+		{ open: () => assert.fail('Legacy host opened'), openTracktionEffectManager: stableId => { requests.push(stableId); } },
+	);
+	const chorus = find(effect, 'juce-effect-chorus');
+	assert.equal(chorus.disabled, false);
+	chorus.onClick?.();
+	find(effect, 'native-effect-manage').onClick?.();
+	assert.deepEqual(requests, ['org.soundscaper.juce.chorus', undefined]);
+});
+
 test('the audio switch does not disable independently enabled effects or analyzers', () => {
 	const { items } = build({}, { ...HEALTHY, enabled: false, usableAudioBackends: [] });
 	assert.deepEqual(items.tools, [], 'audio hosts are configured directly in Audio settings');

@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { NativePluginParameterDescriptor } from '../common/editor/native-plugin-parameters.ts';
+
 export interface TracktionEffectSlot {
 	readonly id: string;
 	readonly name: string;
@@ -15,6 +17,7 @@ export interface TracktionEffectPage {
 export interface TracktionEffectInstallation extends TracktionEffectSlot {
 	readonly vendor: string;
 	readonly allowed: boolean;
+	readonly stableId?: string;
 }
 
 export interface TracktionSavedEffectIdentity {
@@ -27,16 +30,40 @@ export interface TracktionSavedEffectAvailability {
 	checkSavedPlaybackEffects(effects: readonly TracktionSavedEffectIdentity[]): Promise<readonly boolean[]>;
 }
 
-export interface TracktionInitialEffectState {
-	readonly identity: TracktionSavedEffectIdentity;
+export interface TracktionCapturedEffectState {
 	readonly bytes: Uint8Array;
 	readonly latencyFrames: number;
+}
+
+export interface TracktionInitialEffectState extends TracktionCapturedEffectState {
+	readonly identity: TracktionSavedEffectIdentity;
+}
+
+export interface TracktionEffectParameter extends NativePluginParameterDescriptor {
+	readonly value: number;
+}
+
+export interface TracktionEffectParameterChange {
+	readonly index: number;
+	readonly value: number;
+}
+
+export interface TracktionEffectStateRequest {
+	readonly identity: TracktionSavedEffectIdentity;
+	readonly sampleRate: number;
+	readonly bytes: Uint8Array;
+}
+
+export interface TracktionEffectParameterUpdate extends TracktionEffectStateRequest {
+	readonly changes: readonly TracktionEffectParameterChange[];
 }
 
 export interface TracktionEffectAuthoringBridge {
 	catalog(): Promise<readonly TracktionEffectInstallation[]>;
 	scan(): Promise<readonly TracktionEffectInstallation[]>;
 	initialize(request: Readonly<{ installationId: string; sampleRate: number }>): Promise<TracktionInitialEffectState | null>;
+	parameters(request: TracktionEffectStateRequest): Promise<readonly TracktionEffectParameter[]>;
+	updateParameters(request: TracktionEffectParameterUpdate): Promise<TracktionCapturedEffectState>;
 }
 
 type Track = Readonly<{ revision: number; trackId: string }>;

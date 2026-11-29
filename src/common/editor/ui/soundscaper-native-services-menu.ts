@@ -69,7 +69,7 @@ export interface SoundscaperNativeServicesMenuInput {
 
 export interface SoundscaperNativeServicesMenuActions {
 	open(surface: SoundscaperNativeServiceSurface, stablePluginId?: string): unknown;
-	openTracktionEffectManager?(): unknown;
+	openTracktionEffectManager?(stablePluginId?: string): unknown;
 }
 
 const EMPTY: SoundscaperNativeServicesMenuItems = Object.freeze({
@@ -93,10 +93,23 @@ export function createSoundscaperNativeServicesMenuItems(
 		id: 'native-effect-manage',
 		label: copy.pluginManage,
 		disabledReason: null,
-		open: openManager ?? actions.open,
+		open: openManager ? () => openManager() : actions.open,
 	});
+	const effects = Object.freeze([
+		manage,
+		Object.freeze({ id: 'juce-effects', label: 'JUCE', disabled: false, disabledReason: '',
+			items: Object.freeze(JUCE_EFFECTS.map(effect => {
+				const reason = input.editingBlocked || input.readOnly ? copy.projectReadOnly
+					: input.effectTargetAvailable ? '' : copy.selectAudioTrack;
+				return Object.freeze({ id: effect.menuId, label: juceEffectLabel(effect, input.copy),
+					disabled: Boolean(reason), disabledReason: reason,
+					...(reason ? {} : { onClick: () => openManager
+						? openManager(effect.stablePluginId) : actions.open('native-effect-manage', effect.stablePluginId) }) });
+			})),
+		}),
+	]);
 	const snapshot = input.snapshot;
-	if (!input.runtimeAvailable || snapshot === null) return Object.freeze({ ...EMPTY, effect: Object.freeze([manage]) });
+	if (!input.runtimeAvailable || snapshot === null) return Object.freeze({ ...EMPTY, effect: effects });
 	const pluginReason = pluginUnavailableReason(copy, snapshot);
 	const analyzer = entry({
 		id: 'native-analyzer-use',
@@ -114,18 +127,7 @@ export function createSoundscaperNativeServicesMenuItems(
 
 	return Object.freeze({
 		tools: Object.freeze([]),
-		effect: Object.freeze([
-			manage,
-			Object.freeze({ id: 'juce-effects', label: 'JUCE', disabled: false, disabledReason: '',
-				items: Object.freeze(JUCE_EFFECTS.map(effect => {
-					const reason = input.editingBlocked || input.readOnly ? copy.projectReadOnly
-						: input.effectTargetAvailable ? '' : copy.selectAudioTrack;
-					return Object.freeze({ id: effect.menuId, label: juceEffectLabel(effect, input.copy),
-						disabled: Boolean(reason), disabledReason: reason,
-						...(reason ? {} : { onClick: () => actions.open('native-effect-manage', effect.stablePluginId) }) });
-				})),
-			}),
-		]),
+		effect: effects,
 		analyze: Object.freeze([analyzer]),
 	});
 }

@@ -6,13 +6,13 @@ import { createSoundscaperAudioFreezeActions } from './editor-audio-track-freeze
 import type { SoundscaperAudioTrackFreezePlaybackService } from './editor-audio-track-freeze-playback.ts';
 import { createSoundscaperAutomationControllerBinding } from './editor-automation-controller.ts';
 import type { TracktionEffectAuthoringBridge } from './tracktion-effect-contract.ts';
-import type { SoundscaperDesktopProjectLibraryRenderer } from './desktop-project-library-renderer.ts';
+import type { TracktionEffectStateLibrary } from './tracktion-effect-authoring.ts';
 import type { createTracktionSavedEffectAdmission } from './tracktion-saved-effect-admission.ts';
 
 export function withTracktionEditorWorkflows(controller: ReturnType<typeof createAudioEditorController>,
 	store: AudioEditorProjectStore, playback: SoundscaperAudioTrackFreezePlaybackService, nativeEffects?: Readonly<{
 		bridge: TracktionEffectAuthoringBridge;
-		library: Pick<SoundscaperDesktopProjectLibraryRenderer, 'persistNativePluginState'>;
+		library: TracktionEffectStateLibrary;
 		admission: ReturnType<typeof createTracktionSavedEffectAdmission>;
 	}>): typeof controller {
 	const binding = createSoundscaperAudioFreezeActions({ store, playback }, controller, {
@@ -36,7 +36,7 @@ export function withTracktionEditorWorkflows(controller: ReturnType<typeof creat
 		...(nativeEffects && { openTracktionEffectManager: { value: openEffectManager } }),
 	})) as typeof controller;
 
-	async function openEffectManager(presentation: Readonly<{ copy: Readonly<Record<string, string>>; locale: string }>): Promise<void> {
+	async function openEffectManager(presentation: Readonly<{ copy: Readonly<Record<string, string>>; locale: string }>, requestedStableId?: string): Promise<void> {
 		if (!nativeEffects || disposal || effectManagerOpening) return;
 		effectManagerOpening = true;
 		try {
@@ -46,7 +46,7 @@ export function withTracktionEditorWorkflows(controller: ReturnType<typeof creat
 			if (disposal) return;
 			closeEffectManager?.();
 			closeEffectManager = openTracktionEffectManager(controller,
-				createTracktionEffectAuthoring(controller, nativeEffects.bridge, nativeEffects.library, nativeEffects.admission), presentation);
+				createTracktionEffectAuthoring(controller, nativeEffects.bridge, nativeEffects.library, nativeEffects.admission), presentation, requestedStableId);
 		} finally { effectManagerOpening = false; }
 	}
 

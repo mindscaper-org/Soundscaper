@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test, createWavFixture } from './audio-editor-test-fixtures.js';
 import { bootEditor, importFiles, openNestedCommandMenu, chooseNestedCommandAction } from './audio-editor-test-helpers.js';
-import { installNativePluginParameterHost } from './helpers/native-plugin-parameter-host.js';
+import { installDesktopSpeedWarmupManifest } from './helpers/desktop-speed-warmup-fixture.js';
+import { installDesktopProjectLibrary } from './helpers/soundscaper-desktop-project-library-host.js';
 
-test('Effect > JUCE lists the catalogue and selects Chorus for native insertion and controls', async ({ page }) => {
-	await installNativePluginParameterHost(page, { vendorUi: true, pluginName: 'JUCE Chorus',
-		stablePluginId: 'org.soundscaper.juce.chorus', parameterCount: 6 });
+test('Effect > JUCE selects Chorus and saves Tracktion parameters for the specific rack instance', async ({ page }) => {
+	await page.addInitScript(installDesktopProjectLibrary, { nativePluginStates: true });
+	await page.addInitScript(installTracktionEffectHost);
+	await installDesktopSpeedWarmupManifest(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	await importFiles(editor, [createWavFixture({ name: 'chorus-source.wav', duration: 1, channelCount: 2 })]);
 	const menu = await openNestedCommandMenu(page, editor, 'Effect', ['JUCE']);
@@ -29,16 +31,53 @@ test('Effect > JUCE lists the catalogue and selects Chorus for native insertion 
 	await expect(convolution).not.toHaveAttribute('title');
 	await menu.getByRole('menuitem', { name: 'Chorus', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Plugin Manager', exact: true });
-	await expect(dialog.getByRole('heading', { name: 'JUCE Chorus', exact: true })).toBeVisible();
-	await dialog.locator('[data-native-plugin-instantiate="gain-install"]').click();
+	const installed = dialog.getByRole('combobox', { name: 'Installed native plug-ins' });
+	await expect(installed.locator('option:checked')).toHaveText('JUCE Chorus · Test host · CLAP');
+	await dialog.getByRole('button', { name: 'Add effect', exact: true }).click();
 	await expect(dialog.getByRole('slider')).toHaveCount(6);
 	const parameter = dialog.getByRole('slider').first();
+	await expect(parameter).toHaveValue('0.5');
 	await parameter.press('End');
-	await expect.poll(() => page.evaluate(() => globalThis.__nativePluginParameterHost.values[0])).toBe(1);
+	await expect(parameter).toHaveValue('1');
+	await dialog.getByRole('button', { name: 'Apply effect', exact: true }).click();
+	await expect(parameter).toBeHidden();
+	await dialog.getByRole('button', { name: 'Plug-in parameters', exact: true }).click();
+	await expect(parameter).toHaveValue('1');
 	await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
 	await expect(dialog).toBeHidden();
-	// A second menu insertion gets fresh controls without closing the authored rack instance.
 	await chooseNestedCommandAction(page, editor, 'Effect', ['JUCE', 'Chorus']);
-	await expect(dialog.getByRole('heading', { name: 'JUCE Chorus', exact: true })).toBeVisible();
-	await expect(dialog.locator('[data-native-plugin-instantiate="gain-install"]')).toBeEnabled();
+	await expect(installed.locator('option:checked')).toHaveText('JUCE Chorus · Test host · CLAP');
+	await dialog.getByRole('button', { name: 'Add effect', exact: true }).click();
+	await expect(parameter).toHaveValue('0.5');
+	await expect(dialog.getByRole('combobox', { name: 'Audio Plugins', exact: true }).locator('option')).toHaveCount(3);
 });
+
+function installTracktionEffectHost() {
+	globalThis.soundscaperDesktop = { v1: {} };
+	const identity = { format: 'clap', stableId: 'org.soundscaper.juce.chorus', sha256: 'c'.repeat(64) };
+	const installationId = 'i' + 'c'.repeat(15);
+	const catalog = [
+		{ id: 'i' + 'b'.repeat(15), name: 'JUCE Gain', vendor: 'Test host', format: 'clap', stableId: 'org.soundscaper.juce.gain', allowed: true },
+		{ id: installationId, name: 'JUCE Chorus', vendor: 'Test host', format: 'clap', stableId: identity.stableId, allowed: true },
+	];
+	globalThis.soundscaperTracktion = {
+		checkSavedPlaybackEffects: async (effects) => effects.map(effect => effect.sha256 === identity.sha256),
+		effectAuthoring: {
+			catalog: async () => catalog,
+			scan: async () => catalog,
+			initialize: async ({ installationId: selected }) => {
+				if (selected !== installationId) throw new Error('Expected Chorus');
+				return { identity, bytes: new Uint8Array(6).fill(50), latencyFrames: 0 };
+			},
+			parameters: async ({ bytes }) => Array.from(bytes, (value, index) => ({
+				index, value: value / 100, id: `parameter-${index}`, name: `Parameter ${index + 1}`,
+				label: '', defaultValue: 0.5, minimumValue: 0, maximumValue: 1, flags: 0,
+			})),
+			updateParameters: async ({ bytes, changes }) => {
+				const updated = Uint8Array.from(bytes);
+				for (const { index, value } of changes) updated[index] = Math.round(value * 100);
+				return { bytes: updated, latencyFrames: 32 };
+			},
+		},
+	};
+}

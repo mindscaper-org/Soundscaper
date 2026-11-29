@@ -259,6 +259,13 @@ editor persists that body in the project library and adds the slot and state
 reference in one undoable revision. Playback opens the same saved state through
 the Tracktion effect binding used for existing projects.
 
+The Plugin Manager opens generated controls for an inserted effect and can
+reopen them for any saved effect on the selected track. Applying parameter
+changes restores the exact saved state in an isolated host, updates the
+parameters and captures authenticated state with the new latency. A single edit
+publishes that state for Tracktion playback and export. Effect → JUCE selects
+the matching installed effect by stable ID.
+
 ### Bundled JUCE effects
 
 The professional host build also produces `soundscaper_juce_effects.clap`,

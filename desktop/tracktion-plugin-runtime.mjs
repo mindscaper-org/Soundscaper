@@ -74,8 +74,7 @@ export function createTracktionPluginRuntime({ registry, allowances, quarantine,
 				if (!effect) return null;
 				delegated = true;
 				return {
-					latencyFrames: effect.latencyFrames,
-					saveState: () => effect.saveState(),
+					...effect,
 					process: (input, output) => {
 						if (!isEnabled() || !isFormatActive(grant.format)) return Promise.reject(new Error('The native plug-in was disabled.'));
 						registry.hostGrantFor(installationId);

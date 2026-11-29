@@ -15,12 +15,14 @@ import { createTracktionSavedEffectAdmission } from '../src/soundscaper/tracktio
 const installationId = 'i' + 'a'.repeat(15);
 const identity = { format: 'clap', stableId: 'test.gain', sha256: 'b'.repeat(64) };
 const bytes = Uint8Array.of(14, 51);
+const changedBytes = Uint8Array.of(14, 99);
+const gain = { index: 0, id: 'gain', name: 'Gain', label: '', defaultValue: 0.5, minimumValue: 0, maximumValue: 1, flags: 0, value: 0.5 };
 
 test('authoring persists the default state and commits an immediately admitted Tracktion rack slot', async () => {
 	const fixture = authoringFixture();
 	const insert = fixture.authoring.target();
 	assert.ok(insert);
-	assert.equal(await insert.add(installationId), true);
+	assert.ok(await insert.add(installationId));
 	assert.equal(fixture.project.revision, 1);
 	assert.equal(fixture.project.nativePluginStates.length, 1);
 	const [state] = fixture.project.nativePluginStates;
@@ -40,13 +42,47 @@ test('authoring neither publishes a cancelled grant nor commits into a newer pro
 	const target = fixture.authoring.target();
 	assert.ok(target);
 	fixture.allow(false);
-	assert.equal(await target.add(installationId), false);
+	assert.equal(await target.add(installationId), null);
 	assert.deepEqual(fixture.events, ['open']);
 	fixture.allow(true);
 	fixture.onPersist(() => fixture.reopen());
 	await assert.rejects(target.add(installationId), /project changed/iu);
 	assert.equal(fixture.project.revision, 0);
 	assert.deepEqual(fixture.events, ['open', 'open', 'persist']);
+});
+
+test('applying existing stereo effect parameters replaces the saved state and latency in one Tracktion revision', async () => {
+	const fixture = authoringFixture();
+	const target = fixture.authoring.target();
+	assert.ok(target);
+	await target.add(installationId);
+	const [effect] = target.effects();
+	assert.ok(effect);
+	const editor = await target.openParameters(effect.id);
+	assert.deepEqual(editor.parameters, [gain]);
+	await editor.apply([{ index: 0, value: 0.75 }]);
+	const [state] = fixture.project.nativePluginStates;
+	assert.equal(fixture.project.revision, 2);
+	assert.equal(state?.stateBody.sha256, createHash('sha256').update(changedBytes).digest('hex'));
+	assert.equal(state?.latencySamples, 64);
+	assert.deepEqual(fixture.events, ['open', 'persist', 'commit', 'parameters', 'update', 'persist', 'commit']);
+	assert.ok(readTracktionEditorEdit(fixture.project, { renderNativePlugins: true })?.edit.includes(state!.stateBody.sha256));
+	const reopened = await target.openParameters(effect.id);
+	assert.equal(reopened.parameters[0]?.value, 0.75);
+	await assert.rejects(editor.apply([{ index: 0, value: 0.1 }]), /changed/iu);
+	assert.equal(fixture.project.revision, 2);
+});
+
+test('a parameter response that finishes after project activation cannot persist or commit its state', async () => {
+	const fixture = authoringFixture();
+	const target = fixture.authoring.target();
+	assert.ok(target);
+	await target.add(installationId);
+	const editor = await target.openParameters(target.effects()[0]!.id);
+	fixture.onUpdate(() => fixture.reopen());
+	await assert.rejects(editor.apply([{ index: 0, value: 0.75 }]), /project changed/iu);
+	assert.equal(fixture.project.revision, 1);
+	assert.deepEqual(fixture.events, ['open', 'persist', 'commit', 'parameters', 'update']);
 });
 
 function authoringFixture() {
@@ -57,7 +93,9 @@ function authoringFixture() {
 	let generation = 1;
 	let permitted = true;
 	let afterPersist = () => {};
+	let onUpdate = () => {};
 	const events: string[] = [];
+	const bodies = new Map<string, { kind: 'native-plugin-state'; bodyId: string; byteLength: number; sha256: string; bytes: Uint8Array }>();
 	const controller: TracktionEffectAuthoringController = {
 		get project() { return project; },
 		getSnapshot: () => ({ selectedTrackId: 'track' }),
@@ -74,14 +112,28 @@ function authoringFixture() {
 			assert.deepEqual(request, { installationId, sampleRate: 48_000 });
 			return permitted ? { identity, bytes, latencyFrames: 37 } : null;
 		},
-	}, { async persistNativePluginState(received) {
+		async parameters(request) {
+			events.push('parameters');
+			assert.deepEqual(request.identity, identity);
+			return [{ ...gain, value: request.bytes[1] === 99 ? 0.75 : 0.5 }];
+		},
+		async updateParameters(request) {
+			events.push('update');
+			assert.deepEqual(request, { identity, bytes, sampleRate: 48_000, changes: [{ index: 0, value: 0.75 }] });
+			onUpdate();
+			return { bytes: changedBytes, latencyFrames: 64 };
+		},
+	}, { async readNativePluginState(bodyId) { return bodies.get(bodyId) ?? null; },
+	async persistNativePluginState(received) {
 		events.push('persist');
-		assert.deepEqual(received, bytes);
 		const sha256 = createHash('sha256').update(received).digest('hex');
 		afterPersist();
-		return { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength: bytes.length, sha256 };
+		const descriptor = { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength: received.length, sha256 } as const;
+		bodies.set(descriptor.bodyId, { ...descriptor, bytes: received });
+		return descriptor;
 	} }, admission);
 	return { get project() { return project; }, authoring, admission, events,
 		allow: (allowed: boolean) => { permitted = allowed; },
-		onPersist: (callback: () => void) => { afterPersist = callback; }, reopen: () => { generation++; } };
+		onPersist: (callback: () => void) => { afterPersist = callback; },
+		onUpdate: (callback: () => void) => { onUpdate = callback; }, reopen: () => { generation++; } };
 }

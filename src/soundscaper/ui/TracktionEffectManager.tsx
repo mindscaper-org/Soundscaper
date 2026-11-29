@@ -14,12 +14,15 @@ import { resolveSoundscaperNativeServicesCopy } from '../../common/editor/ui/sou
 import { captureNativeProcessingReturnFocus } from '../../common/editor/ui/workspace/native-processing-return-focus.ts';
 import type { createTracktionEffectAuthoring, TracktionEffectAuthoringController } from '../tracktion-effect-authoring.ts';
 import type { TracktionEffectInstallation } from '../tracktion-effect-contract.ts';
+import TracktionEffectParameters from './TracktionEffectParameters.tsx';
 
 type Controller = TracktionEffectAuthoringController & Readonly<{ subscribe(listener: () => void): () => void }>;
 type Authoring = ReturnType<typeof createTracktionEffectAuthoring>;
+type EffectTarget = NonNullable<ReturnType<Authoring['target']>>;
+type ParameterState = Awaited<ReturnType<EffectTarget['openParameters']>>;
 type Presentation = Readonly<{ copy: Readonly<Record<string, string>>; locale: string }>;
 
-export function openTracktionEffectManager(controller: Controller, authoring: Authoring, presentation: Presentation): () => void {
+export function openTracktionEffectManager(controller: Controller, authoring: Authoring, presentation: Presentation, requestedStableId?: string): () => void {
 	const parent = document.querySelector('[data-audio-editor]') ?? document.body;
 	const restoreFocus = captureNativeProcessingReturnFocus(document);
 	const target = authoring.target();
@@ -32,15 +35,17 @@ export function openTracktionEffectManager(controller: Controller, authoring: Au
 		queueMicrotask(() => { root.unmount(); container.remove(); restoreFocus(); });
 	}
 	root.render(<EditorComponentCopyProvider {...presentation}>
-		<TracktionEffectManagerDialog controller={controller} authoring={authoring} copy={presentation.copy} target={target} close={close} />
+		<TracktionEffectManagerDialog controller={controller} authoring={authoring} copy={presentation.copy}
+			target={target} requestedStableId={requestedStableId} close={close} />
 	</EditorComponentCopyProvider>);
 	return close;
 }
 
-function TracktionEffectManagerDialog({ controller, authoring, target, copy, close }: Readonly<{
+function TracktionEffectManagerDialog({ controller, authoring, target, requestedStableId, copy, close }: Readonly<{
 	controller: Controller;
 	authoring: Authoring;
-	target: ReturnType<Authoring['target']>;
+	target: EffectTarget | null;
+	requestedStableId?: string;
 	copy: Presentation['copy'];
 	close(): void;
 }>) {
@@ -51,17 +56,23 @@ function TracktionEffectManagerDialog({ controller, authoring, target, copy, clo
 	const [openedSession] = useState(sessionKey);
 	const [choices, setChoices] = useState<readonly TracktionEffectInstallation[]>([]);
 	const [selected, setSelected] = useState('');
+	const [effectId, setEffectId] = useState('');
+	const [parameters, setParameters] = useState<ParameterState | null>(null);
 	const [busy, setBusy] = useState(true);
 	const [error, setError] = usePresentationFeedback(copy);
 	const pending = useRef(true);
 	const mounted = useRef(false);
 	useEffect(() => {
 		mounted.current = true;
-		void authoring.catalog().then(value => { if (mounted.current) setChoices(value); })
+		void authoring.catalog().then(value => {
+			if (!mounted.current) return;
+			setChoices(value);
+			setSelected(value.find(choice => requestedStableId && choice.stableId === requestedStableId)?.id ?? '');
+		})
 			.catch((cause: unknown) => { if (mounted.current) setError(feedbackFailure(cause)); })
 			.finally(() => { pending.current = false; if (mounted.current) setBusy(false); });
 		return () => { mounted.current = false; };
-	}, [authoring, setError]);
+	}, [authoring, requestedStableId, setError]);
 	useEffect(() => { if (sessionKey !== openedSession) close(); }, [sessionKey, openedSession, close]);
 
 	function run(operation: () => Promise<void>): void {
@@ -75,6 +86,14 @@ function TracktionEffectManagerDialog({ controller, authoring, target, copy, clo
 
 	const choice = choices.find(({ id }) => selected === id);
 	const blocked = selectAudioEditorEditBlock(snapshot).blocked || sessionKey !== openedSession;
+	const attached = sessionKey === openedSession ? target?.effects() ?? [] : [];
+	const attachedSelection = attached.find(effect => effect.id === effectId);
+	async function editEffect(id: string): Promise<void> {
+		setParameters(null);
+		setEffectId(id);
+		const editor = await target?.openParameters(id);
+		if (editor && mounted.current) setParameters(editor);
+	}
 	const dismiss = () => { if (!pending.current) close(); };
 	return <AudioEditorDialogShell title={text.pluginManage} width={540} onClose={dismiss} closeOnEscape={!busy} closeOnOutside={!busy}
 		footer={<DialogFooter className="audio-editor-dialog-footer"
@@ -89,13 +108,40 @@ function TracktionEffectManagerDialog({ controller, authoring, target, copy, clo
 			</label>
 			<Button variant="secondary" disabled={busy} onClick={() => run(async () => {
 				const value = await authoring.scan();
-				if (mounted.current) setChoices(value);
+				if (!mounted.current) return;
+				setChoices(value);
+				setSelected(previous => previous || (requestedStableId ? value.find(choice => choice.stableId === requestedStableId)?.id ?? '' : ''));
 			})}>{text.scanPluginFolders}</Button>
 			{!busy && choices.length === 0 && <p>{text.noInstalledPlugins}</p>}
 			<p>{target?.name || text.selectAudioTrack}</p>
 			<Button variant="primary" disabled={busy || blocked || !target || !choice} onClick={() => run(async () => {
-				if (target && choice && await target.add(choice.id)) close();
+				const added = target && choice && await target.add(choice.id);
+				if (added && mounted.current) await editEffect(added);
 			})}>{copy.addEffect ?? 'Add effect'}</Button>
+			{attached.length > 0 && <>
+				<label className="kw-audio-editor-dialog__field">
+					<EditorControlLabel>{text.audioPluginEffects}</EditorControlLabel>
+					<select value={attachedSelection?.id ?? ''} disabled={busy} onChange={event => {
+						setEffectId(event.currentTarget.value);
+						setParameters(null);
+					}}>
+						<option value="">{text.choosePlugin}</option>
+						{attached.map((effect, index) => <option key={effect.id} value={effect.id}>
+							{index + 1}. {choices.find(choice => choice.stableId === effect.context.stablePluginId
+								&& choice.format === effect.context.format)?.name ?? effect.context.stablePluginId}
+						</option>)}
+					</select>
+				</label>
+				{attachedSelection && <Button variant="secondary" disabled={busy || blocked} onClick={() => run(() => editEffect(attachedSelection.id))}>
+					{text.pluginParametersTitle}
+				</Button>}
+			</>}
+			{attachedSelection && parameters && <TracktionEffectParameters parameters={parameters.parameters} disabled={busy || blocked}
+				title={text.pluginParametersTitle} empty={text.pluginParametersUnavailable} applyLabel={copy.applyEffect ?? 'Apply effect'}
+				onApply={changes => run(async () => {
+					await parameters.apply(changes);
+					if (mounted.current) setParameters(null);
+				})} />}
 			{error && <p role="alert">{error}</p>}
 		</div>
 	</AudioEditorDialogShell>;

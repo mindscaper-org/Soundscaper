@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld('soundscaperTracktion', Object.freeze({
 		catalog: () => ipcRenderer.invoke(effectAuthoringChannel, { kind: 'catalog' }),
 		scan: () => ipcRenderer.invoke(effectAuthoringChannel, { kind: 'scan' }),
 		initialize: ({ installationId, sampleRate }) => ipcRenderer.invoke(effectAuthoringChannel, { kind: 'initialize', installationId, sampleRate }),
+		parameters: ({ identity, sampleRate, bytes }) => ipcRenderer.invoke(effectAuthoringChannel, { kind: 'parameters', identity, sampleRate, bytes }),
+		updateParameters: ({ identity, sampleRate, bytes, changes }) =>
+			ipcRenderer.invoke(effectAuthoringChannel, { kind: 'updateParameters', identity, sampleRate, bytes, changes }),
 	}),
 	beginPlaybackArchive: (request) => ipcRenderer.invoke('soundscaper-tracktion:playback-archive:begin', request),
 	writePlaybackArchive: (request) => ipcRenderer.invoke('soundscaper-tracktion:playback-archive:write', request),

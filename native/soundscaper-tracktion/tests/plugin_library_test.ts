@@ -10,6 +10,7 @@ import type { NativeMainMessagePort } from '../../../desktop/native-audio-helper
 import { createNativePersistentPluginJobRunner } from '../../../desktop/native-helper-persistent-plugin-job.js';
 import { openNativePersistentPluginSession } from '../../../desktop/native-plugin-helper-adapter.ts';
 import { DesktopPluginRegistry, type PluginScanObservation } from '../../../desktop/plugin-registry.ts';
+import { registerTracktionEffectAuthoringIpc, TRACKTION_EFFECT_AUTHORING } from '../../../desktop/tracktion-effect-authoring-ipc.ts';
 import { createTracktionPluginLibrary } from '../../../desktop/tracktion-plugin-library.ts';
 import { openTracktionProfessionalEffect } from '../../../desktop/tracktion-professional-effect-host.ts';
 
@@ -91,11 +92,12 @@ test('Tracktion attaches only exact stereo effect installations admitted by the 
 	assert.equal(opened, 2);
 });
 
-test('Tracktion restores saved effect state on the production helper RPC and refuses a later latency change', async () => {
+test('Tracktion restores and edits authenticated state on the production helper RPC', async () => {
 	let hostClosed = false;
 	let latency = 0;
 	let gain = 1;
 	const savedState = Uint8Array.of(2);
+	const gainParameter = { index: 0, id: 'gain', name: 'Gain', label: '', minimumValue: 0.25, defaultValue: 0.5, maximumValue: 1, flags: 0 };
 	const runner = createNativePersistentPluginJobRunner({
 		addonPath: binaryPath, addonSha256: effect.sha256,
 		hashFile: async () => ({ byteLength: 32, sha256: effect.sha256 }),
@@ -103,7 +105,7 @@ test('Tracktion restores saved effect state on the production helper RPC and ref
 			async openPluginInstance() { return {}; },
 			async pluginLatencyFrames() { return latency; },
 			pluginAudioTopology() {
-				assert.equal(gain, 2);
+				assert.ok(gain === 2 || gain === 4);
 				return { inputChannels: 2, outputChannels: 2 };
 			},
 			async loadPluginState(_instance: unknown, input: Uint8Array) {
@@ -113,6 +115,17 @@ test('Tracktion restores saved effect state on the production helper RPC and ref
 				return true;
 			},
 			async savePluginState() { return Uint8Array.of(gain); },
+			async describePluginParameters() { return [gainParameter]; },
+			async readPluginParameter(_instance: unknown, index: number) {
+				assert.equal(index, 0);
+				return gain / 4;
+			},
+			async writePluginParameter(_instance: unknown, index: number, value: number) {
+				assert.equal(index, 0);
+				gain = value * 4;
+				latency = 128;
+				return gain / 4;
+			},
 			async processPluginBlock(_instance: unknown, _frames: number, input: readonly Float32Array[], output: readonly Float32Array[]) {
 				for (const [index, source] of input.entries()) output[index]!.set(source.map((sample) => sample * gain));
 			},
@@ -149,12 +162,53 @@ test('Tracktion restores saved effect state on the production helper RPC and ref
 		assert.equal(processor.latencyFrames, 32);
 		await processor.process(input, output);
 		assert.deepEqual(output, [Float32Array.of(0.5, 0.6), Float32Array.of(-0.25, 0.2)]);
-		latency = 128;
+		const { signal } = new AbortController();
+		assert.deepEqual(await processor.readParameters(signal), [{ ...gainParameter, value: 0.5 }]);
+		await assert.rejects(processor.updateParameters([{ index: 0, value: 0.1 }], signal), /outside its range/u);
+		assert.equal(gain, 2);
+		const edited = await processor.updateParameters([{ index: 0, value: 1 }], signal);
+		assert.deepEqual(edited, { bytes: Uint8Array.of(4), latencyFrames: 128 });
 		await assert.rejects(processor.process(input, output), /changed its latency/u);
 	} finally {
 		await processor.close();
 	}
 	assert.equal(hostClosed, true);
+});
+
+test('Tracktion parameter IPC refuses duplicate mutations and aborts outstanding edits with the document', async () => {
+	const owner = {};
+	const state = Uint8Array.of(3);
+	const base = { kind: 'updateParameters', identity: effect, sampleRate: 48_000, bytes: state };
+	let invoke: (value: unknown) => Promise<unknown> = () => Promise.reject(new Error('Parameter IPC did not register.'));
+	let updates = 0;
+	const operations = registerTracktionEffectAuthoringIpc({
+		documentFor: () => owner,
+		handle(channel, listener) {
+			assert.equal(channel, TRACKTION_EFFECT_AUTHORING);
+			invoke = async value => await listener({}, value);
+		},
+	}, {
+		async catalog() { return []; },
+		async scan() { return []; },
+		async initialize() { return null; },
+		async parameters() { return []; },
+		async updateParameters(request, signal) {
+			updates++;
+			assert.deepEqual(request, { identity: effect, sampleRate: 48_000, bytes: state, changes: [{ index: 0, value: 0.5 }] });
+			await Promise.resolve();
+			signal.throwIfAborted();
+			return { bytes: state, latencyFrames: 12 };
+		},
+	});
+	await assert.rejects(invoke({ ...base, changes: [{ index: 0, value: 0.5 }, { index: 0, value: 1 }] }), /once per request/u);
+	await assert.rejects(invoke({ ...base, changes: [{ index: 0, value: 1.1 }] }), /normalized/u);
+	assert.equal(updates, 0);
+	const request = { ...base, changes: [{ index: 0, value: 0.5 }] };
+	const pending = invoke(request);
+	operations.revoke(owner);
+	await assert.rejects(pending, { name: 'AbortError' });
+	assert.deepEqual(await invoke(request), { bytes: state, latencyFrames: 12 });
+	operations.dispose();
 });
 
 function mainPort(port: MessagePort): NativeMainMessagePort {
