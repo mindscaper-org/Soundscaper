@@ -1,6 +1,9 @@
 import { capturePassingScreenshot } from './helpers/passing-screenshots.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 import { expect, test, monoTone, createWavFixture } from './audio-editor-test-fixtures.js';
-import { bootEditor, clipByName, clipField, closeClipProperties, collectClientErrors, commitInput, disableNativeSavePicker, importFiles, openClipProperties, openExportDialog, readDownloadBytes, registerAudioEditorHooks } from './audio-editor-test-helpers.js';
+import { bootEditor, clipByName, clipField, closeClipProperties, collectClientErrors, commitInput, disableNativeSavePicker, importFiles, openClipProperties, registerAudioEditorHooks } from './audio-editor-test-helpers.js';
 
 async function selectClip(clip) {
 	await clip.locator('.clip-header').click();
@@ -248,32 +251,67 @@ test.describe('clip looping', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('exports repeated audio at its original speed through the offline renderer', async ({ page }) => {
-		await disableNativeSavePicker(page);
-		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
-		await importFiles(editor, [monoTone]);
-		const clip = clipByName(editor, monoTone.name);
-		await selectClip(clip);
-		await clip.getByRole('slider', { name: 'Looped clip length', exact: true }).press('ArrowRight');
-		const dialog = await openExportDialog(page, editor);
-		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
-		const link = dialog.locator('[data-export-download]');
-		await expect(link).toBeVisible({ timeout: 20000 });
-		const bytes = await readDownloadBytes(page, link);
-		const result = await page.evaluate(async data => {
-			const context = new AudioContext();
-			try {
-				const decoded = await context.decodeAudioData(new Uint8Array(data).buffer);
-				const samples = decoded.getChannelData(0);
-				const period = Math.round(0.8 * decoded.sampleRate);
-				let maximumDifference = 0;
-				for (let frame = Math.round(0.1 * decoded.sampleRate); frame < Math.round(0.6 * decoded.sampleRate); frame++) {
-					maximumDifference = Math.max(maximumDifference, Math.abs(samples[frame] - samples[frame + period]));
+	test.describe('Tracktion clip loop playback', () => {
+		test.use({ bypassCSP: true });
+		test('exports and plays repeated audio at its original speed through Tracktion', async ({ page }) => {
+			await disableNativeSavePicker(page);
+			await observeTracktionRenders(page);
+			await installTracktionListeningCapture(page);
+			const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+			const fixture = patternedTone();
+			await importFiles(editor, [fixture]);
+			const clip = clipByName(editor, fixture.name);
+			await selectClip(clip);
+			await clip.getByRole('slider', { name: 'Looped clip length', exact: true }).press('ArrowRight');
+			const period = 38_400;
+			const exported = await exportSamples(page, editor);
+			expect(exported).toHaveLength(period * 2);
+			expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: period * 2 }]);
+			await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+			await editor.getByRole('button', { name: 'Play', exact: true }).click();
+			const capturedLength = () => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0);
+			await expect.poll(capturedLength, { timeout: 15_000 }).toBeGreaterThan(67_200);
+			const played = await page.evaluate(() => globalThis.__tracktionListening.streams[0]);
+			for (const samples of [exported, played]) {
+				const firstCycle = samples.slice(4_800, 28_800);
+				const differences = firstCycle.map((value, index) => Math.abs(value - samples[4_800 + period + index]));
+				expect(Math.max(...differences)).toBeLessThan(.001);
+				for (const frame of [4_802, 11_100, 19_210, 23_770, 28_732]) {
+					const original = fixture.buffer.readInt16LE(44 + frame * 2) / 32_768;
+					expect(samples[frame]).toBeCloseTo(original * Math.SQRT1_2, 3);
 				}
-				return { duration: decoded.duration, maximumDifference };
-			} finally { await context.close(); }
-		}, Array.from(bytes));
-		expect(result.duration).toBeCloseTo(1.6, 4);
-		expect(result.maximumDifference).toBeLessThan(0.001);
+			}
+		});
+
+		test('keeps the phase of a reversed repeat during Play at speed', async ({ page }) => {
+			await installTracktionListeningCapture(page);
+			const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+			const fixture = patternedTone();
+			await importFiles(editor, [fixture]);
+			const clip = clipByName(editor, fixture.name);
+			await selectClip(clip);
+			await clip.getByRole('slider', { name: 'Looped clip length', exact: true }).press('ArrowRight');
+			const properties = await openClipProperties(page, editor, clip);
+			const reverse = properties.getByRole('switch', { name: 'Reverse', exact: true });
+			await reverse.click();
+			await expect(reverse).toBeChecked();
+			await closeClipProperties(properties);
+			await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+			await editor.getByRole('button', { name: 'Play options', exact: true }).click();
+			const preserve = editor.getByRole('menuitem', { name: 'Preserve pitch', exact: true });
+			if (await preserve.getAttribute('aria-checked') === 'true') await preserve.click();
+			await editor.getByRole('slider', { name: 'Playback speed', exact: true }).fill('2');
+			await page.keyboard.press('Escape');
+			await editor.getByRole('button', { name: 'Play at speed', exact: true }).click();
+			const capturedLength = () => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0);
+			await expect.poll(capturedLength, { timeout: 15_000 }).toBeGreaterThan(25_000);
+			const { streams: [played], settings } = await page.evaluate(() => globalThis.__tracktionListening);
+			expect(settings[0]?.rate).toBe(2);
+			for (const frame of [4_802, 12_002, 19_199, 19_200, 19_201, 24_002]) {
+				const sourceFrame = 38_399 - (frame * 2 % 38_400);
+				const original = fixture.buffer.readInt16LE(44 + sourceFrame * 2) / 32_768;
+				expect(played[frame]).toBeCloseTo(original * Math.SQRT1_2, 3);
+			}
+		});
 	});
 });

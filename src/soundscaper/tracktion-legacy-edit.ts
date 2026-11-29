@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
+import { readClipLoop, withoutClipLoop } from '../common/editor/audio-clip-loop.ts';
 import { automaticClipCrossfadeRanges, type ClipCrossfadeRanges } from '../common/editor/audio-clip-overlap.ts';
 import type { AudioWarpRuntimeProject } from '../common/editor/audio-warp-runtime.ts';
 
@@ -163,7 +164,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			if (!score) return unsupported('audio clips on a MIDI instrument track');
 			// Reverse acts on the synthesized signal, including its envelopes and tails.
 			// Warp also acts on source samples and needs the original synthesized audio.
-			if (!instrument || (timelineOnly && (clip.reversed || clip.warpMap))) return undefined;
+			if (!instrument || (timelineOnly && (clip.reversed || clip.warpMap || readClipLoop(clip)))) return undefined;
 			const source = media.get(clip.sourceId)?.source;
 			if (!source) throw new Error('The Soundscaper clip is missing its audio source.');
 			const timing = legacyMidiClipTiming(project, clip, source, playbackRate);
@@ -265,12 +266,13 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	const { sampleRate } = project;
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (durationFrames === undefined || timelineStartFrame === undefined) unsupported('unresolved audio clips');
+	const extensions = readClipLoop(clip) ? withoutClipLoop(clip.opaqueExtensions) : clip.opaqueExtensions;
 	if (clip.avLinkId || (!timelineOnly && clip.binItemId)
-		|| Object.keys(clip.opaqueExtensions).length) unsupported('audio clip processing or links');
+		|| Object.keys(extensions).length) unsupported('audio clip processing or links');
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');
 	}
-	const { offset, speed, pitch, stretchMode, warp } = legacyTracktionClipTime(project, { ...clip, durationFrames, timelineStartFrame }, source, playbackRate);
+	const { offset, speed, pitch, stretchMode, warp, loop } = legacyTracktionClipTime(project, { ...clip, durationFrames, timelineStartFrame }, source, playbackRate);
 	const { windows, ...fades } = legacyTracktionFades(clip, crossfades, durationFrames, sampleRate * playbackRate, offset);
 	const envelope = legacyTracktionClipEnvelope(clip.envelope, durationFrames, sampleRate * playbackRate, offset);
 	const children = [warp, windows, envelope].filter(Boolean).concat(rack?.plugins ?? []);
@@ -278,6 +280,7 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
 		...(groupID !== undefined && { groupID }),
 		offset, speed, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
+		...(loop && { ...loop, soundscaperClipLoop: true }),
 		isReversed: clip.reversed, elastiqueMode: stretchMode,
 		...(pitch && { pitchChange: pitch }),
 		...((rack || envelope) && { soundscaperClipRackTail: rack?.tail ?? 0 }),

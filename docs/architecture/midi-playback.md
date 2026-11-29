@@ -124,7 +124,7 @@ when the editor links pitch and tempo. Ordinary varispeed playback scales the
 same clip clock again. The temporary Edit seeks and renders with the same
 timing and pitch while MIDI file delivery retains the authored note pitches.
 
-The regular editor stages reversed and warped MIDI as Tracktion wave clips.
+The regular editor stages reversed, warped, and looping MIDI as Tracktion wave clips.
 Tracktion applies the transform to the synthesized source, including its
 attacks, releases and controller changes, then applies the clip and mixer
 processing. FluidSynth and libADLMIDI supply their PCM through the same source

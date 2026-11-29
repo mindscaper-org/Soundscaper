@@ -33,8 +33,24 @@ test('plays reversed MIDI as a trimmed WaveClip alongside inline notes on the sa
 	assert.equal(omitMedia('forward'), true);
 	assert.throws(() => buildLegacyTracktionEdit(project), /legacy MIDI clip processing/u);
 
-	const loop = { ...first, durationFrames: 48_000, opaqueExtensions: withClipLoop(first.opaqueExtensions, { periodFrames: 24_000, offsetFrames: 0 }) };
-	assert.equal(projectForTracktionEdit({ ...project, clips: [loop, second] }), null);
+	const loop = { ...first, durationFrames: 48_000, opaqueExtensions: withClipLoop(first.opaqueExtensions, { periodFrames: 24_000, offsetFrames: 3_000 }) };
+	const looped = { ...project, clips: [loop, project.clips[1]!] };
+	assert.ok(projectForTracktionEdit(looped));
+	assert.match(buildLegacyTracktionEdit(looped, { timelineOnly: true }).edit,
+		/<AUDIOCLIP [^>]*name="Reversed"[^>]*length="1"[^>]*offset="0\.0625"[^>]*loopStart="0\.375" loopLength="0\.5"/u);
+});
+
+test('projects clip repeats as a single Tracktion source loop with an independent phase', () => {
+	const input = { id: 'clip', title: 'Repeats', sourceId: 'source', sourceStartFrame: 6_000, sourceDurationFrames: 12_000,
+		durationFrames: 96_000, timelineStartFrame: 24_000, opaqueExtensions: withClipLoop({}, { periodFrames: 12_000, offsetFrames: 3_000 }) };
+	const project = createSoundscaperProject({ sampleRate: 48_000, clips: [input],
+		sources: [{ id: 'source', sampleRate: 48_000, frameCount: 48_000, channelCount: 1 }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+	});
+	assert.ok(projectForTracktionEdit(project));
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true, playbackRate: 2 });
+	assert.equal([...edit.matchAll(/<AUDIOCLIP /gu)].length, 1);
+	assert.match(edit, /name="Repeats" start="0\.25" length="1" offset="0\.03125" speed="2"[^>]*loopStart="0\.0625" loopLength="0\.125"/u);
 });
 
 test('projects warped MIDI and library instruments through their playable waveform sources', () => {

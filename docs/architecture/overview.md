@@ -288,6 +288,13 @@ the clips, and the editor maps the playback clock back to the original
 timeline. Pitch-preserving playback prepares a Tracktion mix with its audible
 tail, then applies the existing StaffPad stretch.
 
+The Loop Length control stages one Tracktion wave clip with a source loop
+and a phase relative to that loop. The repeat uses the selected source span,
+including its reversed orientation and linked rate, and keeps the authored
+total clip length. Varispeed derives the phase from the output sample clock
+and interpolates across the wrap. The renderer reads bounded source windows
+regardless of the number of repeats.
+
 The existing metronome toggle controls Tracktion's click node during native
 playback. The Edit's tempo sequence maps musical and sample-locked tempo
 changes and bar-anchored time signatures onto Tracktion's denominator beats.

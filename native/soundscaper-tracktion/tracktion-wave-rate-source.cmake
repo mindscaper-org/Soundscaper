@@ -9,7 +9,9 @@ function(soundscaper_patch_tracktion_wave_rate source destination)
 		[=[    struct SoundscaperWarpPoint { double time, sourceFrame; };
     std::vector<SoundscaperWarpPoint> soundscaperWarp;
     int64_t soundscaperWarpSourceLength = 0;
+    bool soundscaperClipLoop = false;
     void processSoundscaperWarp (ProcessContext&, juce::Range<int64_t>);
+    void processSoundscaperLoop (ProcessContext&, juce::Range<int64_t>, double step);
 
 public:
     void setSoundscaperWarp (const juce::ValueTree&);
@@ -85,6 +87,16 @@ private:
     {
         processSoundscaperWarp (pc, timelineRange);
         return;
+    }
+
+    if (soundscaperClipLoop && ! loopSection.isEmpty())
+    {
+        const auto step = originalSpeedRatio * audioFileSampleRate / outputSampleRate;
+        if (step != 1.0 || loopSection.getLength().inSeconds() * audioFileSampleRate < 1.5)
+        {
+            processSoundscaperLoop (pc, timelineRange, step);
+            return;
+        }
     }
 
     const auto fileStart       = editTimeToFileSample (sectionEditTime.getStart());]=] code "${code}")

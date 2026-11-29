@@ -2,9 +2,12 @@
 
 extern "C" void soundscaper_tracktion_resample_warp (float* destination, const float* source, size_t sourceLength,
                                                     size_t frames, double phase, double step, float gain);
+extern "C" void soundscaper_tracktion_resample_period (float* destination, const float* source, size_t sourceLength,
+                                                      size_t frames, double phase, double step, float gain);
 
 void WaveNode::setSoundscaperWarp (const juce::ValueTree& state)
 {
+    soundscaperClipLoop = static_cast<bool> (state.getProperty ("soundscaperClipLoop", false));
     const auto map = state.getChildWithName ("SOUNDSCAPERWARP");
     if (map.getNumChildren() < 2)
         return;
@@ -23,6 +26,55 @@ void WaveNode::setSoundscaperWarp (const juce::ValueTree& state)
     }
     soundscaperWarp = std::move (points);
     soundscaperWarpSourceLength = length;
+}
+
+void WaveNode::processSoundscaperLoop (ProcessContext& pc, juce::Range<int64_t> timeline, double step)
+{
+    const auto loopStart = toSamples (loopSection.getStart(), audioFileSampleRate);
+    const auto period = toSamples (loopSection.getEnd(), audioFileSampleRate) - loopStart;
+    if (period <= 0 || ! std::isfinite (step) || step <= 0.0)
+        return;
+
+    const auto range = timeline.getIntersectionWith (editPositionInSamples);
+    const auto output = pc.buffers.audio;
+    const auto channels = output.getNumChannels();
+    float left = clipLevel.getGainIncludingMute(), right = left;
+    if (channels == 2)
+        clipLevel.getLeftAndRightGains (left, right);
+    const auto dragGain = getPlayHead().isUserDragging() ? 0.4f : 1.0f;
+    const auto startPhase = offset.inSeconds() * originalSpeedRatio * audioFileSampleRate;
+    // Each read must fit the cached reader's 48k frame window.
+    constexpr int maxReadFrames = 47999;
+    const auto bounded = std::max (1.0, std::floor ((maxReadFrames - 2) / step));
+    if (period == 1)
+        reader->setLoopRange ({});
+
+    for (auto frame = range.getStart(); frame < range.getEnd();)
+    {
+        auto phase = std::fmod (startPhase + double (frame - editPositionInSamples.getStart()) * step, double (period));
+        if (phase < 0.0)
+            phase += double (period);
+        const auto first = static_cast<int64_t> (phase);
+        const auto fraction = phase - double (first);
+        const auto count = static_cast<int> (std::min (double (range.getEnd() - frame), bounded));
+        const auto demand = static_cast<int> (std::floor (fraction + (count - 1) * step)) + 2;
+        const auto wholePeriod = demand >= period;
+        const auto inputCount = static_cast<int> (std::min (int64_t (demand), period));
+        AudioScratchBuffer input (int (channels), inputCount);
+        reader->setReadPosition (period == 1 ? loopStart : wholePeriod ? 0 : first);
+        if (reader->readSamples (inputCount, input.buffer, destChannels, 0, sourceChannels, isOfflineRender ? 5000 : 3))
+        {
+            const auto resample = wholePeriod ? soundscaper_tracktion_resample_period : soundscaper_tracktion_resample_warp;
+            for (choc::buffer::ChannelCount channel = 0; channel < channels; ++channel)
+                resample (output.getIterator (channel).sample + (frame - timeline.getStart()),
+                    input.buffer.getReadPointer ((int) channel), (size_t) inputCount, (size_t) count,
+                    wholePeriod ? phase : fraction, step, dragGain * (channel & 1 ? right : left));
+        }
+
+        if (playhead != nullptr)
+            playhead->setPosition (TimePosition::fromSamples (loopStart + first, audioFileSampleRate));
+        frame += count;
+    }
 }
 
 void WaveNode::processSoundscaperWarp (ProcessContext& pc, juce::Range<int64_t> timeline)

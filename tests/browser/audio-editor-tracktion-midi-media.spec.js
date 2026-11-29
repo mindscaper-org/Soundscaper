@@ -55,6 +55,22 @@ test('Audio warp and transients changes the source rate of a MIDI clip through T
 	}
 });
 
+test('Looped clip length repeats an editable MIDI source through Tracktion', async ({ page }) => {
+	const { editor, clip } = await setup(page, [note('low', 69, 0, 12_000), note('high', 81, 36_000, 12_000)]);
+	await clip.press('Enter');
+	await clip.getByRole('slider', { name: 'Looped clip length', exact: true }).press('ArrowRight');
+	const exported = await exportSamples(page, editor);
+	expect(exported).toHaveLength(96_000);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 96_000 }]);
+	for (const samples of [exported, await listen(page, editor, 92_000)]) {
+		for (const start of [0, 48_000]) {
+			assertTone(samples, start + 3_000, 440);
+			assertTone(samples, start + 39_000, 880);
+			expect(samples.slice(start + 18_000, start + 30_000).every(value => Math.abs(value) < .0001)).toBe(true);
+		}
+	}
+});
+
 for (const instrument of ['fluidsynth', 'libadlmidi']) test(`${instrument} sources reach Tracktion after an Instrument change`, async ({ page }) => {
 	const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)]);
 	await selectInstrument(page, editor, clip, instrument);
@@ -93,11 +109,11 @@ async function selectInstrument(page, editor, clip, instrument) {
 	await expect(editor.getByText('All changes saved locally', { exact: true })).toBeVisible();
 }
 
-async function listen(page, editor) {
+async function listen(page, editor, minimumFrames = 44_000) {
 	await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 })
-		.toBeGreaterThan(44_000);
+		.toBeGreaterThan(minimumFrames);
 	return await page.evaluate(() => globalThis.__tracktionListening.streams[0]);
 }
 
