@@ -18,6 +18,10 @@ export async function legacyMidiArchive({ pitchBend = false, compoundMeter = fal
 			events: [{ frame: 18_000, status: 0xe1, data: [127, 127] }],
 			tempos: [{ frame: 0, bpm: 120 }],
 			signatures: [{ frame: 0, numerator: 4, denominator: 4 }],
+		} } : timingChanges ? { interchange: {
+			events: [],
+			tempos: [{ frame: 0, bpm: 120 }, { frame: 12_000, bpm: 60 }],
+			signatures: [{ frame: 0, numerator: 4, denominator: 4 }, { frame: 12_000, numerator: 3, denominator: 8 }],
 		} } : {}),
 		notes: [{ id: 'a', pitch: 69, startFrame: 12_000, durationFrames: 12_000, channel: 1, velocity: 100 },
 			...(timingChanges ? [{ id: 'b', pitch: 81, startFrame: 30_000, durationFrames: 4_800, channel: 1, velocity: 100 }] : [])] });

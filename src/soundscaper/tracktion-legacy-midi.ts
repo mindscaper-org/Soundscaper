@@ -67,10 +67,6 @@ export function legacyMidiClips(
 	const { sampleRate, tempo } = project;
 	if (durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate) unsupportedMidi('retimed clip');
 	const interchange = score.interchange;
-	if (interchange && (interchange.tempos.some((event) => event.frame !== 0 || event.bpm !== tempo.bpm)
-		|| interchange.signatures.some((event) => event.frame !== 0 || event.numerator !== tempo.timeSignature.numerator
-			|| event.denominator !== tempo.timeSignature.denominator || (event.clocksPerMetronomeClick ?? 24) !== 24
-			|| (event.notated32ndNotesPerQuarter ?? 8) !== 8))) unsupportedMidi('interchange tempo or meter');
 	const channels = new Map<number, { notes: MidiNote[]; events: MidiFileEvent[] }>();
 	const sequenceFor = (number: number) => {
 		const existing = channels.get(number);
@@ -80,17 +76,22 @@ export function legacyMidiClips(
 		return sequence;
 	};
 	for (const note of score.notes) {
-		if ((note.midiPort !== undefined && note.midiPort !== 0)
-			|| (note.releaseVelocity !== undefined && note.releaseVelocity !== 0) || note.velocity === 0) unsupportedMidi('note expression');
-		sequenceFor(note.channel).notes.push(note);
+		if (note.midiPort !== undefined && note.midiPort !== 0) unsupportedMidi('port');
+		// The built-in synth uses attack velocity and ignores release velocity.
+		if (note.velocity !== 0) sequenceFor(note.channel).notes.push(note);
 	}
 	for (const event of interchange?.events ?? []) {
 		if (isMidiKeyRelease(event) || isMidiPedal(event)) continue;
+		if (event.status === 0xff) {
+			if (event.metaType === 0x21 && (event.data.length !== 1 || event.data[0] !== 0)) unsupportedMidi('port');
+			continue;
+		}
 		if (event.status >= 0xf0 || event.releaseId !== undefined) unsupportedMidi('system or unsupported channel modes');
 		sequenceFor(event.status & 0x0f).events.push(event);
 	}
 	if (!channels.size) sequenceFor(0);
-	// Tracktion's Edit counts denominator pulses. The source frames describe wall time.
+	// Import already resolved the source tempo and meter into frames. The Edit's
+	// own tempo sequence maps their placed times to Tracktion's denominator beats.
 	const beatPerFrame = tempo.bpm * tempo.timeSignature.denominator / (240 * source.sampleRate);
 	const start = timelineStartFrame / sampleRate;
 	const offset = clip.sourceStartFrame / source.sampleRate;

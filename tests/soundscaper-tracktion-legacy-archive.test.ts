@@ -244,6 +244,39 @@ test('the Tracktion archive converter checks the PCM digest before writing an Ed
 	assert.deepEqual(files, ['media/00000000000000000000000000000001.wav']);
 });
 
+test('Tracktion projects imported MIDI onto the destination clock after a move and trim', () => {
+	for (const anchor of ['sample', 'musical'] as const) {
+		const clip = createMidiClip({ id: 'clip', sourceId: 'score', timelineStartFrame: 12_000, sourceStartFrame: 6_000,
+			durationFrames: 30_000, anchor, ...(anchor === 'musical' && { musicalStartBeat: { num: 1, den: 2 }, musicalExtent: 'fixedSamples' }),
+			notes: [
+				{ id: 'mid', pitch: 69, startFrame: 12_000, durationFrames: 12_000, velocity: 100, releaseVelocity: 127, channel: 0 },
+				{ id: 'end', pitch: 81, startFrame: 30_000, durationFrames: 4_800, velocity: 100, channel: 0 },
+				{ id: 'silent', pitch: 57, startFrame: 8_000, durationFrames: 26_000, velocity: 0, channel: 0 },
+			], interchange: {
+				events: [{ frame: 21_000, status: 0xff, metaType: 6, data: [65] }],
+				tempos: [{ frame: 0, bpm: 1_200 }, { frame: 12_000, bpm: 60 }],
+				signatures: [{ frame: 0, numerator: 4, denominator: 4 },
+					{ frame: 12_000, numerator: 3, denominator: 8, clocksPerMetronomeClick: 36 }],
+			},
+		});
+		const project = createSoundscaperProject({ sampleRate: 48_000, clips: [clip],
+			sources: [{ id: 'score', sampleRate: 48_000, frameCount: 36_000, channelCount: 1 }],
+			tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+			tempoMap: { events: [{ id: 'normal', beat: 0, bpm: 120 }, { id: 'slower', beat: { num: 3, den: 4 }, bpm: 90 }] },
+			signatureMap: { events: [{ id: 'quarter', bar: 0, numerator: 1, denominator: 4 },
+				{ id: 'compound', bar: 1, numerator: 6, denominator: 8 }] },
+		});
+		const { edit } = buildLegacyTracktionEdit(project);
+		assert.match(edit, /<MIDICLIP [^>]* start="0\.25" length="0\.625" offset="0\.125"/u);
+		const notes = [...edit.matchAll(/<NOTE p="(\d+)" b="([^"]+)" l="([^"]+)" v="100" c="0"\/>/gu)];
+		assert.deepEqual(notes.map(([, pitch, start, length]) =>
+			[Number(pitch), Math.round(Number(start) * 1_000), Math.round(Number(length) * 1_000)]), [[69, 500, 500], [81, 1_375, 300]]);
+		assert.match(edit, /<TEMPO startBeat="0\.75" bpm="90"/u);
+		assert.match(edit, /<TIMESIG startBeat="1" numerator="6" denominator="8"/u);
+		assert.doesNotMatch(edit, /<NOTE p="57"|bpm="(?:60|1200)"|lift="127"/u);
+	}
+});
+
 test('Tracktion uses denominator pulses and resolves musical clips and pan across a held tempo change', () => {
 	const project = createSoundscaperProject({
 		sampleRate: 48_000,

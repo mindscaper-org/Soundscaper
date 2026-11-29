@@ -1,7 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseNestedCommandAction, clipByName, importFiles } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseNestedCommandAction, clipByName, disableNativeSavePicker, importFiles } from './audio-editor-test-helpers.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
+import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
+
+test.use({ bypassCSP: true });
 
 test('moving a MIDI clip onto an audio track retains piano-roll editing and its instrument', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 1000 });
@@ -42,4 +48,30 @@ test('importing MIDI into Project Bin keeps it off the timeline until placement'
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	await panel.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
 	await expect(panel.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true })).toHaveValue('60');
+});
+
+test('MIDI with tempo changes placed from Project Bin plays and exports through Tracktion', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	await editor.getByLabel('Add audio to Project bin', { exact: true }).setInputFiles({
+		name: 'bin-note.mid', mimeType: 'audio/midi',
+		buffer: Buffer.from(writeMidiFile({ sampleRate: 48_000, signatures: [], tempos: [{ frame: 0, bpm: 120 }, { frame: 12_000, bpm: 60 }],
+			tracks: [{ name: 'Bin note', durationFrames: 24_000,
+				notes: [{ id: 'a', pitch: 69, startFrame: 0, durationFrames: 24_000, channel: 0, velocity: 100 }] }] })),
+	});
+	const card = editor.getByRole('listitem', { name: /^Project bin:/u });
+	await expect(card).toHaveCount(1);
+	await expect(editor).toHaveAttribute('data-clip-count', '0');
+	await card.getByRole('button', { name: /^Add to timeline:/u }).click();
+	await expect(editor).toHaveAttribute('data-clip-count', '1');
+	const audible = pcm => pcm.some(sample => Math.abs(sample) > .025);
+	const samples = await exportSamples(page, editor);
+	expect(audible(samples)).toBe(true);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: samples.length }]);
+	await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0)).toBeGreaterThan(8_000);
+	expect(audible(await page.evaluate(() => globalThis.__tracktionListening.streams[0].slice(0, 8_000)))).toBe(true);
 });

@@ -110,6 +110,13 @@ each channel's source clock. Changing the range also bends notes that are
 already held. The clipped Edit carries the bend in effect at its start and
 the later steps, so seeking, looping, and WAV rendering use the same range.
 
+MIDI import resolves a file's tempo and meter into source frames. The Tracktion
+Edit maps those frames at the clip's destination using the project clock.
+Moving or trimming a clip at its source rate preserves note spacing while the
+project's tempo and meter continue to drive the timeline and metronome.
+Source conductor events, markers and release velocities stay in the saved
+Soundscaper score for MIDI delivery.
+
 The Tracktion playback Edit uses the authored score's sounding note lengths
 for sustain, sostenuto, and All Notes Off or Omni mode releases. A cold seek
 can restart a pedal-held voice after its key release and honor pedal-up on
