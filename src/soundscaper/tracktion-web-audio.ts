@@ -22,6 +22,8 @@ function stopMicrophoneTracks(stream: MediaStream): void {
 
 export class TracktionWebAudio {
 	#context: EngineAudioContext | undefined;
+	#borrowedContext = false;
+	readonly #preparedWorklets = new WeakSet<AudioContext>();
 	#preparing: AudioPreparation | undefined;
 	#node: AudioWorkletNode | undefined;
 	#microphone: Microphone | undefined;
@@ -40,14 +42,17 @@ export class TracktionWebAudio {
 		this.#outputDeviceId = deviceId;
 	}
 
-	async prepare(sampleRate: number): Promise<void> {
+	async prepare(sampleRate: number, captureContext?: EngineAudioContext): Promise<void> {
+		const borrowed = captureContext !== undefined;
+		if (this.#context && (this.#borrowedContext !== borrowed || (borrowed && this.#context !== captureContext))) await this.close();
 		if (this.#preparing) {
 			await this.#preparing.ready;
 			return;
 		}
-		const loadingWorklet = !this.#context;
-		const context = this.#context ?? new AudioContext({ sampleRate });
+		const context = captureContext ?? this.#context ?? new AudioContext({ sampleRate });
+		const loadingWorklet = !this.#preparedWorklets.has(context);
 		this.#context = context;
+		this.#borrowedContext = borrowed;
 		const abort = new AbortController();
 		const deadline = setTimeout(() => abort.abort(new Error('Browser audio startup timed out. Try again.')), audioStartupTimeoutMs);
 		const ready = raceAbortableRead(async () => {
@@ -59,7 +64,8 @@ export class TracktionWebAudio {
 			// A failed request can remain in the browser cache after its context closes.
 			const module = this.#retryWorklet ? `${workletPath}?retry=${crypto.randomUUID()}` : workletPath;
 			await Promise.all([context.resume(), context.audioWorklet.addModule(module),
-				this.#outputDeviceId && this.setOutputDevice(this.#outputDeviceId)]);
+				!borrowed && this.#outputDeviceId && this.setOutputDevice(this.#outputDeviceId)]);
+			this.#preparedWorklets.add(context);
 		}, abort.signal, 'immediate');
 		const preparing = this.#preparing = { ready, abort, loadingWorklet };
 		try {
@@ -184,7 +190,7 @@ export class TracktionWebAudio {
 	async stop(): Promise<void> {
 		this.#disconnect();
 		const context = this.#context;
-		if (context && context.state !== 'closed' && context.state !== 'suspended') {
+		if (context && !this.#borrowedContext && context.state !== 'closed' && context.state !== 'suspended') {
 			// Preserve the transport reply if the browser rejects output cleanup.
 			await context.suspend().catch(() => undefined);
 		}
@@ -208,11 +214,12 @@ export class TracktionWebAudio {
 	async close(reason?: Error): Promise<void> {
 		this.#disconnect();
 		const context = this.#context;
+		const borrowed = this.#borrowedContext;
 		const preparing = this.#preparing;
 		this.#context = undefined;
 		this.#outputLatency = 0;
 		this.#preparing = undefined;
 		preparing?.abort.abort(reason);
-		if (context) await context.close();
+		if (context && !borrowed) await context.close();
 	}
 }

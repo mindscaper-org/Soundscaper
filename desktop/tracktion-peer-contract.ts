@@ -243,10 +243,10 @@ function readTrackInsertion(value: unknown, itemId: string | null) {
 const observationRequiredFields = ['playing', 'recording', 'frame'] as const;
 const observationFields = [...observationRequiredFields, 'interruptedTake', 'outputInterrupted', 'loopOrPunchRecording', 'shortPlaybackLoop'] as const;
 const transportRequiredFields = ['ready', ...observationRequiredFields] as const;
-const transportFields = ['ready', ...observationFields] as const;
+const transportFields = ['ready', 'latencyFrames', ...observationFields] as const;
 
 function readTracktionTransport(value: unknown, includeReadiness: boolean): TracktionTransportObservation {
-	const { ready, playing, recording, frame, interruptedTake, outputInterrupted, loopOrPunchRecording, shortPlaybackLoop } = readClosedDomainRecord(
+	const { ready, playing, recording, frame, latencyFrames, interruptedTake, outputInterrupted, loopOrPunchRecording, shortPlaybackLoop } = readClosedDomainRecord(
 		value, 'Tracktion transport', includeReadiness ? transportFields : observationFields,
 		includeReadiness ? transportRequiredFields : observationRequiredFields,
 	);
@@ -257,6 +257,7 @@ function readTracktionTransport(value: unknown, includeReadiness: boolean): Trac
 	if (loopOrPunchRecording !== undefined && loopOrPunchRecording !== true) throw new TypeError('Invalid Tracktion loop or punch recording state.');
 	if (shortPlaybackLoop !== undefined && shortPlaybackLoop !== true) throw new TypeError('Invalid Tracktion short playback loop state.');
 	const transport = { playing, recording, frame: nonnegativeInteger(frame), ...(typeof ready === 'boolean' ? { ready } : {}),
+		...(latencyFrames !== undefined && { latencyFrames: nonnegativeInteger(latencyFrames) }),
 		...(outputInterrupted ? { outputInterrupted: true as const } : {}),
 		...(loopOrPunchRecording === true ? { loopOrPunchRecording: true as const } : {}),
 		...(shortPlaybackLoop === true ? { shortPlaybackLoop: true as const } : {}) };

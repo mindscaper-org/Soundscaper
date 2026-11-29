@@ -79,6 +79,7 @@ export type RecordingCompositionEngine = RecordingEnginePort & TakeCycleRoutedCa
 	play(options?: import('../../../engine/public-api.ts').EnginePlayOptions): PromiseLike<unknown> | unknown;
 	stop(): unknown;
 	getState(): Readonly<{ readonly state: string }>;
+	requiresClockedRecordingResume?(): boolean;
 	setChunkSources(providers: SourceChunkProviderRegistry<string, unknown>): unknown;
 	setOutputDevice?(deviceId: string): PromiseLike<Readonly<{
 		readonly activeDeviceId?: string;

@@ -104,6 +104,13 @@ own rack, fader, and automation. Playback and mix export connect the logical
 Main output to the device or render sink. Cues that feed Main pass through
 their authored routes. Secondary logical outputs stay isolated from that mix.
 
+In the browser, recording against a Tracktion Edit at the recording context's
+sample rate uses that context for backing playback. Tracktion primes its output
+queue and reports the graph latency before the recorder confirms its start.
+The output worklet releases its first sample at the confirmed playback frame,
+and the capture worklet starts at the audible frame after graph latency. Pause
+and resume repeat that confirmation on the same clock.
+
 The Gate uses a Rust envelope processor in a Tracktion built-in plug-in on
 desktop and WASM. Tracktion auxiliary sends carry each key signal from its
 authored fader tap to an inaudible detector return during playback, full mixes,

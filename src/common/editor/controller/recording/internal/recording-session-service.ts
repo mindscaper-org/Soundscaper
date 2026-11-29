@@ -164,6 +164,7 @@ export interface RecordingSessionServiceRuntime {
 	readonly playTransport?: (onBeforeStart?: (sourceStartTime: number) => Promise<number>) => MaybePromise<unknown>;
 	readonly getTransportContext?: () => Promise<Readonly<{ currentTime: number; sampleRate: number }>>;
 	readonly getTransportLatencyFrames?: () => number;
+	readonly requiresClockedTransportResume?: () => boolean;
 	readonly signal?: AbortSignal;
 	readonly pauseTransport?: () => void;
 	readonly getTransportState?: () => string;
@@ -324,7 +325,7 @@ export function createRecordingSessionService(runtime: RecordingSessionServiceRu
 		if (!state.recorder) return false;
 		if (state.recordingKind === 'take-cycle') return false;
 		if (state.recordingPaused) {
-			if (pausedLatencyFrames > 0 && runtime.getTransportState?.() === 'paused'
+			if ((pausedLatencyFrames > 0 || runtime.requiresClockedTransportResume?.()) && runtime.getTransportState?.() === 'paused'
 				&& state.recorder.resumeConfirmed && runtime.playTransport && runtime.getTransportContext) return resumeOnAudibleClock(state.recorder);
 			const resumed = state.recorder.resume?.();
 			if (resumed !== false) {

@@ -44,6 +44,7 @@ export const ENGINE_PUBLIC_METHOD_NAMES = [
 	'playAt',
 	'getPlaybackGraphLatencyFrames',
 	'getPlaybackAudibleStartTime',
+	'requiresClockedRecordingResume',
 	'pause',
 	'stop',
 	'seek',

@@ -281,6 +281,7 @@ export interface EnginePublicApi {
 	getPlaybackGraphLatencyFrames(): number;
 	/** Active playback's audible origin, in AudioContext seconds; null when playback is stopped. */
 	getPlaybackAudibleStartTime(): number | null;
+	requiresClockedRecordingResume?(): boolean;
 	pause(): void;
 	stop(): void;
 	seek(frame: number): number;

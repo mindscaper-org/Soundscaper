@@ -102,6 +102,7 @@ export interface TracktionTransportObservation {
 
 export interface TracktionTransportView extends TracktionTransportObservation {
 	readonly ready: boolean;
+	readonly latencyFrames?: number;
 }
 
 export type TracktionTransportCommand =

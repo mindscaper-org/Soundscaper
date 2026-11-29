@@ -237,6 +237,7 @@ public:
 	void setRoutingPreview(const juce::String& edgeId, std::optional<float>);
 	void setFilterPreview(const juce::String& filterId, bool quality, std::optional<float>);
 	Frame playbackPosition() const;
+	int playbackLatencyFrames() const;
 	void stop();
 	void completeHostedPlayback();
 	struct HostedPlaybackBlock { int frames; bool endsPlayback; };

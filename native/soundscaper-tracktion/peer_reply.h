@@ -91,6 +91,8 @@ inline juce::var transportView(Session& session)
 	const auto ready = session.playbackReady();
 	auto view = transportObservation(session);
 	view.getDynamicObject()->setProperty("ready", ready);
+	if (const auto frames = session.playbackLatencyFrames(); frames > 0)
+		view.getDynamicObject()->setProperty("latencyFrames", frames);
 	return view;
 }
 

@@ -7,6 +7,44 @@ import { TracktionHostedAudio, type HostedAudioRuntime } from '../native/soundsc
 import { TRACKTION_BLOCK_FRAMES, TracktionAudioQueue } from '../src/soundscaper/tracktion-audio-queue.ts';
 import { TracktionCaptureQueue } from '../src/soundscaper/tracktion-capture-queue.ts';
 
+test('the output worklet waits for a capture-clock start and consumes from the exact frame within a quantum', async (context) => {
+	type Processor = { process(inputs: Float32Array[][], output: Float32Array[][]): void };
+	const worklet: { create?: (output: SharedArrayBuffer, startFrame: SharedArrayBuffer) => Processor } = {};
+	const globals = {
+		registerProcessor: (_name: string, Constructor: new (options: unknown) => Processor) => {
+			worklet.create = (output, startFrame) => new Constructor({ processorOptions: { output, startFrame } });
+		},
+		AudioWorkletProcessor: class {},
+		currentFrame: 512,
+	};
+	for (const [key, value] of Object.entries(globals)) {
+		Object.defineProperty(globalThis, key, { value, configurable: true });
+		context.after(() => { Reflect.deleteProperty(globalThis, key); });
+	}
+	await import('../src/soundscaper/tracktion-audio-worklet.ts');
+	assert.ok(worklet.create);
+	const queue = new TracktionAudioQueue();
+	const gate = new BigInt64Array(new SharedArrayBuffer(BigInt64Array.BYTES_PER_ELEMENT));
+	const processor = worklet.create(queue.shared, gate.buffer);
+	const left = new Float32Array(128);
+	const right = new Float32Array(128);
+	const block = Float32Array.from({ length: 256 }, (_ignored, index) => index + 1);
+	queue.writeBlock(block);
+	Atomics.store(gate, 0, -1n);
+	processor.process([], [[left, right]]);
+	assert.ok(left.every(value => value === 0));
+	Atomics.store(gate, 0, 549n);
+	processor.process([], [[left, right]]);
+	assert.equal(left[36], 0);
+	assert.equal(left[37], 1);
+	assert.equal(right[37], 129);
+	assert.equal(left[127], 91);
+	processor.process([], [[left, right]]);
+	assert.equal(left[0], 92);
+	assert.equal(left[36], 128);
+	assert.equal(left[37], 0);
+});
+
 test('hosted playback reserves queue space once per tick and wraps without dropping samples', (context) => {
 	context.mock.timers.enable({ apis: ['setInterval'] });
 	const available = context.mock.method(TracktionAudioQueue.prototype, 'writableBlocks');

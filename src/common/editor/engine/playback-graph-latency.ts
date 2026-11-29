@@ -11,4 +11,5 @@ export const enginePlaybackGraphLatencyMethods = {
 		return this.state === 'playing' && this.context && Number.isFinite(this.playbackStartTime)
 			? this.playbackStartTime : null;
 	},
-} satisfies EngineRuntimeMethodMap<'getPlaybackGraphLatencyFrames' | 'getPlaybackAudibleStartTime'>;
+	requiresClockedRecordingResume(): boolean { return false; },
+} satisfies EngineRuntimeMethodMap<'getPlaybackGraphLatencyFrames' | 'getPlaybackAudibleStartTime' | 'requiresClockedRecordingResume'>;

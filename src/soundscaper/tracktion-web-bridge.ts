@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { PROJECT_COMMAND_COPY_BY_LOCALE } from '../common/i18n/project-command-copy.js';
+import type { EngineAudioContext } from '../common/editor/engine/public-api.ts';
+import { secondsToSampleFrame } from '../common/editor/timeline-time.ts';
+import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 
 import type { TracktionAudioBuffers } from './tracktion-audio-queue.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
@@ -8,7 +11,7 @@ import type {
 	TracktionBrowserPlaybackEnd, TracktionOpenedProject, TracktionProjectBridge, TracktionProjectCommand, TracktionProjectPage, TracktionProjectReply,
 	TracktionTransportObservation, TracktionTransportView,
 } from './tracktion-project-contract.ts';
-import { startTracktionRecording } from './tracktion-transport.ts';
+import { startTracktionPlayback, startTracktionRecording, type StartOnCaptureClock } from './tracktion-transport.ts';
 import type { TracktionSnapshotRenderRange } from './tracktion-snapshot-render-contract.ts';
 import { TracktionWebAudio } from './tracktion-web-audio.ts';
 import type { TracktionLocalProject } from './tracktion-web-project-library.ts';
@@ -26,11 +29,13 @@ const copy = PROJECT_COMMAND_COPY_BY_LOCALE.en;
 const handle = () => crypto.randomUUID().replaceAll('-', '');
 const nativeClipNameByteLimit = 512;
 const projectNameLimit = 128;
+type ClockedOutput = Readonly<{ context: EngineAudioContext; startFrame: SharedArrayBuffer }>;
 
 export interface TracktionWebBridge extends TracktionProjectBridge {
 	openPlaybackArchive(archive: Blob, projection?: TracktionEditProjection, signal?: AbortSignal): Promise<TracktionOpenedProject>;
 	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange): Promise<ArrayBuffer>;
 	setBrowserOutputDevice?(deviceId: string): Promise<void>;
+	startOnCaptureClock: StartOnCaptureClock;
 	dispose(): Promise<void>;
 }
 
@@ -133,7 +138,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 		}
 	}
 
-	async function execute(command: TracktionProjectCommand): Promise<unknown> {
+	async function execute(command: TracktionProjectCommand, clock?: ClockedOutput): Promise<unknown> {
 		if (command.kind === 'create' || command.kind === 'open') {
 			const selection = command.kind === 'create'
 				? { id: handle(), name: await chooseProjectName() }
@@ -152,7 +157,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			return await send(message, input, buffers);
 		};
 		if (request.kind === 'prepareOutput') {
-			const [, reply] = await Promise.all([audio.prepare(current.sampleRate), sendToProject(request)]);
+			const [, reply] = await Promise.all([audio.prepare(current.sampleRate, clock?.context), sendToProject(request)]);
 			return reply.value;
 		}
 		const startsPlayback = request.kind === 'play' || request.kind === 'playSelection';
@@ -165,7 +170,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			try {
 				const playing = (value as TracktionTransportView).playing;
 				playbackId = playing ? id : undefined;
-				if (playing) audio.connect(buffers);
+				if (playing) audio.connect(clock ? { ...buffers, startFrame: clock.startFrame } : buffers);
 				else await audio.stop();
 			} catch (error) {
 				playbackId = undefined;
@@ -245,6 +250,24 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 
 	return {
 		setBrowserOutputDevice: (deviceId) => audio.setOutputDevice(deviceId),
+		async startOnCaptureClock(sessionId, context, confirmStartFrame, signal) {
+			const frame = new BigInt64Array(new SharedArrayBuffer(BigInt64Array.BYTES_PER_ELEMENT));
+			Atomics.store(frame, 0, -1n);
+			const clock = { context, startFrame: frame.buffer };
+			const request = ((command) => execute(command, clock)) as TracktionProjectBridge['request'];
+			try {
+				const transport = await startTracktionPlayback({ request }, sessionId, undefined, signal);
+				const start = await raceAbortableRead(() => confirmStartFrame(transport.latencyFrames ?? 0), signal, 'immediate');
+				signal.throwIfAborted();
+				if (start <= secondsToSampleFrame(context.currentTime, context.sampleRate, 'enclosingEnd')) {
+					throw new RangeError('The Tracktion playback start is no longer in the future.');
+				}
+				Atomics.store(frame, 0, BigInt(start));
+			} catch (error) {
+				await execute({ kind: 'stop', sessionId }).catch(() => undefined);
+				throw error;
+			}
+		},
 		async openPlaybackArchive(archive, projection, signal) {
 			if (!archive.size) throw new Error('Choose a nonempty Scape file for Tracktion');
 			if (archive.size > tracktionWebPlaybackArchiveBytes) throw new TracktionWebPlaybackCapacityError();

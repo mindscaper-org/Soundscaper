@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 export const TRACKTION_BLOCK_FRAMES = 128;
-export type TracktionAudioBuffers = Readonly<{ output: SharedArrayBuffer; capture?: SharedArrayBuffer }>;
+export type TracktionAudioBuffers = Readonly<{ output: SharedArrayBuffer; capture?: SharedArrayBuffer; startFrame?: SharedArrayBuffer }>;
 
 const minimumCapacity = 2048;
 const maximumCapacity = 32_768;
@@ -64,18 +64,20 @@ export class TracktionAudioQueue {
 		Atomics.store(this.#cursor, 0, this.#written);
 	}
 
-	read(left: Float32Array, right: Float32Array): void {
+	read(left: Float32Array, right: Float32Array, offset = 0): void {
 		const consumed = this.#consumed ??= Atomics.load(this.#cursor, 1);
 		const written = Atomics.load(this.#cursor, 0);
-		const count = Math.min(left.length, right.length, (written - consumed) >>> 0);
+		const count = Math.min(Math.min(left.length, right.length) - offset, (written - consumed) >>> 0);
 		const mask = this.#capacity - 1;
+		left.fill(0, 0, offset);
+		right.fill(0, 0, offset);
 		for (let index = 0; index < count; index += 1) {
 			const frame = ((consumed + index) & mask) * 2;
-			left[index] = this.#samples[frame];
-			right[index] = this.#samples[frame + 1];
+			left[offset + index] = this.#samples[frame];
+			right[offset + index] = this.#samples[frame + 1];
 		}
-		left.fill(0, count);
-		right.fill(0, count);
+		left.fill(0, offset + count);
+		right.fill(0, offset + count);
 		this.#consumed = (consumed + count) | 0;
 		Atomics.store(this.#cursor, 1, this.#consumed);
 	}

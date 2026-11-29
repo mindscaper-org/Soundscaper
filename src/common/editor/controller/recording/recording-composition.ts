@@ -384,6 +384,7 @@ export function createRecordingComposition(dependencies: RecordingCompositionDep
 		playTransport: onBeforeStart => engine.play(onBeforeStart ? { clockedStart: true, onBeforeStart } : undefined),
 		getTransportContext: () => engine.getAudioContext({ resume: false }),
 		getTransportLatencyFrames: () => engine.getPlaybackGraphLatencyFrames?.() ?? 0,
+		requiresClockedTransportResume: () => engine.requiresClockedRecordingResume?.() === true,
 		signal: dependencies.lifetime.signal,
 		pauseTransport: () => engine.pause(),
 		getTransportState: () => engine.getState().state,

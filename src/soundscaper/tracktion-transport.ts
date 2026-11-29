@@ -1,6 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { TracktionPlaybackBand, TracktionProjectBridge, TracktionTransportView } from './tracktion-project-contract.ts';
+import { confirmClockedPlaybackStart, type ClockedPlaybackStartHook } from '../common/editor/engine/clocked-playback-start.ts';
+import type { EngineAudioContext } from '../common/editor/engine/public-api.ts';
+import { clockedPlaybackStartLeadSeconds } from '../common/editor/recording-start-lead.ts';
+import { secondsToSampleFrame } from '../common/editor/timeline-time.ts';
+
+export type StartOnCaptureClock = (sessionId: string, context: EngineAudioContext,
+	confirmStartFrame: (latencyFrames: number) => Promise<number>, signal: AbortSignal) => Promise<void>;
+
+export async function confirmTracktionStartFrame(context: EngineAudioContext, time: number, hook?: ClockedPlaybackStartHook): Promise<number> {
+	const earliest = Math.max(time, context.currentTime + clockedPlaybackStartLeadSeconds(Boolean(hook)));
+	const nextFrame = secondsToSampleFrame(earliest, context.sampleRate, 'enclosingEnd');
+	// Recorder confirmations round up. Pick a time inside the last half of
+	// that sample interval so integer-sample rescheduling stays exact.
+	const candidate = (nextFrame + .75) / context.sampleRate;
+	return secondsToSampleFrame(await confirmClockedPlaybackStart(context, candidate, hook), context.sampleRate);
+}
 
 const readinessTimeoutMs = 5000;
 const waitForReadiness = () => new Promise<void>((resolve) => setTimeout(resolve, 25));

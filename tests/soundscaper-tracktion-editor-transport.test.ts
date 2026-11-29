@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import type { EngineRuntimeOptions } from '../src/common/editor/engine/lifecycle.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
+import { secondsToSampleFrame } from '../src/common/editor/timeline-time.ts';
 import { createTracktionEditorEngine, type TracktionEditorPlayback } from '../src/soundscaper/tracktion-editor-engine.ts';
 import type { TracktionProjectCommand, TracktionTransportObservation } from '../src/soundscaper/tracktion-project-contract.ts';
 import { deferred } from './helpers/async-test-control.ts';
@@ -13,11 +14,12 @@ import { MockAudioContext } from './helpers/mock-audio-context.js';
 
 const sessionId = 'tracktion-transport';
 
-function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirstSelection = false, canOpen = () => true, refreshPlayingProject }: {
+function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirstSelection = false, canOpen = () => true, refreshPlayingProject, startOnCaptureClock }: {
 	prepareOutput?: () => Promise<void>;
 	refuseFirstSelection?: boolean;
 	canOpen?: () => boolean;
 	refreshPlayingProject?: (project: EngineProject, session: string) => Promise<boolean>;
+	startOnCaptureClock?: TracktionEditorPlayback['startOnCaptureClock'];
 } = {}) {
 	let cursor = 0;
 	let playing = false;
@@ -40,6 +42,7 @@ function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirs
 	};
 	const playback: TracktionEditorPlayback = {
 		...(refreshPlayingProject && { refreshPlayingProject }),
+		...(startOnCaptureClock && { startOnCaptureClock }),
 		request: request as TracktionEditorPlayback['request'],
 		open: async (_project, _signal, rate) => { rates.push(rate); return canOpen() ? sessionId : null; },
 		dispose: async () => {},
@@ -55,6 +58,36 @@ function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirs
 		playbackEnded?.(sessionId, { frame, playing, recording: false });
 	} };
 }
+
+test('Tracktion reports graph latency during recorder confirmation and schedules the exact accepted frame', async () => {
+	const context = new MockAudioContext();
+	const scheduled: number[] = [];
+	const latency = 257;
+	const { engine, commands } = fixture({ audioContextFactory: () => context as unknown as AudioContext }, {
+		async startOnCaptureClock(session, clock, confirm) {
+			assert.equal(session, sessionId);
+			assert.equal(clock, context);
+			scheduled.push(await confirm(latency));
+		},
+	});
+	try {
+		engine.setPlayRange({ startFrame: 0, endFrame: 120 });
+		const movedFrames = 19;
+		const started = await engine.playAt(.3761537, 320, async time => {
+			assert.equal(engine.getPlaybackGraphLatencyFrames(), latency);
+			assert.equal(secondsToSampleFrame(time, 48_000, 'enclosingEnd'), 18_057);
+			// The recorder can move the start by an integer sample delta.
+			return time + movedFrames / 48_000;
+		});
+		assert.deepEqual(commands.filter(({ kind }) => kind === 'seek'), [{ kind: 'seek', sessionId, frame: 320 }]);
+		assert.deepEqual(scheduled, [18_057 + movedFrames]);
+		assert.equal(started, scheduled[0]! / 48_000);
+		assert.equal(engine.getPlaybackAudibleStartTime(), started + latency / 48_000);
+		engine.pause();
+		assert.equal(engine.getPlaybackAudibleStartTime(), null);
+		assert.equal(engine.requiresClockedRecordingResume?.(), true);
+	} finally { await engine.dispose(); }
+});
 
 test('an edit accepted by the running Tracktion session keeps its transport and original stop point', async () => {
 	const refreshing = deferred<EngineProject>();

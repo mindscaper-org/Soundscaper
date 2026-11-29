@@ -433,6 +433,12 @@ Frame Session::playbackPosition() const
 	return tracktion::toSamples(position, state->sampleRate);
 }
 
+int Session::playbackLatencyFrames() const
+{
+	const auto* context = state->edit->getTransport().getCurrentPlaybackContext();
+	return state->playback != nullptr && context != nullptr ? std::max(0, context->getLatencySamples()) : 0;
+}
+
 void Session::stop()
 {
 	state->requireNoRecording();
