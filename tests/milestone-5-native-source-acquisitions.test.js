@@ -207,7 +207,7 @@ test('Soundscaper source audit excludes every deferred Framescaper native input'
 	].includes(id)));
 });
 
-test('source authentication binds one exact archive and extracted tree and rechecks mutable inputs', () => {
+test('source authentication binds one exact archive and extracted tree and rechecks mutable inputs', (context) => {
 	const root = mkdtempSync(join(tmpdir(), 'soundscaper-m5-source-witness-'));
 	try {
 		const sourceRoot = join(root, 'source');
@@ -243,9 +243,11 @@ test('source authentication binds one exact archive and extracted tree and reche
 		const verified = verifyMilestone5NativeSourceInput(witness);
 		assert.equal(verified.extractedTree.sha256, tree.sha256);
 		assert.equal(verified.archiveExtraction, witness.archiveExtraction);
+		const allocate = context.mock.method(Buffer, 'allocUnsafe');
 		const snapshot = snapshotMilestone5NativeSourceInput(witness, {
 			snapshotRoot: join(root, 'auditor-snapshot'),
 		});
+		allocate.mock.restore();
 		assert.equal(snapshot.extractedTree.root, join(root, 'auditor-snapshot'));
 		const verifiedSnapshot = verifyMilestone5NativeSourceInput(snapshot);
 		assert.equal(verifiedSnapshot.extractedTree.sha256, tree.sha256);
@@ -261,6 +263,8 @@ test('source authentication binds one exact archive and extracted tree and reche
 		writeFileSync(join(snapshot.extractedTree.root, 'include/api.h'), 'snapshot tampered\n');
 		assert.throws(() => verifyMilestone5NativeSourceInput(snapshot), /changed after authentication/iu);
 		removeMilestone5NativeSourceSnapshot(snapshot);
+		assert.ok(allocate.mock.calls.filter(({ arguments: [size] }) => size >= 1024 * 1024).length <= 4,
+			'the archive, source tree, copy and snapshot reads use one buffer each');
 		writeFileSync(join(sourceRoot, 'include/api.h'), 'fixture api\n');
 		assert.throws(
 			() => verifyMilestone5NativeSourceInput(structuredClone(witness)),

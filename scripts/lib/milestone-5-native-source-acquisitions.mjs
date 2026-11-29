@@ -246,16 +246,17 @@ export function snapshotMilestone5NativeSourceInput(witness, options) {
 		|| JSON.stringify(Object.keys(options).sort()) !== JSON.stringify(['snapshotRoot'])) {
 		throw new TypeError('Milestone 5 source snapshot options require one exact snapshotRoot.');
 	}
-	verifyMilestone5NativeSourceInput(witness);
+	verifyMilestone5SourceArchive(witness.archive, witness.id);
 	const sourceTree = collectExtractedSourceTree(witness.extractedTree.root);
 	assertTreeIdentity(sourceTree, witness.extractedTree,
 		`${witness.id}: source tree changed before snapshotting.`);
 	const snapshotRoot = exclusiveSnapshotRoot(options.snapshotRoot, witness.id);
 	const directories = [snapshotRoot];
 	try {
+		const buffer = Buffer.allocUnsafe(1024 * 1024);
 		for (const file of sourceTree.files) {
 			ensureSnapshotDirectories(snapshotRoot, file.path, directories);
-			copyAuthenticatedSourceFile(witness.extractedTree.root, snapshotRoot, file, witness.id);
+			copyAuthenticatedSourceFile(witness.extractedTree.root, snapshotRoot, file, witness.id, buffer);
 		}
 		const snapshotTree = collectExtractedSourceTree(snapshotRoot);
 		assertTreeIdentity(snapshotTree, witness.extractedTree,
@@ -333,7 +334,7 @@ function ensureSnapshotDirectories(root, sourcePath, directories) {
 	}
 }
 
-function copyAuthenticatedSourceFile(sourceRoot, snapshotRoot, expected, sourceId) {
+function copyAuthenticatedSourceFile(sourceRoot, snapshotRoot, expected, sourceId, buffer) {
 	const sourcePath = resolve(sourceRoot, ...expected.path.split('/'));
 	const targetPath = resolve(snapshotRoot, ...expected.path.split('/'));
 	const before = lstatSync(sourcePath);
@@ -353,7 +354,6 @@ function copyAuthenticatedSourceFile(sourceRoot, snapshotRoot, expected, sourceI
 			throw new Error(`${sourceId}: source snapshot input ${expected.path} changed while opening.`);
 		}
 		const hash = createHash('sha256');
-		const buffer = Buffer.allocUnsafe(1024 * 1024);
 		let byteLength = 0;
 		for (;;) {
 			const bytesRead = readSync(sourceHandle, buffer, 0, buffer.byteLength, null);
