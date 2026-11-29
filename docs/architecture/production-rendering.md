@@ -104,6 +104,13 @@ own rack, fader, and automation. Playback and mix export connect the logical
 Main output to the device or render sink. Cues that feed Main pass through
 their authored routes. Secondary logical outputs stay isolated from that mix.
 
+When a track or mixer bus feeds other buses or the master, its first post-fader
+assignment uses a direct Tracktion output. Additional assignments and pre-fader
+taps use Tracktion auxiliary sends with the connection's own level and
+automation. Each destination sums its direct and auxiliary inputs before
+effects and fader processing. The master input uses a shared auxiliary return
+into Tracktion's master graph.
+
 Recording against a Tracktion Edit uses the recorder's audio context for backing
 playback. Tracktion renders at the context's sample rate and keeps clip and
 transport positions on the project clock. It primes its output queue and reports

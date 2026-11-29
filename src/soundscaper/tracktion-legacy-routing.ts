@@ -25,6 +25,9 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	const buses = [...groups, ...auxiliaryBuses];
 	const busTrackNumbers = new Map(buses.map(({ id }, index) => [id, tracks.length + index + 1]));
 	const auxNumbers = new Map(auxiliaryBuses.map(({ id }, index) => [id, index]));
+	let nextAuxBus = auxNumbers.size;
+	let masterAuxInput: number | undefined;
+	let usesAuxAssignments = false;
 	const stereoMap = defaultMixerChannelMapV21(2, 2);
 	const busWidths = new Map(buses.map(({ id, channelCount }) => [id, channelCount]));
 	const destinations = new Map<string, string>();
@@ -38,13 +41,13 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		if (routes) routes.push(route);
 		else auxRoutes.set(key, [route]);
 	};
-	const sidechains = buildTracktionSidechains(edges, width, auxNumbers.size, nextId, addSend, curves);
-	// A native track mute can prevent pre-fader signals from entering the
-	// graph. Keep the sources running when these taps or mute lanes need them.
-	const explicitMutes = cues.length > 0 || outputs.length > 1 || project.trackFolders.length > 0 || sidechains.detectors.length > 0
-		|| edges.some(edge => edge.kind === 'send' && edge.enabled && edge.position === 'pre-fader')
-		|| project.automationLanes.some(({ address }) => address.kind === 'strip' && address.parameterId === 'mute');
-	const soloOpen = explicitMutes ? createProjectSoloGainResolverV21(project.mixer, tracks, true) : undefined;
+	const auxInput = (id: string): number => {
+		const existing = auxNumbers.get(id);
+		if (existing !== undefined) return existing;
+		const bus = nextAuxBus++;
+		auxNumbers.set(id, bus);
+		return bus;
+	};
 	for (const edge of edges) {
 		if (edge.kind === 'sidechain') continue;
 		// The editor monitors the main logical output. Other outputs terminate
@@ -63,17 +66,30 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 			throw unsupportedRouting();
 		}
 		if (edge.kind === 'send') {
-			const bus = edge.destination.kind === 'mixer-node' ? auxNumbers.get(edge.destination.id) : undefined;
-			if (edge.source.kind === 'master' || bus === undefined) throw unsupportedRouting();
-			addSend(key, { bus, position: edge.position, enabled: edge.enabled, ...(monoRoute && { monoRoute }), ...tracktionAuxLevel(edge.level, curve, edge.id) });
+			if (edge.source.kind === 'master' || edge.destination.kind !== 'mixer-node' || !busTrackNumbers.has(edge.destination.id)) {
+				throw unsupportedRouting();
+			}
+			addSend(key, { bus: auxInput(edge.destination.id), position: edge.position, enabled: edge.enabled,
+				...(monoRoute && { monoRoute }), ...tracktionAuxLevel(edge.level, curve, edge.id) });
 			continue;
 		}
-		if (edge.kind !== 'assignment' || edge.position !== 'post-fader') throw unsupportedRouting();
-		if (destinations.has(key)) throw unsupportedRouting();
+		if (edge.kind !== 'assignment') throw unsupportedRouting();
 		const busTrack = edge.destination.kind === 'mixer-node' ? busTrackNumbers.get(edge.destination.id) : undefined;
 		if (edge.source.kind === 'master') {
-			if (edge.destination.kind !== 'output' || edge.destination.id !== main.id) throw unsupportedRouting();
+			if (edge.destination.kind !== 'output' || edge.destination.id !== main.id || edge.position !== 'post-fader' || destinations.has(key)) {
+				throw unsupportedRouting();
+			}
 		} else if (edge.destination.kind !== 'master' && busTrack === undefined) throw unsupportedRouting();
+		if (destinations.has(key) || edge.position === 'pre-fader') {
+			// A Tracktion strip has one direct output. Its other programme
+			// assignments arrive through native aux returns before the destination rack.
+			const bus = edge.destination.kind === 'master' ? (masterAuxInput ??= nextAuxBus++)
+				: edge.destination.kind === 'mixer-node' ? auxInput(edge.destination.id) : undefined;
+			if (bus === undefined) throw unsupportedRouting();
+			addSend(key, { bus, position: edge.position, enabled: true, ...(monoRoute && { monoRoute }), ...tracktionAuxLevel(edge.level, curve, edge.id) });
+			usesAuxAssignments = true;
+			continue;
+		}
 		destinations.set(key, busTrack === undefined ? '(default audio output)' : `track ${busTrack}`);
 		if (monoRoute || curve || edge.level !== 1) {
 			outputGains.set(key, element('SOUNDSCAPEROUTPUT', { ...(monoRoute && { soundscaperMonoRoute: monoRoute }),
@@ -82,10 +98,18 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		}
 	}
 	if (buses.some(({ channelCount }) => channelCount > 2)) throw unsupportedRouting();
+	const sidechains = buildTracktionSidechains(edges, width, nextAuxBus, nextId, addSend, curves);
+	// Keep pre-fader taps running and let the authored graph resolve solo
+	// reachability across both the direct and auxiliary routes.
+	const explicitMutes = usesAuxAssignments || cues.length > 0 || outputs.length > 1 || project.trackFolders.length > 0 || sidechains.detectors.length > 0
+		|| edges.some(edge => edge.kind === 'send' && edge.enabled && edge.position === 'pre-fader')
+		|| project.automationLanes.some(({ address }) => address.kind === 'strip' && address.parameterId === 'mute');
+	const soloOpen = explicitMutes ? createProjectSoloGainResolverV21(project.mixer, tracks, true) : undefined;
 	return {
 		buses,
 		auxiliaryBuses,
 		auxNumbers,
+		masterAuxInput,
 		explicitMutes,
 		...sidechains,
 		soloOpen(source: MixerEndpointV21): boolean {

@@ -7,9 +7,43 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
+import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { readTracktionRoutingTrackId, type TracktionCompressor } from '../../../src/soundscaper/tracktion-routing-contract.ts';
+import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
-import { waveData } from './wave_fixture.ts';
+import { waveData, wavFixture } from './wave_fixture.ts';
+
+for (const mutedPreFader of [false, true]) test(`Tracktion combines parallel assignments before each destination fader${mutedPreFader ? ' with muted pre-fader taps' : ''}`, async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable, 'Build the Tracktion peer first.');
+	const { project, source } = tracktionParallelAssignmentProject({ mutedPreFader });
+	const { edit, media } = buildLegacyTracktionEdit(project);
+	const item = media.get(source.id);
+	assert.ok(item);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-assignments-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await Promise.all([writeFile(join(projectDirectory, item.path), wavFixture(source.frameCount)),
+			writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			const asset = 'a'.repeat(32);
+			const start = assignmentChangeFrame - 1_303, end = assignmentChangeFrame + 1_271;
+			await peer.request({ kind: 'renderPcm', revision: 0, start, end, asset });
+			const pcm = waveData(await readFile(join(output, `${asset}.wav`)));
+			assert.equal(pcm.length, (end - start) * 8);
+			for (let frame = start; frame < end; frame += 1) {
+				const offset = (frame - start) * 8;
+				const expected = .125 * (mutedPreFader ? .1484375 : frame < assignmentChangeFrame ? .234375 : .28125);
+				assert.ok(Math.abs(pcm.readFloatLE(offset) - expected) < 1e-7, `left at ${frame}: ${pcm.readFloatLE(offset)}`);
+				assert.ok(Math.abs(pcm.readFloatLE(offset + 4) + expected / 2) < 1e-7, `right at ${frame}: ${pcm.readFloatLE(offset + 4)}`);
+			}
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test('Tracktion authors a group output and a compressor keyed by a detector track', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;

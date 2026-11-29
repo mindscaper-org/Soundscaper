@@ -6,6 +6,7 @@ import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { tracktionCueProject } from '../helpers/tracktion-cue-project.ts';
+import { assignmentChangeFrame, tracktionParallelAssignmentProject } from '../../native/soundscaper-tracktion/tests/parallel_assignment_fixture.ts';
 import { tracktionVcaProject } from '../helpers/tracktion-vca-project.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
@@ -18,6 +19,41 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.use({ browserCoverage: false, bypassCSP: true });
+
+test('Tracktion plays and exports parallel mixer assignments after an edit in the Routing Graph', async ({ page }) => {
+	const { project, source } = tracktionParallelAssignmentProject();
+	const { file } = await routingArchive(project, source);
+	await disableNativeSavePicker(page);
+	await installTracktionListeningCapture(page);
+	await observeTracktionRenders(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	const mixer = editor.locator('[data-mixer-panel]');
+	await mixer.getByRole('button', { name: 'Routing graph', exact: true }).click();
+	const graph = mixer.locator('[data-soundscaper-routing-graph]');
+	await graph.getByRole('button', { name: /assignment connection from Track: Voice to Group: Music/u }).click();
+	const inspector = graph.getByRole('complementary', { name: 'Connection inspector', exact: true });
+
+	const before = await exportSamples(page, editor);
+	expect(before[assignmentChangeFrame - 1]).toBeCloseTo(.25 * .234375, 5);
+	expect(before[assignmentChangeFrame]).toBeCloseTo(.25 * .28125, 5);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(.25 * .28125, 5);
+	await inspector.getByRole('checkbox', { name: 'Enabled', exact: true }).uncheck();
+	await inspector.getByRole('button', { name: 'Save connection', exact: true }).click();
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(.25 * .2109375, 5);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+
+	const after = await exportSamples(page, editor);
+	expect(after[assignmentChangeFrame - 1]).toBeCloseTo(.25 * .2109375, 5);
+	expect(after[assignmentChangeFrame]).toBeCloseTo(.25 * .2109375, 5);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([
+		{ start: 0, end: source.frameCount }, { start: 0, end: source.frameCount },
+	]);
+});
 
 test('Tracktion plays cue sends and keeps secondary outputs isolated from the editor mix', async ({ page }) => {
 	const { project, source } = tracktionCueProject();
