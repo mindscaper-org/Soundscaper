@@ -12,10 +12,26 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { projectForTracktionEdit } from '../src/soundscaper/tracktion-editor-render.ts';
 import { stageLegacyTracktionArchive } from '../src/soundscaper/tracktion-legacy-archive.ts';
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
+import { buildLegacyTracktionRouting } from '../src/soundscaper/tracktion-legacy-routing.ts';
 import { projectTracktionMix, readTracktionMixProject } from '../src/soundscaper/tracktion-mix-project.ts';
 import { rewriteScapeManifest } from './helpers/scape-archive-rewrite.js';
+import { tracktionCueProject } from './helpers/tracktion-cue-project.ts';
 import { tracktionFolderProject } from './helpers/tracktion-folder-project.ts';
 import { tracktionVcaProject } from './helpers/tracktion-vca-project.ts';
+
+test('cue sends get distinct Tracktion buses and secondary outputs stay disconnected', () => {
+	const { project } = tracktionCueProject();
+	const tracks = project.tracks.filter(track => track.type === 'audio');
+	let id = 0;
+	const routing = buildLegacyTracktionRouting(project, tracks, new Map([['voice', 2]]), () => ++id, new Map());
+	const sends = routing.sends({ kind: 'track', id: 'voice' });
+	assert.deepEqual(sends.map(({ bus, position }) => ({ bus, position })), [
+		{ bus: 0, position: 'pre-fader' }, { bus: 1, position: 'post-fader' },
+	]);
+	assert.equal(routing.destination({ kind: 'mixer-node', id: 'dialogue' }), '(default audio output)');
+	assert.equal(routing.destination({ kind: 'mixer-node', id: 'monitor' }), '(none)');
+	assert.equal(routing.masterOutputSilent, false);
+});
 
 test('a neutral-master delivery keeps bus and track VCA gains while its mute override opens them', () => {
 	const { project: base } = tracktionVcaProject();

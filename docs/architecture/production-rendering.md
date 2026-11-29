@@ -99,6 +99,11 @@ Converted mono and stereo strips use Soundscaper's equal-power panning in
 Tracktion's volume and pan plugin, including native fader automation.
 The shared delivery pipeline encodes and publishes each stem in the archive.
 
+Cue buses in the Routing Graph use Tracktion auxiliary returns with their
+own rack, fader, and automation. Playback and mix export connect the logical
+Main output to the device or render sink. Cues that feed Main pass through
+their authored routes. Secondary logical outputs stay isolated from that mix.
+
 The Gate uses a Rust envelope processor in a Tracktion built-in plug-in on
 desktop and WASM. Tracktion auxiliary sends carry each key signal from its
 authored fader tap to an inaudible detector return during playback, full mixes,

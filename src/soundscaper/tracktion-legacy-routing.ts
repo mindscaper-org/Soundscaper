@@ -18,13 +18,13 @@ import { buildTracktionSidechains, tracktionAuxLevel, type TracktionAuxRoute, ty
 export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks: readonly AudioTrackLeaf[],
 	trackWidths: ReadonlyMap<string, number>, nextId: () => number, curves: ReadonlyMap<string, string>) {
 	const { groups, sends, cues, vcas, outputs, edges } = project.mixer;
-	const [main] = outputs;
-	if (cues.length || outputs.length !== 1 || main?.role !== 'main'
-		|| main.channelCount !== project.masterChannels) throw unsupportedRouting();
+	const main = outputs.find(({ role }) => role === 'main');
+	if (main?.channelCount !== project.masterChannels) throw unsupportedRouting();
 	const vcaGain = createProjectVcaGainResolverV21(vcas);
-	const buses = [...groups, ...sends];
-	const groupNumbers = new Map(groups.map(({ id }, index) => [id, tracks.length + index + 1]));
-	const auxNumbers = new Map(sends.map(({ id }, index) => [id, index]));
+	const auxiliaryBuses = [...sends, ...cues];
+	const buses = [...groups, ...auxiliaryBuses];
+	const busTrackNumbers = new Map(buses.map(({ id }, index) => [id, tracks.length + index + 1]));
+	const auxNumbers = new Map(auxiliaryBuses.map(({ id }, index) => [id, index]));
 	const stereoMap = defaultMixerChannelMapV21(2, 2);
 	const busWidths = new Map(buses.map(({ id, channelCount }) => [id, channelCount]));
 	const destinations = new Map<string, string>();
@@ -38,16 +38,20 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		if (routes) routes.push(route);
 		else auxRoutes.set(key, [route]);
 	};
-	const sidechains = buildTracktionSidechains(edges, width, sends.length, nextId, addSend, curves);
+	const sidechains = buildTracktionSidechains(edges, width, auxNumbers.size, nextId, addSend, curves);
 	// A native track mute can prevent pre-fader signals from entering the
 	// graph. Keep the sources running when these taps or mute lanes need them.
-	const explicitMutes = project.trackFolders.length > 0 || sidechains.detectors.length > 0
+	const explicitMutes = cues.length > 0 || outputs.length > 1 || project.trackFolders.length > 0 || sidechains.detectors.length > 0
 		|| edges.some(edge => edge.kind === 'send' && edge.enabled && edge.position === 'pre-fader')
 		|| project.automationLanes.some(({ address }) => address.kind === 'strip' && address.parameterId === 'mute');
 	const soloOpen = explicitMutes ? createProjectSoloGainResolverV21(project.mixer, tracks, true) : undefined;
 	for (const edge of edges) {
 		if (edge.kind === 'sidechain') continue;
+		// The editor monitors the main logical output. Other outputs terminate
+		// here, while their sources can still feed the programme via other taps.
+		if (edge.destination.kind === 'output' && edge.destination.id !== main.id) continue;
 		const curve = edge.enabled ? curves.get(edge.id) : undefined;
+		if (edge.kind === 'assignment' && (!edge.enabled || (edge.level === 0 && !curve))) continue;
 		const key = mixerEndpointKeyV21(edge.source);
 		const sourceWidth = width(edge.source);
 		const destinationWidth = edge.destination.kind === 'mixer-node' ? width(edge.destination) : main.channelCount;
@@ -66,24 +70,21 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		}
 		if (edge.kind !== 'assignment' || edge.position !== 'post-fader') throw unsupportedRouting();
 		if (destinations.has(key)) throw unsupportedRouting();
+		const busTrack = edge.destination.kind === 'mixer-node' ? busTrackNumbers.get(edge.destination.id) : undefined;
 		if (edge.source.kind === 'master') {
 			if (edge.destination.kind !== 'output' || edge.destination.id !== main.id) throw unsupportedRouting();
-		} else if (edge.destination.kind !== 'master'
-			&& (edge.destination.kind !== 'mixer-node' || !groupNumbers.has(edge.destination.id))) throw unsupportedRouting();
-		// A disconnected Tracktion strip can still supply sends and detectors.
-		const destination = !edge.enabled || (edge.level === 0 && !curve) ? '(none)'
-			: edge.destination.kind === 'mixer-node' ? `track ${groupNumbers.get(edge.destination.id)!}` : '(default audio output)';
-		destinations.set(key, destination);
-		if (destination !== '(none)' && (monoRoute || curve || edge.level !== 1)) {
+		} else if (edge.destination.kind !== 'master' && busTrack === undefined) throw unsupportedRouting();
+		destinations.set(key, busTrack === undefined ? '(default audio output)' : `track ${busTrack}`);
+		if (monoRoute || curve || edge.level !== 1) {
 			outputGains.set(key, element('SOUNDSCAPEROUTPUT', { ...(monoRoute && { soundscaperMonoRoute: monoRoute }),
 				...(curve && { soundscaperEdgeId: tracktionAutomationToken(edge.id) }) },
 				curve ?? (edge.level !== 1 ? tracktionConstantGain(edge.level) : undefined)));
 		}
 	}
-	if (destinations.size !== tracks.length + buses.length + 1
-		|| buses.some(({ channelCount }) => channelCount > 2)) throw unsupportedRouting();
+	if (buses.some(({ channelCount }) => channelCount > 2)) throw unsupportedRouting();
 	return {
 		buses,
+		auxiliaryBuses,
 		auxNumbers,
 		explicitMutes,
 		...sidechains,
@@ -95,15 +96,13 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 			if (!Number.isFinite(Math.fround(gain))) throw unsupportedRouting();
 			return gain;
 		},
-		masterOutputSilent: destinations.get(mixerEndpointKeyV21({ kind: 'master' })) === '(none)',
+		masterOutputSilent: !destinations.has(mixerEndpointKeyV21({ kind: 'master' })),
 		outputGain(source: MixerEndpointV21): string | undefined {
 			return outputGains.get(mixerEndpointKeyV21(source));
 		},
 		sends(source: MixerEndpointV21): readonly TracktionAuxRoute[] { return auxRoutes.get(mixerEndpointKeyV21(source)) ?? []; },
 		destination(source: MixerEndpointV21): string {
-			const device = destinations.get(mixerEndpointKeyV21(source));
-			if (!device) throw unsupportedRouting();
-			return device;
+			return destinations.get(mixerEndpointKeyV21(source)) ?? '(none)';
 		},
 	};
 }

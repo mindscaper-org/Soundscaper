@@ -5,6 +5,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
+import { tracktionCueProject } from '../helpers/tracktion-cue-project.ts';
 import { tracktionVcaProject } from '../helpers/tracktion-vca-project.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
@@ -17,6 +18,34 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.use({ browserCoverage: false, bypassCSP: true });
+
+test('Tracktion plays cue sends and keeps secondary outputs isolated from the editor mix', async ({ page }) => {
+	const { project, source } = tracktionCueProject();
+	const { file } = await routingArchive(project, source);
+	await disableNativeSavePicker(page);
+	await installTracktionListeningCapture(page);
+	await observeTracktionRenders(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	const mixer = editor.locator('[data-mixer-panel]');
+	await mixer.getByRole('button', { name: 'Routing graph', exact: true }).click();
+	const graph = mixer.locator('[data-soundscaper-routing-graph]');
+	const edge = graph.getByRole('button', { name: /send connection from Track: Voice to Cue: Dialogue Cue/u });
+	await edge.click();
+	const inspector = graph.getByRole('complementary', { name: 'Connection inspector', exact: true });
+	const before = await exportSamples(page, editor);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
+	expect(before[48_000]).toBeCloseTo(.375, 5);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(.375, 5);
+	await inspector.getByRole('checkbox', { name: 'Enabled', exact: true }).uncheck();
+	await inspector.getByRole('button', { name: 'Save connection', exact: true }).click();
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(.25, 5);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+});
 
 test('Tracktion applies overlapping VCAs and keeps the pre-fader send audible when muted', async ({ page }) => {
 	const { project, source } = tracktionVcaProject();
@@ -35,19 +64,15 @@ test('Tracktion applies overlapping VCAs and keeps the pre-fader send audible wh
 	await graph.locator('[data-routing-node="vca:programme"] .kw-routing-graph__node-main').click();
 	const inspector = graph.getByRole('complementary', { name: 'Routing inspector', exact: true });
 	const save = inspector.getByRole('button', { name: 'Save VCA', exact: true });
-	const settledLevel = () => page.evaluate(() => {
-		const samples = globalThis.__tracktionListening.streams.at(-1)?.slice(-512) ?? [];
-		return samples.length === 512 && Math.max(...samples) - Math.min(...samples) < .00001 ? samples[0] : -1;
-	});
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
 	// The voice feeds both the group and post send after its two VCAs. The pre send stays at input level.
-	await expect.poll(settledLevel).toBeCloseTo(.140625, 5);
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(.140625, 5);
 	await inspector.getByRole('spinbutton', { name: 'Gain', exact: true }).fill('1');
 	await save.click();
-	await expect.poll(settledLevel).toBeCloseTo(.171875, 5);
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(.171875, 5);
 	await inspector.getByRole('checkbox', { name: 'Mute', exact: true }).check();
 	await save.click();
-	await expect.poll(settledLevel).toBeCloseTo(.125, 5);
+	await expect.poll(() => settledListeningLevel(page)).toBeCloseTo(.125, 5);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	const exported = await exportSamples(page, editor);
 	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: source.frameCount }]);
@@ -214,6 +239,13 @@ async function routingArchive(project, source) {
 		expect(blob).toBeTruthy();
 		return { project, file: { name: 'Send automation.sscape', mimeType: 'application/zip', buffer: Buffer.from(await blob.arrayBuffer()) } };
 	} finally { await store.close(); }
+}
+
+function settledListeningLevel(page) {
+	return page.evaluate(() => {
+		const samples = globalThis.__tracktionListening.streams.at(-1)?.slice(-512) ?? [];
+		return samples.length === 512 && Math.max(...samples) - Math.min(...samples) < .00001 ? samples[0] : -1;
+	});
 }
 
 function levelLane(id, frame, first, last, kind) {

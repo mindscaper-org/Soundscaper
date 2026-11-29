@@ -263,7 +263,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		masterVolume,
 		routing.outputGain(masterStrip),
 		...(masterEffects.length ? [element('MASTERPLUGINS', {}, masterEffects.join('\n'))] : []),
-		...(routing.auxNumbers.size ? [element('AUXBUSNAMES', {}, project.mixer.sends.map((bus, index) =>
+		...(routing.auxNumbers.size ? [element('AUXBUSNAMES', {}, routing.auxiliaryBuses.map((bus, index) =>
 			element('NAME', { bus: index, name: bus.name })).join('\n'))] : []),
 		...timeline,
 		...buses,
