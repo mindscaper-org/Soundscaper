@@ -21,6 +21,7 @@ export const tracktionRackPluginTypes = {
 	'hum-removal': 'soundscaperHumRemoval',
 	'audacity-bass-treble': 'soundscaperBassTreble',
 	'audacity-classic-filters': 'soundscaperClassicFilter',
+	'audacity-click-removal': 'soundscaperClickRemoval',
 	'audacity-compressor': 'soundscaperAudacityCompressor',
 	'audacity-limiter': 'soundscaperAudacityLimiter',
 	'audacity-phaser': 'soundscaperAudacityPhaser',
@@ -97,6 +98,10 @@ export function tracktionRackEffectId(scope: string, target: unknown, effect: st
 
 export function canUpdateTracktionRackSettings(type: TracktionRackSettingsType, previous: Settings, next: Settings, sampleRate?: number): boolean {
 	if (type === 'reverb' && (previous.mix === 0 || next.mix === 0)) return false;
+	if (type === 'audacity-click-removal') {
+		const bypassed = (settings: Settings): boolean => settings.threshold === 0 || settings.maximumWidth === 0;
+		return bypassed(previous) === bypassed(next);
+	}
 	if (type === 'audacity-reverb' && sampleRate !== undefined && previous.preDelay !== undefined && next.preDelay !== undefined) {
 		return Math.round(previous.preDelay / 1000 * sampleRate) === Math.round(next.preDelay / 1000 * sampleRate);
 	}

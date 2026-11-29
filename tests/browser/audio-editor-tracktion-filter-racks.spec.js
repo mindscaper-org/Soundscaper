@@ -28,8 +28,8 @@ test('an unsupported track rack reports the Tracktion error on Play and Export',
 	const editor = await bootEditor(page, '/embed/en/');
 	await importFiles(editor, [createWavFixture({ name: 'Rack rejection.wav', sampleRate: 48_000, duration: 2 })]);
 	const panel = await openEffectsForTrack(editor, 1);
-	await addRackEffect(page, panel, 'track', 'Click Removal');
-	await closeDialog(page.getByRole('dialog', { name: 'Click Removal', exact: true }));
+	await addRackEffect(page, panel, 'track', 'Graphic EQ');
+	await closeDialog(page.getByRole('dialog', { name: 'Graphic EQ', exact: true }));
 	await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
 	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot play this project.' })).toBeVisible();
 	await page.getByRole('region', { name: 'Unknown error' }).getByRole('button', { name: 'Close', exact: true }).click();

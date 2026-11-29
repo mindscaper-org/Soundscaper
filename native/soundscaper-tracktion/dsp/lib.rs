@@ -10,6 +10,7 @@ mod band_dynamics;
 mod bass_treble;
 mod bitcrusher;
 mod classic_filter;
+mod click_removal;
 mod curve;
 mod dynamics_lookahead;
 mod dynamics_true_peak;

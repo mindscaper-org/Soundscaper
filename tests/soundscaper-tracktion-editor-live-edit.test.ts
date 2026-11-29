@@ -179,6 +179,22 @@ test('changes convolution Reverb mix without rebuilding its impulse response', (
 	}
 });
 
+test('keeps the Click Removal window queued when active settings change', () => {
+	function withRepair(threshold = 200, maximumWidth = 20) {
+		const effects = [{ id: 'repair', type: 'audacity-click-removal', enabled: true, params: { threshold, maximumWidth } }];
+		return createSoundscaperProject({ ...project, master: { ...project.master, effects } });
+	}
+	const before = snapshot(withRepair());
+	const changed = withRepair(211, 27);
+	assert.deepEqual(tracktionLiveRackChange(before, snapshot(changed), changed), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('master', null, 'repair'), effectType: 'audacity-click-removal',
+		settings: { threshold: 211, maximumWidth: 27 },
+	});
+	for (const bypassed of [withRepair(0), withRepair(200, 0)]) {
+		assert.equal(tracktionLiveRackChange(before, snapshot(bypassed), bypassed), null);
+	}
+});
+
 test('keeps the underlying rack controls callable after installing the Tracktion controls', () => {
 	const engine = { configureRackEffect: () => 8 };
 	const send = () => { throw new Error('A stopped editor has no live Tracktion insert'); };

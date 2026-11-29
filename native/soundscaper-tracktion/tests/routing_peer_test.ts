@@ -14,6 +14,7 @@ import { createSoundscaperProject } from '../../../src/soundscaper/editor-projec
 import type { SoundscaperProject } from '../../../src/soundscaper/editor-project-validation.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { readTracktionRoutingTrackId, type TracktionCompressor } from '../../../src/soundscaper/tracktion-routing-contract.ts';
+import { clickRemovalCases, clickRemovalProject } from './click_removal_fixture.ts';
 import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main_fixture.ts';
 import { implicitRoutingModes, implicitRoutingProject, implicitRoutingStep } from './implicit_routing_fixture.ts';
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './master_routing_fixture.ts';
@@ -114,6 +115,22 @@ for (const scenario of convolutionReverbCases) test(`Tracktion renders convoluti
 			if (error > worst) { worst = error; at = frame; }
 		}
 		assert.ok(worst < 2e-6, `channel ${channel}, frame ${at}: ${output.readFloatLE((at * 2 + channel) * 4)} versus ${reference[at]}`);
+	}
+});
+
+for (const scenario of clickRemovalCases) test(`Tracktion aligns Audacity Click Removal for ${scenario.label}`, async () => {
+	const { project, source, pcm, expected, clicks } = clickRemovalProject(scenario);
+	const rendered = await renderLegacyRouting(project, source, 0, source.frameCount, { wave: pcm16Fixture(pcm, source.sampleRate) });
+	for (const [channel, plane] of expected.entries()) {
+		for (const [frame, sample] of plane.entries()) {
+			const actual = rendered.readFloatLE((frame * source.channelCount + channel) * 4);
+			assert.ok(Math.abs(actual - sample) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${sample}`);
+		}
+		for (const click of clicks) {
+			const repaired = Math.abs(plane[click + channel * 23]!);
+			if ('threshold' in scenario || 'maximumWidth' in scenario) assert.equal(repaired, .875);
+			else assert.ok(repaired < .06);
+		}
 	}
 });
 

@@ -11,6 +11,7 @@
 #include "session_rack_settings.h"
 #include "session_room_reverb.h"
 #include "session_hum_removal.h"
+#include "session_click_removal.h"
 #include "session_saved_compressor.h"
 #include "session_saved_limiter.h"
 
@@ -338,6 +339,7 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<AudacityReverbInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<RoomReverbInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<HumRemovalInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<ClickRemovalInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<SavedCompressorInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<SavedLimiterInsert>>();
 }
