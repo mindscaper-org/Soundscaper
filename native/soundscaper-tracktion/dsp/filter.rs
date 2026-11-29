@@ -33,7 +33,7 @@ pub struct FilterSettings {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct Coefficients {
+pub(super) struct Coefficients {
     b0: f64,
     b1: f64,
     b2: f64,
@@ -46,14 +46,14 @@ impl Coefficients {
         Self { b0: gain, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0 }
     }
 
-    fn normalized(b0: f64, b1: f64, b2: f64, a0: f64, a1: f64, a2: f64) -> Self {
+    pub(super) fn normalized(b0: f64, b1: f64, b2: f64, a0: f64, a1: f64, a2: f64) -> Self {
         Self { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 }
     }
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-struct Delay {
+pub(super) struct Delay {
     first: f64,
     second: f64,
 }
@@ -155,14 +155,18 @@ fn shelf(high: bool, sine: f64, cosine: f64, gain_db: f64) -> Coefficients {
 }
 
 fn sample(input: f32, coefficients: &[Coefficients], history: &mut [Delay], sections: u32) -> f32 {
-    let mut value = if input.is_finite() { f64::from(input) } else { 0.0 };
-    for (coefficient, delay) in coefficients.iter().zip(history).take(sections as usize) {
+    let value = if input.is_finite() { f64::from(input) } else { 0.0 };
+    filter_cascade(value, coefficients, history, sections as usize) as f32
+}
+
+pub(super) fn filter_cascade(mut value: f64, coefficients: &[Coefficients], history: &mut [Delay], sections: usize) -> f64 {
+    for (coefficient, delay) in coefficients.iter().zip(history).take(sections) {
         let output = coefficient.b0 * value + delay.first;
         delay.first = coefficient.b1 * value - coefficient.a1 * output + delay.second;
         delay.second = coefficient.b2 * value - coefficient.a2 * output;
         value = output;
     }
-    value as f32
+    value
 }
 
 #[no_mangle]

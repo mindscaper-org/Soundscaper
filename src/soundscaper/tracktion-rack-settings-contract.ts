@@ -4,7 +4,8 @@ import { AUDACITY_EFFECT_DEFINITIONS, normalizeAudacityEffectParams } from '../c
 import type { DynamicsAnalysisWindow } from '../common/editor/engine/dynamics-analysis-telemetry.ts';
 import { DEESSER_EFFECT_DEFINITION, isBandDynamicsEffect, MULTIBAND_COMPRESSOR_EFFECT_DEFINITION,
 	SAVED_COMPRESSOR_EFFECT_DEFINITION, SAVED_LIMITER_EFFECT_DEFINITION,
-	normalizeBandDynamicsParams, type DynamicsEffectType } from '../common/editor/first-party-effects/dynamics/definition.ts';
+	normalizeBandDynamicsParams } from '../common/editor/first-party-effects/dynamics/definition.ts';
+import { HUM_REMOVAL_EFFECT_DEFINITION, normalizeHumRemovalParams } from '../common/editor/first-party-effects/hum-removal/definition.ts';
 import { NOISE_GATE_EFFECT_DEFINITION, normalizeNoiseGateParams } from '../common/editor/first-party-effects/standard/noise-gate-definition.ts';
 import { REVERB_EFFECT_DEFINITION } from '../common/editor/first-party-effects/reverb/definition.ts';
 import { readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
@@ -17,6 +18,7 @@ export const tracktionRackPluginTypes = {
 	compressor: 'soundscaperSavedCompressor',
 	limiter: 'soundscaperSavedLimiter',
 	reverb: 'soundscaperRoomReverb',
+	'hum-removal': 'soundscaperHumRemoval',
 	'audacity-bass-treble': 'soundscaperBassTreble',
 	'audacity-classic-filters': 'soundscaperClassicFilter',
 	'audacity-compressor': 'soundscaperAudacityCompressor',
@@ -52,7 +54,7 @@ type Parameter = Readonly<{
 	even?: boolean;
 	options?: readonly Readonly<{ value: unknown }>[];
 }>;
-type AudacityRackType = Exclude<TracktionRackSettingsType, 'noise-gate' | 'compressor' | 'limiter' | 'reverb' | DynamicsEffectType>;
+type AudacityRackType = Exclude<TracktionRackSettingsType, keyof typeof editorRanges>;
 
 export type TracktionRackSettingsCommand = Readonly<{
 	kind: 'setRackEffectSettings';
@@ -70,6 +72,7 @@ const editorRanges = {
 	compressor: SAVED_COMPRESSOR_EFFECT_DEFINITION.ranges,
 	limiter: SAVED_LIMITER_EFFECT_DEFINITION.ranges,
 	reverb: REVERB_EFFECT_DEFINITION.ranges,
+	'hum-removal': HUM_REMOVAL_EFFECT_DEFINITION.ranges,
 } as const;
 const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]>> = {
 	'noise-gate': ['lookahead'],
@@ -109,13 +112,13 @@ function inRange(number: unknown, minimum: number, maximum: number): number is n
 }
 
 export function readTracktionRackSettings(type: TracktionRackSettingsType, value: unknown): Settings {
-	if (type === 'noise-gate' || type === 'compressor' || type === 'limiter' || type === 'reverb' || isBandDynamicsEffect(type)) {
+	if (type === 'noise-gate' || type === 'compressor' || type === 'limiter' || type === 'reverb' || type === 'hum-removal' || isBandDynamicsEffect(type)) {
 		const ranges = editorRanges[type];
-		const settings = readClosedDomainRecord(value, 'Tracktion dynamics settings', Object.keys(ranges));
+		const settings = readClosedDomainRecord(value, 'Tracktion rack settings', Object.keys(ranges));
 		return Object.fromEntries(Object.entries(ranges).map(([field, [minimum, maximum]]) => {
 			const number = settings[field];
-			if (!inRange(number, minimum, maximum) || (field === 'stereoLink' && !Number.isInteger(number))) {
-				throw new RangeError(`Invalid Tracktion dynamics parameter ${field}.`);
+			if (!inRange(number, minimum, maximum) || ((field === 'stereoLink' || field === 'harmonics') && !Number.isInteger(number))) {
+				throw new RangeError(`Invalid Tracktion rack parameter ${field}.`);
 			}
 			return [field, number];
 		}));
@@ -136,6 +139,7 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 		const { stereoLink, ...numeric } = normalizeNoiseGateParams(input);
 		return readTracktionRackSettings(type, { ...numeric, stereoLink: stereoLink === 'linked' ? 1 : 0 });
 	}
+	if (type === 'hum-removal') return readTracktionRackSettings(type, normalizeHumRemovalParams(input));
 	if (type === 'compressor' || type === 'limiter' || type === 'reverb') {
 		const defaults = type === 'reverb' ? REVERB_EFFECT_DEFINITION.defaults
 			: type === 'compressor' ? SAVED_COMPRESSOR_EFFECT_DEFINITION.defaults : SAVED_LIMITER_EFFECT_DEFINITION.defaults;

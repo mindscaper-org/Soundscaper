@@ -4,6 +4,7 @@ import { createAudacityLiveProcessor } from '../../../src/common/editor/audacity
 import { audacityBrowserReverbTailFrames } from '../../../src/common/editor/audacity-effects/reverb-parameters.ts';
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import { createDeesserProcessor } from '../../../src/common/editor/first-party-effects/deesser/dsp.ts';
+import { createHumRemovalProcessor } from '../../../src/common/editor/first-party-effects/hum-removal/dsp.ts';
 import { createMultibandCompressorProcessor } from '../../../src/common/editor/first-party-effects/multiband-compressor/dsp.ts';
 import { createStandardFilterProcessor } from '../../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import { createNoiseGateProcessor } from '../../../src/common/editor/first-party-effects/standard/noise-gate-dsp.ts';
@@ -29,6 +30,7 @@ const compressor = { thresholdDb: -21.5, makeupGainDb: 3.4, kneeWidthDb: 8.3, ra
 const limiter = { thresholdDb: -10.4, makeupTargetDb: -4.7, kneeWidthDb: 3.4, lookaheadMs: 2.763, releaseMs: 9.8 };
 const reverb = { roomSize: 68.7, preDelay: 37.193, reverberance: 71.2, damping: 92, toneLow: 34, toneHigh: 53,
 	wetGainDb: -3.1, dryGainDb: -6.2, stereoWidth: 36, wetOnly: false };
+const hum = { frequency: 60.3, harmonics: 5, bandwidth: 3.1, reduction: 27.3 };
 const eq = { outputGain: -3.6, bands: [
 	{ id: 'low-cut', enabled: true, type: 'highpass', frequency: 89, gain: 0, q: .8, slope: 48 },
 	{ id: 'bell', enabled: true, type: 'peaking', frequency: 1105, gain: -12, q: 1.19, slope: 12 },
@@ -144,6 +146,11 @@ export const multichannelRackCases = [
 		params: { ...reverb, toneHigh: 18, stereoWidth: 0 }, input: 6, width: 2 },
 	{ label: '32-channel 192 kHz Master Audacity Reverb', scope: 'master', type: 'audacity-reverb', sampleRate: 192_000,
 		params: { ...reverb, preDelay: 200, stereoWidth: 100, wetOnly: true }, input: 32, width: 32 },
+	{ label: 'clip Hum removal', scope: 'clip', type: 'hum-removal', params: hum, input: 6, width: 6 },
+	{ label: '8 kHz track Hum removal with harmonics above Nyquist', scope: 'track', type: 'hum-removal', sampleRate: 8000,
+		params: { frequency: 400, harmonics: 32, bandwidth: 19.5, reduction: 60 }, input: 2, width: 2 },
+	{ label: '32-channel 96 kHz Master Hum removal', scope: 'master', type: 'hum-removal', sampleRate: 96_000,
+		params: { ...hum, harmonics: 32, frequency: 50, reduction: 36 }, input: 32, width: 32 },
 ] as const;
 
 export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
@@ -174,6 +181,11 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 	const pcm = Array.from({ length: scenario.input }, (_, channel) => Float32Array.from({ length: frameCount }, (_, frame) => {
 		const localFrame = frame - 544 - channel * 13;
 		if (localFrame < 0 || localFrame >= 35_000 || (channel === 3 && scenario.type !== 'delay')) return 0;
+		if (scenario.type === 'hum-removal') {
+			const angle = 2 * Math.PI * localFrame / sampleRate;
+			return Math.round(6500 * Math.sin(scenario.params.frequency * (channel % 3 + 1) * angle)
+				+ 2800 * Math.sin((517 + channel * 3) * angle)) / 32_768;
+		}
 		if (scenario.type === 'deesser' || scenario.type === 'multiband-compressor') {
 			const sibilance = localFrame % 8500 < 4200 ? (channel === 0 ? 14_000 : 2200) : 0;
 			const at = 2 * Math.PI * localFrame / sampleRate;
@@ -222,6 +234,9 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 			.processBlock(input, expected, frameCount);
 	} else if (scenario.type === 'bitcrusher') {
 		createBitcrusherProcessor({ params: scenario.params, sampleRate, channelCount: scenario.width })
+			.processBlock(input, expected, frameCount);
+	} else if (scenario.type === 'hum-removal') {
+		createHumRemovalProcessor({ params: scenario.params, sampleRate, channelCount: scenario.width })
 			.processBlock(input, expected, frameCount);
 	} else if (scenario.type === 'deesser' || scenario.type === 'multiband-compressor') {
 		const create = scenario.type === 'deesser' ? createDeesserProcessor : createMultibandCompressorProcessor;

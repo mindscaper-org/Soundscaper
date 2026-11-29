@@ -3,8 +3,9 @@
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import {
 	addRackEffect, bootEditor, chooseCommandAction, chooseNestedCommandAction, clipByName, closeDialog,
-	collectClientErrors, commitInput, effectSourceMetadata, importFiles, openEffectsForTrack, registerAudioEditorHooks, waitForEditor,
+	collectClientErrors, commitInput, effectSourceMetadata, importFiles, openEffectsForTrack, registerAudioEditorHooks, waitForEditor, waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 
 const controls = [
 	['Fundamental frequency', '60'], ['Harmonics', '5'], ['Notch width', '3'], ['Reduction', '30'],
@@ -26,6 +27,7 @@ async function configure(dialog) {
 
 test.describe('Hum removal', () => {
 	registerAudioEditorHooks();
+	test.use({ bypassCSP: true, browserCoverage: false });
 
 	test('previews and applies Hum removal through Noise removal and repair', async ({ page }) => {
 		const errors = collectClientErrors(page);
@@ -52,44 +54,32 @@ test.describe('Hum removal', () => {
 
 	test('updates a playing realtime rack without rebuilding and restores its controls after reload', async ({ page }) => {
 		test.setTimeout(90000);
-		await page.addInitScript(() => {
-			globalThis.__humRemovalNodes = { created: 0, configured: 0 };
-			const NativeNode = globalThis.AudioWorkletNode;
-			globalThis.AudioWorkletNode = new Proxy(NativeNode, {
-				construct(Constructor, args) {
-					const node = Reflect.construct(Constructor, args);
-					if (args[1] === 'kw-standard-effect' && args[2]?.processorOptions?.type === 'hum-removal') {
-						globalThis.__humRemovalNodes.created++;
-						const post = node.port.postMessage.bind(node.port);
-						node.port.postMessage = (...messages) => {
-							if (messages[0]?.type === 'configure') globalThis.__humRemovalNodes.configured++;
-							return post(...messages);
-						};
-					}
-					return node;
-				},
-			});
-		});
+		await installTracktionListeningCapture(page);
 		const errors = collectClientErrors(page);
-		let editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
-		await importFiles(editor, [createWavFixture({ name: 'live-hum.wav', frequency: 60, duration: 60 })]);
+		let editor = await bootEditor(page, '/en/', { showProjectBin: false });
+		await importFiles(editor, [createWavFixture({ name: 'live-hum.wav', frequency: 60, duration: 20 })]);
 		let panel = await openEffectsForTrack(editor, 1);
 		await addRackEffect(page, panel, 'track', 'Hum removal');
 		await closeDialog(page.getByRole('dialog', { name: 'Hum removal', exact: true }));
 		await editor.getByRole('button', { name: 'Play', exact: true }).click();
 		await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-		await expect.poll(() => page.evaluate(() => globalThis.__humRemovalNodes.created)).toBe(1);
+		const peak = () => page.evaluate(() => Math.max(0, ...(globalThis.__tracktionListening.streams[0]?.slice(-2_048) ?? []).map(Math.abs)));
+		await expect.poll(peak).toBeGreaterThan(.3);
 		await panel.getByRole('group', { name: 'Hum removal', exact: true }).getByRole('button', { name: 'Select effect', exact: true }).click();
 		const dialog = page.getByRole('dialog', { name: 'Hum removal', exact: true });
 		await configure(dialog);
-		await expect.poll(() => page.evaluate(() => globalThis.__humRemovalNodes.configured)).toBeGreaterThanOrEqual(4);
-		expect(await page.evaluate(() => globalThis.__humRemovalNodes.created)).toBe(1);
+		await expect.poll(peak).toBeCloseTo(.35 * 10 ** (-30 / 20), 2);
+		expect(await page.evaluate(() => {
+			const { rackEdits, streams } = globalThis.__tracktionListening;
+			return { settings: rackEdits.filter(edit => edit.effectType === 'hum-removal').at(-1)?.settings, streams: streams.length };
+		})).toEqual({ settings: { frequency: 60, harmonics: 5, bandwidth: 3, reduction: 30 }, streams: 1 });
 		await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 		await closeDialog(dialog);
 		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved', { timeout: 10000 });
 		await page.reload();
 		editor = await waitForEditor(page);
+		await waitForProjectActivation(editor);
 		panel = await openEffectsForTrack(editor, 1);
 		await panel.getByRole('group', { name: 'Hum removal', exact: true }).getByRole('button', { name: 'Select effect', exact: true }).click();
 		for (const [name, value] of controls) {

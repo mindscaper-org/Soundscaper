@@ -17,6 +17,7 @@ mod fade;
 mod fader;
 mod filter;
 mod gate;
+mod hum_removal;
 mod noise_gate;
 #[cfg(not(target_arch = "wasm32"))]
 mod playback_effect;
