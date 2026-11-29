@@ -2,7 +2,7 @@
 
 // Observe the real output worklet after it consumes native PCM. The cursor
 // identifies actual frames, excluding padding and underrun silence.
-const captureOutput = `
+const captureOutput = channel => `
 const registerListeningProcessor = (name, Processor) => registerProcessor(name, class extends Processor {
 	constructor(options) {
 		super(options);
@@ -13,7 +13,7 @@ const registerListeningProcessor = (name, Processor) => registerProcessor(name, 
 		const running = super.process(inputs, outputs, parameters);
 		const count = (Atomics.load(this.captureCursor, 1) - before) >>> 0;
 		if (count) {
-			const samples = outputs[0][0].slice(0, count);
+			const samples = outputs[0][${channel}].slice(0, count);
 			this.port.postMessage(samples, [samples.buffer]);
 		}
 		return running;
@@ -21,13 +21,14 @@ const registerListeningProcessor = (name, Processor) => registerProcessor(name, 
 });
 `;
 
-export async function installTracktionListeningCapture(page) {
+export async function installTracktionListeningCapture(page, channel = 0) {
+	const capture = captureOutput(channel);
 	const routedPath = page.context().browser().browserType().name() === 'chromium' ? null : '/__test__/tracktion-listening-capture.worklet.js';
 	if (routedPath) await page.route(`**${routedPath}`, async (route) => {
 		const original = new URL('/tracktion/tracktion-audio-worklet.js', route.request().url()).href;
 		const response = await route.fetch({ url: original });
 		const source = (await response.text()).replace('registerProcessor(', 'registerListeningProcessor(');
-		await route.fulfill({ contentType: 'text/javascript', body: captureOutput + source });
+		await route.fulfill({ contentType: 'text/javascript', body: capture + source });
 	});
 	await page.addInitScript(({ source, routedPath }) => {
 		const listening = globalThis.__tracktionListening = { streams: [], legacyClicks: 0, settings: [] };
@@ -69,7 +70,7 @@ export async function installTracktionListeningCapture(page) {
 				return node;
 			},
 		});
-	}, { source: captureOutput, routedPath });
+	}, { source: capture, routedPath });
 }
 
 export async function toggleVisibleMetronome(page, editor) {

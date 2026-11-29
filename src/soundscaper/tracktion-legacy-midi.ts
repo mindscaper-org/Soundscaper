@@ -32,6 +32,7 @@ interface MidiClipProjection {
 	readonly clipSynth?: boolean;
 	readonly crossfades?: ClipCrossfadeRanges | undefined;
 	readonly rack?: ReturnType<typeof legacyTracktionClipRack>;
+	readonly mix?: ReadonlyMap<number, string> | undefined;
 }
 
 export function legacyMidiInstrument(track: AudioTrackLeaf): LegacyInstrument | undefined {
@@ -42,15 +43,15 @@ export function legacyMidiInstrument(track: AudioTrackLeaf): LegacyInstrument | 
 	return { waveform: shapes[data.instrument]!, ...(data.program === undefined ? {} : { program: data.program }) };
 }
 
-export function legacyMidiInstrumentPlugin(waveform: number, id: number): string {
+export function legacyMidiInstrumentPlugin(waveform: number, id: number, mix?: string): string {
 	return element('PLUGIN', { id, type: '4osc', enabled: true, waveShape1: waveform,
-		ampAttack: 0.002, ampRelease: 0.012, ampSustain: 100, masterLevel: -12 });
+		ampAttack: 0.002, ampRelease: 0.012, ampSustain: 100, masterLevel: -12 }, mix);
 }
 
 export function legacyMidiClips(
 	project: SoundscaperProject, clip: AudioClipLeaf & Readonly<Record<string, unknown>>, source: AudioSourceLeaf,
 	score: MidiClipData, instrument: LegacyInstrument, nextId: () => number,
-	{ groupID, nativeBeatAtTime, clipSynth, crossfades, rack }: MidiClipProjection,
+	{ groupID, nativeBeatAtTime, clipSynth, crossfades, rack, mix }: MidiClipProjection,
 ): string[] {
 	if (clip.reversed || clip.pitchCents || clip.speedRatio !== 1 || clip.stretchToTempo || clip.warpMap
 		|| clip.avLinkId || clip.binItemId
@@ -108,7 +109,7 @@ export function legacyMidiClips(
 	if (!clipSynth) return sequences.map(({ channel, sequence }) => element('MIDICLIP',
 		{ id: nextId(), name: sequences.length === 1 ? clip.title : `${clip.title} (Ch ${channel + 1})`, ...attributes }, sequence));
 	const channelState = sequences.map(({ sequence }, index) => index === 0 ? sequence : element('SOUNDSCAPERMIDICHANNEL', {}, sequence));
-	const synths = sequences.map(() => legacyMidiInstrumentPlugin(instrument.waveform, nextId()));
+	const synths = sequences.map(({ channel }) => legacyMidiInstrumentPlugin(instrument.waveform, nextId(), mix?.get(channel)));
 	const fades = midiClipFades(clip, crossfades, durationFrames, sampleRate, offset);
 	const gain = legacyTracktionClipEnvelope(clip.envelope, durationFrames, sampleRate, offset, clip.gain) ?? '';
 	return [element('MIDICLIP', { id: nextId(), name: clip.title, ...attributes,
@@ -128,12 +129,19 @@ function controller(event: MidiFileEvent, b: number): string {
 	const [first = 0, second = 0] = event.data;
 	switch (event.status & 0xf0) {
 		case 0xa0: return element('CONTROL', { b, type: aftertouch, val: second << 7, metadata: first });
-		case 0xb0: return element('CONTROL', { b, type: first, val: second << 7 });
+		case 0xb0: return first === 121 ? resetControllers(b) : element('CONTROL', { b, type: first, val: second << 7 });
 		case 0xc0: return element('CONTROL', { b, type: programChange, val: first << 7 });
 		case 0xd0: return element('CONTROL', { b, type: channelPressure, val: first << 7 });
 		case 0xe0: return element('CONTROL', { b, type: pitchWheel, val: first | (second << 7) });
 		default: return unsupportedMidi('controller event');
 	}
+}
+
+function resetControllers(b: number): string {
+	// JUCE's MPE instrument treats CC121 as All Notes Off. Reset the synth's
+	// pedal, pitch wheel and RPN state without releasing any held keys.
+	const messages = [[64, 0], [66, 0], [101, 127 << 7], [100, 127 << 7], [pitchWheel, 8192]] as const;
+	return messages.map(([type, val]) => element('CONTROL', { b, type, val })).join('\n');
 }
 
 function unsupportedMidi(feature: string): never {

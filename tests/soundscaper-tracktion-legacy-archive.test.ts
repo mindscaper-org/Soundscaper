@@ -77,6 +77,29 @@ test('a multichannel MIDI clip stages its gain and envelope after its oscillator
 	assert.equal(buildLegacyTracktionEdit(project).edit, edit, 'native Edit conversion retains the same gain controls');
 });
 
+test('Tracktion stages MIDI channel pan for stereo sources and retains the geometry of legacy mono sources', () => {
+	const clip = createMidiClip({ id: 'notes', sourceId: 'source', sourceStartFrame: 4_800, durationFrames: 19_200,
+		notes: [{ id: 'a', pitch: 69, startFrame: 0, durationFrames: 24_000, channel: 0, velocity: 100 }],
+		interchange: { tempos: [], signatures: [], events: [
+			{ frame: 1_000, status: 0xb0, data: [10, 127] },
+			{ frame: 2_000, status: 0xb0, data: [7, 0] },
+			{ frame: 9_600, status: 0xb0, data: [7, 127] },
+		] },
+	});
+	const tracks = [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })];
+	const source = { id: 'source', sampleRate: 48_000, frameCount: 24_000 };
+	const makeEdit = (channelCount: number) => buildLegacyTracktionEdit(createSoundscaperProject({
+		sampleRate: 48_000, clips: [clip], sources: [{ ...source, channelCount }], tracks,
+	}), { timelineOnly: true }).edit;
+	const stereo = makeEdit(2);
+	assert.match(stereo, /<MIDICLIP [^>]*>[\s\S]*<PLUGIN [^>]*type="4osc"[\s\S]*<SOUNDSCAPERMIDIMIX sourceOffset="0\.1">/u);
+	assert.match(stereo, /<LEFT>\s*<POINT time="0" value="0"\/>\s*<POINT time="0\.1" value="0"\/>\s*<\/LEFT>/u);
+	assert.match(stereo, /<RIGHT>\s*<POINT time="0" value="0"\/>\s*<POINT time="0\.1" value="1"\/>/u);
+	const mono = makeEdit(1);
+	assert.match(mono, /<PLUGIN [^>]*soundscaperPanChannels="1"/u);
+	assert.match(mono, /<LEFT>([\s\S]*?)<\/LEFT><RIGHT>\1<\/RIGHT>/u);
+});
+
 test('Tracktion retains native audio and MIDI clip groups during playback and isolates the cut preview', () => {
 	const groupId = 'voice-and-keys';
 	const body = { sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000 };

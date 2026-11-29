@@ -1,5 +1,38 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+std::unique_ptr<Node> soundscaperMidiSynth (MidiClip& clip, Plugin& synth, const TrackMuteState& trackMuteState,
+                                           std::unique_ptr<Node> node, const CreateNodeParams& params)
+{
+    node = createNodeForPlugin (synth, &trackMuteState, std::move (node), params);
+    const auto mix = synth.state.getChildWithName ("SOUNDSCAPERMIDIMIX");
+    if (! mix.isValid())
+        return node;
+
+    const auto offset = static_cast<double> (mix.getProperty ("sourceOffset", -1.0));
+    if (! std::isfinite (offset) || offset < 0.0)
+        return node;
+
+    std::array curves { readSoundscaperFaderCurve (mix.getChildWithName ("LEFT"), 0.0, 1.0, std::nullopt),
+                        readSoundscaperFaderCurve (mix.getChildWithName ("RIGHT"), 0.0, 1.0, std::nullopt) };
+    if (curves[0].empty() || curves[1].empty())
+        return node;
+
+    const auto position = clip.getPosition();
+    const auto origin = (position.getStart() - position.offset).inSeconds() + offset;
+    auto processor = std::make_unique<GainNode> (std::move (node), [] { return 1.0f; });
+    processor->setSoundscaperBlockGain (
+        [curves = std::move (curves), &clock = params.processState.playHeadState, rate = params.sampleRate, origin]
+        (choc::buffer::ChannelArrayView<float> audio, juce::Range<int64_t> frames, float gain, int latency)
+        {
+            const auto timelineFrame = clock.playHead.referenceSamplePositionToTimelinePosition (frames.getStart());
+            const auto time = double (timelineFrame - latency) / rate - origin;
+            for (choc::buffer::ChannelCount channel = 0; channel < audio.getNumChannels() && channel < curves.size(); ++channel)
+                soundscaper_tracktion_apply_gain_curve (audio.getIterator (channel).sample, audio.getNumFrames(),
+                    curves[channel].data(), curves[channel].size(), time, 1.0 / rate, gain, -1.0f, 0, nullptr);
+        });
+    return processor;
+}
+
 std::unique_ptr<Node> soundscaperMidiClipFades (MidiClip& clip, std::unique_ptr<Node> node, const CreateNodeParams& params)
 {
     const auto state = clip.state.getChildWithName ("SOUNDSCAPERMIDIFADES");
@@ -51,7 +84,7 @@ std::unique_ptr<Node> createNodeForSoundscaperMidiClip (MidiClip& clip, const Tr
     {
         for (auto plugin : *plugins)
             plugin->initialiseFully();
-        node = createNodeForPlugin (*(*plugins)[0], &trackMuteState, std::move (node), params);
+        node = soundscaperMidiSynth (clip, *(*plugins)[0], trackMuteState, std::move (node), params);
     }
 
     if (! channels.isEmpty())
@@ -66,7 +99,7 @@ std::unique_ptr<Node> createNodeForSoundscaperMidiClip (MidiClip& clip, const Tr
             auto* synth = (*plugins)[index + 1];
             auto channel = createNodeForMidiClip (clip, trackMuteState, params, role, channels[index], synth->itemID);
             if (params.includePlugins)
-                channel = createNodeForPlugin (*synth, &trackMuteState, std::move (channel), params);
+                channel = soundscaperMidiSynth (clip, *synth, trackMuteState, std::move (channel), params);
             mix->addInput (std::move (channel), range, false);
         }
         node = std::move (mix);

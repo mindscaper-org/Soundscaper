@@ -99,6 +99,12 @@ new recipe with noncentral channel pan publishes stereo PCM; recipes without it
 retain mono PCM. Persisted recipes retain their declared channel count when read,
 including older mono recipes, until a MIDI edit republishes their source.
 
+For the built-in oscillators in Tracktion, each MIDI channel applies its
+volume, expression, and stereo pan before the clip combines its channels.
+The engine holds each setting until the next controller event on the source
+clock. An input crop retains the setting at its first sample. The clip and
+track effects receive the resulting channel mix.
+
 Imported MIDI ports retain separate channel/controller namespaces for every
 instrument engine. Library and native instruments use one isolated synth per
 note-bearing destination and sum their output. Native event preparation stays

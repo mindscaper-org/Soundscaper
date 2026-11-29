@@ -91,6 +91,80 @@ for (const withGain of [false, true]) test(
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion applies MIDI channel pan, volume and expression on the source clock', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000, timelineStartFrame = 3_600, sourceStartFrame = 6_000, durationFrames = 24_000;
+	const clip = createMidiClip({ id: 'clip', sourceId: 'source', timelineStartFrame, sourceStartFrame, durationFrames,
+		notes: [
+			{ id: 'a', pitch: 69, startFrame: 0, durationFrames: 30_000, channel: 0, velocity: 100 },
+			{ id: 'b', pitch: 81, startFrame: 0, durationFrames: 30_000, channel: 15, velocity: 100 },
+		],
+		interchange: { tempos: [{ frame: 0, bpm: 120 }], signatures: [], events: [
+			{ frame: 1_200, status: 0xb0, data: [10, 127] },
+			{ frame: 2_400, status: 0xbf, data: [10, 127] },
+			{ frame: 12_000, status: 0xb0, data: [7, 64] },
+			{ frame: 18_000, status: 0xb0, data: [10, 64] },
+			{ frame: 18_000, status: 0xb0, data: [10, 0] },
+			{ frame: 20_400, status: 0xb0, data: [11, 32] },
+			{ frame: 24_000, status: 0xb0, data: [121, 0] },
+		] },
+	});
+	const project = createSoundscaperProject({ sampleRate, clips: [clip],
+		sources: [{ id: 'source', sampleRate, frameCount: 30_000, channelCount: 2 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+	});
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const root = await mkdtemp(join(tmpdir(), 'tracktion-midi-channel-mix-'));
+	const projectDirectory = join(root, 'edit'), exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(projectDirectory, 'project.tracktionedit'), edit);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			async function render(asset: string, start: number, end: number) {
+				await peer.request({ kind: 'renderPcm', revision: 0, start, end, asset,
+					...(start > 0 && { clipInput: { end, isolateStart: true } }) });
+				return waveData(await readFile(join(output, asset + '.wav')));
+			}
+			const pcm = await render('51'.repeat(16), 0, timelineStartFrame + durationFrames);
+			const full = stereoToneMagnitude(pcm, 6_000, 440, 1, sampleRate);
+			assert.ok(full > .035, 'the pre-trim controller routes the lower note right');
+			assert.ok(stereoToneMagnitude(pcm, 6_000, 880, 1, sampleRate) > .035);
+			for (let frame = 0; frame < 15_600; ++frame) assert.ok(pcm.readFloatLE(frame * 8) === 0, `left silence at frame ${frame}`);
+			const volume = 64 / 127;
+			const assertToneLevel = (audio: Buffer, at: number, plane: 0 | 1, gain: number) => {
+				const measured = stereoToneMagnitude(audio, at, 440, plane, sampleRate) / full;
+				assert.ok(Math.abs(measured - gain) < .003, `expected ${gain} at frame ${at} on channel ${plane}, got ${measured}`);
+			};
+			assertToneLevel(pcm, 9_600, 1, volume);
+			assertToneLevel(pcm, 15_600, 0, volume);
+			assertToneLevel(pcm, 15_600, 1, 0);
+			assertToneLevel(pcm, 18_000, 0, volume * 32 / 127);
+			assertToneLevel(pcm, 21_600, 0, volume);
+			assert.ok(stereoToneMagnitude(pcm, 18_000, 880, 1, sampleRate) > .035, 'channel 16 retains its own state');
+
+			const cropped = await render('52'.repeat(16), 10_800, 24_000);
+			assertToneLevel(cropped, 1_200, 1, volume);
+			assertToneLevel(cropped, 4_800, 0, volume);
+			assertToneLevel(cropped, 7_200, 0, volume * 32 / 127);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
+function stereoToneMagnitude(data: Buffer, first: number, frequency: number, channel: 0 | 1, sampleRate: number) {
+	const frames = 2_400;
+	let real = 0, imaginary = 0;
+	for (let frame = 0; frame < frames; ++frame) {
+		const sample = data.readFloatLE((first + frame) * 8 + channel * 4);
+		const phase = 2 * Math.PI * frequency * frame / sampleRate;
+		real += sample * Math.cos(phase);
+		imaginary += sample * Math.sin(phase);
+	}
+	return 2 * Math.hypot(real, imaginary) / frames;
+}
+
 test('Tracktion renders, edits, saves and archives an inline MIDI clip without WAV media', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable, 'Build the Tracktion peer first.');
