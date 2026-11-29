@@ -163,6 +163,22 @@ test('preserves the Reverb tail across pre-delay edits that resolve to the same 
 	assert.equal(tracktionLiveRackChange(snapshot(edited), snapshot(moved), moved), null);
 });
 
+test('changes convolution Reverb mix without rebuilding its impulse response', () => {
+	function withRoom(mix: number, decay = 2, preDelay = .01) {
+		const effects = [{ id: 'room', type: 'reverb', enabled: true, params: { mix, decay, preDelay } }];
+		return createSoundscaperProject({ ...project, master: { ...project.master, effects } });
+	}
+	const before = snapshot(withRoom(.2));
+	const edited = withRoom(.85);
+	assert.deepEqual(tracktionLiveRackChange(before, snapshot(edited), edited), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('master', null, 'room'), effectType: 'reverb',
+		settings: { mix: .85, decay: 2, preDelay: .01 },
+	});
+	for (const next of [withRoom(0), withRoom(.85, 3), withRoom(.85, 2, .02)]) {
+		assert.equal(tracktionLiveRackChange(before, snapshot(next), next), null);
+	}
+});
+
 test('keeps the underlying rack controls callable after installing the Tracktion controls', () => {
 	const engine = { configureRackEffect: () => 8 };
 	const send = () => { throw new Error('A stopped editor has no live Tracktion insert'); };

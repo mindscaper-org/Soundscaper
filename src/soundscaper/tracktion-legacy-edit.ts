@@ -135,7 +135,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
 		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
 			strip: source, detectorFor: effectId => routing.detector(source, effectId), automationFor: effectId => automation.effect(source, effectId),
-			signalChannels: routing.inputWidth(source), declaredChannels: channelCount,
+			signalChannels: routing.inputWidth(source), declaredChannels: routing.rackTargetWidth(source),
 			installedEffect: channelCount === 2 ? savedPlugins.plugin : undefined,
 		}),
 			...sends.filter(({ position }) => position === 'pre-fader').map(send),

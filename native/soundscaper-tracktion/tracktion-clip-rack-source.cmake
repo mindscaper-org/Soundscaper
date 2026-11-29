@@ -108,6 +108,8 @@ function(soundscaper_prepare_tracktion_clip_combiner source destination)
 		"void addInput (std::unique_ptr<Node>, TimeRange, bool allowDefaultDecay = true);" code "${code}")
 	string(REPLACE "void addInput (std::unique_ptr<Node>, BeatRange);"
 		"void addInput (std::unique_ptr<Node>, BeatRange, bool allowDefaultDecay = true);" code "${code}")
+	string(REPLACE "    choc::buffer::ChannelArrayBuffer<float> tempAudioBuffer;"
+		"    choc::buffer::ChannelArrayBuffer<float> tempAudioBuffer, remapAudioBuffer;" code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
 
 	set(relative "${directory}/tracktion_CombiningNode.cpp")
@@ -123,5 +125,77 @@ function(soundscaper_prepare_tracktion_clip_combiner source destination)
 		[=[    // The converted rack supplies its exact tail. A bare WaveNode needs none.
     if (allowDefaultDecay && dynamic_cast<WaveNode*> (input.get()) == nullptr)
         beatRange = BeatRange (beatRange.getStart(), beatRange.getLength() + combining_node_utils::decayTimeAllowance);]=] code "${code}")
+	# Clip graphs share scratch storage. A remapper needs a separate output view
+	# because it may add to one plane while still reading that plane as input.
+	string(REPLACE [=[
+    void prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo& info,
+                        choc::buffer::ChannelArrayView<float> view)
+    {
+        auto info2 = info;
+        info2.allocateAudioBuffer = [view] (choc::buffer::Size size) -> tracktion::graph::NodeBuffer
+                                    {
+                                        jassert (size.numFrames == view.getNumFrames());
+                                        jassert (size.numChannels <= view.getNumChannels());
+
+                                        return { view.getFirstChannels (size.numChannels), {} };
+                                    };
+        info2.deallocateAudioBuffer = nullptr;
+
+        for (auto n : nodesToProcess)
+            n->initialise (info2);
+    }
+]=] [=[
+    bool usesChannelRemapping() const
+    {
+        return std::any_of (nodesToProcess.begin(), nodesToProcess.end(), [] (auto* n)
+        {
+            return dynamic_cast<ChannelRemappingNode*> (n) != nullptr;
+        });
+    }
+
+    void prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo& info,
+                        choc::buffer::ChannelArrayView<float> view,
+                        choc::buffer::ChannelArrayView<float> alternate)
+    {
+        auto info2 = info;
+        info2.deallocateAudioBuffer = nullptr;
+
+        for (auto* n : nodesToProcess)
+        {
+            const auto remaps = dynamic_cast<ChannelRemappingNode*> (n) != nullptr;
+            if (remaps)
+                std::swap (view, alternate);
+
+            info2.allocateAudioBuffer = [view, remaps] (choc::buffer::Size size) -> tracktion::graph::NodeBuffer
+            {
+                jassert (size.numFrames == view.getNumFrames());
+                jassert (size.numChannels <= view.getNumChannels());
+                auto output = view.getFirstChannels (size.numChannels);
+                if (remaps)
+                    output.clear();
+
+                return { output, {} };
+            };
+            n->initialise (info2);
+        }
+    }
+]=] patched "${code}")
+	if(patched STREQUAL code)
+		message(FATAL_ERROR "The Tracktion clip channel remapping workspace patch no longer matches")
+	endif()
+	string(REPLACE [=[
+    for (auto& i : inputs)
+    {
+        i->prepareToPlay (info, tempAudioBuffer.getView());
+]=] [=[
+    if (std::any_of (inputs.begin(), inputs.end(), [] (auto* i) { return i->usesChannelRemapping(); }))
+        remapAudioBuffer.resize (tempAudioBuffer.getSize());
+
+    for (auto& i : inputs)
+    {
+        i->prepareToPlay (info, tempAudioBuffer.getView(), remapAudioBuffer.getView());
+]=] code "${patched}")
+	string(REPLACE "    size_t size = tempAudioBuffer.getView().data.getBytesNeeded (tempAudioBuffer.getSize());"
+		"    size_t size = tempAudioBuffer.getView().data.getBytesNeeded (tempAudioBuffer.getSize())\n                + remapAudioBuffer.getView().data.getBytesNeeded (remapAudioBuffer.getSize());" code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
 endfunction()

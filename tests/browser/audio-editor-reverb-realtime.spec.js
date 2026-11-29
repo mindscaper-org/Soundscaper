@@ -1,15 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import {
-	aup4NativeRichFixture, expect, initSqlJs, longTone, test, writeAup4Document,
+	aup4NativeRichFixture, createWavFixture, expect, initSqlJs, longTone, test, writeAup4Document,
 } from './audio-editor-test-fixtures.js';
 import {
 	addRackEffect, bootEditor, chooseDropdown, chooseFileAction,
 	chooseNestedCommandAction, closeDialog, closeEffectsPanel, collectClientErrors,
 	commitInput, disableNativeSavePicker, downloadBytes, importFiles,
-	openEffectsForTrack, openExportDialog, registerAudioEditorHooks, waitForEditor, waitForProjectActivation,
+	openEffectsForTrack, openExportDialog, readDownloadBytes, registerAudioEditorHooks, waitForEditor, waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { convolutionReverbCases, convolutionReverbProject } from '../../native/soundscaper-tracktion/tests/convolution_reverb_fixture.ts';
 import { audacityReverbTailProject } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
+import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
@@ -34,6 +36,76 @@ const CONTROL_LABELS = [
 	'Room size', 'Pre-delay', 'Reverberance', 'Damping', 'Tone low', 'Tone high',
 	'Wet gain', 'Dry gain', 'Stereo width',
 ];
+
+test.describe('Convolution Reverb realtime rack', () => {
+	registerAudioEditorHooks();
+	test.use({ viewport: { width: 1600, height: 1000 }, bypassCSP: true, browserCoverage: false });
+
+	test('plays and exports both channels of a mono clip Reverb through a track EQ', async ({ page }) => {
+		test.setTimeout(60_000);
+		const scenario = convolutionReverbCases.find(({ label }) => label === 'mono clip with flat track EQ');
+		const { project, source, pcm, expected, end } = convolutionReverbProject(scenario);
+		const archive = await tracktionAudioFixtureArchive(project, [{ source, pcm }], 'Room Reverb clip');
+		const errors = collectClientErrors(page);
+		await disableNativeSavePicker(page);
+		await installTracktionListeningCapture(page, [0, 1]);
+		await observeTracktionRenders(page);
+		const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+		await editor.locator('[data-aup4-input]').setInputFiles(archive);
+		await expect(editor).toHaveAttribute('data-project-id', project.id, { timeout: 20_000 });
+		await waitForProjectActivation(editor);
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		const frames = 1_024;
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 20_000 })
+			.toBeGreaterThanOrEqual(frames * 2);
+		const live = await page.evaluate(samples => globalThis.__tracktionListening.streams[0].slice(0, samples), frames * 2);
+		for (const [channel, plane] of expected.entries()) {
+			expect(maxSampleError(live.filter((_, index) => index % 2 === channel), plane)).toBeLessThan(2e-6);
+		}
+		const stop = editor.getByRole('button', { name: 'Stop', exact: true });
+		if (await stop.isEnabled()) await stop.click();
+		const dialog = await openExportDialog(page, editor);
+		await dialog.getByRole('checkbox', { name: /^Include effect tails/u }).setChecked(true);
+		await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '32-bit Float');
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toBeVisible({ timeout: 20_000 });
+		const { channels } = readWavePcm(await readDownloadBytes(page, link));
+		expect(channels).toHaveLength(2);
+		for (const [channel, plane] of channels.entries()) {
+			expect(plane).toHaveLength(end);
+			expect(maxSampleError(plane, expected[channel])).toBeLessThan(2e-6);
+		}
+		expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end }]);
+		expect(errors).toEqual([]);
+	});
+
+	test('adds convolution Reverb and updates its mix during playback', async ({ page }) => {
+		test.setTimeout(60_000);
+		await installTracktionListeningCapture(page);
+		const errors = collectClientErrors(page);
+		const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+		await importFiles(editor, [createWavFixture({ name: 'Reverb programme.wav', frequency: 440, duration: 12, channelCount: 1 })]);
+		const panel = await openEffectsForTrack(editor, 1);
+		await addRackEffect(page, panel, 'track', 'Reverb');
+		const dialog = page.getByRole('dialog', { name: 'Reverb', exact: true });
+		const control = (name) => dialog.locator(`[data-effect-param="${name}"]`);
+		for (const name of ['mix', 'decay', 'preDelay']) await expect(control(name).locator('input').first()).toBeEnabled();
+		await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+		const capture = () => page.evaluate(() => {
+			const { rackEdits, streams } = globalThis.__tracktionListening;
+			const recent = streams[0]?.slice(-2_048) ?? [];
+			return { peak: Math.max(0, ...recent.map(Math.abs)),
+				mixes: rackEdits.filter(edit => edit.effectType === 'reverb').map(edit => edit.settings.mix), streamCount: streams.length };
+		});
+		await expect.poll(async () => (await capture()).peak).toBeGreaterThan(.25);
+		await commitInput(control('mix').getByRole('spinbutton'), '1');
+		await expect.poll(capture).toMatchObject({ mixes: [1], streamCount: 1 });
+		await expect.poll(async () => (await capture()).peak).toBeCloseTo(.052, 2);
+		await editor.getByRole('button', { name: 'Stop', exact: true }).press('Enter');
+		expect(errors).toEqual([]);
+	});
+});
 
 function parameter(dialog, label) {
 	const escaped = label.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');

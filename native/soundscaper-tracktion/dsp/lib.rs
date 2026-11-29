@@ -20,6 +20,7 @@ mod gate;
 mod noise_gate;
 #[cfg(not(target_arch = "wasm32"))]
 mod playback_effect;
+mod room_response;
 mod saved_compressor;
 mod saved_limiter;
 mod tremolo;

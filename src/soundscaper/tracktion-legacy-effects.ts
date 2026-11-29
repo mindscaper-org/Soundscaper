@@ -2,6 +2,7 @@
 
 import { liveParamRanges, validateLiveParamRanges } from '../common/editor/audacity-effects/live-capabilities.js';
 import { normalizeAudacityEffectParams } from '../common/editor/audacity-effects/manifest.js';
+import { effectSignalChannelCount } from '../common/editor/effect-signal-width.ts';
 import { AUDIO_EFFECT_DEFINITIONS, rackTailFrames } from '../common/editor/effects.js';
 import { BITCRUSHER_DITHER_MODES, BITCRUSHER_INTERPOLATION_MODES, BITCRUSHER_EFFECT_DEFINITION,
 	BITCRUSHER_MAXIMUM_BITS, BITCRUSHER_MINIMUM_BITS, BITCRUSHER_MAXIMUM_DOWNSAMPLING } from '../common/editor/first-party-effects/bitcrusher/definition.js';
@@ -33,14 +34,20 @@ type ChannelMapping = Readonly<Record<string, string>>;
 type RackOwner = Readonly<{ effectsActive?: boolean; effects: readonly RackEffect[] }>;
 const preserveChannels = { soundscaperPreserveChannels: true } as const;
 
-function activeEffect({ enabled, bypassed }: RackEffect): boolean {
-	return enabled !== false && bypassed !== true;
+function activeEffect({ enabled, bypassed, type, params }: RackEffect): boolean {
+	return enabled !== false && bypassed !== true && (type !== 'reverb' || rackParams(params).mix !== 0);
 }
 
-/** The rack's first width-setting processor determines its pre-fader tap width. */
+function rackParams(value: unknown): RackEffect {
+	return value && typeof value === 'object' ? value as RackEffect : {};
+}
+
+/** Negotiate channel widths in rack order, including a convolution insert's stereo output. */
 export function tracktionRackOutputWidth(owner: RackOwner | undefined, incoming: number, declared: number): number {
-	return owner?.effectsActive !== false && owner?.effects.some(effect => activeEffect(effect) && channelMode(effect))
-		? declared : incoming;
+	if (owner?.effectsActive === false) return incoming;
+	let output = incoming;
+	for (const stage of rackStages(owner?.effects.filter(activeEffect) ?? [], incoming, declared)) output = stage.output;
+	return output;
 }
 
 export function legacyTracktionEffects(effects: readonly RackEffect[], active: boolean,
@@ -52,6 +59,7 @@ export function legacyTracktionEffects(effects: readonly RackEffect[], active: b
 }
 
 function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'output' | undefined {
+	if (type === 'reverb') return undefined;
 	if (type === 'delay') {
 		const settings = params as Readonly<{ mix?: unknown }> | undefined;
 		return bounded(settings?.mix, 0.25, 1) > 0 ? 'speakers' : undefined;
@@ -61,6 +69,21 @@ function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'o
 	if (type === 'native-plugin' || type === 'bitcrusher' || type === 'tremolo' || type === 'audacity-echo'
 		|| isTracktionRackSettingsType(type) || (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
 	return undefined;
+}
+
+function* rackStages(effects: readonly RackEffect[], incoming: number, declared?: number) {
+	let signal = incoming;
+	let target = declared;
+	for (const effect of effects) {
+		const params = rackParams(effect.params);
+		const mode = channelMode(effect);
+		const input = mode ? target ?? signal : signal;
+		const output = effectSignalChannelCount({ type: effect.type, params }, input);
+		const mapping = mode && input !== signal ? effectChannelMapping(mode, signal, input) : undefined;
+		yield { effect, params, incoming: signal, output, mapping };
+		signal = output;
+		if (target !== undefined && effect.type === 'reverb') target = Math.max(target, output);
+	}
 }
 
 function effectChannelMapping(mode: NonNullable<ReturnType<typeof channelMode>>, incoming: number, declared: number): ChannelMapping {
@@ -87,20 +110,9 @@ export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => numbe
 
 function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls,
 	installedEffect = controls?.installedEffect, initialChannels = controls?.signalChannels ?? 2, clipId?: string) {
-	let signalChannels = initialChannels;
-	return effects.map((effect) => {
-		const { id, type, params } = effect;
-		const incoming = signalChannels;
-		let mapping: ChannelMapping | undefined;
-		if (controls && signalChannels !== controls.declaredChannels) {
-			const mode = channelMode(effect);
-			if (mode) {
-				mapping = effectChannelMapping(mode, signalChannels, controls.declaredChannels);
-				signalChannels = controls.declaredChannels;
-			}
-		}
+	return Array.from(rackStages(effects, initialChannels, controls?.declaredChannels), ({ effect, params: values, incoming, output: signalChannels, mapping }) => {
+		const { id, type } = effect;
 		if (type === 'native-plugin' && installedEffect) return installedEffect(effect, nextId(), mapping);
-		const values = params && typeof params === 'object' ? params as Readonly<Record<string, unknown>> : {};
 		if (type === 'audacity-invert') return polarity(nextId(), signalChannels);
 		if (type === 'gate') return gate(values, nextId(), incoming, controls?.detectorFor(id), mapping);
 		if (type === 'bitcrusher') return bitcrusher(values, nextId(), signalChannels, mapping);
@@ -136,7 +148,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 }
 
 function checkRackWidth(effects: readonly RackEffect[], channelCount: number): void {
-	if (channelCount > 2 && !effects.every(({ type }) => type !== 'compressor' && (type === 'audacity-invert' || type === 'delay'
+	if (channelCount > 2 && !effects.every(({ type }) => type !== 'compressor' && type !== 'reverb' && (type === 'audacity-invert' || type === 'delay'
 		|| type === 'gate' || type === 'bitcrusher' || type === 'tremolo' || type === 'audacity-echo' || type === 'eq'
 		|| isTracktionRackSettingsType(type) || isTracktionResonantFilter(type) || (typeof type === 'string' && isStandardFilterEffect(type))))) {
 		throw new UnsupportedTracktionProjection('This Soundscaper effect rack requires multichannel plug-in processing.');
@@ -195,7 +207,7 @@ function configuredInsert(type: TracktionRackSettingsType, values: RackEffect, i
 		const gate = type === 'noise-gate';
 		if (gate && (settings.gateFrequency ?? 0) >= sampleRate / 2) throw new RangeError('Noise Gate frequency must be below Nyquist.');
 		return element('PLUGIN', {
-			type: tracktionRackPluginTypes[type], id, enabled: true, ...preserveChannels, ...mapping,
+			type: tracktionRackPluginTypes[type], id, enabled: true, ...(type !== 'reverb' && preserveChannels), ...mapping,
 			...(gate ? { soundscaperNoiseGate: true, soundscaperGateProgrammeChannels: channels }
 				: { [type === 'audacity-bass-treble' ? 'soundscaperToneChannels' : 'soundscaperFilterChannels']: channels }),
 			soundscaperResetOnPlayheadJump: true, soundscaperRackId: rackId, ...settings,

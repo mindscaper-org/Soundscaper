@@ -3,6 +3,7 @@
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 
 import { createProjectSoloGainResolverV21, createProjectVcaGainResolverV21 } from '../common/editor/engine/project-strip-control-index-v21.ts';
+import { clipRackTrackInputChannelCounts } from '../common/editor/effect-signal-width.ts';
 import type { MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 import type { StripRef } from '../common/editor/parameter-address.ts';
@@ -46,10 +47,13 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	const width = (endpoint: MixerEndpointV21): number =>
 		(endpoint.kind === 'track' ? trackWidths.get(endpoint.id)
 			: endpoint.kind === 'mixer-node' ? busById.get(endpoint.id)?.channelCount : undefined) ?? project.masterChannels;
+	const clipWidths = clipRackTrackInputChannelCounts(project, trackWidths);
+	const expandedTrackWidth = (source: MixerEndpointV21, original: number): number =>
+		source.kind === 'track' ? Math.max(original, clipWidths.get(source.id) ?? original) : original;
 	const geometry = resolveTracktionRouteGeometry(edges, width, (source, incoming, declared) => {
 		const owner = source.kind === 'track' ? trackById.get(source.id)
 			: source.kind === 'mixer-node' ? busById.get(source.id) : project.master;
-		return tracktionRackOutputWidth(owner, incoming, declared);
+		return tracktionRackOutputWidth(owner, expandedTrackWidth(source, incoming), expandedTrackWidth(source, declared));
 	}, main.id);
 	const mainInput = geometry.inputWidth({ kind: 'output', id: main.id });
 	const addSend = (key: string, route: TracktionAuxRoute): void => {
@@ -131,7 +135,8 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		masterAuxInput,
 		mainAuxInput,
 		mainSpeakerMix: tracktionWideSpeakerMix(mainInput, main.channelCount),
-		inputWidth: geometry.inputWidth,
+		inputWidth: (source: MixerEndpointV21) => expandedTrackWidth(source, geometry.inputWidth(source)),
+		rackTargetWidth: (source: MixerEndpointV21) => expandedTrackWidth(source, width(source)),
 		panWidth(source: MixerEndpointV21): number {
 			const declared = width(source);
 			return declared > 2 ? declared : Math.min(2, geometry.rackWidth(source));

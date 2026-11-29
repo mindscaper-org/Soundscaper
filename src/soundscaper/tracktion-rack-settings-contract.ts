@@ -6,6 +6,7 @@ import { DEESSER_EFFECT_DEFINITION, isBandDynamicsEffect, MULTIBAND_COMPRESSOR_E
 	SAVED_COMPRESSOR_EFFECT_DEFINITION, SAVED_LIMITER_EFFECT_DEFINITION,
 	normalizeBandDynamicsParams, type DynamicsEffectType } from '../common/editor/first-party-effects/dynamics/definition.ts';
 import { NOISE_GATE_EFFECT_DEFINITION, normalizeNoiseGateParams } from '../common/editor/first-party-effects/standard/noise-gate-definition.ts';
+import { REVERB_EFFECT_DEFINITION } from '../common/editor/first-party-effects/reverb/definition.ts';
 import { readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 
@@ -15,6 +16,7 @@ export const tracktionRackPluginTypes = {
 	'multiband-compressor': 'soundscaperMultibandCompressor',
 	compressor: 'soundscaperSavedCompressor',
 	limiter: 'soundscaperSavedLimiter',
+	reverb: 'soundscaperRoomReverb',
 	'audacity-bass-treble': 'soundscaperBassTreble',
 	'audacity-classic-filters': 'soundscaperClassicFilter',
 	'audacity-compressor': 'soundscaperAudacityCompressor',
@@ -50,7 +52,7 @@ type Parameter = Readonly<{
 	even?: boolean;
 	options?: readonly Readonly<{ value: unknown }>[];
 }>;
-type AudacityRackType = Exclude<TracktionRackSettingsType, 'noise-gate' | 'compressor' | 'limiter' | DynamicsEffectType>;
+type AudacityRackType = Exclude<TracktionRackSettingsType, 'noise-gate' | 'compressor' | 'limiter' | 'reverb' | DynamicsEffectType>;
 
 export type TracktionRackSettingsCommand = Readonly<{
 	kind: 'setRackEffectSettings';
@@ -61,16 +63,18 @@ export type TracktionRackSettingsCommand = Readonly<{
 
 export type TracktionDynamicsAnalysisRequest = Readonly<{ kind: 'readDynamicsAnalysis'; rackId: string }>;
 
-const dynamicsRanges = {
+const editorRanges = {
 	'noise-gate': { ...NOISE_GATE_EFFECT_DEFINITION.ranges, stereoLink: [0, 1] },
 	deesser: DEESSER_EFFECT_DEFINITION.ranges,
 	'multiband-compressor': MULTIBAND_COMPRESSOR_EFFECT_DEFINITION.ranges,
 	compressor: SAVED_COMPRESSOR_EFFECT_DEFINITION.ranges,
 	limiter: SAVED_LIMITER_EFFECT_DEFINITION.ranges,
+	reverb: REVERB_EFFECT_DEFINITION.ranges,
 } as const;
 const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]>> = {
 	'noise-gate': ['lookahead'],
 	limiter: ['lookahead'],
+	reverb: ['decay', 'preDelay'],
 	'audacity-classic-filters': ['family', 'direction', 'order'],
 	'audacity-compressor': ['lookaheadMs'],
 	'audacity-limiter': ['lookaheadMs', 'limitTruePeaks'],
@@ -89,6 +93,7 @@ export function tracktionRackEffectId(scope: string, target: unknown, effect: st
 }
 
 export function canUpdateTracktionRackSettings(type: TracktionRackSettingsType, previous: Settings, next: Settings, sampleRate?: number): boolean {
+	if (type === 'reverb' && (previous.mix === 0 || next.mix === 0)) return false;
 	if (type === 'audacity-reverb' && sampleRate !== undefined && previous.preDelay !== undefined && next.preDelay !== undefined) {
 		return Math.round(previous.preDelay / 1000 * sampleRate) === Math.round(next.preDelay / 1000 * sampleRate);
 	}
@@ -104,8 +109,8 @@ function inRange(number: unknown, minimum: number, maximum: number): number is n
 }
 
 export function readTracktionRackSettings(type: TracktionRackSettingsType, value: unknown): Settings {
-	if (type === 'noise-gate' || type === 'compressor' || type === 'limiter' || isBandDynamicsEffect(type)) {
-		const ranges = dynamicsRanges[type];
+	if (type === 'noise-gate' || type === 'compressor' || type === 'limiter' || type === 'reverb' || isBandDynamicsEffect(type)) {
+		const ranges = editorRanges[type];
 		const settings = readClosedDomainRecord(value, 'Tracktion dynamics settings', Object.keys(ranges));
 		return Object.fromEntries(Object.entries(ranges).map(([field, [minimum, maximum]]) => {
 			const number = settings[field];
@@ -131,8 +136,9 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 		const { stereoLink, ...numeric } = normalizeNoiseGateParams(input);
 		return readTracktionRackSettings(type, { ...numeric, stereoLink: stereoLink === 'linked' ? 1 : 0 });
 	}
-	if (type === 'compressor' || type === 'limiter') {
-		const defaults = type === 'compressor' ? SAVED_COMPRESSOR_EFFECT_DEFINITION.defaults : SAVED_LIMITER_EFFECT_DEFINITION.defaults;
+	if (type === 'compressor' || type === 'limiter' || type === 'reverb') {
+		const defaults = type === 'reverb' ? REVERB_EFFECT_DEFINITION.defaults
+			: type === 'compressor' ? SAVED_COMPRESSOR_EFFECT_DEFINITION.defaults : SAVED_LIMITER_EFFECT_DEFINITION.defaults;
 		return readTracktionRackSettings(type, Object.fromEntries(Object.entries(defaults).map(([field, fallback]) =>
 			[field, input[field] === undefined ? fallback : input[field]])));
 	}

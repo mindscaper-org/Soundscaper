@@ -20,6 +20,7 @@ import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './maste
 import { multichannelGateCases, multichannelGateProject } from './multichannel_gate_fixture.ts';
 import { audacityDynamicsReference, audacityReverbTailProject, multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
+import { convolutionReverbCases, convolutionReverbProject } from './convolution_reverb_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
 import { savedCompressorAutomationProject, savedCompressorReference } from './saved_compressor_fixture.ts';
 import { savedLimiterCases, savedLimiterProject } from './saved_limiter_fixture.ts';
@@ -98,6 +99,21 @@ for (const scenario of multichannelRackCases) test(`Tracktion renders the multic
 			const actual = rendered.readFloatLE((frame * scenario.width + channel) * 4);
 			assert.ok(Math.abs(actual - plane[frame]!) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${plane[frame]}`);
 		}
+	}
+});
+
+for (const scenario of convolutionReverbCases) test(`Tracktion renders convolution Reverb on a ${scenario.label}`, async () => {
+	const { project, source, pcm, expected, end } = convolutionReverbProject(scenario);
+	const wave = pcm16Fixture(pcm, source.sampleRate);
+	const output = await renderLegacyRouting(project, source, 0, end, { wave });
+	for (const [channel, reference] of expected.entries()) {
+		let worst = 0;
+		let at = 0;
+		for (const [frame, sample] of reference.entries()) {
+			const error = Math.abs(output.readFloatLE((frame * 2 + channel) * 4) - sample);
+			if (error > worst) { worst = error; at = frame; }
+		}
+		assert.ok(worst < 2e-6, `channel ${channel}, frame ${at}: ${output.readFloatLE((at * 2 + channel) * 4)} versus ${reference[at]}`);
 	}
 });
 
