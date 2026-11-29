@@ -266,6 +266,13 @@ parameters and captures authenticated state with the new latency. A single edit
 publishes that state for Tracktion playback and export. Effect → JUCE selects
 the matching installed effect by stable ID.
 
+The Plugin Manager can open a vendor interface in an isolated editor instance
+restored from the selected track's saved effect. Main keeps the authenticated
+window capability and gives the editor an opaque, document-scoped lease.
+Closing the interface through Plugin Manager captures its state and updates the
+Tracktion rack in one undoable edit. Discard, navigation, or project replacement
+releases the window without publishing its draft state.
+
 ### Bundled JUCE effects
 
 The professional host build also produces `soundscaper_juce_effects.clap`,

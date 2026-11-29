@@ -179,7 +179,6 @@ export async function openTracktionWindow(options: {
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
 		ipcMain.removeHandler(SAVED_EFFECT_AVAILABILITY);
 		ipcMain.removeHandler(TRACKTION_EFFECT_AUTHORING);
-		effectAuthoring.dispose();
 		for (const channels of [tracktionPlaybackArchiveChannels, tracktionRenderArchiveChannels, tracktionRenderFileChannels]) {
 			for (const channel of Object.values(channels)) ipcMain.removeHandler(channel);
 		}
@@ -189,6 +188,7 @@ export async function openTracktionWindow(options: {
 		browserSession.unregisterPreloadScript(mediaPreload);
 		disposal = Promise.all([
 			service.dispose(), archives.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(),
+			effectAuthoring.dispose(),
 			libraryIpc.dispose().finally(() => options.projectLibrary.close()),
 		]).then(() => undefined);
 		return disposal;

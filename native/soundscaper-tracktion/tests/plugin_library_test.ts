@@ -96,6 +96,8 @@ test('Tracktion restores and edits authenticated state on the production helper 
 	let hostClosed = false;
 	let latency = 0;
 	let gain = 1;
+	let vendorCapability: string | null = null;
+	let hasVendorUi = false;
 	const savedState = Uint8Array.of(2);
 	const gainParameter = { index: 0, id: 'gain', name: 'Gain', label: '', minimumValue: 0.25, defaultValue: 0.5, maximumValue: 1, flags: 0 };
 	const runner = createNativePersistentPluginJobRunner({
@@ -105,7 +107,7 @@ test('Tracktion restores and edits authenticated state on the production helper 
 			async openPluginInstance() { return {}; },
 			async pluginLatencyFrames() { return latency; },
 			pluginAudioTopology() {
-				assert.ok(gain === 2 || gain === 4);
+				assert.ok(gain === 2 || gain === 3 || gain === 4);
 				return { inputChannels: 2, outputChannels: 2 };
 			},
 			async loadPluginState(_instance: unknown, input: Uint8Array) {
@@ -115,6 +117,19 @@ test('Tracktion restores and edits authenticated state on the production helper 
 				return true;
 			},
 			async savePluginState() { return Uint8Array.of(gain); },
+			async pluginCapabilities() { return { parameterCount: 1, hasVendorUi }; },
+			async openPluginVendorWindow(_instance: unknown, capability: string) {
+				assert.match(capability, /^[a-f0-9-]{36}\.[a-f0-9]{64}$/u);
+				vendorCapability = capability;
+				return true;
+			},
+			async closePluginVendorWindow(_instance: unknown, capability: string) {
+				assert.equal(capability, vendorCapability);
+				vendorCapability = null;
+				gain = 3;
+				latency = 64;
+				return true;
+			},
 			async describePluginParameters() { return [gainParameter]; },
 			async readPluginParameter(_instance: unknown, index: number) {
 				assert.equal(index, 0);
@@ -169,6 +184,13 @@ test('Tracktion restores and edits authenticated state on the production helper 
 		const edited = await processor.updateParameters([{ index: 0, value: 1 }], signal);
 		assert.deepEqual(edited, { bytes: Uint8Array.of(4), latencyFrames: 128 });
 		await assert.rejects(processor.process(input, output), /changed its latency/u);
+		assert.equal(await processor.openVendorWindow(), null);
+		hasVendorUi = true;
+		const captureVendor = await processor.openVendorWindow();
+		assert.ok(captureVendor);
+		assert.ok(vendorCapability);
+		assert.deepEqual(await captureVendor(), { bytes: Uint8Array.of(3), latencyFrames: 64 });
+		assert.equal(vendorCapability, null);
 	} finally {
 		await processor.close();
 	}
@@ -208,7 +230,50 @@ test('Tracktion parameter IPC refuses duplicate mutations and aborts outstanding
 	operations.revoke(owner);
 	await assert.rejects(pending, { name: 'AbortError' });
 	assert.deepEqual(await invoke(request), { bytes: state, latencyFrames: 12 });
-	operations.dispose();
+	await operations.dispose();
+});
+
+test('Tracktion vendor IPC owns one editor by document and releases it before shutdown', async () => {
+	const first = {};
+	const second = {};
+	const state = Uint8Array.of(3);
+	const edit = { bytes: state, latencyFrames: 12 };
+	let invoke: (owner: object, value: unknown) => Promise<unknown> = () => Promise.reject(new Error('Vendor IPC did not register.'));
+	let closed = 0;
+	let captured = 0;
+	const operations = registerTracktionEffectAuthoringIpc({
+		documentFor: owner => owner as object,
+		handle(_channel, listener) { invoke = async (owner, value) => await listener(owner, value); },
+	}, {
+		async catalog() { return []; }, async scan() { return []; }, async initialize() { return null; }, async parameters() { return []; },
+		async updateParameters() { return edit; },
+		vendor: {
+			async open() {
+				await Promise.resolve();
+				return {
+					async capture() { captured++; return edit; },
+					async close() { closed++; },
+				};
+			},
+		},
+	});
+	const request = { kind: 'openVendorWindow', identity: effect, sampleRate: 48_000, bytes: state };
+	const id = await invoke(first, request);
+	assert.equal(typeof id, 'string');
+	await assert.rejects(invoke(first, request), /busy/u);
+	assert.equal(await invoke(second, { kind: 'closeVendorWindow', id, save: true }), null);
+	assert.equal(closed, 0);
+	assert.deepEqual(await invoke(first, { kind: 'closeVendorWindow', id, save: true }), edit);
+	assert.equal(captured, 1);
+	assert.equal(closed, 1);
+	const opening = invoke(first, request);
+	operations.revoke(first);
+	await assert.rejects(opening, { name: 'AbortError' });
+	assert.equal(closed, 2);
+	await invoke(second, request);
+	await operations.dispose();
+	assert.equal(captured, 1);
+	assert.equal(closed, 3);
 });
 
 function mainPort(port: MessagePort): NativeMainMessagePort {

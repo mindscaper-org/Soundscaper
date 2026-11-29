@@ -43,6 +43,18 @@ test('Effect > JUCE selects Chorus and saves Tracktion parameters for the specif
 	await expect(parameter).toBeHidden();
 	await dialog.getByRole('button', { name: 'Plug-in parameters', exact: true }).click();
 	await expect(parameter).toHaveValue('1');
+	const openVendor = dialog.getByRole('button', { name: 'Open vendor interface' });
+	const closeVendor = dialog.getByRole('button', { name: 'Close vendor interface' });
+	await openVendor.click();
+	await expect(closeVendor).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'Add effect', exact: true })).toBeDisabled();
+	await dialog.getByRole('button', { name: 'Discard', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Plug-in parameters', exact: true }).click();
+	await expect(parameter).toHaveValue('1');
+	await openVendor.click();
+	await closeVendor.click();
+	await dialog.getByRole('button', { name: 'Plug-in parameters', exact: true }).click();
+	await expect(parameter).toHaveValue('0.75');
 	await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
 	await expect(dialog).toBeHidden();
 	await chooseNestedCommandAction(page, editor, 'Effect', ['JUCE', 'Chorus']);
@@ -60,6 +72,7 @@ function installTracktionEffectHost() {
 		{ id: 'i' + 'b'.repeat(15), name: 'JUCE Gain', vendor: 'Test host', format: 'clap', stableId: 'org.soundscaper.juce.gain', allowed: true },
 		{ id: installationId, name: 'JUCE Chorus', vendor: 'Test host', format: 'clap', stableId: identity.stableId, allowed: true },
 	];
+	let vendorState = null;
 	globalThis.soundscaperTracktion = {
 		checkSavedPlaybackEffects: async (effects) => effects.map(effect => effect.sha256 === identity.sha256),
 		effectAuthoring: {
@@ -77,6 +90,20 @@ function installTracktionEffectHost() {
 				const updated = Uint8Array.from(bytes);
 				for (const { index, value } of changes) updated[index] = Math.round(value * 100);
 				return { bytes: updated, latencyFrames: 32 };
+			},
+			vendor: {
+				open: async ({ bytes }) => {
+					if (vendorState) throw new Error('A vendor window is already open.');
+					vendorState = Uint8Array.from(bytes);
+					vendorState[0] = 75;
+					return 'fixture-window';
+				},
+				close: async (id, save) => {
+					if (id !== 'fixture-window' || !vendorState) throw new Error('Invalid vendor window.');
+					const updated = vendorState;
+					vendorState = null;
+					return save ? { bytes: updated, latencyFrames: 32 } : null;
+				},
 			},
 		},
 	};

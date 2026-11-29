@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { randomUUID } from 'node:crypto';
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import { readNativePluginParameterDescriptors, readNativePluginParameterValue } from '../src/common/editor/native-plugin-parameters.ts';
 import type { NativeMainMessagePort } from './native-audio-helper-adapter.ts';
@@ -13,7 +14,7 @@ type PendingRequest = Readonly<{
 	timer: ReturnType<typeof setTimeout>;
 }>;
 
-/** Keep the existing supervised plug-in RPC port in trusted main for a detached Tracktion render. */
+/** Keep the supervised audio and editor RPC port in trusted main. */
 export async function openTracktionProfessionalEffect(session: NativePluginPersistentSession, savedState?: Uint8Array): Promise<TracktionProfessionalEffectInstance | null> {
 	let port: NativeMainMessagePort;
 	try { port = claimControlPort(session); }
@@ -89,6 +90,21 @@ export async function openTracktionProfessionalEffect(session: NativePluginPersi
 		return session.authenticateState(reply);
 	}
 
+	async function captureState() {
+		if (!await topologyIsStereo()) throw new Error('The updated effect no longer exposes a stereo instance.');
+		return { bytes: await saveState(), latencyFrames: await readLatency() };
+	}
+
+	async function vendorCommand(kind: 'open-vendor-ui' | 'close-vendor-ui', windowHandleId: string): Promise<boolean> {
+		const reply = readClosedDomainRecord(await request(kind, { windowHandleId }), 'Tracktion vendor window',
+			['protocolVersion', 'kind', 'requestId', 'status']);
+		if (reply.protocolVersion === 1 && reply.kind === 'vendor-ui') {
+			if (reply.status === 'refused') return false;
+			if (reply.status === (kind === 'open-vendor-ui' ? 'opened' : 'closed')) return true;
+		}
+		throw new Error('The isolated Tracktion effect returned an invalid vendor window reply.');
+	}
+
 	async function describeParameters() {
 		const reply = readClosedDomainRecord(await request('parameters'), 'Tracktion effect parameters',
 			['protocolVersion', 'kind', 'requestId', 'parameters']);
@@ -126,6 +142,20 @@ export async function openTracktionProfessionalEffect(session: NativePluginPersi
 		return {
 			latencyFrames,
 			saveState,
+			async openVendorWindow() {
+				const capabilities = readClosedDomainRecord(await request('capabilities'), 'Tracktion effect capabilities',
+					['protocolVersion', 'kind', 'requestId', 'parameterCount', 'hasVendorUi']);
+				if (capabilities.protocolVersion !== 1 || capabilities.kind !== 'capabilities' || typeof capabilities.hasVendorUi !== 'boolean') {
+					throw new Error('The isolated Tracktion effect returned invalid capabilities.');
+				}
+				if (!capabilities.hasVendorUi) return null;
+				const capability = session.vendorWindowCapability(randomUUID());
+				if (!await vendorCommand('open-vendor-ui', capability)) return null;
+				return async () => {
+					if (!await vendorCommand('close-vendor-ui', capability)) throw new Error('The isolated Tracktion effect did not close its vendor window.');
+					return await captureState();
+				};
+			},
 			async readParameters(signal) {
 				const descriptions = await describeParameters();
 				const parameters = [];
@@ -148,8 +178,7 @@ export async function openTracktionProfessionalEffect(session: NativePluginPersi
 					await parameterValue('parameter-set', index, value);
 				}
 				signal.throwIfAborted();
-				if (!await topologyIsStereo()) throw new Error('The updated effect no longer exposes a stereo instance.');
-				return { bytes: await saveState(), latencyFrames: await readLatency() };
+				return await captureState();
 			},
 			async process(input, output) {
 				const frameCount = input[0].length;

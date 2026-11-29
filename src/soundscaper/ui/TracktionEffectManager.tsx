@@ -20,6 +20,7 @@ type Controller = TracktionEffectAuthoringController & Readonly<{ subscribe(list
 type Authoring = ReturnType<typeof createTracktionEffectAuthoring>;
 type EffectTarget = NonNullable<ReturnType<Authoring['target']>>;
 type ParameterState = Awaited<ReturnType<EffectTarget['openParameters']>>;
+type VendorEditor = Awaited<ReturnType<EffectTarget['openVendorWindow']>>;
 type Presentation = Readonly<{ copy: Readonly<Record<string, string>>; locale: string }>;
 
 export function openTracktionEffectManager(controller: Controller, authoring: Authoring, presentation: Presentation, requestedStableId?: string): () => void {
@@ -58,10 +59,12 @@ function TracktionEffectManagerDialog({ controller, authoring, target, requested
 	const [selected, setSelected] = useState('');
 	const [effectId, setEffectId] = useState('');
 	const [parameters, setParameters] = useState<ParameterState | null>(null);
+	const [vendorOpen, setVendorOpen] = useState(false);
 	const [busy, setBusy] = useState(true);
 	const [error, setError] = usePresentationFeedback(copy);
 	const pending = useRef(true);
 	const mounted = useRef(false);
+	const vendor = useRef<VendorEditor | null>(null);
 	useEffect(() => {
 		mounted.current = true;
 		void authoring.catalog().then(value => {
@@ -73,6 +76,11 @@ function TracktionEffectManagerDialog({ controller, authoring, target, requested
 			.finally(() => { pending.current = false; if (mounted.current) setBusy(false); });
 		return () => { mounted.current = false; };
 	}, [authoring, requestedStableId, setError]);
+	useEffect(() => () => {
+		const editor = vendor.current;
+		vendor.current = null;
+		if (editor) void editor.close(false).catch(console.error);
+	}, []);
 	useEffect(() => { if (sessionKey !== openedSession) close(); }, [sessionKey, openedSession, close]);
 
 	function run(operation: () => Promise<void>): void {
@@ -94,19 +102,40 @@ function TracktionEffectManagerDialog({ controller, authoring, target, requested
 		const editor = await target?.openParameters(id);
 		if (editor && mounted.current) setParameters(editor);
 	}
-	const dismiss = () => { if (!pending.current) close(); };
+	async function openVendor(id: string): Promise<void> {
+		const editor = await target?.openVendorWindow(id);
+		if (!editor) return;
+		if (!mounted.current) {
+			await editor.close(false);
+			return;
+		}
+		vendor.current = editor;
+		setParameters(null);
+		setVendorOpen(true);
+	}
+	async function finishVendor(save: boolean): Promise<void> {
+		const editor = vendor.current;
+		vendor.current = null;
+		try { await editor?.close(save); }
+		finally { if (mounted.current) setVendorOpen(false); }
+	}
+	const dismiss = () => {
+		if (pending.current) return;
+		if (vendor.current) run(async () => { await finishVendor(true); close(); });
+		else close();
+	};
 	return <AudioEditorDialogShell title={text.pluginManage} width={540} onClose={dismiss} closeOnEscape={!busy} closeOnOutside={!busy}
 		footer={<DialogFooter className="audio-editor-dialog-footer"
 			rightContent={<Button variant="secondary" onClick={dismiss} disabled={busy}>{copy.close ?? 'Close'}</Button>} />}>
 		<div className="kw-audio-editor-dialog__form" aria-busy={busy}>
 			<label className="kw-audio-editor-dialog__field">
 				<EditorControlLabel>{text.installedPlugins}</EditorControlLabel>
-				<select value={choice?.id ?? ''} disabled={busy || !choices.length} onChange={event => setSelected(event.currentTarget.value)}>
+				<select value={choice?.id ?? ''} disabled={busy || vendorOpen || !choices.length} onChange={event => setSelected(event.currentTarget.value)}>
 					<option value="">{text.choosePlugin}</option>
 					{choices.map(({ id, name, vendor, format }) => <option key={id} value={id}>{[name, vendor, format.toUpperCase()].filter(Boolean).join(' · ')}</option>)}
 				</select>
 			</label>
-			<Button variant="secondary" disabled={busy} onClick={() => run(async () => {
+			<Button variant="secondary" disabled={busy || vendorOpen} onClick={() => run(async () => {
 				const value = await authoring.scan();
 				if (!mounted.current) return;
 				setChoices(value);
@@ -114,14 +143,14 @@ function TracktionEffectManagerDialog({ controller, authoring, target, requested
 			})}>{text.scanPluginFolders}</Button>
 			{!busy && choices.length === 0 && <p>{text.noInstalledPlugins}</p>}
 			<p>{target?.name || text.selectAudioTrack}</p>
-			<Button variant="primary" disabled={busy || blocked || !target || !choice} onClick={() => run(async () => {
+			<Button variant="primary" disabled={busy || blocked || vendorOpen || !target || !choice} onClick={() => run(async () => {
 				const added = target && choice && await target.add(choice.id);
 				if (added && mounted.current) await editEffect(added);
 			})}>{copy.addEffect ?? 'Add effect'}</Button>
 			{attached.length > 0 && <>
 				<label className="kw-audio-editor-dialog__field">
 					<EditorControlLabel>{text.audioPluginEffects}</EditorControlLabel>
-					<select value={attachedSelection?.id ?? ''} disabled={busy} onChange={event => {
+					<select value={attachedSelection?.id ?? ''} disabled={busy || vendorOpen} onChange={event => {
 						setEffectId(event.currentTarget.value);
 						setParameters(null);
 					}}>
@@ -132,9 +161,15 @@ function TracktionEffectManagerDialog({ controller, authoring, target, requested
 						</option>)}
 					</select>
 				</label>
-				{attachedSelection && <Button variant="secondary" disabled={busy || blocked} onClick={() => run(() => editEffect(attachedSelection.id))}>
+				{attachedSelection && <Button variant="secondary" disabled={busy || blocked || vendorOpen} onClick={() => run(() => editEffect(attachedSelection.id))}>
 					{text.pluginParametersTitle}
 				</Button>}
+				{attachedSelection && target?.hasVendorWindows && !vendorOpen && <Button variant="secondary" disabled={busy || blocked}
+					onClick={() => run(() => openVendor(attachedSelection.id))}>{text.openVendorUi}</Button>}
+			</>}
+			{vendorOpen && <>
+				<Button variant="primary" disabled={busy || blocked} onClick={() => run(() => finishVendor(true))}>{text.closeVendorUi}</Button>
+				<Button variant="secondary" disabled={busy} onClick={() => run(() => finishVendor(false))}>{copy.savingDiscard ?? 'Discard'}</Button>
 			</>}
 			{attachedSelection && parameters && <TracktionEffectParameters parameters={parameters.parameters} disabled={busy || blocked}
 				title={text.pluginParametersTitle} empty={text.pluginParametersUnavailable} applyLabel={copy.applyEffect ?? 'Apply effect'}

@@ -64,6 +64,10 @@ export interface TracktionEffectAuthoringBridge {
 	initialize(request: Readonly<{ installationId: string; sampleRate: number }>): Promise<TracktionInitialEffectState | null>;
 	parameters(request: TracktionEffectStateRequest): Promise<readonly TracktionEffectParameter[]>;
 	updateParameters(request: TracktionEffectParameterUpdate): Promise<TracktionCapturedEffectState>;
+	readonly vendor?: Readonly<{
+		open(request: TracktionEffectStateRequest): Promise<string | null>;
+		close(id: string, save: boolean): Promise<TracktionCapturedEffectState | null>;
+	}>;
 }
 
 type Track = Readonly<{ revision: number; trackId: string }>;

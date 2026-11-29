@@ -19,13 +19,22 @@ export interface TracktionPluginLibrary extends TracktionOfflineEffectHost {
 		initialize(installationId: string, sampleRate: number, signal: AbortSignal): Promise<TracktionInitialEffectState | null>;
 		parameters(request: TracktionEffectStateRequest, signal: AbortSignal): Promise<readonly TracktionEffectParameter[]>;
 		updateParameters(request: TracktionEffectParameterUpdate, signal: AbortSignal): Promise<TracktionCapturedEffectState>;
+		readonly vendor?: Readonly<{
+			open(request: TracktionEffectStateRequest, signal: AbortSignal): Promise<TracktionEffectVendorLease | null>;
+		}>;
 	}>;
+}
+
+export interface TracktionEffectVendorLease {
+	capture(signal: AbortSignal): Promise<TracktionCapturedEffectState>;
+	close(): Promise<void>;
 }
 
 export interface TracktionProfessionalEffectInstance extends TracktionOfflineEffectInstance {
 	saveState(): Promise<Uint8Array>;
 	readParameters(signal: AbortSignal): Promise<readonly TracktionEffectParameter[]>;
 	updateParameters(changes: readonly TracktionEffectParameterChange[], signal: AbortSignal): Promise<TracktionCapturedEffectState>;
+	openVendorWindow(): Promise<(() => Promise<TracktionCapturedEffectState>) | null>;
 }
 
 type EditableHost = TracktionOfflineEffectInstance & Partial<TracktionProfessionalEffectInstance>;
@@ -84,17 +93,27 @@ export function createTracktionPluginLibrary(options: Readonly<{
 		return identityFor(installationId, live ? 'playback' : 'render');
 	}
 
-	async function withSavedEffect<T>(request: TracktionEffectStateRequest, signal: AbortSignal, run: (effect: EditableHost) => Promise<T>): Promise<T> {
+	async function openSavedEffect(request: TracktionEffectStateRequest, signal: AbortSignal) {
 		const { identity, sampleRate, bytes } = request;
 		const installationId = await exactInstallation(identity, 'playback');
 		signal.throwIfAborted();
 		const effect = installationId && await options.open(installationId, sampleRate, 128, bytes);
-		if (!effect) throw new Error('The saved stereo effect is unavailable.');
+		if (!installationId || !effect) throw new Error('The saved stereo effect is unavailable.');
+		return {
+			effect,
+			assertAllowed() {
+				if (!identityFor(installationId, 'playback')) throw new Error('The saved stereo effect is unavailable.');
+			},
+		};
+	}
+
+	async function withSavedEffect<T>(request: TracktionEffectStateRequest, signal: AbortSignal, run: (effect: EditableHost) => Promise<T>): Promise<T> {
+		const { effect, assertAllowed } = await openSavedEffect(request, signal);
 		try {
 			signal.throwIfAborted();
 			const result = await run(effect);
 			signal.throwIfAborted();
-			if (!identityFor(installationId, 'playback')) throw new Error('The saved stereo effect is unavailable.');
+			assertAllowed();
 			return result;
 		} finally { await effect.close(); }
 	}
@@ -147,6 +166,31 @@ export function createTracktionPluginLibrary(options: Readonly<{
 			updateParameters: (request, signal) => withSavedEffect(request, signal, async effect => {
 				if (!effect.updateParameters) throw new Error('The installed plug-in has no parameter control.');
 				return await effect.updateParameters(request.changes, signal);
+			}),
+			vendor: Object.freeze<NonNullable<NonNullable<TracktionPluginLibrary['authoring']>['vendor']>>({
+				async open(request, signal) {
+					const { effect, assertAllowed } = await openSavedEffect(request, signal);
+					let leased = false;
+					try {
+						signal.throwIfAborted();
+						const capture = await effect.openVendorWindow?.();
+						if (!capture) return null;
+						signal.throwIfAborted();
+						assertAllowed();
+						leased = true;
+						return {
+							async capture(closeSignal) {
+								assertAllowed();
+								closeSignal.throwIfAborted();
+								const captured = await capture();
+								closeSignal.throwIfAborted();
+								assertAllowed();
+								return captured;
+							},
+							close: () => effect.close(),
+						};
+					} finally { if (!leased) await effect.close(); }
+				},
 			}),
 		}),
 	});

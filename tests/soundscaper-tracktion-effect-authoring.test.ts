@@ -85,6 +85,28 @@ test('a parameter response that finishes after project activation cannot persist
 	assert.deepEqual(fixture.events, ['open', 'persist', 'commit', 'parameters', 'update']);
 });
 
+test('a vendor window publishes captured changes only when closed with save in its original project', async () => {
+	const fixture = authoringFixture();
+	const target = fixture.authoring.target();
+	assert.ok(target);
+	const effectId = await target.add(installationId);
+	assert.ok(effectId);
+	const discarded = await target.openVendorWindow(effectId);
+	await discarded.close(false);
+	assert.equal(fixture.project.revision, 1);
+	const saved = await target.openVendorWindow(effectId);
+	await saved.close(true);
+	assert.equal(fixture.project.revision, 2);
+	assert.equal(fixture.project.nativePluginStates[0]?.stateBody.sha256, createHash('sha256').update(changedBytes).digest('hex'));
+	const stale = await target.openVendorWindow(effectId);
+	fixture.reopen();
+	await assert.rejects(stale.close(true), /project changed/iu);
+	await stale.close(false);
+	assert.equal(fixture.project.revision, 2);
+	assert.deepEqual(fixture.events, ['open', 'persist', 'commit', 'vendor-open', 'vendor-discard', 'vendor-open',
+		'vendor-save', 'persist', 'commit', 'vendor-open', 'vendor-discard']);
+});
+
 function authoringFixture() {
 	let project = createSoundscaperProject({ id: 'song', sampleRate: 48_000,
 		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
@@ -122,6 +144,18 @@ function authoringFixture() {
 			assert.deepEqual(request, { identity, bytes, sampleRate: 48_000, changes: [{ index: 0, value: 0.75 }] });
 			onUpdate();
 			return { bytes: changedBytes, latencyFrames: 64 };
+		},
+		vendor: {
+			async open(request) {
+				assert.deepEqual(request.identity, identity);
+				events.push('vendor-open');
+				return 'vendor-id';
+			},
+			async close(id, save) {
+				assert.equal(id, 'vendor-id');
+				events.push(save ? 'vendor-save' : 'vendor-discard');
+				return save ? { bytes: changedBytes, latencyFrames: 64 } : null;
+			},
 		},
 	}, { async readNativePluginState(bodyId) { return bodies.get(bodyId) ?? null; },
 	async persistNativePluginState(received) {
