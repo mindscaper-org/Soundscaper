@@ -211,6 +211,10 @@ public:
 	void preparePlayback(int blockFrames, bool monoInput = false);
 	void primeHostedPlayback();
 	void prepareSystemOutput();
+#if !defined(__EMSCRIPTEN__)
+	bool preparePlaybackEffects(OfflineEffectHost&);
+	int servicePlaybackEffects();
+#endif
 	AudioHosts audioHosts();
 	AudioDevices audioDevices(const std::string& hostId);
 	enum class AudioSetupMode { validateInput, outputOnly };

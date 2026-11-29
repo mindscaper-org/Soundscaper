@@ -3,6 +3,7 @@
 import type { ProjectFeatureRequirementsReport } from '../common/editor/project-feature-requirement-types.ts'
 import { nativePluginOfflineInstanceIds } from '../common/editor/engine/native-plugin-offline-admission.ts'
 import { nativePluginRuntimeAvailable } from '../common/editor/native-plugin-realtime-node.js'
+import type { SoundscaperNativePluginState } from './editor-native-plugin-state.ts'
 import {
 	nativeStates, SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX,
 	soundscaperNativePluginFeatureId, soundscaperNativePluginRequirementId,
@@ -12,6 +13,7 @@ type DataRecord = Readonly<Record<string, unknown>>
 
 export function nativePluginCapabilitySets(
 	project: DataRecord,
+	hasSavedTracktionEffect?: (state: SoundscaperNativePluginState) => boolean,
 ): Readonly<{ known: ReadonlySet<string>; available: ReadonlySet<string> }> {
 	const known = new Set<string>()
 	const available = new Set<string>()
@@ -20,7 +22,8 @@ export function nativePluginCapabilitySets(
 	for (const state of states) {
 		const featureId = soundscaperNativePluginFeatureId(state.instanceId, state.format)
 		known.add(featureId)
-		if ((!active.has(state.instanceId) && state.bypassed) || nativePluginRuntimeAvailable(state.instanceId, state.format)) available.add(featureId)
+		if ((!active.has(state.instanceId) && state.bypassed) || nativePluginRuntimeAvailable(state.instanceId, state.format)
+			|| hasSavedTracktionEffect?.(state)) available.add(featureId)
 	}
 	return Object.freeze({ known, available })
 }

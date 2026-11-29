@@ -115,6 +115,9 @@ function testPluginLibrary(): TracktionPluginLibrary {
 		async catalog() { return found ? [{ ...installation, allowed }] : []; },
 		async scan() { found = true; return [{ ...installation, allowed }]; },
 		async select(id) { assert.ok(found && id === installation.id); allowed = true; return identity; },
+		async canOpenStereo(effect) {
+			return allowed && effect.format === identity.format && effect.stableId === identity.stableId && effect.sha256 === identity.sha256;
+		},
 		async openStereo(effect) {
 			assert.ok(allowed);
 			assert.deepEqual(effect, identity);

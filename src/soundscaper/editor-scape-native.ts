@@ -15,6 +15,7 @@ import {
 } from './editor-native-plugin-state-scape.ts';
 import { createSoundscaperProjectFeatureCompatibilityService } from
 	'./editor-project-feature-compatibility.ts';
+import type { SoundscaperProjectFeatureCompatibilityService } from './editor-project-feature-compatibility.ts';
 import { rebindSoundscaperProjectSourceIdentities } from './editor-project-feature-requirements.ts';
 import {
 	cloneSoundscaperProject,
@@ -28,10 +29,12 @@ export interface SoundscaperScapeNativeStore extends SoundscaperScapeNativePlugi
 }
 
 /** Bind portable archive I/O to the family-qualified Soundscaper baseline. */
-export function createSoundscaperScapeNativeRuntime() {
+export function createSoundscaperScapeNativeRuntime({ compatibility = createSoundscaperProjectFeatureCompatibilityService(), prepareCompatibility }: {
+	readonly compatibility?: SoundscaperProjectFeatureCompatibilityService;
+	readonly prepareCompatibility?: (project: unknown, options: Readonly<{ signal: AbortSignal }>) => Promise<void>;
+} = {}) {
 	const { copyFutureScapeArchive, exportScapeProject, importScapeProject, inspectScapeProject } =
 		deferredArchiveRuntime;
-	const compatibility = createSoundscaperProjectFeatureCompatibilityService();
 	const projectAssetExtension = createSoundscaperScapeProjectAssetExtension();
 	const loadProject = (value: unknown) => loadSoundscaperProject(value);
 	async function openWithRecovery<Result extends object>(input: ScapeProjectInput,
@@ -64,7 +67,12 @@ export function createSoundscaperScapeNativeRuntime() {
 			loadProject,
 			currentProjectSchemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 			currentProjectSchemaVersion: PROJECT_SCHEMA_VERSION,
-			projectFeatureCompatibility: compatibility,
+			projectFeatureCompatibility: prepareCompatibility ? {
+				async evaluate(project: unknown) {
+					await prepareCompatibility(project, { signal: options.signal });
+					return compatibility.evaluate(project);
+				},
+			} : compatibility,
 			projectAssetExtension,
 		}, retention)),
 		importScapeProject: async (

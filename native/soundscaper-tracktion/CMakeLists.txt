@@ -24,7 +24,7 @@ add_subdirectory("${tracktion_build_source}" tracktion EXCLUDE_FROM_ALL)
 find_program(SOUNDSCAPER_TRACKTION_RUSTC NAMES rustc REQUIRED)
 set(dsp_dir "${CMAKE_CURRENT_SOURCE_DIR}/dsp")
 set(dsp_sources "${dsp_dir}/lib.rs" "${dsp_dir}/curve.rs" "${dsp_dir}/fade.rs" "${dsp_dir}/fader.rs" "${dsp_dir}/filter.rs"
-	"${dsp_dir}/gate.rs" "${dsp_dir}/upsample.rs" "${dsp_dir}/warp.rs" "${dsp_dir}/rust-toolchain.toml")
+	"${dsp_dir}/gate.rs" "${dsp_dir}/playback_effect.rs" "${dsp_dir}/upsample.rs" "${dsp_dir}/warp.rs" "${dsp_dir}/rust-toolchain.toml")
 set(dsp_object "${CMAKE_CURRENT_BINARY_DIR}/soundscaper_dsp${CMAKE_CXX_OUTPUT_EXTENSION}")
 add_custom_command(OUTPUT "${dsp_object}"
 	COMMAND "${SOUNDSCAPER_TRACKTION_RUSTC}" --edition=2021 --crate-type=lib --emit=obj -Copt-level=3 -Cpanic=abort

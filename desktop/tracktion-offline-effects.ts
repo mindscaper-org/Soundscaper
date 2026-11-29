@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
+import type { TracktionSavedEffectIdentity } from '../src/soundscaper/tracktion-effect-contract.ts';
 
-export type TracktionOfflineEffectIdentity = Readonly<{ format: string; stableId: string; sha256: string }>;
+export type TracktionOfflineEffectIdentity = TracktionSavedEffectIdentity;
+export type TracktionEffectScope = 'playback' | 'render';
 export type TracktionStereoBlock = readonly [Float32Array, Float32Array];
 
 export interface TracktionOfflineEffectInstance {
@@ -13,7 +15,8 @@ export interface TracktionOfflineEffectInstance {
 
 /** Installed effect resolution and isolation belong to the trusted desktop host. */
 export interface TracktionOfflineEffectHost {
-	openStereo(identity: TracktionOfflineEffectIdentity, rate: number, maximumFrames: number, savedState?: Uint8Array): Promise<TracktionOfflineEffectInstance | null>;
+	openStereo(identity: TracktionOfflineEffectIdentity, rate: number, maximumFrames: number, savedState?: Uint8Array,
+		scope?: TracktionEffectScope): Promise<TracktionOfflineEffectInstance | null>;
 }
 
 export interface TracktionOfflineEffectRender {
@@ -29,7 +32,7 @@ const FORMATS = new Set(['clap', 'vst3', 'vst2', 'au', 'ladspa', 'lv2']);
 const SHA256 = /^[a-f0-9]{64}$/u;
 
 export function createTracktionOfflineRender(host?: TracktionOfflineEffectHost,
-	loadState?: (digest: string) => Promise<Uint8Array>): TracktionOfflineEffectRender {
+	loadState?: (digest: string) => Promise<Uint8Array>, scope: TracktionEffectScope = 'render'): TracktionOfflineEffectRender {
 	const instances = new Map<number, TracktionOfflineEffectInstance>();
 	let sequence = 0;
 	let created = 0;
@@ -57,12 +60,12 @@ export function createTracktionOfflineRender(host?: TracktionOfflineEffectHost,
 					throw new TypeError('Invalid Tracktion effect instance or block size.');
 				}
 				created = id;
-				const identity = readIdentity(request);
+				const identity = readTracktionEffectIdentity(request);
 				const rate = boundedInt(request.sampleRate, 8_000, 192_000);
 				try {
 					const state = stateSha256 === undefined ? undefined : await loadState?.(stateSha256);
 				if (disposed || (stateSha256 !== undefined && !state)) return reply(false);
-					const instance = await host?.openStereo(identity, rate, MAXIMUM_FRAMES, state);
+				const instance = await host?.openStereo(identity, rate, MAXIMUM_FRAMES, state, scope);
 					if (!instance) return reply(false);
 					if (disposed) {
 						await instance.close();
@@ -113,7 +116,7 @@ export function createTracktionOfflineRender(host?: TracktionOfflineEffectHost,
 	return { respond, dispose };
 }
 
-function readIdentity(value: Record<string, unknown>): TracktionOfflineEffectIdentity {
+export function readTracktionEffectIdentity(value: Record<string, unknown>): TracktionOfflineEffectIdentity {
 	const { format, stableId, sha256 } = value;
 	if (typeof format !== 'string' || !FORMATS.has(format) || typeof stableId !== 'string' || stableId.length === 0
 		|| stableId.includes('\0') || Buffer.byteLength(stableId, 'utf8') > 512

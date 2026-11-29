@@ -239,9 +239,18 @@ For a desktop Tracktion WAV export, the renderer makes a temporary Edit with
 the active stereo rack entries. The archive staging step verifies the saved
 state by SHA-256. The isolated host restores those bytes into the exact allowed
 installation and reports its current topology and latency before Tracktion
-starts processing. Export is available from the read-only workspace for projects
-with active saved effects. Bypassed rack entries stay in the Soundscaper
-document while Tracktion plays the timeline.
+starts processing. File Open checks whether the exact saved stereo effects are
+available for live playback. The normal Play and Play Selection commands restore
+the saved state for the selected device. Bypassed rack entries stay in the
+Soundscaper document while Tracktion plays the timeline.
+
+The native peer can prepare a live stereo effect binding for a stopped Tracktion
+graph. The Rust queue accepts and returns 128-frame stereo blocks. It reports a
+delay of one device callback rounded up to a multiple of 128 frames, plus four
+effect blocks, through Tracktion's plug-in latency calculation. The utility
+session services the isolated host between transport requests. Play and seek
+advance the queue's generation so a late result cannot enter the new timeline
+position.
 
 ### Bundled JUCE effects
 

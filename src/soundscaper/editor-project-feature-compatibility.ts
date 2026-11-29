@@ -19,13 +19,16 @@ import {
 } from './editor-project.ts'
 import { validateSoundscaperProject } from './editor-project-validation.ts'
 import { nativePluginCapabilitySets } from './editor-native-plugin-playback.ts'
+import type { SoundscaperNativePluginState } from './editor-native-plugin-state.ts'
 
 export interface SoundscaperProjectFeatureCompatibilityService {
 	readonly evaluate: (project: unknown) => ProjectFeatureRequirementsReport | null
 }
 
 /** Evaluate only exact baseline documents against the selected Soundscaper capability set. */
-export function createSoundscaperProjectFeatureCompatibilityService():
+export function createSoundscaperProjectFeatureCompatibilityService(
+	hasSavedTracktionEffect?: (projectId: string, state: SoundscaperNativePluginState) => boolean,
+):
 Readonly<SoundscaperProjectFeatureCompatibilityService> {
 	const capability = editorProjectFeatureCapabilityProfileDefinition(
 		SOUNDSCAPER_PROJECT_FEATURE_CAPABILITY_PROFILE,
@@ -40,7 +43,8 @@ Readonly<SoundscaperProjectFeatureCompatibilityService> {
 		if (!isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return null
 		validateSoundscaperProject(project)
 		const exact = project as SoundscaperProject
-		const native = nativePluginCapabilitySets(exact as unknown as Readonly<Record<string, unknown>>)
+		const native = nativePluginCapabilitySets(exact as unknown as Readonly<Record<string, unknown>>,
+			hasSavedTracktionEffect && (state => hasSavedTracktionEffect(exact.id, state)))
 		const exactKnown = new Set([...knownFeatureIds, ...native.known])
 		const exactAvailable = new Set([...availableFeatureIds, ...native.available])
 		return evaluateProjectFeatureRequirements(exact.featureRequirements, {

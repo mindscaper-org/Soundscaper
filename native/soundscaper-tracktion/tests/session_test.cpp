@@ -2,6 +2,9 @@
 
 #include "browser_save_reuse_test.h"
 #include "hosted_playback_end_test.h"
+#if !defined(__EMSCRIPTEN__)
+#include "live_effect_playback_test.h"
+#endif
 #include "project_archive.h"
 #include "session_test_support.h"
 #include "session.h"
@@ -530,6 +533,9 @@ int main()
 		verifyRangeDelete(root);
 		verifyHostedRecording(root);
 		verifyOfflineEffect(root);
+#if !defined(__EMSCRIPTEN__)
+		test::verifyLiveEffectPlayback(root);
+#endif
 		root.deleteRecursively();
 		std::cout << "Tracktion session editing, rendering and hosted playback passed.\n";
 		return 0;

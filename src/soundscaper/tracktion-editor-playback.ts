@@ -5,15 +5,16 @@ import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { createSoundscaperProject } from './editor-project.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
-import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
+import type { TracktionEditProjection, TracktionPlaybackArchiveProjection } from './tracktion-edit-projection.ts';
 import type { TracktionLiveEdit } from './tracktion-editor-edit.ts';
 import type { TracktionEditorPlayback } from './tracktion-editor-engine.ts';
+import type { TracktionSavedEffectAvailability } from './tracktion-effect-contract.ts';
 import type { TracktionOpenedProject, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
 
 type PlaybackUpload = TracktionDesktopArchiveUpload<TracktionOpenedProject>;
-interface DesktopPlaybackBridge extends TracktionProjectBridge {
-	beginPlaybackArchive(request: Readonly<{ maximumBytes: number; playbackRate: number }>): Promise<Readonly<{ writeId: string; chunkSize: number }>>;
+interface DesktopPlaybackBridge extends TracktionProjectBridge, Partial<TracktionSavedEffectAvailability> {
+	beginPlaybackArchive(request: TracktionPlaybackArchiveProjection & Readonly<{ maximumBytes: number }>): Promise<Readonly<{ writeId: string; chunkSize: number }>>;
 	writePlaybackArchive: PlaybackUpload['write'];
 	finishPlaybackArchive: PlaybackUpload['finish'];
 	abortPlaybackArchive: PlaybackUpload['abort'];
@@ -23,6 +24,7 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 	audition: TracktionEditorPlayback;
 } {
 	const desktop = (globalThis as typeof globalThis & { soundscaperTracktion?: DesktopPlaybackBridge }).soundscaperTracktion;
+	const supportsSavedEffects = typeof desktop?.checkSavedPlaybackEffects === 'function';
 	const host = desktop ? desktopPlayback(desktop, store) : webPlayback(store);
 	const serializeTransport = serializeTracktionOperations();
 	const replaced = new Set<(sessionId: string) => void>();
@@ -33,11 +35,15 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 		serializeTransport,
 		onSessionReplaced(listener) { replaced.add(listener); return () => { replaced.delete(listener); }; },
 		async open(project, signal, rate) {
-			const projection = rate === undefined ? undefined : { playbackRate: rate };
+			const projection = rate !== undefined || supportsSavedEffects
+				? { ...(rate !== undefined && { playbackRate: rate }), ...(supportsSavedEffects && { renderNativePlugins: true }) } : undefined;
 			const { readTracktionEditorEdit, readTracktionLiveEdit } = await import('./tracktion-editor-edit.ts');
-			const staged = (rate ?? 1) === 1 ? readTracktionLiveEdit(project) : readTracktionEditorEdit(project, projection);
+			const staged = (rate ?? 1) === 1 ? readTracktionLiveEdit(project, projection) : readTracktionEditorEdit(project, projection);
 			if (!staged) return null;
-			const opened = await host.stage(staged.project, signal, projection);
+			const savedEffects = staged.effectStateBodies.size > 0;
+			const snapshot = savedEffects ? (await import('./tracktion-saved-plugin-projection.ts')).projectForTracktionSavedEffectArchive(
+				staged.project, staged.effectStateBodies) : staged.project;
+			const opened = await host.stage(snapshot, signal, supportsSavedEffects ? { ...projection, renderNativePlugins: savedEffects } : projection);
 			if (opened) {
 				const previous = currentSession;
 				currentSession = opened.sessionId;
@@ -52,7 +58,7 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 			if (current?.sessionId !== sessionId) return false;
 			const { readTracktionLiveEdit, tracktionLiveClipMove } = await import('./tracktion-editor-edit.ts');
 			if (signal?.aborted) return false;
-			const next = readTracktionLiveEdit(project)?.liveEdit;
+			const next = readTracktionLiveEdit(project, { renderNativePlugins: supportsSavedEffects })?.liveEdit;
 			const change = next && tracktionLiveClipMove(current.edit, next);
 			if (!change || !next) return false;
 			if (change === 'unchanged') return true;
@@ -112,15 +118,16 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 			listener(id, message, clipboard);
 		}) }),
 		stage: (project: SoundscaperProject, signal: AbortSignal, projection?: TracktionEditProjection) => serializeUpload(async () => {
+			const savedEffects = projection?.renderNativePlugins === true;
 			const opened = await uploadDesktopTracktionArchive({
-				begin: (maximumBytes) => desktop.beginPlaybackArchive({ maximumBytes, playbackRate: projection?.playbackRate ?? 1 }),
+				begin: (maximumBytes) => desktop.beginPlaybackArchive({ maximumBytes, playbackRate: projection?.playbackRate ?? 1, ...(savedEffects && { savedEffects }) }),
 				write: desktop.writePlaybackArchive, abort: desktop.abortPlaybackArchive,
 				finish: (writeId) => serialize(async () => {
 					const complete = await desktop.finishPlaybackArchive(writeId);
 					sessionId = complete.result.sessionId;
 					return complete;
 				}),
-			}, project, store, signal);
+			}, project, store, signal, savedEffects);
 			return opened;
 		}),
 		dispose: () => serialize(async () => {

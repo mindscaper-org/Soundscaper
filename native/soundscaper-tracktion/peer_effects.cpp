@@ -66,6 +66,12 @@ private:
 
 PeerEffectHost::PeerEffectHost(std::function<juce::var(const juce::var&)> request) : transact(std::move(request)) {}
 
+void PeerEffectHost::disconnect()
+{
+	std::lock_guard lock(stream);
+	connected = false;
+}
+
 std::unique_ptr<OfflineEffectInstance> PeerEffectHost::openStereo(const OfflineEffectIdentity& key, int rate, int frames)
 {
 	if (frames != maximumFrames || instances == std::numeric_limits<int>::max()) return {};
@@ -84,9 +90,10 @@ std::unique_ptr<OfflineEffectInstance> PeerEffectHost::openStereo(const OfflineE
 
 juce::var PeerEffectHost::exchange(juce::DynamicObject::Ptr request)
 {
-	// Only detached render jobs call the broker. The ordinary I/O thread is
-	// waiting for the message-thread command to finish while this exchange runs.
+	// Render jobs and playback service commands own the wire during a command.
+	// The audio callback exchanges PCM through the live queue.
 	std::lock_guard lock(stream);
+	if (!connected) return {};
 	if (sequence == std::numeric_limits<int>::max()) throw std::runtime_error("Too many Tracktion effect requests");
 	request->setProperty("sequence", ++sequence);
 	const auto reply = transact(juce::var(request.get()));

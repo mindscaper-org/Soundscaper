@@ -481,7 +481,7 @@ async function importScapeProjectAttempt(input, store, options, remapAllSources)
  *   canonicalProjectDigest?: boolean | 'reopen', loadProject?: (project: unknown) => { project: Record<string, unknown>, readOnly: boolean },
  *   currentProjectSchemaFamily?: import('./project-schema-identity.ts').ProjectSchemaFamily,
  *   currentProjectSchemaVersion?: number,
- *   projectFeatureCompatibility?: { evaluate: (project: unknown) => import('./project-feature-requirement-types.ts').ProjectFeatureRequirementsReport | null },
+ *   projectFeatureCompatibility?: { evaluate: (project: unknown) => import('./project-feature-requirement-types.ts').ProjectFeatureRequirementsReport | null | PromiseLike<import('./project-feature-requirement-types.ts').ProjectFeatureRequirementsReport | null> },
  *   projectAssetExtension?: import('./scape-project-asset-extension.ts').ScapeProjectAssetExtension,
  * }} options
  * @param {{ retain?: (settlement: PromiseLike<unknown>) => void }} retention
@@ -503,9 +503,11 @@ export async function inspectScapeProject(input, store = null, options = {}, ret
 				additionalSourceKinds: assetExtension?.sourceKinds,
 			});
 		}
-		const featureRequirementsCompatibility = !loaded.readOnly && options.projectFeatureCompatibility
-			? options.projectFeatureCompatibility.evaluate(loaded.project)
+		const compatibility = options.projectFeatureCompatibility;
+		const featureRequirementsCompatibility = !loaded.readOnly && compatibility
+			? await awaitScapeReadOperation(() => compatibility.evaluate(loaded.project), signal)
 			: null;
+		throwIfScapeAborted(signal);
 		// Opaque foreign/future custody must not query a current-family store by
 		// an id whose domain was deliberately not admitted.
 		const existing = !loaded.readOnly && store?.loadProject

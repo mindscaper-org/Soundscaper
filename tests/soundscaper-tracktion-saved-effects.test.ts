@@ -10,6 +10,7 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { readTracktionEditorEdit, readTracktionLiveEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
 import { stageLegacyTracktionArchive } from '../src/soundscaper/tracktion-legacy-archive.ts';
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
+import { createTracktionSavedEffectAdmission } from '../src/soundscaper/tracktion-saved-effect-admission.ts';
 import { rewriteScapeManifest } from './helpers/scape-archive-rewrite.js';
 
 test('a bypassed saved effect keeps the ordinary Tracktion timeline and its authored state', async () => {
@@ -21,6 +22,34 @@ test('a bypassed saved effect keeps the ordinary Tracktion timeline and its auth
 		assert.doesNotMatch(snapshot.liveEdit.xml, /soundscaperOfflineEffect/u);
 		assert.deepEqual(snapshot.project.nativePluginStates[0]?.stateBody, stateBody);
 		assert.throws(() => buildLegacyTracktionEdit(project), /plug-in state/u);
+	} finally { await store.close(); }
+});
+
+test('the desktop inspects and plays an active saved effect when its exact installation is admitted', async () => {
+	const { project, store, identity } = await tracktionSavedPluginProject();
+	let allowed = true;
+	let calls = 0;
+	const admission = createTracktionSavedEffectAdmission({
+		async checkSavedPlaybackEffects(effects) {
+			assert.deepEqual(effects, [{ format: identity.format, stableId: identity.stablePluginId, sha256: identity.binarySha256 }]);
+			calls += 1;
+			return [allowed];
+		},
+	});
+	const compatibility = createSoundscaperProjectFeatureCompatibilityService(admission.available);
+	const runtime = createSoundscaperScapeNativeRuntime({ compatibility, prepareCompatibility: admission.prepare });
+	const playback = createSoundscaperPlaybackProjectService({ compatibility, prepareProjectForActivation: admission.prepare });
+	const options = { signal: new AbortController().signal };
+	try {
+		const { blob } = await runtime.exportScapeProject(project, store);
+		assert.ok(blob instanceof Blob);
+		const report = await runtime.inspectScapeProject(blob, null, options, { retain() {} });
+		assert.equal(report.featureRequirementsCompatibility?.compatible, true);
+		assert.equal(playback.projectForPlayback(project).project.nativePluginStates[0]?.continuity, 'live');
+		allowed = false;
+		await playback.prepareProjectForActivation?.(project, options);
+		assert.equal(playback.projectForPlayback(project).project.nativePluginStates[0]?.continuity, 'bypass');
+		assert.equal(calls, 2);
 	} finally { await store.close(); }
 });
 

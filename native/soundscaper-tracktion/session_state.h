@@ -35,7 +35,7 @@ std::optional<IndexedClip> describeClipPlacement(const te::AudioTrack&, te::Clip
 
 void registerSessionEffectPlugins(te::Engine&);
 bool hasEnabledOfflineEffect(te::Edit&);
-void requireLiveEffectSupport(te::Edit&);
+void requireLiveEffectSupport(te::Edit&, int sampleRate = 0, int deviceFrames = 0);
 #if JUCE_WASM
 void prepareHostedStretchProxies(te::Edit&);
 #endif
@@ -187,6 +187,10 @@ struct Session::State
 	std::optional<Recording> recording;
 #if ! JUCE_WASM
 	std::unique_ptr<LiveInput> liveInput;
+	std::vector<te::Plugin::Ptr> playbackEffects;
+	std::pair<int, int> playbackEffectFormat() const;
+	void clearPlaybackEffects();
+	void resetPlaybackEffectClock() noexcept;
 #endif
 	std::optional<InterruptedTake> recoveredRecording;
 	std::unique_ptr<juce::Timer> deviceLossMonitor;

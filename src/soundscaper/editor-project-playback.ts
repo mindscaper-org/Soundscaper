@@ -16,6 +16,7 @@ import {
 } from '../common/editor/track-folder-media-runtime.ts'
 import {
 	createSoundscaperProjectFeatureCompatibilityService,
+	type SoundscaperProjectFeatureCompatibilityService,
 } from './editor-project-feature-compatibility.ts'
 import {
 	createSoundscaperOpaqueCustodyConsumerProject,
@@ -30,9 +31,14 @@ import { projectNativePluginPlayback } from './editor-native-plugin-playback.ts'
 const EMPTY = Object.freeze([]) as readonly string[]
 
 /** Apply exact baseline compatibility before any transient playback or delivery projection. */
-export function createSoundscaperPlaybackProjectService({ renderSavedNativePlugins = false } = {}): PlaybackProjectService {
-	const compatibility = createSoundscaperProjectFeatureCompatibilityService()
+export function createSoundscaperPlaybackProjectService({ renderSavedNativePlugins = false,
+	compatibility = createSoundscaperProjectFeatureCompatibilityService(), prepareProjectForActivation }: {
+	readonly renderSavedNativePlugins?: boolean
+	readonly compatibility?: SoundscaperProjectFeatureCompatibilityService
+	readonly prepareProjectForActivation?: PlaybackProjectService['prepareProjectForActivation']
+} = {}): PlaybackProjectService {
 	return Object.freeze({
+		...(prepareProjectForActivation && { prepareProjectForActivation }),
 		projectForPlayback,
 		projectForAudioRenderedFallbackDelivery,
 		projectForVideoRenderedFallbackDelivery,

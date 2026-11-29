@@ -1,12 +1,23 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { normalizeNativePluginEffect } from '../common/editor/native-plugin-effect.ts';
+import { soundscaperNativePluginFeatureId } from './editor-native-plugin-requirements.ts';
 import type { SoundscaperNativePluginState } from './editor-native-plugin-state.ts';
+import type { SoundscaperProject } from './editor-project-validation.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 
 export function tracktionSavedPluginStatePath(sha256: string): string {
 	return `media/plugin-state-${sha256}.bin`;
+}
+
+export function projectForTracktionSavedEffectArchive(project: SoundscaperProject, bodies: ReadonlySet<string>): SoundscaperProject {
+	if (!project.nativePluginStates.length) return project;
+	const omitted = new Set(project.nativePluginStates.flatMap(({ stateBody, instanceId, format }) =>
+		bodies.has(stateBody.bodyId) ? [] : [soundscaperNativePluginFeatureId(instanceId, format)]));
+	return { ...project, nativePluginStates: project.nativePluginStates.filter(({ stateBody }) => bodies.has(stateBody.bodyId)),
+		featureRequirements: { ...project.featureRequirements,
+			requirements: project.featureRequirements.requirements.filter(({ featureId }) => !omitted.has(featureId)) } };
 }
 
 /** Resolve rack references to exact saved identities for an isolated desktop render. */

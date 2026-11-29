@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
-import { isTracktionPlaybackRate } from '../src/soundscaper/tracktion-edit-projection.ts';
+import { isTracktionPlaybackRate, type TracktionPlaybackArchiveProjection } from '../src/soundscaper/tracktion-edit-projection.ts';
 import type { TracktionOpenedProject } from '../src/soundscaper/tracktion-project-contract.ts';
 import type { createTracktionArchiveUploads, TracktionArchiveConsumer } from './tracktion-archive-uploads.ts';
 import type { TracktionProjectService } from './tracktion-project-service.ts';
@@ -28,15 +28,17 @@ type ArchiveUploads<Context, Result> = ReturnType<typeof createTracktionArchiveU
 /** Use the shell's current-window and main-document IPC handler. */
 export function registerTracktionProjectIpc(options: TracktionIpcScope & {
 	readonly service: TracktionProjectService;
-	readonly archives: ArchiveUploads<number, TracktionOpenedProject>;
+	readonly archives: ArchiveUploads<TracktionPlaybackArchiveProjection, TracktionOpenedProject>;
 }) {
 	const { handle, ownerFor, service, archives } = options;
 	handle(TRACKTION_PROJECT_REQUEST, (event, value) => service.request(ownerFor(event), value));
 	registerTracktionArchiveIpc(options, tracktionPlaybackArchiveChannels, archives, (value) => {
-		const { maximumBytes, playbackRate } = readClosedDomainRecord(value, 'Tracktion playback archive admission', ['maximumBytes', 'playbackRate']);
+		const { maximumBytes, playbackRate, savedEffects } = readClosedDomainRecord(value, 'Tracktion playback archive admission',
+			['maximumBytes', 'playbackRate', 'savedEffects'], ['maximumBytes', 'playbackRate']);
 		if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
-		return { maximumBytes, context: playbackRate };
-	}, (event) => (source, playbackRate, signal) => service.openPlayback(ownerFor(event), source, playbackRate, signal));
+		if (savedEffects !== undefined && typeof savedEffects !== 'boolean') throw new TypeError('Invalid Tracktion saved effect projection.');
+		return { maximumBytes, context: { playbackRate, ...(savedEffects === true && { savedEffects }) } };
+	}, (event) => (source, projection, signal) => service.openPlayback(ownerFor(event), source, projection, signal));
 }
 
 export function registerTracktionArchiveIpc<Context, Result>(scope: Pick<TracktionIpcScope, 'handle' | 'documentFor'>,

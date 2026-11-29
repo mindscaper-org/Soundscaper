@@ -19,15 +19,15 @@ export function readTracktionEditorEdit(input: unknown, projection?: TracktionEd
 	}
 }
 
-export function readTracktionLiveEdit(input: unknown) {
+export function readTracktionLiveEdit(input: unknown, projection?: TracktionEditProjection) {
 	const clips = new Map<number, TracktionWavePlacement>();
-	const snapshot = readTracktionEditorEdit(input, undefined, clips);
+	const snapshot = readTracktionEditorEdit(input, projection, clips);
 	if (!snapshot) return null;
-	const { edit, project, media, omitMedia } = snapshot;
+	const { edit, project, media, omitMedia, effectStateBodies } = snapshot;
 	const sources = [...media].flatMap(([id, { path, source }]) => omitMedia(id) ? [] : [
 		[path, id, source.storageKey, source.sampleRate, source.channelCount, source.frameCount, source.sampleFormat, source.chunkFrames],
 	]);
-	return { project, liveEdit: { xml: edit, clips, mediaKey: JSON.stringify(sources) } };
+	return { project, effectStateBodies, liveEdit: { xml: edit, clips, mediaKey: JSON.stringify(sources) } };
 }
 
 export type TracktionLiveEdit = NonNullable<ReturnType<typeof readTracktionLiveEdit>>['liveEdit'];

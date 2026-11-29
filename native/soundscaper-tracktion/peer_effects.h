@@ -16,6 +16,7 @@ class PeerEffectHost final : public OfflineEffectHost
 public:
 	explicit PeerEffectHost(std::function<juce::var(const juce::var&)>);
 	std::unique_ptr<OfflineEffectInstance> openStereo(const OfflineEffectIdentity&, int sampleRate, int maximumFrames) override;
+	void disconnect();
 
 private:
 	juce::var exchange(juce::DynamicObject::Ptr);
@@ -24,5 +25,6 @@ private:
 	std::mutex stream;
 	int sequence = 0;
 	int instances = 0;
+	bool connected = true;
 };
 }

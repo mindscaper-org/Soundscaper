@@ -9,7 +9,7 @@ import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import type { NativeMainMessagePort } from '../../../desktop/native-audio-helper-adapter.ts';
 import { createNativePersistentPluginJobRunner } from '../../../desktop/native-helper-persistent-plugin-job.js';
 import { openNativePersistentPluginSession } from '../../../desktop/native-plugin-helper-adapter.ts';
-import { DesktopPluginRegistry } from '../../../desktop/plugin-registry.ts';
+import { DesktopPluginRegistry, type PluginScanObservation } from '../../../desktop/plugin-registry.ts';
 import { createTracktionPluginLibrary } from '../../../desktop/tracktion-plugin-library.ts';
 import { openTracktionProfessionalEffect } from '../../../desktop/tracktion-professional-effect-host.ts';
 
@@ -19,14 +19,15 @@ const binaryPath = join(tmpdir(), 'tracktion-fixture.clap');
 test('Tracktion attaches only exact stereo effect installations admitted by the desktop registry', async () => {
 	const blocked = new Set<string>();
 	const registry = new DesktopPluginRegistry({ isQuarantined: (digest) => blocked.has(digest) });
-	const admission = registry.record({
+	const observation: PluginScanObservation = {
 		format: effect.format, stableId: effect.stableId, bundleStableIds: [effect.stableId],
 		platform: process.platform, architecture: process.arch, name: 'Gain', vendor: 'Fixture', version: '1.0.0',
 		binaryPath, binaryBytes: 32, binarySha256: effect.sha256, identity: { dev: 1, ino: 2 },
 		classification: 'effect', topologies: [{ inputChannels: 2, outputChannels: 2 }],
 		realtimeSupported: true, offlineSupported: true, reportedLatencyFrames: 0,
 		compatibility: 'compatible', descriptorVersion: 3,
-	});
+	};
+	const admission = registry.record(observation);
 	assert.ok(admission.status === 'recorded');
 	const { installationId } = admission;
 	let enabled = true;
@@ -56,6 +57,7 @@ test('Tracktion attaches only exact stereo effect installations admitted by the 
 	assert.deepEqual(await library.select(installationId, signal), effect);
 	assert.equal(prompts, 2);
 	assert.equal((await library.catalog())[0]?.allowed, true);
+	assert.equal(await library.canOpenStereo(effect), true);
 	assert.ok(await library.openStereo(effect, 48_000, 128));
 	authenticated = false;
 	await assert.rejects(library.select(installationId, signal), /could not be verified/u);
@@ -63,10 +65,18 @@ test('Tracktion attaches only exact stereo effect installations admitted by the 
 	authenticated = true;
 	assert.equal(await library.openStereo({ ...effect, sha256: 'b'.repeat(64) }, 48_000, 128), null);
 	assert.equal(await library.openStereo({ ...effect, format: 'vst3' }, 48_000, 128), null);
+	assert.equal(await library.canOpenStereo({ ...effect, sha256: 'b'.repeat(64) }), false);
 	blocked.add(effect.sha256);
 	assert.equal(await library.openStereo(effect, 48_000, 128), null);
 	assert.deepEqual(await library.catalog(), []);
 	blocked.clear();
+	const offlineOnly = { ...effect, stableId: 'org.soundscaper.fixture.offline-gain', sha256: 'c'.repeat(64) };
+	const offlineInstall = registry.record({ ...observation, stableId: offlineOnly.stableId, bundleStableIds: [offlineOnly.stableId],
+		binarySha256: offlineOnly.sha256, binaryPath: join(tmpdir(), 'tracktion-offline-fixture.clap'), realtimeSupported: false });
+	assert.ok(offlineInstall.status === 'recorded');
+	registry.allow(offlineInstall.installationId);
+	assert.equal(await library.canOpenStereo(offlineOnly), false);
+	assert.equal(await library.openStereo(offlineOnly, 48_000, 128, undefined, 'playback'), null);
 	enabled = false;
 	assert.equal(await library.openStereo(effect, 48_000, 128), null);
 	assert.equal(opened, 1);

@@ -17,6 +17,16 @@ export interface TracktionEffectInstallation extends TracktionEffectSlot {
 	readonly allowed: boolean;
 }
 
+export interface TracktionSavedEffectIdentity {
+	readonly format: string;
+	readonly stableId: string;
+	readonly sha256: string;
+}
+
+export interface TracktionSavedEffectAvailability {
+	checkSavedPlaybackEffects(effects: readonly TracktionSavedEffectIdentity[]): Promise<readonly boolean[]>;
+}
+
 type Track = Readonly<{ revision: number; trackId: string }>;
 
 export type TracktionEffectEdit = Track & (

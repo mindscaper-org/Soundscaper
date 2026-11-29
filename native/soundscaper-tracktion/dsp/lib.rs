@@ -7,5 +7,7 @@ mod fade;
 mod fader;
 mod filter;
 mod gate;
+#[cfg(not(target_arch = "wasm32"))]
+mod playback_effect;
 mod upsample;
 mod warp;

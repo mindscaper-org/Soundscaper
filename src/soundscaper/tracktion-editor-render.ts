@@ -9,13 +9,13 @@ import { resolveRenderPreRollFrames } from '../common/editor/engine/rendering-ra
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { inspectWavBlobPcm } from '../common/editor/wav-import.js';
 import { createWavBlobPcmChunkReader, type WavBlobPcmSource } from '../common/editor/wav-pcm-chunk-reader.ts';
-import { soundscaperNativePluginFeatureId } from './editor-native-plugin-requirements.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
 import { projectTracktionDryClip } from './tracktion-dry-clip-project.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { readTracktionEditorEdit } from './tracktion-editor-edit.ts';
 import { projectTracktionMix } from './tracktion-mix-project.ts';
+import { projectForTracktionSavedEffectArchive } from './tracktion-saved-plugin-projection.ts';
 import {
 	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionPreparedSpeedRender, isTracktionSnapshotRenderRange,
 	tracktionRenderFrameCount, tracktionSnapshotPcmBytes,
@@ -134,12 +134,7 @@ function projectForTracktionRender(input: unknown, desktop: boolean, previewTrac
 	const snapshot = readTracktionEditorEdit(input, { renderNativePlugins: desktop, ...(previewTrackId && { previewTrackId }) });
 	if (!snapshot) return null;
 	const { project, effectStateBodies } = snapshot;
-	if (!desktop || !project.nativePluginStates.length) return project;
-	const omitted = new Set(project.nativePluginStates.flatMap(({ stateBody, instanceId, format }) =>
-		effectStateBodies.has(stateBody.bodyId) ? [] : [soundscaperNativePluginFeatureId(instanceId, format)]));
-	return { ...project, nativePluginStates: project.nativePluginStates.filter(({ stateBody }) => effectStateBodies.has(stateBody.bodyId)),
-		featureRequirements: { ...project.featureRequirements,
-			requirements: project.featureRequirements.requirements.filter(({ featureId }) => !omitted.has(featureId)) } };
+	return desktop ? projectForTracktionSavedEffectArchive(project, effectStateBodies) : project;
 }
 
 async function renderOnHost(project: SoundscaperProject, store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange,

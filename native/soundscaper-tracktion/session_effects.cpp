@@ -10,6 +10,10 @@
 
 #include "tracktion-split-stretch.inc"
 
+#if ! JUCE_WASM
+#include "playback_effect_queue.h"
+#endif
+
 namespace soundscaper::tracktion_backend
 {
 namespace
@@ -50,7 +54,13 @@ public:
 	BusLayout getBusses() const override { return BusLayout::singleStereoInOut(); }
 	void initialise(const te::PluginInitialisationInfo&) override {}
 	void deinitialise() override {}
-	double getLatencySeconds() override { return latencySeconds; }
+	double getLatencySeconds() override
+	{
+#if ! JUCE_WASM
+		if (playback) return playback->latencySeconds();
+#endif
+		return latencySeconds;
+	}
 
 	OfflineEffectIdentity identity() const
 	{
@@ -58,7 +68,7 @@ public:
 		        state[digestProperty].toString().toStdString(), state[stateDigestProperty].toString().toStdString()};
 	}
 
-	void bind(OfflineEffectHost& host, int sampleRate, std::atomic_bool& renderFailed)
+	std::unique_ptr<OfflineEffectInstance> open(OfflineEffectHost& host, int sampleRate) const
 	{
 		const auto key = identity();
 		validateIdentity(key);
@@ -67,7 +77,13 @@ public:
 		const auto latency = opened->latencyFrames();
 		if (latency < 0 || latency > maximumLatencyFrames)
 			throw std::invalid_argument("The isolated Tracktion effect returned invalid latency");
-		latencySeconds = static_cast<double>(latency) / sampleRate;
+		return opened;
+	}
+
+	void bind(OfflineEffectHost& host, int sampleRate, std::atomic_bool& renderFailed)
+	{
+		auto opened = open(host, sampleRate);
+		latencySeconds = static_cast<double>(opened->latencyFrames()) / sampleRate;
 		failed = &renderFailed;
 		instance = std::move(opened);
 	}
@@ -81,6 +97,19 @@ public:
 
 	void applyToBuffer(const te::PluginRenderContext& context) override
 	{
+#if ! JUCE_WASM
+		if (!context.isRendering && playback)
+		{
+			auto* buffer = context.destBuffer;
+			if (!buffer || context.bufferNumSamples == 0) return;
+			const auto start = context.bufferStartSample;
+			const auto count = context.bufferNumSamples;
+			if (context.isPlaying && buffer->getNumChannels() == 2)
+				playback->process(buffer->getWritePointer(0, start), buffer->getWritePointer(1, start), count);
+			else buffer->clear(start, count);
+			return;
+		}
+#endif
 		if (!context.isRendering || !instance || failed->load()) return;
 		auto* buffer = context.destBuffer;
 		if (!buffer || context.bufferNumSamples == 0) return;
@@ -110,6 +139,10 @@ public:
 			failed->store(true);
 		}
 	}
+
+#if ! JUCE_WASM
+	std::unique_ptr<PlaybackEffectProcessor> playback;
+#endif
 
 private:
 	std::unique_ptr<OfflineEffectInstance> instance;
@@ -354,11 +387,29 @@ bool hasEnabledOfflineEffect(te::Edit& edit)
 	return std::ranges::any_of(te::getAllPlugins(edit, false), isEnabledOfflineEffect);
 }
 
-void requireLiveEffectSupport(te::Edit& edit)
+void requireLiveEffectSupport(te::Edit& edit, int sampleRate, int deviceFrames)
 {
-	if (hasEnabledOfflineEffect(edit))
-		throw std::invalid_argument("This Tracktion Edit has an effect that requires offline rendering");
+	if (!hasEnabledOfflineEffect(edit)) return;
+#if ! JUCE_WASM
+	if (sampleRate > 0 && deviceFrames > 0)
+	{
+		const auto attached = te::getAllPlugins(edit, false);
+		if (std::ranges::all_of(attached, [=](auto* plugin)
+		{
+			const auto* effect = dynamic_cast<OfflineEffectPlugin*>(plugin);
+			return !effect || !effect->isEnabled() || (effect->playback && effect->playback->matches(sampleRate, deviceFrames));
+		})) return;
+	}
+#else
+	static_cast<void>(sampleRate);
+	static_cast<void>(deviceFrames);
+#endif
+	throw std::invalid_argument("This Tracktion Edit has an effect that requires offline rendering");
 }
+
+#if ! JUCE_WASM
+#include "session_playback_effects.inc"
+#endif
 
 std::uint64_t Session::insertOfflineEffect(Revision expected, TrackId id, const OfflineEffectIdentity& effect)
 {
@@ -372,6 +423,7 @@ std::uint64_t Session::insertOfflineEffect(Revision expected, TrackId id, const 
 	pluginState.setProperty(formatProperty, juce::String(effect.format), nullptr);
 	pluginState.setProperty(stableIdProperty, juce::String(effect.stableId), nullptr);
 	pluginState.setProperty(digestProperty, juce::String(effect.sha256), nullptr);
+	if (!effect.stateSha256.empty()) pluginState.setProperty(stateDigestProperty, juce::String(effect.stateSha256), nullptr);
 	s.begin("Add isolated effect");
 	const auto plugin = track.pluginList.insertPlugin(pluginState, -1);
 	if (!plugin) throw std::invalid_argument("Tracktion could not add the effect to this track");

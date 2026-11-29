@@ -6,7 +6,7 @@ import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-v
 import { readTracktionEffectState } from './tracktion-effect-state-files.ts';
 import { createTracktionOfflineRender, type TracktionOfflineEffectHost, type TracktionOfflineEffectRender } from './tracktion-offline-effects.ts';
 import {
-	inspectTracktionReply, tracktionCommandTimeout, TracktionRejectedCommand, type TracktionCommand, type TracktionReply,
+	inspectTracktionReply, tracktionCommandTimeout, tracktionEffectCommandScope, TracktionRejectedCommand, type TracktionCommand, type TracktionReply,
 } from './tracktion-peer-contract.ts';
 import type { TracktionLaunch } from './tracktion-peer.ts';
 
@@ -31,12 +31,20 @@ export async function startTracktionUtilitySession(
 	let closed = false;
 	let pending: { resolve: (value: unknown) => void; reject: (error: Error) => void } | undefined;
 	let effectRender: TracktionOfflineEffectRender | undefined;
+	let playbackEffects: TracktionOfflineEffectRender | undefined;
 	let effectInFlight = false;
 	let closing: Promise<void> | undefined;
+	let cancelService: (() => void) | undefined;
 	const exit = deferred<void>();
+
+	function cancelEffectService(): void {
+		cancelService?.();
+		cancelService = undefined;
+	}
 
 	function fail(error: Error): void {
 		closed = true;
+		cancelEffectService();
 		pending?.reject(error);
 		pending = undefined;
 		if (!exited) child.kill();
@@ -46,9 +54,10 @@ export async function startTracktionUtilitySession(
 	child.once('exit', (code) => {
 		exited = true;
 		closed = true;
+		cancelEffectService();
 		pending?.reject(new Error(`The Tracktion utility exited with code ${String(code)}.`));
 		pending = undefined;
-		exit.resolve();
+		void Promise.resolve(playbackEffects?.dispose()).catch(console.error).then(exit.resolve);
 	});
 
 	child.on('message', (value: unknown) => {
@@ -106,14 +115,20 @@ export async function startTracktionUtilitySession(
 	await waitForReply(READY_TIMEOUT_MS);
 
 	let busy = false;
+	let clientBusy = false;
+	let preparedEffects = false;
+	let playing = false;
+	let service: Promise<void> | undefined;
 	const loadEffectState = options.allowSavedEffectState ? (digest: string) => readTracktionEffectState(options.projectDirectory, digest) : undefined;
-	async function request<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>> {
+	async function send<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>> {
 		if (closed) throw new Error('The Tracktion utility is closed.');
 		if (busy) throw new Error('The Tracktion utility already has a command in flight.');
 		busy = true;
 		sequence += 1;
+		const scope = tracktionEffectCommandScope(command);
 		try {
-			effectRender = command.kind === 'render' || command.kind === 'renderPcm' || command.kind === 'renderPcmFile' ? createTracktionOfflineRender(effects, loadEffectState) : undefined;
+			if (scope === 'playback') effectRender = playbackEffects ??= createTracktionOfflineRender(effects, loadEffectState, scope);
+			if (scope === 'render') effectRender = createTracktionOfflineRender(effects, loadEffectState);
 			const reply = await waitForReply(tracktionCommandTimeout(command) + 1_000, () => {
 				child.postMessage({ kind: 'request', sequence, command });
 			});
@@ -124,7 +139,7 @@ export async function startTracktionUtilitySession(
 			}
 			throw error;
 		} finally {
-			try { await effectRender?.dispose(); }
+			try { if (scope === 'render') await effectRender?.dispose(); }
 			finally {
 				effectRender = undefined;
 				busy = false;
@@ -132,9 +147,50 @@ export async function startTracktionUtilitySession(
 		}
 	}
 
+	function scheduleEffectService(backlog = false): void {
+		if (!preparedEffects || !playing || closed || clientBusy || service || cancelService) return;
+		const run = () => {
+			cancelService = undefined;
+			let processed = false;
+			service = send({ kind: 'servicePlaybackEffects' }).then(reply => {
+				playing = reply.playing;
+				processed = reply.processed !== 0;
+			}, (error: unknown) => {
+				fail(error instanceof Error ? error : new Error('The Tracktion playback effect service stopped.'));
+			}).finally(() => {
+				service = undefined;
+				scheduleEffectService(processed);
+			});
+		};
+		if (backlog) {
+			const task = setImmediate(run).unref();
+			cancelService = () => clearImmediate(task);
+		} else {
+			const task = setTimeout(run, 1).unref();
+			cancelService = () => clearTimeout(task);
+		}
+	}
+
+	async function request<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>> {
+		if (clientBusy) throw new Error('The Tracktion utility already has a command in flight.');
+		clientBusy = true;
+		cancelEffectService();
+		try {
+			await service;
+			const reply = await send(command);
+			if (command.kind === 'preparePlaybackEffects') preparedEffects = reply === true;
+			if (reply && typeof reply === 'object' && 'playing' in reply && typeof reply.playing === 'boolean') playing = reply.playing;
+			return reply;
+		} finally {
+			clientBusy = false;
+			scheduleEffectService();
+		}
+	}
+
 	function close(): Promise<void> {
 		if (closing) return closing;
 		if (exited) return exit.promise;
+		cancelEffectService();
 		if (pending) fail(new Error('The Tracktion utility closed during a command.'));
 		if (!closed) {
 			closed = true;

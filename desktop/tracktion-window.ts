@@ -5,6 +5,9 @@ import { join, resolve } from 'node:path';
 
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess } from 'electron/main';
 
+import { readClosedDomainArray, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
+import { SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS } from '../src/soundscaper/editor-native-plugin-state.ts';
+import type { TracktionPlaybackArchiveProjection } from '../src/soundscaper/tracktion-edit-projection.ts';
 import type { TracktionOpenedProject, TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
 import { createTracktionArchiveUploads } from './tracktion-archive-uploads.ts';
 import { IPC, READ_CAPABILITY_PREFIX } from './constants.js';
@@ -14,7 +17,7 @@ import { serveStaticFile } from './protocol.js';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
 import { createTracktionLiveInputService, tracktionLiveInputChannels } from './tracktion-live-input.ts';
 import type { TracktionLinkedMedia } from './tracktion-linked-media.ts';
-import type { TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
+import { readTracktionEffectIdentity, type TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
 import type { TracktionLaunch } from './tracktion-peer.ts';
 import { createTracktionPendingProjects, type TracktionPendingProjects } from './tracktion-pending-projects.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
@@ -29,6 +32,7 @@ const EDITOR_PROFILES = {
 	production: { scheme: 'soundscaper-app', partition: 'persist:soundscaper-production', path: '/' },
 	isolated: { scheme: 'soundscaper-tracktion-app', partition: 'persist:soundscaper-tracktion', path: '/index.html' },
 } as const;
+const SAVED_EFFECT_AVAILABILITY = 'soundscaper-tracktion:saved-effect-availability';
 type EditorProfile = keyof typeof EDITOR_PROFILES;
 
 type ProjectPorts = ConstructorParameters<typeof TracktionProjectService>[0];
@@ -98,7 +102,7 @@ export async function openTracktionWindow(options: {
 		utilityProcess.fork, options.utilityEntry ?? resolve(import.meta.dirname, 'tracktion-utility-process.ts'), { ...launch, executable },
 		options.pluginLibrary ?? options.offlineEffects,
 	);
-	const archives = createTracktionArchiveUploads<number, TracktionOpenedProject>(options.scratchRoot, 'playback');
+	const archives = createTracktionArchiveUploads<TracktionPlaybackArchiveProjection, TracktionOpenedProject>(options.scratchRoot, 'playback');
 	const audioPreferences = tracktionAudioPreferences(join(app.getPath('userData'), 'Tracktion Audio Setup.json'));
 	const capture = createTracktionLiveInputService({ scratchRoot: options.scratchRoot, preferences: audioPreferences, startPeer });
 	const service = new TracktionProjectService({
@@ -152,6 +156,13 @@ export async function openTracktionWindow(options: {
 	});
 	window.webContents.on('render-process-gone', retireDocumentOwner);
 	registerTracktionProjectIpc({ handle, ownerFor: () => window, documentFor: ownerFor, service, archives });
+	handle(SAVED_EFFECT_AVAILABILITY, async (_event, value) => {
+		const effects = readClosedDomainArray(value, 'Saved Tracktion effects', 0, SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumEntries)
+			.map(effect => readTracktionEffectIdentity(readClosedDomainRecord(effect, 'Saved Tracktion effect', ['format', 'stableId', 'sha256'])));
+		const available: boolean[] = [];
+		for (const effect of effects) available.push(await options.pluginLibrary?.canOpenStereo(effect) === true);
+		return available;
+	});
 	handle(tracktionLiveInputChannels.open, (_event, value) => capture.open(value));
 	handle(tracktionLiveInputChannels.read, (_event, value) => capture.read(value));
 	handle(tracktionLiveInputChannels.close, (_event, value) => capture.close(value));
@@ -163,6 +174,7 @@ export async function openTracktionWindow(options: {
 		ipcMain.removeHandler(IPC.respondToClose);
 		pendingProjects.detach();
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
+		ipcMain.removeHandler(SAVED_EFFECT_AVAILABILITY);
 		for (const channels of [tracktionPlaybackArchiveChannels, tracktionRenderArchiveChannels, tracktionRenderFileChannels]) {
 			for (const channel of Object.values(channels)) ipcMain.removeHandler(channel);
 		}

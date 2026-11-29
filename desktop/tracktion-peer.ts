@@ -4,9 +4,9 @@ import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 
 import { bindNativeChildProcess } from './native-child-framed-control.ts';
-import { createTracktionOfflineRender, type TracktionOfflineEffectRender } from './tracktion-offline-effects.ts';
+import { createTracktionOfflineRender, type TracktionEffectScope, type TracktionOfflineEffectRender } from './tracktion-offline-effects.ts';
 import {
-	inspectTracktionReply, TRACKTION_CONTROL_BYTES, tracktionCommandTimeout, TracktionRejectedCommand,
+	inspectTracktionReply, TRACKTION_CONTROL_BYTES, tracktionCommandTimeout, tracktionEffectCommandScope, TracktionRejectedCommand,
 	type TracktionCommand, type TracktionReply,
 } from './tracktion-peer-contract.ts';
 
@@ -22,7 +22,8 @@ export type TracktionLaunch = Readonly<{
 const SHUTDOWN_TIMEOUT_MS = 3_000;
 
 /** Launch input belongs to the trusted host process, outside the renderer bridge. */
-export function launchTracktionPeer(options: TracktionLaunch, createEffectRender: () => TracktionOfflineEffectRender = createTracktionOfflineRender) {
+export function launchTracktionPeer(options: TracktionLaunch, createEffectRender: (scope: TracktionEffectScope) => TracktionOfflineEffectRender =
+	(scope) => createTracktionOfflineRender(undefined, undefined, scope)) {
 	const executable = checkedPath(options.executable);
 	const rate = options.mode === 'create' ? options.sampleRate : 0;
 	if (options.mode === 'create' && (!Number.isInteger(rate) || rate < 8000 || rate > 192_000)) {
@@ -46,8 +47,13 @@ export function launchTracktionPeer(options: TracktionLaunch, createEffectRender
 	let closed = false;
 	let inFlight = false;
 	let closing: Promise<void> | undefined;
+	let playbackEffects: TracktionOfflineEffectRender | undefined;
 	const framed = control;
-	const terminated = completion.then(() => { closed = true; }, () => { closed = true; });
+	const terminate = async () => {
+		closed = true;
+		await playbackEffects?.dispose();
+	};
+	const terminated = completion.then(terminate, terminate);
 
 	async function request<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>> {
 		if (closed) throw new Error('The Tracktion peer is closed.');
@@ -58,10 +64,12 @@ export function launchTracktionPeer(options: TracktionLaunch, createEffectRender
 		}
 
 		inFlight = true;
+		const scope = tracktionEffectCommandScope(command);
 		let effectRender: TracktionOfflineEffectRender | undefined;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
-			effectRender = command.kind === 'render' || command.kind === 'renderPcm' || command.kind === 'renderPcmFile' ? createEffectRender() : undefined;
+			if (scope === 'playback') effectRender = playbackEffects ??= createEffectRender(scope);
+			if (scope === 'render') effectRender = createEffectRender(scope);
 			const deadline = new Promise<never>((_, reject) => {
 				timer = setTimeout(() => { reject(new Error('The Tracktion command timed out.')); }, tracktionCommandTimeout(command));
 				timer.unref();
@@ -87,7 +95,7 @@ export function launchTracktionPeer(options: TracktionLaunch, createEffectRender
 			throw error;
 		} finally {
 			clearTimeout(timer);
-			try { await effectRender?.dispose(); }
+			try { if (scope === 'render') await effectRender?.dispose(); }
 			finally { inFlight = false; }
 		}
 	}

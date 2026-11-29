@@ -15,6 +15,7 @@ import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import { TracktionRejectedCommand, type TracktionCommand, type TracktionReply } from './tracktion-peer-contract.ts';
 import { createTracktionExportWriter, stageTracktionWave } from './tracktion-project-files.ts';
 import { readTracktionProjectRequest } from './tracktion-project-request.ts';
+import type { TracktionPlaybackArchiveProjection } from '../src/soundscaper/tracktion-edit-projection.ts';
 
 interface TracktionProjectPeer {
 	request<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>>;
@@ -29,6 +30,7 @@ type ProjectLaunch = LaunchMode & Readonly<{
 	stateDirectory: string;
 	exchangeDirectory: string;
 	clipboardDirectory: string;
+	allowSavedEffectState?: boolean;
 }>;
 
 interface Ports {
@@ -55,6 +57,8 @@ interface ActiveProject {
 	readonly scratch: string;
 	readonly exchange: string;
 	readonly peer: TracktionProjectPeer;
+	readonly savedEffects: boolean;
+	playbackEffectsPrepared: boolean;
 	audioPreferencesApplied: boolean;
 	savedRevision: number;
 	savedEdit: string | null;
@@ -90,9 +94,9 @@ export class TracktionProjectService {
 			(signal) => this.#execute(owner, command, signal));
 	}
 
-	async openPlayback(owner: object, archive: ScapeArchiveByteSource, playbackRate: number, uploadSignal: AbortSignal): Promise<TracktionOpenedProject> {
+	async openPlayback(owner: object, archive: ScapeArchiveByteSource, projection: TracktionPlaybackArchiveProjection, uploadSignal: AbortSignal): Promise<TracktionOpenedProject> {
 		const opened = await this.#run(owner, null, (signal) => this.#open(owner, { kind: 'open' },
-			AbortSignal.any([signal, uploadSignal]), { archive, playbackRate }));
+			AbortSignal.any([signal, uploadSignal]), { archive, ...projection }));
 		if (!opened || !('sessionId' in opened)) throw new Error('Tracktion could not open the playback project.');
 		return opened;
 	}
@@ -234,6 +238,7 @@ export class TracktionProjectService {
 		}
 		if (command.kind === 'setAudioSetup') {
 			const applied = await active.peer.request(withoutSession(command));
+			active.playbackEffectsPrepared = false;
 			active.audioPreferencesApplied = true;
 			this.#assertOwner(owner, signal);
 			try {
@@ -255,6 +260,11 @@ export class TracktionProjectService {
 			return active.peer.request(withoutSession(command));
 		});
 		if (command.kind === 'prepareOutput') return this.#prepareOutput(active, signal);
+		if ((command.kind === 'play' || command.kind === 'playSelection') && active.savedEffects && !active.playbackEffectsPrepared) {
+			await active.peer.request({ kind: 'preparePlaybackEffects' });
+			this.#assertOwner(owner, signal);
+			active.playbackEffectsPrepared = true;
+		}
 
 		return active.peer.request(withoutSession(command));
 	}
@@ -276,7 +286,7 @@ export class TracktionProjectService {
 	}
 
 	async #open(owner: object, command: OpeningCommand, signal: AbortSignal,
-		projection?: Readonly<{ archive: ScapeArchiveByteSource; playbackRate: number }>): Promise<TracktionOpenedProject | null> {
+		projection?: TracktionPlaybackArchiveProjection & Readonly<{ archive: ScapeArchiveByteSource }>): Promise<TracktionOpenedProject | null> {
 		const selection = projection ? null : command.kind === 'create'
 			? await this.#ports.chooseCreateDirectory()
 			: await this.#ports.chooseOpenProject();
@@ -308,8 +318,9 @@ export class TracktionProjectService {
 			if (parent !== null && selection !== null) legacyCopy = await createTracktionLegacyCopy(selection, parent, signal);
 			const directory = projection ? join(scratch, 'project') : legacyCopy ?? selectedDirectory;
 			if (!directory) throw new Error('No Tracktion project directory was selected.');
+			const savedEffects = projection?.savedEffects === true;
 			if (projection) await stageTracktionLegacyDirectory(directory, projection.archive, signal, undefined,
-				{ playbackRate: projection.playbackRate, timelineOnly: true });
+				{ playbackRate: projection.playbackRate, timelineOnly: true, renderNativePlugins: savedEffects });
 			const initialEdit = legacyCopy === null && !projection ? selectedEdit : await readEditVersion(directory);
 			await Promise.all(['input', 'output'].map((direction) => mkdir(join(exchange, direction), { recursive: true, mode: 0o700 })));
 			this.#assertOwner(owner, signal);
@@ -317,11 +328,11 @@ export class TracktionProjectService {
 			this.#clipboard ??= { owner, directory: await mkdtemp(join(scratchRoot, 'clipboard-')) };
 			this.#assertOwner(owner, signal);
 			const location = { projectDirectory: directory, stateDirectory: join(scratch, 'state'),
-				exchangeDirectory: exchange, clipboardDirectory: this.#clipboard.directory };
+				exchangeDirectory: exchange, clipboardDirectory: this.#clipboard.directory, ...(savedEffects && { allowSavedEffectState: true }) };
 			const peer = await this.#ports.startPeer(command.kind === 'create'
 				? { ...location, mode: 'create', sampleRate: command.sampleRate }
 				: { ...location, mode: 'open' });
-			candidate = { owner, directory, scratch, exchange, peer, audioPreferencesApplied: false,
+			candidate = { owner, directory, scratch, exchange, peer, audioPreferencesApplied: false, savedEffects, playbackEffectsPrepared: false,
 				savedRevision: 0, savedEdit: initialEdit, id: randomBytes(16).toString('hex') };
 			this.#assertOwner(owner, signal);
 			const opened = await describe(candidate);

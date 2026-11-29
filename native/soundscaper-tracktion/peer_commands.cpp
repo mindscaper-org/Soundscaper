@@ -113,7 +113,7 @@ juce::var projectPageReply(const ProjectPage& project, size_t offset)
 }
 
 juce::var dispatch(Session& session, const juce::File& exchange, const juce::File& clipboard, const juce::var& value,
-                   OfflineEffectHost* effects)
+                   OfflineEffectHost* effects, OfflineEffectHost* playbackEffects)
 {
 	const auto* payload = value.getDynamicObject();
 	if (payload == nullptr)
@@ -130,6 +130,14 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	}
 #endif
 #if ! JUCE_WASM
+	if (kind == "preparePlaybackEffects" || kind == "servicePlaybackEffects")
+	{
+		requireFields(request, {});
+		if (!playbackEffects) throw std::invalid_argument("The live Tracktion effect host is unavailable");
+		if (kind == "preparePlaybackEffects") return session.preparePlaybackEffects(*playbackEffects);
+		const auto processed = session.servicePlaybackEffects();
+		return record({{"processed", processed}, {"playing", session.isPlaying()}});
+	}
 	if (kind == "openCapture")
 	{
 		requireFields(request, {"channelCount"});
@@ -176,6 +184,8 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		}
 		return appliedAudioSetup(session.setAudioSetup(std::move(setup)));
 	}
+#else
+	static_cast<void>(playbackEffects);
 #endif
 
 	if (kind == "project")

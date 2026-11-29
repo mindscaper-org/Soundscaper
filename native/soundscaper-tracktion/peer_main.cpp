@@ -93,7 +93,18 @@ void writeFrame(std::FILE* output, const juce::String& body)
 		throw std::runtime_error("Cannot write the Tracktion response");
 }
 
-juce::String respond(Session& session, const juce::File& exchange, const juce::File& clipboard, const std::string& body, std::FILE* output)
+juce::var effectExchange(std::FILE* output, const juce::var& event)
+{
+	writeFrame(output, juce::JSON::toString(event, true));
+	const auto reply = readFrame();
+	juce::var decoded;
+	if (!reply || !juce::JSON::parse(juce::String::fromUTF8(reply->data(), static_cast<int>(reply->size())), decoded).wasOk())
+		throw std::runtime_error("The Tracktion effect response is unavailable");
+	return decoded;
+}
+
+juce::String respond(Session& session, const juce::File& exchange, const juce::File& clipboard, const std::string& body,
+                     std::FILE* output, PeerEffectHost& playbackEffects)
 {
 	auto answer = std::make_unique<juce::DynamicObject>();
 	try
@@ -101,16 +112,8 @@ juce::String respond(Session& session, const juce::File& exchange, const juce::F
 		juce::var request;
 		if (!juce::JSON::parse(juce::String::fromUTF8(body.data(), static_cast<int>(body.size())), request).wasOk())
 			throw std::invalid_argument("The Tracktion command is malformed");
-		PeerEffectHost effects([output](const juce::var& event)
-		{
-			writeFrame(output, juce::JSON::toString(event, true));
-			const auto reply = readFrame();
-			juce::var decoded;
-			if (!reply || !juce::JSON::parse(juce::String::fromUTF8(reply->data(), static_cast<int>(reply->size())), decoded).wasOk())
-				throw std::runtime_error("The Tracktion effect response is unavailable");
-			return decoded;
-		});
-		answer->setProperty("value", dispatch(session, exchange, clipboard, request, &effects));
+		PeerEffectHost effects([output](const juce::var& event) { return effectExchange(output, event); });
+		answer->setProperty("value", dispatch(session, exchange, clipboard, request, &effects, &playbackEffects));
 		answer->setProperty("ok", true);
 	}
 	catch (const std::invalid_argument& error)
@@ -133,6 +136,7 @@ int runPeer(std::FILE* output, const juce::File& project, const juce::File& stat
             const juce::File& clipboard, OpenMode mode, int rate)
 {
 	juce::ScopedJuceInitialiser_GUI juceLifetime;
+	PeerEffectHost playbackEffects([output](const juce::var& event) { return effectExchange(output, event); });
 	Session session(project, state, mode, rate);
 	auto& messages = *juce::MessageManager::getInstance();
 	int status = 0;
@@ -142,7 +146,7 @@ int runPeer(std::FILE* output, const juce::File& project, const juce::File& stat
 		{
 			while (const auto body = readFrame())
 			{
-				const auto answer = juce::MessageManager::callSync([&] { return respond(session, exchange, clipboard, *body, output); });
+				const auto answer = juce::MessageManager::callSync([&] { return respond(session, exchange, clipboard, *body, output, playbackEffects); });
 				if (!answer)
 					throw std::runtime_error("The Tracktion message thread stopped");
 				writeFrame(output, *answer);
@@ -157,6 +161,7 @@ int runPeer(std::FILE* output, const juce::File& project, const juce::File& stat
 	});
 	messages.runDispatchLoop();
 	io.join();
+	playbackEffects.disconnect();
 	return status;
 }
 

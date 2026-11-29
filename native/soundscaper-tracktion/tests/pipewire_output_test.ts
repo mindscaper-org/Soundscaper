@@ -12,6 +12,7 @@ import type { TracktionTransportObservation } from '../../../src/soundscaper/tra
 import { monitorPipeWireOutput, removePipeWireFixtureSink, restorePipeWireFixtureSink } from './pipewire_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
+import './live_effect_peer_test.ts';
 import './recording_missing_guide_peer_test.ts';
 import './recording_modes_peer_test.ts';
 import './short_loop_peer_test.ts';

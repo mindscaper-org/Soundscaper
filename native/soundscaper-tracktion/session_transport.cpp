@@ -44,6 +44,13 @@ Session::~Session()
 	}
 	if (state->systemDeviceManagerInitialised)
 		state->engine.getDeviceManager().deviceManager.closeAudioDevice();
+#if ! JUCE_WASM
+	if (!state->playbackEffects.empty())
+	{
+		state->edit->getTransport().freePlaybackContext();
+		state->clearPlaybackEffects();
+	}
+#endif
 }
 
 void Session::preparePlayback(int blockFrames, bool monoInput)
@@ -331,7 +338,12 @@ void Session::play(Frame start, bool withoutLoop, std::optional<Frame> selection
 {
 	auto& s = *state;
 	s.requireNoRecording();
+#if ! JUCE_WASM
+	const auto [rate, frames] = s.playbackEffectFormat();
+	requireLiveEffectSupport(*s.edit, rate, frames);
+#else
 	requireLiveEffectSupport(*s.edit);
+#endif
 	if (s.playback == nullptr && !s.hasSystemOutput())
 		throw std::invalid_argument("Prepare the Tracktion playback device before playing");
 	auto& transport = s.edit->getTransport();
@@ -353,6 +365,9 @@ void Session::play(Frame start, bool withoutLoop, std::optional<Frame> selection
 	s.hostedCompletedFrame.store(-1);
 	s.playbackEnd.store(end);
 	transport.setPosition(!selectionEnd && end > 0 && start >= end ? tracktion::TimePosition{} : requested);
+#if ! JUCE_WASM
+	s.resetPlaybackEffectClock();
+#endif
 	transport.play(false);
 #if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
 	setPipeWirePlaybackActive(s.engine.getDeviceManager().deviceManager.getCurrentAudioDevice(), transport.isPlaying());
@@ -369,6 +384,9 @@ void Session::seek(Frame frame)
 	const auto sameActivePosition = transport.isPlaying() && transport.getPosition() == position;
 	s.hostedCompletedFrame.store(-1);
 	transport.setPosition(position);
+#if ! JUCE_WASM
+	s.resetPlaybackEffectClock();
+#endif
 	// Setting the stored position to its existing value leaves the active graph's playhead unchanged.
 	if (!sameActivePosition) return;
 	const auto loop = transport.getLoopRange();

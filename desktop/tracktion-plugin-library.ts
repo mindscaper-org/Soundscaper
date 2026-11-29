@@ -3,12 +3,13 @@
 import type { TracktionEffectInstallation } from '../src/soundscaper/tracktion-effect-contract.ts';
 import { installationIdFor } from './plugin-bundle-identity.ts';
 import { PluginRegistryError, type DesktopPluginRegistry, type PluginInstallationView } from './plugin-registry.ts';
-import type { TracktionOfflineEffectHost, TracktionOfflineEffectIdentity, TracktionOfflineEffectInstance } from './tracktion-offline-effects.ts';
+import type { TracktionEffectScope, TracktionOfflineEffectHost, TracktionOfflineEffectIdentity, TracktionOfflineEffectInstance } from './tracktion-offline-effects.ts';
 
 export interface TracktionPluginLibrary extends TracktionOfflineEffectHost {
 	catalog(): Promise<readonly TracktionEffectInstallation[]>;
 	scan(owner: object, signal: AbortSignal): Promise<readonly TracktionEffectInstallation[]>;
 	select(installationId: string, signal: AbortSignal): Promise<TracktionOfflineEffectIdentity | null>;
+	canOpenStereo(identity: TracktionOfflineEffectIdentity): Promise<boolean>;
 }
 
 /** The current registry grant is required both when attaching and when rendering an effect. */
@@ -23,14 +24,14 @@ export function createTracktionPluginLibrary(options: Readonly<{
 	open: (installationId: string, rate: number, frames: number, savedState?: Uint8Array) => Promise<TracktionOfflineEffectInstance | null>;
 }>): TracktionPluginLibrary {
 	const { registry, isEnabled, isFormatActive } = options;
-	function identityFor(installationId: string): TracktionOfflineEffectIdentity | null {
+	function identityFor(installationId: string, scope: TracktionEffectScope = 'render'): TracktionOfflineEffectIdentity | null {
 		if (!isEnabled()) return null;
 		try {
 			const grant = registry.hostGrantFor(installationId);
 			if (grant.format === 'fixture' || !isFormatActive(grant.format)) return null;
 			const entry = registry.describe().entries.find(({ installations }) => installations.some((entry) => entry.installationId === installationId));
 			const installation = entry?.installations.find((entry) => entry.installationId === installationId);
-			if (entry?.classification !== 'effect' || !isStereoOfflineEffect(installation)) return null;
+			if (entry?.classification !== 'effect' || !isStereoEffect(installation, scope)) return null;
 			return { format: grant.format, stableId: grant.stableId, sha256: grant.binarySha256 };
 		} catch (error) {
 			if (error instanceof PluginRegistryError) return null;
@@ -43,9 +44,17 @@ export function createTracktionPluginLibrary(options: Readonly<{
 		return registry.describe().entries.flatMap(({ eligible, ineligibleReason, name, vendor, format, classification, installations }) => {
 			const chosen = installations.find(({ selected }) => selected);
 			return (eligible || ineligibleReason === 'allowance-required') && classification === 'effect'
-				&& format !== 'fixture' && isFormatActive(format) && isStereoOfflineEffect(chosen)
+				&& format !== 'fixture' && isFormatActive(format) && isStereoEffect(chosen, 'render')
 				? [{ id: chosen.installationId, name, vendor, format, allowed: eligible }] : [];
 		}).sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
+	}
+	async function exactInstallation(identity: TracktionOfflineEffectIdentity, scope: TracktionEffectScope): Promise<string | null> {
+		if (!isEnabled()) return null;
+		const installationId = installationIdFor(identity.sha256, identity.stableId);
+		if (!await options.rebind(installationId)) return null;
+		const current = identityFor(installationId, scope);
+		return current?.format === identity.format && current.stableId === identity.stableId && current.sha256 === identity.sha256
+			? installationId : null;
 	}
 
 	return Object.freeze<TracktionPluginLibrary>({
@@ -68,18 +77,15 @@ export function createTracktionPluginLibrary(options: Readonly<{
 			signal.throwIfAborted();
 			return identityFor(installationId);
 		},
-		async openStereo(identity, rate, frames, savedState) {
-			if (!isEnabled()) return null;
-			const installationId = installationIdFor(identity.sha256, identity.stableId);
-			if (!await options.rebind(installationId)) return null;
-			const current = identityFor(installationId);
-			if (!current || current.format !== identity.format || current.stableId !== identity.stableId || current.sha256 !== identity.sha256) return null;
-			return await options.open(installationId, rate, frames, savedState);
+		async canOpenStereo(identity) { return !!await exactInstallation(identity, 'playback'); },
+		async openStereo(identity, rate, frames, savedState, scope = 'render') {
+			const installationId = await exactInstallation(identity, scope);
+			return installationId ? await options.open(installationId, rate, frames, savedState) : null;
 		},
 	});
 }
 
-function isStereoOfflineEffect(installation: PluginInstallationView | undefined): installation is PluginInstallationView {
-	return installation?.offlineSupported === true
+function isStereoEffect(installation: PluginInstallationView | undefined, scope: TracktionEffectScope): installation is PluginInstallationView {
+	return installation !== undefined && (scope === 'playback' ? installation.realtimeSupported : installation.offlineSupported)
 		&& installation.topologies.some(({ inputChannels, outputChannels }) => inputChannels === 2 && outputChannels === 2);
 }

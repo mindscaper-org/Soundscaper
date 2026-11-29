@@ -19,7 +19,7 @@ import type { TracktionRenderClipInput } from '../src/soundscaper/tracktion-snap
 
 import { readTracktionAudioDeviceReply } from './tracktion-audio-device-wire.ts';
 import { readTracktionLiveInput, readTracktionLiveInputBlock, type TracktionLiveInputWireBlock } from './tracktion-live-input-wire.ts';
-import type { TracktionOfflineEffectIdentity } from './tracktion-offline-effects.ts';
+import type { TracktionEffectScope, TracktionOfflineEffectIdentity } from './tracktion-offline-effects.ts';
 
 export const TRACKTION_CONTROL_BYTES = 64 * 1024;
 const PAGE_SIZE = 32;
@@ -52,12 +52,16 @@ export type TracktionCommand =
 	| UseAudioProfile
 	| Readonly<{ kind: 'openCapture'; channelCount: number }>
 	| Readonly<{ kind: 'readCapture'; frames: number }>
+	| Readonly<{ kind: 'preparePlaybackEffects' }>
+	| Readonly<{ kind: 'servicePlaybackEffects' }>
 	| Readonly<{ kind: 'transportObservation' }>
 	| TracktionTransportCommand
 	| TracktionRecordingCommand;
 
 export type TracktionReply<Command extends TracktionCommand> = Command extends { kind: 'openCapture' } ? TracktionLiveInput
 	: Command extends { kind: 'readCapture' } ? TracktionLiveInputWireBlock
+	: Command extends { kind: 'preparePlaybackEffects' } ? boolean
+	: Command extends { kind: 'servicePlaybackEffects' } ? Readonly<{ processed: number; playing: boolean }>
 	: Command extends { kind: 'project' } ? TracktionProjectPage
 	: Command extends { kind: 'trackAutomation' } ? TracktionAutomationPage
 		: Command extends { kind: 'clips' } ? TracktionClipPage
@@ -77,6 +81,14 @@ const transportKinds = new Set<TracktionCommand['kind']>([
 ]);
 
 export class TracktionRejectedCommand extends Error {}
+
+export function tracktionEffectCommandScope(command: TracktionCommand): TracktionEffectScope | null {
+	switch (command.kind) {
+		case 'preparePlaybackEffects': case 'servicePlaybackEffects': return 'playback';
+		case 'render': case 'renderPcm': case 'renderPcmFile': return 'render';
+		default: return null;
+	}
+}
 
 export function tracktionCommandTimeout(command: TracktionCommand): number {
 	return ['render', 'renderPcm', 'renderPcmFile', 'archive', 'copyRange', 'cutRange', 'pasteRange'].includes(command.kind) ? 120_000 : 15_000;
@@ -98,6 +110,15 @@ export function inspectTracktionReply<Command extends TracktionCommand>(
 	const { value } = readClosedDomainRecord(parsed, 'Tracktion success', ['ok', 'value']);
 	if (command.kind === 'openCapture') return readTracktionLiveInput(value, command.channelCount) as TracktionReply<Command>;
 	if (command.kind === 'readCapture') return readTracktionLiveInputBlock(value, command.frames) as TracktionReply<Command>;
+	if (command.kind === 'preparePlaybackEffects') {
+		if (typeof value !== 'boolean') throw new TypeError('Invalid Tracktion playback effect preparation.');
+		return value as TracktionReply<Command>;
+	}
+	if (command.kind === 'servicePlaybackEffects') {
+		const { processed, playing } = readClosedDomainRecord(value, 'Tracktion playback effect service', ['processed', 'playing']);
+		if (typeof playing !== 'boolean') throw new TypeError('Invalid Tracktion playback effect state.');
+		return { processed: nonnegativeInteger(processed), playing } as TracktionReply<Command>;
+	}
 	// The command's discriminator selects the closed reply schema.
 	if (command.kind === 'project') return readTracktionProjectPage(value, command.offset) as TracktionReply<Command>;
 	if (command.kind === 'clips') return readTracktionClipPage(value, command) as TracktionReply<Command>;

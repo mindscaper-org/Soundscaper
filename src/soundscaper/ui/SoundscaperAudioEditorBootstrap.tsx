@@ -16,6 +16,7 @@ import {
 import { bundledCatalogForLocale, resolveCatalog } from '../../common/i18n/runtime.js';
 import { EditorStartupProgress } from '../../common/site/EditorStartupProgress.tsx';
 import { createSoundscaperAudioTrackFreezePlaybackService } from '../editor-audio-track-freeze-playback.ts';
+import { createSoundscaperProjectFeatureCompatibilityService } from '../editor-project-feature-compatibility.ts';
 import { createSoundscaperPlaybackProjectService } from '../editor-project-playback.ts';
 import { hasSoundscaperProjectOpenRecovery, withSoundscaperProjectRecovery } from '../editor-project-recovery-binding.ts';
 import { createSoundscaperScapeNativeRuntime } from '../editor-scape-native.ts';
@@ -24,6 +25,8 @@ import { withTracktionEditorWorkflows } from '../tracktion-editor-workflows.ts';
 import { createTracktionEditorPlayback } from '../tracktion-editor-playback.ts';
 import { createTracktionEditorProjectEnvironment } from '../tracktion-editor-project-environment.ts';
 import type { TracktionDesktopLiveInput } from '../tracktion-live-input-contract.ts';
+import type { TracktionSavedEffectAvailability } from '../tracktion-effect-contract.ts';
+import { createTracktionSavedEffectAdmission } from '../tracktion-saved-effect-admission.ts';
 
 type Copy = Readonly<Record<string, string>>;
 type Presentation = Readonly<{ locale: string; copy: Copy }>;
@@ -42,17 +45,22 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 	},
 	createController({ runtime, store, desktopProjectLibrary }, presentation: Presentation, fileService, monoConfirmation, sizeConfirmation) {
 		desktopProjectLibrary?.setFileSizeWarningConfirmation(sizeConfirmation.confirm);
-		const { soundscaperTracktion } = globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopLiveInput };
+		const { soundscaperTracktion } = globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopLiveInput & TracktionSavedEffectAvailability };
 		let engine: EnginePublicApi;
 		let recordingInput: RecordingHardwareInput | undefined;
 		const renderSavedNativePlugins = soundscaperTracktion != null && 'beginRenderArchive' in soundscaperTracktion
 			&& typeof soundscaperTracktion.beginRenderArchive === 'function';
-		const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService({ renderSavedNativePlugins }), store);
+		const effectBridge = typeof soundscaperTracktion?.checkSavedPlaybackEffects === 'function' ? soundscaperTracktion : undefined;
+		const savedEffects = createTracktionSavedEffectAdmission(effectBridge);
+		const compatibility = createSoundscaperProjectFeatureCompatibilityService(effectBridge && savedEffects.available);
+		const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService({ renderSavedNativePlugins, compatibility,
+			...(effectBridge && { prepareProjectForActivation: savedEffects.prepare }) }), store);
 		const tracktion = createTracktionEditorPlayback(store);
 		const controller = createAudioEditorController(null, {
 			productId: 'soundscaper', headless: true, ...presentation, fileService, store,
 			projectRuntime: runtime, sessionController: runtime.createSessionController(), acquireProjectLock: runtime.acquireProjectLock,
-			playbackProjectService: playback, scapeProjectRuntime: createSoundscaperScapeNativeRuntime(),
+			playbackProjectService: playback, scapeProjectRuntime: createSoundscaperScapeNativeRuntime({ compatibility,
+				...(effectBridge && { prepareCompatibility: savedEffects.prepare }) }),
 			async adaptAudacityProject(project, routing) {
 				const { importSoundscaperAudacityProject } = await import('../editor-audacity-project-import.ts');
 				return importSoundscaperAudacityProject(project, routing);
