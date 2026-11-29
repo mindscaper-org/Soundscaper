@@ -36,6 +36,13 @@ export const PRODUCT_STAND_IN_ALIASES = Object.freeze([
 		desktopCodecRuntime: null,
 	},
 	{
+		find: /^\.\/web-audio-timeline-transport\.ts$/u,
+		sourcePaths: ['src/common/editor/engine/web-audio-timeline-transport.ts'],
+		standIn: 'src/soundscaper/tracktion-transport-backend.ts',
+		product: 'soundscaper',
+		desktopCodecRuntime: null,
+	},
+	{
 		find: /^(?:\.\/|\.\.\/)soundscaper-workflow-product-runtime\.tsx$/u,
 		sourcePaths: ['src/common/editor/ui/soundscaper-workflow-product-runtime.tsx'],
 		standIn: 'src/framescaper/editor-soundscaper-workflow-product-runtime.tsx',
@@ -290,8 +297,8 @@ export function productSubstitutionPlugin(composition) {
 				if (output.type !== 'chunk') continue;
 				for (const id of Object.keys(output.modules)) {
 					const path = id.replaceAll('\\', '/').split('?')[0];
-					if (/\/src\/common\/editor\/engine\/rendering(?:-offline-mix)?\.ts$/u.test(path)) {
-						this.error(`Soundscaper bundles a Web Audio timeline renderer in ${output.fileName}.`);
+					if (/\/src\/common\/editor\/engine\/(?:rendering(?:-offline-mix)?|web-audio-timeline-transport)\.ts$/u.test(path)) {
+						this.error(`Soundscaper bundles Web Audio timeline code in ${output.fileName}.`);
 					}
 				}
 			}

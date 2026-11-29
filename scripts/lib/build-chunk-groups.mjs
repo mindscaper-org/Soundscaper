@@ -443,7 +443,7 @@ export const chunkGroups = [
 	{
 		name: 'editor-engine',
 		// The library instrument entry points are imported on demand by the MIDI renderer.
-		test: new RegExp(String.raw`(?:${editorPath}(?!engine[\\/](?:midi-adlmidi|midi-fluidsynth|midi-library-renderer|midi-soundfont-reference)\.ts$)(?:engine(?:\.js|[\\/])|recording(?:\.js|[\\/]|-listening-output\.ts)|playback-meter\.js)|src[\\/]soundscaper[\\/]tracktion-rendering-methods\.ts$)`),
+		test: new RegExp(String.raw`(?:${editorPath}(?!engine[\\/](?:midi-adlmidi|midi-fluidsynth|midi-library-renderer|midi-soundfont-reference)\.ts$)(?:engine(?:\.js|[\\/])|recording(?:\.js|[\\/]|-listening-output\.ts)|playback-meter\.js)|src[\\/]soundscaper[\\/]tracktion-(?:rendering-methods|transport-backend)\.ts$)`),
 		priority: 90,
 		maxSize: 400_000,
 		includeDependenciesRecursively: false,

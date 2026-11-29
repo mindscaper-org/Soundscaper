@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createAbortError } from './async-utils.ts';
 import { clampFrame } from './buffer-math.ts';
 import { resetPlaybackFrequencyRange } from './playback-frequency-range.ts';
 import { ENGINE_ASSERT_ACTIVE, ENGINE_CANCEL_SCRUB, ENGINE_EMIT_POSITION, ENGINE_HALT_GRAPH, ENGINE_SET_STATE } from './runtime-symbols.ts';
@@ -29,6 +30,16 @@ export function restorePlaybackSessionStart(engine: EngineRuntimeHost, frame: nu
 
 export function resetPlaybackSession(engine: EngineRuntimeHost): void {
 	sessionStarts.delete(engine);
+}
+
+type ActivePlaybackHost = EngineRuntimeHost & { project: NonNullable<EngineRuntimeHost['project']> };
+
+export function playbackRequestIsCurrent(engine: EngineRuntimeHost, generation: number): engine is ActivePlaybackHost {
+	return !engine.disposed && engine.project !== null && engine.scrubGeneration === generation;
+}
+
+export function assertPlaybackRequestCurrent(engine: EngineRuntimeHost, generation: number): asserts engine is ActivePlaybackHost {
+	if (!playbackRequestIsCurrent(engine, generation)) throw createAbortError();
 }
 
 export const enginePlaybackSessionMethods = {

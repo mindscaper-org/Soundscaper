@@ -118,6 +118,15 @@ test('Soundscaper uses the Tracktion render dispatch in both production composit
 	}
 });
 
+test('Soundscaper excludes Web Audio timeline transport in both production compositions', () => {
+	const consumer = resolve(repositoryRoot, 'src/common/editor/engine/transport-control.ts');
+	const standIn = resolve(repositoryRoot, 'src/soundscaper/tracktion-transport-backend.ts');
+	for (const composition of COMPOSITIONS) {
+		assert.equal(productSubstitutionForImport('./web-audio-timeline-transport.ts', consumer, { ...composition, repositoryRoot }),
+			composition.productId === 'soundscaper' ? standIn : null);
+	}
+});
+
 interface ModuleImport {
 	readonly specifier: string;
 	readonly names: readonly string[];
