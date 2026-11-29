@@ -112,9 +112,10 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 		throw new TypeError('Invalid Tracktion automation parameter.');
 	}
 	if (kind === 'setAutomationPreview') {
-		if (typeof request.stripId !== 'string' || !/^[a-f0-9]{64}$/u.test(request.stripId)
-			|| (request.stripKind !== 'track' && request.stripKind !== 'mixer-node')
-			|| (request.value !== null && !isTracktionAutomationValue(request.value, request.parameter === 'gainDb' ? [0, 4] : [-1, 1]))) {
+		const validStrip = request.stripKind === 'master' ? request.stripId === null
+			: (request.stripKind === 'track' || request.stripKind === 'mixer-node')
+				&& typeof request.stripId === 'string' && /^[a-f0-9]{64}$/u.test(request.stripId);
+		if (!validStrip || (request.value !== null && !isTracktionAutomationValue(request.value, request.parameter === 'gainDb' ? [0, 4] : [-1, 1]))) {
 			throw new TypeError('Invalid Tracktion automation preview.');
 		}
 		return request as TracktionProjectCommand;

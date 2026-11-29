@@ -47,9 +47,9 @@ export function buildLegacyTracktionAutomation(project: SoundscaperProject, beat
 		if (previous) previous.push(entry);
 		else strips.set(key, [entry]);
 	}
-	const curves = new Map<string, Readonly<{ xml: string; mute: boolean }>>();
-	for (const [key, lanes] of strips) {
-		const master = key === mixerEndpointKeyV21({ kind: 'master' });
+	function strip(source: MixerEndpointV21, deviceMaster = false) {
+		const lanes = strips.get(mixerEndpointKeyV21(source));
+		if (!lanes) return undefined;
 		const native = lanes.map(({ lane, parameter }) => parameter === 'mute' ? null : stockPoints(lane, parameter === 'gain', project, beatFrame));
 		// A mono boundary folds both panner channels. Keep the resulting level
 		// on the authored sample clock even during a continuous pan.
@@ -57,10 +57,10 @@ export function buildLegacyTracktionAutomation(project: SoundscaperProject, beat
 		const xml = lanes.map(({ lane, parameter }, index) => extended
 			? envelope(compiledPoints(lane, project, beatFrame), parameter === 'mute' ? 'SOUNDSCAPERMUTE'
 				: parameter === 'gain' ? 'SOUNDSCAPERGAIN' : 'SOUNDSCAPERPAN', framesPerSecond)
-			: stockCurve(native[index]!, parameter === 'gain', master, framesPerSecond)).join('\n');
-		curves.set(key, { xml, mute: lanes.some(({ parameter }) => parameter === 'mute') });
+			: stockCurve(native[index]!, parameter === 'gain', deviceMaster, framesPerSecond)).join('\n');
+		return { xml, mute: lanes.some(({ parameter }) => parameter === 'mute') };
 	}
-	return { strip: (source: MixerEndpointV21) => curves.get(mixerEndpointKeyV21(source)), edges,
+	return { strip, edges,
 		effect: (source: MixerEndpointV21, effectId: string) => effects.get(effectKey(source, effectId)) };
 }
 

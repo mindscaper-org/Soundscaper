@@ -22,6 +22,59 @@ import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.use({ browserCoverage: false, bypassCSP: true });
 
+test('the Mixer auditions Master gain and pan through Tracktion during playback', async ({ page }) => {
+	const source = createAudioSource({ id: 'tone', sampleRate: 48_000, frameCount: 768_000, channelCount: 2 });
+	const masterStrip = { kind: 'master' };
+	const project = createSoundscaperProject({ id: 'master-fader-preview', sources: [source],
+		tracks: [createAudioTrack({ id: 'voice', name: 'Voice', clipIds: ['clip'] })],
+		clips: [createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: source.frameCount })],
+		automationLanes: [{ id: 'master-gain', address: { kind: 'strip', strip: masterStrip, parameterId: 'gain' },
+			timebase: 'absolute-samples', points: [{ id: 'start', position: 0, value: .5 },
+				{ id: 'step', position: 336_000, value: .25 }], segments: [{ kind: 'hold' }] }],
+	});
+	const { file } = await routingArchive(project, source);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await chooseCommandAction(page, editor, 'Window', 'Mixer');
+	const master = editor.locator('.kw-audio-editor__mixer-channel--master');
+	const fader = master.getByRole('slider', { name: /volume$/u });
+	const pan = master.getByRole('slider', { name: /^Pan:/u });
+	const track = await fader.locator('.mixer-fader__track').boundingBox();
+	expect(track).not.toBeNull();
+	const max = Number(await fader.getAttribute('aria-valuemax'));
+	const min = Number(await fader.getAttribute('aria-valuemin'));
+	const x = track.x + track.width / 2;
+	const y = track.y + track.height * max / (max - min);
+	const level = () => settledListeningLevel(page);
+
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(level).toBeCloseTo(.125, 4);
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x, y + track.height / 3);
+	const db = Number(await fader.getAttribute('aria-valuenow'));
+	expect(db).toBeLessThan(-10);
+	// The slider's accessible value rounds the pointer position to one decimal in dB.
+	await expect.poll(async () => 20 * Math.log10(await level() / .25)).toBeCloseTo(db, 1);
+	expect((await persistedProject(page, project.id)).master.gain).toBe(1);
+	await page.mouse.up();
+	await expect.poll(async () => 20 * Math.log10((await persistedProject(page, project.id)).master.gain)).toBeCloseTo(db, 1);
+	await expect.poll(level).toBeCloseTo(.125, 4);
+
+	await pan.focus();
+	await page.keyboard.down('End');
+	await expect.poll(level).toBeCloseTo(0, 5);
+	await page.keyboard.press('Escape');
+	await page.keyboard.up('End');
+	await expect.poll(level).toBeCloseTo(.125, 4);
+	await expect.poll(level, { timeout: 10_000 }).toBeCloseTo(.0625, 4);
+	expect((await persistedProject(page, project.id)).master.pan).toBe(0);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+});
+
 test('Tracktion preserves Master pre-fader routing when the Mixer mutes Master', async ({ page }) => {
 	const { project, source } = tracktionMasterRoutingProject({ viaBuses: true });
 	const { file } = await routingArchive(project, source);

@@ -58,6 +58,34 @@ test('preview values queued for a replaced Tracktion session are discarded', asy
 	assert.deepEqual(seen, [{ kind: 'setAutomationPreview', sessionId: 'second', stripId, stripKind: 'track', parameter: 'gainDb', value: .6 }]);
 });
 
+test('Master gain and pan previews reach Tracktion and clear independently', async () => {
+	const sessionId = 'a'.repeat(32);
+	const masterGain = { kind: 'strip', strip: { kind: 'master' }, parameterId: 'gain' } as const;
+	const masterPan = { ...masterGain, parameterId: 'pan' } as const;
+	const seen: TracktionProjectCommand[] = [];
+	let drain: Promise<void> | undefined;
+	const preview = createTracktionAutomationPreview({
+		async request(command) { seen.push(readTracktionProjectRequest(command)); },
+	}, () => sessionId, run => drain = run());
+	assert.equal(preview.set(sessionId, masterGain, .25), true);
+	assert.equal(preview.set(sessionId, masterPan, -.5), true);
+	await drain;
+	assert.equal(preview.restore(masterPan), true);
+	assert.equal(preview.restore(masterGain), true);
+	await drain;
+	const command = { kind: 'setAutomationPreview', sessionId, stripId: null, stripKind: 'master' } as const;
+	assert.deepEqual(seen, [
+		{ ...command, parameter: 'gainDb', value: .25 },
+		{ ...command, parameter: 'pan', value: -.5 },
+		{ ...command, parameter: 'pan', value: null },
+		{ ...command, parameter: 'gainDb', value: null },
+	]);
+	assert.throws(() => readTracktionProjectRequest({ ...command, parameter: 'pan', value: 0, stripId }), /automation preview/u);
+	assert.throws(() => readTracktionProjectRequest({ ...command, parameter: 'pan', value: 1.1 }), /automation preview/u);
+	assert.throws(() => readTracktionProjectRequest({ ...command, parameter: 'gainDb', value: -.1 }), /automation preview/u);
+	assert.throws(() => readTracktionProjectRequest({ ...command, parameter: 'gainDb', value: .5, stripKind: 'mixer-node' }), /automation preview/u);
+});
+
 test('the routing override reaches the same hashed edge in the staged Edit and remains distinct from its strip', async () => {
 	const base = createSoundscaperProject({ tracks: [{ id: trackId, type: 'audio' }] });
 	const edges = base.mixer.edges.map(edge => edge.source.kind === 'track' ? { ...edge, id: trackId, level: 0 } : edge);

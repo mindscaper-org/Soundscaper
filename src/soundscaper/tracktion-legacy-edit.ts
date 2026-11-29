@@ -138,7 +138,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			...sends.filter(({ position }) => position === 'post-fader').map(send)];
 	};
 	const masterStrip = { kind: 'master' } as const;
-	const masterCurves = automation.strip(masterStrip);
+	const masterCurves = routing.masterOnTrack ? undefined : automation.strip(masterStrip, true);
 	const masterMuted = (master.mute && !masterCurves?.mute) || routing.masterOutputSilent || !routing.soloOpen(masterStrip);
 	const masterVolume = routing.masterOnTrack ? '' : element('MASTERVOLUME', {},
 		volume(masterStrip, master, masterMuted, masterCurves?.xml, project.masterChannels));
@@ -244,7 +244,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			[input, ...stripPlugins(source, bus, bus.channelCount), destination, routing.outputGain(source)].join('\n'));
 	});
 	const masterBus = routing.masterAuxInput;
-	const masterTrack = routing.masterOnTrack ? element('TRACK', { id: nextId(), name: 'Master', soundscaperMixerStrip: true },
+	const masterTrack = routing.masterOnTrack ? element('TRACK', { id: nextId(), name: 'Master', soundscaperMasterStrip: true },
 		[masterBus === undefined ? '' : auxiliaryInput(masterBus), ...stripPlugins(masterStrip, master, project.masterChannels),
 			outputDevice(routing.destination(masterStrip)),
 			routing.outputGain(masterStrip)].join('\n')) : '';

@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { projectEffectRacks } from '../common/editor/engine/project-effects.ts';
+import type { EngineProject } from '../common/editor/engine/types.ts';
 import { normalizeParameterAddress } from '../common/editor/parameter-address.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
-import { isTracktionFilterControl, tracktionFilterToken, type FilterAddress } from './tracktion-filter-contract.ts';
+import { isTracktionFilterControl, isTracktionResonantFilter, tracktionFilterToken, type FilterAddress } from './tracktion-filter-contract.ts';
 import type { TracktionTransportCommand } from './tracktion-project-contract.ts';
 
 type Preview = Extract<TracktionTransportCommand, { kind: 'setAutomationPreview' | 'setRoutingPreview' | 'setFilterPreview' }>;
@@ -25,8 +27,9 @@ export function createTracktionAutomationPreview(bridge: Readonly<{ request(comm
 			: address.type === 'edge' ? { kind: 'setRoutingPreview', sessionId, edgeId: tracktionAutomationToken(address.id), value }
 			: address.type === 'filter' ? { kind: 'setFilterPreview', sessionId, filterId: tracktionFilterToken(address.address.strip, address.address.effectId),
 				control: address.control, value }
-				: { kind: 'setAutomationPreview', sessionId, stripId: tracktionAutomationToken(address.id),
-					stripKind: address.stripKind, parameter: address.parameter, value };
+				: { kind: 'setAutomationPreview', sessionId, parameter: address.parameter, value,
+					...(address.strip.kind === 'master' ? { stripKind: 'master', stripId: null } as const
+						: { stripKind: address.strip.kind, stripId: tracktionAutomationToken(address.strip.id) }) };
 		previews.set(key, command);
 		send(key, command);
 		return true;
@@ -79,8 +82,18 @@ function previewAddress(target: unknown) {
 		const { strip, effectId, parameterId: control } = address;
 		return { type: 'filter', key: JSON.stringify(['filter', strip.kind, 'id' in strip ? strip.id : null, effectId, control]), address, control } as const;
 	}
-	if (address.kind !== 'strip' || address.strip.kind === 'master' || address.parameterId === 'mute') return null;
+	if (address.kind !== 'strip' || address.parameterId === 'mute') return null;
 	const parameter = address.parameterId === 'gain' ? 'gainDb' : 'pan';
-	const { id, kind: stripKind } = address.strip;
-	return { type: 'strip', key: JSON.stringify([stripKind, id, parameter]), id, stripKind, parameter } as const;
+	const { strip } = address;
+	return { type: 'strip', key: JSON.stringify([strip.kind, 'id' in strip ? strip.id : null, parameter]), strip, parameter } as const;
+}
+
+export function hasTracktionResonantFilter(project: EngineProject | undefined, { strip, effectId }: FilterAddress): boolean {
+	const id = strip.kind === 'master' ? null : strip.id;
+	for (const { scope, targetId, effects } of projectEffectRacks(project)) {
+		if (targetId !== id || (strip.kind === 'mixer-node' ? (scope !== 'group' && scope !== 'send') : strip.kind !== scope)) continue;
+		return effects.some(effect => effect.id === effectId && isTracktionResonantFilter(effect.type)
+			&& effect.enabled !== false && effect.bypassed !== true);
+	}
+	return false;
 }

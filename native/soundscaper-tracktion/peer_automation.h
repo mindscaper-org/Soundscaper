@@ -48,12 +48,16 @@ inline juce::var dispatchPreview(Session& session, const juce::DynamicObject& re
 	{
 		requireFields(request, {"stripId", "stripKind", "parameter", "value"});
 		const auto strip = text(request, "stripKind", 10);
-		if (strip != "track" && strip != "mixer-node") throw std::invalid_argument("The Soundscaper mixer strip kind is invalid");
 		const auto parameter = trackParameter(request);
 		const auto gain = parameter == TrackParameter::gainDb;
 		const auto preview = request.getProperty("value").isVoid() ? std::nullopt
 			: std::optional{mixerValue(request, "value", gain ? 0.0f : -1.0f, gain ? 4.0f : 1.0f)};
-		session.setAutomationPreview(text(request, "stripId", 512), strip == "mixer-node", parameter, preview);
+		if (strip == "master" && request.getProperty("stripId").isVoid())
+			session.setMasterAutomationPreview(parameter, preview);
+		else if (strip == "track" || strip == "mixer-node")
+			session.setAutomationPreview(text(request, "stripId", 512), strip == "mixer-node", parameter, preview);
+		else
+			throw std::invalid_argument("The Soundscaper mixer strip is invalid");
 	}
 	return peer_reply::transportView(session);
 }

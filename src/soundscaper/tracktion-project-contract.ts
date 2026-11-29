@@ -112,7 +112,8 @@ export type TracktionTransportCommand =
 	| Readonly<{ kind: 'playSelection'; start: number; end: number; frequency?: TracktionPlaybackBand }>
 	| Readonly<{ kind: 'seek'; frame: number }>
 	// Preview values use the editor's linear gain and pan units.
-	| Readonly<{ kind: 'setAutomationPreview'; stripId: string; stripKind: 'track' | 'mixer-node'; parameter: 'gainDb' | 'pan'; value: number | null }>
+	| Readonly<{ kind: 'setAutomationPreview'; parameter: 'gainDb' | 'pan'; value: number | null } & (
+		{ stripKind: 'master'; stripId: null } | { stripKind: 'track' | 'mixer-node'; stripId: string })>
 	| Readonly<{ kind: 'setRoutingPreview'; edgeId: string; value: number | null }>
 	| Readonly<{ kind: 'setFilterPreview'; filterId: string; control: TracktionFilterControl; value: number | null }>
 	| Readonly<{ kind: 'setLoop'; enabled: boolean; start: number; end: number }>

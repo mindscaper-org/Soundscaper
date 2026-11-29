@@ -150,6 +150,11 @@ export interface EngineFallbackPlaybackSources {
 	setFallbackPlaybackSourcePreparer?(prepare: EngineFallbackPlaybackSourcePreparer): void;
 }
 
+export interface EngineMixerParameterPreview {
+	/** Audition a live mixer fader override. Null releases it back to the current Edit. */
+	previewMixerParameter(address: unknown, value: number | null): boolean;
+}
+
 export interface EnginePlayAtSpeedOptions extends EnginePlayOptions {
 	readonly preservePitch?: boolean;
 	readonly pitchPreserver?: EnginePitchPreserver | null;

@@ -5,14 +5,12 @@ import { clampFrame, normalizePlayAtSpeedRate } from '../common/editor/engine/bu
 import type { ClockedPlaybackStartHook } from '../common/editor/engine/clocked-playback-start.ts';
 import { cancelCutPreviewRender } from '../common/editor/engine/cut-preview.ts';
 import type { EngineRuntimeOptions } from '../common/editor/engine/lifecycle.ts';
-import type { EngineAudioContext, EngineFallbackPlaybackSourcePreparer, EngineFallbackPlaybackSources, EnginePlayAtSpeedOptions, EnginePublicApi } from '../common/editor/engine/public-api.ts';
-import { projectEffectRacks } from '../common/editor/engine/project-effects.ts';
+import type { EngineAudioContext, EngineFallbackPlaybackSourcePreparer, EngineFallbackPlaybackSources, EngineMixerParameterPreview, EnginePlayAtSpeedOptions, EnginePublicApi } from '../common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
-import { createTracktionAutomationPreview } from './tracktion-automation-preview.ts';
+import { createTracktionAutomationPreview, hasTracktionResonantFilter } from './tracktion-automation-preview.ts';
 import { tracktionPlaybackFrame } from './tracktion-edit-projection.ts';
 import { createTracktionEditorScrub } from './tracktion-editor-scrub.ts';
-import { isTracktionResonantFilter, type FilterAddress } from './tracktion-filter-contract.ts';
 import { isTracktionHostedOutputRate } from './tracktion-hosted-output-contract.ts';
 import type { TracktionPlaybackBand, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { confirmTracktionStartFrame, startTracktionPlayback, type StartOnCaptureClock } from './tracktion-transport.ts';
@@ -41,7 +39,7 @@ type TracktionRun = Readonly<{
 }>;
 
 /** The editor's Play command, position and transport state share the Tracktion clock. */
-export function createTracktionEditorEngine(options: EngineRuntimeOptions, playback: TracktionEditorPlayback): EnginePublicApi & EngineFallbackPlaybackSources {
+export function createTracktionEditorEngine(options: EngineRuntimeOptions, playback: TracktionEditorPlayback): EnginePublicApi & EngineFallbackPlaybackSources & EngineMixerParameterPreview {
 	let run: TracktionRun | null = null;
 	let project: EngineProject | null = null;
 	let prepareSources: EngineFallbackPlaybackSourcePreparer | undefined;
@@ -369,7 +367,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		}
 	}
 
-	const methods: Partial<EnginePublicApi> & EngineFallbackPlaybackSources = {
+	const methods: Partial<EnginePublicApi> & EngineFallbackPlaybackSources & EngineMixerParameterPreview = {
 		loadProject(next, buffers, settings) {
 			replaceProject(next);
 			return existing.load(next, buffers, settings);
@@ -483,6 +481,10 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		},
 		// A Web Audio node cannot adopt a change on behalf of a Tracktion Edit.
 		configureMixerParameter: () => false,
+		previewMixerParameter(address, value) {
+			if (value === null) return automationPreview.restore(address);
+			return run?.state === 'playing' && active ? automationPreview.set(active.sessionId, address, value) : false;
+		},
 		previewScheduledParameter(address, value) {
 			return run?.state === 'playing' && active ? automationPreview.set(active.sessionId, address, value)
 				: existing.previewParameter(address, value);
@@ -533,14 +535,4 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		},
 	};
 	return Object.assign(engine, methods);
-}
-
-function hasTracktionResonantFilter(project: EngineProject | undefined, { strip, effectId }: FilterAddress): boolean {
-	const id = strip.kind === 'master' ? null : strip.id;
-	for (const { scope, targetId, effects } of projectEffectRacks(project)) {
-		if (targetId !== id || (strip.kind === 'mixer-node' ? (scope !== 'group' && scope !== 'send') : strip.kind !== scope)) continue;
-		return effects.some(effect => effect.id === effectId && isTracktionResonantFilter(effect.type)
-			&& effect.enabled !== false && effect.bypassed !== true);
-	}
-	return false;
 }

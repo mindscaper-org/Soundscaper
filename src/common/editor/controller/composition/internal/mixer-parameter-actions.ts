@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { AudioEditorCommand } from '../../../commands/protocol.ts';
+import type { EngineMixerParameterPreview } from '../../../engine/public-api.ts';
 import type { EditorActionRuntime } from '../action-facade-runtime.ts';
 import { projectForRuntimeConsumers } from '../../../project-current-runtime.ts';
 import { canonicalParameterAddressKey, normalizeParameterAddress, type ParameterAddress } from '../../../parameter-address.ts';
@@ -14,7 +15,7 @@ type StripAddress = Extract<ParameterAddress, { readonly kind: 'strip' }>;
 type Runtime = Pick<EditorActionRuntime, 'getProject' | 'copy' | 'captureProjectGeneration' | 'assertProjectGeneration'> & Readonly<{
 	commit: (command: AudioEditorCommand, selection?: Parameters<EditorActionRuntime['commit']>[1], options?: Parameters<EditorActionRuntime['commit']>[2]) => unknown;
 	engine: Pick<EditorActionRuntime['engine'], 'previewScheduledParameter'>
-		& Partial<Pick<EditorActionRuntime['engine'], 'restoreScheduledAutomationLane' | 'configureMixerParameter'>>;
+		& Partial<Pick<EditorActionRuntime['engine'], 'restoreScheduledAutomationLane' | 'configureMixerParameter'> & EngineMixerParameterPreview>;
 	state: Pick<EditorActionRuntime['state'], 'readOnly'>;
 }>;
 interface StripChannel extends Readonly<Record<string, unknown>> { readonly id?: string; readonly type?: string }
@@ -87,9 +88,13 @@ export function createMixerParameterActions(runtime: Runtime) {
 			return normalized === 0 ? 0 : normalized;
 		},
 		valuesEqual: (left: number, right: number) => left === right,
-		applyPreview: (target, value: number) => (runtime.engine.configureMixerParameter ?? runtime.engine.previewScheduledParameter).call(runtime.engine, addresses.get(target.identity), value)
+		applyPreview: (target, value: number) => (runtime.engine.previewMixerParameter ?? runtime.engine.configureMixerParameter
+			?? runtime.engine.previewScheduledParameter).call(runtime.engine, addresses.get(target.identity), value)
 			? ++previewRevision : false,
 		restorePreview: (target, value: number) => {
+			if (runtime.engine.previewMixerParameter) {
+				return runtime.engine.previewMixerParameter(addresses.get(target.identity), null) ? ++previewRevision : false;
+			}
 			const persisted = runtime.getProject();
 			const project = persisted ? projectForRuntimeConsumers(persisted) as unknown as StripProject : null;
 			const lane = project?.automationLanes?.find(({ address }) => canonicalParameterAddressKey(address) === target.identity);
@@ -105,7 +110,7 @@ export function createMixerParameterActions(runtime: Runtime) {
 			const persisted = runtime.getProject();
 			const project = persisted ? projectForRuntimeConsumers(persisted) as unknown as StripProject : null;
 			const lane = project?.automationLanes?.find(({ address }) => canonicalParameterAddressKey(address) === target.identity);
-			const skipPlaybackEngine = adopted && Boolean(runtime.engine.configureMixerParameter)
+			const skipPlaybackEngine = adopted && !runtime.engine.previewMixerParameter && Boolean(runtime.engine.configureMixerParameter)
 				&& (!lane || runtime.engine.restoreScheduledAutomationLane?.(lane) === true);
 			const changes = { [location.address.parameterId]: value };
 			if (location.scope === 'master') return runtime.commit({ type: 'master/update', changes }, {}, { skipPlaybackEngine });

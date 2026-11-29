@@ -9,7 +9,7 @@ import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.
 
 const MASTER = { kind: 'strip', strip: { kind: 'master' }, parameterId: 'gain' } as const;
 
-function fixture() {
+function fixture(previewMixerParameter?: (address: unknown, value: number | null) => boolean) {
 	let project = createCurrentAudioEditorProject({ id: 'mixer-gesture' });
 	const commits: AudioEditorCommand[] = [];
 	const previews: number[] = [];
@@ -17,8 +17,10 @@ function fixture() {
 		getProject: () => project,
 		state: { readOnly: false },
 		copy: { projectNotFound: 'No project', projectReadOnly: 'Read only' },
-		engine: { previewScheduledParameter: (_address, value) => { previews.push(value); return true; } },
-		commit: (command) => {
+		engine: { previewScheduledParameter: (_address, value) => { previews.push(value); return true; },
+			...(previewMixerParameter && { previewMixerParameter, configureMixerParameter: () => false }) },
+		commit: (command, _selection, options) => {
+			assert.ok(!options?.skipPlaybackEngine);
 			commits.push(command);
 			project = applyEditorCommand(project, command) as typeof project;
 			return project;
@@ -55,4 +57,20 @@ test('returning to the original gain finishes without an undo entry', () => {
 	f.actions.commitParameterGesture(MASTER, 1);
 	assert.equal(f.commits.length, 0);
 	assert.deepEqual(f.previews, [0.5, 1]);
+});
+
+test('a transient backend override clears on cancel and still applies committed edits', () => {
+	const overrides: (number | null)[] = [];
+	const f = fixture((_address, value) => { overrides.push(value); return true; });
+	f.actions.beginParameterGesture(MASTER);
+	f.actions.previewParameterGesture(MASTER, .5);
+	f.actions.cancelParameterGesture(MASTER);
+	assert.deepEqual(overrides, [.5, null]);
+	assert.equal(f.project().master.gain, 1);
+	f.actions.beginParameterGesture(MASTER);
+	f.actions.previewParameterGesture(MASTER, .25);
+	f.actions.commitParameterGesture(MASTER, .25);
+	assert.deepEqual(overrides, [.5, null, .25, .25]);
+	assert.equal(f.commits.length, 1);
+	assert.equal(f.project().master.gain, .25);
 });

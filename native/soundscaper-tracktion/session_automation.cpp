@@ -12,6 +12,14 @@ namespace
 {
 constexpr std::size_t maximumPoints = 4096;
 
+void previewFader(te::VolumeAndPanPlugin* fader, TrackParameter key, std::optional<float> value)
+{
+	if (!fader) throw std::invalid_argument("The Soundscaper mixer strip has no fader");
+	const auto pan = key == TrackParameter::pan;
+	if (value && !pan) value = te::gainToVolumeFaderPosition(*value);
+	fader->setSoundscaperPreview(pan, value);
+}
+
 te::AutomationCurve& curveFor(te::AudioTrack& track, TrackParameter key)
 {
 	const auto parameters = trackAutomationParameters(track);
@@ -33,16 +41,17 @@ void Session::setAutomationPreview(const juce::String& stripId, bool mixerStrip,
 	{
 		if (track->state.getProperty("soundscaperStripId").toString() != stripId
 		    || static_cast<bool>(track->state.getProperty("soundscaperMixerStrip", false)) != mixerStrip) continue;
-		if (auto* fader = track->getVolumePlugin())
-		{
-			const auto pan = key == TrackParameter::pan;
-			if (value && !pan) value = te::gainToVolumeFaderPosition(*value);
-			fader->setSoundscaperPreview(pan, value);
-			return;
-		}
-		break;
+		return previewFader(track->getVolumePlugin(), key, value);
 	}
 	throw std::invalid_argument("The Soundscaper mixer strip is unavailable");
+}
+
+void Session::setMasterAutomationPreview(TrackParameter key, std::optional<float> value)
+{
+	for (auto* track : te::getAudioTracks(*state->edit))
+		if (static_cast<bool>(track->state.getProperty("soundscaperMasterStrip", false)))
+			return previewFader(track->getVolumePlugin(), key, value);
+	previewFader(state->edit->getMasterVolumePlugin().get(), key, value);
 }
 
 void Session::setRoutingPreview(const juce::String& edgeId, std::optional<float> value)
