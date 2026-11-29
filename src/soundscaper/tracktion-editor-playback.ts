@@ -20,7 +20,7 @@ interface DesktopPlaybackBridge extends TracktionProjectBridge {
 }
 
 export function createTracktionEditorPlayback(store: AudioEditorProjectStore): TracktionEditorPlayback & {
-	sourcePreview: TracktionEditorPlayback;
+	audition: TracktionEditorPlayback;
 } {
 	const desktop = (globalThis as typeof globalThis & { soundscaperTracktion?: DesktopPlaybackBridge }).soundscaperTracktion;
 	const host = desktop ? desktopPlayback(desktop, store) : webPlayback(store);
@@ -69,10 +69,10 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 			await serializeTransport(host.dispose);
 		},
 	};
-	return { ...playback, sourcePreview: {
+	return { ...playback, audition: {
 		...playback,
 		async open(project, signal, rate) {
-			const preview = sourcePreviewEdit(project);
+			const preview = auditionEdit(project);
 			return preview && await playback.open(preview, signal, rate);
 		},
 		// The timeline controller owns the shared host.
@@ -80,7 +80,7 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 	} };
 }
 
-function sourcePreviewEdit(project: EngineProject): SoundscaperProject | null {
+function auditionEdit(project: EngineProject): SoundscaperProject | null {
 	const { title, sampleRate, masterChannels, sources, clips, tracks, master, tempoMap, mixer } = project;
 	try {
 		return createSoundscaperProject({ title, sampleRate, masterChannels, sources, clips: clips?.map(clip => ({ ...clip })),

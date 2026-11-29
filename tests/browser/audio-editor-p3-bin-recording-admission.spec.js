@@ -36,7 +36,8 @@ test('a Project Bin audition cannot start new audible playback during recording'
 			const pcm = new Float32Array(analyser.fftSize);
 			const timer = setInterval(() => {
 				if (this.context.state === 'closed') { clearInterval(timer); return; }
-				if (!globalThis.observeBinAudition) return;
+				// A suspended Tracktion context retains the analyser's last rendered buffer.
+				if (!globalThis.observeBinAudition || this.context.state !== 'running') return;
 				analyser.getFloatTimeDomainData(pcm);
 				for (const sample of pcm) globalThis.binOutputPeak = Math.max(globalThis.binOutputPeak, Math.abs(sample));
 			}, 20);

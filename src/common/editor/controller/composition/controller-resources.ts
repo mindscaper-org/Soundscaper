@@ -41,7 +41,7 @@ export interface ControllerResourceOptions {
 	readonly sessionController?: ReturnType<typeof createAudioEditorSessionController>;
 	readonly engine?: EnginePublicApi;
 	readonly playbackEngineFactory?: typeof createAudioEditorEngine;
-	readonly sourcePreviewEngineFactory?: typeof createAudioEditorEngine;
+	readonly audioPreviewEngineFactory?: typeof createAudioEditorEngine;
 	readonly engineFactory?: typeof createAudioEditorEngine;
 	readonly clipTimePitchCache?: ControllerTimePitchCache;
 	readonly staffPadRenderClient?: Pick<StaffPadRenderClient, 'render'>;
@@ -90,7 +90,7 @@ export function createControllerResources(options: ControllerResourceOptions, ca
 			createEngine: (lease, previewOptions, factory: typeof createAudioEditorEngine = renderEngineFactory) => factory({ ...previewOptions, realtimeContextLease: lease }),
 		});
 	const playbackPreviews = { ...previews,
-		createSource: (previewOptions: EngineRuntimeOptions) => previews.create(previewOptions, options.sourcePreviewEngineFactory),
+		createAudio: (previewOptions: EngineRuntimeOptions) => previews.create(previewOptions, options.audioPreviewEngineFactory),
 	};
 	const clipTimePitchCache = options.clipTimePitchCache || new ClipTimePitchRenderCacheCoordinator({
 		store, client: options.staffPadRenderClient,

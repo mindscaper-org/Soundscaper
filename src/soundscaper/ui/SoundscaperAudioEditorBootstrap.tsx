@@ -68,7 +68,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 					return await createTracktionPreparedSpeedRenderer(store)(request);
 				},
 			}, tracktion),
-			sourcePreviewEngineFactory: (options = {}) => createTracktionEditorEngine(options, tracktion.sourcePreview),
+			audioPreviewEngineFactory: (options = {}) => createTracktionEditorEngine(options, tracktion.audition),
 			...(soundscaperTracktion?.openCapture && { recordingHardwareInput: {
 				async request(options) {
 					const { createTracktionDesktopRecordingInput } = await import('../tracktion-desktop-recording-input.ts');

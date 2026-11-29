@@ -487,7 +487,7 @@ export function createAudioEditorController(_root = null, options = {}) {
 	const { adjustAllTrackHeights } = viewStateService;
 	const clips = createClipVideoComposition({
 		state, copy, lifetime, projectGeneration, projectRuntime, store, engine, ffmpeg, helperTimingProbe: fileService.helperTimingProbe, setEffectProcessing: effectsStatePorts.processing.set,
-		sourceBuffers, sourcePeaks, sourceChunkFrames: SOURCE_CHUNK_FRAMES, taskProgress, currentTimeMs, monotonicNow: options.monotonicNow, sourcePreview: { sourceBuffers, sourceChunkProviders, sourceResolver: clipTimePitchSourceResolver, createEngine: playbackPreviews.createSource, prepare: bindings.prepareCommittedTimePitchCaches, retirePlayback: () => { retireTimelinePlayback(); void bindings.projectBin.stopPreview().catch(bindings.handleError); }, subscribeTimelineState: (listener) => engine.subscribeState(listener) },
+		sourceBuffers, sourcePeaks, sourceChunkFrames: SOURCE_CHUNK_FRAMES, taskProgress, currentTimeMs, monotonicNow: options.monotonicNow, sourcePreview: { sourceBuffers, sourceChunkProviders, sourceResolver: clipTimePitchSourceResolver, createEngine: playbackPreviews.createAudio, prepare: bindings.prepareCommittedTimePitchCaches, retirePlayback: () => { retireTimelinePlayback(); void bindings.projectBin.stopPreview().catch(bindings.handleError); }, subscribeTimelineState: (listener) => engine.subscribeState(listener) },
 		setInterval: scheduleInterval, clearInterval: clearScheduledInterval, createVideoRetimeProgramOrdinalBridge: options.createProductVideoRetimeProgramOrdinalBridge,
 		prepareCommittedOutput: (clip, source, prepareOptions) => clipTimePitchCache.prepareCommittedOutput(clip, source, { ...prepareOptions, projectSampleRate: projectSampleRate() }),
 		materializeTimePitchCacheEntry: (entry, signal) => sources.timePitchCaches.materializeTimePitchCacheEntry(entry, signal), createLinkedRenderEngine: () => sources.timePitchCaches.createCacheAwareRenderEngine(), renderProductAudioMix: options.renderProductAudioMix,
@@ -537,10 +537,10 @@ export function createAudioEditorController(_root = null, options = {}) {
 		state, copy, lifetime, projectGeneration, store, engine, ffmpeg, archiveRuntime: deferredArchiveRuntime, confirmFileSizeWarning: options.confirmFileSizeWarning, helperTimingProbe: fileService.helperTimingProbe, adaptAudacityProject: options.adaptAudacityProject, captureExternalMediaFile: fileService.captureExternalMediaFile,
 		sourceBuffers, sourceChunkProviders, sourcePeaks, sourceResolver: clipTimePitchSourceResolver, sourceChunkFrames: SOURCE_CHUNK_FRAMES, prepareTimePitchCaches: bindings.prepareCommittedTimePitchCaches,
 		protectedSourceIds: stagedProjectBinSourceIds, trackColors: AUDIO_EDITOR_TRACK_COLORS, taskProgress, projectVisual: sources.projectVisual,
-		createPreviewEngine: (previewOptions) => playbackPreviews.create(previewOptions),
+		createPreviewEngine: playbackPreviews.createAudio,
 		getProject: () => documentState.project, editingBlocked, commit: bindings.commit, commitMidiTransfer: bindings.midiController.commitTransfer, previewMidiTransfer: bindings.previewMidiTransfer, updateSelection: bindings.updateSelection, setStatus: bindings.setStatus, publishDocumentSnapshot, handleError: bindings.handleError, preflightStorage: bindings.preflightStorage, projectSampleRate,
 		activateStoredSource: bindings.activateStoredSource, invalidateSourceRuntime: sources.sourceLifecycle.invalidateSourceRuntime, retireSourceChunkProvider: sources.sourceLifecycle.retireSourceChunkProvider,
-		retireTimelinePlayback, cacheSourceBuffer: bindings.cacheSourceBuffer,
+		retireTimelinePlayback: () => { clips.clipSourcePreview.blur(); return retireTimelinePlayback(); }, cacheSourceBuffer: bindings.cacheSourceBuffer,
 		...createControllerDocumentCheckpoints(documentState),
 		switchProject: bindings.switchProject, projectChanged: bindings.projectChanged, warnEnvelope,
 	});

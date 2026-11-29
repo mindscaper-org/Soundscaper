@@ -6,6 +6,7 @@ import { hasProjectBinMediaAuthority } from '../../../../project-schema-version.
 
 import type {
 	EngineChunkSourceInput,
+	EngineFallbackPlaybackSources,
 	EngineLoadProjectOptions,
 	EngineSourceBufferInput,
 } from '../../../../engine/public-api.ts';
@@ -33,7 +34,7 @@ export interface ProjectBinPlaybackEngine {
 	stop(): void;
 }
 
-export interface ProjectBinPreviewEngine {
+export interface ProjectBinPreviewEngine extends EngineFallbackPlaybackSources {
 	loadProject(
 		project: EngineProject | null,
 		sourceBuffers?: EngineSourceBufferInput,
@@ -156,8 +157,7 @@ export function createProjectBinPreviewService(
 			playbackRequested = true;
 			dependencies.setPreview(preview);
 			dependencies.publish();
-			await dependencies.prepareTimePitchCaches?.({ ...project, clips: [...project.clips, ...projectBinClips(project)] },
-				task.signal, { clipIds: previewClipIds });
+			await prepareAudition(project, task.signal);
 			assertCurrent(task, projectToken);
 			await previewEngine.play();
 			assertCurrent(task, projectToken);
@@ -200,8 +200,7 @@ export function createProjectBinPreviewService(
 		const starting = active.kind === 'audio' ? Object.freeze({ ...active, state: 'playing' as const }) : active;
 		if (starting !== active) { dependencies.setPreview(starting); dependencies.publish(); }
 		try {
-			await dependencies.prepareTimePitchCaches?.({ ...project, clips: [...project.clips, ...projectBinClips(project)] },
-				task.signal, { clipIds: previewClipIds });
+			await prepareAudition(project, task.signal);
 			assertCurrent(task, projectToken);
 			previewEngine?.setPlayRange?.({ startFrame: previewStartFrame, endFrame: previewEndFrame });
 			if (active.state === 'stopped') previewEngine?.seek?.(previewStartFrame);
@@ -217,6 +216,17 @@ export function createProjectBinPreviewService(
 		} finally {
 			task.finish();
 		}
+	}
+
+	async function prepareAudition(project: ProjectBinProject, signal: AbortSignal): Promise<void> {
+		const clipIds = previewClipIds;
+		const prepare = async (abort: AbortSignal) => {
+			await dependencies.prepareTimePitchCaches?.({ ...project, clips: [...project.clips, ...projectBinClips(project)] },
+				abort, { clipIds });
+		};
+		if (previewEngine?.setFallbackPlaybackSourcePreparer) {
+			previewEngine.setFallbackPlaybackSourcePreparer((_id, fallback) => prepare(fallback.signal));
+		} else await prepare(signal);
 	}
 
 	async function retireFailedPreview(
