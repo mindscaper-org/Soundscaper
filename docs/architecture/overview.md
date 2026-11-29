@@ -265,6 +265,7 @@ Temporary playback and render Edits include clips placed from the Project Bin.
 Playback includes tracks from every timeline sequence on Soundscaper's project
 sample clock. Audio delivery stages only its owning sequence and the media its
 render snapshot references. A mastering order selects the sequence it belongs to.
+Tracktion playback and delivery Edits carry native audio and MIDI clip group IDs.
 The saved Soundscaper document
 retains the bin and each clip's provenance. Repeated playback of the same
 document snapshot reuses the session. Play Selection temporarily overrides the
@@ -292,6 +293,7 @@ use the project's own mixer settings.
 
 For supported projects, Cut Preview stages a disposable
 Edit with audio from the uppermost selected track and its mixer routes.
+It leaves clip groups out of that Edit so Tracktion can split the selected audio.
 Tracktion removes the gap before a single render, so effects and automation
 follow the joined audio.
 The existing transport plays the rendered buffer and maps its playhead back

@@ -81,6 +81,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const widths = resolveTerminalChannelWidths(project, project.masterChannels);
 	let id = 0;
 	const nextId = () => ++id;
+	const groups = new Map<string, number>();
 	const timing = createRuntimeProjectionContext();
 	const beatFrame = (beat: RationalInput) => timing.resolveBeatFrame(beat, tempoMap, sampleRate);
 	const automation = buildLegacyTracktionAutomation(project, beatFrame, playbackRate);
@@ -147,11 +148,23 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const items = trackClips.flatMap((clip) => {
 			const item = media.get(clip.sourceId);
 			if (!item) throw new Error('The Soundscaper clip is missing its audio source.');
+			let groupID: number | undefined;
+			if (clip.groupId) {
+				if (!timelineOnly) unsupported('clip groups in native Edit conversion');
+				// Cut Preview splits a disposable copy. Tracktion's split requires an ungrouped clip.
+				if (previewTrackId === undefined) {
+					groupID = groups.get(clip.groupId);
+					if (groupID === undefined) {
+						groupID = nextId();
+						groups.set(clip.groupId, groupID);
+					}
+				}
+			}
 			const score = readMidiClip(clip);
 			if (score) {
 				if (!instrument) return unsupported('MIDI clips without a supported instrument');
 				midiFallbacks.add(clip.sourceId);
-				return legacyMidiClips(project, clip, item.source, score, instrument, nextId,
+				return legacyMidiClips(project, clip, item.source, score, instrument, nextId, groupID,
 					dynamicMusicalTiming ? tempoSequence.beatAtTime : undefined);
 			}
 			if (instrument) unsupported('audio clips on a MIDI instrument track');
@@ -159,7 +172,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			const clipXmlId = nextId();
 			const rack = legacyTracktionClipRack(clip, nextId, sampleRate);
 			if (rack && rack.tail > 0) hasClipTails = true;
-			return waveClip(clip, item, project, playbackRate, clipXmlId, timelineOnly, crossfades?.get(clip.id), rack);
+			return waveClip(clip, item, project, playbackRate, clipXmlId, groupID, timelineOnly, crossfades?.get(clip.id), rack);
 		});
 		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id: trackId, name: track.name, soundscaperStripId: tracktionAutomationToken(track.id), ...muteState(track), ...colour(track.color) },
@@ -211,11 +224,12 @@ function outputDevice(name: string): string {
 }
 
 function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: AudioWarpRuntimeProject, playbackRate: number,
-	id: number, timelineOnly: boolean, crossfades: ClipCrossfadeRanges | undefined, rack: ReturnType<typeof legacyTracktionClipRack>): string {
+	id: number, groupID: number | undefined, timelineOnly: boolean, crossfades: ClipCrossfadeRanges | undefined,
+	rack: ReturnType<typeof legacyTracktionClipRack>): string {
 	const { sampleRate } = project;
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (durationFrames === undefined || timelineStartFrame === undefined) unsupported('unresolved audio clips');
-	if (clip.groupId || clip.avLinkId || (!timelineOnly && clip.binItemId)
+	if (clip.avLinkId || (!timelineOnly && clip.binItemId)
 		|| Object.keys(clip.opaqueExtensions).length) unsupported('audio clip processing or links');
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');
@@ -226,6 +240,7 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	const children = [warp, windows, envelope].filter(Boolean).concat(rack?.plugins ?? []);
 	return element('AUDIOCLIP', {
 		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
+		...(groupID !== undefined && { groupID }),
 		offset, speed, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
 		isReversed: clip.reversed, elastiqueMode: stretchMode,
 		...(pitch && { pitchChange: pitch }),

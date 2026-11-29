@@ -38,11 +38,12 @@ export function legacyMidiInstrumentPlugin(waveform: number, id: number): string
 
 export function legacyMidiClips(
 	project: SoundscaperProject, clip: AudioClipLeaf & Readonly<Record<string, unknown>>, source: AudioSourceLeaf,
-	score: MidiClipData, instrument: LegacyInstrument, nextId: () => number, nativeBeatAtTime?: (seconds: number) => number,
+	score: MidiClipData, instrument: LegacyInstrument, nextId: () => number, groupID: number | undefined,
+	nativeBeatAtTime?: (seconds: number) => number,
 ): string[] {
 	if (clip.reversed || clip.inverted || clip.pitchCents || clip.speedRatio !== 1 || clip.stretchToTempo || clip.warpMap
 		|| clip.gain !== 1 || clip.envelope.length || clip.fadeInFrames || clip.fadeOutFrames || clip.effects?.length
-		|| clip.groupId || clip.avLinkId || clip.binItemId
+		|| clip.avLinkId || clip.binItemId
 		|| Object.keys(clip.opaqueExtensions).some((key) => key !== MIDI_EXTENSION_KEY && key !== MIDI_COMPACT_SCORE_KEY)) {
 		unsupportedMidi('clip processing or links');
 	}
@@ -93,6 +94,7 @@ export function legacyMidiClips(
 		const sequence = element('SEQUENCE', { ver: 1, channelNumber: channel + 1 }, items.join('\n'));
 		const name = channels.size === 1 ? clip.title : `${clip.title} (Ch ${channel + 1})`;
 		return element('MIDICLIP', { id: nextId(), name, start, length: durationFrames / sampleRate,
+			...(groupID !== undefined && { groupID }),
 			offset, sync: clip.anchor === 'sample' ? 1 : 0, ...colour(clip.color) }, sequence);
 	});
 }

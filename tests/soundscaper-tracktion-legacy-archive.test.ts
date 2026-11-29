@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import { legacySoundscaperArchive } from '../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
 import { stemProject } from '../src/common/editor/controller/export/temporary-export.ts';
+import { createMidiClip, createMidiTrack } from '../src/common/editor/midi-factory.ts';
 import { projectTrackFolderMediaStateV12, TRACK_FOLDER_STATE_PROJECTION_MARKER } from '../src/common/editor/track-folder-media-runtime.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { projectForTracktionEdit } from '../src/soundscaper/tracktion-editor-render.ts';
@@ -12,6 +13,36 @@ import { stageLegacyTracktionArchive } from '../src/soundscaper/tracktion-legacy
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
 import { rewriteScapeManifest } from './helpers/scape-archive-rewrite.js';
 import { tracktionFolderProject } from './helpers/tracktion-folder-project.ts';
+
+test('Tracktion retains native audio and MIDI clip groups during playback and isolates the cut preview', () => {
+	const groupId = 'voice-and-keys';
+	const body = { sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000 };
+	const project = createSoundscaperProject({ sampleRate: 48_000,
+		sources: [{ id: 'source', frameCount: 48_000, channelCount: 2 }],
+		tracks: [{ id: 'voice', type: 'audio', clipIds: ['voice-clip', 'other-clip'] },
+			createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: ['keys-clip'] })],
+		clips: [{ ...body, id: 'voice-clip', title: 'Voice', groupId },
+			{ ...body, id: 'other-clip', title: 'Other', timelineStartFrame: 48_000, groupId: 'other' },
+			createMidiClip({ ...body, id: 'keys-clip', title: 'Keys', groupId, notes: [
+				{ id: 'a', pitch: 69, startFrame: 0, durationFrames: 12_000, channel: 1, velocity: 100 },
+			] })],
+	});
+	const playable = projectForTracktionEdit(project);
+	assert.ok(playable);
+	const { edit } = buildLegacyTracktionEdit(playable, { timelineOnly: true });
+	const groups = [...edit.matchAll(/<(?:AUDIO|MIDI)CLIP [^>]*\bname="([^"]+)"[^>]*\bgroupID="(\d+)"/gu)];
+	assert.deepEqual(groups.map(([, name]) => name), ['Voice', 'Other', 'Keys']);
+	assert.equal(groups[0]?.[2], groups[2]?.[2]);
+	assert.notEqual(groups[0]?.[2], groups[1]?.[2]);
+	for (const [, , id] of groups) assert.ok(!edit.includes(` id="${id}"`));
+	assert.throws(() => buildLegacyTracktionEdit(project), /clip groups/u);
+	const preview = { previewTrackId: 'voice', timelineOnly: true } as const;
+	assert.ok(projectForTracktionEdit(project, preview));
+	const previewEdit = buildLegacyTracktionEdit(project, preview).edit;
+	assert.match(previewEdit, /<AUDIOCLIP [^>]*name="Voice"/u);
+	assert.doesNotMatch(previewEdit, /groupID|<MIDICLIP/u);
+	assert.equal(project.clips.find(({ id }) => id === 'voice-clip')?.groupId, groupId);
+});
 
 test('Tracktion staging keeps trusted folder gates and isolated stem overrides out of the saved project', () => {
 	const project = tracktionFolderProject({ mute: true, solo: true });

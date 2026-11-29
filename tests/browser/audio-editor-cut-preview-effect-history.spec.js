@@ -8,12 +8,16 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 
-async function burstProject(wet, beforeGap) {
+async function burstProject(wet, beforeGap, grouped) {
 	const source = createAudioSource({ id: 'source', sampleRate: 48_000, frameCount: 96_000, channelCount: 1 });
-	const project = createSoundscaperProject({ id: `cut-wet-${wet}-${beforeGap}`, sampleRate: 48_000, sources: [source],
-		clips: [createAudioClip({ id: 'clip', title: 'Burst', sourceId: source.id, durationFrames: 96_000, sourceDurationFrames: 96_000 })],
+	const groupId = grouped ? 'room' : null;
+	const project = createSoundscaperProject({ id: `cut-wet-${wet}-${beforeGap}${grouped ? '-grouped' : ''}`, sampleRate: 48_000, sources: [source],
+		clips: [createAudioClip({ id: 'clip', title: 'Burst', sourceId: source.id, durationFrames: 96_000, sourceDurationFrames: 96_000, groupId }),
+			...(grouped ? [createAudioClip({ id: 'peer', title: 'Quiet lead-in', sourceId: source.id,
+				durationFrames: 4_800, sourceDurationFrames: 4_800, groupId })] : [])],
 		tracks: [createAudioTrack({ id: 'track', name: 'Programme', clipIds: ['clip'], effects: wet
-			? [{ id: 'echo', type: 'delay', enabled: true, params: { mix: 1, time: .5, feedback: 0 } }] : [] })],
+			? [{ id: 'echo', type: 'delay', enabled: true, params: { mix: 1, time: .5, feedback: 0 } }] : [] }),
+			...(grouped ? [createAudioTrack({ id: 'peer-track', name: 'Room', clipIds: ['peer'] })] : [])],
 		selection: { startFrame: 24_000, endFrame: 48_000, trackIds: ['track'], clipIds: [] } });
 	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
 	try {
@@ -30,8 +34,8 @@ async function burstProject(wet, beforeGap) {
 	} finally { await store.close(); }
 }
 
-for (const [wet, beforeGap] of [[false, false], [true, false], [true, true]]) {
-	test(`Cut Preview matches actual Cut then WAV with wet=${wet}, retained burst=${beforeGap}`, async ({ page }) => {
+for (const [wet, beforeGap, grouped = false] of [[false, false], [true, false], [true, true], [true, true, true]]) {
+	test(`Cut Preview matches actual Cut then WAV with wet=${wet}, retained burst=${beforeGap}${grouped ? ', grouped clips' : ''}`, async ({ page }) => {
 		await page.addInitScript(() => {
 			globalThis.__cutPreviewBuffers = [];
 			globalThis.__cutPreviewCommands = [];
@@ -49,7 +53,7 @@ for (const [wet, beforeGap] of [[false, false], [true, false], [true, true]]) {
 				return Reflect.apply(start, this, args);
 			};
 		});
-		const { project, blob } = await burstProject(wet, beforeGap);
+		const { project, blob } = await burstProject(wet, beforeGap, grouped);
 		await disableNativeSavePicker(page);
 		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 		await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Burst.sscape', mimeType: 'application/zip', buffer: Buffer.from(await blob.arrayBuffer()) });
