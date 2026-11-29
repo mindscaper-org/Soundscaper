@@ -217,6 +217,14 @@ runtime mapping and export cadence in their neighboring `video-retime-*`
 modules. Do not make an audio map accept freeze or reverse merely because the
 lower-level breakpoint evaluator can represent them.
 
+The Soundscaper editor projects its audio warp maps onto Tracktion wave nodes.
+The shared audio warp evaluator resolves tempo changes and marker boundaries
+on the project sample clock. The node reads the original WAV in bounded
+windows and a Rust resampler interpolates the source position for each output
+sample. Playback and offline rendering use the same rate-changing warp map
+and retain its phase when seeking or cropping the input range. Destructive
+selection effects capture this warped signal before the track panner.
+
 ## Proxies and derived media
 
 Video import publishes the original, its exact timing asset, and any extracted

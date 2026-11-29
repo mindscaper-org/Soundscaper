@@ -114,7 +114,7 @@ export function createEffectAudioService<Buffer = EffectAudioBuffer>(runtime: Ef
 			&& (clipEffectControlTrackIds(snapshot, new Set([trackId])).length > 0
 				|| (snapshot.mixer as unknown as MixerGraphV21).edges.some(edge => edge.kind === 'sidechain'));
 		if (processing === 'dry') snapshot.clips = snapshot.clips.map(clip => ({ ...clip, effectsActive: false }));
-		const rendered = await runtime.renderSnapshot(snapshot, {
+		const range = {
 			startFrame,
 			endFrame,
 			trackId: authoredControlContext ? null : trackId,
@@ -122,7 +122,9 @@ export function createEffectAudioService<Buffer = EffectAudioBuffer>(runtime: Ef
 			includeTrackPan: authoredControlContext,
 			respectMuteSolo: authoredControlContext,
 			outputFrames: endFrame - startFrame,
-		}, runtime.sourceBuffers, signal);
+		};
+		const productRange = processing === 'dry' && snapshot.clips.some(clip => clip.warpMap != null) ? range : undefined;
+		const rendered = await runtime.renderSnapshot(snapshot, range, runtime.sourceBuffers, signal, productRange);
 		signal?.throwIfAborted();
 		runtime.assertProject(token);
 		return runtime.matchAudacitySelectionChannels(runtime.audioBufferChannels(rendered), channelCount);

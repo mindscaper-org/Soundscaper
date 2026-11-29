@@ -68,7 +68,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_WarpTimeRenderJob.h" EXCLUDE
 		PATTERN "tracktion_AudioSegmentList.cpp" EXCLUDE
 		PATTERN "tracktion_WaveAudioClip.cpp" EXCLUDE
-		PATTERN "tracktion_WaveNode.cpp" EXCLUDE
+		REGEX "tracktion_WaveNode[.](cpp|h)$" EXCLUDE
 		PATTERN "tracktion_WaveDeviceDescription.cpp" EXCLUDE
 		PATTERN "tracktion_Tempo.h" EXCLUDE
 		REGEX "tracktion_FadeInOutNode[.](cpp|h)$" EXCLUDE

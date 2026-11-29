@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+extern "C" void soundscaper_tracktion_resample_warp (float* destination, const float* source, size_t sourceLength,
+                                                    size_t frames, double phase, double step, float gain);
+
+void WaveNode::setSoundscaperWarp (const juce::ValueTree& state)
+{
+    const auto map = state.getChildWithName ("SOUNDSCAPERWARP");
+    if (map.getNumChildren() < 2)
+        return;
+
+    const auto length = audioFile.getInfo().lengthInSamples;
+    std::vector<SoundscaperWarpPoint> points;
+    points.reserve ((size_t) map.getNumChildren());
+    for (const auto& child : map)
+    {
+        const auto time = static_cast<double> (child.getProperty ("time", -1.0));
+        const auto sourceFrame = static_cast<double> (child.getProperty ("sourceFrame", -1.0));
+        if (! std::isfinite (time) || ! (sourceFrame >= 0.0 && sourceFrame <= double (length))
+            || (points.empty() ? time != 0.0 : (time <= points.back().time || sourceFrame <= points.back().sourceFrame)))
+            return;
+        points.push_back ({ time, sourceFrame });
+    }
+    soundscaperWarp = std::move (points);
+    soundscaperWarpSourceLength = length;
+}
+
+void WaveNode::processSoundscaperWarp (ProcessContext& pc, juce::Range<int64_t> timeline)
+{
+    const auto range = timeline.getIntersectionWith (editPositionInSamples);
+    const auto start = editPositionInSamples.getStart();
+    const auto offsetSeconds = offset.inSeconds();
+    const auto output = pc.buffers.audio;
+    const auto channels = output.getNumChannels();
+    float left = clipLevel.getGainIncludingMute(), right = left;
+    if (channels == 2)
+        clipLevel.getLeftAndRightGains (left, right);
+    const auto dragGain = getPlayHead().isUserDragging() ? 0.4f : 1.0f;
+
+    // Tracktion's cached WAV reader limits one read to less than 48k frames.
+    constexpr int maxReadFrames = 47999;
+    const auto sourceLast = double (soundscaperWarpSourceLength - 1);
+    for (auto frame = range.getStart(); frame < range.getEnd();)
+    {
+        const auto time = double (frame - start) / outputSampleRate + offsetSeconds;
+        const auto upper = std::upper_bound (soundscaperWarp.begin() + 1, soundscaperWarp.end(), time,
+            [] (double t, const SoundscaperWarpPoint& point) { return t < point.time; });
+        const auto endPoint = upper == soundscaperWarp.end() ? std::prev (upper) : upper;
+        const auto& next = *endPoint;
+        const auto& point = *std::prev (endPoint);
+        const auto slope = (next.sourceFrame - point.sourceFrame) / (next.time - point.time);
+        const auto step = slope / outputSampleRate;
+        if (! std::isfinite (step) || step <= 0.0)
+            return;
+
+        const auto source = std::clamp (point.sourceFrame + (time - point.time) * slope, 0.0, sourceLast);
+        const auto first = static_cast<int64_t> (source);
+        const auto phase = source - double (first);
+        const auto toMarker = std::max (1.0, std::ceil ((next.time - time) * outputSampleRate));
+        const auto bounded = std::max (1.0, std::floor ((maxReadFrames - 2) / step));
+        const auto count = static_cast<int> (std::min ({ double (range.getEnd() - frame), toMarker, bounded }));
+        const auto available = soundscaperWarpSourceLength - first;
+        const auto inputCount = static_cast<int> (std::min (double (available), std::floor (phase + (count - 1) * step) + 2.0));
+        AudioScratchBuffer input (int (channels), inputCount);
+        reader->setReadPosition (first);
+        if (reader->readSamples (inputCount, input.buffer, destChannels, 0, sourceChannels, isOfflineRender ? 5000 : 3))
+            for (choc::buffer::ChannelCount channel = 0; channel < channels; ++channel)
+                soundscaper_tracktion_resample_warp (output.getIterator (channel).sample + (frame - timeline.getStart()),
+                    input.buffer.getReadPointer ((int) channel), (size_t) inputCount, (size_t) count, phase, step,
+                    dragGain * (channel & 1 ? right : left));
+
+        if (playhead != nullptr)
+            playhead->setPosition (TimePosition::fromSamples (first, audioFileSampleRate));
+        frame += count;
+    }
+}

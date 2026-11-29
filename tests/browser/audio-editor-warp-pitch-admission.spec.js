@@ -6,10 +6,40 @@ import {
 	collectClientErrors, commitInput, disableNativeSavePicker, importFiles, openClipProperties,
 } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 import { chooseClipMediaSetting, expectClipMediaSettingChecked } from './audio-editor-clip-settings-test-helpers.js';
 
 const reason = 'Independent pitch editing is unavailable while an audio warp map controls playback.';
+
+test.describe('Tracktion playback of authored warp', () => {
+	test.use({ browserCoverage: false, bypassCSP: true });
+	test('uses the marker from Audio warp and transients for playback and export', async ({ page }) => {
+		await observeTracktionRenders(page);
+		await installTracktionListeningCapture(page);
+		const { editor } = await setup(page, true, true);
+		const exported = await exportSamples(page, editor);
+		expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }]);
+		expect(exported).toHaveLength(48_000);
+		assertWarpSamples(exported);
+		await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 })
+			.toBeGreaterThan(44_400);
+		assertWarpSamples(await page.evaluate(() => globalThis.__tracktionListening.streams[0]));
+	});
+});
+
+function assertWarpSamples(samples) {
+	const sampleAt = frame => Math.round(Math.sin(2 * Math.PI * 440 * frame / 48_000) * .35 * 32_767) / 32_768;
+	for (const frame of [3_067, 11_105, 23_998, 23_999, 24_000, 24_001, 26_657, 35_063, 44_399]) {
+		const source = frame < 24_000 ? frame * 1.5 : 36_000 + (frame - 24_000) * .5;
+		const first = Math.floor(source);
+		const value = sampleAt(first) + (sampleAt(first + 1) - sampleAt(first)) * (source - first);
+		expect(Math.abs(samples[frame] - Math.SQRT1_2 * value), `linear PCM at warped frame ${frame}`).toBeLessThan(.0003);
+	}
+}
 
 test('ordinary independent Pitch still changes the delivered tone', async ({ page }) => {
 	const { editor, clip, errors } = await setup(page);
@@ -71,7 +101,7 @@ for (const bake of [false, true]) {
 	});
 }
 
-async function setup(page, warped = false) {
+async function setup(page, warped = false, moveMarker = false) {
 	await disableNativeSavePicker(page);
 	const errors = collectClientErrors(page);
 	const editor = await bootEditor(page, '/embed/en/');
@@ -85,6 +115,12 @@ async function setup(page, warped = false) {
 		const warp = page.getByRole('dialog', { name: 'Audio warp and transients', exact: true });
 		await warp.getByRole('button', { name: 'Create identity warp map', exact: true }).click();
 		await expect(warp).toContainText('Identity warp map created.');
+		if (moveMarker) {
+			await warp.getByLabel('Outer position', { exact: true }).fill('24000');
+			await warp.getByLabel('Source sample', { exact: true }).fill('36000');
+			await warp.getByRole('button', { name: 'Add marker', exact: true }).click();
+			await expect(warp.getByLabel('Marker 1 source sample', { exact: true })).toHaveValue('36000/1');
+		}
 		await warp.getByRole('button', { name: 'Close', exact: true }).click();
 	}
 	return { editor, clip, projectId, errors };

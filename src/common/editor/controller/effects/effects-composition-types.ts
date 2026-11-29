@@ -140,6 +140,7 @@ export interface EffectsCompositionDependencies {
 		signal?: AbortSignal | null,
 		chunkSources?: unknown,
 		prepareTimePitchCaches?: boolean,
+		productRange?: import('../../engine/public-api.ts').EngineRenderMixOptions,
 	) => Promise<RenderedAudio>;
 	readonly prepareCommittedTimePitchCaches: EffectAudioServiceRuntime['prepareCommittedTimePitchCaches'];
 	readonly createRenderEngine: EffectAudioServiceRuntime<RenderedAudio>['createRenderEngine'];

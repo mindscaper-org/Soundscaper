@@ -55,3 +55,23 @@ test('Tracktion uses denominator pulses and resolves musical clips and pan acros
 	assert.match(edit, /<POINT t="3.875" v="1" c="1"\/>/u);
 	assert.equal(project.clips[0]?.timelineStartFrame, undefined);
 });
+
+test('Tracktion preserves musical warp marker timing and absolute source coordinates at double speed', () => {
+	const project = createSoundscaperProject({
+		sampleRate: 48_000,
+		tempoMap: { mode: 'musical', events: [{ id: 'start', beat: 0, bpm: 120 }, { id: 'slower', beat: 3, bpm: 60 }] },
+		sources: [{ id: 'tone', sampleRate: 44_100, frameCount: 44_100, channelCount: 1 }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: 'tone', sourceStartFrame: 4_410, sourceDurationFrames: 22_050,
+			anchor: 'musical', musicalExtent: 'beat', musicalStartBeat: 2, musicalDurationBeats: 2,
+			warpMap: { feature: 'audio-warp', points: [
+				{ outer: 0, source: 4_410, mode: 'forward' }, { outer: { num: 1, den: 2 }, source: 11_025, mode: 'forward' },
+				{ outer: 2, source: 26_460, mode: 'forward' },
+			] },
+		}],
+	});
+	const { edit } = buildLegacyTracktionEdit(project, { playbackRate: 2 });
+	assert.match(edit, /<AUDIOCLIP [^>]* start="0.5" length="0.75" offset="0" speed="1" sync="1"/u);
+	assert.deepEqual([...edit.matchAll(/<POINT time="([^"]+)" sourceFrame="([^"]+)"\/>/gu)].map(([, time, source]) => [Number(time), Number(source)]),
+		[[0, 4_410], [.125, 11_025], [.25, 16_170], [.75, 26_460]]);
+});

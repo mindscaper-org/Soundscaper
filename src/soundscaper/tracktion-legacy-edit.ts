@@ -2,6 +2,7 @@
 
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import { automaticClipCrossfadeRanges, type ClipCrossfadeRanges } from '../common/editor/audio-clip-overlap.ts';
+import type { AudioWarpRuntimeProject } from '../common/editor/audio-warp-runtime.ts';
 
 import { MIDI_COMPACT_SCORE_FEATURE_ID } from '../common/editor/midi-compact-score.ts';
 import { readMidiClip } from '../common/editor/midi-model.ts';
@@ -23,6 +24,7 @@ import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } fro
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 import type { TracktionDetectorTap } from './tracktion-legacy-sidechains.ts';
 import { buildLegacyTracktionTempo } from './tracktion-legacy-tempo.ts';
+import { legacyTracktionWarp } from './tracktion-legacy-warp.ts';
 
 interface EditMedia {
 	readonly path: string;
@@ -51,6 +53,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation && featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioEffects
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.musicalTimeline
 			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.timelineAnnotations
+			&& featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioWarp
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.masteringSequences)
 			&& !(projectBinOutsideTimeline && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
 		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
@@ -139,7 +142,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			}
 			if (instrument) unsupported('audio clips on a MIDI instrument track');
 			retainedSources.add(clip.sourceId);
-			return waveClip(clip, item, sampleRate, playbackRate, nextId(), timelineOnly, crossfades?.get(clip.id));
+			return waveClip(clip, item, project, playbackRate, nextId(), timelineOnly, crossfades?.get(clip.id));
 		});
 		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id: trackId, name: track.name, ...muteState(track), ...colour(track.color) },
@@ -188,27 +191,29 @@ function outputDevice(name: string): string {
 	return element('OUTPUTDEVICES', {}, element('DEVICE', { name }));
 }
 
-function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: number, playbackRate: number,
+function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: AudioWarpRuntimeProject, playbackRate: number,
 	id: number, timelineOnly: boolean, crossfades: ClipCrossfadeRanges | undefined): string {
+	const { sampleRate } = project;
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (durationFrames === undefined || timelineStartFrame === undefined
-		|| clip.warpMap || clip.stretchToTempo || clip.speedRatio !== 1 || (playbackRate !== 1 && clip.pitchCents !== 0)
-		|| durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate) unsupported('retimed audio clips');
+		|| clip.stretchToTempo || (!clip.warpMap && (clip.speedRatio !== 1 || (playbackRate !== 1 && clip.pitchCents !== 0)
+			|| durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate))) unsupported('retimed audio clips');
 	if (clip.inverted || clip.envelope.length || clip.effects?.length || clip.groupId || clip.avLinkId || (!timelineOnly && clip.binItemId)
 		|| Object.keys(clip.opaqueExtensions).length) unsupported('audio clip processing or links');
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');
 	}
 	const offsetFrames = clip.reversed ? source.frameCount - clip.sourceStartFrame - clip.sourceDurationFrames : clip.sourceStartFrame;
-	const offset = offsetFrames / source.sampleRate / playbackRate;
+	const warp = clip.warpMap ? legacyTracktionWarp(project, { ...clip, durationFrames, timelineStartFrame }, source.sampleRate, playbackRate) : undefined;
+	const offset = warp ? 0 : offsetFrames / source.sampleRate / playbackRate;
 	const { windows, ...fades } = legacyTracktionFades(clip, crossfades, durationFrames, sampleRate * playbackRate, offset);
 	return element('AUDIOCLIP', {
 		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
-		offset, speed: playbackRate, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
+		offset, speed: warp ? 1 : playbackRate, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
 		isReversed: clip.reversed, elastiqueMode: 0,
-		...(clip.pitchCents && { pitchChange: clip.pitchCents / 100 }),
+		...(!warp && clip.pitchCents && { pitchChange: clip.pitchCents / 100 }),
 		mute: gain === 0, gain: gain === 0 ? 0 : 20 * Math.log10(gain),
 		...fades,
 		...colour(clip.color),
-	}, windows);
+	}, warp && windows ? `${warp}\n${windows}` : warp ?? windows);
 }

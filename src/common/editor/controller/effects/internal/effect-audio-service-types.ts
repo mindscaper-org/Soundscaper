@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { EngineClip, EngineEnvelopePoint, EngineProject } from '../../../engine/types.ts';
-import type { EngineSourceBufferInput } from '../../../engine/public-api.ts';
+import type { EngineRenderMixOptions, EngineSourceBufferInput } from '../../../engine/public-api.ts';
 import type { ProjectVisualSource } from '../../document/project-visual-types.ts';
 import type { PersistEffectResultOptions, SelectionEffectResult } from './effect-result-service.ts';
 import type {
@@ -181,6 +181,7 @@ export interface EffectAudioServiceRuntime<Buffer = EffectAudioBuffer> {
 		options: Readonly<Record<string, unknown>>,
 		sourceMap?: unknown,
 		signal?: AbortSignal | null,
+		productRange?: EngineRenderMixOptions,
 	) => Promise<Buffer>;
 	readonly prepareCommittedTimePitchCaches: (project: EffectAudioProject) => Promise<unknown>;
 	readonly createRenderEngine: () => EffectAudioRenderEngine<Buffer>;

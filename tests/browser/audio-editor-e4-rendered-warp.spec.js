@@ -6,8 +6,10 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 
 test('a destructive selection effect consumes the already rendered warp map', async ({ page }) => {
+	await observeTracktionRenders(page);
 	const errors = collectClientErrors(page);
 	const source = createAudioSource({ id: 'recording', sampleRate: 48000, frameCount: 48000, channelCount: 1 });
 	const project = createSoundscaperProject({ id: 'rendered-warp', sources: [source],
@@ -27,6 +29,7 @@ test('a destructive selection effect consumes the already rendered warp map', as
 	await editor.locator('[data-clip-id="clip"] .clip-header').click(); const dialog = await openSelectionEffectDialog(page, editor);
 	await commitInput(dialog.locator('[data-effect-param="volumeDb"] input'), '-6');
 	await dialog.getByRole('button', { name: 'Apply to selection', exact: true }).click(); await expect(dialog).toBeHidden({ timeout: 20_000 });
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }, { start: 0, end: 48_000 }]);
 	const after = await exportSamples(page, editor); expect(after).toHaveLength(before.length);
 	const gain = 10 ** (-6 / 20);
 	expect(Math.max(...after.map((sample, index) => Math.abs(sample - before[index] * gain)))).toBeLessThan(.0001);

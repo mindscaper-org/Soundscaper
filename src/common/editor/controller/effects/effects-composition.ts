@@ -196,7 +196,8 @@ export function createEffectsComposition(dependencies: EffectsCompositionDepende
 		createId: createStableId,
 		cloneProject: dependencies.projectRuntime.cloneProject,
 		audacitySelectionChannelCount,
-		renderSnapshot: (project, range, buffers, signal) => dependencies.renderSnapshot(project, range, buffers, signal, dependencies.sourceChunkProviders),
+		renderSnapshot: (project, range, buffers, signal, productRange) => dependencies.renderSnapshot(
+			project, range, buffers, signal, dependencies.sourceChunkProviders, true, productRange),
 		prepareCommittedTimePitchCaches: dependencies.prepareCommittedTimePitchCaches,
 		createRenderEngine: dependencies.createRenderEngine,
 		sourceBuffers: dependencies.sourceBuffers, sourceChunkProviders: dependencies.sourceChunkProviders,

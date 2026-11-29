@@ -15,6 +15,62 @@ import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-leg
 import { legacySoundscaperArchive } from './legacy_project_fixture.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
+void test('Tracktion maps a trimmed source through a fractional warp on a cold seek and input crop', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000;
+	const source = { id: 'source', sampleRate, frameCount: 24_000, channelCount: 2 };
+	const start = 2_048;
+	const duration = 20_000;
+	const project = createSoundscaperProject({ sampleRate, sources: [source],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: source.id, timelineStartFrame: start, durationFrames: duration,
+			sourceStartFrame: 317, sourceDurationFrames: duration, warpMap: { feature: 'audio-warp', points: [
+				{ outer: 0, source: 317, mode: 'forward' },
+				{ outer: 5_000, source: { num: 17_641, den: 2 }, mode: 'forward' },
+				{ outer: duration, source: 20_317, mode: 'forward' },
+			] },
+		}],
+	});
+	const { edit, media } = buildLegacyTracktionEdit(project);
+	const item = media.get(source.id);
+	assert.ok(item);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-warp-'));
+	const projectDirectory = join(root, 'project');
+	const exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		const wave = wavFixture(source.frameCount);
+		const level = (frame: number) => ((frame % 253) - 126) * 128;
+		for (let frame = 0; frame < source.frameCount; frame++) {
+			wave.writeInt16LE(level(frame), 44 + frame * 4);
+			wave.writeInt16LE(-level(frame) / 2, 46 + frame * 4);
+		}
+		await Promise.all([writeFile(join(projectDirectory, item.path), wave), writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			const from = start + 3_449;
+			const cutoff = start + 12_797;
+			const end = start + duration;
+			const asset = 'a'.repeat(32);
+			await peer.request({ kind: 'renderPcm', revision: 0, start: from, end, asset,
+				clipInput: { end: cutoff, isolateStart: true } });
+			const pcm = waveData(await readFile(join(output, `${asset}.wav`)));
+			assert.equal(pcm.length, (end - from) * 8);
+			for (let frame = from; frame < cutoff; frame++) {
+				const t = frame - start;
+				const position = t < 5_000 ? 317 + t * (8_820.5 - 317) / 5_000 : 8_820.5 + (t - 5_000) * (20_317 - 8_820.5) / 15_000;
+				const sample = Math.floor(position);
+				const expected = (level(sample) + (level(sample + 1) - level(sample)) * (position - sample)) / 32_768;
+				assert.ok(Math.abs(pcm.readFloatLE((frame - from) * 8) - expected) < 1e-6, `left at ${frame}`);
+				assert.ok(Math.abs(pcm.readFloatLE((frame - from) * 8 + 4) + expected / 2) < 1e-6, `right at ${frame}`);
+			}
+			assert.deepEqual(pcm.subarray((cutoff - from) * 8), Buffer.alloc((end - cutoff) * 8));
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 void test('Tracktion preserves intersecting crossfades and mixes contained clips at full level', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);

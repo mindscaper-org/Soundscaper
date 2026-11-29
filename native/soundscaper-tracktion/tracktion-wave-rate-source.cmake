@@ -1,6 +1,24 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 function(soundscaper_patch_tracktion_wave_rate source destination)
+	set(graph "modules/tracktion_engine/playback/graph")
+	set(header "${graph}/tracktion_WaveNode.h")
+	soundscaper_read_tracktion_source("${source}" "${header}"
+		"4766445459a6005b5a04500374f3ad64912be46bf8ec2901afd98647642cd579" code)
+	string(REPLACE "    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveNode)"
+		[=[    struct SoundscaperWarpPoint { double time, sourceFrame; };
+    std::vector<SoundscaperWarpPoint> soundscaperWarp;
+    int64_t soundscaperWarpSourceLength = 0;
+    void processSoundscaperWarp (ProcessContext&, juce::Range<int64_t>);
+
+public:
+    void setSoundscaperWarp (const juce::ValueTree&);
+
+private:
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveNode)]=] code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${header}" CONTENT "${code}" @ONLY)
+	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-varispeed-warp.inc"
+		"${destination}/${graph}/soundscaper_varispeed_warp.inc" COPYONLY)
 	set(wave "modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp")
 	soundscaper_read_tracktion_source("${source}" "${wave}"
 		"1b92d35da33ca2495f3a2627f4a985c54c651285370e63f036491de953cdd980" code)
@@ -59,5 +77,16 @@ function(soundscaper_patch_tracktion_wave_rate source destination)
 	if(patched STREQUAL configured)
 		message(FATAL_ERROR "Requalify the Tracktion wave resampling loop")
 	endif()
-	file(CONFIGURE OUTPUT "${destination}/${wave}" CONTENT "${patched}" @ONLY)
+	string(REPLACE "void WaveNode::processSection (ProcessContext& pc, juce::Range<int64_t> timelineRange)"
+		"#include \"soundscaper_varispeed_warp.inc\"\n\nvoid WaveNode::processSection (ProcessContext& pc, juce::Range<int64_t> timelineRange)"
+		code "${patched}")
+	string(REPLACE "    const auto fileStart       = editTimeToFileSample (sectionEditTime.getStart());"
+		[=[    if (! soundscaperWarp.empty())
+    {
+        processSoundscaperWarp (pc, timelineRange);
+        return;
+    }
+
+    const auto fileStart       = editTimeToFileSample (sectionEditTime.getStart());]=] code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${wave}" CONTENT "${code}" @ONLY)
 endfunction()
