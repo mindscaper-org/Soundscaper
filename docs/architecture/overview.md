@@ -280,10 +280,12 @@ timeline. Pitch-preserving playback prepares a Tracktion mix with its audible
 tail, then applies the existing StaffPad stretch.
 
 The existing metronome toggle controls Tracktion's click node during native
-playback. It uses the Edit's tempo, denominator and accent pattern on the same
-sample clock as the audio, including rate changes and loop wraps. Playback
-volume scales the final listening signal, including the click. Both settings
-are transient and offline renders use the project's own mixer settings.
+playback. The Edit's tempo sequence maps musical and sample-locked tempo
+changes and bar-anchored time signatures onto Tracktion's denominator beats.
+The click uses that sequence on the same sample clock as the audio, including
+rate changes and loop wraps. Playback volume scales the final listening
+signal, including the click. Both settings are transient and offline renders
+use the project's own mixer settings.
 
 For supported projects, Cut Preview stages a disposable
 Edit with audio from the uppermost selected track and its mixer routes.
@@ -297,11 +299,14 @@ and publishes audio exports.
 Opening a Soundscaper family-v1 `.sscape` or `.scape` archive creates a separate
 Tracktion Edit. The converter verifies the Scape document and audio digests,
 streams canonical PCM into owned WAVs, and maps supported clips, strip settings,
-group assignments and auxiliary sends into Tracktion state. Sample-based hold
+group assignments and auxiliary sends into Tracktion state. Musical audio
+clips that play at their source duration resolve against the project tempo map.
+Sample-based and beat-based hold
 automation for gain and pan, and linear pan automation, use native curves on
-the converted track and bus faders. Supported legacy
-MIDI scores open as inline Tracktion notes and channel controllers with its
-built-in oscillator instrument. The converter verifies the archived fallback
+the converted track and bus faders. Beat-linear pan curves include points at
+tempo changes to preserve their slope in musical time. Supported legacy MIDI
+scores open as inline Tracktion notes and channel controllers with its built-in
+oscillator instrument. The converter verifies the archived fallback
 PCM and stages WAVs only for sources used by audio clips or retained as ordinary
 media. On desktop the user selects the parent directory for the copy. In the
 browser the converted Edit opens unsaved and uses the ordinary project-library

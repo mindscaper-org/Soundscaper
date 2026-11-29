@@ -8,7 +8,9 @@ import {
 	openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
-import { openTracktionStemExport, verifyTracktionStemArchive } from '../../scripts/lib/tracktion-stem-export-check.ts';
+import {
+	openTracktionMusicalClipExport, openTracktionStemExport, verifyTracktionMusicalClipArchive, verifyTracktionStemArchive,
+} from '../../scripts/lib/tracktion-stem-export-check.ts';
 
 test('Tracktion renders individual stems through the authored group and auxiliary routes', async ({ page }) => {
 	await disableNativeSavePicker(page);
@@ -20,6 +22,18 @@ test('Tracktion renders individual stems through the authored group and auxiliar
 	await expect(download).toHaveAttribute('download', /-stems-.*\.zip$/u);
 	await verifyTracktionStemArchive(await readDownloadBytes(page, download));
 	expect(await page.evaluate(() => globalThis.tracktionStemRenders)).toEqual([{ start: 0, end: 48_000 }, { start: 0, end: 48_000 }]);
+});
+
+test('Tracktion delivers a musical clip and its beat-based pan automation across a tempo change', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await bootEditor(page, '/embed/en/');
+	const dialog = await openTracktionMusicalClipExport(page);
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const download = dialog.locator('[data-export-download]');
+	await expect(download).toHaveAttribute('download', /-clips-.*\.zip$/u);
+	expect(await page.evaluate(() => globalThis.tracktionStemRenders)).toEqual([{ start: 0, end: 186_000 }]);
+	await verifyTracktionMusicalClipArchive(await readDownloadBytes(page, download));
 });
 
 async function observeTracktionRenders(page) {

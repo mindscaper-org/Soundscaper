@@ -5,9 +5,12 @@ import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts'
 import { MIDI_COMPACT_SCORE_FEATURE_ID } from '../common/editor/midi-compact-score.ts';
 import { readMidiClip } from '../common/editor/midi-model.ts';
 import type { MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
+import type { SignatureMap } from '../common/editor/musical-grid.ts';
 import { PROJECT_FEATURE_CAPABILITY_IDS } from '../common/editor/project-feature-capabilities.ts';
 import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
+import { createRuntimeProjectionContext, resolveRuntimeClipProjection } from '../common/editor/runtime-clip-projection.ts';
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
+import type { RationalInput } from '../common/editor/timeline-time.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { isTracktionPlaybackRate, type TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionAutomation, legacyFaderPosition } from './tracktion-legacy-automation.ts';
@@ -17,6 +20,7 @@ import { legacyTracktionMarkers } from './tracktion-legacy-markers.ts';
 import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } from './tracktion-legacy-midi.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 import type { TracktionDetectorTap } from './tracktion-legacy-sidechains.ts';
+import { buildLegacyTracktionTempo } from './tracktion-legacy-tempo.ts';
 
 interface EditMedia {
 	readonly path: string;
@@ -28,15 +32,16 @@ function unsupported(feature: string): never {
 }
 
 export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewTrackId, playbackRate = 1, timelineOnly = false }: TracktionEditProjection = {}) {
-	const { sampleRate, master, tempo } = project;
+	const { sampleRate, master, tempoMap } = project;
 	if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
 	const varispeed = playbackRate !== 1;
 	const projectBinOutsideTimeline = timelineOnly || varispeed;
 	if (project.masterChannels !== 2 || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
 	if (project.nativePluginStates.length) unsupported('plug-in state');
 	if (project.sequences.length !== 1 || project.trackFolders.length) unsupported('multiple sequences or track folders');
-	if (project.tempoMap.events.length !== 1 || !Array.isArray(project.signatureMap.events)
-		|| project.signatureMap.events.length !== 1) unsupported('tempo or time signature changes');
+	const signatureMap = project.signatureMap as unknown as SignatureMap;
+	const dynamicMusicalTiming = tempoMap.events.length > 1 || signatureMap.events.length > 1;
+	const tempoSequence = buildLegacyTracktionTempo(tempoMap, signatureMap, sampleRate);
 	if (project.takeGroups.length || (!projectBinOutsideTimeline && project.projectBin.clips.length)
 		|| (!timelineOnly && project.masteringSequences.length) || project.assistanceAssets.length
 		|| project.featureRequirements.requirements.some(({ featureId }) =>
@@ -65,7 +70,9 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 	let id = 0;
 	const nextId = () => ++id;
 	const routing = buildLegacyTracktionRouting(project, tracks, widths.tracks, nextId);
-	const automation = buildLegacyTracktionAutomation(project, playbackRate);
+	const timing = createRuntimeProjectionContext();
+	const beatFrame = (beat: RationalInput) => timing.resolveBeatFrame(beat, tempoMap, sampleRate);
+	const automation = buildLegacyTracktionAutomation(project, beatFrame, playbackRate);
 
 	const clips = new Map(project.clips.map((clip) => [clip.id, clip]));
 	const media = new Map(project.sources.map((source, index): [string, EditMedia] => {
@@ -109,6 +116,10 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		const trackClips = (previewTrackId === undefined || track.id === previewTrackId ? track.clipIds : []).map((clipId) => {
 			const clip = clips.get(clipId);
 			if (clip?.kind !== 'audio') return unsupported('non-audio clips');
+			if (!instrument && clip.anchor === 'musical') {
+				const { timelineStartFrame, durationFrames } = resolveRuntimeClipProjection(project, clip, timing);
+				return { ...clip, timelineStartFrame, durationFrames };
+			}
 			return clip;
 		});
 		if (!instrument) requireNonOverlappingAudio(trackClips);
@@ -119,7 +130,8 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 			if (score) {
 				if (!instrument) return unsupported('MIDI clips without a supported instrument');
 				midiFallbacks.add(clip.sourceId);
-				return legacyMidiClips(project, clip, item.source, score, instrument, nextId);
+				return legacyMidiClips(project, clip, item.source, score, instrument, nextId,
+					dynamicMusicalTiming ? tempoSequence.beatAtTime : undefined);
 			}
 			if (instrument) unsupported('audio clips on a MIDI instrument track');
 			retainedSources.add(clip.sourceId);
@@ -152,10 +164,7 @@ export function buildLegacyTracktionEdit(project: SoundscaperProject, { previewT
 		}
 	}
 	const edit = element('EDIT', { soundscaperProjectSampleRate: sampleRate, alwaysUseRelativePaths: true }, [
-		element('TEMPOSEQUENCE', {}, [
-			element('TEMPO', { startBeat: 0, bpm: tempo.bpm, curve: 1 }),
-			element('TIMESIG', { startBeat: 0, ...tempo.timeSignature }),
-		].join('\n')),
+		tempoSequence.xml,
 		element('TRANSPORT', { looping: project.loop.enabled, loopPoint1: project.loop.startFrame / sampleRate / playbackRate,
 			loopPoint2: project.loop.endFrame / sampleRate / playbackRate }),
 		legacyTracktionMarkers(project, playbackRate, nextId),
@@ -177,9 +186,9 @@ function outputDevice(name: string): string {
 
 function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: number, playbackRate: number, id: number, timelineOnly: boolean): string {
 	const { durationFrames, timelineStartFrame, gain } = clip;
-	if (clip.anchor !== 'sample' || durationFrames === undefined || timelineStartFrame === undefined
+	if (durationFrames === undefined || timelineStartFrame === undefined
 		|| clip.warpMap || clip.stretchToTempo || clip.speedRatio !== 1 || (playbackRate !== 1 && clip.pitchCents !== 0)
-		|| durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate) unsupported('musical or retimed audio clips');
+		|| durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate) unsupported('retimed audio clips');
 	if (clip.inverted || clip.envelope.length || clip.effects?.length || clip.groupId || clip.avLinkId || (!timelineOnly && clip.binItemId)
 		|| Object.keys(clip.opaqueExtensions).length) unsupported('audio clip processing or links');
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
@@ -188,7 +197,8 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, sampleRate: 
 	const offset = clip.reversed ? source.frameCount - clip.sourceStartFrame - clip.sourceDurationFrames : clip.sourceStartFrame;
 	return element('AUDIOCLIP', {
 		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
-		offset: offset / source.sampleRate / playbackRate, speed: playbackRate, sync: 1, isReversed: clip.reversed, elastiqueMode: 0,
+		offset: offset / source.sampleRate / playbackRate, speed: playbackRate, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
+		isReversed: clip.reversed, elastiqueMode: 0,
 		...(clip.pitchCents && { pitchChange: clip.pitchCents / 100 }),
 		mute: gain === 0, gain: gain === 0 ? 0 : 20 * Math.log10(gain),
 		fadeIn: clip.fadeInFrames / sampleRate / playbackRate, fadeOut: clip.fadeOutFrames / sampleRate / playbackRate,

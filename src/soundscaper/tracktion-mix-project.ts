@@ -54,9 +54,13 @@ function persistedMixProject(project: unknown): unknown {
 	if (!isRuntimeProjectProjection(project)) return project;
 	const { runtimeProjectionVersion: _runtimeProjectionVersion, clips, ...snapshot } = project;
 	if (snapshot.projectBin.clips.length || snapshot.timelineAnnotations?.length
-		|| clips.some(({ kind, anchor }) => kind !== 'audio' || anchor !== 'sample')) return null;
-	// Clip delivery resolves the selected audio into samples before it enters
-	// the render pipeline. Sample-anchored clips already use those coordinates.
-	return { ...snapshot, clips: clips.map(({ timelineEndFrame: _timelineEnd, sourceEndFrame: _sourceEnd,
-		sequenceStartFrame: _sequenceStart, sequenceEndFrame: _sequenceEnd, coordinateDomain: _domain, ...clip }) => clip) };
+		|| clips.some(({ kind }) => kind !== 'audio')) return null;
+	// Restore the clip's authored coordinates before staging the isolated Edit.
+	return { ...snapshot, clips: clips.map(({ timelineStartFrame, durationFrames, timelineEndFrame: _timelineEnd,
+		sourceEndFrame: _sourceEnd, sequenceStartFrame: _sequenceStart, sequenceEndFrame: _sequenceEnd,
+		coordinateDomain: _domain, ...clip }) => ({
+		...clip,
+		...(clip.anchor === 'sample' && { timelineStartFrame }),
+		...(clip.musicalExtent !== 'beat' && { durationFrames }),
+	})) };
 }

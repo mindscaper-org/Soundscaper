@@ -82,19 +82,7 @@ for (const { name, lookahead, rate, signature, loopEnd } of [
 		tracks: [createAudioTrack({ id: 'track', name: 'Silent bed', clipIds: ['clip'],
 			effects: lookahead ? [{ id: 'compressor', type: 'audacity-compressor', enabled: true, params: { lookaheadMs: lookahead } }] : [] })],
 		selection: { startFrame: 0, endFrame: signature ? 48_000 : 19_200, trackIds: ['track'], clipIds: [] } });
-	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
-	let blob;
-	try {
-		const writer = await store.beginSourceWrite(source.storageKey, source);
-		for (let offset = 0; offset < source.frameCount; offset += source.chunkFrames) {
-			await writer.write([new Float32Array(Math.min(source.chunkFrames, source.frameCount - offset))]);
-		}
-		await writer.commit();
-		blob = (await exportScapeProject(project, store)).blob;
-	} finally { await store.close(); }
-	const editor = await bootEditor(page, '/embed/en/');
-	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Metronome.sscape', mimeType: 'application/zip', buffer: Buffer.from(await blob.arrayBuffer()) });
-	await expect(editor).toHaveAttribute('data-project-id', project.id); await waitForProjectActivation(editor);
+	const editor = await openSilentMetronomeProject(page, project, source);
 	if (lookahead) await page.evaluate(() => Promise.all(globalThis.__selectionMetronome.contexts
 		.filter(context => context.state !== 'closed').map(context => globalThis.__prepareLiveOutputObservation(context))));
 	await toggleVisibleMetronome(page, editor);
@@ -141,3 +129,103 @@ for (const { name, lookahead, rate, signature, loopEnd } of [
 	expect(initial, 'the audio-clock frame-zero pulse must be queued before it becomes late').toBeDefined();
 	expect(initial.peak, 'the real post-envelope click must be audible').toBeGreaterThan(.01);
 });
+
+for (const { mode, rate } of [{ mode: 'musical', rate: 1 }, { mode: 'sampleLocked', rate: 2 }]) {
+	test(`Tracktion follows a ${mode} tempo change between compound-meter pulses at ${rate}×`, async ({ page }) => {
+		await installTracktionListeningCapture(page);
+		const source = createAudioSource({ id: 'silence', sampleRate: 48_000, frameCount: 240_000, channelCount: 1 });
+		const project = createSoundscaperProject({
+			id: `metronome-${mode}`, sampleRate: 48_000, sources: [source],
+			tempoMap: { mode, events: [
+				{ id: 'start', beat: 0, bpm: 120, ...(mode === 'sampleLocked' && { samplePosition: 0 }) },
+				{ id: 'slower', beat: { num: 19, den: 4 }, bpm: 90, ...(mode === 'sampleLocked' && { samplePosition: 114_000 }) },
+			] },
+			signatureMap: { events: [
+				{ id: 'simple', bar: 0, numerator: 4, denominator: 4 },
+				{ id: 'compound', bar: 1, numerator: 6, denominator: 8 },
+				{ id: 'triple', bar: 2, numerator: 3, denominator: 4 },
+			] },
+			tracks: [createAudioTrack({ id: 'track', name: 'Silent bed', clipIds: ['clip'] })],
+			clips: [createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: source.frameCount,
+				sourceDurationFrames: source.frameCount })],
+		});
+		const editor = await openSilentMetronomeProject(page, project, source);
+		await toggleVisibleMetronome(page, editor);
+		if (rate === 1) await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		else {
+			await editor.getByRole('button', { name: 'Play options', exact: true }).click();
+			const speed = page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('slider', { name: 'Playback speed', exact: true });
+			await speed.fill(String(rate));
+			await expect(speed).toHaveValue(String(rate));
+			await page.keyboard.press('Escape');
+			await editor.getByRole('button', { name: 'Play at speed', exact: true }).click();
+		}
+		const expected = [[0, 1320], [24_000, 880], [48_000, 880], [72_000, 880], [96_000, 1320],
+			[108_000, 880], [122_000, 880], [138_000, 1100], [154_000, 880], [170_000, 880], [186_000, 1320], [218_000, 880]];
+		const length = expected.at(-1)[0] / rate + 960;
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 }).toBeGreaterThanOrEqual(length);
+		const { pcm, legacyClicks } = await page.evaluate(length => ({
+			pcm: globalThis.__tracktionListening.streams[0].slice(0, length),
+			legacyClicks: globalThis.__tracktionListening.legacyClicks,
+		}), length);
+		expect(legacyClicks).toBe(0);
+		assertClickFrames(pcm, expected.map(([frame, frequency]) => [frame / rate, frequency]));
+	});
+}
+
+test('Tracktion keeps the click on its sample frame late in a fractional held tempo', async ({ page }) => {
+	await installTracktionListeningCapture(page);
+	const source = createAudioSource({ id: 'silence', sampleRate: 48_000, frameCount: 48_000, channelCount: 1 });
+	const pulse = 279_936_003;
+	const project = createSoundscaperProject({
+		id: 'long-fractional-tempo', sampleRate: 48_000, sources: [source],
+		tempoMap: { mode: 'musical', events: [
+			{ id: 'start', beat: 0, bpm: { num: 123_456_789, den: 1_000_000 } },
+			{ id: 'slower', beat: 12_001, bpm: 90 },
+		] },
+		selection: { startFrame: pulse - 64, endFrame: pulse + 4_800, trackIds: ['track'], clipIds: [] },
+		tracks: [createAudioTrack({ id: 'track', name: 'Silent bed', clipIds: ['clip'] })],
+		clips: [createAudioClip({ id: 'clip', sourceId: source.id, timelineStartFrame: pulse - 128,
+			durationFrames: source.frameCount, sourceDurationFrames: source.frameCount })],
+	});
+	const editor = await openSilentMetronomeProject(page, project, source);
+	await toggleVisibleMetronome(page, editor);
+	await editor.getByRole('button', { name: 'Play options', exact: true }).click();
+	await page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('menuitem', { name: /^Play selection(?:\s|$)/u }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 })
+		.toBeGreaterThanOrEqual(1024);
+	const pcm = await page.evaluate(() => globalThis.__tracktionListening.streams[0].slice(0, 1024));
+	assertClickFrames(pcm, [[64, 1320]]);
+});
+
+function assertClickFrames(pcm, expected) {
+	const frequencies = [880, 1100, 1320];
+	for (const [index, [frame, frequency]] of expected.entries()) {
+		const previous = expected[index - 1]?.[0];
+		expect(pcm.slice(previous === undefined ? 0 : previous + 1920, frame + 1).every(sample => sample === 0)).toBe(true);
+		expect(pcm[frame + 1], `click onset at frame ${frame}`).toBeGreaterThan(.00001);
+		const correlation = f => Math.abs(pcm.slice(frame, frame + 960).reduce((total, sample, offset) =>
+			total + sample * Math.sin(2 * Math.PI * f * offset / 48_000), 0));
+		for (const other of frequencies.filter(f => f !== frequency)) {
+			expect(correlation(frequency), `click accent at frame ${frame}`).toBeGreaterThan(2 * correlation(other));
+		}
+	}
+}
+
+async function openSilentMetronomeProject(page, project, source) {
+	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
+	let blob;
+	try {
+		const writer = await store.beginSourceWrite(source.storageKey, source);
+		for (let offset = 0; offset < source.frameCount; offset += source.chunkFrames) {
+			await writer.write([new Float32Array(Math.min(source.chunkFrames, source.frameCount - offset))]);
+		}
+		await writer.commit();
+		blob = (await exportScapeProject(project, store)).blob;
+	} finally { await store.close(); }
+	const editor = await bootEditor(page, '/embed/en/');
+	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Metronome.sscape', mimeType: 'application/zip', buffer: Buffer.from(await blob.arrayBuffer()) });
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	return editor;
+}

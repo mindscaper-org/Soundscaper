@@ -38,7 +38,7 @@ export function legacyMidiInstrumentPlugin(waveform: number, id: number): string
 
 export function legacyMidiClips(
 	project: SoundscaperProject, clip: AudioClipLeaf & Readonly<Record<string, unknown>>, source: AudioSourceLeaf,
-	score: MidiClipData, instrument: LegacyInstrument, nextId: () => number,
+	score: MidiClipData, instrument: LegacyInstrument, nextId: () => number, nativeBeatAtTime?: (seconds: number) => number,
 ): string[] {
 	if (clip.reversed || clip.inverted || clip.pitchCents || clip.speedRatio !== 1 || clip.stretchToTempo || clip.warpMap
 		|| clip.gain !== 1 || clip.envelope.length || clip.fadeInFrames || clip.fadeOutFrames || clip.effects?.length
@@ -74,23 +74,30 @@ export function legacyMidiClips(
 	if (!channels.size) sequenceFor(0);
 	// Tracktion's Edit counts denominator pulses. The source frames describe wall time.
 	const beatPerFrame = tempo.bpm * tempo.timeSignature.denominator / (240 * source.sampleRate);
+	const start = timelineStartFrame / sampleRate;
+	const offset = clip.sourceStartFrame / source.sampleRate;
+	const origin = start - offset;
+	const originBeat = nativeBeatAtTime?.(origin) ?? 0;
+	const beatAtFrame = (frame: number): number => nativeBeatAtTime
+		? nativeBeatAtTime(origin + frame / source.sampleRate) - originBeat
+		: frame * beatPerFrame;
 	return [...channels].map(([channel, { notes, events }]) => {
-		const items = notes.map((note) => element('NOTE', {
-			p: note.pitch, b: note.startFrame * beatPerFrame, l: note.durationFrames * beatPerFrame, v: note.velocity, c: 0,
-		}));
+		const items = notes.map(({ pitch, startFrame, durationFrames, velocity }) => {
+			const beat = beatAtFrame(startFrame);
+			return element('NOTE', { p: pitch, b: beat, l: beatAtFrame(startFrame + durationFrames) - beat, v: velocity, c: 0 });
+		});
 		if (instrument.program !== undefined && !events.some((event) => (event.status & 0xf0) === 0xc0)) {
 			items.push(element('CONTROL', { b: 0, type: programChange, val: instrument.program << 7 }));
 		}
-		for (const event of events) items.push(controller(event, beatPerFrame));
+		for (const event of events) items.push(controller(event, beatAtFrame(event.frame)));
 		const sequence = element('SEQUENCE', { ver: 1, channelNumber: channel + 1 }, items.join('\n'));
 		const name = channels.size === 1 ? clip.title : `${clip.title} (Ch ${channel + 1})`;
-		return element('MIDICLIP', { id: nextId(), name, start: timelineStartFrame / sampleRate, length: durationFrames / sampleRate,
-			offset: clip.sourceStartFrame / source.sampleRate, sync: clip.anchor === 'sample' ? 1 : 0, ...colour(clip.color) }, sequence);
+		return element('MIDICLIP', { id: nextId(), name, start, length: durationFrames / sampleRate,
+			offset, sync: clip.anchor === 'sample' ? 1 : 0, ...colour(clip.color) }, sequence);
 	});
 }
 
-function controller(event: MidiFileEvent, beatPerFrame: number): string {
-	const b = event.frame * beatPerFrame;
+function controller(event: MidiFileEvent, b: number): string {
 	const [first = 0, second = 0] = event.data;
 	switch (event.status & 0xf0) {
 		case 0xa0: return element('CONTROL', { b, type: aftertouch, val: second << 7, metadata: first });

@@ -36,7 +36,8 @@ not duplicated facts in an automation editor or video inspector.
 
 On the Tracktion branch, Soundscaper stores track gain and pan automation in
 the volume and pan plugin in each native Edit. The editor addresses points by
-project sample frame and converts gain from decibels to Tracktion's fader scale.
+project sample frame or musical beat. The conversion resolves beats through
+the tempo map and gain through Tracktion's fader scale.
 Tracktion evaluates and smooths the curves in both live playback and export.
 Track ripple and insert paste use Tracktion's automation gap operations in the
 same undo transaction as the clip edit. The same Edit representation runs in
@@ -89,9 +90,10 @@ authored fader tap to an inaudible detector return during playback, full mixes,
 and track stems. Keyed Edits apply the project mute and solo decisions after
 the pre-fader taps.
 
-Individual clip deliveries stage the selected sample-anchored programme and
-its detector inputs in a separate Edit. The projection preserves clip delivery's
-neutral master and ignores mixer mute and solo, including on detector strips.
+Individual clip deliveries stage selected sample-anchored and supported
+beat-anchored audio with its detector inputs in a separate Edit. The projection
+preserves clip delivery's neutral master and ignores mixer mute and solo,
+including on detector strips.
 
 Timeline markers, regions, and label tracks are represented by Tracktion's
 marker clips. Chapter export uses the existing document ranges to request

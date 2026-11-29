@@ -21,6 +21,7 @@ import { verifyTracktionDesktopChapters, verifyTracktionDesktopMastering } from 
 import { tracktionExportSelection, verifyEntireDesktopTracktionWav, verifyReopenedTracktionExport } from './lib/tracktion-export-audio-check.ts';
 import { verifyTracktionTailExports } from './lib/tracktion-export-tail-check.ts';
 import {
+	exportDesktopArchive, openTracktionMusicalClipExport, verifyTracktionMusicalClipArchive,
 	verifyDirectDesktopTracktionGateClips, verifyDirectDesktopTracktionGateStems, verifyDirectDesktopTracktionStems,
 } from './lib/tracktion-stem-export-check.ts';
 
@@ -149,6 +150,11 @@ try {
 	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
 	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionGateClips(page), 3);
 	console.log('Individual clip export used Tracktion and retained muted key signals and the neutral delivery master.');
+	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
+	await verifyNativeRenders(sessionRoot, async () => {
+		await verifyTracktionMusicalClipArchive(await exportDesktopArchive(page, () => openTracktionMusicalClipExport(page)));
+	}, 1);
+	console.log('Individual clip export used Tracktion for a beat-anchored clip with pan automation through a tempo change.');
 	for (const split of ['markers', 'labels'] as const) {
 		await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
 		await verifyNativeRenders(sessionRoot, () => verifyTracktionDesktopChapters(page, split));

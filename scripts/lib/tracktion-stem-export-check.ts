@@ -40,6 +40,46 @@ export async function verifyDirectDesktopTracktionStems(page: Page) {
 	await verifyTracktionStemArchive(await exportDesktopArchive(page, () => openTracktionStemExport(page)));
 }
 
+export async function openTracktionMusicalClipExport(page: Page) {
+	const source = createAudioSource({ id: 'source', sampleRate, frameCount: 90_000, channelCount: 1, chunkFrames: 45_000 });
+	const project = createSoundscaperProject({ id: 'tracktion-musical-delivery', sampleRate, sources: [source], master: { gain: .125 },
+		tempoMap: { mode: 'musical', events: [{ id: 'start', beat: 0, bpm: 120 }, { id: 'slower', beat: { num: 19, den: 4 }, bpm: 90 }] },
+		tracks: [createAudioTrack({ id: 'programme', name: 'Programme', clipIds: ['clip'] })],
+		clips: [createAudioClip({ id: 'clip', sourceId: source.id, sourceDurationFrames: source.frameCount,
+			anchor: 'musical', musicalExtent: 'beat', musicalStartBeat: { num: 4, den: 1 }, musicalDurationBeats: { num: 3, den: 1 } })],
+		automationLanes: [{ id: 'pan', address: { kind: 'strip', strip: { kind: 'track', id: 'programme' }, parameterId: 'pan' },
+			timebase: 'musical-beats', points: [{ id: 'left', position: { num: 4, den: 1 }, value: -1 },
+				{ id: 'right', position: { num: 7, den: 1 }, value: 1 }], segments: [{ kind: 'linear' }] }],
+	});
+	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
+	try {
+		const writer = await store.beginSourceWrite(source.storageKey, source);
+		const samples = new Float32Array(source.chunkFrames).fill(.5);
+		await writer.write([samples]);
+		await writer.write([samples]);
+		await writer.commit();
+		const { blob } = await exportScapeProject(project, store);
+		assert.ok(blob);
+		return openArchiveExport(page, blob, project.id, 'Musical clip', 'Individual clips (split by clips)');
+	} finally { await store.close(); }
+}
+
+export async function verifyTracktionMusicalClipArchive(bytes: Uint8Array) {
+	const zip = new ZipReader(new Uint8ArrayReader(bytes), { useWebWorkers: false });
+	try {
+		const [clip, ...otherClips] = (await zip.getEntries()).filter(entry => entry.filename.endsWith('.wav'));
+		assert.ok(clip && !clip.directory);
+		assert.equal(otherClips.length, 0);
+		const { channels } = readWavePcm(await clip.getData(new Uint8ArrayWriter()));
+		assert.deepEqual(channels.map(channel => channel.length), [90_000, 90_000]);
+		const [left, right] = channels;
+		assert.ok(left && right);
+		assert.ok(left[0]! > .48, 'The delivery starts at the clip and bypasses the project master.');
+		assert.ok(Math.abs(right[18_000]! - .5 * Math.sin(Math.PI / 8)) < .015, 'The pan reaches its beat-linear value at the tempo change.');
+		assert.ok(right.at(-1)! > .48, 'The pan reaches the right at the end of the clip.');
+	} finally { await zip.close(); }
+}
+
 export async function exportDesktopArchive(page: Page, open: () => ReturnType<typeof openArchiveExport>) {
 	await page.evaluate(() => {
 		delete (window as StemExportWindow).tracktionStemArchive;

@@ -339,7 +339,8 @@ function directBeatFrameResolver(
 	return beatToSampleFrame(beat, tempoMap, sampleRate, 'point');
 }
 
-function createRuntimeProjectionContext(): RuntimeProjectionContext {
+/** Reuse the timing index while resolving clips from one project. */
+export function createRuntimeProjectionContext(): RuntimeProjectionContext {
 	let indexed: ((beat: RationalInput) => number) | null = null;
 	const context = Object.freeze({
 		resolveBeatFrame: (beat: RationalInput, tempoMap: HoldTempoMap, sampleRate: number): number => {

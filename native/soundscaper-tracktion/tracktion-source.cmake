@@ -69,6 +69,7 @@ function(soundscaper_prepare_tracktion_source source destination)
 		PATTERN "tracktion_WaveAudioClip.cpp" EXCLUDE
 		PATTERN "tracktion_WaveNode.cpp" EXCLUDE
 		PATTERN "tracktion_WaveDeviceDescription.cpp" EXCLUDE
+		PATTERN "tracktion_Tempo.h" EXCLUDE
 		REGEX "tracktion_(AutomationCurve|AutomatableParameter)[.](cpp|h)$" EXCLUDE
 		REGEX "tracktion_(ClipOwner|EditNodeBuilder)[.]cpp$" EXCLUDE)
 	soundscaper_patch_tracktion_wave_rate("${source}" "${destination}")
@@ -460,6 +461,13 @@ const juce::Array<Clip*>& ClipOwner::getClips() const]=]
 	soundscaper_prepare_tracktion_delay("${source}" "${destination}")
 	soundscaper_prepare_tracktion_pan("${source}" "${destination}")
 	soundscaper_prepare_tracktion_metronome("${source}" "${destination}")
+	# A held BPM needs its original double precision across the whole segment.
+	# The Bézier endpoints are floats and can shift a click on a long timeline.
+	soundscaper_patch_tracktion_source("${source}" "${destination}"
+		"modules/tracktion_core/utilities/tracktion_Tempo.h"
+		"a78f2961a868d3595c4a80599610c1fd1af1f29327722614e25ef53847b66664"
+		"double bpm = nextTempoValid ? calcCurveBpm"
+		"double bpm = nextTempoValid && currTempo.curve != 1.0f ? calcCurveBpm")
 
 	# Complete the route change before recording. Otherwise its queued update
 	# can stop and re-punch the very take that used the new route.
