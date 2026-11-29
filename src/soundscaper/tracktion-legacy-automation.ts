@@ -51,7 +51,9 @@ export function buildLegacyTracktionAutomation(project: SoundscaperProject, beat
 	for (const [key, lanes] of strips) {
 		const master = key === mixerEndpointKeyV21({ kind: 'master' });
 		const native = lanes.map(({ lane, parameter }) => parameter === 'mute' ? null : stockPoints(lane, parameter === 'gain', project, beatFrame));
-		const extended = native.some(points => points === null);
+		// A mono boundary folds both panner channels. Keep the resulting level
+		// on the authored sample clock even during a continuous pan.
+		const extended = project.masterChannels === 1 || native.some(points => points === null);
 		const xml = lanes.map(({ lane, parameter }, index) => extended
 			? envelope(compiledPoints(lane, project, beatFrame), parameter === 'mute' ? 'SOUNDSCAPERMUTE'
 				: parameter === 'gain' ? 'SOUNDSCAPERGAIN' : 'SOUNDSCAPERPAN', framesPerSecond)

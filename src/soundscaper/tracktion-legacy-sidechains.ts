@@ -16,6 +16,8 @@ interface Detector {
 	readonly taps: Map<string, TracktionDetectorTap>;
 }
 
+export type TracktionMonoRoute = 'fold' | 'left' | 'right' | 'silence';
+
 export interface TracktionAuxRoute {
 	readonly bus: number;
 	readonly position: MixerEdgePositionV21;
@@ -23,6 +25,7 @@ export interface TracktionAuxRoute {
 	readonly enabled: boolean;
 	readonly curve?: string;
 	readonly edgeId?: string;
+	readonly monoRoute?: TracktionMonoRoute;
 }
 
 export function tracktionAuxLevel(level: number, curve: string | undefined, edgeId: string, mappingGain = 1) {

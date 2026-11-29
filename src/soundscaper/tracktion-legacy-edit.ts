@@ -53,7 +53,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
 	const varispeed = playbackRate !== 1;
 	const projectBinOutsideTimeline = timelineOnly || varispeed;
-	if (project.masterChannels !== 2 || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
+	if ((project.masterChannels !== 1 && project.masterChannels !== 2) || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
 	if (project.nativePluginStates.length) unsupported('plug-in state');
 	if (!timelineOnly && (project.sequences.length !== 1 || project.trackFolders.length)) unsupported('multiple sequences or track folders');
 	const signatureMap = project.signatureMap as unknown as SignatureMap;
@@ -117,8 +117,9 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const sends = routing.sends(source);
 		const curves = automation.strip(source);
 		const faderMuted = explicitMutes && (!routing.soloOpen(source) || (strip.mute && !curves?.mute));
-		const send = ({ bus, level, enabled, curve, edgeId }: (typeof sends)[number]) =>
+		const send = ({ bus, level, enabled, curve, edgeId, monoRoute }: (typeof sends)[number]) =>
 			element('PLUGIN', { type: 'auxsend', id: nextId(), enabled, busNum: bus, auxSendSliderPos: legacyFaderPosition(level),
+				...(monoRoute && { soundscaperMonoRoute: monoRoute }),
 				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
 		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
 			strip: source, detectorFor: effectId => routing.detector(source, effectId), automationFor: effectId => automation.effect(source, effectId),
@@ -130,7 +131,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const masterStrip = { kind: 'master' } as const;
 	const masterCurves = automation.strip(masterStrip);
 	const masterMuted = (master.mute && !masterCurves?.mute) || routing.masterOutputSilent || !routing.soloOpen(masterStrip);
-	const masterVolume = element('MASTERVOLUME', {}, volume(master, masterMuted, masterCurves?.xml));
+	const masterVolume = element('MASTERVOLUME', {}, volume(master, masterMuted, masterCurves?.xml, project.masterChannels));
 	const masterEffects = legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate, {
 		strip: masterStrip, detectorFor: effectId => routing.detector(masterStrip, effectId), automationFor: effectId => automation.effect(masterStrip, effectId),
 	});

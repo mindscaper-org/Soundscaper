@@ -115,6 +115,25 @@ pub unsafe extern "C" fn soundscaper_tracktion_automate_fader(
     }
 }
 
+/// Route a validated stereo pair to mono and mirror it for Tracktion's two-channel device.
+#[no_mangle]
+pub unsafe extern "C" fn soundscaper_tracktion_route_mono(
+    left: *mut f32, right: *mut f32, frames: usize, mode: u32,
+) {
+    for frame in 0..frames {
+        let left = left.add(frame);
+        let right = right.add(frame);
+        let output = match mode {
+            1 => (*left + *right) * 0.5,
+            2 => *left,
+            3 => *right,
+            _ => return,
+        };
+        *left = output;
+        *right = output;
+    }
+}
+
 /// Applies a validated gain envelope in place to one planar Tracktion channel.
 #[no_mangle]
 pub unsafe extern "C" fn soundscaper_tracktion_apply_gain_curve(
@@ -170,6 +189,17 @@ mod tests {
         }
         assert_eq!(left, [1.0, 1.5, 2.0, 2.5, 0.5, 0.5]);
         assert_eq!(right, left.map(|value| -value));
+    }
+
+    #[test]
+    fn mono_route_folds_a_panned_pair_or_selects_the_authored_channel() {
+        for (mode, expected) in [(1, [0.25, 0.0]), (2, [0.5, -0.5]), (3, [0.0, 0.5])] {
+            let mut left = [0.5, -0.5];
+            let mut right = [0.0, 0.5];
+            unsafe { soundscaper_tracktion_route_mono(left.as_mut_ptr(), right.as_mut_ptr(), 2, mode); }
+            assert_eq!(left, expected);
+            assert_eq!(right, expected);
+        }
     }
 
     #[test]

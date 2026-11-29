@@ -70,7 +70,7 @@ export function createTracktionAudioMixStream(store: AudioEditorProjectStore): O
 				} };
 			} }, snapshotProject.sampleRate, range, signal);
 			return { sampleRate: snapshotProject.sampleRate, frameCount: range.end - range.start - discard,
-				chunks: tracktionPcmChunks(reader, discard, signal), dispose };
+				chunks: tracktionPcmChunks(reader, discard, snapshotProject.masterChannels, signal), dispose };
 		} catch (error) {
 			await dispose();
 			throw error;
@@ -105,7 +105,7 @@ async function renderProject(input: unknown, range: RenderRange, store: AudioEdi
 	if (!project) return null;
 	const bytes = await renderOnHost(project, store, snapshot, signal);
 	if (!bytes) return null;
-	const channels = await readTracktionPcm(bytes, project.sampleRate, range, signal);
+	const channels = await readTracktionPcm(bytes, project.sampleRate, project.masterChannels, range, signal);
 	return { channels, sampleRate: project.sampleRate, frameCount: channels[0]!.length };
 }
 
@@ -173,17 +173,16 @@ async function renderWebArchive(archive: Blob, range: TracktionSnapshotRenderRan
 	}
 }
 
-async function readTracktionPcm(bytes: ArrayBuffer, sampleRate: number, range: TracktionSnapshotRenderRange & { readonly discard: number }, signal?: AbortSignal) {
+async function readTracktionPcm(bytes: ArrayBuffer, sampleRate: number, channelCount: number, range: TracktionSnapshotRenderRange & { readonly discard: number }, signal?: AbortSignal) {
 	if (!(bytes instanceof ArrayBuffer) || bytes.byteLength > tracktionSnapshotPcmBytes + 4096) {
 		throw new Error('The Tracktion render returned an invalid WAV file.');
 	}
 	const frameCount = tracktionRenderFrameCount(range);
 	const reader = await tracktionPcmReader(new Blob([bytes]), sampleRate, range, signal);
-	const result = [new Float32Array(frameCount - range.discard), new Float32Array(frameCount - range.discard)];
+	const result = Array.from({ length: channelCount }, () => new Float32Array(frameCount - range.discard));
 	let written = 0;
-	for await (const channels of tracktionPcmChunks(reader, range.discard, signal)) {
-		result[0]!.set(channels[0]!, written);
-		result[1]!.set(channels[1]!, written);
+	for await (const channels of tracktionPcmChunks(reader, range.discard, channelCount, signal)) {
+		for (const [index, channel] of channels.entries()) result[index]!.set(channel, written);
 		written += channels[0]!.length;
 	}
 	return result;
@@ -198,10 +197,11 @@ async function tracktionPcmReader(source: WavBlobPcmSource, sampleRate: number, 
 	return createWavBlobPcmChunkReader(source, { descriptor });
 }
 
-async function* tracktionPcmChunks(reader: ReturnType<typeof createWavBlobPcmChunkReader>, discard: number, signal?: AbortSignal) {
+async function* tracktionPcmChunks(reader: ReturnType<typeof createWavBlobPcmChunkReader>, discard: number, channelCount: number, signal?: AbortSignal) {
 	for (let index = Math.floor(discard / reader.chunkFrames); index < reader.chunkCount; index += 1) {
 		const { channels, frameOffset } = await reader.readChunk(index, { signal });
 		const leading = Math.max(0, discard - frameOffset);
-		yield leading ? channels.map(channel => channel.subarray(leading)) : channels;
+		const output = channelCount === 1 ? channels.slice(0, 1) : channels;
+		yield leading ? output.map(channel => channel.subarray(leading)) : output;
 	}
 }

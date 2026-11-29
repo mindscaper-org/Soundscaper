@@ -3,7 +3,7 @@
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 
 import { createProjectSoloGainResolverV21 } from '../common/editor/engine/project-strip-control-index-v21.ts';
-import { defaultMixerChannelMapV21, type MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
+import { defaultMixerChannelMapV21, type MixerEdgeV21, type MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 import type { AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
@@ -11,7 +11,7 @@ import type { SoundscaperProject } from './editor-project-validation.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 import { tracktionConstantGain } from './tracktion-legacy-automation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
-import { buildTracktionSidechains, tracktionAuxLevel, type TracktionAuxRoute } from './tracktion-legacy-sidechains.ts';
+import { buildTracktionSidechains, tracktionAuxLevel, type TracktionAuxRoute, type TracktionMonoRoute } from './tracktion-legacy-sidechains.ts';
 
 /** Tracktion persists destination audio-track numbers and resolves them to Edit IDs on load. */
 export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks: readonly AudioTrackLeaf[],
@@ -23,12 +23,14 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 	const buses = [...groups, ...sends];
 	const groupNumbers = new Map(groups.map(({ id }, index) => [id, tracks.length + index + 1]));
 	const auxNumbers = new Map(sends.map(({ id }, index) => [id, index]));
-	const stereoMap = defaultMixerChannelMapV21(main.channelCount, main.channelCount);
+	const stereoMap = defaultMixerChannelMapV21(2, 2);
+	const busWidths = new Map(buses.map(({ id, channelCount }) => [id, channelCount]));
 	const destinations = new Map<string, string>();
 	const outputGains = new Map<string, string>();
 	const auxRoutes = new Map<string, TracktionAuxRoute[]>();
 	const width = (endpoint: MixerEndpointV21): number =>
-		endpoint.kind === 'track' ? trackWidths.get(endpoint.id) ?? project.masterChannels : project.masterChannels;
+		(endpoint.kind === 'track' ? trackWidths.get(endpoint.id)
+			: endpoint.kind === 'mixer-node' ? busWidths.get(endpoint.id) : undefined) ?? project.masterChannels;
 	const addSend = (key: string, route: TracktionAuxRoute): void => {
 		const routes = auxRoutes.get(key);
 		if (routes) routes.push(route);
@@ -46,15 +48,18 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		const curve = edge.enabled ? curves.get(edge.id) : undefined;
 		const key = mixerEndpointKeyV21(edge.source);
 		const sourceWidth = width(edge.source);
-		const usesPannedPair = edge.position === 'post-fader' && sameProjectSnapshot(edge.channelMap, stereoMap);
-		if (edge.enabled && (edge.level !== 0 || curve) && edge.channelMap.length && !usesPannedPair
-			&& !sameProjectSnapshot(edge.channelMap, defaultMixerChannelMapV21(sourceWidth, main.channelCount))) {
+		const destinationWidth = edge.destination.kind === 'mixer-node' ? width(edge.destination) : main.channelCount;
+		const monoRoute = destinationWidth === 1 && edge.enabled && (edge.level !== 0 || curve)
+			? resolveMonoRoute(edge, sourceWidth) : undefined;
+		const usesPannedPair = destinationWidth === 2 && edge.position === 'post-fader' && sameProjectSnapshot(edge.channelMap, stereoMap);
+		if (edge.enabled && (edge.level !== 0 || curve) && edge.channelMap.length && !monoRoute && !usesPannedPair
+			&& !sameProjectSnapshot(edge.channelMap, defaultMixerChannelMapV21(sourceWidth, destinationWidth))) {
 			throw unsupportedRouting();
 		}
 		if (edge.kind === 'send') {
 			const bus = edge.destination.kind === 'mixer-node' ? auxNumbers.get(edge.destination.id) : undefined;
 			if (edge.source.kind === 'master' || bus === undefined) throw unsupportedRouting();
-			addSend(key, { bus, position: edge.position, enabled: edge.enabled, ...tracktionAuxLevel(edge.level, curve, edge.id) });
+			addSend(key, { bus, position: edge.position, enabled: edge.enabled, ...(monoRoute && { monoRoute }), ...tracktionAuxLevel(edge.level, curve, edge.id) });
 			continue;
 		}
 		if (edge.kind !== 'assignment' || edge.position !== 'post-fader') throw unsupportedRouting();
@@ -67,13 +72,14 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		const destination = !edge.enabled || (edge.level === 0 && !curve) ? '(none)'
 			: edge.destination.kind === 'mixer-node' ? `track ${groupNumbers.get(edge.destination.id)!}` : '(default audio output)';
 		destinations.set(key, destination);
-		if (destination !== '(none)' && (curve || edge.level !== 1)) {
-			outputGains.set(key, element('SOUNDSCAPEROUTPUT', curve ? { soundscaperEdgeId: tracktionAutomationToken(edge.id) } : {},
-				curve ?? tracktionConstantGain(edge.level)));
+		if (destination !== '(none)' && (monoRoute || curve || edge.level !== 1)) {
+			outputGains.set(key, element('SOUNDSCAPEROUTPUT', { ...(monoRoute && { soundscaperMonoRoute: monoRoute }),
+				...(curve && { soundscaperEdgeId: tracktionAutomationToken(edge.id) }) },
+				curve ?? (edge.level !== 1 ? tracktionConstantGain(edge.level) : undefined)));
 		}
 	}
 	if (destinations.size !== tracks.length + buses.length + 1
-		|| buses.some(({ channelCount }) => channelCount !== project.masterChannels)) throw unsupportedRouting();
+		|| buses.some(({ channelCount }) => channelCount > 2)) throw unsupportedRouting();
 	return {
 		buses,
 		auxNumbers,
@@ -93,6 +99,16 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 			return device;
 		},
 	};
+}
+
+function resolveMonoRoute(edge: MixerEdgeV21, sourceWidth: number): TracktionMonoRoute {
+	const [channel] = edge.channelMap;
+	if (channel === -1) return 'silence';
+	const postFader = edge.position === 'post-fader';
+	if (channel === 1 && (postFader || sourceWidth === 2)) return 'right';
+	if (channel !== 0) throw unsupportedRouting();
+	// A post-fader mono strip carries the two sides of its panner.
+	return postFader && sourceWidth === 1 && edge.channelMap.length === 1 ? 'fold' : 'left';
 }
 
 function unsupportedRouting(): Error {
