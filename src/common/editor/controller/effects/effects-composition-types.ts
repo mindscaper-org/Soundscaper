@@ -2,7 +2,7 @@
 
 import type { DeferredNyquistClient } from './deferred-effect-runtime.ts';
 import type { AudioEditorCommand } from '../../commands/protocol.ts';
-import type { EnginePublicApi, EngineSourceBufferInput, EngineChunkSourceInput } from '../../engine/public-api.ts';
+import type { EnginePublicApi, EngineRackEffectCommit, EngineSourceBufferInput, EngineChunkSourceInput } from '../../engine/public-api.ts';
 import type { AssistanceDerivativeRepositoryPort } from '../../storage/deferred-assistance-derivative-repository.ts';
 import type { AbsentSubsystemContext } from '../shared/absent-subsystem.ts';
 import type { EffectAudioProject, EffectAudioServiceRuntime } from './internal/effect-audio-service.ts';
@@ -91,7 +91,7 @@ export type EffectsCompositionStore =
 
 export type EffectsCompositionEngine = Pick<EnginePublicApi,
 	| 'configureParametricEq' | 'configureRackEffect' | 'getAudioContext' | 'getPlaybackDestination' | 'getPositionFrames' | 'pause'
->;
+> & EngineRackEffectCommit;
 
 export interface EffectsCompositionDependencies {
 	readonly importMidiDocument?: import('../../assistance/music-transcription-v1.ts').MusicMidiImporter;

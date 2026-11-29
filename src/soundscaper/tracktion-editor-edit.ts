@@ -1,10 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { EngineProject } from '../common/editor/engine/types.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { buildLegacyTracktionEdit, type TracktionWavePlacement } from './tracktion-legacy-edit.ts';
 import { maximumTracktionEditBytes } from './tracktion-legacy-edit-xml.ts';
 import { readTracktionMixProject } from './tracktion-mix-project.ts';
+import { tracktionLiveParametricEq } from './tracktion-live-parametric-eq.ts';
+import { readTracktionLiveRackControl } from './tracktion-rack-control.ts';
 
 export function readTracktionEditorEdit(input: unknown, projection?: TracktionEditProjection,
 	movableClips?: Map<number, TracktionWavePlacement>) {
@@ -32,6 +35,10 @@ export function readTracktionLiveEdit(input: unknown, projection?: TracktionEdit
 
 export type TracktionLiveEdit = NonNullable<ReturnType<typeof readTracktionLiveEdit>>['liveEdit'];
 type ClipMove = Readonly<{ kind: 'moveClip'; clipId: string; trackId: string; start: number }>;
+
+export function tracktionLiveRackChange(current: TracktionLiveEdit, next: TracktionLiveEdit, project: EngineProject) {
+	return readTracktionLiveRackControl(current, next) ?? tracktionLiveParametricEq(current, next, project);
+}
 
 export function tracktionLiveClipMove(current: TracktionLiveEdit, next: TracktionLiveEdit): ClipMove | 'unchanged' | null {
 	if (current.mediaKey !== next.mediaKey) return null;

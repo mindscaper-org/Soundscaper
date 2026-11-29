@@ -3,6 +3,7 @@
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import { createStandardFilterProcessor } from '../../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import { createTremoloProcessor } from '../../../src/common/editor/first-party-effects/standard/tremolo-dsp.ts';
+import { processParametricEqChannels } from '../../../src/common/editor/parametric-eq/core.js';
 import type { MixerEdgeV21, MixerStripV21 } from '../../../src/common/editor/mixer-graph-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
@@ -11,6 +12,17 @@ const sampleRate = 48_000;
 const frameCount = 72_000;
 const delayFrames = 816;
 const delay = { time: delayFrames / sampleRate, mix: .6, feedback: .38 };
+const eq = { outputGain: -3.6, bands: [
+	{ id: 'low-cut', enabled: true, type: 'highpass', frequency: 89, gain: 0, q: .8, slope: 48 },
+	{ id: 'bell', enabled: true, type: 'peaking', frequency: 1105, gain: -12, q: 1.19, slope: 12 },
+	{ id: 'low-shelf', enabled: true, type: 'lowshelf', frequency: 389, gain: 6.2, q: 1, slope: 12 },
+	{ id: 'notch', enabled: true, type: 'notch', frequency: 1903, gain: 0, q: 3.7, slope: 12 },
+	{ id: 'high-shelf', enabled: true, type: 'highshelf', frequency: 9102, gain: -6, q: 1, slope: 12 },
+	{ id: 'high-cut', enabled: true, type: 'lowpass', frequency: 6501, gain: 0, q: .5, slope: 36 },
+	{ id: 'bypassed', enabled: false, type: 'peaking', frequency: 500, gain: 14.5, q: 16, slope: 12 },
+] };
+const maximumEq = { ...eq, bands: [...eq.bands, ...eq.bands.slice(0, 5).map(band =>
+	({ ...band, id: band.id + '-additional', frequency: band.frequency * 1.13, gain: band.gain * -.4 }))] };
 export const multichannelRackCases = [
 	{ label: 'clip high-pass', scope: 'clip', type: 'highpass-filter', params: { frequency: 910, rolloff: 48 }, input: 6, width: 6 },
 	{ label: 'stereo Master low-pass', scope: 'master', type: 'lowpass-filter', params: { frequency: 810, rolloff: 6 }, input: 6, width: 2 },
@@ -33,6 +45,11 @@ export const multichannelRackCases = [
 	{ label: 'narrowing Master Audacity Echo', scope: 'master', type: 'audacity-echo', params: { delaySeconds: 2017.75 / sampleRate, decay: .96 }, input: 6, width: 2 },
 	{ label: '32-channel Master Audacity Echo', scope: 'master', type: 'audacity-echo', params: { delaySeconds: 1027.75 / sampleRate, decay: .71 }, input: 32, width: 32 },
 	{ label: 'offset clip Tremolo', scope: 'clip', type: 'tremolo', params: { waveform: 'sine', phase: 36, depth: 100, frequency: 9.1 }, input: 6, width: 6 },
+	{ label: 'clip Parametric EQ', scope: 'clip', type: 'eq', params: eq, input: 6, width: 6 },
+	{ label: 'track Parametric EQ', scope: 'track', type: 'eq', params: eq, input: 2, width: 2 },
+	{ label: 'wide group Parametric EQ', scope: 'group', type: 'eq', params: eq, input: 4, width: 6 },
+	{ label: 'narrowing Master Parametric EQ', scope: 'master', type: 'eq', params: eq, input: 6, width: 2 },
+	{ label: '32-channel Master Parametric EQ', scope: 'master', type: 'eq', params: maximumEq, input: 32, width: 32 },
 ] as const;
 
 export function multichannelRackProject(scenario: typeof multichannelRackCases[number], active = true) {
@@ -97,6 +114,12 @@ export function multichannelRackProject(scenario: typeof multichannelRackCases[n
 	} else if (scenario.type === 'bitcrusher') {
 		createBitcrusherProcessor({ params: scenario.params, sampleRate, channelCount: scenario.width })
 			.processBlock(input, expected, frameCount);
+	} else if (scenario.type === 'eq') {
+		const routed = hasBus ? [input[0]!, input[1]!, input[4]!, input[5]!, input[2]!, input[3]!]
+			: scenario.label === 'narrowing Master Parametric EQ' ? input.map((plane, index) => plane.map((sample, frame) =>
+				sample + Math.SQRT1_2 * (pcm[2]![frame]! + pcm[4 + index]![frame]!))) : input;
+		const equalized: Float32Array<ArrayBuffer>[] = processParametricEqChannels(routed, sampleRate, scenario.params);
+		return { project, source, pcm, expected: equalized };
 	} else {
 		createStandardFilterProcessor({ type: scenario.type, params: scenario.params, sampleRate, channelCount: scenario.width })
 			.processBlock(input, expected, frameCount);

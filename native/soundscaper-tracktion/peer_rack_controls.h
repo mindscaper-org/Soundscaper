@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#pragma once
+
+#include "peer_reply.h"
+#include "peer_request.h"
+
+namespace soundscaper::tracktion_backend
+{
+juce::var dispatchParametricEq(Session&, const juce::DynamicObject&, const juce::String& kind);
+
+inline bool isRackControlCommand(const juce::String& kind)
+{
+	return kind == "setRackControl" || kind == "setParametricEq"
+		|| kind == "auditionParametricEqBand" || kind == "readParametricEqSpectrum";
+}
+
+inline juce::var dispatchRackControl(Session& session, const juce::DynamicObject& request, const juce::String& kind)
+{
+	if (kind != "setRackControl") return dispatchParametricEq(session, request, kind);
+	peer_request::requireFields(request, {"pluginId", "control", "value"});
+	const auto& value = request.getProperty("value");
+	if (!value.isDouble() && !value.isInt() && !value.isInt64())
+		throw std::invalid_argument("The Tracktion rack value must be numeric");
+	session.setRackControl(peer_request::itemId(request, "pluginId"), peer_request::text(request, "control", 9), static_cast<double>(value));
+	return peer_reply::transportView(session);
+}
+}

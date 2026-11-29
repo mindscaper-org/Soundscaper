@@ -5,6 +5,7 @@ import { isTracktionAutomationValue, TRACKTION_AUTOMATION_RANGES, type Tracktion
 	type TracktionAutomationPage } from '../src/soundscaper/tracktion-automation-contract.ts';
 import type { TracktionEffectEdit, TracktionEffectPage } from '../src/soundscaper/tracktion-effect-contract.ts';
 import type { TracktionLiveInput } from '../src/soundscaper/tracktion-live-input-contract.ts';
+import { readTracktionEqSpectrum, type TracktionEqSpectrum, type TracktionEqSpectrumRequest } from '../src/soundscaper/tracktion-parametric-eq-contract.ts';
 import { readTracktionRouting, readTracktionTrackMix, type TracktionRoutingCommand, type TracktionTrackMix,
 	type TracktionTrackRouting } from '../src/soundscaper/tracktion-routing-contract.ts';
 import {
@@ -59,9 +60,11 @@ export type TracktionCommand =
 	| Readonly<{ kind: 'servicePlaybackEffects' }>
 	| Readonly<{ kind: 'transportObservation' }>
 	| TracktionTransportCommand
+	| TracktionEqSpectrumRequest
 	| TracktionRecordingCommand;
 
 export type TracktionReply<Command extends TracktionCommand> = Command extends { kind: 'openCapture' } ? TracktionLiveInput
+	: Command extends TracktionEqSpectrumRequest ? TracktionEqSpectrum | null
 	: Command extends { kind: 'readCapture' } ? TracktionLiveInputWireBlock
 	: Command extends { kind: 'readHostedOutput' } ? TracktionHostedOutputPacket<string>
 	: Command extends { kind: 'prepareHostedOutput' } ? TracktionTransportView
@@ -84,6 +87,7 @@ export type TracktionReply<Command extends TracktionCommand> = Command extends {
 const transportKinds = new Set<TracktionCommand['kind']>([
 	'transportStatus', 'prepareOutput', 'prepareHostedOutput', 'play', 'playSelection', 'stop', 'seek', 'setLoop', 'setPlaybackMonitoring',
 	'setAutomationPreview', 'setRoutingPreview', 'setFilterPreview', 'setRackControl', 'startRecording',
+	'setParametricEq', 'auditionParametricEqBand',
 ]);
 
 export class TracktionRejectedCommand extends Error {}
@@ -115,6 +119,7 @@ export function inspectTracktionReply<Command extends TracktionCommand>(
 	if (header.ok !== true) throw new TypeError('Invalid Tracktion success flag.');
 	const { value } = readClosedDomainRecord(parsed, 'Tracktion success', ['ok', 'value']);
 	if (command.kind === 'openCapture') return readTracktionLiveInput(value, command.channelCount) as TracktionReply<Command>;
+	if (command.kind === 'readParametricEqSpectrum') return readTracktionEqSpectrum(value) as TracktionReply<Command>;
 	if (command.kind === 'readCapture') return readTracktionLiveInputBlock(value, command.frames) as TracktionReply<Command>;
 	if (command.kind === 'readHostedOutput') return readTracktionHostedOutput(value, command.blocks) as TracktionReply<Command>;
 	if (command.kind === 'completeHostedPlayback') return readTracktionTransport(value, false) as TracktionReply<Command>;

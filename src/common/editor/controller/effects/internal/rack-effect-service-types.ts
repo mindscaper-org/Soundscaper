@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { AudioEditorCommand } from '../../../commands/protocol.ts';
-import type { EngineEffectScope } from '../../../engine/public-api.ts';
+import type { EngineEffectScope, EngineRackEffectCommit } from '../../../engine/public-api.ts';
 import type { EditorProjectToken } from '../../shared/lifecycle.ts';
 import type { ParameterGestureSession } from './parameter-gesture-adapter.ts';
 import type { TerminalWidthProject } from '../../../terminal-channel-widths.ts';
@@ -87,7 +87,7 @@ export interface RackEffectCopy {
 	readonly noiseProfileMissing: string;
 }
 
-export interface RackEffectPreviewEngine {
+export interface RackEffectPreviewEngine extends EngineRackEffectCommit {
 	readonly sampleRate?: number;
 	configureRackEffect?(
 		scope: RackEffectScope,

@@ -5,6 +5,7 @@ import type { TracktionAutomationCommand, TracktionAutomationPage } from './trac
 import type { TracktionEffectCommand, TracktionEffectInstallation, TracktionEffectPage } from './tracktion-effect-contract.ts';
 import type { TracktionFilterControl } from './tracktion-filter-contract.ts';
 import type { TracktionRackControlCommand } from './tracktion-rack-control.ts';
+import type { TracktionEqControl, TracktionEqSpectrum, TracktionEqSpectrumRequest } from './tracktion-parametric-eq-contract.ts';
 import type { TracktionHostedOutputCommand, TracktionHostedOutputPacket } from './tracktion-hosted-output-contract.ts';
 import type { TracktionRoutingCommand, TracktionTrackMix, TracktionTrackRouting } from './tracktion-routing-contract.ts';
 
@@ -118,6 +119,7 @@ export type TracktionTransportCommand =
 	| Readonly<{ kind: 'setRoutingPreview'; edgeId: string; value: number | null }>
 	| Readonly<{ kind: 'setFilterPreview'; filterId: string; control: TracktionFilterControl; value: number | null }>
 	| TracktionRackControlCommand
+	| TracktionEqControl
 	| Readonly<{ kind: 'setLoop'; enabled: boolean; start: number; end: number }>
 	| Readonly<{ kind: 'setPlaybackMonitoring'; enabled: boolean; gain: number; rate: number }>;
 
@@ -169,12 +171,14 @@ export type TracktionProjectCommand =
 	| (Session & TracktionEffectCommand)
 	| (Session & Readonly<{ kind: 'transportObservation' }>)
 	| (Session & TracktionTransportCommand)
+	| (Session & TracktionEqSpectrumRequest)
 	| (Session & TracktionHostedOutputCommand)
 	| (Session & TracktionRecordingCommand)
 	| (Session & Readonly<{ kind: 'close' }>);
 
 export type TracktionProjectReply<Command extends TracktionProjectCommand> =
 	Command extends { kind: 'create' | 'open' } ? TracktionOpenedProject | null
+		: Command extends TracktionEqSpectrumRequest ? TracktionEqSpectrum | null
 		: Command extends { kind: 'project' } ? TracktionProjectPage
 			: Command extends { kind: 'trackAutomation' } ? TracktionAutomationPage
 				: Command extends { kind: 'clips' } ? TracktionClipPage

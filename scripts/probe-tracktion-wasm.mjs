@@ -11,6 +11,7 @@ import { tracktionCoreFiles } from './lib/tracktion-web-static.mjs';
 const sdk = 'emscripten/emsdk:3.1.64@sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5b2e68834c14dc1ba2b2962e125cc';
 const cache = resolve(import.meta.dirname, '../.native-build');
 const project = resolve(import.meta.dirname, '../native/soundscaper-tracktion');
+const parametricEq = resolve(import.meta.dirname, '../src/common/editor/parametric-eq/native');
 const graphOnly = process.argv[2] === '--graph';
 const browserCheck = process.argv[2] === '--browser';
 const browserBuild = process.argv[2] === '--build-browser';
@@ -93,6 +94,7 @@ node graph-test.js
 	const probe = spawnSync('docker', [
 		'run', '--rm', '--network', 'none', '--memory', '4g', '--cpus', '2',
 		'--volume', `${workspace}:/source:ro`, '--volume', `${project}:/project:ro`, '--volume', `${output}:/output`,
+		'--volume', `${parametricEq}:/parametric-eq:ro`,
 		'--workdir', '/tmp', sdk, 'bash',
 		...(graphOnly ? ['-c', graphBuild] : ['/project/wasm/build-edit.sh', ...(buildBrowserCore ? ['--browser'] : [])]),
 	], { stdio: 'inherit' });

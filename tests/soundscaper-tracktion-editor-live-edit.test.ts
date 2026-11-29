@@ -5,6 +5,8 @@ import test from 'node:test';
 
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readTracktionLiveEdit, tracktionLiveClipMove } from '../src/soundscaper/tracktion-editor-edit.ts';
+import { tracktionLiveParametricEq } from '../src/soundscaper/tracktion-live-parametric-eq.ts';
+import { tracktionParametricEqId } from '../src/soundscaper/tracktion-parametric-eq-contract.ts';
 import { readTracktionLiveRackControl } from '../src/soundscaper/tracktion-rack-control.ts';
 
 const project = createSoundscaperProject({
@@ -59,4 +61,20 @@ test('keeps the graph for one Tremolo control or Echo decay and isolates changes
 	assert.equal(readTracktionLiveRackControl(current, withRack([faster, quieter])), null);
 	assert.equal(readTracktionLiveRackControl(current, withRack([tremolo, quieter], .5)), null);
 	assert.equal(readTracktionLiveRackControl(current, withRack([tremolo, { ...echo, params: { ...echo.params, delaySeconds: .5 } }])), null);
+});
+
+test('adopts EQ output and topology changes on the same Tracktion Edit', () => {
+	const band = { id: 'low & middle', type: 'peaking', enabled: true, frequency: 700, gain: 3, q: 2, slope: 12 };
+	function withEq(outputGain: number, bands: readonly typeof band[], gain = 1) {
+		return createSoundscaperProject({ ...project, master: { ...project.master, gain,
+			effects: [{ id: 'eq', enabled: true, type: 'eq', params: { outputGain, bands } }] } });
+	}
+	const before = withEq(0, []);
+	const after = withEq(6, [band]);
+	assert.deepEqual(tracktionLiveParametricEq(snapshot(before), snapshot(after), after),
+		{ kind: 'setParametricEq', eqId: tracktionParametricEqId('master', null, 'eq'),
+			settings: { outputGain: 6, bands: [{ slot: band.id, shape: 0, slope: 12, frequency: 700, gain: 3, q: 2, active: true }] },
+			immediate: false });
+	const mixerEdit = withEq(6, [band], .5);
+	assert.equal(tracktionLiveParametricEq(snapshot(before), snapshot(mixerEdit), mixerEdit), null);
 });

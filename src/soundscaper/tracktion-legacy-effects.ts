@@ -15,6 +15,7 @@ import { isTracktionResonantFilter, tracktionFilterToken } from './tracktion-fil
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import { legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
+import { legacyTracktionParametricEq } from './tracktion-legacy-parametric-eq.ts';
 import type { TracktionDetector } from './tracktion-legacy-sidechains.ts';
 
 interface StripRackControls {
@@ -55,6 +56,7 @@ function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'g
 		return bounded(settings?.mix, 0.25, 1) > 0 ? 'speakers' : undefined;
 	}
 	if (type === 'gate') return 'gate';
+	if (type === 'eq') return 'speakers';
 	if (type === 'native-plugin' || type === 'bitcrusher' || type === 'tremolo' || type === 'audacity-echo'
 		|| (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
 	return undefined;
@@ -77,13 +79,13 @@ export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => numbe
 	if (!clip.inverted && !effects.length) return undefined;
 	checkRackWidth(effects, channelCount);
 	const plugins = clip.inverted ? [polarity(nextId(), channelCount)] : [];
-	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect, channelCount));
+	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect, channelCount, clip.id));
 	const tail = clip.gain === 0 ? 0 : rackTailFrames(effects, sampleRate) / sampleRate;
 	return { plugins, tail };
 }
 
 function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls,
-	installedEffect = controls?.installedEffect, initialChannels = controls?.signalChannels ?? 2) {
+	installedEffect = controls?.installedEffect, initialChannels = controls?.signalChannels ?? 2, clipId?: string) {
 	let signalChannels = initialChannels;
 	return effects.map((effect) => {
 		const { id, type, params } = effect;
@@ -103,6 +105,8 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 		if (type === 'bitcrusher') return bitcrusher(values, nextId(), signalChannels, mapping);
 		if (type === 'tremolo') return tremolo(values, nextId(), signalChannels, mapping);
 		if (type === 'audacity-echo') return audacityEcho(values, nextId(), signalChannels, mapping);
+		if (type === 'eq' && typeof id === 'string') return legacyTracktionParametricEq(values, nextId(), signalChannels,
+			controls?.strip ?? { kind: 'clip', id: clipId ?? '' }, id, mapping);
 		if (type === 'delay') return element('PLUGIN', {
 			type: 'delay', id: nextId(), enabled: true, ...preserveChannels, ...mapping,
 			...(signalChannels > 2 && { soundscaperDelayChannels: signalChannels }),
@@ -126,7 +130,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 
 function checkRackWidth(effects: readonly RackEffect[], channelCount: number): void {
 	if (channelCount > 2 && effects.some(({ type }) => type !== 'audacity-invert' && type !== 'delay' && type !== 'gate' && type !== 'bitcrusher'
-		&& type !== 'tremolo' && type !== 'audacity-echo'
+		&& type !== 'tremolo' && type !== 'audacity-echo' && type !== 'eq'
 		&& !isTracktionResonantFilter(type) && !(typeof type === 'string' && isStandardFilterEffect(type)))) {
 		throw new UnsupportedTracktionProjection('This Soundscaper effect rack requires multichannel plug-in processing.');
 	}

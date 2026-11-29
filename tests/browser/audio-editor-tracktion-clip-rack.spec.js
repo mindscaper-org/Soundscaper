@@ -26,6 +26,27 @@ const bodyFrames = 24_000;
 const fadeFrames = 2_400;
 const delayFrames = 216_000;
 
+test('Clip Properties adds Parametric EQ to a 5.1 clip using Tracktion', async ({ page }) => {
+	const scenario = multichannelRackCases.find(({ label }) => label === 'clip Parametric EQ');
+	const { project, source, pcm, file } = await multichannelRackArchive(scenario, false);
+	const expected = pcm.map(signal => signal.map(sample => sample * 10 ** (-6 / 20)));
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	const panel = await openClipProperties(page, editor, editor.locator('[data-clip-id="clip"]'));
+	await panel.getByText('Effects', { exact: true }).click();
+	await addRackEffect(page, panel, 'track', 'Parametric EQ');
+	const dialog = page.getByRole('dialog', { name: 'Parametric EQ', exact: true });
+	await commitInput(dialog.locator('.audio-editor-parametric-eq__output input[type="number"]'), '-6');
+	await closeDialog(dialog);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	await expectTracktionSurroundRack(page, editor, expected, source.frameCount, [710, 1321, 3721, 7755, 12_411, 35_111]);
+});
+
 for (const [label, name, keys] of [
 	['clip Tremolo', 'Tremolo', ['depth', 'phase', 'frequency']],
 	['clip Audacity Echo', 'Echo', ['delaySeconds', 'decay']],

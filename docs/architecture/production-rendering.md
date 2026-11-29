@@ -188,6 +188,15 @@ an additive wet level. The existing live ranges bound delay and decay. A
 decay edit with the same graph keeps the accumulated repeats in the buffer.
 Tracktion invalidates the history on explicit playback seeks and restarts.
 
+Parametric EQ uses the existing matched-section processor as a Tracktion
+insert in clip, track, bus, and Master racks. Each instance owns its filter
+histories and processes the Tracktion buffer in place for up to 32 channels.
+The editor sends rack changes and band audition to the active insert.
+Parameter changes retain the filter histories. Changes to band topology
+crossfade between cascades. The editor reads input and output spectra from
+the insert when the EQ dialog is open. Native and WASM playback share the
+processor with the standalone EQ runtime used for selection processing.
+
 Individual clip deliveries stage selected sample-anchored and supported
 beat-anchored audio with its detector inputs in a separate Edit. The projection
 preserves clip delivery's neutral master and ignores mixer mute and solo,

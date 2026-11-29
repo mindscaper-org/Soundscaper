@@ -16,9 +16,11 @@
 
 namespace juce
 {
+class DynamicObject;
 class File;
 class MidiBuffer;
 class String;
+class var;
 template <typename Sample> class AudioBuffer;
 }
 
@@ -263,6 +265,7 @@ public:
 	            std::optional<double> playbackRate = std::nullopt);
 
 private:
+	friend juce::var dispatchParametricEq(Session&, const juce::DynamicObject&, const juce::String&);
 	void watchAudioDevice();
 	struct State;
 	std::unique_ptr<State> state;

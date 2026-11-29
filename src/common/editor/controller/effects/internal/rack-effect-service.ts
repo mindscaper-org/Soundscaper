@@ -235,7 +235,7 @@ export function createRackEffectService(runtime: RackEffectServiceRuntime) {
 						changes: { params },
 					}),
 					{},
-					{ skipPlaybackEngine: adopted },
+				{ skipPlaybackEngine: adopted && !engine.requiresRackEffectProjectSync?.() },
 				);
 			},
 			currentValue: requireProject,

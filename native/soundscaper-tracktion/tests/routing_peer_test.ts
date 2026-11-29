@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import type { MixerEdgeV21, MixerStripV21 } from '../../../src/common/editor/mixer-graph-v21.ts';
+import { processParametricEqChannels } from '../../../src/common/editor/parametric-eq/core.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import type { SoundscaperProject } from '../../../src/soundscaper/editor-project-validation.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
@@ -95,6 +96,30 @@ for (const scenario of multichannelRackCases) test(`Tracktion renders the multic
 			const actual = rendered.readFloatLE((frame * scenario.width + channel) * 4);
 			assert.ok(Math.abs(actual - plane[frame]!) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${plane[frame]}`);
 		}
+	}
+});
+
+test('Tracktion Parametric EQ renders a clip filter release after its last source sample', async () => {
+	const sampleRate = 48_000;
+	const frameCount = 2303;
+	const end = frameCount + 7201;
+	const source = { id: 'impulse', sampleRate, channelCount: 2, frameCount };
+	const params = { outputGain: 0, bands: [{ id: 'resonance', type: 'peaking', enabled: true, frequency: 97, gain: 24, q: 29, slope: 12 }] };
+	const project = createSoundscaperProject({ sampleRate, sources: [source],
+		clips: [{ id: 'clip', sourceId: source.id, durationFrames: frameCount, sourceDurationFrames: frameCount,
+			effects: [{ id: 'eq', type: 'eq', enabled: true, params }] }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+	});
+	const left = new Float32Array(end), right = new Float32Array(end);
+	left[frameCount - 31] = .75;
+	const [expected] = processParametricEqChannels([left, right], sampleRate, params) as Float32Array[];
+	assert.ok(expected);
+	assert.ok(expected.subarray(frameCount + 100, end).some(sample => Math.abs(sample) > .001));
+	const rendered = await renderLegacyRouting(project, source, 0, end, { wave: pcm16Fixture(
+		[left.subarray(0, frameCount), right.subarray(0, frameCount)], sampleRate) });
+	for (let frame = 0; frame < end; frame++) {
+		assert.ok(Math.abs(rendered.readFloatLE(frame * 8) - expected[frame]!) < 2e-6, `frame ${frame}`);
+		assert.equal(rendered.readFloatLE(frame * 8 + 4), 0);
 	}
 });
 

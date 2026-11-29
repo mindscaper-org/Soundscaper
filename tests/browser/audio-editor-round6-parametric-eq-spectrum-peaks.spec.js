@@ -7,29 +7,35 @@ for (const variant of ['neighboring bin', 'skipped high-frequency bin', 'quieter
 	test(`Parametric EQ input spectrum retains an ordinary tone in a ${variant}`, async ({ page }) => {
 		test.setTimeout(60_000);
 		await page.addInitScript(() => {
-			const readings = [];
-			const read = AnalyserNode.prototype.getFloatFrequencyData;
-			AnalyserNode.prototype.getFloatFrequencyData = function (values) {
-				Reflect.apply(read, this, [values]);
-				if (values.length === 2048) {
-					let index = 0;
-					for (let bin = 1; bin < values.length; bin++) if (values[bin] > values[index]) index = bin;
-					readings.push({ rate: this.context.sampleRate, size: this.fftSize, index, level: values[index] });
+			let latest = null;
+			const post = Worker.prototype.postMessage;
+			Worker.prototype.postMessage = function (message, ...args) {
+				if (message?.request?.kind === 'readParametricEqSpectrum') {
+					const observe = ({ data }) => {
+						if (data.id !== message.id) return;
+						this.removeEventListener('message', observe);
+						if (!data.value?.bins) return;
+						const raw = atob(data.value.bins);
+						const values = new Float32Array(Uint8Array.from(raw, character => character.charCodeAt(0)).buffer);
+						const bins = values.length / 2;
+						let index = 0;
+						for (let bin = 1; bin < bins; bin++) if (values[bin] > values[index]) index = bin;
+						latest = { rate: data.value.sampleRate, size: values.length, index, level: values[index], outputLevel: values[bins + index] };
+					};
+					this.addEventListener('message', observe);
 				}
+				return Reflect.apply(post, this, [message, ...args]);
 			};
 			const fill = CanvasRenderingContext2D.prototype.fill;
 			CanvasRenderingContext2D.prototype.fill = function (...args) {
 				const result = Reflect.apply(fill, this, args);
-				// The hook reads input then output synchronously before painting either.
-				// Associate this canvas with its own input read, not the later output read.
 				if (this.canvas.matches('.audio-editor-parametric-eq__spectrum--input')) {
-					window.__round6EqSpectrum = { ...readings[0], readCount: readings.length, outputLevel: readings[1]?.level };
+					window.__round6EqSpectrum = latest;
 				}
-				if (this.canvas.matches('.audio-editor-parametric-eq__spectrum--output')) readings.length = 0;
 				return result;
 			};
 		});
-		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+		const editor = await bootEditor(page, '/en/', { showProjectBin: false });
 		// The imported fixture and automatic programme context both own 48 kHz;
 		// an unconfigured native AudioContext can instead default to 44.1 kHz.
 		const programmeRate = 48_000;
@@ -56,12 +62,16 @@ for (const variant of ['neighboring bin', 'skipped high-frequency bin', 'quieter
 			sampleRate: programmeRate, channelCount: 1, channelAmplitudes: [variant === 'quieter neighboring bin' ? .2 : .5] })]);
 		const panel = await openEffectsForTrack(editor, 2);
 		await addRackEffect(page, panel, 'track', 'Parametric EQ');
+		await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+		await expect.poll(() => page.evaluate(() => window.__round6EqSpectrum?.level ?? -120)).toBeGreaterThan(-35);
 		if (variant === 'quieter neighboring bin') {
 			await commitInput(page.getByRole('dialog', { name: 'Parametric EQ', exact: true })
 				.locator('.audio-editor-parametric-eq__output input[type="number"]'), '6');
+			await expect.poll(() => page.evaluate(() => {
+				const spectrum = window.__round6EqSpectrum;
+				return spectrum ? spectrum.outputLevel - spectrum.level : 0;
+			})).toBeCloseTo(6, 1);
 		}
-		await editor.getByRole('button', { name: 'Play', exact: true }).click();
-		await expect.poll(() => page.evaluate(() => window.__round6EqSpectrum?.level ?? -120)).toBeGreaterThan(-35);
 		// The probe reads input and output analysers independently. Capture the
 		// input peak's height and position together after its painted frame is ready.
 		let spectrum;
@@ -83,9 +93,20 @@ for (const variant of ['neighboring bin', 'skipped high-frequency bin', 'quieter
 		}).toBeLessThan(.35);
 		const { plot, observed } = spectrum;
 		console.log('ordinary EQ input spectrum high tone', { frequency, fftBin, width, plot, observed });
-		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+		if (variant === 'quieter neighboring bin') {
+			const dialog = page.getByRole('dialog', { name: 'Parametric EQ', exact: true });
+			const outputMinusInput = () => page.evaluate(() => {
+				const value = window.__round6EqSpectrum;
+				return value ? value.outputLevel - value.level : 0;
+			});
+			await dialog.getByRole('button', { name: /^Band 1:/u }).click();
+			await dialog.getByRole('button', { name: 'Audition', exact: true }).click();
+			await expect.poll(outputMinusInput).toBeLessThan(-20);
+			await dialog.getByRole('button', { name: 'Stop audition', exact: true }).click();
+			await expect.poll(outputMinusInput).toBeCloseTo(6, 1);
+		}
+		await editor.getByRole('button', { name: 'Stop', exact: true }).press('Enter');
 		expect(observed.rate).toBe(programmeRate); expect(observed.size).toBe(4096);
-		expect(observed.readCount, 'the mono fixture must read one input and one output analyser per paint').toBe(2);
 		expect(Math.abs(observed.index - fftBin)).toBeLessThanOrEqual(1);
 		expect(observed.level).toBeGreaterThan(-35);
 		expect(plot.top).toBeLessThan(.35);

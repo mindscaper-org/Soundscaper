@@ -155,6 +155,11 @@ export interface EngineMixerParameterPreview {
 	previewMixerParameter(address: unknown, value: number | null): boolean;
 }
 
+export interface EngineRackEffectCommit {
+	/** Keep the backend's project snapshot in sync after it adopts an audible preview. */
+	requiresRackEffectProjectSync?(): boolean;
+}
+
 export interface EnginePlayAtSpeedOptions extends EnginePlayOptions {
 	readonly preservePitch?: boolean;
 	readonly pitchPreserver?: EnginePitchPreserver | null;

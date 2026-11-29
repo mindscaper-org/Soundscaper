@@ -33,12 +33,21 @@ add_custom_command(OUTPUT "${dsp_object}"
 	DEPENDS ${dsp_sources} VERBATIM)
 set_source_files_properties("${dsp_object}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 
+set(peq_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../src/common/editor/parametric-eq/native")
+set(peq_sources "${peq_dir}/parametric_eq_configuration.cpp" "${peq_dir}/parametric_eq_design.cpp"
+	"${peq_dir}/parametric_eq_processing.cpp")
+
 # Link the pinned engine once for the native peer and the C++ session test.
 add_library(soundscaper_tracktion_session STATIC
 	session.cpp session_paging.cpp session_automation.cpp session_range.cpp session_clipboard.cpp session_transport.cpp session_recording.cpp
 	session_device.cpp session_live_input.cpp session_spectral_output.cpp session_effects.cpp session_gate.cpp session_bitcrusher.cpp
-	session_tremolo.cpp session_routing.cpp session_media.cpp project_archive.cpp
-	"${dsp_object}")
+	session_tremolo.cpp session_parametric_eq.cpp session_routing.cpp session_media.cpp project_archive.cpp
+	${peq_sources} "${dsp_object}")
+if(MSVC)
+	set_source_files_properties(${peq_sources} PROPERTIES COMPILE_OPTIONS "/fp:strict")
+else()
+	set_source_files_properties(${peq_sources} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+endif()
 target_compile_features(soundscaper_tracktion_session PUBLIC cxx_std_20)
 target_compile_definitions(soundscaper_tracktion_session PUBLIC
 	JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
@@ -49,6 +58,7 @@ target_compile_definitions(soundscaper_tracktion_session PUBLIC
 	TRACKTION_ENABLE_TIMESTRETCH_SIGNALSMITH=1)
 target_include_directories(soundscaper_tracktion_session PUBLIC
 	"${CMAKE_CURRENT_SOURCE_DIR}"
+	"${peq_dir}"
 	"${SOUNDSCAPER_TRACKTION_JUCE_SOURCE}/modules")
 target_link_libraries(soundscaper_tracktion_session PRIVATE tracktion::tracktion_engine)
 if(WIN32)
@@ -86,7 +96,7 @@ if(BUILD_TESTING)
 			native/soundscaper-tracktion/tests/render_peer_test.ts
 			native/soundscaper-tracktion/tests/pipewire_output_test.ts
 			native/soundscaper-tracktion/tests/live_input_peer_test.ts
-			native/soundscaper-tracktion/tests/hosted_output_peer_test.ts
+			native/soundscaper-tracktion/tests/hosted_output_peer_test.ts native/soundscaper-tracktion/tests/parametric_eq_peer_test.ts
 			native/soundscaper-tracktion/tests/offline_effect_peer_test.ts native/soundscaper-tracktion/tests/plugin_library_test.ts)
 	add_test(NAME soundscaper_tracktion_audio_queue
 		COMMAND "${SOUNDSCAPER_TRACKTION_NODE}" --import tsx --test native/soundscaper-tracktion/tests/audio_queue_test.ts)
