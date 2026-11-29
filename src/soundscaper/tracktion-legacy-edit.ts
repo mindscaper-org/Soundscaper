@@ -276,7 +276,7 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');
 	}
-	const { offset, speed, pitch, stretchMode, warp, loop, stretchPlaybackRate } =
+	const { offset, speed, pitch, stretchMode, warp, loop, stretchPlaybackRate, stretchSampleRate } =
 		legacyTracktionClipTime(project, { ...clip, durationFrames, timelineStartFrame }, source, playbackRate);
 	const { windows, ...fades } = legacyTracktionFades(clip, crossfades, durationFrames, sampleRate * playbackRate, offset);
 	const envelope = legacyTracktionClipEnvelope(clip.envelope, durationFrames, sampleRate * playbackRate, offset);
@@ -287,6 +287,7 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 		offset, speed, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
 		...(loop && { ...loop, soundscaperClipLoop: true }),
 		...(stretchPlaybackRate !== undefined && { soundscaperStretchPlaybackRate: stretchPlaybackRate }),
+		...(stretchSampleRate !== undefined && { soundscaperStretchSampleRate: stretchSampleRate }),
 		isReversed: clip.reversed, elastiqueMode: stretchMode,
 		...(pitch && { pitchChange: pitch }),
 		...(pitch && clip.preserveFormants && { elastiqueOptions: '1/0/0/1/64' }),

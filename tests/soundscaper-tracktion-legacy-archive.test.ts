@@ -70,6 +70,20 @@ test('stages a loop with its independent stretch and the separate transport rate
 		/soundscaperLoopProxyRate="2"[^>]*elastiqueMode="15"[^>]*elastiqueOptions="1\/0\/0\/1\/64"/u);
 });
 
+test('stages higher-clock pitch across a rounded clip length and retains the original media rate', () => {
+	const project = createSoundscaperProject({ sampleRate: 48_000,
+		sources: [{ id: 'source', sampleRate: 32_000, frameCount: 24_001, channelCount: 1 }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: 'source', sourceStartFrame: 17, sourceDurationFrames: 10_003,
+			durationFrames: 15_005, pitchCents: 1_200 }],
+	});
+	assert.ok(projectForTracktionEdit(project));
+	const { edit, media } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	assert.match(edit, /offset="0\.00053125" speed="1"[^>]*soundscaperStretchSampleRate="48000"[^>]*pitchChange="12"/u);
+	assert.equal(media.get('source')?.source.sampleRate, 32_000);
+	assert.equal(media.get('source')?.source.frameCount, 24_001);
+});
+
 test('stages MIDI formant preservation after synthesis and keeps the authored score', () => {
 	const clip = createMidiClip({ id: 'voice', sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000,
 		pitchCents: 700, preserveFormants: true,

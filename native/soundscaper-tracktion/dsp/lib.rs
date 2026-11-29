@@ -7,4 +7,5 @@ mod fade;
 mod fader;
 mod filter;
 mod gate;
+mod upsample;
 mod warp;

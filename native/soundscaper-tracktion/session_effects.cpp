@@ -223,6 +223,7 @@ std::optional<Frame> writeStretchedWave(te::Engine& engine, const te::AudioFile&
                                        const std::atomic_bool* cancelled)
 {
 	const auto sourceInfo = source.getInfo();
+	const auto sampleRate = rendering.outputSampleRate(sourceInfo.sampleRate);
 	const auto duration = rendering.clipTime.getLength();
 	if (!(duration > tracktion::TimeDuration{} && duration.inSeconds() <= te::Edit::getMaximumEditEnd().inSeconds()))
 		return std::nullopt;
@@ -230,9 +231,9 @@ std::optional<Frame> writeStretchedWave(te::Engine& engine, const te::AudioFile&
 	const auto layout = format->isChannelLayoutSupported(sourceInfo.channelLayout) ? sourceInfo.channelLayout
 		: juce::AudioChannelSet::discreteChannels(sourceInfo.numChannels);
 	te::AudioFileWriter writer(te::AudioFile(engine, destination), format,
-	                          sourceInfo.numChannels, sourceInfo.sampleRate, std::max(16, sourceInfo.bitsPerSample), sourceInfo.metadata, 0, layout);
+	                          sourceInfo.numChannels, sampleRate, std::max(16, sourceInfo.bitsPerSample), sourceInfo.metadata, 0, layout);
 	if (!writer.isOpen() || !rendering.render(engine, source, writer, nullptr, progress, cancelled)) return std::nullopt;
-	return tracktion::toSamples(duration, sourceInfo.sampleRate);
+	return tracktion::toSamples(duration, sampleRate);
 }
 
 enum class ClipProxyMode { reverse, warp, stretch, effects };
@@ -250,6 +251,7 @@ bool prepareRenderProxy(te::WaveAudioClip& wave, const te::AudioFile& source, co
 	std::atomic<float> progress{0};
 	const auto reversed = mode == ClipProxyMode::reverse;
 	const auto effects = mode == ClipProxyMode::effects;
+	auto expectedRate = original->sampleRate;
 	auto expectedFrames = static_cast<Frame>(original->lengthInSamples);
 	if (reversed)
 	{
@@ -264,13 +266,14 @@ bool prepareRenderProxy(te::WaveAudioClip& wave, const te::AudioFile& source, co
 	{
 		const auto info = mode == ClipProxyMode::warp ? te::WarpTimeRenderJob::prepareRenderingInfo(wave, source)
 			: wave.createProxyRenderingInfo();
+		expectedRate = info->outputSampleRate(expectedRate);
 		const auto stretchedFrames = writeStretchedWave(engine, source, *info, staging.getFile(), progress, cancelled);
 		if (!stretchedFrames) return false;
 		expectedFrames = *stretchedFrames;
 	}
 	{
 		const std::unique_ptr<juce::AudioFormatReader> derived(te::AudioFileUtils::createReaderFor(engine, staging.getFile()));
-		if (!derived || derived->sampleRate != original->sampleRate || (!effects && derived->numChannels != original->numChannels)
+		if (!derived || derived->sampleRate != expectedRate || (!effects && derived->numChannels != original->numChannels)
 		    || derived->lengthInSamples < expectedFrames || (reversed && derived->lengthInSamples != expectedFrames))
 			return false;
 	}

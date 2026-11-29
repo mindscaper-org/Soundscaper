@@ -28,6 +28,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/tracktion-automation-splice.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-fade-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-shaped-fade-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-split-stretch-source.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/tracktion-working-clock-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-transport-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-edit-file-source.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/tracktion-audio-end-source.cmake")
@@ -138,13 +139,19 @@ void AudioClipBase::createNewProxyAsync()
     }]=] code "${code}")
 	soundscaper_patch_tracktion_warp_segments("${code}" code)
 	soundscaper_patch_tracktion_split_stretch_proxy("${code}" code)
+	soundscaper_patch_tracktion_working_clock("${code}" code)
 	soundscaper_patch_tracktion_clip_rack_tail("${code}" code)
 	file(CONFIGURE OUTPUT "${destination}/${audio_clip}" CONTENT "${code}" @ONLY)
-	soundscaper_patch_tracktion_source("${source}" "${destination}"
-		"modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h"
-		"b2b9162b74dd83c2816cbae8fd567db17555d92afa0a93d8b25d474c02f1c9ce"
-		"juce::ThreadPoolJob* const&, std::atomic<float>& progress) const;"
-		"juce::ThreadPoolJob* const&, std::atomic<float>& progress, const std::atomic_bool* cancelled = nullptr) const;")
+	set(audio_clip_header "modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h")
+	soundscaper_read_tracktion_source("${source}" "${audio_clip_header}"
+		"b2b9162b74dd83c2816cbae8fd567db17555d92afa0a93d8b25d474c02f1c9ce" code)
+	string(REPLACE "juce::ThreadPoolJob* const&, std::atomic<float>& progress) const;"
+		"juce::ThreadPoolJob* const&, std::atomic<float>& progress, const std::atomic_bool* cancelled = nullptr) const;" code "${code}")
+	string(REPLACE "        TimeStretcher::ElastiqueProOptions options;"
+		[=[        TimeStretcher::ElastiqueProOptions options;
+        double workingSampleRate = 0.0;
+        double outputSampleRate (double sourceRate) const { return std::max (sourceRate, workingSampleRate); }]=] code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${audio_clip_header}" CONTENT "${code}" @ONLY)
 
 	# The device-less render Edit prepares derived WAV sources synchronously because
 	# queued jobs need the message thread.

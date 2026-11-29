@@ -12,11 +12,12 @@ import { createSoundscaperProject } from '../../../src/soundscaper/editor-projec
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { waveData, wavFixture } from './wave_fixture.ts';
 
-for (const { sampleRate, sourceFrames, period, pitchCents, reversed, playbackRate, preserveFormants = false } of [
+for (const { sampleRate, sourceFrames, period, pitchCents, reversed, playbackRate, preserveFormants = false, frequency = 440 } of [
 	{ sampleRate: 48_000, sourceFrames: 30_000, period: 15_000, pitchCents: 700, reversed: false, playbackRate: 1 },
 	{ sampleRate: 48_000, sourceFrames: 30_000, period: 15_000, pitchCents: 700, reversed: false, playbackRate: 2, preserveFormants: true },
 	{ sampleRate: 48_000, sourceFrames: 19_200, period: 19_200, pitchCents: -300, reversed: true, playbackRate: 1 },
 	{ sampleRate: 44_100, sourceFrames: 24_251, period: 13_238, pitchCents: -300, reversed: false, playbackRate: 2 },
+	{ sampleRate: 12_000, sourceFrames: 12_000, period: 38_400, pitchCents: 1200, reversed: true, playbackRate: 1, frequency: 4100 },
 ]) {
 	void test(`Tracktion matches stretched cycles over 1,000 repeats at ${sampleRate} Hz (reverse=${reversed}, transport=${playbackRate}, formants=${preserveFormants})`, async () => {
 		const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
@@ -45,7 +46,7 @@ for (const { sampleRate, sourceFrames, period, pitchCents, reversed, playbackRat
 			wave.writeUInt32LE(sampleRate, 24);
 			wave.writeUInt32LE(sampleRate * 4, 28);
 			for (let frame = 0; frame < source.frameCount; frame++) {
-				const sample = Math.round(Math.sin(2 * Math.PI * frame * 440 / sampleRate) * 8192);
+				const sample = Math.round(Math.sin(2 * Math.PI * frame * frequency / sampleRate) * 8192);
 				wave.writeInt16LE(sample, 44 + frame * 4);
 				wave.writeInt16LE(Math.round(-sample / 2), 46 + frame * 4);
 			}
@@ -66,7 +67,8 @@ for (const { sampleRate, sourceFrames, period, pitchCents, reversed, playbackRat
 				assert.ok(Math.max(...early.slice(1_000, 4_000)) > .05, 'The stretched period is audible.');
 				const pitched = early.slice(1_000, 5_800);
 				const crossings = pitched.filter((sample, index) => index > 0 && pitched[index - 1]! <= 0 && sample > 0).length;
-				assert.ok(Math.abs(crossings * 10 - 440 * 2 ** (pitchCents / 1_200) * playbackRate) <= 16);
+				const expected = frequency * 2 ** (pitchCents / 1_200) * playbackRate;
+				assert.ok(Math.abs(crossings * 10 - expected) <= 16, `Expected ${expected} Hz, measured ${crossings * 10} Hz`);
 				for (let frame = 100; frame < cycle; frame++) assertClose(early[frame + cycle], early[frame], frame);
 				const start = (secondStart + 509 * period) / playbackRate - 150;
 				const late = await render('b'.repeat(32), start, start + cycle + 200);

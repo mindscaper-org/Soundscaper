@@ -9,7 +9,7 @@ import { legacyTracktionLinearRate, legacyTracktionWarp } from './tracktion-lega
 type ResolvedClip = AudioClipLeaf & Readonly<{ durationFrames: number; timelineStartFrame: number }>;
 type TracktionClipTime = Readonly<{
 	offset: number; speed: number; pitch: number; stretchMode: number; warp?: string;
-	stretchPlaybackRate?: number;
+	stretchPlaybackRate?: number; stretchSampleRate?: number;
 	loop?: Readonly<{ loopStart: number; loopLength: number; soundscaperLoopProxyRate?: number }>;
 }>;
 
@@ -26,31 +26,34 @@ export function legacyTracktionClipTime(project: AudioWarpRuntimeProject, clip: 
 	}
 	const geometryChangesRate = sourceCycleFrames * source.sampleRate !== clip.sourceDurationFrames * project.sampleRate;
 	const pitch = clip.linkPitchAndTempo ? 0 : clip.pitchCents / 100;
-	// The stock proxy stretches at the source clock. Pitching up can need
-	// bandwidth above that clock's Nyquist limit.
-	if (pitch > 0 && source.sampleRate < project.sampleRate) throw unsupported('upward clip pitch at a higher working clock');
+	const workingRate = Math.min(project.sampleRate, 192_000);
+	const workingClock = pitch > 0 && source.sampleRate < workingRate ? { stretchSampleRate: workingRate } : {};
 	const preservePitchOnRetime = !clip.linkPitchAndTempo && geometryChangesRate
 		&& (clip.speedRatio !== 1 || (clip.anchor === 'musical' && clip.musicalExtent === 'beat'));
 	const position = offsetFrames / source.sampleRate;
 	if (loop) {
 		const stretch = pitch !== 0 || preservePitchOnRetime;
 		const sourceRate = clip.sourceDurationFrames / source.sampleRate / duration;
-		if (stretch && (sourceRate < .01 || sourceRate > 20 || duration * source.sampleRate < 1)) {
+		if (stretch && (sourceRate < .01 || sourceRate > 20 || duration * (workingClock.stretchSampleRate ?? source.sampleRate) < 1)) {
 			throw unsupported('this independent clip loop stretch');
 		}
 		const playedRate = sourceRate * playbackRate;
 		// Tracktion adds the source loop origin when wrapping the clip-relative offset.
 		return { offset: loop.offsetFrames / project.sampleRate / playbackRate,
-			speed: stretch ? sourceRate : playedRate, pitch, stretchMode: stretch ? 15 : 0,
+			speed: stretch ? sourceRate : playedRate, pitch, stretchMode: stretch ? 15 : 0, ...workingClock,
 			loop: { loopStart: position / playedRate, loopLength: duration / playbackRate,
 				...(stretch && { soundscaperLoopProxyRate: playbackRate }) } };
 	}
 	if (pitch !== 0 || preservePitchOnRetime) {
-		if (geometryChangesRate && !preservePitchOnRetime) throw unsupported('this independent clip pitch');
+		const roundedSourceFrames = Math.round(clip.sourceDurationFrames * project.sampleRate / source.sampleRate);
+		if (geometryChangesRate && !preservePitchOnRetime
+			&& (workingClock.stretchSampleRate === undefined || sourceCycleFrames !== roundedSourceFrames)) {
+			throw unsupported('this independent clip pitch');
+		}
 		const speed = preservePitchOnRetime ? clip.sourceDurationFrames / source.sampleRate / duration : 1;
 		// Tracktion's stock clip stretch ratio range.
 		if (speed < .01 || speed > 20) throw unsupported('this independent clip stretch');
-		return { offset: position / speed / playbackRate, speed, pitch, stretchMode: 15,
+		return { offset: position / speed / playbackRate, speed, pitch, stretchMode: 15, ...workingClock,
 			...(playbackRate !== 1 && { stretchPlaybackRate: playbackRate }) };
 	}
 	if (geometryChangesRate) return rateMap(legacyTracktionLinearRate(duration / playbackRate, offsetFrames, offsetFrames + clip.sourceDurationFrames));

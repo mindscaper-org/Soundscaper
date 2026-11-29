@@ -13,6 +13,45 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 
 test.describe('Tracktion clip speed', () => {
 	test.use({ browserCoverage: false, bypassCSP: true });
+	test('plays and bakes a mixed-rate pitch shift above the source Nyquist through Tracktion', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		await observeTracktionRenders(page);
+		await installTracktionListeningCapture(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		const tone = createWavFixture({ name: '12 kHz source.wav', sampleRate: 12_000,
+			frequency: 4_100, duration: .8, channelCount: 1 });
+		await importFiles(editor, [tone]);
+		const clip = clipByName(editor, tone.name);
+		const properties = await openClipProperties(page, editor, clip);
+		await commitInput(clipField(properties, 'pitchCents'), '12');
+		await closeClipProperties(properties);
+		const end = 38_400;
+		const range = { start: 0, end };
+		const checkPitch = samples => {
+			const amplitude = frequency => voiceAmplitude(samples, frequency, 4_800);
+			expect(amplitude(8_200)).toBeGreaterThan(.12);
+			expect(amplitude(3_800)).toBeLessThan(.015);
+			expect(amplitude(15_800)).toBeLessThan(.015);
+		};
+		const delivered = await exportSamples(page, editor);
+		expect(delivered).toHaveLength(end);
+		expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([range]);
+		checkPitch(delivered);
+		await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 })
+			.toBeGreaterThan(31_200);
+		checkPitch(await page.evaluate(() => globalThis.__tracktionListening.streams[0]));
+		await expect(editor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+		await clip.getByRole('button', { name: 'Clip menu', exact: true }).click();
+		await page.locator('.audio-editor-clip-context-menu').getByRole('menuitem', { name: 'Render pitch and speed', exact: true }).click();
+		await expect(clipByName(editor, `${tone.name} — Render pitch and speed`)).toBeVisible();
+		expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([range, range]);
+		const baked = await exportSamples(page, editor);
+		expect(baked).toHaveLength(end);
+		checkPitch(baked);
+	});
+
 	test('preserves voice resonances when pitching a clip and playing it at speed through Tracktion', async ({ page }) => {
 		await disableNativeSavePicker(page);
 		await observeTracktionRenders(page);
@@ -106,15 +145,15 @@ function harmonicVoice() {
 	return wave;
 }
 
-function voiceAmplitude(samples, frequency) {
+function voiceAmplitude(samples, frequency, frames = 19_200) {
 	let sine = 0;
 	let cosine = 0;
-	for (let frame = 12_000; frame < 31_200; ++frame) {
+	for (let frame = 12_000; frame < 12_000 + frames; ++frame) {
 		const phase = 2 * Math.PI * frequency * frame / 48_000;
 		sine += samples[frame] * Math.sin(phase);
 		cosine += samples[frame] * Math.cos(phase);
 	}
-	return 2 * Math.hypot(sine, cosine) / 19_200;
+	return 2 * Math.hypot(sine, cosine) / frames;
 }
 
 function assertVoiceResonances(samples, rate = 1) {

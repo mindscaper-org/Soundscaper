@@ -226,10 +226,12 @@ and retain its phase when seeking or cropping the input range. Destructive
 selection effects capture this warped signal before the track panner.
 
 Linked clip speed uses the same reader with a linear source map. Independent
-speed changes use Tracktion's Signalsmith stretch proxies when the source
-clock and stretch settings fit the native renderer. Render pitch and speed
-can bake the matching pre-fader Tracktion signal in the source's channel layout
-and keeps the clip gain, fades, and effects on the arrangement.
+speed changes use Tracktion's Signalsmith stretch proxies. For upward pitch
+with a higher project clock, the proxy resamples the selected source window
+in bounded blocks before stretching. Its WAV retains the higher working
+clock, up to 192 kHz, while the project keeps the original source.
+Render pitch and speed can bake the matching pre-fader Tracktion signal in the
+source's channel layout and keeps the clip gain, fades, and effects on the arrangement.
 
 ## Proxies and derived media
 

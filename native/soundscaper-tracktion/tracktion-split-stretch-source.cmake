@@ -4,17 +4,21 @@ function(soundscaper_prepare_tracktion_stretch_segments source destination)
 	set(clips "modules/tracktion_engine/model/clips")
 	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-split-stretch.inc"
 		"${destination}/${clips}/soundscaper_split_stretch.inc" COPYONLY)
+	configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-working-clock.inc"
+		"${destination}/${clips}/soundscaper_working_clock.inc" COPYONLY)
 	set(list "${clips}/tracktion_AudioSegmentList.cpp")
 	soundscaper_read_tracktion_source("${source}" "${list}"
 		"f773c4e0a8f312e59d44e779a6edc630237c4de43779f145d675fa6973e5ff44" code)
 	soundscaper_include_tracktion_stretch_span("${code}" code)
+	string(REPLACE "#include \"soundscaper_split_stretch.inc\""
+		"#include \"soundscaper_split_stretch.inc\"\n#include \"soundscaper_working_clock.inc\"" code "${code}")
 	string(REPLACE "    auto clipPos = clip.getPosition();\n\n    if (clip.isLooping())"
 		[=[    const auto period = soundscaper_split_stretch::loopPeriod (clip);
     const auto clipPos = soundscaper_split_stretch::proxyWindow (clip).value_or (clip.getPosition());
 
     if (clip.isLooping() && ! period)]=] code "${code}")
 	string(REPLACE "        seg.transpose    = getPitchAt (clipPos.getStart() + 0.0001s);"
-		[=[        if (period)
+		[=[        if (period || soundscaper_working_clock::requestedRate (clip) > 0.0)
         {
             seg.startSample = juce::jlimit ((SampleCount) 0, wi.lengthInSamples, toSamples (clipPos.getOffset(), rate));
             seg.lengthSample = juce::jlimit ((SampleCount) 0, wi.lengthInSamples - seg.startSample,
