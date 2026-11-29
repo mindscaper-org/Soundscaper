@@ -45,13 +45,40 @@ jobs:
         uses: ./.github/actions/verified-node-dependencies
         with:
           scope: desktop-native
-      - name: Build and authenticate the CPU and Vulkan engine
+      - name: Identify the engine recipe and runner image
+        id: engine-cache-key
+        shell: bash
+        env:
+          SOUNDSCAPER_ASSISTANCE_ENGINE_FAMILY: ${{ matrix.family }}
+          ENGINE_BUILD_INPUTS: >-
+            ${{ hashFiles('.github/workflows/desktop-assistance-runtimes.yml',
+            '.github/actions/setup-native-tooling/action.yml', 'scripts/setup-ci-native-tooling.mjs',
+            'scripts/lib/ci-download-retry.mjs', 'scripts/lib/ci-artifact-fetch.ts',
+            '.nvmrc', 'package.json', 'package-lock.json', 'patches/**',
+            'scripts/build-assistance-engine-part.ts', 'scripts/lib/desktop-assistance-engine-parts.ts',
+            'desktop/assistance-runtime-family-manifest.ts', 'desktop/assistance-execution-providers.ts',
+            'desktop/assistance-acceleration-entrypoints.ts', 'desktop/assistance-onnx-gpu-closure.ts',
+            'scripts/lib/desktop-assistance-build-process.mjs', 'scripts/lib/desktop-assistance-ggml-gpu-receipts.mjs',
+            'scripts/lib/desktop-assistance-vulkan-*.mjs', 'config/desktop-assistance-vulkan-sources.json',
+            matrix.family == 'whisper-cpp' && 'scripts/lib/desktop-assistance-whisper-*.mjs' || 'scripts/lib/desktop-assistance-llama-*.mjs') }}
+        run: node scripts/build-assistance-engine-part.ts cache-key >> "$GITHUB_OUTPUT"
+      - name: Restore the matching compiled engine
+        if: steps.engine-cache-key.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .native-build/assistance-engine-parts/${{ matrix.family }}/
+          key: assistance-engine-v1-${{ steps.engine-cache-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: assistance-engine-v1-${{ steps.engine-cache-key.outputs.key }}-
+      - name: Build or verify the CPU and Vulkan engine
+        id: engine
         run: node scripts/build-assistance-engine-part.ts
         env:
           SOUNDSCAPER_ASSISTANCE_ENGINE_FAMILY: ${{ matrix.family }}
           SOUNDSCAPER_DESKTOP_TARGET_PLATFORM: win
           SOUNDSCAPER_DESKTOP_TARGET_ARCH: arm64
           SOUNDSCAPER_SOURCE_REVISION: ${{ github.sha }}
+          SOUNDSCAPER_ASSISTANCE_ENGINE_BUILD_KEY: ${{ steps.engine-cache-key.outputs.key }}
       - name: Upload the verified engine part
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -61,6 +88,13 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
+      - name: Save the freshly verified engine
+        if: steps.engine-cache-key.outputs.key != '' && steps.engine.outputs.reused == 'false'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .native-build/assistance-engine-parts/${{ matrix.family }}/
+          key: assistance-engine-v1-${{ steps.engine-cache-key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   prepare:
     name: Assemble AI runtimes / ${{ fromJSON(inputs.target).platform }} / ${{ fromJSON(inputs.target).arch }}

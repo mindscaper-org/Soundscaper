@@ -118,9 +118,13 @@ afterward; each new preparation rebuilds it from the pinned inputs.
 
 Desktop preview and **Update AI assets** use the reusable
 `desktop-assistance-runtimes.yml` workflow. For Windows ARM64, Whisper and
-llama.cpp compile on separate native runners, each with its own pinned Vulkan
-toolchain. Their same-run artifacts contain both CPU and Vulkan executables,
-notices, provenance, and a receipt bound to the source revision and target.
+llama.cpp jobs run on separate native runners. CI caches each compiled engine
+by its recipe, source pins, locked dependencies, and runner image. A cache hit
+verifies the complete CPU and Vulkan payload and issues a receipt for the
+current revision that also records the original build revision. A missing or
+invalid cache triggers a source build with its own pinned Vulkan toolchain.
+The same-run artifacts contain both executables, notices, provenance, and the
+receipt bound to the current source revision and target.
 Assembly verifies each exact file inventory before copying it and again in the
 destination, then produces the existing five-runtime distribution and handoff.
 A missing, stale, damaged, or CPU-only engine part fails assembly without
