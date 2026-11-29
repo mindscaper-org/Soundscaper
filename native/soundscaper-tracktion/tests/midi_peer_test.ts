@@ -467,6 +467,21 @@ test('Tracktion opens legacy MIDI as native notes even when the archived PCM is 
 		assertTone(changed, 19_200, 4_800, 440);
 		assert.ok(changed.subarray(32_000 * 4, 35_900 * 4).every(byte => byte === 0));
 		assertTone(changed, 37_200, 2_400, 880);
+
+		selected = join(root, 'Linked clip speed.sscape');
+		await writeFile(selected, Buffer.from(await (await legacyMidiArchive({ pitchBend: true, linkSpeed: true })).arrayBuffer()));
+		const retimed = await service.request(owner, { kind: 'open' });
+		assert.ok(retimed && 'sessionId' in retimed);
+		await service.request(owner, { kind: 'render', sessionId: retimed.sessionId, revision: 0 });
+		const linked = waveData(await readFile(output));
+		assert.equal(linked.length, 27_000 * 4);
+		assert.ok(linked.subarray(0, 14_900 * 4).every(byte => byte === 0));
+		assertTone(linked, 15_400, 2_400, 880);
+		assertTone(linked, 18_400, 2_400, 987.76);
+		await service.request(owner, { kind: 'render', sessionId: retimed.sessionId, revision: 0, start: 18_400, end: 21_000 });
+		const crop = waveData(await readFile(output));
+		assert.equal(crop.length, 2_600 * 4);
+		assertTone(crop, 120, 2_400, 987.76);
 	} finally {
 		try { await service.dispose(); }
 		finally { await rm(root, { recursive: true, force: true }); }

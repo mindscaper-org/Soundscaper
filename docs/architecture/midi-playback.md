@@ -117,6 +117,13 @@ project's tempo and meter continue to drive the timeline and metronome.
 Source conductor events, markers and release velocities stay in the saved
 Soundscaper score for MIDI delivery.
 
+Tracktion plays linear speed and beat-duration changes by placing the MIDI
+notes and controller steps in the resolved clip duration. The built-in clip
+oscillator applies independent pitch in semitones or follows the source rate
+when the editor links pitch and tempo. Ordinary varispeed playback scales the
+same clip clock again. The temporary Edit seeks and renders with the same
+timing and pitch while MIDI file delivery retains the authored note pitches.
+
 The Tracktion playback Edit uses the authored score's sounding note lengths
 for sustain, sostenuto, and All Notes Off or Omni mode releases. A cold seek
 can restart a pedal-held voice after its key release and honor pedal-up on

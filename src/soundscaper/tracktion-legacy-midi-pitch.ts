@@ -2,20 +2,20 @@
 
 import { createMidiPitchState } from '../common/editor/engine/midi-expression-pitch.ts';
 import type { MidiFileEvent } from '../common/editor/midi-file-types.ts';
-import type { AudioClipLeaf, AudioSourceLeaf } from '../common/editor/project-media-types.ts';
+import type { AudioClipLeaf } from '../common/editor/project-media-types.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
+import type { LegacyMidiClipTiming } from './tracktion-legacy-midi-timing.ts';
 
 export function isMidiPitchWheel(event: MidiFileEvent): boolean {
 	return (event.status & 0xf0) === 0xe0;
 }
 
 /** Resolve one channel's wheel and sensitivity before Tracktion starts or seeks. */
-export function legacyMidiPitchCurve(events: readonly MidiFileEvent[], clip: AudioClipLeaf, source: AudioSourceLeaf): string | undefined {
+export function legacyMidiPitchCurve(events: readonly MidiFileEvent[], clip: AudioClipLeaf, { framesPerSecond, offset }: LegacyMidiClipTiming): string | undefined {
 	if (!events.some(isMidiPitchWheel)) return undefined;
 	const pitch = createMidiPitchState();
 	const start = clip.sourceStartFrame;
 	const end = start + clip.sourceDurationFrames;
-	const rate = source.sampleRate;
 	const points = [{ frame: start, value: 0 }];
 	for (const event of [...events].sort((a, b) => a.frame - b.frame)) {
 		if (event.frame >= end) break;
@@ -30,6 +30,6 @@ export function legacyMidiPitchCurve(events: readonly MidiFileEvent[], clip: Aud
 			if (points.at(-2)?.value === value) points.pop();
 		} else if (previous.value !== value) points.push({ frame, value });
 	}
-	return element('SOUNDSCAPERMIDIBEND', { sourceOffset: start / rate },
-		points.map(point => element('POINT', { time: (point.frame - start) / rate, value: point.value })).join('\n'));
+	return element('SOUNDSCAPERMIDIBEND', { sourceOffset: offset },
+		points.map(point => element('POINT', { time: (point.frame - start) / framesPerSecond, value: point.value })).join('\n'));
 }

@@ -8,12 +8,14 @@ import { exportScapeProject } from '../../../src/common/editor/scape-project.js'
 import { createProjectStore } from '../../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 
-export async function legacyMidiArchive({ pitchBend = false, compoundMeter = false, timingChanges = false } = {}): Promise<Blob> {
+export async function legacyMidiArchive({ pitchBend = false, compoundMeter = false, timingChanges = false,
+	linkSpeed = false } = {}): Promise<Blob> {
 	const sampleRate = 48_000, frameCount = 36_000, chunkFrames = 12_000;
 	const source = createAudioSource({ id: 'notes-pcm', name: 'Archived MIDI fallback', storageKey: 'notes-pcm',
 		sampleRate, channelCount: 1, frameCount, chunkFrames });
 	const clip = createMidiClip({ id: 'keys-clip', title: 'Editable notes', sourceId: source.id, timelineStartFrame: 12_000,
-		sourceStartFrame: 6_000, sourceDurationFrames: 30_000, durationFrames: 30_000, compactScore: true,
+		sourceStartFrame: 6_000, sourceDurationFrames: 30_000, durationFrames: linkSpeed ? 15_000 : 30_000, compactScore: true,
+		...(linkSpeed && { speedRatio: 2, linkPitchAndTempo: true }),
 		...(pitchBend ? { interchange: {
 			events: [{ frame: 18_000, status: 0xe1, data: [127, 127] }],
 			tempos: [{ frame: 0, bpm: 120 }],

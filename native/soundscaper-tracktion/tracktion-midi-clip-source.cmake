@@ -120,7 +120,7 @@ function(soundscaper_patch_tracktion_midi_pitch source destination input output)
 
     double getSoundscaperPitchBend (const juce::MPENote& note) const noexcept
     {
-        return soundscaperBend.empty() ? note.totalPitchbendInSemitones : soundscaperSemitones;
+        return soundscaperTranspose + (soundscaperBend.empty() ? note.totalPitchbendInSemitones : soundscaperSemitones);
     }
 
     double getSoundscaperPitchLimit() const noexcept { return soundscaperPitchLimit; }
@@ -129,6 +129,7 @@ private:
     std::vector<SoundscaperFaderPoint> soundscaperBend;
     double soundscaperPitchOrigin = 0.0;
     double soundscaperPitchLimit = std::numeric_limits<double>::infinity();
+    double soundscaperTranspose = 0.0;
     float soundscaperSemitones = 0.0f;]=])
 	string(REPLACE [=[
             double note = activeNoteSmoothed + currentlyPlayingNote.totalPitchbendInSemitones;
@@ -148,19 +149,28 @@ private:
 ]=] [=[
     const auto pitch = state.getChildWithName ("SOUNDSCAPERMIDIBEND");
     soundscaperBend = readSoundscaperFaderCurve (pitch, -129.0, 129.0, std::nullopt);
+    soundscaperTranspose = 0.0;
     soundscaperPitchLimit = std::numeric_limits<double>::infinity();
-    if (! soundscaperBend.empty())
+    if (auto* clip = getOwnerClip())
     {
+        const auto transpose = static_cast<double> (state.getProperty ("soundscaperTranspose", 0.0));
+        if (std::isfinite (transpose) && std::abs (transpose) <= 1024.0)
+            soundscaperTranspose = transpose;
+
         const auto offset = static_cast<double> (pitch.getProperty ("sourceOffset", -1.0));
-        if (auto* clip = getOwnerClip(); clip != nullptr && std::isfinite (offset) && offset >= 0.0)
+        if (std::isfinite (offset) && offset >= 0.0)
         {
             const auto pos = clip->getPosition();
             soundscaperPitchOrigin = (pos.getStart() - pos.offset).inSeconds() + offset;
-            soundscaperPitchLimit = 69.0 + 12.0 * std::log2 (info.sampleRate / 880.0);
         }
         else
             soundscaperBend.clear();
+
+        if (soundscaperTranspose != 0.0 || ! soundscaperBend.empty())
+            soundscaperPitchLimit = 69.0 + 12.0 * std::log2 (info.sampleRate / 880.0);
     }
+    else
+        soundscaperBend.clear();
 
     reverb.setSampleRate (info.sampleRate);
 ]=] initialised "${limited}")

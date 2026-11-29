@@ -277,6 +277,50 @@ test('Tracktion projects imported MIDI onto the destination clock after a move a
 	}
 });
 
+test('Tracktion retimes MIDI notes, channel gain, and pitch bend together across meter changes', () => {
+	for (const options of [
+		{ speedRatio: 2, linkPitchAndTempo: true },
+		{ speedRatio: 2, pitchCents: 700 },
+		{ anchor: 'musical', musicalExtent: 'beat', musicalStartBeat: { num: 1, den: 2 },
+			musicalDurationBeats: { num: 17, den: 32 } },
+	] as const) {
+		const clip = createMidiClip({ id: 'clip', sourceId: 'score', timelineStartFrame: 12_000, sourceStartFrame: 6_000,
+			sourceDurationFrames: 30_000, durationFrames: 15_000, ...options,
+			notes: [
+				{ id: 'mid', pitch: 69, startFrame: 12_000, durationFrames: 12_000, velocity: 100, channel: 0 },
+				{ id: 'end', pitch: 81, startFrame: 30_000, durationFrames: 4_800, velocity: 100, channel: 0 },
+			], interchange: { tempos: [], signatures: [], events: [
+				{ frame: 2_400, status: 0xb0, data: [7, 0] },
+				{ frame: 9_600, status: 0xb0, data: [7, 127] },
+				{ frame: 18_000, status: 0xe0, data: [0, 96] },
+			] },
+		});
+		const project = createSoundscaperProject({ sampleRate: 48_000, clips: [clip],
+			sources: [{ id: 'score', sampleRate: 48_000, frameCount: 36_000, channelCount: 1 }],
+			tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+			tempoMap: { events: [{ id: 'normal', beat: 0, bpm: 120 }, { id: 'slower', beat: { num: 3, den: 4 }, bpm: 90 }] },
+			signatureMap: { events: [{ id: 'quarter', bar: 0, numerator: 1, denominator: 4 },
+				{ id: 'compound', bar: 1, numerator: 6, denominator: 8 }] },
+		});
+		assert.ok(projectForTracktionEdit(project));
+		const { edit } = buildLegacyTracktionEdit(project);
+		assert.match(edit, /<MIDICLIP [^>]* start="0\.25" length="0\.3125" offset="0\.0625"/u);
+		const notes = [...edit.matchAll(/<NOTE p="(\d+)" b="([^"]+)" l="([^"]+)" v="100" c="0"\/>/gu)];
+		assert.deepEqual(notes.map(([, pitch, start, length]) =>
+			[Number(pitch), Math.round(Number(start) * 16_000), Math.round(Number(length) * 16_000)]),
+		[[69, 4_000, 3_500], [81, 9_000, 1_400]]);
+		assert.match(edit, /<SOUNDSCAPERMIDIMIX sourceOffset="0\.0625">\s*<LEFT>\s*<POINT time="0" value="0"\/>\s*<POINT time="0\.0375" value="1"/u);
+		assert.match(edit, /<SOUNDSCAPERMIDIBEND sourceOffset="0\.0625">[\s\S]*<POINT time="0\.125" value="1/u);
+		const transpose = 'linkPitchAndTempo' in options ? 12 : 'pitchCents' in options ? 7 : 0;
+		assert.equal(Number(/soundscaperTranspose="([^"]+)"/u.exec(edit)?.[1] ?? 0), transpose);
+
+		const faster = buildLegacyTracktionEdit(project, { timelineOnly: true, playbackRate: 2 }).edit;
+		assert.match(faster, /<MIDICLIP [^>]* start="0\.125" length="0\.15625" offset="0\.03125" sync="1"/u);
+		assert.match(faster, /<SOUNDSCAPERMIDIBEND sourceOffset="0\.03125">[\s\S]*<POINT time="0\.0625" value="1/u);
+		assert.equal(Number(/soundscaperTranspose="([^"]+)"/u.exec(faster)?.[1]), transpose + 12);
+	}
+});
+
 test('Tracktion uses denominator pulses and resolves musical clips and pan across a held tempo change', () => {
 	const project = createSoundscaperProject({
 		sampleRate: 48_000,

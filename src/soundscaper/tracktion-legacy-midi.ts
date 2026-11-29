@@ -6,14 +6,14 @@ import type { ClipCrossfadeRanges } from '../common/editor/audio-clip-overlap.ts
 import { MIDI_COMPACT_SCORE_KEY } from '../common/editor/midi-compact-score.ts';
 import type { MidiFileEvent } from '../common/editor/midi-file-types.ts';
 import { MIDI_EXTENSION_KEY, readMidiTrack, type MidiClipData, type MidiNote } from '../common/editor/midi-model.ts';
-import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
-import { resolveRuntimeClipProjection } from '../common/editor/runtime-clip-projection.ts';
+import type { AudioClipLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { colour, element, maximumTracktionEditBytes } from './tracktion-legacy-edit-xml.ts';
 import type { legacyTracktionClipRack } from './tracktion-legacy-effects.ts';
 import { legacyTracktionClipEnvelope, legacyTracktionFades } from './tracktion-legacy-fades.ts';
 import { compileLegacyMidiNotes, isMidiAllSoundOff, isMidiKeyRelease, isMidiPedal } from './tracktion-legacy-midi-notes.ts';
 import { legacyMidiPitchCurve } from './tracktion-legacy-midi-pitch.ts';
+import type { LegacyMidiClipTiming } from './tracktion-legacy-midi-timing.ts';
 
 // Ordinals of Oscillator::Waves in the pinned Tracktion engine.
 const shapes: Readonly<Record<string, number>> = { sine: 1, square: 2, sawtooth: 3, triangle: 4 };
@@ -29,6 +29,8 @@ interface LegacyInstrument {
 }
 
 interface MidiClipProjection {
+	readonly timing: LegacyMidiClipTiming;
+	readonly varispeed: boolean;
 	readonly groupID: number | undefined;
 	readonly nativeBeatAtTime: ((seconds: number) => number) | undefined;
 	readonly clipSynth?: boolean;
@@ -46,26 +48,28 @@ export function legacyMidiInstrument(track: AudioTrackLeaf): LegacyInstrument | 
 }
 
 export function legacyMidiInstrumentPlugin(waveform: number, id: number,
-	{ mix, bend, panic, exactSwitches }: { mix?: string | undefined; bend?: string | undefined; panic?: boolean; exactSwitches?: boolean } = {}): string {
+	{ mix, bend, panic, exactSwitches, transpose = 0, rate = 1 }: {
+		mix?: string | undefined; bend?: string | undefined; panic?: boolean; exactSwitches?: boolean; transpose?: number; rate?: number;
+	} = {}): string {
 	return element('PLUGIN', { id, type: '4osc', enabled: true, waveShape1: waveform,
-		ampAttack: 0.002, ampRelease: 0.012, ampSustain: 100, masterLevel: -12,
+		ampAttack: Math.max(.001, .002 / rate), ampRelease: Math.max(.001, .012 / rate), ampSustain: 100, masterLevel: -12,
+		...(transpose !== 0 && { soundscaperTranspose: transpose }),
 		...(panic && { soundscaperMidiPanic: true }), ...(exactSwitches && { soundscaperMidiSwitches: true }) },
 		[mix, bend].join('') || undefined);
 }
 
 export function legacyMidiClips(
-	project: SoundscaperProject, clip: AudioClipLeaf & Readonly<Record<string, unknown>>, source: AudioSourceLeaf,
+	project: SoundscaperProject, clip: AudioClipLeaf,
 	score: MidiClipData, instrument: LegacyInstrument, nextId: () => number,
-	{ groupID, nativeBeatAtTime, clipSynth, crossfades, rack, mix }: MidiClipProjection,
+	{ timing, varispeed, groupID, nativeBeatAtTime, clipSynth, crossfades, rack, mix }: MidiClipProjection,
 ): string[] {
-	if (clip.reversed || clip.pitchCents || clip.speedRatio !== 1 || clip.stretchToTempo || clip.warpMap
+	if (clip.reversed || clip.stretchToTempo || clip.warpMap
 		|| clip.avLinkId || clip.binItemId
 		|| Object.keys(clip.opaqueExtensions).some((key) => key !== MIDI_EXTENSION_KEY && key !== MIDI_COMPACT_SCORE_KEY)) {
 		unsupportedMidi('clip processing or links');
 	}
-	const { timelineStartFrame, durationFrames } = resolveRuntimeClipProjection(project, clip);
-	const { sampleRate, tempo } = project;
-	if (durationFrames * source.sampleRate !== clip.sourceDurationFrames * sampleRate) unsupportedMidi('retimed clip');
+	const { start, duration, durationFrames, projectRate, offset, framesPerSecond, oscillatorRate, transpose } = timing;
+	const { tempo } = project;
 	const interchange = score.interchange;
 	const channels = new Map<number, { notes: MidiNote[]; events: MidiFileEvent[] }>();
 	const sequenceFor = (number: number) => {
@@ -92,13 +96,11 @@ export function legacyMidiClips(
 	if (!channels.size) sequenceFor(0);
 	// Import already resolved the source tempo and meter into frames. The Edit's
 	// own tempo sequence maps their placed times to Tracktion's denominator beats.
-	const beatPerFrame = tempo.bpm * tempo.timeSignature.denominator / (240 * source.sampleRate);
-	const start = timelineStartFrame / sampleRate;
-	const offset = clip.sourceStartFrame / source.sampleRate;
+	const beatPerFrame = tempo.bpm * tempo.timeSignature.denominator / (240 * framesPerSecond);
 	const origin = start - offset;
 	const originBeat = nativeBeatAtTime?.(origin) ?? 0;
 	const beatAtFrame = (frame: number): number => nativeBeatAtTime
-		? nativeBeatAtTime(origin + frame / source.sampleRate) - originBeat
+		? nativeBeatAtTime(origin + frame / framesPerSecond) - originBeat
 		: frame * beatPerFrame;
 	const playableNotes = compileLegacyMidiNotes(score, clip.sourceStartFrame + clip.sourceDurationFrames);
 	let noteBytes = 0;
@@ -119,18 +121,18 @@ export function legacyMidiClips(
 			items.push(element('CONTROL', { b: 0, type: programChange, val: instrument.program << 7 }));
 		}
 		for (const event of events) items.push(controller(event, beatAtFrame(event.frame)));
-		return { channel, panic: events.some(isMidiAllSoundOff), exactSwitches, bend: legacyMidiPitchCurve(events, clip, source),
+		return { channel, panic: events.some(isMidiAllSoundOff), exactSwitches, bend: legacyMidiPitchCurve(events, clip, timing),
 			sequence: element('SEQUENCE', { ver: 1, channelNumber: channel + 1 }, items.join('\n')) };
 	});
-	const attributes = { start, length: durationFrames / sampleRate, offset, sync: clip.anchor === 'sample' ? 1 : 0,
+	const attributes = { start, length: duration, offset, sync: clip.anchor === 'sample' || varispeed ? 1 : 0,
 		...(groupID !== undefined && { groupID }), ...colour(clip.color) };
 	if (!clipSynth) return sequences.map(({ channel, sequence }) => element('MIDICLIP',
 		{ id: nextId(), name: sequences.length === 1 ? clip.title : `${clip.title} (Ch ${channel + 1})`, ...attributes }, sequence));
 	const channelState = sequences.map(({ sequence }, index) => index === 0 ? sequence : element('SOUNDSCAPERMIDICHANNEL', {}, sequence));
 	const synths = sequences.map(({ channel, panic, exactSwitches, bend }) =>
-		legacyMidiInstrumentPlugin(instrument.waveform, nextId(), { mix: mix?.get(channel), bend, panic, exactSwitches }));
-	const fades = midiClipFades(clip, crossfades, durationFrames, sampleRate, offset);
-	const gain = legacyTracktionClipEnvelope(clip.envelope, durationFrames, sampleRate, offset, clip.gain) ?? '';
+		legacyMidiInstrumentPlugin(instrument.waveform, nextId(), { mix: mix?.get(channel), bend, panic, exactSwitches, transpose, rate: oscillatorRate }));
+	const fades = midiClipFades(clip, crossfades, durationFrames, projectRate, offset);
+	const gain = legacyTracktionClipEnvelope(clip.envelope, durationFrames, projectRate, offset, clip.gain) ?? '';
 	return [element('MIDICLIP', { id: nextId(), name: clip.title, ...attributes,
 		...(sequences.some(sequence => sequence.exactSwitches) && { soundscaperMidiSwitches: true }),
 		...(rack && { soundscaperClipRackTail: rack.tail }) },
