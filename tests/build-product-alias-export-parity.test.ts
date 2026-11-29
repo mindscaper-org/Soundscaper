@@ -127,6 +127,15 @@ test('Soundscaper excludes Web Audio timeline transport in both production compo
 	}
 });
 
+test('Soundscaper excludes the Web Audio clip scheduler in both production compositions', () => {
+	const consumer = resolve(repositoryRoot, 'src/common/editor/engine/transport-scheduler.ts');
+	const standIn = resolve(repositoryRoot, 'src/soundscaper/tracktion-transport-backend.ts');
+	for (const composition of COMPOSITIONS) {
+		assert.equal(productSubstitutionForImport('./web-audio-timeline-scheduler.ts', consumer, { ...composition, repositoryRoot }),
+			composition.productId === 'soundscaper' ? standIn : null);
+	}
+});
+
 interface ModuleImport {
 	readonly specifier: string;
 	readonly names: readonly string[];

@@ -10,6 +10,15 @@ import type { EngineRuntimeHost, EngineRuntimeMethodMap } from './runtime-types.
 // The session origin remains the place the user started playback.
 const sessionStarts = new WeakMap<EngineRuntimeHost, number>();
 const clockedPendingStarts = new WeakSet<EngineRuntimeHost>();
+const activePlaybackSchedules = new WeakMap<EngineRuntimeHost, object>();
+
+export function beginPlaybackSchedule(engine: EngineRuntimeHost): () => boolean {
+	const { context, project, scrubGeneration } = engine;
+	const owner = {};
+	activePlaybackSchedules.set(engine, owner);
+	return () => !engine.disposed && engine.context === context && engine.project === project
+		&& engine.scrubGeneration === scrubGeneration && activePlaybackSchedules.get(engine) === owner;
+}
 
 export function pendingPlaybackIsClocked(engine: EngineRuntimeHost): boolean {
 	return clockedPendingStarts.has(engine);
