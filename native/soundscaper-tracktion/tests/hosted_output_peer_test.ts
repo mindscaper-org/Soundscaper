@@ -20,6 +20,59 @@ import { tracktionRackEffectId, tracktionRackSettings } from '../../../src/sound
 import { multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { pcm16Fixture, wavFixture } from './wave_fixture.ts';
 
+test('Tracktion changes the saved Limiter ceiling without restarting audio or release', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000, boundary = 8 * 128;
+	const source = { id: 'programme', sampleRate, frameCount: 12_000, channelCount: 2 };
+	const initial = { ceiling: -18, lookahead: .00831, release: .02 };
+	const next = { ...initial, ceiling: -6, release: .023 };
+	const project = createSoundscaperProject({ sampleRate, sources: [source],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'], effects: [{ id: 'limiter', type: 'limiter', enabled: true, params: initial }] }],
+		clips: [{ id: 'clip', sourceId: source.id, durationFrames: source.frameCount }] });
+	const { edit, media } = buildLegacyTracktionEdit(project);
+	const item = media.get(source.id);
+	assert.ok(item);
+	const input = [.125, -.25].map(sample => new Float32Array(source.frameCount).fill(sample));
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-saved-limiter-'));
+	try {
+		const projectDirectory = join(root, 'edit');
+		await mkdir(join(projectDirectory, 'media'), { recursive: true });
+		await Promise.all([writeFile(join(projectDirectory, item.path), pcm16Fixture(input, sampleRate)),
+			writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory: join(root, 'exchange'),
+			stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			let ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate });
+			for (let attempt = 0; !ready.ready && attempt < 100; attempt++) {
+				await setTimeout(20);
+				ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate });
+			}
+			assert.equal(ready.ready, true);
+			await peer.request({ kind: 'play', frame: 0 });
+			const rackId = tracktionRackEffectId('track', 'track', 'limiter');
+			const delay = Math.ceil(initial.lookahead * sampleRate);
+			const beforeGain = 10 ** (initial.ceiling / 20) / .25;
+			const expectOutput = async (gainAt: (frame: number) => number, start = 0) => {
+				const { pcm, frames } = await peer.request({ kind: 'readHostedOutput', blocks: 8 });
+				const bytes = Buffer.from(pcm, 'base64');
+				assert.equal(frames, boundary);
+				for (let frame = start; frame < frames; frame++) for (const [channel, plane] of input.entries()) {
+					const index = (Math.floor(frame / 128) * 256 + channel * 128 + frame % 128) * 4;
+					assert.ok(Math.abs(bytes.readFloatLE(index) - plane[frame]! * gainAt(frame)) < 2e-6, `channel ${channel}, frame ${frame}`);
+				}
+			};
+			await expectOutput(frame => frame < delay ? 0 : beforeGain, delay + 64);
+			await assert.rejects(peer.request({ kind: 'setRackEffectSettings', rackId, effectType: 'limiter',
+				settings: tracktionRackSettings('limiter', { ...next, lookahead: .1 }) }), /topology/u);
+			assert.equal((await peer.request({ kind: 'setRackEffectSettings', rackId, effectType: 'limiter', settings: next })).playing, true);
+			await expectOutput(frame => 1 + (beforeGain - 1) * Math.exp(-(frame + 1) / (next.release * sampleRate)));
+			await peer.request({ kind: 'seek', frame: 4097 });
+			await expectOutput(frame => frame < delay ? 0 : 1, 64);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 for (const sampleRate of [48_000, 44_100, 96_000]) test(`Tracktion streams its Edit at ${sampleRate} Hz on the hosted device`, async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);

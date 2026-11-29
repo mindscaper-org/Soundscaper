@@ -439,7 +439,7 @@ const juce::Array<Clip*>& ClipOwner::getClips() const]=]
             && type != "soundscaperGate" && type != "soundscaperBassTreble"
             && type != "soundscaperClassicFilter" && type != "soundscaperAudacityPhaser" && type != "soundscaperWahwah"
             && type != "soundscaperDistortion" && type != "soundscaperDeesser" && type != "soundscaperMultibandCompressor"
-            && type != "soundscaperAudacityCompressor" && type != "soundscaperAudacityLimiter";
+            && type != "soundscaperAudacityCompressor" && type != "soundscaperAudacityLimiter" && type != "soundscaperSavedLimiter";
     });]=] code "${code}")
 	string(REPLACE
 		[=[    else

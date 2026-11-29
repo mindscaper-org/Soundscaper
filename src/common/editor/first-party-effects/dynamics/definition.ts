@@ -42,6 +42,16 @@ export const MULTIBAND_COMPRESSOR_EFFECT_DEFINITION = Object.freeze({
 	},
 });
 
+/** Parameter contract for the sample-peak limiter stored in older projects. */
+export const SAVED_LIMITER_EFFECT_DEFINITION = {
+	defaults: { ceiling: -1, lookahead: .005, release: .1 },
+	ranges: {
+		ceiling: [-24, 0, { unit: 'dB', step: .1, taper: 'decibel' }],
+		lookahead: [0, .1, { unit: 's', step: .001, taper: 'linear' }],
+		release: [.01, 2, { unit: 's', step: .001, taper: 'logarithmic' }],
+	},
+} as const;
+
 export type DynamicsEffectType = 'deesser' | 'multiband-compressor';
 export function isBandDynamicsEffect(type: string): type is DynamicsEffectType {
 	return type === 'deesser' || type === 'multiband-compressor';

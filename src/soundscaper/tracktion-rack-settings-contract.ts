@@ -2,7 +2,7 @@
 
 import { AUDACITY_EFFECT_DEFINITIONS, normalizeAudacityEffectParams } from '../common/editor/audacity-effects/manifest.js';
 import type { DynamicsAnalysisWindow } from '../common/editor/engine/dynamics-analysis-telemetry.ts';
-import { DEESSER_EFFECT_DEFINITION, isBandDynamicsEffect, MULTIBAND_COMPRESSOR_EFFECT_DEFINITION,
+import { DEESSER_EFFECT_DEFINITION, isBandDynamicsEffect, MULTIBAND_COMPRESSOR_EFFECT_DEFINITION, SAVED_LIMITER_EFFECT_DEFINITION,
 	normalizeBandDynamicsParams, type DynamicsEffectType } from '../common/editor/first-party-effects/dynamics/definition.ts';
 import { NOISE_GATE_EFFECT_DEFINITION, normalizeNoiseGateParams } from '../common/editor/first-party-effects/standard/noise-gate-definition.ts';
 import { readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
@@ -12,6 +12,7 @@ export const tracktionRackPluginTypes = {
 	'noise-gate': 'soundscaperGate',
 	deesser: 'soundscaperDeesser',
 	'multiband-compressor': 'soundscaperMultibandCompressor',
+	limiter: 'soundscaperSavedLimiter',
 	'audacity-bass-treble': 'soundscaperBassTreble',
 	'audacity-classic-filters': 'soundscaperClassicFilter',
 	'audacity-compressor': 'soundscaperAudacityCompressor',
@@ -31,7 +32,7 @@ type Parameter = Readonly<{
 	even?: boolean;
 	options?: readonly Readonly<{ value: unknown }>[];
 }>;
-type AudacityFilterType = Exclude<TracktionRackSettingsType, 'noise-gate' | DynamicsEffectType>;
+type AudacityFilterType = Exclude<TracktionRackSettingsType, 'noise-gate' | 'limiter' | DynamicsEffectType>;
 
 export type TracktionRackSettingsCommand = Readonly<{
 	kind: 'setRackEffectSettings';
@@ -46,6 +47,7 @@ const gateRanges = { ...NOISE_GATE_EFFECT_DEFINITION.ranges, stereoLink: [0, 1] 
 const dynamicsRanges = { deesser: DEESSER_EFFECT_DEFINITION.ranges, 'multiband-compressor': MULTIBAND_COMPRESSOR_EFFECT_DEFINITION.ranges } as const;
 const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]>> = {
 	'noise-gate': ['lookahead'],
+	limiter: ['lookahead'],
 	'audacity-classic-filters': ['family', 'direction', 'order'],
 	'audacity-compressor': ['lookaheadMs'],
 	'audacity-limiter': ['lookaheadMs', 'limitTruePeaks'],
@@ -75,8 +77,8 @@ function inRange(number: unknown, minimum: number, maximum: number): number is n
 }
 
 export function readTracktionRackSettings(type: TracktionRackSettingsType, value: unknown): Settings {
-	if (type === 'noise-gate' || isBandDynamicsEffect(type)) {
-		const ranges = type === 'noise-gate' ? gateRanges : dynamicsRanges[type];
+	if (type === 'noise-gate' || type === 'limiter' || isBandDynamicsEffect(type)) {
+		const ranges = type === 'noise-gate' ? gateRanges : type === 'limiter' ? SAVED_LIMITER_EFFECT_DEFINITION.ranges : dynamicsRanges[type];
 		const settings = readClosedDomainRecord(value, 'Tracktion dynamics settings', Object.keys(ranges));
 		return Object.fromEntries(Object.entries(ranges).map(([field, [minimum, maximum]]) => {
 			const number = settings[field];
@@ -101,6 +103,11 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 	if (type === 'noise-gate') {
 		const { stereoLink, ...numeric } = normalizeNoiseGateParams(input);
 		return readTracktionRackSettings(type, { ...numeric, stereoLink: stereoLink === 'linked' ? 1 : 0 });
+	}
+	if (type === 'limiter') {
+		const { defaults } = SAVED_LIMITER_EFFECT_DEFINITION;
+		const { ceiling = defaults.ceiling, lookahead = defaults.lookahead, release = defaults.release } = input;
+		return readTracktionRackSettings(type, { ceiling, lookahead, release });
 	}
 	if (isBandDynamicsEffect(type)) return normalizeBandDynamicsParams(type, input);
 	const settings = normalizeAudacityEffectParams(type, input) as Readonly<Record<string, unknown>>;

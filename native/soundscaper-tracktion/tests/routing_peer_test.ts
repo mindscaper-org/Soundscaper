@@ -21,6 +21,7 @@ import { multichannelGateCases, multichannelGateProject } from './multichannel_g
 import { audacityDynamicsReference, multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
+import { savedLimiterCases, savedLimiterProject } from './saved_limiter_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
 import { implicitSurroundProject, implicitSurroundRoutes, surroundRouteStep, tracktionSurroundProject } from './surround_routing_fixture.ts';
 import { pcm16Fixture, waveData, wavFixture } from './wave_fixture.ts';
@@ -235,6 +236,16 @@ test('Tracktion renders a long Audacity Echo clip repeat beyond the source and t
 		[pulse + lag, .15625, -.078125], [pulse + lag + 1, 0, 0]] as const) {
 		assert.ok(Math.abs(rendered.readFloatLE(frame * 8) - left) < 2e-6, `left at ${frame}`);
 		assert.ok(Math.abs(rendered.readFloatLE(frame * 8 + 4) - right) < 2e-6, `right at ${frame}`);
+	}
+});
+
+for (const scenario of savedLimiterCases) test(`Tracktion renders the saved Limiter on the ${scenario.label}`, async () => {
+	const { project, source, pcm, expected, keySource, keyPcm } = savedLimiterProject(scenario);
+	const additionalWaves = keyPcm.length ? new Map([[keySource.id, pcm16Fixture(keyPcm, source.sampleRate)]]) : new Map();
+	const rendered = await renderLegacyRouting(project, source, 0, source.frameCount, { wave: pcm16Fixture(pcm, source.sampleRate), additionalWaves });
+	for (const [channel, plane] of expected.entries()) for (let frame = 0; frame < source.frameCount; frame++) {
+		const actual = rendered.readFloatLE((frame * expected.length + channel) * 4);
+		assert.ok(Math.abs(actual - plane[frame]!) < 2e-6, `channel ${channel}, frame ${frame}: ${actual} versus ${plane[frame]}`);
 	}
 });
 

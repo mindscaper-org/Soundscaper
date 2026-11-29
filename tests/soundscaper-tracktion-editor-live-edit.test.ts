@@ -112,6 +112,21 @@ test('updates all Bass and Treble controls on one running insert', () => {
 	assert.equal(tracktionLiveRackChange(snapshot(before), snapshot(mixed), mixed), null);
 });
 
+test('updates saved Limiter ceiling and release in place and rebuilds for lookahead', () => {
+	function withLimiter(params: Readonly<Record<string, unknown>>) {
+		const effects = [{ id: 'limiter', type: 'limiter', params, enabled: true }];
+		return createSoundscaperProject({ ...project, master: { ...project.master, effects } });
+	}
+	const before = withLimiter({ lookahead: .1 });
+	const settings = { ceiling: -11.3, release: .121, lookahead: .1 };
+	const edited = withLimiter(settings);
+	assert.deepEqual(tracktionLiveRackChange(snapshot(before), snapshot(edited), edited), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('master', null, 'limiter'), effectType: 'limiter', settings,
+	});
+	const changedDelay = withLimiter({ ...settings, lookahead: .02 });
+	assert.equal(tracktionLiveRackChange(snapshot(edited), snapshot(changedDelay), changedDelay), null);
+});
+
 test('keeps the underlying rack controls callable after installing the Tracktion controls', () => {
 	const engine = { configureRackEffect: () => 8 };
 	const bridge = { request: () => { throw new Error('A stopped editor has no live Tracktion insert'); } };

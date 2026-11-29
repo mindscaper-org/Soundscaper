@@ -51,12 +51,12 @@ export function legacyTracktionEffects(effects: readonly RackEffect[], active: b
 	return effectPlugins(rack, nextId, sampleRate, controls);
 }
 
-function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'gate' | undefined {
+function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'output' | undefined {
 	if (type === 'delay') {
 		const settings = params as Readonly<{ mix?: unknown }> | undefined;
 		return bounded(settings?.mix, 0.25, 1) > 0 ? 'speakers' : undefined;
 	}
-	if (type === 'gate') return 'gate';
+	if (type === 'gate' || type === 'limiter') return 'output';
 	if (type === 'eq') return 'speakers';
 	if (type === 'native-plugin' || type === 'bitcrusher' || type === 'tremolo' || type === 'audacity-echo'
 		|| isTracktionRackSettingsType(type) || (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
@@ -64,8 +64,8 @@ function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'g
 }
 
 function effectChannelMapping(mode: NonNullable<ReturnType<typeof channelMode>>, incoming: number, declared: number): ChannelMapping {
-	// A self-keyed Gate detects the full signal before its fixed-width output.
-	if (mode === 'gate') return { soundscaperRackOutput: `${incoming}:${declared}` };
+	// A self-keyed Gate or Limiter detects the full input before remapping its output.
+	if (mode === 'output') return { soundscaperRackOutput: `${incoming}:${declared}` };
 	if (Math.max(incoming, declared) > 2) {
 		const layout = `${incoming}:${declared}`;
 		return mode === 'speakers' ? { soundscaperSpeakerMix: layout } : { soundscaperRackInput: layout };
@@ -108,7 +108,9 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 		if (type === 'audacity-echo') return audacityEcho(values, nextId(), signalChannels, mapping);
 		if (isTracktionRackSettingsType(type) && typeof id === 'string') {
 			const owner = controls?.strip ?? { kind: 'clip', id: clipId ?? '' };
-			return configuredInsert(type, values, nextId(), signalChannels, sampleRate, tracktionRackEffectId(owner.kind, 'id' in owner ? owner.id : null, id), mapping);
+			const rackId = tracktionRackEffectId(owner.kind, 'id' in owner ? owner.id : null, id);
+			return type === 'limiter' ? savedLimiter(values, nextId(), incoming, rackId, controls?.detectorFor(id), mapping)
+				: configuredInsert(type, values, nextId(), signalChannels, sampleRate, rackId, mapping);
 		}
 		if (type === 'eq' && typeof id === 'string') return legacyTracktionParametricEq(values, nextId(), signalChannels,
 			controls?.strip ?? { kind: 'clip', id: clipId ?? '' }, id, mapping);
@@ -218,14 +220,25 @@ function standardFilter(type: StandardFilterEffectType, values: Readonly<Record<
 	}
 }
 
-function gate(values: Readonly<Record<string, unknown>>, id: number, programmeChannels: number, detector: TracktionDetector | undefined, mapping?: ChannelMapping): string {
-	const wires = detector && element('SIDECHAINCONNECTIONS', {}, Array.from({ length: programmeChannels + detector.width }, (_, channel) =>
+function sidechainWires(programmeChannels: number, detector: TracktionDetector | undefined): string | undefined {
+	return detector && element('SIDECHAINCONNECTIONS', {}, Array.from({ length: programmeChannels + detector.width }, (_, channel) =>
 		element('SIDECHAINCONNECTION', { srcChan: channel, dstChan: channel })).join('\n'));
+}
+
+function savedLimiter(values: RackEffect, id: number, programmeChannels: number, rackId: string,
+	detector: TracktionDetector | undefined, mapping?: ChannelMapping): string {
+	return element('PLUGIN', { type: tracktionRackPluginTypes.limiter, id, enabled: true, ...preserveChannels, ...mapping,
+		soundscaperProgrammeChannels: programmeChannels, ...(detector && { sidechainSourceID: detector.trackId }),
+		soundscaperResetOnPlayheadJump: true, soundscaperRackId: rackId, ...tracktionRackSettings('limiter', values),
+	}, sidechainWires(programmeChannels, detector));
+}
+
+function gate(values: Readonly<Record<string, unknown>>, id: number, programmeChannels: number, detector: TracktionDetector | undefined, mapping?: ChannelMapping): string {
 	return element('PLUGIN', { type: 'soundscaperGate', id, enabled: true, ...preserveChannels, ...mapping,
 		soundscaperGateProgrammeChannels: programmeChannels, ...(detector && { sidechainSourceID: detector.trackId }),
 		threshold: bounded(values.threshold, -50, 0, -100), rangeDb: bounded(values.rangeDb, -80, 0, -100),
 		attack: bounded(values.attack, .005, 1), release: bounded(values.release, .1, 3, .01), hold: bounded(values.hold, .05, 2),
-	}, wires);
+	}, sidechainWires(programmeChannels, detector));
 }
 
 function bounded(value: unknown, fallback: number, maximum: number, minimum = 0): number {

@@ -20,7 +20,8 @@ import { projectEffectTailFramesV21 } from './project-effect-tail-v21.ts';
 import { nativeFilterTailFrames } from './native-filter-release.ts';
 import { secondsToSampleFrame } from './timeline-time.ts';
 import { parametricEqTailFrames } from './first-party-effects/parametric-eq/coefficients.ts';
-import { DEESSER_EFFECT_DEFINITION, MULTIBAND_COMPRESSOR_EFFECT_DEFINITION, bandDynamicsTailSeconds, isBandDynamicsEffect } from './first-party-effects/dynamics/definition.ts';
+import { DEESSER_EFFECT_DEFINITION, MULTIBAND_COMPRESSOR_EFFECT_DEFINITION, SAVED_LIMITER_EFFECT_DEFINITION,
+	bandDynamicsTailSeconds, isBandDynamicsEffect } from './first-party-effects/dynamics/definition.ts';
 import { STANDARD_FILTER_EFFECT_DEFINITIONS } from './first-party-effects/standard/filters-definition.ts';
 import { STANDARD_MODULATION_EFFECT_DEFINITIONS } from './first-party-effects/standard/modulation-definition.ts';
 import { NOISE_GATE_EFFECT_DEFINITION, normalizeNoiseGateParams } from './first-party-effects/standard/noise-gate-definition.ts';
@@ -99,14 +100,7 @@ export const AUDIO_EFFECT_DEFINITIONS = Object.freeze({
 			makeupGain: [-24, 24, { unit: 'dB', step: 0.1, taper: 'decibel', automatable: false, automationBlockReason: 'Makeup gain currently changes the native effect graph topology.' }],
 		},
 	},
-	limiter: {
-		defaults: { ceiling: -1, lookahead: 0.005, release: 0.1 },
-		ranges: {
-			ceiling: [-24, 0, { unit: 'dB', step: 0.1, taper: 'decibel' }],
-			lookahead: [0, 0.1, { unit: 's', step: 0.001, taper: 'linear' }],
-			release: [0.01, 2, { unit: 's', step: 0.001, taper: 'logarithmic' }],
-		},
-	},
+	limiter: SAVED_LIMITER_EFFECT_DEFINITION,
 	gate: {
 		defaults: { threshold: -50, attack: 0.005, hold: 0.05, release: 0.1, rangeDb: -80 },
 		ranges: {

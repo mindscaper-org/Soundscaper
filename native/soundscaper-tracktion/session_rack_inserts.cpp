@@ -8,6 +8,7 @@
 #include "session_audacity_dynamics.h"
 #include "session_band_dynamics.h"
 #include "session_rack_settings.h"
+#include "session_saved_limiter.h"
 
 #include <algorithm>
 #include <array>
@@ -195,6 +196,8 @@ public:
 template <typename Filter>
 class RackInsertPlugin final : public RackInsertBase
 {
+	static constexpr bool acceptsDetector = requires { Filter::processKeyed; };
+
 public:
 	static constexpr auto xmlTypeName = Filter::xmlType;
 
@@ -215,6 +218,7 @@ public:
 		return BusLayout::singleInOut(layout, layout);
 	}
 	int getNumOutputChannelsGivenInputs(int) override { return width(); }
+	bool canSidechain() override { return acceptsDetector; }
 	double getLatencySeconds() override
 	{
 		if constexpr (requires { Filter::latency(rate, authored); }) return Filter::latency(rate, authored);
@@ -224,6 +228,7 @@ public:
 	void initialise(const te::PluginInitialisationInfo& info) override
 	{
 		channels = width();
+		if constexpr (acceptsDetector) keyed = getSidechainSourceID().isValid();
 		rate = info.sampleRate;
 		startTime = static_cast<double>(edit.state.getProperty("soundscaperRenderStart", 0.0));
 		const auto values = settings.initialise();
@@ -243,9 +248,17 @@ public:
 		const auto skip = std::clamp(leading, 0LL, static_cast<long long>(context.bufferNumSamples));
 		if (skip == context.bufferNumSamples) return;
 		if (const auto values = settings.take()) Filter::prepare(&processor, rate, &*values);
-		Filter::process(&processor, buffer->getArrayOfWritePointers(),
-			static_cast<std::size_t>(std::min(channels, buffer->getNumChannels())),
-			static_cast<std::size_t>(context.bufferStartSample + skip), static_cast<std::size_t>(context.bufferNumSamples - skip));
+		const auto planes = buffer->getArrayOfWritePointers();
+		const auto programme = static_cast<std::size_t>(std::min(channels, buffer->getNumChannels()));
+		const auto start = static_cast<std::size_t>(context.bufferStartSample + skip);
+		const auto frames = static_cast<std::size_t>(context.bufferNumSamples - skip);
+		if constexpr (acceptsDetector)
+		{
+			const auto* detector = keyed ? planes + programme : planes;
+			const auto width = keyed ? static_cast<std::size_t>(buffer->getNumChannels()) - programme : programme;
+			Filter::processKeyed(&processor, planes, programme, detector, width, start, frames);
+		}
+		else Filter::process(&processor, planes, programme, start, frames);
 	}
 
 	void restorePluginStateFromValueTree(const juce::ValueTree& value) override
@@ -278,6 +291,7 @@ private:
 	typename Filter::State processor {};
 	double rate = 48'000, startTime = 0;
 	int channels = 2;
+	bool keyed = false;
 };
 
 te::Plugin* findRackInsert(te::Edit& edit, const juce::DynamicObject& request)
@@ -303,6 +317,7 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<MultibandInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<AudacityCompressorInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<AudacityLimiterInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<SavedLimiterInsert>>();
 }
 
 juce::var dispatchRackEffectSettings(Session& session, const juce::DynamicObject& request)

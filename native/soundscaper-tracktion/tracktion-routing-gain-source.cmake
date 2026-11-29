@@ -273,9 +273,11 @@ std::unique_ptr<tracktion::graph::Node> createNodeForSubmixTrack]=] code "${code
     // track's actual channel count (see guessSidechainRouting() and the sidechain editor UI)
     constexpr int trackChannels = 2;
 ]=] [=[
-    // Tracktion's own wires retain their stereo prefix. A converted Gate
-    // carries the programme width so the detector starts after its last lane.
-    const int trackChannels = std::clamp (static_cast<int> (plugin.state.getProperty ("soundscaperGateProgrammeChannels", 2)), 1, 32);
+    // Tracktion's own wires retain their stereo prefix. Editor dynamics
+    // carry the programme width so the detector follows its last channel.
+    const auto programmeWidth = plugin.state.getProperty ("soundscaperProgrammeChannels",
+        plugin.state.getProperty ("soundscaperGateProgrammeChannels", 2));
+    const int trackChannels = std::clamp (static_cast<int> (programmeWidth), 1, 32);
 ]=] with_sidechain "${patched}")
 	if(with_sidechain STREQUAL patched)
 		message(FATAL_ERROR "The Tracktion Gate sidechain wire patch no longer matches")
@@ -286,7 +288,8 @@ std::unique_ptr<tracktion::graph::Node> createNodeForSubmixTrack]=] code "${code
     if (plugin.isEnabled())
     {
         node = soundscaperMixSpeakers (std::move (node), plugin.state.getProperty ("soundscaperSpeakerMix"));
-        const auto programme = static_cast<int> (plugin.state.getProperty ("soundscaperGateProgrammeChannels", 0));
+        const auto programme = static_cast<int> (plugin.state.getProperty ("soundscaperProgrammeChannels",
+            plugin.state.getProperty ("soundscaperGateProgrammeChannels", 0)));
         if (programme > 0 && programme <= 32 && node->getNodeProperties().numberOfChannels != programme)
             node = makeNode<ChannelRemappingNode> (std::move (node), ChannelMap::identity (programme));
     }
