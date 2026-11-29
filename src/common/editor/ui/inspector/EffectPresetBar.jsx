@@ -11,7 +11,7 @@ import { canonicalCopyValue } from '../../../i18n/canonical-extras.js';
 import { usePresetOptions, useDefaultPresetEdited, useEffectAboutPresentation } from './useEffectPresentation.ts';
 import AudacityEffectHeader from './AudacityEffectHeader.jsx';
 import EffectAboutDialog from './EffectAboutDialog.tsx';
-import EffectPresetMenuPortal from './EffectPresetMenuPortal.tsx';
+import EffectMenuPortal from './EffectMenuPortal.tsx';
 import { usePresetDeletionFocus } from './usePresetDeletionFocus.ts';
 import { useOperationFocusRecovery } from '../useOperationFocusRecovery.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
@@ -167,7 +167,7 @@ export default function EffectPresetBar({
 				}}
 			/>
 
-			{(saveMenu || optionsMenu) && <EffectPresetMenuPortal target={fileRef.current}>
+			{(saveMenu || optionsMenu) && <EffectMenuPortal target={fileRef.current}>
 				<ContextMenu isOpen={Boolean(saveMenu)} onClose={close} x={saveMenu?.x || 0} y={saveMenu?.y || 0}>
 					<ContextMenuItem
 						label={copy.saveEffectPreset}
@@ -206,7 +206,7 @@ export default function EffectPresetBar({
 							onClick={() => { close(); setAboutOpen(true); }} />
 					</>}
 				</ContextMenu>
-			</EffectPresetMenuPortal>}
+			</EffectMenuPortal>}
 
 			<input
 				ref={fileRef}
@@ -254,9 +254,9 @@ export default function EffectPresetBar({
 					</form>
 				</AudioEditorDialogShell>
 			)}
-			{aboutOpen && about && <EffectPresetMenuPortal target={fileRef.current}>
+			{aboutOpen && about && <EffectMenuPortal target={fileRef.current}>
 				<EffectAboutDialog about={about} copy={copy} onClose={() => setAboutOpen(false)} />
-			</EffectPresetMenuPortal>}
+			</EffectMenuPortal>}
 		</div>
 	);
 }

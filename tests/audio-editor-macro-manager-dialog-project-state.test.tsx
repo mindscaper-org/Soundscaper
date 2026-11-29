@@ -269,8 +269,9 @@ test('Add effect sits after the last step and opens the rack flyout rather than 
 
 		await click(fixture.addEffect());
 		assert.equal(fixture.find('[data-effect-picker]'), null, 'the picker must not open as a dialog');
-		const flyout = fixture.find('.audio-editor-effect-picker-flyout__grid');
+		const flyout = fixture.effectPicker();
 		assert.ok(flyout, 'the picker must open as the flyout the realtime rack uses');
+		assert.equal(flyout.closest('[role="dialog"]'), null, 'the flyout escapes the dialog stacking context');
 
 		await click(fixture.menuItem('Echo'));
 		assert.deepEqual(fixture.effectNames(), ['Invert', 'Echo']);

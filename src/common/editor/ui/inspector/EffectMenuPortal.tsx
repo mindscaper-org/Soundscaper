@@ -7,8 +7,8 @@ import { useTheme } from '@soundscaper/design-system/ThemeProvider';
 import { useAudioEditorThemeVariables } from '../DesignSystemRuntime.jsx';
 import { useEditorSkin } from '../skins/EditorSkinProvider.tsx';
 
-/** Preset menus use viewport coordinates and must escape draggable dialog transforms. */
-export default function EffectPresetMenuPortal({ target, children }: {
+/** Effect menus use viewport coordinates and escape inspector stacking and transforms. */
+export default function EffectMenuPortal({ target, children }: {
 	readonly target: HTMLElement | null;
 	readonly children: ReactNode;
 }) {
@@ -28,7 +28,7 @@ export default function EffectPresetMenuPortal({ target, children }: {
 		'--accent': theme.accent.primary,
 		'--focus-color': theme.border.focus,
 	} as CSSProperties;
-	return createPortal(<div className="audio-editor-effect-preset-menu-layer" dir={direction}
+	return createPortal(<div className="audio-editor-effect-menu-layer" dir={direction}
 		data-editor-skin={decoration} style={style}>{children}</div>, target.ownerDocument.body);
 }
 

@@ -26,7 +26,7 @@ for (const entry of [
 			assert.equal(style.top, '217px');
 			assert.equal(menu.closest('[dir]')?.getAttribute('dir'), 'rtl');
 			assert.equal(menu.style.values.get('--context-menu-bg'), '#291c2a');
-			assert.equal(menu.closest('.audio-editor-effect-preset-menu-layer')?.style.values.get('--focus-color'), '#ffaccd');
+			assert.equal(menu.closest('.audio-editor-effect-menu-layer')?.style.values.get('--focus-color'), '#ffaccd');
 			await fixture.choose(entry.item);
 			assert.deepEqual(fixture.calls, [entry.call]);
 			assert.equal(fixture.body.querySelector('[role="menu"]'), null);

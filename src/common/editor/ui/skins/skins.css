@@ -101,7 +101,7 @@ body[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high
 	font-family: var(--editor-skin-font);
 }
 
-.audio-editor-effect-preset-menu-layer[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high-contrast']) .context-menu,
+.audio-editor-effect-menu-layer[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high-contrast']) .context-menu,
 #kw-audio-editor-design-system[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high-contrast']) :is(
 	.button, .dropdown__trigger, .audio-editor-dialog, .context-menu
 ) {

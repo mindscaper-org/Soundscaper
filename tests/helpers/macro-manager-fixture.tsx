@@ -213,6 +213,7 @@ export async function mountedMacroManagerFixture(initialDraft: MacroEntry = {
 	}
 	const { createRoot } = await import('react-dom/client');
 	const root = createRoot(dom.container as unknown as Element);
+	const effectPicker = () => dom.container.ownerDocument.body.querySelector('.audio-editor-effect-picker-flyout__grid');
 	return {
 		runs,
 		scriptRuns,
@@ -264,9 +265,10 @@ export async function mountedMacroManagerFixture(initialDraft: MacroEntry = {
 			assert.ok(entry, `Missing ${name} in the macro list.`);
 			return entry;
 		},
-		menuItems: () => dom.container.querySelectorAll('[role="menuitem"]').map(({ textContent }) => textContent),
+		effectPicker,
+		menuItems: () => effectPicker()?.querySelectorAll('[role="menuitem"]').map(({ textContent }) => textContent) ?? [],
 		menuItem: (name: string) => {
-			const item = dom.container.querySelectorAll('[role="menuitem"]').find((candidate) => (
+			const item = effectPicker()?.querySelectorAll('[role="menuitem"]').find((candidate) => (
 				candidate.textContent === name
 			));
 			assert.ok(item, `Missing ${name} in the effect flyout.`);
@@ -328,7 +330,7 @@ function macroProject(id: string) {
 
 export async function click(button: ReactTestElement): Promise<void> {
 	await act(async () => {
-		void reactProps(button).onClick({});
+		void reactProps(button).onClick({ currentTarget: button, target: button });
 		await Promise.resolve();
 	});
 }

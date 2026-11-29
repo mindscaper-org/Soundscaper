@@ -4,7 +4,7 @@ import { DialogFooter } from '@soundscaper/design-system/Footer';
 import { Flyout } from '@soundscaper/design-system/Flyout';
 import { audioEffectTypes } from '../../effects.js';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
-import { useAudioEditorThemeVariables } from '../DesignSystemRuntime.jsx';
+import EffectMenuPortal from './EffectMenuPortal.tsx';
 import { LabeledDropdown } from './inspector-controls.jsx';
 import { useEffectPickerCatalog } from './useEffectPresentation.ts';
 
@@ -19,7 +19,6 @@ export default function EffectPicker({
 }) {
 	const types = useMemo(() => (effectTypes || audioEffectTypes()).filter(type => type !== 'ai-denoise'
 		|| Boolean(globalThis.scapeDesktop || globalThis.soundscaperDesktop)), [effectTypes]);
-	const themeVariables = useAudioEditorThemeVariables();
 	const triggerRef = useRef(anchor);
 	const searchRef = useRef(null);
 	const [type, setType] = useState(types[0] || '');
@@ -56,7 +55,7 @@ export default function EffectPicker({
 	};
 	if (flyout) {
 		const rect = anchor?.getBoundingClientRect?.();
-		return (
+		const popup = (
 			<Flyout
 				isOpen
 				onClose={onClose}
@@ -70,7 +69,7 @@ export default function EffectPicker({
 				ariaLabel={copy.chooseEffect}
 				role="group"
 				className="audio-editor-effect-picker-flyout"
-				style={{ ...themeVariables, zIndex: 10020, pointerEvents: 'auto' }}
+				style={{ zIndex: 10020, pointerEvents: 'auto' }}
 			>
 				{(onRemoveEffect || onCopyEffect) && (
 					<div className="audio-editor-effect-picker-flyout__actions">
@@ -119,6 +118,7 @@ export default function EffectPicker({
 				)}
 			</Flyout>
 		);
+		return <EffectMenuPortal target={anchor}>{popup}</EffectMenuPortal>;
 	}
 	return (
 		<AudioEditorDialogShell
