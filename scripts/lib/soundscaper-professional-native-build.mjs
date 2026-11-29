@@ -253,9 +253,10 @@ export function executeSoundscaperProfessionalNativeBuild(plan, options = {}) {
 		const run = options.run ?? spawnSync;
 		for (const step of [plan.configure, plan.build, plan.test, plan.install,
 			...Object.values(plan.windowsX86Vst2Bridge ?? {})]) {
+			const liveBuild = plan.target === 'mac-arm64' && (step === plan.configure || step === plan.build);
 			const result = run(step.command, step.argv, {
 				encoding: 'utf8', maxBuffer: MAXIMUM_BUILD_STEP_OUTPUT_BYTES,
-				stdio: options.stdio ?? 'pipe',
+				stdio: options.stdio ?? (liveBuild ? 'inherit' : 'pipe'),
 			});
 			if (result.status !== 0) {
 				throw new Error(soundscaperProfessionalNativeProcessFailureMessage(

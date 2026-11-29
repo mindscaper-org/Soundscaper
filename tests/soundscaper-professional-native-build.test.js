@@ -228,12 +228,17 @@ test('professional build plans bind exact SDK pins and never treat the VST3 meta
 	assert.match(mac.configure.argv.join('\n'), /CMAKE_OSX_ARCHITECTURES=arm64/u);
 	assert(mac.configure.argv.includes(`-DCMAKE_OSX_SYSROOT=${await realpath(macosSdk)}`));
 	const macProgress = [];
+	const macStdio = [];
 	assert.equal(executeSoundscaperProfessionalNativeBuild(mac, {
 		onPhase: phase => macProgress.push(phase),
-		run: () => ({ status: 0, stderr: '', stdout: '' }),
+		run: (_command, _arguments, { stdio }) => {
+			macStdio.push(stdio);
+			return { status: 0, stderr: '', stdout: '' };
+		},
 		executeOrbitAmp() {},
 		executeBundledInstruments: () => macProgress.push('Instruments staged'),
 	}).status, 'built');
+	assert.deepEqual(macStdio, ['inherit', 'inherit', 'pipe', 'pipe']);
 	assert.deepEqual(macProgress, [
 		'Verify professional sources before compilation',
 		'Build and test the professional host',
