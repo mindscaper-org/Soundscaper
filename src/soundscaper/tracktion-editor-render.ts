@@ -12,11 +12,9 @@ import { createWavBlobPcmChunkReader, type WavBlobPcmSource } from '../common/ed
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
 import { projectTracktionDryClip } from './tracktion-dry-clip-project.ts';
-import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
-import { buildLegacyTracktionEdit } from './tracktion-legacy-edit.ts';
-import { maximumTracktionEditBytes } from './tracktion-legacy-edit-xml.ts';
-import { projectTracktionMix, readTracktionMixProject } from './tracktion-mix-project.ts';
+import { readTracktionEditorEdit } from './tracktion-editor-edit.ts';
+import { projectTracktionMix } from './tracktion-mix-project.ts';
 import {
 	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionSnapshotRenderRange, tracktionSnapshotPcmBytes,
 	type TracktionRenderFile, type TracktionSnapshotRenderRange,
@@ -127,15 +125,7 @@ function mixRange(options: EngineRenderMixOptions, valid = isTracktionSnapshotRe
 }
 
 export function projectForTracktionEdit(input: unknown, projection?: TracktionEditProjection): SoundscaperProject | null {
-	const project = readTracktionMixProject(input);
-	if (!project) return null;
-	try {
-		const { edit } = buildLegacyTracktionEdit(project, { ...projection, timelineOnly: true });
-		return new TextEncoder().encode(edit).byteLength <= maximumTracktionEditBytes ? project : null;
-	} catch (error) {
-		if (error instanceof UnsupportedTracktionProjection) return null;
-		throw error;
-	}
+	return readTracktionEditorEdit(input, projection)?.project ?? null;
 }
 
 async function renderOnHost(project: SoundscaperProject, store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange,

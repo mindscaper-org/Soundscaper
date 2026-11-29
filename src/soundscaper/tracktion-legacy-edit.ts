@@ -40,7 +40,13 @@ function unsupported(feature: string): never {
 	throw new UnsupportedTracktionProjection(`This Soundscaper project uses ${feature}, which Tracktion project conversion does not support yet.`);
 }
 
-export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTrackId, playbackRate = 1, timelineOnly = false }: TracktionEditProjection = {}) {
+export interface TracktionWavePlacement {
+	readonly trackId: number;
+	readonly start: number;
+}
+
+export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTrackId, playbackRate = 1, timelineOnly = false }: TracktionEditProjection = {},
+	movableClips?: Map<number, TracktionWavePlacement>) {
 	const project = timelineOnly ? materializeTracktionFolderState(input) : input;
 	const { sampleRate, master, tempoMap } = project;
 	if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
@@ -193,6 +199,9 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			if (instrument) unsupported('audio clips on a MIDI instrument track');
 			retainedSources.add(clip.sourceId);
 			const clipXmlId = nextId();
+			if (movableClips && clip.anchor === 'sample' && groupID === undefined && clip.timelineStartFrame !== undefined) {
+				movableClips.set(clipXmlId, { trackId, start: clip.timelineStartFrame });
+			}
 			const rack = legacyTracktionClipRack(clip, nextId, sampleRate);
 			if (rack && rack.tail > 0) hasClipTails = true;
 			return waveClip(clip, item, project, playbackRate, clipXmlId, groupID, timelineOnly, crossfades?.get(clip.id), rack);

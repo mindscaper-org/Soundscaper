@@ -17,6 +17,7 @@ import { startTracktionPlayback } from './tracktion-transport.ts';
 
 export interface TracktionEditorPlayback extends TracktionProjectBridge {
 	open(project: EngineProject, signal: AbortSignal, rate?: number): Promise<string | null>;
+	refreshPlayingProject?(project: EngineProject, sessionId: string, signal?: AbortSignal | null): Promise<boolean>;
 	dispose(): Promise<void>;
 }
 
@@ -227,12 +228,32 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 		}).finally(() => { probing = false; });
 	}
 
-	async function beginPlayback(current: EngineProject, rate: number, mode: PlaybackMode, signal: AbortSignal): Promise<boolean> {
+	function refreshLiveEdit(next: EngineProject, buffers: Parameters<EnginePublicApi['applyProject']>[1],
+		settings: Parameters<EnginePublicApi['applyProject']>[2]): Promise<boolean> {
+		return serialize(async () => {
+			const current = active;
+			const previous = project;
+			if (!current || run?.state !== 'playing' || next.id !== current.project.id
+				|| next.sampleRate !== current.project.sampleRate || settings?.signal?.aborted || settings?.isCurrent?.() === false) return false;
+			if (!await playback.refreshPlayingProject?.(next, current.sessionId, settings?.signal)) return false;
+			// Account for an acknowledged move even if a newer document task superseded it.
+			if (active !== current) return false;
+			active = { ...current, project: next };
+			if (project === previous && !settings?.signal?.aborted && settings?.isCurrent?.() !== false) {
+				project = next;
+				await existing.apply(next, buffers, settings);
+			}
+			return true;
+		});
+	}
+
+	async function beginPlayback(rate: number, mode: PlaybackMode, signal: AbortSignal): Promise<boolean> {
 		cancelCutPreviewRender(engine);
 		const selection = mode === 'normal' ? range : null;
 		const band = frequency;
 		return await serialize(async () => {
-			if (signal.aborted) return true;
+			const current = project;
+			if (!current || signal.aborted) return true;
 			const sessionId = await openSession(current, mode === 'naive' ? rate : undefined, signal);
 			if (signal.aborted) return true;
 			if (!sessionId) return false;
@@ -281,7 +302,7 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 				return;
 			}
 			if ((mode === 'naive' && needsSharedLoop(existing.state().loop, rate))
-				|| !await beginPlayback(current, rate, mode, abort.signal)) {
+				|| !await beginPlayback(rate, mode, abort.signal)) {
 				await prepareSources?.(current.id, abort, waitForFresh);
 				if (abort.signal.aborted) return;
 				if (mode === 'normal') await existing.play(playOptions);
@@ -300,6 +321,10 @@ export function createTracktionEditorEngine(options: EngineRuntimeOptions, playb
 			return existing.load(next, buffers, settings);
 		},
 		async applyProject(next, buffers, settings) {
+			if (next && next !== project && run?.state === 'playing' && playback.refreshPlayingProject) {
+				if (await refreshLiveEdit(next, buffers, settings)) return;
+				if (settings?.signal?.aborted || settings?.isCurrent?.() === false) return;
+			}
 			const resume = !settings?.signal?.aborted && run?.state === 'playing' && next !== project
 				&& next && project && next.id === project.id && next.sampleRate === project.sampleRate
 				? { run, position, range, frequency } : null;

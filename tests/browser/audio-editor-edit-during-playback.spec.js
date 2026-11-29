@@ -2,31 +2,35 @@
 
 import { expect, halfMinuteTone, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, clipByName, collectClientErrors, importFiles } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 
-test('a clip move keeps the old audio playing until replacement readiness and survives a selection change', async ({ page }) => {
+test.use({ bypassCSP: true });
+
+test('a clip move keeps Tracktion playing through the edit and a selection change', async ({ page }) => {
+	await installTracktionListeningCapture(page);
 	await page.addInitScript(() => {
-		const playback = { connections: 0, disconnections: 0, waiting: 0, held: false };
+		const playback = { opens: 0, moves: 0, applied: 0, held: false };
 		const pending = [];
 		globalThis.__editingPlayback = playback;
 		globalThis.__releaseEditingPlayback = () => {
 			playback.held = false;
 			for (const release of pending.splice(0)) release();
 		};
-		const resume = AudioContext.prototype.resume;
-		AudioContext.prototype.resume = function (...args) {
-			if (!playback.held) return Reflect.apply(resume, this, args);
-			playback.waiting += 1;
-			return new Promise(resolve => pending.push(resolve)).then(() => Reflect.apply(resume, this, args));
-		};
-		const connect = AudioNode.prototype.connect;
-		AudioNode.prototype.connect = function (...args) {
-			if (this.context instanceof AudioContext) playback.connections += 1;
-			return Reflect.apply(connect, this, args);
-		};
-		const disconnect = AudioNode.prototype.disconnect;
-		AudioNode.prototype.disconnect = function (...args) {
-			if (this.context instanceof AudioContext) playback.disconnections += 1;
-			return Reflect.apply(disconnect, this, args);
+		const post = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...ports) {
+			const kind = message?.request?.kind;
+			if (kind === 'openPlaybackArchive') playback.opens += 1;
+			const send = () => Reflect.apply(post, this, [message, ...ports]);
+			if (kind !== 'moveClip') return send();
+			playback.moves += 1;
+			const acknowledged = ({ data }) => {
+				if (data?.id !== message.id) return;
+				this.removeEventListener('message', acknowledged);
+				playback.applied = data.value?.placedClip?.clip.start ?? 0;
+			};
+			this.addEventListener('message', acknowledged);
+			if (playback.held) pending.push(send);
+			else send();
 		};
 	});
 	const errors = collectClientErrors(page);
@@ -37,30 +41,36 @@ test('a clip move keeps the old audio playing until replacement readiness and su
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
 	const pause = editor.getByRole('button', { name: 'Pause', exact: true });
 	await expect(pause).toBeVisible();
-	await expect.poll(() => page.evaluate(() => globalThis.__editingPlayback.connections)).toBeGreaterThan(0);
-	const before = await page.evaluate(() => {
+	const pcmCount = () => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0);
+	await expect.poll(pcmCount).toBeGreaterThan(2_048);
+	const opens = await page.evaluate(() => {
 		globalThis.__editingPlayback.held = true;
-		return { ...globalThis.__editingPlayback };
+		return globalThis.__editingPlayback.opens;
 	});
 	const box = await clip.boundingBox();
 	expect(box).not.toBeNull();
 	await page.mouse.move(box.x + 28, box.y + 12);
 	await page.mouse.down();
-	await page.mouse.move(box.x + 88, box.y + 12, { steps: 5 });
+	await page.mouse.move(box.x + 508, box.y + 12, { steps: 5 });
 	await expect.poll(async () => (await clip.boundingBox())?.x ?? 0).toBeGreaterThan(box.x + 20);
-	expect(await page.evaluate(() => ({ connections: globalThis.__editingPlayback.connections, disconnections: globalThis.__editingPlayback.disconnections })))
-		.toEqual({ connections: before.connections, disconnections: before.disconnections });
+	expect(await page.evaluate(() => globalThis.__editingPlayback.moves)).toBe(0);
 	await page.mouse.up();
-	await expect.poll(() => page.evaluate(() => globalThis.__editingPlayback.waiting)).toBeGreaterThan(0);
-	// Selection is independent of the audio edit while its new graph prepares.
+	await expect.poll(() => page.evaluate(() => globalThis.__editingPlayback.moves)).toBe(1);
+	const before = await pcmCount();
 	await clip.press('Enter');
 	await expect(pause).toBeVisible();
-	expect(await page.evaluate(() => ({ connections: globalThis.__editingPlayback.connections, disconnections: globalThis.__editingPlayback.disconnections })))
-		.toEqual({ connections: before.connections, disconnections: before.disconnections });
+	await expect.poll(pcmCount).toBeGreaterThan(before + 4_096);
+	const amplitude = () => page.evaluate(() => Math.max(...globalThis.__tracktionListening.streams[0].slice(-2_048).map(Math.abs)));
+	expect(await amplitude()).toBeGreaterThan(.05);
 	await page.evaluate(() => globalThis.__releaseEditingPlayback());
-	await expect.poll(() => page.evaluate(() => globalThis.__editingPlayback.connections)).toBeGreaterThan(before.connections);
-	await expect.poll(() => page.evaluate(() => globalThis.__editingPlayback.disconnections)).toBeGreaterThan(before.disconnections);
+	await expect.poll(() => page.evaluate(() => globalThis.__editingPlayback.applied)).toBeGreaterThan(0);
+	const after = await pcmCount();
+	await expect.poll(pcmCount).toBeGreaterThan(after + 8_192);
+	await expect.poll(amplitude).toBeLessThan(.001);
+	await expect.poll(amplitude, { timeout: 12_000 }).toBeGreaterThan(.05);
 	await expect(pause).toBeVisible();
+	expect(await page.evaluate(() => ({ ...globalThis.__editingPlayback, streams: globalThis.__tracktionListening.streams.length })))
+		.toMatchObject({ opens, moves: 1, streams: 1 });
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	await editor.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect.poll(async () => (await clip.boundingBox())?.x ?? 0).toBeCloseTo(box.x, 0);

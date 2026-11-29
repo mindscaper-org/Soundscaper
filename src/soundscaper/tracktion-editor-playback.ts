@@ -4,6 +4,7 @@ import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
+import type { TracktionLiveEdit } from './tracktion-editor-edit.ts';
 import type { TracktionEditorPlayback } from './tracktion-editor-engine.ts';
 import type { TracktionOpenedProject, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
@@ -19,13 +20,35 @@ interface DesktopPlaybackBridge extends TracktionProjectBridge {
 export function createTracktionEditorPlayback(store: AudioEditorProjectStore): TracktionEditorPlayback {
 	const desktop = (globalThis as typeof globalThis & { soundscaperTracktion?: DesktopPlaybackBridge }).soundscaperTracktion;
 	const host = desktop ? desktopPlayback(desktop, store) : webPlayback(store);
+	let live: { sessionId: string; revision: number; edit: TracktionLiveEdit } | null = null;
 	return {
 		...host,
 		async open(project, signal, rate) {
 			const projection = rate === undefined ? undefined : { playbackRate: rate };
-			const staged = (await import('./tracktion-editor-render.ts')).projectForTracktionEdit(project, projection);
-			return staged ? await host.stage(staged, signal, projection) : null;
+			const { readTracktionEditorEdit, readTracktionLiveEdit } = await import('./tracktion-editor-edit.ts');
+			const staged = (rate ?? 1) === 1 ? readTracktionLiveEdit(project) : readTracktionEditorEdit(project, projection);
+			if (!staged) return null;
+			const opened = await host.stage(staged.project, signal, projection);
+			live = opened && 'liveEdit' in staged
+				? { sessionId: opened.sessionId, revision: opened.project.revision, edit: staged.liveEdit } : null;
+			return opened?.sessionId ?? null;
 		},
+		async refreshPlayingProject(project, sessionId, signal) {
+			const current = live;
+			if (current?.sessionId !== sessionId) return false;
+			const { readTracktionLiveEdit, tracktionLiveClipMove } = await import('./tracktion-editor-edit.ts');
+			if (signal?.aborted) return false;
+			const next = readTracktionLiveEdit(project)?.liveEdit;
+			const change = next && tracktionLiveClipMove(current.edit, next);
+			if (!change || !next) return false;
+			if (change === 'unchanged') return true;
+			live = null;
+			const reply = await host.request({ ...change, sessionId, revision: current.revision }).catch(() => null);
+			if (reply?.placedClip?.clip.start !== change.start) return false;
+			live = { sessionId, revision: reply.revision, edit: next };
+			return true;
+		},
+		async dispose() { live = null; await host.dispose(); },
 	};
 }
 
@@ -34,7 +57,7 @@ function webPlayback(store: AudioEditorProjectStore) {
 	return { ...host, async stage(project: SoundscaperProject, signal: AbortSignal, projection?: TracktionEditProjection) {
 		const { withWebTracktionArchive } = await import('./tracktion-web-project-archive.ts');
 		return await withWebTracktionArchive(project, store, signal,
-			async (archive) => (await host.openPlaybackArchive(archive, projection, signal)).sessionId);
+			(archive) => host.openPlaybackArchive(archive, projection, signal));
 	} };
 }
 
@@ -59,7 +82,7 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 					return complete;
 				}),
 			}, project, store, signal);
-			return opened.sessionId;
+			return opened;
 		}),
 		dispose: () => serialize(async () => {
 			if (sessionId) await desktop.request({ kind: 'close', sessionId });

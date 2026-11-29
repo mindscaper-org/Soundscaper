@@ -13,10 +13,11 @@ import { MockAudioContext } from './helpers/mock-audio-context.js';
 
 const sessionId = 'tracktion-transport';
 
-function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirstSelection = false, canOpen = () => true }: {
+function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirstSelection = false, canOpen = () => true, refreshPlayingProject }: {
 	prepareOutput?: () => Promise<void>;
 	refuseFirstSelection?: boolean;
 	canOpen?: () => boolean;
+	refreshPlayingProject?: (project: EngineProject, session: string) => Promise<boolean>;
 } = {}) {
 	let cursor = 0;
 	let playing = false;
@@ -38,6 +39,7 @@ function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirs
 		return { ready: true, recording: false, playing, frame: command.kind === 'play' ? cursor + 128 : cursor };
 	};
 	const playback: TracktionEditorPlayback = {
+		...(refreshPlayingProject && { refreshPlayingProject }),
 		request: request as TracktionEditorPlayback['request'],
 		open: async (_project, _signal, rate) => { rates.push(rate); return canOpen() ? sessionId : null; },
 		dispose: async () => {},
@@ -53,6 +55,58 @@ function fixture(options: EngineRuntimeOptions = {}, { prepareOutput, refuseFirs
 		playbackEnded?.(sessionId, { frame, playing, recording: false });
 	} };
 }
+
+test('an edit accepted by the running Tracktion session keeps its transport and original stop point', async () => {
+	const refreshing = deferred<EngineProject>();
+	const acknowledge = deferred<boolean>();
+	const { engine, project, rates, commands, states } = fixture({}, { async refreshPlayingProject(next, session) {
+		assert.equal(session, sessionId);
+		refreshing.resolve(next);
+		return await acknowledge.promise;
+	} });
+	try {
+		assert.ok(project);
+		engine.seek(4_800);
+		await engine.play();
+		engine.seek(12_000);
+		const replacement = { ...project };
+		const applied = engine.applyProject(replacement, new Map());
+		await Promise.race([refreshing.promise, applied]);
+		assert.equal(engine.getState().state, 'playing');
+		assert.deepEqual(rates, [undefined]);
+		assert.deepEqual(commands.filter(({ kind }) => kind === 'play' || kind === 'stop').map(({ kind }) => kind), ['play']);
+		acknowledge.resolve(true);
+		await applied;
+		assert.equal(await refreshing.promise, replacement);
+		assert.equal(engine.getPositionFrames(), 12_000);
+		assert.equal(states.includes('paused'), false);
+		engine.stop();
+		assert.equal(engine.getPositionFrames(), 4_800);
+	} finally { acknowledge.resolve(false); await engine.dispose(); }
+});
+
+test('Stop and Play while a live Tracktion edit is pending start the updated edit once', async () => {
+	const refreshing = deferred<void>();
+	const acknowledge = deferred<boolean>();
+	const { engine, project, rates, commands } = fixture({}, { async refreshPlayingProject() {
+		refreshing.resolve();
+		return await acknowledge.promise;
+	} });
+	try {
+		assert.ok(project);
+		await engine.play();
+		const applied = engine.applyProject({ ...project }, new Map());
+		await refreshing.promise;
+		engine.stop();
+		const restarted = engine.play();
+		acknowledge.resolve(true);
+		await Promise.all([applied, restarted]);
+		assert.equal(engine.getState().state, 'playing');
+		assert.deepEqual(rates, [undefined]);
+		assert.deepEqual(commands.filter(({ kind }) => kind === 'play' || kind === 'stop').map(({ kind }) => kind),
+			['play', 'stop', 'play']);
+	} finally { acknowledge.resolve(false); await engine.dispose(); }
+});
 
 test('a live edit that Tracktion cannot stage prepares fresh sources for the replacement playback', async () => {
 	let supported = true;
