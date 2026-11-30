@@ -58,7 +58,7 @@ interface AdvancedPreferencesPageProps {
 		readonly waveformDisplay?: WaveformDisplayPreferences;
 	};
 	readonly productId?: string;
-	readonly fileService?: TemporaryDataFileService;
+	readonly fileService?: TemporaryDataFileService & Readonly<{ desktopHostAvailable?: boolean }>;
 	readonly copy: AdvancedPreferencesCopy;
 	readonly run: (operation: () => unknown) => unknown;
 }
@@ -81,7 +81,7 @@ export default function AdvancedPreferencesPage({ controller, preferences, copy,
 	return <>
 		<TemporaryDataPreferencesPanel controller={controller} preferences={preferences.temporaryData} copy={copy as unknown as Record<string, unknown>} fileService={fileService} run={run} />
 		<Separator />
-		{fileService?.isDesktop === true && <>
+		{(fileService?.isDesktop === true || fileService?.desktopHostAvailable === true) && <>
 			<PreferencePanel title={copy.advancedEffectMemory}>
 				<div className="kw-audio-editor-preferences__field">
 					<span>{copy.advancedEffectMemoryLimit}</span>

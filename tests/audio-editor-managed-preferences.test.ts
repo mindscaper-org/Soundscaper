@@ -4,6 +4,26 @@ import test from 'node:test';
 import { createPreferencesComposition } from '../src/common/editor/controller/preferences/preferences-composition.ts';
 import { createAudioEditorPreferencesV1 } from '../src/common/editor/preferences.js';
 import { EditorControllerLifetime } from '../src/common/editor/controller/shared/lifecycle.ts';
+import { createAudioEditorFileService } from '../src/common/editor/file-service.js';
+import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
+import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
+import { COPY, createAudioEditorController, createMemoryEngine, createProjectStore } from './helpers/audio-editor-controller-harness.js';
+
+test('the editor applies managed launch preferences from the scoped desktop host', async (context) => {
+	type Options = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
+	const projectRuntime = createSoundscaperProjectRuntimeSelection();
+	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: 'managed-desktop-host' });
+	const fileService = createAudioEditorFileService({ bridge: null, hostBridge: {
+		getEnvironment: () => ({ managedPreferences: { launchId: 'test-launch', preferences: { appearance: { theme: 'dark' } } } }),
+	} });
+	const controller = createAudioEditorController(null, { headless: true, copy: COPY, fileService, store,
+		projectRuntime, sessionController: projectRuntime.createSessionController(),
+		engine: createMemoryEngine() as unknown as Options['engine'], ffmpeg: createMemoryFfmpeg() as unknown as Options['ffmpeg'] });
+	context.after(async () => { await controller.dispose(); });
+	await controller.ready;
+	const preferences = controller.getSnapshot().preferences as ReturnType<typeof createAudioEditorPreferencesV1>;
+	assert.equal(preferences.appearance.theme, 'dark');
+});
 
 test('managed presets reset selected preferences on each launch and permit session changes', async () => {
 	let saved = createAudioEditorPreferencesV1({ appearance: { theme: 'light', defaultView: 'spectrogram' } });

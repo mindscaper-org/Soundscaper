@@ -122,7 +122,7 @@ test('Advanced offers the 4 GiB effect memory preference only on desktop in both
 	}
 });
 
-test('the desktop effect memory preference commits a larger limit through the existing preference action', async () => {
+test('the scoped desktop effect memory preference commits a larger limit through the existing preference action', async () => {
 	const dom = installReactTestDom();
 	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 	const previousAct = actGlobal.IS_REACT_ACT_ENVIRONMENT; actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
@@ -130,7 +130,7 @@ test('the desktop effect memory preference commits a larger limit through the ex
 	const { createRoot } = await import('react-dom/client'); const root = createRoot(dom.container as unknown as Element);
 	try {
 		await act(async () => root.render(<AdvancedPreferencesPage controller={{ actions: { preferences: { update: changes => { updates.push(changes); } } } }}
-			preferences={createAudioEditorPreferencesV1()} copy={ENGLISH_COPY} fileService={{ isDesktop: true }} run={operation => { void operation(); }} />));
+			preferences={createAudioEditorPreferencesV1()} copy={ENGLISH_COPY} fileService={{ isDesktop: false, desktopHostAvailable: true }} run={operation => { void operation(); }} />));
 		const input = dom.container.querySelectorAll('input').find(element => element.getAttribute('aria-label') === 'Effect memory limit (GiB)');
 		assert.ok(input);
 		await act(async () => { reactProps(input).onChange({ currentTarget: { value: '8' } }); });
