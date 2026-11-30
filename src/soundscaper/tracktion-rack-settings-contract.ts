@@ -8,7 +8,7 @@ import { DEESSER_EFFECT_DEFINITION, isBandDynamicsEffect, MULTIBAND_COMPRESSOR_E
 import { HUM_REMOVAL_EFFECT_DEFINITION, normalizeHumRemovalParams } from '../common/editor/first-party-effects/hum-removal/definition.ts';
 import { NOISE_GATE_EFFECT_DEFINITION, normalizeNoiseGateParams } from '../common/editor/first-party-effects/standard/noise-gate-definition.ts';
 import { REVERB_EFFECT_DEFINITION } from '../common/editor/first-party-effects/reverb/definition.ts';
-import { readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
+import { readClosedDomainField, readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 
 export const tracktionRackPluginTypes = {
@@ -23,6 +23,7 @@ export const tracktionRackPluginTypes = {
 	'audacity-classic-filters': 'soundscaperClassicFilter',
 	'audacity-click-removal': 'soundscaperClickRemoval',
 	'audacity-compressor': 'soundscaperAudacityCompressor',
+	'audacity-filter-curve-eq': 'soundscaperFilterCurveEq',
 	'audacity-graphic-eq': 'soundscaperGraphicEq',
 	'audacity-limiter': 'soundscaperAudacityLimiter',
 	'audacity-phaser': 'soundscaperAudacityPhaser',
@@ -82,6 +83,7 @@ const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]
 	reverb: ['decay', 'preDelay'],
 	'audacity-classic-filters': ['family', 'direction', 'order'],
 	'audacity-compressor': ['lookaheadMs'],
+	'audacity-filter-curve-eq': ['filterLength'],
 	'audacity-graphic-eq': ['filterLength'],
 	'audacity-limiter': ['lookaheadMs', 'limitTruePeaks'],
 	'audacity-phaser': ['stages'],
@@ -120,11 +122,45 @@ function inRange(number: unknown, minimum: number, maximum: number): number is n
 	return typeof number === 'number' && Number.isFinite(number) && number >= minimum && number <= maximum;
 }
 
+function isFirLength(value: unknown): value is number {
+	return inRange(value, 21, 8191) && Number.isInteger(value) && value % 2 === 1;
+}
+
+function readFilterCurveSettings(value: unknown): Settings {
+	const name = 'Tracktion Filter Curve EQ settings';
+	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${name} are required.`);
+	const pointCount = readClosedDomainField(value as Readonly<Record<string, unknown>>, 'pointCount', name);
+	const fieldCount = Object.keys(value).length;
+	if (!inRange(pointCount, 0, (fieldCount - 3) / 2) || !Number.isInteger(pointCount) || pointCount * 2 + 3 !== fieldCount) {
+		throw new RangeError('Invalid Tracktion Filter Curve EQ point count.');
+	}
+	const points = Array.from({ length: pointCount }, (_, index) => [`frequency${index}`, `gain${index}`] as const);
+	const settings = readClosedDomainRecord(value, name, ['filterLength', 'linearFrequencyScale', 'pointCount', ...points.flat()]);
+	const { filterLength, linearFrequencyScale } = settings;
+	if (!isFirLength(filterLength) || (linearFrequencyScale !== 0 && linearFrequencyScale !== 1)) {
+		throw new RangeError('Invalid Tracktion Filter Curve EQ geometry.');
+	}
+	const result: Record<string, number> = { filterLength, linearFrequencyScale, pointCount };
+	let previous = -1;
+	for (const [frequencyField, gainField] of points) {
+		const frequency = settings[frequencyField];
+		const gain = settings[gainField];
+		if (!inRange(frequency, 0, 24_000) || frequency <= previous || !inRange(gain, -120, 60)) {
+			throw new RangeError('Invalid or unordered Tracktion Filter Curve EQ point.');
+		}
+		result[frequencyField] = frequency;
+		result[gainField] = gain;
+		previous = frequency;
+	}
+	return result;
+}
+
 export function readTracktionRackSettings(type: TracktionRackSettingsType, value: unknown): Settings {
+	if (type === 'audacity-filter-curve-eq') return readFilterCurveSettings(value);
 	if (type === 'audacity-graphic-eq') {
 		const settings = readClosedDomainRecord(value, 'Tracktion Graphic EQ settings', ['filterLength', 'interpolation', ...graphicEqBandFields]);
 		const { filterLength, interpolation } = settings;
-		if (!inRange(filterLength, 21, 8191) || !Number.isInteger(filterLength) || filterLength % 2 !== 1
+		if (!isFirLength(filterLength)
 			|| !inRange(interpolation, 0, graphicEq.interpolation.options.length - 1) || !Number.isInteger(interpolation)) {
 			throw new RangeError('Invalid Tracktion Graphic EQ geometry.');
 		}
@@ -171,6 +207,16 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 	}
 	if (isBandDynamicsEffect(type)) return normalizeBandDynamicsParams(type, input);
 	const settings = normalizeAudacityEffectParams(type, input) as Readonly<Record<string, unknown>>;
+	if (type === 'audacity-filter-curve-eq') {
+		const points = settings.points as readonly Readonly<{ frequency: number; gain: number }>[];
+		const fields: Record<string, unknown> = { filterLength: settings.filterLength,
+			linearFrequencyScale: Number(settings.linearFrequencyScale), pointCount: points.length };
+		for (const [index, { frequency, gain }] of points.entries()) {
+			fields[`frequency${index}`] = frequency;
+			fields[`gain${index}`] = gain;
+		}
+		return readTracktionRackSettings(type, fields);
+	}
 	if (type === 'audacity-graphic-eq') {
 		const { filterLength, interpolation, gains } = settings;
 		if (!Array.isArray(gains)) throw new TypeError('Graphic EQ requires a band gain array.');

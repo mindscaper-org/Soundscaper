@@ -17,6 +17,7 @@ extern "C" {
     fn cos(angle: f64) -> f64;
     fn sin(angle: f64) -> f64;
     fn pow(base: f64, exponent: f64) -> f64;
+    fn log(value: f64) -> f64;
 }
 
 #[repr(C)]
@@ -42,6 +43,12 @@ pub struct FirStream {
     queue_index: usize,
     queue_size: usize,
     started: bool,
+}
+
+#[repr(C)]
+pub struct CurvePoint {
+    frequency: f64,
+    gain: f64,
 }
 
 fn twiddles(roots: &mut [Complex]) {
@@ -109,12 +116,57 @@ pub unsafe extern "C" fn soundscaper_tracktion_graphic_eq_kernel(
     bands: &[f64; BANDS],
     interpolation: usize,
 ) {
-    if !rate.is_finite() || rate < 8_000.0 || !(21..=8191).contains(&length) || length % 2 == 0 { return; }
+    if !valid_geometry(rate, length) { return; }
     let envelope = GraphicEnvelope::new(rate / 2.0, bands, interpolation);
+    let partitions = unsafe { slice::from_raw_parts_mut(output, length.div_ceil(PARTITION)) };
+    prepare_fir_kernel(partitions, design, roots, rate, length, &|frequency| envelope.gain(frequency));
+}
+
+/// Points are validated, unique and sorted by frequency in the Tracktion insert.
+#[no_mangle]
+pub unsafe extern "C" fn soundscaper_tracktion_filter_curve_kernel(
+    output: *mut Spectrum,
+    design: &mut [Complex; DESIGN_FFT],
+    roots: &mut [Complex; DESIGN_FFT / 2],
+    rate: f64,
+    length: usize,
+    points: *const CurvePoint,
+    point_count: usize,
+    linear: bool,
+) {
+    if !valid_geometry(rate, length) { return; }
+    let points = if point_count == 0 { &[] } else { unsafe { slice::from_raw_parts(points, point_count) } };
+    let partitions = unsafe { slice::from_raw_parts_mut(output, length.div_ceil(PARTITION)) };
+    prepare_fir_kernel(partitions, design, roots, rate, length, &|frequency| curve_gain(points, frequency, linear));
+}
+
+fn valid_geometry(rate: f64, length: usize) -> bool {
+    rate.is_finite() && rate >= 8_000.0 && (21..=8191).contains(&length) && length % 2 == 1
+}
+
+fn curve_gain(points: &[CurvePoint], frequency: f64, linear: bool) -> f64 {
+    let at = if linear { frequency } else { frequency.max(20.0) };
+    let right = points.partition_point(|point| point.frequency <= at);
+    match (right.checked_sub(1).and_then(|left| points.get(left)), points.get(right)) {
+        (Some(low), Some(high)) => {
+            let coordinate = |value: f64| if linear { value } else { unsafe { log(value.max(1.0)) } };
+            let amount = (coordinate(at) - coordinate(low.frequency))
+                / (coordinate(high.frequency) - coordinate(low.frequency));
+            low.gain + (high.gain - low.gain) * amount
+        }
+        (Some(point), None) | (None, Some(point)) => point.gain,
+        (None, None) => 0.0,
+    }
+}
+
+fn prepare_fir_kernel(
+    partitions: &mut [Spectrum], design: &mut [Complex; DESIGN_FFT], roots: &mut [Complex; DESIGN_FFT / 2],
+    rate: f64, length: usize, gain_at: &dyn Fn(f64) -> f64,
+) {
     twiddles(roots);
     let half = DESIGN_FFT / 2;
     for bin in 0..=half {
-        let db = envelope.gain(bin as f64 * rate / DESIGN_FFT as f64);
+        let db = gain_at(bin as f64 * rate / DESIGN_FFT as f64);
         let point = Complex { real: unsafe { pow(10.0, db / 20.0) }, imaginary: 0.0 };
         unsafe {
             *design.get_unchecked_mut(bin) = point;
@@ -122,7 +174,6 @@ pub unsafe extern "C" fn soundscaper_tracktion_graphic_eq_kernel(
         }
     }
     fft(design, roots, true);
-    let partitions = unsafe { slice::from_raw_parts_mut(output, length.div_ceil(PARTITION)) };
     let center = (length - 1) / 2;
     let mut spectrum = [Complex::default(); FFT];
     for (index, partition) in partitions.iter_mut().enumerate() {

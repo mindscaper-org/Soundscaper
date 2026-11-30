@@ -2,7 +2,7 @@
 
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import { initializePffft } from '../../src/common/editor/pffft.js';
-import { graphicEqProject } from '../../native/soundscaper-tracktion/tests/graphic_eq_fixture.ts';
+import { filterCurveEqProject, graphicEqProject } from '../../native/soundscaper-tracktion/tests/fir_equalizer_fixture.ts';
 import { multichannelRackCases } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { multichannelRackArchive, tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
@@ -30,8 +30,8 @@ test('an unsupported track rack reports the Tracktion error on Play and Export',
 	const editor = await bootEditor(page, '/embed/en/');
 	await importFiles(editor, [createWavFixture({ name: 'Rack rejection.wav', sampleRate: 48_000, duration: 2 })]);
 	const panel = await openEffectsForTrack(editor, 1);
-	await addRackEffect(page, panel, 'track', 'Filter Curve EQ');
-	await closeDialog(page.getByRole('dialog', { name: 'Filter Curve EQ', exact: true }));
+	await addRackEffect(page, panel, 'track', 'Vocoder');
+	await closeDialog(page.getByRole('dialog', { name: 'Vocoder', exact: true }));
 	await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
 	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot play this project.' })).toBeVisible();
 	await page.getByRole('region', { name: 'Unknown error' }).getByRole('button', { name: 'Close', exact: true }).click();
@@ -42,10 +42,10 @@ test('an unsupported track rack reports the Tracktion error on Play and Export',
 	expect(await page.evaluate(() => globalThis.timelineBufferStarts)).toBe(0);
 });
 
-test('a saved Graphic EQ rack exports every frame through Tracktion', async ({ page }) => {
+for (const [name, fixture] of [['Graphic EQ', graphicEqProject], ['Filter Curve EQ', filterCurveEqProject]]) test(`a saved ${name} rack exports every frame through Tracktion`, async ({ page }) => {
 	await initializePffft();
-	const { project, source, pcm, expected } = graphicEqProject();
-	const file = await tracktionAudioFixtureArchive(project, [{ source, pcm }], 'Graphic EQ');
+	const { project, source, pcm, expected } = fixture();
+	const file = await tracktionAudioFixtureArchive(project, [{ source, pcm }], name);
 	await disableNativeSavePicker(page);
 	await observeTracktionRenders(page);
 	const editor = await bootEditor(page, '/embed/en/');

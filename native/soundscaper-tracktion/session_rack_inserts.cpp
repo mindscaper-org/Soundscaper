@@ -12,6 +12,7 @@
 #include "session_room_reverb.h"
 #include "session_hum_removal.h"
 #include "session_click_removal.h"
+#include "session_filter_curve_eq.h"
 #include "session_graphic_eq.h"
 #include "session_saved_compressor.h"
 #include "session_saved_limiter.h"
@@ -281,7 +282,8 @@ public:
 	bool update(const juce::String& type, const juce::DynamicObject& request) override
 	{
 		if (type != Filter::effectType) return false;
-		if (request.getProperties().size() != Filter::fields) throw std::invalid_argument("The Tracktion rack settings are malformed");
+		if constexpr (requires { Filter::fields; })
+			if (request.getProperties().size() != Filter::fields) throw std::invalid_argument("The Tracktion rack settings are malformed");
 		const auto next = Filter::read(request);
 		const auto compatible = [&] {
 			if constexpr (requires { Filter::compatible(authored, next, rate); }) return Filter::compatible(authored, next, rate);
@@ -343,6 +345,7 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<RoomReverbInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<HumRemovalInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<ClickRemovalInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<FilterCurveEqInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<GraphicEqInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<SavedCompressorInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<SavedLimiterInsert>>();

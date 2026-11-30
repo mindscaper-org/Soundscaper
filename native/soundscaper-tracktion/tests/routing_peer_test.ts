@@ -15,7 +15,7 @@ import type { SoundscaperProject } from '../../../src/soundscaper/editor-project
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { readTracktionRoutingTrackId, type TracktionCompressor } from '../../../src/soundscaper/tracktion-routing-contract.ts';
 import { clickRemovalCases, clickRemovalProject } from './click_removal_fixture.ts';
-import { assertGraphicEqRenders } from './graphic_eq_fixture.ts';
+import { assertFirEqualizerRenders } from './fir_equalizer_fixture.ts';
 import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main_fixture.ts';
 import { implicitRoutingModes, implicitRoutingProject, implicitRoutingStep } from './implicit_routing_fixture.ts';
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './master_routing_fixture.ts';
@@ -135,7 +135,7 @@ for (const scenario of clickRemovalCases) test(`Tracktion aligns Audacity Click 
 	}
 });
 
-test('Tracktion aligns Audacity Graphic EQ in clip, track and master racks', context => assertGraphicEqRenders(context, renderLegacyRouting));
+test('Tracktion aligns Audacity FIR EQ in clip, track and master racks', context => assertFirEqualizerRenders(context, renderLegacyRouting));
 
 test('Tracktion renders the Audacity Reverb clip tail after the last source sample', async () => {
 	const { project, source, pcm, expected, end } = audacityReverbTailProject(6);

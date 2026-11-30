@@ -262,6 +262,9 @@ for (const { type, initial, change, topology } of [
 		change: { parameter1: 83, parameter2: 71 }, topology: { dcBlock: false } },
 	{ type: 'audacity-graphic-eq', initial: { filterLength: 257, interpolation: 'cosine', gains: Array.from({ length: 31 }, (_, index) => index % 5 - 2) },
 		change: { interpolation: 'cubic', gains: Array.from({ length: 31 }, (_, index) => 6 - index % 7) }, topology: { filterLength: 255 } },
+	{ type: 'audacity-filter-curve-eq', initial: { filterLength: 257, points: [{ frequency: 20, gain: -3 }, { frequency: 1550, gain: 6 }] },
+		change: { linearFrequencyScale: true, points: [{ frequency: 20, gain: 1 }, { frequency: 220, gain: -6 }, { frequency: 24_000, gain: 8 }] },
+		topology: { filterLength: 255 } },
 	{ type: 'deesser', initial: { frequency: 5750, threshold: -45.4, reduction: 16 },
 		change: { frequency: 2950, threshold: -30.2, attack: .004 }, topology: null },
 	{ type: 'multiband-compressor', initial: { lowCrossover: 280, lowThreshold: -36, midThreshold: -38, highThreshold: -42 },
@@ -276,7 +279,7 @@ for (const { type, initial, change, topology } of [
 	test(`Tracktion retains ${type} state across an ordinary live edit`, async () => {
 		const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 		assert.ok(executable);
-		if (type === 'audacity-graphic-eq') await initializePffft();
+		if (type === 'audacity-graphic-eq' || type === 'audacity-filter-curve-eq') await initializePffft();
 		const width = 2;
 		const sampleRate = 48_000;
 		const source = { id: 'music', sampleRate, frameCount: 12_071, channelCount: width };

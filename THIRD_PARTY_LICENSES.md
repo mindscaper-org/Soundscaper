@@ -199,7 +199,7 @@ Original code is copyright the Audacity Team and the individual authors named in
 
 The Rust Tracktion inserts in `native/soundscaper-tracktion/dsp/` use the same GPL-3.0-only adaptations. They adapt `BassTrebleBase.cpp`, `ScienFilterBase.cpp`, `DistortionBase.cpp`, `PhaserBase.cpp` and `WahWahBase.cpp` from that release's `libraries/lib-builtin-effects/` directory. Their source headers retain the upstream attribution.
 
-The Rust Tracktion Graphic EQ adapts `libraries/lib-builtin-effects/EqualizationFilter.cpp` and `src/effects/EqualizationBandSliders.cpp` from the same revision. Its source headers retain the GPLv3 notices and authorship.
+The Rust Tracktion Graphic EQ and Filter Curve EQ use a shared FIR processor adapted from `libraries/lib-builtin-effects/EqualizationFilter.cpp`. Graphic EQ also adapts `src/effects/EqualizationBandSliders.cpp` from the same revision. The source headers retain the GPLv3 notices and authorship.
 
 The Filter Curve EQ envelope model and actual FIR response display in `filter-curve.ts` and `filter-curve-response.ts` also adapt `libraries/lib-builtin-effects/EqualizationCurvesList.cpp` and `src/effects/EqualizationPanel.cpp` at that same revision, retaining their authorship and GPLv3 notices. They share interpolation with the audio processor and support the browser curve editor's point controls.
 

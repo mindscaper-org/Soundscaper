@@ -8,7 +8,7 @@ import { readTracktionLiveEdit, tracktionLiveClipMove, tracktionLiveRackChange }
 import { createTracktionRackSettingsControl, createTracktionRackSettingsSender } from '../src/soundscaper/tracktion-editor-rack-settings.ts';
 import { tracktionLiveParametricEq } from '../src/soundscaper/tracktion-live-parametric-eq.ts';
 import { tracktionParametricEqId } from '../src/soundscaper/tracktion-parametric-eq-contract.ts';
-import { tracktionRackEffectId } from '../src/soundscaper/tracktion-rack-settings-contract.ts';
+import { readTracktionRackSettings, tracktionRackEffectId } from '../src/soundscaper/tracktion-rack-settings-contract.ts';
 import { readTracktionLiveRackControl } from '../src/soundscaper/tracktion-rack-control.ts';
 import { deferred } from './helpers/async-test-control.ts';
 
@@ -215,6 +215,25 @@ test('sends all Graphic EQ bands to the active insert and rebuilds for a differe
 	assert.equal(Object.keys(change.settings).length, 33);
 	const resized = withEq(5, 2049);
 	assert.equal(tracktionLiveRackChange(snapshot(after), snapshot(resized), resized), null);
+});
+
+test('keeps a Filter Curve EQ live when its points and frequency scale change', () => {
+	function withEq(points: readonly { frequency: number; gain: number }[], linearFrequencyScale: boolean) {
+		const effects = [{ id: 'curve', type: 'audacity-filter-curve-eq', enabled: true,
+			params: { points, linearFrequencyScale, filterLength: 2049 } }];
+		return createSoundscaperProject({ ...project, master: { ...project.master, effects } });
+	}
+	const before = snapshot(withEq([{ frequency: 155, gain: 4 }], false));
+	const after = withEq([{ frequency: 2100, gain: -5 }, { frequency: 16, gain: 14 }], true);
+	assert.deepEqual(tracktionLiveRackChange(before, snapshot(after), after), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('master', null, 'curve'), effectType: 'audacity-filter-curve-eq',
+		settings: { pointCount: 2, linearFrequencyScale: 1, filterLength: 2049, frequency0: 16, gain0: 14, frequency1: 2100, gain1: -5 },
+	});
+});
+
+test('reads the Filter Curve EQ point count without invoking accessors', () => {
+	const settings = { filterLength: 2049, linearFrequencyScale: 1, get pointCount() { throw new Error('Executed accessor'); } };
+	assert.throws(() => readTracktionRackSettings('audacity-filter-curve-eq', settings), /pointCount must be an enumerable own data property/u);
 });
 
 test('keeps the underlying rack controls callable after installing the Tracktion controls', () => {
