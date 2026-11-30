@@ -10,19 +10,35 @@ import { FDK_AAC_VERSION, FDK_RUNTIME_DIR, readFdkAacIdentity, verifyFdkAacExecu
 
 const run = promisify(execFile);
 const SOURCE_SHA256 = '2dc6952b70283888994ae6e551a79039781f0a64c67fb637bffd5a8f483c34c5';
-const SOURCE_URL = 'https://archive.ubuntu.com/ubuntu/pool/universe/f/fdk-aac-free/fdk-aac-free_2.0.3.orig.tar.gz';
+const SOURCE_MIRRORS = [
+	'https://mirrors.edge.kernel.org/ubuntu',
+	'https://mirror.math.princeton.edu/pub/ubuntu',
+];
 const SOURCE_FILES = ['CMakeLists.txt', 'LICENSE', 'README.md', 'main.cpp', 'reject-sbr.cmake'];
 const ARCHIVE = `fdk-aac-free-${FDK_AAC_VERSION}.tar.gz`;
 const describe = (bytes) => ({ byteLength: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') });
+
+export async function fetchDesktopFdkAacSource({ fetchImpl = fetch } = {}) {
+	const errors = [];
+	for (const mirror of SOURCE_MIRRORS) {
+		const url = `${mirror}/pool/universe/f/fdk-aac-free/fdk-aac-free_${FDK_AAC_VERSION}.orig.tar.gz`;
+		try {
+			return await fetchVerifiedDesktopBundledCodecSource({
+				url, fileName: ARCHIVE, sha256: SOURCE_SHA256, byteLength: 2_205_011,
+			}, { fetchImpl });
+		} catch (error) {
+			errors.push(new Error(`FDK AAC source request failed at ${url}.`, { cause: error }));
+		}
+	}
+	throw new AggregateError(errors, `Could not download verified FDK AAC source (${ARCHIVE}).`);
+}
 
 export async function stageDesktopFdkAac({ repositoryRoot, runtimeRoot, desktopRoot, licenseRoot, target }) {
 	const platform = { darwin: 'mac', win32: 'win', linux: 'linux' }[process.platform];
 	if (target !== `${platform}-${process.arch}`) throw new Error('The bundled FDK AAC build requires a matching target-native runner.');
 	const temporary = await mkdtemp(join(tmpdir(), 'desktop-fdk-build-'));
 	try {
-		const bytes = await fetchVerifiedDesktopBundledCodecSource({
-			url: SOURCE_URL, fileName: ARCHIVE, sha256: SOURCE_SHA256, byteLength: 2_205_011,
-		});
+		const bytes = await fetchDesktopFdkAacSource();
 		const archive = join(temporary, ARCHIVE);
 		await writeFile(archive, bytes);
 		const source = join(temporary, `fdk-aac-${FDK_AAC_VERSION}`);
