@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { OpenProductAudioMixStream } from '../common/editor/controller/export/export-snapshot-renderer.ts';
+import { MAXIMUM_OFFLINE_RENDER_OUTPUT_USEFUL_BINARY_BYTES } from '../common/editor/engine/offline-render-admission.ts';
 import type { EngineCutPreviewRenderer } from '../common/editor/engine/cut-preview.ts';
 import type { EnginePreparedSpeedRenderer } from '../common/editor/engine/prepared-speed-render.ts';
 import type { ProductAudioMixRenderer } from '../common/editor/engine/product-audio-mix-renderer.ts';
@@ -20,7 +21,7 @@ import { projectForTracktionSavedEffectArchive } from './tracktion-saved-plugin-
 import {
 	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionPreparedSpeedRender, isTracktionSnapshotRenderRange,
 	tracktionRenderFrameCount, tracktionRenderPcmBytes, tracktionSnapshotPcmBytes, tracktionWebRenderFileBytes,
-	type TracktionRenderFile, type TracktionSnapshotRenderRange,
+	type TracktionRenderFile, type TracktionSnapshotRenderRange, type TracktionWebRenderDestination,
 } from './tracktion-snapshot-render-contract.ts';
 import { tracktionStagedSourceStore } from './tracktion-staged-sources.ts';
 import { renderFileOnTracktionWebHost, renderOnTracktionWebHost } from './tracktion-web-render-host.ts';
@@ -37,6 +38,7 @@ interface TracktionDesktopRenderBridge {
 
 type RenderRange = TracktionSnapshotRenderRange & { readonly discard: number };
 type RenderEdit = Readonly<{ project: SoundscaperProject; omitMedia(sourceId: string): boolean }>;
+type FileRenderOptions = Omit<TracktionWebRenderDestination, 'maximumBytes' | 'handle'> & Readonly<{ signal: AbortSignal }>;
 const serializeDesktopRenders = serializeTracktionOperations();
 
 export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore): ProductAudioMixRenderer {
@@ -62,8 +64,7 @@ export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore):
 export function createTracktionAudioMixStream(store: AudioEditorProjectStore): OpenProductAudioMixStream {
 	return async ({ project, range: options, preferStreaming, signal, onProgress }) => {
 		const desktop = desktopRenderBridge();
-		if (desktop && typeof desktop.readRenderFile !== 'function') return null;
-		const range = mixRange(options, isTracktionFileRenderRange);
+		const range = mixRange(options);
 		if (!range) return null;
 		const edit = projectForTracktionRender(projectTracktionMix(project, options), Boolean(desktop), range);
 		if (!edit) return null;
@@ -72,8 +73,7 @@ export function createTracktionAudioMixStream(store: AudioEditorProjectStore): O
 		if (!isTracktionFileRenderRange(range.start, range.end, channelCount)
 			|| (!preferStreaming && isTracktionSnapshotRenderRange(range.start, range.end, channelCount))) return null;
 		const { discard, ...snapshot } = range;
-		const output = desktop ? await renderDesktopFile(desktop, snapshotProject, store, snapshot, signal)
-			: await renderWebFile(edit, store, snapshot, channelCount, signal, onProgress);
+		const output = await renderOnFile(desktop, edit, store, snapshot, { signal, onProgress });
 		if (!output) return null;
 		try {
 			signal.throwIfAborted();
@@ -100,13 +100,14 @@ async function renderDesktopFile(desktop: TracktionDesktopRenderBridge, project:
 	return { file, dispose: async () => { await desktop.releaseRenderFile(output.id); } };
 }
 
-async function renderWebFile({ project, omitMedia }: RenderEdit, store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange,
-	channelCount: number, signal: AbortSignal, onProgress?: (value: number) => void) {
-	const maximumBytes = tracktionRenderPcmBytes(range.start, range.end, channelCount) + 4096;
+async function renderOnFile(desktop: TracktionDesktopRenderBridge | undefined, { project, omitMedia }: RenderEdit,
+	store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange, { signal, ...options }: FileRenderOptions) {
+	if (desktop) return typeof desktop.readRenderFile === 'function' ? await renderDesktopFile(desktop, project, store, range, signal) : null;
+	const maximumBytes = tracktionRenderPcmBytes(range.start, range.end, Math.max(2, project.masterChannels)) + 4096;
 	if (maximumBytes > tracktionWebRenderFileBytes) return null;
 	const { withWebTracktionPcmEdit } = await import('./tracktion-web-project-archive.ts');
 	return await withWebTracktionPcmEdit(project, store, omitMedia, 'canonical', signal, (archive, media) =>
-		renderFileOnTracktionWebHost(archive, range, renderProjection(range), media, maximumBytes, signal, onProgress));
+		renderFileOnTracktionWebHost(archive, range, renderProjection(range), media, signal, { maximumBytes, ...options }));
 }
 
 export function createTracktionCutPreviewRenderer(store: AudioEditorProjectStore): EngineCutPreviewRenderer {
@@ -132,21 +133,34 @@ export function createTracktionPreparedSpeedRenderer(store: AudioEditorProjectSt
 async function renderProject(input: unknown, range: RenderRange, store: AudioEditorProjectStore, signal?: AbortSignal) {
 	signal?.throwIfAborted();
 	const { discard, ...snapshot } = range;
-	const edit = projectForTracktionRender(input, !!desktopRenderBridge(), snapshot);
+	const desktop = desktopRenderBridge();
+	const edit = projectForTracktionRender(input, Boolean(desktop), snapshot);
 	if (!edit) return null;
 	const { project } = edit;
 	const channelCount = Math.max(2, project.masterChannels);
-	if (!isTracktionSnapshotRenderRange(snapshot.start, snapshot.end, channelCount)
-		|| !isTracktionSnapshotRenderRange(0, tracktionRenderFrameCount(snapshot), channelCount)) return null;
-	const bytes = await renderOnHost(edit, store, snapshot, signal);
-	if (!bytes) return null;
-	const channels = await readTracktionPcm(bytes, project.sampleRate, project.masterChannels, range, signal);
-	return { channels, sampleRate: project.sampleRate, frameCount: channels[0]!.length };
+	const frameCount = tracktionRenderFrameCount(snapshot) - discard;
+	if (isTracktionSnapshotRenderRange(snapshot.start, snapshot.end, channelCount)
+		&& isTracktionSnapshotRenderRange(0, tracktionRenderFrameCount(snapshot), channelCount)) {
+		const bytes = await renderOnHost(edit, store, snapshot, signal);
+		if (!bytes) return null;
+		if (bytes.byteLength > tracktionSnapshotPcmBytes + 4096) throw new Error('The Tracktion render returned an invalid WAV file.');
+		return await readTracktionPcm(new Blob([bytes]), project.sampleRate, project.masterChannels, range, signal);
+	}
+	const maximum = MAXIMUM_OFFLINE_RENDER_OUTPUT_USEFUL_BINARY_BYTES;
+	const resultBytes = tracktionRenderPcmBytes(0, frameCount, project.masterChannels);
+	if (!isTracktionFileRenderRange(snapshot.start, snapshot.end, channelCount) || snapshot.playbackRate !== undefined
+		|| resultBytes > maximum) return null;
+	const scratchBytes = tracktionRenderPcmBytes(snapshot.start, snapshot.end, channelCount) + 4096;
+	const output = await renderOnFile(desktop, edit, store, snapshot, { signal: signal ?? new AbortController().signal,
+		...(resultBytes + scratchBytes > maximum && { requireStorage: true }) });
+	if (!output) return null;
+	try { return await readTracktionPcm(output.file, project.sampleRate, project.masterChannels, range, signal); }
+	finally { await output.dispose(); }
 }
 
-function mixRange(options: EngineRenderMixOptions, valid = isTracktionSnapshotRenderRange): RenderRange | null {
+function mixRange(options: EngineRenderMixOptions): RenderRange | null {
 	const { startFrame, endFrame, outputFrames, preRollFrames } = options;
-	if (options.joinedRanges || startFrame === undefined || endFrame === undefined || !valid(startFrame, endFrame)
+	if (options.joinedRanges || startFrame === undefined || endFrame === undefined || !isTracktionFileRenderRange(startFrame, endFrame)
 		|| typeof outputFrames !== 'number' || !Number.isSafeInteger(outputFrames)) return null;
 	const tail = outputFrames - (endFrame - startFrame);
 	if (tail < 0 || (tail > 0 && !options.includeTail)) return null;
@@ -155,7 +169,7 @@ function mixRange(options: EngineRenderMixOptions, valid = isTracktionSnapshotRe
 	const start = startFrame - discard;
 	const end = endFrame + tail;
 	const isolateStart = preRollFrames === false && start > 0;
-	return valid(start, end) ? { start, end, discard,
+	return isTracktionFileRenderRange(start, end) ? { start, end, discard,
 		...(options.includeTrackPan === false && { includeTrackPan: false }),
 		...((tail > 0 || isolateStart) && { clipInput: { end: endFrame, isolateStart } }) } : null;
 }
@@ -205,19 +219,16 @@ async function renderDesktopArchive(desktop: TracktionDesktopRenderBridge, proje
 	}, project, store, signal, project.nativePluginStates.length > 0));
 }
 
-async function readTracktionPcm(bytes: ArrayBuffer, sampleRate: number, channelCount: number, range: TracktionSnapshotRenderRange & { readonly discard: number }, signal?: AbortSignal) {
-	if (!(bytes instanceof ArrayBuffer) || bytes.byteLength > tracktionSnapshotPcmBytes + 4096) {
-		throw new Error('The Tracktion render returned an invalid WAV file.');
-	}
-	const frameCount = tracktionRenderFrameCount(range);
-	const reader = await tracktionPcmReader(new Blob([bytes]), sampleRate, Math.max(2, channelCount), range, signal);
-	const result = Array.from({ length: channelCount }, () => new Float32Array(frameCount - range.discard));
+async function readTracktionPcm(source: WavBlobPcmSource, sampleRate: number, channelCount: number, range: RenderRange, signal?: AbortSignal) {
+	const frameCount = tracktionRenderFrameCount(range) - range.discard;
+	const reader = await tracktionPcmReader(source, sampleRate, Math.max(2, channelCount), range, signal);
+	const result = Array.from({ length: channelCount }, () => new Float32Array(frameCount));
 	let written = 0;
 	for await (const channels of tracktionPcmChunks(reader, range.discard, channelCount, signal)) {
 		for (const [index, channel] of channels.entries()) result[index]!.set(channel, written);
 		written += channels[0]!.length;
 	}
-	return result;
+	return { channels: result, sampleRate, frameCount };
 }
 
 async function tracktionPcmReader(source: WavBlobPcmSource, sampleRate: number, channelCount: number, range: TracktionSnapshotRenderRange, signal?: AbortSignal) {

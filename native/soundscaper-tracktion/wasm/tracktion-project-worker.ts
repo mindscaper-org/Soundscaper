@@ -38,7 +38,7 @@ interface WasmSettings {
 
 type ProjectCommand = Readonly<{ kind: string; asset?: string }> & Readonly<Record<string, unknown>>;
 type CommandMessage = Readonly<{ id: number; request: ProjectCommand; input?: ArrayBuffer | Blob; audio?: TracktionAudioBuffers;
-	media?: readonly string[]; renderInput?: true; renderFile?: FileSystemFileHandle }>;
+	media?: readonly string[]; renderInput?: true; renderFile?: FileSystemFileHandle; requireRenderStorage?: true }>;
 type WorkerMessage = CommandMessage | Readonly<{ cancelPlaybackArchive: number }>;
 type NativeReply = Readonly<{ error?: string; detail?: string; value?: unknown }>;
 type WorkerReply = NativeReply & Readonly<{ output?: ArrayBuffer; outputFile?: Blob; releaseEngine?: true; transport?: TracktionTransportObservation }>;
@@ -244,7 +244,7 @@ async function run(message: CommandMessage, signal?: AbortSignal): Promise<Worke
 		if (request.kind === 'renderPcmFile') {
 			if (!request.asset || !assetId.test(request.asset)) throw new Error('The Tracktion asset handle is invalid');
 			const { maximumBytes, ...native } = request;
-			return await renderOutput.render(runtime, request.asset, maximumBytes, message.renderFile,
+			return await renderOutput.render(runtime, request.asset, { maximumBytes, handle: message.renderFile, requireStorage: message.requireRenderStorage },
 				() => submit(runtime, { ...message, request: native }));
 		}
 		if (importing || exporting) {

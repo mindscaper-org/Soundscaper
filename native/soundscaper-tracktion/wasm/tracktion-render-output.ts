@@ -22,14 +22,20 @@ const maximumMemoryFileBytes = 256 * 1024 * 1024;
 const memoryBlockBytes = 256 * 1024;
 const ioFailure = -29;
 
+interface RenderDestination {
+	readonly maximumBytes: unknown;
+	readonly handle?: FileSystemFileHandle;
+	readonly requireStorage?: true;
+}
+
 /** Mount a writable file for one native render, including its RIFF header rewrites. */
 export function createTracktionRenderOutput() {
 	let mounted = false;
 	let active: { file?: number; scratch: Scratch; maximumBytes: number } | undefined;
 	return { render, fileOperation };
 
-	async function render<Result extends { readonly error?: string }>(runtime: Runtime, asset: string, maximumBytes: unknown,
-		handle: FileSystemFileHandle | undefined, command: () => Promise<Result>) {
+	async function render<Result extends { readonly error?: string }>(runtime: Runtime, asset: string,
+		{ maximumBytes, handle, requireStorage }: RenderDestination, command: () => Promise<Result>) {
 		if (typeof maximumBytes !== 'number' || !Number.isSafeInteger(maximumBytes) || maximumBytes <= 44 || maximumBytes > tracktionWebRenderFileBytes) {
 			throw new RangeError('The Tracktion render file size is invalid.');
 		}
@@ -39,7 +45,7 @@ export function createTracktionRenderOutput() {
 			if (!runtime._soundscaper_mount_render_output()) throw new Error('Tracktion could not mount render storage.');
 			mounted = true;
 		}
-		const scratch = await openScratch(handle, maximumBytes);
+		const scratch = await openScratch(handle, maximumBytes, requireStorage);
 		const path = `${directory}/${asset}.wav`;
 		active = { scratch, maximumBytes };
 		try {
@@ -72,7 +78,7 @@ export function createTracktionRenderOutput() {
 	}
 }
 
-async function openScratch(handle: FileSystemFileHandle | undefined, maximumBytes: number): Promise<Scratch> {
+async function openScratch(handle: FileSystemFileHandle | undefined, maximumBytes: number, requireStorage?: true): Promise<Scratch> {
 	const syncHandle = handle as unknown as SyncFileHandleLike | undefined;
 	const access = await syncHandle?.createSyncAccessHandle?.().catch(() => undefined);
 	if (access) return {
@@ -82,7 +88,7 @@ async function openScratch(handle: FileSystemFileHandle | undefined, maximumByte
 		finish: () => { access.flush(); return undefined; },
 		close: () => { access.close(); },
 	};
-	if (maximumBytes > maximumMemoryFileBytes) throw new Error('This Tracktion render requires temporary browser file storage.');
+	if (requireStorage || maximumBytes > maximumMemoryFileBytes) throw new Error('This Tracktion render requires temporary browser file storage.');
 	return openMemoryScratch();
 }
 

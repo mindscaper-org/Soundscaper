@@ -33,6 +33,7 @@ type WorkerRequestOptions = Readonly<{
 	media?: TracktionMediaSources;
 	renderInput?: true;
 	renderFile?: FileSystemFileHandle;
+	requireRenderStorage?: true;
 	onRenderProgress?: (value: number) => void;
 }>;
 
@@ -139,7 +140,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 
 	async function send(
 		request: Readonly<Record<string, unknown>>,
-		{ input, buffers, signal, media, renderInput, renderFile, onRenderProgress }: WorkerRequestOptions = {},
+		{ input, buffers, signal, media, renderInput, renderFile, requireRenderStorage, onRenderProgress }: WorkerRequestOptions = {},
 	): Promise<WorkerReply> {
 		signal?.throwIfAborted();
 		const engine = worker ??= startWorker();
@@ -156,7 +157,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 					}, 60_000);
 					engine.postMessage({ id, request, input: body, audio: buffers,
 						...(media?.size && { media: [...media.keys()], renderInput }),
-						...(renderFile && { renderFile }) }, body instanceof ArrayBuffer ? [body] : []);
+						...(renderFile && { renderFile }), ...(requireRenderStorage && { requireRenderStorage }) }, body instanceof ArrayBuffer ? [body] : []);
 					signal?.addEventListener('abort', cancel, { once: true });
 				};
 				if (typeof input === 'function') {
@@ -331,7 +332,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			const reply = await send({ kind: destination ? 'renderPcmFile' : 'renderPcm', revision, asset: handle(), start, end,
 				...(clipInput && { clipInput }), ...(playbackRate !== undefined && { playbackRate }),
 				...(destination && { maximumBytes: destination.maximumBytes }) },
-			{ renderFile: destination?.handle, onRenderProgress: destination?.onProgress });
+			{ renderFile: destination?.handle, requireRenderStorage: destination?.requireStorage, onRenderProgress: destination?.onProgress });
 			if (destination) return reply.outputFile;
 			if (!reply.output) throw new Error('The Tracktion browser worker did not return float PCM');
 			return reply.output;

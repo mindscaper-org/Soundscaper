@@ -7,6 +7,7 @@ export const tracktionWebRenderFileBytes = 0x7fff_ffff;
 export interface TracktionWebRenderDestination {
 	readonly maximumBytes: number;
 	readonly handle?: FileSystemFileHandle;
+	readonly requireStorage?: true;
 	readonly onProgress?: (value: number) => void;
 }
 

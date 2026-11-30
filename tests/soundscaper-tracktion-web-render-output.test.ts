@@ -21,7 +21,7 @@ test('browser Tracktion scratch supports header rewrites and bounded reads acros
 	const nativeFile = 19;
 	const offset = 256 * 1024 - 2;
 	const size = offset + 4;
-	const result = await host.render(runtime, 'tone', size, undefined, async (): Promise<{ error?: string }> => {
+	const result = await host.render(runtime, 'tone', { maximumBytes: size }, async (): Promise<{ error?: string }> => {
 		assert.equal(host.fileOperation('allocate', nativeFile), 0);
 		assert.ok(host.fileOperation('allocate', nativeFile + 1) < 0);
 		assert.equal(host.fileOperation('write', nativeFile, offset, Uint8Array.of(1, 2, 3, 4)), 4);
@@ -37,7 +37,10 @@ test('browser Tracktion scratch supports header rewrites and bounded reads acros
 	assert.equal(await result.outputFile.slice(0, 4).text(), 'RIFF');
 	assert.deepEqual(new Uint8Array(await result.outputFile.slice(offset).arrayBuffer()), Uint8Array.of(1, 2, 3, 4));
 	assert.ok(host.fileOperation('read', nativeFile, 0, new Uint8Array(4)) < 0);
-	await host.render(runtime, 'cancelled', size, undefined, async () => ({ error: 'cancelled' }));
+	await host.render(runtime, 'cancelled', { maximumBytes: size }, async () => ({ error: 'cancelled' }));
+	await assert.rejects(host.render(runtime, 'file-only', { maximumBytes: size, requireStorage: true }, async () => {
+		assert.fail('A render that needs file storage must stop before starting Tracktion');
+	}), /requires temporary browser file storage/u);
 	assert.deepEqual(removed, ['/stream-exchange/output/tone.wav', '/stream-exchange/output/cancelled.wav']);
 	assert.equal(mounts, 1);
 });
