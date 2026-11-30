@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 
 import { app, utilityProcess } from 'electron/main';
 
+import { PRODUCT_ID } from './constants.js';
 import { HelperSupervisor } from './project-library-runtime/desktop/helper-supervisor.js';
 import {
 	createNativeAddonVerifier,
@@ -27,11 +28,13 @@ export function createDesktopNativeAddonHelperSupervisor({
 		throw new RangeError('A native addon helper requires one closed process role.');
 	}
 	const applicationRoot = dirname(desktopRoot);
-	const location = Object.freeze({ applicationRoot, packaged, resourcesPath, pluginOnly: role !== 'audio' });
 	if (!['fixture', 'professional'].includes(payloadKind)) {
 		throw new RangeError('A native helper requires one closed payload kind.');
 	}
 	const professional = payloadKind === 'professional';
+	const hostingOnly = role !== 'audio';
+	const location = Object.freeze({ applicationRoot, packaged, resourcesPath, hostingOnly,
+		pluginOnly: hostingOnly && (!professional || PRODUCT_ID === 'framescaper') });
 	const verifyPayload = professional
 		? createSoundscaperProfessionalNativeVerifier(location)
 		: createNativeAddonVerifier(location);

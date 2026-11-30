@@ -175,6 +175,28 @@ test('runtime resolution selects only the authenticated professional payload', a
 	assert.deepEqual([pending.status, pending.reason], ['unavailable', 'payload-not-generated']);
 });
 
+test('the Soundscaper plug-in peer authenticates bundled effects and instruments without the audio addon', async (context) => {
+	const fixture = await builtFixture(context);
+	const release = await verifySoundscaperProfessionalNativePayload({ repositoryRoot: fixture.root, target: 'linux-x64' });
+	const resourcesPath = join(fixture.root, 'resources');
+	const outputRoot = professionalNativePayloadOutputRoot(join(resourcesPath, 'runtime'), release);
+	await stageVerifiedSoundscaperProfessionalNativePayload({ release, outputRoot });
+	await rm(join(outputRoot, 'soundscaper_professional.node'));
+	await rm(join(outputRoot, 'soundscaper_delivery_fs'));
+	const location = { applicationRoot: fixture.root, packaged: true, resourcesPath, platform: 'linux', arch: 'x64' };
+	const peer = await describeSoundscaperProfessionalNativePayload({ ...location, hostingOnly: true });
+	assert.equal(peer.status, 'available');
+	assert.equal(peer.descriptor.path, peer.descriptor.pluginPeer.path);
+	assert.equal(peer.descriptor.deliveryFilesystem, null);
+	assert.equal(peer.descriptor.pluginOnly, false);
+	assert.equal(peer.descriptor.isolation.runtimeClosure.length, 2);
+	assert.equal(peer.descriptor.isolation.pluginResources.length, 2);
+	const effect = join(outputRoot, 'runtime/effects/OrbitAmp.vst3/Contents/x86_64-linux/OrbitAmp.so');
+	await rm(effect);
+	await writeFile(effect, 'tampered');
+	assert.equal((await describeSoundscaperProfessionalNativePayload({ ...location, hostingOnly: true })).status, 'unavailable');
+});
+
 test('a built payload cannot substitute well-shaped source digests for the pinned closure', async (context) => {
 	const fixture = await builtFixture(context);
 	const manifestPath = join(fixture.root, PROFESSIONAL_NATIVE_MANIFEST_PATH);
