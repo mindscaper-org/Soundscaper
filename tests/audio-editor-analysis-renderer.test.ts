@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAnalysisRenderer } from '../src/common/editor/controller/analysis/internal/analysis-renderer.ts';
+import { createEffect } from '../src/common/editor/effects.js';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { readTracktionEditorEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
 
 function fixture() {
 	const project = { tracks: [
@@ -43,6 +46,30 @@ test('track analysis renders an explicitly captured selection', async () => {
 	const snapshot = f.calls[0]?.[0] as typeof f.project;
 	assert.equal(snapshot.tracks[0]?.mute, true);
 	assert.equal(snapshot.tracks[1]?.mute, false);
+});
+
+test('the detached selected-track mix remains a valid Tracktion Edit when the master rack is bypassed', async () => {
+	const project = createSoundscaperProject({
+		sampleRate: 48_000,
+		sources: [{ id: 'voice-take', frameCount: 256, channelCount: 1 }],
+		tracks: [{ id: 'voice', clipIds: ['voice-clip'] }],
+		clips: [{ id: 'voice-clip', sourceId: 'voice-take', durationFrames: 256 }],
+		master: { gain: .5, pan: .3, mute: true, effects: [createEffect('delay', { id: 'master-delay' })] },
+	});
+	const render = createAnalysisRenderer({
+		getProject: () => project, getSelectedTrackId: () => 'voice', cloneProject: structuredClone,
+		projectSampleRate: () => 48_000, hasMissingTimelineSources: () => false, sourceBuffers: new Map(),
+		copy: { localSourcesMissing: 'Missing sources', audioTrackRequired: 'Audio track required', analysisScopeInvalid: 'Invalid scope' },
+		renderSnapshot: async (snapshot) => {
+			assert.ok(readTracktionEditorEdit(snapshot));
+			assert.deepEqual(snapshot.master, { gain: 1, pan: 0, mute: false, solo: false,
+				collapsed: project.master.collapsed, effectsActive: false, effects: [] });
+			return { sampleRate: 48_000, numberOfChannels: 1, length: 256, getChannelData: () => new Float32Array(256) };
+		},
+	});
+	await render('track', { startFrame: 0, endFrame: 256 });
+	assert.equal(project.master.gain, .5);
+	assert.equal(project.master.effects.length, 1);
 });
 
 test('master analysis preserves the mix and bounds pre-roll by the available prefix', async () => {

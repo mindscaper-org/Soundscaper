@@ -6,7 +6,9 @@ import { hasProductionMixerProjectAuthority } from '../../../project-schema-vers
 import type { AnalysisRenderProject } from './analysis-renderer.ts';
 
 /** Keep processed detector inputs alive, with no unrelated programme in the track curve. */
-export function projectAnalysisTrackDetectors<Project extends AnalysisRenderProject>(project: Project, trackId: string): Project | null {
+export function projectAnalysisTrackDetectors<Project extends AnalysisRenderProject>(
+	project: Project, trackId: string, neutralMaster: AnalysisRenderProject['master'],
+): Project | null {
 	if (!hasProductionMixerProjectAuthority(project)) return null;
 	const graph = normalizeMixerGraphV21(project.mixer);
 	if (!graph.edges.some(edge => edge.destination.kind === 'effect-sidechain')) return null;
@@ -29,7 +31,7 @@ export function projectAnalysisTrackDetectors<Project extends AnalysisRenderProj
 			mute: track.id === trackId ? false : controls.strips.has(`track:${track.id}`) ? Boolean(track.mute) : true,
 			solo: false,
 		} : track),
-		master: masterControl ? project.master : { gain: 1, effects: [] },
+		master: masterControl ? project.master : neutralMaster,
 		mixer: { ...graph, groups: strips(graph.groups), sends: strips(graph.sends), cues: strips(graph.cues),
 			// Keep the structural routes and channel maps. Removing their level
 			// automation makes a zero output anchor stable throughout the render.
