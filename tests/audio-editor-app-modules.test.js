@@ -33,17 +33,19 @@ test('browser preferences do not retain the legacy FFmpeg offline runtime', asyn
 
 test('desktop read callers retain capabilities for their scoped consumers', async () => {
 	const workspace = await readFile(new URL('workspace/AudioEditorWorkspace.jsx', UI_ROOT), 'utf8');
+	const workspaceFiles = await readFile(new URL('workspace/useWorkspaceProjectFiles.js', UI_ROOT), 'utf8');
 	const projectBin = await readFile(new URL('workspace/ProjectBinPanel.jsx', UI_ROOT), 'utf8');
 	const desktopBridge = await readFile(new URL('workspace/useDesktopEditorBridge.js', UI_ROOT), 'utf8');
 	const fileChoice = await readFile(new URL('workspace/desktop-workspace-file-choice.ts', UI_ROOT), 'utf8');
-	assert.match(workspace, /withDesktopProjectReadDescriptor\(/u);
-	for (const source of [workspace, projectBin]) {
+	assert.match(workspace, /useWorkspaceProjectFiles\(/u);
+	assert.match(workspaceFiles, /withDesktopProjectReadDescriptor\(/u);
+	for (const source of [workspaceFiles, projectBin]) {
 		assert.match(source, /import \{ openDesktopWorkspaceFiles \} from '\.\/desktop-workspace-file-choice\.ts'/u);
 		assert.match(source, /openDesktopWorkspaceFiles\(\{/u);
 	}
 	assert.match(fileChoice, /runtime\.fileService\.withReadDescriptors\(descriptors, \{\}, async files =>/u);
 	assert.match(desktopBridge, /openDesktopProjectDescriptor\(descriptor\)/u);
-	for (const source of [workspace, projectBin, desktopBridge, fileChoice]) {
+	for (const source of [workspace, workspaceFiles, projectBin, desktopBridge, fileChoice]) {
 		assert.doesNotMatch(source, /fileService\.openReadDescriptor\(/u);
 	}
 });

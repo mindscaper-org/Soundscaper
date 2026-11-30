@@ -8,6 +8,6 @@ export function createSubprojectMenuItems(productId: string, copy: Readonly<Reco
 	const manage = { id: 'subprojects', label: text.title, preserveLabel: true,
 		tooltipKey: 'subprojects', disabled: blocked, onClick: open };
 	if (!insertFile) return [manage];
-	return [{ ...manage, id: 'insert-subproject', documentationId: 'subprojects',
+	return [{ ...manage, id: 'insert-subproject', tooltipKey: 'insert-subproject',
 		label: text.insert, onClick: insertFile }, ...(hasLinks ? [manage] : [])];
 }

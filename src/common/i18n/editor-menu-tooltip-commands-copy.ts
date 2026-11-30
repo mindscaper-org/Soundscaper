@@ -44,6 +44,7 @@ export const MENU_TOOLTIP_COMMANDS: Readonly<Record<string, readonly [string, st
 	"overwrite-original-file": ["Overwrite Voice.wav", "Replace the originally opened media with the current rendered result."],
 	"delivery-queue": ["Delivery queue", "Prepare and run several output jobs without setting each one up again."],
 	"subprojects": ["Subprojects", "Reuse an independently editable project as audio that updates when its changes are saved."],
+	"insert-subproject": ["Insert subproject", "Choose a saved Soundscaper project and insert its mix as audio."],
 	"session-snapshots": ["Session snapshots", "Keep named arrangements and mixes that share the project’s audio, and restore them later."],
 	"track-playlists": ["Track playlists", "Switch between alternate clip arrangements on the selected track while keeping the current mix and other tracks."],
 	"delivery-report": ["Delivery Report", "Review the results and any issues from the most recent output job."],

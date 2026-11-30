@@ -77,6 +77,7 @@ export function createWorkspaceApplicationMenus({
 		uiFlags,
 		zoomProject,
 }) {
+	const desktopProjectFiles = Boolean(fileService.scapeFiles);
 	const soundscaperNativeServices = resolveSoundscaperNativeServicesWorkspaceRuntime({
 		productId, copy, locale, engine: controller?.engine, controller, durationFrames,
 		selectedTrackId: snapshot.selectedTrackId ?? null,
@@ -127,7 +128,7 @@ export function createWorkspaceApplicationMenus({
 			crossProductHandoffAvailable,
 			locale,
 		copy,
-		desktop: fileService.isDesktop === true, desktopHost, recentScapeFiles,
+		desktop: desktopProjectFiles, desktopHost, recentScapeFiles,
 		blender: createBlenderWorkspaceMenuPort({ controller, productId, fileService, copy, run }),
 		desktopOriginalOverwrite: fileService.isDesktop === true ? {
 			originalFile: () => controller?.actions?.export?.originalFile?.() ?? null,
@@ -225,18 +226,18 @@ export function createWorkspaceApplicationMenus({
 				openDialogueAlignment: () => openSurface('align-dialogue'),
 				newProject: () => run(() => controller.actions.project.create()),
 				openProjects,
-				openProjectRecovery: fileService.isDesktop ? () => run(() => openDesktopFiles('scape', false, { recoverScape: true })) : () => openSurface('project-recovery'),
+				openProjectRecovery: desktopProjectFiles ? () => run(() => openDesktopFiles('scape', false, { recoverScape: true })) : () => openSurface('project-recovery'),
 				openAudacityRecovery: () => openSurface('audacity-recovery'),
 				openFile: () => fileService.isDesktop
 					? run(() => openDesktopFiles('project'))
 					: fileService.browserProjectPickerAvailable && openProjectFile
 						? run(async () => { for (const file of await fileService.chooseBrowserProjectFiles()) await openProjectFile(file); })
 						: aup4InputRef.current?.click(),
-				openRecentProject: (id) => run(() => fileService.isDesktop
+				openRecentProject: (id) => run(() => desktopProjectFiles
 						? openScapeReference?.(id)
 						: controller.actions.project.openRecent(id)),
 				switchProject: (projectId) => run(() => controller.actions.project.openById(projectId)),
-				clearRecentProjects: () => run(() => fileService.isDesktop ? fileService.scapeFiles?.clear() : controller.actions.project.clearRecent()),
+				clearRecentProjects: () => run(() => desktopProjectFiles ? fileService.scapeFiles?.clear() : controller.actions.project.clearRecent()),
 				closeProject: () => run(() => controller.actions.project.close()),
 				claimProjectLock: () => run(() => controller.actions.project.claimLock()),
 				saveDawproject: () => run(() => controller.actions.project.saveDawproject()),
@@ -263,7 +264,7 @@ export function createWorkspaceApplicationMenus({
 				renameProject: () => { setDialogValue(project?.title || ''); setDialog('rename'); },
 				openSessionSnapshots: () => openSurface('session-snapshots'),
 				openSubprojects: () => openSurface('subprojects'),
-					insertSubprojectFile: fileService.scapeFiles ? () => run(() => controller.actions.subprojects.insertFile()) : undefined,
+				insertSubprojectFile: desktopProjectFiles ? () => run(() => controller.actions.subprojects.insertFile()) : undefined,
 				openTrackPlaylists: () => openSurface('track-playlists'),
 				duplicateProject: () => run(() => controller.actions.project.duplicate()),
 				deleteProject: () => setDialog('delete'),

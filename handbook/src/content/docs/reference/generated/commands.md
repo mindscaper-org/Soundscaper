@@ -261,6 +261,7 @@ Product availability follows each product profile’s command filters and each l
 | Insert | `insert` | Shift+V | Edit > Paste; Command inventory | Soundscaper, Framescaper | Audacity |
 | Insert and preserve synchronisation | `action://trackedit/paste-insert-all-tracks-ripple` | Ctrl+Alt+Shift+V | Edit > Paste | Soundscaper, Framescaper | Audacity |
 | Insert clipboard into folder | `folder-ripple-insert` | — | Edit > Edit folder contents; Folder context | Soundscaper | Soundscaper local |
+| Insert subproject | `insert-subproject` | — | File | Soundscaper | Soundscaper local |
 | Install Framescaper | `install-framescaper` | — | Help | Framescaper | Soundscaper local |
 | Install Soundscaper | `install-soundscaper` | — | Help | Soundscaper | Soundscaper local |
 | Invert | `audacity-invert` | — | Effect > Special | Soundscaper | Soundscaper local |
