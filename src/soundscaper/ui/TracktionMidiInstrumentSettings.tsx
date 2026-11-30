@@ -25,12 +25,14 @@ import type { TracktionMidiController } from '../tracktion-midi-instrument-contr
 import TracktionEffectParameters from './TracktionEffectParameters.tsx';
 
 type Copy = Readonly<Record<string, string>>;
+type VendorWindow = Readonly<{ close(save: boolean): Promise<void> }>;
 type Controls = Readonly<{
 	instrument: MidiNativeInstrument;
 	parameters(): Promise<readonly TracktionEffectParameter[]>;
 	update(changes: readonly TracktionEffectParameterChange[]): Promise<void>;
 	readPreset(): Readonly<Record<string, unknown>>;
 	applyPreset(params: Readonly<Record<string, unknown>>): Promise<void>;
+	openVendorWindow(): Promise<VendorWindow | null>;
 }>;
 type Binding = Readonly<{
 	bridge: TracktionMidiInstrumentBridge;
@@ -72,9 +74,11 @@ function InstrumentDialog({ controller, binding: { bridge, actions, trackId, ope
 	const [selected, setSelected] = useState(() => instrument ? midiNativeInstallationId(instrument) : '');
 	const [parameterState, setParameters] = useState<{ state: string; rows: readonly TracktionEffectParameter[] } | null>(null);
 	const [busy, setBusy] = useState(true);
+	const [vendorOpen, setVendorOpen] = useState(false);
 	const [error, setError] = usePresentationFeedback(copy);
 	const mounted = useRef(false);
 	const pending = useRef(true);
+	const vendor = useRef<VendorWindow | null>(null);
 	useEffect(() => {
 		mounted.current = true;
 		void bridge.listNativePlugins().then(result => { if (mounted.current) setRegistry(result); })
@@ -82,6 +86,11 @@ function InstrumentDialog({ controller, binding: { bridge, actions, trackId, ope
 			.finally(() => { pending.current = false; if (mounted.current) setBusy(false); });
 		return () => { mounted.current = false; };
 	}, [bridge, setError]);
+	useEffect(() => () => {
+		const window = vendor.current;
+		vendor.current = null;
+		if (window) void window.close(false).catch(console.error);
+	}, []);
 	const current = sessionKey === openedSession && snapshot.selectedTrackId === trackId;
 	useEffect(() => { if (!current) close(); }, [current, close]);
 
@@ -104,15 +113,34 @@ function InstrumentDialog({ controller, binding: { bridge, actions, trackId, ope
 		if (mounted.current) setRegistry(updated);
 		notifyNativePluginRegistryChanged();
 	}
+	async function openVendor(controls: Controls): Promise<void> {
+		const window = await controls.openVendorWindow();
+		if (!window) throw new Error(text.vendorUiUnavailable);
+		if (!mounted.current) { await window.close(false); return; }
+		vendor.current = window;
+		setVendorOpen(true);
+		setParameters(null);
+	}
+	async function finishVendor(save: boolean): Promise<void> {
+		const window = vendor.current;
+		vendor.current = null;
+		try { await window?.close(save); }
+		finally { if (mounted.current) setVendorOpen(false); }
+	}
+	const dismiss = () => {
+		if (pending.current) return;
+		if (vendor.current) void run(async () => { await finishVendor(true); close(); });
+		else close();
+	};
 	const entry = registry.entries.find(value => value.installations.some(installation => installation.installationId === selected));
 	const installation = entry?.installations.find(value => value.installationId === selected);
 	const blocked = !current || selectAudioEditorEditBlock(snapshot).blocked;
-	const disabled = busy || blocked;
+	const disabled = busy || blocked || vendorOpen;
 	const controls = current && instrument ? openControls(trackId) : null;
 	const parameters = parameterState?.state === controls?.instrument.state ? parameterState?.rows : undefined;
-	return <AudioEditorDialogShell title={text.instrumentManage.replace(/…$/u, '')} width={640} onClose={close}
+	return <AudioEditorDialogShell title={text.instrumentManage.replace(/…$/u, '')} width={640} onClose={dismiss}
 		closeOnEscape={!busy} closeOnOutside={!busy} footer={<DialogFooter className="audio-editor-dialog-footer"
-			rightContent={<Button variant="secondary" onClick={close} disabled={busy}>{text.close}</Button>} />}>
+			rightContent={<Button variant="secondary" onClick={dismiss} disabled={busy}>{text.close}</Button>} />}>
 		<div className="kw-audio-editor-dialog__form" aria-busy={busy}>
 			<label className="kw-audio-editor-dialog__field">
 				<EditorControlLabel>{text.installedPlugins}</EditorControlLabel>
@@ -149,7 +177,14 @@ function InstrumentDialog({ controller, binding: { bridge, actions, trackId, ope
 					const rows = await controls.parameters();
 					if (mounted.current) setParameters({ state: controls.instrument.state, rows });
 				}); }}>{text.pluginParametersTitle}</Button>}
+				{!vendorOpen && <Button variant="secondary" disabled={disabled} onClick={() => { void run(() => openVendor(controls)); }}>
+					{text.openVendorUi}
+				</Button>}
 			</>}
+			{vendorOpen && <div className="kw-processing-actions">
+				<Button variant="primary" disabled={busy || blocked} onClick={() => { void run(() => finishVendor(true)); }}>{text.closeVendorUi}</Button>
+				<Button variant="secondary" disabled={busy} onClick={() => { void run(() => finishVendor(false)); }}>{copy.savingDiscard ?? 'Discard'}</Button>
+			</div>}
 			{error && <p role="alert">{error}</p>}
 		</div>
 	</AudioEditorDialogShell>;

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { randomUUID } from 'node:crypto';
 import { TRACKTION_MIDI_PORT, type TracktionMidiInstrumentInstance } from '../src/common/editor/tracktion-midi-instrument-contract.ts';
 import type { NativePluginRegistryView } from '../src/common/editor/native-plugin-host-contract.ts';
 import type { HelperPluginHostJobGrant } from './helper-job-grant.ts';
@@ -10,6 +11,7 @@ export interface TracktionMidiInstrumentHost {
 	catalog(): Promise<NativePluginRegistryView>;
 	changeInstallation(owner: object, installationId: string, allowed?: boolean): Promise<NativePluginRegistryView>;
 	open(owner: object, destination: NativePluginRpcOwner, installationId: string, instanceId: string, sampleRate: number): Promise<TracktionMidiInstrumentInstance>;
+	authorizeVendorWindow(owner: object, instanceId: string): Promise<string | null>;
 	close(owner: object, instanceId: string): Promise<boolean>;
 	revokeOwner(owner: object): Promise<void>;
 }
@@ -27,10 +29,12 @@ export function createTracktionMidiHost(options: Readonly<{
 	rebind(installationId: string): Promise<boolean>;
 	isEnabled(): boolean;
 	isFormatActive(format: string): boolean;
+	canOpenVendorWindow(): boolean;
 	changeInstallation(entry: PluginEntryView, installationId: string, allowed: boolean | undefined, signal: AbortSignal): Promise<void>;
 	openSession(grant: HelperPluginHostJobGrant, sampleRate: number, maximumFrames: number): Promise<NativePluginPersistentSession>;
 }>): TracktionMidiInstrumentHost & { refreshGrants(): Promise<void>; dispose(): Promise<void> } {
 	const sessions = new Map<string, OpenInstrument>();
+	const vendorWindows = new WeakMap<OpenInstrument, string>();
 	const owners = new WeakMap<object, AbortController>();
 	let disposed = false;
 	const { registry } = options;
@@ -118,6 +122,17 @@ export function createTracktionMidiHost(options: Readonly<{
 			if (entry?.owner !== owner) return false;
 			await close(instanceId, entry);
 			return true;
+		},
+		async authorizeVendorWindow(owner, instanceId) {
+			const entry = sessions.get(instanceId);
+			if (entry?.owner !== owner) throw new Error('The native MIDI instrument session is unavailable.');
+			if (!options.canOpenVendorWindow()) return null;
+			const session = await entry.session;
+			entry.controller.signal.throwIfAborted();
+			requireGrant(entry.installationId);
+			const capability = vendorWindows.get(entry) ?? session.vendorWindowCapability(randomUUID());
+			vendorWindows.set(entry, capability);
+			return capability;
 		},
 		async revokeOwner(owner) {
 			const controller = owners.get(owner) ?? new AbortController();

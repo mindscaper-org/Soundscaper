@@ -111,9 +111,45 @@ export function createTracktionMidiInstrumentController(controller: TracktionMid
 					await target.publish({ ...instrument, state: encode((await rpc.request('save-state')).bytes) });
 				});
 			},
+			async openVendorWindow() {
+				const { session, encode } = await openSavedSession();
+				let leased = false;
+				try {
+					const { rpc } = session;
+					const capabilities = await rpc.request('capabilities');
+					if (capabilities.kind !== 'capabilities' || typeof capabilities.hasVendorUi !== 'boolean') {
+						throw new Error('The native instrument returned invalid vendor interface capabilities.');
+					}
+					if (!capabilities.hasVendorUi) return null;
+					const windowHandleId = await bridge.authorizeVendorWindow(session.instance.instanceId);
+					if (!windowHandleId) return null;
+					target.assertCurrent();
+					const opened = await rpc.request('open-vendor-ui', { windowHandleId });
+					if (opened.kind === 'vendor-ui' && opened.status === 'refused') return null;
+					if (opened.kind !== 'vendor-ui' || opened.status !== 'opened') throw new Error('The native instrument returned an invalid window response.');
+					leased = true;
+					let closingWindow: Promise<void> | undefined;
+					return { close: (save: boolean) => closingWindow ??= finish(save) };
+
+					async function finish(save: boolean): Promise<void> {
+						try {
+							const result = await rpc.request('close-vendor-ui', { windowHandleId });
+							if (!save) return;
+							if (result.kind !== 'vendor-ui' || result.status !== 'closed') throw new Error('The native instrument could not close its window.');
+							await target.publish({ ...exactInstrument, state: encode((await rpc.request('save-state')).bytes) });
+						} finally { await session.close(); }
+					}
+				} finally { if (!leased) await session.close(); }
+			},
 		};
 
 		async function withSession<T>(run: (rpc: InstrumentRpc, encode: Runtime['encode'], decode: Runtime['decode']) => Promise<T>): Promise<T> {
+			const { session, encode, decode } = await openSavedSession();
+			try { return await run(session.rpc, encode, decode); }
+			finally { await session.close(); }
+		}
+
+		async function openSavedSession() {
 			target.assertCurrent();
 			const { sessions, encode, decode } = await useRuntime();
 			const session = await sessions.open(midiNativeInstallationId(exactInstrument), target.sampleRate);
@@ -122,8 +158,8 @@ export function createTracktionMidiInstrumentController(controller: TracktionMid
 				if (session.instance.format !== exactInstrument.format || session.instance.stablePluginId !== exactInstrument.stablePluginId
 					|| session.instance.binarySha256 !== exactInstrument.binarySha256) throw new Error('The native instrument identity changed.');
 				if (exactInstrument.state) await session.rpc.request('load-state', { bytes: decode(exactInstrument.state) });
-				return await run(session.rpc, encode, decode);
-			} finally { await session.close(); }
+				return { session, encode, decode };
+			} catch (error) { await session.close(); throw error; }
 		}
 	}
 	type Runtime = Awaited<ReturnType<typeof loadRuntime>>;

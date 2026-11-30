@@ -10,9 +10,11 @@ import { openTracktionProfessionalEffect } from './project-library-runtime/deskt
 export function createTracktionPluginRuntime({ registry, allowances, quarantine, bundled, settings,
 	consent, service, parentWindow, settleScanFaults, isFormatActive, openPersistentPluginSession, createHostHelper }) {
 	const isEnabled = () => settings.snapshot().nativePluginDiscoveryEnabled === true;
+	// The Linux plug-in sandbox, including ARA, has no display-server lease.
+	const canOpenVendorWindow = () => process.platform !== 'linux';
 	let preparedCatalog;
 	const rebind = (installationId) => allowances.rebind(registry, installationId);
-	const midi = createTracktionMidiHost({ registry, isEnabled, isFormatActive, rebind, prepareCatalog, openSession,
+	const midi = createTracktionMidiHost({ registry, isEnabled, isFormatActive, canOpenVendorWindow, rebind, prepareCatalog, openSession,
 		async changeInstallation(entry, installationId, allowed, signal) {
 			if (allowed === true) await authorize({ ...entry, id: installationId }, signal);
 			else if (allowed === undefined) registry.select(installationId);
@@ -53,11 +55,14 @@ export function createTracktionPluginRuntime({ registry, allowances, quarantine,
 			if (!isEnabled() || !isFormatActive(grant.format)) return null;
 			const session = await openSession(grant, sampleRate, maximumFrames);
 			const effect = await openTracktionProfessionalEffect(session, savedState);
-			return effect && { ...effect, process: (input, output) => {
-				if (!isEnabled() || !isFormatActive(grant.format)) return Promise.reject(new Error('The native plug-in was disabled.'));
-				registry.hostGrantFor(installationId);
-				return effect.process(input, output);
-			} };
+			return effect && { ...effect,
+				process: (input, output) => {
+					if (!isEnabled() || !isFormatActive(grant.format)) return Promise.reject(new Error('The native plug-in was disabled.'));
+					registry.hostGrantFor(installationId);
+					return effect.process(input, output);
+				},
+				openVendorWindow: () => canOpenVendorWindow() ? effect.openVendorWindow() : Promise.resolve(null),
+			};
 		},
 	});
 	return Object.freeze({ ...effects, midi });

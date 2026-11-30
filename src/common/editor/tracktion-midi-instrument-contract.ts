@@ -22,6 +22,7 @@ export interface TracktionMidiInstrumentBridge {
 	allowInstallation(installationId: string, allowed: boolean): Promise<NativePluginRegistryView>;
 	selectInstallation(installationId: string): Promise<NativePluginRegistryView>;
 	openInstrument(request: TracktionMidiInstrumentOpen): Promise<TracktionMidiInstrumentInstance>;
+	authorizeVendorWindow(instanceId: string): Promise<string | null>;
 	closeInstrument(instanceId: string): Promise<boolean>;
 }
 

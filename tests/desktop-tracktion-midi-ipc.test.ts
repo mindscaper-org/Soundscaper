@@ -22,6 +22,7 @@ test('Tracktion MIDI accepts only a document-owned, pathless instrument request'
 		async catalog() { return { entries: [] }; },
 		async changeInstallation(...args) { calls.push(args); return { entries: [] }; },
 		async open(...args) { calls.push(args); throw new Error('Expected instrument refusal'); },
+		async authorizeVendorWindow(...args) { calls.push(args); return 'owned-capability'; },
 		async close(...args) { calls.push(args); return true; },
 		async revokeOwner(retired) { calls.push([retired]); },
 	});
@@ -33,13 +34,15 @@ test('Tracktion MIDI accepts only a document-owned, pathless instrument request'
 	await assert.rejects(request({ ...open, instanceId: 'other-host' }), /MIDI instance/u);
 	await assert.rejects(request({ ...open, sampleRate: 1 }), /sample rate/u);
 	await assert.rejects(request({ kind: 'allow', installationId, allowed: 'yes' }), /allowance/u);
+	await assert.rejects(request({ kind: 'authorize-vendor', instanceId, windowHandleId: '/tmp/window' }), /unsupported field/u);
 	assert.deepEqual(await request({ kind: 'catalog' }), { entries: [] });
 	assert.deepEqual(await request({ kind: 'allow', installationId, allowed: true }), { entries: [] });
 	await assert.rejects(request(open), /Expected instrument refusal/u);
+	assert.equal(await request({ kind: 'authorize-vendor', instanceId }), 'owned-capability');
 	assert.equal(await request({ kind: 'close', instanceId }), true);
 	await binding.revokeOwner(owner);
 	assert.deepEqual(calls, [[owner, installationId, true], [owner, destination, installationId, instanceId, 48_000],
-		[owner, instanceId], [owner]]);
+		[owner, instanceId], [owner, instanceId], [owner]]);
 	binding.dispose();
 	assert.equal(handlers.size, 0);
 });
@@ -66,7 +69,7 @@ test('Tracktion MIDI excludes effects and closes a helper opened during document
 	let closed = false; let transferred = false;
 	const host = createTracktionMidiHost({
 		registry, prepareCatalog: async () => undefined, rebind: async () => true,
-		isEnabled: () => true, isFormatActive: () => true, changeInstallation: async () => undefined,
+		isEnabled: () => true, isFormatActive: () => true, canOpenVendorWindow: () => false, changeInstallation: async () => undefined,
 		async openSession(grant, sampleRate, maximumFrames) {
 			assert.equal(grant.stableId, 'instrument');
 			assert.equal(sampleRate, 48_000);
@@ -83,6 +86,8 @@ test('Tracktion MIDI excludes effects and closes a helper opened during document
 	void pending.catch(() => undefined);
 	await launched.promise;
 	assert.equal(await host.close({}, 'instrument-session'), false);
+	await assert.rejects(host.authorizeVendorWindow({}, 'instrument-session'), /instrument session/iu);
+	assert.equal(await host.authorizeVendorWindow(owner, 'instrument-session'), null);
 	const retiring = host.revokeOwner(owner);
 	configured.resolve({ format: 'vst3', reportedLatencyFrames: 0, closed: finished.promise,
 		transferTo() { transferred = true; }, authenticateState() { throw new Error('Not used'); }, vendorWindowCapability() { return ''; },

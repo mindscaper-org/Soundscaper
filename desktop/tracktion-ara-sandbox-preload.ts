@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('soundscaperTracktionMidiInstrument', Object.fre
 	allowInstallation: (installationId, allowed) => midi('allow', { installationId, allowed }),
 	selectInstallation: installationId => midi('select', { installationId }),
 	openInstrument: ({ installationId, instanceId, sampleRate }) => midi('open', { installationId, instanceId, sampleRate }),
+	authorizeVendorWindow: instanceId => midi('authorize-vendor', { instanceId }),
 	closeInstrument: instanceId => midi('close', { instanceId }),
 }));
 ipcRenderer.on(TRACKTION_MIDI_PORT, (event, offer: unknown) => {

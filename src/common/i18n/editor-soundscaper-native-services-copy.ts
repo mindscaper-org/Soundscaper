@@ -129,6 +129,7 @@ export const SOUNDSCAPER_NATIVE_SERVICES_COPY = Object.freeze({
 	restorePluginState: 'Restore stored state',
 	openVendorUi: 'Open vendor interface',
 	closeVendorUi: 'Close vendor interface',
+	vendorUiUnavailable: 'The native plug-in host could not open this instrument’s vendor interface.',
 	closePlugin: 'Close host instance',
 	quarantinedPlugins: 'Quarantined plug-ins',
 	noQuarantine: 'Nothing is quarantined.',

@@ -33,6 +33,8 @@ export function registerTracktionMidiIpc(scope: Pick<TracktionIpcScope, 'handle'
 				}
 				return host.open(owner, scope.destination, installationId(fields.installationId), instanceId(fields.instanceId), rate);
 			}
+			case 'authorize-vendor':
+				return host.authorizeVendorWindow(owner, instanceId(read(['kind', 'instanceId']).instanceId));
 			case 'close':
 				return host.close(owner, instanceId(read(['kind', 'instanceId']).instanceId));
 			default: throw new TypeError('Invalid Tracktion MIDI instrument command.');
