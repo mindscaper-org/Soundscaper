@@ -47,11 +47,14 @@ test('a pointer exit in the gap keeps the explanation readable until the pointer
 	const surface = await tooltip.boundingBox();
 	const clientX = (anchor.x + anchor.width + surface.x) / 2;
 	const clientY = anchor.y + anchor.height / 2;
-	// Exercise a pointer transition without a related target inside the viewport.
+	const viewport = page.locator('html');
+	// Firefox can report a root pointerleave while the pointer still hits the page.
 	await item.dispatchEvent('pointerout', { pointerType: 'mouse', clientX, clientY, relatedTarget: null });
+	await viewport.dispatchEvent('pointerleave', { pointerType: 'mouse', clientX, clientY, bubbles: false });
+	await expect(tooltip).toBeVisible();
 	await page.mouse.move(surface.x + 16, clientY);
 	await expect(tooltip).toBeVisible();
-	await page.locator('html').dispatchEvent('pointerleave', { pointerType: 'mouse', bubbles: false });
+	await viewport.dispatchEvent('pointerleave', { pointerType: 'mouse', clientX: -1, clientY, bubbles: false });
 	await expect(tooltip).toHaveCount(0);
 });
 
