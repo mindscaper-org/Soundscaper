@@ -6,8 +6,9 @@ export async function openFluidSynth(sampleRate: number): Promise<MidiLibrarySyn
 	const imported = await import('js-synthesizer');
 	const api = imported.Synthesizer ? imported : (imported as unknown as { default: typeof imported }).default;
 	const { Synthesizer } = api;
-	const module = await import('js-synthesizer/externals/libfluidsynth-2.4.6.js');
-	Synthesizer.initializeWithFluidSynthModule(module.default);
+	const runtimeModule = (await import('js-synthesizer/externals/libfluidsynth-2.4.6.js')).default;
+	const runtime: unknown = typeof runtimeModule === 'function' ? await runtimeModule() : runtimeModule;
+	Synthesizer.initializeWithFluidSynthModule(runtime);
 	await Synthesizer.waitForWasmInitialized();
 	const synth = new Synthesizer();
 	synth.init(sampleRate, { chorusActive: false, reverbActive: false, polyphony: 256, minNoteLength: 0 });

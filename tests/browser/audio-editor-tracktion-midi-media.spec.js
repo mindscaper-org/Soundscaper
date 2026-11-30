@@ -2,7 +2,7 @@
 
 import { expect, test } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseNestedCommandAction, clipByName, closeClipProperties, disableNativeSavePicker, importFiles, openClipProperties,
+	bootEditor, chooseNestedCommandAction, clipByName, closeClipProperties, collectClientErrors, disableNativeSavePicker, importFiles, openClipProperties,
 } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
@@ -84,14 +84,48 @@ for (const instrument of ['fluidsynth', 'libadlmidi']) test(`${instrument} sourc
 	expect(Math.max(...differences)).toBeLessThan(.00015);
 });
 
+test.describe('MIDI source synthesis under the shipped content security policy', () => {
+	test.use({ bypassCSP: false });
+	test('FluidSynth loads on demand and sends audio through Tracktion', async ({ page }) => {
+		const errors = collectClientErrors(page);
+		const wasm = [];
+		page.on('request', request => { if (/\/libfluidsynth-[^/]*\.wasm$/u.test(request.url())) wasm.push(request); });
+		await page.addInitScript(() => {
+			const OriginalNode = globalThis.AudioWorkletNode;
+			globalThis.AudioWorkletNode = class extends OriginalNode {
+				constructor(context, name, options) {
+					super(context, name, options);
+					if (name !== 'soundscaper-tracktion-output') return;
+					const analyser = context.createAnalyser();
+					this.connect(analyser);
+					const samples = new Float32Array(analyser.fftSize);
+					globalThis.tracktionOutputPeak = () => {
+						analyser.getFloatTimeDomainData(samples);
+						return samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+					};
+				}
+			};
+		});
+		const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)], false);
+		expect(wasm).toHaveLength(0);
+		await selectInstrument(page, editor, clip, 'fluidsynth');
+		const exported = await exportSamples(page, editor);
+		expect(Math.max(...exported.slice(12_000, 16_800).map(Math.abs))).toBeGreaterThan(.002);
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(() => page.evaluate(() => globalThis.tracktionOutputPeak?.() ?? 0), { intervals: [40, 50, 100] }).toBeGreaterThan(.002);
+		expect(wasm.length).toBeGreaterThan(0);
+		expect(errors).toEqual([]);
+	});
+});
+
 function note(id, pitch, startFrame, durationFrames) {
 	return { id, pitch, startFrame, durationFrames, channel: 0, velocity: 100 };
 }
 
-async function setup(page, notes) {
+async function setup(page, notes, capture = true) {
 	await disableNativeSavePicker(page);
 	await observeTracktionRenders(page);
-	await installTracktionListeningCapture(page);
+	if (capture) await installTracktionListeningCapture(page);
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	const buffer = Buffer.from(writeMidiFile({ sampleRate: 48_000, tempos: [], signatures: [], tracks: [
 		{ name: 'MIDI source', durationFrames: 48_000, notes },
