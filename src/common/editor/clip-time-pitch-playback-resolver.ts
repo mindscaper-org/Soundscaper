@@ -29,10 +29,14 @@ export function createClipTimePitchPlaybackResolver<Buffer>(
 	);
 	const resolve = (clip: EngineClip) => needsRender(clip)
 		? descriptor(entries.get(String(clip.id))?.entry) : null;
-	return Object.assign(resolve, {
+	let snapshot: typeof resolve | null = null;
+	const resolver = Object.assign(resolve, {
 		snapshot() {
+			if (snapshot) return snapshot;
 			const sources = new Map([...entries].map(([id, value]) => [id, descriptor(value.entry)]));
-			return (clip: EngineClip) => needsRender(clip) ? sources.get(String(clip.id)) ?? null : null;
+			snapshot = (clip: EngineClip) => needsRender(clip) ? sources.get(String(clip.id)) ?? null : null;
+			return snapshot;
 		},
 	});
+	return { resolver, invalidate() { snapshot = null; } };
 }
