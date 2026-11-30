@@ -52,7 +52,8 @@ try {
 	await writeFile(join(scratch, aup3), await createAup3Fixture());
 	await writeFile(join(scratch, aup4), aup4NativeRichFixture());
 	app = await _electron.launch({ executablePath: executable, args: [...args, ...coldProjects], env });
-	const page = await app.firstWindow();
+	const application = app;
+	const page = await application.firstWindow();
 	page.setDefaultTimeout(20_000);
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
@@ -126,42 +127,42 @@ try {
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	let renderedByTracktion = false;
 	const sessions = watch(sessionRoot, (_event, name) => { if (name?.startsWith('render-') && !name.startsWith('render-archive-')) renderedByTracktion = true; });
-	try { await verifyReopenedTracktionExport(page); }
+	try { await verifyReopenedTracktionExport(page, app); }
 	finally { sessions.close(); }
 	assert.ok(renderedByTracktion, 'Tracktion rendered the selection from the large project.');
 	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
 	console.log('Export Audio rendered the exact selected samples from the 72 MB source and released the temporary render.');
 	renderedByTracktion = false;
 	const longSessions = watch(sessionRoot, (_event, name) => { if (name?.startsWith('render-') && !name.startsWith('render-archive-')) renderedByTracktion = true; });
-	try { await verifyEntireDesktopTracktionWav(page, pickedFrames); }
+	try { await verifyEntireDesktopTracktionWav(page, app, pickedFrames); }
 	finally { longSessions.close(); }
 	assert.ok(renderedByTracktion, 'Tracktion rendered a mix above the buffered PCM limit.');
 	assert.deepEqual((await readdir(sessionRoot)).filter(name => name.startsWith('render-')), []);
 	console.log('Entire project exported all 9,000,000 frames through Tracktion and released the WAV scratch file.');
 	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
-	await verifyNativeRenders(sessionRoot, () => verifyTracktionTailExports(page, false));
+	await verifyNativeRenders(sessionRoot, () => verifyTracktionTailExports(page, application));
 	console.log('Export Audio used native Tracktion for selected tails and a wrapped loop with exact PCM boundaries.');
 	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
-	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionStems(page));
+	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionStems(page, application));
 	console.log('The regular export dialog wrote routed Tracktion stems directly to its prepared ZIP destination.');
 	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
-	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionGateStems(page), 3);
+	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionGateStems(page, application), 3);
 	console.log('The regular export dialog used Tracktion to sum muted pre-fader and panned post-fader Gate inputs.');
 	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
-	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionGateClips(page), 3);
+	await verifyNativeRenders(sessionRoot, () => verifyDirectDesktopTracktionGateClips(page, application), 3);
 	console.log('Individual clip export used Tracktion and retained muted key signals and the neutral delivery master.');
 	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
 	await verifyNativeRenders(sessionRoot, async () => {
-		await verifyTracktionMusicalClipArchive(await exportDesktopArchive(page, () => openTracktionMusicalClipExport(page)));
+		await verifyTracktionMusicalClipArchive(await exportDesktopArchive(application, () => openTracktionMusicalClipExport(page)));
 	}, 1);
 	console.log('Individual clip export used Tracktion for a beat-anchored clip with pan automation through a tempo change.');
 	for (const split of ['markers', 'labels'] as const) {
 		await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
-		await verifyNativeRenders(sessionRoot, () => verifyTracktionDesktopChapters(page, split));
+		await verifyNativeRenders(sessionRoot, () => verifyTracktionDesktopChapters(page, application, split));
 		console.log(`Tracktion rendered both chapters from the authored ${split}.`);
 	}
 	await closeDialog(page.getByRole('dialog', { name: 'Export audio', exact: true }));
-	await verifyNativeRenders(sessionRoot, () => verifyTracktionDesktopMastering(page));
+	await verifyNativeRenders(sessionRoot, () => verifyTracktionDesktopMastering(page, application));
 	console.log('Tracktion rendered each distinct mastering region and the delivered WAV kept the authored order and silence.');
 } finally {
 	try {

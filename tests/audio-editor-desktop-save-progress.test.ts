@@ -19,3 +19,22 @@ test('desktop destination copy reports acknowledged progress and completion afte
 	assert.ok(beforePublication[1]! >= 0.5 && beforePublication[1]! < 1);
 	assert.deepEqual(events.slice(5), [['finish'], ['progress', 1]]);
 });
+
+test('desktop file capabilities publish audio exports through the native writer', async () => {
+	const written: number[] = [];
+	const service = createAudioEditorFileService({ bridge: null, linkedMediaBridge: {
+		async chooseSaveTarget(request: { purpose: string; suggestedName: string }) {
+			assert.deepEqual(request, { purpose: 'audio', suggestedName: 'mix.aiff' });
+			return { id: 'linked-destination', name: 'mix.aiff' };
+		},
+		async beginWrite() { return { writeId: 'linked-export', chunkSize: 2 }; },
+		async writeChunk({ offset, bytes }: { offset: number; bytes: Uint8Array }) {
+			written.push(...bytes);
+			return { nextOffset: offset + bytes.length };
+		},
+		async finishWrite() { return { byteLength: written.length }; },
+	} });
+	await service.createDownload({ purpose: 'audio', suggestedName: 'mix.aiff',
+		bytes: Uint8Array.of(1, 2, 3, 4) });
+	assert.deepEqual(written, [1, 2, 3, 4]);
+});

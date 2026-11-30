@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('soundscaperLinkedMediaDesktop', Object.freeze({
 	releaseSaveTarget: (id) => ipcRenderer.invoke('soundscaper:v1:save:release-target', id),
 	beginWrite: (request) => ipcRenderer.invoke('soundscaper:v1:save:begin', request),
 	writeChunk: (request) => ipcRenderer.invoke('soundscaper:v1:save:chunk', request),
+	patchFinalPrefix: (request) => ipcRenderer.invoke('soundscaper:v1:save:prefix', request),
 	finishWrite: (id) => ipcRenderer.invoke('soundscaper:v1:save:finish', id),
 	abortWrite: (id) => ipcRenderer.invoke('soundscaper:v1:save:abort', id),
 	prepareOriginalOverwrite: (id, allowProjectSavePicker) => ipcRenderer.invoke('soundscaper:v1:original-file:prepare-overwrite',

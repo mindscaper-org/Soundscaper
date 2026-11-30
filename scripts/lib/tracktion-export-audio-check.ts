@@ -1,18 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import type { Page } from 'playwright-core';
+import { open, readFile, rm } from 'node:fs/promises';
+import type { ElectronApplication, Page } from 'playwright-core';
 
 import { legacySoundscaperArchive } from '../../native/soundscaper-tracktion/tests/legacy_project_fixture.ts';
 import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
 import { createWavBlobPcmChunkReader } from '../../src/common/editor/wav-pcm-chunk-reader.ts';
+import { publishTracktionDesktopExport, readTracktionDesktopExport } from './tracktion-desktop-export-destination.ts';
 
-type ExportWindow = Window & { tracktionRenderTest?: { start: number; end: number }[]; tracktionExportBlob?: Blob };
+type ExportWindow = Window & { tracktionRenderTest?: { start: number; end: number }[] };
 export const tracktionExportSelection = Object.freeze({ startFrame: 4_101, endFrame: 33_203 });
 
-export async function verifyTracktionExportAudio(page: Page, url?: URL): Promise<void> {
-	if (url) {
+export async function verifyTracktionExportAudio(page: Page, target: URL | ElectronApplication): Promise<void> {
+	if (target instanceof URL) {
 		await page.addInitScript(() => {
 			Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
 			const renders: NonNullable<ExportWindow['tracktionRenderTest']> = [];
@@ -29,8 +30,8 @@ export async function verifyTracktionExportAudio(page: Page, url?: URL): Promise
 				return worker;
 			} });
 		});
-		await page.goto(url.href);
-	} else await captureDesktopWav(page);
+		await page.goto(target.href);
+	}
 	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
 	await editor.waitFor();
 	const previousProject = await editor.getAttribute('data-project-id');
@@ -41,30 +42,18 @@ export async function verifyTracktionExportAudio(page: Page, url?: URL): Promise
 		const current = document.querySelector('#kw-audio-editor-design-system')?.getAttribute('data-project-id');
 		return current && current !== previous;
 	}, previousProject);
-	await verifySelectedTracktionWav(page, Boolean(url));
-	if (url) {
+	await verifySelectedTracktionWav(page, target instanceof URL ? undefined : target);
+	if (target instanceof URL) {
 		const calls = await page.evaluate(() => (window as ExportWindow).tracktionRenderTest);
 		assert.deepEqual(calls, [{ start: 0, end: tracktionExportSelection.endFrame }]);
 	}
 }
 
-export async function verifyReopenedTracktionExport(page: Page): Promise<void> {
-	await captureDesktopWav(page);
-	await verifySelectedTracktionWav(page, false);
+export async function verifyReopenedTracktionExport(page: Page, app: ElectronApplication): Promise<void> {
+	await verifySelectedTracktionWav(page, app);
 }
 
-export async function captureDesktopWav(page: Page): Promise<void> {
-	await page.evaluate(() => {
-		Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
-		const create = URL.createObjectURL.bind(URL);
-		URL.createObjectURL = (value: Blob | MediaSource) => {
-			if (value instanceof Blob && /audio\/(?:x-)?wav/u.test(value.type)) (window as ExportWindow).tracktionExportBlob = value;
-			return create(value);
-		};
-	});
-}
-
-export async function verifySelectedTracktionWav(page: Page, browser: boolean): Promise<void> {
+async function verifySelectedTracktionWav(page: Page, app?: ElectronApplication): Promise<void> {
 	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
 	await editor.getByText('<Lead>', { exact: true }).first().waitFor();
 	await editor.and(page.locator(':not([data-project-activation-pending])')).waitFor();
@@ -73,10 +62,15 @@ export async function verifySelectedTracktionWav(page: Page, browser: boolean): 
 	const dialog = page.getByRole('dialog', { name: 'Export audio', exact: true });
 	await dialog.locator('[data-export-field="output"]').getByRole('button').click();
 	await page.getByRole('option', { name: 'Current selection', exact: true }).click();
-	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
-	const download = dialog.locator('[data-export-download]');
-	await download.waitFor({ timeout: 20_000 });
-	const blob = new Blob([await (browser ? readBrowserDownload(page) : readDesktopOutput(page))]);
+	let bytes: Uint8Array<ArrayBuffer>;
+	if (app) {
+		bytes = await readTracktionDesktopExport(app, dialog);
+	} else {
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		await dialog.locator('[data-export-download]').waitFor({ timeout: 20_000 });
+		bytes = await readBrowserDownload(page);
+	}
+	const blob = new Blob([bytes]);
 	const descriptor = await inspectWavBlobPcm(blob);
 	const selection = tracktionExportSelection;
 	assert.equal(descriptor.sampleFormat, 'int24');
@@ -96,32 +90,32 @@ async function readBrowserDownload(page: Page): Promise<Uint8Array<ArrayBuffer>>
 	return Uint8Array.from(await readFile(path));
 }
 
-export async function readDesktopOutput(page: Page): Promise<Uint8Array<ArrayBuffer>> {
-	const bytes = await page.evaluate(async () => {
-		const blob = (window as ExportWindow).tracktionExportBlob;
-		return blob && Array.from(new Uint8Array(await blob.arrayBuffer()));
-	});
-	assert.ok(bytes, 'The existing desktop export published a WAV payload.');
-	return Uint8Array.from(bytes);
-}
-
-export async function verifyEntireDesktopTracktionWav(page: Page, frameCount: number): Promise<void> {
+export async function verifyEntireDesktopTracktionWav(page: Page, app: ElectronApplication, frameCount: number): Promise<void> {
 	const dialog = page.getByRole('dialog', { name: 'Export audio', exact: true });
 	await dialog.locator('[data-export-field="output"]').getByRole('button').click();
 	await page.getByRole('option', { name: 'Entire project', exact: true }).click();
-	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.waitForFunction(minimum => ((window as ExportWindow).tracktionExportBlob?.size ?? 0) > minimum, frameCount * 6);
-	const size = await page.evaluate(() => (window as ExportWindow).tracktionExportBlob!.size);
-	const source = { size, slice(start: number, end: number) {
-		return { arrayBuffer: async () => Uint8Array.from(await page.evaluate(async ([from, to]) =>
-			Array.from(new Uint8Array(await (window as ExportWindow).tracktionExportBlob!.slice(from, to).arrayBuffer())), [start, end])).buffer };
-	} };
-	const descriptor = await inspectWavBlobPcm(source);
-	assert.equal(descriptor.sampleFormat, 'int24');
-	assert.equal(descriptor.channelCount, 2);
-	assert.equal(descriptor.sampleRate, 48_000);
-	assert.equal(descriptor.frameCount, frameCount);
-	const reader = createWavBlobPcmChunkReader(source, { descriptor, chunkFrames: 4096 });
-	const { channels: [left, right], final } = await reader.readChunk(reader.chunkCount - 1);
-	assert.ok(final && left && right && Math.abs(Number(left.at(-1)) - 0.0625) < 1e-6 && Math.abs(Number(right.at(-1)) + 0.125) < 1e-6);
+	const path = await publishTracktionDesktopExport(app, dialog);
+	const file = await open(path, 'r');
+	try {
+		const { size } = await file.stat();
+		const source = { size, slice(start: number, end: number) {
+			return { async arrayBuffer() {
+				const bytes = new Uint8Array(end - start);
+				const { bytesRead } = await file.read(bytes, 0, bytes.length, start);
+				assert.equal(bytesRead, bytes.length);
+				return bytes.buffer;
+			} };
+		} };
+		const descriptor = await inspectWavBlobPcm(source);
+		assert.equal(descriptor.sampleFormat, 'int24');
+		assert.equal(descriptor.channelCount, 2);
+		assert.equal(descriptor.sampleRate, 48_000);
+		assert.equal(descriptor.frameCount, frameCount);
+		const reader = createWavBlobPcmChunkReader(source, { descriptor, chunkFrames: 4096 });
+		const { channels: [left, right], final } = await reader.readChunk(reader.chunkCount - 1);
+		assert.ok(final && left && right && Math.abs(Number(left.at(-1)) - 0.0625) < 1e-6 && Math.abs(Number(right.at(-1)) + 0.125) < 1e-6);
+	} finally {
+		await file.close();
+		await rm(path, { force: true });
+	}
 }

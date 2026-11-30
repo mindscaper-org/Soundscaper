@@ -13,7 +13,7 @@ import { wavFixture } from '../native/soundscaper-tracktion/tests/wave_fixture.t
 import { inspectWavBlobPcm } from '../src/common/editor/wav-import.js';
 import { createWavBlobPcmChunkReader } from '../src/common/editor/wav-pcm-chunk-reader.ts';
 import { getMenuItem } from '../tests/browser/audio-editor-test-helpers.js';
-import { captureDesktopWav, readDesktopOutput } from './lib/tracktion-export-audio-check.ts';
+import { readTracktionDesktopExport } from './lib/tracktion-desktop-export-destination.ts';
 
 const target = resolve(process.argv[2] ?? '.desktop-build/app');
 const productionProfile = process.argv[3] === '--production-profile';
@@ -73,16 +73,15 @@ try {
 		await reopened.getByRole('button', { name: 'Pause', exact: true }).waitFor();
 		await restored.waitForFunction(() => Number(document.querySelector('[data-playhead]')?.getAttribute('aria-valuenow')) > 480);
 		await reopened.getByRole('button', { name: 'Stop', exact: true }).click();
-		await captureDesktopWav(restored);
 		await chooseCommandAction(restored, reopened, 'File', 'Export audio');
 		const exportDialog = restored.getByRole('dialog', { name: 'Export audio', exact: true });
-		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
-		try { await exportDialog.locator('[data-export-download]').waitFor({ timeout: 15_000 }); }
+		let bytes;
+		try { bytes = await readTracktionDesktopExport(app, exportDialog); }
 		catch (cause) {
 			const status = await restored.locator('[data-editor-status]').allTextContents();
 			throw new Error(`Linked audio export failed. ${status.join(' ')}\n${await exportDialog.innerText()}\n${errors.join('\n')}\n${[...nativeSessions].join(', ')}`, { cause });
 		}
-		const blob = new Blob([await readDesktopOutput(restored)]);
+		const blob = new Blob([bytes]);
 		const descriptor = await inspectWavBlobPcm(blob);
 		assert.equal(descriptor.sampleRate, 48_000);
 		assert.equal(descriptor.channelCount, 2);

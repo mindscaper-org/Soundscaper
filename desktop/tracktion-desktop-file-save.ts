@@ -29,7 +29,7 @@ export async function openTracktionProjectSaves(reads: ReadCapabilityStore, conf
 		registerRenderer({ handle, ownerFor, windowFor }: TracktionFileRenderer): void {
 			registerFileSaveCapabilityIpc({ channels: IPC, desktopSmokeProbe: { resolveSavePath: () => null },
 				dialog, handle, opaqueId, ownerFor, readCapabilities: reads, saves, saveTargets: targets,
-				originalFiles: originals, windowFor, projectDirectory, projectOnly: true });
+				originalFiles: originals, windowFor, projectDirectory });
 			registerProjectSavingIpc({ channels: IPC, handle, ownerFor, files,
 				prompt: (options) => dialog.showMessageBox(windowFor(), options) });
 		},

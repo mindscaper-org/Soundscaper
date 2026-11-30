@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import type { Page } from 'playwright-core';
+import type { ElectronApplication, Page } from 'playwright-core';
 
 import { createExportPlan } from '../../src/common/editor/export.js';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
@@ -10,7 +10,7 @@ import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { chooseDropdown, openExportDialog, readDownloadBytes, waitForProjectActivation } from '../../tests/browser/audio-editor-test-helpers.js';
 import { readWavePcm } from '../../tests/helpers/read-wave-pcm.ts';
-import { captureDesktopWav, readDesktopOutput } from './tracktion-export-audio-check.ts';
+import { readTracktionDesktopExport } from './tracktion-desktop-export-destination.ts';
 
 const sampleRate = 48_000;
 const delay = 12_007;
@@ -19,9 +19,8 @@ const last = 36_005;
 const earlier = first - 31;
 const included = last - 15;
 
-export async function verifyTracktionTailExports(page: Page, browser: boolean) {
+export async function verifyTracktionTailExports(page: Page, target: true | ElectronApplication) {
 	const { archive, project, tailFrames } = await tailProject();
-	if (!browser) await captureDesktopWav(page);
 	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
 	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Export tails.sscape', mimeType: 'application/zip',
 		buffer: Buffer.from(await archive.arrayBuffer()) });
@@ -52,13 +51,14 @@ export async function verifyTracktionTailExports(page: Page, browser: boolean) {
 	];
 
 	async function exportWav() {
+		if (target !== true) return readWavePcm(await readTracktionDesktopExport(target, dialog));
 		const download = dialog.locator('[data-export-download]');
 		const previous = await download.count() ? await download.getAttribute('href') : null;
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 		await download.waitFor({ timeout: 20_000 });
 		const current = page.locator('[data-export-download]').and(page.locator(`:not([href="${previous}"])`));
 		await current.waitFor();
-		return readWavePcm(browser ? await readDownloadBytes(page, current) : await readDesktopOutput(page));
+		return readWavePcm(await readDownloadBytes(page, current));
 	}
 }
 

@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js';
-import type { Page } from 'playwright-core';
+import type { ElectronApplication, Page } from 'playwright-core';
 
 import { createAudioClip, createAudioSource, createAudioTrack, createLabelTrack } from '../../src/common/editor/project-media-factory.ts';
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
@@ -10,17 +10,17 @@ import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { chooseDropdown } from '../../tests/browser/audio-editor-test-helpers.js';
 import { readWavePcm } from '../../tests/helpers/read-wave-pcm.ts';
-import { captureDesktopWav, readDesktopOutput } from './tracktion-export-audio-check.ts';
+import { readTracktionDesktopExport } from './tracktion-desktop-export-destination.ts';
 import { exportDesktopArchive, openArchiveExport, openProjectExport } from './tracktion-stem-export-check.ts';
 
 const sampleRate = 48_000;
 const middle = sampleRate / 2;
 const masteringName = 'Mastering order';
 
-export async function verifyTracktionDesktopChapters(page: Page, split: 'markers' | 'labels') {
+export async function verifyTracktionDesktopChapters(page: Page, app: ElectronApplication, split: 'markers' | 'labels') {
 	const id = `tracktion-chapters-${split}`;
 	const output = split === 'markers' ? 'Chapters (split by markers)' : 'Chapters (split by labels)';
-	const archive = await exportDesktopArchive(page, async () => openArchiveExport(page, await chapterFixture(id), id, `Chapters by ${split}`, output));
+	const archive = await exportDesktopArchive(app, async () => openArchiveExport(page, await chapterFixture(id), id, `Chapters by ${split}`, output));
 	const reader = new ZipReader(new Uint8ArrayReader(archive), { useWebWorkers: false });
 	try {
 		const names = split === 'markers' ? ['Lead', 'Coda'] : ['Intro', 'Outro'];
@@ -40,15 +40,12 @@ export async function verifyTracktionDesktopChapters(page: Page, split: 'markers
 	} finally { await reader.close(); }
 }
 
-export async function verifyTracktionDesktopMastering(page: Page) {
+export async function verifyTracktionDesktopMastering(page: Page, app: ElectronApplication) {
 	const id = 'tracktion-mastering-order';
-	await captureDesktopWav(page);
 	const dialog = await openProjectExport(page, await chapterFixture(id, true), id, masteringName);
 	await chooseDropdown(page, dialog.getByRole('group', { name: 'Output', exact: true }), masteringName);
 	await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'WAV');
-	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
-	await dialog.locator('[data-export-download]').waitFor({ timeout: 20_000 });
-	const wave = readWavePcm(await readDesktopOutput(page));
+	const wave = readWavePcm(await readTracktionDesktopExport(app, dialog));
 	assert.equal(wave.sampleRate, sampleRate);
 	assert.deepEqual(wave.channels.map(channel => channel.length), [19_440, 19_440]);
 	for (const [start, end, left] of [[0, 480, 0], [480, 10_480, .25], [10_480, 11_440, 0], [11_440, 19_440, .125]] as const) {

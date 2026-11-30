@@ -73,7 +73,7 @@ try {
 		const renderRoot = join(await application.evaluate(({ app }) => app.getPath('userData')), 'Edit Sessions');
 		let nativeRender = false;
 		const renders = watch(renderRoot, (_event, path) => { if (path?.startsWith('render-')) nativeRender = true; });
-		try { await verifyTracktionExportAudio(window); }
+		try { await verifyTracktionExportAudio(window, application); }
 		finally { renders.close(); }
 		assert.equal(nativeRender, true, 'The existing Export Audio dialog started the native Tracktion renderer.');
 		console.log('The existing Soundscaper editor played and exported through native Tracktion.');

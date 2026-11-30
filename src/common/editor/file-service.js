@@ -253,7 +253,7 @@ export function createAudioEditorFileService(options = {}) {
 	async function chooseSaveTarget(request = {}) {
 		const purpose = normalizePurpose(request.purpose, ['project', 'project-copy', 'aup3', 'aup4', 'audacity-recovery', 'audio-pcm-mix', 'audio', 'video', 'media', 'labels', 'preset', 'macro', 'report', 'attribution-csv', 'interchange', 'translation']);
 		const suggestedName = sanitizeSuggestedName(request.suggestedName || request.fileName);
-		if (saveBridge && (bridge || purpose === 'project' || purpose === 'project-copy')) {
+		if (saveBridge) {
 			return saveBridge.chooseSaveTarget({
 				purpose,
 				suggestedName,
@@ -338,7 +338,7 @@ export function createAudioEditorFileService(options = {}) {
 		throwIfAborted(request.signal);
 		const blob = toBlob(request.blob ?? request.bytes ?? request.text ?? '', request.mimeType);
 		const fileName = sanitizeSuggestedName(request.suggestedName || request.fileName);
-		if (bridge) return saveFile({ ...request, blob, suggestedName: fileName });
+		if (bridge || saveBridge) return saveFile({ ...request, blob, suggestedName: fileName });
 		if (!urlApi?.createObjectURL) return { method: 'blob', blob, fileName, size: blob.size, url: null, cleanup: async () => {} };
 		const url = urlApi.createObjectURL(blob);
 		let revoked = false;

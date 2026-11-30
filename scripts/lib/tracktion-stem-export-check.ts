@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js';
-import type { Page } from 'playwright-core';
+import type { ElectronApplication, Page } from 'playwright-core';
 
 import { createDefaultMixerGraphV21, type MixerEdgeV21 } from '../../src/common/editor/mixer-graph-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
@@ -11,9 +11,9 @@ import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { chooseDropdown, openExportDialog, waitForProjectActivation } from '../../tests/browser/audio-editor-test-helpers.js';
 import { readWavePcm } from '../../tests/helpers/read-wave-pcm.ts';
+import { readTracktionDesktopExport } from './tracktion-desktop-export-destination.ts';
 
 const sampleRate = 48_000;
-type StemExportWindow = Window & { tracktionStemArchive?: Blob };
 type ArchiveOutput = 'Individual stems (split by tracks)' | 'Individual clips (split by clips)'
 	| 'Chapters (split by markers)' | 'Chapters (split by labels)';
 
@@ -36,8 +36,8 @@ export async function openProjectExport(page: Page, archive: Blob, projectId: st
 	return openExportDialog(page, editor);
 }
 
-export async function verifyDirectDesktopTracktionStems(page: Page) {
-	await verifyTracktionStemArchive(await exportDesktopArchive(page, () => openTracktionStemExport(page)));
+export async function verifyDirectDesktopTracktionStems(page: Page, app: ElectronApplication) {
+	await verifyTracktionStemArchive(await exportDesktopArchive(app, () => openTracktionStemExport(page)));
 }
 
 export async function openTracktionMusicalClipExport(page: Page) {
@@ -80,38 +80,8 @@ export async function verifyTracktionMusicalClipArchive(bytes: Uint8Array) {
 	} finally { await zip.close(); }
 }
 
-export async function exportDesktopArchive(page: Page, open: () => ReturnType<typeof openArchiveExport>) {
-	await page.evaluate(() => {
-		delete (window as StemExportWindow).tracktionStemArchive;
-		Object.defineProperty(window, 'showSaveFilePicker', { configurable: true,
-			async value({ suggestedName }: { suggestedName: string }) {
-				return { name: suggestedName, async createWritable() {
-					const chunks: Uint8Array<ArrayBuffer>[] = [];
-					return {
-						async write(chunk: Uint8Array | Blob) {
-							chunks.push(chunk instanceof Blob ? new Uint8Array(await chunk.arrayBuffer()) : Uint8Array.from(chunk));
-						},
-						async close() { (window as StemExportWindow).tracktionStemArchive = new Blob(chunks, { type: 'application/zip' }); },
-						async abort() { chunks.length = 0; },
-					};
-				} };
-			},
-		});
-	});
-	const dialog = await open();
-	const download = dialog.locator('[data-export-download]');
-	const previous = await download.count() ? await download.getAttribute('href') : null;
-	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.waitForFunction((prior) => {
-		const href = document.querySelector('[data-export-download]')?.getAttribute('href');
-		return (window as StemExportWindow).tracktionStemArchive?.size || (href?.startsWith('blob:') && href !== prior);
-	}, previous);
-	const bytes = await page.evaluate(async () => {
-		const saved = (window as StemExportWindow).tracktionStemArchive;
-		const archive = saved ?? await (await fetch(document.querySelector<HTMLAnchorElement>('[data-export-download]')!.href)).blob();
-		return Array.from(new Uint8Array(await archive.arrayBuffer()));
-	});
-	return Uint8Array.from(bytes);
+export async function exportDesktopArchive(app: ElectronApplication, open: () => ReturnType<typeof openArchiveExport>) {
+	return await readTracktionDesktopExport(app, await open(), 'zip');
 }
 
 export async function verifyTracktionStemArchive(bytes: Uint8Array) {
@@ -184,15 +154,15 @@ async function stemFixture() {
 	} finally { await store.close(); }
 }
 
-export async function verifyDirectDesktopTracktionGateStems(page: Page) {
+export async function verifyDirectDesktopTracktionGateStems(page: Page, app: ElectronApplication) {
 	const id = 'tracktion-gate-stems';
-	await verifyTracktionGateArchive(await exportDesktopArchive(page, async () =>
+	await verifyTracktionGateArchive(await exportDesktopArchive(app, async () =>
 		openArchiveExport(page, await gateFixture(id, false), id, 'Gate stems', 'Individual stems (split by tracks)')));
 }
 
-export async function verifyDirectDesktopTracktionGateClips(page: Page) {
+export async function verifyDirectDesktopTracktionGateClips(page: Page, app: ElectronApplication) {
 	const id = 'tracktion-gate-clips';
-	await verifyTracktionGateArchive(await exportDesktopArchive(page, async () =>
+	await verifyTracktionGateArchive(await exportDesktopArchive(app, async () =>
 		openArchiveExport(page, await gateFixture(id, true), id, 'Gate clips', 'Individual clips (split by clips)')));
 }
 

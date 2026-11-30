@@ -64,7 +64,7 @@ try {
 		await reopened.getByRole('button', { name: 'Pause', exact: true }).waitFor();
 		await upgraded.waitForFunction((frame) => Number(document.querySelector('[data-playhead]')?.getAttribute('aria-valuenow')) > frame, start);
 		await reopened.getByRole('button', { name: 'Stop', exact: true }).click();
-		await verifyReopenedTracktionExport(upgraded);
+		await verifyReopenedTracktionExport(upgraded, application);
 	}
 	finally { sessions.close(); }
 	assert.ok(openedNativePlayback, 'Playback opened a native Tracktion Edit with the previously stored audio.');
