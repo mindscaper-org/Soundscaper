@@ -5,25 +5,25 @@ import test from 'node:test';
 
 import { createAudioSource } from '../src/common/editor/project-media-factory.ts';
 import { createWavHeader } from '../src/common/editor/wav.js';
-import { openTracktionPcmSource } from '../src/soundscaper/tracktion-media-read.ts';
+import { openTracktionMidiPcmSource } from '../src/soundscaper/tracktion-media-read.ts';
 import { answerTracktionMediaRead, tracktionMediaReadHeader } from '../src/soundscaper/tracktion-media-wire.ts';
 import { tracktionPlaybackWavFormat } from '../src/soundscaper/tracktion-playback-pcm.ts';
 import { deferred } from './helpers/async-test-control.ts';
 
-test('Tracktion can pull only the requested bytes of an hour-long generated source', async () => {
+for (const prepared of [false, true]) test(`Tracktion pulls the requested bytes of a long source after preparation ${prepared}`, async () => {
 	const source = createAudioSource({ id: 'MIDI', sampleRate: 48_000, channelCount: 2,
 		chunkFrames: 1024, frameCount: 48_000 * 3600 });
 	const header = createWavHeader(tracktionPlaybackWavFormat(source));
 	const requests: Array<{ start: number; origin: number; frames: number }> = [];
 	let released = 0;
-	const pcm = openTracktionPcmSource(source, async origin => ({
+	const pcm = openTracktionMidiPcmSource(source, async origin => ({
 		channelCount: 2,
 		async render(start, frames) {
 			requests.push({ start, origin, frames });
 			return [new Float32Array(frames).fill(.25), new Float32Array(frames).fill(-.5)];
 		},
 		async close() { released++; },
-	}));
+	}), prepared);
 	const headerCopy = new Uint8Array(header.byteLength);
 	await pcm.read(0, headerCopy);
 	assert.deepEqual(headerCopy, Uint8Array.from(header));
@@ -45,13 +45,13 @@ test('Tracktion can pull only the requested bytes of an hour-long generated sour
 		{ start: lateFrame + 8192, origin: lateFrame, frames: 8192 },
 	]);
 	await pcm.close();
-	assert.equal(released, 1);
+	assert.equal(released, prepared ? 2 : 1);
 	await assert.rejects(pcm.read(position, target), /closed/iu);
 });
 
 test('a shared read is completed only through a source owned by its Edit', async () => {
 	const source = createAudioSource({ id: 'source', sampleRate: 48_000, frameCount: 1, channelCount: 1 });
-	const pcm = openTracktionPcmSource(source, async () => { assert.fail('A WAVE header does not open the source'); });
+	const pcm = openTracktionMidiPcmSource(source, async () => { assert.fail('A WAVE header does not open the source'); });
 	const response = new SharedArrayBuffer(tracktionMediaReadHeader + 4);
 	const status = new Int32Array(response, 0, 1);
 	const sources = new Map([['source', pcm]]);
@@ -70,7 +70,7 @@ test('closing an Edit during source admission releases the pending instrument', 
 	const source = createAudioSource({ id: 'source', sampleRate: 48_000, frameCount: 1, channelCount: 1 });
 	const permission = deferred<void>();
 	let released = 0;
-	const pcm = openTracktionPcmSource(source, async () => {
+	const pcm = openTracktionMidiPcmSource(source, async () => {
 		await permission.promise;
 		return { channelCount: 1, async render() { assert.fail('The Edit has already closed'); }, async close() { released++; } };
 	});

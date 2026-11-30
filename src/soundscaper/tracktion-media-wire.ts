@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { TracktionMediaSources } from './tracktion-media-read.ts';
+import type { TracktionMediaSources } from './tracktion-wav-source.ts';
 
 export const tracktionMediaReadHeader = Int32Array.BYTES_PER_ELEMENT;
 export const tracktionMediaReadLimit = 256 * 1024;

@@ -8,7 +8,10 @@ import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { isGeneratedMidiSource } from '../common/editor/storage/midi-source.ts';
 import { inspectWavLayout } from '../common/editor/wav.js';
 import type { SoundscaperProject } from './editor-project-validation.ts';
-import { openTracktionPcmSource, type TracktionMediaSources } from './tracktion-media-read.ts';
+import { openTracktionMidiPcmSource } from './tracktion-media-read.ts';
+import { writeTracktionPlaybackPcm, tracktionPlaybackWavFormat } from './tracktion-playback-pcm.ts';
+import { openTracktionStoredPcmSource } from './tracktion-stored-media-source.ts';
+import type { TracktionMediaSources, TracktionPcmSource } from './tracktion-wav-source.ts';
 import {
 	TRACKTION_PLAYBACK_PCM_MIME, tracktionWebPlaybackArchiveBytes, tracktionWebPlaybackMediaBytes, TracktionWebPlaybackCapacityError,
 } from './tracktion-web-playback-capacity.ts';
@@ -18,27 +21,36 @@ const smallArchiveBytes = 65 * 1024 * 1024;
 export async function withWebTracktionPlaybackPcm<Result>(project: SoundscaperProject, store: AudioEditorProjectStore,
 	omitMedia: (sourceId: string) => boolean, signal: AbortSignal,
 	consume: (archive: Blob, media: TracktionMediaSources) => Promise<Result>): Promise<Result | null> {
-	const { writeTracktionPlaybackPcm, tracktionPlaybackWavFormat } = await import('./tracktion-playback-pcm.ts');
-	const media = new Map<string, ReturnType<typeof openTracktionPcmSource>>();
+	const media = new Map<string, TracktionPcmSource>();
 	let sink: Awaited<ReturnType<typeof openPlaybackSink>> | undefined;
 	const parts: BlobPart[] = [];
 	let sealed = false;
 	let attached = false;
 	try {
-		const sources = project.sources.filter(source => source.kind === 'audio').filter(source => !omitMedia(source.id));
-		const bytes = sources.reduce((total, source) => total + inspectWavLayout(tracktionPlaybackWavFormat(source)).byteLength, 0);
-		if (bytes > tracktionWebPlaybackMediaBytes) {
-			for (const source of sources) {
+		const sources = project.sources.filter(source => source.kind === 'audio').filter(source => !omitMedia(source.id))
+			.map(source => ({ source, bytes: inspectWavLayout(tracktionPlaybackWavFormat(source)).byteLength }));
+		let residentBytes = sources.reduce((total, { bytes }) => total + bytes, 0);
+		if (residentBytes > tracktionWebPlaybackMediaBytes) {
+			const stored = [];
+			for (const { source, bytes } of sources) {
 				signal.throwIfAborted();
 				const record = await store.getSourceMetadata(source.storageKey);
-				if (!isGeneratedMidiSource(record)) continue;
-				const { data, instrument, sampleRate } = record.midiRecipe;
-				if (instrument !== 'fluidsynth' && instrument !== 'libadlmidi') continue;
-				if (sampleRate !== source.sampleRate || record.frameCount !== source.frameCount || record.channelCount !== source.channelCount) {
-					throw new Error('The Tracktion MIDI source geometry changed.');
-				}
-				media.set(source.id, openTracktionPcmSource(source, start => openThreadedMidiRenderer(data, instrument,
-					sampleRate, undefined, start, source.channelCount)));
+				if (!record) continue;
+				const recipe = isGeneratedMidiSource(record) ? record.midiRecipe : undefined;
+				if (recipe?.instrument === 'fluidsynth' || recipe?.instrument === 'libadlmidi') {
+					const { data, instrument, sampleRate } = recipe;
+					if (sampleRate !== source.sampleRate || record.frameCount !== source.frameCount || record.channelCount !== source.channelCount) {
+						throw new Error('The Tracktion MIDI source geometry changed.');
+					}
+					media.set(source.id, openTracktionMidiPcmSource(source, start => openThreadedMidiRenderer(data, instrument,
+						sampleRate, undefined, start, source.channelCount), media.size === 0));
+					residentBytes -= bytes;
+				} else stored.push({ source, bytes, record });
+			}
+			for (const { source, bytes, record } of stored.sort((a, b) => b.bytes - a.bytes)) {
+				if (residentBytes <= tracktionWebPlaybackMediaBytes) break;
+				media.set(source.id, openTracktionStoredPcmSource(source, store, record));
+				residentBytes -= bytes;
 			}
 		}
 		await writeTracktionPlaybackPcm(project, store, async size => {

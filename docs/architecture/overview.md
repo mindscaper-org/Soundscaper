@@ -272,12 +272,12 @@ Cancellation and renderer replacement retire the desktop upload and its files.
 Browser playback passes a Blob to the worker for range reads. Larger archives
 use leased origin-private scratch storage when available. The worker reserves
 exact file sizes and limits resident media per Edit to 128 MiB within the
-512 MiB Wasm heap. When a project exceeds the resident media budget, generated
-SoundFont and FM sources are available to JUCE as read-only virtual WAVE files.
-Tracktion reads bounded ranges from the editor's source provider and runs the
-playback graph. The worker binds each virtual file to its owning Edit and
-releases the source lease when that Edit closes. Cancellation releases temporary
-archives and unpublished Edits.
+512 MiB Wasm heap. When a project exceeds the resident media budget, JUCE reads
+stored PCM and generated SoundFont and FM sources through read-only virtual WAVE
+files. Tracktion reads bounded ranges from the editor's source providers and
+runs the playback graph. The worker binds each virtual file to its owning Edit
+and releases the source lease when that Edit closes. Cancellation releases
+temporary archives and unpublished Edits.
 Temporary playback and render Edits include clips placed from the Project Bin.
 Playback includes tracks from every timeline sequence on Soundscaper's project
 sample clock. Audio delivery stages only its owning sequence and the media its

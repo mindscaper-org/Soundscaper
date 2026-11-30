@@ -7,7 +7,6 @@ import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 
 import type { TracktionAudioBuffers } from './tracktion-audio-queue.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
-import type { TracktionMediaSources } from './tracktion-media-read.ts';
 import { answerTracktionMediaRead, type TracktionMediaRequest } from './tracktion-media-wire.ts';
 import type {
 	TracktionBrowserPlaybackEnd, TracktionOpenedProject, TracktionProjectBridge, TracktionProjectCommand, TracktionProjectPage, TracktionProjectReply,
@@ -17,6 +16,7 @@ import { createTracktionStartGate, startTracktionPlayback, startTracktionRecordi
 import type { TracktionSnapshotRenderRange } from './tracktion-snapshot-render-contract.ts';
 import { TracktionWebAudio } from './tracktion-web-audio.ts';
 import type { TracktionLocalProject } from './tracktion-web-project-library.ts';
+import type { TracktionMediaSources } from './tracktion-wav-source.ts';
 import { requireTracktionWebUpload, validateTracktionWebWave } from './tracktion-web-upload.ts';
 import {
 	tracktionWebPlaybackArchiveBytes, tracktionWebPlaybackCapacityCode, TracktionWebPlaybackCapacityError,
