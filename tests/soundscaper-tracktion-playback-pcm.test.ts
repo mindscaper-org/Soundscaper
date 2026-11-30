@@ -3,11 +3,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { stageTracktionPlaybackPcm } from '../desktop/tracktion-playback-pcm.ts';
+import { createMidiClip, createMidiTrack } from '../src/common/editor/midi-factory.ts';
 import { createProjectStore } from '../src/common/editor/storage.js';
 import { createScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { writeTracktionPlaybackPcm } from '../src/soundscaper/tracktion-playback-pcm.ts';
+import { readTracktionEditorEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
+import { stageTracktionPlaybackPcm, writeTracktionPlaybackPcm } from '../src/soundscaper/tracktion-playback-pcm.ts';
 import { readWavePcm } from './helpers/read-wave-pcm.ts';
 
 async function fixture() {
@@ -86,4 +87,32 @@ test('Tracktion checks the authored WAV header and audio samples before publishi
 			},
 		}, new AbortController().signal, { timelineOnly: true }), reason);
 	}
+});
+
+test('a one-hour inline MIDI score stages as notes without opening the generated PCM source', async () => {
+	const frames = 48_000 * 60 * 60;
+	const clip = createMidiClip({ id: 'score', sourceId: 'generated', durationFrames: frames, sourceDurationFrames: frames,
+		notes: [{ id: 'held', pitch: 60, channel: 0, velocity: 90, startFrame: 0, durationFrames: frames - 128 }] });
+	const project = createSoundscaperProject({ sampleRate: 48_000, clips: [clip],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'triangle', clipIds: [clip.id] })],
+		sources: [{ id: 'generated', sampleRate: 48_000, frameCount: frames, chunkFrames: 48_000, channelCount: 1 }],
+	});
+	const converted = readTracktionEditorEdit(project);
+	assert.ok(converted);
+	assert.equal(converted.omitMedia('generated'), true);
+	const parts: Uint8Array[] = [];
+	await writeTracktionPlaybackPcm(project, { readSourceChunks(): never {
+		assert.fail('Tracktion owns the score synthesis.');
+	} }, async maximum => {
+		assert.ok(maximum < 32 * 1024);
+		return async part => { parts.push(part); };
+	}, undefined, converted.omitMedia);
+	const outputs: string[] = [];
+	await stageTracktionPlaybackPcm(new Blob(parts.map(part => Uint8Array.from(part))), {
+		async writeFile(path, write) {
+			outputs.push(path);
+			await write(async body => { assert.match(new TextDecoder().decode(body), /<MIDICLIP\b/u); });
+		},
+	}, new AbortController().signal, { timelineOnly: true });
+	assert.deepEqual(outputs, ['project.tracktionedit']);
 });

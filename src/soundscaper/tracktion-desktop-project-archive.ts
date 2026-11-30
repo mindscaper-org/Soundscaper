@@ -21,7 +21,7 @@ export function serializeTracktionOperations() {
 
 export async function uploadDesktopTracktionArchive<Result>(upload: TracktionDesktopArchiveUpload<Result>,
 	project: SoundscaperProject, store: AudioEditorProjectStore, signal?: AbortSignal,
-	includeNativePluginState = false, pcm = false): Promise<Result> {
+	includeNativePluginState = false, pcm?: Readonly<{ omitMedia: (sourceId: string) => boolean }>): Promise<Result> {
 	const { createDesktopPreparedSave } = await import('../common/editor/file-save-stream.ts');
 	let completed: Awaited<ReturnType<TracktionDesktopArchiveUpload<Result>['finish']>> | undefined;
 	const destination = createDesktopPreparedSave({ signal, fileName: 'Tracktion project', target: { id: 'tracktion' }, bridge: {
@@ -51,7 +51,7 @@ export async function uploadDesktopTracktionArchive<Result>(upload: TracktionDes
 					const target = (await destination.createWritable(bytes, 'maximum')).getWriter();
 					writer = target;
 					return async chunk => { await target.write(chunk); };
-				}, signal);
+				}, signal, pcm.omitMedia);
 				await writer?.close();
 			} finally { writer?.releaseLock(); }
 		} else {

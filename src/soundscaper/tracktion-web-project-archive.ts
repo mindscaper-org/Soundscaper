@@ -6,10 +6,38 @@ import { exportScapeProject } from '../common/editor/scape-project.js';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import {
-	tracktionWebPlaybackArchiveBytes, TracktionWebPlaybackCapacityError,
+	TRACKTION_PLAYBACK_PCM_MIME, tracktionWebPlaybackArchiveBytes, TracktionWebPlaybackCapacityError,
 } from './tracktion-web-playback-capacity.ts';
 
 const smallArchiveBytes = 65 * 1024 * 1024;
+
+export async function withWebTracktionPlaybackPcm<Result>(project: SoundscaperProject, store: AudioEditorProjectStore,
+	omitMedia: (sourceId: string) => boolean, signal: AbortSignal,
+	consume: (archive: Blob) => Promise<Result>): Promise<Result | null> {
+	const { writeTracktionPlaybackPcm } = await import('./tracktion-playback-pcm.ts');
+	let sink: Awaited<ReturnType<typeof openPlaybackSink>> | undefined;
+	const parts: BlobPart[] = [];
+	let sealed = false;
+	try {
+		await writeTracktionPlaybackPcm(project, store, async size => {
+			if (size > tracktionWebPlaybackArchiveBytes) throw new TracktionWebPlaybackCapacityError();
+			if (size <= smallArchiveBytes) return async bytes => { parts.push(Uint8Array.from(bytes)); };
+			sink = await openPlaybackSink();
+			return sink.write;
+		}, signal, omitMedia);
+		const archive = sink ? await sink.close(TRACKTION_PLAYBACK_PCM_MIME) : new Blob(parts, { type: TRACKTION_PLAYBACK_PCM_MIME });
+		sealed = true;
+		signal.throwIfAborted();
+		return await consume(archive);
+	} catch (error) {
+		if (error instanceof TracktionWebPlaybackCapacityError
+			|| (error instanceof DOMException && error.name === 'QuotaExceededError')) return null;
+		throw error;
+	} finally {
+		if (sealed) await sink?.remove();
+		else await sink?.abort();
+	}
+}
 
 export async function withWebTracktionArchive<Result>(project: SoundscaperProject, store: AudioEditorProjectStore,
 	signal: AbortSignal | undefined, consume: (archive: Blob) => Promise<Result>): Promise<Result | null> {
@@ -24,12 +52,7 @@ export async function withWebTracktionArchive<Result>(project: SoundscaperProjec
 		if (error.warning.thresholdBytes !== smallArchiveBytes || error.warning.byteLength > tracktionWebPlaybackArchiveBytes) return null;
 	}
 	// A leased scratch file can be read by the worker as a Blob without transferring a project-sized buffer.
-	const { createTemporaryFileSink } = await import('../common/editor/storage/temporary-export-sink.ts');
-	const sink = await createTemporaryFileSink('tracktion-project.sscape', {
-		temporaryExportClosed: 'The temporary export sink is closed.',
-		largeStemsStorageRequired: 'Large exports require file storage.',
-		stemArchiveClosed: 'The archive is closed.',
-	});
+	const sink = await openPlaybackSink();
 	let sealed = false;
 	try {
 		await exportScapeProject(project, store, { signal, createWritable(maximum: number) {
@@ -48,4 +71,13 @@ export async function withWebTracktionArchive<Result>(project: SoundscaperProjec
 		if (sealed) await sink.remove();
 		else await sink.abort();
 	}
+}
+
+async function openPlaybackSink() {
+	const { createTemporaryFileSink } = await import('../common/editor/storage/temporary-export-sink.ts');
+	return await createTemporaryFileSink('tracktion-playback', {
+		temporaryExportClosed: 'The temporary export sink is closed.',
+		largeStemsStorageRequired: 'Large exports require file storage.',
+		stemArchiveClosed: 'The archive is closed.',
+	});
 }

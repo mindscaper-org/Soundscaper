@@ -31,7 +31,7 @@ export function readTracktionLiveEdit(input: unknown, projection?: TracktionEdit
 	const sources = [...media].flatMap(([id, { path, source }]) => omitMedia(id) ? [] : [
 		[path, id, source.storageKey, source.sampleRate, source.channelCount, source.frameCount, source.sampleFormat, source.chunkFrames],
 	]);
-	return { project, effectStateBodies, liveEdit: { xml: edit, clips, mediaKey: JSON.stringify(sources) } };
+	return { project, effectStateBodies, omitMedia, liveEdit: { xml: edit, clips, mediaKey: JSON.stringify(sources) } };
 }
 
 export type TracktionLiveEdit = NonNullable<ReturnType<typeof readTracktionLiveEdit>>['liveEdit'];

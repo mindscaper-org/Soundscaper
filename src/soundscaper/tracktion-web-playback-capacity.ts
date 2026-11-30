@@ -5,6 +5,7 @@
 export const tracktionWebPlaybackMediaBytes = 128 * 1024 * 1024;
 export const tracktionWebPlaybackArchiveBytes = 129 * 1024 * 1024;
 export const tracktionWebPlaybackCapacityCode = 'tracktion-playback-capacity';
+export const TRACKTION_PLAYBACK_PCM_MIME = 'application/vnd.soundscaper.tracktion-playback-pcm';
 
 export class TracktionWebPlaybackCapacityError extends RangeError {
 	constructor() { super('The project exceeds the browser Tracktion playback capacity.'); }

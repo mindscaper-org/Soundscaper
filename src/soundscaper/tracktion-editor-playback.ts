@@ -90,7 +90,8 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 			const savedEffects = staged.effectStateBodies.size > 0;
 			const snapshot = savedEffects ? (await import('./tracktion-saved-plugin-projection.ts')).projectForTracktionSavedEffectArchive(
 				staged.project, staged.effectStateBodies) : staged.project;
-			const opened = await host.stage(snapshot, signal, supportsSavedEffects ? { ...projection, renderNativePlugins: savedEffects } : projection);
+			const opened = await host.stage(snapshot, staged.omitMedia, signal,
+				supportsSavedEffects ? { ...projection, renderNativePlugins: savedEffects } : projection);
 			if (opened) {
 				const previous = currentSession;
 				currentSession = opened.sessionId;
@@ -124,9 +125,9 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 
 function webPlayback(store: AudioEditorProjectStore) {
 	const host = createTracktionWebBridge(() => new Worker('/tracktion/tracktion-project-worker.js'));
-	return { ...host, async stage(project: SoundscaperProject, signal: AbortSignal, projection?: TracktionEditProjection) {
-		const { withWebTracktionArchive } = await import('./tracktion-web-project-archive.ts');
-		return await withWebTracktionArchive(project, store, signal,
+	return { ...host, async stage(project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal, projection?: TracktionEditProjection) {
+		const { withWebTracktionPlaybackPcm } = await import('./tracktion-web-project-archive.ts');
+		return await withWebTracktionPlaybackPcm(project, store, omitMedia, signal,
 			(archive) => host.openPlaybackArchive(archive, projection, signal));
 	} };
 }
@@ -156,7 +157,7 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 			if (sessionId === id) sessionId = null;
 			listener(id, message, clipboard);
 		}) }),
-		stage: (project: SoundscaperProject, signal: AbortSignal, projection?: TracktionEditProjection) => serializeUpload(async () => {
+		stage: (project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal, projection?: TracktionEditProjection) => serializeUpload(async () => {
 			const savedEffects = projection?.renderNativePlugins === true;
 			const opened = await uploadDesktopTracktionArchive({
 				begin: (maximumBytes) => desktop.beginPlaybackArchive({ maximumBytes, playbackRate: projection?.playbackRate ?? 1,
@@ -167,7 +168,7 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 					sessionId = complete.result.sessionId;
 					return complete;
 				}),
-			}, project, store, signal, savedEffects, !savedEffects);
+			}, project, store, signal, savedEffects, savedEffects ? undefined : { omitMedia });
 			return opened;
 		}),
 		dispose: () => serialize(async () => {

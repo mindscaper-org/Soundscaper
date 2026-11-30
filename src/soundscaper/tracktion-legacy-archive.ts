@@ -16,6 +16,8 @@ import { maximumTracktionEditBytes } from './tracktion-legacy-edit-xml.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { tracktionSavedPluginStatePath } from './tracktion-saved-plugin-projection.ts';
 
+export { stageTracktionPlaybackPcm } from './tracktion-playback-pcm.ts';
+
 interface LegacyProjectOutput {
 	writeFile(path: string, write: (append: (bytes: Uint8Array) => Promise<void>) => Promise<void>, byteLength: number): Promise<void>;
 }

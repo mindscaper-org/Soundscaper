@@ -3,7 +3,7 @@
 import { requireTracktionWebUpload } from '../../../src/soundscaper/tracktion-web-upload.ts';
 import { readTracktionEditProjection } from '../../../src/soundscaper/tracktion-edit-projection.ts';
 import {
-	tracktionWebPlaybackArchiveBytes, tracktionWebPlaybackMediaBytes, TracktionWebPlaybackCapacityError,
+	TRACKTION_PLAYBACK_PCM_MIME, tracktionWebPlaybackArchiveBytes, tracktionWebPlaybackMediaBytes, TracktionWebPlaybackCapacityError,
 } from '../../../src/soundscaper/tracktion-web-playback-capacity.ts';
 import type { TracktionVirtualFilesystem, WorkingProject } from './tracktion-project-store.ts';
 
@@ -25,12 +25,12 @@ export async function stageWebLegacyTracktionProject(
 	const archive = playback ? requirePlaybackBlob(input) : requireLegacyArchive(input);
 	const projection = readTracktionEditProjection(options);
 	const url = new URL('tracktion-legacy-archive.js', globalThis.location.href);
-	const { stageLegacyTracktionArchive } = await import(url.href) as typeof import('../../../src/soundscaper/tracktion-legacy-archive.ts');
+	const { stageLegacyTracktionArchive, stageTracktionPlaybackPcm } = await import(url.href) as typeof import('../../../src/soundscaper/tracktion-legacy-archive.ts');
 	const directory = `/projects/${project.directory}`;
 	fs.mkdirTree(`${directory}/media`);
 	let remaining = playback ? tracktionWebPlaybackMediaBytes : maximumExpandedBytes;
-	await stageLegacyTracktionArchive(archive, {
-		async writeFile(relativePath, write, byteLength) {
+	const output = {
+		async writeFile(relativePath: string, write: (append: (bytes: Uint8Array) => Promise<void>) => Promise<void>, byteLength: number) {
 			if (byteLength > remaining) {
 				if (playback) throw new TracktionWebPlaybackCapacityError();
 				throw new Error('The converted project exceeds the 64 MiB browser archive limit.');
@@ -51,7 +51,10 @@ export async function stageWebLegacyTracktionProject(
 				if (written !== byteLength) throw new Error('The converted project file ended early.');
 			} finally { fs.close(stream); }
 		},
-	}, signal, playback ? tracktionWebPlaybackArchiveBytes : maximumExpandedBytes, projection);
+	};
+	if (signal && archive.type === TRACKTION_PLAYBACK_PCM_MIME) {
+		await stageTracktionPlaybackPcm(archive, output, signal, { ...projection, timelineOnly: true });
+	} else await stageLegacyTracktionArchive(archive, output, signal, playback ? tracktionWebPlaybackArchiveBytes : maximumExpandedBytes, projection);
 }
 
 function requirePlaybackBlob(input: unknown): Blob {

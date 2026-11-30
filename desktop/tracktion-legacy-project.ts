@@ -44,7 +44,7 @@ export async function stageTracktionLegacyDirectory(
 		if (source instanceof Blob || !projection?.timelineOnly || projection.renderNativePlugins) {
 			throw new TypeError('Tracktion PCM upload requires a detached playback project.');
 		}
-		const { stageTracktionPlaybackPcm } = await import('./tracktion-playback-pcm.ts');
+		const { stageTracktionPlaybackPcm } = await import('../src/soundscaper/tracktion-playback-pcm.ts');
 		return await stageTracktionPlaybackPcm(source, output, signal, projection);
 	}
 	const { stageLegacyTracktionArchive } = await import('../src/soundscaper/tracktion-legacy-archive.ts');
