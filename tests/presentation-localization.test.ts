@@ -69,22 +69,27 @@ test('existing status and active task templates update and reset without changin
 	const presentation = createControllerPresentationState({ state, copy: session.copy, formatMessage: session.formatMessage, publishDocument: () => {}, publishTelemetry: () => {}, updateTaskProgress: () => {} });
 	const progress = createEditorTaskProgressCoordinator({ formatMessage: session.formatMessage });
 	const task = progress.begin('analysis', french.count.replace('{count}', '3'), 0.4, { key: 'count', parameters: { count: 3 } });
+	const detail = { key: 'count', parameters: { count: 2 } };
+	task.setPhase('3 résultats', { start: 0, value: 0.4, detail }, { key: 'count', parameters: { count: 3 } });
+	assert.equal(progress.getSnapshot()?.detail, '2 résultats');
 	setLocalizedStatus(presentation.setStatus, session.copy, 'count', { count: 3 }, 'success');
 	session.port.subscribe(() => { presentation.refreshLocalization(session.formatMessage); progress.refreshLocalization(); });
 	session.port.applyPreview('de', { count: '{count} Ergebnisse' });
 	assert.equal(state.status.message, '3 Ergebnisse');
 	assert.equal(state.status.state, 'success');
 	assert.equal(progress.getSnapshot()?.label, '3 Ergebnisse');
+	assert.equal(progress.getSnapshot()?.detail, '2 Ergebnisse');
 	assert.equal(progress.getSnapshot()?.value, 0.4);
 	assert.equal(progress.getSnapshot()?.id, task.id);
 	// A producer may retain its original formatted prefix while work is running.
 	presentation.setStatus('3 résultats', 'success', { key: 'count', parameters: { count: 3 } });
-	task.setPhase('3 résultats', { value: 0.6 }, { key: 'count', parameters: { count: 3 } });
+	task.setPhase('3 résultats', { value: 0.6, detail }, { key: 'count', parameters: { count: 3 } });
 	assert.equal(state.status.message, '3 Ergebnisse');
 	assert.equal(progress.getSnapshot()?.label, '3 Ergebnisse');
 	session.port.resetPreview();
 	assert.equal(state.status.message, '3 résultats');
 	assert.equal(progress.getSnapshot()?.label, '3 résultats');
+	assert.equal(progress.getSnapshot()?.detail, '2 résultats');
 	task.finish();
 	session.dispose();
 });

@@ -28,7 +28,7 @@ export interface IncrementalPcmImportRuntime {
 	readonly preflightStorage: LegacyPort;
 	readonly prepareImportedMediaCommand: LegacyPort;
 	readonly projectSampleRate: () => number;
-	readonly reportProgress: (value: number) => void;
+	readonly reportProgress?: (value: number) => void;
 	readonly retireSourceChunkProvider: (sourceId: string) => PromiseLike<void> | void;
 	readonly sourceBuffers: Readonly<{ delete(sourceId: string): unknown }>;
 	readonly sourcePcmBytes: typeof sourcePcmBytes;
@@ -48,13 +48,14 @@ export type IncrementalWavImportRuntime = IncrementalPcmImportRuntime;
 interface IncrementalPcmImportOwnership {
 	readonly assertCurrent?: () => void;
 	readonly projectToken?: EditorProjectToken;
+	readonly reportProgress?: (value: number) => void;
 }
 
 export function createIncrementalPcmImporter(runtime: IncrementalPcmImportRuntime) {
 	const {
 		SOURCE_CHUNK_FRAMES, activateStoredSource, commit, copy, createStableId,
 		getProject, importResultWithWarnings, preflightStorage,
-		prepareImportedMediaCommand, projectSampleRate, reportProgress, sourceBuffers,
+		prepareImportedMediaCommand, projectSampleRate, sourceBuffers,
 		retireSourceChunkProvider, sourcePcmBytes, sourcePeaks, store,
 		streamAiffBlobPcm, streamWavBlobPcm,
 		stripExtension, warnEnvelope,
@@ -68,6 +69,7 @@ export function createIncrementalPcmImporter(runtime: IncrementalPcmImportRuntim
 		activationOptions: Readonly<{ requireChunkStream?: boolean }> = {},
 		ownership: IncrementalPcmImportOwnership = {},
 	) {
+		const reportProgress = ownership.reportProgress ?? runtime.reportProgress;
 		const assertCurrent = () => {
 			importOptions.signal?.throwIfAborted();
 			ownership.assertCurrent?.();
@@ -117,7 +119,7 @@ export function createIncrementalPcmImporter(runtime: IncrementalPcmImportRuntim
 					streamedFrames += channels[0]?.length || 0;
 					await writer.write(channels, { signal: importOptions.signal });
 					assertCurrent();
-					reportProgress(0.8 * streamedFrames / Math.max(1, descriptor.frameCount));
+					reportProgress?.(0.8 * streamedFrames / Math.max(1, descriptor.frameCount));
 				},
 			});
 			assertCurrent();
@@ -175,7 +177,7 @@ export function createIncrementalPcmImporter(runtime: IncrementalPcmImportRuntim
 				peaks,
 				persistPeaks: !(ownership.projectToken != null && runtime.scheduleAudioDerivatives),
 				signal: importOptions.signal,
-				onProgress: (value: number) => { assertCurrent(); reportProgress(0.8 + 0.19 * value); },
+				onProgress: (value: number) => { assertCurrent(); reportProgress?.(0.8 + 0.19 * value); },
 			});
 			assertCurrent();
 			commit(prepared.command, prepared.selection);
@@ -183,7 +185,7 @@ export function createIncrementalPcmImporter(runtime: IncrementalPcmImportRuntim
 				try { runtime.scheduleAudioDerivatives({ source, projectToken: ownership.projectToken, peaks }); }
 				catch { /* The playable source and clips are already committed. */ }
 			}
-			reportProgress(1);
+			reportProgress?.(1);
 			importedResult = prepared.result;
 		} catch (error) {
 			const cleanupErrors: unknown[] = [];

@@ -5,7 +5,8 @@ export const OPERATION_STATUS_COPY_BY_LOCALE = Object.freeze({
 	en: Object.freeze({
 			ready: 'Editor ready. Create a project or import audio.',
 			loading: 'Loading project',
-			importing: 'Importing and decoding audio locally',
+			importing: 'Importing audio',
+			importingFile: 'Importing file {current} of {total}',
 			multipleLegacyAupProjects: 'Choose one legacy Audacity project (.aup) and its data files per import.',
 			videoAudioDecodeFailed: 'The audio from {file} could not be decoded. The video was imported without audio.',
 			videoImportLeadingPictureEdit: 'This file declares a picture delay before its first video frame. Render a new copy with that opening gap preserved before importing.',
