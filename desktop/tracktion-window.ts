@@ -31,6 +31,7 @@ import type { TracktionProjectLibrary } from './tracktion-project-library.ts';
 import { TracktionProjectService } from './tracktion-project-service.ts';
 import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels, tracktionRenderFileChannels } from './tracktion-snapshot-render.ts';
 import { startTracktionUtilitySession } from './tracktion-utility-session.ts';
+import { registerTracktionVampIpc, TRACKTION_VAMP_REQUEST, type TracktionVampRuntime } from './tracktion-vamp-ipc.ts';
 
 // Chromium identifies IndexedDB and OPFS by both the session partition and origin.
 const EDITOR_PROFILES = {
@@ -62,6 +63,7 @@ export async function openTracktionWindow(options: {
 	readonly dialogs?: TracktionProjectDialogs;
 	readonly offlineEffects?: TracktionOfflineEffectHost;
 	readonly pluginLibrary?: TracktionPluginLibrary;
+	readonly vamp?: TracktionVampRuntime;
 	readonly policy?: ManagedPolicy;
 	readonly assistance?: TracktionAssistance;
 }) {
@@ -162,6 +164,7 @@ export async function openTracktionWindow(options: {
 	}), ownerFor);
 	if (assistance) denoise = tracktionAiDenoiseHost(assistance.denoising, window.webContents, () => documentLifetime.signal);
 	const effectAuthoring = registerTracktionEffectAuthoringIpc({ handle, documentFor: ownerFor }, options.pluginLibrary?.authoring);
+	const vamp = registerTracktionVampIpc({ handle, documentFor: ownerFor }, options.vamp);
 	const renders = registerTracktionSnapshotRenderIpc({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
 	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
 	const libraryIpc = options.projectLibrary.registerRenderer({
@@ -184,7 +187,7 @@ export async function openTracktionWindow(options: {
 		pendingProjects.retire(retired);
 		effectAuthoring.revoke(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
-			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired)]).catch(console.error);
+			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired), vamp.revokeOwner(retired)]).catch(console.error);
 	}
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
 		if (isMainFrame && !isSameDocument) retireDocumentOwner();
@@ -211,6 +214,7 @@ export async function openTracktionWindow(options: {
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
 		ipcMain.removeHandler(SAVED_EFFECT_AVAILABILITY);
 		ipcMain.removeHandler(TRACKTION_EFFECT_AUTHORING);
+		ipcMain.removeHandler(TRACKTION_VAMP_REQUEST);
 		for (const channels of [tracktionPlaybackArchiveChannels, tracktionRenderArchiveChannels, tracktionRenderFileChannels]) {
 			for (const channel of Object.values(channels)) ipcMain.removeHandler(channel);
 		}
@@ -223,7 +227,7 @@ export async function openTracktionWindow(options: {
 		for (const cleanup of assistanceIpcCleanup) cleanup();
 		disposal = Promise.all([
 			service.dispose(), archives.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(),
-			effectAuthoring.dispose(),
+			effectAuthoring.dispose(), vamp.revokeOwner(documentOwner),
 			assistance?.dispose(),
 			libraryIpc.dispose().finally(() => options.projectLibrary.close()),
 		]).then(() => undefined);

@@ -14,6 +14,7 @@ import { createTracktionPendingProjects } from './tracktion-pending-projects.ts'
 import type { openTracktionProjectLibrary as OpenTracktionProjectLibrary } from './tracktion-project-library.ts';
 import { openTracktionWindow, registerTracktionScheme } from './tracktion-window.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
+import type { TracktionVampRuntime } from './tracktion-vamp-ipc.ts';
 import { loadWindowsManagedPolicy } from './windows-managed-policy.ts';
 
 const root = resolve(import.meta.dirname, '..');
@@ -101,7 +102,7 @@ async function start(): Promise<void> {
 			pendingProjects,
 			policy,
 			...(assistance && { assistance }),
-			...(plugins ? { pluginLibrary: plugins.library } : {}),
+			...(plugins ? { pluginLibrary: plugins.library, vamp: plugins.vamp } : {}),
 			...(smokeProject ? {
 				show: false,
 				dialogs: {
@@ -142,7 +143,7 @@ async function start(): Promise<void> {
 
 async function installedPlugins(parentWindow: () => Electron.BrowserWindow | null) {
 	if (!prepared) return null;
-	type PluginRuntime = { library: TracktionPluginLibrary; dispose(): Promise<void> };
+	type PluginRuntime = { library: TracktionPluginLibrary; vamp: TracktionVampRuntime; dispose(): Promise<void> };
 	const { startTracktionInstalledPlugins } = await import('./tracktion-installed-plugin-registration.mjs') as {
 		startTracktionInstalledPlugins(options: { profile: string; parentWindow: typeof parentWindow; resourcesPath: string }): Promise<PluginRuntime>;
 	};

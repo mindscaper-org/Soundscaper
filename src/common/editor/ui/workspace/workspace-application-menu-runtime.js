@@ -170,6 +170,9 @@ export function createWorkspaceApplicationMenus({
 				soundscaperNativeServices,
 				openTracktionEffectManager: controller?.openTracktionEffectManager
 					? (stablePluginId) => run(() => controller.openTracktionEffectManager({ copy, locale }, stablePluginId)) : undefined,
+				openTracktionVampAnalyzer: (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
+					&& typeof globalThis.soundscaperTracktionVamp?.describe === 'function'
+					? () => openSurface('tracktion-vamp') : undefined,
 				araClipEditing: fileService.isDesktop === true && controller?.araClipEditing ? {
 					open: () => run(() => import('./AraClipEditorSurface.tsx').then(({ openAraClipEditorSurface }) =>
 						openAraClipEditorSurface({ controller, copy, locale }))),

@@ -3,6 +3,26 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const projectLostChannel = 'soundscaper-tracktion:project-lost';
 const effectAuthoringChannel = 'soundscaper-tracktion:effect-authoring';
+const vamp = (kind, fields) => ipcRenderer.invoke('soundscaper-tracktion:vamp', { kind, ...fields });
+
+contextBridge.exposeInMainWorld('soundscaperTracktionVamp', Object.freeze({
+	describe: () => vamp('describe'),
+	grant: () => vamp('grant'),
+	revoke: () => vamp('revoke'),
+	addRoot: () => vamp('addRoot'),
+	addStandardRoot: (rootId) => vamp('addStandardRoot', { rootId }),
+	removeRoot: (rootId) => vamp('removeRoot', { rootId }),
+	scan: (rootId) => vamp('scan', { rootId }),
+	cancelScan: () => vamp('cancelScan'),
+	allow: (installationId, allowed) => vamp('allow', { installationId, allowed }),
+	select: (installationId) => vamp('select', { installationId }),
+	listNativeVampAnalyzers: () => vamp('list'),
+	startNativeVampAnalyzer: (value) => vamp('start', { value }),
+	configureNativeVampAnalyzer: (value) => vamp('configure', { value }),
+	pushNativeVampAnalyzerPcm: (value) => vamp('pushPcm', { value }),
+	finishNativeVampAnalyzer: (value) => vamp('finish', { value }),
+	cancelNativeVampAnalyzer: (value) => vamp('cancel', { value }),
+}));
 
 contextBridge.exposeInMainWorld('soundscaperTracktion', Object.freeze({
 	request: (command) => ipcRenderer.invoke('soundscaper-tracktion:project-request', command),

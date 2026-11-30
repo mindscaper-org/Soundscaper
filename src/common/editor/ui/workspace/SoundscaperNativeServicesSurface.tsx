@@ -92,7 +92,7 @@ export interface SoundscaperVampAnalyzerSurfaceInput {
 	readonly durationFrames: number;
 	readonly selectedTrackId: string | null;
 	readonly selectedClipId: string | null;
-	readonly bridge: SoundscaperNativeServicesBridge;
+	readonly bridge: unknown;
 	readonly engine: EnginePublicApi;
 	readonly projectToken: unknown;
 }

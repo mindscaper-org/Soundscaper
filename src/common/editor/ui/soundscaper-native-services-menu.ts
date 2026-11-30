@@ -70,6 +70,7 @@ export interface SoundscaperNativeServicesMenuInput {
 export interface SoundscaperNativeServicesMenuActions {
 	open(surface: SoundscaperNativeServiceSurface, stablePluginId?: string): unknown;
 	openTracktionEffectManager?(stablePluginId?: string): unknown;
+	openTracktionVampAnalyzer?(): unknown;
 }
 
 const EMPTY: SoundscaperNativeServicesMenuItems = Object.freeze({
@@ -87,7 +88,8 @@ export function createSoundscaperNativeServicesMenuItems(
 	// rows advertising a tier that product cannot have.
 	if (input.productId !== 'soundscaper') return EMPTY;
 	const openManager = actions.openTracktionEffectManager;
-	if ((!input.runtimeAvailable || input.snapshot === null) && !openManager) return EMPTY;
+	const openAnalyzer = actions.openTracktionVampAnalyzer;
+	if ((!input.runtimeAvailable || input.snapshot === null) && !openManager && !openAnalyzer) return EMPTY;
 	const copy = resolveSoundscaperNativeServicesCopy(input.copy);
 	const manage = entry({
 		id: 'native-effect-manage',
@@ -95,7 +97,7 @@ export function createSoundscaperNativeServicesMenuItems(
 		disabledReason: null,
 		open: openManager ? () => openManager() : actions.open,
 	});
-	const effects = Object.freeze([
+	const effects = !input.runtimeAvailable && !openManager ? EMPTY.effect : Object.freeze([
 		manage,
 		Object.freeze({ id: 'juce-effects', label: 'JUCE', disabled: false, disabledReason: '',
 			items: Object.freeze(JUCE_EFFECTS.map(effect => {
@@ -109,7 +111,11 @@ export function createSoundscaperNativeServicesMenuItems(
 		}),
 	]);
 	const snapshot = input.snapshot;
-	if (!input.runtimeAvailable || snapshot === null) return Object.freeze({ ...EMPTY, effect: effects });
+	if (!input.runtimeAvailable || snapshot === null) {
+		const analyze = openAnalyzer ? [entry({ id: 'native-analyzer-use', label: copy.vampAnalyzers,
+			disabledReason: null, open: openAnalyzer })] : EMPTY.analyze;
+		return Object.freeze({ ...EMPTY, effect: effects, analyze: Object.freeze(analyze) });
+	}
 	const pluginReason = pluginUnavailableReason(copy, snapshot);
 	const analyzer = entry({
 		id: 'native-analyzer-use',

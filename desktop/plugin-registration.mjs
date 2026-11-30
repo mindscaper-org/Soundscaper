@@ -404,6 +404,16 @@ export function registerDesktopPluginDiscovery({
 		tracktionEffects: (createRuntime) => createRuntime({ registry, allowances, quarantine, bundled, consent, service,
 			parentWindow, settings, isFormatActive: formatIsActive, openPersistentPluginSession, createHostHelper,
 			settleScanFaults: scannerQuarantine.settle }),
+		tracktionVamp: () => ({ vamp, availability: () => service.availability(),
+			enabled: () => formatIsActive('vamp') && settings.snapshot().nativePluginDiscoveryEnabled === true,
+			consent: () => consent.describe().formats.find(entry => entry.format === 'vamp'),
+			async changeConsent(action, rootId) {
+				if (!formatIsActive('vamp')) throw new Error('Vamp analyzers are unavailable on this target.');
+				await applyConsentAction(consent, { action, format: 'vamp', rootId });
+				if (action === 'revoke' || action === 'remove-root') await vamp.disable();
+				await persistConsent();
+			},
+		}),
 		settlePluginQuarantineWrites: () => Promise.all([
 			hosting?.settleQuarantineWrites(), vamp.settleQuarantineWrites(), ara.settleQuarantineWrites(),
 		]),

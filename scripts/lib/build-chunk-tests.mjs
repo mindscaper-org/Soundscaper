@@ -114,7 +114,7 @@ export const EDITOR_SELECTION_EFFECTS_RUNTIME_CHUNK_TEST = new RegExp(
 
 /** Complete menu-opened Vamp analyzer UI, project session, domain, and native execution. */
 export const EDITOR_VAMP_ANALYZER_CHUNK_TEST = new RegExp(
-	`${editorPath}(?:vamp-analysis(?:-labels|-midi)?\\.ts|controller[\\\\/]analysis[\\\\/](?:vamp-analysis-action-facade|internal[\\\\/]vamp-analysis-action)\\.ts|ui[\\\\/](?:dialogs[\\\\/]VampAnalyzerDialog\\.tsx|workspace[\\\\/](?:SoundscaperVampAnalyzerSurface\\.tsx|soundscaper-vamp-analyzer-runtime\\.ts)))$`,
+	`${editorPath}(?:vamp-analysis(?:-labels|-midi)?\\.ts|controller[\\\\/]analysis[\\\\/](?:vamp-analysis-action-facade|internal[\\\\/]vamp-analysis-action)\\.ts|ui[\\\\/](?:dialogs[\\\\/]VampAnalyzerDialog\\.tsx|workspace[\\\\/](?:(?:SoundscaperVampAnalyzerSurface|TracktionVampAnalyzerDialog)\\.tsx|soundscaper-vamp-analyzer-runtime\\.ts)))$`,
 );
 
 /** Shared session-only production metering used by the engine and product UI. */
@@ -214,7 +214,9 @@ export const EDITOR_EFFECT_CONTRACT_CHUNK_TEST = /(?:src[\\/]common[\\/](?:i18n[
  * through file-service and leaving its initializer undefined.
  */
 const soundscaperProjectFoundationModules = Object.freeze([
+	'editor-native-clip-bindings',
 	'editor-native-plugin-playback',
+	'editor-native-plugin-requirements',
 	'editor-native-plugin-state-scape',
 	'editor-native-plugin-state',
 	'editor-project-feature-capability-profile',

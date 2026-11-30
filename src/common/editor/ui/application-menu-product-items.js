@@ -97,7 +97,7 @@ export function createApplicationMenuProductItems({
 		readOnly: snapshot.readOnly === true,
 		copy,
 	}, { open: (surface, stablePluginId) => soundscaperNativeRuntime?.open(surface, stablePluginId),
-		openTracktionEffectManager: actions.openTracktionEffectManager });
+		openTracktionEffectManager: actions.openTracktionEffectManager, openTracktionVampAnalyzer: actions.openTracktionVampAnalyzer });
 	return Object.freeze({
 		...soundscaperWorkflows,
 		tracks: Object.freeze([nestedSequences, multicamera, ...candidateAuthoring.tracks,

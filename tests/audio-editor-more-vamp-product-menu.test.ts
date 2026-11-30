@@ -30,6 +30,18 @@ test('the Analyze menu refuses a selection that extends past the audio timeline'
 	}
 });
 
+test('the Tracktion desktop opens Vamp discovery before any plug-in or audio range is selected', () => {
+	let opened = false;
+	const items = createApplicationMenuProductItems({ productId: 'soundscaper', capabilities: {},
+		project: null, snapshot: {}, editBlocked: false, copy: SOUNDSCAPER_NATIVE_SERVICES_COPY,
+		actions: { openTracktionVampAnalyzer() { opened = true; } },
+	});
+	const entry = items.analyze.find(item => item.id === 'native-analyzer-use');
+	assert.ok(entry && !entry.disabled && 'onClick' in entry && typeof entry.onClick === 'function');
+	entry.onClick();
+	assert.equal(opened, true);
+});
+
 function menu(selection: boolean, runtime: boolean, durationFrames = 48_000) {
 	return createApplicationMenuProductItems({ productId: 'soundscaper', capabilities: {},
 		project: { sampleRate: 48_000, tracks: [], clips: [], selection: selection
