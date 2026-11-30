@@ -102,7 +102,7 @@ for (const product of ['soundscaper', 'framescaper']) {
 				await capturePassingScreenshot(page, { path: testInfo.outputPath(`High-contrast-${mode}.png`) });
 			});
 		}
-		for (const skin of ['sakura', 'lilac', 'techno']) {
+		for (const skin of ['sakura', 'lilac', 'techno', 'retro']) {
 			for (const mode of ['Light', 'Dark']) {
 				test(`${skin}/${mode} scale, dialogs, buttons, checkboxes and portals`, async ({ page }) => {
 					test.setTimeout(60_000);
@@ -176,6 +176,34 @@ for (const product of ['soundscaper', 'framescaper']) {
 				});
 			}
 		}
+
+		test('Retro buttons have raised and pressed edges with stable bounds', async ({ page }) => {
+			const editor = await bootEditor(page, `${path}?useskin=retro`);
+			const dialog = await appearance(page, editor);
+			await dialog.getByRole('radio', { name: 'Light', exact: true }).click();
+			await expect(dialog.getByRole('status')).toContainText('Previewing Retro');
+			const button = dialog.getByRole('button', { name: 'Close', exact: true }).last();
+			const label = button.getByText('Close', { exact: true });
+			const raised = /rgb\(255, 255, 255\) 1px 1px/u;
+			await expect(button).toHaveCSS('border-radius', '0px');
+			await expect(button).toHaveCSS('box-shadow', raised);
+			const bounds = await button.boundingBox();
+			const idle = await label.boundingBox();
+			await button.hover();
+			await page.mouse.down();
+			await expect(button).toHaveCSS('box-shadow', /^rgb\(37, 37, 37\) 1px 1px/u);
+			expect(await button.boundingBox()).toEqual(bounds);
+			expect((await label.boundingBox()).y - idle.y).toBeCloseTo(1);
+			await page.mouse.move(0, 0);
+			await page.mouse.up();
+			await page.keyboard.press('Tab');
+			await button.focus();
+			await expect(button).toHaveCSS('outline-style', 'dotted');
+			await page.keyboard.press('Space');
+			await expect(dialog).toBeHidden();
+			await expect(editor.getByRole('button', { name: 'Play', exact: true })).toHaveCSS('box-shadow', raised);
+			await contrast(editor.getByRole('button', { name: 'New project', exact: true }));
+		});
 
 		for (const mode of ['Light', 'Dark']) test(`Sakura/${mode} buttons have deep travel, stable bounds and keyboard focus`, async ({ page }, testInfo) => {
 			const editor = await bootEditor(page, `${path}?useskin=sakura`);

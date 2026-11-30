@@ -34,3 +34,13 @@ test('the high contrast skin previews black and white in both modes', () => {
 		assert.notEqual(appearancePreview('high-contrast', mode), appearancePreview('default', mode));
 	}
 });
+
+for (const mode of ['light', 'dark'] as const) test(`Retro/${mode} previews teal canvas and beveled controls`, () => {
+	const svg = decodeURIComponent(appearancePreview('retro', mode).split(',')[1]!);
+	const theme = resolveSkinTheme('retro', mode);
+	assert.ok(svg.includes(`<rect width="88" height="64" fill="${theme.background.canvas.default}"/>`));
+	assert.ok(svg.includes(`height="10" fill="${theme.background.control.button.secondary.idle}"/>`));
+	assert.match(svg, /fill="#000080"/u);
+	assert.match(svg, /stroke="#fff"/u);
+	assert.match(svg, /stroke="#151515"/u);
+});

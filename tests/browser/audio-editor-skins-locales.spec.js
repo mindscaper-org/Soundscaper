@@ -9,7 +9,7 @@ for (const locale of ['de', 'ar']) {
 		await expect(editor).toHaveAttribute('data-layout', 'compact');
 		await page.evaluate(() => document.fonts.ready);
 		const bounds = await geometry(editor);
-		for (const skin of ['sakura', 'lilac', 'techno']) {
+		for (const skin of ['sakura', 'lilac', 'techno', 'retro']) {
 			await page.evaluate((id) => {
 				history.pushState(null, '', `?useskin=${id}`);
 				window.dispatchEvent(new PopStateEvent('popstate'));

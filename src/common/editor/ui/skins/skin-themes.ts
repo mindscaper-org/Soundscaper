@@ -37,7 +37,14 @@ export const SKINS: Record<Exclude<SkinId, 'default' | 'high-contrast'>, SkinDef
 		light: { background: '#edf7ff', panel: '#d5e8f7', control: '#f7fbff', text: '#09253e', muted: '#35556f', line: '#527c9d', accent: '#075dba', stage: '#091d32' },
 		dark: { background: '#081321', panel: '#10243a', control: '#050d17', text: '#e1f4ff', muted: '#a0c5e1', line: '#4e90bc', accent: '#68caff', stage: '#030a13' },
 	},
+	retro: {
+		name: 'Retro', font: 'Tahoma, Verdana, sans-serif',
+		light: { background: '#c8c8c8', panel: '#c0c0c0', control: '#f9f9f9', text: '#161616', muted: '#404040', line: '#5e5e5e', accent: '#000080', stage: '#004949' },
+		dark: { background: '#303336', panel: '#3c4043', control: '#26292b', text: '#f5f5f5', muted: '#c9cbd0', line: '#969da3', accent: '#a7b9ff', stage: '#092d2d' },
+	},
 };
+
+const CLIP_TINTS = { sakura: '#ffd3e4', lilac: '#d7c6f2', techno: '#8bd5ff', retro: '#94c9c3' };
 
 /** Mix opaque hex colors, retaining concrete tokens usable by canvas renderers. */
 function mix(first: string, second: string, weight: number): string {
@@ -96,6 +103,10 @@ export function resolveSkinTheme(skin: SkinId, mode: SkinMode): ThemeTokens {
 		idle: palette.panel, hover: mix(palette.panel, palette.background, 0.4),
 		active: mix(palette.panel, palette.line, 0.15), disabled: palette.panel,
 	};
+	if (skin === 'retro') {
+		theme.background.control.button.primary = { ...theme.background.control.button.secondary };
+		theme.stroke.ruler.secondary = '#aec4c4';
+	}
 	theme.background.trackHeader.idle = palette.panel;
 	theme.background.trackHeader.hover = palette.panel;
 	theme.background.trackHeader.selected = palette.background;
@@ -118,9 +129,9 @@ export function resolveSkinTheme(skin: SkinId, mode: SkinMode): ThemeTokens {
 	theme.semantic = base.semantic;
 	theme.background.control.meter = base.background.control.meter;
 	theme.audio = { ...theme.audio, envelope: base.audio.envelope, clip: { ...base.audio.clip } };
+	const tint = CLIP_TINTS[skin];
 	for (const [id, clip] of Object.entries(base.audio.clip)) {
 		if (!('header' in clip)) continue;
-		const tint = skin === 'sakura' ? '#ffd3e4' : skin === 'lilac' ? '#d7c6f2' : '#8bd5ff';
 		const header = mix(clip.header, tint, skin === 'techno' ? 0.24 : 0.32);
 		const body = mix(header, '#ffffff', 0.2);
 		theme.audio.clip[id as Exclude<keyof ThemeTokens['audio']['clip'], 'border'>] = {

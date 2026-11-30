@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+[data-editor-skin='retro'] {
+	--editor-skin-font: Tahoma, Verdana, sans-serif;
+	--editor-skin-art: none;
+	--editor-skin-accent: var(--retro-title);
+	--editor-skin-surface: #c8c8c8;
+	--editor-skin-text: #161616;
+	--retro-title: #000080;
+	--retro-edge-light: #fff;
+	--retro-edge-light-inner: #dfdfdf;
+	--retro-edge-dark: #252525;
+	--retro-edge-dark-inner: #808080;
+	--retro-raised: inset 1px 1px var(--retro-edge-light), inset -1px -1px var(--retro-edge-dark),
+		inset 2px 2px var(--retro-edge-light-inner), inset -2px -2px var(--retro-edge-dark-inner);
+	--retro-sunken: inset 1px 1px var(--retro-edge-dark), inset -1px -1px var(--retro-edge-light),
+		inset 2px 2px var(--retro-edge-dark-inner), inset -2px -2px var(--retro-edge-light-inner);
+}
+
+html[data-theme='dark'] [data-editor-skin='retro'] {
+	--editor-skin-accent: #a7b9ff;
+	--editor-skin-surface: #303336;
+	--editor-skin-text: #f5f5f5;
+	--retro-edge-light: #aeb3b7;
+	--retro-edge-light-inner: #71787c;
+	--retro-edge-dark: #101213;
+	--retro-edge-dark-inner: #252829;
+}
+
+#kw-audio-editor-design-system[data-editor-skin='retro'] {
+	:is(.application-header__windows-titlebar, .dialog-header) {
+		background-color: var(--retro-title);
+		box-shadow: var(--retro-raised);
+	}
+
+	:is(.application-header__app-name, .dialog-header__title) {
+		color: #fff;
+	}
+
+	.application-header__menu-item {
+		font-family: var(--editor-skin-font);
+	}
+
+	:is(.application-header__menu-item:hover, .application-header__menu-item[aria-expanded='true']) {
+		background-color: var(--retro-title);
+		color: #fff;
+	}
+
+	:is(.dialog, .audio-editor-dialog, .kw-audio-editor-dialog, .context-menu) {
+		border-radius: 0;
+		box-shadow: var(--retro-raised), 2px 2px 6px #0005;
+	}
+
+	:is(.button, .transport-button, .tool-button, .toggle-tool-button, .toggle-button,
+		.kw-audio-editor__split-button-arrow, .kw-audio-editor__snap-interval, .dropdown__trigger,
+		.editor-skin-choice, .editor-skin-carousel__step, .kw-audio-editor__fullscreen,
+		.kw-audio-editor__chrome-drawer-toggle, .kw-audio-editor__search-compact-trigger,
+		.kw-audio-editor__project-tab, .kw-audio-editor__project-tab-new,
+		.application-header__windows-control, .dialog-header__windows-control,
+		:where([data-editor-tool-toolbar], .editor-skin-preview-actions) button:where(:not(.timecode__format-button))) {
+		border-radius: 0;
+		box-shadow: var(--retro-raised);
+
+		&:not(:disabled, [aria-disabled='true']):is(:active, [aria-pressed='true'], [aria-expanded='true']) {
+			box-shadow: var(--retro-sunken);
+
+			> :is(.button__text, .button__icon, .icon, .musescore-icon, .dropdown__text,
+				.kw-audio-editor__split-button-arrow-icon, .kw-audio-editor__snap-interval-label,
+				.editor-skin-button-label) {
+				translate: 1px 1px;
+			}
+		}
+
+		&:focus-visible {
+			outline: 1px dotted currentColor;
+			outline-offset: -4px;
+		}
+	}
+
+	.button--primary:not(:disabled) {
+		box-shadow: 0 0 0 1px currentColor, var(--retro-raised);
+	}
+
+	:is(.kw-audio-editor__fullscreen, .kw-audio-editor__chrome-drawer-toggle, .kw-audio-editor__search-compact-trigger,
+		.kw-audio-editor__project-tab, .kw-audio-editor__project-tab-new,
+		.application-header__windows-control, .dialog-header__windows-control,
+		.editor-skin-carousel__step, .editor-skin-preview-actions button) {
+		background-color: var(--toolbar-button-bg);
+		color: var(--text);
+
+		&:hover {
+			background-color: var(--toolbar-button-hover);
+		}
+	}
+}
+
+body[data-editor-skin='retro'] :is(.dropdown__menu, .audio-editor-effect-preset-menu-layer .context-menu) {
+	border-radius: 0;
+	box-shadow: var(--retro-raised), 2px 2px 6px #0005;
+}
+
+@media (forced-colors: active) {
+	#kw-audio-editor-design-system[data-editor-skin='retro'] :is(.button, .transport-button, .tool-button,
+		.toggle-tool-button, .toggle-button):not(:focus-visible) {
+		outline: 1px solid ButtonText;
+		outline-offset: -1px;
+	}
+}

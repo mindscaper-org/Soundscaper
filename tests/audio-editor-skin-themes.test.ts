@@ -20,7 +20,7 @@ test('Default and high contrast skins use the original theme objects without mut
 });
 
 test('every decorative skin has readable text, button states and distinct clip identities', () => {
-	for (const skin of ['sakura', 'lilac', 'techno'] as const) {
+	for (const skin of ['sakura', 'lilac', 'techno', 'retro'] as const) {
 		for (const mode of ['light', 'dark'] as const) {
 			const theme = resolveSkinTheme(skin, mode);
 			for (const surface of Object.values(theme.background.surface)) {

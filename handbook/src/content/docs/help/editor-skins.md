@@ -15,6 +15,8 @@ Open **Edit → Preferences → Appearance** and select a skin:
 - **Sakura** combines cherry blossoms, pink accents, and rounded lettering.
 - **Lilac** uses cool purples and layered violet textures.
 - **Techno** combines blue circuit graphics with monospaced lettering.
+- **Retro** takes its cues from Windows 95 with square beveled buttons, navy
+  title bars, and a teal timeline.
 
 Choose **Light**, **Dark**, or **Follow system theme** separately. Each skin has
 both light and dark versions. **Clip style** remains a separate choice; the
@@ -27,8 +29,9 @@ content, or workspace layout.
 ## Try a skin from a link {#try-a-skin-from-a-link}
 
 Add `?useskin=sakura` to an editor URL to temporarily preview Sakura. Use
-`default`, `sakura`, `lilac`, or `techno` as the value. If the URL already has a
-query parameter, append `&useskin=sakura` instead. An unknown value is ignored.
+`default`, `sakura`, `lilac`, `techno`, or `retro` as the value. If the URL
+already has a query parameter, append `&useskin=sakura` instead. An unknown
+value is ignored.
 
 A URL preview does not replace your saved skin, even if you change another
 preference. Reloading the preview URL keeps previewing it; visiting without the
