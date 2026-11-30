@@ -64,7 +64,7 @@ export function legacyMidiClips(
 	score: MidiClipData, instrument: LegacyInstrument, nextId: () => number,
 	{ timing, varispeed, groupID, nativeBeatAtTime, clipSynth, crossfades, rack, mix }: MidiClipProjection,
 ): string[] {
-	if (clip.reversed || clip.stretchToTempo || clip.warpMap
+	if (clip.reversed || clip.warpMap
 		|| clip.avLinkId || clip.binItemId
 		|| Object.keys(clip.opaqueExtensions).some((key) => key !== MIDI_EXTENSION_KEY && key !== MIDI_COMPACT_SCORE_KEY)) {
 		unsupportedMidi('clip processing or links');

@@ -17,6 +17,8 @@ for (const ratio of [2]) test(`MIDI linked pitch finishing report speed ${ratio}
 	const bytes = writeMidiFile({ sampleRate: 48000, tempos: [], signatures: [], tracks: [{ name: 'Pitch programme', durationFrames: 96000, notes: [{ id: 'n', pitch: 69, velocity: 100, channel: 0, startFrame: 0, durationFrames: 96000 }] }] });
 	await importFiles(editor, [{ name: 'Pitch programme.mid', mimeType: 'audio/midi', buffer: Buffer.from(bytes) }]);
 	const properties = await openClipProperties(page, editor, clipByName(editor, 'Pitch programme'));
+	await chooseClipMediaSetting(properties, 'Stretch with project tempo changes');
+	await expectClipMediaSettingChecked(properties, 'Stretch with project tempo changes', true);
 	await chooseClipMediaSetting(properties, 'Link pitch and tempo');
 	await expectClipMediaSettingChecked(properties, 'Link pitch and tempo', true);
 	await commitInput(clipField(properties, 'speedRatio'), String(ratio * 100));

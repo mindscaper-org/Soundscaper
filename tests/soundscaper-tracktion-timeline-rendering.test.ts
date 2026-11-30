@@ -7,6 +7,7 @@ import { decodeAudacityProjectTree } from '../src/common/editor/aup4-conversion.
 import { upgradeAudacityProjectDatabase } from '../src/common/editor/aup4-database.js';
 import { createAudioPreviewProject } from '../src/common/editor/engine/audio-preview-project.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
+import { createMidiClip, createMidiTrack } from '../src/common/editor/midi-factory.ts';
 import { CROSS_PRODUCT_HANDOFF_PROVENANCE_KEY, createCrossProductHandoffProvenance } from '../src/common/transfer/cross-product-handoff-provenance.ts';
 import { importSoundscaperAudacityProject } from '../src/soundscaper/editor-audacity-project-import.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -149,6 +150,21 @@ test('the saved tempo-match flag uses the canonical timing for Tracktion playbac
 	assert.equal(edit, buildLegacyTracktionEdit(project, { timelineOnly: true }).edit);
 	assert.match(edit, /<AUDIOCLIP[^>]+speed="1.5"[^>]+elastiqueMode="15"/u);
 	assert.throws(() => buildLegacyTracktionEdit(withFlag), /automatic clip tempo matching/u);
+});
+
+test('Tracktion synthesizes the same MIDI notes with the tempo-match flag enabled', () => {
+	const clip = createMidiClip({ id: 'notes', sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000,
+		notes: [{ id: 'note', pitch: 69, startFrame: 0, durationFrames: 48_000, channel: 0, velocity: 100 }] });
+	const project = createSoundscaperProject({ sampleRate: 48_000, clips: [clip],
+		sources: [{ id: 'source', frameCount: 48_000, channelCount: 1 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })],
+	});
+	const flagged = { ...project, clips: project.clips.map(clip => ({ ...clip, stretchToTempo: true })) };
+	const { edit, omitMedia } = buildLegacyTracktionEdit(flagged, { timelineOnly: true });
+	assert.equal(edit, buildLegacyTracktionEdit(project, { timelineOnly: true }).edit);
+	assert.match(edit, /<MIDICLIP\b/u);
+	assert.equal(omitMedia('source'), true);
+	assert.throws(() => buildLegacyTracktionEdit(flagged), /automatic clip tempo matching/u);
 });
 
 test('renders staged macro audio with the source buffers from the loaded preview', async () => {

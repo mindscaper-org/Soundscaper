@@ -198,6 +198,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const trackClips = (!previewTracks || previewTracks.has(track.id) ? track.clipIds : []).map((clipId) => {
 			const clip = clips.get(clipId);
 			if (clip?.kind !== 'audio') return unsupported('non-audio clips');
+			if (!timelineOnly && clip.stretchToTempo) unsupported('automatic clip tempo matching in native Edit conversion');
 			if (clip.anchor === 'musical') {
 				const { timelineStartFrame, durationFrames } = resolveRuntimeClipProjection(project, clip, timing);
 				return { ...clip, timelineStartFrame, durationFrames };
@@ -329,7 +330,6 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	const { sampleRate } = project;
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (durationFrames === undefined || timelineStartFrame === undefined) unsupported('unresolved audio clips');
-	if (!timelineOnly && clip.stretchToTempo) unsupported('automatic clip tempo matching in native Edit conversion');
 	const extensions = readClipLoop(clip) ? withoutClipLoop(clip.opaqueExtensions) : clip.opaqueExtensions;
 	if (clip.avLinkId || (!timelineOnly && clip.binItemId)
 		|| (Object.keys(extensions).length && !(timelineOnly && hasOnlyAudacityClipMetadata(extensions)))) unsupported('audio clip processing or links');
