@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { desktopLegacyNativeAddonIncluded } from './desktop-product-package-files.mjs';
+
 /**
  * Bind an extracted package runtime to the independently verified payload audit.
  * @param {*} packageAudit
@@ -16,7 +18,9 @@ export function validateMilestone5PackagePayloadBinding(
 ) {
 	const targetId = packageAudit.targetId;
 	const runtime = packageAudit.runtimeManifest.value;
-	if (engineeringScope?.payloadProducts?.includes('soundscaper') !== false) {
+	if (!desktopLegacyNativeAddonIncluded(packageAudit.productId, runtime.nativeHarnessPreparation)) {
+		assert(runtime.nativeAddons === null, 'Milestone 5 Soundscaper package retains a legacy native addon.');
+	} else if (engineeringScope?.payloadProducts?.includes('soundscaper') !== false) {
 		const nativeManifest = payloadAudit.manifests.nativeAddon;
 		const nativeTarget = exactTarget(nativeManifest, targetId, 'native addon');
 		const nativeDigest = payloadAudit.inputDigests[inputPaths.nativeAddonPayload]?.sha256;

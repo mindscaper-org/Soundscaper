@@ -51,6 +51,7 @@ async function packagedResources(context) {
 	const stageManifestPath = join(root, 'stage-manifest.json');
 	await writeFile(stageManifestPath, `${JSON.stringify({
 		productId: 'soundscaper',
+		nativeHarnessPreparation: true,
 		applicationVersionChannel: 'candidate',
 		releaseChannel: 'candidate',
 		target: { platform: 'linux', arch: 'x64' },
@@ -70,7 +71,9 @@ async function stagedBuildTree(context) {
 		outputRoot: join(root, '.desktop-build', 'runtime', 'native', BUILT_TARGET),
 	});
 	const stageManifestPath = join(root, '.desktop-build/stage-manifest.json');
-	await writeFile(stageManifestPath, `${JSON.stringify({ nativeAddons: nativeAddonPayloadStageSummary(release) }, null, 2)}\n`);
+	await writeFile(stageManifestPath, `${JSON.stringify({
+		productId: 'soundscaper', nativeHarnessPreparation: true, nativeAddons: nativeAddonPayloadStageSummary(release),
+	}, null, 2)}\n`);
 	return { root, stageManifestPath };
 }
 
@@ -112,7 +115,7 @@ test('beforePack refuses a staged native payload that is not the target being pa
 	);
 });
 
-test('beforePack accepts only the intentional legacy-addon absence in Stable Soundscaper', async (context) => {
+test('beforePack rejects the legacy addon in ordinary Soundscaper preview and stable stages', async (context) => {
 	const root = temporaryRoot(context, 'soundscaper-stable-staged-target-');
 	const stageManifestPath = join(root, 'stage-manifest.json');
 	const stable = {
@@ -130,7 +133,8 @@ test('beforePack accepts only the intentional legacy-addon absence in Stable Sou
 
 	await writeFile(stageManifestPath, `${JSON.stringify({
 		...stable,
-		applicationVersionChannel: 'candidate',
+		applicationVersionChannel: 'candidate', releaseChannel: 'candidate',
+		nativeAddons: { target: BUILT_TARGET },
 	}, null, 2)}\n`);
 	await assert.rejects(
 		() => verifyStagedNativeAddonBeforePack({
@@ -138,7 +142,7 @@ test('beforePack accepts only the intentional legacy-addon absence in Stable Sou
 			stageManifestPath,
 			packagedTarget: BUILT_TARGET,
 		}),
-		/Stable Soundscaper desktop stage has invalid legacy native-addon state/iu,
+		/Soundscaper desktop stage has invalid legacy native-addon state/iu,
 	);
 });
 
@@ -157,15 +161,15 @@ test('afterPack refuses a packaged native payload that is not the target being p
 	);
 });
 
-test('afterPack accepts a Stable Soundscaper package only when the legacy addon is absent', async (context) => {
+test('afterPack rejects retired addon bytes in an ordinary Soundscaper preview', async (context) => {
 	const root = temporaryRoot(context, 'soundscaper-stable-packaged-target-');
 	const resources = join(root, 'resources');
 	const stageManifestPath = join(root, 'stage-manifest.json');
 	mkdirSync(join(resources, 'runtime', 'native'), { recursive: true });
 	await writeFile(stageManifestPath, `${JSON.stringify({
 		productId: 'soundscaper',
-		applicationVersionChannel: 'stable',
-		releaseChannel: 'stable',
+		applicationVersionChannel: 'candidate',
+		releaseChannel: 'candidate',
 		target: { platform: 'linux', arch: 'x64' },
 		nativeAddons: null,
 	}, null, 2)}\n`);
@@ -173,4 +177,11 @@ test('afterPack accepts a Stable Soundscaper package only when the legacy addon 
 		packagingContext(root, resources, X64),
 		{ repositoryRoot: root, stageManifestPath },
 	), null);
+	const leaked = join(resources, 'runtime', 'native', BUILT_TARGET);
+	mkdirSync(leaked, { recursive: true });
+	await writeFile(join(leaked, 'soundscaper_helper.node'), 'retired addon fixture');
+	await assert.rejects(verifyPackagedNativeAddonResources(
+		packagingContext(root, resources, X64),
+		{ repositoryRoot: root, stageManifestPath },
+	), /invalid legacy native-addon state/iu);
 });

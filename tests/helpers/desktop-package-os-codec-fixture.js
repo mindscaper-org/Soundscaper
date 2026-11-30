@@ -24,11 +24,9 @@ export async function osCodecPackageTree(context, target) {
 	const root = await mkdtemp(join(tmpdir(), 'desktop-package-os-codec-'));
 	context.after(() => rm(root, { recursive: true, force: true }));
 	const resourcesRoot = join(root, 'resources');
-	const nativePrefix = `runtime/native/${target}`;
 	const professionalPrefix = `runtime/native/soundscaper-professional-host/${target}`;
 	const payloads = {
 		'app.asar': Buffer.from('authenticated application'),
-		[`${nativePrefix}/native-addon-payload-manifest.json`]: Buffer.from('native manifest'),
 		[`${professionalPrefix}/soundscaper-professional-native-payload-manifest.json`]:
 			Buffer.from('professional manifest'),
 	};
@@ -51,10 +49,7 @@ export async function osCodecPackageTree(context, target) {
 		desktopNotices: {
 			professionalNative: typedUnavailableSoundscaperProfessionalNativeNotices(target),
 		},
-		nativeAddons: {
-			target, status: 'ci-generated', payload: null, buildResult: null,
-			payloadManifest: { sha256: descriptor(`${nativePrefix}/native-addon-payload-manifest.json`).sha256 },
-		},
+		nativeAddons: null,
 		soundscaperProfessionalNative: {
 			target, status: 'ci-generated', blockedBy: null, payload: null,
 			payloadManifest: descriptor(

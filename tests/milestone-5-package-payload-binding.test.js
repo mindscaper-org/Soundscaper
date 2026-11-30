@@ -18,6 +18,11 @@ test('Soundscaper package audit binds the native payload closure', () => {
 	assert.doesNotThrow(() => validateMilestone5PackagePayloadBinding(
 		fixture.packageAudit, fixture.payloadAudit, INPUT_PATHS,
 	));
+	const leakedAddon = structuredClone(fixture.packageAudit);
+	leakedAddon.runtimeManifest.value.nativeAddons = {};
+	assert.throws(() => validateMilestone5PackagePayloadBinding(
+		leakedAddon, fixture.payloadAudit, INPUT_PATHS,
+	), /retains a legacy native addon/iu);
 	const changed = structuredClone(fixture.packageAudit);
 	changed.runtimeManifest.value.soundscaperProfessionalNative.payload.sha256 = 'b'.repeat(64);
 	assert.throws(() => validateMilestone5PackagePayloadBinding(
@@ -51,11 +56,7 @@ test('Framescaper package audit binds media, OpenFX and isolation payload closur
 
 function soundscaperFixture() {
 	const payloadAudit = basePayloadAudit();
-	const native = payload('native/addon.node', 'addon.node');
 	const professional = payload('native/professional.node', 'professional.node');
-	payloadAudit.manifests.nativeAddon.targets = [{
-		id: 'linux-x64', status: 'built', blockedBy: null, payload: native.source,
-	}];
 	payloadAudit.manifests.soundscaperProfessional.targets = [{
 		id: 'linux-x64', status: 'built', blockedBy: null,
 		sourceAuthentication: { status: 'authenticated' }, payload: professional.source,
@@ -69,10 +70,7 @@ function soundscaperFixture() {
 			productId: 'soundscaper',
 			targetId: 'linux-x64',
 			runtimeManifest: { value: {
-				nativeAddons: {
-					target: 'linux-x64', status: 'built', blockedBy: null,
-					payloadManifest: { id: 'native', sha256: DIGEST }, payload: native.packaged,
-				},
+				nativeAddons: null,
 				soundscaperProfessionalNative: {
 					target: 'linux-x64', targetSource: 'declared', status: 'built', blockedBy: null,
 					payloadManifest: { id: 'professional', byteLength: 11, sha256: DIGEST },

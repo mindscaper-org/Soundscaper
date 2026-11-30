@@ -341,15 +341,14 @@ test('Soundscaper emitted ONNX worker retains accelerated per-job loaders and sh
 		job: { descriptor: { entrypoint: '/authenticated/runtime.js' } } }), /authenticated WebGPU/u);
 });
 
-test('Stable Soundscaper excludes the legacy development native-addon fixture', () => {
-	const stable = { applicationVersionChannel: 'stable', releaseChannel: 'stable' };
-	assert.equal(desktopLegacyNativeAddonIncluded('soundscaper', stable), false);
-	assert.equal(desktopProductConfigFiles('soundscaper', stable)
+test('Soundscaper includes the retired addon only in the explicit native test harness', () => {
+	assert.equal(desktopLegacyNativeAddonIncluded('soundscaper'), false);
+	assert.equal(desktopProductConfigFiles('soundscaper')
 		.includes('config/native-addon-payload-manifest.json'), false);
-	assert.equal(desktopLegacyNativeAddonIncluded('soundscaper', {
-		applicationVersionChannel: 'candidate', releaseChannel: 'candidate',
-	}), true);
-	assert.equal(desktopLegacyNativeAddonIncluded('framescaper', stable), true);
+	assert.equal(desktopLegacyNativeAddonIncluded('soundscaper', true), true);
+	assert.equal(desktopProductConfigFiles('soundscaper', true)
+		.includes('config/native-addon-payload-manifest.json'), true);
+	assert.equal(desktopLegacyNativeAddonIncluded('framescaper'), true);
 });
 
 test('Soundscaper staged entry sources have no callable Framescaper product surface', async (context) => {

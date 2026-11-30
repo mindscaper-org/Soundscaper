@@ -319,10 +319,7 @@ export function validateDesktopRuntimeManifests(
 		validateDesktopAssistanceRuntimeDistributionSummary(
 			manifest.value.assistanceRuntimeDistribution, targetId,
 		);
-		validateDesktopNativeAddonSummary(manifest, targetId, {
-			stableSoundscaper: identity?.[1] === 'soundscaper'
-				&& options.stableSoundscaper === true,
-		});
+		validateDesktopNativeAddonSummary(manifest, targetId);
 		if (identity?.[1] === 'framescaper') {
 			validateFramescaperNativeHostSummary(manifest, targetId);
 			validateFramescaperProfessionalNativeSummary(manifest.value.soundscaperProfessionalNative,
@@ -367,11 +364,10 @@ export function validateFramescaperNativeHostSummary(manifest, targetId) {
  * checked against the target its filename declares. Package assembly requires
  * a declared target; a summary that fell back to the build host is local-only.
  */
-export function validateDesktopNativeAddonSummary(manifest, targetId, options = {}) {
+export function validateDesktopNativeAddonSummary(manifest, targetId) {
 	const summary = manifest.value.nativeAddons;
-	if (options.stableSoundscaper === true) {
-		assert(manifest.value.productId === 'soundscaper' && summary === null,
-			`${manifest.name} Stable Soundscaper retains the legacy development native addon.`);
+	if (manifest.value.productId === 'soundscaper') {
+		assert(summary === null, `${manifest.name} retains the legacy development native addon.`);
 		return;
 	}
 	assert(summary && typeof summary === 'object',

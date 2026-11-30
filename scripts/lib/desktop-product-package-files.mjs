@@ -103,20 +103,18 @@ const SOUNDSCAPER_RUNTIME_PACKAGE_IMPORTS = new Set([
 	'#desktop-runtime/helper-contract',
 ]);
 
-export function desktopProductConfigFiles(productIdValue, metadata = null) {
+export function desktopProductConfigFiles(productIdValue, nativeHarnessPreparation = false) {
 	const productId = desktopPackageProduct(productIdValue);
-	return desktopLegacyNativeAddonIncluded(productId, metadata)
+	return desktopLegacyNativeAddonIncluded(productId, nativeHarnessPreparation)
 		? PRODUCT_CONFIG_FILES[productId]
 		: Object.freeze(PRODUCT_CONFIG_FILES[productId].filter((path) => (
 			path !== 'config/native-addon-payload-manifest.json'
 		)));
 }
 
-export function desktopLegacyNativeAddonIncluded(productIdValue, metadata = null) {
+export function desktopLegacyNativeAddonIncluded(productIdValue, nativeHarnessPreparation = false) {
 	const productId = desktopPackageProduct(productIdValue);
-	return productId !== 'soundscaper'
-		|| metadata?.applicationVersionChannel !== 'stable'
-		|| metadata?.releaseChannel !== 'stable';
+	return productId !== 'soundscaper' || nativeHarnessPreparation === true;
 }
 
 export function desktopProductRuntimeFiles(productIdValue, filesValue) {

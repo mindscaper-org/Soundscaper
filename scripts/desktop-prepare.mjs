@@ -110,7 +110,7 @@ async function main() {
 	const productMetadata = resolveProductDesktopMetadata(PRODUCT_ID, releaseLines);
 	const sourceRevision = resolveDesktopSourceRevision();
 	const nativeHarnessPreparation = resolveNativeHarnessPreparation();
-	const legacyNativeAddonIncluded = desktopLegacyNativeAddonIncluded(PRODUCT_ID, productMetadata);
+	const legacyNativeAddonIncluded = desktopLegacyNativeAddonIncluded(PRODUCT_ID, nativeHarnessPreparation);
 	await assertFile(resolve(ROOT, 'desktop/main.mjs'), 'desktop/main.mjs');
 	await assertFile(resolve(ROOT, 'desktop/preload.mjs'), 'desktop/preload.mjs');
 	// Resolve and verify native payload authority before destroying the previous
@@ -404,7 +404,7 @@ async function stageApplication(
 		'Packaged desktop runtime cannot exceed its compiled closure.');
 	await writeJson(resolve(APP_ROOT, 'desktop/product.json'), productMetadata);
 	await mkdir(resolve(APP_ROOT, 'config'), { recursive: true });
-	for (const register of desktopProductConfigFiles(PRODUCT_ID, productMetadata)) {
+	for (const register of desktopProductConfigFiles(PRODUCT_ID, nativeHarnessPreparation)) {
 		const verifiedBytes = register === 'config/assistance-runtime-family-supply-candidates.json'
 			? assistanceRuntimeFamilies.manifestBytes
 			: register === 'config/assistance-kokoro-g2p-runtime-manifest.json'

@@ -20,6 +20,7 @@ import {
 import { assertDesktopFdkAacFiles } from './lib/desktop-fdk-aac-staging.mjs';
 import { verifyDesktopOsAudioCodecNativePackageTree } from './lib/desktop-os-audio-codec-native-package-verification.mjs';
 import { verifyStagedYabridge } from './lib/yabridge-staging.mjs';
+import { desktopLegacyNativeAddonIncluded } from './lib/desktop-product-package-files.mjs';
 import {
 	nativeAddonPayloadOutputRoot,
 	nativeAddonPayloadTargetForPackagingContext,
@@ -216,12 +217,9 @@ export async function auditStagedDesktopCodecPolicy({ repositoryRoot, stageManif
 export async function verifyStagedNativeAddonBeforePack({ repositoryRoot, stageManifestPath, packagedTarget }) {
 	const stage = JSON.parse(await readFile(stageManifestPath, 'utf8'));
 	const staged = stage?.nativeAddons;
-	const stableSoundscaperSelected = stage?.productId === 'soundscaper'
-		&& (stage.applicationVersionChannel === 'stable' || stage.releaseChannel === 'stable');
-	if (stableSoundscaperSelected) {
-		if (stage.applicationVersionChannel !== 'stable' || stage.releaseChannel !== 'stable'
-			|| staged !== null) {
-			throw new Error('The Stable Soundscaper desktop stage has invalid legacy native-addon state.');
+	if (!desktopLegacyNativeAddonIncluded(stage?.productId, stage?.nativeHarnessPreparation)) {
+		if (staged !== null) {
+			throw new Error('The Soundscaper desktop stage has invalid legacy native-addon state.');
 		}
 		return null;
 	}

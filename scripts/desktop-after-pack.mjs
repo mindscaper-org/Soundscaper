@@ -20,6 +20,7 @@ import {
 	auditDesktopFfmpegAbsence,
 } from './lib/desktop-codec-policy.mjs';
 import { assertDesktopFdkAacFiles } from './lib/desktop-fdk-aac-staging.mjs';
+import { desktopLegacyNativeAddonIncluded } from './lib/desktop-product-package-files.mjs';
 import { verifyDesktopOsAudioCodecNativePackageTree } from './lib/desktop-os-audio-codec-native-package-verification.mjs';
 import { verifyPackagedElectronAlternateFfmpeg } from './lib/electron-alternate-ffmpeg.mjs';
 import { OS_AUDIO_CODEC_NATIVE_RUNTIME_PREFIX } from '../desktop/os-audio-codec-native-payload.mjs';
@@ -322,13 +323,10 @@ export async function verifyPackagedNativeAddonResources(context, dependencies =
 		.map(({ name }) => name);
 	const productId = packagingProductId(context);
 	const stageTarget = `${stage?.target?.platform}-${stage?.target?.arch}`;
-	const stableSoundscaperSelected = productId === 'soundscaper'
-		&& (stage?.applicationVersionChannel === 'stable' || stage?.releaseChannel === 'stable');
-	if (stableSoundscaperSelected) {
+	if (!desktopLegacyNativeAddonIncluded(productId, stage?.nativeHarnessPreparation)) {
 		if (stage.productId !== productId || stageTarget !== packagedTarget
-			|| stage.applicationVersionChannel !== 'stable' || stage.releaseChannel !== 'stable'
 			|| stage.nativeAddons !== null || targets.length !== 0) {
-			throw new Error('Packaged Stable Soundscaper resources have invalid legacy native-addon state.');
+			throw new Error('Packaged Soundscaper resources have invalid legacy native-addon state.');
 		}
 		return null;
 	}

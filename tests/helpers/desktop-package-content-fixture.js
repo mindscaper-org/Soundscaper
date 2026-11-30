@@ -66,6 +66,7 @@ export async function packageTree(context, { professionalBuilt = false } = {}) {
 	const runtimeManifest = {
 		schemaVersion: 1,
 		productId: 'soundscaper',
+		nativeHarnessPreparation: true,
 		applicationVersion: '1.0.0-rc.1',
 		sourceRevision: REVISION,
 		target: { platform: 'linux', arch: 'x64' },

@@ -7,6 +7,7 @@ import { lstat, open, readFile, readdir, readlink, realpath, writeFile } from 'n
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 import { assertDesktopPackageCodecPayload } from './desktop-codec-policy.mjs';
+import { desktopLegacyNativeAddonIncluded } from './desktop-product-package-files.mjs';
 import { assertAssistanceNativeRuntimeClosure } from './desktop-package-assistance-closure.mjs';
 import { assertDesktopPackageAssistanceFamilies } from './desktop-package-assistance-families.mjs';
 import { assertDesktopPackageOsAudioCodecClosure } from './desktop-package-os-audio-codec-closure.mjs';
@@ -224,9 +225,9 @@ async function assertRuntimePayloadClosure(runtime, files, dependencies, resourc
 	assertDesktopPackageCodecPayload(runtime, files, nativeTarget, requireFile);
 	const nativePrefix = `runtime/native/${nativeTarget}/`;
 	const native = runtime.nativeAddons;
-	if (stableSoundscaperRuntime(runtime)) {
+	if (!desktopLegacyNativeAddonIncluded(runtime.productId, runtime.nativeHarnessPreparation)) {
 		if (native !== null) {
-			throw new Error('Stable Soundscaper retains the legacy native-addon development fixture.');
+			throw new Error('Soundscaper retains the legacy native-addon development fixture.');
 		}
 		expectedByPrefix.set(nativePrefix, new Set());
 	} else {
@@ -436,12 +437,6 @@ function validateRuntimeManifest(value, productId, targetId) {
 		|| (value.sourceRevision !== null && !SOURCE_REVISION.test(String(value.sourceRevision)))) {
 		throw new Error('The desktop runtime manifest has invalid package identity.');
 	}
-}
-
-function stableSoundscaperRuntime(value) {
-	return value.productId === 'soundscaper'
-		&& value.applicationVersionChannel === 'stable'
-		&& value.releaseChannel === 'stable';
 }
 
 function canonicalJson(bytes, label) {

@@ -187,7 +187,7 @@ test('desktop packaging carries the same register that production startup import
 	const { desktopProductConfigFiles } = await import(
 		'../scripts/lib/desktop-product-package-files.mjs'
 	);
-	assert.match(prepare, /desktopProductConfigFiles\(PRODUCT_ID, productMetadata\)/u);
+	assert.match(prepare, /desktopProductConfigFiles\(PRODUCT_ID, nativeHarnessPreparation\)/u);
 	assert.ok(desktopProductConfigFiles('soundscaper').includes(
 		'config/assistance-runtime-family-supply-candidates.json',
 	));

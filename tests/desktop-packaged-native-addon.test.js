@@ -28,7 +28,7 @@ async function packagedResources(context, target = BUILT_TARGET) {
 	context.after(() => rm(root, { recursive: true, force: true }));
 	const resources = join(root, 'resources');
 	const stageManifestPath = join(root, 'stage-manifest.json');
-	await writeFile(stageManifestPath, `${JSON.stringify({ desktopCodecPolicy: DESKTOP_CODEC_POLICY })}\n`);
+	await writeFile(stageManifestPath, `${JSON.stringify({ desktopCodecPolicy: DESKTOP_CODEC_POLICY, nativeHarnessPreparation: true })}\n`);
 	const release = await verifyNativeAddonPayloadManifest({ repositoryRoot: process.cwd(), target });
 	const nativeRoot = join(resources, `runtime/native/${target}`);
 	await stageVerifiedNativeAddonPayload({ release, outputRoot: nativeRoot });

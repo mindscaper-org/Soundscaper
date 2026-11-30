@@ -253,27 +253,26 @@ test('the stable release channel activates professional-native refusal in the as
 	const preview = structuredClone(pending);
 	preview.value.applicationVersionChannel = 'candidate';
 	preview.value.releaseChannel = 'candidate';
+	assert.doesNotThrow(() => validateDesktopRuntimeManifests([preview], ['soundscaper']));
 	preview.value.nativeAddons = {
 		target: 'linux-x64', targetSource: 'declared', status: 'built', blockedBy: null,
 		payload: { name: 'soundscaper_helper.node', byteLength: 1, sha256: 'a'.repeat(64) },
 	};
-	assert.doesNotThrow(() => validateDesktopRuntimeManifests([preview], ['soundscaper']));
+	assert.throws(() => validateDesktopRuntimeManifests([preview], ['soundscaper']), /legacy development native addon/iu);
 });
 
-test('stable Soundscaper assembly rejects the legacy development addon summary', () => {
+test('Soundscaper assembly rejects the legacy development addon summary', () => {
 	const manifest = {
 		name: 'runtime-manifest-soundscaper-linux-x64.json',
 		value: { productId: 'soundscaper', nativeAddons: null },
 	};
-	assert.doesNotThrow(() => validateDesktopNativeAddonSummary(
-		manifest, 'linux-x64', { stableSoundscaper: true },
-	));
+	assert.doesNotThrow(() => validateDesktopNativeAddonSummary(manifest, 'linux-x64'));
 	manifest.value.nativeAddons = {
 		target: 'linux-x64', targetSource: 'declared', status: 'built',
 		blockedBy: null, payload: { name: 'soundscaper_helper.node' },
 	};
 	assert.throws(() => validateDesktopNativeAddonSummary(
-		manifest, 'linux-x64', { stableSoundscaper: true },
+		manifest, 'linux-x64',
 	), /legacy development native addon/iu);
 });
 

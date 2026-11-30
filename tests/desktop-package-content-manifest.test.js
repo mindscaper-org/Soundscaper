@@ -79,7 +79,7 @@ test('Stable Soundscaper admits no legacy native-addon manifest or helper payloa
 	const stableNotices = await addStableProfessionalNotices(stable);
 	Object.assign(stable.runtimeManifest, {
 		applicationVersion: '1.0.0', applicationVersionChannel: 'stable',
-		releaseChannel: 'stable', nativeAddons: null,
+		releaseChannel: 'stable', nativeHarnessPreparation: false, nativeAddons: null,
 	});
 	await writeJson(stable.runtimeManifestPath, stable.runtimeManifest);
 	const written = await writeDesktopPackageContentManifest({
@@ -93,7 +93,7 @@ test('Stable Soundscaper admits no legacy native-addon manifest or helper payloa
 	const missingAuthority = await addStableProfessionalNotices(missingNotices, { writeNotices: false });
 	Object.assign(missingNotices.runtimeManifest, {
 		applicationVersion: '1.0.0', applicationVersionChannel: 'stable',
-		releaseChannel: 'stable', nativeAddons: null,
+		releaseChannel: 'stable', nativeHarnessPreparation: false, nativeAddons: null,
 	});
 	await writeJson(missingNotices.runtimeManifestPath, missingNotices.runtimeManifest);
 	await assert.rejects(writeDesktopPackageContentManifest({
@@ -106,7 +106,7 @@ test('Stable Soundscaper admits no legacy native-addon manifest or helper payloa
 	const smuggledNotices = await addStableProfessionalNotices(smuggled);
 	Object.assign(smuggled.runtimeManifest, {
 		applicationVersion: '1.0.0', applicationVersionChannel: 'stable',
-		releaseChannel: 'stable', nativeAddons: null,
+		releaseChannel: 'stable', nativeHarnessPreparation: false, nativeAddons: null,
 	});
 	await writeJson(smuggled.runtimeManifestPath, smuggled.runtimeManifest);
 	await assert.rejects(writeDesktopPackageContentManifest({
