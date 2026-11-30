@@ -41,7 +41,7 @@ import type { TracktionProjectLibrary } from './tracktion-project-library.ts';
 import { TracktionProjectService } from './tracktion-project-service.ts';
 import { registerTracktionSharing } from './tracktion-sharing.ts';
 import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels, tracktionRenderFileChannels } from './tracktion-snapshot-render.ts';
-import { startTracktionUtilitySession } from './tracktion-utility-session.ts';
+import { prepareTracktionUtilitySession, startTracktionUtilitySession } from './tracktion-utility-session.ts';
 import { registerTracktionVampIpc, TRACKTION_VAMP_REQUEST, type TracktionVampRuntime } from './tracktion-vamp-ipc.ts';
 import { desktopWindowOptions, hideNativeWindowButtons } from './window-chrome.mjs';
 
@@ -152,9 +152,10 @@ export async function openTracktionWindow(options: {
 	});
 
 	let denoise: TracktionAiDenoiseHost | undefined;
+	const utilityEntry = options.utilityEntry ?? resolve(import.meta.dirname, 'tracktion-utility-process.ts');
+	const effectHost = options.pluginLibrary ?? options.offlineEffects;
 	const startPeer = (launch: Omit<TracktionLaunch, 'executable' | 'mode'> & ({ mode: 'open' } | { mode: 'create'; sampleRate: number })) => startTracktionUtilitySession(
-		utilityProcess.fork, options.utilityEntry ?? resolve(import.meta.dirname, 'tracktion-utility-process.ts'), { ...launch, executable },
-		options.pluginLibrary ?? options.offlineEffects, denoise,
+		utilityProcess.fork, utilityEntry, { ...launch, executable }, effectHost, denoise,
 	);
 	const archives = createTracktionArchiveUploads<TracktionPlaybackArchiveProjection, TracktionOpenedProject>(options.scratchRoot, 'playback');
 	const audioPreferences = tracktionAudioPreferences(join(app.getPath('userData'), 'Tracktion Audio Setup.json'));
@@ -171,6 +172,10 @@ export async function openTracktionWindow(options: {
 			}
 		},
 		startPeer,
+		preparePlaybackPeer() {
+			const prepared = prepareTracktionUtilitySession(utilityProcess.fork, utilityEntry, effectHost, denoise);
+			return { startPeer: launch => prepared.start({ ...launch, executable }), close: prepared.close };
+		},
 	});
 	const trust = {
 		windowFor: () => window.isDestroyed() ? null : window,

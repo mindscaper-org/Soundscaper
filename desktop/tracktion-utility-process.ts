@@ -7,8 +7,12 @@ import { TracktionRejectedCommand, type TracktionCommand } from './tracktion-pee
 import { launchTracktionPeer } from './tracktion-peer.ts';
 
 const parent: ParentPort | null = process.parentPort;
-const [mode, executable, projectDirectory, stateDirectory, exchangeDirectory, rate, clipboardDirectory, ...extra] = process.argv.slice(2);
-if (!parent || !executable || !projectDirectory || !stateDirectory || !exchangeDirectory || extra.length > 0
+if (!parent) throw new Error('The Tracktion utility requires a main process.');
+const args = process.argv.slice(2);
+const received: unknown = args.length ? args : await new Promise(resolve => parent.once('message', event => { resolve(event.data); }));
+if (!Array.isArray(received) || received.some(arg => typeof arg !== 'string')) throw new Error('Invalid Tracktion utility launch.');
+const [mode, executable, projectDirectory, stateDirectory, exchangeDirectory, rate, clipboardDirectory, ...extra] = received as string[];
+if (!executable || !projectDirectory || !stateDirectory || !exchangeDirectory || extra.length > 0
 	|| (mode !== 'create' && mode !== 'open') || typeof rate !== 'string' || (mode === 'open' && rate !== '0')) {
 	throw new Error('Invalid Tracktion utility launch.');
 }

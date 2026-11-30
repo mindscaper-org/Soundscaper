@@ -13,21 +13,34 @@ import type { TracktionLaunch } from './tracktion-peer.ts';
 const READY_TIMEOUT_MS = 15_000;
 const CLOSE_TIMEOUT_MS = 4_000;
 
-/** Main supplies an authenticated executable and already granted storage roots. */
-export async function startTracktionUtilitySession(
-	fork: typeof utilityProcess.fork,
-	entry: string,
-	options: TracktionLaunch,
-	effects?: TracktionOfflineEffectHost,
-	denoise?: TracktionAiDenoiseHost,
-) {
-	const child = fork(entry, [
+function launchArguments(options: TracktionLaunch): string[] {
+	return [
 		options.mode, options.executable, options.projectDirectory,
 		options.stateDirectory, options.exchangeDirectory, String(options.mode === 'create' ? options.sampleRate : 0),
 		...(options.clipboardDirectory === undefined ? [] : [options.clipboardDirectory]),
-	], { serviceName: 'soundscaper-tracktion' });
+	];
+}
+
+/** Main supplies an authenticated executable and already granted storage roots. */
+export async function startTracktionUtilitySession(fork: typeof utilityProcess.fork, entry: string, options: TracktionLaunch,
+	effects?: TracktionOfflineEffectHost, denoise?: TracktionAiDenoiseHost) {
+	const child = fork(entry, launchArguments(options), { serviceName: 'soundscaper-tracktion' });
+	return await bindTracktionUtility(child, effects, denoise).start(options);
+}
+
+/** Start the supervisor while the requested playback Edit is being staged. */
+export function prepareTracktionUtilitySession(fork: typeof utilityProcess.fork, entry: string,
+	effects?: TracktionOfflineEffectHost, denoise?: TracktionAiDenoiseHost) {
+	const child = fork(entry, [], { serviceName: 'soundscaper-tracktion' });
+	const utility = bindTracktionUtility(child, effects, denoise);
+	return { start: (options: TracktionLaunch) => utility.start(options, launchArguments(options)), close: utility.close };
+}
+
+function bindTracktionUtility(child: ReturnType<typeof utilityProcess.fork>, effects?: TracktionOfflineEffectHost,
+	denoise?: TracktionAiDenoiseHost) {
 
 	let sequence = 0;
+	let started = false;
 	let exited = false;
 	let closed = false;
 	let pending: { resolve: (value: unknown) => void; reject: (error: Error) => void } | undefined;
@@ -51,6 +64,9 @@ export async function startTracktionUtilitySession(
 		if (!exited) child.kill();
 	}
 
+	child.once('spawn', () => {
+		if (closed) child.kill();
+	});
 	child.on('error', () => { fail(new Error('The Tracktion utility process failed.')); });
 	child.once('exit', (code) => {
 		exited = true;
@@ -113,14 +129,12 @@ export async function startTracktionUtilitySession(
 		}
 	}
 
-	await waitForReply(READY_TIMEOUT_MS);
-
 	let busy = false;
 	let clientBusy = false;
 	let preparedEffects = false;
 	let playing = false;
 	let service: Promise<void> | undefined;
-	const loadEffectState = options.allowSavedEffectState ? (digest: string) => readTracktionEffectState(options.projectDirectory, digest) : undefined;
+	let loadEffectState: ((digest: string) => Promise<Uint8Array>) | undefined;
 	async function send<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>> {
 		if (closed) throw new Error('The Tracktion utility is closed.');
 		if (busy) throw new Error('The Tracktion utility already has a command in flight.');
@@ -192,7 +206,7 @@ export async function startTracktionUtilitySession(
 		if (closing) return closing;
 		if (exited) return exit.promise;
 		cancelEffectService();
-		if (pending) fail(new Error('The Tracktion utility closed during a command.'));
+		if (!started || pending) fail(new Error('The Tracktion utility closed before finishing its current work.'));
 		if (!closed) {
 			closed = true;
 			try { child.postMessage({ kind: 'close' }); }
@@ -204,7 +218,23 @@ export async function startTracktionUtilitySession(
 		return closing;
 	}
 
-	return Object.freeze({ request, close, completion: exit.promise, get stopped() { return closed; } });
+	async function start(options: TracktionLaunch, args?: string[]) {
+		if (closed || started) throw new Error('The Tracktion utility cannot open another Edit.');
+		started = true;
+		loadEffectState = options.allowSavedEffectState ? digest => readTracktionEffectState(options.projectDirectory, digest) : undefined;
+		await waitForReply(READY_TIMEOUT_MS, args && (() => {
+			function sendLaunch() {
+				if (closed) return;
+				try { child.postMessage(args); }
+				catch { fail(new Error('The Tracktion utility could not receive its Edit.')); }
+			}
+			if (child.pid !== undefined) sendLaunch();
+			else child.once('spawn', sendLaunch);
+		}));
+		return Object.freeze({ request, close, completion: exit.promise, get stopped() { return closed; } });
+	}
+
+	return { start, close };
 }
 
 function deferred<Value>() {

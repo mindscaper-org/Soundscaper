@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,10 @@ import test, { type TestContext } from 'node:test';
 
 import type { TracktionCommand, TracktionReply } from '../desktop/tracktion-peer-contract.ts';
 import { TracktionProjectService } from '../desktop/tracktion-project-service.ts';
+import { prepareTracktionUtilitySession } from '../desktop/tracktion-utility-session.ts';
+import { createScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { writeTracktionPlaybackPcm } from '../src/soundscaper/tracktion-playback-pcm.ts';
 import { deferred } from './helpers/async-test-control.ts';
 
 function peer(stopsBeforePublication = false) {
@@ -32,7 +37,8 @@ function peer(stopsBeforePublication = false) {
 	};
 }
 
-async function projectService(context: TestContext, peers: ReturnType<typeof peer>[]) {
+async function projectService(context: TestContext, peers: ReturnType<typeof peer>[],
+	options?: Partial<Pick<ConstructorParameters<typeof TracktionProjectService>[0], 'preparePlaybackPeer'>>) {
 	const root = await mkdtemp(join(tmpdir(), 'tracktion-utility-lifecycle-'));
 	const scratchRoot = join(root, 'scratch');
 	const projects = [join(root, 'Saved'), join(root, 'Replacement')];
@@ -44,6 +50,7 @@ async function projectService(context: TestContext, peers: ReturnType<typeof pee
 	const lost: { owner: object; sessionId: string; message: string }[] = [];
 	let selected = 0;
 	const service = new TracktionProjectService({
+		...options,
 		scratchRoot, isOwnerCurrent: (caller) => caller === owner,
 		chooseCreateDirectory: async () => null, chooseOpenProject: async () => join(projects[selected]!, 'project.tracktionedit'),
 		chooseWave: async () => null, chooseExport: async () => null,
@@ -66,6 +73,76 @@ async function projectService(context: TestContext, peers: ReturnType<typeof pee
 	}
 	return { service, owner, lost, open, scratchRoot };
 }
+
+void test('the prepared utility waits for spawn and sends its Edit only once', async () => {
+	const messages: unknown[] = [];
+	const child = Object.assign(new EventEmitter(), {
+		pid: undefined as number | undefined,
+		postMessage(message: unknown) { messages.push(message); },
+		kill() { return this.pid !== undefined; },
+	});
+	const fork: Parameters<typeof prepareTracktionUtilitySession>[0] = (_entry, args) => {
+		assert.deepEqual(args, []);
+		return child as unknown as ReturnType<Parameters<typeof prepareTracktionUtilitySession>[0]>;
+	};
+	const prepared = prepareTracktionUtilitySession(fork, 'utility.js');
+	const launch = { mode: 'open', executable: '/peer', projectDirectory: '/edit', stateDirectory: '/state', exchangeDirectory: '/exchange' } as const;
+	const opening = prepared.start(launch);
+	assert.deepEqual(messages, []);
+	child.pid = 42;
+	child.emit('spawn');
+	assert.deepEqual(messages, [['open', '/peer', '/edit', '/state', '/exchange', '0']]);
+	await assert.rejects(prepared.start(launch), /cannot open another Edit/u);
+	child.emit('message', { kind: 'ready' });
+	const session = await opening;
+	const closing = session.close();
+	assert.deepEqual(messages.at(-1), { kind: 'close' });
+	child.emit('exit', 0);
+	await closing;
+});
+
+void test('detached playback prepares the utility during staging and releases it on an aborted upload', async (context) => {
+	const project = createSoundscaperProject({ sampleRate: 48_000,
+		sources: [{ id: 'source', channelCount: 1, frameCount: 64 }],
+		tracks: [{ id: 'track', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: 'source', durationFrames: 64 }],
+	});
+	const parts: Uint8Array[] = [];
+	await writeTracktionPlaybackPcm(project, { async *readSourceChunks() {
+		yield { index: 0, frames: 64, channels: [new Float32Array(64)] };
+	} }, async () => async bytes => { parts.push(bytes); });
+	const bytes = Buffer.concat(parts);
+	const events: string[] = [];
+	const { service, owner } = await projectService(context, [], {
+		preparePlaybackPeer() {
+			events.push('prepared');
+			return {
+				async startPeer() { events.push('start'); return peer(); },
+				async close() { events.push('close preparation'); },
+			};
+		},
+	});
+	for (const cancel of [true, false]) {
+		events.length = 0;
+		const signal = new AbortController();
+		const firstRead = deferred<void>();
+		const continueRead = deferred<void>();
+		const archive = createScapeArchiveByteSource({ size: bytes.length, async read({ offset, length }) {
+			firstRead.resolve();
+			await continueRead.promise;
+			return bytes.subarray(offset, offset + length);
+		} });
+		const opening = service.openPlayback(owner, archive, { playbackRate: 1, pcm: true }, signal.signal);
+		try {
+			await Promise.race([firstRead.promise, opening]);
+			assert.deepEqual(events, ['prepared']);
+			if (cancel) signal.abort();
+		} finally { continueRead.resolve(); }
+		if (cancel) await assert.rejects(opening, { name: 'AbortError' });
+		else assert.ok((await opening).sessionId);
+		assert.deepEqual(events, ['prepared', cancel ? 'close preparation' : 'start']);
+	}
+});
 
 void test('an idle Tracktion utility exit expires the visible project and permits reopening it', async (context) => {
 	const first = peer();

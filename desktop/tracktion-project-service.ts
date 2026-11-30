@@ -44,6 +44,7 @@ interface Ports {
 	readonly chooseWave: () => Promise<string | null>;
 	readonly chooseExport: (format: 'wav' | 'zip') => Promise<string | null>;
 	readonly startPeer: (launch: ProjectLaunch) => Promise<TracktionProjectPeer>;
+	readonly preparePlaybackPeer?: () => Readonly<{ startPeer: Ports['startPeer']; close: () => Promise<void> }>;
 	readonly onProjectLost?: (owner: object, sessionId: string, message: string) => void;
 }
 
@@ -371,11 +372,13 @@ export class TracktionProjectService {
 		const exchange = join(scratch, 'exchange');
 		let candidate: ActiveProject | null = null;
 		let legacyCopy: string | null = null;
+		let prepared: ReturnType<NonNullable<Ports['preparePlaybackPeer']>> | undefined;
 		try {
 			if (parent !== null && selection !== null) legacyCopy = await createTracktionLegacyCopy(selection, parent, signal);
 			const directory = projection ? join(scratch, 'project') : legacyCopy ?? selectedDirectory;
 			if (!directory) throw new Error('No Tracktion project directory was selected.');
 			const savedEffects = projection?.savedEffects === true;
+			if (projection) prepared = this.#ports.preparePlaybackPeer?.();
 			const staged = projection ? await stageTracktionLegacyDirectory(directory, projection.archive, signal, undefined,
 				{ playbackRate: projection.playbackRate, timelineOnly: true, renderNativePlugins: savedEffects, desktopHosted: true }, projection.pcm) : null;
 			const initialEdit = legacyCopy === null && !projection ? selectedEdit : await readEditVersion(directory);
@@ -386,9 +389,10 @@ export class TracktionProjectService {
 			this.#assertOwner(owner, signal);
 			const location = { projectDirectory: directory, stateDirectory: join(scratch, 'state'),
 				exchangeDirectory: exchange, clipboardDirectory: this.#clipboard.directory, ...(savedEffects && { allowSavedEffectState: true }) };
-			const peer = await this.#ports.startPeer(command.kind === 'create'
+			const peer = await (prepared ?? this.#ports).startPeer(command.kind === 'create'
 				? { ...location, mode: 'create', sampleRate: command.sampleRate }
 				: { ...location, mode: 'open' });
+			prepared = undefined;
 			candidate = { owner, directory, scratch, exchange, peer, audioPreferencesApplied: false, savedEffects,
 				hasAiDenoise: staged?.hasAiDenoise ?? false, playbackEffectsPrepared: false,
 				detachedPlayback: projection !== undefined,
@@ -416,6 +420,7 @@ export class TracktionProjectService {
 			return opened;
 		} catch (error) {
 			try {
+				await prepared?.close().catch(console.error);
 				if (candidate) await this.#closeProject(candidate);
 				else await this.#removeEditScratch(scratch);
 			} finally {
