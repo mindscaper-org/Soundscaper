@@ -9,6 +9,7 @@ import {
 } from './electron/local-assistance-models/product-case-policy.js';
 
 const SOUNDSCAPER_CASES = Object.freeze([
+	'basic-pitch-melody-chords',
 	'beat-this-final-beats',
 	'beat-this-small-beats',
 	'deepfilter-enhancement',
@@ -24,6 +25,7 @@ const SOUNDSCAPER_CASES = Object.freeze([
 	'silero-voice-activity',
 	'speaker-diarization',
 	'tiger-dialogue-music-effects',
+	'voicefixer-speech-declipping',
 	'voxlock-speech-enhancement',
 	'wav2vec2-word-alignment',
 	'whisper-turbo-transcript',

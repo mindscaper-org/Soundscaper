@@ -43,6 +43,24 @@ test('nightly IPC harness rejects a different installed model before creating a 
 	} finally { harness.restore(); }
 });
 
+test('nightly IPC harness reserves and reads the Basic Pitch MIDI notes claim', async () => {
+	const harness = fixture();
+	try {
+		const result = await executeModelOperation(harness.page, {
+			...harness.request, operation: 'music-transcription',
+			inputs: harness.request.inputs.slice(0, 1),
+			outputs: modelOutputReservations('music-transcription'),
+		});
+		assert.deepEqual(harness.runs[0].outputs, [{
+			jobId: 'job', claimId: 'output-0', role: 'midi-notes',
+			mediaType: 'application/vnd.soundscaper.midi-notes+json',
+			maximumByteLength: 32 * 1024 * 1024,
+		}]);
+		assert.deepEqual(result.outputs.map(({ bytes }) => bytes), [[0]]);
+		assert.deepEqual(harness.released, ['job']);
+	} finally { harness.restore(); }
+});
+
 test('nightly IPC harness sends source-free Kokoro settings and authenticates one speech WAV claim', async () => {
 	const harness = fixture((outputs) => outputs);
 	try {
