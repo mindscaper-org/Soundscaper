@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, disableNativeSavePicker, openClipProperties, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, disableNativeSavePicker, importFiles, openClipProperties, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { resampleClipFormat, expectClipSampleRate } from './audio-editor-clip-settings-test-helpers.js';
 import { encodeWav } from '../../src/common/editor/wav.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
@@ -29,4 +29,21 @@ for (const rate of [8_000, 48_000, 384_000]) test(`File Resample to ${rate} Hz p
 	if (rate >= 48_000) expect(amplitude(output, 6000)).toBeGreaterThan(.13);
 	await chooseCommandAction(page, editor, 'Edit', 'Undo'); await expectClipSampleRate(properties, 96_000);
 	await chooseCommandAction(page, editor, 'Edit', 'Redo'); await expectClipSampleRate(properties, rate);
+});
+
+for (const rate of [96_000, 768_000]) test(`Mix export filters out-of-band audio in a ${rate} Hz source`, async ({ page }) => {
+	const samples = Float32Array.from({ length: rate }, (_, frame) => .2 * (
+		Math.sin(2 * Math.PI * 1_000 * frame / rate) + Math.sin(2 * Math.PI * 35_000 * frame / rate)
+		+ .5 * Math.sin(2 * Math.PI * 20_000 * frame / rate)));
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	await importFiles(editor, [{ name: 'High rate.wav', mimeType: 'audio/wav',
+		buffer: Buffer.from(encodeWav([samples], { sampleRate: rate, float: true })) }]);
+	await waitForProjectActivation(editor);
+	const output = await exportSamples(page, editor);
+	expect(output).toHaveLength(48_000);
+	const low = amplitude(output, 1_000), treble = amplitude(output, 20_000), alias = amplitude(output, 13_000);
+	expect(low).toBeGreaterThan(.13);
+	expect(treble).toBeGreaterThan(.065);
+	expect(alias).toBeLessThan(.001);
 });

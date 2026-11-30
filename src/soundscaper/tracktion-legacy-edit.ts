@@ -328,6 +328,8 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	}
 	const { offset, speed, pitch, stretchMode, warp, loop, stretchPlaybackRate, stretchSampleRate } =
 		legacyTracktionClipTime(project, { ...clip, durationFrames, timelineStartFrame }, source, playbackRate);
+	// Tracktion's proxy wave node uses Lagrange. Plain decimating clips can use its band-limited reader.
+	const useSinc = !warp && !loop && stretchMode === 0 && source.sampleRate * speed > sampleRate;
 	const { windows, ...fades } = legacyTracktionFades(clip, crossfades, durationFrames, sampleRate * playbackRate, offset);
 	const envelope = legacyTracktionClipEnvelope(clip.envelope, durationFrames, sampleRate * playbackRate, offset);
 	const children = [warp, windows, envelope].filter(Boolean).concat(rack?.plugins ?? []);
@@ -335,6 +337,7 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
 		...(groupID !== undefined && { groupID }),
 		offset, speed, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
+		...(useSinc && { proxyAllowed: false, resamplingQuality: 'sincMedium' }),
 		...(loop && { ...loop, soundscaperClipLoop: true }),
 		...(stretchPlaybackRate !== undefined && { soundscaperStretchPlaybackRate: stretchPlaybackRate }),
 		...(stretchSampleRate !== undefined && { soundscaperStretchSampleRate: stretchSampleRate }),
