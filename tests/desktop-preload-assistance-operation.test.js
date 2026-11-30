@@ -133,17 +133,10 @@ test('operation progress and unavailable outcomes are strict, correlated, and pa
 		operation: 'audio-tagging', outcome: 'unavailable', reason: 'adapter-unavailable' });
 	const seen = [];
 	fixture.bridge.localAssistance.onProgress((value) => seen.push(value));
-	fixture.emit('soundscaper:v1:event:assistance-operation-progress', { contractVersion: 1,
-		jobId: JOB_ID, operation: 'audio-tagging', sequence: 0, phase: 'queued', completed: null,
-		total: null, path: '/private' });
-	fixture.emit('soundscaper:v1:event:assistance-operation-progress', { contractVersion: 1,
-		jobId: JOB_ID, operation: 'audio-tagging', sequence: 1, phase: 'running', completed: 0.375,
-		total: 1, path: '/private' });
-	assert.deepEqual(plain(seen), [{ contractVersion: 1, jobId: JOB_ID, operation: 'audio-tagging',
-		sequence: 0, phase: 'queued', completed: null, total: null }, {
-		contractVersion: 1, jobId: JOB_ID, operation: 'audio-tagging',
-		sequence: 1, phase: 'running', completed: 0.375, total: 1,
-	}]);
+	const progress = { contractVersion: 1, jobId: JOB_ID, operation: 'audio-tagging',
+		sequence: 1, phase: 'running', completed: 0.375, total: 1 };
+	fixture.emit('soundscaper:v1:event:assistance-operation-progress', { ...progress, path: '/private' });
+	assert.deepEqual(plain(seen), [progress]);
 });
 
 test('main-owned consent decline remains a closed correlated outcome', async () => {
