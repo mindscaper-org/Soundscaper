@@ -16,7 +16,8 @@ export function midiNativeInstrumentChoices(registry: NativePluginRegistryView, 
 	if (!readMidiTrack(track)) return [];
 	return registry.entries.filter(entry => entry.classification === 'instrument' && ['vst2', 'vst3', 'lv2'].includes(entry.format.toLowerCase()))
 		.flatMap(entry => entry.installations.filter(installation => installation.allowed && !installation.quarantined
-			&& (entry.eligible || entry.ineligibleReason === 'identity-collision'))
+			&& (entry.eligible || entry.ineligibleReason === 'identity-collision'
+				|| (entry.ineligibleReason === 'allowance-required' && installation.compatibility === 'compatible')))
 			.map(installation => ({ installationId: installation.installationId,
 				label: entry.installations.length > 1 ? `${entry.name} (${installation.version})` : entry.name })));
 }

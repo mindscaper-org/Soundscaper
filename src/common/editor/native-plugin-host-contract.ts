@@ -6,6 +6,7 @@ export interface NativePluginInstallationView {
 	readonly allowed: boolean;
 	readonly selected: boolean;
 	readonly quarantined: boolean;
+	readonly compatibility?: string;
 }
 
 export interface NativePluginEntryView {

@@ -24,3 +24,12 @@ test('disabled, quarantined and incompatible synth installations are absent', ()
 	}
 	assert.deepEqual(midiNativeInstrumentChoices({ entries: [{ ...instrument, eligible: false, ineligibleReason: 'incompatible' }] }, track), []);
 });
+
+test('a selected unapproved duplicate leaves compatible approved installations available for explicit selection', () => {
+	const permitted = { ...installation, selected: false, compatibility: 'compatible' };
+	const unapproved = { ...installation, installationId: 'external', compatibility: 'compatible', allowed: false };
+	const incompatible = { ...permitted, installationId: 'wrong-arch', compatibility: 'incompatible-architecture' };
+	const registry = { entries: [{ ...instrument, eligible: false, ineligibleReason: 'allowance-required',
+		installations: [unapproved, incompatible, permitted] }] };
+	assert.deepEqual(midiNativeInstrumentChoices(registry, track).map(choice => choice.installationId), ['synth']);
+});
