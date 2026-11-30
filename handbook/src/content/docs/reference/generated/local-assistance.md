@@ -72,6 +72,7 @@ Models are published from `https://assets.soundscaper.org/models/` and verified 
 | `qwen3-4b-q4-k-m` | Editorial generation | 1.0.0 | Mirrored byte-for-byte from upstream | 16 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64 |
 | `yunet-face-detection-2026may` | Face detection | 2026.5.0 | Mirrored byte-for-byte from upstream | 2 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64; macOS x64 |
 | `siglip2-base-patch16-224` | Image and text embedding | 2.0.0 | Mirrored byte-for-byte from upstream | 8 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64; macOS x64 |
+| `basic-pitch` | Music transcription | 1.0.0 | Mirrored byte-for-byte from upstream | 2 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64 |
 | `dfine-nano-coco` | Object detection | 1.0.0 | Mirrored byte-for-byte from upstream | 2 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64; macOS x64 |
 | `ppocr-v4-mobile` | Optical character recognition | 4.0.0 | Mirrored byte-for-byte from upstream | 2 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64; macOS x64 |
 | `u2netp-saliency` | Saliency detection | 1.0.0 | Mirrored byte-for-byte from upstream | 2 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64; macOS x64 |
@@ -82,6 +83,7 @@ Models are published from `https://assets.soundscaper.org/models/` and verified 
 | `deepfilternet3` | Speech enhancement | 3.0.0 | Mirrored byte-for-byte from upstream | 2 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64; macOS x64 |
 | `dpdfnet2-48khz` | Speech enhancement | 1.0.0 | Mirrored byte-for-byte from upstream | 2 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64 |
 | `gtcrn` | Speech enhancement | 1.0.0 | Mirrored byte-for-byte from upstream | 2 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64 |
+| `voicefixer` | Speech enhancement | 1.0.0 | Mirrored byte-for-byte from upstream | 4 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64 |
 | `voxlock` | Speech enhancement | 1.1.1 | Mirrored byte-for-byte from upstream | 2 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64 |
 | `parakeet-tdt-0.6b-v2` | Speech recognition | 2.0.0 | Mirrored byte-for-byte from upstream | 4 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64; macOS x64 |
 | `parakeet-tdt-0.6b-v3` | Speech recognition | 3.0.0 | Mirrored byte-for-byte from upstream | 4 GiB | Linux arm64; Linux x64; Windows arm64; Windows x64; macOS arm64; macOS x64 |
