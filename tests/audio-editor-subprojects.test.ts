@@ -8,6 +8,7 @@ import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperP
 import { createSoundscaperProjectHistory, executeSoundscaperProjectCommand, undoSoundscaperProjectCommand } from '../src/soundscaper/editor-project-history.ts';
 import { readSessionSnapshots, snapshotProjectState } from '../src/common/editor/session-snapshots.ts';
 import { collectProjectSourceIds } from '../src/common/editor/retention.js';
+import { readTracktionLiveEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
 
 const NOW = '2026-11-16T12:00:00.000Z';
 function source(id: string) { return { id, kind: 'audio', name: 'Child mix', sampleRate: 48000, channelCount: 1, frameCount: 4, storageKey: id }; }
@@ -58,6 +59,24 @@ test('follow mode and detach use exact current links and leave the rendered clip
 	assert.deepEqual(readSubprojectLinks(project), []);
 	assert.equal(project.clips[0]!.sourceId, 'proxy-1');
 	assert.equal(project.sources[0]!.storageKey, 'proxy-1');
+});
+
+test('Tracktion plays the current linked proxy and leaves its refresh and snapshot authority in the document', () => {
+	let project = applySoundscaperProjectCommand(fixture(), install);
+	project = applySoundscaperProjectCommand(project, {
+		type: 'project/snapshot-create', id: 'original', name: 'Original', createdAt: NOW,
+	});
+	const refreshed = { ...link, sourceId: 'proxy-2', revision: 2, contentDigest: 'b'.repeat(64) };
+	project = applySoundscaperProjectCommand(project, {
+		type: 'subproject/install', expected: link, link: refreshed, source: source('proxy-2'),
+	});
+	const staged = readTracktionLiveEdit(project);
+	assert.ok(staged);
+	assert.match(staged.liveEdit.xml, /<AUDIOCLIP [^>]+source="media\/[a-f0-9]{32}\.wav"/u);
+	assert.deepEqual(staged.project.sources.map(({ id }) => id), ['proxy-2']);
+	assert.equal(staged.project.clips[0]?.sourceId, 'proxy-2');
+	assert.deepEqual(readSubprojectLinks(project), [refreshed]);
+	assert.equal(readSessionSnapshots(project)[0]?.id, 'original');
 });
 
 test('removing a linked audio item from the Project Bin preserves its independent link', () => {

@@ -37,6 +37,7 @@ import {
 	type SoundscaperScapeNativeStore,
 } from '../src/soundscaper/editor-scape-native.ts';
 import { createMemoryProjectStore as memoryStore } from './helpers/memory-project-store.ts';
+import { readTracktionLiveEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
 
 const SOURCE_ID = 'dialogue-source';
 const SOURCE_SHA256 = 'ab'.repeat(32);
@@ -45,6 +46,21 @@ const NOW = '2026-08-26T00:00:00.000Z';
 const PCM = Object.freeze([0.125, -0.25, 0.5, -0.75]);
 
 type Store = ReturnType<typeof memoryStore>;
+
+test('a saved transcript stays in the document while Tracktion plays its audio clip', () => {
+	const transcript = publication('soundscaper');
+	const project = createSoundscaperProject({
+		id: 'project-soundscaper', title: 'Reviewed transcript', now: NOW, sources: [source()],
+		assistanceAssets: [transcript.reference],
+		clips: [{ id: 'dialogue-clip', sourceId: SOURCE_ID, durationFrames: PCM.length }],
+		tracks: [{ id: 'dialogue-track', clipIds: ['dialogue-clip'] }],
+	} as never);
+	const staged = readTracktionLiveEdit(project);
+	assert.ok(staged);
+	assert.match(staged.liveEdit.xml, /<AUDIOCLIP\b/u);
+	assert.deepEqual(staged.project.sources.map(({ id }) => id), [SOURCE_ID]);
+	assert.deepEqual(project.assistanceAssets, [transcript.reference]);
+});
 
 test('Soundscaper v1 `.scape` round-trips authenticated transcript and native plug-in bodies together', async (context) => {
 	const transcript = publication('soundscaper');

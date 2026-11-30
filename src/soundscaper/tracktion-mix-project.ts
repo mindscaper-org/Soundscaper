@@ -2,10 +2,12 @@
 
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
+import { normalizeAssistanceAssetReferencesV1, validateAssistanceAssetSourceBindingsV1 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
 import { reconcileProjectOwnedFeatureRequirements } from '../common/editor/project-owned-feature-requirements.ts';
 import { isSoundscaperProductionProject } from '../common/editor/project-schema-version.ts';
 import { compactProjectSourceMetadata } from '../common/editor/retention.js';
 import { isRuntimeProjectProjection } from '../common/editor/runtime-clip-projection.ts';
+import { validateSubprojectLinks } from '../common/editor/subprojects.ts';
 import { inheritTrackFolderMediaStateProjectionV12, isTrackFolderMediaStateProjectionV12 } from '../common/editor/track-folder-media-runtime.ts';
 import { createSoundscaperProject } from './editor-project.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
@@ -86,12 +88,15 @@ function stageCurrentArrangement(input: unknown): unknown {
 	if (!isSoundscaperProductionProject(input)) return input;
 	const project = input as SoundscaperProject;
 	const { metadata } = project;
-	if (!project.takeGroups.length
-		&& !Object.hasOwn(metadata, 'sessionSnapshots') && !Object.hasOwn(metadata, 'trackPlaylists')) return project;
-	// Recall and Flatten publish ordinary timeline clips. The detached mix
-	// does not need the alternative arrangements or their unused source media.
-	const { sessionSnapshots: _sessionSnapshots, trackPlaylists: _trackPlaylists, ...current } = metadata;
-	const snapshot = compactProjectSourceMetadata({ ...project, takeGroups: [], metadata: current });
+	if (!project.takeGroups.length && !project.assistanceAssets.length
+		&& !Object.hasOwn(metadata, 'sessionSnapshots') && !Object.hasOwn(metadata, 'trackPlaylists')
+		&& !Object.hasOwn(metadata, 'subprojects')) return project;
+	validateSubprojectLinks(project);
+	validateAssistanceAssetSourceBindingsV1(normalizeAssistanceAssetReferencesV1(project.assistanceAssets), project.sources);
+	// The active timeline references materialized audio, including refreshed
+	// subproject proxies. Editing history and analysis bodies stay in the document.
+	const { sessionSnapshots: _sessionSnapshots, trackPlaylists: _trackPlaylists, subprojects: _subprojects, ...current } = metadata;
+	const snapshot = compactProjectSourceMetadata({ ...project, takeGroups: [], assistanceAssets: [], metadata: current });
 	return { ...snapshot, featureRequirements: reconcileProjectOwnedFeatureRequirements(snapshot, snapshot.featureRequirements) };
 }
 
