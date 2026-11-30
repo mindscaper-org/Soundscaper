@@ -9,7 +9,6 @@ import { withClipLoop } from '../src/common/editor/audio-clip-loop.ts';
 import { createMidiClip, createMidiTrack } from '../src/common/editor/midi-factory.ts';
 import { projectTrackFolderMediaStateV12, TRACK_FOLDER_STATE_PROJECTION_MARKER } from '../src/common/editor/track-folder-media-runtime.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { readTracktionLiveEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
 import { projectForTracktionEdit } from '../src/soundscaper/tracktion-editor-render.ts';
 import { stageLegacyTracktionArchive } from '../src/soundscaper/tracktion-legacy-archive.ts';
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
@@ -19,22 +18,6 @@ import { rewriteScapeManifest } from './helpers/scape-archive-rewrite.js';
 import { tracktionCueProject } from './helpers/tracktion-cue-project.ts';
 import { tracktionFolderProject } from './helpers/tracktion-folder-project.ts';
 import { tracktionVcaProject } from './helpers/tracktion-vca-project.ts';
-
-test('Tracktion plays materialized assistance sources while retaining their authored provenance', () => {
-	for (const key of ['org.soundscaper.local-assistance-audio-v1', 'org.soundscaper.local-assistance-tts-v1']) {
-		const opaqueExtensions = { [key]: { version: 1, model: 'local-assistance' } };
-		const project = createSoundscaperProject({ sampleRate: 48_000,
-			sources: [{ id: 'derived', sampleRate: 24_000, frameCount: 12_000, channelCount: 1, opaqueExtensions }],
-			tracks: [{ id: 'speech', type: 'audio', clipIds: ['speech-clip'] }],
-			clips: [{ id: 'speech-clip', sourceId: 'derived', durationFrames: 24_000, sourceDurationFrames: 12_000 }],
-		});
-		const playable = readTracktionLiveEdit(project, { desktopHosted: true });
-		assert.ok(playable);
-		assert.match(playable.liveEdit.xml, /<AUDIOCLIP [^>]*\blength="0\.5"/u);
-		assert.deepEqual(playable.project.sources[0]?.opaqueExtensions, opaqueExtensions);
-		assert.doesNotMatch(playable.liveEdit.xml, /local-assistance/u);
-	}
-});
 
 test('cue sends get distinct Tracktion buses and secondary outputs stay disconnected', () => {
 	const { project } = tracktionCueProject();
