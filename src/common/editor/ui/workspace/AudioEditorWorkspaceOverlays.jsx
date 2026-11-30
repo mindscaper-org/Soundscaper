@@ -38,6 +38,7 @@ const FramescaperSelectedVisualAuthoringDialog = FRAMESCAPER_BUILD
 	? lazyEditorModule(() => import('../dialogs/FramescaperSelectedVisualAuthoringDialog.tsx')) : null;
 const ExportDialog = lazyEditorModule(() => import('../inspector/ExportDialog.jsx'));
 const DeliveryQueueDialog = lazyEditorModule(() => import('../inspector/DeliveryQueueDialog.jsx'));
+const MidiExportChannelDialog = SOUNDSCAPER_BUILD ? lazyEditorModule(() => import('../dialogs/MidiExportChannelDialog.tsx')) : null;
 const LabelExportDialog = lazyEditorModule(() => import('../inspector/LabelExportDialog.jsx'));
 const SelectionEffectsDialog = lazyEditorModule(() => import('../inspector/SelectionEffectsDialog.jsx'));
 const MixRenderDialog = lazyEditorModule(() => import('../dialogs/MixRenderDialog.tsx'));
@@ -60,7 +61,6 @@ const TimecodeSyncDialog = SOUNDSCAPER_BUILD ? lazyEditorModule(() => import('..
 const PrivacyPolicyDialog = lazyEditorModule(() => import('../dialogs/PrivacyPolicyDialog.tsx'));
 const AboutDialog = lazyEditorModule(() => import('../dialogs/AboutDialog.tsx'));
 const WebDesktopFeatureDialog = lazyEditorModule(() => import('./WebDesktopFeatureDialog.tsx'));
-
 function LazyInspectorFallback({ copy }) {
 	return <span className="kw-audio-editor-sr-only" role="status" aria-live="polite">{copy.loading}</span>;
 }
@@ -475,6 +475,7 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 					</React.Suspense>
 				</div>
 			)}
+			{activeSurface === 'midi-export-channel-map' && MidiExportChannelDialog && snapshot.project && <MidiExportChannelDialog key={snapshot.project.id} project={snapshot.project} copy={copy} exportFile={controller.actions.midi.exportFile} onClose={() => setActiveSurface(null)} />}
 			{activeSurface === 'label-export' && (
 				<div data-editor-surface="label-export">
 					<React.Suspense fallback={<LazyInspectorFallback copy={copy} />}>

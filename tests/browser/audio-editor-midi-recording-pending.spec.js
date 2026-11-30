@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { addMidiNote } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, collectClientErrors, stubStorageEstimate } from './audio-editor-test-helpers.js';
 import { installOscillatorMicrophone, persistedProject } from './helpers/complex-editing-workflows.js';
 import { readMidiClip } from '../../src/common/editor/midi-model.ts';
@@ -32,7 +33,7 @@ const observedMidiFactory=(dependencies)=>${factory[1]}({...dependencies,store:{
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-	await panel.getByRole('button', { name: 'Add note', exact: true }).click();
+	await addMidiNote(panel);
 	const pitch = panel.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
 	await expect(pitch).toHaveValue('60');
 	await page.evaluate(() => { globalThis.__holdMidiWrite = true; });

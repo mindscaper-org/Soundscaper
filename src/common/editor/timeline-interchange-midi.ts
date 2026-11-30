@@ -6,6 +6,7 @@ import { normalizeMidiClipData, type MidiClipData, type MidiInstrument } from '.
 import { createInterchangeMidiClock } from './interchange-midi-clock.ts';
 import { addRationals, compareRationals, multiplyRationals, roundRational } from './timeline-time.ts';
 import type { TimelineInterchangeDocument, TimelineInterchangeMedia } from './timeline-interchange-types.ts';
+import { splitTimelineMidiChannels } from './timeline-interchange-midi-channels.ts';
 import { expandTimelineInterchangeMidiFiles } from './timeline-interchange-midi-files.ts';
 
 interface MidiImportOptions {
@@ -31,7 +32,7 @@ export function prepareTimelineInterchangeMidi(document: TimelineInterchangeDocu
 	const midiSources: TimelineInterchangeMidiSource[] = [];
 	const declared = new Map(document.media.map(reference => [reference.id, reference.duration]));
 	let eventCount = 0;
-	const tracks = document.tracks.map(track => ({ ...track, clips: track.clips.map(clip => {
+	const decoded = document.tracks.map(track => ({ ...track, clips: track.clips.map(clip => {
 		let data = clip.midi;
 		const bytes = options.midiFiles?.get(clip.mediaId), timing = clip.midiFileTiming;
 		if (!data && bytes && timing) {
@@ -43,6 +44,10 @@ export function prepareTimelineInterchangeMidi(document: TimelineInterchangeDocu
 		} else if (data && sampleRate !== document.sampleRate) {
 			data = resampleMidiData(data, document.sampleRate, sampleRate);
 		}
+		return data ? { ...clip, midi: data } : clip;
+	}) }));
+	const tracks = splitTimelineMidiChannels(decoded).map(track => ({ ...track, clips: track.clips.map(clip => {
+		const data = clip.midi;
 		if (!data) return clip;
 		eventCount += data.notes.length + (data.interchange?.events.length ?? 0);
 		if (eventCount > MIDI_FILE_MAX_EVENTS) throw new RangeError('Session MIDI exceeds the editable event limit.');

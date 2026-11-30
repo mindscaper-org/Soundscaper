@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
 
 test('piano-roll box selection uses the visible body of a minimum-width note', async ({ page }) => {
@@ -9,7 +10,7 @@ test('piano-roll box selection uses the visible body of a minimum-width note', a
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const fields = panel.getByRole('group', { name: 'Note editor', exact: true });
-	await fields.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, fields.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const duration = fields.getByRole('spinbutton', { name: 'Note duration (seconds)', exact: true });
 	await duration.fill('0.001'); await duration.press('Enter');
 	const note = panel.locator('.note-rect[data-note-id="1"]');

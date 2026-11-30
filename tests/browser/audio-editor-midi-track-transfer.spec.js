@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
+import { addMidiNote, midiInstrument, midiInstrumentLabel, selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipByName, importFiles } from './audio-editor-test-helpers.js';
 
 test('moving a MIDI clip onto an audio track retains piano-roll editing and its instrument', async ({ page }) => {
@@ -10,15 +11,15 @@ test('moving a MIDI clip onto an audio track retains piano-roll editing and its 
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-	await panel.getByRole('button', { name: 'Add note', exact: true }).click();
-	const instrument = panel.getByRole('combobox', { name: 'Instrument', exact: true });
-	await instrument.selectOption('square');
-	await expect(instrument).toHaveValue('square');
+	await addMidiNote(panel);
+	const instrument = midiInstrument(editor);
+	await selectMidiOption(page, instrument, 'square');
+	await expect(instrument).toContainText(midiInstrumentLabel('square'));
 	await clipByName(editor, 'MIDI track (beta)').click({ button: 'right', position: { x: 32, y: 10 } });
 	const move = page.getByRole('menuitem', { name: /^Move to track \(preserve time\)/u });
 	await move.hover();
 	await move.getByRole('menuitem').first().click();
-	await expect(instrument).toHaveValue('square');
+	await expect(instrument).toContainText(midiInstrumentLabel('square'));
 	const pitch = panel.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
 	await pitch.fill('67');
 	await pitch.press('Enter');
@@ -40,6 +41,6 @@ test('importing MIDI into Project Bin keeps it off the timeline until placement'
 	await card.getByRole('button', { name: /^Add to timeline:/u }).click();
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-	await panel.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, panel.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	await expect(panel.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true })).toHaveValue('60');
 });

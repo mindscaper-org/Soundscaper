@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { midiInstrument, selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipByName, disableNativeSavePicker, importFiles } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
@@ -14,7 +15,7 @@ test('choosing FluidSynth preserves separate MIDI port volume in exported audio'
 	await importFiles(editor, [{ name: 'Separate ports.mid', mimeType: 'audio/midi', buffer }]);
 	await clipByName(editor, 'Separate ports').click();
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-	await editor.getByRole('combobox', { name: 'Instrument', exact: true }).selectOption('fluidsynth');
+	await selectMidiOption(page, midiInstrument(editor), 'fluidsynth');
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	const pcm = await exportSamples(page, editor);
 	expect(pcm.slice(12000, 36000).reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0)).toBeGreaterThan(.01);

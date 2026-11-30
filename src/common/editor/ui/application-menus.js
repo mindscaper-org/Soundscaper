@@ -235,7 +235,7 @@ export default function createApplicationMenus({
 					parityLabel: copy.audacityParityMatchExportOther,
 					items: [
 						...blenderItems.file,
-						...createMidiExportMenuItems({ copy, productId, blocked, midiAvailable: Boolean(project?.clips.some(isMidiClip)) }, { midi: actions.exportMidi, allegro: actions.exportAllegro }),
+						...createMidiExportMenuItems({ copy, productId, blocked, midiAvailable: Boolean(project?.clips.some(isMidiClip)) }, { midi: actions.exportMidi, mappedMidi: actions.exportMappedMidi, allegro: actions.exportAllegro }),
 						...(productId === 'soundscaper' ? [{ id: 'save-aup3', label: copy.saveAsAup3, preserveLabel: true, disabled: blocked, onClick: actions.saveAup3 }] : []),
 						...(productId === 'soundscaper' ? [{ id: 'save-aup4', label: copy.saveAsAup4, preserveLabel: true, disabled: blocked, onClick: actions.saveAup4 }] : []),
 						{

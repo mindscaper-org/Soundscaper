@@ -965,3 +965,11 @@ are the places where the two keyboard models meet, so a future sync should re-ch
      preview. Covered by the batched mouse events in
      `tests/audio-editor-midi-held-viewport-gestures.test.tsx` and the browser
      workflow that pans during note placement. Upstream-PR candidate.
+
+129. Piano-roll controls use the standard `Dropdown` and `NumberStepper`.
+     Labeled dropdowns keep keyboard focus on the trigger and window large
+     option lists. The track control panel mounts the instrument selector
+     below Effects. The velocity lane shares note grid coordinates and commits
+     a drag on release. A stationary click at a note-grid clip edge inserts
+     a note, while a horizontal drag still resizes the clip. Covered by the
+     piano roll velocity, dense score, and beta MIDI browser workflows.

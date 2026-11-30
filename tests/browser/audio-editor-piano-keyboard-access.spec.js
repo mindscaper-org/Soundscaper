@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
 
 test('piano preview keys support keyboard traversal and audition without transport playback', async ({ page }) => {
@@ -17,8 +18,8 @@ test('piano preview keys support keyboard traversal and audition without transpo
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const noteEditor = panel.getByRole('group', { name: 'Note editor', exact: true });
-	await noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
-	await noteEditor.getByRole('button', { name: 'Preview selected note', exact: true }).focus();
+	await selectMidiOption(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
+	await noteEditor.getByRole('spinbutton', { name: 'Velocity', exact: true }).focus();
 	await page.keyboard.press('Tab');
 	const tabStop = panel.locator('[data-piano-key][tabindex="0"]');
 	await expect(tabStop).toHaveCount(1);

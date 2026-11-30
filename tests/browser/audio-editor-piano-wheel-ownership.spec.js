@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { addMidiNote } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipByName } from './audio-editor-test-helpers.js';
 
 test('piano-roll wheel zoom keeps the main timeline at its independently chosen zoom', async ({ page }) => {
@@ -10,7 +11,7 @@ test('piano-roll wheel zoom keeps the main timeline at its independently chosen 
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-	await panel.getByRole('button', { name: 'Add note', exact: true }).click();
+	await addMidiNote(panel);
 	await expect(panel.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true })).toHaveValue('60');
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	const clip = clipByName(editor, 'MIDI track (beta)'), note = panel.locator('[data-note-id="1"]');

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, disableNativeSavePicker, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { exportSamples } from './helpers/round2-audio-export.js';
@@ -14,7 +15,7 @@ test('extending a MIDI key retains Omni-off release in native PCM export', async
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const notes = editor.getByRole('group', { name: 'Note editor', exact: true });
-	await notes.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, notes.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const duration = notes.getByRole('spinbutton', { name: 'Note duration (seconds)', exact: true });
 	await expect(duration).toHaveValue('0.5');
 	await duration.fill('2');

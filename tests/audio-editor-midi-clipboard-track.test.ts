@@ -25,7 +25,7 @@ test('copying MIDI into another project retains an instrument owner and editable
 	let counter = 0;
 	const pasted = applyEditorCommand(destination, preparePasteCommand(clipboard,
 		{ atFrame: 0, trackMap: { midi: 'target' }, mode: 'overlap' }, () => `pasted-${++counter}`));
-	assert.deepEqual(readMidiTrack(pasted.tracks[0]), { version: 1, instrument: 'sawtooth', program: 81 });
+	assert.deepEqual(readMidiTrack(pasted.tracks[0]), { version: 1, instrument: 'sawtooth', channel: 0, program: 81 });
 	assert.equal(pasted.tracks[0]?.opaqueExtensions.own, true);
 	assert.equal(readMidiClip(pasted.clips[0])?.notes[0]?.pitch, 60);
 	assert.equal(pasted.clips[0]?.opaqueExtensions.unrelated, 'preserved');

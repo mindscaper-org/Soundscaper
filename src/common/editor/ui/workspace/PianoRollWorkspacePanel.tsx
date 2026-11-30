@@ -5,6 +5,9 @@ import { NoteGrid } from '@soundscaper/design-system/PianoRoll/NoteGrid';
 import { PianoKeyboard } from '@soundscaper/design-system/PianoRoll/PianoKeyboard';
 import { PianoRollRuler } from '@soundscaper/design-system/PianoRoll/PianoRollRuler';
 import { PianoRollClipStrip } from '@soundscaper/design-system/PianoRoll/PianoRollClipStrip';
+import { PianoRollVelocityLane } from '@soundscaper/design-system/PianoRoll/PianoRollVelocityLane';
+import { Dropdown } from '@soundscaper/design-system/Dropdown';
+import { LabeledCheckbox } from '@soundscaper/design-system/LabeledCheckbox';
 import { readMidiTrack, type MidiInstrument, type MidiNote, type MidiPreviewTarget } from '../../midi-model.ts';
 import { createStableId } from '../../stable-id.js';
 import type { EditorAudioClip, EditorAudioTrack } from '../../types.ts';
@@ -13,10 +16,7 @@ import { useElementSize } from '../use-element-size.ts';
 import { createMidiPanelPlayheadProjector, designSystemMidiClip, midiBeatsPerMeasure, midiNoteChanges, midiPanelClipResize, midiPanelSelection, midiPanelDraftNotes, midiPanelNoteDraft, discardMidiPanelDraftNotes, resolveMidiPanelClip, type MidiPanelNoteDrafts, type MidiPanelProject } from './midi-panel-projection.ts';
 import { MidiNoteNumberField } from './MidiNoteNumberField.tsx';
 import { MidiNotePicker } from './MidiNotePicker.tsx';
-import { MidiInstrumentSelect } from './MidiInstrumentSelect.tsx';
 import { createMidiPanelMusicalClock } from './midi-panel-musical-clock.ts';
-import { pianoRollGridMath } from '@soundscaper/design-system/PianoRoll/musical-clock';
-import { secondsToSampleFrame } from '../../timeline-time.ts';
 import './PianoRollWorkspacePanel.css';
 import EditorControlLabel from '../EditorControlLabel.tsx';
 
@@ -26,7 +26,6 @@ interface MidiActions {
 	updateNotes(clipId: string, updates: readonly { id: string; changes: Partial<MidiNote> }[]): unknown;
 	deleteNotes(clipId: string, ids: readonly string[]): unknown;
 	resizeClip(clipId: string, changes: ClipChanges): unknown;
-	setInstrument(trackId: string, instrument: MidiInstrument): unknown;
 	previewNote(pitch: number, instrument?: MidiInstrument, target?: MidiPreviewTarget): unknown;
 }
 
@@ -38,7 +37,6 @@ interface ClipChanges {
 
 interface PianoRollController {
 	readonly actions: { readonly midi: MidiActions };
-	getSnapshot?(): { readonly selectedTrackId?: string | null };
 	subscribeTelemetry(listener: () => void): () => void;
 	getTelemetrySnapshot(): { readonly positionFrame: number };
 }
@@ -61,6 +59,8 @@ const KEY_PITCHES: Readonly<Record<string, number>> = {
 };
 const SUBDIVISIONS = [1, 2, 4, 8, 16, 32] as const;
 type Subdivision = typeof SUBDIVISIONS[number];
+const GRID_OPTIONS = SUBDIVISIONS.map(value => ({ value: String(value), label: `1/${value * 4}` }));
+const VELOCITY_LANE_HEIGHT = 68;
 
 export default function PianoRollWorkspacePanel(props: PianoRollWorkspacePanelProps) {
 	const { project, selectedTrackId, selectedClipId } = props.snapshot;
@@ -79,7 +79,8 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 }) {
 	const copy = resolveMidiCopy(inputCopy);
 	const sampleRate = project.sources?.find(source => source.id === clip.sourceId)?.sampleRate ?? project.sampleRate;
-	const instrument = useMemo(() => readMidiTrack(track)?.instrument ?? 'sine', [track]);
+	const trackData = useMemo(() => readMidiTrack(track), [track]);
+	const instrument = trackData?.instrument ?? 'sine';
 	const disabled = blocked || snapshot.readOnly === true || track.locked === true;
 	const [panelRef, panelSize] = useElementSize();
 	const [controlsRef, controlsSize] = useElementSize();
@@ -113,7 +114,8 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 	const musicalClock = useMemo(() => createMidiPanelMusicalClock({ sampleRate: project.sampleRate,
 		tempoMap: project.tempoMap, signatureMap: project.signatureMap, tempo }), [project.sampleRate, project.tempoMap, project.signatureMap, tempo]);
 	const gridWidth = Math.max(0, panelSize.width - 104);
-	const gridHeight = Math.max(100, panelSize.height - controlsSize.height - 52);
+	const gridHeight = Math.max(48, panelSize.height - controlsSize.height - 52 - VELOCITY_LANE_HEIGHT);
+	const velocityNotes = useMemo(() => designClip.notes.map((note, index) => ({ ...note, id: notes[index]!.id })), [designClip.notes, notes]);
 	const selectedNotes = useMemo(() => notes.filter(note => selectedIds.has(note.id)), [notes, selectedIds]);
 	const activeNote = selectedNotes[0];
 	const retireNoteGesture = useCallback(() => {
@@ -207,15 +209,16 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 		const updates = new Map(pendingNotes.current);
 		setDrafts(previous => midiPanelNoteDraft(previous, owner, updates));
 	};
-	const editSelected = (changes: Partial<MidiNote>) => {
-		if (disabled) return;
-		const owner = Symbol(), updates = selectedNotes.map(note => ({ id: note.id, changes }));
+	const editNotes = (ids: readonly string[], changes: Partial<MidiNote>) => {
+		if (disabled || !ids.length) return;
+		const owner = Symbol(), updates = ids.map(id => ({ id, changes }));
 		setDrafts(previous => midiPanelNoteDraft(previous, owner, new Map(updates.map(update => [update.id, update.changes]))));
 		run(async () => {
 			try { await controller.actions.midi.updateNotes(clip.id, updates); }
 			finally { if (mounted.current) setDrafts(previous => midiPanelNoteDraft(previous, owner, null)); }
 		});
 	};
+	const editSelected = (changes: Partial<MidiNote>) => editNotes(selectedNotes.map(note => note.id), changes);
 	const resize = (edge: 'left' | 'right', start: number, duration: number, trimStart: number) => {
 		if (disabled) return;
 		const { changes, sourceDurationFrames } = midiPanelClipResize(project, clip, sampleRate, edge, start, duration, trimStart);
@@ -223,28 +226,30 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 		pendingClip.current = changes; setClipDraft({ ...changes, sourceDurationFrames });
 	};
 	const deleteNotes = (ids: readonly string[]) => {
-		if (disabled) return;
+		if (disabled || !ids.length) return;
 		retireNoteGesture();
 		pendingNotes.current = new Map();
 		const removed = new Set(ids); setDrafts(previous => discardMidiPanelDraftNotes(previous, removed));
 		edit(() => controller.actions.midi.deleteNotes(clip.id, ids));
 	};
-	const deleteSelected = () => deleteNotes([...selectedIds]);
-	const addNote = () => {
-		const startFrame = Math.max(clip.sourceStartFrame, Math.round(scrollX / pixelsPerSecond * sampleRate));
-		const duration = musicalClock ? pianoRollGridMath(bpm, snap, musicalClock).durationAt(startFrame / sampleRate)
-			: 60 / bpm / subdivision / (triplet ? 1.5 : 1);
-		const note: MidiNote = {
-			id: createStableId('midi-note'), pitch: 60, velocity: 100, channel: 0,
-			startFrame, durationFrames: Math.max(1, secondsToSampleFrame(duration, sampleRate, 'point')),
-		};
-		edit(() => controller.actions.midi.addNote(clip.id, note));
-		setSelectedIds(new Set([note.id]));
+	const deleteAtPointer = (event: ReactMouseEvent<HTMLDivElement>) => {
+		const target = event.target instanceof Element ? event.target.closest('[data-note-id]') : null;
+		const note = notes[Number(target?.getAttribute('data-note-id')) - 1];
+		if (!note) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (!gesture.current) deleteNotes([note.id]);
 	};
 	const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-		if (event.target instanceof HTMLElement && event.target.closest('input:not([type="checkbox"]),select,textarea,button')) return;
 		if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
 		const key = event.key.toLowerCase();
+		const target = event.target instanceof Element ? event.target : null;
+		const notePicker = target?.closest('[role="combobox"]');
+		if ((key === 'delete' || key === 'backspace') && (target?.closest('.piano-roll-velocity-lane')
+			|| notePicker?.getAttribute('aria-label') === copy.selectedNote && notePicker.getAttribute('aria-expanded') === 'false')) {
+			event.preventDefault(); event.stopPropagation(); deleteNotes([...selectedIds]); return;
+		}
+		if (target?.closest('input,select,textarea,button')) return;
 		if (keyboardEnabled && (key === 'z' || key === 'x')) {
 			event.preventDefault(); event.stopPropagation();
 			setOctave(previous => Math.max(-1, Math.min(8, previous + (key === 'x' ? 1 : -1))));
@@ -256,38 +261,38 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 
 	return <div ref={panelRef} className="kw-audio-editor__piano-roll" aria-label={copy.pianoRoll} onKeyDown={keyDown}>
 		<div ref={controlsRef} className="kw-audio-editor__piano-roll-controls">
-			<MidiInstrumentSelect controller={controller} track={track} instrument={instrument} sampleRate={project.sampleRate}
-				disabled={disabled} copy={copy} setInstrument={value => edit(() => controller.actions.midi.setInstrument(track.id, value))} run={edit} />
-			<label><EditorControlLabel>{copy.snap}</EditorControlLabel><select value={subdivision} onChange={event => setSubdivision(Number(event.currentTarget.value) as Subdivision)}>
-				{SUBDIVISIONS.map(value => <option key={value} value={value}>1/{value * 4}</option>)}
-			</select></label>
-			<label><input type="checkbox" checked={triplet} onChange={event => setTriplet(event.currentTarget.checked)} /><EditorControlLabel>{copy.triplets}</EditorControlLabel></label>
-			<label><input type="checkbox" checked={keyboardEnabled} onChange={event => setKeyboardEnabled(event.currentTarget.checked)} /><EditorControlLabel>{copy.keyboard}</EditorControlLabel></label>
-			{keyboardEnabled && <label><EditorControlLabel>{copy.octave}</EditorControlLabel><MidiNoteNumberField min={-1} max={8} step={1} value={octave}
+			<label><EditorControlLabel>{copy.snap}</EditorControlLabel>
+				<Dropdown ariaLabel={copy.snap} options={GRID_OPTIONS} value={String(subdivision)}
+					onChange={value => setSubdivision(Number(value) as Subdivision)} width="76px" />
+			</label>
+			<LabeledCheckbox label={copy.triplets} checked={triplet} onChange={setTriplet} />
+			<LabeledCheckbox label={copy.keyboard} checked={keyboardEnabled} onChange={setKeyboardEnabled} />
+			{keyboardEnabled && <label><EditorControlLabel>{copy.octave}</EditorControlLabel><MidiNoteNumberField label={copy.octave} min={-1} max={8} step={1} value={octave}
 				onCommit={setOctave} disabled={false} title={copy.keyboardHint} /></label>}
-			<button type="button" disabled={disabled} onClick={addNote}>{copy.addNote}</button>
-			<button type="button" disabled={disabled || !selectedNotes.length} onClick={deleteSelected}>{copy.deleteNotes}</button>
 			<div className="kw-audio-editor__piano-roll-note-editor" role="group" aria-label={copy.noteEditor}>
 				<MidiNotePicker notes={notes} activeNote={activeNote} sampleRate={sampleRate} copy={copy}
 					select={id => setSelectedIds(new Set(id ? [id] : []))} />
-				<label><EditorControlLabel>{copy.pitch}</EditorControlLabel><MidiNoteNumberField key={`pitch:${activeNote?.id}`} min={0} max={127} step={1} disabled={disabled || !activeNote} value={activeNote?.pitch ?? ''}
-					onCommit={value => editSelected({ pitch: value })} /></label>
-				<label><EditorControlLabel>{copy.start}</EditorControlLabel><MidiNoteNumberField key={`start:${activeNote?.id}`} min={0} step={0.001} disabled={disabled || !activeNote} value={activeNote ? activeNote.startFrame / sampleRate : ''}
+				<label><EditorControlLabel>{copy.pitch}</EditorControlLabel><MidiNoteNumberField label={copy.pitch} key={`pitch:${activeNote?.id}`} min={0} max={127} step={1} disabled={disabled || !activeNote} value={activeNote?.pitch ?? ''}
+					onCommit={value => { editSelected({ pitch: value }); preview(value); }} /></label>
+				<label><EditorControlLabel>{copy.start}</EditorControlLabel><MidiNoteNumberField label={copy.start} key={`start:${activeNote?.id}`} min={0} step={0.001} disabled={disabled || !activeNote} value={activeNote ? activeNote.startFrame / sampleRate : ''}
 					normalize={value => sampleAlignedSeconds(value, 0)}
 					onCommit={value => editSelected({ startFrame: Math.round(value * sampleRate) })} /></label>
-				<label><EditorControlLabel>{copy.duration}</EditorControlLabel><MidiNoteNumberField key={`duration:${activeNote?.id}`} min={0} step={0.001} disabled={disabled || !activeNote} value={activeNote ? activeNote.durationFrames / sampleRate : ''}
+				<label><EditorControlLabel>{copy.duration}</EditorControlLabel><MidiNoteNumberField label={copy.duration} key={`duration:${activeNote?.id}`} min={0} step={0.001} disabled={disabled || !activeNote} value={activeNote ? activeNote.durationFrames / sampleRate : ''}
 					normalize={value => sampleAlignedSeconds(value, 1)}
 					onCommit={value => editSelected({ durationFrames: Math.max(1, Math.round(value * sampleRate)) })} /></label>
-				<label><EditorControlLabel>{copy.velocity}</EditorControlLabel><MidiNoteNumberField key={`velocity:${activeNote?.id}`} min={1} max={127} step={1} disabled={disabled || !activeNote} value={activeNote?.velocity ?? ''}
+				<label><EditorControlLabel>{copy.velocity}</EditorControlLabel><MidiNoteNumberField label={copy.velocity} key={`velocity:${activeNote?.id}`} min={1} max={127} step={1} disabled={disabled || !activeNote} value={activeNote?.velocity ?? ''}
 					onCommit={value => editSelected({ velocity: value })} /></label>
-				<label><EditorControlLabel>{copy.channel}</EditorControlLabel><MidiNoteNumberField key={`channel:${activeNote?.id}`} min={1} max={16} step={1} disabled={disabled || !activeNote} value={activeNote ? activeNote.channel + 1 : ''}
-					onCommit={value => editSelected({ channel: value - 1 })} /></label>
-				<button type="button" disabled={!activeNote} onClick={() => { if (activeNote) preview(activeNote.pitch); }}>{copy.preview}</button>
+
 			</div>
 		</div>
 		<div className="kw-audio-editor__piano-roll-grid" role="group" aria-label={copy.grid}>
-			<PianoKeyboard ariaLabel={copy.preview} scrollY={scrollY} noteHeight={16} height={gridHeight + 52} onKeyClick={preview} onHoverKey={setHoveredPitch} clipStripVisible />
-			<div className="kw-audio-editor__piano-roll-notes" onMouseDownCapture={beginGesture}>
+			<div className="kw-audio-editor__piano-roll-keys" role="group" aria-label={copy.pianoKeyboard}>
+				<PianoKeyboard ariaLabel={copy.pianoKeyboard} scrollY={scrollY} noteHeight={16} height={gridHeight + 52} onKeyClick={preview} onHoverKey={setHoveredPitch} clipStripVisible />
+				<div className="kw-audio-editor__piano-roll-velocity-label" style={{ height: VELOCITY_LANE_HEIGHT }}>
+					<EditorControlLabel>{copy.velocity}</EditorControlLabel>
+				</div>
+			</div>
+			<div className="kw-audio-editor__piano-roll-notes" onMouseDownCapture={beginGesture} onContextMenu={deleteAtPointer}>
 				<PianoRollRuler musicalClock={musicalClock} width={gridWidth} scrollX={scrollX} pixelsPerSecond={pixelsPerSecond} bpm={bpm} beatsPerMeasure={beatsPerMeasure} snap={snap} timeBasis="beats" />
 				<PianoRollClipStrip clips={[designClip]} activeClipId={1} width={gridWidth} scrollX={scrollX} pixelsPerSecond={pixelsPerSecond}
 					bpm={bpm} snap={snap} musicalClock={musicalClock} onResizeClip={resize} />
@@ -295,7 +300,7 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 					pixelsPerSecond={pixelsPerSecond} scrollX={scrollX} scrollY={scrollY} noteHeight={16} snap={snap} timeBasis="beats"
 					onAddNote={note => {
 						const id = createStableId('midi-note');
-						edit(() => controller.actions.midi.addNote(clip.id, { id, pitch: note.pitch, velocity: note.velocity, channel: 0,
+						edit(() => controller.actions.midi.addNote(clip.id, { id, pitch: note.pitch, velocity: note.velocity, channel: trackData?.channel ?? 0,
 							startFrame: Math.max(0, Math.round(note.startTime * sampleRate)), durationFrames: Math.max(1, Math.round(note.duration * sampleRate)) }));
 						setSelectedIds(new Set([id]));
 					}}
@@ -307,6 +312,9 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 					onScrollYChange={setScrollY} onPixelsPerSecondChange={setPixelsPerSecond} onScrollXChange={setScrollX}
 					onResizeClip={resize}
 					hoveredKeyPitch={hoveredPitch} onPlayNote={preview} />
+				<PianoRollVelocityLane notes={velocityNotes} width={gridWidth} pixelsPerSecond={pixelsPerSecond} scrollX={scrollX}
+					label={copy.velocityLane} disabled={disabled} onSelect={id => setSelectedIds(new Set([id]))}
+					onChange={(id, velocity) => editNotes([id], { velocity })} />
 				<PianoRollPlayhead controller={controller} project={project} clip={clip} sampleRate={sampleRate} pixelsPerSecond={pixelsPerSecond} scrollX={scrollX} width={gridWidth} />
 			</div>
 		</div>

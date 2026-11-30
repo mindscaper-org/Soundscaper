@@ -99,15 +99,24 @@ new recipe with noncentral channel pan publishes stereo PCM; recipes without it
 retain mono PCM. Persisted recipes retain their declared channel count when read,
 including older mono recipes, until a MIDI edit republishes their source.
 
-Imported MIDI ports retain separate channel/controller namespaces for every
-instrument engine. Library and native instruments use one isolated synth per
-note-bearing destination and sum their output. Native event preparation stays
-on the worker, including destination separation and seek state.
+New MIDI tracks own one channel. Standalone and session imports split
+multichannel material and carry each lane's channel events and device setup.
+Moving a single-channel clip to another MIDI track updates its channel and
+publishes the corresponding source in the same edit. Older multichannel
+projects retain their authored events and playback.
+
+Imported MIDI ports retain separate controller namespaces for every instrument
+engine. Library and native instruments use one isolated synth per note-bearing
+destination and sum their output. Native event preparation stays on the worker,
+including destination separation and seek state. The MIDI export channel map
+rewrites the projected note and channel messages in the file. The project and
+its sources keep their authored routing.
 
 ## Engines and opt-in routes
 
-Open **Window → Piano roll (beta)**. Its existing Instrument menu offers the four
-basic oscillators plus libADLMIDI and FluidSynth. The two libraries use small
+The Instrument menu below **Effects** on MIDI tracks offers four basic
+oscillators plus libADLMIDI and FluidSynth. Open **Window → Piano roll (beta)**
+to edit notes and their velocities. The two libraries use small
 original reference banks: FM operator patches and a generated harmonic SoundFont.
 They are useful for comparing synthesis cost; they are not sampled acoustic GM
 libraries. libADLMIDI uses its Nuked slim build without embedded game banks.

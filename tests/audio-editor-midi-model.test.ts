@@ -59,7 +59,7 @@ test('MIDI clips retain editable notes alongside a normal audio fallback through
 	assert.equal(reloaded.clips[0]?.kind, 'audio');
 	assert.equal(reloaded.clips[0]?.sourceId, source.id);
 	assert.deepEqual(readMidiClip(reloaded.clips[0]), { version: 1, notes: [note] });
-	assert.deepEqual(readMidiTrack(reloaded.tracks[0]), { version: 1, instrument: 'triangle', program: 5 });
+	assert.deepEqual(readMidiTrack(reloaded.tracks[0]), { version: 1, instrument: 'triangle', channel: 0, program: 5 });
 	assert.deepEqual(reloaded.clips[0]?.opaqueExtensions.unrelated, { preserved: true });
 	assert.equal(isMidiTrack(reloaded.tracks[0]), true);
 	assert.equal(isMidiClip(reloaded.clips[0]), true);
