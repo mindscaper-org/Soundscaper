@@ -21,6 +21,10 @@ interface SkinDefinition {
 	light: Palette;
 	dark: Palette;
 }
+
+const RETRO_CANVAS = '#a0a0a0';
+const RETRO_CLIP = '#c0c0c0';
+
 export const SKINS: Record<Exclude<SkinId, 'default' | 'high-contrast'>, SkinDefinition> = {
 	sakura: {
 		name: 'Sakura', font: '"Nunito Sans", ui-rounded, system-ui, sans-serif',
@@ -37,7 +41,14 @@ export const SKINS: Record<Exclude<SkinId, 'default' | 'high-contrast'>, SkinDef
 		light: { background: '#edf7ff', panel: '#d5e8f7', control: '#f7fbff', text: '#09253e', muted: '#35556f', line: '#527c9d', accent: '#075dba', stage: '#091d32' },
 		dark: { background: '#081321', panel: '#10243a', control: '#050d17', text: '#e1f4ff', muted: '#a0c5e1', line: '#4e90bc', accent: '#68caff', stage: '#030a13' },
 	},
+	retro: {
+		name: 'Retro', font: 'Tahoma, Verdana, sans-serif',
+		light: { background: '#c8c8c8', panel: '#c0c0c0', control: '#f9f9f9', text: '#161616', muted: '#404040', line: '#5e5e5e', accent: '#000080', stage: RETRO_CANVAS },
+		dark: { background: '#303336', panel: '#3c4043', control: '#26292b', text: '#f5f5f5', muted: '#c9cbd0', line: '#969da3', accent: '#a7b9ff', stage: RETRO_CANVAS },
+	},
 };
+
+const CLIP_TINTS = { sakura: '#ffd3e4', lilac: '#d7c6f2', techno: '#8bd5ff', retro: RETRO_CLIP };
 
 /** Mix opaque hex colors, retaining concrete tokens usable by canvas renderers. */
 function mix(first: string, second: string, weight: number): string {
@@ -118,11 +129,11 @@ export function resolveSkinTheme(skin: SkinId, mode: SkinMode): ThemeTokens {
 	theme.semantic = base.semantic;
 	theme.background.control.meter = base.background.control.meter;
 	theme.audio = { ...theme.audio, envelope: base.audio.envelope, clip: { ...base.audio.clip } };
+	const tint = CLIP_TINTS[skin];
 	for (const [id, clip] of Object.entries(base.audio.clip)) {
 		if (!('header' in clip)) continue;
-		const tint = skin === 'sakura' ? '#ffd3e4' : skin === 'lilac' ? '#d7c6f2' : '#8bd5ff';
 		const header = mix(clip.header, tint, skin === 'techno' ? 0.24 : 0.32);
-		const body = mix(header, '#ffffff', 0.2);
+		const body = skin === 'retro' ? RETRO_CLIP : mix(header, '#ffffff', 0.2);
 		theme.audio.clip[id as Exclude<keyof ThemeTokens['audio']['clip'], 'border'>] = {
 			...clip, header, headerHover: mix(header, '#ffffff', 0.12), body,
 			headerSelected: '#ffffff', headerSelectedHover: mix('#ffffff', tint, 0.1),
@@ -131,6 +142,15 @@ export function resolveSkinTheme(skin: SkinId, mode: SkinMode): ThemeTokens {
 			timeSelectionBody: mix(body, '#ffffff', 0.4), timeSelectionHeader: mix(header, '#ffffff', 0.4),
 			timeSelectionWaveform: '#152132', timeSelectionWaveformRms: '#445065',
 		};
+	}
+	if (skin === 'retro') {
+		theme.background.control.button.primary = { ...theme.background.control.button.secondary };
+		theme.background.control.radio.idle = palette.control;
+		theme.background.canvas.grid.major = '#838383';
+		theme.background.canvas.grid.minor = '#919191';
+		theme.foreground.text.contrastPrimary = '#161616';
+		theme.foreground.text.contrastSecondary = '#303030';
+		theme.stroke.ruler = { primary: '#303030', secondary: '#4d4d4d' };
 	}
 	if (skin === 'sakura') {
 		theme.background.control.timecode = {

@@ -102,7 +102,7 @@ for (const product of ['soundscaper', 'framescaper']) {
 				await capturePassingScreenshot(page, { path: testInfo.outputPath(`High-contrast-${mode}.png`) });
 			});
 		}
-		for (const skin of ['sakura', 'lilac', 'techno']) {
+		for (const skin of ['sakura', 'lilac', 'techno', 'retro']) {
 			for (const mode of ['Light', 'Dark']) {
 				test(`${skin}/${mode} scale, dialogs, buttons, checkboxes and portals`, async ({ page }) => {
 					test.setTimeout(60_000);
@@ -158,6 +158,10 @@ for (const product of ['soundscaper', 'framescaper']) {
 						await chooseNestedCommandAction(page, editor, 'View', ['Workspace', 'Audacity']);
 						await contrast(editor.locator('.kw-audio-editor__snap-control .labeled-checkbox__label'));
 						await expect(editor.locator('.kw-audio-editor__snap-control .checkbox')).toHaveCSS('border-width', '0px');
+						if (skin === 'retro') {
+							await expect(editor.getByRole('button', { name: /^Snap interval:/u }))
+								.toHaveCSS('background-color', mode === 'Light' ? 'rgb(192, 192, 192)' : 'rgb(60, 64, 67)');
+						}
 						await chooseCommandAction(page, editor, 'Generate', 'Tone');
 						const generator = page.getByRole('dialog', { name: 'Tone', exact: true });
 						await expect(generator).toBeVisible();
@@ -176,6 +180,87 @@ for (const product of ['soundscaper', 'framescaper']) {
 				});
 			}
 		}
+
+		test('Retro paints gray clip bodies and gives preference choices a recessed face', async ({ page }) => {
+			const editor = await bootEditor(page, `${path}?useskin=retro`);
+			await importFiles(editor, [monoTone]);
+			await chooseCommandAction(page, editor, 'Select', 'Select none');
+			const dialog = await appearance(page, editor);
+			const light = dialog.getByRole('radio', { name: 'Light', exact: true });
+			await light.click();
+			const recess = /^rgb\(37, 37, 37\) 1px 1px/u;
+			await expect(light).toHaveCSS('appearance', 'none');
+			await expect(light).toHaveCSS('box-shadow', recess);
+			await expect(light).toBeChecked();
+			const radioBounds = await light.boundingBox();
+			expect(radioBounds.height).toBe(radioBounds.width);
+			const checkbox = dialog.getByRole('checkbox', { name: 'Follow system theme', exact: true });
+			await expect(checkbox).toHaveCSS('border-radius', '0px');
+			await expect(checkbox).toHaveCSS('box-shadow', recess);
+			await checkbox.press('Space');
+			await expect(checkbox).toBeChecked();
+			await expect(light).not.toBeChecked();
+			expect(await light.evaluate((node) => getComputedStyle(node, '::before').content)).toBe('none');
+			await light.click();
+			for (const name of ['Keep this skin', 'End preview', 'Layout: Automatic']) {
+				await expect(dialog.getByRole('button', { name, exact: true })).toHaveCSS('background-color', 'rgb(192, 192, 192)');
+			}
+			const canvas = editor.locator('.audio-editor-timeline-scroll');
+			const clip = clipByName(editor, monoTone.name);
+			const body = clip.locator('.clip-body');
+			for (const mode of ['Light', 'Dark']) {
+				await dialog.getByRole('radio', { name: mode, exact: true }).click();
+				await expect(canvas).toHaveCSS('background-color', 'rgb(160, 160, 160)');
+				await expect(body).toHaveCSS('background-color', 'rgb(192, 192, 192)');
+			}
+			if (product === 'soundscaper') {
+				await light.click();
+				await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
+				await clip.locator('xpath=ancestor::div[@data-track-row]').getByRole('button', { name: 'Track menu', exact: true }).click();
+				await page.getByRole('menuitem', { name: 'Track color', exact: true }).click();
+				const red = page.getByRole('menuitem', { name: 'Track color: Red', exact: true });
+				await expect(red).toBeVisible();
+				const redColor = await red.evaluate((node) => getComputedStyle(node).backgroundColor);
+				await expect(page.getByRole('menuitem', { name: 'Track color: Green', exact: true })).not.toHaveCSS('background-color', redColor);
+				await red.click();
+				await expect(body).toHaveAttribute('data-color', 'red');
+				await expect(body).toHaveCSS('background-color', 'rgb(192, 192, 192)');
+				await chooseCommandAction(page, editor, 'Generate', 'Chirp');
+				const chirp = page.getByRole('dialog', { name: 'Chirp', exact: true });
+				const linear = chirp.getByRole('radio', { name: 'Linear', exact: true });
+				await expect(linear.locator('.radio__indicator')).toHaveCSS('box-shadow', recess);
+				await linear.press('Space');
+				await expect(linear).toHaveAttribute('aria-checked', 'true');
+			}
+		});
+
+		test('Retro buttons have raised and pressed edges with stable bounds', async ({ page }) => {
+			const editor = await bootEditor(page, `${path}?useskin=retro`);
+			const dialog = await appearance(page, editor);
+			await dialog.getByRole('radio', { name: 'Light', exact: true }).click();
+			await expect(dialog.getByRole('status')).toContainText('Previewing Retro');
+			const button = dialog.getByRole('button', { name: 'Close', exact: true }).last();
+			const label = button.getByText('Close', { exact: true });
+			const raised = /rgb\(255, 255, 255\) 1px 1px/u;
+			await expect(button).toHaveCSS('border-radius', '0px');
+			await expect(button).toHaveCSS('box-shadow', raised);
+			const bounds = await button.boundingBox();
+			const idle = await label.boundingBox();
+			await button.hover();
+			await page.mouse.down();
+			await expect(button).toHaveCSS('box-shadow', /^rgb\(37, 37, 37\) 1px 1px/u);
+			expect(await button.boundingBox()).toEqual(bounds);
+			expect((await label.boundingBox()).y - idle.y).toBeCloseTo(1);
+			await page.mouse.move(0, 0);
+			await page.mouse.up();
+			await page.keyboard.press('Tab');
+			await button.focus();
+			await expect(button).toHaveCSS('outline-style', 'dotted');
+			await page.keyboard.press('Space');
+			await expect(dialog).toBeHidden();
+			await expect(editor.getByRole('button', { name: 'Play', exact: true })).toHaveCSS('box-shadow', raised);
+			await contrast(editor.getByRole('button', { name: 'New project', exact: true }));
+		});
 
 		for (const mode of ['Light', 'Dark']) test(`Sakura/${mode} buttons have deep travel, stable bounds and keyboard focus`, async ({ page }, testInfo) => {
 			const editor = await bootEditor(page, `${path}?useskin=sakura`);

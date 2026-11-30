@@ -20,17 +20,18 @@ for (const product of ['soundscaper', 'framescaper']) {
 			const workspace = await editor.getAttribute('data-workspace-preset');
 			const dialog = await appearance(page, editor);
 			const previews = dialog.locator('img');
-			await expect(previews).toHaveCount(9);
+			await expect(previews).toHaveCount(10);
 			for (const preview of await previews.all()) {
 				await expect.poll(() => preview.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
 				await expect(preview).toHaveCSS('object-fit', 'contain');
 			}
 			await capturePassingScreenshot(dialog, { path: testInfo.outputPath('appearance-previews.png') });
-			await dialog.getByRole('button', { name: 'Lilac', exact: true }).click();
-			await expect(dialog.getByRole('button', { name: 'Lilac', exact: true })).toBeEnabled();
-			await expect(editor).toHaveAttribute('data-editor-skin', 'lilac');
+			const retro = dialog.getByRole('button', { name: 'Retro', exact: true });
+			await retro.click();
+			await expect(retro).toBeEnabled();
+			await expect(retro).toHaveAttribute('aria-pressed', 'true');
 			editor = await bootEditor(page, path);
-			await expect(editor).toHaveAttribute('data-editor-skin', 'lilac');
+			await expect(editor).toHaveAttribute('data-editor-skin', 'retro');
 			await expect(editor).toHaveAttribute('data-workspace-preset', workspace);
 		});
 
@@ -86,7 +87,7 @@ for (const product of ['soundscaper', 'framescaper']) {
 			const dialog = await appearance(page, editor);
 			for (const mode of ['Light', 'Dark']) {
 				await dialog.getByRole('radio', { name: mode, exact: true }).click();
-				for (const name of ['Default', 'High-contrast theme', 'Sakura', 'Lilac', 'Techno']) {
+				for (const name of ['Default', 'High-contrast theme', 'Sakura', 'Lilac', 'Techno', 'Retro']) {
 					await dialog.getByRole('button', { name, exact: true }).click();
 					await expect(dialog.getByRole('button', { name, exact: true })).toBeEnabled();
 					await expect(editor).toHaveAttribute('data-editor-skin', name === 'High-contrast theme' ? 'high-contrast' : name.toLowerCase());

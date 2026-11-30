@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { useState } from 'react'; import { usePresentationFeedback } from '../presentation-feedback.ts';
+import { Button } from '@soundscaper/design-system/Button';
 import { SKIN_IDS, normalizeSkin, type SkinId } from '../../skin-preferences.ts';
 import { useEditorSkin } from './EditorSkinProvider.tsx';
 import { SKINS } from './skin-themes.ts';
@@ -42,11 +43,13 @@ export default function SkinPreferences({ controller, copy, run, savedSkin }: {
 				</button>;
 			})}
 		</SkinCarousel>
-		{skin.preview !== null && <div className="editor-skin-preview-actions">
+		{skin.preview !== null && <>
 			<p role="status">{copy.skinPreview?.replace('{skin}', name(skin.preview) ?? skin.preview)}</p>
-			<button type="button" disabled={saving} onClick={() => { select(effective); }}><span className="editor-skin-button-label">{copy.skinKeep}</span></button>
-			<button type="button" disabled={saving} onClick={skin.end}><span className="editor-skin-button-label">{copy.skinEndPreview}</span></button>
-		</div>}
+			<div className="editor-skin-preview-actions">
+				<Button disabled={saving} onClick={() => { select(effective); }}>{copy.skinKeep}</Button>
+				<Button disabled={saving} onClick={skin.end}>{copy.skinEndPreview}</Button>
+			</div>
+		</>}
 		{error && <p role="alert">{error}</p>}
 	</section>;
 }
