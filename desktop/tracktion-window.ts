@@ -83,7 +83,7 @@ export async function openTracktionWindow(options: {
 		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-linked-media-preload.cjs'),
 	});
 	const modelPreload = options.assistance && browserSession.registerPreloadScript({
-		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-model-manager-preload.cjs'),
+		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-assistance-preload.cjs'),
 	});
 
 	const window = new BrowserWindow({
@@ -146,6 +146,7 @@ export async function openTracktionWindow(options: {
 	});
 	let documentOwner = {};
 	let documentLifetime = new AbortController();
+	const ownerFor = () => documentOwner;
 	const assistanceIpcCleanup: (() => void)[] = [];
 	const assistance = options.assistance?.(window, editorUrl, createTrustedDesktopIpc({
 		...trust, ipcMain: {
@@ -158,9 +159,8 @@ export async function openTracktionWindow(options: {
 				assistanceIpcCleanup.push(() => ipcMain.removeListener(channel, listener));
 			},
 		},
-	}));
+	}), ownerFor);
 	if (assistance) denoise = tracktionAiDenoiseHost(assistance.denoising, window.webContents, () => documentLifetime.signal);
-	const ownerFor = () => documentOwner;
 	const effectAuthoring = registerTracktionEffectAuthoringIpc({ handle, documentFor: ownerFor }, options.pluginLibrary?.authoring);
 	const renders = registerTracktionSnapshotRenderIpc({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
 	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
@@ -184,7 +184,7 @@ export async function openTracktionWindow(options: {
 		pendingProjects.retire(retired);
 		effectAuthoring.revoke(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
-			archives.revokeOwner(retired), renders.revokeOwner(retired)]).catch(console.error);
+			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired)]).catch(console.error);
 	}
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
 		if (isMainFrame && !isSameDocument) retireDocumentOwner();

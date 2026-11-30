@@ -20,7 +20,7 @@ export default function LocalProcessingOverlays({ activeSurface, fileService, ca
 }: {
 	readonly activeSurface: string | null;
 	readonly controller?: unknown;
-	readonly fileService: { readonly isDesktop: boolean; readonly bridge?: unknown };
+	readonly fileService: { readonly isDesktop: boolean; readonly localAssistanceAvailable?: boolean; readonly bridge?: unknown };
 	readonly capabilities: { readonly assistanceAssets?: boolean };
 	readonly snapshot: { readonly project?: { readonly id: string;
 		readonly tracks?: readonly Readonly<{ locked?: boolean; clipIds?: readonly string[] }>[] } | null;
@@ -33,7 +33,7 @@ export default function LocalProcessingOverlays({ activeSurface, fileService, ca
 	readonly setActiveSurface: (surface: string | null) => void;
 }) {
 	const modelBridge = resolveLocalModelManagerBridge(fileService.bridge);
-	if (!fileService.isDesktop && !(activeSurface === 'local-models' && modelBridge)) return null;
+	if (!fileService.isDesktop && !fileService.localAssistanceAvailable && !(activeSurface === 'local-models' && modelBridge)) return null;
 	const request = assistanceDialogRequest(activeSurface);
 	const close = (): void => setActiveSurface(null);
 	const title = request?.mode === 'task' ? assistanceTaskLabel(request.workflowId, copy)

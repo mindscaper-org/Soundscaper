@@ -158,10 +158,10 @@ export function createWorkspaceApplicationMenus({
 				downloadDesktop: fileService.isDesktop ? undefined : () => openExternal(desktopDownloadUrl(productId)),
 				openLocalModels: fileService.isDesktop || resolveLocalModelManagerBridge(fileService.bridge)
 					? () => openSurface('local-models') : undefined,
-				openLocalAssistance: fileService.isDesktop ? (request = { mode: 'advanced' }) => openSurface(assistanceDialogSurface(request)) : undefined,
-				openTextToSpeech: fileService.isDesktop ? () => openSurface('text-to-speech') : undefined,
+				openLocalAssistance: fileService.isDesktop || fileService.localAssistanceAvailable ? (request = { mode: 'advanced' }) => openSurface(assistanceDialogSurface(request)) : undefined,
+				openTextToSpeech: fileService.isDesktop || fileService.localAssistanceAvailable ? () => openSurface('text-to-speech') : undefined,
 				openCorridorKey: fileService.isDesktop ? () => openSurface('corridorkey-2.0') : undefined,
-				openLocalAssistanceIndexedSearch: fileService.isDesktop && project
+				openLocalAssistanceIndexedSearch: (fileService.isDesktop || fileService.localAssistanceAvailable) && project
 					? openAssistanceSearch : undefined,
 				framescaperCandidateAuthoring: framescaperRuntime.framescaperCandidateAuthoring,
 				openFramescaperFinishing: framescaperRuntime.openFramescaperFinishing,

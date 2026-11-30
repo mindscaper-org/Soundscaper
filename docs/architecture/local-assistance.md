@@ -24,6 +24,12 @@ starts work. Dedicated inference workers and real-time denoising helpers import
 native code; the renderer receives opaque job, claim, stream, and progress
 identities rather than filesystem or module paths.
 
+The Soundscaper and Framescaper desktop editors share the validated assistance
+preload contract. Soundscaper's sandbox exposes models, jobs, workflow custody,
+and semantic search through its own bridge. Its audio rack uses the native
+Tracktion model port. Semantic-search sessions belong to the active editor
+document and retire when that document is replaced.
+
 | Runtime family | Current responsibility |
 | --- | --- |
 | Sherpa ONNX | Parakeet speech recognition, Silero voice-activity detection, the pyannote/ERes2Net diarization pair, GTCRN/DPDFNet enhancement, and VoxLock voice isolation |

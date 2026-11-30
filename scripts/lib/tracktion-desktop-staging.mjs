@@ -51,10 +51,14 @@ export async function stageTracktionEditorServices(sourceRoot, outputRoot, plugi
 		external: ['electron', 'electron/*'],
 		plugins,
 	});
-	const outputPath = join(outputRoot, 'tracktion-project-library-preload.cjs');
+	const preloads = {
+		'tracktion-project-library-preload': join(sourceRoot, 'soundscaper-project-library-sandbox-preload.ts'),
+		'tracktion-assistance-preload': join(sourceRoot, 'tracktion-assistance-sandbox-preload.ts'),
+	};
 	await build({
-		entryPoints: [join(sourceRoot, 'soundscaper-project-library-sandbox-preload.ts')],
-		outfile: outputPath,
+		entryPoints: preloads,
+		outdir: outputRoot,
+		outExtension: { '.js': '.cjs' },
 		bundle: true,
 		platform: 'node',
 		format: 'cjs',
@@ -62,10 +66,12 @@ export async function stageTracktionEditorServices(sourceRoot, outputRoot, plugi
 		external: ['electron'],
 		alias: { 'node:crypto': resolve(sourceRoot, 'project-library-sandbox-crypto.ts') },
 	});
-	const source = await readFile(outputPath, 'utf8');
-	const required = Array.from(source.matchAll(/require\(["']([^"']+)["']\)/gu), (match) => match[1]);
-	if (required.length !== 1 || required[0] !== 'electron') {
-		throw new Error(`Tracktion project library preload retained unsupported modules (${required.join(', ')}).`);
+	for (const name of Object.keys(preloads)) {
+		const source = await readFile(join(outputRoot, `${name}.cjs`), 'utf8');
+		const required = Array.from(source.matchAll(/require\(["']([^"']+)["']\)/gu), (match) => match[1]);
+		if (required.length !== 1 || required[0] !== 'electron') {
+			throw new Error(`${name} retained unsupported modules (${required.join(', ')}).`);
+		}
 	}
 }
 

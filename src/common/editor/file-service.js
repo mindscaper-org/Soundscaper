@@ -81,6 +81,7 @@ export function createAudioEditorFileService(options = {}) {
 		releaseOriginalFile,
 		externalMediaResolver: externalMediaFiles.resolve, captureExternalMediaFile: (file) => externalMediaFiles.capture(file),
 		bridge: bridge ?? options.assistanceBridge ?? null,
+		localAssistanceAvailable: typeof (bridge ?? options.assistanceBridge)?.localAssistance?.models === 'function',
 		helperTimingProbe: createDesktopHelperVideoTimingProbe({ bridge }),
 		linkedVideoOriginalsAvailable: linkedVideoOriginals.available,
 		linkedVideoOriginalPort,

@@ -19,6 +19,10 @@ test('the declared nightly preload fixture builds from packaged sources without 
 		.map(([, source]) => `${source}.ts`);
 	const sources = [
 		'tests/helpers/desktop-preload-source.mjs', 'desktop/preload.mjs',
+		'desktop/assistance-preload-model-validation.mjs', 'desktop/assistance-preload-operation-validation.mjs',
+		'desktop/assistance-preload-transfer-validation.mjs', 'desktop/assistance-preload-transfers.mjs',
+		'desktop/assistance-preload-v1.mjs', 'desktop/assistance-preload-workflow-specs.mjs',
+		'desktop/assistance-preload-workflow-validation.mjs', 'desktop/preload-wire-validations.mjs',
 		...runtimeSources,
 		'desktop/desktop-audio-decode-formats.ts',
 		'src/common/editor/ara-contract.ts', 'src/common/editor/blender-contract.ts',

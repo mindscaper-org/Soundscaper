@@ -27,6 +27,7 @@ export interface AudioEditorWebRuntime<Controller, FileService> {
 
 interface RuntimeFileService {
 	readonly isDesktop: boolean;
+	readonly localAssistanceAvailable?: boolean;
 	readonly bridge: unknown;
 }
 
@@ -150,7 +151,7 @@ export function createAudioEditorWebRuntimeLifecycle<
 				projectForRuntimeConsumers: environment.runtime.projectForRuntimeConsumers,
 				monoConversionConfirmation,
 				fileSizeWarningConfirmation,
-				assistanceSearchSource: fileService.isDesktop
+				assistanceSearchSource: fileService.isDesktop || fileService.localAssistanceAvailable
 					? createLocalAssistanceLazySemanticSearchSourceV1({
 						bridgeScope: fileService.bridge,
 						repository: environment.store.assistanceDerivativeRepository,

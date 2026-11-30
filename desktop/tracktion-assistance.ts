@@ -3,8 +3,9 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { app, dialog, type BrowserWindow } from 'electron/main';
+import { app, dialog, ipcMain, type BrowserWindow } from 'electron/main';
 
+import { registerAssistanceSemanticSearchMainIpc } from './assistance-semantic-search-main-ipc.ts';
 import { IPC } from './constants.js';
 import type { configureDesktopStorage } from './desktop-storage-bootstrap.ts';
 import type { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
@@ -18,8 +19,8 @@ type TrustedIpc = ReturnType<typeof createTrustedDesktopIpc>;
 type RegisterAssistance = typeof import('./assistance-registration.mjs').registerAssistance;
 
 export type TracktionAssistance = (
-	window: BrowserWindow, editorUrl: string, ipc: TrustedIpc,
-) => { denoising: TracktionModelPorts; dispose(): Promise<void> };
+	window: BrowserWindow, editorUrl: string, ipc: TrustedIpc, ownerFor: () => object,
+) => { denoising: TracktionModelPorts; revokeOwner(owner: object): Promise<number>; dispose(): Promise<void> };
 
 /** Load the prepared application’s authenticated model and runtime services. */
 export async function prepareTracktionAssistance(root: string, profile: string, policy: ManagedPolicy,
@@ -31,16 +32,24 @@ export async function prepareTracktionAssistance(root: string, profile: string, 
 	]);
 	const settings = new Settings(join(storage?.configRoot ?? profile, 'desktop-settings.json'));
 	await settings.load([app.getLocale(), ...app.getPreferredSystemLanguages()], policy.desktopPreferences);
-	return (window, editorUrl, { handle, on }) => registerAssistance({
-		channels: IPC, handle, on, app, settings, dialog,
-		windowFor: () => window.isDestroyed() ? null : window,
-		sendToRenderer: (channel: string, value: unknown) => {
-			if (!window.isDestroyed() && window.webContents.getURL() === editorUrl) window.webContents.send(channel, value);
-		},
-		storagePaths: storage,
-		externalFfmpegPreferences: undefined,
-		onOperationError: (error: unknown) => console.error('Local Assistance failed.', error),
-		fetchImpl: managedFetch(policy, 'ModelDownloadsAllowed'),
-		rendererDenoising: false,
-	});
+	return (window, editorUrl, { handle, on }, ownerFor) => {
+		const assistance = registerAssistance({
+			channels: IPC, handle, on, app, settings, dialog,
+			windowFor: () => window.isDestroyed() ? null : window,
+			sendToRenderer: (channel: string, value: unknown) => {
+				if (!window.isDestroyed() && window.webContents.getURL() === editorUrl) window.webContents.send(channel, value);
+			},
+			storagePaths: storage,
+			externalFfmpegPreferences: undefined,
+			onOperationError: (error: unknown) => console.error('Local Assistance failed.', error),
+			fetchImpl: managedFetch(policy, 'ModelDownloadsAllowed'),
+			rendererDenoising: false,
+		});
+		const search = registerAssistanceSemanticSearchMainIpc({
+			handle, ownerFor, removeHandler: channel => ipcMain.removeHandler(channel), query: assistance.semanticQuery,
+		});
+		return { denoising: assistance.denoising, revokeOwner: search.revokeOwner,
+			async dispose() { try { await search.dispose(); } finally { await assistance.dispose(); } },
+		};
+	};
 }
