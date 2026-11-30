@@ -31,6 +31,7 @@ import { samplePlaybackMeters } from './playback-meter-sampling.ts';
 import { roundScheduledParameterContextFrameOffset } from './scheduled-parameter-registry.ts';
 import { isCutPreviewActive, releaseCutPreview } from './cut-preview.ts';
 import { cancelProjectRefresh } from './project-refresh-state.ts';
+import { parkWarmPlaybackMixer, takeWarmPlaybackMixer, warmPlaybackMixerStart } from './warm-playback-mixer.ts';
 import {
 	ENGINE_CANCEL_SCRUB,
 	ENGINE_EMIT_METERS,
@@ -95,7 +96,10 @@ async [ENGINE_SCHEDULE_PLAYBACK](this: EngineRuntimeHost, fromFrame, scheduledTi
 			this, context, soundscaperNativeAudioDestination(context, context.destination),
 		);
 		const meteringAtBuild = this.meterListeners.size > 0;
-		const prepared = buildPlaybackGraph(this, this.masterLoudnessMeter?.node || playbackDestination, fromFrame);
+		const destination = this.masterLoudnessMeter?.node || playbackDestination;
+		const warmMixer = this.playbackMode === 'normal' && !minimumStartLeadSeconds && !onBeforeStart
+			? takeWarmPlaybackMixer(this, destination) : null;
+		const prepared = warmMixer ?? buildPlaybackGraph(this, destination, fromFrame);
 		const preparedGraph = prepared instanceof Promise ? await prepared : prepared;
 		if (!current()) {
 			if (preparedGraph) disposeGraph(preparedGraph, true);
@@ -157,6 +161,7 @@ async [ENGINE_SCHEDULE_PLAYBACK](this: EngineRuntimeHost, fromFrame, scheduledTi
 				allowUnstartedStartRebase: true,
 				minimumStartLeadSeconds,
 				onBeforeStart,
+				onSourceStart: warmPlaybackMixerStart(graph),
 			});
 		} catch (error) {
 			if (this.graph === graph) this[ENGINE_HALT_GRAPH]();
@@ -290,7 +295,7 @@ async [ENGINE_ENSURE_MASTER_LOUDNESS_METER](context) {
 			// run and retires with it.
 			this.positionFrame = Math.min(this.playbackDurationFrames, this.playEndFrame);
 			this.playRange = null;
-			this[ENGINE_HALT_GRAPH]();
+			this[ENGINE_HALT_GRAPH](true);
 			this.masterLoudnessMeter?.setRunning(false);
 			this[ENGINE_SET_STATE]('stopped');
 			this[ENGINE_EMIT_POSITION]();
@@ -367,7 +372,7 @@ async [ENGINE_ENSURE_MASTER_LOUDNESS_METER](context) {
 		this.scrubGeneration += 1;
 	},
 
-[ENGINE_HALT_GRAPH]() {
+[ENGINE_HALT_GRAPH](retainMixer = false) {
 		cancelParallelStackPreparation(this);
 		releaseCutPreview(this);
 		this.masterLoudnessMeter?.setRunning(false);
@@ -378,8 +383,9 @@ async [ENGINE_ENSURE_MASTER_LOUDNESS_METER](context) {
 			this.scrubTimer = null;
 		}
 		if (this.graph) {
-			disposeGraph(this.graph, true);
+			const graph = this.graph;
 			this.graph = null;
+			if (!retainMixer || !parkWarmPlaybackMixer(this, graph)) disposeGraph(graph, true);
 		}
 	},
 

@@ -15,6 +15,15 @@ const staffPadLoads = new WeakMap<BaseAudioContext, Promise<void>>();
 const standardNodes = new WeakSet<AudioWorkletNode>();
 export const isStandardEffectWorkletLoaded = (context: BaseAudioContext): boolean => standardEffectWorklet.isLoaded(context);
 
+export function standardEffectPlaybackRunParam(node: AudioNode): AudioParam | null {
+	const worklet = node as AudioWorkletNode;
+	return standardNodes.has(worklet) ? worklet.parameters?.get('playbackRun') ?? null : null;
+}
+
+export function isStandardEffectNode(node: AudioNode): boolean {
+	return standardNodes.has(node as AudioWorkletNode);
+}
+
 /** Release native echo sessions before a stopped rack becomes unreachable. */
 export function disposeStandardEffectNode(node: AudioNode): void {
 	const processor = node as AudioWorkletNode;

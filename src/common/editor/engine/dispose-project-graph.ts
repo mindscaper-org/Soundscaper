@@ -14,6 +14,19 @@ interface DisposableAudioGraph {
 }
 
 export function disposeGraph(graph: DisposableAudioGraph, stopSources: boolean): void {
+	disposeGraphSources(graph, stopSources);
+	for (const node of [...(graph.nodes || [])].reverse()) {
+		disposeEffectNodeBindings(node);
+		try { node.disconnect(); } catch { /* It may already be disconnected. */ }
+	}
+	graph.effectNodes?.clear?.();
+	graph.effectAnalysers?.clear?.();
+	graph.effectMessageSequences?.clear?.();
+	graph.parameterRegistry?.clear?.();
+}
+
+/** Retire a transport schedule while preserving the mixer it connected to. */
+export function disposeGraphSources(graph: DisposableAudioGraph, stopSources: boolean): void {
 	graph.abortController?.abort?.();
 	if (stopSources) {
 		for (const source of graph.sources || []) {
@@ -21,17 +34,10 @@ export function disposeGraph(graph: DisposableAudioGraph, stopSources: boolean):
 		}
 	}
 	const transientNodes = graph.nodes?.transientNodes;
-	for (const node of [
-		...(graph.nodes || []),
-		...(transientNodes || []),
-	].reverse()) {
+	for (const node of [...(transientNodes || [])].reverse()) {
 		disposeEffectNodeBindings(node);
 		try { node.disconnect(); } catch { /* It may already be disconnected. */ }
 	}
 	transientNodes?.clear();
 	graph.sources?.clear?.();
-	graph.effectNodes?.clear?.();
-	graph.effectAnalysers?.clear?.();
-	graph.effectMessageSequences?.clear?.();
-	graph.parameterRegistry?.clear?.();
 }

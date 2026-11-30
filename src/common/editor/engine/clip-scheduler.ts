@@ -129,6 +129,7 @@ export interface ScheduleProjectClipsOptions {
 	/** Keep clocked capture starts ahead of the audio thread after asynchronous priming. */
 	readonly minimumStartLeadSeconds?: number;
 	readonly onBeforeStart?: ClockedPlaybackStartHook;
+	readonly onSourceStart?: ((contextStartTime: number) => void);
 	/**
 	 * How deep each streamed clip queues, and how much it banks before it starts.
 	 * Monitoring wants the shallow defaults so the transport responds; a render that
@@ -167,6 +168,7 @@ export async function scheduleProjectClips({
 	allowUnstartedStartRebase = false,
 	minimumStartLeadSeconds = 0,
 	onBeforeStart,
+	onSourceStart,
 	streamQueuePackets = null,
 	streamPrebufferPackets = null,
 }: ScheduleProjectClipsOptions): Promise<Readonly<{
@@ -291,7 +293,8 @@ export async function scheduleProjectClips({
 			}));
 		}
 		const checkDeadline = mode === 'live' && chunkPlans.length > 0 && deferStartUntilPrimed;
-		const startLeadSeconds = Math.max(minimumStartLeadSeconds, checkDeadline ? 0.02 : 0);
+		const mixerLeadSeconds = onSourceStart ? 4 * 128 / context.sampleRate : 0;
+		const startLeadSeconds = Math.max(minimumStartLeadSeconds, mixerLeadSeconds, checkDeadline ? 0.02 : 0);
 		const candidate = startLeadSeconds > 0 ? Math.max(contextStartTime, context.currentTime + startLeadSeconds) : contextStartTime;
 		const confirmed = onBeforeStart ? await confirmClockedPlaybackStart(context, candidate, onBeforeStart) : candidate;
 		const gains = projectGainParams || { tracks: trackGainParams };
@@ -313,6 +316,7 @@ export async function scheduleProjectClips({
 			},
 		});
 		const beforeSharedStart = checkDeadline ? (time: number): void => assertSharedPlaybackStart(context, time) : null;
+		onSourceStart?.(actualContextStartTime);
 		for (const source of resident) { throwIfAborted(signal); source.start(beforeSharedStart); }
 		for (const source of streamed) {
 			throwIfAborted(signal);

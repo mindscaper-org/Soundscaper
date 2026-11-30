@@ -9,6 +9,7 @@ import { resolveProjectGraphSelection } from './project-graph-selection.ts';
 import { resolveTimePitchPlaybackProject } from '../clip-time-pitch-playback-projection.ts';
 import { capturePlaybackSourceResolver } from './playback-source-resolver.ts';
 import { preloadPlaybackWorklets } from './playback-worklet-preload.ts';
+import { discardWarmPlaybackMixer } from './warm-playback-mixer.ts';
 import { throwIfAborted } from './async-utils.ts';
 import { ENGINE_ASSERT_ACTIVE, ENGINE_CANCEL_SCRUB, ENGINE_HALT_GRAPH, ENGINE_SET_STATE, ENGINE_EMIT_POSITION } from './runtime-symbols.ts';
 import type { EngineRuntimeMethodMap } from './runtime-types.ts';
@@ -19,6 +20,7 @@ loadProject(project, sourceBuffers = new Map(), options = {}) {
 		throwIfAborted(options.signal);
 		this[ENGINE_CANCEL_SCRUB]();
 		this[ENGINE_HALT_GRAPH]();
+		discardWarmPlaybackMixer(this);
 		const mediaProject = project ? projectTrackFolderMediaStateV12(project) : project;
 		const resolvedProject = mediaProject?.schemaVersion
 			? resolveTimePitchPlaybackProject(mediaProject)

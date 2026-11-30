@@ -7,9 +7,14 @@ import { IdleEffectGate } from '../../idle-effect-processing.ts';
 import { idleEffectHoldFrames } from '../../idle-effect-policy.ts';
 
 export class StandardEffectProcessor extends (globalThis.AudioWorkletProcessor || class {}) {
+	static get parameterDescriptors() {
+		return [{ name: 'playbackRun', defaultValue: 1, minValue: 0, maxValue: 16_777_216, automationRate: 'a-rate' }];
+	}
+
 	constructor(options = {}) {
 		super();
 		this.disposed = false;
+		this.playbackRun = 1;
 		const settings = options.processorOptions || {};
 		this.params = settings.params || {};
 		this.effectType = settings.type;
@@ -39,18 +44,47 @@ export class StandardEffectProcessor extends (globalThis.AudioWorkletProcessor |
 			}
 		};
 	}
-	process(inputs, outputs) {
+	process(inputs, outputs, parameters) {
 		const output = outputs[0] || [];
 		if (this.disposed) {
 			for (const channel of output) channel.fill(0);
 			return false;
 		}
 		const frames = output[0]?.length || 0;
+		if (!frames) return true;
+		const runs = parameters?.playbackRun;
+		if (!runs || runs.length === 1) {
+			this.processRun(inputs, output, frames, runs?.[0] ?? 1);
+		} else {
+			// A source can start partway through a render quantum. Reset at its
+			// first scheduled frame while the mixer and processor stay connected.
+			for (let start = 0; start < frames;) {
+				const run = runs[start];
+				let end = start + 1;
+				while (end < frames && runs[end] === run) end++;
+				this.processRun(
+					inputs.map(channels => channels.map(channel => channel.subarray(start, end))),
+					output.map(channel => channel.subarray(start, end)), end - start, run,
+				);
+				start = end;
+			}
+		}
+		return true;
+	}
+
+	processRun(inputs, output, frames, run) {
+		if (run !== this.playbackRun) {
+			this.playbackRun = run;
+			if (run) { this.processor.reset(); this.idle.wake(); }
+		}
+		if (!run) {
+			for (const channel of output) channel.fill(0);
+			return;
+		}
 		if (frames && this.idle.before(inputs, output, frames)) {
 			this.processor.processBlock(inputs[0] || [], output, frames);
 			this.idle.after(output, frames);
 		}
-		return true;
 	}
 }
 

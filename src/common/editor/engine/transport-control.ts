@@ -256,7 +256,7 @@ pause() {
 		// buffer so resuming can finish the same audition.
 		this.playRange = null;
 		this.positionFrame = pauseCutPreview(this) ?? this.getPositionFrames();
-		this[ENGINE_HALT_GRAPH]();
+		this[ENGINE_HALT_GRAPH](true);
 		this.masterLoudnessMeter?.setRunning(false);
 		this[ENGINE_SET_STATE]('paused');
 		this[ENGINE_EMIT_POSITION]();

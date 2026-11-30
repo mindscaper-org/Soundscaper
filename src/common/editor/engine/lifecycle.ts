@@ -24,6 +24,7 @@ import { engineProjectRefreshMethods } from './project-refresh-playback.ts';
 import { engineProjectLoadingMethods } from './project-loading.ts';
 import { setPlaybackSourceResolver } from './playback-source-resolver.ts';
 import { disposePlaybackFrequencyOutput } from './playback-frequency-range.ts';
+import { discardWarmPlaybackMixer } from './warm-playback-mixer.ts';
 import {
 	ENGINE_ASSERT_ACTIVE,
 	ENGINE_CANCEL_SCRUB,
@@ -414,6 +415,7 @@ async [ENGINE_DISPOSE_RESOURCES]() {
 		clearPlaybackMeterDemand(this);
 		this[ENGINE_CANCEL_SCRUB]();
 		this[ENGINE_HALT_GRAPH]();
+		discardWarmPlaybackMixer(this);
 		this.project = null;
 		this.projectGraphSelection = null;
 		this.sources.clear();

@@ -3,6 +3,7 @@
 import { ensureEbuR128Worklet } from '../ebu-r128-node.js';
 import { ensureProjectWorklets } from './effect-worklets.ts';
 import { projectEffectRacks } from './project-effects.ts';
+import { enableWarmPlaybackMixer, prepareWarmPlaybackMixer } from './warm-playback-mixer.ts';
 import type { EngineRuntimeHost } from './runtime-types.ts';
 import type { EngineProject } from './types.ts';
 
@@ -10,6 +11,7 @@ const playbackOwners = new WeakSet<object>();
 
 export function enablePlaybackWorkletPreload(engine: object): void {
 	playbackOwners.add(engine);
+	enableWarmPlaybackMixer(engine);
 }
 
 /** Prime context-local modules for the interactive engine without starting transport. */
@@ -27,6 +29,9 @@ export function preloadPlaybackWorklets(engine: EngineRuntimeHost, project: Engi
 			engine.meterListeners.size && (Number(project.masterChannels) || 2) <= 8
 				? ensureEbuR128Worklet(context) : undefined,
 		]);
+		if (isCurrent() && engine.context === context && engine.state === 'stopped' && !engine.pendingPlayRequest) {
+			prepareWarmPlaybackMixer(engine);
+		}
 	}).catch(() => {
 		// Play joins an in-flight load or retries a failed one and owns error reporting.
 	});

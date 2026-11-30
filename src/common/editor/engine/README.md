@@ -82,3 +82,11 @@ The document owner waits for fresh time/pitch PCM before submitting edited clip
 geometry. Selection and metadata changes carry unfinished playback updates
 forward without changing ordinary rename behavior. Stop and Pause cancel audio
 preparation but still install the edited document for the next explicit Play.
+
+The interactive engine can prepare a disconnected conventional mixer for the
+stopped project after its worklets load. A playback run owns its own source
+nodes and cancellation signal. Stop and Pause retire that schedule and park
+eligible mixer nodes. Filters and tremolo reset at the next run's audio-clock
+boundary. Mixer automation, processors without an admitted reset, parallel
+processing, and clocked starts use fresh graphs. Project and context changes
+retire the parked mixer.

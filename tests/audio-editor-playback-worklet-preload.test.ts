@@ -41,7 +41,7 @@ test('project activation warms its enabled effects and loudness without resuming
 	await waitFor(() => urls.some(isTremoloWorklet) && urls.some(isLoudnessWorklet), 'effects and loudness module requests');
 	assert.equal(context.state, 'suspended');
 	assert.equal(context.bufferSources.length, 0);
-	assert.equal(context.workletNodes.length, 0);
+	assert.deepEqual(context.nodeKinds.filter(kind => kind.startsWith('audio-worklet:')), ['audio-worklet:kw-standard-effect']);
 	assert.equal(urls.length, 2);
 	await engine.play();
 	engine.stop();

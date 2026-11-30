@@ -162,7 +162,7 @@ export interface EngineRuntimeHost extends EnginePublicApi {
 	[ENGINE_GET_CHUNK_STREAM_CLIENT](): ChunkStreamClientLike | null;
 	[ENGINE_GET_CONTEXT](): Promise<EngineAudioContext>;
 	[ENGINE_HANDLE_SCHEDULING_ERROR](error: unknown): void;
-	[ENGINE_HALT_GRAPH](): void;
+	[ENGINE_HALT_GRAPH](retainMixer?: boolean): void;
 	[ENGINE_SCHEDULE_CURRENT_PLAYBACK](fromFrame: number, scheduledTime?: number): Promise<number>;
 	[ENGINE_SCHEDULE_LOOP_AHEAD](): void;
 	[ENGINE_SCHEDULE_PLAYBACK](fromFrame: number, scheduledTime?: number, minimumStartLeadSeconds?: number, onBeforeStart?: import('./clocked-playback-start.ts').ClockedPlaybackStartHook): Promise<number>;

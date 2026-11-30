@@ -8,10 +8,10 @@ const staged = new WeakSet<EngineRuntimeHost>();
 export function stagePlaybackOutput(engine: EngineRuntimeHost): void { staged.add(engine); }
 
 /** Each graph has its own audio-clock gate, upstream of the session loudness meter. */
-export function createPlaybackGraphOutput(engine: EngineRuntimeHost, context: BaseAudioContext, destination: AudioNode): GainNode {
+export function createPlaybackGraphOutput(engine: EngineRuntimeHost, context: BaseAudioContext, destination: AudioNode | null): GainNode {
 	const output = context.createGain();
-	setParam(output.gain, staged.has(engine) ? 0 : 1, context.currentTime);
-	output.connect(destination);
+	setParam(output.gain, !destination || staged.has(engine) ? 0 : 1, context.currentTime);
+	if (destination) output.connect(destination);
 	return output;
 }
 
