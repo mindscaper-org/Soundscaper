@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readSubprojectLinks, subprojectContentDigest, validateSubprojectLinks } from '../src/common/editor/subprojects.ts';
+import { subprojectFileReference, subprojectFileScope, readSubprojectLinks, subprojectContentDigest, validateSubprojectLinks } from '../src/common/editor/subprojects.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectHistory, executeSoundscaperProjectCommand, undoSoundscaperProjectCommand } from '../src/soundscaper/editor-project-history.ts';
@@ -123,7 +123,8 @@ test('portable proxy audio survives a fresh library and source-ID collisions wit
 		const writer = await store.beginSourceWrite('proxy-1', { sampleRate: 48000, channelCount: 1 });
 		await writer.write([store === sender ? pcm : new Float32Array(4)]); await writer.commit();
 	}
-	let project = applySoundscaperProjectCommand(fixture(), install);
+	const fileId = '0'.repeat(48);
+	let project = applySoundscaperProjectCommand(fixture(), { ...install, link: { ...link, libraryId: subprojectFileScope(fileId) } });
 	project = applySoundscaperProjectCommand(project, { type: 'project/snapshot-create', id: 'snapshot', name: 'Linked state', createdAt: NOW });
 	const runtime = createSoundscaperScapeNativeRuntime();
 	const archive = await runtime.exportScapeProject(project, sender);
@@ -135,10 +136,37 @@ test('portable proxy audio survives a fresh library and source-ID collisions wit
 	assert.notEqual(portable.sourceId, 'proxy-1');
 	assert.equal(portable.sourceId, reopened.clips[0]!.sourceId);
 	assert.equal(portable.projectId, 'child');
-	assert.equal(portable.libraryId, 'library');
+	assert.equal(subprojectFileReference(portable), fileId);
 	const snapshot = snapshotProjectState(reopened, readSessionSnapshots(reopened)[0]!);
 	assert.equal(readSubprojectLinks(snapshot)[0]!.sourceId, portable.sourceId);
 	const audio = [];
 	for await (const chunk of recipient.readSourceChunks(String(reopened.sources[0]!.storageKey))) audio.push(chunk.channels[0]);
 	assert.deepEqual(audio, [pcm]);
+});
+
+test('desktop archive staging keeps imported audio outside the editable project library', async context => {
+	const { createSoundscaperEphemeralProjectStore } = await import('../src/soundscaper/editor-project-store.ts');
+	const { createSoundscaperScapeNativeRuntime } = await import('../src/soundscaper/editor-scape-native.ts');
+	const sender = createSoundscaperEphemeralProjectStore(), recipient = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await sender.close(); await recipient.close(); });
+	const pcm = new Float32Array([0.25, -0.5, 0.75, 0]);
+	const writer = await sender.beginSourceWrite('proxy-1', { sampleRate: 48000, channelCount: 1 });
+	await writer.write([pcm]);
+	await writer.commit();
+
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const archive = await runtime.exportScapeProject(fixture(), sender);
+	assert.ok(archive.blob);
+	const inspected = await runtime.importScapeProject(archive.blob, recipient, { readDocumentOnly: true });
+	assert.equal(inspected.project.id, 'parent');
+	assert.equal(await recipient.getSourceMetadata('proxy-1'), null);
+	const staged = await runtime.importScapeProject(archive.blob, recipient, { stageForRead: true });
+	assert.equal(staged.project.id, 'parent');
+	assert.deepEqual(await recipient.listProjects(), []);
+	const chunks: Float32Array[] = [];
+	for await (const chunk of recipient.readSourceChunks('proxy-1')) chunks.push(chunk.channels[0]!);
+	assert.deepEqual(chunks, [pcm]);
+	assert.ok(staged.closeStagedRead);
+	await staged.closeStagedRead();
+	assert.equal(await recipient.getSourceMetadata('proxy-1'), null);
 });

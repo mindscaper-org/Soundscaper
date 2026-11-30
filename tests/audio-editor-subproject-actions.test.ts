@@ -4,29 +4,31 @@ import test from 'node:test';
 import { createSubprojectActions, type SubprojectDocument, type SubprojectRuntime } from '../src/common/editor/controller/document/subproject-actions.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
-import { readSubprojectLinks } from '../src/common/editor/subprojects.ts';
+import { subprojectFileReference, readSubprojectLinks } from '../src/common/editor/subprojects.ts';
 import { EditorProjectGeneration } from '../src/common/editor/controller/shared/lifecycle.ts';
 import { CLIP_SOURCE_STRETCH_EXTENSION } from '../src/common/editor/clip-source-stretch-memory.ts';
 import { createAudioWarpClipAuthority } from '../src/common/editor/audio-warp-clip-authority.ts';
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
+import { createFileSubprojectReader } from '../src/common/editor/controller/document/internal/subprojects/subproject-files.ts';
 import { SubprojectRenderUnavailableError } from '../src/common/editor/controller/document/internal/subprojects/subproject-renderer.ts';
 
-function fixture(frameCount = 4) {
+function fixture(frameCount = 4, files?: SubprojectRuntime['files']) {
 	let project: SubprojectDocument = createSoundscaperProject({ id: 'parent' }) as SubprojectDocument;
 	const documents = new Map<string, SubprojectDocument>([['child', createSoundscaperProject({ id: 'child', title: 'Scene' }) as SubprojectDocument]]);
 	const reads = new Map<string, number>();
-	let serial = 0, discarded = 0, renders = 0, blocked = false;
+	let serial = 0, discarded = 0, renders = 0, blocked = false, libraryId = 'library';
 	const generation = new EditorProjectGeneration();
 	generation.activate(project.id);
 	let beforeRender: (id: string) => Promise<void> = () => Promise.resolve();
 	const runtime: SubprojectRuntime = {
+		files,
 		getProject: () => project,
 		assertWritable: () => { if (blocked) throw new Error('read-only'); },
 		captureGeneration: () => generation.capture(),
 		assertGeneration: token => generation.assertCurrent(token),
 		loadProject: id => { reads.set(id, (reads.get(id) ?? 0) + 1); return Promise.resolve(documents.get(id) ?? null); },
 		listProjects: () => Promise.resolve([...documents.values(), project]),
-		getLibraryId: () => Promise.resolve('library'),
+		getLibraryId: () => Promise.resolve(libraryId),
 		commit: command => { project = applySoundscaperProjectCommand(project, command) as SubprojectDocument; },
 		createId: prefix => `${prefix}-${String(++serial)}`,
 		openProject: id => Promise.resolve(id), prepare: () => Promise.resolve(),
@@ -37,13 +39,50 @@ function fixture(frameCount = 4) {
 		},
 		reportError: error => { throw error; }, wait: () => Promise.resolve(),
 	};
-	return { actions: createSubprojectActions(runtime), documents, reads, get project() { return project; },
+	return { actions: createSubprojectActions(runtime), documents, reads, setLibrary(id: string) { libraryId = id; }, get project() { return project; },
 		get discarded() { return discarded; }, get renders() { return renders; },
 		beforeRender(callback: (id: string) => Promise<void>) { beforeRender = callback; },
 		edit(command: AudioEditorCommand) { runtime.commit(command); },
 		selectProject(value: SubprojectDocument) { project = value; generation.activate(value.id); },
 		setProject(value: SubprojectDocument) { project = value; }, block() { blocked = true; } };
 }
+
+test('desktop follows the saved child file across temporary library replacement', async () => {
+	const fileId = 'a'.repeat(48);
+	const original = createSoundscaperProject({ id: 'child', title: 'Saved scene' }) as SubprojectDocument;
+	let child: SubprojectDocument | null = original;
+	let version = 'first';
+	const files = createFileSubprojectReader({
+		choose: () => Promise.resolve(child ? { fileId, project: child } : null),
+		version: id => Promise.resolve(id === fileId && child ? version : null),
+		read: (id, metadataOnly) => {
+			assert.equal(metadataOnly, true);
+			return Promise.resolve(id === fileId && child ? { version, project: child } : null);
+		},
+	});
+	const state = fixture(4, files);
+	await state.actions.insertFile();
+	const [first] = readSubprojectLinks(state.project);
+	assert.equal(subprojectFileReference(first!), fileId);
+	assert.equal(first?.title, 'Saved scene');
+	state.documents.clear();
+	state.setLibrary('new-temporary-library');
+	child = { ...original, title: 'Saved revision', revision: 2 };
+	version = 'second';
+	await state.actions.refresh();
+	const [next] = readSubprojectLinks(state.project);
+	assert.equal(next?.title, 'Saved revision');
+	assert.equal(next?.revision, 2);
+	assert.equal(subprojectFileReference(next!), fileId);
+	assert.notEqual(next?.sourceId, first?.sourceId);
+	assert.equal(state.reads.size, 0);
+	assert.equal(await state.actions.open(next!.id, id => Promise.resolve(id)), fileId);
+
+	child = null;
+	await state.actions.refresh();
+	assert.equal(readSubprojectLinks(state.project)[0]?.sourceId, next?.sourceId);
+	await assert.rejects(state.actions.refresh({ force: true }), /missing/iu);
+});
 
 test('an unsupported saved child keeps its installed mix and lets another followed child refresh', async () => {
 	const state = fixture();

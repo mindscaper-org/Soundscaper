@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import type { BigIntStats } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { ScapeFileReferences } from './scape-file-references.ts';
 import type { OriginalFileOverwriteStore } from './original-file-overwrite.ts';
 
 type Entry = Readonly<{ baseline: string } & ({ path: string; identity: Record<string, string> } | { path: null })>;
@@ -11,7 +13,11 @@ type Entry = Readonly<{ baseline: string } & ({ path: string; identity: Record<s
 export class ProjectFileAssociations {
 	#entries: Record<string, Entry> = Object.create(null) as Record<string, Entry>;
 	#tail: Promise<unknown> = Promise.resolve();
-	constructor(readonly filePath: string, readonly originals: OriginalFileOverwriteStore) {}
+	#archiveDigests = new WeakMap<Entry, Promise<string | null>>();
+	readonly references: ScapeFileReferences;
+	constructor(readonly filePath: string, readonly originals: OriginalFileOverwriteStore) {
+		this.references = new ScapeFileReferences(`${filePath}.references`);
+	}
 	async load(): Promise<void> {
 		try {
 			const parsed: unknown = JSON.parse(await readFile(this.filePath, 'utf8'));
@@ -20,6 +26,9 @@ export class ProjectFileAssociations {
 				if (validId(id) && validEntry(entry)) this.#entries[id] = entry;
 			}
 		} catch (error) { if (!(error instanceof SyntaxError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+		const saved = Object.values(this.#entries).filter(entry => entry.path !== null);
+		saved.sort((left, right) => Number(BigInt(right.identity.mtimeNs!) - BigInt(left.identity.mtimeNs!)));
+		await this.references.seedRecent(saved.map(entry => entry.path));
 	}
 	async remember(projectId: string, originalId: string | null, baseline: string, owner: object): Promise<void> {
 		if (!validId(projectId) || !/^[a-f0-9]{64}$/u.test(baseline)) throw new TypeError('Invalid project file association');
@@ -38,6 +47,26 @@ export class ProjectFileAssociations {
 		});
 		this.#tail = operation;
 		await operation;
+		if (entry.path !== null) await this.references.remember(entry.path, true);
+	}
+	/** Hash the exact saved archive; a working copy alone cannot authorize a delivery. */
+	async deliveryDigest(projectId: string): Promise<string | null> {
+		await this.#tail.catch(() => undefined);
+		if (!validId(projectId) || !Object.hasOwn(this.#entries, projectId)) return null;
+		const entry = this.#entries[projectId];
+		if (!entry || entry.path === null) return null;
+		try {
+			if (!matchesIdentity(await lstat(entry.path, { bigint: true }), entry.identity)) return null;
+			const current = this.#archiveDigests.get(entry) ?? hashArchive(entry.path, entry.identity);
+			this.#archiveDigests.set(entry, current);
+			const digest = await current;
+			if (this.#entries[projectId] !== entry) return null;
+			return digest;
+		} catch (error) {
+			this.#archiveDigests.delete(entry);
+			if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return null;
+			throw error;
+		}
 	}
 	async restore(projectId: string, owner: object): Promise<Readonly<{ baseline: string; originalFile: Readonly<{ id: string; name: string }> | null }> | null> {
 		if (!validId(projectId)) throw new TypeError('Invalid project identity');
@@ -60,4 +89,24 @@ function validEntry(value: unknown): value is Entry {
 			const value = entry.identity?.[key];
 			return typeof value === 'string' && (key.endsWith('Ns') ? /^-?\d+$/u : /^\d+$/u).test(value);
 		});
+}
+
+function matchesIdentity(details: BigIntStats, expected: Record<string, string>): boolean {
+	return details.isFile() && ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'].every(key =>
+		String(details[key as keyof typeof details]) === expected[key]);
+}
+
+async function hashArchive(path: string, expected: Record<string, string>): Promise<string | null> {
+	const file = await open(path, 'r');
+	try {
+		const size = Number(expected.size);
+		if (!Number.isSafeInteger(size) || size < 1 || !matchesIdentity(await file.stat({ bigint: true }), expected)) return null;
+		const hash = createHash('sha256').update('soundscaper-delivery-scape-file-v1\0');
+		for await (const chunk of file.createReadStream({ autoClose: false, end: size - 1 })) {
+			hash.update(chunk as Buffer);
+		}
+		if (!matchesIdentity(await file.stat({ bigint: true }), expected)
+			|| !matchesIdentity(await lstat(path, { bigint: true }), expected)) return null;
+		return hash.digest('hex');
+	} finally { await file.close(); }
 }

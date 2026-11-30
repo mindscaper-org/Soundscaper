@@ -37,6 +37,7 @@ export const DESKTOP_EXPECTED_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/cpu-profile-contract.js',
 	'desktop/original-file-identity.js',
 	'desktop/project-file-associations.js',
+	'desktop/scape-file-references.js',
 	'desktop/project-saving-main-ipc.js',
 	'desktop/project-saving-preload.js',
 	'desktop/save-target-preload.js',

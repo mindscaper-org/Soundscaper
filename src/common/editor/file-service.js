@@ -1,3 +1,4 @@
+import { createDesktopScapeFilePort } from './desktop-scape-file-port.ts';
 import { withProjectFileTarget } from './file-save-stream.ts';
 import {
 	createDesktopPreparedSave,
@@ -44,6 +45,7 @@ export function createAudioEditorFileService(options = {}) {
 	const fetchFile = options.fetch || scope.fetch?.bind(scope);
 	const setTimer = options.setTimeout || scope.setTimeout?.bind(scope);
 	const isDesktop = Boolean(bridge);
+	const scapeFiles = createDesktopScapeFilePort(bridge?.scapeFiles);
 	const externalMediaFiles = createDesktopExternalMediaFiles(bridge, fetchFile);
 	const registerOriginal = (file, descriptor) => registerDesktopOriginalFile(file, descriptor.originalFile, (id) => bridge?.releaseOriginalFile?.(id));
 	const nativeTierControlsAvailable = typeof bridge?.readNativeTierControls === 'function'
@@ -86,7 +88,8 @@ export function createAudioEditorFileService(options = {}) {
 		releaseLinkedAudioOriginal: linkedOriginals.releaseAudio,
 		cpuProfiler: bridge?.cpuProfiler,
 		getEnvironment: () => bridge?.getEnvironment?.() ?? null,
-		rememberProjectFile: (value) => bridge?.rememberProjectFile?.(value) ?? null,
+		scapeFiles: scapeFiles.port,
+		rememberProjectFile: async (value) => { await bridge?.rememberProjectFile?.(value); scapeFiles.changed(); },
 		restoreProjectFile: (value) => bridge?.restoreProjectFile?.(value) ?? null,
 		temporaryDataStatus: () => bridge?.temporaryDataStatus?.() ?? null,
 		chooseTemporaryDataFolder: () => bridge?.chooseTemporaryDataFolder?.() ?? null,
@@ -152,7 +155,7 @@ export function createAudioEditorFileService(options = {}) {
 	async function chooseFiles(request = {}) {
 		if (!bridge?.chooseFiles) return [];
 		const descriptors = await bridge.chooseFiles({
-			purpose: normalizePurpose(request.purpose, ['project', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut']),
+			purpose: normalizePurpose(request.purpose, ['project', 'scape', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut']),
 			...(request.multiple ? { multiple: true } : {}),
 		});
 		return Array.isArray(descriptors) ? descriptors.filter(isReadDescriptor) : [];

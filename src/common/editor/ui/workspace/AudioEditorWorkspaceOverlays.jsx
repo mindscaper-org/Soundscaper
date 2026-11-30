@@ -91,7 +91,7 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 		projectBinEffectivelyOpen,
 		productId,
 		run,
-		scapeOpenDecision,
+		scapeOpenDecision, openScapeReference,
 		setActiveSurface,
 		setDialog,
 		setDialogValue,
@@ -513,7 +513,7 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 					/>
 				</div>
 			)}
-			<WorkspaceAudioAnalysisOverlays activeSurface={activeSurface} surfaceRequestId={surfaceRequestId} controller={controller} snapshot={snapshot} copy={copy} fileService={fileService} onClose={() => setActiveSurface(null)} />
+			<WorkspaceAudioAnalysisOverlays openScapeReference={fileService.scapeFiles ? openScapeReference : undefined} activeSurface={activeSurface} surfaceRequestId={surfaceRequestId} controller={controller} snapshot={snapshot} copy={copy} fileService={fileService} onClose={() => setActiveSurface(null)} />
 			<LocalProcessingOverlays activeSurface={activeSurface} fileService={fileService} controller={controller}
 				capabilities={capabilities} snapshot={snapshot} copy={copy} locale={locale}
 				selectedMediaPreparation={selectedMediaPreparation}

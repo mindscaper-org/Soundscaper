@@ -12,12 +12,14 @@ interface Input {
 	readonly editBlocked: boolean;
 	readonly handoffBlocked: boolean;
 	readonly readOnly: boolean;
+	readonly hasSubprojectLinks?: boolean;
 	readonly crossProductHandoffAvailable: boolean;
 	readonly actions: Readonly<Record<string, unknown>> & {
 		readonly saveProject: () => unknown;
 		readonly saveScape: () => unknown;
 		readonly openSessionSnapshots: () => unknown;
 		readonly openSubprojects: () => unknown;
+		readonly insertSubprojectFile?: () => unknown;
 	};
 }
 
@@ -28,7 +30,7 @@ export function createProjectFileSaveMenuItems(input: Input) {
 	return [
 		{ id: 'save-project', label: copy.saveProject, shortcut: 'Ctrl+S', disabled: editBlocked, onClick: actions.saveProject },
 		...createSessionSnapshotMenuItems(productId, copy, editBlocked, actions.openSessionSnapshots),
-		...createSubprojectMenuItems(productId, copy, editBlocked, actions.openSubprojects),
+		...createSubprojectMenuItems(productId, copy, editBlocked, actions.openSubprojects, actions.insertSubprojectFile, input.hasSubprojectLinks),
 		{ id: 'file-save-as', label: projectFileCopy.saveScape, preserveLabel: true,
 			resolve: () => ({ disabled: blocked && !input.readOnly }), onClick: actions.saveScape },
 		...createCrossProductHandoffMenuItems({ productId, copy: { ...copy, ...projectFileCopy }, handoffBlocked,

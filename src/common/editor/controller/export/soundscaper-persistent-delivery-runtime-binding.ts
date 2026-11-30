@@ -24,6 +24,8 @@ export interface SoundscaperPersistentDeliveryExportRuntime {
 		id?: unknown; revision?: unknown; title?: unknown;
 	}> | null | undefined;
 	readonly getSaveState: () => unknown;
+	readonly hasCurrentScapeFile?: () => PromiseLike<boolean>;
+	readonly subscribeFileChanges?: (listener: () => void) => (() => void);
 	readonly captureProjectGeneration: () => EditorProjectToken;
 	readonly assertProjectGeneration: (token: EditorProjectToken) => void;
 	readonly deliveryReport: () => DeliveryReport | null;

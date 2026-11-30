@@ -69,6 +69,23 @@ test('desktop composition starts the persistent worker and wakes it after queue 
 	assert.equal(fixture.calls.unsubscribe, 1);
 });
 
+test('persistent delivery waits until the open project matches its saved Scape file', async () => {
+	const fixture = compositionFixture({ entries: [] });
+	let fileCurrent = false;
+	const composition = createSoundscaperPersistentDeliveryControllerComposition({
+		...fixture.runtime,
+		hasCurrentScapeFile: () => Promise.resolve(fileCurrent),
+	});
+	assert.ok(composition);
+	await composition.ready;
+	assert.ok(fixture.calls.openProjectBindings.every(id => id === null));
+	await assert.rejects(composition.queue.enqueueBatch({} as never), /save.*sscape/iu);
+	fileCurrent = true;
+	await composition.queue.resume();
+	assert.equal(fixture.calls.openProjectBindings.at(-1), PROJECT_IDENTITY.projectId);
+	await composition.dispose();
+});
+
 test('an edited project cancels and releases its exact active claim', async () => {
 	const fixture = compositionFixture({ entries: [queuedEntry()] });
 	const composition = createSoundscaperPersistentDeliveryControllerComposition(fixture.runtime);
