@@ -28,6 +28,7 @@ export function createBundledMidiInstrumentBuildPlan(options: Options) {
 	const plugins = bundledNativePlugins(options.target).filter(plugin => plugin.classification === 'instrument');
 	const root = absolute(options.buildRoot), installRoot = absolute(options.installRoot);
 	const selection = options.target.startsWith('win-') ? ['-A', options.target === 'win-arm64' ? 'ARM64' : 'x64'] : [];
+	const macArm64 = options.target === 'mac-arm64';
 	const engines = plugins.map(plugin => {
 		const id = plugin.id as 'surge-xt' | 'dexed';
 		const workSourceRoot = join(root, `${id}-source`), buildRoot = join(root, `${id}-build`);
@@ -37,11 +38,12 @@ export function createBundledMidiInstrumentBuildPlan(options: Options) {
 				'-DCMAKE_POLICY_VERSION_MINIMUM=3.5', // Surge's pinned libsamplerate predates the CMake 4 policy floor.
 				'-DSURGE_COPY_AFTER_BUILD=OFF', '-DSURGE_COPY_TO_PRODUCTS=OFF', '-DSURGE_SKIP_STANDALONE=ON',
 				'-DSURGE_SKIP_WERROR=ON', `-DSURGE_SKIP_LUA=${options.target === 'win-arm64' ? 'ON' : 'OFF'}`] : ['-DBUILD_ID=Soundscaper'])];
-		if (options.target === 'mac-arm64') configure.push('-DCMAKE_OSX_ARCHITECTURES=arm64', `-DCMAKE_OSX_SYSROOT=${absolute(options.macosSdkPath)}`);
+		if (macArm64) configure.push('-DCMAKE_OSX_ARCHITECTURES=arm64', `-DCMAKE_OSX_SYSROOT=${absolute(options.macosSdkPath)}`);
 		const artefacts = id === 'surge-xt' ? 'src/surge-xt/surge-xt_artefacts' : 'source/Dexed_artefacts';
 		const output = join(buildRoot, artefacts, 'Release/VST3', `${plugin.name}.vst3`);
+		const build = ['--build', buildRoot, '--config', 'Release', '--target', targetName, '--parallel', macArm64 ? '1' : '2'];
 		return Object.freeze({ id, target: options.target, sourceRoot: absolute(options.sourceRoots[id]), workSourceRoot, buildRoot, targetName,
-			configure: Object.freeze(configure), build: Object.freeze(['--build', buildRoot, '--config', 'Release', '--target', targetName, '--parallel', '2']), output });
+			configure: Object.freeze(configure), build: Object.freeze(build), output });
 	});
 	return Object.freeze({ target: options.target, installRoot, engines: Object.freeze(engines) });
 }
@@ -105,7 +107,7 @@ function patchWorkingSource(engine: EngineBuild): void {
 				'  find_program(SOUNDSCAPER_LUAJIT_MAKE NAMES make REQUIRED)',
 				'  add_custom_target(soundscaper_luajit_arm64',
 				'    COMMAND "${CMAKE_COMMAND}" -E env "MACOSX_DEPLOYMENT_TARGET=11.0"',
-				'      "${SOUNDSCAPER_LUAJIT_MAKE}" -C "${LUAJIT_SRC}" -j2 BUILDMODE=static',
+				'      "${SOUNDSCAPER_LUAJIT_MAKE}" -C "${LUAJIT_SRC}" -j1 BUILDMODE=static',
 				'      "CC=${CMAKE_C_COMPILER}" "TARGET_FLAGS=-arch arm64 -isysroot \\"${CMAKE_OSX_SYSROOT}\\" -fvisibility=hidden" libluajit.a',
 				'    BYPRODUCTS "${LUAJIT_SRC}/libluajit.a"',
 				'    VERBATIM)',

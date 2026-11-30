@@ -32,7 +32,7 @@ test('native instrument recipes build only VST3 instruments on every maintained 
 		assert.ok(plan.engines[0]!.configure.includes('-DSURGE_COPY_AFTER_BUILD=OFF'));
 		assert.ok(plan.engines[0]!.configure.includes('-DCMAKE_POLICY_VERSION_MINIMUM=3.5'));
 		for (const engine of plan.engines) {
-			assert.deepEqual(engine.build.slice(-2), ['--parallel', '2']);
+			assert.deepEqual(engine.build.slice(-2), ['--parallel', target === 'mac-arm64' ? '1' : '2']);
 			assert.ok(engine.configure.includes('-DBUILD_TESTING=OFF'));
 			assert.equal(engine.configure.some(value => value.includes('COPY_PLUGIN_AFTER_BUILD=TRUE')), false);
 			if (target.startsWith('win-')) assert.ok(engine.configure.includes(target === 'win-arm64' ? 'ARM64' : 'x64'));
@@ -129,7 +129,7 @@ test('macOS Surge XT orders the native LuaJIT archive before VST3 linking and gu
 		.startsWith('if(APPLE AND TARGET ${PROJECT_NAME}_Standalone)\n  add_dependencies'));
 	assert.equal(await readFile(join(sourceRoot, luaPath), 'utf8'), lua);
 	const recipe = await readFile(join(engine.workSourceRoot, luaPath), 'utf8');
-	assert.match(recipe, /STREQUAL "arm64"[\s\S]+BUILDMODE=static[\s\S]+BYPRODUCTS[^\n]+libluajit\.a/u);
+	assert.match(recipe, /STREQUAL "arm64"[\s\S]+-j1 BUILDMODE=static[\s\S]+BYPRODUCTS[^\n]+libluajit\.a/u);
 	assert.match(recipe, /add_dependencies\(luajit-5\.1 soundscaper_luajit_arm64\)[\s\S]+elseif\(APPLE AND NOT CMAKE_CROSSCOMPILING\)/u);
 });
 
