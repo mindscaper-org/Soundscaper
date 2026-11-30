@@ -11,8 +11,6 @@ import { createBitcrusherProcessor } from '../../../src/common/editor/first-part
 import type { MixerEdgeV21, MixerStripV21 } from '../../../src/common/editor/mixer-graph-v21.ts';
 import { processParametricEqChannels } from '../../../src/common/editor/parametric-eq/core.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
-import type { SoundscaperProject } from '../../../src/soundscaper/editor-project-validation.ts';
-import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
 import { readTracktionRoutingTrackId, type TracktionCompressor } from '../../../src/soundscaper/tracktion-routing-contract.ts';
 import { clickRemovalCases, clickRemovalProject } from './click_removal_fixture.ts';
 import { assertFirEqualizerRenders } from './fir_equalizer_fixture.ts';
@@ -24,44 +22,13 @@ import { audacityDynamicsReference, audacityReverbTailProject, multichannelRackC
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { convolutionReverbCases, convolutionReverbProject } from './convolution_reverb_fixture.ts';
 import { rackWidthCases, rackWidthProbeFrames, rackWidthProject } from './rack_width_fixture.ts';
+import { renderLegacyRouting } from './routing_render_fixture.ts';
 import { savedCompressorAutomationProject, savedCompressorReference } from './saved_compressor_fixture.ts';
 import { savedLimiterCases, savedLimiterProject } from './saved_limiter_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
 import { implicitSurroundProject, implicitSurroundRoutes, surroundRouteStep, tracktionSurroundProject } from './surround_routing_fixture.ts';
+import { vocoderCases, vocoderProject } from './vocoder_fixture.ts';
 import { pcm16Fixture, waveData, wavFixture } from './wave_fixture.ts';
-
-async function renderLegacyRouting(project: SoundscaperProject, source: Readonly<{ id: string; frameCount: number; channelCount: number }>,
-	start: number, end: number, { useLegacyMonoProperty = false, wave = wavFixture(source.frameCount, source.channelCount === 1 ? 1 : 2),
-		additionalWaves = new Map<string, Buffer>() } = {}): Promise<Buffer> {
-	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
-	assert.ok(executable, 'Build the Tracktion peer first.');
-	const { edit, media } = buildLegacyTracktionEdit(project);
-	const item = media.get(source.id);
-	assert.ok(item);
-	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-assignments-'));
-	const projectDirectory = join(root, 'project');
-	const exchangeDirectory = join(root, 'exchange');
-	const output = join(exchangeDirectory, 'output');
-	try {
-		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
-		const xml = useLegacyMonoProperty ? edit.replace('soundscaperChannelMap="FF"', 'soundscaperMonoRoute="fold"') : edit;
-		if (useLegacyMonoProperty) assert.notEqual(xml, edit);
-		await Promise.all([writeFile(join(projectDirectory, item.path), wave), writeFile(join(projectDirectory, 'project.tracktionedit'), xml),
-			...[...additionalWaves].map(([id, bytes]) => {
-				const item = media.get(id);
-				assert.ok(item);
-				return writeFile(join(projectDirectory, item.path), bytes);
-			})]);
-		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
-		try {
-			const asset = 'a'.repeat(32);
-			await peer.request({ kind: 'renderPcm', revision: 0, start, end, asset });
-			const pcm = waveData(await readFile(join(output, `${asset}.wav`)));
-			assert.equal(pcm.length, (end - start) * Math.max(2, project.masterChannels) * 4);
-			return pcm;
-		} finally { await peer.close(); }
-	} finally { await rm(root, { recursive: true, force: true }); }
-}
 
 async function assertSurroundRender({ project, source, input, before, after }: ReturnType<typeof tracktionSurroundProject>, tolerance = 0) {
 	const width = source.channelCount, outputWidth = Math.max(2, project.masterChannels);
@@ -136,6 +103,18 @@ for (const scenario of clickRemovalCases) test(`Tracktion aligns Audacity Click 
 });
 
 test('Tracktion aligns Audacity FIR EQ in clip, track and master racks', context => assertFirEqualizerRenders(context, renderLegacyRouting));
+
+for (const scenario of vocoderCases) test(`Tracktion renders the Vocoder from a ${scenario.width}-channel ${scenario.scope} rack`, async () => {
+	const { project, source, pcm, expected, end } = vocoderProject(scenario);
+	const output = await renderLegacyRouting(project, source, 0, end, { wave: pcm16Fixture(pcm, source.sampleRate) });
+	for (const [channel, reference] of expected.entries()) {
+		let maximumError = 0;
+		for (const [frame, sample] of reference.entries()) {
+			maximumError = Math.max(maximumError, Math.abs(output.readFloatLE((frame * expected.length + channel) * 4) - sample));
+		}
+		assert.ok(maximumError < 2e-6, `channel ${channel}, maximum error ${maximumError}`);
+	}
+});
 
 test('Tracktion renders the Audacity Reverb clip tail after the last source sample', async () => {
 	const { project, source, pcm, expected, end } = audacityReverbTailProject(6);

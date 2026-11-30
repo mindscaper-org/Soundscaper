@@ -113,6 +113,18 @@ test('updates Auto Duck amount and threshold on the playing Edit and rebuilds fo
 	assert.equal(tracktionLiveRackChange(snapshot(edited), snapshot(changedDelay), changedDelay), null);
 });
 
+test('sends Vocoder levels, output mode and band count to the active Tracktion insert', () => {
+	const withVocoder = (params: Readonly<Record<string, unknown>>) => createSoundscaperProject({ ...project,
+		tracks: project.tracks.map(track => ({ ...track, effects: [{ type: 'vocoder', id: 'voice', params, enabled: true }] })),
+	});
+	const before = withVocoder({});
+	const after = withVocoder({ bands: 120, outputMode: 'right-only', carrierLevel: 25, noiseLevel: 15 });
+	assert.deepEqual(tracktionLiveRackChange(snapshot(before), snapshot(after), after), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('track', 'track', 'voice'), effectType: 'vocoder',
+		settings: { bands: 120, distance: 20, carrierLevel: 25, noiseLevel: 15, radarLevel: 0, radarFrequency: 30, outputGain: 0, outputMode: 1 },
+	});
+});
+
 test('updates all Bass and Treble controls on one running insert', () => {
 	function withTone(params: Readonly<Record<string, unknown>>, muted = false) {
 		const effects = [{ id: 'tone', type: 'audacity-bass-treble', params, enabled: true }];

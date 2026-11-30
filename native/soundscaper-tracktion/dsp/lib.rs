@@ -30,4 +30,5 @@ mod saved_compressor;
 mod saved_limiter;
 mod tremolo;
 mod upsample;
+mod vocoder;
 mod warp;

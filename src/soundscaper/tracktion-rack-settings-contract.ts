@@ -7,6 +7,7 @@ import { DEESSER_EFFECT_DEFINITION, isBandDynamicsEffect, MULTIBAND_COMPRESSOR_E
 	SAVED_COMPRESSOR_EFFECT_DEFINITION, SAVED_LIMITER_EFFECT_DEFINITION,
 	normalizeBandDynamicsParams } from '../common/editor/first-party-effects/dynamics/definition.ts';
 import { HUM_REMOVAL_EFFECT_DEFINITION, normalizeHumRemovalParams } from '../common/editor/first-party-effects/hum-removal/definition.ts';
+import { normalizeStandardModulationParams, STANDARD_MODULATION_EFFECT_DEFINITIONS } from '../common/editor/first-party-effects/standard/modulation-definition.ts';
 import { NOISE_GATE_EFFECT_DEFINITION, normalizeNoiseGateParams } from '../common/editor/first-party-effects/standard/noise-gate-definition.ts';
 import { REVERB_EFFECT_DEFINITION } from '../common/editor/first-party-effects/reverb/definition.ts';
 import { readClosedDomainField, readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
@@ -19,6 +20,7 @@ export const tracktionRackPluginTypes = {
 	compressor: 'soundscaperSavedCompressor',
 	limiter: 'soundscaperSavedLimiter',
 	reverb: 'soundscaperRoomReverb',
+	vocoder: 'soundscaperVocoder',
 	'hum-removal': 'soundscaperHumRemoval',
 	'audacity-auto-duck': 'soundscaperAutoDuck',
 	'audacity-bass-treble': 'soundscaperBassTreble',
@@ -77,6 +79,7 @@ const editorRanges = {
 	compressor: SAVED_COMPRESSOR_EFFECT_DEFINITION.ranges,
 	limiter: SAVED_LIMITER_EFFECT_DEFINITION.ranges,
 	reverb: REVERB_EFFECT_DEFINITION.ranges,
+	vocoder: { ...STANDARD_MODULATION_EFFECT_DEFINITIONS.vocoder.ranges, outputMode: [0, 1] },
 	'hum-removal': HUM_REMOVAL_EFFECT_DEFINITION.ranges,
 } as const;
 const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]>> = {
@@ -177,12 +180,14 @@ export function readTracktionRackSettings(type: TracktionRackSettingsType, value
 		});
 		return { filterLength, interpolation, ...Object.fromEntries(bands) };
 	}
-	if (type === 'noise-gate' || type === 'compressor' || type === 'limiter' || type === 'reverb' || type === 'hum-removal' || isBandDynamicsEffect(type)) {
+	if (type === 'noise-gate' || type === 'compressor' || type === 'limiter' || type === 'reverb' || type === 'hum-removal'
+		|| type === 'vocoder' || isBandDynamicsEffect(type)) {
 		const ranges = editorRanges[type];
 		const settings = readClosedDomainRecord(value, 'Tracktion rack settings', Object.keys(ranges));
 		return Object.fromEntries(Object.entries(ranges).map(([field, [minimum, maximum]]) => {
 			const number = settings[field];
-			if (!inRange(number, minimum, maximum) || ((field === 'stereoLink' || field === 'harmonics') && !Number.isInteger(number))) {
+			const discrete = field === 'stereoLink' || field === 'harmonics' || field === 'bands' || field === 'outputMode';
+			if (!inRange(number, minimum, maximum) || (discrete && !Number.isInteger(number))) {
 				throw new RangeError(`Invalid Tracktion rack parameter ${field}.`);
 			}
 			return [field, number];
@@ -206,6 +211,10 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 		return readTracktionRackSettings(type, { ...numeric, stereoLink: stereoLink === 'linked' ? 1 : 0 });
 	}
 	if (type === 'hum-removal') return readTracktionRackSettings(type, normalizeHumRemovalParams(input));
+	if (type === 'vocoder') {
+		const { outputMode, ...numeric } = normalizeStandardModulationParams(type, input);
+		return readTracktionRackSettings(type, { ...numeric, outputMode: outputMode === 'both-channels' ? 0 : 1 });
+	}
 	if (type === 'compressor' || type === 'limiter' || type === 'reverb') {
 		const defaults = type === 'reverb' ? REVERB_EFFECT_DEFINITION.defaults
 			: type === 'compressor' ? SAVED_COMPRESSOR_EFFECT_DEFINITION.defaults : SAVED_LIMITER_EFFECT_DEFINITION.defaults;

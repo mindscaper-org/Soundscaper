@@ -13,6 +13,7 @@ import { createBitcrusherProcessor } from '../../../src/common/editor/first-part
 import { createDeesserProcessor } from '../../../src/common/editor/first-party-effects/deesser/dsp.ts';
 import { createMultibandCompressorProcessor } from '../../../src/common/editor/first-party-effects/multiband-compressor/dsp.ts';
 import { createTremoloProcessor } from '../../../src/common/editor/first-party-effects/standard/tremolo-dsp.ts';
+import { createVocoderProcessor } from '../../../src/common/editor/first-party-effects/standard/vocoder-dsp.ts';
 import { initializePffft } from '../../../src/common/editor/pffft.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
@@ -258,6 +259,8 @@ for (const { type, initial, change, topology } of [
 		change: { frequency: 3.5, resonance: 7.2 }, topology: null },
 	{ type: 'audacity-bass-treble', initial: { bassDb: 14.8, trebleDb: -11, volumeDb: -5.1 },
 		change: { bassDb: 7.2, volumeDb: 4.1 }, topology: null },
+	{ type: 'vocoder', initial: { bands: 34, noiseLevel: 29, radarLevel: 15, distance: 18 },
+		change: { distance: 34, outputGain: -6, outputMode: 'right-only', radarFrequency: 55 }, topology: null },
 	{ type: 'audacity-distortion', initial: { mode: 'even-harmonics', dcBlock: true, parameter1: 37, parameter2: 43 },
 		change: { parameter1: 83, parameter2: 71 }, topology: { dcBlock: false } },
 	{ type: 'audacity-graphic-eq', initial: { filterLength: 257, interpolation: 'cosine', gains: Array.from({ length: 31 }, (_, index) => index % 5 - 2) },
@@ -366,7 +369,8 @@ for (const { type, initial, change, topology } of [
 }
 
 function hostedRackProcessor(type: string, sampleRate: number, channelCount: number, params: Readonly<Record<string, unknown>>) {
-	const create = type === 'deesser' ? createDeesserProcessor : type === 'multiband-compressor' ? createMultibandCompressorProcessor : null;
+	const create = type === 'deesser' ? createDeesserProcessor : type === 'multiband-compressor' ? createMultibandCompressorProcessor
+		: type === 'vocoder' ? createVocoderProcessor : null;
 	if (!create) return createAudacityLiveProcessor(type, sampleRate, params);
 	const processor = create({ sampleRate, channelCount, params });
 	return { updateParams: processor.updateParams, process(input: Float32Array[], output: Float32Array[]) {

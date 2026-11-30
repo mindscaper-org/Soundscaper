@@ -29,7 +29,7 @@ set(dsp_sources "${dsp_dir}/lib.rs" "${dsp_dir}/bass_treble.rs" "${dsp_dir}/nois
 	"${dsp_dir}/auto_duck.rs"
 	"${dsp_dir}/dynamics_lookahead.rs" "${dsp_dir}/dynamics_true_peak.rs" "${dsp_dir}/hum_removal.rs" "${dsp_dir}/playback_effect.rs"
 	"${dsp_dir}/room_response.rs" "${dsp_dir}/saved_compressor.rs" "${dsp_dir}/saved_limiter.rs" "${dsp_dir}/tremolo.rs"
-	"${dsp_dir}/upsample.rs" "${dsp_dir}/warp.rs" "${dsp_dir}/rust-toolchain.toml")
+	"${dsp_dir}/upsample.rs" "${dsp_dir}/vocoder.rs" "${dsp_dir}/warp.rs" "${dsp_dir}/rust-toolchain.toml")
 set(dsp_object "${CMAKE_CURRENT_BINARY_DIR}/soundscaper_dsp${CMAKE_CXX_OUTPUT_EXTENSION}")
 add_custom_command(OUTPUT "${dsp_object}"
 	COMMAND "${SOUNDSCAPER_TRACKTION_RUSTC}" --edition=2021 --crate-type=lib --emit=obj -Copt-level=3 -Cpanic=abort
