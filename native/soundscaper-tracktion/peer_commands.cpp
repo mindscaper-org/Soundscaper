@@ -7,6 +7,7 @@
 #include "peer_reply.h"
 #include "peer_request.h"
 #include "peer_routing.h"
+#include "peer_transport.h"
 #include "session.h"
 
 #if ! JUCE_WASM
@@ -126,13 +127,6 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	const auto& request = *payload;
 	const auto kind = text(request, "kind", 24);
 	const auto integer = [&request](const char* field) { return boundedInteger(request, field); };
-	if (kind == "setPlaybackWorkers")
-	{
-		requireFields(request, {"workers"});
-		const auto workers = integer("workers");
-		if (workers < 0 || workers > 8) throw std::invalid_argument("The Tracktion worker count is out of range");
-		return record({{"workerCount", session.setPlaybackWorkers(static_cast<int>(workers))}});
-	}
 	if (kind == "completeHostedPlayback")
 	{
 		requireFields(request, {});
@@ -220,71 +214,7 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	if (kind == "setAutomationPreview" || kind == "setRoutingPreview" || kind == "setFilterPreview")
 		return peer_automation::dispatchPreview(session, request, kind);
 	if (isRackControlCommand(kind)) return dispatchRackControl(session, request, kind);
-	if (kind == "transportStatus" || kind == "prepareOutput" || kind == "play" || kind == "playSelection"
-	    || kind == "stop" || kind == "seek" || kind == "setLoop" || kind == "setPlaybackMonitoring")
-	{
-		if (kind == "playSelection")
-		{
-			std::optional<PlaybackBand> band;
-			if (request.hasProperty("frequency"))
-			{
-				requireFields(request, {"start", "end", "frequency"});
-				band = peer_request::playbackBand(request);
-			}
-			else requireFields(request, {"start", "end"});
-			const auto start = integer("start");
-			const auto end = integer("end");
-			if (end <= start) throw std::invalid_argument("The Tracktion playback selection is empty");
-			if (session.playbackReady()) session.play(start, false, end, band);
-		}
-		else if (kind == "play" || kind == "seek")
-		{
-			const auto withoutLoop = kind == "play" && request.hasProperty("withoutLoop");
-			if (withoutLoop)
-			{
-				requireFields(request, {"frame", "withoutLoop"});
-				const auto& enabled = request.getProperty("withoutLoop");
-				if (!enabled.isBool() || !static_cast<bool>(enabled))
-					throw std::invalid_argument("Playing without the short loop requires explicit opt-in");
-			}
-			else requireFields(request, {"frame"});
-			const auto frame = integer("frame");
-			if (kind == "seek") session.seek(frame);
-			else if (session.playbackReady()) session.play(frame, withoutLoop);
-		}
-		else if (kind == "setLoop")
-		{
-			requireFields(request, {"enabled", "start", "end"});
-			const auto& enabled = request.getProperty("enabled");
-			if (!enabled.isBool()) throw std::invalid_argument("The Tracktion loop toggle must be a boolean");
-			const auto start = integer("start");
-			const auto end = integer("end");
-			if (end <= start) throw std::invalid_argument("The Tracktion loop range is empty");
-			session.setLoop(static_cast<bool>(enabled), start, end);
-		}
-		else if (kind == "setPlaybackMonitoring")
-		{
-			requireFields(request, {"enabled", "gain", "rate"});
-			const auto& enabled = request.getProperty("enabled");
-			if (!enabled.isBool()) throw std::invalid_argument("The Tracktion metronome setting must be a boolean");
-			const auto& rate = request.getProperty("rate");
-			if (!(rate.isDouble() || rate.isInt() || rate.isInt64())) throw std::invalid_argument("The Tracktion listening rate must be a number");
-			session.setPlaybackMonitoring(static_cast<bool>(enabled), mixerValue(request, "gain", 0, 1), static_cast<double>(rate));
-		}
-		else
-		{
-			requireFields(request, {});
-			if (kind == "prepareOutput") session.prepareSystemOutput();
-			if (kind == "stop")
-			{
-				session.stop();
-#if ! JUCE_WASM
-				session.releasePlaybackModels();
-#endif
-			}
-		}
-		return transportView(session);
-	}
+	if (auto transport = peer_transport::dispatch(session, request, kind)) return *transport;
 
 	const auto revision = static_cast<Revision>(integer("revision"));
 	if (revision != session.revision() && kind != "finishRecording")
