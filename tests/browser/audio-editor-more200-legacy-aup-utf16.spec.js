@@ -8,6 +8,7 @@ import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseExportProjectFileAction, chooseFileAction, disableNativeSavePicker, downloadBytes } from './audio-editor-test-helpers.js';
 import { legacyAupFiles } from '../helpers/more200-legacy-aup-file.ts';
 import { encodeWav } from '../../src/common/editor/wav.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
 
 // UTF8/LE/BE data custody: audio-editor-more200-legacy-aup-utf16.test.ts.
 test('File Open imports utf-16be legacy AUP with its selected AU directory', async ({ page }) => {
@@ -74,5 +75,10 @@ test('File Open restores an Audacity alias and saves its selected channel and sa
 		const samples = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
 		expect([samples.getUint32(0, true), samples.getFloat32(4, true), samples.getFloat32(8, true), samples.getFloat32(12, true)])
 			.toEqual([3, 0, -0.5, 0.75]);
+		const rendered = await exportSamples(page, editor);
+		expect(rendered).toHaveLength(96_003);
+		expect(rendered[96_000]).toBe(0);
+		expect(rendered[96_001]).toBeCloseTo(-0.5 * Math.SQRT1_2, 5);
+		expect(rendered[96_002]).toBeCloseTo(0.75 * Math.SQRT1_2, 5);
 	} finally { await rm(directory, { recursive: true, force: true }); }
 });

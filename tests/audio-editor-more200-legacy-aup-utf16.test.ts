@@ -7,6 +7,7 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { importSoundscaperAudacityProject } from '../src/soundscaper/editor-audacity-project-import.ts';
 import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
+import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
 import { decodeLegacyAupProject } from '../src/common/editor/aup-legacy.js';
 import { legacyAupFiles } from './helpers/more200-legacy-aup-file.ts';
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
@@ -52,6 +53,9 @@ for (const encoding of ['utf-8', 'utf-16le', 'utf-16be'] as const) {
 		assert.equal(annotation.endFrame, 2400);
 		const source = project.sources[0]; assert.ok(source?.kind === 'audio');
 		assert.deepEqual([source.frameCount, source.sampleRate, source.channelCount], [4800, 48_000, 1]);
+		const timeline = buildLegacyTracktionEdit(project, { timelineOnly: true });
+		assert.match(timeline.edit, /<AUDIOCLIP\b[^>]+length="0.1"/u);
+		assert.equal(timeline.omitMedia(source.id), false);
 		const expected = [Array.from({ length: 4800 }, (_, frame) => frame % 2 ? -.25 : .25)];
 		assertPcmChannelsEqual(await readPcm(store, source.storageKey), expected, `${encoding} imported AU`);
 		assert.deepEqual(await store.loadProject(project.id), project);
