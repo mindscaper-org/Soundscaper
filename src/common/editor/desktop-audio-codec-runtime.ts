@@ -33,6 +33,9 @@ import type { DesktopAudioStreamCommandBridge } from './desktop-audio-stream-enc
 import { DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER } from './desktop-main-audio-codec-runtime-marker.ts';
 import type { FileSizeWarningOptions } from './controller/shared/file-size-warning.ts';
 import type { EmbeddedExportChapter } from './export-embedded-chapters.ts';
+import { readDesktopAudioCodecRuntimeSettings, type DesktopAudioCodecRuntimeSettings } from './desktop-audio-codec-runtime-settings.ts';
+
+export type { DesktopAudioCodecRuntimeSettings } from './desktop-audio-codec-runtime-settings.ts';
 export interface DesktopAudioCodecRendererBridge {
 	capabilities(query: DesktopAudioCodecCapabilityQuery): unknown | Promise<unknown>;
 	execute(request: DesktopAudioCodecRequest): unknown | Promise<unknown>;
@@ -40,24 +43,6 @@ export interface DesktopAudioCodecRendererBridge {
 	stream?: DesktopAudioStreamCommandBridge;
 }
 type DesktopAudioCodecLegacyRendererBridge = Pick<DesktopAudioCodecRendererBridge, 'execute' | 'cancel'>;
-export interface DesktopAudioCodecRuntimeSettings extends FileSizeWarningOptions {
-	readonly format?: string; readonly backend?: string; readonly extension?: string; readonly mimeType?: string;
-	readonly capabilities?: unknown; readonly sampleRate?: number; readonly inputChannelCount?: number; readonly channelCount?: number;
-	readonly channelMapping?: unknown;
-	readonly sampleFormat?: string; readonly bitDepth?: number;
-	readonly floatingPoint?: boolean;
-	readonly dither?: unknown;
-	readonly metadata?: Readonly<Record<string, unknown>>;
-	readonly embeddedChapters?: readonly EmbeddedExportChapter[];
-	readonly compressionLevel?: number; readonly quality?: number; readonly bitRate?: number;
-	readonly bitRateMode?: string; readonly bitRatePreset?: number; readonly averageBitRate?: number;
-	readonly vbrQuality?: number; readonly vbrMode?: string;
-	readonly applyDither?: boolean;
-	readonly maximumOutputBytes?: number; readonly maximumOutputChunkBytes?: number;
-	readonly signal?: AbortSignal;
-	readonly assertCurrent?: () => void; readonly onProgress?: (value: number) => void;
-}
-
 export interface DesktopAudioCodecEncodedResult {
 	readonly bytes: Uint8Array | null; readonly blob?: Blob; readonly extension: string; readonly mimeType: string;
 	readonly cleanup?: () => Promise<void>;
@@ -107,17 +92,6 @@ export interface NormalizedMediaSettings {
 interface ActiveRequest { cancel(reason: unknown): void; }
 
 const FORMATS = new Set<string>(DESKTOP_AUDIO_CODEC_FORMATS);
-const ENCODE_SETTING_FIELDS = new Set<string>([
-	'format', 'backend', 'extension', 'mimeType', 'capabilities', 'sampleRate',
-	'inputChannelCount', 'channelCount', 'channelMapping',
-	'sampleFormat', 'bitDepth', 'floatingPoint', 'dither', 'metadata', 'embeddedChapters',
-	'compressionLevel', 'quality', 'bitRate', 'bitRateMode', 'bitRatePreset', 'averageBitRate', 'vbrQuality', 'vbrMode',
-	'applyDither', 'maximumOutputBytes',
-	'maximumOutputChunkBytes', 'signal', 'assertCurrent', 'onProgress', 'confirmFileSizeWarning',
-]);
-const DECODE_SETTING_FIELDS = new Set<string>([
-	'format', 'sampleRate', 'channelCount', 'maximumOutputBytes', 'signal',
-]);
 const MIME_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
 	'audio/flac': 'flac', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg-vorbis',
 	'audio/opus': 'opus', 'audio/wavpack': 'wavpack', 'audio/x-wavpack': 'wavpack',
@@ -170,7 +144,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			settingsValue: DesktopAudioCodecRuntimeSettings = {},
 		): Promise<DesktopAudioCodecStreamResult<Output>> {
 			let streamOwnsFailure = false;
-			const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
+			const settings = withWarningDefault(readDesktopAudioCodecRuntimeSettings(settingsValue, 'encode'));
 			try {
 				assertFfmpegOutputReady(settings);
 				const streamedRequest = bridge.stream ? await (await import('./desktop-audio-stream-request.ts')).buildDesktopAudioStreamRequest(file, desktopFormat(formatValue), settings, bridge.capabilities) : null;
@@ -208,7 +182,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 		async preparePcmStream(geometry: DesktopPcmStreamGeometry, formatValue: string,
 			settingsValue: DesktopAudioCodecRuntimeSettings = {}): Promise<PreparedDesktopPcmStream | null> {
 			assertActive();
-			const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
+			const settings = withWarningDefault(readDesktopAudioCodecRuntimeSettings(settingsValue, 'encode'));
 			assertFfmpegOutputReady(settings);
 			if (!bridge.stream) return null;
 			const { prepareDesktopPcmStream } = await import('./desktop-audio-pcm-stream.ts');
@@ -220,7 +194,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 		async decode(file: Blob | ArrayBuffer | ArrayBufferView,
 			settingsValue: DesktopAudioCodecRuntimeSettings = {}): Promise<DesktopAudioCodecDecodedResult> {
 			assertActive();
-			const settings = settingsRecord(settingsValue, DECODE_SETTING_FIELDS, 'decode');
+			const settings = readDesktopAudioCodecRuntimeSettings(settingsValue, 'decode');
 			throwIfAborted(settings.signal);
 			const input = await boundedInputBytes(file, settings.signal);
 			const format = decodeFormat(file, input, settings.format);
@@ -264,7 +238,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 	): Promise<DesktopAudioCodecEncodedResult> {
 		assertActive();
 		const format = desktopFormat(formatValue);
-		const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
+		const settings = withWarningDefault(readDesktopAudioCodecRuntimeSettings(settingsValue, 'encode'));
 		throwIfAborted(settings.signal);
 		const { buildDesktopAudioStreamRequest, stagedDesktopWavPcm } = await import('./desktop-audio-stream-request.ts');
 		const streamedRequest = bridge.stream ? await buildDesktopAudioStreamRequest(file, format, settings, bridge.capabilities) : null;
@@ -442,35 +416,6 @@ function desktopFormat(value: unknown): DesktopAudioCodecFormat {
 	}
 	if (!FORMATS.has(canonical)) throw new TypeError('The desktop audio codec format is unsupported.');
 	return canonical as DesktopAudioCodecFormat;
-}
-
-function settingsRecord(value: unknown, permitted: ReadonlySet<string>, operation: string,
-): DesktopAudioCodecRuntimeSettings {
-	if (!value || typeof value !== 'object' || Array.isArray(value)
-		|| Object.getPrototypeOf(value) !== Object.prototype) {
-		throw new TypeError(`Desktop audio ${operation} settings must be a plain record.`);
-	}
-	const result: Record<string, unknown> = {};
-	for (const key of Reflect.ownKeys(value)) {
-		if (typeof key !== 'string' || !permitted.has(key)) {
-			throw new TypeError(`Desktop audio ${operation} settings contain an unsupported field.`);
-		}
-		const descriptor = Object.getOwnPropertyDescriptor(value, key);
-		if (!descriptor || !Object.hasOwn(descriptor, 'value')) {
-			throw new TypeError(`Desktop audio ${operation} settings must contain only data properties.`);
-		}
-		result[key] = descriptor.value;
-	}
-	if (result.signal !== undefined && !(result.signal instanceof AbortSignal)) {
-		throw new TypeError(`Desktop audio ${operation} signal must be an AbortSignal.`);
-	}
-	if (result.assertCurrent !== undefined && typeof result.assertCurrent !== 'function') {
-		throw new TypeError('Desktop audio encode assertCurrent must be a function.');
-	}
-	if (result.confirmFileSizeWarning !== undefined && typeof result.confirmFileSizeWarning !== 'function') {
-		throw new TypeError('Desktop audio encode confirmFileSizeWarning must be a function.');
-	}
-	return Object.freeze(result) as DesktopAudioCodecRuntimeSettings;
 }
 
 function rendererBridge(value: unknown): DesktopAudioCodecRendererBridge {
