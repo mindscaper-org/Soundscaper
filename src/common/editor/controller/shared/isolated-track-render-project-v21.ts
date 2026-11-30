@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { clipEffectControlTrackIds } from '../../clip-effect-control-tracks.ts';
-import type { EngineClip } from '../../engine/types.ts';
+import type { EngineClip, EngineTrack } from '../../engine/types.ts';
+import { autoTuneControlTrackIds } from '../../first-party-effects/auto-tune/project-control.ts';
 
 import { createDefaultMixerGraphV21, type MixerGraphV21 } from '../../mixer-graph-v21.ts';
 import {
@@ -15,7 +16,7 @@ import { resolveTerminalChannelWidths } from '../../terminal-channel-widths.ts';
 import { projectTransientRenderFeatures } from './transient-render-feature-projection.ts';
 import { createAuthoredTrackSidechainRender } from './authored-track-sidechain-render.ts';
 
-interface IsolatedTrackRenderTrackV21 extends Readonly<Record<string, unknown>> {
+interface IsolatedTrackRenderTrackV21 extends EngineTrack, Readonly<Record<string, unknown>> {
 	readonly id: string;
 	readonly type: 'audio' | 'video' | 'label';
 	readonly clipIds: readonly string[];
@@ -59,9 +60,13 @@ export function createIsolatedTrackRenderProjectV21(
 	const selected = project.tracks.find((track) => track.id === request.trackId && track.type === 'audio');
 	if (!selected) throw new ReferenceError(`The V21 render track ${request.trackId} does not exist.`);
 	const widths = resolveTerminalChannelWidths(project, project.masterChannels).tracks;
-	if (request.preserveTrackProcessing && (clipEffectControlTrackIds(project, new Set([request.trackId])).length || project.mixer.edges.some(edge => edge.destination.kind === 'effect-sidechain'
+	const controls = request.preserveTrackProcessing ? [
+		...clipEffectControlTrackIds(project, new Set([request.trackId])),
+		...autoTuneControlTrackIds([selected]),
+	] : [];
+	if (request.preserveTrackProcessing && (controls.length || project.mixer.edges.some(edge => edge.destination.kind === 'effect-sidechain'
 		&& edge.destination.strip.kind === 'track' && edge.destination.strip.id === request.trackId))) {
-		const capture = { ...createAuthoredTrackSidechainRender(project, request, widths),
+		const capture = { ...createAuthoredTrackSidechainRender(project, request, widths, controls),
 			metadata: preMasterMetadata(project) };
 		projectTransientRenderFeatures(capture);
 		return inheritTrackFolderMediaStateProjectionV12(project, capture);

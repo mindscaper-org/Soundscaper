@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { createTrackNoiseProfileRenderProject } from '../src/common/editor/controller/effects/internal/track-noise-profile-render-project.ts';
 import { createMidiClip, createMidiTrack } from '../src/common/editor/midi-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readTracktionLiveEdit, tracktionLiveRackChange } from '../src/soundscaper/tracktion-editor-edit.ts';
@@ -55,4 +56,11 @@ test('projects a muted MIDI guide at the transport rate and rebuilds when the gu
 	assert.equal(bytes.length, 17);
 	assert.deepEqual([bytes.readBigUint64LE(0), bytes.readBigUint64LE(8), bytes[16]], [1000n, 5000n, 71]);
 	assert.equal(tracktionLiveRackChange(initial.liveEdit, changed.liveEdit, changed.project), null);
+
+	const project = guided(71);
+	const track = project.tracks[0];
+	assert.ok(track?.type === 'audio');
+	const isolated = readTracktionLiveEdit(createTrackNoiseProfileRenderProject(project, track.id, track.effects));
+	assert.ok(isolated);
+	assert.match(isolated.liveEdit.xml, / soundscaperPitchGuide="[^"]+"/u);
 });

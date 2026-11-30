@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createIsolatedTrackRenderProjectV21 } from '../src/common/editor/controller/shared/isolated-track-render-project-v21.ts';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { createMidiTrack } from '../src/common/editor/midi-factory.ts';
 import { createEffect } from '../src/common/editor/effects.js';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createAudioEditorEngine } from '../src/common/editor/engine.js';
@@ -91,6 +92,22 @@ test('dry capture keeps its neutral one-track contract despite authored detector
 	assert.deepEqual(capture.automationLanes, []);
 	assert.equal(capture.mixer.edges.some(edge => edge.kind === 'sidechain'), false);
 	assert.deepEqual(capture.tracks[0]?.effects, []);
+});
+
+test('authored capture keeps the selected rack’s MIDI pitch guide out of the output', () => {
+	const project = createSoundscaperProject({ tracks: [
+		createAudioTrack({ id: 'programme', clipIds: [], effects: [
+			createEffect('auto-tune', { id: 'correction', params: { controlTrackId: 'guide' } }),
+		] }),
+		createMidiTrack({ id: 'guide', clipIds: [] }),
+		createMidiTrack({ id: 'unrelated', clipIds: [] }),
+	] });
+	const capture = createIsolatedTrackRenderProjectV21(project as never, {
+		trackId: 'programme', effects: [], preserveTrackProcessing: true,
+	});
+	assert.deepEqual(capture.tracks.map(track => track.id), ['programme', 'guide']);
+	assert.deepEqual(capture.mixer.edges.filter(edge => edge.destination.kind === 'output' && edge.level > 0)
+		.map(edge => edge.source), [{ kind: 'track', id: 'programme' }]);
 });
 
 for (const processing of ['dry', 'authored'] as const) {
