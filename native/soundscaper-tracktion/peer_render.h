@@ -36,12 +36,14 @@ inline RenderRange read(const juce::DynamicObject& request, const juce::String& 
 	}
 	else if (floatPcm && request.hasProperty("clipInput"))
 	{
-		requireFields(request, {"revision", "start", "end", "asset", "clipInput"});
+		if (kind == "renderPcmStream") requireFields(request, {"revision", "start", "end", "clipInput"});
+		else requireFields(request, {"revision", "start", "end", "asset", "clipInput"});
 		const auto* input = request.getProperty("clipInput").getDynamicObject();
 		if (!input || input->getProperties().size() != 2 || !input->getProperty("isolateStart").isBool())
 			throw std::invalid_argument("The Tracktion render clip range is invalid");
 		clipInput = Session::RenderClipInput{boundedInteger(*input, "end"), static_cast<bool>(input->getProperty("isolateStart"))};
 	}
+	else if (kind == "renderPcmStream") requireFields(request, {"revision", "start", "end"});
 	else if (ranged) requireFields(request, {"revision", "start", "end", "asset"});
 	else requireFields(request, {"revision", "asset"});
 	const auto start = ranged ? boundedInteger(request, "start") : Frame{};

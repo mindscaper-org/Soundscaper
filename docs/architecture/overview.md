@@ -279,13 +279,14 @@ files. Tracktion reads bounded ranges from the editor's source providers and
 runs the playback graph. The worker binds each virtual file to its owning Edit
 and releases the source lease when that Edit closes. Cancellation releases
 temporary archives and unpublished Edits.
-Long browser mixes render through Tracktion into a temporary WAVE file and
-reach the export encoder in bounded reads. The WasmFS audio adapter preserves
-64-bit file sizes for virtual sources and render files. Render files use
-origin-private storage when available. A bounded Blob can back the file within
-the export's memory budget. Deliveries that need the full mix for loudness
-measurement read the same Tracktion output into channel buffers within the
-offline render budget.
+Long browser mixes reach the encoder in bounded PCM packets. When the browser
+can reserve a temporary WAVE file, Tracktion writes it with 64-bit WasmFS
+offsets, and the encoder reads bounded ranges. When file reservation fails,
+Tracktion's render task writes consecutive planar PCM
+packets to a shared buffer. The reader copies and releases each packet before
+the renderer reuses its slot. The same detached Edit runs throughout the render.
+Deliveries that need the full mix for loudness measurement collect Tracktion's
+PCM within the offline channel-buffer budget.
 Temporary playback and render Edits include clips placed from the Project Bin.
 Playback includes tracks from every timeline sequence on Soundscaper's project
 sample clock. Audio delivery stages only its owning sequence and the media its

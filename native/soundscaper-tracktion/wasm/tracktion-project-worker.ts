@@ -2,6 +2,7 @@
 
 import type { TracktionAudioBuffers } from '../../../src/soundscaper/tracktion-audio-queue.ts';
 import type { TracktionMediaRequest } from '../../../src/soundscaper/tracktion-media-wire.ts';
+import type { TracktionPcmEndpoint } from '../../../src/soundscaper/tracktion-pcm-stream.ts';
 import type { TracktionBrowserPlaybackEnd, TracktionEditResult, TracktionTransportObservation } from '../../../src/soundscaper/tracktion-project-contract.ts';
 import type { TracktionWebRenderProgress } from '../../../src/soundscaper/tracktion-snapshot-render-contract.ts';
 import { requireTracktionWebUpload } from '../../../src/soundscaper/tracktion-web-upload.ts';
@@ -11,6 +12,7 @@ import { TracktionHostedAudio, type HostedAudioRuntime } from './tracktion-hoste
 import { stageWebLegacyTracktionProject, type TracktionLegacyFilesystem } from './tracktion-legacy-project.ts';
 import { createTracktionMediaFiles } from './tracktion-media-files.ts';
 import { createTracktionRenderOutput } from './tracktion-render-output.ts';
+import { createTracktionRenderPcmStream } from './tracktion-render-pcm-stream.ts';
 
 import {
 	discardWorkingProject, publishTracktionProject, restoreTracktionProject,
@@ -33,12 +35,14 @@ interface WasmSettings {
 	tracktionReadMedia(token: number, offset: number, destination: Uint8Array): boolean;
 	tracktionReleaseMedia(token: number): void;
 	tracktionRenderOutput: ReturnType<typeof createTracktionRenderOutput>['fileOperation'];
+	tracktionBeginPcmStream: ReturnType<typeof createTracktionRenderPcmStream>['begin'];
+	tracktionWritePcmStream: ReturnType<typeof createTracktionRenderPcmStream>['publish'];
 	onAbort(reason: unknown): void;
 }
 
 type ProjectCommand = Readonly<{ kind: string; asset?: string }> & Readonly<Record<string, unknown>>;
 type CommandMessage = Readonly<{ id: number; request: ProjectCommand; input?: ArrayBuffer | Blob; audio?: TracktionAudioBuffers;
-	media?: readonly string[]; renderInput?: true; renderFile?: FileSystemFileHandle; requireRenderStorage?: true }>;
+	media?: readonly string[]; renderInput?: true; renderFile?: FileSystemFileHandle; requireRenderStorage?: true; pcmStream?: TracktionPcmEndpoint }>;
 type WorkerMessage = CommandMessage | Readonly<{ cancelPlaybackArchive: number }>;
 type NativeReply = Readonly<{ error?: string; detail?: string; value?: unknown }>;
 type WorkerReply = NativeReply & Readonly<{ output?: ArrayBuffer; outputFile?: Blob; releaseEngine?: true; transport?: TracktionTransportObservation }>;
@@ -68,6 +72,7 @@ const mediaFiles = createTracktionMediaFiles(request => scope.postMessage({ ...r
 	completion?.resolve(hostError(failed));
 });
 const renderOutput = createTracktionRenderOutput();
+const renderPcmStream = createTracktionRenderPcmStream();
 
 const ready = new Promise<void>((resolve) => {
 	const startup = new AbortController();
@@ -106,6 +111,8 @@ const ready = new Promise<void>((resolve) => {
 		tracktionReadMedia: mediaFiles.read,
 		tracktionReleaseMedia: mediaFiles.release,
 		tracktionRenderOutput: renderOutput.fileOperation,
+		tracktionBeginPcmStream: renderPcmStream.begin,
+		tracktionWritePcmStream: renderPcmStream.publish,
 		tracktionRenderProgress(id, value) {
 			if (completion?.id === id) scope.postMessage({ id, renderProgress: value });
 		},
@@ -250,6 +257,10 @@ async function run(message: CommandMessage, signal?: AbortSignal): Promise<Worke
 			const { maximumBytes, ...native } = request;
 			return await renderOutput.render(runtime, request.asset, { maximumBytes, handle: message.renderFile, requireStorage: message.requireRenderStorage },
 				() => submit(runtime, { ...message, request: native }));
+		}
+		if (request.kind === 'renderPcmStream') {
+			if (!message.pcmStream) throw new Error('Tracktion requires a PCM stream destination.');
+			return await renderPcmStream.run(message.id, message.pcmStream, () => submit(runtime, message));
 		}
 		if (importing || exporting) {
 			if (!request.asset || !assetId.test(request.asset)) throw new Error('The Tracktion asset handle is invalid');

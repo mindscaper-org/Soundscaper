@@ -2,7 +2,12 @@
 
 import { acquireTemporaryExportLease, openTemporaryExportDirectory, temporaryExportStorageName } from '../common/editor/storage/temporary-export-sink.ts';
 
-export async function openTracktionRenderScratch() {
+export interface TracktionRenderScratch {
+	readonly handle: FileSystemFileHandle;
+	remove(): Promise<void>;
+}
+
+export async function openTracktionRenderScratch(): Promise<TracktionRenderScratch | null> {
 	const directory = await openTemporaryExportDirectory().catch(() => null);
 	if (!directory) return null;
 	const name = temporaryExportStorageName('tracktion-render.wav');

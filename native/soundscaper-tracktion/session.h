@@ -265,11 +265,17 @@ public:
 	int renderChannels() const;
 	enum class RenderFormat { wav16, float32 };
 	struct RenderClipInput { Frame end; bool isolateStart; };
+	struct RenderPcmSink
+	{
+		virtual ~RenderPcmSink() = default;
+		virtual bool begin(int channels, double sampleRate, Frame frames) = 0;
+		virtual bool write(Frame offset, const juce::AudioBuffer<float>&, int start, int frames) = 0;
+	};
 	void render(Revision, const juce::File& output, Frame start, Frame end,
 	            const std::atomic_bool* cancelled = nullptr, OfflineEffectHost* effects = nullptr,
 	            RenderFormat = RenderFormat::wav16, std::optional<RenderClipInput> = std::nullopt,
 	            std::optional<double> playbackRate = std::nullopt,
-	            const std::function<void(float)>& reportProgress = {});
+	            const std::function<void(float)>& reportProgress = {}, RenderPcmSink* = nullptr);
 
 private:
 	friend juce::var dispatchRackEffectSettings(Session&, const juce::DynamicObject&);

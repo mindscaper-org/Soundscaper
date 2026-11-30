@@ -58,14 +58,16 @@ test('offline export wraps tails before resampling and encoding the exact loop e
 });
 
 for (const [format, fromProduct] of [['wav', false], ['mp3', false], ['wav', true]] as const) test(
-	`streamed ${format} export wraps ${fromProduct ? 'product' : 'realtime'} loop PCM and removes its temporary files`, async () => {
+	`streamed ${format} export wraps ${fromProduct ? 'product' : 'realtime'} loop PCM and removes its temporary files`, async (context) => {
 	let removed = 0, disposed = 0;
+	const progress: number[] = [];
+	if (fromProduct) context.mock.method(performance, 'now', () => 100);
 	const runtime = {
 		copy: { encoding: 'Encoding' }, setStatus() {}, throwIfAborted: (value: AbortSignal) => value.throwIfAborted(),
 		applyMediaChannelMapping, createStreamingWindowedSincResampler, createWavStreamEncoder,
 		ffmpeg: { encodeFile(blob: Blob) { return { blob, mimeType: 'audio/mpeg' }; } },
 		createStableId: () => 'loop', normalizeProjectSampleRate: (value: number) => value,
-		withRenderProgress: (value: object) => value,
+		withRenderProgress: (value: object) => ({ ...value, onProgress(reported: number) { progress.push(reported); } }),
 		createCacheAwareRenderEngine() {
 			assert.ok(!fromProduct, 'Product PCM replaces the realtime engine');
 			return { project: null, loadProject() {}, dispose() { disposed++; },
@@ -99,13 +101,16 @@ for (const [format, fromProduct] of [['wav', false], ['mp3', false], ['wav', tru
 			assert.equal(preferStreaming, true);
 			assert.equal(range.preRollFrames, false);
 			assert.equal(range.outputFrames, 10);
-			const chunks = (async function* () { yield [captured[0]!.slice(0, 5)]; yield [captured[0]!.slice(5)]; })();
+			const chunks = (async function* () {
+				for (const sample of captured[0]!) yield [Float32Array.of(sample)];
+			})();
 			return { sampleRate: rate, frameCount: 10, chunks, async dispose() { disposed++; } };
 		},
 	}, { plan: request, snapshot, settings, signal, renderSources: sources })
 		: await renderRealtimeEncoded(snapshot, request, settings, signal, sources, {});
 	assert.ok(output.blob);
 	assert.deepEqual(Array.from(readWavePcm(new Uint8Array(await output.blob.arrayBuffer())).channels[0]!), expected);
+	if (fromProduct) assert.deepEqual(progress, [.1, 1]);
 	assert.equal(disposed, 1);
 	assert.equal(removed, format === 'wav' ? 1 : 2);
 	await output.cleanup?.(); assert.equal(removed, 2);

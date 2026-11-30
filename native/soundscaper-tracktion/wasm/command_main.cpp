@@ -2,6 +2,7 @@
 
 #include "peer_commands.h"
 #include "project_archive.h"
+#include "render_pcm_stream.h"
 #include "session.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -85,6 +86,11 @@ juce::var execute(const juce::var& request, int commandId)
 		return {};
 	}
 	if (!session) throw std::invalid_argument("There is no open Tracktion project");
+	if (kind == "renderPcmStream")
+	{
+		renderBrowserPcm(*session, *object, commandId);
+		return {};
+	}
 	if (kind == "renderPcmFile")
 		return dispatch(*session, exchange, clipboard, request, nullptr, nullptr, [commandId](float progress)
 		{

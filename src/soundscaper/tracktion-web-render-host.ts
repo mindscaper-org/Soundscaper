@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
+import type { TracktionPcmEndpoint } from './tracktion-pcm-stream.ts';
 import type { TracktionOpenedProject } from './tracktion-project-contract.ts';
 import type { TracktionSnapshotRenderRange, TracktionWebRenderDestination } from './tracktion-snapshot-render-contract.ts';
 import type { TracktionMediaSources } from './tracktion-wav-source.ts';
 import { createTracktionWebBridge, type TracktionWebBridge } from './tracktion-web-bridge.ts';
-import { openTracktionRenderScratch } from './tracktion-web-render-scratch.ts';
 
 const idleLifetimeMs = 15_000;
 let idle: { host: TracktionWebBridge; timeout: ReturnType<typeof setTimeout> } | undefined;
@@ -20,20 +20,18 @@ export async function renderOnTracktionWebHost(archive: Blob, range: TracktionSn
 }
 
 export async function renderFileOnTracktionWebHost(archive: Blob, range: TracktionSnapshotRenderRange, projection: TracktionEditProjection,
-	media: TracktionMediaSources, signal: AbortSignal, destination: Omit<TracktionWebRenderDestination, 'handle'>) {
-	const scratch = await openTracktionRenderScratch();
-	const dispose = async () => { await scratch?.remove(); };
-	try {
-		const output = await withWebRenderHost(archive, projection, media, signal, (host, opened) =>
-			host.renderSnapshot(opened, range, { ...destination, handle: scratch?.handle }));
-		const file = output instanceof Blob ? output : await scratch?.handle.getFile();
-		signal.throwIfAborted();
-		if (!file || file.size <= 44 || file.size > destination.maximumBytes) throw new Error('Tracktion did not return a complete render file.');
-		return { file, dispose };
-	} catch (error) {
-		await dispose();
-		throw error;
-	}
+	media: TracktionMediaSources, signal: AbortSignal, destination: TracktionWebRenderDestination & { readonly handle: FileSystemFileHandle }): Promise<Blob> {
+	const output = await withWebRenderHost(archive, projection, media, signal, (host, opened) =>
+		host.renderSnapshot(opened, range, destination));
+	const file = output instanceof Blob ? output : await destination.handle.getFile();
+	signal.throwIfAborted();
+	if (file.size <= 44 || file.size > destination.maximumBytes) throw new Error('Tracktion did not return a complete render file.');
+	return file;
+}
+
+export async function streamOnTracktionWebHost(archive: Blob, range: TracktionSnapshotRenderRange, projection: TracktionEditProjection,
+	media: TracktionMediaSources, signal: AbortSignal, endpoint: TracktionPcmEndpoint): Promise<void> {
+	await withWebRenderHost(archive, projection, media, signal, (host, opened) => host.streamSnapshot(opened, range, endpoint));
 }
 
 /** A successful render closes its Edit and can lend its warm WASM host to the next job. */

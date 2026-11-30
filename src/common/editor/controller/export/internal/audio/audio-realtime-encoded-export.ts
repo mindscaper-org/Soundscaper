@@ -175,14 +175,21 @@ export function createRealtimeEncodedAudioExport(runtime: RealtimeEncodedExportR
 		};
 		if (productStream) {
 			let frames = 0;
+			let lastProgressAt = -Infinity;
 			for await (const channels of productStream.chunks) {
 				throwIfAborted(signal);
 				assertDirectCurrent();
 				await renderOptions.onChunk(channels, { sampleRate: productStream.sampleRate });
 				frames += channels[0]?.length ?? 0;
-				renderOptions.onProgress?.(frames / productStream.frameCount);
+				// An offline producer can deliver many packets before the browser paints.
+				const now = performance.now();
+				if (frames < productStream.frameCount && now - lastProgressAt >= 100) {
+					renderOptions.onProgress?.(frames / productStream.frameCount);
+					lastProgressAt = now;
+				}
 			}
 			if (frames !== productStream.frameCount) throw new Error('The product audio stream ended before its declared frame count.');
+			renderOptions.onProgress?.(1);
 		} else {
 			renderEngine = createCacheAwareRenderEngine();
 			if (renderSources.chunkSources === null) renderEngine.loadProject(snapshot, renderSources.sourceMap);

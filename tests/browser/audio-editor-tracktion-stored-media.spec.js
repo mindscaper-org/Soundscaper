@@ -1,12 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { open, writeFile } from 'node:fs/promises';
+import { withClipLoop } from '../../src/common/editor/audio-clip-loop.ts';
+import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
+import { createSoundscaperScapeNativeRuntime } from '../../src/soundscaper/editor-scape-native.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseCommandAction, chooseDropdown, chooseNestedCommandAction, collectClientErrors, disableNativeSavePicker,
+	bootEditor, chooseCommandAction, chooseDropdown, chooseFileAction, chooseNestedCommandAction, collectClientErrors, disableNativeSavePicker,
 	importFiles, openExportDialog, readDownloadBytes, seekOnRuler,
 } from './audio-editor-test-helpers.js';
 import { installLiveOutputObserver } from './helpers/live-output-observer.js';
+import { originPrivateFileSystemAvailable } from './helpers/storage-capabilities.js';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 
 test.use({ browserCoverage: false, bypassCSP: true });
@@ -63,7 +67,7 @@ test('Tracktion delivers a whole mix above its buffered snapshot limit', async (
 	await disableNativeSavePicker(page);
 	await page.addInitScript(() => {
 		const Original = globalThis.Worker;
-		const proof = globalThis.tracktionFileRender = { runs: 0, progress: [] };
+		const proof = globalThis.tracktionLongRender = { runs: 0, progress: [] };
 		const observer = new MutationObserver(() => {
 			const output = document.querySelector('[data-export-progress] output');
 			if (output && proof.pending) proof.progress.push(Number.parseInt(output.textContent, 10));
@@ -71,7 +75,7 @@ test('Tracktion delivers a whole mix above its buffered snapshot limit', async (
 		observer.observe(document, { subtree: true, childList: true, characterData: true });
 		globalThis.Worker = class extends Original {
 			postMessage(message, ...options) {
-				if (message.request?.kind === 'renderPcmFile') {
+				if (message.request?.kind === 'renderPcmFile' || message.request?.kind === 'renderPcmStream') {
 					proof.runs++;
 					proof.pending = true;
 					const finish = ({ data }) => {
@@ -112,9 +116,80 @@ test('Tracktion delivers a whole mix above its buffered snapshot limit', async (
 		const samples = Array.from({ length: tail.length / 4 }, (_, frame) => tail.readFloatLE(frame * 4));
 		expect(samples.some(sample => Number.isFinite(sample) && Math.abs(sample) > 0.1)).toBe(true);
 	} finally { await file.close(); }
-	const { runs, progress } = await page.evaluate(() => globalThis.tracktionFileRender);
+	const { runs, progress } = await page.evaluate(() => globalThis.tracktionLongRender);
 	expect(runs).toBe(1);
 	expect(progress.some(value => value > 0 && value < 70)).toBe(true);
 	expect(progress.every((value, index) => index === 0 || value >= progress[index - 1])).toBe(true);
 	expect(errors).toEqual([]);
 });
+
+test('Tracktion exports a twelve-minute stereo mix without browser-private file storage', async ({ page }) => await verifyTwelveMinuteMix(page, false));
+test('Tracktion exports a twelve-minute stereo mix when temporary WAV reservation fails', async ({ page }) => await verifyTwelveMinuteMix(page, true));
+
+async function verifyTwelveMinuteMix(page, denyScratch) {
+	test.setTimeout(120_000);
+	const sampleRate = 48_000;
+	const frameCount = 720 * sampleRate;
+	const project = createSoundscaperProject({ sampleRate, title: 'Long loop',
+		sources: [{ id: 'tone', storageKey: 'tone', sampleRate, channelCount: 1, frameCount: sampleRate, chunkFrames: sampleRate }],
+		clips: [{ id: 'clip', sourceId: 'tone', timelineStartFrame: 0, durationFrames: frameCount, sourceDurationFrames: sampleRate,
+			opaqueExtensions: withClipLoop({}, { periodFrames: sampleRate, offsetFrames: 0 }) }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+	});
+	const tone = Float32Array.from({ length: sampleRate }, (_, frame) => .2 * Math.sin(2 * Math.PI * 440 * frame / sampleRate));
+	const archive = await createSoundscaperScapeNativeRuntime().exportScapeProject(project, {
+		async getMediaAssetMetadata() { return null; },
+		async loadMediaAsset() { return null; },
+		async *readSourceChunks() { yield { index: 0, frames: sampleRate, channels: [tone] }; },
+	});
+	await disableNativeSavePicker(page);
+	await page.addInitScript(deny => {
+		if (!deny) {
+			Object.defineProperty(navigator.storage, 'getDirectory', { configurable: true, value: undefined });
+			return;
+		}
+		if (typeof FileSystemDirectoryHandle !== 'function') return;
+		globalThis.tracktionScratchDenied = 0;
+		const getFileHandle = FileSystemDirectoryHandle.prototype.getFileHandle;
+		FileSystemDirectoryHandle.prototype.getFileHandle = function (name, ...options) {
+			if (name.endsWith('-tracktion-render.wav')) {
+				globalThis.tracktionScratchDenied++;
+				throw new DOMException('Tracktion scratch unavailable', 'QuotaExceededError');
+			}
+			return Reflect.apply(getFileHandle, this, [name, ...options]);
+		};
+	}, denyScratch);
+	const editor = await bootEditor(page, '/embed/en/');
+	if (denyScratch) test.skip(!await originPrivateFileSystemAvailable(page)
+		|| !await page.evaluate(() => typeof FileSystemDirectoryHandle === 'function'), 'This profile cannot reserve an origin-private file.');
+	const choosing = page.waitForEvent('filechooser');
+	await chooseFileAction(page, editor, 'Open');
+	await (await choosing).setFiles({ name: 'long-loop.sscape', mimeType: 'application/zip', buffer: Buffer.from(await archive.blob.arrayBuffer()) });
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	const dialog = await openExportDialog(page, editor);
+	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const warning = page.getByRole('dialog', { name: 'Large file warning', exact: true });
+	const link = dialog.locator('[data-export-download]');
+	const failed = page.getByRole('alert').filter({ hasText: 'The action failed' }).last();
+	await expect(warning.or(link.filter({ visible: true })).or(failed)).toBeVisible({ timeout: 90_000 });
+	await expect(failed).toHaveCount(0, { timeout: 1000 });
+	if (await warning.isVisible()) await warning.getByRole('button', { name: 'Continue', exact: true }).click();
+	await expect(link.filter({ visible: true }).or(failed)).toBeVisible({ timeout: 90_000 });
+	await expect(failed).toHaveCount(0);
+	const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+	const file = await open(await download.path(), 'r');
+	try {
+		const header = Buffer.alloc(256);
+		await file.read(header, 0, header.length, 0);
+		const data = header.indexOf('data', 12, 'ascii');
+		expect(header.toString('ascii', 0, 4)).toBe('RIFF');
+		expect(header.toString('ascii', 8, 12)).toBe('WAVE');
+		expect(data).toBeGreaterThan(0);
+		expect(header.readUInt32LE(data + 4)).toBe(frameCount * 2 * 2);
+		const tail = Buffer.alloc(512);
+		await file.read(tail, 0, tail.length, data + 8 + frameCount * 4 - tail.length);
+		expect(Array.from({ length: tail.length / 2 }, (_, index) => Math.abs(tail.readInt16LE(index * 2))).some(value => value > 4000)).toBe(true);
+	} finally { await file.close(); }
+	if (denyScratch) expect(await page.evaluate(() => globalThis.tracktionScratchDenied)).toBe(1);
+}

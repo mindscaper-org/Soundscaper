@@ -6,7 +6,10 @@ import { bootEditor, chooseDropdown, collectClientErrors, disableNativeSavePicke
 import { measureProgrammeLoudness } from '../../src/common/editor/broadcast-loudness.ts';
 
 test.use({ browserCoverage: false, bypassCSP: true });
-test('Tracktion normalizes a whole mix above its buffered snapshot limit', async ({ page }, testInfo) => {
+test('Tracktion normalizes a whole mix above its buffered snapshot limit', async ({ page }, testInfo) => await verifyNormalizedMix(page, testInfo, true));
+test('Tracktion normalizes a large whole mix without browser-private file storage', async ({ page }, testInfo) => await verifyNormalizedMix(page, testInfo, false));
+
+async function verifyNormalizedMix(page, testInfo, useStorage) {
 	test.setTimeout(110_000);
 	const sampleRate = 48_000;
 	const duration = 180;
@@ -14,16 +17,18 @@ test('Tracktion normalizes a whole mix above its buffered snapshot limit', async
 	const path = testInfo.outputPath(name);
 	await writeFile(path, buffer);
 	await disableNativeSavePicker(page);
-	await page.addInitScript(() => {
+	await page.addInitScript(storage => {
+		if (!storage) Object.defineProperty(navigator.storage, 'getDirectory', { configurable: true, value: undefined });
 		const Original = globalThis.Worker;
 		globalThis.tracktionNormalizedRenders = 0;
 		globalThis.Worker = class extends Original {
 			postMessage(message, ...options) {
-				if (message.request?.kind === 'renderPcmFile') globalThis.tracktionNormalizedRenders++;
+				const kind = message.request?.kind;
+				if (kind === 'renderPcmStream' || (storage && kind === 'renderPcmFile')) globalThis.tracktionNormalizedRenders++;
 				return Reflect.apply(Original.prototype.postMessage, this, [message, ...options]);
 			}
 		};
-	});
+	}, useStorage);
 	const errors = collectClientErrors(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	await importFiles(editor, [path], { timeout: 30_000 });
@@ -52,4 +57,4 @@ test('Tracktion normalizes a whole mix above its buffered snapshot limit', async
 	} finally { await file.close(); }
 	expect(await page.evaluate(() => globalThis.tracktionNormalizedRenders)).toBe(1);
 	expect(errors).toEqual([]);
-});
+}

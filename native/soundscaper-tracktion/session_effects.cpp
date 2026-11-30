@@ -316,16 +316,39 @@ Frame Session::State::mixEnd() const
 	return tracktion::toSamples(edit->getAudioClipEnd(), sampleRate);
 }
 
+namespace
+{
+struct RenderPcmReceiver final : juce::AudioFormatWriter::ThreadedWriter::IncomingDataReceiver
+{
+	explicit RenderPcmReceiver(Session::RenderPcmSink* destination) : sink(destination) {}
+
+	void reset(int channels, double rate, juce::int64 frames) override
+	{
+		failed = !sink->begin(channels, rate, frames);
+	}
+
+	void addBlock(juce::int64 offset, const juce::AudioBuffer<float>& buffer, int start, int frames) override
+	{
+		if (!failed.load()) failed = !sink->write(offset, buffer, start, frames);
+	}
+
+	Session::RenderPcmSink* const sink;
+	std::atomic_bool failed{false};
+};
+}
+
 void Session::render(Revision expected, const juce::File& output, Frame start, Frame end,
                      const std::atomic_bool* cancelled, OfflineEffectHost* effects, RenderFormat format,
                      std::optional<RenderClipInput> clipInput, std::optional<double> playbackRate,
-                     const std::function<void(float)>& reportProgress)
+                     const std::function<void(float)>& reportProgress, RenderPcmSink* pcmSink)
 {
 	auto& s = *state;
 	s.checkRevision(expected);
 	const auto from = s.position(start);
 	const auto until = s.position(end);
-	if (end <= start || output.exists() || output.isSymbolicLink() || !output.hasFileExtension("wav"))
+	if (pcmSink && (end <= start || output != juce::File{} || format != RenderFormat::float32 || playbackRate))
+		throw std::invalid_argument("Render requires a valid float PCM stream range");
+	if (!pcmSink && (end <= start || output.exists() || output.isSymbolicLink() || !output.hasFileExtension("wav")))
 		throw std::invalid_argument("Render requires a valid range and a new WAV file");
 	if (clipInput && (clipInput->end <= start || clipInput->end > end))
 		throw std::invalid_argument("The Tracktion render clip range is outside the output range");
@@ -358,11 +381,11 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	RenderBindings bindings;
 	bindings.attach(*renderEdit, effects, s.sampleRate);
 
-	juce::TemporaryFile staging(output);
-	std::optional<juce::TemporaryFile> unstretched;
+	std::optional<juce::TemporaryFile> staging, unstretched;
+	if (!pcmSink) staging.emplace(output);
 	if (playbackRate && *playbackRate != 1.0) unstretched.emplace(output);
 	te::Renderer::Parameters params(*renderEdit);
-	params.destFile = unstretched ? unstretched->getFile() : staging.getFile();
+	if (staging) params.destFile = unstretched ? unstretched->getFile() : staging->getFile();
 	params.audioFormat = s.engine.getAudioFileFormatManager().getWavFormat();
 	params.time = {from, until};
 	params.tracksToDo = te::toBitSet(te::getAllTracks(*renderEdit));
@@ -373,10 +396,11 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	params.channelConfig = te::ChannelConfiguration::canonical(channels);
 	params.checkNodesForAudio = false;
 	params.useMasterPlugins = true;
-	auto task = te::render_utils::createRenderTask(params, "Soundscaper render", nullptr, nullptr);
+	RenderPcmReceiver receiver(pcmSink);
+	auto task = te::render_utils::createRenderTask(params, "Soundscaper render", nullptr, pcmSink ? &receiver : nullptr);
 	if (!task)
 		throw std::runtime_error("Tracktion could not prepare the render");
-	task->setCancellationCheck([&] { return isCancelled() || bindings.failed.load(); });
+	task->setCancellationCheck([&] { return isCancelled() || bindings.failed.load() || receiver.failed.load(); });
 	float reported = 0.0f;
 	while (task->runJob() != juce::ThreadPoolJob::jobHasFinished)
 	{
@@ -391,18 +415,24 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 		throw std::runtime_error("The Tracktion render was cancelled");
 	if (bindings.failed.load())
 		throw std::invalid_argument("An isolated Tracktion effect failed during rendering");
+	if (pcmSink)
+	{
+		if (receiver.failed.load() || task->errorMessage.isNotEmpty())
+			throw std::invalid_argument("Tracktion could not produce a complete PCM stream");
+		return;
+	}
 	if (task->errorMessage.isNotEmpty() || !isCompleteWav(params.destFile, s.sampleRate, end - start, bitDepth, channels))
 		throw std::invalid_argument("Tracktion could not write a complete WAV export");
 	if (unstretched)
 	{
 		const Frame frames = std::llround(end / *playbackRate);
-		const auto stretched = stretchRenderMix(s.engine, unstretched->getFile(), staging.getFile(),
+		const auto stretched = stretchRenderMix(s.engine, unstretched->getFile(), staging->getFile(),
 		                                        s.sampleRate, frames, *playbackRate, cancelled);
 		if (isCancelled()) throw std::runtime_error("The Tracktion render was cancelled");
-		if (!stretched || !isCompleteWav(staging.getFile(), s.sampleRate, frames, bitDepth, channels))
+		if (!stretched || !isCompleteWav(staging->getFile(), s.sampleRate, frames, bitDepth, channels))
 			throw std::invalid_argument("Tracktion could not write a complete pitch-preserving playback mix");
 	}
-	if (!staging.overwriteTargetFileWithTemporary())
+	if (!staging->overwriteTargetFileWithTemporary())
 		throw std::invalid_argument("Tracktion could not publish the WAV export");
 }
 }
