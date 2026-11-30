@@ -8,6 +8,7 @@ import { ChunkStreamClient } from '../chunk-stream-client.js';
 import { createChunkStreamAudioNode } from '../chunk-stream-worklet-node.js';
 import { createAudioWarpRenderPathStatus } from '../audio-warp-runtime.ts';
 import { clearPreparedAudioWarpPlayback } from './audio-warp-fallback.ts';
+import { discardCachedCutPreview } from './cut-preview.ts';
 import { clearPlaybackMeterDemand } from './playback-meter-demand.ts';
 import { disposeParallelProductionMeterSessionV21 } from './production-meter-runtime-session-v21.ts';
 import {
@@ -301,6 +302,7 @@ export const engineLifecycleMethods = {
 setSourceResolver(sourceResolver = null) {
 		this[ENGINE_ASSERT_ACTIVE]();
 		setPlaybackSourceResolver(this, normalizeSourceResolver(sourceResolver));
+		discardCachedCutPreview(this);
 		clearPreparedAudioWarpPlayback(this);
 		return this;
 	},
@@ -309,6 +311,7 @@ setChunkSources(chunkSources = new Map()) {
 		this[ENGINE_ASSERT_ACTIVE]();
 		const entries = chunkSources instanceof Map ? chunkSources : new Map(Object.entries(chunkSources || {}));
 		this.chunkSources = new Map([...entries].map(([sourceId, source]) => [String(sourceId), normalizeChunkSource(source)]));
+		discardCachedCutPreview(this);
 		clearPreparedAudioWarpPlayback(this);
 		return this;
 	},
@@ -417,6 +420,7 @@ async [ENGINE_DISPOSE_RESOURCES]() {
 	disposeParallelProductionMeterSessionV21(this);
 		this[ENGINE_CANCEL_SCRUB]();
 		this[ENGINE_HALT_GRAPH]();
+		discardCachedCutPreview(this);
 		discardWarmPlaybackMixer(this);
 		this.project = null;
 		this.projectGraphSelection = null;

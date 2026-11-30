@@ -4,9 +4,12 @@ import { audioBufferChannels, clampFrame } from './buffer-math.ts';
 import { createAnalyser } from './effect-rack.ts';
 import { playbackOutputDestination } from './playback-output.ts';
 import { resetPlaybackSession } from './playback-session.ts';
+import { capturePlaybackSourceResolver, hasStablePlaybackSourceResolver } from './playback-source-resolver.ts';
+import { projectEffectRacks } from './project-effects.ts';
 import { ScheduledParameterRegistry } from './scheduled-parameter-registry.ts';
 import { createStripMeterAnalyserBankV21 } from './strip-meter-analyser-bank-v21.ts';
 import { soundscaperNativeAudioDestination } from '../soundscaper-native-audio-renderer.ts';
+import { isRuntimeProjectProjection } from '../runtime-clip-projection.ts';
 import {
 	ENGINE_ASSERT_ACTIVE, ENGINE_CANCEL_SCRUB, ENGINE_EMIT_POSITION,
 	ENGINE_ENSURE_MASTER_LOUDNESS_METER, ENGINE_HALT_GRAPH, ENGINE_SET_STATE, ENGINE_START_TICKER,
@@ -34,6 +37,39 @@ interface CutPreviewSession extends CutPreviewData {
 }
 
 const sessions = new WeakMap<EngineRuntimeHost, CutPreviewSession>();
+const MAXIMUM_CACHED_CUT_BYTES = 16 * 1024 ** 2;
+interface CutPreviewInputs {
+	readonly project: NonNullable<EngineRuntimeHost['project']>;
+	readonly sources: EngineRuntimeHost['sources'];
+	readonly chunkSources: EngineRuntimeHost['chunkSources'];
+	readonly sourceResolver: EngineRuntimeHost['sourceResolver'];
+	readonly sampleRate: number;
+}
+interface CachedCutPreview {
+	readonly inputs: CutPreviewInputs;
+	readonly start: number;
+	readonly end: number;
+	readonly trackId: unknown;
+	readonly buffer: AudioBuffer;
+}
+const cachedPreviews = new WeakMap<EngineRuntimeHost, CachedCutPreview>();
+
+export function discardCachedCutPreview(engine: EngineRuntimeHost): void { cachedPreviews.delete(engine); }
+
+function currentInputs(engine: EngineRuntimeHost, inputs: CutPreviewInputs): boolean {
+	return engine.project === inputs.project && engine.sources === inputs.sources && engine.chunkSources === inputs.chunkSources
+		&& engine.sourceResolver === inputs.sourceResolver && engine.sampleRate === inputs.sampleRate;
+}
+
+function cacheableCutPreview(engine: EngineRuntimeHost, inputs: CutPreviewInputs): boolean {
+	if (!isRuntimeProjectProjection(inputs.project) || !Object.isFrozen(inputs.project) || !hasStablePlaybackSourceResolver(engine)) return false;
+	for (const source of inputs.chunkSources.values()) if (!source.immutablePcm) return false;
+	for (const rack of projectEffectRacks(inputs.project)) {
+		if (rack.effects.some(effect => effect.enabled !== false && effect.bypassed !== true
+			&& ['native-plugin', 'ai-denoise'].includes(String(effect.type)))) return false;
+	}
+	return true;
+}
 
 function sessionFor(engine: EngineRuntimeHost): CutPreviewSession | undefined {
 	const session = sessions.get(engine);
@@ -191,21 +227,36 @@ export const engineCutPreviewMethods = {
 		resetPlaybackSession(this);
 		this[ENGINE_CANCEL_SCRUB]();
 		releaseCutPreview(this);
+		capturePlaybackSourceResolver(this);
 		const generation = this.scrubGeneration;
-		const joinedRanges = [{ startFrame: beforeStart, endFrame: start }, { startFrame: end, endFrame: afterEnd }]
-			.filter(range => range.endFrame > range.startFrame);
+		const inputs = { project, sources: this.sources, chunkSources: this.chunkSources, sourceResolver: this.sourceResolver, sampleRate: this.sampleRate };
+		const isCurrent = () => current(this, project, generation) && currentInputs(this, inputs);
+		const cached = cachedPreviews.get(this);
+		let buffer = cached && currentInputs(this, cached.inputs) && cached.start === start && cached.end === end
+			&& cached.trackId === track.id ? cached.buffer : null;
+		if (!buffer) discardCachedCutPreview(this);
 		const totalFrames = beforeFrames + afterFrames;
-		const rendered = await this.renderMix({ startFrame: joinedRanges[0]!.startFrame, endFrame: joinedRanges.at(-1)!.endFrame,
-			joinedRanges, outputFrames: totalFrames, trackId: track.id, includeTail: false, respectMuteSolo: true });
-		if (!current(this, project, generation)) return;
-		const channels = audioBufferChannels(rendered);
-		if (!channels.length || channels.some(channel => channel.length !== totalFrames)) throw new RangeError('Cut preview returned an inexact joined extent.');
+		let channels: ReturnType<typeof audioBufferChannels> | null = null;
+		if (!buffer) {
+			const joinedRanges = [{ startFrame: beforeStart, endFrame: start }, { startFrame: end, endFrame: afterEnd }]
+				.filter(range => range.endFrame > range.startFrame);
+			const rendered = await this.renderMix({ startFrame: joinedRanges[0]!.startFrame, endFrame: joinedRanges.at(-1)!.endFrame,
+				joinedRanges, outputFrames: totalFrames, trackId: track.id, includeTail: false, respectMuteSolo: true });
+			if (!isCurrent()) return;
+			channels = audioBufferChannels(rendered);
+			if (!channels.length || channels.some(channel => channel.length !== totalFrames)) throw new RangeError('Cut preview returned an inexact joined extent.');
+		}
 		const context = await this.getAudioContext();
-		if (!current(this, project, generation)) return;
+		if (!isCurrent()) return;
 		await this[ENGINE_ENSURE_MASTER_LOUDNESS_METER](context);
-		if (!current(this, project, generation)) return;
-		const buffer = context.createBuffer(channels.length, totalFrames, this.sampleRate);
-		for (const [channel, samples] of channels.entries()) buffer.getChannelData(channel).set(samples);
+		if (!isCurrent()) return;
+		if (channels) {
+			buffer = context.createBuffer(channels.length, totalFrames, this.sampleRate);
+			for (const [channel, samples] of channels.entries()) buffer.getChannelData(channel).set(samples);
+			if (channels.length * totalFrames * Float32Array.BYTES_PER_ELEMENT <= MAXIMUM_CACHED_CUT_BYTES
+				&& cacheableCutPreview(this, inputs)) cachedPreviews.set(this, { inputs, start, end, trackId: track.id, buffer });
+		}
+		if (!buffer) return;
 		startJoinedPreview(this, context, { project, buffer, beforeStart, beforeFrames, afterStart: afterFrames ? end : start, totalFrames });
 	},
 } satisfies EngineRuntimeMethodMap<'playCutPreview' | 'getCutPreviewSegments'>;
