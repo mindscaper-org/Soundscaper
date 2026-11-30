@@ -438,7 +438,10 @@ soundscaper_pro_status scanJucePlugin(
 			auto probe = manager.createPluginInstance(*source, 48000.0, 512, error);
 			if (probe != nullptr && probe->acceptsMidi()) destination.is_instrument = 1u;
 		}
-		if (source->isInstrument && destination.output_channels == 0u) {
+		// VST3 moduleinfo contains class identity, without audio bus geometry.
+		// Probe the main buses in the isolated scanner for metadata-only entries.
+		if (((format == "vst3" || source->isInstrument) && destination.output_channels == 0u)
+			|| (format == "vst3" && !source->isInstrument && destination.input_channels == 0u)) {
 			juce::String error;
 			auto probe = manager.createPluginInstance(*source, 48000.0, 512, error);
 			if (probe == nullptr) return SOUNDSCAPER_PRO_PLUGIN_UNREADABLE;

@@ -14,6 +14,8 @@ int run(const char *path)
 	REQUIRE(count == 1u);
 	soundscaper_pro_plugin_description description{};
 	REQUIRE(soundscaper_pro_plugin_scan("vst3", path, &description, 1u, &count) == SOUNDSCAPER_PRO_OK);
+	REQUIRE(description.is_instrument == 0u);
+	REQUIRE(description.input_channels == 2u && description.output_channels == 2u);
 	std::array<float, 16> left{}, right{}, first{}, second{};
 	for (uint32_t frame = 0u; frame < 16u; ++frame) { left[frame] = static_cast<float>(frame + 1u) / 32.0F; right[frame] = -left[frame]; }
 	const float *inputs[]{left.data(), right.data()};
