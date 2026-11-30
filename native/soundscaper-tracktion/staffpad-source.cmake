@@ -13,12 +13,22 @@ function(soundscaper_prepare_staffpad source destination)
 		if(NOT actual STREQUAL expected)
 			message(FATAL_ERROR "StaffPad source hash mismatch for ${path}")
 		endif()
-		if(path MATCHES "^(StaffPad/(TimeAndPitch.cpp|VectorOps.h)|FormantShifter[.](h|cpp))$")
+		if(path MATCHES "^(StaffPad/(TimeAndPitch.cpp|VectorOps.h)|FormantShifter[.](h|cpp)|pffft/pffft[.]c)$")
 			set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${input}")
 		else()
 			configure_file("${input}" "${destination}/${path}" COPYONLY)
 		endif()
 	endforeach()
+
+	# MSVC C with /fp:strict rejects floating-point arithmetic in static initializers.
+	set(relative "pffft/pffft.c")
+	file(READ "${source}/native/${relative}" code)
+	string(REPLACE "static const float taui_2 = 0.866025403784439f*2;"
+		"static const float taui_2 = 1.732050807568878f;" configured "${code}")
+	if(configured STREQUAL code)
+		message(FATAL_ERROR "Requalify the StaffPad PFFFT scalar FFT initializer")
+	endif()
+	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${configured}" @ONLY)
 
 	# Match the phase restart of a fresh StaffPad session without allocating on seek.
 	set(relative "StaffPad/TimeAndPitch.cpp")
