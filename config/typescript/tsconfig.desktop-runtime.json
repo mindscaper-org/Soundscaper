@@ -21,6 +21,7 @@
 		"../../desktop/external-wine.ts",
 		"../../desktop/plugin-registration-paths.ts",
 		"../../desktop/tracktion-plugin-library.ts",
+		"../../desktop/tracktion-midi-host.ts",
 		"../../desktop/tracktion-professional-effect-host.ts",
 		"../../desktop/yabridge-payload.ts",
 		"../../desktop/wine-vst3-preferences.ts",

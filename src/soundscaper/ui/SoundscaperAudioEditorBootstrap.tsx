@@ -8,6 +8,7 @@ import type { SoundscaperPersistentDeliveryExportRuntime } from '../../common/ed
 import type { RecordingHardwareInput } from '../../common/editor/controller/recording/recording-capture-pool-binding.ts';
 import type { EnginePublicApi } from '../../common/editor/engine/public-api.ts';
 import { createAudioEditorFileService } from '../../common/editor/file-service.js';
+import type { TracktionMidiInstrumentBridge } from '../../common/editor/tracktion-midi-instrument-contract.ts';
 import { BoundAudioEditorApp } from '../../common/editor/ui/AudioEditorApp.jsx';
 import { snapshotBootstrapCopyFields } from '../../common/editor/ui/audio-editor-bootstrap-copy-snapshot.ts';
 import {
@@ -130,9 +131,11 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 				renderProductAudioMix: batchRenderers.renderTimeline, openProductAudioMixStream: batchRenderers.openTimelineRenderStream,
 			};
 		});
+		const instruments = (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
+			? (globalThis as typeof globalThis & { soundscaperTracktionMidiInstrument?: TracktionMidiInstrumentBridge }).soundscaperTracktionMidiInstrument : undefined;
 		return withTracktionEditorWorkflows(withSoundscaperProjectRecovery(controller, store), store, playback,
 			desktopProjectLibrary && effectBridge && authoringBridge
-				? { bridge: authoringBridge, library: desktopProjectLibrary, admission: savedEffects } : undefined, batch ?? undefined, delivery ?? undefined);
+				? { bridge: authoringBridge, library: desktopProjectLibrary, admission: savedEffects } : undefined, batch ?? undefined, delivery ?? undefined, instruments);
 	},
 	constructionCleanupMessage: 'Soundscaper startup and cleanup both failed.',
 	controllerAndEnvironmentDisposalMessage: 'Soundscaper editor cleanup failed.',

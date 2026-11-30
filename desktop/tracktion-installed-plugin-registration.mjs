@@ -25,16 +25,24 @@ export async function startTracktionInstalledPlugins({ profile, parentWindow, re
 	});
 	try {
 		await registration.ready({ prepareBundled: false });
-		return { library: registration.tracktionEffects(createTracktionPluginRuntime),
+		const library = registration.tracktionEffects(createTracktionPluginRuntime);
+		return { library,
 			vamp: tracktionAnalyzers(registration.tracktionVamp()), ara: {
 				async request(owner, channel, value) {
 					const handler = araHandlers.get(channel);
 					if (!handler) throw new Error('No native ARA handler was registered.');
-					return await handler({ owner }, value);
+					try { return await handler({ owner }, value); }
+					finally {
+						if ([IPC.nativePluginConsent, IPC.nativePluginScan, IPC.nativePluginSetInstallationAllowed,
+							IPC.nativePluginSelectInstallation].includes(channel)) await library.midi.refreshGrants();
+					}
 				},
-				enableDiscovery: () => registration.setEnabled(true), setDiscoveryEnabled: registration.setEnabled,
+				enableDiscovery: () => registration.setEnabled(true), async setDiscoveryEnabled(enabled) {
+					try { return await registration.setEnabled(enabled); }
+					finally { await library.midi.refreshGrants(); }
+				},
 				hasScanRoots: registration.hasScanRoots, revokeOwner: registration.revokeOwner,
-			}, dispose: registration.dispose };
+			}, async dispose() { await Promise.all([library.midi.dispose(), registration.dispose()]); } };
 	} catch (error) {
 		await registration.dispose();
 		throw error;

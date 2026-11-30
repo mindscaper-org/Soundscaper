@@ -31,6 +31,7 @@ import type { prepareTracktionDesktopShell } from './tracktion-desktop-shell.ts'
 import { registerTracktionEffectAuthoringIpc, TRACKTION_EFFECT_AUTHORING } from './tracktion-effect-authoring-ipc.ts';
 import { createTracktionLiveInputService, tracktionLiveInputChannels } from './tracktion-live-input.ts';
 import type { TracktionLinkedMedia } from './tracktion-linked-media.ts';
+import { registerTracktionMidiIpc } from './tracktion-midi-ipc.ts';
 import { readTracktionEffectIdentity, type TracktionAiDenoiseHost, type TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
 import type { TracktionLaunch } from './tracktion-peer.ts';
 import { createTracktionPendingProjects, type TracktionPendingProjects } from './tracktion-pending-projects.ts';
@@ -235,6 +236,12 @@ export async function openTracktionWindow(options: {
 		ownerSignal: () => documentLifetime.signal, ...(options.policy && { policy: options.policy }),
 		handle, removeHandler, platform: process.platform, safeStorage, shell });
 	const ara = registerTracktionAraIpc({ handle, documentFor: ownerFor, removeHandler }, options.ara);
+	const midi = registerTracktionMidiIpc({ handle, documentFor: ownerFor, removeHandler,
+		destination: { postMessage: (channel, message, ports) => {
+			if (!isActiveEditor()) throw new Error('The MIDI instrument document is unavailable.');
+			window.webContents.postMessage(channel, message, [...ports] as Electron.MessagePortMain[]);
+		} },
+	}, options.pluginLibrary?.midi);
 	const libraryIpc = options.projectLibrary.registerRenderer({
 		handle, removeHandler, ownerFor,
 	});
@@ -257,7 +264,7 @@ export async function openTracktionWindow(options: {
 		effectAuthoring.revoke(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
 			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired),
-			revokePluginOwner(retired), mcp?.revoke(), blender?.revokeOwner(retired), delivery?.revokeOwner(retired)]).catch(console.error);
+			revokePluginOwner(retired), midi.revokeOwner(retired), mcp?.revoke(), blender?.revokeOwner(retired), delivery?.revokeOwner(retired)]).catch(console.error);
 	}
 	const revokePluginOwner = (owner: object) => options.ara ? ara.revokeOwner(owner) : vamp.revokeOwner(owner);
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
@@ -304,11 +311,12 @@ export async function openTracktionWindow(options: {
 		captureSecurity?.dispose();
 		sharing?.dispose();
 		ara.dispose();
+		midi.dispose();
 		documentLifetime.abort();
 		for (const cleanup of assistanceIpcCleanup) cleanup();
 		disposal = Promise.all([
 			service.dispose(), archives.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(),
-			effectAuthoring.dispose(), revokePluginOwner(documentOwner),
+			effectAuthoring.dispose(), revokePluginOwner(documentOwner), midi.revokeOwner(documentOwner),
 			assistance?.dispose(), mcp?.dispose(), blender?.dispose(), delivery?.dispose(),
 			libraryIpc.dispose().finally(() => options.projectLibrary.close()),
 		]).then(() => undefined);

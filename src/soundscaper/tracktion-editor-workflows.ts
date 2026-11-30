@@ -3,18 +3,21 @@
 import type { createAudioEditorController } from '../common/editor/app.js';
 import type { createSoundscaperPersistentDeliveryControllerComposition } from '../common/editor/controller/export/soundscaper-persistent-delivery-controller-composition.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
+import type { TracktionMidiInstrumentActions, TracktionMidiInstrumentBridge } from '../common/editor/tracktion-midi-instrument-contract.ts';
 import type { createDesktopMacroFileBatchBinding, DesktopMacroFileBatchAction } from './desktop-macro-file-batch.ts';
 import { createSoundscaperAudioFreezeActions } from './editor-audio-track-freeze-actions.ts';
 import type { SoundscaperAudioTrackFreezePlaybackService } from './editor-audio-track-freeze-playback.ts';
 import { createSoundscaperAutomationControllerBinding } from './editor-automation-controller.ts';
 import type { TracktionEffectAuthoringBridge } from './tracktion-effect-contract.ts';
 import type { TracktionEffectStateLibrary } from './tracktion-effect-authoring.ts';
+import { createTracktionMidiInstrumentController } from './tracktion-midi-instrument-controller.ts';
 import type { createTracktionSavedEffectAdmission } from './tracktion-saved-effect-admission.ts';
 
 type Controller = ReturnType<typeof createAudioEditorController>;
 type Delivery = NonNullable<ReturnType<typeof createSoundscaperPersistentDeliveryControllerComposition>>;
 type ExportActions = Controller['actions']['export'];
 type TracktionEditorController = Omit<Controller, 'actions'> & Readonly<{
+	tracktionMidiInstruments?: TracktionMidiInstrumentActions;
 	actions: Omit<Controller['actions'], 'export'> & Readonly<{
 		export: Omit<ExportActions, 'queue'> & Readonly<{ queue: ExportActions['queue'] | Delivery['queue'] }>;
 	}>;
@@ -26,7 +29,7 @@ export function withTracktionEditorWorkflows(controller: Controller,
 		library: TracktionEffectStateLibrary;
 		admission: ReturnType<typeof createTracktionSavedEffectAdmission>;
 	}>, batch?: NonNullable<ReturnType<typeof createDesktopMacroFileBatchBinding>>,
-	delivery?: Delivery): TracktionEditorController {
+	delivery?: Delivery, instruments?: TracktionMidiInstrumentBridge): TracktionEditorController {
 	const binding = createSoundscaperAudioFreezeActions({ store, playback }, controller, {
 		async renderProductAudio(...args) {
 			const { createTracktionFreezeRenderer } = await import('./tracktion-freeze-render.ts');
@@ -34,6 +37,8 @@ export function withTracktionEditorWorkflows(controller: Controller,
 		},
 	});
 	const automation = createSoundscaperAutomationControllerBinding(controller);
+	const midi = (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) && instruments
+		? createTracktionMidiInstrumentController(controller, instruments) : undefined;
 	const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(controller);
 	let closing = false;
 	const applyToFiles: DesktopMacroFileBatchAction = request => {
@@ -52,6 +57,7 @@ export function withTracktionEditorWorkflows(controller: Controller,
 	return Object.freeze(Object.create(Object.getPrototypeOf(controller), {
 		...descriptors,
 		...(nativeEffects && { openTracktionEffectManager: { value: openEffectManager } }),
+		...(midi && { tracktionMidiInstruments: { value: midi.actions } }),
 	})) as TracktionEditorController;
 
 	async function openEffectManager(presentation: Readonly<{ copy: Readonly<Record<string, string>>; locale: string }>, requestedStableId?: string): Promise<void> {
@@ -79,7 +85,7 @@ export function withTracktionEditorWorkflows(controller: Controller,
 		closeEffectManager?.();
 		beginDisposal();
 		await batch?.drain();
-		const outcomes = await Promise.allSettled([binding.dispose(), Promise.resolve().then(automation.dispose), delivery?.dispose()]);
+		const outcomes = await Promise.allSettled([binding.dispose(), Promise.resolve().then(automation.dispose), delivery?.dispose(), midi?.dispose()]);
 		if (outcomes[0].status === 'rejected') controller.blockStoreClose();
 		playback.dispose();
 		outcomes.push(...await Promise.allSettled([controller.dispose()]));

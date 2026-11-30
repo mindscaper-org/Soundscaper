@@ -6,9 +6,11 @@ import type {
 } from '../src/soundscaper/tracktion-effect-contract.ts';
 import { installationIdFor } from './plugin-bundle-identity.ts';
 import { PluginRegistryError, type DesktopPluginRegistry, type PluginInstallationView } from './plugin-registry.ts';
+import type { TracktionMidiInstrumentHost } from './tracktion-midi-host.ts';
 import type { TracktionEffectScope, TracktionOfflineEffectHost, TracktionOfflineEffectIdentity, TracktionOfflineEffectInstance } from './tracktion-offline-effects.ts';
 
 export interface TracktionPluginLibrary extends TracktionOfflineEffectHost {
+	readonly midi?: TracktionMidiInstrumentHost;
 	catalog(): Promise<readonly TracktionEffectInstallation[]>;
 	scan(owner: object, signal: AbortSignal): Promise<readonly TracktionEffectInstallation[]>;
 	select(installationId: string, signal: AbortSignal): Promise<TracktionOfflineEffectIdentity | null>;
