@@ -28,7 +28,7 @@ export const tracktionRenderFileChannels = {
 	release: 'soundscaper-tracktion:render-file:release',
 } as const;
 
-type RenderRange = TracktionSnapshotRenderRange & { readonly stream: boolean; readonly channelCount: number };
+type RenderRange = TracktionSnapshotRenderRange & { readonly stream: boolean; readonly channelCount: number; readonly pcm: boolean };
 type RenderResult = ArrayBuffer | TracktionRenderFile;
 
 interface Peer {
@@ -38,7 +38,7 @@ interface Peer {
 
 interface RenderPorts {
 	readonly scratchRoot: string;
-	startPeer(location: Readonly<{ mode: 'open'; projectDirectory: string; exchangeDirectory: string; stateDirectory: string; allowSavedEffectState: true }>): Promise<Peer>;
+	startPeer(location: Readonly<{ mode: 'open'; projectDirectory: string; exchangeDirectory: string; stateDirectory: string; allowSavedEffectState: boolean }>): Promise<Peer>;
 }
 
 export function registerTracktionSnapshotRenderIpc(ports: RenderPorts, scope: Pick<TracktionIpcScope, 'handle' | 'documentFor'>) {
@@ -59,8 +59,8 @@ export function registerTracktionSnapshotRenderIpc(ports: RenderPorts, scope: Pi
 
 function readAdmission(input: unknown) {
 	const required = ['maximumBytes', 'start', 'end'];
-	const { maximumBytes, start, end, cutPreview, clipInput, stream, playbackRate, includeTrackPan, channelCount = 2 } = readClosedDomainRecord(input, 'Tracktion snapshot render',
-		[...required, 'cutPreview', 'clipInput', 'stream', 'playbackRate', 'channelCount', 'includeTrackPan'], required);
+	const { maximumBytes, start, end, cutPreview, clipInput, stream, playbackRate, includeTrackPan, pcm, channelCount = 2 } = readClosedDomainRecord(input, 'Tracktion snapshot render',
+		[...required, 'cutPreview', 'clipInput', 'stream', 'playbackRate', 'channelCount', 'includeTrackPan', 'pcm'], required);
 	const valid = stream === true ? isTracktionFileRenderRange : isTracktionSnapshotRenderRange;
 	if ((stream !== undefined && typeof stream !== 'boolean') || typeof start !== 'number' || typeof end !== 'number'
 		|| typeof channelCount !== 'number' || !valid(start, end, channelCount)) {
@@ -68,12 +68,13 @@ function readAdmission(input: unknown) {
 	}
 	if (cutPreview !== undefined && clipInput !== undefined) throw new TypeError('A Tracktion cut preview cannot specify clip input bounds.');
 	if (includeTrackPan !== undefined && includeTrackPan !== false) throw new TypeError('The Tracktion render pan projection is invalid.');
+	if (pcm !== undefined && pcm !== true) throw new TypeError('The Tracktion render PCM upload mode is invalid.');
 	if (playbackRate !== undefined && (start !== 0 || stream || cutPreview !== undefined || clipInput !== undefined
 		|| !isTracktionPreparedSpeedRender(end, playbackRate)
 		|| !isTracktionSnapshotRenderRange(0, Math.round(end / playbackRate), channelCount))) {
 		throw new TypeError('The Tracktion render playback rate or range is invalid.');
 	}
-	const context: RenderRange = { start, end, channelCount, stream: stream === true,
+	const context: RenderRange = { start, end, channelCount, stream: stream === true, pcm: pcm === true,
 		...(includeTrackPan === false && { includeTrackPan }),
 		...(playbackRate !== undefined && { playbackRate }),
 		...(cutPreview !== undefined && { cutPreview: readCutPreview(cutPreview, start, end) }),
@@ -108,10 +109,10 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 	try {
 		const projectDirectory = join(scratch, 'project');
 		const exchangeDirectory = join(scratch, 'exchange');
-		const { start, end, cutPreview, clipInput, stream, playbackRate, includeTrackPan } = range;
+		const { start, end, cutPreview, clipInput, stream, playbackRate, includeTrackPan, pcm } = range;
 		const maximumBytes = tracktionRenderPcmBytes(0, tracktionRenderFrameCount(range), range.channelCount) + 4096;
 		const staged = await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
-			{ timelineOnly: true, renderNativePlugins: true, desktopHosted: true, includeTrackPan, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
+			{ timelineOnly: true, renderNativePlugins: !pcm, desktopHosted: true, includeTrackPan, ...(cutPreview && { previewTrackId: cutPreview.trackId }) }, pcm);
 		if (staged.channelCount !== range.channelCount) throw new Error('The Tracktion render channel count disagrees with the staged project.');
 		await Promise.all(['input', 'output'].map((name) => mkdir(join(exchangeDirectory, name), { recursive: true, mode: 0o700 })));
 		if (stream) {
@@ -120,7 +121,7 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 		}
 		signal.throwIfAborted();
 		const asset = randomBytes(16).toString('hex');
-		const peer = await ports.startPeer({ mode: 'open', projectDirectory, exchangeDirectory, stateDirectory: join(scratch, 'state'), allowSavedEffectState: true });
+		const peer = await ports.startPeer({ mode: 'open', projectDirectory, exchangeDirectory, stateDirectory: join(scratch, 'state'), allowSavedEffectState: !pcm });
 		const cancel = () => { void peer.close().catch(console.error); };
 		signal.addEventListener('abort', cancel, { once: true });
 		try {

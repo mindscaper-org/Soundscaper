@@ -12,6 +12,8 @@ import { createTracktionOfflineRender } from '../../../desktop/tracktion-offline
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { readTracktionProjectRequest } from '../../../desktop/tracktion-project-request.ts';
 import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels, tracktionRenderFileChannels } from '../../../desktop/tracktion-snapshot-render.ts';
+import { createMidiClip, createMidiTrack } from '../../../src/common/editor/midi-factory.ts';
+import { createProjectStore } from '../../../src/common/editor/storage.js';
 import { inspectWavBlobPcm } from '../../../src/common/editor/wav-import.js';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { createTracktionAudioMixRenderer, createTracktionAudioMixStream } from '../../../src/soundscaper/tracktion-editor-render.ts';
@@ -29,6 +31,69 @@ void test('desktop Tracktion render requests require either both bounds or neith
 	assert.throws(() => readTracktionProjectRequest({ ...mix, start: 4 }), /end/u);
 	assert.throws(() => readTracktionProjectRequest({ ...mix, end: 8 }), /start/u);
 	assert.throws(() => readTracktionProjectRequest({ ...mix, start: 4, end: 4 }), /empty/u);
+});
+
+void test('desktop MIDI-only mixes return the same PCM buffered and streamed without staging source audio', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const root = await mkdtemp(join(tmpdir(), 'tracktion-inline-midi-render-'));
+	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
+	const handlers = new Map<string, (event: unknown, request: unknown) => unknown>();
+	const owner = {};
+	const { begin, write, finish, abort } = tracktionRenderArchiveChannels;
+	const bound = (channel: string) => async (request: unknown) => {
+		const handler = handlers.get(channel);
+		assert.ok(handler);
+		return await handler(null, request);
+	};
+	const service = registerTracktionSnapshotRenderIpc({ scratchRoot: root, async startPeer(location) {
+		assert.deepEqual(await readdir(join(location.projectDirectory, 'media')), []);
+		assert.equal(location.allowSavedEffectState, false);
+		return launchTracktionPeer({ ...location, executable });
+	} }, { handle: (channel, handler) => { handlers.set(channel, handler); }, documentFor: () => owner });
+	const existing = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperTracktion');
+	Object.defineProperty(globalThis, 'soundscaperTracktion', { configurable: true, value: {
+		beginRenderArchive: bound(begin), writeRenderArchive: bound(write), finishRenderArchive: bound(finish), abortRenderArchive: bound(abort),
+		readRenderFile: bound(tracktionRenderFileChannels.read), releaseRenderFile: bound(tracktionRenderFileChannels.release),
+	} });
+	const frames = 16_800;
+	try {
+		const clip = createMidiClip({ id: 'clip', sourceId: 'score', durationFrames: frames,
+			notes: [{ id: 'note', pitch: 69, channel: 0, startFrame: 0, durationFrames: frames, velocity: 100 }],
+			interchange: { tempos: [], signatures: [], events: [{ frame: 0, status: 0xb0, data: [10, 127] }] },
+		});
+		const project = createSoundscaperProject({ sampleRate: 48_000, masterChannels: 2, clips: [clip],
+			sources: [{ id: clip.sourceId, sampleRate: 48_000, channelCount: 2, frameCount: frames }],
+			tracks: [createMidiTrack({ id: 'instrument', instrument: 'sine', clipIds: [clip.id] }, 48_000)],
+		});
+		const range = { startFrame: 0, endFrame: frames, outputFrames: frames };
+		const signal = new AbortController().signal;
+		const buffered = await createTracktionAudioMixRenderer(store)(project, range, signal);
+		assert.ok(buffered);
+		assert.equal(buffered.channels.length, 2);
+		assert.equal(buffered.channels[0]?.length, frames);
+		assert.ok(buffered.channels[0]?.every(sample => sample === 0));
+		assert.ok(buffered.channels[1]?.some(sample => sample > .05));
+		const stream = await createTracktionAudioMixStream(store)({ project, range, signal, preferStreaming: true });
+		assert.ok(stream);
+		try {
+			let offset = 0;
+			for await (const channels of stream.chunks) {
+				assert.equal(channels.length, 2);
+				for (const [index, channel] of channels.entries()) {
+					assert.deepEqual(channel, buffered.channels[index]?.subarray(offset, offset + channel.length));
+				}
+				offset += channels[0]!.length;
+			}
+			assert.equal(offset, frames);
+		} finally { await stream.dispose(); }
+		assert.deepEqual(await readdir(root), []);
+	} finally {
+		if (existing) Object.defineProperty(globalThis, 'soundscaperTracktion', existing);
+		else Reflect.deleteProperty(globalThis, 'soundscaperTracktion');
+		await Promise.all([service.dispose(), store.close()]);
+		await rm(root, { recursive: true, force: true });
+	}
 });
 
 void test('Tracktion maps a trimmed source through a fractional warp on a cold seek and input crop', async () => {

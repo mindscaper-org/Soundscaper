@@ -29,7 +29,7 @@ import { renderOnTracktionWebHost, streamOnTracktionWebHost } from './tracktion-
 
 type RenderUpload = TracktionDesktopArchiveUpload<ArrayBuffer | TracktionRenderFile>;
 interface TracktionDesktopRenderBridge {
-	beginRenderArchive(request: TracktionSnapshotRenderRange & Readonly<{ maximumBytes: number; channelCount: number; stream?: boolean }>): ReturnType<RenderUpload['begin']>;
+	beginRenderArchive(request: TracktionSnapshotRenderRange & Readonly<{ maximumBytes: number; channelCount: number; stream?: boolean; pcm?: true }>): ReturnType<RenderUpload['begin']>;
 	writeRenderArchive: RenderUpload['write'];
 	finishRenderArchive: RenderUpload['finish'];
 	abortRenderArchive: RenderUpload['abort'];
@@ -75,7 +75,7 @@ export function createTracktionAudioMixStream(store: AudioEditorProjectStore): O
 		if (!desktop) return openWebTracktionProjectPcmStream(edit, store, range, signal);
 		if (typeof desktop.readRenderFile !== 'function') return null;
 		const { discard, ...snapshot } = range;
-		const output = await renderDesktopFile(desktop, snapshotProject, store, snapshot, signal);
+		const output = await renderDesktopFile(desktop, edit, store, snapshot, signal);
 		try {
 			signal.throwIfAborted();
 			const reader = await tracktionPcmReader(output.file, snapshotProject.sampleRate, channelCount, range, signal);
@@ -101,9 +101,9 @@ function openWebTracktionProjectPcmStream({ project, omitMedia }: RenderEdit, st
 		});
 }
 
-async function renderDesktopFile(desktop: TracktionDesktopRenderBridge, project: SoundscaperProject, store: AudioEditorProjectStore,
+async function renderDesktopFile(desktop: TracktionDesktopRenderBridge, { project, omitMedia }: RenderEdit, store: AudioEditorProjectStore,
 	range: TracktionSnapshotRenderRange, signal: AbortSignal) {
-	const output = await renderDesktopArchive(desktop, project, store, range, signal, true);
+	const output = await renderDesktopArchive(desktop, project, store, range, signal, true, omitMedia);
 	if (output instanceof ArrayBuffer) throw new Error('Tracktion did not return a render file.');
 	const file: WavBlobPcmSource = { size: output.size, slice(start, end) {
 		return { arrayBuffer: async () => {
@@ -161,7 +161,7 @@ async function renderProject(input: unknown, range: RenderRange, store: AudioEdi
 		finally { await stream.dispose(); }
 	}
 	if (typeof desktop.readRenderFile !== 'function') return null;
-	const output = await renderDesktopFile(desktop, project, store, snapshot, renderSignal);
+	const output = await renderDesktopFile(desktop, edit, store, snapshot, renderSignal);
 	try { return await readTracktionPcm(output.file, project.sampleRate, project.masterChannels, range, signal); }
 	finally { await output.dispose(); }
 }
@@ -201,7 +201,7 @@ async function renderOnHost({ project, omitMedia }: RenderEdit, store: AudioEdit
 	signal?: AbortSignal): Promise<ArrayBuffer | null> {
 	const desktop = desktopRenderBridge();
 	if (desktop) {
-		const result = await renderDesktopArchive(desktop, project, store, range, signal);
+		const result = await renderDesktopArchive(desktop, project, store, range, signal, false, omitMedia);
 		if (!(result instanceof ArrayBuffer)) {
 			await desktop.releaseRenderFile(result.id);
 			throw new Error('Tracktion returned a file for a buffered render.');
@@ -219,12 +219,16 @@ function desktopRenderBridge(): TracktionDesktopRenderBridge | undefined {
 }
 
 async function renderDesktopArchive(desktop: TracktionDesktopRenderBridge, project: SoundscaperProject, store: AudioEditorProjectStore,
-	range: TracktionSnapshotRenderRange, signal?: AbortSignal, stream = false): Promise<ArrayBuffer | TracktionRenderFile> {
+	range: TracktionSnapshotRenderRange, signal?: AbortSignal, stream = false,
+	omitMedia?: (sourceId: string) => boolean): Promise<ArrayBuffer | TracktionRenderFile> {
+	const hasSavedEffects = project.nativePluginStates.length > 0;
+	const pcm = !hasSavedEffects && omitMedia && project.sources.every(source => omitMedia(source.id)) ? { omitMedia } : undefined;
 	return await serializeDesktopRenders(() => uploadDesktopTracktionArchive({
-		begin: (maximumBytes) => desktop.beginRenderArchive({ ...range, maximumBytes, stream, channelCount: Math.max(2, project.masterChannels) }),
+		begin: (maximumBytes) => desktop.beginRenderArchive({ ...range, maximumBytes, stream, channelCount: Math.max(2, project.masterChannels),
+			...(pcm && { pcm: true }) }),
 		write: desktop.writeRenderArchive, finish: desktop.finishRenderArchive,
 		abort: desktop.abortRenderArchive,
-	}, project, store, signal, project.nativePluginStates.length > 0));
+	}, project, store, signal, hasSavedEffects, pcm));
 }
 
 async function readTracktionPcm(source: WavBlobPcmSource, sampleRate: number, channelCount: number, range: RenderRange, signal?: AbortSignal) {
