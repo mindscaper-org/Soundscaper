@@ -9,6 +9,7 @@ import { createScapeArchiveByteSource } from '../src/common/scape/archive-byte-s
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readTracktionEditorEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
 import { stageTracktionPlaybackPcm, writeTracktionPlaybackPcm } from '../src/soundscaper/tracktion-playback-pcm.ts';
+import { deferred, settle } from './helpers/async-test-control.ts';
 import { readWavePcm } from './helpers/read-wave-pcm.ts';
 
 async function fixture() {
@@ -115,4 +116,36 @@ test('a one-hour inline MIDI score stages as notes without opening the generated
 		},
 	}, new AbortController().signal, { timelineOnly: true });
 	assert.deepEqual(outputs, ['project.tracktionedit']);
+});
+
+test('Tracktion reads the next source block during an admitted PCM append', async () => {
+	const project = createSoundscaperProject({ sampleRate: 48_000,
+		sources: [{ id: 'voice', channelCount: 1, frameCount: 2, sampleRate: 48_000, chunkFrames: 1 }],
+		clips: [{ id: 'phrase', sourceId: 'voice', durationFrames: 2 }],
+		tracks: [{ id: 'track', clipIds: ['phrase'] }],
+	});
+	const firstAppend = deferred<void>();
+	const acknowledge = deferred<void>();
+	let nextRead = false;
+	let appends = 0;
+	const pending = writeTracktionPlaybackPcm(project, { async *readSourceChunks() {
+		yield { index: 0, frames: 1, channels: [Float32Array.of(.25)] };
+		nextRead = true;
+		yield { index: 1, frames: 1, channels: [Float32Array.of(.5)] };
+	} }, async () => async () => {
+		if (++appends === 4) {
+			firstAppend.resolve(undefined);
+			await acknowledge.promise;
+		}
+	});
+	void pending.catch(firstAppend.reject);
+	try {
+		await firstAppend.promise;
+		await settle();
+		assert.equal(nextRead, true);
+	} finally {
+		acknowledge.resolve(undefined);
+		await pending;
+	}
+	assert.equal(appends, 5);
 });

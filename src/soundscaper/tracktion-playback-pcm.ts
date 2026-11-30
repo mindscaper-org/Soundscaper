@@ -54,22 +54,43 @@ export async function writeTracktionPlaybackPcm(project: SoundscaperProject, sto
 	for (const { source, format } of sources) {
 		signal?.throwIfAborted();
 		const wave = createWavStreamEncoder({ ...format, collect: false, onChunk: append });
-		await wave.settled();
+		const read = new AbortController();
+		const readSignal = signal ? AbortSignal.any([signal, read.signal]) : read.signal;
+		const chunks = store.readSourceChunks(source.storageKey, { signal: readSignal });
 		let written = 0;
-		for await (const { channels } of store.readSourceChunks(source.storageKey, { signal })) {
-			signal?.throwIfAborted();
-			const frames = Math.min(source.chunkFrames, source.frameCount - written);
-			if (frames <= 0 || channels.length !== source.channelCount || channels.some((plane: Float32Array) =>
-				!(plane instanceof Float32Array) || plane.length !== frames)) {
-				throw new Error(`Stored Tracktion PCM for ${source.id} does not match its source geometry.`);
-			}
-			wave.write(channels);
+		let next = readAhead();
+		try {
 			await wave.settled();
-			written += frames;
+			for (;;) {
+				const chunk = await next;
+				if (chunk.done) break;
+				signal?.throwIfAborted();
+				const { channels } = chunk.value;
+				const frames = Math.min(source.chunkFrames, source.frameCount - written);
+				if (frames <= 0 || channels.length !== source.channelCount || channels.some((plane: Float32Array) =>
+					!(plane instanceof Float32Array) || plane.length !== frames)) {
+					throw new Error(`Stored Tracktion PCM for ${source.id} does not match its source geometry.`);
+				}
+				// Encode the current planes before advancing a source that reuses its buffers.
+				wave.write(channels);
+				next = readAhead();
+				await wave.settled();
+				written += frames;
+			}
+		} catch (error) {
+			read.abort(error);
+			await chunks.return(undefined).catch(() => undefined);
+			throw error;
 		}
 		if (written !== source.frameCount) throw new Error(`Stored Tracktion PCM for ${source.id} ended early.`);
 		wave.finalize();
 		await wave.settled();
+
+		function readAhead() {
+			const pending = chunks.next();
+			void pending.catch(() => undefined);
+			return pending;
+		}
 	}
 }
 
