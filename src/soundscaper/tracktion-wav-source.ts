@@ -6,7 +6,7 @@ import { tracktionPlaybackWavFormat } from './tracktion-playback-pcm.ts';
 
 export interface TracktionPcmSource {
 	readonly byteLength: number;
-	read(offset: number, destination: Uint8Array, signal?: AbortSignal): Promise<void>;
+	read(offset: number, destination: Uint8Array, signal?: AbortSignal, reportAdvance?: () => void): Promise<void>;
 	close(): Promise<void>;
 }
 
@@ -22,7 +22,7 @@ const cachedBlockCount = 3;
 
 /** Expose canonical Float32 WAVE bytes in small ranges, independently of the PCM producer. */
 export function openTracktionWavSource(source: AudioSourceLeaf, blockFrames: number,
-	readBlock: (block: SourceBlock, signal: AbortSignal, resetCache: () => void) => Promise<readonly Float32Array[]>,
+	readBlock: (block: SourceBlock, signal: AbortSignal, resetCache: () => void, reportAdvance?: () => void) => Promise<readonly Float32Array[]>,
 	release: () => Promise<void>): TracktionPcmSource {
 	const format = tracktionPlaybackWavFormat(source);
 	const header = createWavHeader(format);
@@ -35,7 +35,7 @@ export function openTracktionWavSource(source: AudioSourceLeaf, blockFrames: num
 	const resetCache = () => blocks.clear();
 	return { byteLength, read, close };
 
-	async function read(offset: number, destination: Uint8Array, signal?: AbortSignal): Promise<void> {
+	async function read(offset: number, destination: Uint8Array, signal?: AbortSignal, reportAdvance?: () => void): Promise<void> {
 		const readSignal = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
 		readSignal.throwIfAborted();
 		if (!Number.isSafeInteger(offset) || offset < 0 || destination.byteLength > byteLength - offset) {
@@ -47,7 +47,7 @@ export function openTracktionWavSource(source: AudioSourceLeaf, blockFrames: num
 			const position = offset + written - header.byteLength;
 			const index = Math.floor(position / bytesPerChunk);
 			const start = position - index * bytesPerChunk;
-			const data = blocks.get(index) ?? await block(index, readSignal);
+			const data = blocks.get(index) ?? await block(index, readSignal, reportAdvance);
 			readSignal.throwIfAborted();
 			const count = Math.min(data.byteLength - start, destination.byteLength - written);
 			if (count <= 0) throw new Error('The Tracktion PCM source ended early.');
@@ -56,10 +56,10 @@ export function openTracktionWavSource(source: AudioSourceLeaf, blockFrames: num
 		}
 	}
 
-	async function block(index: number, signal: AbortSignal): Promise<Uint8Array> {
+	async function block(index: number, signal: AbortSignal, reportAdvance?: () => void): Promise<Uint8Array> {
 		const start = index * blockFrames;
 		const frames = Math.min(blockFrames, source.frameCount - start);
-		const channels = await readBlock({ index, start, frames }, signal, resetCache);
+		const channels = await readBlock({ index, start, frames }, signal, resetCache, reportAdvance);
 		signal.throwIfAborted();
 		if (channels.length !== source.channelCount || channels.some(plane => plane.length !== frames)) {
 			throw new Error('The Tracktion PCM source geometry changed.');

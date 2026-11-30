@@ -62,7 +62,11 @@ let initialMemoryBytes = 0;
 let hasClipboard = false;
 let queue = Promise.resolve();
 const playbackArchives = new Map<number, AbortController>();
-const mediaFiles = createTracktionMediaFiles(request => scope.postMessage(request));
+const mediaFiles = createTracktionMediaFiles(request => scope.postMessage({ ...request, commandId: completion?.id }), () => {
+	failed ??= new Error('Tracktion could not read source PCM.');
+	scope.postMessage({ fatal: failed.message });
+	completion?.resolve(hostError(failed));
+});
 const renderOutput = createTracktionRenderOutput();
 
 const ready = new Promise<void>((resolve) => {

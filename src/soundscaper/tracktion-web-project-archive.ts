@@ -34,13 +34,13 @@ export async function withWebTracktionPcmEdit<Result>(project: SoundscaperProjec
 				const record = await store.getSourceMetadata(source.storageKey);
 				if (!record) continue;
 				const recipe = isGeneratedMidiSource(record) ? record.midiRecipe : undefined;
-				if (sourceMode === 'live' && (recipe?.instrument === 'fluidsynth' || recipe?.instrument === 'libadlmidi')) {
+				if (recipe?.instrument === 'fluidsynth' || recipe?.instrument === 'libadlmidi') {
 					const { data, instrument, sampleRate } = recipe;
 					if (sampleRate !== source.sampleRate || record.frameCount !== source.frameCount || record.channelCount !== source.channelCount) {
 						throw new Error('The Tracktion MIDI source geometry changed.');
 					}
 					media.set(source.id, openTracktionMidiPcmSource(source, start => openThreadedMidiRenderer(data, instrument,
-						sampleRate, undefined, start, source.channelCount), media.size === 0));
+						sampleRate, undefined, start, source.channelCount), { sourceMode, prepareFirstBlock: media.size === 0 }));
 					residentBytes -= bytes;
 				} else stored.push({ source, bytes, record });
 			}

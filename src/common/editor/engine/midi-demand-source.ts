@@ -4,6 +4,7 @@ import { raceAbortableRead } from '../../foundation/abort-race.ts';
 export interface MidiAudioRenderer {
 	readonly channelCount: number;
 	render(start: number, frames: number): Promise<Float32Array<ArrayBuffer>[]>;
+	advance?(frame: number): Promise<void>;
 	close(): Promise<void>;
 }
 interface Geometry { readonly frameCount: number; readonly channelCount: number; readonly chunkFrames: number }

@@ -56,7 +56,7 @@ export interface TracktionWebBridge extends TracktionProjectBridge {
 
 export function createTracktionWebBridge(createWorker: () => Worker): TracktionWebBridge {
 	const pending = new Map<number, Readonly<{ resolve(reply: WorkerReply): void; reject(error: Error): void;
-		onRenderProgress?: (value: number) => void }>>();
+		onRenderProgress?: (value: number) => void; renewMediaDeadline?: () => void }>>();
 	const audio = new TracktionWebAudio();
 	let project: Readonly<{ sessionId: string; name: string; sampleRate: number }> | undefined;
 	let sequence = 0;
@@ -117,7 +117,8 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 				return;
 			}
 			if ('mediaRead' in data) {
-				void answerTracktionMediaRead(data, mediaSources.get(data.mediaRead)).catch((error: unknown) => {
+				const renew = data.commandId === undefined ? undefined : pending.get(data.commandId)?.renewMediaDeadline;
+				void answerTracktionMediaRead(data, mediaSources.get(data.mediaRead), renew).catch((error: unknown) => {
 					if (data.mediaRead === activeMedia) retireWorker(opened, error instanceof Error ? error : new Error(String(error)));
 				});
 				return;
@@ -147,14 +148,17 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 		const id = ++sequence;
 		if (media?.size) mediaSources.set(id, media);
 		let deadline: number | undefined;
+		const renewDeadline = () => {
+			if (worker !== engine || !pending.has(id)) return;
+			window.clearTimeout(deadline);
+			deadline = window.setTimeout(() => retireWorker(engine, new Error('The Tracktion browser worker did not respond')), 60_000);
+		};
 		const cancel = () => { if (worker === engine && pending.has(id)) engine.postMessage({ cancelPlaybackArchive: id }); };
 		try {
 			return await new Promise((resolve, reject) => {
-				pending.set(id, { resolve, reject, onRenderProgress });
+			pending.set(id, { resolve, reject, onRenderProgress, renewMediaDeadline: request.kind === 'renderPcm' ? renewDeadline : undefined });
 				const post = (body?: ArrayBuffer | Blob) => {
-					if (request.kind !== 'renderPcmFile') deadline = window.setTimeout(() => {
-						retireWorker(engine, new Error('The Tracktion browser worker did not respond'));
-					}, 60_000);
+					if (request.kind !== 'renderPcmFile') renewDeadline();
 					engine.postMessage({ id, request, input: body, audio: buffers,
 						...(media?.size && { media: [...media.keys()], renderInput }),
 						...(renderFile && { renderFile }), ...(requireRenderStorage && { requireRenderStorage }) }, body instanceof ArrayBuffer ? [body] : []);

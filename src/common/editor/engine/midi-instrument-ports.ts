@@ -41,7 +41,9 @@ export async function openMidiPortRenderers<Part>(parts: readonly Part[], open: 
 	try { for (const part of parts) renderers.push(await open(part)); }
 	catch (error) { await Promise.allSettled(renderers.map(renderer => renderer.close())); throw error; }
 	const channelCount = Math.max(...renderers.map(renderer => renderer.channelCount));
-	return { channelCount, async render(start, frames) {
+	return { channelCount, ...(renderers.every(renderer => renderer.advance) && { async advance(frame: number) {
+		for (const renderer of renderers) await renderer.advance!(frame);
+	} }), async render(start, frames) {
 		const output = Array.from({ length: channelCount }, () => new Float32Array(frames));
 		for (const renderer of renderers) {
 			const planes = await renderer.render(start, frames);

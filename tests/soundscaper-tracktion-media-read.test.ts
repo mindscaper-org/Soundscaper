@@ -23,7 +23,7 @@ for (const prepared of [false, true]) test(`Tracktion pulls the requested bytes 
 			return [new Float32Array(frames).fill(.25), new Float32Array(frames).fill(-.5)];
 		},
 		async close() { released++; },
-	}), prepared);
+	}), { prepareFirstBlock: prepared });
 	const headerCopy = new Uint8Array(header.byteLength);
 	await pcm.read(0, headerCopy);
 	assert.deepEqual(headerCopy, Uint8Array.from(header));
@@ -49,6 +49,29 @@ for (const prepared of [false, true]) test(`Tracktion pulls the requested bytes 
 	await assert.rejects(pcm.read(position, target), /closed/iu);
 });
 
+test('canonical MIDI range reads advance the original synth in bounded work', async () => {
+	const source = createAudioSource({ id: 'MIDI', sampleRate: 48_000, frameCount: 200_000, channelCount: 1 });
+	const frames: number[] = [];
+	let position = 0;
+	const pcm = openTracktionMidiPcmSource(source, async origin => {
+		assert.equal(origin, 0);
+		return { channelCount: 1, async advance(until) { frames.push(until); position = until; }, async render(start, count) {
+			assert.equal(start, position);
+			position += count;
+			return [new Float32Array(count).fill(.5)];
+		}, async close() {} };
+	}, { sourceMode: 'canonical' });
+	try {
+		const header = createWavHeader(tracktionPlaybackWavFormat(source));
+		let progress = 0;
+		const samples = new Uint8Array(4);
+		await pcm.read(header.length + 163_840 * 4, samples, undefined, () => { progress++; });
+		assert.deepEqual(frames, [65_536, 131_072, 163_840]);
+		assert.equal(progress, 3);
+		assert.equal(new DataView(samples.buffer).getFloat32(0, true), .5);
+	} finally { await pcm.close(); }
+});
+
 test('a shared read is completed only through a source owned by its Edit', async () => {
 	const source = createAudioSource({ id: 'source', sampleRate: 48_000, frameCount: 1, channelCount: 1 });
 	const pcm = openTracktionMidiPcmSource(source, async () => { assert.fail('A WAVE header does not open the source'); });
@@ -64,6 +87,27 @@ test('a shared read is completed only through a source owned by its Edit', async
 	await assert.rejects(answerTracktionMediaRead({ ...request, sourceId: 'source', offset: pcm.byteLength }, sources), /outside/u);
 	assert.equal(Atomics.load(status, 0), -1);
 	await pcm.close();
+});
+
+test('source advancement renews the native read without publishing incomplete PCM', async () => {
+	const response = new SharedArrayBuffer(tracktionMediaReadHeader + 4);
+	const status = new Int32Array(response, 0, 1);
+	const finish = deferred<void>();
+	const advanced = deferred<void>();
+	const source = { byteLength: 4, async close() {}, async read(_offset: number, target: Uint8Array, _signal?: AbortSignal, progress?: () => void) {
+		progress?.();
+		advanced.resolve(undefined);
+		await finish.promise;
+		target.set([1, 2, 3, 4]);
+	} };
+	const read = answerTracktionMediaRead({ mediaRead: 1, sourceId: 'source', offset: 0, length: 4, response }, new Map([['source', source]]));
+	await advanced.promise;
+	try {
+		assert.ok(Atomics.load(status, 0) > 1);
+		assert.deepEqual(new Uint8Array(response, tracktionMediaReadHeader), new Uint8Array(4));
+	} finally { finish.resolve(undefined); await read; }
+	assert.equal(Atomics.load(status, 0), 1);
+	assert.deepEqual(new Uint8Array(response, tracktionMediaReadHeader), Uint8Array.of(1, 2, 3, 4));
 });
 
 test('closing an Edit during source admission releases the pending instrument', async () => {

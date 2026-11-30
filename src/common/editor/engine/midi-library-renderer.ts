@@ -29,7 +29,7 @@ export async function openMidiLibraryRenderer(data: MidiClipData, open: () => Pr
 			}
 		}
 	};
-	return { channelCount: 2, async render(start, frames) {
+	async function advance(start: number): Promise<void> {
 		if (start < initialFrame) throw new RangeError('MIDI read precedes its playback origin.');
 		if (start < position) { synth.close(); synth = await open(); position = initialFrame; cursor = cursorAtStart; for (const event of chased) synth.send(event.data); }
 		while (position < start) {
@@ -38,6 +38,9 @@ export async function openMidiLibraryRenderer(data: MidiClipData, open: () => Pr
 			for (const plane of discard) plane.fill(0, 0, count);
 			process(count, discard);
 		}
+	}
+	return { channelCount: 2, advance, async render(start, frames) {
+		await advance(start);
 		const output = [new Float32Array(frames), new Float32Array(frames)];
 		process(frames, output);
 		return output;

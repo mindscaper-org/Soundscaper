@@ -37,7 +37,9 @@ export async function openThreadedMidiRenderer(data: MidiClipData, instrument: M
 			return openSeekableNativeRenderer(data, instrument, sampleRate, initialFrame, prepared.timeline);
 		}
 		const ready = await request<{ channelCount: number }>({ data, instrument, sampleRate, initialFrame, channelCount });
+		const reference = instrument === 'fluidsynth' || instrument === 'libadlmidi';
 		return { channelCount: ready.channelCount,
+			...(reference && { advance: async (advanceTo: number) => { await request({ advanceTo }); } }),
 			render: (start, frames) => request<{ channels: Float32Array<ArrayBuffer>[] }>({ start, frames }).then(result => result.channels),
 			close: async () => { broker.dispose(); worker.terminate(); },
 		};

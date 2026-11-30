@@ -70,6 +70,9 @@ test('library MIDI sequential seeks reuse discarded PCM without returning those 
 		},
 	}));
 	try {
+		assert.ok(renderer.advance);
+		await renderer.advance(2048);
+		assert.equal(position, 2048);
 		const first = await renderer.render(4300, 32);
 		const next = await renderer.render(4332, 8);
 		assert.equal(new Set(buffers.slice(0, 5)).size, 1);

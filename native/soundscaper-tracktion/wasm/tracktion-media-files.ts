@@ -12,7 +12,7 @@ interface MediaFileRuntime {
 
 const readTimeoutMs = 10_000;
 
-export function createTracktionMediaFiles(postRead: (request: TracktionMediaRequest) => void) {
+export function createTracktionMediaFiles(postRead: (request: TracktionMediaRequest) => void, readFailed: () => void) {
 	const encoder = new TextEncoder();
 	const files = new Map<number, { archive: number; sourceId: string; header: Uint8Array }>();
 	let nextToken = 0;
@@ -56,14 +56,25 @@ export function createTracktionMediaFiles(postRead: (request: TracktionMediaRequ
 			const state = new Int32Array(response, 0, 1);
 			Atomics.store(state, 0, 0);
 			postRead({ mediaRead: file.archive, sourceId: file.sourceId, offset: offset + written, length, response });
-			if (Atomics.wait(state, 0, 0, readTimeoutMs) === 'timed-out') {
+			if (!waitForMedia(state)) {
 				buffer = undefined;
+				readFailed();
 				return false;
 			}
-			if (Atomics.load(state, 0) !== 1) return false;
 			destination.set(new Uint8Array(response, tracktionMediaReadHeader, length), written);
 			written += length;
 		}
 		return true;
 	}
+}
+
+function waitForMedia(state: Int32Array): boolean {
+	let observed = Atomics.load(state, 0);
+	while (observed === 0 || observed > 1) {
+		const result = Atomics.wait(state, 0, observed, readTimeoutMs);
+		const next = Atomics.load(state, 0);
+		if (result === 'timed-out' && next === observed) return false;
+		observed = next;
+	}
+	return observed === 1;
 }

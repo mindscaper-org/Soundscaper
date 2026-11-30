@@ -10,6 +10,7 @@ export interface MidiRenderWorkerRequest {
 	readonly sampleRate?: number;
 	readonly start?: number;
 	readonly frames?: number;
+	readonly advanceTo?: number;
 	readonly initialFrame?: number;
 	readonly channelCount?: number;
 	readonly eventsOnly?: boolean;
@@ -25,6 +26,11 @@ export function createMidiRenderWorker() {
 			return { id: request.id, channelCount: render.channelCount };
 		}
 		if (!render) throw new Error('MIDI rendering worker is not initialized.');
+		if (request.advanceTo !== undefined) {
+			if (!render.advance || !Number.isSafeInteger(request.advanceTo) || request.advanceTo < 0) throw new RangeError('Invalid MIDI advance.');
+			await render.advance(request.advanceTo);
+			return { id: request.id };
+		}
 		return { id: request.id, channels: await render.render(request.start!, request.frames!) };
 	};
 }
