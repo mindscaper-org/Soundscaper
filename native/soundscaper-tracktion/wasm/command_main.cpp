@@ -40,7 +40,7 @@ juce::var execute(const juce::var& request, int commandId)
 		throw std::invalid_argument("The Tracktion command must have a kind");
 
 	const auto kind = object->getProperty("kind").toString();
-	const juce::File exchange(kind == "renderPcmFile" ? "/stream-exchange" : "/exchange"), clipboard("/clipboard");
+	const juce::File exchange("/exchange"), clipboard("/clipboard");
 	if (kind == "create" || kind == "open" || kind == "openArchive")
 	{
 		const auto& project = object->getProperty("project");
@@ -91,11 +91,6 @@ juce::var execute(const juce::var& request, int commandId)
 		renderBrowserPcm(*session, *object, commandId);
 		return {};
 	}
-	if (kind == "renderPcmFile")
-		return dispatch(*session, exchange, clipboard, request, nullptr, nullptr, [commandId](float progress)
-		{
-			MAIN_THREAD_ASYNC_EM_ASM({ Module['tracktionRenderProgress']($0, $1); }, commandId, static_cast<double>(progress));
-		});
 	if (kind == "prepareOutput")
 	{
 		const auto hasRate = object->hasProperty("sampleRate");

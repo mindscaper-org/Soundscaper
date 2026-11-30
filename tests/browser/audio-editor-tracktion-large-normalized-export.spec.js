@@ -23,8 +23,7 @@ async function verifyNormalizedMix(page, testInfo, useStorage) {
 		globalThis.tracktionNormalizedRenders = 0;
 		globalThis.Worker = class extends Original {
 			postMessage(message, ...options) {
-				const kind = message.request?.kind;
-				if (kind === 'renderPcmStream' || (storage && kind === 'renderPcmFile')) globalThis.tracktionNormalizedRenders++;
+				if (message.request?.kind === 'renderPcmStream') globalThis.tracktionNormalizedRenders++;
 				return Reflect.apply(Original.prototype.postMessage, this, [message, ...options]);
 			}
 		};

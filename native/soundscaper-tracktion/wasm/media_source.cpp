@@ -11,12 +11,10 @@
 #include "wasmfs.h"
 
 extern "C" void tracktion_bind_media_source(backend_t backend, int token, double byteLength);
-extern "C" void tracktion_bind_render_output(backend_t backend);
 extern "C" double tracktion_file_size(uintptr_t backend, uintptr_t file);
 extern "C" void _wasmfs_jsimpl_alloc_file(uintptr_t backend, uintptr_t file);
 extern "C" void _wasmfs_jsimpl_free_file(uintptr_t backend, uintptr_t file);
 extern "C" int _wasmfs_jsimpl_read(uintptr_t backend, uintptr_t file, const uint8_t*, size_t, off_t);
-extern "C" int _wasmfs_jsimpl_write(uintptr_t backend, uintptr_t file, const uint8_t*, size_t, off_t);
 
 namespace
 {
@@ -27,7 +25,7 @@ bool validByteSize(double size)
 	return size >= 0 && size <= maximumSafeByteOffset && size == std::floor(size);
 }
 
-// Use the pinned JSImpl callbacks for I/O and a wide result for file size.
+// Use the pinned JSImpl callbacks for input and a wide result for file size.
 class TracktionFile final : public wasmfs::DataFile
 {
 public:
@@ -44,10 +42,7 @@ private:
 	int close() override { return 0; }
 	int flush() override { return 0; }
 	int setSize(off_t) override { return -EOPNOTSUPP; }
-	ssize_t write(const uint8_t* bytes, size_t length, off_t offset) override
-	{
-		return _wasmfs_jsimpl_write(backendIndex(), fileIndex(), bytes, length, offset);
-	}
+	ssize_t write(const uint8_t*, size_t, off_t) override { return -EOPNOTSUPP; }
 	ssize_t read(uint8_t* bytes, size_t length, off_t offset) override
 	{
 		return _wasmfs_jsimpl_read(backendIndex(), fileIndex(), bytes, length, offset);
@@ -85,11 +80,4 @@ extern "C" EMSCRIPTEN_KEEPALIVE int soundscaper_create_media_source(const char* 
 	const auto fd = wasmfs_create_file(path, 0444, backend);
 	tracktion_bind_media_source(backend, 0, 0);
 	return fd >= 0 && close(fd) == 0;
-}
-
-extern "C" EMSCRIPTEN_KEEPALIVE int soundscaper_mount_render_output()
-{
-	static const auto backend = makeBackend();
-	tracktion_bind_render_output(backend);
-	return wasmfs_create_directory("/stream-exchange/output", 0700, backend) == 0;
 }

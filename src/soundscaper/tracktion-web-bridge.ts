@@ -15,7 +15,7 @@ import type {
 	TracktionTransportObservation, TracktionTransportView,
 } from './tracktion-project-contract.ts';
 import { createTracktionStartGate, startTracktionPlayback, startTracktionRecording, type StartOnCaptureClock } from './tracktion-transport.ts';
-import type { TracktionSnapshotRenderRange, TracktionWebRenderDestination, TracktionWebRenderProgress } from './tracktion-snapshot-render-contract.ts';
+import type { TracktionSnapshotRenderRange } from './tracktion-snapshot-render-contract.ts';
 import { TracktionWebAudio } from './tracktion-web-audio.ts';
 import type { TracktionLocalProject } from './tracktion-web-project-library.ts';
 import type { TracktionMediaSources } from './tracktion-wav-source.ts';
@@ -24,9 +24,9 @@ import {
 	tracktionWebPlaybackArchiveBytes, tracktionWebPlaybackCapacityCode, TracktionWebPlaybackCapacityError,
 } from './tracktion-web-playback-capacity.ts';
 
-type WorkerReply = Readonly<{ id: number; value?: unknown; output?: ArrayBuffer; outputFile?: Blob; error?: string; detail?: string;
+type WorkerReply = Readonly<{ id: number; value?: unknown; output?: ArrayBuffer; error?: string; detail?: string;
 	releaseEngine?: true; transport?: TracktionTransportObservation }>;
-type WorkerMessage = WorkerReply | TracktionBrowserPlaybackEnd | TracktionMediaRequest | TracktionWebRenderProgress | Readonly<{ fatal: string }>;
+type WorkerMessage = WorkerReply | TracktionBrowserPlaybackEnd | TracktionMediaRequest | Readonly<{ fatal: string }>;
 type Reply = TracktionProjectReply<TracktionProjectCommand>;
 type WorkerRequestOptions = Readonly<{
 	input?: ArrayBuffer | Blob | (() => Promise<ArrayBuffer>);
@@ -34,10 +34,7 @@ type WorkerRequestOptions = Readonly<{
 	signal?: AbortSignal;
 	media?: TracktionMediaSources;
 	renderInput?: true;
-	renderFile?: FileSystemFileHandle;
 	pcmStream?: TracktionPcmEndpoint;
-	requireRenderStorage?: true;
-	onRenderProgress?: (value: number) => void;
 }>;
 
 const copy = PROJECT_COMMAND_COPY_BY_LOCALE.en;
@@ -50,8 +47,7 @@ export interface TracktionWebBridge extends TracktionProjectBridge {
 	warmEngine(): void;
 	openPlaybackArchive(archive: Blob, projection?: TracktionEditProjection, signal?: AbortSignal, media?: TracktionMediaSources,
 		renderInput?: true): Promise<TracktionOpenedProject>;
-	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange,
-		destination?: TracktionWebRenderDestination): Promise<ArrayBuffer | Blob | undefined>;
+	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange): Promise<ArrayBuffer>;
 	streamSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange, endpoint: TracktionPcmEndpoint): Promise<void>;
 	setBrowserOutputDevice?(deviceId: string): Promise<void>;
 	startOnCaptureClock: StartOnCaptureClock;
@@ -60,7 +56,7 @@ export interface TracktionWebBridge extends TracktionProjectBridge {
 
 export function createTracktionWebBridge(createWorker: () => Worker): TracktionWebBridge {
 	const pending = new Map<number, Readonly<{ resolve(reply: WorkerReply): void; reject(error: Error): void;
-		onRenderProgress?: (value: number) => void; renewMediaDeadline?: () => void }>>();
+		renewMediaDeadline?: () => void }>>();
 	const audio = new TracktionWebAudio();
 	let project: Readonly<{ sessionId: string; name: string; sampleRate: number }> | undefined;
 	let sequence = 0;
@@ -129,10 +125,6 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			}
 			const request = pending.get(data.id);
 			if (!request) return;
-			if ('renderProgress' in data) {
-				if (data.renderProgress > 0 && data.renderProgress < 1) request.onRenderProgress?.(data.renderProgress);
-				return;
-			}
 			if (data.error === tracktionWebPlaybackCapacityCode) request.reject(new TracktionWebPlaybackCapacityError());
 			else if (data.error) request.reject(new Error(data.error === 'QuotaExceededError' ? copy.projectSaveStorageFull : data.detail ?? data.error));
 			else request.resolve(data);
@@ -145,7 +137,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 
 	async function send(
 		request: Readonly<Record<string, unknown>>,
-		{ input, buffers, signal, media, renderInput, renderFile, requireRenderStorage, onRenderProgress, pcmStream }: WorkerRequestOptions = {},
+		{ input, buffers, signal, media, renderInput, pcmStream }: WorkerRequestOptions = {},
 	): Promise<WorkerReply> {
 		signal?.throwIfAborted();
 		const engine = worker ??= startWorker();
@@ -160,12 +152,12 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 		const cancel = () => { if (worker === engine && pending.has(id)) engine.postMessage({ cancelPlaybackArchive: id }); };
 		try {
 			return await new Promise((resolve, reject) => {
-			pending.set(id, { resolve, reject, onRenderProgress, renewMediaDeadline: request.kind === 'renderPcm' ? renewDeadline : undefined });
+				pending.set(id, { resolve, reject, renewMediaDeadline: request.kind === 'renderPcm' ? renewDeadline : undefined });
 				const post = (body?: ArrayBuffer | Blob) => {
-					if (request.kind !== 'renderPcmFile' && !pcmStream) renewDeadline();
+					if (!pcmStream) renewDeadline();
 					engine.postMessage({ id, request, input: body, audio: buffers,
 						...(media?.size && { media: [...media.keys()], renderInput }),
-						...(renderFile && { renderFile }), ...(requireRenderStorage && { requireRenderStorage }), ...(pcmStream && { pcmStream }) },
+						...(pcmStream && { pcmStream }) },
 					[...(body instanceof ArrayBuffer ? [body] : []), ...(pcmStream ? [pcmStream.ready] : [])]);
 					signal?.addEventListener('abort', cancel, { once: true });
 				};
@@ -334,16 +326,13 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 				projection: { ...projection, timelineOnly: true } }, { input: archive, signal, media, renderInput });
 			return await describeOpened(name, reply, true);
 		},
-		async renderSnapshot(opened, { start, end, cutPreview, clipInput, playbackRate }, destination) {
+		async renderSnapshot(opened, { start, end, cutPreview, clipInput, playbackRate }) {
 			if (project?.sessionId !== opened.sessionId) throw new Error('This Tracktion project handle has expired');
 			let revision = opened.project.revision;
 			if (cutPreview) ({ revision } = await execute({ kind: 'deleteRange', sessionId: opened.sessionId, revision,
 				mode: 'allTracks', trackId: null, start: cutPreview.start, end: cutPreview.end }) as { revision: number });
-			const reply = await send({ kind: destination ? 'renderPcmFile' : 'renderPcm', revision, asset: handle(), start, end,
-				...(clipInput && { clipInput }), ...(playbackRate !== undefined && { playbackRate }),
-				...(destination && { maximumBytes: destination.maximumBytes }) },
-			{ renderFile: destination?.handle, requireRenderStorage: destination?.requireStorage, onRenderProgress: destination?.onProgress });
-			if (destination) return reply.outputFile;
+			const reply = await send({ kind: 'renderPcm', revision, asset: handle(), start, end,
+				...(clipInput && { clipInput }), ...(playbackRate !== undefined && { playbackRate }) });
 			if (!reply.output) throw new Error('The Tracktion browser worker did not return float PCM');
 			return reply.output;
 		},

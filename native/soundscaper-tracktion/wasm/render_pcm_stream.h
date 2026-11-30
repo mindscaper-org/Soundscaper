@@ -68,7 +68,7 @@ inline void renderBrowserPcm(Session& session, const juce::DynamicObject& reques
 	const auto [start, end, format, clipInput, playbackRate] = peer_render::read(request, "renderPcmStream", session);
 	const auto revision = peer_request::boundedInteger(request, "revision");
 	BrowserPcmRender sink(commandId);
-	session.render(revision, {}, start, end, nullptr, nullptr, format, clipInput, playbackRate, {}, &sink);
+	session.render(revision, {}, start, end, nullptr, nullptr, format, clipInput, playbackRate, &sink);
 	if (!sink.finish()) throw std::invalid_argument("Tracktion did not produce the complete PCM stream");
 }
 }

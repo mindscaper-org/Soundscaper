@@ -3,7 +3,7 @@
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import type { TracktionPcmEndpoint } from './tracktion-pcm-stream.ts';
 import type { TracktionOpenedProject } from './tracktion-project-contract.ts';
-import type { TracktionSnapshotRenderRange, TracktionWebRenderDestination } from './tracktion-snapshot-render-contract.ts';
+import type { TracktionSnapshotRenderRange } from './tracktion-snapshot-render-contract.ts';
 import type { TracktionMediaSources } from './tracktion-wav-source.ts';
 import { createTracktionWebBridge, type TracktionWebBridge } from './tracktion-web-bridge.ts';
 
@@ -12,21 +12,7 @@ let idle: { host: TracktionWebBridge; timeout: ReturnType<typeof setTimeout> } |
 
 export async function renderOnTracktionWebHost(archive: Blob, range: TracktionSnapshotRenderRange, projection: TracktionEditProjection,
 	media: TracktionMediaSources, signal: AbortSignal): Promise<ArrayBuffer> {
-	return await withWebRenderHost(archive, projection, media, signal, async (host, opened) => {
-		const output = await host.renderSnapshot(opened, range);
-		if (!(output instanceof ArrayBuffer)) throw new Error('Tracktion did not return buffered render PCM.');
-		return output;
-	});
-}
-
-export async function renderFileOnTracktionWebHost(archive: Blob, range: TracktionSnapshotRenderRange, projection: TracktionEditProjection,
-	media: TracktionMediaSources, signal: AbortSignal, destination: TracktionWebRenderDestination & { readonly handle: FileSystemFileHandle }): Promise<Blob> {
-	const output = await withWebRenderHost(archive, projection, media, signal, (host, opened) =>
-		host.renderSnapshot(opened, range, destination));
-	const file = output instanceof Blob ? output : await destination.handle.getFile();
-	signal.throwIfAborted();
-	if (file.size <= 44 || file.size > destination.maximumBytes) throw new Error('Tracktion did not return a complete render file.');
-	return file;
+	return await withWebRenderHost(archive, projection, media, signal, (host, opened) => host.renderSnapshot(opened, range));
 }
 
 export async function streamOnTracktionWebHost(archive: Blob, range: TracktionSnapshotRenderRange, projection: TracktionEditProjection,

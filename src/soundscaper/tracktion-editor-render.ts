@@ -22,11 +22,10 @@ import { projectForTracktionSavedEffectArchive } from './tracktion-saved-plugin-
 import {
 	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionPreparedSpeedRender, isTracktionSnapshotRenderRange,
 	tracktionRenderFrameCount, tracktionRenderPcmBytes, tracktionSnapshotPcmBytes,
-	type TracktionRenderFile, type TracktionSnapshotRenderRange, type TracktionWebRenderDestination,
+	type TracktionRenderFile, type TracktionSnapshotRenderRange,
 } from './tracktion-snapshot-render-contract.ts';
 import { tracktionStagedSourceStore } from './tracktion-staged-sources.ts';
-import { renderFileOnTracktionWebHost, renderOnTracktionWebHost, streamOnTracktionWebHost } from './tracktion-web-render-host.ts';
-import { openTracktionRenderScratch, type TracktionRenderScratch } from './tracktion-web-render-scratch.ts';
+import { renderOnTracktionWebHost, streamOnTracktionWebHost } from './tracktion-web-render-host.ts';
 
 type RenderUpload = TracktionDesktopArchiveUpload<ArrayBuffer | TracktionRenderFile>;
 interface TracktionDesktopRenderBridge {
@@ -40,7 +39,6 @@ interface TracktionDesktopRenderBridge {
 
 type RenderRange = TracktionSnapshotRenderRange & { readonly discard: number };
 type RenderEdit = Readonly<{ project: SoundscaperProject; omitMedia(sourceId: string): boolean }>;
-type FileRenderOptions = Omit<TracktionWebRenderDestination, 'maximumBytes' | 'handle'> & Readonly<{ signal: AbortSignal }>;
 const serializeDesktopRenders = serializeTracktionOperations();
 
 export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore): ProductAudioMixRenderer {
@@ -64,7 +62,7 @@ export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore):
 }
 
 export function createTracktionAudioMixStream(store: AudioEditorProjectStore): OpenProductAudioMixStream {
-	return async ({ project, range: options, preferStreaming, signal, onProgress }) => {
+	return async ({ project, range: options, preferStreaming, signal }) => {
 		const desktop = desktopRenderBridge();
 		const range = mixRange(options);
 		if (!range) return null;
@@ -74,11 +72,10 @@ export function createTracktionAudioMixStream(store: AudioEditorProjectStore): O
 		const channelCount = Math.max(2, snapshotProject.masterChannels);
 		if (!isTracktionFileRenderRange(range.start, range.end, channelCount)
 			|| (!preferStreaming && isTracktionSnapshotRenderRange(range.start, range.end, channelCount))) return null;
-		const scratch = desktop ? null : await openTracktionRenderScratch();
-		if (!desktop && !scratch) return openWebTracktionProjectPcmStream(edit, store, range, signal);
+		if (!desktop) return openWebTracktionProjectPcmStream(edit, store, range, signal);
+		if (typeof desktop.readRenderFile !== 'function') return null;
 		const { discard, ...snapshot } = range;
-		const output = await renderOnFile(desktop, edit, store, snapshot, scratch, { signal, onProgress });
-		if (!output) return null;
+		const output = await renderDesktopFile(desktop, snapshotProject, store, snapshot, signal);
 		try {
 			signal.throwIfAborted();
 			const reader = await tracktionPcmReader(output.file, snapshotProject.sampleRate, channelCount, range, signal);
@@ -115,26 +112,6 @@ async function renderDesktopFile(desktop: TracktionDesktopRenderBridge, project:
 		} };
 	} };
 	return { file, dispose: async () => { await desktop.releaseRenderFile(output.id); } };
-}
-
-async function renderOnFile(desktop: TracktionDesktopRenderBridge | undefined, { project, omitMedia }: RenderEdit,
-	store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange, scratch: TracktionRenderScratch | null,
-	{ signal, ...options }: FileRenderOptions) {
-	if (desktop) return typeof desktop.readRenderFile === 'function' ? await renderDesktopFile(desktop, project, store, range, signal) : null;
-	if (!scratch) return null;
-	const dispose = () => scratch.remove();
-	try {
-		const maximumBytes = tracktionRenderPcmBytes(range.start, range.end, Math.max(2, project.masterChannels)) + 4096;
-		const { withWebTracktionPcmEdit } = await import('./tracktion-web-project-archive.ts');
-		const file = await withWebTracktionPcmEdit(project, store, omitMedia, 'canonical', signal, (archive, media) =>
-			renderFileOnTracktionWebHost(archive, range, renderProjection(range), media, signal, { maximumBytes, ...options, handle: scratch.handle }));
-		if (file) return { file, dispose };
-	} catch (error) {
-		await dispose();
-		throw error;
-	}
-	await dispose();
-	return null;
 }
 
 export function createTracktionCutPreviewRenderer(store: AudioEditorProjectStore): EngineCutPreviewRenderer {
@@ -178,16 +155,13 @@ async function renderProject(input: unknown, range: RenderRange, store: AudioEdi
 	if (!isTracktionFileRenderRange(snapshot.start, snapshot.end, channelCount) || snapshot.playbackRate !== undefined
 		|| resultBytes > maximum) return null;
 	const renderSignal = signal ?? new AbortController().signal;
-	const scratch = desktop ? null : await openTracktionRenderScratch();
-	if (!desktop && !scratch) {
+	if (!desktop) {
 		const stream = openWebTracktionProjectPcmStream(edit, store, range, renderSignal);
 		try { return await collectTracktionPcm(stream.chunks, stream.sampleRate, frameCount, project.masterChannels); }
 		finally { await stream.dispose(); }
 	}
-	const scratchBytes = tracktionRenderPcmBytes(snapshot.start, snapshot.end, channelCount) + 4096;
-	const output = await renderOnFile(desktop, edit, store, snapshot, scratch, { signal: renderSignal,
-		...(resultBytes + scratchBytes > maximum && { requireStorage: true }) });
-	if (!output) return null;
+	if (typeof desktop.readRenderFile !== 'function') return null;
+	const output = await renderDesktopFile(desktop, project, store, snapshot, renderSignal);
 	try { return await readTracktionPcm(output.file, project.sampleRate, project.masterChannels, range, signal); }
 	finally { await output.dispose(); }
 }

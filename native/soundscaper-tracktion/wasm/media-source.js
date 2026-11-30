@@ -34,23 +34,7 @@ addToLibrary({
 			},
 		};
 	},
-	tracktion_bind_render_output__deps: ['$wasmFS$backends'],
-	tracktion_bind_render_output__proxy: 'sync',
-	tracktion_bind_render_output(backend) {
-		wasmFS$backends[backend] = {
-			allocFile(file) { return Module['tracktionRenderOutput']('allocate', file); },
-			freeFile(file) { return Module['tracktionRenderOutput']('release', file); },
-			getSize(file) { return Module['tracktionRenderOutput']('size', file); },
-			read(file, pointer, length, position) {
-				return Module['tracktionRenderOutput']('read', file, position, HEAPU8.subarray(pointer, pointer + length));
-			},
-			write(file, pointer, length, position) {
-				return Module['tracktionRenderOutput']('write', file, position, HEAPU8.subarray(pointer, pointer + length));
-			},
-		};
-	},
 	_wasmfs_jsimpl_alloc_file__proxy: 'sync',
 	_wasmfs_jsimpl_free_file__proxy: 'sync',
 	_wasmfs_jsimpl_read__proxy: 'sync',
-	_wasmfs_jsimpl_write__proxy: 'sync',
 });

@@ -119,8 +119,7 @@ juce::var projectPageReply(const ProjectPage& project, size_t offset)
 }
 
 juce::var dispatch(Session& session, const juce::File& exchange, const juce::File& clipboard, const juce::var& value,
-                   OfflineEffectHost* effects, OfflineEffectHost* playbackEffects,
-                   const std::function<void(float)>& reportRenderProgress)
+                   OfflineEffectHost* effects, OfflineEffectHost* playbackEffects)
 {
 	const auto* payload = value.getDynamicObject();
 	if (payload == nullptr)
@@ -438,11 +437,15 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		if (kind != "save") return peer_reply::applyHistoryEdit(session, revision, kind == "redo");
 		return peer_reply::saveProject(session, revision);
 	}
-	else if (kind == "render" || kind == "renderPcm" || kind == "renderPcmFile")
+	else if (kind == "render" || kind == "renderPcm"
+#if ! JUCE_WASM
+	         || kind == "renderPcmFile"
+#endif
+	        )
 	{
 		const auto [start, end, format, clipInput, playbackRate] = peer_render::read(request, kind, session);
 		session.render(revision, exchangeFile(exchange, request, "output", ".wav"), start, end, nullptr, effects,
-			format, clipInput, playbackRate, reportRenderProgress);
+			format, clipInput, playbackRate);
 	}
 #if ! JUCE_WASM
 	else if (kind == "insertOfflineEffect")

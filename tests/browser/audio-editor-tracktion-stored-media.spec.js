@@ -75,11 +75,11 @@ test('Tracktion delivers a whole mix above its buffered snapshot limit', async (
 		observer.observe(document, { subtree: true, childList: true, characterData: true });
 		globalThis.Worker = class extends Original {
 			postMessage(message, ...options) {
-				if (message.request?.kind === 'renderPcmFile' || message.request?.kind === 'renderPcmStream') {
+				if (message.request?.kind === 'renderPcmStream') {
 					proof.runs++;
 					proof.pending = true;
 					const finish = ({ data }) => {
-						if (data.id !== message.id || 'renderProgress' in data) return;
+						if (data.id !== message.id) return;
 						proof.pending = false;
 						this.removeEventListener('message', finish);
 					};
@@ -123,10 +123,23 @@ test('Tracktion delivers a whole mix above its buffered snapshot limit', async (
 	expect(errors).toEqual([]);
 });
 
-test('Tracktion exports a twelve-minute stereo mix without browser-private file storage', async ({ page }) => await verifyTwelveMinuteMix(page, false));
-test('Tracktion exports a twelve-minute stereo mix when temporary WAV reservation fails', async ({ page }) => await verifyTwelveMinuteMix(page, true));
+test('Tracktion exports a twelve-minute stereo mix without browser-private file storage', async ({ page }) => await verifyTwelveMinuteMix(page));
+test('Tracktion exports when the browser quota fits the WAV but not an intermediate mix', async ({ page, browserName }) => {
+	test.skip(browserName !== 'chromium', 'The origin quota override requires Chromium.');
+	await verifyTwelveMinuteMix(page, async () => {
+		expect(await originPrivateFileSystemAvailable(page)).toBe(true);
+		const session = await page.context().newCDPSession(page);
+		const origin = new URL(page.url()).origin;
+		const { usage } = await session.send('Storage.getUsageAndQuota', { origin });
+		const quotaSize = usage + 192 * 1024 ** 2;
+		await session.send('Storage.overrideQuotaForOrigin', { origin, quotaSize });
+		const quota = await session.send('Storage.getUsageAndQuota', { origin });
+		expect(quota.overrideActive).toBe(true);
+		expect(quota.quota).toBe(quotaSize);
+	});
+});
 
-async function verifyTwelveMinuteMix(page, denyScratch) {
+async function verifyTwelveMinuteMix(page, restrictStorage) {
 	test.setTimeout(120_000);
 	const sampleRate = 48_000;
 	const frameCount = 720 * sampleRate;
@@ -143,29 +156,13 @@ async function verifyTwelveMinuteMix(page, denyScratch) {
 		async *readSourceChunks() { yield { index: 0, frames: sampleRate, channels: [tone] }; },
 	});
 	await disableNativeSavePicker(page);
-	await page.addInitScript(deny => {
-		if (!deny) {
-			Object.defineProperty(navigator.storage, 'getDirectory', { configurable: true, value: undefined });
-			return;
-		}
-		if (typeof FileSystemDirectoryHandle !== 'function') return;
-		globalThis.tracktionScratchDenied = 0;
-		const getFileHandle = FileSystemDirectoryHandle.prototype.getFileHandle;
-		FileSystemDirectoryHandle.prototype.getFileHandle = function (name, ...options) {
-			if (name.endsWith('-tracktion-render.wav')) {
-				globalThis.tracktionScratchDenied++;
-				throw new DOMException('Tracktion scratch unavailable', 'QuotaExceededError');
-			}
-			return Reflect.apply(getFileHandle, this, [name, ...options]);
-		};
-	}, denyScratch);
+	if (!restrictStorage) await page.addInitScript(() => Object.defineProperty(navigator.storage, 'getDirectory', { configurable: true, value: undefined }));
 	const editor = await bootEditor(page, '/embed/en/');
-	if (denyScratch) test.skip(!await originPrivateFileSystemAvailable(page)
-		|| !await page.evaluate(() => typeof FileSystemDirectoryHandle === 'function'), 'This profile cannot reserve an origin-private file.');
 	const choosing = page.waitForEvent('filechooser');
 	await chooseFileAction(page, editor, 'Open');
 	await (await choosing).setFiles({ name: 'long-loop.sscape', mimeType: 'application/zip', buffer: Buffer.from(await archive.blob.arrayBuffer()) });
 	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await restrictStorage?.();
 	const dialog = await openExportDialog(page, editor);
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
@@ -191,5 +188,4 @@ async function verifyTwelveMinuteMix(page, denyScratch) {
 		await file.read(tail, 0, tail.length, data + 8 + frameCount * 4 - tail.length);
 		expect(Array.from({ length: tail.length / 2 }, (_, index) => Math.abs(tail.readInt16LE(index * 2))).some(value => value > 4000)).toBe(true);
 	} finally { await file.close(); }
-	if (denyScratch) expect(await page.evaluate(() => globalThis.tracktionScratchDenied)).toBe(1);
 }
