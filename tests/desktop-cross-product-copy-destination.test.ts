@@ -12,9 +12,11 @@ import { OriginalFileOverwriteStore } from '../desktop/original-file-overwrite.t
 import { createProtocolHandler } from '../desktop/protocol.js';
 import { createSaveTargetPreload } from '../desktop/save-target-preload.ts';
 import { AtomicSaveManager, SaveTargetStore } from '../desktop/save-targets.js';
+import { convertTracktionDesktopCopy } from '../desktop/tracktion-cross-product-document.ts';
 import { acceptsFile } from '../desktop/validation.js';
 import { createCrossProductHandoffLaunchIntent } from '../src/common/cross-product-handoff-intent.ts';
 import { createAudioEditorFileService } from '../src/common/editor/file-service.js';
+import { serializeScapeProjectDocument } from '../src/common/editor/scape-project-document.ts';
 import type { ScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
 import { admitCrossProductHandoffReportSidecar, crossProductHandoffReportSidecarFileName } from '../src/common/transfer/cross-product-handoff-report-sidecar.ts';
 import { createFramescaperProject } from '../src/framescaper/editor-project.ts';
@@ -25,6 +27,25 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { startFramescaperDesktopProjectSession } from './helpers/framescaper-desktop-project-session.ts';
 import { openFramescaperImageFixtureLibrary } from './helpers/framescaper-portable-timeline-image.ts';
+
+test('the Tracktion desktop copy converts only the exact committed Soundscaper revision', async () => {
+	const project = createSoundscaperProject({ id: 'sound-editable', title: 'Soundscaper edit' });
+	const intent = createCrossProductHandoffLaunchIntent({ sourceProject: project, destinationFamily: 'framescaper' });
+	const document = serializeScapeProjectDocument(project);
+	const reads: string[] = [];
+	const converted = await convertTracktionDesktopCopy(intent, async id => {
+		reads.push(id);
+		return { document, project: { projectId: id, projectRevision: project.revision } };
+	});
+	assert.deepEqual(reads, [project.id]);
+	assert.equal(converted.project.id, intent.destination.projectId);
+	assert.equal(converted.project.schemaFamily, 'framescaper');
+	assert.equal(converted.report.source.projectId, project.id);
+	assert.equal(converted.report.destination?.projectId, intent.destination.projectId);
+	await assert.rejects(convertTracktionDesktopCopy({ ...intent, sourceRevision: 1 }, async id => ({
+		document, project: { projectId: id, projectRevision: project.revision },
+	})), /exact committed project revision/u);
+});
 
 test('desktop Edit in Soundscaper preserves an independently revised destination archive', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'scape-cross-product-copy-destination-'));

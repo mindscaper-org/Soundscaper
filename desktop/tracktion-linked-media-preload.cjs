@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('soundscaperLinkedMediaDesktop', Object.freeze({
 		version: (id) => scapeFile('version', { id }),
 	}),
 	confirmProjectSave: (request) => ipcRenderer.invoke('soundscaper:v1:project-saving:confirmProjectSave', request),
+	convertEditableCopy: (intent) => ipcRenderer.invoke('soundscaper-tracktion:convert-editable-copy', intent),
 	temporaryDataStatus: () => ipcRenderer.invoke('soundscaper:v1:project-saving:temporaryDataStatus'),
 	chooseTemporaryDataFolder: () => ipcRenderer.invoke('soundscaper:v1:project-saving:chooseTemporaryDataFolder'),
 	signalProjectOpenReady: () => ipcRenderer.invoke('soundscaper:v1:renderer:ready'),

@@ -41,7 +41,8 @@ function stagedDesktopImports(desktopRoot) {
 
 export async function stageTracktionEditorServices(sourceRoot, outputRoot, plugins = []) {
 	await build({
-		entryPoints: [join(sourceRoot, 'tracktion-project-library.ts'), join(sourceRoot, 'tracktion-linked-media.ts')],
+		entryPoints: ['tracktion-project-library.ts', 'tracktion-linked-media.ts', 'tracktion-cross-product-document.ts']
+			.map(file => join(sourceRoot, file)),
 		outdir: outputRoot,
 		outExtension: { '.js': '.mjs' },
 		bundle: true,

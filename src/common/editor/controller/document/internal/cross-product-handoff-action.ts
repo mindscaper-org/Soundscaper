@@ -31,7 +31,7 @@ export interface CrossProductHandoffActionScope {
 
 export interface CrossProductHandoffActionDependencies {
 	readonly signal: AbortSignal;
-	readonly loadRuntime: () => PromiseLike<TransferRuntime> | TransferRuntime;
+	readonly loadRuntime: () => PromiseLike<Pick<TransferRuntime, 'exportEditableCopy'>> | Pick<TransferRuntime, 'exportEditableCopy'>;
 }
 
 export interface CrossProductHandoffActionResult {

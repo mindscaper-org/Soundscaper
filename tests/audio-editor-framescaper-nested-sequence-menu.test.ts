@@ -139,7 +139,7 @@ test('the existing Tracks submenu reaches the injected baseline controller actio
 	), null);
 });
 
-test('the File menu creates one strict browser intent and delegates desktop fallback without schema flipping', async () => {
+test('the File menu creates one strict browser intent and saves editable copies through both desktop file bridges', async () => {
 	const assigned: string[] = [];
 	const previousLocation = Reflect.get(globalThis, 'location');
 	Reflect.set(globalThis, 'location', { assign: (value: string) => assigned.push(value) });
@@ -191,17 +191,20 @@ test('the File menu creates one strict browser intent and delegates desktop fall
 			} },
 		}) as never as Record<string, unknown>;
 		desktop.crossProductHandoffAvailable = true;
-		desktop.fileService = { isDesktop: true };
 		desktop.desktopHostRuntime = null;
-		const desktopMenus = createWorkspaceApplicationMenus(desktop as never);
-		await menuItem(desktopMenus, 'switch-product').onClick?.();
-		assert.equal(saved.length, 1);
-		assert.equal((saved[0] as { destination: { schemaFamily: string } }).destination.schemaFamily, 'soundscaper');
-		const cancel = menuItem(desktopMenus, 'cancel-switch-product');
-		assert.equal(cancel.resolve?.().disabled, false);
-		await cancel.onClick?.();
-		assert.equal(cancelled, 1);
-		assert.equal(cancel.resolve?.().disabled, true);
+		for (const port of [{ isDesktop: true }, { isDesktop: false, desktopProjectSavingAvailable: true }]) {
+			desktop.fileService = port;
+			copyActive = true;
+			const desktopMenus = createWorkspaceApplicationMenus(desktop as never);
+			await menuItem(desktopMenus, 'switch-product').onClick?.();
+			assert.equal((saved.at(-1) as { destination: { schemaFamily: string } }).destination.schemaFamily, 'soundscaper');
+			const cancel = menuItem(desktopMenus, 'cancel-switch-product');
+			assert.equal(cancel.resolve?.().disabled, false);
+			await cancel.onClick?.();
+			assert.equal(cancel.resolve?.().disabled, true);
+		}
+		assert.equal(saved.length, 2);
+		assert.equal(cancelled, 2);
 	} finally {
 		if (previousLocation === undefined) Reflect.deleteProperty(globalThis, 'location');
 		else Reflect.set(globalThis, 'location', previousLocation);
@@ -273,7 +276,7 @@ interface MenuItem {
 function workspaceInput(productId: string, controller: object) {
 	return new Proxy({
 		...applicationMenuInput(productId), controller,
-		fileService: { isDesktop: false }, parityRuntime: { actions: null },
+		fileService: { isDesktop: false }, parityRuntime: { actions: null }, recentScapeFiles: [],
 		run: (operation: () => unknown) => operation(),
 	}, {
 		get(target, property, receiver) {

@@ -177,9 +177,9 @@ export const PRODUCT_STAND_IN_ALIASES = Object.freeze([
 		desktopCodecRuntime: null,
 	},
 	{
-		find: /^\.\.\/document\/cross-product-handoff-action-facade\.ts$/u,
-		sourcePaths: ['src/common/editor/controller/document/cross-product-handoff-action-facade.ts'],
-		standIn: 'src/soundscaper/editor-foreign-family-runtime.ts',
+		find: /^\.\.\/\.\.\/\.\.\/transfer\/desktop-editable-copy-runtime\.ts$/u,
+		sourcePaths: ['src/common/transfer/desktop-editable-copy-runtime.ts'],
+		standIn: 'src/soundscaper/tracktion-desktop-editable-copy-runtime.ts',
 		product: 'soundscaper',
 		desktopCodecRuntime: true,
 	},

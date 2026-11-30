@@ -118,6 +118,7 @@ export function createWorkspaceApplicationMenus({
 	const selectionEffectMutationLocked = (type) => immediateSelectionEffect(type)
 		&& controller.actions.effects.readSelectionTargetLocked?.(type) === true;
 	const desktopProjectFiles = fileService.isDesktop === true || Boolean(fileService.scapeFiles);
+	const desktopProjectCopy = fileService.isDesktop === true || fileService.desktopProjectSavingAvailable === true;
 	const menus = createApplicationMenus({
 			selectionMenu, viewMenu,
 			productId,
@@ -283,7 +284,7 @@ export function createWorkspaceApplicationMenus({
 					const intent = createCrossProductHandoffLaunchIntent({
 						sourceProject: project, destinationFamily: destination,
 					});
-					if (fileService.isDesktop) {
+					if (desktopProjectCopy) {
 						await controller.actions.project.saveCrossProductCopy(intent);
 						return;
 					}
@@ -297,7 +298,7 @@ export function createWorkspaceApplicationMenus({
 					}
 					globalThis.location.assign(`/transfer/send/?${serializeCrossProductHandoffLaunchIntent(intent)}`);
 				}),
-				...(fileService.isDesktop ? {
+				...(desktopProjectCopy ? {
 					cancelCrossProductCopy: () => run(() => (
 						controller.actions.project.cancelCrossProductCopy()
 					)),

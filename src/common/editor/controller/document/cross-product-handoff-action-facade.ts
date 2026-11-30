@@ -55,8 +55,8 @@ export function createCrossProductHandoffActionFacade(
 				return saveCrossProductEditableCopy(scope, intent, {
 					signal: operationCancellation.signal,
 					loadRuntime: async () => (
-						await import('../../../transfer/transfer-archive-runtime.ts')
-					).loadTransferRuntime(),
+						await import('../../../transfer/desktop-editable-copy-runtime.ts')
+					).loadDesktopEditableCopyRuntime(),
 				});
 			};
 			const label = String(scope.copy.projectSaving ?? 'Saving project');

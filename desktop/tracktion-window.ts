@@ -51,6 +51,7 @@ const EDITOR_PROFILES = {
 	isolated: { scheme: 'soundscaper-tracktion-app', partition: 'persist:soundscaper-tracktion', path: '/index.html' },
 } as const;
 const SAVED_EFFECT_AVAILABILITY = 'soundscaper-tracktion:saved-effect-availability';
+const CONVERT_EDITABLE_COPY = 'soundscaper-tracktion:convert-editable-copy';
 type EditorProfile = keyof typeof EDITOR_PROFILES;
 
 type ProjectPorts = ConstructorParameters<typeof TracktionProjectService>[0];
@@ -245,6 +246,15 @@ export async function openTracktionWindow(options: {
 	const libraryIpc = options.projectLibrary.registerRenderer({
 		handle, removeHandler, ownerFor,
 	});
+	handle(CONVERT_EDITABLE_COPY, async (_event, intent) => {
+		const signal = documentLifetime.signal;
+		const entry = pathToFileURL(join(import.meta.dirname, 'tracktion-cross-product-document.mjs')).href;
+		const { convertTracktionDesktopCopy } = await import(entry) as typeof import('./tracktion-cross-product-document.ts');
+		signal.throwIfAborted();
+		const result = await convertTracktionDesktopCopy(intent, options.projectLibrary.readCommittedProject);
+		signal.throwIfAborted();
+		return result;
+	});
 	linkedMedia.registerRenderer({ handle, removeHandler, ownerFor, windowFor: () => window, editorOrigin, pendingProjects,
 		sendProjectOpen(descriptor) {
 			if (window.isDestroyed() || window.webContents.getURL() !== editorUrl) return false;
@@ -291,6 +301,7 @@ export async function openTracktionWindow(options: {
 		pendingProjects.detach();
 		ipcMain.removeHandler(TRACKTION_PROJECT_REQUEST);
 		ipcMain.removeHandler(SAVED_EFFECT_AVAILABILITY);
+		ipcMain.removeHandler(CONVERT_EDITABLE_COPY);
 		ipcMain.removeHandler(TRACKTION_EFFECT_AUTHORING);
 		ipcMain.removeHandler(TRACKTION_VAMP_REQUEST);
 		for (const channels of [tracktionPlaybackArchiveChannels, tracktionRenderArchiveChannels, tracktionRenderFileChannels]) {
