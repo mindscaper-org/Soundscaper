@@ -45,11 +45,19 @@
 }
 
 .kw-audio-editor__piano-roll-keys {
+	display: flex;
+	flex-direction: column;
 	flex: 0 0 104px;
+}
+
+.kw-audio-editor__piano-roll-keys > :first-child {
+	flex-grow: 1;
+	min-height: 0;
 }
 
 .kw-audio-editor__piano-roll-velocity-label {
 	display: flex;
+	flex-shrink: 0;
 	align-items: center;
 	padding-inline: 8px;
 	box-sizing: border-box;
