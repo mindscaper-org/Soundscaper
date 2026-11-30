@@ -9,10 +9,15 @@ test('a track can choose Waveform while the Spectrogram tool is enabled', async 
 	await importFiles(editor, [toneA, toneB]);
 	await editor.getByRole('button', { name: 'Spectrogram', exact: true }).click();
 	const clip = clipByName(editor, toneA.name);
+	const peerClip = clipByName(editor, toneB.name);
 	const row = clip.locator('xpath=ancestor::div[@data-track-row]');
-	const peer = clipByName(editor, toneB.name).locator('xpath=ancestor::div[@data-track-row]');
+	const peer = peerClip.locator('xpath=ancestor::div[@data-track-row]');
 	await expect(row).toHaveAttribute('data-display-mode', 'spectrogram');
 	await expect(peer).toHaveAttribute('data-display-mode', 'spectrogram');
+	// Coverage checkpoints pause Chromium when the analysis workers exit.
+	for (const renderedClip of [clip, peerClip]) {
+		await expect(renderedClip.locator('canvas.clip-body__waveform')).toHaveAttribute('data-spectrogram-renderer', 'pffft-wasm');
+	}
 	await chooseTrackMenuAction(page, editor, row, ['Track visualization', 'Waveform']);
 	await expect(row).toHaveAttribute('data-display-mode', 'waveform');
 	await expect(peer).toHaveAttribute('data-display-mode', 'spectrogram');
