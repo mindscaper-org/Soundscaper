@@ -24,7 +24,7 @@ const ONNX_TASKS = new Set([
 	'speech-enhancement', 'face-detection', 'object-detection', 'saliency-detection',
 	'optical-character-recognition', 'text-embedding', 'image-text-embedding',
 	'word-alignment', 'source-separation', 'audio-tagging', 'beat-tracking',
-	'shot-detection', 'dereverberation',
+	'shot-detection', 'dereverberation', 'music-transcription',
 ]);
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 

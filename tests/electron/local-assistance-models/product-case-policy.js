@@ -25,6 +25,7 @@ const PRODUCT_OPERATIONS = Object.freeze({
 		'beat-tracking',
 		'dereverberation',
 		'editorial-generation',
+		'music-transcription',
 		'source-separation',
 		'speaker-diarization',
 		'speech-enhancement',

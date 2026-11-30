@@ -11,6 +11,7 @@ const OUTPUTS = Object.freeze({
 	'word-alignment': [['word-alignment', 'application/vnd.soundscaper.word-alignment+json']],
 	'audio-tagging': [['audio-tags', 'application/vnd.soundscaper.audio-tags+json']],
 	'beat-tracking': [['beat-grid', 'application/vnd.soundscaper.beat-grid+json']],
+	'music-transcription': [['midi-notes', 'application/vnd.soundscaper.midi-notes+json']],
 	'shot-detection': [['shot-boundaries', 'application/vnd.soundscaper.shot-boundaries+json']],
 	'editorial-generation': [['editorial-proposal', 'application/vnd.soundscaper.editorial-proposal+json']],
 	'subject-detection': [['subject-tracks', 'application/vnd.soundscaper.subject-tracks+json']],

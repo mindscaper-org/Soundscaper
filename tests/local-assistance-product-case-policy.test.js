@@ -7,8 +7,10 @@ import manifest from '../config/local-model-real-test-cases.json' with { type: '
 import {
 	localAssistanceCaseRunsInProduct,
 } from './electron/local-assistance-models/product-case-policy.js';
+import { modelOutputReservations } from './electron/local-assistance-models/model-operation.js';
 
 const SOUNDSCAPER_CASES = Object.freeze([
+	'basic-pitch-melody-chords',
 	'beat-this-final-beats',
 	'beat-this-small-beats',
 	'deepfilter-enhancement',
@@ -24,19 +26,25 @@ const SOUNDSCAPER_CASES = Object.freeze([
 	'silero-voice-activity',
 	'speaker-diarization',
 	'tiger-dialogue-music-effects',
+	'voicefixer-speech-declipping',
 	'voxlock-speech-enhancement',
 	'wav2vec2-word-alignment',
 	'whisper-turbo-transcript',
 ]);
 
-test('real-model product policy keeps Framescaper complete and Soundscaper audio/text-only', () => {
+test('real-model product policy covers each product’s available operations', () => {
 	const cases = manifest.cases ?? manifest;
 	assert.deepEqual(cases.filter((modelCase) => localAssistanceCaseRunsInProduct(
 		'framescaper', modelCase.operation,
-	)).map(({ id }) => id).sort(), cases.map(({ id }) => id).sort());
+	)).map(({ id }) => id).sort(), cases.filter(({ operation }) => operation !== 'music-transcription').map(({ id }) => id).sort());
 	assert.deepEqual(cases.filter((modelCase) => localAssistanceCaseRunsInProduct(
 		'soundscaper', modelCase.operation,
 	)).map(({ id }) => id).sort(), SOUNDSCAPER_CASES);
 	assert.throws(() => localAssistanceCaseRunsInProduct('launcher', 'speech-recognition'), /product/iu);
 	assert.equal(localAssistanceCaseRunsInProduct('soundscaper', 'optical-character-recognition'), false);
+});
+
+test('Basic Pitch reserves the authored MIDI note output in the packaged model test', () => {
+	assert.deepEqual(modelOutputReservations('music-transcription'), [{ role: 'midi-notes',
+		mediaType: 'application/vnd.soundscaper.midi-notes+json', maximumByteLength: 32 * 1024 * 1024 }]);
 });
