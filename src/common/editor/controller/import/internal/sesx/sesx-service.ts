@@ -43,7 +43,7 @@ export function createSesxService(runtime: NativeProjectServiceRuntime, helpers:
 		}
 		const legacy = /\.ses$/iu.test(file.name);
 		const files = runtime.fileService;
-		if (!files.isDesktop) throw new Error(`Adobe Audition ${legacy ? 'SES' : 'SESX'} import requires the desktop app.`);
+		if (!files.isDesktop && !files.desktopSessionMediaAvailable) throw new Error(`Adobe Audition ${legacy ? 'SES' : 'SESX'} import requires the desktop app.`);
 		const sessionReadId = desktopReadCapabilityIdFor(file);
 		if (!sessionReadId) throw new Error(`Open the ${legacy ? 'SES' : 'SESX'} session through desktop File > Open to grant media access.`);
 		try {

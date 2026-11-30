@@ -39,6 +39,18 @@ function uniqueIds(): (prefix: string) => string {
 	return (prefix) => `${prefix}-${++next}`;
 }
 
+test('an isolated desktop session-media grant admits SESX without the general desktop bridge', async () => {
+	const desktop = desktopFiles({ secondMissing: true, cancelFolder: true });
+	const fixture = createFixture({ createStableId: uniqueIds(), fileService: {
+		...desktop.fileService, isDesktop: false, desktopSessionMediaAvailable: true,
+	} as NativeProjectFileService });
+	const result = await createNativeProjectService(fixture.runtime).openSesx(sessionFile());
+	assert.ok(result);
+	assert.equal(result.project.sources.length, 1);
+	assert.deepEqual(fixture.switched, [result.project.id]);
+	assert.deepEqual(desktop.released, [SESSION_ID]);
+});
+
 interface LookupCall { readonly relativePath: string; readonly mediaRootId?: string }
 
 function desktopFiles(options: Readonly<{

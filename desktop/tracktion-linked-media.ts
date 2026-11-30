@@ -10,6 +10,7 @@ import { FileDesktopLinkedVideoLocatorRegistry } from './linked-video-locator-re
 import { DesktopLinkedVideoLocatorStore, type LoadedDesktopLinkedVideoLocator } from './linked-video-locator-store.ts';
 import { errorResponse, ProtocolError, serveCapability } from './protocol.js';
 import { createDesktopSaveSizeWarningConfirmation } from './save-size-warning-dialog.ts';
+import { SesxMediaSessionStore } from './sesx-media-session.mjs';
 import { registerTracktionProjectFiles, type TracktionFileRenderer } from './tracktion-desktop-file-open.ts';
 import { openTracktionProjectSaves } from './tracktion-desktop-file-save.ts';
 
@@ -26,9 +27,11 @@ export async function openTracktionLinkedMedia(registryPath: string, configRoot 
 		throw error;
 	});
 	const removeHandlers: (() => void)[] = [];
+	let sessionMedia: SesxMediaSessionStore | undefined;
 	let disposal: Promise<void> | undefined;
 	return {
 		registerRenderer(options: TracktionFileRenderer): void {
+			sessionMedia = new SesxMediaSessionStore({ readCapabilities: reads, dialog, windowFor: options.windowFor });
 			const releaseRead = (id: string, owner: object) => reads.release(id, { owner });
 			const handle: TracktionFileRenderer['handle'] = (channel, listener) => {
 				const relocate = options.editorOrigin !== APP_ORIGIN && channel === IPC.loadLinkedAudioOriginal;
@@ -41,7 +44,7 @@ export async function openTracktionLinkedMedia(registryPath: string, configRoot 
 			};
 			registerDesktopLinkedAudioLocatorIpc({ dialog, handle, ownerFor: options.ownerFor,
 				windowFor: options.windowFor, releaseRead, store: locators });
-			registerTracktionProjectFiles({ ...options, handle }, reads, projectSaves.originals);
+			registerTracktionProjectFiles({ ...options, handle }, reads, projectSaves.originals, sessionMedia);
 			projectSaves.registerRenderer({ ...options, handle });
 		},
 		async serve(request: Request, url: URL): Promise<Response> {
@@ -50,10 +53,12 @@ export async function openTracktionLinkedMedia(registryPath: string, configRoot 
 		},
 		async revokeOwner(owner: object): Promise<void> {
 			locators.revokeOwner(owner);
+			sessionMedia?.revokeOwner(owner);
 			await Promise.all([reads.revokeOwner(owner), projectSaves.revokeOwner(owner)]);
 		},
 		dispose(): Promise<void> {
 			for (const remove of removeHandlers.splice(0)) remove();
+			sessionMedia?.dispose();
 			disposal ??= Promise.all([locators.dispose(), reads.dispose(), projectSaves.dispose()]).then(() => undefined);
 			return disposal;
 		},

@@ -10,6 +10,7 @@ import { createPendingProjectDelivery } from './file-associations.js';
 import { throwAfterReadCapabilityRollback, type ReadCapabilityStore } from './file-capabilities.js';
 import type { OriginalFileOverwriteStore } from './original-file-overwrite.ts';
 import { readProfileForSelectedPath, registerSelectedReadCapability } from './read-selection-service.js';
+import type { SesxMediaSessionStore } from './sesx-media-session.mjs';
 import type { TracktionPendingProjects } from './tracktion-pending-projects.ts';
 import { acceptsFile, validateFileChoice } from './validation.js';
 
@@ -24,18 +25,30 @@ export interface TracktionFileRenderer {
 }
 
 export function registerTracktionProjectFiles({ handle, ownerFor, windowFor, editorOrigin, sendProjectOpen, pendingProjects }: TracktionFileRenderer,
-	reads: ReadCapabilityStore, originals: OriginalFileOverwriteStore): void {
+	reads: ReadCapabilityStore, originals: OriginalFileOverwriteStore, sessionMedia: SesxMediaSessionStore): void {
 	const relocate = <Descriptor extends { readonly url: string }>(descriptor: Descriptor): Descriptor => ({
 		...descriptor, url: editorOrigin + new URL(descriptor.url).pathname,
 	});
-	const register = async (filePath: string, owner: object) => relocate(await registerSelectedReadCapability(reads, filePath, {
-		owner, purpose: 'project',
-		...(readProfileForSelectedPath('project', filePath) === READ_PROFILE_SCAPE_RANGE_V1 && { originalFiles: originals }),
-	}));
+	const register = async (filePath: string, owner: object) => {
+		const descriptor = relocate(await registerSelectedReadCapability(reads, filePath, {
+			owner, purpose: 'project',
+			...(readProfileForSelectedPath('project', filePath) === READ_PROFILE_SCAPE_RANGE_V1 && { originalFiles: originals }),
+		}));
+		if (!/\.(?:sesx?|edl|otio|fcpxml|omfi?|aaf|adl|ardour|scraftz?|pt[fxs]|nhsx|rpp)$/iu.test(filePath)) return descriptor;
+		try {
+			await sessionMedia.registerSelection(descriptor.id, filePath, { owner });
+			if (owner !== ownerFor()) throw new Error('The session media picker document was replaced.');
+			return descriptor;
+		} catch (error) {
+			sessionMedia.release(descriptor.id, { owner });
+			return await throwAfterReadCapabilityRollback(reads, [descriptor], owner, error);
+		}
+	};
 	// Admission and delivery share the error class in this Electron bundle.
 	pendingProjects.attach(ownerFor, (state) => createPendingProjectDelivery({
 		...state, register, send: sendProjectOpen,
 		async release(id: string, owner: object, descriptor: Awaited<ReturnType<typeof register>>) {
+			sessionMedia.release(id, { owner });
 			const release = reads.release(id, { owner });
 			try { if ('originalFile' in descriptor && descriptor.originalFile) originals.release(descriptor.originalFile.id, { owner }); }
 			finally { await release; }
@@ -48,7 +61,23 @@ export function registerTracktionProjectFiles({ handle, ownerFor, windowFor, edi
 	}));
 	handle(IPC.rendererReady, () => { pendingProjects.ready(ownerFor()); });
 	handle(IPC.claimPendingProjectOpen, (_event, id) => pendingProjects.claim(readId(id), ownerFor()));
-	handle(IPC.releaseRead, (_event, id) => pendingProjects.afterRelease(reads.release(readId(id), { owner: ownerFor() })));
+	handle(IPC.releaseRead, (_event, value) => {
+		const id = readId(value), owner = ownerFor();
+		sessionMedia.release(id, { owner });
+		return pendingProjects.afterRelease(reads.release(id, { owner }));
+	});
+	handle(IPC.sesxResolveMedia, async (_event, value) => {
+		const request = readClosedDomainRecord(value, 'Session media lookup', ['sessionReadId', 'relativePath', 'mediaRootId'],
+			['sessionReadId', 'relativePath']);
+		const resolved = await sessionMedia.resolve({ owner: ownerFor(), sessionReadId: readId(request.sessionReadId),
+			relativePath: request.relativePath, ...(request.mediaRootId === undefined ? {} : { mediaRootId: request.mediaRootId }) });
+		return resolved.status === 'found' ? { ...resolved, descriptor: relocate(resolved.descriptor) } : resolved;
+	});
+	handle(IPC.sesxChooseFolder, (_event, value) => {
+		const request = readClosedDomainRecord(value, 'Session media folder', ['sessionReadId']);
+		return sessionMedia.chooseFolder({ owner: ownerFor(), sessionReadId: readId(request.sessionReadId) });
+	});
+	handle(IPC.sesxReleaseSession, (_event, value) => sessionMedia.release(readId(value), { owner: ownerFor() }));
 	handle(IPC.chooseFiles, async (_event, value) => {
 		const owner = ownerFor();
 		const audio = value === undefined ? null : readClosedDomainRecord(value, 'Tracktion audio picker', ['purpose', 'multiple']);
@@ -68,7 +97,10 @@ export function registerTracktionProjectFiles({ handle, ownerFor, windowFor, edi
 			}
 			return descriptors;
 		} catch (error) {
-			for (const descriptor of descriptors) if (descriptor.originalFile) originals.release(descriptor.originalFile.id, { owner });
+			for (const descriptor of descriptors) {
+				sessionMedia.release(descriptor.id, { owner });
+				if (descriptor.originalFile) originals.release(descriptor.originalFile.id, { owner });
+			}
 			return await throwAfterReadCapabilityRollback(reads, descriptors, owner, error);
 		}
 	});
