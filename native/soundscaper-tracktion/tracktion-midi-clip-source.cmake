@@ -120,8 +120,10 @@ function(soundscaper_patch_tracktion_midi_oscillator_phase source destination in
 		"6d92d9bf09873cd52d28da28a7c8592ba1ff1c2558b768a7fcc1a5a4ff5ab79d"
 		"    MultiVoiceOscillator (int maxVoices = 8);\n\n    void start();"
 		"    MultiVoiceOscillator (int maxVoices = 8);\n\n    void start (bool resetPhase = false);")
-	soundscaper_patch_tracktion_source("${source}" "${destination}" "${oscillators}.cpp"
+	soundscaper_read_tracktion_source("${source}" "${oscillators}.cpp"
 		"0020bb36b06b7c873667d85891eab2aa60c89f5a5f3b21b3df630077ac626ab4"
+		oscillatorCode)
+	string(REPLACE
 		[=[void MultiVoiceOscillator::start()
 {
     for (int i = 0; i < oscillators.size(); i += 2)
@@ -131,7 +133,11 @@ function(soundscaper_patch_tracktion_midi_oscillator_phase source destination in
 {
     for (int i = 0; i < oscillators.size(); i += 2)
     {
-        const float phase = resetPhase ? 0.0f : random.nextFloat();]=])
+        const float phase = resetPhase ? 0.0f : random.nextFloat();]=] oscillatorPhase "${oscillatorCode}")
+	if(oscillatorPhase STREQUAL oscillatorCode)
+		message(FATAL_ERROR "The Tracktion oscillator phase patch no longer matches")
+	endif()
+	soundscaper_prepare_tracktion_oscillator_tables("${destination}/${oscillators}.cpp" "${oscillatorPhase}")
 	string(REPLACE [=[    FourOscVoice (FourOscPlugin& s) : synth (s)]=]
 		[=[    FourOscVoice (FourOscPlugin& s)
         : synth (s), resetOscillatorPhase (bool (s.state.getProperty ("soundscaperResetOscillatorPhase", false)))]=] voice "${input}")
@@ -142,6 +148,24 @@ function(soundscaper_patch_tracktion_midi_oscillator_phase source destination in
 		message(FATAL_ERROR "The Tracktion MIDI oscillator phase patches no longer match")
 	endif()
 	set(${output} "${patched}" PARENT_SCOPE)
+endfunction()
+
+function(soundscaper_prepare_tracktion_oscillator_tables destination sourceCode)
+	string(FIND "${sourceCode}" "static float triangle (" formulasStart)
+	string(FIND "${sourceCode}" "void Oscillator::start()" formulasEnd)
+	string(FIND "${sourceCode}" "    auto start = juce::Time::getCurrentTime();" constructorStart)
+	string(FIND "${sourceCode}" "    tableCache.add (this);" constructorEnd)
+	if(formulasStart LESS 0 OR formulasEnd LESS formulasStart OR constructorStart LESS formulasEnd OR constructorEnd LESS constructorStart)
+		message(FATAL_ERROR "The Tracktion oscillator table patch no longer matches")
+	endif()
+	string(SUBSTRING "${sourceCode}" 0 ${formulasStart} head)
+	math(EXPR bodyLength "${constructorStart} - ${formulasEnd}")
+	string(SUBSTRING "${sourceCode}" ${formulasEnd} ${bodyLength} body)
+	string(SUBSTRING "${sourceCode}" ${constructorEnd} -1 tail)
+	set(tableBuilder "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tracktion-oscillator-tables.inc")
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${tableBuilder}")
+	file(READ "${tableBuilder}" tableCode)
+	file(CONFIGURE OUTPUT "${destination}" CONTENT "${head}${body}${tableCode}\n${tail}" @ONLY)
 endfunction()
 
 function(soundscaper_patch_tracktion_midi_pitch source destination input output)

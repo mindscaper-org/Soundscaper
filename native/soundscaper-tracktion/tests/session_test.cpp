@@ -2,6 +2,7 @@
 
 #include "browser_save_reuse_test.h"
 #include "hosted_playback_end_test.h"
+#include "oscillator_tables_test.h"
 #if !defined(__EMSCRIPTEN__)
 #include "live_effect_playback_test.h"
 #endif
@@ -33,40 +34,6 @@ using soundscaper::tracktion_backend::test::writeFixture;
 
 namespace
 {
-void verifyHostedAutomation(const juce::File& root)
-{
-	const auto source = root.getChildFile("hosted-automation.wav");
-	writeFixture(source, 24'576);
-	Session session(root.getChildFile("hosted-automation-project"), root.getChildFile("hosted-automation-state"), OpenMode::create, 48000);
-	const auto track = readProjectSnapshot(session).tracks.front().id;
-	session.insertAudio(0, track, source, 0, 0, std::nullopt);
-	session.preparePlayback(128);
-	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-	while (!session.playbackReady() && std::chrono::steady_clock::now() < deadline)
-		std::this_thread::sleep_for(std::chrono::milliseconds(10));
-	require(session.playbackReady(), "hosted automation primes its media");
-	juce::AudioBuffer<float> block(2, 128);
-	juce::MidiBuffer midi;
-	session.play(4096);
-	require(session.processPlaybackBlock(block, midi), "prepare the existing hosted graph");
-	session.stop();
-	session.setAutomationPoint(1, track, TrackParameter::gainDb, std::nullopt, {0, 0.0f, 1.0f});
-	session.setAutomationPoint(2, track, TrackParameter::gainDb, std::nullopt, {8192, -12.0f, 0.0f});
-	session.play(0);
-	for (int index = 0; index < 128; ++index)
-	{
-		require(session.processPlaybackBlock(block, midi), "hosted device processes the automation curve");
-		if (index == 32) require(std::abs(block.getSample(0, 0) - 0.375f) < 0.001f, "hosted playback holds gain before the change");
-		if (index == 96) require(std::abs(block.getSample(0, 0) - 0.0942f) < 0.001f, "hosted playback follows the edited gain curve");
-	}
-	session.stop();
-	const auto copy = session.duplicateTrack(3, track);
-	session.render(4, root.getChildFile("automation-before-undo.wav"), 0, 24'576);
-	require(session.undo(4) && readProjectSnapshot(session).tracks.size() == 1, "export leaves duplicate track as the last undo action");
-	session.render(5, root.getChildFile("automation-before-redo.wav"), 0, 24'576);
-	require(session.redo(5) && readProjectSnapshot(session).tracks.at(1).id == copy, "export preserves the redo of the duplicate track");
-}
-
 void verifyRender(const juce::File& file)
 {
 	juce::WavAudioFormat format;
@@ -526,7 +493,8 @@ int main()
 #endif
 		runSessionTest(root);
 		verifyClipPlacement(root);
-		verifyHostedAutomation(root);
+		test::verifyOscillatorTableHarmonics();
+		test::verifyHostedAutomation(root);
 		soundscaper::tracktion_backend::test::verifyHostedPlaybackEnd(root);
 		soundscaper::tracktion_backend::test::verifyAudioClipEnd(root);
 		soundscaper::tracktion_backend::test::verifyBrowserSaveReuse(root);

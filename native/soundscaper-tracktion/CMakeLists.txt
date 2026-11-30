@@ -97,6 +97,7 @@ if(BUILD_TESTING)
 	add_custom_target(soundscaper_dsp_tests ALL DEPENDS "${dsp_test}")
 	add_test(NAME soundscaper_tracktion_dsp COMMAND "${dsp_test}")
 	add_executable(soundscaper_tracktion_session_test tests/session_test.cpp)
+	target_include_directories(soundscaper_tracktion_session_test PRIVATE "${tracktion_build_source}/modules")
 	target_link_libraries(soundscaper_tracktion_session_test PRIVATE soundscaper_tracktion_session)
 	add_test(NAME soundscaper_tracktion_session COMMAND soundscaper_tracktion_session_test)
 
