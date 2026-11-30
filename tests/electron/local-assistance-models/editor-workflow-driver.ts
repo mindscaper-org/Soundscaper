@@ -191,7 +191,7 @@ export async function verifyIndexedSearch(page: Page, editor: Locator, query = '
 	const result = editor.locator('[data-editor-search-option][data-editor-search-kind="assistance"]').first();
 	await expect(result).toBeVisible({ timeout: INFERENCE_TIMEOUT });
 	await result.click();
-	await expect(search).toBeHidden();
+	await expect(result).toBeHidden();
 	await expect(playhead).toHaveAttribute('aria-valuenow', /^\d+$/u);
 	await expect(playhead).not.toHaveAttribute('aria-valuenow', before!);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');

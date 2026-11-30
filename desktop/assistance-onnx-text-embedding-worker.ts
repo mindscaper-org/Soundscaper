@@ -15,6 +15,7 @@ import {
 	createAssistanceNomicDocumentChunksV1,
 	createAssistanceNomicQueryV1,
 } from '../src/common/editor/assistance/transcript-indexing-v1.ts';
+import { reviewOwnedTextChunksV1 } from '../src/common/editor/assistance/owned-audio-workflow-transforms-v1.ts';
 import type { AssistanceTranscript } from '../src/common/editor/assistance/transcript.ts';
 import type {
 	AssistanceOnnxRuntimeModuleV1,
@@ -187,6 +188,9 @@ function transcriptRows(
 	const parsed = parseJson(bytes, 'transcript');
 	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
 		throw new TypeError('The nomic transcript JSON root is invalid.');
+	}
+	if ('kind' in parsed && parsed.kind === 'text-chunks') {
+		return Object.freeze(reviewOwnedTextChunksV1(parsed).chunks.map(({ inputIds }) => inputIds));
 	}
 	return Object.freeze(createAssistanceNomicDocumentChunksV1(
 		parsed as AssistanceTranscript, tokenizer,

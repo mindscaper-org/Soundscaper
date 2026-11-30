@@ -127,6 +127,27 @@ test('nomic transcript embedding tokenizes the document prefix and publishes nor
 		assert.ok(row.subarray(2).every((candidate) => candidate === 0));
 	});
 
+test('nomic embeds prepared chunk token IDs in publication order', async (context) => {
+	const chunk = (index: number, inputIds: number[]) => ({
+		schemaVersion: 1, chunkId: `transcript:${index}`, sourceStartFrame: index * 4_800,
+		sourceEndFrame: (index + 1) * 4_800, segmentStartIndex: 0, segmentEndIndexExclusive: 1, inputIds, label: 'Hello world',
+	});
+	const value = await fixture(context, 'transcript', JSON.stringify({
+		schemaVersion: 1, kind: 'text-chunks', sourceId: 'source-a', sampleRate: 48_000,
+		chunks: [chunk(0, [3945, 7592]), chunk(1, [3945, 2088])],
+	}));
+	const seen: bigint[][] = [];
+	const runtime = fakeRuntime(async (feeds) => {
+		seen.push(Array.from(feeds.input_ids!.data as BigInt64Array));
+		return hiddenState(feeds.input_ids!.dims[0]!, feeds.input_ids!.dims[1]!);
+	});
+	await runAssistanceRuntimeFamilyWorkerJobV1({
+		job: value.job, execute: createAssistanceOnnxRuntimeWorkerAdapterV1({ loadRuntime: async () => runtime }),
+	});
+	assert.deepEqual(seen, [[101n, 3945n, 7592n, 102n, 101n, 3945n, 2088n, 102n]]);
+	assert.equal(reviewAssistanceEmbeddingMatrixV1(await readFile(value.output)).rowCount, 2);
+});
+
 test('nomic query embedding uses the separate query prefix without fallback', async (context) => {
 	const value = await fixture(context, 'query', ' find red bicycle ');
 	let ids: readonly bigint[] = [];
