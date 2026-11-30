@@ -205,7 +205,7 @@ async function main() {
 	const desktopRuntime = await stageApplication(
 		projectPackage, applicationVersion, productMetadata, framescaperNativeHostRelease,
 		compiledDesktopRuntime, assistanceRuntimeFamilies, assistanceSpeechRuntime,
-		kokoroG2pRuntime, assistanceDistribution,
+		kokoroG2pRuntime, assistanceDistribution, nativeHarnessPreparation,
 	);
 
 	const fdkAac = await stageDesktopFdkAac({ repositoryRoot: ROOT, runtimeRoot: RUNTIME_ROOT,
@@ -390,7 +390,7 @@ export async function buildRenderer({
 async function stageApplication(
 	projectPackage, applicationVersion, productMetadata, framescaperNativeHostRelease,
 	compiledDesktopRuntime, assistanceRuntimeFamilies, assistanceSpeechRuntime,
-	kokoroG2pRuntime, assistanceDistribution,
+	kokoroG2pRuntime, assistanceDistribution, nativeHarnessPreparation,
 ) {
 	await mkdir(APP_ROOT, { recursive: true });
 	const desktopRuntime = await stageDesktopApplicationSources({
@@ -398,6 +398,7 @@ async function stageApplication(
 		applicationDesktopRoot: resolve(APP_ROOT, 'desktop'),
 		runtimeRoot: DESKTOP_RUNTIME_ROOT,
 		productId: PRODUCT_ID,
+		nativeHarnessPreparation,
 	});
 	assert(compiledDesktopRuntime.files.length >= desktopRuntime.files.length,
 		'Packaged desktop runtime cannot exceed its compiled closure.');

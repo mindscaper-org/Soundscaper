@@ -92,6 +92,9 @@ const SOUNDSCAPER_REPLACED_SOURCE_FILES = new Set([
 	'helper-registration.mjs',
 	'soundscaper-delivery-registration.mjs',
 	'soundscaper-professional-native-utility-smoke.mjs',
+	'soundscaper-professional-native-utility-smoke-helper.js',
+	'soundscaper-professional-native-utility-audio-canary.js',
+	'tracktion-professional-native-harness.mjs',
 	'soundscaper-project-library-sandbox-preload.cjs',
 ]);
 const SOUNDSCAPER_RUNTIME_PACKAGE_IMPORTS = new Set([

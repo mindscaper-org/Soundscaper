@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { build } from 'esbuild';
 import {
@@ -172,12 +172,21 @@ function staticString(source) {
 	return /^(['"])([^'"\\]*)\1$/u.exec(source.trim())?.[2] ?? null;
 }
 
-export async function stageSoundscaperDesktopEntrySources(sourceRoot, applicationRoot) {
+export async function stageSoundscaperDesktopEntrySources(sourceRoot, applicationRoot, { nativeHarnessPreparation = false } = {}) {
 	await writeFile(join(applicationRoot, 'assistance-registration.mjs'),
 		soundscaperAssistanceRegistrationSource(await readFile(
 			join(sourceRoot, 'assistance-registration.mjs'), 'utf8',
 		)));
 	await stageTracktionDesktopApplication(sourceRoot, applicationRoot);
+	if (nativeHarnessPreparation) {
+		await rename(join(applicationRoot, 'main.mjs'), join(applicationRoot, 'tracktion-main.mjs'));
+		await Promise.all([
+			copyFile(join(sourceRoot, 'tracktion-professional-native-harness.mjs'), join(applicationRoot, 'main.mjs')),
+			...['soundscaper-professional-native-utility-smoke.mjs', 'soundscaper-professional-native-utility-smoke-helper.js',
+				'soundscaper-professional-native-utility-audio-canary.js'].map(name =>
+				copyFile(join(sourceRoot, name), join(applicationRoot, name))),
+		]);
+	}
 	await writeFile(join(applicationRoot, 'constants.js'),
 		soundscaperConstantsSource(await readFile(join(sourceRoot, 'constants.js'), 'utf8')));
 	await writeFile(join(applicationRoot, 'desktop-codec-main-integration.mjs'),

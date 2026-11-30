@@ -88,6 +88,7 @@ export async function stageDesktopApplicationSources({
 	applicationDesktopRoot,
 	runtimeRoot,
 	productId = 'framescaper',
+	nativeHarnessPreparation = false,
 }) {
 	const sourceRoot = resolveRequiredPath(desktopSourceRoot, 'desktop source root');
 	const applicationRoot = resolveRequiredPath(applicationDesktopRoot, 'application desktop root');
@@ -104,7 +105,7 @@ export async function stageDesktopApplicationSources({
 		},
 	});
 	if (productId === 'soundscaper') {
-		await stageSoundscaperDesktopEntrySources(sourceRoot, applicationRoot);
+		await stageSoundscaperDesktopEntrySources(sourceRoot, applicationRoot, { nativeHarnessPreparation });
 	}
 	const stagedSourceFiles = await listRuntimeFiles(applicationRoot);
 	const runtimePackageImports = desktopProductRuntimePackageImports(productId, DESKTOP_RUNTIME_PACKAGE_IMPORTS);

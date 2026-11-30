@@ -114,6 +114,7 @@ test('Soundscaper stages Tracktion without the old desktop project and audio hos
 		'desktop-smoke.js', 'file-capabilities.js', 'main-file-capability-ipc.mjs',
 		'native-tier-registration.mjs', 'project-library-product-runtime.js',
 		'renderer-ownership-cleanup.js', 'renderer-save-owner.js', 'soundscaper-delivery-registration.mjs',
+		'soundscaper-professional-native-utility-smoke-helper.js', 'soundscaper-professional-native-utility-audio-canary.js',
 		'soundscaper-project-library-sandbox-preload.cjs',
 	]) {
 		assert.equal(desktopProductSourceIncluded('soundscaper', name), false, name);
@@ -122,6 +123,17 @@ test('Soundscaper stages Tracktion without the old desktop project and audio hos
 	}
 	assert.match(await readFile(join(staged, 'main.mjs'), 'utf8'), /soundscaper_tracktion_peer/u);
 	await assert.rejects(readFile(join(staged, 'soundscaper-product-isolation.mjs')), { code: 'ENOENT' });
+});
+
+test('the non-publishable Soundscaper harness launches the professional utility canary and the Tracktion editor', async (context) => {
+	const staged = await mkdtemp(join(tmpdir(), 'soundscaper-professional-harness-'));
+	context.after(() => rm(staged, { recursive: true, force: true }));
+	await stageSoundscaperDesktopEntrySources(resolve('desktop'), staged, { nativeHarnessPreparation: true });
+	const main = await readFile(join(staged, 'main.mjs'), 'utf8');
+	assert.match(main, /runSoundscaperProfessionalNativeUtilitySmoke/u);
+	assert.match(main, /\.\/tracktion-main\.mjs/u);
+	assert.match(await readFile(join(staged, 'tracktion-main.mjs'), 'utf8'), /soundscaper_tracktion_peer/u);
+	assert.match(await readFile(join(staged, 'soundscaper-professional-native-utility-smoke-helper.js'), 'utf8'), /isolatedFixtureCanary/u);
 });
 
 test('Soundscaper config closure excludes both Framescaper native payload authorities', () => {
