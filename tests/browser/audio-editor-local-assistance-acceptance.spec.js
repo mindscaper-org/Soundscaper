@@ -166,6 +166,10 @@ test.describe('Local Assistance result acceptance', () => {
 			}
 			expect(applied.mutedAudioTrackCount).toBe(0);
 			expect(applied.audioTrackCount).toBe(initial.audioTrackCount + names.length - 1);
+			await chooseNestedCommandAction(page, editor, 'View', ['Skip to', 'Selection start']);
+			await editor.getByRole('button', { name: 'Play', exact: true }).click();
+			await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 20_000 });
+			await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 			await editor.getByRole('button', { name: 'Undo', exact: true }).click();
 			await expect.poll(() => storedAudioSummary(page, projectId)).toEqual(initial);
 		}

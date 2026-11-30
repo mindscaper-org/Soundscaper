@@ -117,7 +117,11 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const media = new Map(project.sources.map((source, index): [string, EditMedia] => {
 		if (source.kind !== 'audio' || source.channelCount > 32 || source.sampleRate < 8_000 || source.sampleRate > 192_000
 			|| !source.frameCount) unsupported('this source audio format');
-		if (Object.keys(source.opaqueExtensions).length) unsupported('audio source extensions');
+		// Published assistance audio already contains its processed PCM. Its receipts belong to the editor document.
+		if (Object.keys(source.opaqueExtensions).some(key => !timelineOnly
+			|| (key !== 'org.soundscaper.local-assistance-audio-v1' && key !== 'org.soundscaper.local-assistance-tts-v1'))) {
+			unsupported('audio source extensions');
+		}
 		return [source.id, { source, path: `media/${(index + 1).toString(16).padStart(32, '0')}.wav` }];
 	}));
 	const midiFallbacks = new Set<string>();
