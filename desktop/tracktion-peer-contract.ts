@@ -2,6 +2,7 @@
 
 import type { TracktionAudioDeviceCommand, TracktionAudioDeviceReply, TracktionAudioSetup } from '../src/soundscaper/tracktion-audio-device-contract.ts';
 import type { DynamicsAnalysisWindow } from '../src/common/editor/engine/dynamics-analysis-telemetry.ts';
+import { isAudioEditorProjectSampleRate } from '../src/common/editor/project-sample-rate.ts';
 import { isTracktionAutomationValue, TRACKTION_AUTOMATION_RANGES, type TracktionAutomationCommand,
 	type TracktionAutomationPage } from '../src/soundscaper/tracktion-automation-contract.ts';
 import type { TracktionEffectEdit, TracktionEffectPage } from '../src/soundscaper/tracktion-effect-contract.ts';
@@ -306,7 +307,7 @@ function readTracktionProjectPage(value: unknown, offset: number): TracktionProj
 		value, 'Tracktion project page', ['revision', 'sampleRate', 'canUndo', 'canRedo', 'tracks', 'nextOffset'],
 	);
 	const sampleRate = nonnegativeInteger(page.sampleRate);
-	if (sampleRate < 8000 || sampleRate > 192_000 || typeof page.canUndo !== 'boolean' || typeof page.canRedo !== 'boolean') {
+	if (!isAudioEditorProjectSampleRate(sampleRate) || typeof page.canUndo !== 'boolean' || typeof page.canRedo !== 'boolean') {
 		throw new TypeError('Invalid Tracktion project page.');
 	}
 	const tracks = readClosedDomainArray(page.tracks, 'Tracktion tracks', 0, TRACKTION_TRACK_PAGE_SIZE).map(readTrack);

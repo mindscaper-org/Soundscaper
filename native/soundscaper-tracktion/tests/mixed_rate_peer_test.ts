@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { unzipSync } from 'fflate';
 
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
-import { waveData, wavFixture } from './wave_fixture.ts';
+import { waveData, waveSampleRate, wavFixture } from './wave_fixture.ts';
 
 function waveAtRate(rate: number, frames: number): Buffer {
 	const wave = wavFixture(frames);
@@ -40,6 +40,36 @@ function risingCrossings(pcm: Buffer): number {
 	}
 	return crossings;
 }
+
+test('Tracktion creates and renders an exact range on a 768 kHz project clock', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-high-clock-'));
+	const exchangeDirectory = join(root, 'exchange');
+	const input = join(exchangeDirectory, 'input');
+	const output = join(exchangeDirectory, 'output');
+	const source = 'a'.repeat(32), render = 'b'.repeat(32);
+	try {
+		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(input, `${source}.wav`), toneAtRate(6_000));
+		const peer = launchTracktionPeer({ executable, exchangeDirectory, projectDirectory: join(root, 'project'),
+			stateDirectory: join(root, 'settings'), mode: 'create', sampleRate: 768_000 });
+		try {
+			const project = await peer.request({ kind: 'project', offset: 0 });
+			assert.equal(project.sampleRate, 768_000);
+			const track = project.tracks[0];
+			assert.ok(track);
+			const placed = await peer.request({ kind: 'importFile', revision: project.revision, trackId: track.id,
+				asset: source, start: 0, name: 'Tone' });
+			await peer.request({ kind: 'render', revision: placed.revision, asset: render, start: 384_000, end: 576_000 });
+			const wave = await readFile(join(output, `${render}.wav`));
+			assert.equal(waveSampleRate(wave), 768_000);
+			const pcm = waveData(wave);
+			assert.equal(pcm.length, 192_000 * 4);
+			assert.ok(Math.abs(risingCrossings(pcm) - 110) <= 1);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test('Tracktion imports mixed-rate WAVs using project frames and preserves their source bytes', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
@@ -79,7 +109,7 @@ test('Tracktion imports mixed-rate WAVs using project frames and preserves their
 			const savedMedia = await readdir(media);
 			assert.equal(savedMedia.length, 1);
 			const checkImport = { ...importFile, revision: whole.revision };
-			for (const unsupportedRate of [4_000, 192_001]) {
+			for (const unsupportedRate of [0, 768_001]) {
 				const unsupported = await stage(waveAtRate(unsupportedRate, 64));
 				await assert.rejects(peer.request({ ...checkImport, name: 'Unsupported', asset: unsupported }), /supported sample rate/u);
 			}
@@ -150,7 +180,7 @@ test('Tracktion keeps integer-rate WAV audio on its source grid through trim and
 	const position = 31;
 	try {
 		await Promise.all([mkdir(input, { recursive: true }), mkdir(output, { recursive: true })]);
-		for (const sourceRate of [96_000, 192_000]) {
+		for (const sourceRate of [96_000, 192_000, 768_000]) {
 			const wave = toneAtRate(sourceRate);
 			const pcm = waveData(wave);
 			const stride = sourceRate / 48_000;

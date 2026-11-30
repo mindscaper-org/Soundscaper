@@ -7,6 +7,7 @@ import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 
 import type { TracktionAudioBuffers } from './tracktion-audio-queue.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
+import { isTracktionHostedOutputRate } from './tracktion-hosted-output-contract.ts';
 import { answerTracktionMediaRead, type TracktionMediaRequest } from './tracktion-media-wire.ts';
 import type {
 	TracktionBrowserPlaybackEnd, TracktionOpenedProject, TracktionProjectBridge, TracktionProjectCommand, TracktionProjectPage, TracktionProjectReply,
@@ -200,8 +201,9 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			return await send(message, { input, buffers });
 		};
 		if (request.kind === 'prepareOutput') {
-			const sampleRate = clock?.context.sampleRate ?? current.sampleRate;
-			const [, reply] = await Promise.all([audio.prepare(sampleRate, clock?.context), sendToProject(clock ? { ...request, sampleRate } : request)]);
+			const sampleRate = clock?.context.sampleRate ?? (isTracktionHostedOutputRate(current.sampleRate) ? current.sampleRate : 48_000);
+			const format = clock || sampleRate !== current.sampleRate ? { ...request, sampleRate } : request;
+			const [, reply] = await Promise.all([audio.prepare(sampleRate, clock?.context), sendToProject(format)]);
 			return reply.value;
 		}
 		const startsPlayback = request.kind === 'play' || request.kind === 'playSelection';

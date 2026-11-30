@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "session_state.h"
+#include "session_sample_rates.h"
 #include "staged_file_output.h"
 
 #include <algorithm>
@@ -183,7 +184,7 @@ std::vector<IndexedClip> Session::pasteRange(Revision expected, RangePasteMode m
 	const auto generation = selection["generation"].toString();
 	const int rate = selection["rate"];
 	const auto duration = frameField(selection, "frames");
-	if (!generationName(generation) || rate < 8000 || rate > 192000 || duration <= 0
+	if (!generationName(generation) || !isProjectSampleRate(rate) || duration <= 0
 	    || duration > tracktion::toSamples(te::Edit::getMaximumEditEnd(), rate))
 		throw std::invalid_argument("Invalid Tracktion clipboard timing");
 	const auto mediaRoot = clipboard.getChildFile(generation);

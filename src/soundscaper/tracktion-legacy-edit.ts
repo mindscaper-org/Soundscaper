@@ -11,6 +11,7 @@ import type { SignatureMap } from '../common/editor/musical-grid.ts';
 import type { StripRef } from '../common/editor/parameter-address.ts';
 import { PROJECT_FEATURE_CAPABILITY_IDS } from '../common/editor/project-feature-capabilities.ts';
 import type { AudioClipLeaf, AudioSourceLeaf, AudioTrackLeaf } from '../common/editor/project-media-types.ts';
+import { AUDIO_EDITOR_PROJECT_MAXIMUM_SAMPLE_RATE, isAudioEditorProjectSampleRate } from '../common/editor/project-sample-rate.ts';
 import { createRuntimeProjectionContext, resolveRuntimeClipProjection } from '../common/editor/runtime-clip-projection.ts';
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import type { RationalInput } from '../common/editor/timeline-time.ts';
@@ -64,7 +65,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
 	const varispeed = playbackRate !== 1;
 	const projectBinOutsideTimeline = timelineOnly || varispeed;
-	if (project.masterChannels > 32 || sampleRate < 8_000 || sampleRate > 192_000) unsupported('this project audio format');
+	if (project.masterChannels > 32 || !isAudioEditorProjectSampleRate(sampleRate)) unsupported('this project audio format');
 	if (!timelineOnly && project.nativePluginStates.length) unsupported('plug-in state');
 	if (!timelineOnly && (project.sequences.length !== 1 || project.trackFolders.length)) unsupported('multiple sequences or track folders');
 	const signatureMap = project.signatureMap as unknown as SignatureMap;
@@ -115,7 +116,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 
 	const clips = new Map(project.clips.map((clip) => [clip.id, clip]));
 	const media = new Map(project.sources.map((source, index): [string, EditMedia] => {
-		if (source.kind !== 'audio' || source.channelCount > 32 || source.sampleRate < 8_000 || source.sampleRate > 192_000
+		if (source.kind !== 'audio' || source.channelCount > 32 || !Number.isSafeInteger(source.sampleRate)
+			|| source.sampleRate < 1 || source.sampleRate > AUDIO_EDITOR_PROJECT_MAXIMUM_SAMPLE_RATE
 			|| !source.frameCount) unsupported('this source audio format');
 		// Published assistance audio already contains its processed PCM. Its receipts belong to the editor document.
 		if (Object.keys(source.opaqueExtensions).some(key => !timelineOnly

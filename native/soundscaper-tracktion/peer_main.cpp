@@ -3,6 +3,7 @@
 #include "peer_commands.h"
 #include "peer_effects.h"
 #include "session.h"
+#include "session_sample_rates.h"
 
 #include <juce_events/juce_events.h>
 
@@ -186,7 +187,7 @@ int main(int argc, char** argv)
 	const auto end = rateText.data() + rateText.size();
 	const auto converted = std::from_chars(rateText.data(), end, rate);
 	if (converted.ec != std::errc() || converted.ptr != end
-	    || (mode == "open" && rate != 0) || (mode == "create" && (rate < 8000 || rate > 192000)))
+	    || (mode == "open" && rate != 0) || (mode == "create" && !isProjectSampleRate(rate)))
 		return 2;
 
 	std::unique_ptr<std::FILE, int (*)(std::FILE*)> output(protectReplyStream(), std::fclose);

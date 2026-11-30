@@ -7,7 +7,7 @@ import { createSoundscaperScapeNativeRuntime } from '../../src/soundscaper/edito
 import { encodeWav } from '../../src/common/editor/wav.js';
 import { strFromU8, unzipSync } from 'fflate';
 
-test('Generate Tone persists admitted 768 kHz PCM when its native buffer cache is unsupported', async ({ page }) => {
+test('Generate Tone plays, exports and persists PCM in a 768 kHz project', async ({ page }) => {
 	await disableNativeSavePicker(page);
 	const editor = await openEmptyProject(page, 768_000);
 	await chooseCommandAction(page, editor, 'Generate', 'Tone');
@@ -19,6 +19,12 @@ test('Generate Tone persists admitted 768 kHz PCM when its native buffer cache i
 	await generator.getByRole('button', { name: 'Generate', exact: true }).click();
 	await expect(generator).toBeHidden({ timeout: 30_000 });
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
+	const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(async () => Number(await playhead.getAttribute('aria-valuenow'))).toBeGreaterThan(1000);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+	await exportedTone(page, editor);
+	await page.getByRole('dialog', { name: 'Export audio', exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
 	const saved = await savedProject(page, editor);
 	const entries = unzipSync(saved), project = JSON.parse(strFromU8(entries['project.json']));
 	expect(project.sources).toHaveLength(1);

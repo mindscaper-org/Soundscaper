@@ -32,10 +32,18 @@ function pcm16Wave(samples: number, channels: number, rate: number, sampleAt: (f
 }
 
 export function waveData(wave: Buffer): Buffer {
+	return waveChunk(wave, 'data');
+}
+
+export function waveSampleRate(wave: Buffer): number {
+	return waveChunk(wave, 'fmt ').readUInt32LE(4);
+}
+
+function waveChunk(wave: Buffer, tag: string): Buffer {
 	for (let offset = 12; offset + 8 <= wave.length;) {
 		const bytes = wave.readUInt32LE(offset + 4);
-		if (wave.toString('ascii', offset, offset + 4) === 'data') return wave.subarray(offset + 8, offset + 8 + bytes);
+		if (wave.toString('ascii', offset, offset + 4) === tag) return wave.subarray(offset + 8, offset + 8 + bytes);
 		offset += 8 + bytes + (bytes % 2);
 	}
-	throw new Error('The rendered WAV has no PCM data chunk.');
+	throw new Error(`The rendered WAV has no ${tag.trim()} chunk.`);
 }

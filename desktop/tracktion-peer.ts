@@ -2,6 +2,7 @@
 
 import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
+import { isAudioEditorProjectSampleRate } from '../src/common/editor/project-sample-rate.ts';
 
 import { bindNativeChildProcess } from './native-child-framed-control.ts';
 import { createTracktionOfflineRender, type TracktionEffectScope, type TracktionOfflineEffectRender } from './tracktion-offline-effects.ts';
@@ -26,7 +27,7 @@ export function launchTracktionPeer(options: TracktionLaunch, createEffectRender
 	(scope) => createTracktionOfflineRender(undefined, undefined, scope)) {
 	const executable = checkedPath(options.executable);
 	const rate = options.mode === 'create' ? options.sampleRate : 0;
-	if (options.mode === 'create' && (!Number.isInteger(rate) || rate < 8000 || rate > 192_000)) {
+	if (options.mode === 'create' && !isAudioEditorProjectSampleRate(rate)) {
 		throw new TypeError('Invalid Tracktion sample rate.');
 	}
 	const child = spawn(executable, [

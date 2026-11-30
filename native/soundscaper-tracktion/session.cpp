@@ -2,6 +2,7 @@
 
 #include "session_state.h"
 #include "session_settings.h"
+#include "session_sample_rates.h"
 
 #include <algorithm>
 #include <cmath>
@@ -42,11 +43,6 @@ bool copyCompleteWave(const juce::File& source, const juce::File& destination)
 	return source.getSize() == bytes && staging.getFile().getSize() == bytes && staging.overwriteTargetFileWithTemporary();
 }
 #endif
-
-bool admitsSampleRate(double sampleRate)
-{
-	return sampleRate >= 8000 && sampleRate <= 192000;
-}
 
 void dispatchEditChanges(te::Edit& edit)
 {
@@ -127,7 +123,7 @@ Session::State::State(const juce::File& directory, const juce::File& stateDirect
 	// load. Otherwise the first track edit may move it in an undo transaction.
 	tree.getOrCreateChildWithName(te::IDs::SCENES, nullptr);
 	sampleRate = static_cast<int>(tree[projectSampleRate]);
-	if (!admitsSampleRate(sampleRate))
+	if (!isProjectSampleRate(sampleRate))
 		throw std::invalid_argument("The project sample rate is invalid");
 	edit = makeEdit(std::move(tree), te::Edit::forEditing);
 	if (edit == nullptr)
@@ -144,7 +140,7 @@ Session::State::State(const juce::File& directory, const juce::File& stateDirect
 
 juce::ValueTree Session::State::newProject(int rate)
 {
-	if (!admitsSampleRate(rate))
+	if (!isProjectSampleRate(rate))
 		throw std::invalid_argument("The project sample rate is invalid");
 	ensureDirectory(directory);
 	if (directory.getNumberOfChildFiles(juce::File::findFilesAndDirectories) != 0)
@@ -335,7 +331,7 @@ ClipId Session::insertAudio(Revision expected, TrackId trackId, const juce::File
 
 	juce::WavAudioFormat format;
 	std::unique_ptr<juce::AudioFormatReader> reader(format.createReaderFor(source.createInputStream().release(), true));
-	if (reader == nullptr || !admitsSampleRate(reader->sampleRate) || reader->numChannels < 1
+	if (reader == nullptr || !isPcmSourceSampleRate(reader->sampleRate) || reader->numChannels < 1
 	    || reader->numChannels > 2 || reader->lengthInSamples < 0)
 		throw std::invalid_argument("Import requires a mono or stereo WAV at a supported sample rate");
 	// Source ranges and clip positions use project frames. Tracktion plays the original WAV at its own rate.

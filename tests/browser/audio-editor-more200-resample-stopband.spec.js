@@ -14,7 +14,7 @@ function amplitude(samples, frequency) {
 	return 2 * Math.hypot(sine, cosine) / selected.length;
 }
 
-for (const rate of [8000, 48_000]) test(`File Resample to ${rate} Hz preserves its supported band without an aliased tone`, async ({ page }) => {
+for (const rate of [8_000, 48_000, 384_000]) test(`File Resample to ${rate} Hz preserves its supported band without an aliased tone`, async ({ page }) => {
 	const samples = Float32Array.from({ length: 48_000 }, (_, frame) => .2 * (Math.sin(2 * Math.PI * 1000 * frame / 96_000)
 		+ Math.sin(2 * Math.PI * 6000 * frame / 96_000)));
 	await disableNativeSavePicker(page); const editor = await bootEditor(page, '/embed/en/');
@@ -26,7 +26,7 @@ for (const rate of [8000, 48_000]) test(`File Resample to ${rate} Hz preserves i
 	const output = await exportSamples(page, editor); expect(output).toHaveLength(24_000);
 	expect(amplitude(output, 1000)).toBeGreaterThan(.13);
 	expect(amplitude(output, 2000)).toBeLessThan(.0001);
-	if (rate === 48_000) expect(amplitude(output, 6000)).toBeGreaterThan(.13);
+	if (rate >= 48_000) expect(amplitude(output, 6000)).toBeGreaterThan(.13);
 	await chooseCommandAction(page, editor, 'Edit', 'Undo'); await expectClipSampleRate(properties, 96_000);
 	await chooseCommandAction(page, editor, 'Edit', 'Redo'); await expectClipSampleRate(properties, rate);
 });
