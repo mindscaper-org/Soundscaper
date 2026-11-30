@@ -141,7 +141,7 @@ export default function ProjectBinPanel({ controller, snapshot, copy: providedCo
 	});
 	const chooseFiles = () => run(async () => {
 		if (mutationBlocked) return;
-		if (!fileService.isDesktop) {
+		if (!fileService.isDesktop && !fileService.desktopMediaFilesAvailable) {
 			inputRef.current?.click();
 			return;
 		}

@@ -4,12 +4,12 @@ import { dialog, type BrowserWindow } from 'electron/main';
 
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 
-import { IPC, READ_PROFILE_SCAPE_RANGE_V1 } from './constants.js';
+import { IPC } from './constants.js';
 import { registerExternalMediaIpc } from './external-media-ipc.ts';
 import { createPendingProjectDelivery } from './file-associations.js';
 import { throwAfterReadCapabilityRollback, type ReadCapabilityStore } from './file-capabilities.js';
 import type { OriginalFileOverwriteStore } from './original-file-overwrite.ts';
-import { readProfileForSelectedPath, registerSelectedReadCapability } from './read-selection-service.js';
+import { registerSelectedReadCapability } from './read-selection-service.js';
 import type { SesxMediaSessionStore } from './sesx-media-session.mjs';
 import type { TracktionPendingProjects } from './tracktion-pending-projects.ts';
 import { acceptsFile, validateFileChoice } from './validation.js';
@@ -31,8 +31,7 @@ export function registerTracktionProjectFiles({ handle, ownerFor, windowFor, edi
 	});
 	const register = async (filePath: string, owner: object) => {
 		const descriptor = relocate(await registerSelectedReadCapability(reads, filePath, {
-			owner, purpose: 'project',
-			...(readProfileForSelectedPath('project', filePath) === READ_PROFILE_SCAPE_RANGE_V1 && { originalFiles: originals }),
+			owner, purpose: 'project', originalFiles: originals,
 		}));
 		if (!/\.(?:sesx?|edl|otio|fcpxml|omfi?|aaf|adl|ardour|scraftz?|pt[fxs]|nhsx|rpp)$/iu.test(filePath)) return descriptor;
 		try {
@@ -80,19 +79,21 @@ export function registerTracktionProjectFiles({ handle, ownerFor, windowFor, edi
 	handle(IPC.sesxReleaseSession, (_event, value) => sessionMedia.release(readId(value), { owner: ownerFor() }));
 	handle(IPC.chooseFiles, async (_event, value) => {
 		const owner = ownerFor();
-		const audio = value === undefined ? null : readClosedDomainRecord(value, 'Tracktion audio picker', ['purpose', 'multiple']);
-		if (audio && (audio.purpose !== 'audio' || typeof audio.multiple !== 'boolean')) {
-			throw new TypeError('Invalid Tracktion audio picker options.');
+		const media = value === undefined ? null : readClosedDomainRecord(value, 'Tracktion media picker', ['purpose', 'multiple']);
+		if (media && ((media.purpose !== 'audio' && media.purpose !== 'media' && media.purpose !== 'audio-video') || typeof media.multiple !== 'boolean')) {
+			throw new TypeError('Invalid Tracktion media picker options.');
 		}
-		const choice = validateFileChoice({ purpose: audio ? 'audio' : 'project', multiple: audio?.multiple === true });
-		const result = await dialog.showOpenDialog(windowFor(), { title: audio ? 'Import files' : 'Open file',
+		const choice = validateFileChoice({ purpose: media?.purpose ?? 'project', multiple: media?.multiple === true });
+		const result = await dialog.showOpenDialog(windowFor(), { title: media ? 'Import files' : 'Open file',
 			properties: choice.multiple ? ['openFile', 'multiSelections'] : ['openFile'], filters: choice.filters });
 		if (result.canceled || owner !== ownerFor() || !result.filePaths.length) return [];
-		if (result.filePaths.length > (choice.multiple ? 100 : 1)) throw new RangeError('Too many audio files were selected.');
+		if (result.filePaths.length > (choice.multiple ? 100 : 1)) throw new RangeError('Too many files were selected.');
 		const descriptors: Awaited<ReturnType<typeof register>>[] = [];
 		try {
 			for (const path of result.filePaths) {
-				descriptors.push(audio ? relocate(await registerSelectedReadCapability(reads, path, { owner, purpose: 'audio' })) : await register(path, owner));
+				descriptors.push(media ? relocate(await registerSelectedReadCapability(reads, path, {
+					owner, purpose: choice.purpose, ...(choice.purpose !== 'audio' && { originalFiles: originals }),
+				})) : await register(path, owner));
 				if (owner !== ownerFor()) throw new Error('The file picker document was replaced.');
 			}
 			return descriptors;

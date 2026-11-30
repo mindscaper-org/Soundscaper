@@ -53,6 +53,22 @@ test('desktop overwrite targets use the existing transactional writer without a 
 	assert.deepEqual(calls, [['prepare', original.id], ['release', original.id]]);
 });
 
+test('scoped desktop media selection retains the original file authority without a full desktop bridge', async () => {
+	const requests: unknown[] = [];
+	const descriptor = { id: 'b'.repeat(64), name: original.name, size: 5,
+		mimeType: 'audio/wav', readProfile: 'materialized-v1', url: 'soundscaper-app://bundle/read/audio', originalFile: original };
+	const service = createAudioEditorFileService({ bridge: null, linkedMediaBridge: {
+		chooseMediaFiles: async (purpose: string, multiple: boolean) => { requests.push([purpose, multiple]); return [descriptor]; },
+		releaseRead: async () => true,
+	}, fetch: async () => new Response('audio', { headers: { 'Content-Length': '5' } }) });
+	assert.equal(service.isDesktop, false);
+	assert.equal(service.desktopMediaFilesAvailable, true);
+	const selected = await service.chooseFiles({ purpose: 'media', multiple: true });
+	const file = await service.openReadDescriptor(selected[0]);
+	assert.deepEqual(desktopOriginalFileFor(file), original);
+	assert.deepEqual(requests, [['media', true]]);
+});
+
 test('original-file release callbacks retire the capability once', async () => {
 	const released: string[] = [];
 	registerDesktopOriginalFile(new Blob(), original, async (id) => { released.push(id); });

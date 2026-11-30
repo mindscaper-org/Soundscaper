@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('soundscaperLinkedMediaDesktop', Object.freeze({
 	releaseRead: (id) => ipcRenderer.invoke('soundscaper:v1:files:release', id),
 	chooseProjectFiles: () => ipcRenderer.invoke('soundscaper:v1:files:choose'),
 	chooseAudioFiles: (multiple) => ipcRenderer.invoke('soundscaper:v1:files:choose', { purpose: 'audio', multiple: multiple === true }),
+	chooseMediaFiles: (purpose, multiple) => ipcRenderer.invoke('soundscaper:v1:files:choose', { purpose, multiple: multiple === true }),
 	resolveSesxMedia: (request) => ipcRenderer.invoke('soundscaper:v1:sesx:media:resolve', request),
 	chooseSesxMediaFolder: (request) => ipcRenderer.invoke('soundscaper:v1:sesx:folder:choose', request),
 	releaseSesxSession: (id) => ipcRenderer.invoke('soundscaper:v1:sesx:session:release', id),

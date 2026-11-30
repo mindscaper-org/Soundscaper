@@ -125,7 +125,7 @@ export function createWorkspaceApplicationMenus({
 		copy,
 		desktopHost,
 		blender: createBlenderWorkspaceMenuPort({ controller, productId, fileService, copy, run }),
-		desktopOriginalOverwrite: fileService.isDesktop === true ? {
+		desktopOriginalOverwrite: fileService.isDesktop || fileService.originalOverwriteAvailable ? {
 			originalFile: () => controller?.actions?.export?.originalFile?.() ?? null,
 			available: () => controller?.actions?.export?.overwriteOriginalAvailable?.() === true,
 			overwrite: () => run(() => controller.actions.export.overwriteOriginal()),
@@ -246,7 +246,7 @@ export function createWorkspaceApplicationMenus({
 				saveAup3: () => run(() => controller.actions.project.saveAup3({ saveCopy: snapshot.readOnly })),
 				saveAup4: () => run(() => controller.actions.project.saveAup4({ saveCopy: snapshot.readOnly })),
 				openDeliveryReport: () => setDialog('delivery-report'),
-				importFiles: () => fileService.isDesktop
+				importFiles: () => fileService.isDesktop || fileService.desktopMediaFilesAvailable
 					? run(() => openDesktopFiles('media', true, { destination: 'timeline' }))
 					: importInputRef.current?.click(),
 				exportAudio: () => openSurface('export'),

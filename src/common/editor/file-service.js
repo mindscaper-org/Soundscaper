@@ -73,6 +73,7 @@ export function createAudioEditorFileService(options = {}) {
 		desktopProjectFilesAvailable: typeof linkedMediaBridge?.chooseProjectFiles === 'function',
 		desktopSessionMediaAvailable: typeof linkedMediaBridge?.resolveSesxMedia === 'function',
 		desktopAudioFilesAvailable: typeof linkedMediaBridge?.chooseAudioFiles === 'function',
+		desktopMediaFilesAvailable: typeof linkedMediaBridge?.chooseMediaFiles === 'function',
 		desktopMacroFilesAvailable: typeof linkedMediaBridge?.chooseAudioFiles === 'function'
 			&& typeof linkedMediaBridge?.prepareBatchSaveTarget === 'function',
 		desktopProjectSavingAvailable: Boolean(saveBridge),
@@ -169,6 +170,8 @@ export function createAudioEditorFileService(options = {}) {
 	async function chooseFiles(request = {}) {
 		const descriptors = !bridge && request.purpose === 'project' ? await linkedMediaBridge?.chooseProjectFiles?.()
 			: !bridge && request.purpose === 'audio' ? await linkedMediaBridge?.chooseAudioFiles?.(request.multiple === true)
+			: !bridge && (request.purpose === 'media' || request.purpose === 'audio-video')
+				? await linkedMediaBridge?.chooseMediaFiles?.(request.purpose, request.multiple === true)
 			: await bridge?.chooseFiles?.({
 				purpose: normalizePurpose(request.purpose, ['project', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut']),
 				...(request.multiple ? { multiple: true } : {}),
