@@ -47,6 +47,7 @@ interface ClipSpreadsheetPanelProps {
 	readonly copy: Readonly<Record<string, string>>;
 	readonly fileService?: {
 		readonly isDesktop: boolean;
+		readonly desktopMediaFilesAvailable?: boolean;
 		chooseFiles(request: { purpose: string; multiple: boolean }): Promise<readonly unknown[]>;
 		withReadDescriptors(descriptors: readonly unknown[], request: Record<string, never>, consume: (files: readonly File[]) => Promise<void>): Promise<unknown>;
 	};
@@ -247,7 +248,9 @@ function ClipSpreadsheetSurface({ controller, snapshot, copy, fileService }: Cli
 	async function chooseReferencedFiles(): Promise<void> {
 		const pending = pendingPaste;
 		if (!pending || blocked) return;
-		if (!fileService?.isDesktop) { filesRef.current?.click(); return; }
+		if (!fileService || (!fileService.isDesktop && !fileService.desktopMediaFilesAvailable)) {
+			filesRef.current?.click(); return;
+		}
 		try {
 			const descriptors = await fileService.chooseFiles({ purpose: 'audio-video', multiple: true });
 			await fileService.withReadDescriptors(descriptors, {}, async files => {

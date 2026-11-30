@@ -54,7 +54,7 @@ export default function AudacityRecoveryDialog({ fileService, open, copy, run, o
 		</>} />}
 	>
 		<p id="audacity-recovery-description">{copy.recoverAudacityProjectDescription}</p>
-		{fileService.isDesktop ? <Button variant="secondary" disabled={pending} onClick={choose}>{copy.recoverAudacityProjectFile}</Button>
+		{(fileService.isDesktop || fileService.desktopProjectFilesAvailable) ? <Button variant="secondary" disabled={pending} onClick={choose}>{copy.recoverAudacityProjectFile}</Button>
 			: <label><EditorControlLabel>{copy.recoverAudacityProjectFile}</EditorControlLabel><input type="file" accept=".aup3,.aup4,.aup4unsaved"
 				disabled={pending} onChange={(event) => { const file = event.currentTarget.files?.[0]; if (file) setFile(file); }} /></label>}
 		{name && <p>{name}</p>}

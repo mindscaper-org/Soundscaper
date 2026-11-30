@@ -5,6 +5,7 @@ import type { AudacityRecoveryInspection } from '../../audacity-recovery-inspect
 interface Descriptor { readonly id: string; readonly name: string }
 export interface AudacityRecoveryFiles {
 	readonly isDesktop: boolean;
+	readonly desktopProjectFilesAvailable?: boolean;
 	chooseFiles(request: { purpose: string; multiple: boolean }): Promise<readonly Descriptor[]>;
 	withReadDescriptors<T>(descriptors: readonly Descriptor[], options: { retainReads: boolean; signal: AbortSignal }, consume: (files: readonly File[]) => Promise<T>): Promise<T>;
 	releaseRead(id: string): Promise<unknown>;
