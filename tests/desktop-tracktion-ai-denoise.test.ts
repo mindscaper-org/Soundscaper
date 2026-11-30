@@ -127,7 +127,7 @@ test('Tracktion keeps the warmed model when the playback graph needs a second st
 	});
 	const parts: Uint8Array[] = [];
 	await writeTracktionPlaybackPcm(project, { async *readSourceChunks() {
-		yield { chunkIndex: 0, channels: [new Float32Array(480)] };
+		yield { index: 0, frames: 480, channels: [new Float32Array(480)] };
 	} }, async () => async bytes => { parts.push(bytes); });
 	const bytes = Buffer.concat(parts);
 	const archive = createScapeArchiveByteSource({ size: bytes.length, read: ({ offset, length }) => bytes.subarray(offset, offset + length) });
