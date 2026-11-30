@@ -54,11 +54,11 @@ export async function publishBlenderTracks(runtime: BlenderPublicationRuntime, r
 	};
 	assertCurrent();
 	if (!original) throw new Error('Blender export requires an open project.');
-	const project = projectTrackFolderMediaStateV12(projectForRuntimeConsumers(original));
+	const project = projectTrackFolderMediaStateV12(original);
 	const tracks = project.tracks.filter((track) => track.type === 'audio' && (track.clipIds?.length ?? 0) > 0);
 	if (tracks.length > BLENDER_TRACK_LIMIT) throw new Error(`Blender supports at most ${String(BLENDER_TRACK_LIMIT)} audio tracks per export.`);
 	const solo = project.tracks.some((track) => track.type === 'audio' && track.solo);
-	const endFrame = project.clips.reduce((end, clip) => Math.max(end, clip.timelineStartFrame + clip.durationFrames), 0);
+	const endFrame = projectForRuntimeConsumers(project).clips.reduce((end, clip) => Math.max(end, clip.timelineEndFrame), 0);
 	const prepared = tracks.map((track) => {
 		const snapshot = (runtime.stemProject ?? stemProject)(project, track.id);
 		const tail = runtime.tailFrames?.(snapshot, track.id) ?? effectTailFrames(snapshot, { trackId: track.id, includeMaster: false });

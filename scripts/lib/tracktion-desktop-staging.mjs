@@ -55,6 +55,7 @@ export async function stageTracktionEditorServices(sourceRoot, outputRoot, plugi
 		'tracktion-project-library-preload': join(sourceRoot, 'soundscaper-project-library-sandbox-preload.ts'),
 		'tracktion-assistance-preload': join(sourceRoot, 'tracktion-assistance-sandbox-preload.ts'),
 		'tracktion-ara-preload': join(sourceRoot, 'tracktion-ara-sandbox-preload.ts'),
+		'tracktion-blender-preload': join(sourceRoot, 'tracktion-blender-sandbox-preload.ts'),
 	};
 	await build({
 		entryPoints: preloads,

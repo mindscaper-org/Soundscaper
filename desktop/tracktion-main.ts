@@ -106,6 +106,8 @@ async function start(): Promise<void> {
 			linkedMedia,
 			pendingProjects,
 			policy,
+			blender: { addonPath: join(root, 'desktop/blender/soundscaper_blender.py'),
+				preloadPath: join(editorServicesRoot, 'tracktion-blender-preload.cjs') },
 			...(prepared ? { sharingStateRoot: storage?.stateRoot ?? profile, mcp: true } : {}),
 			...(assistance && { assistance }),
 			...(plugins ? { pluginLibrary: plugins.library, vamp: plugins.vamp, ara: plugins.ara } : {}),

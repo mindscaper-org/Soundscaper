@@ -20,8 +20,9 @@ export function createBlenderWorkspaceMenuPort(input: Readonly<{
 	copy: Readonly<Record<string, unknown>>;
 	run(action: () => unknown): unknown;
 }>): BlenderMenuPort | null {
-	if (!input.fileService.isDesktop || input.productId !== 'soundscaper') return null;
-	const bridge = (resolveAudioEditorDesktopBridge() as { blender?: BlenderBridge } | null)?.blender;
+	if (input.productId !== 'soundscaper') return null;
+	const bridge = (globalThis as typeof globalThis & { soundscaperTracktionBlender?: BlenderBridge }).soundscaperTracktionBlender
+		?? (input.fileService.isDesktop ? (resolveAudioEditorDesktopBridge() as { blender?: BlenderBridge } | null)?.blender : undefined);
 	if (!bridge) return null;
 	let entry = sessions.get(input.controller);
 	if (!entry) { entry = { session: null, pending: null, busy: false, disposed: false }; sessions.set(input.controller, entry); }

@@ -10,6 +10,7 @@ import { readClosedDomainArray, readClosedDomainRecord } from '../src/common/fou
 import { SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS } from '../src/soundscaper/editor-native-plugin-state.ts';
 import type { TracktionPlaybackArchiveProjection } from '../src/soundscaper/tracktion-edit-projection.ts';
 import type { TracktionOpenedProject, TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
+import { registerBlenderIpc } from './blender-ipc.ts';
 import { createTracktionArchiveUploads } from './tracktion-archive-uploads.ts';
 import { IPC, READ_CAPABILITY_PREFIX } from './constants.js';
 import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
@@ -65,6 +66,7 @@ export async function openTracktionWindow(options: {
 	readonly utilityEntry?: string;
 	readonly sharingStateRoot?: string;
 	readonly mcp?: true;
+	readonly blender?: { readonly addonPath: string; readonly preloadPath: string };
 	readonly show?: boolean;
 	readonly dialogs?: TracktionProjectDialogs;
 	readonly offlineEffects?: TracktionOfflineEffectHost;
@@ -103,6 +105,9 @@ export async function openTracktionWindow(options: {
 	});
 	const mcpPreload = options.mcp && browserSession.registerPreloadScript({
 		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-mcp-preload.cjs'),
+	});
+	const blenderPreload = options.blender && browserSession.registerPreloadScript({
+		type: 'frame', filePath: options.blender.preloadPath,
 	});
 
 	const window = new BrowserWindow({
@@ -185,6 +190,12 @@ export async function openTracktionWindow(options: {
 	const renders = registerTracktionSnapshotRenderIpc({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
 	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
 	const isActiveEditor = () => !window.isDestroyed() && window.webContents.getURL() === editorUrl;
+	const blender = options.blender && registerBlenderIpc({ handle, removeHandler, ownerFor,
+		isOwnerCurrent: owner => owner === documentOwner && isActiveEditor(),
+		windowFor: () => window,
+		dialog: { showOpenDialog: (_parent, settings) => dialog.showOpenDialog(window, settings) },
+		addonPath: options.blender.addonPath,
+	});
 	const mcp = options.mcp && registerDesktopMcpMain({ handle, removeHandler,
 		on: handle, off: removeHandler,
 		currentOwner: ownerFor, ownerFor,
@@ -219,7 +230,8 @@ export async function openTracktionWindow(options: {
 		pendingProjects.retire(retired);
 		effectAuthoring.revoke(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
-			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired), revokePluginOwner(retired), mcp?.revoke()]).catch(console.error);
+			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired),
+			revokePluginOwner(retired), mcp?.revoke(), blender?.revokeOwner(retired)]).catch(console.error);
 	}
 	const revokePluginOwner = (owner: object) => options.ara ? ara.revokeOwner(owner) : vamp.revokeOwner(owner);
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
@@ -259,6 +271,7 @@ export async function openTracktionWindow(options: {
 		if (araPreload) browserSession.unregisterPreloadScript(araPreload);
 		if (sharingPreload) browserSession.unregisterPreloadScript(sharingPreload);
 		if (mcpPreload) browserSession.unregisterPreloadScript(mcpPreload);
+		if (blenderPreload) browserSession.unregisterPreloadScript(blenderPreload);
 		sharing?.dispose();
 		ara.dispose();
 		documentLifetime.abort();
@@ -266,7 +279,7 @@ export async function openTracktionWindow(options: {
 		disposal = Promise.all([
 			service.dispose(), archives.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(),
 			effectAuthoring.dispose(), revokePluginOwner(documentOwner),
-			assistance?.dispose(), mcp?.dispose(),
+			assistance?.dispose(), mcp?.dispose(), blender?.dispose(),
 			libraryIpc.dispose().finally(() => options.projectLibrary.close()),
 		]).then(() => undefined);
 		return disposal;
