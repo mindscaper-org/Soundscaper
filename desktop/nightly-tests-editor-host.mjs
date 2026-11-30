@@ -20,7 +20,7 @@ export function startNightlyEditorHost({ app, dialog }, dependencies = {}) {
 	fileSystem.accessSync(plan.preload);
 	fileSystem.accessSync(plan.icon);
 	const metadata = JSON.parse(fileSystem.readFileSync(join(plan.productApp, 'desktop/product.json'), 'utf8'));
-	if (metadata.schemaVersion !== 1 || metadata.id !== plan.productId
+	if (![1, 2].includes(metadata.schemaVersion) || metadata.id !== plan.productId
 		|| typeof metadata.applicationVersion !== 'string' || !metadata.applicationVersion) {
 		throw new Error('The nightly editor package metadata is invalid.');
 	}

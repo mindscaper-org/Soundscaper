@@ -10,7 +10,7 @@ const environment = { SOUNDSCAPER_LOCAL_ASSISTANCE_REAL_MODELS: '1',
 	SOUNDSCAPER_LOCAL_ASSISTANCE_PRODUCT_ID: 'soundscaper', SOUNDSCAPER_PACKAGED_PRODUCT_ROOT: '/opt/products',
 	SOUNDSCAPER_LOCAL_ASSISTANCE_MODEL_CACHE: '/tmp/model-cache' };
 
-test('nightly editor host synchronously loads production main with isolated settings and actual product resources', async () => {
+for (const schemaVersion of [1, 2]) test(`nightly editor host synchronously loads schema ${schemaVersion} production main with isolated settings`, async () => {
 	const calls: unknown[][] = [];
 	const app = { setPath: (...args: unknown[]) => calls.push(['setPath', ...args]),
 		setAppPath: (path: string) => calls.push(['appPath', path]), getVersion: () => 'launcher-version' };
@@ -19,7 +19,7 @@ test('nightly editor host synchronously loads production main with isolated sett
 	let settings: unknown;
 	const plan = startNightlyEditorHost({ app, dialog }, { argv, environment, platform: 'linux', arch: 'x64',
 		fileSystem: { accessSync: (path: string) => calls.push(['verify', path]), mkdirSync: () => undefined,
-			readFileSync: () => JSON.stringify({ schemaVersion: 1, id: 'soundscaper', applicationVersion: '1.2.3' }),
+			readFileSync: () => JSON.stringify({ schemaVersion, id: 'soundscaper', applicationVersion: '1.2.3' }),
 			writeFileSync: (_path: string, value: string) => { settings = JSON.parse(value); } },
 		setResourcesPath: (path: string) => calls.push(['resources', path]),
 		loadMain: (path: string) => {
