@@ -51,8 +51,9 @@ export async function resolveApplicationRoute(scope = globalThis) {
 		const environment = await desktop.getEnvironment();
 		return createRoute(BUILT_PRODUCT_ID, environment?.locale, true, true);
 	}
-	if (BUILT_PRODUCT_ID === 'soundscaper' && scope.soundscaperTracktion?.openPlayback) {
-		return createRoute(BUILT_PRODUCT_ID, 'en', true, true);
+	if (BUILT_PRODUCT_ID === 'soundscaper' && typeof scope.soundscaperTracktion?.request === 'function') {
+		const environment = await scope.soundscaperTracktionShell?.getEnvironment?.();
+		return createRoute(BUILT_PRODUCT_ID, environment?.locale, true, true);
 	}
 	if (isTransferRoutePath(scope.location?.pathname)) return mountTransferDocument(scope);
 	if (scope.location?.pathname === '/') {

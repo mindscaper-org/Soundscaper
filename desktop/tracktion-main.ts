@@ -7,10 +7,13 @@ import { takeCoverage } from 'node:v8';
 
 import { app, Menu, type BrowserWindow } from 'electron/main';
 
+import { IPC } from './constants.js';
 import { configureDesktopStorage } from './desktop-storage-bootstrap.ts';
 import { exitAfterCoverageCheckpoint } from './coverage-checkpoint-exit.mjs';
+import { DesktopSettingsStore } from './settings.js';
 import type { TracktionAraRuntime } from './tracktion-ara-ipc.ts';
 import { probeTracktionDesktop, tracktionSmokeProfile } from './tracktion-desktop-smoke.ts';
+import { prepareTracktionDesktopShell } from './tracktion-desktop-shell.ts';
 import { prepareTracktionAssistance } from './tracktion-assistance.ts';
 import type { openTracktionLinkedMedia as OpenTracktionLinkedMedia, TracktionLinkedMedia } from './tracktion-linked-media.ts';
 import { createTracktionPendingProjects } from './tracktion-pending-projects.ts';
@@ -19,6 +22,7 @@ import { openTracktionWindow, registerTracktionScheme } from './tracktion-window
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import type { TracktionVampRuntime } from './tracktion-vamp-ipc.ts';
 import { loadWindowsManagedPolicy } from './windows-managed-policy.ts';
+import { installDesktopApplicationMenu } from './window-chrome.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const development = !app.isPackaged;
@@ -70,7 +74,6 @@ async function start(): Promise<void> {
 	storage?.prepareBeforeReady();
 	if (storage) await storage.migrate();
 	await app.whenReady();
-	Menu.setApplicationMenu(null);
 	const peerName = process.platform === 'win32' ? 'soundscaper_tracktion_peer.exe' : 'soundscaper_tracktion_peer';
 	const smokeProject = smokeProfile ? join(smokeProfile, 'Project') : null;
 	let editor: Awaited<ReturnType<typeof openTracktionWindow>> | undefined;
@@ -80,7 +83,15 @@ async function start(): Promise<void> {
 	let linkedMedia: TracktionLinkedMedia | undefined;
 	try {
 		const policy = await loadWindowsManagedPolicy({ productId: 'soundscaper' });
-		const assistance = prepared ? await prepareTracktionAssistance(root, resources, profile, policy, storage) : undefined;
+		const settings = new DesktopSettingsStore(join(storage?.configRoot ?? profile, 'desktop-settings.json'));
+		await settings.load([app.getLocale(), ...app.getPreferredSystemLanguages()], policy.desktopPreferences);
+		const shell = await prepareTracktionDesktopShell({ desktopRoot: join(root, 'desktop'), settings, policy, prepared,
+			preloadPath: join(editorServicesRoot, 'tracktion-shell-preload.cjs'), portable: storage?.portable ?? false,
+			stateRoot: storage?.stateRoot ?? profile, checkUpdatesOnStartup: storage !== null });
+		const assistance = prepared ? await prepareTracktionAssistance(root, resources, profile, policy, storage, settings) : undefined;
+		installDesktopApplicationMenu({ Menu, appName: 'Soundscaper', platform: process.platform, onPreferences: () => {
+			if (editor && !editor.window.isDestroyed()) editor.window.webContents.send(IPC.menuCommand, { command: 'preferences' });
+		} });
 		const libraryEntry = join(editorServicesRoot, 'tracktion-project-library.mjs');
 		const { openTracktionProjectLibrary } = await import(pathToFileURL(libraryEntry).href) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
 		library = await openTracktionProjectLibrary({
@@ -106,6 +117,7 @@ async function start(): Promise<void> {
 			linkedMedia,
 			pendingProjects,
 			policy,
+			shell,
 			blender: { addonPath: join(root, 'desktop/blender/soundscaper_blender.py'),
 				preloadPath: join(editorServicesRoot, 'tracktion-blender-preload.cjs') },
 			...(prepared ? { sharingStateRoot: storage?.stateRoot ?? profile, mcp: true } : {}),

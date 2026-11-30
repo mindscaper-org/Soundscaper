@@ -38,6 +38,7 @@ export function resolveAudioEditorDesktopBridge(scope = globalThis) {
 export function createAudioEditorFileService(options = {}) {
 	const scope = options.scope || globalThis;
 	const bridge = options.bridge === undefined ? resolveAudioEditorDesktopBridge(scope) : options.bridge;
+	const hostBridge = bridge ?? options.hostBridge ?? null;
 	const linkedMediaBridge = bridge ?? options.linkedMediaBridge ?? null;
 	const saveBridge = typeof linkedMediaBridge?.chooseSaveTarget === 'function' ? linkedMediaBridge : null;
 	const mcpBridge = (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) ? options.mcpBridge ?? bridge : null;
@@ -70,6 +71,7 @@ export function createAudioEditorFileService(options = {}) {
 	return Object.freeze({
 		kind: isDesktop ? 'desktop' : 'browser',
 		isDesktop,
+		desktopHostAvailable: typeof hostBridge?.getEnvironment === 'function',
 		desktopProjectFilesAvailable: typeof linkedMediaBridge?.chooseProjectFiles === 'function',
 		desktopSessionMediaAvailable: typeof linkedMediaBridge?.resolveSesxMedia === 'function',
 		desktopAudioFilesAvailable: typeof linkedMediaBridge?.chooseAudioFiles === 'function',
@@ -101,7 +103,7 @@ export function createAudioEditorFileService(options = {}) {
 		chooseLinkedAudioOriginal: linkedOriginals.chooseAudio,
 		releaseLinkedAudioOriginal: linkedOriginals.releaseAudio,
 		cpuProfiler: bridge?.cpuProfiler,
-		getEnvironment: () => bridge?.getEnvironment?.() ?? null,
+		getEnvironment: () => hostBridge?.getEnvironment?.() ?? null,
 		rememberProjectFile: (value) => linkedMediaBridge?.rememberProjectFile?.(value) ?? null,
 		restoreProjectFile: (value) => linkedMediaBridge?.restoreProjectFile?.(value) ?? null,
 		temporaryDataStatus: () => bridge?.temporaryDataStatus?.() ?? null,
@@ -136,7 +138,7 @@ export function createAudioEditorFileService(options = {}) {
 		createDownload,
 		signalReady: () => linkedMediaBridge?.signalReady?.(),
 		respondToClose: (request) => linkedMediaBridge?.respondToClose?.(request),
-		setLocale: (locale) => bridge?.setLocale?.(locale),
+		setLocale: (locale) => hostBridge?.setLocale?.(locale),
 		getExternalFfmpegStatus: () => linkedMediaBridge?.getExternalFfmpegStatus?.() ?? null,
 		chooseExternalFfmpeg: () => linkedMediaBridge?.chooseExternalFfmpeg?.() ?? null,
 		clearExternalFfmpeg: () => linkedMediaBridge?.clearExternalFfmpeg?.() ?? null,
@@ -155,17 +157,17 @@ export function createAudioEditorFileService(options = {}) {
 		readDesktopVideoCodecOutput: (request) => bridge?.readDesktopVideoCodecOutput?.(request) ?? null,
 		deleteDesktopVideoCodecOperation: (request) => bridge?.deleteDesktopVideoCodecOperation?.(request) ?? null,
 		cancelDesktopVideoCodecOperation: (operationId) => bridge?.cancelDesktopVideoCodecOperation?.(operationId) ?? null,
-		runWindowAction: (action) => bridge?.runWindowAction?.(action),
+		runWindowAction: (action) => hostBridge?.runWindowAction?.(action),
 		readNativeTierControls: nativeTierControlsAvailable ? () => bridge.readNativeTierControls() : undefined,
 		applyNativeTierControl: nativeTierControlsAvailable ? (request) => bridge.applyNativeTierControl(request) : undefined,
-		checkForUpdates: () => bridge?.checkForUpdates?.(),
-		updatePreferences: (enabled) => bridge?.updatePreferences?.(enabled),
-		openExternal: (destination) => bridge?.openExternal?.(destination),
-		editText: (command) => bridge?.editText?.(command),
+		checkForUpdates: () => hostBridge?.checkForUpdates?.(),
+		updatePreferences: (enabled) => hostBridge?.updatePreferences?.(enabled),
+		openExternal: (destination) => hostBridge?.openExternal?.(destination),
+		editText: (command) => hostBridge?.editText?.(command),
 		onOpenProject: (listener) => subscribeBridgeEvent(linkedMediaBridge, 'onOpenProject', listener),
-		onMenuCommand: (listener) => subscribeBridgeEvent(bridge, 'onMenuCommand', listener),
+		onMenuCommand: (listener) => subscribeBridgeEvent(hostBridge, 'onMenuCommand', listener),
 		onCloseRequested: (listener) => subscribeBridgeEvent(linkedMediaBridge, 'onCloseRequested', listener),
-		onWindowStateChanged: (listener) => subscribeBridgeEvent(bridge, 'onWindowStateChanged', listener),
+		onWindowStateChanged: (listener) => subscribeBridgeEvent(hostBridge, 'onWindowStateChanged', listener),
 	});
 	async function chooseFiles(request = {}) {
 		const descriptors = !bridge && request.purpose === 'project' ? await linkedMediaBridge?.chooseProjectFiles?.()

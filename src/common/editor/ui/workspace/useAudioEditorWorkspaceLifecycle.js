@@ -182,7 +182,7 @@ export function useAudioEditorWorkspaceLifecycle({
 		};
 	}, [controller, productId, publishWorkspaceSwitcherState, run, switcherOptions]);
 	useEffect(() => {
-		if (fileService.isDesktop) return undefined;
+		if (fileService.isDesktop || fileService.desktopHostAvailable) return undefined;
 		let revision = 0;
 		const handleLocaleRequest = (event) => {
 			if (!event.cancelable || event.detail?.productId !== productId) return;
@@ -206,9 +206,9 @@ export function useAudioEditorWorkspaceLifecycle({
 			revision += 1;
 			globalThis.removeEventListener?.('scape:locale-navigation-request', handleLocaleRequest);
 		};
-	}, [controller, fileService.isDesktop, onError, productId]);
+	}, [controller, fileService.desktopHostAvailable, fileService.isDesktop, onError, productId]);
 	useEffect(() => {
-		if (!fileService.isDesktop) return undefined;
+		if (!fileService.isDesktop && !fileService.desktopHostAvailable) return undefined;
 		let active = true;
 		Promise.resolve(fileService.getEnvironment())
 			.then((environment) => {

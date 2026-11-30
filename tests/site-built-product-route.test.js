@@ -57,6 +57,15 @@ test('the built product decides the desktop route', async () => {
 	});
 });
 
+test('the Tracktion desktop editor uses its persisted locale through the scoped shell', async () => {
+	const route = await resolveApplicationRoute({
+		soundscaperTracktion: { request() {} },
+		soundscaperTracktionShell: { getEnvironment: async () => ({ locale: 'de' }) },
+		location: { pathname: '/' },
+	});
+	assert.deepEqual(route, { productId: 'soundscaper', locale: 'de', direction: 'ltr', embedded: true, desktop: true });
+});
+
 test('the web route resolves through the built product', async () => {
 	const route = await resolveApplicationRoute({ location: { pathname: '/framescaper/embed/de/' } });
 	assert.deepEqual(route, {

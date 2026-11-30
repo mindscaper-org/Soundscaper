@@ -25,14 +25,9 @@ export type TracktionAssistance = (
 
 /** Load the prepared application’s authenticated model and runtime services. */
 export async function prepareTracktionAssistance(root: string, resourcesRoot: string, profile: string, policy: ManagedPolicy,
-	storage: Storage | null): Promise<TracktionAssistance> {
+	storage: Storage | null, settings: DesktopSettingsStore): Promise<TracktionAssistance> {
 	const fromDesktop = (name: string) => pathToFileURL(join(root, 'desktop', name)).href;
-	const [{ registerAssistance }, { DesktopSettingsStore: Settings }] = await Promise.all([
-		import(fromDesktop('assistance-registration.mjs')) as Promise<{ registerAssistance: RegisterAssistance }>,
-		import(fromDesktop('settings.js')) as Promise<{ DesktopSettingsStore: typeof DesktopSettingsStore }>,
-	]);
-	const settings = new Settings(join(storage?.configRoot ?? profile, 'desktop-settings.json'));
-	await settings.load([app.getLocale(), ...app.getPreferredSystemLanguages()], policy.desktopPreferences);
+	const { registerAssistance } = await import(fromDesktop('assistance-registration.mjs')) as { registerAssistance: RegisterAssistance };
 	return (window, editorUrl, { handle, on }, ownerFor) => {
 		const windowFor = () => window.isDestroyed() ? null : window;
 		let codecs: Awaited<ReturnType<typeof registerTracktionDesktopCodecs>> | undefined;

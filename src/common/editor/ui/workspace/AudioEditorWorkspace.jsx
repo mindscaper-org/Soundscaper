@@ -189,7 +189,7 @@ const DEFERRED_WEB_VCR_PANEL_ID = 'web-vcr'; export default function AudioEditor
 		return run(() => controller.actions.preferences.movePanel(panelId, placement));
 	}, [controller, run]);
 	const toggleFullscreen = useCallback(() => {
-		if (fileService.isDesktop) return fileService.runWindowAction('toggle-fullscreen');
+		if (fileService.isDesktop || fileService.desktopHostAvailable) return fileService.runWindowAction('toggle-fullscreen');
 		setIsFullscreen((current) => !current);
 		return undefined;
 	}, [fileService]);
@@ -346,7 +346,7 @@ const DEFERRED_WEB_VCR_PANEL_ID = 'web-vcr'; export default function AudioEditor
 		return () => cancelAnimationFrame(frame);
 	}, [currentProjectSession, projectBinSearchReveal]);
 	const openExternal = useCallback((url) => {
-		if (fileService.isDesktop) return fileService.openExternal(desktopExternalDestination(url));
+		if (fileService.isDesktop || fileService.desktopHostAvailable) return fileService.openExternal(desktopExternalDestination(url));
 		const opened = globalThis.open?.(url, '_blank', 'noopener,noreferrer');
 		if (opened) opened.opener = null;
 		return undefined;

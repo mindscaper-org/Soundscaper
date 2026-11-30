@@ -39,9 +39,11 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 			soundscaperLinkedMediaDesktop?: object;
 			soundscaperTracktionModels?: object;
 			soundscaperTracktionMcp?: object;
+			soundscaperTracktionShell?: object;
 		};
 		return createAudioEditorFileService({ linkedMediaBridge: desktop.soundscaperLinkedMediaDesktop, assistanceBridge: desktop.soundscaperTracktionModels,
-			...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) ? { mcpBridge: desktop.soundscaperTracktionMcp } : {}) });
+			...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
+				? { mcpBridge: desktop.soundscaperTracktionMcp, hostBridge: desktop.soundscaperTracktionShell } : {}) });
 	},
 	createEnvironment(fileService) {
 		return createTracktionEditorProjectEnvironment({

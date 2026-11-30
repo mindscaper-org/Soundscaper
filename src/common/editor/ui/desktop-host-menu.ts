@@ -68,7 +68,7 @@ export interface DesktopHostMenuInput {
 	readonly platform?: string;
 	readonly productId: 'soundscaper' | 'framescaper';
 	readonly productName: string;
-	readonly snapshot: DesktopNativeTierControls;
+	readonly snapshot: DesktopNativeTierControls | null;
 	applyNativeTierControl(action: DesktopNativeTierControlAction, enabled?: boolean): void;
 	runWindowAction(action: DesktopWindowAction): void;
 	checkForUpdates(): void;
@@ -114,22 +114,25 @@ export function createDesktopHostMenuItems(input: DesktopHostMenuInput | null, s
 	const apply = (action: DesktopNativeTierControlAction, enabled?: boolean) => () => {
 		input.applyNativeTierControl(action, enabled);
 	};
-	return Object.freeze({
-		view: Object.freeze(input.development ? [
-			item('desktop-reload', input.copy.reloadApplication, () => input.runWindowAction('reload'), 'F5'),
-			item('desktop-toggle-dev-tools', input.copy.toggleDeveloperTools, () => input.runWindowAction('toggle-dev-tools'), 'F12'),
-		] : []),
-		tools: Object.freeze([item('desktop-services', input.copy.desktopServices, undefined, undefined, [
+	const tools = [
+		...(input.snapshot ? [
 			item('desktop-clear-audio-helper-quarantine', input.copy.clearAudioHelperQuarantine,
 				apply('clear-audio-helper-quarantine')),
 			checkedItem('desktop-discover-native-effects', input.copy.discoverNativeEffects,
 				input.snapshot.nativeEffectDiscoveryEnabled,
 				apply('set-native-effect-discovery-enabled', !input.snapshot.nativeEffectDiscoveryEnabled)),
-			...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
-				&& input.productId === 'soundscaper' && input.openMcpConnection ? [
+		] : []),
+		...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
+			&& input.productId === 'soundscaper' && input.openMcpConnection ? [
 				desktopMcpItem(input.copy, input.openMcpConnection),
 			] : []),
-		])]),
+	];
+	return Object.freeze({
+		view: Object.freeze(input.development ? [
+			item('desktop-reload', input.copy.reloadApplication, () => input.runWindowAction('reload'), 'F5'),
+			item('desktop-toggle-dev-tools', input.copy.toggleDeveloperTools, () => input.runWindowAction('toggle-dev-tools'), 'F12'),
+		] : []),
+		tools: Object.freeze(tools.length ? [item('desktop-services', input.copy.desktopServices, undefined, undefined, tools)] : []),
 		help: Object.freeze([
 			documentedItem('desktop-product-help', `desktop-product-help-${input.productId}`,
 				input.copy.productHelp.replace('{product}', input.productName), () => input.openExternal('help')),

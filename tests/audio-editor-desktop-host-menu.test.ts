@@ -102,6 +102,22 @@ test('web has no desktop host rows and packaged desktop hides development comman
 	assert.equal(menus.help.length, 3);
 });
 
+test('Tracktion shell commands do not require the retired native-helper controls', () => {
+	const events: string[] = [];
+	const menus = createDesktopHostMenuItems({
+		copy: copy(), development: true, productId: 'soundscaper', productName: 'Soundscaper',
+		snapshot: null,
+		applyNativeTierControl: () => assert.fail('Tracktion has no legacy native tier'),
+		runWindowAction: (action) => { events.push(action); },
+		checkForUpdates: () => { events.push('updates'); },
+		openExternal: (destination) => { events.push(destination); },
+		openMcpConnection: () => { events.push('mcp'); },
+	});
+	assert.deepEqual(menus.tools.flatMap((row) => row.items?.map(({ id }) => id)), ['desktop-mcp-connection']);
+	for (const item of [...menus.view, ...menus.help, ...menus.tools.flatMap(row => row.items ?? [])]) item.onClick?.();
+	assert.deepEqual(events, ['reload', 'toggle-dev-tools', 'help', 'updates', 'source', 'mcp']);
+});
+
 test('Soundscaper desktop keeps MCP under Tools > Desktop services', () => {
 	let opened = 0;
 	const input = {

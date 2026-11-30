@@ -18,6 +18,7 @@ import {
 interface DesktopHostFileService extends DesktopNativeTierControlsBridge {
 	readonly bridge?: SoundscaperNativeServicesBridge | null;
 	readonly isDesktop: boolean;
+	readonly desktopHostAvailable?: boolean;
 	runWindowAction(action: DesktopWindowAction): unknown;
 	checkForUpdates(): unknown;
 	openExternal(destination: 'help' | 'source'): unknown;
@@ -26,7 +27,7 @@ interface DesktopHostFileService extends DesktopNativeTierControlsBridge {
 export interface DesktopHostMenuRuntime {
 	readonly development: boolean;
 	readonly platform?: string;
-	readonly snapshot: typeof PENDING_DESKTOP_NATIVE_TIER_CONTROLS;
+	readonly snapshot: typeof PENDING_DESKTOP_NATIVE_TIER_CONTROLS | null;
 	applyNativeTierControl(action: DesktopNativeTierControlAction, enabled?: boolean): void;
 	runWindowAction(action: DesktopWindowAction): void;
 	checkForUpdates(): void;
@@ -70,12 +71,12 @@ export function useDesktopHostMenuRuntime({
 		);
 		return () => globalThis.clearInterval(interval);
 	}, [onError, store]);
-	return useMemo(() => store === null ? null : Object.freeze({
+	return useMemo(() => store === null && !fileService.desktopHostAvailable ? null : Object.freeze({
 		development,
 		platform,
-		snapshot: snapshot ?? PENDING_DESKTOP_NATIVE_TIER_CONTROLS,
+		snapshot: store ? snapshot ?? PENDING_DESKTOP_NATIVE_TIER_CONTROLS : null,
 		applyNativeTierControl: (action: DesktopNativeTierControlAction, enabled?: boolean) => {
-			void store.apply(action, enabled).then(() => {
+			void store?.apply(action, enabled).then(() => {
 				if (productId !== 'soundscaper' || !fileService.bridge) return undefined;
 				return soundscaperNativeServicesStoreFor(fileService.bridge).refresh();
 			}).catch(onError);

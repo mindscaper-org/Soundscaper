@@ -23,6 +23,7 @@ import { tracktionAiDenoiseHost } from './tracktion-ai-denoise-port.ts';
 import { registerTracktionAraIpc, type TracktionAraRuntime } from './tracktion-ara-ipc.ts';
 import type { TracktionAssistance } from './tracktion-assistance.ts';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
+import type { prepareTracktionDesktopShell } from './tracktion-desktop-shell.ts';
 import { registerTracktionEffectAuthoringIpc, TRACKTION_EFFECT_AUTHORING } from './tracktion-effect-authoring-ipc.ts';
 import { createTracktionLiveInputService, tracktionLiveInputChannels } from './tracktion-live-input.ts';
 import type { TracktionLinkedMedia } from './tracktion-linked-media.ts';
@@ -67,6 +68,7 @@ export async function openTracktionWindow(options: {
 	readonly sharingStateRoot?: string;
 	readonly mcp?: true;
 	readonly blender?: { readonly addonPath: string; readonly preloadPath: string };
+	readonly shell?: Awaited<ReturnType<typeof prepareTracktionDesktopShell>>;
 	readonly show?: boolean;
 	readonly dialogs?: TracktionProjectDialogs;
 	readonly offlineEffects?: TracktionOfflineEffectHost;
@@ -108,6 +110,9 @@ export async function openTracktionWindow(options: {
 	});
 	const blenderPreload = options.blender && browserSession.registerPreloadScript({
 		type: 'frame', filePath: options.blender.preloadPath,
+	});
+	const shellPreload = options.shell && browserSession.registerPreloadScript({
+		type: 'frame', filePath: options.shell.preloadPath,
 	});
 
 	const window = new BrowserWindow({
@@ -162,6 +167,7 @@ export async function openTracktionWindow(options: {
 		},
 	};
 	const { handle } = createTrustedDesktopIpc({ ipcMain, ...trust });
+	const host = options.shell?.register(window, editorUrl, handle);
 	handle(IPC.windowCloseReady, () => { closeReady = true; });
 	handle(IPC.respondToClose, (_event, value) => {
 		const reason = windowClose.respond(value as Parameters<DesktopMainWindowClose['respond']>[0]);
@@ -272,6 +278,8 @@ export async function openTracktionWindow(options: {
 		if (sharingPreload) browserSession.unregisterPreloadScript(sharingPreload);
 		if (mcpPreload) browserSession.unregisterPreloadScript(mcpPreload);
 		if (blenderPreload) browserSession.unregisterPreloadScript(blenderPreload);
+		if (shellPreload) browserSession.unregisterPreloadScript(shellPreload);
+		host?.dispose();
 		sharing?.dispose();
 		ara.dispose();
 		documentLifetime.abort();
@@ -288,6 +296,7 @@ export async function openTracktionWindow(options: {
 	try {
 		await assistance?.ready;
 		await window.loadURL(editorUrl);
+		void host?.startup().catch((error: unknown) => console.error('Desktop update failed:', error));
 	} catch (error) {
 		window.destroy();
 		await dispose();

@@ -100,8 +100,7 @@ export function createWorkspaceApplicationMenus({
 	const installPrompt = applicationInstallPromptCapture();
 	const openMcpConnection = (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
 		&& productId === 'soundscaper' && fileService.desktopMcpAvailable ? () => openSurface('desktop-mcp') : undefined;
-	const desktopHost = createDesktopHostMenuItems(fileService.isDesktop !== true
-		|| desktopHostRuntime === null || desktopHostRuntime === undefined ? null : {
+	const desktopHost = createDesktopHostMenuItems(desktopHostRuntime == null ? null : {
 		...desktopHostRuntime,
 		copy,
 		productId,
@@ -151,7 +150,7 @@ export function createWorkspaceApplicationMenus({
 				openDiagnostics: () => openSurface('local-diagnostics'),
 				installAvailable: () => installAvailable ?? installPrompt.available(),
 				installApplication: () => run(() => installPrompt.prompt()),
-				downloadDesktop: fileService.isDesktop ? undefined : () => openExternal(desktopDownloadUrl(productId)),
+				downloadDesktop: fileService.desktopHostAvailable || fileService.isDesktop ? undefined : () => openExternal(desktopDownloadUrl(productId)),
 				openLocalModels: fileService.isDesktop || resolveLocalModelManagerBridge(fileService.bridge)
 					? () => openSurface('local-models') : undefined,
 				openLocalAssistance: fileService.isDesktop || fileService.localAssistanceAvailable ? (request = { mode: 'advanced' }) => openSurface(assistanceDialogSurface(request)) : undefined,
@@ -423,7 +422,7 @@ export function createWorkspaceApplicationMenus({
 					about: () => setDialog('about'),
 				},
 		});
-	return fileService.isDesktop ? withoutInstallApplicationEntry(menus) : exposeWebDesktopCommands(menus, {
+	return fileService.isDesktop || fileService.desktopHostAvailable ? withoutInstallApplicationEntry(menus) : exposeWebDesktopCommands(menus, {
 		productId, copy, locale, organization: snapshot.preferences?.effects?.menuOrganization,
 		onUnavailable: () => openSurface('web-desktop-feature'),
 	});

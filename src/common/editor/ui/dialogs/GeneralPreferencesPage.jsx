@@ -70,10 +70,14 @@ export default function GeneralPreferencesPage({
 	const selectLocale = (value) => {
 		const request = ++localeRequestRef.current;
 		if (value === locale) return;
-		if (fileService.isDesktop) {
+		if (fileService.isDesktop || fileService.desktopHostAvailable) {
 			run(async () => {
 				await controller.actions.project.flush();
 				if (request !== localeRequestRef.current) return;
+				if (fileService.desktopHostAvailable && globalThis.location) {
+					rememberLocaleProjectHandoff({ storage: () => globalThis.sessionStorage,
+						location: () => globalThis.location, now: () => Date.now() }, productId, snapshot.project?.id, globalThis.location.href);
+				}
 				await fileService.setLocale(value);
 			});
 			return;
@@ -145,7 +149,7 @@ export default function GeneralPreferencesPage({
 			</PreferencePanel>
 			<Separator />
 			<SavingPreferencesPanel controller={controller} preferences={snapshot.preferences.saving} copy={copy} desktop={fileService.isDesktop || fileService.desktopProjectSavingAvailable} run={run} />
-			{fileService.isDesktop && (
+			{(fileService.isDesktop || fileService.desktopHostAvailable) && (
 				<>
 					<Separator />
 					<DesktopUpdatePreferencesPanel fileService={fileService} copy={copy} run={run} />
