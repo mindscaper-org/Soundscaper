@@ -54,6 +54,7 @@ export function legacyMidiInstrumentPlugin(waveform: number, id: number,
 	} = {}): string {
 	return element('PLUGIN', { id, type: '4osc', enabled: true, waveShape1: waveform,
 		ampAttack: Math.max(.001, .002 / rate), ampRelease: Math.max(.001, .012 / rate), ampSustain: 100, masterLevel: -12,
+		soundscaperResetOscillatorPhase: true,
 		...(transpose !== 0 && { soundscaperTranspose: transpose }),
 		...(panic && { soundscaperMidiPanic: true }), ...(exactSwitches && { soundscaperMidiSwitches: true }) },
 		[mix, bend].join('') || undefined);

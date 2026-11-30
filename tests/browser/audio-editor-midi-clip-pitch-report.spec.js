@@ -9,6 +9,25 @@ import { parseMidiFile, writeMidiFile } from '../../src/common/editor/midi-file.
 
 test.use({ bypassCSP: true });
 
+test('consecutive Tracktion exports retain the same built-in MIDI waveform', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await observeTracktionRenders(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	const rate = 48_000, end = 12_000;
+	const buffer = Buffer.from(writeMidiFile({ sampleRate: rate, tempos: [], signatures: [], tracks: [{
+		name: 'Repeatable tone', durationFrames: end, notes: [
+			{ id: 'note', pitch: 69, startFrame: 0, durationFrames: end, channel: 0, velocity: 100 },
+		],
+	}] }));
+	await importFiles(editor, [{ name: 'Repeatable tone.mid', mimeType: 'audio/midi', buffer }]);
+	const first = await exportSamples(page, editor);
+	const repeat = await exportSamples(page, editor);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end }, { start: 0, end }]);
+	expect(first).toHaveLength(end);
+	expect(Math.max(...first.map(Math.abs))).toBeGreaterThan(.04);
+	expect(first.every((sample, frame) => sample === repeat[frame])).toBe(true);
+});
+
 // Neutral/linked report variants retain real source PCM and store/Scape/file custody in audio-editor-midi-conductor-channel-custody.test.ts.
 for (const ratio of [2]) test(`MIDI linked pitch finishing report speed ${ratio}`, async ({ page }) => {
 	await disableNativeSavePicker(page);

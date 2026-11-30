@@ -108,7 +108,38 @@ function(soundscaper_prepare_tracktion_midi_note_stops source destination)
 		message(FATAL_ERROR "The Tracktion MIDI note stop patches no longer match")
 	endif()
 	soundscaper_patch_tracktion_midi_pitch("${source}" "${destination}" "${patched}" pitch)
-	file(CONFIGURE OUTPUT "${destination}/${plugin}" CONTENT "${pitch}" @ONLY)
+	soundscaper_patch_tracktion_midi_oscillator_phase("${source}" "${destination}" "${pitch}" deterministic)
+	file(CONFIGURE OUTPUT "${destination}/${plugin}" CONTENT "${deterministic}" @ONLY)
+endfunction()
+
+function(soundscaper_patch_tracktion_midi_oscillator_phase source destination input output)
+	set(oscillators "modules/tracktion_engine/utilities/tracktion_Oscillators")
+	soundscaper_patch_tracktion_source("${source}" "${destination}" "${oscillators}.h"
+		"6d92d9bf09873cd52d28da28a7c8592ba1ff1c2558b768a7fcc1a5a4ff5ab79d"
+		"    MultiVoiceOscillator (int maxVoices = 8);\n\n    void start();"
+		"    MultiVoiceOscillator (int maxVoices = 8);\n\n    void start (bool resetPhase = false);")
+	soundscaper_patch_tracktion_source("${source}" "${destination}" "${oscillators}.cpp"
+		"0020bb36b06b7c873667d85891eab2aa60c89f5a5f3b21b3df630077ac626ab4"
+		[=[void MultiVoiceOscillator::start()
+{
+    for (int i = 0; i < oscillators.size(); i += 2)
+    {
+        const float phase = random.nextFloat();]=]
+		[=[void MultiVoiceOscillator::start (bool resetPhase)
+{
+    for (int i = 0; i < oscillators.size(); i += 2)
+    {
+        const float phase = resetPhase ? 0.0f : random.nextFloat();]=])
+	string(REPLACE [=[    FourOscVoice (FourOscPlugin& s) : synth (s)]=]
+		[=[    FourOscVoice (FourOscPlugin& s)
+        : synth (s), resetOscillatorPhase (bool (s.state.getProperty ("soundscaperResetOscillatorPhase", false)))]=] voice "${input}")
+	string(REPLACE "    FourOscPlugin& synth;" "    FourOscPlugin& synth;\n    const bool resetOscillatorPhase;" state "${voice}")
+	string(REPLACE "            for (auto& o : oscillators)\n                o.start();"
+		"            for (auto& o : oscillators)\n                o.start (resetOscillatorPhase);" patched "${state}")
+	if(voice STREQUAL input OR state STREQUAL voice OR patched STREQUAL state)
+		message(FATAL_ERROR "The Tracktion MIDI oscillator phase patches no longer match")
+	endif()
+	set(${output} "${patched}" PARENT_SCOPE)
 endfunction()
 
 function(soundscaper_patch_tracktion_midi_pitch source destination input output)

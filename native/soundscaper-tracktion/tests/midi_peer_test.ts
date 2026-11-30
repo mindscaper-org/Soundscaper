@@ -15,6 +15,38 @@ import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-leg
 import { assertTone, legacyMidiArchive } from './midi_fixture.ts';
 import { waveData } from './wave_fixture.ts';
 
+test('the built-in MIDI instrument renders identical PCM on repeated export', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000, durationFrames = 12_000;
+	const clip = createMidiClip({ id: 'clip', sourceId: 'source', durationFrames,
+		notes: [{ id: 'note', pitch: 69, startFrame: 0, durationFrames, channel: 0, velocity: 100 }] });
+	const project = createSoundscaperProject({ sampleRate, clips: [clip],
+		sources: [{ id: 'source', sampleRate, frameCount: durationFrames, channelCount: 1 }],
+		tracks: [createMidiTrack({ id: 'keys', instrument: 'sine', clipIds: [clip.id] })] });
+	const { edit } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const root = await mkdtemp(join(tmpdir(), 'tracktion-midi-phase-'));
+	const projectDirectory = join(root, 'edit'), exchangeDirectory = join(root, 'exchange');
+	const output = join(exchangeDirectory, 'output');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
+		await writeFile(join(projectDirectory, 'project.tracktionedit'), edit);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			const render = async (key: string) => {
+				const asset = key.repeat(16);
+				await peer.request({ kind: 'renderPcm', revision: 0, start: 0, end: durationFrames, asset });
+				return waveData(await readFile(join(output, asset + '.wav')));
+			};
+			const first = await render('91');
+			const second = await render('92');
+			assert.equal(first.length, durationFrames * 8);
+			assert.ok(first.some(byte => byte !== 0), 'the exported MIDI note is audible');
+			assert.ok(first.equals(second), 'unchanged MIDI must export identical Float32 samples');
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 for (const withGain of [false, true]) test(
 	`a MIDI fade ${withGain ? 'and gain envelope leave' : 'leaves'} an overlapping oscillator audible through the shared track delay`, async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
