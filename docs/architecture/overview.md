@@ -260,7 +260,8 @@ projects or ranges surface an error in the editor. Cut preview and
 pitch-preserving playback read Tracktion-rendered PCM.
 The Soundscaper product build excludes the shared Web Audio timeline renderers,
 the live playback graph builder, and its clip, loop, and scrub scheduling paths.
-Soundscaper excludes the Web Audio project effect loader. The selection
+Soundscaper also excludes the Web Audio project effect loader and its Audacity,
+standard, band dynamics, and Auto-Tune timeline worklets. The selection
 Parametric EQ preview loads its own processor for interactive audition.
 Track and PCM sink methods dispatch through the installed Tracktion renderer.
 The desktop playback adapter

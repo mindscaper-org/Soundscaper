@@ -46,8 +46,13 @@ export const PRODUCT_STAND_IN_ALIASES = Object.freeze([
 		desktopCodecRuntime: null,
 	},
 	{
-		find: /^\.\/effect-worklets\.ts$/u,
-		sourcePaths: ['src/common/editor/engine/effect-worklets.ts'],
+		find: /^\.\/(?:effect-worklets|standard-effect-node|band-dynamics-node|auto-tune-node)\.ts$/u,
+		sourcePaths: [
+			'src/common/editor/engine/effect-worklets.ts',
+			'src/common/editor/engine/standard-effect-node.ts',
+			'src/common/editor/engine/band-dynamics-node.ts',
+			'src/common/editor/engine/auto-tune-node.ts',
+		],
 		standIn: 'src/soundscaper/tracktion-project-effect-worklets.ts',
 		product: 'soundscaper',
 		desktopCodecRuntime: null,
@@ -286,6 +291,9 @@ export function createProductSubstitutionResolver(repositoryRoot, rows) {
 	};
 }
 
+const webAudioTimelineModule = /\/src\/common\/editor\/engine\/(?:rendering(?:-offline-mix)?|web-audio-timeline-(?:transport|scheduler)|playback-graph|clip-scheduler|effect-worklets|standard-effect-node|band-dynamics-node|auto-tune-node)\.ts$/u;
+const webAudioRackWorklet = /\/src\/common\/editor\/(?:audacity-effects\/live-worklet\.js|first-party-effects\/(?:(?:standard|dynamics)\/worklet\.js|auto-tune\/worklet\.ts))$/u;
+
 /**
  * @param {Readonly<{productId: string, desktopCodecComposition?: boolean, repositoryRoot: string}>} composition
  * @returns {import('vite').Plugin}
@@ -307,7 +315,7 @@ export function productSubstitutionPlugin(composition) {
 				if (output.type !== 'chunk') continue;
 				for (const id of Object.keys(output.modules)) {
 					const path = id.replaceAll('\\', '/').split('?')[0];
-					if (/\/src\/common\/editor\/(?:engine\/(?:rendering(?:-offline-mix)?|web-audio-timeline-(?:transport|scheduler)|playback-graph|clip-scheduler|effect-worklets)\.ts|audacity-effects\/live-worklet\.js)$/u.test(path)) {
+					if (webAudioTimelineModule.test(path) || webAudioRackWorklet.test(path)) {
 						this.error(`Soundscaper bundles Web Audio timeline code in ${output.fileName}.`);
 					}
 				}

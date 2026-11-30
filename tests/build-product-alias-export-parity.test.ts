@@ -145,6 +145,17 @@ test('Soundscaper excludes the Web Audio project effect loader in both productio
 	}
 });
 
+test('Soundscaper excludes the legacy rack worklet nodes in both production compositions', () => {
+	const consumer = resolve(repositoryRoot, 'src/common/editor/engine/effect-rack.ts');
+	const standIn = resolve(repositoryRoot, 'src/soundscaper/tracktion-project-effect-worklets.ts');
+	for (const composition of COMPOSITIONS) {
+		for (const name of ['standard-effect-node', 'band-dynamics-node', 'auto-tune-node']) {
+			assert.equal(productSubstitutionForImport(`./${name}.ts`, consumer, { ...composition, repositoryRoot }),
+				composition.productId === 'soundscaper' ? standIn : null);
+		}
+	}
+});
+
 interface ModuleImport {
 	readonly specifier: string;
 	readonly names: readonly string[];
