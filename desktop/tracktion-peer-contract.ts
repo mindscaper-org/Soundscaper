@@ -21,6 +21,7 @@ import {
 import { readClosedDomainArray, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import { readTracktionEffectTimings, type TracktionEffectTimingPage } from './tracktion-cpu-profile.ts';
 import type { TracktionRenderClipInput } from '../src/soundscaper/tracktion-snapshot-render-contract.ts';
+import type { TracktionMidiAuditionCommand } from '../src/soundscaper/tracktion-midi-audition-contract.ts';
 
 import { readTracktionAudioDeviceReply } from './tracktion-audio-device-wire.ts';
 import { readTracktionLiveInput, readTracktionLiveInputBlock, type TracktionLiveInputWireBlock } from './tracktion-live-input-wire.ts';
@@ -55,6 +56,7 @@ export type TracktionCommand =
 	| (Revision & TracktionRenderCommand & Readonly<{ asset: string }>)
 	| (Revision & Readonly<{ kind: 'renderPcm' | 'renderPcmFile'; asset: string; start: number; end: number; clipInput?: TracktionRenderClipInput; playbackRate?: number }>)
 	| (Revision & Readonly<{ kind: 'archive'; asset: string }>)
+	| TracktionMidiAuditionCommand
 	| TracktionAudioDeviceCommand
 	| UseAudioProfile
 	| Readonly<{ kind: 'openCapture'; channelCount: number }>
@@ -87,7 +89,7 @@ export type TracktionReply<Command extends TracktionCommand> = Command extends {
 		: Command extends { kind: 'trackMix' } ? TracktionTrackMix
 		: Command extends { kind: 'trackRouting' } ? TracktionTrackRouting
 			: Command extends TracktionAudioDeviceCommand ? TracktionAudioDeviceReply<Command>
-				: Command extends UseAudioProfile ? null
+	: Command extends UseAudioProfile | TracktionMidiAuditionCommand ? null
 					: Command extends { kind: 'transportObservation' } ? TracktionTransportObservation
 						: Command extends TracktionTransportCommand | { kind: 'startRecording' } ? TracktionTransportView
 							: Command extends { kind: 'setAutomationPoint' } ? TracktionAutomationPointResult
@@ -161,8 +163,8 @@ export function inspectTracktionReply<Command extends TracktionCommand>(
 	if (command.kind === 'audioHosts' || command.kind === 'audioDevices' || command.kind === 'setAudioSetup') {
 		return readTracktionAudioDeviceReply(value, command) as TracktionReply<Command>;
 	}
-	if (command.kind === 'useAudioProfile') {
-		if (value !== null) throw new TypeError('Invalid Tracktion audio profile acknowledgement.');
+	if (command.kind === 'useAudioProfile' || command.kind === 'renderMidiAudition') {
+		if (value !== null) throw new TypeError(`Invalid Tracktion ${command.kind} acknowledgement.`);
 		return value as TracktionReply<Command>;
 	}
 	if (command.kind === 'transportObservation' || transportKinds.has(command.kind)) {

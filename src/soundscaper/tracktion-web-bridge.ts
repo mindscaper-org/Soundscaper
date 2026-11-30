@@ -9,6 +9,7 @@ import type { TracktionAudioBuffers } from './tracktion-audio-queue.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { isTracktionHostedOutputRate } from './tracktion-hosted-output-contract.ts';
 import { answerTracktionMediaRead, type TracktionMediaRequest } from './tracktion-media-wire.ts';
+import type { TracktionMidiAudition } from './tracktion-midi-audition-contract.ts';
 import type { TracktionPcmEndpoint } from './tracktion-pcm-stream.ts';
 import type {
 	TracktionBrowserPlaybackEnd, TracktionOpenedProject, TracktionProjectBridge, TracktionProjectCommand, TracktionProjectPage, TracktionProjectReply,
@@ -45,6 +46,7 @@ type ClockedOutput = Readonly<{ context: EngineAudioContext; startFrame: SharedA
 
 export interface TracktionWebBridge extends TracktionProjectBridge {
 	warmEngine(): void;
+	renderMidiAudition(note: TracktionMidiAudition): Promise<ArrayBuffer>;
 	openPlaybackArchive(archive: Blob, projection?: TracktionEditProjection, signal?: AbortSignal, media?: TracktionMediaSources,
 		renderInput?: true): Promise<TracktionOpenedProject>;
 	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange): Promise<ArrayBuffer>;
@@ -302,6 +304,11 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			if (globalThis.crossOriginIsolated === false) return;
 			try { worker ??= startWorker(); }
 			catch { /* The next playback request reports startup errors. */ }
+		},
+		async renderMidiAudition(note) {
+			const reply = await send({ ...note, kind: 'renderMidiAudition', asset: handle() });
+			if (!reply.output) throw new Error('Tracktion did not return the piano audition PCM.');
+			return reply.output;
 		},
 		setBrowserOutputDevice: (deviceId) => audio.setOutputDevice(deviceId),
 		async startOnCaptureClock(sessionId, context, confirmStartFrame, signal) {

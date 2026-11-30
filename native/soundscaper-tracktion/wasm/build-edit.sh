@@ -36,7 +36,7 @@ sources=("${modules[@]/#/\/source\/juce\/modules\/}"
 	/source/tracktion/modules/tracktion_graph/tracktion_graph.cpp
 	/project/session.cpp /project/session_paging.cpp /project/session_automation.cpp /project/session_range.cpp
 	/project/session_clipboard.cpp /project/session_transport.cpp /project/session_recording.cpp
-	/project/session_device.cpp /project/session_spectral_output.cpp /project/session_effects.cpp /project/session_gate.cpp /project/session_bitcrusher.cpp
+	/project/session_device.cpp /project/session_spectral_output.cpp /project/session_effects.cpp /project/session_midi_audition.cpp /project/session_gate.cpp /project/session_bitcrusher.cpp
 	/project/session_tremolo.cpp /project/session_parametric_eq.cpp /project/session_rack_inserts.cpp /project/session_routing.cpp /project/session_media.cpp /project/project_archive.cpp
 	/parametric-eq/parametric_eq_configuration.cpp /parametric-eq/parametric_eq_design.cpp /parametric-eq/parametric_eq_processing.cpp
 	/source/staffpad/StaffPad/TimeAndPitch.cpp /source/staffpad/StaffPad/FourierTransform_pffft.cpp /source/staffpad/pffft/pffft.c

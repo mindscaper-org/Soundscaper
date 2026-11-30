@@ -24,6 +24,7 @@ constexpr auto blockFrames = 128;
 std::mutex playbackMutex;
 bool playbackPrepared = false;
 std::unique_ptr<Session> session;
+std::unique_ptr<Session> midiAudition;
 
 void prepareHostedDevice(bool primeStoppedPlayback = false, int sampleRate = 0)
 {
@@ -41,6 +42,12 @@ juce::var execute(const juce::var& request, int commandId)
 
 	const auto kind = object->getProperty("kind").toString();
 	const juce::File exchange("/exchange"), clipboard("/clipboard");
+	if (kind == "renderMidiAudition")
+	{
+		if (!midiAudition)
+			midiAudition = std::make_unique<Session>(juce::File("/midi-audition/project"), juce::File("/midi-audition/state"), OpenMode::create, 48'000);
+		return dispatch(*midiAudition, exchange, clipboard, request);
+	}
 	if (kind == "create" || kind == "open" || kind == "openArchive")
 	{
 		const auto& project = object->getProperty("project");

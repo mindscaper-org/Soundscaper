@@ -6,6 +6,7 @@ import type { EffectSpectrumMetadata } from './effect-rack.ts';
 import type { PlaybackSpectrumSession } from './playback-spectrum.ts';
 import type { ProjectGraphSelection } from './project-graph-selection.ts';
 import type { AudioWarpRenderPathStatus } from '../audio-warp-runtime.ts';
+import type { MidiClipData, MidiInstrument } from '../midi-model.ts';
 import type { SessionLoudnessHistorySnapshot } from '../production-audio/loudness-history-session.ts';
 import type { StripMeterSnapshot } from '../production-audio/strip-meter-session.ts';
 import type { StereoScopePoint } from './engine-meter-reading.ts';
@@ -149,6 +150,12 @@ export interface EngineMixerParameterPreview {
 export interface EngineRackEffectCommit {
 	/** Keep the backend's project snapshot in sync after it adopts an audible preview. */
 	requiresRackEffectProjectSync?(): boolean;
+}
+
+export interface EngineMidiNotePreview {
+	prepareMidiNotePreview(instrument: MidiInstrument): void;
+	renderMidiNotePreview(score: MidiClipData, instrument: MidiInstrument, sampleRate: number,
+		frames: number, signal?: AbortSignal): Promise<readonly Float32Array[] | null>;
 }
 
 export interface EnginePlayAtSpeedOptions extends EnginePlayOptions {

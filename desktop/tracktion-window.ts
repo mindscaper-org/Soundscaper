@@ -12,6 +12,7 @@ import { readClosedDomainArray, readClosedDomainRecord } from '../src/common/fou
 import { SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS } from '../src/soundscaper/editor-native-plugin-state.ts';
 import type { TracktionPlaybackArchiveProjection } from '../src/soundscaper/tracktion-edit-projection.ts';
 import type { TracktionOpenedProject, TracktionProjectCommand } from '../src/soundscaper/tracktion-project-contract.ts';
+import { tracktionMidiAuditionChannel } from '../src/soundscaper/tracktion-midi-audition-contract.ts';
 import { registerBlenderIpc } from './blender-ipc.ts';
 import { createTracktionArchiveUploads } from './tracktion-archive-uploads.ts';
 import { IPC, READ_CAPABILITY_PREFIX } from './constants.js';
@@ -32,6 +33,7 @@ import { registerTracktionEffectAuthoringIpc, TRACKTION_EFFECT_AUTHORING } from 
 import { createTracktionLiveInputService, tracktionLiveInputChannels } from './tracktion-live-input.ts';
 import type { TracktionLinkedMedia } from './tracktion-linked-media.ts';
 import { registerTracktionMidiIpc } from './tracktion-midi-ipc.ts';
+import { registerTracktionMidiAudition } from './tracktion-midi-audition.ts';
 import { readTracktionEffectIdentity, type TracktionAiDenoiseHost, type TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
 import type { TracktionLaunch } from './tracktion-peer.ts';
 import { createTracktionPendingProjects, type TracktionPendingProjects } from './tracktion-pending-projects.ts';
@@ -220,6 +222,7 @@ export async function openTracktionWindow(options: {
 	const effectAuthoring = registerTracktionEffectAuthoringIpc({ handle, documentFor: ownerFor }, options.pluginLibrary?.authoring);
 	const vamp = registerTracktionVampIpc({ handle, documentFor: ownerFor }, options.vamp);
 	const renders = registerTracktionSnapshotRenderIpc({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
+	const midiAudition = registerTracktionMidiAudition({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
 	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
 	const isActiveEditor = () => !window.isDestroyed() && window.webContents.getURL() === editorUrl;
 	const blender = options.blender && registerBlenderIpc({ handle, removeHandler, ownerFor,
@@ -278,7 +281,7 @@ export async function openTracktionWindow(options: {
 		pendingProjects.retire(retired);
 		effectAuthoring.revoke(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
-			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired),
+			archives.revokeOwner(retired), renders.revokeOwner(retired), midiAudition.revokeOwner(retired), assistance?.revokeOwner(retired),
 			revokePluginOwner(retired), midi.revokeOwner(retired), mcp?.revoke(), blender?.revokeOwner(retired), delivery?.revokeOwner(retired)]).catch(console.error);
 	}
 	const revokePluginOwner = (owner: object) => options.ara ? ara.revokeOwner(owner) : vamp.revokeOwner(owner);
@@ -309,6 +312,7 @@ export async function openTracktionWindow(options: {
 		ipcMain.removeHandler(CONVERT_EDITABLE_COPY);
 		ipcMain.removeHandler(TRACKTION_EFFECT_AUTHORING);
 		ipcMain.removeHandler(TRACKTION_VAMP_REQUEST);
+		ipcMain.removeHandler(tracktionMidiAuditionChannel);
 		for (const channels of [tracktionPlaybackArchiveChannels, tracktionRenderArchiveChannels, tracktionRenderFileChannels]) {
 			for (const channel of Object.values(channels)) ipcMain.removeHandler(channel);
 		}
@@ -331,7 +335,7 @@ export async function openTracktionWindow(options: {
 		documentLifetime.abort();
 		for (const cleanup of assistanceIpcCleanup) cleanup();
 		disposal = Promise.all([
-			service.dispose(), archives.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(),
+			service.dispose(), archives.dispose(), renders.dispose(), midiAudition.dispose(), capture.dispose(), linkedMedia.dispose(),
 			effectAuthoring.dispose(), revokePluginOwner(documentOwner), midi.revokeOwner(documentOwner),
 			assistance?.dispose(), mcp?.dispose(), blender?.dispose(), delivery?.dispose(),
 			libraryIpc.dispose().finally(() => options.projectLibrary.close()),

@@ -183,6 +183,11 @@ ordinary track effects remain available.
 Selected-note auditions retain the note's MIDI channel and the program and
 controller setup at its onset, including its port destination. They use the
 requested pitch even while a piano-roll pitch edit is still publishing.
+Built-in piano-roll voices run on Tracktion's clip-owned 4OSC path at the
+listening context's sample rate. The desktop reuses a document-owned audition
+peer, and the browser runs the audition in its existing Tracktion worker.
+Each note renders from a detached Edit and plays through the listening output
+alongside the timeline.
 
 Desktop packages also include Surge XT 1.3.4 and Dexed 1.1.0 as VST3 instruments.
 They appear in the same Instrument selector and its **Instrument settings** entry,

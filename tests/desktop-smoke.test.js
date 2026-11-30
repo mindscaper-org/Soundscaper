@@ -184,7 +184,7 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 		'beginPlaybackArchive', 'writePlaybackArchive', 'finishPlaybackArchive', 'abortPlaybackArchive',
 		'beginRenderArchive', 'writeRenderArchive', 'finishRenderArchive', 'abortRenderArchive',
 		'readRenderFile', 'releaseRenderFile',
-		'openCapture', 'readCapture', 'closeCapture', 'onProjectLost',
+		'openCapture', 'midiAudition', 'readCapture', 'closeCapture', 'onProjectLost',
 	]);
 	const command = { kind: 'create', sampleRate: 48_000 };
 	const archive = new Uint8Array([1, 2, 3]).buffer;
@@ -194,6 +194,7 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 	const renderChunk = { writeId: 'write-2', offset: 0, bytes: new Uint8Array(archive) };
 	const renderRead = { id: 'file-1', offset: 44, length: 64 };
 	const capture = { id: 'capture-1', sampleRate: 48_000, channelCount: 2 };
+	const audition = { waveform: 'triangle', sampleRate: 48_000, pitch: 69, bend: 0, left: 1, right: 1 };
 	const read = { id: capture.id, frames: 512 };
 	assert.equal(await bridge.request(command), 'reply');
 	assert.equal(await bridge.beginPlaybackArchive(playback), 'reply');
@@ -207,6 +208,8 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 	assert.equal(await bridge.readRenderFile(renderRead), 'reply');
 	assert.equal(await bridge.releaseRenderFile(renderRead.id), 'reply');
 	assert.equal(await bridge.openCapture(capture), 'reply');
+	assert.equal(await bridge.midiAudition(null), 'reply');
+	assert.equal(await bridge.midiAudition(audition), 'reply');
 	assert.equal(await bridge.readCapture(read), 'reply');
 	assert.equal(await bridge.closeCapture(capture.id), 'reply');
 	assert.deepEqual(structuredClone(calls), [
@@ -222,6 +225,8 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 		['soundscaper-tracktion:render-file:read', renderRead],
 		['soundscaper-tracktion:render-file:release', renderRead.id],
 		['soundscaper-tracktion:open-capture', capture],
+		['soundscaper-tracktion:midi-audition', null],
+		['soundscaper-tracktion:midi-audition', audition],
 		['soundscaper-tracktion:read-capture', read],
 		['soundscaper-tracktion:close-capture', capture.id],
 	]);

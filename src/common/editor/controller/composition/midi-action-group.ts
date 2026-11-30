@@ -4,6 +4,7 @@ import type { EditorActionRuntime } from './action-facade-runtime.ts';
 import type { AudioEditorCommand } from '../../commands/protocol.ts';
 import type { MidiExportChannels } from '../../midi-export-channels.ts';
 import { midiScoreChannels } from '../../midi-track-channels.ts';
+import type { EngineMidiNotePreview } from '../../engine/public-api.ts';
 import { readMidiClip, readMidiTrack } from '../../midi-model.ts';
 import type { MidiTransferSelection, MidiTransferSnapshot } from '../track-audio/midi-service-types.ts';
 import type { MidiProject, MidiService } from '../track-audio/midi-service-types.ts';
@@ -59,6 +60,7 @@ export function createMidiActionGroup(scope: EditorActionRuntime) {
 		deleteNotes: (clipId: string, ids: readonly string[]) => edit(service => service.deleteNotes(clipId, ids)),
 		resizeClip: (clipId: string, changes: MidiClipResize) => edit(service => service.resizeClip(clipId, changes)),
 		setInstrument: (trackId: string, instrument: MidiInstrument) => edit(service => service.setInstrument(trackId, instrument)),
+		prepareNotePreview: (instrument: MidiInstrument) => (scope.engine as Partial<EngineMidiNotePreview>).prepareMidiNotePreview?.(instrument),
 		previewNote: async (pitch: number, instrument?: MidiInstrument, target?: MidiPreviewTarget) => {
 			const task = scope.startMidiPreviewTask();
 			try {

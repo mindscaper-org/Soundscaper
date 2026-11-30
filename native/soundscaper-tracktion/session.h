@@ -262,6 +262,8 @@ public:
 
 	Frame mixEnd() const;
 	int renderChannels() const;
+	struct MidiAudition { int waveform, sampleRate, pitch; float bend, left, right; };
+	void renderMidiAudition(const MidiAudition&, const juce::File& output);
 	enum class RenderFormat { wav16, float32 };
 	struct RenderClipInput { Frame end; bool isolateStart; };
 	struct RenderPcmSink

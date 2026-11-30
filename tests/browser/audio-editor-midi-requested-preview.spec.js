@@ -2,8 +2,29 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
+import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
+
+async function observePianoAuditions(page) {
+	await page.addInitScript(() => {
+		globalThis.__tracktionAuditions = [];
+		const postMessage = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...args) {
+			if (message?.request?.kind === 'renderMidiAudition') {
+				const { pitch, waveform } = message.request;
+				const observe = ({ data }) => {
+					if (data.id !== message.id) return;
+					this.removeEventListener('message', observe);
+					if (!data.error && data.output instanceof ArrayBuffer) globalThis.__tracktionAuditions.push({ pitch, waveform });
+				};
+				this.addEventListener('message', observe);
+			}
+			return Reflect.apply(postMessage, this, [message, ...args]);
+		};
+	});
+}
 
 for (const waitForPublication of [true, false]) test(`a note preview uses the requested pitch after PCM publication (wait:${waitForPublication})`, async ({ page }) => {
+	await observePianoAuditions(page);
 	await page.addInitScript(() => { globalThis.__holdMidiWrite = false; globalThis.__midiWriteEntered = false; globalThis.__previewVoices = []; globalThis.__midiEditPublished = false; });
 	await page.route(/\/midi-service-[^/]+\.js$/u, async route => {
 		const response = await route.fetch(), body = await response.text();
@@ -66,5 +87,42 @@ const observedMidiFactory=(dependencies)=>{const service=${factory[1]}({...depen
 		const voice = await page.evaluate(() => globalThis.__previewVoices[0]);
 		expect(voice.context).toBe('running'); expect(voice.rms).toBeGreaterThan(.01);
 		expect(voice.frequency).toBeCloseTo(440 * 2 ** ((67 - 69) / 12), 0);
+		expect(await page.evaluate(() => globalThis.__tracktionAuditions)).toEqual([{ pitch: 67, waveform: 'triangle' }]);
 	} finally { await page.evaluate(() => globalThis.__releaseMidiWrite?.()); }
+});
+
+test('a Tracktion piano key follows authored pan while the timeline keeps playing', async ({ page }) => {
+	await observePianoAuditions(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	const sampleRate = 48_000, durationFrames = sampleRate * 15;
+	const bytes = writeMidiFile({ sampleRate, tempos: [], signatures: [], tracks: [{ name: 'Right panned', durationFrames,
+		notes: [{ id: 'held', channel: 0, pitch: 64, velocity: 100, startFrame: 0, durationFrames }],
+		events: [{ frame: 0, status: 0xb0, data: [10, 127] }],
+	}] });
+	await importFiles(editor, [{ name: 'Right panned.mid', mimeType: 'audio/midi', buffer: Buffer.from(bytes) }]);
+	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
+	await page.evaluate(() => {
+		const start = AudioBufferSourceNode.prototype.start;
+		globalThis.__pianoDeviceSamples = [];
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			if (this.buffer?.numberOfChannels === 2 && this.buffer.length === Math.round(this.context.sampleRate * .35)) {
+				globalThis.__pianoDeviceSamples.push([0, 1].map(channel => Math.max(...this.buffer.getChannelData(channel).map(Math.abs))));
+			}
+			return Reflect.apply(start, this, args);
+		};
+	});
+	const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+	const cursor = async () => Number(await playhead.getAttribute('aria-valuenow'));
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+	await expect.poll(cursor).toBeGreaterThan(0);
+	const before = await cursor();
+	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
+	await panel.getByRole('button', { name: 'C4', exact: true }).click({ timeout: 5000 });
+	await expect.poll(() => page.evaluate(() => globalThis.__pianoDeviceSamples[0]?.[1] ?? 0)).toBeGreaterThan(.01);
+	expect(await page.evaluate(() => globalThis.__pianoDeviceSamples[0][0])).toBe(0);
+	expect(await page.evaluate(() => globalThis.__tracktionAuditions)).toEqual([{ pitch: 60, waveform: 'triangle' }]);
+	await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+	await expect.poll(cursor).toBeGreaterThan(before);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 });

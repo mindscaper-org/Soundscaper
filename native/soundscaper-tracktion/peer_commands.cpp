@@ -9,6 +9,7 @@
 #include "peer_routing.h"
 #include "peer_transport.h"
 #include "session.h"
+#include "session_sample_rates.h"
 
 #if ! JUCE_WASM
 #include "peer_hosted_output.h"
@@ -127,6 +128,18 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	const auto& request = *payload;
 	const auto kind = text(request, "kind", 24);
 	const auto integer = [&request](const char* field) { return boundedInteger(request, field); };
+	if (kind == "renderMidiAudition")
+	{
+		requireFields(request, {"waveform", "sampleRate", "pitch", "bend", "left", "right", "asset"});
+		const auto waveform = text(request, "waveform", 8);
+		const int wave = waveform == "sine" ? 1 : waveform == "square" ? 2 : waveform == "sawtooth" ? 3 : waveform == "triangle" ? 4 : 0;
+		const auto rate = integer("sampleRate"), pitch = integer("pitch");
+		if (wave == 0 || rate > maximumPcmSampleRate || !isProjectSampleRate(static_cast<double>(rate)) || pitch > 127)
+			throw std::invalid_argument("The Tracktion piano audition is out of range");
+		session.renderMidiAudition({wave, static_cast<int>(rate), static_cast<int>(pitch), mixerValue(request, "bend", -129.0, 129.0),
+			mixerValue(request, "left", 0.0, 1.0), mixerValue(request, "right", 0.0, 1.0)}, exchangeFile(exchange, request, "output", ".wav"));
+		return {};
+	}
 	if (kind == "completeHostedPlayback")
 	{
 		requireFields(request, {});

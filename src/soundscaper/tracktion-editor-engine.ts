@@ -6,6 +6,7 @@ import type { ClockedPlaybackStartHook } from '../common/editor/engine/clocked-p
 import { cancelCutPreviewRender } from '../common/editor/engine/cut-preview.ts';
 import type { EngineRuntimeOptions } from '../common/editor/engine/lifecycle.ts';
 import type { EngineAudioContext, EngineMixerParameterPreview, EnginePlayAtSpeedOptions, EnginePublicApi, EngineRackEffectCommit, EngineSourceBufferInput } from '../common/editor/engine/public-api.ts';
+import { tracktionMidiAudition } from './tracktion-midi-audition.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import { createTracktionAutomationPreview, hasTracktionEffectAutomationPreview } from './tracktion-automation-preview.ts';
@@ -361,6 +362,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 		isPreparingPlayback: () => start !== null,
 		...tracktionTimelineRendering(() => project, () => existing.state().durationFrames, options,
 			() => stagedSources?.project === project ? stagedSources?.buffers : undefined),
+		...tracktionMidiAudition(playback),
 		...createTracktionEditorEqControls(engine, playback, activePlayingEdit),
 		configureRackEffect: createTracktionRackSettingsControl(engine, playback.sendRackEffectSettings ?? (command => playback.request(command)), activePlayingEdit),
 		readDynamicsAnalysis: createTracktionDynamicsAnalysis(playback, activePlayingEdit),

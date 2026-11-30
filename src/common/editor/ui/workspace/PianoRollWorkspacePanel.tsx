@@ -26,6 +26,7 @@ interface MidiActions {
 	updateNotes(clipId: string, updates: readonly { id: string; changes: Partial<MidiNote> }[]): unknown;
 	deleteNotes(clipId: string, ids: readonly string[]): unknown;
 	resizeClip(clipId: string, changes: ClipChanges): unknown;
+	prepareNotePreview?(instrument: MidiInstrument): void;
 	previewNote(pitch: number, instrument?: MidiInstrument, target?: MidiPreviewTarget): unknown;
 }
 
@@ -81,6 +82,7 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 	const sampleRate = project.sources?.find(source => source.id === clip.sourceId)?.sampleRate ?? project.sampleRate;
 	const trackData = useMemo(() => readMidiTrack(track), [track]);
 	const instrument = trackData?.instrument ?? 'sine';
+	useEffect(() => { controller.actions.midi.prepareNotePreview?.(instrument); }, [controller, instrument]);
 	const disabled = blocked || snapshot.readOnly === true || track.locked === true;
 	const [panelRef, panelSize] = useElementSize();
 	const [controlsRef, controlsSize] = useElementSize();

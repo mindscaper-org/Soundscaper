@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('soundscaperTracktion', Object.freeze({
 	readRenderFile: (request) => ipcRenderer.invoke('soundscaper-tracktion:render-file:read', request),
 	releaseRenderFile: (id) => ipcRenderer.invoke('soundscaper-tracktion:render-file:release', id),
 	openCapture: (request) => ipcRenderer.invoke('soundscaper-tracktion:open-capture', request),
+	midiAudition: (request) => ipcRenderer.invoke('soundscaper-tracktion:midi-audition', request),
 	readCapture: (request) => ipcRenderer.invoke('soundscaper-tracktion:read-capture', request),
 	closeCapture: (id) => ipcRenderer.invoke('soundscaper-tracktion:close-capture', id),
 	onProjectLost: (listener) => {

@@ -53,7 +53,7 @@ set_source_files_properties(${staffpad_sources} PROPERTIES COMPILE_DEFINITIONS "
 # Link the pinned engine once for the native peer and the C++ session test.
 add_library(soundscaper_tracktion_session STATIC
 	session.cpp session_paging.cpp session_automation.cpp session_range.cpp session_clipboard.cpp session_transport.cpp session_recording.cpp
-	session_device.cpp session_live_input.cpp session_spectral_output.cpp session_effects.cpp session_gate.cpp session_bitcrusher.cpp
+	session_device.cpp session_live_input.cpp session_spectral_output.cpp session_effects.cpp session_midi_audition.cpp session_gate.cpp session_bitcrusher.cpp
 	session_tremolo.cpp session_parametric_eq.cpp session_rack_inserts.cpp session_routing.cpp session_media.cpp project_archive.cpp
 	${peq_sources} ${staffpad_sources} "${dsp_object}")
 if(MSVC)

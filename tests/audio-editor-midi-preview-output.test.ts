@@ -37,6 +37,24 @@ test('canceling pending audition readiness prevents late allocation and start', 
 	} finally { ready.resolve(); await engine.dispose(); }
 });
 
+test('canceling a product-rendered audition during synthesis prevents a late voice', async () => {
+	const context = new MidiPreviewContext(), engine = midiPreviewEngine(context), abort = new AbortController();
+	const entered = deferred<void>(), ready = deferred<readonly Float32Array[]>();
+	const withProductPreview = Object.assign(engine, { async renderMidiNotePreview() {
+		entered.resolve();
+		return await ready.promise;
+	} });
+	try {
+		const result = Promise.allSettled([previewMidiNote(withProductPreview, 60, 'triangle', abort.signal, openRenderer)]);
+		await entered.promise;
+		abort.abort();
+		ready.resolve([new Float32Array(16_800)]);
+		assert.equal((await result)[0]?.status, 'rejected');
+		assert.equal(context.bufferSources.length, 0);
+		assert.notEqual(context.state, 'closed');
+	} finally { ready.resolve([]); await engine.dispose(); }
+});
+
 test('canceling an active audition retires only its voice and listening connection', { timeout: 10_000 }, async t => {
 	const context = new MidiPreviewContext(), engine = midiPreviewEngine(context), abort = new AbortController();
 	try {

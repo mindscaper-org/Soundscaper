@@ -15,6 +15,8 @@ import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-leg
 import { assertTone, legacyMidiArchive } from './midi_fixture.ts';
 import { waveData } from './wave_fixture.ts';
 
+import './midi_audition_peer_test.ts';
+
 test('the built-in MIDI instrument renders identical PCM on repeated export', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);

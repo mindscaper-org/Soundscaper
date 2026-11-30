@@ -236,7 +236,7 @@ async function run(message: CommandMessage, signal?: AbortSignal): Promise<Worke
 	const runtime = scope.Module as WasmRuntime;
 	const archive = request.kind === 'archive' || request.kind === 'openArchive';
 	const importing = request.kind === 'import' || request.kind === 'importFile' || request.kind === 'openArchive';
-	const exporting = request.kind === 'render' || request.kind === 'renderPcm' || request.kind === 'archive';
+	const exporting = request.kind === 'render' || request.kind === 'renderPcm' || request.kind === 'renderMidiAudition' || request.kind === 'archive';
 	let path: string | undefined;
 	try {
 		if (request.kind === 'create' || request.kind === 'open' || request.kind === 'openLegacyArchive' || request.kind === 'openPlaybackArchive') {

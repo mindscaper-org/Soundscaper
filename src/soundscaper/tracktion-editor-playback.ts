@@ -14,11 +14,14 @@ import type { TracktionSavedEffectAvailability } from './tracktion-effect-contra
 import { projectTracktionAudition } from './tracktion-mix-project.ts';
 import type { TracktionOpenedProject, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import type { StartOnCaptureClock } from './tracktion-transport.ts';
+import type { TracktionMidiAudition } from './tracktion-midi-audition-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
 
 export interface TracktionEditorPlayback extends TracktionProjectBridge {
 	open(project: EngineProject, signal: AbortSignal, rate?: number): Promise<string | null>;
 	warmEngine?(): void;
+	warmMidiAudition?(): void;
+	renderMidiAudition?(note: TracktionMidiAudition): Promise<ArrayBuffer>;
 	serializeTransport?<Value>(operation: () => Promise<Value>): Promise<Value>;
 	onSessionReplaced?(listener: (sessionId: string) => void): () => void;
 	setBrowserOutputDevice?(deviceId: string): Promise<void>;
@@ -32,6 +35,7 @@ export interface TracktionEditorPlayback extends TracktionProjectBridge {
 
 type PlaybackUpload = TracktionDesktopArchiveUpload<TracktionOpenedProject>;
 interface DesktopPlaybackBridge extends TracktionProjectBridge, Partial<TracktionSavedEffectAvailability> {
+	midiAudition(input: TracktionMidiAudition | null): Promise<ArrayBuffer | null>;
 	beginPlaybackArchive(request: TracktionPlaybackArchiveProjection & Readonly<{ maximumBytes: number }>): Promise<Readonly<{ writeId: string; chunkSize: number }>>;
 	writePlaybackArchive: PlaybackUpload['write'];
 	finishPlaybackArchive: PlaybackUpload['finish'];
@@ -139,7 +143,7 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 
 function webPlayback(store: AudioEditorProjectStore) {
 	const host = createTracktionWebBridge(() => new Worker('/tracktion/tracktion-project-worker.js'));
-	return { ...host, async stage(project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal, projection?: TracktionEditProjection) {
+	return { ...host, warmMidiAudition: host.warmEngine, async stage(project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal, projection?: TracktionEditProjection) {
 		const { withWebTracktionPcmEdit } = await import('./tracktion-web-project-archive.ts');
 		return await withWebTracktionPcmEdit(project, store, omitMedia, 'live', signal,
 			(archive, media) => host.openPlaybackArchive(archive, projection, signal, media));
@@ -158,6 +162,12 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 	};
 	return {
 		request,
+		warmMidiAudition() { void desktop.midiAudition(null).catch(() => undefined); },
+		async renderMidiAudition(note: TracktionMidiAudition) {
+			const result = await desktop.midiAudition(note);
+			if (!result) throw new Error('Tracktion did not return the piano audition PCM.');
+			return result;
+		},
 		...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) ? {
 			separateCaptureClockSession: true as const,
 			async startOnCaptureClock(...args: Parameters<NonNullable<TracktionEditorPlayback['startOnCaptureClock']>>) {
