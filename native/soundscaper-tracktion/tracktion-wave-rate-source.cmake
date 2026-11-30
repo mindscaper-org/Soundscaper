@@ -9,6 +9,7 @@ function(soundscaper_patch_tracktion_wave_rate source destination)
 		[=[    struct SoundscaperWarpPoint { double time, sourceFrame; };
     std::vector<SoundscaperWarpPoint> soundscaperWarp;
     int64_t soundscaperWarpSourceLength = 0;
+    bool soundscaperBandLimitedWarp = false;
     bool soundscaperClipLoop = false;
     bool soundscaperLoopProxy = false;
     void processSoundscaperWarp (ProcessContext&, juce::Range<int64_t>);

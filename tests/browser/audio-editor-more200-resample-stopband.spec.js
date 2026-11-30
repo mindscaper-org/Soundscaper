@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, clipByName, disableNativeSavePicker, importFiles, openClipProperties, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, chooseNestedCommandAction, clipByName, disableNativeSavePicker, importFiles, openClipProperties, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { resampleClipFormat, expectClipSampleRate } from './audio-editor-clip-settings-test-helpers.js';
 import { encodeWav } from '../../src/common/editor/wav.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
@@ -54,4 +54,40 @@ for (const [rate, loop] of [[96_000, false], [768_000, false], [96_000, true]]) 
 		expect(amplitude(period, 20_000)).toBeGreaterThan(.065);
 		expect(amplitude(period, 13_000)).toBeLessThan(.001);
 	}
+});
+
+const warpSources = [
+	{ sampleRate: 96_000, marker: 72_000, upperTone: 35_000, alias: 4_500, expandedTone: 17_500 },
+	{ sampleRate: 48_000, marker: 36_000, upperTone: 20_000, alias: 18_000, expandedTone: 10_000 },
+];
+for (const { sampleRate, marker, upperTone, alias, expandedTone } of warpSources) test(
+	`A warped ${sampleRate} Hz source preserves the supported spectrum`, async ({ page }) => {
+	const samples = Float32Array.from({ length: sampleRate }, (_, frame) => 0.2 * (
+		Math.sin(2 * Math.PI * 1000 * frame / sampleRate) + Math.sin(2 * Math.PI * upperTone * frame / sampleRate)
+		+ .5 * Math.sin(2 * Math.PI * 14_000 * frame / sampleRate)));
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	const name = 'ultrasonic-warp.wav';
+	await importFiles(editor, [{ name, mimeType: 'audio/wav',
+		buffer: Buffer.from(encodeWav([samples], { sampleRate, float: true })) }]);
+	await waitForProjectActivation(editor);
+	await clipByName(editor, name).locator('.clip-header').click();
+	await chooseNestedCommandAction(page, editor, 'Effect', ['Pitch and tempo', 'Audio warp and transients']);
+	const warp = page.getByRole('dialog', { name: 'Audio warp and transients', exact: true });
+	await warp.getByRole('button', { name: 'Create identity warp map', exact: true }).click();
+	await warp.getByLabel('Outer position', { exact: true }).fill('24000');
+	await warp.getByLabel('Source sample', { exact: true }).fill(String(marker));
+	await warp.getByRole('button', { name: 'Add marker', exact: true }).click();
+	await expect(warp.getByLabel('Marker 1 source sample', { exact: true })).toHaveValue(`${marker}/1`);
+	await warp.getByRole('button', { name: 'Close', exact: true }).click();
+	const output = await exportSamples(page, editor);
+	expect(output).toHaveLength(48_000);
+	const first = output.slice(0, 24_000);
+	const second = output.slice(24_000);
+	expect(amplitude(first, 1_500)).toBeGreaterThan(.13);
+	expect(amplitude(first, 21_000)).toBeGreaterThan(.065);
+	expect(amplitude(first, alias)).toBeLessThan(.001);
+	expect(amplitude(second, 500)).toBeGreaterThan(.13);
+	expect(amplitude(second, 7_000)).toBeGreaterThan(.065);
+	expect(amplitude(second, expandedTone)).toBeGreaterThan(.13);
 });

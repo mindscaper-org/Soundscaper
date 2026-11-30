@@ -58,7 +58,9 @@ void test('Tracktion maps a trimmed source through a fractional warp on a cold s
 	try {
 		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(output, { recursive: true })]);
 		const wave = wavFixture(source.frameCount);
-		const level = (frame: number) => ((frame % 253) - 126) * 128;
+		// A ramp exposes wrong sub-frame coordinates without requiring aliased
+		// energy to survive a compressed segment.
+		const level = (frame: number) => (frame - 12_000) * 2;
 		for (let frame = 0; frame < source.frameCount; frame++) {
 			wave.writeInt16LE(level(frame), 44 + frame * 4);
 			wave.writeInt16LE(-level(frame) / 2, 46 + frame * 4);

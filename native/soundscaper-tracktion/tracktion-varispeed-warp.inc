@@ -2,6 +2,9 @@
 
 extern "C" void soundscaper_tracktion_resample_warp (float* destination, const float* source, size_t sourceLength,
                                                     size_t frames, double phase, double step, float gain);
+extern "C" void soundscaper_tracktion_resample_warp_sinc (float* destination, const float* source, size_t sourceLength,
+                                                         size_t frames, double phase, double step, float gain,
+                                                         const float* coefficients, size_t coefficientCount, double increment, size_t radius);
 extern "C" void soundscaper_tracktion_resample_period (float* destination, const float* source, size_t sourceLength,
                                                       size_t frames, double phase, double step, float gain);
 
@@ -27,6 +30,7 @@ void WaveNode::setSoundscaperWarp (const juce::ValueTree& state)
     }
     soundscaperWarp = std::move (points);
     soundscaperWarpSourceLength = length;
+    soundscaperBandLimitedWarp = static_cast<bool> (map.getProperty ("bandLimited", false));
 }
 
 void WaveNode::processSoundscaperLoop (ProcessContext& pc, juce::Range<int64_t> timeline, double step)
@@ -95,6 +99,10 @@ void WaveNode::processSoundscaperWarp (ProcessContext& pc, juce::Range<int64_t> 
     // Tracktion's cached WAV reader limits one read to less than 48k frames.
     constexpr int maxReadFrames = 47999;
     const auto sourceLast = double (soundscaperWarpSourceLength - 1);
+    // Reuse the filter from Tracktion's sincMedium reader. A warp segment
+    // needs its authored fractional phase at any seek or graph block boundary.
+    const auto& filter = src::slow_mid_qual_coeffs;
+    constexpr auto coefficientCount = std::size (filter.coeffs);
     for (auto frame = range.getStart(); frame < range.getEnd();)
     {
         const auto time = double (frame - start) / outputSampleRate + offsetSeconds;
@@ -110,19 +118,32 @@ void WaveNode::processSoundscaperWarp (ProcessContext& pc, juce::Range<int64_t> 
 
         const auto source = std::clamp (point.sourceFrame + (time - point.time) * slope, 0.0, sourceLast);
         const auto first = static_cast<int64_t> (source);
-        const auto phase = source - double (first);
+        const auto needsFilter = soundscaperBandLimitedWarp
+            && (std::abs (step - 1.0) > 1.0e-12 || std::abs (source - std::round (source)) > 1.0e-6);
+        const auto increment = filter.increment / std::max (1.0, step);
+        const auto radius = needsFilter ? static_cast<int64_t> (std::min (
+            std::ceil (double (coefficientCount - 1) / increment), double ((maxReadFrames - 2) / 2))) : 0;
+        const auto readStart = std::max (int64_t (0), first - radius);
+        const auto phase = source - double (readStart);
         const auto toMarker = std::max (1.0, std::ceil ((next.time - time) * outputSampleRate));
-        const auto bounded = std::max (1.0, std::floor ((maxReadFrames - 2) / step));
+        const auto bounded = std::max (1.0, std::floor (double (maxReadFrames - 2 - 2 * radius) / step) + 1.0);
         const auto count = static_cast<int> (std::min ({ double (range.getEnd() - frame), toMarker, bounded }));
-        const auto available = soundscaperWarpSourceLength - first;
-        const auto inputCount = static_cast<int> (std::min (double (available), std::floor (phase + (count - 1) * step) + 2.0));
+        const auto available = soundscaperWarpSourceLength - readStart;
+        const auto inputCount = static_cast<int> (std::min (double (available), std::floor (phase + (count - 1) * step) + double (radius) + 2.0));
         AudioScratchBuffer input (int (channels), inputCount);
-        reader->setReadPosition (first);
+        reader->setReadPosition (readStart);
         if (reader->readSamples (inputCount, input.buffer, destChannels, 0, sourceChannels, isOfflineRender ? 5000 : 3))
             for (choc::buffer::ChannelCount channel = 0; channel < channels; ++channel)
-                soundscaper_tracktion_resample_warp (output.getIterator (channel).sample + (frame - timeline.getStart()),
-                    input.buffer.getReadPointer ((int) channel), (size_t) inputCount, (size_t) count, phase, step,
-                    dragGain * (channel & 1 ? right : left));
+            {
+                auto* destination = output.getIterator (channel).sample + (frame - timeline.getStart());
+                const auto* sourceSamples = input.buffer.getReadPointer ((int) channel);
+                const auto gain = dragGain * (channel & 1 ? right : left);
+                if (radius != 0)
+                    soundscaper_tracktion_resample_warp_sinc (destination, sourceSamples, (size_t) inputCount, (size_t) count,
+                        phase, step, gain, filter.coeffs, coefficientCount, increment, (size_t) radius);
+                else
+                    soundscaper_tracktion_resample_warp (destination, sourceSamples, (size_t) inputCount, (size_t) count, phase, step, gain);
+            }
 
         if (playhead != nullptr)
             playhead->setPosition (TimePosition::fromSamples (first, audioFileSampleRate));
