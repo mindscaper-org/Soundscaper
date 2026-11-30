@@ -1,0 +1,303 @@
+{
+  "schemaVersion": 1,
+  "id": "diagnostic-denoise",
+  "title": "Untitled project",
+  "revision": 0,
+  "createdAt": "1970-01-01T00:00:00.000Z",
+  "updatedAt": "1970-01-01T00:00:00.000Z",
+  "sampleRate": 48000,
+  "masterChannels": 2,
+  "tempo": {
+    "bpm": 120,
+    "timeSignature": {
+      "numerator": 4,
+      "denominator": 4
+    },
+    "detected": false
+  },
+  "snap": {
+    "enabled": false,
+    "unit": "seconds",
+    "mode": "nearest",
+    "triplets": false,
+    "division": "seconds",
+    "opaqueType": 0
+  },
+  "timeDisplay": {
+    "format": "hh:mm:ss+milliseconds"
+  },
+  "metadata": {
+    "title": "Untitled project",
+    "artist": "",
+    "album": "",
+    "trackNumber": "",
+    "year": "",
+    "comments": "",
+    "tags": {},
+    "bext": null,
+    "adm": null
+  },
+  "selection": {
+    "startFrame": 0,
+    "endFrame": 0,
+    "trackIds": [],
+    "clipIds": [],
+    "frequencyRange": null,
+    "annotationIds": []
+  },
+  "loop": {
+    "enabled": false,
+    "startFrame": 0,
+    "endFrame": 0
+  },
+  "view": {
+    "scrollFrame": 0,
+    "pixelsPerSecond": 100,
+    "playheadFrame": 0,
+    "zoom": 100,
+    "horizontalPosition": 0,
+    "verticalPosition": 0,
+    "selectedTrackIds": [],
+    "panelState": {}
+  },
+  "sources": [
+    {
+      "id": "speech",
+      "name": "Speech",
+      "sampleRate": 48000,
+      "channelCount": 2,
+      "frameCount": 192000,
+      "mimeType": "audio/wav",
+      "storageKey": "speech",
+      "originalSampleRate": 48000,
+      "sampleFormat": "float32",
+      "chunkFrames": 65536,
+      "opaqueExtensions": {},
+      "kind": "audio"
+    }
+  ],
+  "clips": [
+    {
+      "id": "segment",
+      "sourceId": "speech",
+      "durationFrames": 192000,
+      "effects": [
+        {
+          "id": "denoise",
+          "type": "ai-denoise",
+          "params": {},
+          "enabled": true
+        }
+      ],
+      "title": "Audio clip",
+      "timelineStartFrame": 0,
+      "sourceStartFrame": 0,
+      "sourceDurationFrames": 192000,
+      "trimStartFrames": 0,
+      "trimEndFrames": 0,
+      "gain": 1,
+      "fadeInFrames": 0,
+      "fadeOutFrames": 0,
+      "reversed": false,
+      "inverted": false,
+      "envelope": [],
+      "groupId": null,
+      "color": "auto",
+      "pitchCents": 0,
+      "speedRatio": 1,
+      "preserveFormants": false,
+      "stretchToTempo": false,
+      "renderCacheRevision": 0,
+      "opaqueExtensions": {},
+      "kind": "audio",
+      "avLinkId": null,
+      "binItemId": null,
+      "anchor": "sample",
+      "musicalStartBeat": null,
+      "musicalExtent": "fixedSamples",
+      "musicalDurationBeats": null,
+      "warpMap": null
+    }
+  ],
+  "tracks": [
+    {
+      "id": "voice",
+      "clipIds": [
+        "segment"
+      ],
+      "type": "audio",
+      "name": "Audio track",
+      "gain": 1,
+      "pan": 0,
+      "mute": false,
+      "solo": false,
+      "armed": false,
+      "displayMode": "waveform",
+      "color": "blue",
+      "spectrogram": {
+        "scale": "mel",
+        "minimumFrequency": 0,
+        "maximumFrequency": 20000,
+        "windowSize": 2048,
+        "windowType": "hann",
+        "gain": 20,
+        "range": 80
+      },
+      "effectsActive": true,
+      "effects": [],
+      "collapsed": false,
+      "height": 160,
+      "opaqueExtensions": {},
+      "laneGroupId": null,
+      "locked": false
+    }
+  ],
+  "master": {
+    "gain": 1,
+    "pan": 0,
+    "mute": false,
+    "solo": false,
+    "collapsed": true,
+    "effectsActive": true,
+    "effects": []
+  },
+  "mixer": {
+    "schemaVersion": 1,
+    "groups": [],
+    "sends": [],
+    "cues": [],
+    "vcas": [],
+    "outputs": [
+      {
+        "id": "main",
+        "name": "Main output",
+        "role": "main",
+        "channelCount": 2
+      }
+    ],
+    "edges": [
+      {
+        "id": "assignment:track:voice:master",
+        "kind": "assignment",
+        "source": {
+          "kind": "track",
+          "id": "voice"
+        },
+        "destination": {
+          "kind": "master"
+        },
+        "position": "post-fader",
+        "level": 1,
+        "enabled": true,
+        "channelMap": [
+          0,
+          1
+        ]
+      },
+      {
+        "id": "assignment:master:output:main",
+        "kind": "assignment",
+        "source": {
+          "kind": "master"
+        },
+        "destination": {
+          "kind": "output",
+          "id": "main"
+        },
+        "position": "post-fader",
+        "level": 1,
+        "enabled": true,
+        "channelMap": [
+          0,
+          1
+        ]
+      }
+    ]
+  },
+  "opaqueExtensions": {},
+  "projectBin": {
+    "clips": []
+  },
+  "featureRequirements": {
+    "schemaVersion": 2,
+    "requirements": [
+      {
+        "id": "soundscaper.audio-clip-effects",
+        "featureId": "org.soundscaper.capability.audio-clip-effects",
+        "displayName": "Clip audio effects",
+        "disposition": "bypass",
+        "fallback": null
+      },
+      {
+        "id": "soundscaper.audio-effects",
+        "featureId": "org.soundscaper.capability.audio-effects",
+        "displayName": "Audio effects",
+        "disposition": "bypass",
+        "fallback": null
+      }
+    ]
+  },
+  "sequences": [
+    {
+      "id": "main-sequence",
+      "name": "Main sequence",
+      "rate": {
+        "num": 30,
+        "den": 1
+      },
+      "dropFrame": false,
+      "startTimecode": {
+        "negative": false,
+        "hours": 0,
+        "minutes": 0,
+        "seconds": 0,
+        "frames": 0
+      },
+      "trackIds": [
+        "voice"
+      ],
+      "trackNodes": [
+        {
+          "kind": "track",
+          "id": "voice",
+          "parentFolderId": null
+        }
+      ]
+    }
+  ],
+  "primarySequenceId": "main-sequence",
+  "tempoMap": {
+    "mode": "musical",
+    "events": [
+      {
+        "id": "tempo-1",
+        "beat": {
+          "num": 0,
+          "den": 1
+        },
+        "bpm": {
+          "num": 120,
+          "den": 1
+        }
+      }
+    ]
+  },
+  "signatureMap": {
+    "events": [
+      {
+        "id": "signature-1",
+        "bar": 0,
+        "numerator": 4,
+        "denominator": 4
+      }
+    ]
+  },
+  "timelineAnnotations": [],
+  "trackFolders": [],
+  "takeGroups": [],
+  "schemaFamily": "soundscaper",
+  "automationLanes": [],
+  "masteringSequences": [],
+  "nativePluginStates": [],
+  "assistanceAssets": []
+}
