@@ -7,7 +7,7 @@ import { takeCoverage } from 'node:v8';
 
 import { app, Menu, type BrowserWindow } from 'electron/main';
 
-import { IPC } from './constants.js';
+import { IPC, RELEASE_CHANNEL } from './constants.js';
 import { configureDesktopStorage } from './desktop-storage-bootstrap.ts';
 import { exitAfterCoverageCheckpoint } from './coverage-checkpoint-exit.mjs';
 import { DesktopSettingsStore } from './settings.js';
@@ -121,6 +121,10 @@ async function start(): Promise<void> {
 			blender: { addonPath: join(root, 'desktop/blender/soundscaper_blender.py'),
 				preloadPath: join(editorServicesRoot, 'tracktion-blender-preload.cjs') },
 			...(prepared ? { sharingStateRoot: storage?.stateRoot ?? profile, mcp: true } : {}),
+			...(prepared && !smokeProject && { delivery: {
+				desktopRoot: editorServicesRoot, resourcesPath: resources, stateRoot: storage?.stateRoot ?? profile,
+				releaseChannel: RELEASE_CHANNEL,
+			} }),
 			...(assistance && { assistance }),
 			...(plugins ? { pluginLibrary: plugins.library, vamp: plugins.vamp, ara: plugins.ara } : {}),
 			...(smokeProject ? {

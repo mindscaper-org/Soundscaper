@@ -57,6 +57,7 @@ export async function stageTracktionEditorServices(sourceRoot, outputRoot, plugi
 		'tracktion-ara-preload': join(sourceRoot, 'tracktion-ara-sandbox-preload.ts'),
 		'tracktion-blender-preload': join(sourceRoot, 'tracktion-blender-sandbox-preload.ts'),
 		'tracktion-shell-preload': join(sourceRoot, 'tracktion-shell-sandbox-preload.ts'),
+		'tracktion-delivery-preload': join(sourceRoot, 'tracktion-delivery-sandbox-preload.ts'),
 	};
 	await build({
 		entryPoints: preloads,

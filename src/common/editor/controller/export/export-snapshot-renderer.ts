@@ -45,6 +45,7 @@ export interface ExportSnapshotRendererRuntime {
 }
 
 export interface ExportSnapshotRenderer {
+	observeExportProgress(observer: (value: unknown) => void): () => void;
 	renderSnapshot(snapshot: RuntimeValue, range: RuntimeValue, sourceMap?: RuntimeValue, signal?: RuntimeValue, chunkSources?: RuntimeValue, prepareTimePitchCaches?: boolean, productRange?: EngineRenderMixOptions): Promise<RuntimeValue>;
 	withRenderProgress(range: RuntimeValue): RuntimeValue;
 	/** Explicit private-entry capability; custom supplied renderers without it remain sequential. */
@@ -57,6 +58,11 @@ export function createExportSnapshotRenderer(runtime: ExportSnapshotRendererRunt
 		createCacheAwareRenderEngine, prepareCommittedTimePitchCaches,
 		throwIfAborted, updateExportProgress,
 	} = runtime;
+	const exportProgressObservers = new Set<(value: unknown) => void>();
+	const observeExportProgress = (observer: (value: unknown) => void) => {
+		exportProgressObservers.add(observer);
+		return () => { exportProgressObservers.delete(observer); };
+	};
 
 async function renderSnapshot(
 	snapshot: RuntimeValue,
@@ -99,13 +105,18 @@ function withRenderProgress(range: RuntimeValue) {
 		...range,
 		onProgress: (progress: RuntimeValue) => {
 			const value = typeof progress === 'number' ? progress : progress?.progress;
-			if (activeKind === 'export') updateExportProgress(value);
-			else taskProgress.updateActive(value);
+			if (activeKind === 'export') {
+				updateExportProgress(value);
+				const mapped = taskProgress.getSnapshot?.()?.value;
+				for (const observer of exportProgressObservers) {
+					observer(typeof mapped === 'number' && Number.isFinite(mapped) ? mapped : value);
+				}
+			} else taskProgress.updateActive(value);
 		},
 	};
 }
 
-	return { renderSnapshot, withRenderProgress,
+	return { observeExportProgress, renderSnapshot, withRenderProgress,
 		createOwnedEntryRenderer: (ownedTaskProgress, reportProgress) => createExportSnapshotRenderer({ ...runtime, taskProgress: ownedTaskProgress, updateExportProgress: reportProgress }),
 	};
 }

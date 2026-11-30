@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { realpath } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { shell } from 'electron';
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, protocol, safeStorage, session, utilityProcess } from 'electron/main';
@@ -20,6 +22,7 @@ import type { ManagedPolicy } from './managed-policy.ts';
 import { registerDesktopMcpMain } from './mcp-main-registration.ts';
 import { serveStaticFile } from './protocol.js';
 import { configureSoundscaperCaptureSessionSecurityV1, type SoundscaperCaptureSessionSecuritySession } from './soundscaper-capture-session-security.ts';
+import type { startSoundscaperDeliveryRegistration as StartDelivery } from './soundscaper-delivery-registration.mjs';
 import { tracktionAiDenoiseHost } from './tracktion-ai-denoise-port.ts';
 import { registerTracktionAraIpc, type TracktionAraRuntime } from './tracktion-ara-ipc.ts';
 import type { TracktionAssistance } from './tracktion-assistance.ts';
@@ -67,6 +70,7 @@ export async function openTracktionWindow(options: {
 	readonly browserProfile?: EditorProfile;
 	readonly utilityEntry?: string;
 	readonly sharingStateRoot?: string;
+	readonly delivery?: Readonly<{ desktopRoot: string; resourcesPath: string; stateRoot: string; releaseChannel: string }>;
 	readonly mcp?: true;
 	readonly blender?: { readonly addonPath: string; readonly preloadPath: string };
 	readonly shell?: Awaited<ReturnType<typeof prepareTracktionDesktopShell>>;
@@ -114,6 +118,9 @@ export async function openTracktionWindow(options: {
 	});
 	const shellPreload = options.shell && browserSession.registerPreloadScript({
 		type: 'frame', filePath: options.shell.preloadPath,
+	});
+	const deliveryPreload = options.delivery && browserSession.registerPreloadScript({
+		type: 'frame', filePath: join(options.delivery.desktopRoot, 'tracktion-delivery-preload.cjs'),
 	});
 
 	const window = new BrowserWindow({
@@ -167,7 +174,8 @@ export async function openTracktionWindow(options: {
 			if (options.policy) enforceManagedIpc(options.policy, channel, args);
 		},
 	};
-	const { handle } = createTrustedDesktopIpc({ ipcMain, ...trust });
+	const trusted = createTrustedDesktopIpc({ ipcMain, ...trust });
+	const { handle } = trusted;
 	const captureSecurity = options.shell && configureSoundscaperCaptureSessionSecurityV1({
 		productId: 'soundscaper', platform: process.platform, trustedOrigin: editorOrigin,
 		windowFor: trust.windowFor, isEditorDocumentUrl: url => url === editorUrl,
@@ -184,6 +192,7 @@ export async function openTracktionWindow(options: {
 	let documentOwner = {};
 	let documentLifetime = new AbortController();
 	const ownerFor = () => documentOwner;
+	let delivery: Awaited<ReturnType<typeof StartDelivery>>;
 	const assistanceIpcCleanup: (() => void)[] = [];
 	const assistance = options.assistance?.(window, editorUrl, createTrustedDesktopIpc({
 		...trust, ipcMain: {
@@ -245,7 +254,7 @@ export async function openTracktionWindow(options: {
 		effectAuthoring.revoke(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
 			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired),
-			revokePluginOwner(retired), mcp?.revoke(), blender?.revokeOwner(retired)]).catch(console.error);
+			revokePluginOwner(retired), mcp?.revoke(), blender?.revokeOwner(retired), delivery?.revokeOwner(retired)]).catch(console.error);
 	}
 	const revokePluginOwner = (owner: object) => options.ara ? ara.revokeOwner(owner) : vamp.revokeOwner(owner);
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
@@ -287,6 +296,7 @@ export async function openTracktionWindow(options: {
 		if (mcpPreload) browserSession.unregisterPreloadScript(mcpPreload);
 		if (blenderPreload) browserSession.unregisterPreloadScript(blenderPreload);
 		if (shellPreload) browserSession.unregisterPreloadScript(shellPreload);
+		if (deliveryPreload) browserSession.unregisterPreloadScript(deliveryPreload);
 		host?.dispose();
 		captureSecurity?.dispose();
 		sharing?.dispose();
@@ -296,7 +306,7 @@ export async function openTracktionWindow(options: {
 		disposal = Promise.all([
 			service.dispose(), archives.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(),
 			effectAuthoring.dispose(), revokePluginOwner(documentOwner),
-			assistance?.dispose(), mcp?.dispose(), blender?.dispose(),
+			assistance?.dispose(), mcp?.dispose(), blender?.dispose(), delivery?.dispose(),
 			libraryIpc.dispose().finally(() => options.projectLibrary.close()),
 		]).then(() => undefined);
 		return disposal;
@@ -304,6 +314,25 @@ export async function openTracktionWindow(options: {
 	window.once('closed', () => { void dispose().catch(console.error); });
 	try {
 		await assistance?.ready;
+		if (options.delivery) {
+			const setup = options.delivery;
+			const entry = pathToFileURL(join(setup.desktopRoot, 'soundscaper-delivery-registration.mjs')).href;
+			const { startSoundscaperDeliveryRegistration } = await import(entry) as { startSoundscaperDeliveryRegistration: typeof StartDelivery };
+			const removals = new Map<object, () => void>();
+			delivery = await startSoundscaperDeliveryRegistration({
+				productId: 'soundscaper', releaseChannel: setup.releaseChannel,
+				nativePayloadLocation: { applicationRoot: resolve(setup.desktopRoot, '..'), packaged: true, resourcesPath: setup.resourcesPath },
+				userDataPath: setup.stateRoot, instanceId: randomUUID(), processId: process.pid,
+				readProjectAuthority: (projectId: string) => options.projectLibrary.readDeliveryAuthority(projectId),
+				handle, removeHandler, ownerFor, dialog, windowFor: trust.windowFor,
+				on(channel: string, listener: Parameters<typeof trusted.on>[1]) {
+					removals.set(listener, trusted.on(channel, listener));
+				},
+				removeListener(_channel: string, listener: Parameters<typeof trusted.on>[1]) {
+					removals.get(listener)?.(); removals.delete(listener);
+				},
+			});
+		}
 		await window.loadURL(editorUrl);
 		void host?.startup().catch((error: unknown) => console.error('Desktop update failed:', error));
 	} catch (error) {

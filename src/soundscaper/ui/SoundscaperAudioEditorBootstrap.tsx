@@ -3,6 +3,8 @@
 import { Suspense } from 'react';
 
 import { createAudioEditorController } from '../../common/editor/app.js';
+import { createSoundscaperPersistentDeliveryControllerComposition, type SoundscaperPersistentDeliveryControllerRuntime } from '../../common/editor/controller/export/soundscaper-persistent-delivery-controller-composition.ts';
+import type { SoundscaperPersistentDeliveryExportRuntime } from '../../common/editor/controller/export/soundscaper-persistent-delivery-runtime-binding.ts';
 import type { RecordingHardwareInput } from '../../common/editor/controller/recording/recording-capture-pool-binding.ts';
 import type { EnginePublicApi } from '../../common/editor/engine/public-api.ts';
 import { createAudioEditorFileService } from '../../common/editor/file-service.js';
@@ -31,7 +33,7 @@ import { createTracktionSavedEffectAdmission } from '../tracktion-saved-effect-a
 
 type Copy = Readonly<Record<string, string>>;
 type Presentation = Readonly<{ locale: string; copy: Copy }>;
-type Runtime = AudioEditorWebRuntime<ReturnType<typeof createAudioEditorController>, ReturnType<typeof createAudioEditorFileService>>;
+type Runtime = AudioEditorWebRuntime<ReturnType<typeof withTracktionEditorWorkflows>, ReturnType<typeof createAudioEditorFileService>>;
 
 const lifecycle = createAudioEditorWebRuntimeLifecycle({
 	createFileService() {
@@ -67,6 +69,10 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 		const tracktion = createTracktionEditorPlayback(store);
 		const renderers = createTracktionEditorRenderers(store, Boolean(soundscaperTracktion));
 		const { renderTimeline, openTimelineRenderStream } = renderers;
+		const deliveryBridge = desktopProjectLibrary && (globalThis as typeof globalThis & {
+			soundscaperTracktionDelivery?: SoundscaperPersistentDeliveryControllerRuntime['bridge'];
+		}).soundscaperTracktionDelivery;
+		let deliveryExport: SoundscaperPersistentDeliveryExportRuntime | undefined;
 		const controller = createAudioEditorController(null, {
 			productId: 'soundscaper', headless: true, ...presentation, fileService, store,
 			projectRuntime: runtime, sessionController: runtime.createSessionController(), acquireProjectLock: runtime.acquireProjectLock,
@@ -102,6 +108,11 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 			} }),
 			renderProductAudioMix: renderTimeline,
 			...(openTimelineRenderStream && { openProductAudioMixStream: openTimelineRenderStream }),
+			...(deliveryBridge && { bindSoundscaperPersistentDeliveryRuntime: runtime => { deliveryExport = runtime; } }),
+		});
+		const delivery = deliveryBridge && deliveryExport && createSoundscaperPersistentDeliveryControllerComposition({
+			...deliveryExport, bridge: deliveryBridge, productId: 'soundscaper', subscribe: controller.subscribe,
+			onBackgroundError: error => console.error('Soundscaper delivery queue could not refresh.', error),
 		});
 		const authoringBridge = soundscaperTracktion?.effectAuthoring;
 		const batch = createDesktopMacroFileBatchBinding(controller, {
@@ -121,7 +132,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 		});
 		return withTracktionEditorWorkflows(withSoundscaperProjectRecovery(controller, store), store, playback,
 			desktopProjectLibrary && effectBridge && authoringBridge
-				? { bridge: authoringBridge, library: desktopProjectLibrary, admission: savedEffects } : undefined, batch ?? undefined);
+				? { bridge: authoringBridge, library: desktopProjectLibrary, admission: savedEffects } : undefined, batch ?? undefined, delivery ?? undefined);
 	},
 	constructionCleanupMessage: 'Soundscaper startup and cleanup both failed.',
 	controllerAndEnvironmentDisposalMessage: 'Soundscaper editor cleanup failed.',

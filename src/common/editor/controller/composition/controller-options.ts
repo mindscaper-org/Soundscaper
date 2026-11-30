@@ -50,6 +50,7 @@ export interface ControllerOptions extends ControllerResourceOptions, Controller
 	readonly onProjectOpenFailure?: (projectId: string, error: unknown) => Promise<boolean>;
 	readonly prepareProjectSnapshot?: DocumentCompositionDependencies['prepareProjectSnapshot'];
 	readonly prepareProjectForExport?: TrackAudioCompositionDependencies['export']['prepareProjectForExport'];
+	readonly bindSoundscaperPersistentDeliveryRuntime?: (runtime: import('../export/soundscaper-persistent-delivery-runtime-binding.ts').SoundscaperPersistentDeliveryExportRuntime) => void;
 	readonly productNativeRenderInputAuthority?: ProductNativeRenderInputAuthorityBinding;
 	readonly recordingCapturePool?: ReturnType<typeof createRecordingCapturePool>;
 	readonly recordingHardwareInput?: import('../recording/recording-capture-pool-binding.ts').RecordingHardwareInput;

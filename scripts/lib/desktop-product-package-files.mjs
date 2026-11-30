@@ -90,7 +90,6 @@ const SOUNDSCAPER_REPLACED_SOURCE_FILES = new Set([
 	'scape-open-smoke.js',
 	'scape-reopen-smoke.js',
 	'helper-registration.mjs',
-	'soundscaper-delivery-registration.mjs',
 	'soundscaper-professional-native-utility-smoke.mjs',
 	'soundscaper-professional-native-utility-smoke-helper.js',
 	'soundscaper-professional-native-utility-audio-canary.js',

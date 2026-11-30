@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { createAudioEditorController } from '../common/editor/app.js';
+import type { createSoundscaperPersistentDeliveryControllerComposition } from '../common/editor/controller/export/soundscaper-persistent-delivery-controller-composition.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import type { createDesktopMacroFileBatchBinding, DesktopMacroFileBatchAction } from './desktop-macro-file-batch.ts';
 import { createSoundscaperAudioFreezeActions } from './editor-audio-track-freeze-actions.ts';
@@ -10,12 +11,22 @@ import type { TracktionEffectAuthoringBridge } from './tracktion-effect-contract
 import type { TracktionEffectStateLibrary } from './tracktion-effect-authoring.ts';
 import type { createTracktionSavedEffectAdmission } from './tracktion-saved-effect-admission.ts';
 
-export function withTracktionEditorWorkflows(controller: ReturnType<typeof createAudioEditorController>,
+type Controller = ReturnType<typeof createAudioEditorController>;
+type Delivery = NonNullable<ReturnType<typeof createSoundscaperPersistentDeliveryControllerComposition>>;
+type ExportActions = Controller['actions']['export'];
+type TracktionEditorController = Omit<Controller, 'actions'> & Readonly<{
+	actions: Omit<Controller['actions'], 'export'> & Readonly<{
+		export: Omit<ExportActions, 'queue'> & Readonly<{ queue: ExportActions['queue'] | Delivery['queue'] }>;
+	}>;
+}>;
+
+export function withTracktionEditorWorkflows(controller: Controller,
 	store: AudioEditorProjectStore, playback: SoundscaperAudioTrackFreezePlaybackService, nativeEffects?: Readonly<{
 		bridge: TracktionEffectAuthoringBridge;
 		library: TracktionEffectStateLibrary;
 		admission: ReturnType<typeof createTracktionSavedEffectAdmission>;
-	}>, batch?: NonNullable<ReturnType<typeof createDesktopMacroFileBatchBinding>>): typeof controller {
+	}>, batch?: NonNullable<ReturnType<typeof createDesktopMacroFileBatchBinding>>,
+	delivery?: Delivery): TracktionEditorController {
 	const binding = createSoundscaperAudioFreezeActions({ store, playback }, controller, {
 		async renderProductAudio(...args) {
 			const { createTracktionFreezeRenderer } = await import('./tracktion-freeze-render.ts');
@@ -23,7 +34,7 @@ export function withTracktionEditorWorkflows(controller: ReturnType<typeof creat
 		},
 	});
 	const automation = createSoundscaperAutomationControllerBinding(controller);
-	const descriptors = Object.getOwnPropertyDescriptors(controller);
+	const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(controller);
 	let closing = false;
 	const applyToFiles: DesktopMacroFileBatchAction = request => {
 		if (!batch || closing) return Promise.reject(new Error('The macro batch editor has closed.'));
@@ -31,6 +42,7 @@ export function withTracktionEditorWorkflows(controller: ReturnType<typeof creat
 	};
 	descriptors.actions = { ...descriptors.actions, value: Object.freeze({ ...controller.actions,
 		...(batch && { macros: Object.freeze({ ...controller.actions.macros, applyToFiles }) }),
+		...(delivery && { export: Object.freeze({ ...controller.actions.export, queue: delivery.queue }) }),
 		audioFreeze: binding.actions, audioAutomation: automation.actions }) };
 	let disposal: Promise<void> | undefined;
 	let closeEffectManager: (() => void) | undefined;
@@ -40,7 +52,7 @@ export function withTracktionEditorWorkflows(controller: ReturnType<typeof creat
 	return Object.freeze(Object.create(Object.getPrototypeOf(controller), {
 		...descriptors,
 		...(nativeEffects && { openTracktionEffectManager: { value: openEffectManager } }),
-	})) as typeof controller;
+	})) as TracktionEditorController;
 
 	async function openEffectManager(presentation: Readonly<{ copy: Readonly<Record<string, string>>; locale: string }>, requestedStableId?: string): Promise<void> {
 		if (!nativeEffects || disposal || effectManagerOpening) return;
@@ -67,7 +79,7 @@ export function withTracktionEditorWorkflows(controller: ReturnType<typeof creat
 		closeEffectManager?.();
 		beginDisposal();
 		await batch?.drain();
-		const outcomes = await Promise.allSettled([binding.dispose(), Promise.resolve().then(automation.dispose)]);
+		const outcomes = await Promise.allSettled([binding.dispose(), Promise.resolve().then(automation.dispose), delivery?.dispose()]);
 		if (outcomes[0].status === 'rejected') controller.blockStoreClose();
 		playback.dispose();
 		outcomes.push(...await Promise.allSettled([controller.dispose()]));

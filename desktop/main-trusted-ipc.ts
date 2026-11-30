@@ -4,7 +4,11 @@ type Listener = (event: unknown, ...args: unknown[]) => unknown;
 
 /** Share the current-window and main-document check across desktop services. */
 export function createTrustedDesktopIpc(options: {
-	readonly ipcMain: { handle(channel: string, listener: Listener): unknown; on(channel: string, listener: Listener): unknown };
+	readonly ipcMain: {
+		handle(channel: string, listener: Listener): unknown;
+		on(channel: string, listener: Listener): unknown;
+		removeListener?(channel: string, listener: Listener): unknown;
+	};
 	readonly windowFor: () => { readonly webContents: unknown } | null;
 	readonly assertDocumentUrl: (url: string) => void;
 	readonly beforeInvoke?: (channel: string, args: readonly unknown[]) => void;
@@ -22,8 +26,10 @@ export function createTrustedDesktopIpc(options: {
 		handle(channel: string, listener: Listener): void {
 			options.ipcMain.handle(channel, (event, ...args) => { assertTrusted(event); options.beforeInvoke?.(channel, args); return listener(event, ...args); });
 		},
-		on(channel: string, listener: Listener): void {
-			options.ipcMain.on(channel, (event, ...args) => { assertTrusted(event); listener(event, ...args); });
+		on(channel: string, listener: Listener): () => void {
+			const wrapped: Listener = (event, ...args) => { assertTrusted(event); listener(event, ...args); };
+			options.ipcMain.on(channel, wrapped);
+			return () => { options.ipcMain.removeListener?.(channel, wrapped); };
 		},
 	};
 }

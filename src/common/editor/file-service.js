@@ -20,6 +20,7 @@ import { desktopReadCapabilityIdFor, nameDesktopReadBlob, registerDesktopReadCap
 import { readSourceWithRecovery } from './storage/source-read-recovery.ts';
 import { releaseDownloadObjectUrl } from './object-url-revoke.ts';
 import { createDesktopLinkedVideoOriginalAccess } from './storage/desktop-linked-video-original-port.ts';
+import { bindSoundscaperPersistentDeliverySave } from './soundscaper-persistent-delivery-save-target.ts';
 import { createDesktopExternalMediaFiles } from './desktop-external-media-files.ts';
 import { registerDesktopOriginalFile, withDesktopOriginalReadCleanup } from './desktop-original-file-port.ts';
 import { sanitizeSuggestedFileName as sanitizeSuggestedName } from './portable-save-file-name.ts';
@@ -292,6 +293,8 @@ export function createAudioEditorFileService(options = {}) {
 		const blob = toBlob(input, request.mimeType);
 		const fileName = sanitizeSuggestedName(target?.name || request.suggestedName || request.fileName);
 		if (!target) return { cancelled: true, fileName, size: blob.size };
+		const persistent = bindSoundscaperPersistentDeliverySave(target, fileName);
+		if (persistent) return writeDesktopFile(persistent.bridge, persistent.target, blob, fileName, request.signal, request.onProgress);
 		const writer = writerFor(target);
 		if (writer) return writeDesktopFile(writer, target, blob, fileName, request.signal, request.onProgress);
 		if (typeof target.createWritable === 'function') return writeFileSystemHandle(target, blob, fileName, request.signal);
@@ -314,6 +317,8 @@ export function createAudioEditorFileService(options = {}) {
 			}
 		}
 		if (!target) return Object.freeze({ mode: 'cancelled', cancelled: true, fileName });
+		const persistent = bindSoundscaperPersistentDeliverySave(target, fileName);
+		if (persistent) return withProjectFileTarget(createDesktopPreparedSave({ ...persistent, fileName, signal: request.signal }), target);
 		const writer = writerFor(target);
 		if (writer) {
 			const prepared = withProjectFileTarget(createDesktopPreparedSave({ bridge: writer, target, fileName, signal: request.signal }), target);

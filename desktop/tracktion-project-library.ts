@@ -9,6 +9,7 @@ import { createSoundscaperDesktopProjectLibraryHandshake } from './soundscaper-p
 import { registerSoundscaperDesktopProjectLibraryMainIpc, type SoundscaperDesktopProjectLibraryMainIpcRegistration } from './soundscaper-project-library-main-ipc.ts';
 import { SoundscaperDesktopProjectLibraryMain } from './soundscaper-project-library-main.ts';
 import { TemporaryProjectStorage } from './temporary-project-storage.ts';
+import type { SoundscaperDeliveryProjectAuthority } from './soundscaper-delivery-main-ipc.ts';
 
 interface TracktionProjectLibraryOptions {
 	readonly configRoot: string;
@@ -22,6 +23,7 @@ export interface TracktionProjectLibrary {
 		readonly removeHandler: (channel: string) => void;
 		readonly ownerFor: () => object;
 	}): SoundscaperDesktopProjectLibraryMainIpcRegistration;
+	readDeliveryAuthority(projectId: string): Promise<SoundscaperDeliveryProjectAuthority | null>;
 	close(): Promise<void>;
 }
 
@@ -36,6 +38,15 @@ export async function openTracktionProjectLibrary(options: TracktionProjectLibra
 	});
 	return {
 		registerRenderer: (renderer) => registerSoundscaperDesktopProjectLibraryMainIpc({ ...renderer, main }),
+		async readDeliveryAuthority(projectId) {
+			const reader = main.openSession(main.localHandshake);
+			try {
+				const bundle = await reader.readProjectBundle(projectId);
+				if (!bundle) return null;
+				const { projectId: id, projectRevision, sha256, name } = bundle.project;
+				return { projectIdentity: { projectId: id, projectRevision, projectSha256: sha256 }, projectName: name };
+			} finally { await reader.close(); }
+		},
 		close: () => main.close(),
 	};
 }
