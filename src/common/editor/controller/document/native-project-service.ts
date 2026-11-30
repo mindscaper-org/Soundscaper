@@ -97,7 +97,7 @@ export function createNativeProjectService(runtime: NativeProjectServiceRuntime)
 		nativeProjectProgressMessage,
 		openAudacityProject,
 		openAup4, openDawproject: dawproject.openDawproject, saveDawproject: dawproject.saveDawproject, openSesx: sesx.openSesx,
-		openScape,
+		openScape, readSubprojectScape,
 		retireClosedScapeArchives,
 		openInterchange: interchange.openInterchange,
 		rememberAup4CompatibilityReport,
@@ -155,6 +155,19 @@ export function createNativeProjectService(runtime: NativeProjectServiceRuntime)
 			if (archive.cleanup) releases.push(archive.cleanup());
 		}
 		await Promise.all(releases);
+	}
+
+	async function readSubprojectScape(file: NativeScapeProjectFile, readDocumentOnly: boolean, externalSignal?: AbortSignal) {
+		runtime.lifetime.assertActive();
+		const owner = runtime.lifetime.signal;
+		const signal = owner && externalSignal ? AbortSignal.any([owner, externalSignal]) : owner ?? externalSignal ?? new AbortController().signal;
+		return await runtime.importScapeProject(file, runtime.store, {
+			readDocumentOnly, stageForRead: !readDocumentOnly, recover: false,
+			collision: 'copy', signal,
+			resolveExternalMedia: runtime.fileService.externalMediaResolver?.(file), decodeExternalAudio: runtime.decodeExternalAudio,
+			confirmFileSizeWarning: runtime.confirmFileSizeWarning,
+			estimateStorageForPreflight: (bytes, operation) => runtime.estimateStorageForPreflight(bytes, operation, signal),
+		});
 	}
 
 	async function openScape(

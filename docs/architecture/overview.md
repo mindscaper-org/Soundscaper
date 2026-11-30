@@ -404,6 +404,9 @@ use the existing atomic publisher and refresh permission after commit. Browser
 file handles require granted write permission; download-only contexts retain
 internal saves and offer an explicit export.
 Collision and recovery copies choose their own destination when first saved.
+Desktop Open Recent reopens Scape files using main-owned opaque references in
+the desktop profile. Explicit Scape recovery starts with a file picker. The
+temporary catalog remains available for working-copy and crash recovery.
 
 Desktop close prompts default on and enumerate every open writable project.
 Save and canceled/failed picker results are awaited before allowing shutdown;

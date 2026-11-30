@@ -33,6 +33,8 @@ export interface SoundscaperPersistentDeliveryControllerRuntime {
 	readonly exportService: PersistentExportService;
 	readonly getProject: () => Readonly<{ id?: unknown; revision?: unknown; title?: unknown }> | null | undefined;
 	readonly getSaveState: () => unknown;
+	readonly hasCurrentScapeFile?: () => PromiseLike<boolean>;
+	readonly subscribeFileChanges?: (listener: () => void) => (() => void);
 	readonly captureProjectGeneration: () => EditorProjectToken;
 	readonly assertProjectGeneration: (token: EditorProjectToken) => void;
 	readonly deliveryReport: () => DeliveryReport | null;
@@ -63,6 +65,10 @@ export function createSoundscaperPersistentDeliveryControllerComposition(
 			if (!project || runtime.getSaveState() !== 'saved' || project.id !== request.projectId
 				|| !Number.isSafeInteger(project.revision) || Number(project.revision) < 0
 				|| typeof project.title !== 'string' || !project.title.trim()) {
+				await bridge.currentProjectIdentity({ projectId: null });
+				return null;
+			}
+			if (runtime.hasCurrentScapeFile && !await runtime.hasCurrentScapeFile()) {
 				await bridge.currentProjectIdentity({ projectId: null });
 				return null;
 			}
@@ -115,6 +121,10 @@ export function createSoundscaperPersistentDeliveryControllerComposition(
 		);
 		background(authorityTransition);
 	}) ?? (() => undefined);
+	const unsubscribeFiles = runtime.subscribeFileChanges?.(() => {
+		authorityTransition = authorityTransition.then(transitionProjectAuthority, transitionProjectAuthority);
+		background(authorityTransition);
+	});
 	const startupAuthority = synchronizeOpenProject();
 	const ready = startupAuthority.then(() => ui.refresh()).then(() => worker.wake());
 	background(ready);
@@ -137,6 +147,9 @@ export function createSoundscaperPersistentDeliveryControllerComposition(
 	const queue = Object.freeze({
 		...ui,
 		async enqueueBatch(...args: Parameters<typeof ui.enqueueBatch>) {
+			if (runtime.hasCurrentScapeFile && !await runtime.hasCurrentScapeFile()) {
+				throw new Error('Save the project as an .sscape file before adding it to the delivery queue.');
+			}
 			const result = await ui.enqueueBatch(...args); await worker.wake(); return result;
 		},
 		async resume() { await ui.resume(); await worker.wake(); },
@@ -160,7 +173,7 @@ export function createSoundscaperPersistentDeliveryControllerComposition(
 		async dispose(): Promise<void> {
 			if (disposed) return;
 			disposed = true;
-			unsubscribe();
+			unsubscribe(); unsubscribeFiles?.();
 			await startupAuthority.catch(() => undefined);
 			await authorityTransition.catch(() => undefined);
 			await managedBridge.currentProjectIdentity({ projectId: null }).catch(() => undefined);

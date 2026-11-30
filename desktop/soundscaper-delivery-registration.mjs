@@ -17,10 +17,16 @@ import { describeSoundscaperDeliveryFilesystem } from './soundscaper-professiona
 /** Composes the Soundscaper-only durable queue without growing the desktop entrypoint. */
 export async function startSoundscaperDeliveryRegistration(options) {
 	if (options.productId !== 'soundscaper') return null;
-	const { readProjectAuthority } = options;
-	if (typeof readProjectAuthority !== 'function') {
+	const { readProjectAuthority: readLibraryAuthority, projectFiles } = options;
+	if (typeof readLibraryAuthority !== 'function' || typeof projectFiles?.deliveryDigest !== 'function') {
 		throw new Error('Soundscaper persistent delivery requires the exact project-library authority.');
 	}
+	const readProjectAuthority = async (projectId) => {
+		const project = await readLibraryAuthority(projectId);
+		if (!project) return null;
+		const projectSha256 = await projectFiles.deliveryDigest(projectId);
+		return projectSha256 ? { ...project, projectIdentity: { ...project.projectIdentity, projectSha256 } } : null;
+	};
 	const filesystem = await deliveryFilesystem(options);
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: resolve(options.userDataPath, SOUNDSCAPER_DELIVERY_DATABASE_FILE_NAME),

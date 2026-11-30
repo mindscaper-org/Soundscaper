@@ -1,7 +1,8 @@
-import { withProjectFileTarget } from './file-save-stream.ts';
+import { createDesktopScapeFilePort } from './desktop-scape-file-port.ts';
 import {
 	createDesktopPreparedSave,
 	createFileSystemPreparedSave,
+	withProjectFileTarget,
 } from './file-save-stream.ts';
 import {
 	materializeDesktopReadBlob,
@@ -10,6 +11,7 @@ import {
 import {
 	assertDesktopMaterializedReadProfile,
 	assertDesktopScapeReadProfile,
+	desktopReadMaximum,
 	desktopScapeReadMaximum,
 	isDesktopReadProfile,
 } from './desktop-read-profile.ts';
@@ -49,6 +51,7 @@ export function createAudioEditorFileService(options = {}) {
 	const fetchFile = options.fetch || scope.fetch?.bind(scope);
 	const setTimer = options.setTimeout || scope.setTimeout?.bind(scope);
 	const isDesktop = Boolean(bridge);
+	const scapeFiles = createDesktopScapeFilePort(linkedMediaBridge?.scapeFiles);
 	const externalMediaFiles = createDesktopExternalMediaFiles(linkedMediaBridge, fetchFile);
 	const releaseOriginalFile = (id) => linkedMediaBridge?.releaseOriginalFile?.(id);
 	const registerOriginal = (file, descriptor) => registerDesktopOriginalFile(file, descriptor.originalFile, releaseOriginalFile);
@@ -106,7 +109,8 @@ export function createAudioEditorFileService(options = {}) {
 		releaseLinkedAudioOriginal: linkedOriginals.releaseAudio,
 		cpuProfiler: hostBridge?.cpuProfiler,
 		getEnvironment: () => hostBridge?.getEnvironment?.() ?? null,
-		rememberProjectFile: (value) => linkedMediaBridge?.rememberProjectFile?.(value) ?? null,
+		scapeFiles: scapeFiles.port,
+		rememberProjectFile: async (value) => { await linkedMediaBridge?.rememberProjectFile?.(value); scapeFiles.changed(); },
 		restoreProjectFile: (value) => linkedMediaBridge?.restoreProjectFile?.(value) ?? null,
 		temporaryDataStatus: () => linkedMediaBridge?.temporaryDataStatus?.() ?? null,
 		chooseTemporaryDataFolder: () => linkedMediaBridge?.chooseTemporaryDataFolder?.() ?? null,
@@ -173,11 +177,12 @@ export function createAudioEditorFileService(options = {}) {
 	});
 	async function chooseFiles(request = {}) {
 		const descriptors = !bridge && request.purpose === 'project' ? await linkedMediaBridge?.chooseProjectFiles?.()
+			: !bridge && request.purpose === 'scape' ? await linkedMediaBridge?.chooseScapeFiles?.()
 			: !bridge && request.purpose === 'audio' ? await linkedMediaBridge?.chooseAudioFiles?.(request.multiple === true)
 			: !bridge && (request.purpose === 'media' || request.purpose === 'audio-video')
 				? await linkedMediaBridge?.chooseMediaFiles?.(request.purpose, request.multiple === true)
 			: await bridge?.chooseFiles?.({
-				purpose: normalizePurpose(request.purpose, ['project', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut']),
+				purpose: normalizePurpose(request.purpose, ['project', 'scape', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut']),
 				...(request.multiple ? { multiple: true } : {}),
 			});
 		return Array.isArray(descriptors) ? descriptors.filter(isReadDescriptor) : [];
@@ -509,16 +514,6 @@ function isReadDescriptor(value) {
 		&& isDesktopReadProfile(value.readProfile)
 		&& typeof value.url === 'string' && value.url
 		&& Number.isSafeInteger(value.size) && value.size >= 0);
-}
-
-function desktopReadMaximum(value) {
-	// Main approves large materialization before granting this exact descriptor.
-	if (value === undefined) return Number.MAX_SAFE_INTEGER;
-	const maximum = value;
-	if (!Number.isSafeInteger(maximum) || maximum < 0) {
-		throw new RangeError('The desktop read maximum must not exceed its hard limit.');
-	}
-	return maximum;
 }
 
 function uniqueReadIds(descriptors) {

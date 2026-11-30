@@ -40,14 +40,17 @@ test('desktop stages the current shot boundary review and detector modes', () =>
 	assert.equal(DESKTOP_EXPECTED_RUNTIME_FILES.includes(`${directory}shots.js`), false);
 });
 
-test('desktop compilation keeps ordinary delivery batches without the retired Soundscaper delivery wire', () => {
-	assert.ok(DESKTOP_EXPECTED_RUNTIME_FILES.includes('src/common/editor/delivery-batch.js'));
-	assert.ok(DESKTOP_EXPECTED_RUNTIME_FILES.includes('src/common/editor/native-media-plan-canonical-form.js'));
-	assert.equal(DESKTOP_EXPECTED_RUNTIME_FILES.includes('src/common/editor/delivery-report.js'), false);
-	for (const name of ['soundscaper-delivery-contract-v1', 'bounded-json-structure-v1', 'soundscaper-persistent-delivery-plan-v1']) {
-		assert.equal(DESKTOP_EXPECTED_RUNTIME_FILES.includes(`src/common/editor/${name}.js`), false, name);
-		assert.equal(existsSync(new URL(`../src/common/editor/${name}.ts`, import.meta.url)), false, name);
-	}
+test('desktop compilation stages ordinary batches and the Soundscaper persistent queue contracts', () => {
+	for (const member of [
+		'desktop/scape-file-references.js',
+		'desktop/soundscaper-delivery-main-ipc.js',
+		'src/common/editor/delivery-batch.js',
+		'src/common/editor/native-media-plan-canonical-form.js',
+		'src/common/editor/delivery-report.js',
+		'src/common/editor/soundscaper-delivery-contract-v1.js',
+		'src/common/editor/bounded-json-structure-v1.js',
+		'src/common/editor/soundscaper-persistent-delivery-plan-v1.js',
+	]) assert.ok(DESKTOP_EXPECTED_RUNTIME_FILES.includes(member), member);
 });
 
 test('desktop project serialization stages its encoder outside the assistance runtime', () => {

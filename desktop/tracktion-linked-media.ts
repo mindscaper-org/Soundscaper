@@ -32,6 +32,7 @@ export async function openTracktionLinkedMedia(registryPath: string, configRoot 
 	let sessionMedia: SesxMediaSessionStore | undefined;
 	let disposal: Promise<void> | undefined;
 	return {
+		projectFiles: projectSaves.files,
 		registerRenderer(options: TracktionFileRenderer): void {
 			sessionMedia = new SesxMediaSessionStore({ readCapabilities: reads, dialog, windowFor: options.windowFor });
 			const releaseRead = (id: string, owner: object) => reads.release(id, { owner });

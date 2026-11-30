@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const projectOpen = 'soundscaper:v1:event:project-open';
 const closeRequested = 'soundscaper:v1:event:close-requested';
+const scapeFile = (operation, details) => ipcRenderer.invoke('soundscaper:v1:project-saving:scapeFileReferences', { operation, ...details });
 
 contextBridge.exposeInMainWorld('soundscaperLinkedMediaDesktop', Object.freeze({
 	chooseLinkedAudioOriginal: () => ipcRenderer.invoke('soundscaper:v1:linked-audio:choose'),
@@ -12,6 +13,7 @@ contextBridge.exposeInMainWorld('soundscaperLinkedMediaDesktop', Object.freeze({
 	releaseLinkedOriginal: (reference) => ipcRenderer.invoke('soundscaper:v1:linked-original:release', reference),
 	releaseRead: (id) => ipcRenderer.invoke('soundscaper:v1:files:release', id),
 	chooseProjectFiles: () => ipcRenderer.invoke('soundscaper:v1:files:choose'),
+	chooseScapeFiles: () => ipcRenderer.invoke('soundscaper:v1:files:choose', { purpose: 'scape', multiple: false }),
 	chooseAudioFiles: (multiple) => ipcRenderer.invoke('soundscaper:v1:files:choose', { purpose: 'audio', multiple: multiple === true }),
 	chooseMediaFiles: (purpose, multiple) => ipcRenderer.invoke('soundscaper:v1:files:choose', { purpose, multiple: multiple === true }),
 	resolveSesxMedia: (request) => ipcRenderer.invoke('soundscaper:v1:sesx:media:resolve', request),
@@ -42,6 +44,13 @@ contextBridge.exposeInMainWorld('soundscaperLinkedMediaDesktop', Object.freeze({
 	releaseOriginalFile: (id) => ipcRenderer.invoke('soundscaper:v1:original-file:release', id),
 	rememberProjectFile: (request) => ipcRenderer.invoke('soundscaper:v1:project-saving:rememberProjectFile', request),
 	restoreProjectFile: (id) => ipcRenderer.invoke('soundscaper:v1:project-saving:restoreProjectFile', id),
+	scapeFiles: Object.freeze({
+		recent: () => scapeFile('recent'),
+		clear: () => scapeFile('clear'),
+		remember: (id, recent) => scapeFile('remember', { id, recent: recent === true }),
+		open: (id, edit) => scapeFile('open', { id, edit: edit === true }),
+		version: (id) => scapeFile('version', { id }),
+	}),
 	confirmProjectSave: (request) => ipcRenderer.invoke('soundscaper:v1:project-saving:confirmProjectSave', request),
 	temporaryDataStatus: () => ipcRenderer.invoke('soundscaper:v1:project-saving:temporaryDataStatus'),
 	chooseTemporaryDataFolder: () => ipcRenderer.invoke('soundscaper:v1:project-saving:chooseTemporaryDataFolder'),

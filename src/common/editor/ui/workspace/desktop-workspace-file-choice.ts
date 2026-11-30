@@ -25,7 +25,7 @@ export async function openDesktopWorkspaceFiles(
 	const projectSessionKey = () => runtime.getProjectSessionKey?.() ?? runtime.getProjectId();
 	const sessionKey = projectSessionKey();
 	const descriptors = await runtime.fileService.chooseFiles({ purpose, multiple });
-	if (purpose === 'project') {
+	if (purpose === 'project' || purpose === 'scape') {
 		const openProject = runtime.openProjectDescriptor;
 		if (!openProject) throw new Error('Project file choices require a project opener.');
 		for (const descriptor of descriptors) await openProject(descriptor);

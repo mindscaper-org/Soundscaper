@@ -14,9 +14,8 @@ import { resolveMeterPanelSettingsChange } from './meter-panel-settings.ts';
 import AudioEditorWorkspaceView from './AudioEditorWorkspaceView.jsx';
 import { resolveWorkspaceRuntimeProjection } from './workspace-runtime-projection.ts';
 import { workspaceStatusPresentation } from './workspace-status-presentation.ts';
-import { withDesktopProjectReadDescriptor } from './desktop-project-file-routing.ts'; import { useWorkspaceFileAdmission } from './workspace-file-admission.ts';
+import { useWorkspaceProjectFiles } from './useWorkspaceProjectFiles.js';
 import { editorProjectEditSessionKey } from '../project-edit-session-key.ts';
-import { openDesktopWorkspaceFiles } from './desktop-workspace-file-choice.ts';
 import { workspacePreferencesPage } from './workspace-preferences-routing.ts';
 import { focusOpenedWorkspacePanel } from './workspace-panel-opening-focus.ts';
 import { useTimelineNavigation } from './useTimelineNavigation.js';
@@ -25,7 +24,6 @@ import { useWorkspaceClipPropertiesPanel } from './useWorkspaceClipPropertiesPan
 import { useAudioEditorWorkspaceLifecycle } from './useAudioEditorWorkspaceLifecycle.js';
 import { useDesktopEditorBridge } from './useDesktopEditorBridge.js';
 import { useScapeOpenDecisionContinuation } from './useScapeOpenDecisionContinuation.ts';
-import { useLaunchedFileImports } from './useLaunchedFileImports.ts';
 import { useWorkspaceParityRequests } from './useWorkspaceParityRequests.js';
 import { useWorkspaceSearchRuntime } from './useWorkspaceSearchRuntime.js'; import { useWorkspaceAssistanceSearchRuntime } from './useWorkspaceAssistanceSearchRuntime.js';
 import { useSoundscaperWorkflowWorkspace } from '../soundscaper-workflow-product-runtime.tsx';
@@ -43,8 +41,6 @@ import { useTakeCycleRecoverySurface } from '../use-take-cycle-recovery-surface.
 import { useProjectRecoverySurface } from '../use-project-recovery-surface.ts';
 import { supportsDisplayAudioCapture } from '../../recording-display-input.ts';
 import { focusedRecordingTrackId, hasLockedRecordingTarget } from '../../recording-target-admission.ts';
-import { importWorkspaceRoutedFiles } from './import-workspace-routed-files.ts';
-import { openWorkspaceProjectFile } from './open-workspace-project-file.ts';
 import { useLegacyAupDirectorySelection } from './legacy-aup-directory-selection.ts';
 import { desktopExternalDestination } from '../workspace-runtime.js'; import { createTimedRecordingDialogValue } from '../dialogs/timed-recording-dialog-model.ts';
 import { useTrackHeaderDrawerFlag, useWorkspaceCompactLayout } from './useWorkspaceCompactLayout.js';
@@ -221,32 +217,9 @@ const DEFERRED_WEB_VCR_PANEL_ID = 'web-vcr'; export default function AudioEditor
 		setDialog('projects');
 		run(() => controller.actions.project.list());
 	}, [controller, run]);
-	const openScapeProjectFile = useCallback((file) => (
-		controller.actions.project.openScapeFile(file, requestScapeOpenDecision)
-	), [controller, requestScapeOpenDecision]);
-	const openProjectFile = useCallback((file, desktopSesx = false) => openWorkspaceProjectFile(
-		controller, file, openScapeProjectFile, legacyProjectSelection.choose,
-		desktopSesx, (cueFile, prepareProject) => requestCueImport(cueFile, currentProjectSession(), prepareProject)), [controller, currentProjectSession, legacyProjectSelection, openScapeProjectFile, requestCueImport]);
-	const admitFileChoice = useWorkspaceFileAdmission(controller);
-	const openChosenProjectFile = useCallback(async file => { await admitFileChoice(); return openProjectFile(file); }, [admitFileChoice, openProjectFile]);
-	const openDesktopProjectDescriptor = useCallback((descriptor, admit) => withDesktopProjectReadDescriptor(
-		fileService,
-		descriptor,
-		{ openMaterialized: (file) => openProjectFile(file, true), openScape: openScapeProjectFile },
-		admit,
-	), [fileService, openProjectFile, openScapeProjectFile]);
-	const importRoutedFiles = useCallback((files, importOptions = {}) => importWorkspaceRoutedFiles({
-		controller, files, importOptions, openProjectFile,
-		projectBinVisible: projectBinEffectivelyOpen, requestCueImport: file => requestCueImport(file, currentProjectSession()),
-	}), [controller, currentProjectSession, openProjectFile, projectBinEffectivelyOpen, requestCueImport]);
-	useLaunchedFileImports({
-		controller, importFiles: importRoutedFiles, onError, desktop: fileService.isDesktop,
-	});
-	const openDesktopFiles = useCallback((purpose, multiple = false, importOptions = {}) => openDesktopWorkspaceFiles({
-		getProjectId: () => controller.getSnapshot().project?.id ?? null,
-		getProjectSessionKey: currentProjectSession,
-		fileService, importFiles: importRoutedFiles, openProjectDescriptor: descriptor => openDesktopProjectDescriptor(descriptor, admitFileChoice),
-	}, purpose, multiple, importOptions), [admitFileChoice, controller, currentProjectSession, fileService, importRoutedFiles, openDesktopProjectDescriptor]);
+	const { recentScapeFiles, openScapeReference, openChosenProjectFile, openDesktopFiles, importRoutedFiles, openDesktopProjectDescriptor } =
+		useWorkspaceProjectFiles({ controller, fileService, requestScapeOpenDecision, currentProjectSession,
+			legacyProjectSelection, requestCueImport, projectBinEffectivelyOpen, onError });
 	const { clipPropertiesFocusRequest, openClipPropertiesSurface } = useWorkspaceClipPropertiesPanel({
 		controller, run, setActiveSurface, selectedClipId: snapshot.selectedClipId ?? null,
 		projectId: project?.id ?? null, panelVisible: Boolean(preferences?.workspace?.panels?.['clip-properties']?.visible),
@@ -392,7 +365,7 @@ const DEFERRED_WEB_VCR_PANEL_ID = 'web-vcr'; export default function AudioEditor
 		importInputRef,
 		installAvailable,
 		locale,
-		openDesktopFiles, openProjectFile: openChosenProjectFile,
+		openDesktopFiles, openScapeReference, recentScapeFiles, openProjectFile: openChosenProjectFile,
 		openEffects, openAssistanceSearch: assistanceSearchRuntime.openAssistanceSearch,
 		openExternal,
 		openGenerator,
@@ -474,7 +447,7 @@ const DEFERRED_WEB_VCR_PANEL_ID = 'web-vcr'; export default function AudioEditor
 		controller, copy, dialog, displayAudioSupported, dialogTrackId, dialogValue,
 		effectWindows, editBlocked, fileService, confirmFileSizeWarning, generatorType, locale, macroDraft,
 		nyquistTarget, preferences, preferencesPage, projectBinEffectivelyOpen, productId,
-		run, scapeOpenDecision, setActiveSurface, setDialog, setDialogValue,
+		run, scapeOpenDecision, openScapeReference, setActiveSurface, setDialog, setDialogValue,
 		closeEffectWindow, setMacroDraft, selectedMediaPreparation, settleScapeOpenDecision,
 		showArmControls, soundscaperWorkflow, snapshot, toggleWorkspacePanel,
 	});

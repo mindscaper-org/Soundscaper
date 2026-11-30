@@ -335,6 +335,7 @@ export async function openTracktionWindow(options: {
 				nativePayloadLocation: { applicationRoot: resolve(setup.desktopRoot, '..'), packaged: true, resourcesPath: setup.resourcesPath },
 				userDataPath: setup.stateRoot, instanceId: randomUUID(), processId: process.pid,
 				readProjectAuthority: (projectId: string) => options.projectLibrary.readDeliveryAuthority(projectId),
+				projectFiles: linkedMedia.projectFiles,
 				handle, removeHandler, ownerFor, dialog, windowFor: trust.windowFor,
 				on(channel: string, listener: Parameters<typeof trusted.on>[1]) {
 					removals.set(listener, trusted.on(channel, listener));

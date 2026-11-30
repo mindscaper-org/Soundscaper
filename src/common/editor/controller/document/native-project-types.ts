@@ -355,6 +355,7 @@ export interface ScapeImportResult extends Readonly<Record<string, unknown>> {
 	readonly readOnly: boolean;
 	/** The project publication already committed; late cancellation cannot undo it. */
 	readonly publicationCommitted?: boolean;
+	readonly closeStagedRead?: () => Promise<void>;
 	readonly collision?: string | null;
 	readonly recoveryChanges?: readonly ProjectRecoveryChange[];
 	readonly reason?: string | null;
@@ -382,7 +383,7 @@ export interface NativeProjectServiceRuntime {
 	readonly releaseScapeCopyTarget?: (result: NativeSavedFile) => NativeAwaitable<void>;
 	readonly projectForRuntimeConsumers?: InterchangeProductProjection;
 	readonly confirmFileSizeWarning?: FileSizeWarningConfirmation;
-	readonly lifetime: Pick<EditorControllerLifetime, 'assertActive' | 'startTask'>;
+	readonly lifetime: Pick<EditorControllerLifetime, 'assertActive' | 'startTask'> & Partial<Pick<EditorControllerLifetime, 'signal'>>;
 	readonly projectGeneration: Pick<EditorProjectGeneration, 'capture' | 'assertCurrent'>;
 	readonly state: NativeProjectState;
 	readonly copy: NativeProjectCopy;
@@ -454,6 +455,8 @@ export interface NativeProjectServiceRuntime {
 		file: NativeScapeProjectFile,
 		store: NativeProjectStore,
 		options: Readonly<{
+			readDocumentOnly?: boolean;
+			stageForRead?: boolean;
 			resolveExternalMedia?: ExternalMediaResolver;
 			decodeExternalAudio?: ExternalAudioDecoder;
 			confirmFileSizeWarning?: FileSizeWarningConfirmation;

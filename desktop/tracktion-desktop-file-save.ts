@@ -10,6 +10,7 @@ import { OriginalFileOverwriteStore } from './original-file-overwrite.ts';
 import { ProjectFileAssociations } from './project-file-associations.ts';
 import { registerProjectSavingIpc } from './project-saving-main-ipc.ts';
 import { cleanReadCapabilityDisplayName } from './read-capability-support.js';
+import { registerRememberedScapeRead } from './read-selection-service.js';
 import { createDesktopSaveSizeWarningConfirmation } from './save-size-warning-dialog.ts';
 import { AtomicSaveManager, SaveTargetStore } from './save-targets.js';
 import type { TemporaryProjectStorage } from './temporary-project-storage.ts';
@@ -26,12 +27,19 @@ export async function openTracktionProjectSaves(reads: ReadCapabilityStore, conf
 	try { await files.load(); }
 	catch (error) { originals.dispose(); await saves.dispose(); throw error; }
 	return {
-		originals,
-		registerRenderer({ handle, ownerFor, windowFor }: TracktionFileRenderer): void {
+		originals, files,
+		registerRenderer({ handle, ownerFor, windowFor, editorOrigin }: TracktionFileRenderer): void {
 			registerFileSaveCapabilityIpc({ channels: IPC, desktopSmokeProbe: { resolveSavePath: () => null },
 				dialog, handle, opaqueId, ownerFor, readCapabilities: reads, saves, saveTargets: targets,
 				originalFiles: originals, windowFor, projectDirectory });
 			registerProjectSavingIpc({ channels: IPC, handle, ownerFor, files,
+				scapeReads: {
+					resolve: (id, owner) => reads.resolveOriginalFileGrant(id, { owner }),
+					async register(file, owner, edit) {
+						const descriptor = await registerRememberedScapeRead(reads, file, { owner, originalFiles: edit ? originals : undefined });
+						return { ...descriptor, url: editorOrigin + new URL(descriptor.url).pathname };
+					},
+				},
 				storage, async chooseFolder(defaultPath) {
 					const result = await dialog.showOpenDialog(windowFor(), {
 						title: 'Temporary data folder', defaultPath, properties: ['openDirectory', 'createDirectory'],

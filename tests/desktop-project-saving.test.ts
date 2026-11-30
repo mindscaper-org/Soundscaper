@@ -157,8 +157,22 @@ test('a picked project destination becomes repeatable only after commit and surv
 	assert.ok(restored?.originalFile); assert.equal(restored.baseline, 'a'.repeat(64));
 	assert.equal(JSON.stringify(restored).includes(root), false);
 	assert.ok(await originals.prepare(restored.originalFile.id, { owner }));
+	const digest = await registry.deliveryDigest('project-a');
+	assert.match(digest ?? '', /^[a-f0-9]{64}$/u);
+	assert.equal(await restarted.deliveryDigest('project-a'), digest);
+	assert.equal(await restarted.deliveryDigest('never-saved'), null);
+	assert.deepEqual((await restarted.references.recent()).map(file => file.title), ['project.sscape']);
 	await rename(path, `${path}.old`); await writeFile(path, 'external replacement');
 	assert.equal((await restarted.restore('project-a', owner))?.originalFile, null);
+	assert.equal(await restarted.deliveryDigest('project-a'), null);
+	await rm(restarted.references.filePath);
+	const migrated = new ProjectFileAssociations(join(root, 'associations.json'), originals);
+	await migrated.load();
+	assert.deepEqual((await migrated.references.recent()).map(file => file.title), ['project.sscape']);
+	await migrated.references.clearRecent();
+	const cleared = new ProjectFileAssociations(join(root, 'associations.json'), originals);
+	await cleared.load();
+	assert.deepEqual(await cleared.references.recent(), []);
 });
 
 for (const existing of [false, true]) test(`Save As preserves a destination that changes during the write (${existing ? 'existing' : 'new'} file)`, async t => {

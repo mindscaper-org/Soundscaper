@@ -52,7 +52,7 @@ import {
 	createPendingProjectDelivery, PendingProjectQueue, extractProjectPaths,
 	OPENABLE_PROJECT_EXTENSIONS,
 } from './file-associations.js';
-import { registerSelectedReadCapability } from './read-selection-service.js';
+import { registerRememberedScapeRead, registerSelectedReadCapability } from './read-selection-service.js';
 import { registerFileCapabilityIpc } from './main-file-capability-ipc.mjs'; import { SesxMediaSessionStore } from './sesx-media-session.mjs'; import { registerExternalMediaIpc } from './project-library-runtime/desktop/external-media-ipc.js'; import { OriginalFileOverwriteStore } from './project-library-runtime/desktop/original-file-overwrite.js';
 import { createProtocolHandler, registerAppScheme } from './protocol.js'; import { createDesktopFreesoundIntegration } from './freesound-integration.js'; import { createDesktopAudiocomIntegration } from './project-library-runtime/desktop/audiocom-integration.js';
 import { createDesktopSmokeProbe } from './desktop-smoke.js';
@@ -409,7 +409,7 @@ async function registerIpcHandlers(desktopSession) {
 		capabilities: { displayAudio: process.platform === 'win32', updates: managedPolicy.allows('ApplicationUpdatesAllowed') && !desktopStorage.portable && process.windowsStore !== true && settings.snapshot().updatesEnabled },
 	}));
 	if (SOAK_DEBUG_ENABLED) { handle(IPC.soakDebugProcessMetrics, () => collectSoakDebugProcessMetrics(app)); handle(IPC.soakDebugCoverageCheckpoint, checkpointSoakMainCoverage); }
-	registerProjectSavingIpc({ channels: IPC, handle, ownerFor: rendererSaveOwnerFor, files: projectFileAssociations, storage: temporaryProjectStorage, chooseFolder: async (defaultPath) => { const result = await dialog.showOpenDialog(mainWindow, { title: 'Temporary data folder', defaultPath, properties: ['openDirectory', 'createDirectory'] }); return result.canceled ? null : result.filePaths[0] ?? null; }, prompt: (options) => dialog.showMessageBox(mainWindow, options) });
+	registerProjectSavingIpc({ channels: IPC, handle, ownerFor: rendererSaveOwnerFor, files: projectFileAssociations, scapeReads: { resolve: (id, owner) => readCapabilities.resolveOriginalFileGrant(id, { owner }), register: (file, owner, edit) => registerRememberedScapeRead(readCapabilities, file, { owner, originalFiles: edit ? originalFiles : undefined }) }, storage: temporaryProjectStorage, chooseFolder: async (defaultPath) => { const result = await dialog.showOpenDialog(mainWindow, { title: 'Temporary data folder', defaultPath, properties: ['openDirectory', 'createDirectory'] }); return result.canceled ? null : result.filePaths[0] ?? null; }, prompt: (options) => dialog.showMessageBox(mainWindow, options) });
 	registerFileCapabilityIpc({
 		channels: IPC, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor: rendererSaveOwnerFor,
 		pendingOpenProjects, readCapabilities, saves, saveTargets, originalFiles, sesxMediaSessions, windowFor: () => mainWindow, projectDirectory: desktopStorage.projectsDirectory,

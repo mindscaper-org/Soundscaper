@@ -29,6 +29,10 @@ const PROJECT_OPEN_EXTENSIONS = Object.freeze([
 ]);
 
 const FILE_PURPOSES = Object.freeze({
+	scape: Object.freeze({
+		extensions: PROJECT_EXTENSIONS,
+		filters: Object.freeze([{ name: 'Scape project files', extensions: PROJECT_EXTENSIONS }]),
+	}),
 	project: Object.freeze({
 		// Every product opens every product's projects; only saving is native.
 		extensions: PROJECT_OPEN_EXTENSIONS,

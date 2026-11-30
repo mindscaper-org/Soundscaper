@@ -88,7 +88,10 @@ not claim that arbitrary encoder bytes can be suspended and resumed.
 Queue records contain bounded plans, fingerprints, grants, destinations,
 reservations, state, progress, and attempt metadata—not media bodies. Recovery
 revalidates the project revision, plan, sources, destination, runtime, and
-checkpoints before continuing.
+checkpoints before continuing. Soundscaper desktop binds a queued job to the
+contents of the saved Scape archive. Reopen that archive to recreate an evicted
+working copy and resume its jobs. The editor verifies that the open project still
+matches the saved file before admitting a job or publishing its output.
 
 ## Audio delivery
 

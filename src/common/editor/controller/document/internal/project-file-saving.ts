@@ -45,7 +45,7 @@ export function createProjectFileSaving<Project extends FileSavingProject>(d: De
 	let observed: Project | null = null, autoSaving = d.getPreferences().autoSaving;
 	const schedule = d.schedule ?? ((callback, ms) => Number(globalThis.setTimeout(callback, ms)));
 	const clear = d.clear ?? (timer => globalThis.clearTimeout(timer));
-	return Object.freeze({ opened, saved, save, observe, hasChanges, prepareClose, releaseCopyTarget, drain: () => tail, dispose });
+	return Object.freeze({ opened, saved, save, observe, hasChanges, hasCurrentScapeFile, prepareClose, releaseCopyTarget, drain: () => tail, dispose });
 
 	async function releaseCopyTarget(result: unknown): Promise<void> {
 		const original = (result as ProjectFileTarget).originalFile;
@@ -92,6 +92,14 @@ export function createProjectFileSaving<Project extends FileSavingProject>(d: De
 		await load(project);
 		const baseline = entries.get(project.id)?.baseline;
 		return !baseline || await baseline !== await fingerprint(project);
+	}
+	async function hasCurrentScapeFile(): Promise<boolean> {
+		const project = d.getProject();
+		if (!project || !d.desktop) return false;
+		await load(project);
+		const entry = entries.get(project.id);
+		return Boolean(entry?.originalFile && entry.baseline && await entry.baseline === await fingerprint(project)
+			&& entries.get(project.id) === entry && d.getProject() === project);
 	}
 	function enqueue<T>(operation: () => Promise<T>): Promise<T> {
 		const result = tail.catch(() => undefined).then(operation);

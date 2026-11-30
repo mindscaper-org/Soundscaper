@@ -15,16 +15,16 @@ const TracktionVampAnalyzerDialog = (typeof __SCAPE_PRODUCT__ === 'undefined' ||
 	&& (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
 	? lazyEditorModule(() => import('./TracktionVampAnalyzerDialog.tsx')) : null;
 type VampProps = ComponentProps<NonNullable<typeof TracktionVampAnalyzerDialog>>;
-type Props = Pick<SubprojectsDialogProps, 'controller'> & ComponentProps<typeof MicrophoneBleedSurface> & Pick<ComponentProps<typeof TrackPlaylistsDialog>, 'controller' | 'snapshot'> & Pick<ComponentProps<typeof SessionSnapshotsDialog>, 'controller'> & Pick<DialogueAlignmentDialogProps, 'controller' | 'snapshot'> & {
+type Props = Pick<SubprojectsDialogProps, 'controller' | 'openScapeReference'> & ComponentProps<typeof MicrophoneBleedSurface> & Pick<ComponentProps<typeof TrackPlaylistsDialog>, 'controller' | 'snapshot'> & Pick<ComponentProps<typeof SessionSnapshotsDialog>, 'controller'> & Pick<DialogueAlignmentDialogProps, 'controller' | 'snapshot'> & {
 	readonly surfaceRequestId?: string | number;
 	readonly fileService: unknown;
 	readonly editBlocked?: boolean;
 };
 
 /** Group opt-in audio analysis dialogs without growing the workspace's general overlay owner. */
-export default function WorkspaceAudioAnalysisOverlays({ activeSurface, surfaceRequestId, controller, snapshot, copy, fileService, editBlocked, onClose }: Props) {
+export default function WorkspaceAudioAnalysisOverlays({ activeSurface, surfaceRequestId, controller, snapshot, copy, fileService, editBlocked, onClose, openScapeReference }: Props) {
 	return <>
-		<SubprojectSurface activeSurface={activeSurface} controller={controller} snapshot={snapshot} copy={copy} onClose={onClose} />
+		<SubprojectSurface openScapeReference={openScapeReference} activeSurface={activeSurface} controller={controller} snapshot={snapshot} copy={copy} onClose={onClose} />
 		{activeSurface === 'track-playlists' && <TrackPlaylistsDialog controller={controller} snapshot={snapshot} copy={copy} onClose={onClose} />}
 		{activeSurface === 'session-snapshots' && <SessionSnapshotsDialog controller={controller} snapshot={snapshot} copy={copy} onClose={onClose} />}
 		{activeSurface?.startsWith('offline-analysis-') && <div data-editor-surface={activeSurface}>

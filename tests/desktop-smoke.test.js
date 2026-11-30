@@ -118,7 +118,7 @@ test('desktop smoke pins the complete sorted preload v1 bridge contract', () => 
 		'runDesktopAudioCodecOperation', 'runDesktopAudioCodecStreamCommand',
 		'runNativePluginOffline',
 		'runWindowAction',
-		'scanNativePlugins',
+		'scanNativePlugins', 'scapeFiles',
 		'selectNativePluginInstallation',
 		'setLocale',
 		'setNativeAudioHelperEnabled',
@@ -176,11 +176,12 @@ test('Soundscaper exposes the scoped Tracktion desktop bridge', async () => {
 			};
 		},
 	});
-	assert.deepEqual([...exposed.keys()], ['soundscaperTracktion']);
+	assert.deepEqual([...exposed.keys()], ['soundscaperTracktionVamp', 'soundscaperTracktion']);
 	const bridge = exposed.get('soundscaperTracktion');
 	assert.equal(Object.isFrozen(bridge), true);
 	assert.deepEqual(Object.keys(bridge), [
-		'request', 'beginPlaybackArchive', 'writePlaybackArchive', 'finishPlaybackArchive', 'abortPlaybackArchive',
+		'request', 'checkSavedPlaybackEffects', 'effectAuthoring',
+		'beginPlaybackArchive', 'writePlaybackArchive', 'finishPlaybackArchive', 'abortPlaybackArchive',
 		'beginRenderArchive', 'writeRenderArchive', 'finishRenderArchive', 'abortRenderArchive',
 		'readRenderFile', 'releaseRenderFile',
 		'openCapture', 'readCapture', 'closeCapture', 'onProjectLost',

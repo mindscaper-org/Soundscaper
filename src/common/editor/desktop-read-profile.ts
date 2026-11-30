@@ -98,6 +98,15 @@ export function assertDesktopScapeReadProfile(
 	}
 }
 
+export function desktopReadMaximum(value: unknown): number {
+	// Main approves large materialization before granting this exact descriptor.
+	if (value === undefined) return Number.MAX_SAFE_INTEGER;
+	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+		throw new RangeError('The desktop read maximum must not exceed its hard limit.');
+	}
+	return value;
+}
+
 export function desktopScapeReadMaximum(value: unknown): number {
 	if (value === undefined) return DESKTOP_SCAPE_READ_HARD_LIMIT_BYTES;
 	if (typeof value !== 'number' || !Number.isSafeInteger(value)

@@ -79,20 +79,22 @@ export function registerTracktionProjectFiles({ handle, ownerFor, windowFor, edi
 	handle(IPC.sesxReleaseSession, (_event, value) => sessionMedia.release(readId(value), { owner: ownerFor() }));
 	handle(IPC.chooseFiles, async (_event, value) => {
 		const owner = ownerFor();
-		const media = value === undefined ? null : readClosedDomainRecord(value, 'Tracktion media picker', ['purpose', 'multiple']);
-		if (media && ((media.purpose !== 'audio' && media.purpose !== 'media' && media.purpose !== 'audio-video') || typeof media.multiple !== 'boolean')) {
-			throw new TypeError('Invalid Tracktion media picker options.');
+		const request = value === undefined ? null : readClosedDomainRecord(value, 'Tracktion file picker', ['purpose', 'multiple']);
+		if (request && (typeof request.multiple !== 'boolean'
+			|| (request.purpose !== 'audio' && request.purpose !== 'media' && request.purpose !== 'audio-video'
+				&& (request.purpose !== 'scape' || request.multiple)))) {
+			throw new TypeError('Invalid Tracktion file picker options.');
 		}
-		const choice = validateFileChoice({ purpose: media?.purpose ?? 'project', multiple: media?.multiple === true });
-		const result = await dialog.showOpenDialog(windowFor(), { title: media ? 'Import files' : 'Open file',
+		const choice = validateFileChoice({ purpose: request?.purpose ?? 'project', multiple: request?.multiple === true });
+		const result = await dialog.showOpenDialog(windowFor(), { title: request && choice.purpose !== 'scape' ? 'Import files' : 'Open file',
 			properties: choice.multiple ? ['openFile', 'multiSelections'] : ['openFile'], filters: choice.filters });
 		if (result.canceled || owner !== ownerFor() || !result.filePaths.length) return [];
 		if (result.filePaths.length > (choice.multiple ? 100 : 1)) throw new RangeError('Too many files were selected.');
 		const descriptors: Awaited<ReturnType<typeof register>>[] = [];
 		try {
 			for (const path of result.filePaths) {
-				descriptors.push(media ? relocate(await registerSelectedReadCapability(reads, path, {
-					owner, purpose: choice.purpose, ...(choice.purpose !== 'audio' && { originalFiles: originals }),
+				descriptors.push(request ? relocate(await registerSelectedReadCapability(reads, path, {
+					owner, purpose: choice.purpose, ...(choice.purpose !== 'audio' && choice.purpose !== 'scape' && { originalFiles: originals }),
 				})) : await register(path, owner));
 				if (owner !== ownerFor()) throw new Error('The file picker document was replaced.');
 			}
