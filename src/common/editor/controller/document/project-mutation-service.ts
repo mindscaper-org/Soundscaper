@@ -17,6 +17,8 @@ export interface MutationTrack {
 
 export interface MutationProject<Track extends MutationTrack = MutationTrack> {
 	readonly id: string;
+	readonly revision?: number;
+	readonly updatedAt?: string;
 	readonly tracks: readonly Track[];
 	readonly clips: readonly Readonly<{ readonly id: string }>[];
 }
@@ -301,12 +303,17 @@ export function createProjectMutationService<
 		assertEditorCommandCapabilities(command, dependencies.capabilities, dependencies.productName);
 		const history = requireHistory();
 		const previous = requireProject();
-		const nextProject = dependencies.applyEditorCommand(history.present, command);
+		const selectionOnly = isSelectionOnly(command);
+		const applied = dependencies.applyEditorCommand(history.present, command);
+		// A transient selection has its own exact geometry and never saves a new project revision.
+		const nextProject = selectionOnly && previous.revision !== undefined
+			? { ...applied, revision: previous.revision, ...(previous.updatedAt !== undefined && { updatedAt: previous.updatedAt }) }
+			: applied;
 		const nextHistory = dependencies.retention.synchronizeLiveHistory({ ...history, present: nextProject });
 		dependencies.setHistory(nextHistory);
 		dependencies.state.history = nextHistory;
 		dependencies.setProject(nextHistory.present);
-		if (isSelectionOnly(command)) dependencies.onSelectionChanged?.(previous, requireProject());
+		if (selectionOnly) dependencies.onSelectionChanged?.(previous, requireProject());
 		dependencies.synchronizeAnnotationFocus();
 		if (dependencies.state.selectedLabels?.length) dependencies.state.selectedLabels = [];
 		if (openMacroTransactions === 0 && playbackProjectPending()) queuePlaybackProject(nextHistory.present);

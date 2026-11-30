@@ -129,6 +129,7 @@ test('selection updates replace only history.present and do not autosave or comp
 			return selected;
 		},
 		synchronizeHistory: (value) => {
+			assert.equal(value.present.revision, initial.revision, 'selection keeps the authored revision');
 			synchronized += 1;
 			return { ...value, present: { ...value.present, revision: 3 } };
 		},
