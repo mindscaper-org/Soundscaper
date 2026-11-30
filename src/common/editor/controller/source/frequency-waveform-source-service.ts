@@ -89,6 +89,8 @@ export interface FrequencyWaveformSourceServiceDependencies<
 	readonly maximumResidentAnalysisEntries?: number;
 	readonly maximumResidentAnalysisBytes?: number;
 	readonly store: FrequencyWaveformSourceServiceStore;
+	readonly resolveProductAudio?: (source: RequiredFrequencyWaveformSource, crossovers: FrequencyWaveformCrossovers,
+		signal: AbortSignal) => Awaitable<{ readonly rendererId: string; generate(): Awaitable<FrequencyWaveformAnalysis> } | null>;
 	readonly generateFromBuffer: (
 		buffer: Buffer,
 		source: RequiredFrequencyWaveformSource,
@@ -197,7 +199,8 @@ export function createFrequencyWaveformSourceService<
 			if (resolved.requiresSave) {
 				await enqueueCacheOperation(source.id, async () => {
 					if (!requestIsCurrent(project.id, source, requestKey, generation, runtimeAtStart)) return;
-					await dependencies.store.saveAnalysis(frequencyWaveformCacheKey(source.id), analysis);
+					const persisted = resolved.rendererId ? { ...analysis, pcmRenderer: resolved.rendererId } : analysis;
+					await dependencies.store.saveAnalysis(frequencyWaveformCacheKey(source.id), persisted);
 					if (requestIsCurrent(project.id, source, requestKey, generation, runtimeAtStart)) {
 						persistentCacheBypassSourceIds.delete(source.id);
 					}
@@ -219,10 +222,11 @@ export function createFrequencyWaveformSourceService<
 		source: RequiredFrequencyWaveformSource,
 		crossovers: FrequencyWaveformCrossovers,
 		signal: AbortSignal,
-	): Promise<Readonly<{ analysis: FrequencyWaveformAnalysis; requiresSave: boolean }>> {
+	): Promise<Readonly<{ analysis: FrequencyWaveformAnalysis; requiresSave: boolean; rendererId?: string }>> {
 		throwIfAborted(signal);
 		const key = frequencyWaveformCacheKey(source.id);
 		await waitForCacheOperations(source.id);
+		const rendered = dependencies.resolveProductAudio ? await dependencies.resolveProductAudio(source, crossovers, signal) : null;
 		throwIfAborted(signal);
 		let cached: unknown;
 		if (!persistentCacheBypassSourceIds.has(source.id)) {
@@ -233,17 +237,18 @@ export function createFrequencyWaveformSourceService<
 			}
 		}
 		throwIfAborted(signal);
-		const validCached = matchingAnalysis(cached, source, crossovers);
+		const cachedRenderer = cached && typeof cached === 'object' && 'pcmRenderer' in cached ? cached.pcmRenderer : undefined;
+		const validCached = cachedRenderer === rendered?.rendererId ? matchingAnalysis(cached, source, crossovers) : null;
 		if (validCached) return { analysis: validCached, requiresSave: false };
 		const current = currentSource(projectId, source);
 		if (!current) throw new Error('The frequency waveform source is no longer current.');
 		const buffer = dependencies.sourceBuffers.get(source.id);
-		const generated = await scheduleGeneration(signal, () => buffer
-			? dependencies.generateFromBuffer(buffer, current, crossovers, signal)
-			: dependencies.generateFromStore(dependencies.store, current, crossovers, signal));
+		const generated = await scheduleGeneration(signal, () => rendered ? rendered.generate()
+			: buffer ? dependencies.generateFromBuffer(buffer, current, crossovers, signal)
+				: dependencies.generateFromStore(dependencies.store, current, crossovers, signal));
 		const valid = matchingAnalysis(generated, current, crossovers);
 		if (!valid) throw new Error('Frequency waveform analysis does not match its source.');
-		return { analysis: valid, requiresSave: true };
+		return { analysis: valid, requiresSave: true, rendererId: rendered?.rendererId };
 	}
 
 	async function enqueueCacheOperation(sourceId: string, operation: () => Awaitable<unknown>): Promise<void> {

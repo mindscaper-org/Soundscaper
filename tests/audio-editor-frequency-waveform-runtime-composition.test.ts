@@ -46,6 +46,7 @@ function createFixture(
 		sourceFrequencyWindows: windows,
 		persistentCacheBypassSourceIds: bypass,
 		store: {
+			getSourceMetadata: async () => null,
 			async *readSourceChunks() {
 				storedReads += 1;
 				yield { channels: [PCM], frames: PCM.length };

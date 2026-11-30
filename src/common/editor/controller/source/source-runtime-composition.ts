@@ -309,7 +309,7 @@ export function createSourceRuntimeComposition<RenderEngine extends ClipTimePitc
 					sourceFrequencyAnalyses,
 					sourceFrequencyWindows,
 					persistentCacheBypassSourceIds: persistentFrequencyWaveformCacheBypass,
-					store,
+					store, frequencyWaveformMidi: dependencies.frequencyWaveformMidi,
 					requestPcmWindow: async (clipId, options) => {
 						const window = await baseSourceLifecycle.requestWaveformPcmWindow(clipId, options);
 						return window && !('blockSize' in window) ? window : null;

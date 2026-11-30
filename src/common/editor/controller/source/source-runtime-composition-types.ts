@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { EnginePublicApi } from '../../engine/public-api.ts';
+import type { RenderGeneratedMidi } from '../../storage/midi-source-contract.d.ts';
 import type {
 	ClipTimePitchCacheServiceDependencies,
 	ClipTimePitchPreparationWriteScope,
@@ -58,6 +59,7 @@ export interface SourceRuntimeCompositionDependencies<
 	readonly lifetime: EditorControllerLifetime;
 	readonly projectGeneration: Pick<EditorProjectGeneration, 'capture' | 'assertCurrent'>;
 	readonly store: SourceRuntimeCompositionStore;
+	readonly frequencyWaveformMidi?: Readonly<{ rendererId: string; render: RenderGeneratedMidi }>;
 	readonly engine: SourceRuntimeCompositionEngine;
 	readonly sourceBuffers: SourceLifecycleBufferCache<AudioBuffer> & ReadonlyMap<string, AudioBuffer>;
 	readonly sourceChunkProviders: SourceChunkProviderRegistry<string, ReturnType<typeof createStoredChunkProvider>>;

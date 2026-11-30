@@ -15,8 +15,9 @@ import type {
 	FrequencyWaveformWindowRequestOptions,
 	FrequencyWaveformWindowServiceDependencies,
 } from './frequency-waveform-window-service.ts';
-import type { SourceRuntimeProject } from './source-runtime-composition-types.ts';
+import type { SourceRuntimeCompositionDependencies, SourceRuntimeProject } from './source-runtime-composition-types.ts';
 import { frequencyWaveformCacheKey } from '../../source-analysis-cache.ts';
+import { isGeneratedMidiSource } from '../../storage/midi-source.ts';
 
 type FrequencyWaveformService = ReturnType<
 	typeof createFrequencyWaveformSourceService<SourceRuntimeProject, AudioBuffer>
@@ -35,14 +36,15 @@ export interface FrequencyWaveformRuntimeInputs {
 	readonly sourceFrequencyWindows: Map<string, FrequencyWaveformRuntimeWindowEntry>;
 	readonly persistentCacheBypassSourceIds: Set<string>;
 	readonly store: FrequencyWaveformSourceServiceDependencies<SourceRuntimeProject, AudioBuffer>['store']
-		& FrequencyWaveformStore;
+		& FrequencyWaveformStore & Pick<SourceRuntimeCompositionDependencies['store'], 'getSourceMetadata'>;
+	readonly frequencyWaveformMidi?: SourceRuntimeCompositionDependencies['frequencyWaveformMidi'];
 	readonly requestPcmWindow: FrequencyWaveformWindowServiceDependencies<SourceRuntimeProject>['requestPcmWindow'];
 }
 
 /** Create optional spectral services only after a track requests a frequency mode. */
 export function createFrequencyWaveformRuntime(inputs: FrequencyWaveformRuntimeInputs) {
 	const dependencies = inputs;
-	const { sourceBuffers, sourceFrequencyAnalyses, sourceFrequencyWindows, store } = inputs;
+	const { sourceBuffers, sourceFrequencyAnalyses, sourceFrequencyWindows, store, frequencyWaveformMidi } = inputs;
 	const persistentFrequencyWaveformCacheBypass = inputs.persistentCacheBypassSourceIds;
 	let frequencyWaveformRuntimeGeneration = 0;
 	let frequencyWaveformService: FrequencyWaveformService | null = null;
@@ -63,6 +65,16 @@ export function createFrequencyWaveformRuntime(inputs: FrequencyWaveformRuntimeI
 					sourceFrequencyAnalyses,
 					persistentCacheBypassSourceIds: persistentFrequencyWaveformCacheBypass,
 					store,
+					...(frequencyWaveformMidi && { async resolveProductAudio(source, crossovers, signal) {
+						const record = await store.getSourceMetadata(source.storageKey || source.id);
+						signal.throwIfAborted();
+						const chunks = isGeneratedMidiSource(record) ? frequencyWaveformMidi.render(record, signal) : null;
+						if (!chunks) return null;
+						return { rendererId: frequencyWaveformMidi.rendererId, async generate() {
+							const { generateStoredFrequencyWaveformAnalysis } = await import('../../frequency-waveform-worker-client.ts');
+							return generateStoredFrequencyWaveformAnalysis({ readSourceChunks: () => chunks }, source, { crossovers, signal });
+						} };
+					} }),
 					generateFromBuffer: async (buffer, source, crossovers, signal) => {
 						const { generateFrequencyWaveformAnalysisInWorker } = await import(
 							'../../frequency-waveform-worker-client.ts'

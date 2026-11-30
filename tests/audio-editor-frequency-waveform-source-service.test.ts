@@ -16,6 +16,7 @@ import {
 	DEFAULT_MAXIMUM_RESIDENT_FREQUENCY_WAVEFORM_ANALYSIS_BYTES,
 	DEFAULT_MAXIMUM_RESIDENT_FREQUENCY_WAVEFORM_ANALYSES,
 	createFrequencyWaveformSourceService,
+	type FrequencyWaveformSourceServiceDependencies,
 	type RequiredFrequencyWaveformSource,
 } from '../src/common/editor/controller/source/frequency-waveform-source-service.ts';
 
@@ -25,6 +26,20 @@ const SOURCE: Readonly<RequiredFrequencyWaveformSource> = Object.freeze({
 });
 const CLIP = Object.freeze({ id: 'clip', sourceId: SOURCE.id, kind: 'audio' });
 const CROSSOVERS = Object.freeze({ lowMidCrossoverHz: 250, midHighCrossoverHz: 4_000 });
+
+test('frequency analysis replaces untagged PCM-derived cache entries and reuses matching product analyses', async () => {
+	let generated = 0;
+	const resolveProductAudio = async () => ({ rendererId: 'native-midi-v1', async generate() { generated++; return analysis(); } });
+	const previous = createFixture({ cached: analysis(), resolveProductAudio });
+	assert.ok(await previous.service.requestFrequencyWaveform(CLIP.id, CROSSOVERS));
+	assert.equal(generated, 1);
+	assert.equal(previous.generated(), 0);
+	assert.equal(previous.saves.length, 1);
+	const reopened = createFixture({ cached: previous.persisted(), resolveProductAudio });
+	assert.ok(await reopened.service.requestFrequencyWaveform(CLIP.id, CROSSOVERS));
+	assert.equal(generated, 1);
+	assert.equal(reopened.saves.length, 0);
+});
 
 test('frequency waveform source analysis loads a matching persistent cache lazily', async () => {
 	const cached = analysis();
@@ -336,6 +351,7 @@ function createResidentFixture(
 
 function createFixture(options: Readonly<{
 	cached?: FrequencyWaveformAnalysis | null;
+	resolveProductAudio?: FrequencyWaveformSourceServiceDependencies['resolveProductAudio'];
 	generate?: (
 		crossovers: Readonly<{ lowMidHz: number; midHighHz: number }>,
 		signal: AbortSignal,
@@ -365,6 +381,7 @@ function createFixture(options: Readonly<{
 		getProject: () => project,
 		sourceBuffers: new Map(),
 		sourceFrequencyAnalyses: analyses,
+		resolveProductAudio: options.resolveProductAudio,
 		store: {
 			async loadAnalysis(key) { loads.push(key); return persisted; },
 			async saveAnalysis(key, value) {

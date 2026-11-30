@@ -57,6 +57,36 @@ test('Source editor inverts a selection of the same built-in MIDI audio heard on
 	}
 });
 
+test('Source editor 3-band waveform analyzes Tracktion’s built-in MIDI samples', async ({ page }) => {
+	await page.addInitScript(() => {
+		const analysisWorkers = new WeakSet();
+		const post = Worker.prototype.postMessage;
+		globalThis.frequencyWaveformInput = [];
+		Worker.prototype.postMessage = function (message, ...args) {
+			if (message?.type === 'start' && message.options?.crossovers) analysisWorkers.add(this);
+			if (analysisWorkers.has(this) && message?.type === 'chunk') {
+				const input = globalThis.frequencyWaveformInput;
+				input.push(...new Float32Array(message.channels[0]).subarray(0, 9600 - input.length));
+			}
+			return Reflect.apply(post, this, [message, ...args]);
+		};
+	});
+	const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)], false,
+		{ events: [{ frame: 0, status: 0xb0, data: [10, 48] }] });
+	await selectInstrument(page, editor, clip, 'sine');
+	const audio = await exportSamples(page, editor);
+	assertTone(audio, 4_800, 440);
+	const source = await openSourceMonitor(page, editor, clip);
+	await source.getByRole('region', { name: 'Source vertical ruler', exact: true }).click({ button: 'right' });
+	await page.getByRole('menuitem', { name: '3-band waveform', exact: true }).click();
+	const waveform = source.getByRole('region', { name: 'Source waveform', exact: true });
+	await expect(waveform.locator('canvas').first()).toHaveAttribute('data-frequency-waveform-mode', 'waveform-three-band');
+	const analyzed = await page.evaluate(() => globalThis.frequencyWaveformInput.slice(4_800));
+	expect(analyzed).toHaveLength(4_800);
+	const differences = analyzed.map((sample, index) => Math.abs(sample - audio[index + 4_800]));
+	expect(Math.max(...differences)).toBeLessThan(.002);
+});
+
 test('the existing Reverse control sends synthesized MIDI audio to Tracktion playback and export', async ({ page }) => {
 	const { editor, clip } = await setup(page, [note('low', 69, 0, 12_000), note('high', 81, 36_000, 12_000)]);
 	await selectInstrument(page, editor, clip, 'sine');
