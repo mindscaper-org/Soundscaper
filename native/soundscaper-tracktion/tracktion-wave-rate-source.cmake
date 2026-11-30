@@ -103,3 +103,24 @@ private:
     const auto fileStart       = editTimeToFileSample (sectionEditTime.getStart());]=] code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${wave}" CONTENT "${code}" @ONLY)
 endfunction()
+
+function(soundscaper_patch_tracktion_wave_rate_graph source output)
+	string(REPLACE [=[    if (clip.canUseProxy())
+    {
+        assert (role != ClipRole::launcher);]=] [=[    // The physical or hosted device can run below the Edit's clock.
+    // Use Tracktion's band-limited reader for plain decimating WAVE clips.
+    const bool filterDownsampling = (bool) clip.state.getProperty ("soundscaperFilterDownsampling", false)
+        && role != ClipRole::launcher && ! clip.isLooping() && ! clip.getWarpTime() && ! clip.usesTimeStretchedProxy()
+        && playFile.getInfo().sampleRate * clip.getSpeedRatio() > params.sampleRate;
+
+    if (clip.canUseProxy() && ! filterDownsampling)
+    {
+        assert (role != ClipRole::launcher);]=] code "${source}")
+	string(REPLACE [=[                                               clip.getResamplingQuality(),
+                                               speedFadeDesc, std::move (editTempoPosition),]=] [=[                                               filterDownsampling ? ResamplingQuality::sincMedium : clip.getResamplingQuality(),
+                                               speedFadeDesc, std::move (editTempoPosition),]=] configured "${code}")
+	if(code STREQUAL source OR configured STREQUAL code)
+		message(FATAL_ERROR "Requalify the Tracktion playback-rate graph")
+	endif()
+	set(${output} "${configured}" PARENT_SCOPE)
+endfunction()

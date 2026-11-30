@@ -187,6 +187,64 @@ for (const sampleRate of [48_000, 44_100, 96_000]) test(`Tracktion streams its E
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Tracktion filters a high-clock Edit before it reaches a lower-rate device', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 768_000, deviceRate = 48_000;
+	const source = { id: 'guide', sampleRate, frameCount: sampleRate, channelCount: 2 };
+	const project = createSoundscaperProject({ sampleRate, sources: [source],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: source.id, durationFrames: source.frameCount }] });
+	const { edit, media } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const asset = media.get(source.id);
+	assert.ok(asset);
+	const tones = [1_000, 20_000, 35_000];
+	const sourcePcm = Float32Array.from({ length: source.frameCount }, (_, frame) =>
+		.1 * tones.reduce((sum, frequency) => sum + Math.sin(2 * Math.PI * frequency * frame / sampleRate), 0));
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-hosted-decimation-'));
+	const projectDirectory = join(root, 'project');
+	try {
+		await mkdir(join(projectDirectory, 'media'), { recursive: true });
+		await Promise.all([writeFile(join(projectDirectory, asset.path), pcm16Fixture([sourcePcm, sourcePcm], sampleRate)),
+			writeFile(join(projectDirectory, 'project.tracktionedit'), edit)]);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory: join(root, 'exchange'),
+			stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			let ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate: deviceRate });
+			for (let attempt = 0; !ready.ready && attempt < 100; attempt++) {
+				await setTimeout(20);
+				ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate: deviceRate });
+			}
+			assert.equal(ready.ready, true);
+			assert.equal((await peer.request({ kind: 'play', frame: 0 })).playing, true);
+			const samples: number[] = [];
+			while (samples.length < deviceRate / 2) {
+				const { frames, pcm } = await peer.request({ kind: 'readHostedOutput', blocks: 8 });
+				assert.ok(frames > 0);
+				const data = Buffer.from(pcm, 'base64');
+				for (let frame = 0; frame < frames; frame++) {
+					const offset = (Math.floor(frame / 128) * 256 + frame % 128) * 4;
+					samples.push(data.readFloatLE(offset));
+				}
+			}
+			const middle = samples.slice(12_000, 24_000);
+			const amplitude = (frequency: number) => {
+				let sine = 0, cosine = 0;
+				for (const [frame, sample] of middle.entries()) {
+					const phase = 2 * Math.PI * frequency * frame / deviceRate;
+					sine += sample * Math.sin(phase);
+					cosine += sample * Math.cos(phase);
+				}
+				return 2 * Math.hypot(sine, cosine) / middle.length;
+			};
+			assert.ok(amplitude(1_000) > .095);
+			assert.ok(amplitude(20_000) > .09);
+			const alias = amplitude(13_000);
+			assert.ok(alias < .001, `13 kHz alias at ${alias} amplitude`);
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('Bitcrusher restarts its hold and dither after a hosted seek and replay', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
 	assert.ok(executable);

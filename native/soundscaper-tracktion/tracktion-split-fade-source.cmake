@@ -176,6 +176,7 @@ bool containsAnyMIDIClips (const ClipOwner& co)]=] code "${code}")
 	soundscaper_patch_tracktion_split_stretch_graph("${code}" code)
 	soundscaper_patch_tracktion_render_routing("${code}" code)
 	soundscaper_patch_tracktion_routing_gain("${code}" code)
+	soundscaper_patch_tracktion_wave_rate_graph("${code}" code)
 	set(clip_plugins "    // Plugins\n    if (params.includePlugins)\n    {\n        if (auto pluginList = clip.getPluginList())")
 	string(REPLACE "    }\n\n${clip_plugins}"
 		"    }\n\n    if (auto* wave = dynamic_cast<WaveNode*> (node.get()))\n        wave->setSoundscaperWarp (clip.state);\n\n${clip_plugins}" code "${code}")

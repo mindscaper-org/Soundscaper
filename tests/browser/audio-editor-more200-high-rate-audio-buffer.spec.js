@@ -2,10 +2,43 @@
 
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, chooseExportProjectFileAction, chooseFileAction, disableNativeSavePicker, downloadBytes, openExportDialog, readDownloadBytes, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime } from '../../src/soundscaper/editor-scape-native.ts';
 import { encodeWav } from '../../src/common/editor/wav.js';
 import { strFromU8, unzipSync } from 'fflate';
+
+test.describe('device sample rate', () => {
+	test.use({ browserCoverage: false, bypassCSP: true });
+
+	test('a 768 kHz project preserves the audible band on a 48 kHz output', async ({ page }) => {
+		await installTracktionListeningCapture(page);
+		const rate = 768_000;
+		const editor = await openEmptyProject(page, rate);
+		const samples = Float32Array.from({ length: rate }, (_, frame) => .2 * (
+			Math.sin(2 * Math.PI * 1_000 * frame / rate) + Math.sin(2 * Math.PI * 35_000 * frame / rate)
+			+ .5 * Math.sin(2 * Math.PI * 20_000 * frame / rate)));
+		await editor.locator('[data-import-input]').setInputFiles({ name: 'High project clock.wav', mimeType: 'audio/wav',
+			buffer: Buffer.from(encodeWav([samples], { sampleRate: rate, float: true })) });
+		await expect(editor).toHaveAttribute('data-clip-count', '1');
+		await waitForProjectActivation(editor);
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams.at(-1)?.length ?? 0)).toBeGreaterThanOrEqual(36_000);
+		const audible = await page.evaluate(() => globalThis.__tracktionListening.streams.at(-1).slice(12_000, 36_000));
+		const amplitude = frequency => {
+			let sine = 0, cosine = 0;
+			for (const [frame, sample] of audible.entries()) {
+				const phase = 2 * Math.PI * frequency * frame / 48_000;
+				sine += sample * Math.sin(phase);
+				cosine += sample * Math.cos(phase);
+			}
+			return 2 * Math.hypot(sine, cosine) / audible.length;
+		};
+		expect(amplitude(1_000)).toBeGreaterThan(.13);
+		expect(amplitude(20_000)).toBeGreaterThan(.065);
+		expect(amplitude(13_000)).toBeLessThan(.001);
+	});
+});
 
 test('Generate Tone plays, exports and persists PCM in a 768 kHz project', async ({ page }) => {
 	await disableNativeSavePicker(page);
