@@ -5,6 +5,7 @@ import {
 	bootEditor, chooseCommandAction, chooseDropdown, chooseNestedCommandAction, collectClientErrors,
 	disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { midiInstrument, midiInstrumentLabel, selectMidiOption } from './audio-editor-midi-controls.js';
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 
@@ -42,9 +43,10 @@ test('Tracktion exports a late FM selection with the original synth history', as
 	const editor = await bootEditor(page, '/embed/en/');
 	await importFiles(editor, [{ name: 'held-organ.mid', mimeType: 'audio/midi', buffer: Buffer.from(midi) }]);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-	const instrument = editor.getByRole('combobox', { name: 'Instrument', exact: true });
-	await instrument.selectOption('libadlmidi');
-	await expect(instrument).toHaveValue('libadlmidi');
+	const instrument = midiInstrument(editor);
+	await selectMidiOption(page, instrument, 'libadlmidi');
+	await expect(instrument).toContainText(midiInstrumentLabel('libadlmidi'));
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	await chooseCommandAction(page, editor, 'Select', 'Select all');
 	for (const [name, frame] of [['Selection start', start], ['Selection end', start + sampleRate]]) {
 		const control = editor.getByRole('group', { name, exact: true });
