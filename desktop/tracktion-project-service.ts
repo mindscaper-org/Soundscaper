@@ -331,7 +331,7 @@ export class TracktionProjectService {
 			if (!directory) throw new Error('No Tracktion project directory was selected.');
 			const savedEffects = projection?.savedEffects === true;
 			const staged = projection ? await stageTracktionLegacyDirectory(directory, projection.archive, signal, undefined,
-				{ playbackRate: projection.playbackRate, timelineOnly: true, renderNativePlugins: savedEffects, desktopHosted: true }) : null;
+				{ playbackRate: projection.playbackRate, timelineOnly: true, renderNativePlugins: savedEffects, desktopHosted: true }, projection.pcm) : null;
 			const initialEdit = legacyCopy === null && !projection ? selectedEdit : await readEditVersion(directory);
 			await Promise.all(['input', 'output'].map((direction) => mkdir(join(exchange, direction), { recursive: true, mode: 0o700 })));
 			this.#assertOwner(owner, signal);

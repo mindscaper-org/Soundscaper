@@ -29,17 +29,26 @@ export async function createTracktionLegacyCopy(path: string, parentPath: string
 
 export async function stageTracktionLegacyDirectory(
 	directory: string, source: ScapeProjectInput, signal: AbortSignal, maximumBytes?: number, projection?: TracktionEditProjection,
+	pcm = false,
 ) {
-	const { stageLegacyTracktionArchive } = await import('../src/soundscaper/tracktion-legacy-archive.ts');
 	await mkdir(join(directory, 'media'), { recursive: true, mode: 0o700 });
-	return await stageLegacyTracktionArchive(source, {
-		async writeFile(relativePath, write) {
+	const output = {
+		async writeFile(relativePath: string, write: (append: (bytes: Uint8Array) => Promise<void>) => Promise<void>) {
 			signal.throwIfAborted();
 			const file = await open(join(directory, relativePath), 'wx', 0o600);
 			try { await write((bytes) => file.writeFile(bytes, { signal })); }
 			finally { await file.close(); }
 		},
-	}, signal, maximumBytes, projection);
+	};
+	if (pcm) {
+		if (source instanceof Blob || !projection?.timelineOnly || projection.renderNativePlugins) {
+			throw new TypeError('Tracktion PCM upload requires a detached playback project.');
+		}
+		const { stageTracktionPlaybackPcm } = await import('./tracktion-playback-pcm.ts');
+		return await stageTracktionPlaybackPcm(source, output, signal, projection);
+	}
+	const { stageLegacyTracktionArchive } = await import('../src/soundscaper/tracktion-legacy-archive.ts');
+	return await stageLegacyTracktionArchive(source, output, signal, maximumBytes, projection);
 }
 
 async function createCopyDirectory(parent: string, name: string): Promise<string> {

@@ -145,14 +145,15 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 		stage: (project: SoundscaperProject, signal: AbortSignal, projection?: TracktionEditProjection) => serializeUpload(async () => {
 			const savedEffects = projection?.renderNativePlugins === true;
 			const opened = await uploadDesktopTracktionArchive({
-				begin: (maximumBytes) => desktop.beginPlaybackArchive({ maximumBytes, playbackRate: projection?.playbackRate ?? 1, ...(savedEffects && { savedEffects }) }),
+				begin: (maximumBytes) => desktop.beginPlaybackArchive({ maximumBytes, playbackRate: projection?.playbackRate ?? 1,
+					...(savedEffects ? { savedEffects } : { pcm: true }) }),
 				write: desktop.writePlaybackArchive, abort: desktop.abortPlaybackArchive,
 				finish: (writeId) => serialize(async () => {
 					const complete = await desktop.finishPlaybackArchive(writeId);
 					sessionId = complete.result.sessionId;
 					return complete;
 				}),
-			}, project, store, signal, savedEffects);
+			}, project, store, signal, savedEffects, !savedEffects);
 			return opened;
 		}),
 		dispose: () => serialize(async () => {

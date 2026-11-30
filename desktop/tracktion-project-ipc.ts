@@ -33,11 +33,15 @@ export function registerTracktionProjectIpc(options: TracktionIpcScope & {
 	const { handle, ownerFor, service, archives } = options;
 	handle(TRACKTION_PROJECT_REQUEST, (event, value) => service.request(ownerFor(event), value));
 	registerTracktionArchiveIpc(options, tracktionPlaybackArchiveChannels, archives, (value) => {
-		const { maximumBytes, playbackRate, savedEffects } = readClosedDomainRecord(value, 'Tracktion playback archive admission',
-			['maximumBytes', 'playbackRate', 'savedEffects'], ['maximumBytes', 'playbackRate']);
+		const { maximumBytes, playbackRate, savedEffects, pcm } = readClosedDomainRecord(value, 'Tracktion playback archive admission',
+			['maximumBytes', 'playbackRate', 'savedEffects', 'pcm'], ['maximumBytes', 'playbackRate']);
 		if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
 		if (savedEffects !== undefined && typeof savedEffects !== 'boolean') throw new TypeError('Invalid Tracktion saved effect projection.');
-		return { maximumBytes, context: { playbackRate, ...(savedEffects === true && { savedEffects }) } };
+		if (pcm !== undefined && (pcm !== true || savedEffects === true)) throw new TypeError('Invalid Tracktion PCM playback projection.');
+		const context: TracktionPlaybackArchiveProjection = {
+			playbackRate, ...(savedEffects === true && { savedEffects }), ...(pcm === true && { pcm: true }),
+		};
+		return { maximumBytes, context };
 	}, (event) => (source, projection, signal) => service.openPlayback(ownerFor(event), source, projection, signal));
 }
 

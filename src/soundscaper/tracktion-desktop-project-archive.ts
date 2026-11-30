@@ -20,10 +20,9 @@ export function serializeTracktionOperations() {
 }
 
 export async function uploadDesktopTracktionArchive<Result>(upload: TracktionDesktopArchiveUpload<Result>,
-	project: SoundscaperProject, store: AudioEditorProjectStore, signal?: AbortSignal, includeNativePluginState = false): Promise<Result> {
-	const [{ exportScapeProject }, { createDesktopPreparedSave }] = await Promise.all([
-		import('../common/editor/scape-project.js'), import('../common/editor/file-save-stream.ts'),
-	]);
+	project: SoundscaperProject, store: AudioEditorProjectStore, signal?: AbortSignal,
+	includeNativePluginState = false, pcm = false): Promise<Result> {
+	const { createDesktopPreparedSave } = await import('../common/editor/file-save-stream.ts');
 	let completed: Awaited<ReturnType<TracktionDesktopArchiveUpload<Result>['finish']>> | undefined;
 	const destination = createDesktopPreparedSave({ signal, fileName: 'Tracktion project', target: { id: 'tracktion' }, bridge: {
 		beginWrite: ({ maximumSize }) => {
@@ -44,13 +43,27 @@ export async function uploadDesktopTracktionArchive<Result>(upload: TracktionDes
 		},
 	} });
 	try {
-		const options = { signal, createWritable: (bytes: number) => destination.createWritable(bytes, 'maximum') };
-		if (includeNativePluginState) {
-			const { adaptSoundscaperScapeNativePluginStateStore, createSoundscaperNativePluginStateScapeExtension } = await import('./editor-native-plugin-state-scape.ts');
-			await exportScapeProject(project, adaptSoundscaperScapeNativePluginStateStore(store), {
-				...options, projectAssetExtension: createSoundscaperNativePluginStateScapeExtension(),
-			});
-		} else await exportScapeProject(project, store, options);
+		if (pcm) {
+			const { writeTracktionPlaybackPcm } = await import('./tracktion-playback-pcm.ts');
+			let writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
+			try {
+				await writeTracktionPlaybackPcm(project, store, async bytes => {
+					const target = (await destination.createWritable(bytes, 'maximum')).getWriter();
+					writer = target;
+					return async chunk => { await target.write(chunk); };
+				}, signal);
+				await writer?.close();
+			} finally { writer?.releaseLock(); }
+		} else {
+			const { exportScapeProject } = await import('../common/editor/scape-project.js');
+			const options = { signal, createWritable: (bytes: number) => destination.createWritable(bytes, 'maximum') };
+			if (includeNativePluginState) {
+				const { adaptSoundscaperScapeNativePluginStateStore, createSoundscaperNativePluginStateScapeExtension } = await import('./editor-native-plugin-state-scape.ts');
+				await exportScapeProject(project, adaptSoundscaperScapeNativePluginStateStore(store), {
+					...options, projectAssetExtension: createSoundscaperNativePluginStateScapeExtension(),
+				});
+			} else await exportScapeProject(project, store, options);
+		}
 		await destination.commit();
 	} catch (error) {
 		await destination.abort(error);

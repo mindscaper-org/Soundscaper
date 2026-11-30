@@ -18,6 +18,7 @@ export interface TracktionEditProjection {
 export interface TracktionPlaybackArchiveProjection {
 	readonly playbackRate: number;
 	readonly savedEffects?: boolean;
+	readonly pcm?: true;
 }
 
 export function isTracktionPlaybackRate(value: unknown): value is number {
