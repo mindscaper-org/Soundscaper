@@ -8,6 +8,7 @@ import { tracktionPlaybackWavFormat } from './tracktion-playback-pcm.ts';
 export type TracktionMediaSources = ReadonlyMap<string, ReturnType<typeof openTracktionPcmSource>>;
 const renderBlockFrames = 8192;
 const idleRendererMs = 6000;
+const cachedBlockCount = 3;
 
 /** A seekable Float32 WAVE synthesized in bounded blocks from an immutable score. */
 export function openTracktionPcmSource(source: AudioSourceLeaf, openRenderer: (startFrame: number) => Promise<MidiAudioRenderer>) {
@@ -21,7 +22,8 @@ export function openTracktionPcmSource(source: AudioSourceLeaf, openRenderer: (s
 	let renderer: Promise<MidiAudioRenderer> | undefined;
 	let idle: ReturnType<typeof setTimeout> | undefined;
 	let closing: Promise<void> | undefined;
-	let last: { index: number; bytes: Uint8Array } | undefined;
+	const blocks = new Map<number, Uint8Array>();
+	let lastRenderedIndex: number | undefined;
 	let renderStartFrame = 0;
 	return { byteLength, read, close };
 
@@ -48,10 +50,12 @@ export function openTracktionPcmSource(source: AudioSourceLeaf, openRenderer: (s
 	}
 
 	async function block(index: number, signal: AbortSignal): Promise<Uint8Array> {
-		if (last?.index === index) return last.bytes;
+		const cached = blocks.get(index);
+		if (cached) return cached;
 		clearTimeout(idle);
 		const start = index * renderBlockFrames;
-		if (renderer && (start < renderStartFrame || Math.abs((last?.index ?? index) - index) > jumpChunks)) {
+		if (renderer && (start < renderStartFrame || Math.abs((lastRenderedIndex ?? index) - index) > jumpChunks)) {
+			blocks.clear();
 			await retireRenderer();
 		}
 		signal.throwIfAborted();
@@ -77,14 +81,16 @@ export function openTracktionPcmSource(source: AudioSourceLeaf, openRenderer: (s
 			interleaved.setFloat32(offset, sample, true);
 			offset += Float32Array.BYTES_PER_ELEMENT;
 		}
-		last = { index, bytes };
+		if (blocks.size === cachedBlockCount) blocks.delete(blocks.keys().next().value!);
+		blocks.set(index, bytes);
+		lastRenderedIndex = index;
 		return bytes;
 	}
 
 	function close(): Promise<void> {
 		lifetime.abort(new Error('The Tracktion PCM source is closed.'));
 		clearTimeout(idle);
-		last = undefined;
+		blocks.clear();
 		closing ??= retireRenderer();
 		return closing;
 	}

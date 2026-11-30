@@ -61,7 +61,7 @@ public:
 	juce::var getProperty(te::SettingID setting, const juce::var& defaultValue) override
 	{
 		// Mapping a streamed file synthesizes its window eagerly in WasmFS.
-		if (streamedMedia && setting == te::SettingID::cacheSizeSamples) return 48'000;
+		if (streamedMedia && setting == te::SettingID::cacheSizeSamples) return 8'192;
 		return te::PropertyStorage::getProperty(setting, defaultValue);
 	}
 	void setProperty(te::SettingID setting, const juce::var& value) override

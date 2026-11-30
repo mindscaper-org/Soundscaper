@@ -78,4 +78,16 @@ export function prepareTracktionWasmPlatform(workspace, platformSources) {
 	// the low bit checked by the pinned reader.
 	replaceWasmSource(workspace, 'tracktion/modules/tracktion_engine/audio_files/tracktion_BufferedFileReader.cpp',
 		'static_assert (alignof (BufferedBlock*) >= 8);', 'static_assert (alignof (BufferedBlock) >= 2);');
+
+	// Mapping a browser virtual file reads the samples eagerly. Let streamed
+	// Edits ask for a smaller window without changing ordinary WAV cache sizes.
+	const cache = 'tracktion/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp';
+	replaceWasmSource(workspace, cache, 'juce::jlimit ((SampleCount) 48000, (SampleCount) 48000 * 60, samples)',
+		'juce::jlimit ((SampleCount) 8192, (SampleCount) 48000 * 60, samples)');
+	replaceWasmSource(workspace, cache, 'auto blockSize = cache.cacheSizeSamples;',
+		'auto blockSize = cache.cacheSizeSamples;\n        const auto samplesToReadAhead = std::min<SampleCount> (readAheadSamples, blockSize / 2);');
+	for (const last of ['std::min (loopEnd, readPos + readAheadSamples)', 'readPos + readAheadSamples > loopEnd',
+		'(readPos + readAheadSamples) / blockSize']) {
+		replaceWasmSource(workspace, cache, last, last.replace('readAheadSamples', 'samplesToReadAhead'));
+	}
 }

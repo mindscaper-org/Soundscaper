@@ -38,6 +38,12 @@ test('Tracktion can pull only the requested bytes of an hour-long generated sour
 	view.setFloat32(4, -.5, true);
 	assert.deepEqual(target, Uint8Array.from({ length: target.length }, (_, i) => interleaved[(11 + i) % 8]!));
 	assert.deepEqual(requests, [{ start: lateFrame, origin: lateFrame, frames: 8192 }]);
+	await pcm.read(position + 8192 * 2 * 4, target);
+	await pcm.read(position, target);
+	assert.deepEqual(requests, [
+		{ start: lateFrame, origin: lateFrame, frames: 8192 },
+		{ start: lateFrame + 8192, origin: lateFrame, frames: 8192 },
+	]);
 	await pcm.close();
 	assert.equal(released, 1);
 	await assert.rejects(pcm.read(position, target), /closed/iu);
