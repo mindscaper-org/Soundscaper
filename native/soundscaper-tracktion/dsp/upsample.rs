@@ -15,16 +15,55 @@ const TABLE_SIZE: usize = (PHASES + 1) * TAPS;
 /// Builds the same Hann-windowed low-pass sinc used before legacy clip pitch changes.
 #[no_mangle]
 pub unsafe extern "C" fn soundscaper_tracktion_make_upsample_kernel(destination: *mut f32) {
+    soundscaper_tracktion_make_sinc_kernel(destination, 0.94);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn soundscaper_tracktion_make_sinc_kernel(destination: *mut f32, cutoff: f64) {
     let table = slice::from_raw_parts_mut(destination, TABLE_SIZE);
     for (phase, weights) in table.chunks_exact_mut(TAPS).enumerate() {
         let fraction = phase as f64 / PHASES as f64;
         for (tap, weight) in weights.iter_mut().enumerate() {
             let distance = fraction + (RADIUS - 1 - tap as isize) as f64;
-            let angle = PI * distance * 0.94;
+            let angle = PI * distance * cutoff;
             let sinc = if angle == 0.0 { 1.0 } else { sin(angle) / angle };
             let window = 0.5 + 0.5 * cos(PI * distance / RADIUS as f64);
-            *weight = (0.94 * sinc * window) as f32;
+            *weight = (cutoff * sinc * window) as f32;
         }
+    }
+}
+
+/// The caller provides a ring containing the complete window and shares one
+/// filter phase across all channels. At zero, truncate on the source boundary.
+#[no_mangle]
+pub unsafe extern "C" fn soundscaper_tracktion_sinc_ring(
+    destination: *mut f32, source: *const f32, length: usize, channels: usize, position: f64, kernel: *const f32,
+) {
+    if length == 0 { return; }
+    let output = slice::from_raw_parts_mut(destination, channels);
+    let input = slice::from_raw_parts(source, channels * length);
+    let kernel = slice::from_raw_parts(kernel, TABLE_SIZE);
+    let centre = position as u64;
+    let fraction = (position - centre as f64) * PHASES as f64;
+    let phase = (fraction as usize).min(PHASES - 1);
+    let blend = fraction - phase as f64;
+    let start = ((RADIUS - 1) as u64).saturating_sub(centre) as usize;
+    let first = (centre as usize).wrapping_sub((RADIUS - 1) as usize);
+    let mut weights = [0.0; TAPS];
+    let mut total_weight = 0.0;
+    for (tap, weight) in weights.iter_mut().enumerate().skip(start) {
+        let a = f64::from(*kernel.get_unchecked(phase * TAPS + tap));
+        let b = f64::from(*kernel.get_unchecked((phase + 1) * TAPS + tap));
+        *weight = a + (b - a) * blend;
+        total_weight += *weight;
+    }
+    for (sample, plane) in output.iter_mut().zip(input.chunks_exact(length)) {
+        let mut total = 0.0;
+        for (tap, &weight) in weights.iter().enumerate().skip(start) {
+            let index = first.wrapping_add(tap) & (length - 1);
+            total += f64::from(*plane.get_unchecked(index)) * weight;
+        }
+        *sample = if total_weight == 0.0 { 0.0 } else { (total / total_weight) as f32 };
     }
 }
 

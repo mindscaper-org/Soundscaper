@@ -18,6 +18,7 @@ import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts'
 import { legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionParametricEq } from './tracktion-legacy-parametric-eq.ts';
+import { tracktionNoiseProfileAttributes } from './tracktion-noise-profile.ts';
 import { isTracktionRackSettingsType, tracktionRackEffectId, tracktionRackPluginTypes, tracktionRackSettings, type TracktionRackSettingsType } from './tracktion-rack-settings-contract.ts';
 import type { TracktionDetector } from './tracktion-legacy-sidechains.ts';
 
@@ -127,7 +128,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 				? controls?.detectorFor(id) ?? clipDetectors?.get(String(rackParams(effect.context).controlTrackId ?? '')) : undefined;
 			if (type === 'audacity-auto-duck' && !detector) throw new UnsupportedTracktionProjection('Auto Duck requires a valid control track or detector route.');
 			return type === 'limiter' ? savedLimiter(values, nextId(), incoming, rackId, controls?.detectorFor(id), mapping)
-				: configuredInsert(type, values, nextId(), signalChannels, sampleRate, rackId, mapping, controls?.automationFor(id), detector);
+				: configuredInsert(type, effect, nextId(), signalChannels, sampleRate, rackId, mapping, controls?.automationFor(id), detector);
 		}
 		if (type === 'eq' && typeof id === 'string') return legacyTracktionParametricEq(values, nextId(), signalChannels,
 			controls?.strip ?? { kind: 'clip', id: clipId ?? '' }, id, mapping);
@@ -205,9 +206,10 @@ function audacityEcho(values: Readonly<Record<string, unknown>>, id: number, cha
 	}
 }
 
-function configuredInsert(type: TracktionRackSettingsType, values: RackEffect, id: number, channels: number, sampleRate: number,
+function configuredInsert(type: TracktionRackSettingsType, effect: RackEffect, id: number, channels: number, sampleRate: number,
 	rackId: string, mapping?: ChannelMapping, automation?: string, detector?: TracktionDetector): string {
 	try {
+		const values = rackParams(effect.params);
 		const settings = tracktionRackSettings(type, values);
 		if (type === 'multi-tap-delay') standardDelayCapacityFrames(values, sampleRate, channels);
 		const gate = type === 'noise-gate';
@@ -217,6 +219,7 @@ function configuredInsert(type: TracktionRackSettingsType, values: RackEffect, i
 			...(detector && { sidechainSourceID: detector.trackId, soundscaperProgrammeChannels: channels }),
 			...(gate ? { soundscaperNoiseGate: true, soundscaperGateProgrammeChannels: channels }
 				: { [type === 'audacity-bass-treble' ? 'soundscaperToneChannels' : 'soundscaperFilterChannels']: channels }),
+			...(type === 'audacity-noise-reduction' && tracktionNoiseProfileAttributes(effect.context)),
 			soundscaperResetOnPlayheadJump: true, soundscaperRackId: rackId, ...settings,
 		}, detector ? `${sidechainWires(channels, detector) ?? ''}${automation ?? ''}` : automation);
 	} catch (error) {

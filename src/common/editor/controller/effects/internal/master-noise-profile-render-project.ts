@@ -2,6 +2,7 @@
 
 import { normalizeAutomationLaneV21 } from '../../../automation-lane-v21.ts';
 import type { MixerEdgeV21, MixerGraphV21 } from '../../../mixer-graph-v21.ts';
+import { projectTransientRenderFeatures, type TransientRenderFeatureProject } from '../../shared/transient-render-feature-projection.ts';
 import type { EffectAudioProject } from './effect-audio-service-types.ts';
 
 /** Capture an already selected Master rack prefix, before its listening strip
@@ -30,7 +31,9 @@ export function createMasterNoiseProfileRenderProject(project: EffectAudioProjec
 		outputs: mixer.outputs.map(output => output.id === main.id ? { ...output, channelCount: project.masterChannels } : output),
 		vcas: mixer.vcas.map(vca => ({ ...vca, members: vca.members.filter(member => member.kind !== 'master') })),
 	};
-	return { ...project, mixer: renderMixer, automationLanes: lanes.map(lane => normalizeAutomationLaneV21(lane)).filter(({ address }) =>
+	const snapshot = { ...project, mixer: renderMixer, automationLanes: lanes.map(lane => normalizeAutomationLaneV21(lane)).filter(({ address }) =>
 		address.kind === 'edge' ? retainedIds.has(address.edgeId) && !suppressedIds.has(address.edgeId)
 			: address.strip.kind !== 'master' || address.kind === 'effect' && prefixIds.has(address.effectId)) };
+	projectTransientRenderFeatures(snapshot as unknown as TransientRenderFeatureProject);
+	return snapshot;
 }

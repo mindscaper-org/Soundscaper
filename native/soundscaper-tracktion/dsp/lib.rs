@@ -24,11 +24,13 @@ mod graphic_eq_curve;
 mod hum_removal;
 mod multi_tap_delay;
 mod noise_gate;
+mod noise_reduction;
 #[cfg(not(target_arch = "wasm32"))]
 mod playback_effect;
 mod room_response;
 mod saved_compressor;
 mod saved_limiter;
+mod spectral_fft;
 mod tremolo;
 mod upsample;
 mod vocoder;

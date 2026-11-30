@@ -2,6 +2,7 @@
 
 import type { MixerGraphV21, MixerEdgeV21 } from '../../../mixer-graph-v21.ts';
 import { hasProductionMixerProjectAuthority } from '../../../project-schema-version.ts';
+import { projectTransientRenderFeatures, type TransientRenderFeatureProject } from '../../shared/transient-render-feature-projection.ts';
 import type { EffectAudioEffect, EffectAudioProject } from './effect-audio-service-types.ts';
 
 /** Capture the bus rack input without its fader, downstream racks, or other output paths. */
@@ -50,7 +51,7 @@ export function createBusNoiseProfileRenderProject(
 		edges: [...edges, capture] };
 	const retainedEdgeIds = new Set(captureMixer.edges.map(edge => edge.id));
 	const master = { ...project.master, gain: 1, pan: 0, mute: false, effects: [] };
-	return { ...project, masterChannels, master,
+	const snapshot = { ...project, masterChannels, master,
 		automationLanes: Array.isArray(project.automationLanes) ? project.automationLanes.filter(lane => {
 			const address = (lane as { address?: { kind?: string; edgeId?: string; effectId?: string;
 				strip?: { kind?: string; id?: string } } }).address;
@@ -61,4 +62,6 @@ export function createBusNoiseProfileRenderProject(
 		}) : [],
 		mixer: captureMixer,
 	};
+	projectTransientRenderFeatures(snapshot as unknown as TransientRenderFeatureProject);
+	return snapshot;
 }

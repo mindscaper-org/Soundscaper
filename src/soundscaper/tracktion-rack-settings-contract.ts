@@ -32,6 +32,7 @@ export const tracktionRackPluginTypes = {
 	'audacity-filter-curve-eq': 'soundscaperFilterCurveEq',
 	'audacity-graphic-eq': 'soundscaperGraphicEq',
 	'audacity-limiter': 'soundscaperAudacityLimiter',
+	'audacity-noise-reduction': 'soundscaperNoiseReduction',
 	'audacity-phaser': 'soundscaperAudacityPhaser',
 	'audacity-reverb': 'soundscaperAudacityReverb',
 	'audacity-wahwah': 'soundscaperWahwah',

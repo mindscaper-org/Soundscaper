@@ -106,6 +106,7 @@ export interface EffectAudioBuffer {
 }
 
 interface EffectAudioRenderEngine<Buffer> {
+	readonly ownsTimelineAudio?: boolean;
 	loadProject(project: EffectAudioProject, sourceBuffers: EngineSourceBufferInput): void;
 	renderTrack(trackId: string, options: Readonly<Record<string, unknown>>): Promise<Buffer>;
 	renderMix(options: Readonly<Record<string, unknown>>): Promise<Buffer>;

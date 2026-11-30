@@ -19,6 +19,7 @@
 #include "session_saved_limiter.h"
 #include "session_vocoder.h"
 #include "session_multi_tap_delay.h"
+#include "session_noise_reduction.h"
 
 #include <algorithm>
 #include <array>
@@ -287,7 +288,10 @@ public:
 		if (type != Filter::effectType) return false;
 		if constexpr (requires { Filter::fields; })
 			if (request.getProperties().size() != Filter::fields) throw std::invalid_argument("The Tracktion rack settings are malformed");
-		const auto next = Filter::read(request);
+		const auto next = [&] {
+			if constexpr (requires { Filter::read(request, authored); }) return Filter::read(request, authored);
+			else return Filter::read(request);
+		}();
 		const auto compatible = [&] {
 			if constexpr (requires { Filter::compatible(authored, next, rate); }) return Filter::compatible(authored, next, rate);
 			else return Filter::compatible(authored, next);
@@ -349,6 +353,7 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<RoomReverbInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<VocoderInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<MultiTapDelayInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<NoiseReductionInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<HumRemovalInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<ClickRemovalInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<FilterCurveEqInsert>>();

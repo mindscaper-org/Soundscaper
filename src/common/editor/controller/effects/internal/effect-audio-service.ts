@@ -173,11 +173,11 @@ export function createEffectAudioService<Buffer = EffectAudioBuffer>(runtime: Ef
 				snapshot as unknown as EffectAudioProject,
 			) as unknown as MutableEffectAudioProject;
 		}
-		await runtime.prepareCommittedTimePitchCaches(snapshot);
-		runtime.assertProject(token);
 		const engine = runtime.createRenderEngine();
 		let channels: Float32Array[];
 		try {
+			if (!engine.ownsTimelineAudio) await runtime.prepareCommittedTimePitchCaches(snapshot);
+			runtime.assertProject(token);
 			engine.loadProject(snapshot, runtime.sourceBuffers);
 			const detectorContext = scope === 'track' && hasProductionMixerProjectAuthority(snapshot)
 				&& (snapshot.mixer as unknown as MixerGraphV21).edges.some(edge => edge.kind === 'sidechain');
