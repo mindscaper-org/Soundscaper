@@ -7,6 +7,8 @@ import { createSoundscaperProject } from '../../src/soundscaper/editor-project.t
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
+import { autoDuckProject } from '../../native/soundscaper-tracktion/tests/auto_duck_fixture.ts';
+import { tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
 
 async function burstProject(wet, beforeGap, grouped) {
 	const source = createAudioSource({ id: 'source', sampleRate: 48_000, frameCount: 96_000, channelCount: 1 });
@@ -87,3 +89,33 @@ for (const [wet, beforeGap, grouped = false] of [[false, false], [true, false], 
 		expect(difference, 'native preview PCM must match the actual edit, allowing only WAV quantization and dither').toBeLessThan(1e-6);
 	});
 }
+
+for (const scope of ['track', 'clip']) test(`Cut preview retains the ${scope} Auto Duck detector without playing its programme`, async ({ page }) => {
+	const { project: fixture, takes, expected, frames } = autoDuckProject(false, scope, scope === 'clip' ? 7_000 : 0);
+	const project = createSoundscaperProject({ ...fixture, tracks: fixture.tracks.map(track => ({ ...track, mute: false })),
+		selection: { startFrame: 10_000, endFrame: 12_000, trackIds: ['programme'], clipIds: [] },
+	});
+	const file = await tracktionAudioFixtureArchive(project, takes, 'Cut preview detector');
+	await page.addInitScript(() => {
+		globalThis.__cutPreviewDetector = null;
+		const start = AudioBufferSourceNode.prototype.start;
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			if (this.context instanceof AudioContext && this.buffer) {
+				globalThis.__cutPreviewDetector = { length: this.buffer.length,
+					samples: [0, 1].map(channel => this.buffer.getChannelData(channel)[7_600]) };
+			}
+			return Reflect.apply(start, this, args);
+		};
+	});
+	const editor = await bootEditor(page, '/embed/en/');
+	await editor.locator('[data-aup4-input]').setInputFiles(file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await editor.getByRole('button', { name: 'Play options', exact: true }).click();
+	await page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('menuitem', { name: 'Cut preview', exact: true }).click();
+	const read = () => page.evaluate(() => globalThis.__cutPreviewDetector);
+	await expect.poll(read).not.toBeNull();
+	const preview = await read();
+	expect(preview.length).toBe(frames - 2_000);
+	for (const [channel, plane] of expected.entries()) expect(preview.samples[channel]).toBeCloseTo(plane[7_600], 5);
+});

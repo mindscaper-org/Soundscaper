@@ -133,6 +133,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		|| project.automationLanes.some(({ address }) => address.kind === 'strip' && address.parameterId === 'mute');
 	const soloOpen = explicitMutes ? createProjectSoloGainResolverV21(mixer, tracks, true) : undefined;
 	return {
+		mixer,
 		buses,
 		auxiliaryBuses,
 		auxNumbers,

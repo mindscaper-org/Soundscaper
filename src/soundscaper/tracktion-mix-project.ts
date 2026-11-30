@@ -10,6 +10,7 @@ import { inheritTrackFolderMediaStateProjectionV12, isTrackFolderMediaStateProje
 import { createSoundscaperProject } from './editor-project.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 import { unwrapTracktionFolderProjection } from './tracktion-folder-snapshot.ts';
+import { selectTracktionProgramme } from './tracktion-selected-programme.ts';
 import { canonicalTracktionSequenceScope } from './tracktion-sequence-snapshot.ts';
 
 export function readTracktionMixProject(input: unknown): SoundscaperProject | null {
@@ -32,21 +33,20 @@ export function projectTracktionMix(project: unknown, { includeMaster, respectMu
 	if (!persisted) return null;
 	if (trackId != null && !persisted.tracks.some(track => track.type === 'audio' && track.id === trackId)) return null;
 
-	const { master, mixer } = persisted;
-	const edges = mixer.edges.filter(({ destination }) => !bypassMaster
-		|| destination.kind !== 'effect-sidechain' || destination.strip.kind !== 'master');
-	const suppressed = new Set(edges.filter(edge => trackId != null && edge.kind !== 'sidechain'
-		&& edge.source.kind === 'track' && edge.source.id !== trackId).map(({ id }) => id));
-	const retainedEdgeIds = new Set(edges.filter(({ id }) => !suppressed.has(id)).map(({ id }) => id));
+	const selected = trackId == null ? persisted : selectTracktionProgramme(persisted, trackId);
+	const { master, mixer } = selected;
+	const edges = bypassMaster ? mixer.edges.filter(({ destination }) =>
+		destination.kind !== 'effect-sidechain' || destination.strip.kind !== 'master') : mixer.edges;
+	const retainedEdgeIds = bypassMaster ? new Set(edges.map(({ id }) => id)) : undefined;
 	const snapshot: SoundscaperProject = {
-		...persisted,
+		...selected,
 		master: bypassMaster ? { ...master, gain: 1, pan: 0, mute: false, solo: false, effects: [], effectsActive: false }
 			: bypassMuteSolo ? clearMuteSolo(master) : master,
-		tracks: bypassMuteSolo ? persisted.tracks.map(track => track.type === 'audio' ? clearMuteSolo(track) : track) : persisted.tracks,
-		trackFolders: bypassMuteSolo ? persisted.trackFolders.map(clearMuteSolo) : persisted.trackFolders,
+		tracks: bypassMuteSolo ? selected.tracks.map(track => track.type === 'audio' ? clearMuteSolo(track) : track) : selected.tracks,
+		trackFolders: bypassMuteSolo ? selected.trackFolders.map(clearMuteSolo) : selected.trackFolders,
 		mixer: {
 			...mixer,
-			edges: edges.map(edge => suppressed.has(edge.id) ? { ...edge, level: 0 } : edge),
+			edges,
 			vcas: mixer.vcas.map(vca => ({ ...vca,
 				...(bypassMaster && { members: vca.members.filter(member => member.kind !== 'master') }),
 				...(bypassMuteSolo && { mute: false }),
@@ -57,8 +57,8 @@ export function projectTracktionMix(project: unknown, { includeMaster, respectMu
 				sends: mixer.sends.map(clearMuteSolo),
 			}),
 		},
-		automationLanes: persisted.automationLanes.filter(({ address }) => {
-			if (address.kind === 'edge') return retainedEdgeIds.has(address.edgeId);
+		automationLanes: selected.automationLanes.filter(({ address }) => {
+			if (address.kind === 'edge') return retainedEdgeIds?.has(address.edgeId) !== false;
 			if (bypassMaster && address.strip.kind === 'master') return false;
 			return !bypassMuteSolo || address.kind !== 'strip' || address.parameterId !== 'mute';
 		}),

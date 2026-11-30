@@ -32,6 +32,7 @@ import { legacyMidiClipTiming } from './tracktion-legacy-midi-timing.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 import { buildLegacyTracktionTempo } from './tracktion-legacy-tempo.ts';
 import { createTracktionSavedPluginProjection } from './tracktion-saved-plugin-projection.ts';
+import { cutPreviewTracks, selectTracktionProgramme } from './tracktion-selected-programme.ts';
 
 interface EditMedia {
 	readonly path: string;
@@ -50,7 +51,8 @@ export interface TracktionWavePlacement {
 export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTrackId, includeTrackPan,
 	playbackRate = 1, timelineOnly = false, renderNativePlugins = false }: TracktionEditProjection = {},
 	movableClips?: Map<number, TracktionWavePlacement>) {
-	const project = timelineOnly ? materializeTracktionFolderState(input) : input;
+	const materialized = timelineOnly ? materializeTracktionFolderState(input) : input;
+	const project = previewTrackId === undefined ? materialized : selectTracktionProgramme(materialized, previewTrackId);
 	const { sampleRate, master, tempoMap } = project;
 	if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
 	const varispeed = playbackRate !== 1;
@@ -101,6 +103,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const beatFrame = (beat: RationalInput) => timing.resolveBeatFrame(beat, tempoMap, sampleRate);
 	const automation = buildLegacyTracktionAutomation(project, beatFrame, playbackRate);
 	const routing = buildLegacyTracktionRouting(project, tracks, widths.tracks, nextId, automation.edges, includeTrackPan !== false);
+	const previewTracks = previewTrackId === undefined ? undefined : cutPreviewTracks(project, routing.mixer, previewTrackId);
 
 	const clips = new Map(project.clips.map((clip) => [clip.id, clip]));
 	const media = new Map(project.sources.map((source, index): [string, EditMedia] => {
@@ -162,7 +165,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		if (!midiInstrument && Object.keys(track.opaqueExtensions).length) unsupported('track extensions');
 		const source = { kind: 'track', id: track.id } as const;
 		const plugins = stripPlugins(source, track, widths.tracks.get(track.id) ?? project.masterChannels);
-		const trackClips = (previewTrackId === undefined || track.id === previewTrackId ? track.clipIds : []).map((clipId) => {
+		const trackClips = (!previewTracks || previewTracks.has(track.id) ? track.clipIds : []).map((clipId) => {
 			const clip = clips.get(clipId);
 			if (clip?.kind !== 'audio') return unsupported('non-audio clips');
 			if (clip.anchor === 'musical') {
