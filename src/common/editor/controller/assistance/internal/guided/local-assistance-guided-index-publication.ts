@@ -37,6 +37,7 @@ import type {
 import type {
 	LocalAssistanceGuidedReviewedResult,
 } from '../../../../assistance/local-assistance-guided-result-review.ts';
+import { scaleSampleFrame } from '../../../../timeline-time.ts';
 
 const MATRIX_MEDIA_TYPE = LOCAL_ASSISTANCE_OUTPUT_MEDIA_TYPES.embeddings[0];
 const MAXIMUM_MATRIX_BYTES = 512 * 1024 * 1024;
@@ -46,6 +47,7 @@ export interface LocalAssistanceGuidedIndexPublicationRequest {
 	readonly workflow: unknown;
 	readonly review: LocalAssistanceGuidedReviewedResult;
 	readonly selectedChoiceIds: readonly string[];
+	readonly projectSampleRate: number;
 	readonly readOutput: (request: Readonly<{
 		readonly jobId: string;
 		readonly workflowId: 'index-transcript' | 'index-video';
@@ -112,8 +114,15 @@ export async function publishLocalAssistanceGuidedIndex(
 	if (!sourceRange) {
 		throw new Error('The Guided index source changed after aggregate-fence review.');
 	}
+	const sourceSampleRate = sourceRange.sourceSampleRate;
+	const timelineOffset = sourceRange.timelinePlacementOffsetFrames ?? 0;
+	if (workflow.workflowId === 'index-transcript' && (sourceSampleRate === null
+		|| semantic.sampleRate !== sourceSampleRate || !Number.isSafeInteger(request.projectSampleRate) || request.projectSampleRate <= 0)) {
+		throw new RangeError('The Guided transcript index requires exact source and project clocks.');
+	}
 	const rows = workflow.workflowId === 'index-transcript'
-		? searchRows(semantic.rows, 'transcript', sourceRange.timelinePlacementOffsetFrames ?? 0)
+		? searchRows(semantic.rows, 'transcript', frame => Number(scaleSampleFrame(
+			frame, sourceSampleRate!, request.projectSampleRate, 'point')) + timelineOffset)
 		: searchRows(record(semantic.rows, 'video index rows').visual, 'visual');
 	const ocr = workflow.workflowId === 'index-video'
 		? searchRows(record(semantic.rows, 'video index rows').ocr, 'OCR') : Object.freeze([]);
@@ -240,11 +249,11 @@ async function assertCurrentFence(
 	}
 }
 
-function searchRows(value: unknown, label: string, timelineOffset = 0) {
+function searchRows(value: unknown, label: string, mapFrame = (frame: number) => frame) {
 	if (!Array.isArray(value)) throw new TypeError(`The ${label} search rows are invalid.`);
 	return Object.freeze(value.map((candidate) => {
 		const row = record(candidate, `${label} search row`);
-		const timelineFrame = Number(row.timelineFrame) + timelineOffset;
+		const timelineFrame = mapFrame(Number(row.timelineFrame));
 		if (!Number.isSafeInteger(timelineFrame) || timelineFrame < 0) {
 			throw new RangeError(`The ${label} search row timeline frame is invalid.`);
 		}

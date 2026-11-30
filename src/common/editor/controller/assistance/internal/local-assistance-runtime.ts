@@ -287,6 +287,7 @@ export function createLocalAssistancePreparationRuntime(
 				});
 				const outcome = await publishLocalAssistanceGuidedIndex({ workflow,
 					review: request.reviewedResult, selectedChoiceIds: request.selectedChoiceIds,
+					projectSampleRate: Number((dependencies.getProject() as Readonly<Record<string, unknown>>).sampleRate),
 					readOutput: request.readOutput, repository: dependencies.assistanceDerivativeRepository,
 					resolveCurrentFence: publicationFenceResolver.resolveCurrentFence,
 				});

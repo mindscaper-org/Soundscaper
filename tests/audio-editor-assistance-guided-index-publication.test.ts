@@ -35,6 +35,7 @@ test('accepting a transcript index atomically publishes its reviewed matrix and 
 		const repository = derivativeRepository();
 		const result = await publishLocalAssistanceGuidedIndex({
 			workflow, review: transcriptReview(workflow), selectedChoiceIds: ['transcript-index'],
+			projectSampleRate: 96_000,
 			readOutput: async ({ claim }) => {
 				assert.equal(`${claim.stageId}:${claim.slotId}`, 'embed-transcript:embeddings');
 				return new Blob([MATRIX], { type: 'application/vnd.soundscaper.embedding-matrix-v1' });
@@ -49,7 +50,7 @@ test('accepting a transcript index atomically publishes its reviewed matrix and 
 		const bundle = reviewAssistanceSemanticDerivativeBundleV1(records[0]!.bytes);
 		assert.equal(bundle.provider, 'transcript');
 		assert.deepEqual(bundle.rows, [{
-			resultId: 'transcript:0', timelineFrame: 432_100, label: 'one two words',
+			resultId: 'transcript:0', timelineFrame: 432_200, label: 'one two words',
 		}]);
 		assert.deepEqual(bundle.matrix.vector(0), new Float32Array([1, 0]));
 	});
@@ -58,7 +59,7 @@ test('index publication is explicit and rejects stale authority or an altered in
 	const workflow = transcriptWorkflow();
 	const repository = derivativeRepository();
 	const base = {
-		workflow, review: transcriptReview(workflow), readOutput: async () =>
+		workflow, projectSampleRate: 48_000, review: transcriptReview(workflow), readOutput: async () =>
 			new Blob([MATRIX], { type: 'application/vnd.soundscaper.embedding-matrix-v1' }),
 		repository,
 		resolveCurrentFence: () => workflow.fence,
@@ -83,7 +84,7 @@ test('accepting a video index publishes its exact visual matrix and normalized O
 	const workflow = videoWorkflow();
 	const repository = derivativeRepository();
 	const result = await publishLocalAssistanceGuidedIndex({
-		workflow, review: videoReview(workflow, matrix), selectedChoiceIds: ['video-index'],
+		workflow, projectSampleRate: 48_000, review: videoReview(workflow, matrix), selectedChoiceIds: ['video-index'],
 		readOutput: async ({ claim }) => {
 			if (claim.slotId === 'visual-embeddings') {
 				return new Blob([matrix], {
@@ -113,7 +114,7 @@ test('index publication revalidates every aggregate-fence field immediately befo
 	const repository = derivativeRepository();
 	let resolutions = 0;
 	await assert.rejects(publishLocalAssistanceGuidedIndex({
-		workflow, review: transcriptReview(workflow), selectedChoiceIds: ['transcript-index'],
+		workflow, projectSampleRate: 48_000, review: transcriptReview(workflow), selectedChoiceIds: ['transcript-index'],
 		readOutput: async () => new Blob([MATRIX], {
 			type: 'application/vnd.soundscaper.embedding-matrix-v1',
 		}),
@@ -137,7 +138,7 @@ test('index publication rolls back when its aggregate fence changes after a logi
 	const repository = derivativeRepository();
 	let resolutions = 0;
 	await assert.rejects(publishLocalAssistanceGuidedIndex({
-		workflow, review: transcriptReview(workflow), selectedChoiceIds: ['transcript-index'],
+		workflow, projectSampleRate: 48_000, review: transcriptReview(workflow), selectedChoiceIds: ['transcript-index'],
 		readOutput: async () => new Blob([MATRIX], {
 			type: 'application/vnd.soundscaper.embedding-matrix-v1',
 		}), repository,
@@ -159,7 +160,7 @@ test('video index publication leaves neither batch row after first-row aggregate
 	});
 	const repository = new AssistanceDerivativeRepository(values);
 	await assert.rejects(publishLocalAssistanceGuidedIndex({
-		workflow, review: videoReview(workflow, matrix), selectedChoiceIds: ['video-index'],
+		workflow, projectSampleRate: 48_000, review: videoReview(workflow, matrix), selectedChoiceIds: ['video-index'],
 		readOutput: async ({ claim }) => claim.slotId === 'visual-embeddings'
 			? new Blob([matrix], { type: 'application/vnd.soundscaper.embedding-matrix-v1' })
 			: new Blob([JSON.stringify(SHOTS)], {
