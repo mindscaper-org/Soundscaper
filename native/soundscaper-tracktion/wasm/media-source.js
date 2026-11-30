@@ -4,6 +4,12 @@
 // WasmFS invokes these operations for JUCE readers and its file-cache threads.
 addToLibrary({
 	$tracktionMediaBinding: null,
+	tracktion_file_size__deps: ['$wasmFS$backends'],
+	tracktion_file_size__sig: 'dii',
+	tracktion_file_size__proxy: 'sync',
+	tracktion_file_size(backend, file) {
+		return wasmFS$backends[backend].getSize(file);
+	},
 	tracktion_bind_media_source__deps: ['$wasmFS$backends', '$tracktionMediaBinding'],
 	tracktion_bind_media_source__proxy: 'sync',
 	tracktion_bind_media_source(backend, token, byteLength) {
@@ -45,7 +51,6 @@ addToLibrary({
 	},
 	_wasmfs_jsimpl_alloc_file__proxy: 'sync',
 	_wasmfs_jsimpl_free_file__proxy: 'sync',
-	_wasmfs_jsimpl_get_size__proxy: 'sync',
 	_wasmfs_jsimpl_read__proxy: 'sync',
 	_wasmfs_jsimpl_write__proxy: 'sync',
 });

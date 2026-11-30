@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { SyncFileHandleLike } from '../../../src/common/editor/storage/opfs-sync-worker-runtime.ts';
-import { tracktionWebRenderFileBytes } from '../../../src/soundscaper/tracktion-snapshot-render-contract.ts';
 import type { TracktionVirtualFilesystem } from './tracktion-project-store.ts';
 
 interface Runtime {
@@ -36,7 +35,7 @@ export function createTracktionRenderOutput() {
 
 	async function render<Result extends { readonly error?: string }>(runtime: Runtime, asset: string,
 		{ maximumBytes, handle, requireStorage }: RenderDestination, command: () => Promise<Result>) {
-		if (typeof maximumBytes !== 'number' || !Number.isSafeInteger(maximumBytes) || maximumBytes <= 44 || maximumBytes > tracktionWebRenderFileBytes) {
+		if (typeof maximumBytes !== 'number' || !Number.isSafeInteger(maximumBytes) || maximumBytes <= 44) {
 			throw new RangeError('The Tracktion render file size is invalid.');
 		}
 		if (active) throw new Error('A Tracktion render file is already open.');

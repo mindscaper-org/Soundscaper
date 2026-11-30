@@ -20,7 +20,7 @@ import { projectTracktionAudition, projectTracktionMix } from './tracktion-mix-p
 import { projectForTracktionSavedEffectArchive } from './tracktion-saved-plugin-projection.ts';
 import {
 	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionPreparedSpeedRender, isTracktionSnapshotRenderRange,
-	tracktionRenderFrameCount, tracktionRenderPcmBytes, tracktionSnapshotPcmBytes, tracktionWebRenderFileBytes,
+	tracktionRenderFrameCount, tracktionRenderPcmBytes, tracktionSnapshotPcmBytes,
 	type TracktionRenderFile, type TracktionSnapshotRenderRange, type TracktionWebRenderDestination,
 } from './tracktion-snapshot-render-contract.ts';
 import { tracktionStagedSourceStore } from './tracktion-staged-sources.ts';
@@ -104,7 +104,6 @@ async function renderOnFile(desktop: TracktionDesktopRenderBridge | undefined, {
 	store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange, { signal, ...options }: FileRenderOptions) {
 	if (desktop) return typeof desktop.readRenderFile === 'function' ? await renderDesktopFile(desktop, project, store, range, signal) : null;
 	const maximumBytes = tracktionRenderPcmBytes(range.start, range.end, Math.max(2, project.masterChannels)) + 4096;
-	if (maximumBytes > tracktionWebRenderFileBytes) return null;
 	const { withWebTracktionPcmEdit } = await import('./tracktion-web-project-archive.ts');
 	return await withWebTracktionPcmEdit(project, store, omitMedia, 'canonical', signal, (archive, media) =>
 		renderFileOnTracktionWebHost(archive, range, renderProjection(range), media, signal, { maximumBytes, ...options }));

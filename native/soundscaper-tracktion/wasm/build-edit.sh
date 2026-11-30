@@ -86,7 +86,7 @@ printf '%s\n' "$result"
 
 if [[ "${1:-}" == --browser ]]; then
 	em++ -std=c++20 "${flags[@]}" -c /project/wasm/command_main.cpp -o command_main.o
-	em++ -std=c++20 "${flags[@]}" -c /project/wasm/media_source.cpp -o media_source.o
+	em++ -std=c++20 "${flags[@]}" "-I$(em-config EMSCRIPTEN_ROOT)/system/lib/wasmfs" -c /project/wasm/media_source.cpp -o media_source.o
 	em++ -std=c++20 "${flags[@]}" -c /project/peer_commands.cpp -o peer_commands.o
 	link command_main.o media_source.o peer_commands.o --js-library /project/wasm/media-source.js -sENVIRONMENT=web,worker \
 		-sEXPORTED_FUNCTIONS=_main,_malloc,_free -sEXPORTED_RUNTIME_METHODS=FS,UTF8ToString \
