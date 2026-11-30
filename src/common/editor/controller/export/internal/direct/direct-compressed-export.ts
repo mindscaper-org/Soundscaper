@@ -14,6 +14,7 @@ type Awaitable<Value> = PromiseLike<Value> | Value;
 
 export interface DirectCompressedFileService {
 	readonly isDesktop?: unknown;
+	readonly desktopProjectSavingAvailable?: boolean;
 	readonly prepareSave?: (
 		request: Readonly<Record<string, unknown>>,
 	) => PromiseLike<unknown> | unknown;
@@ -92,7 +93,9 @@ export async function prepareDirectCompressedDestination(
 	// then lose its destination. Desktop selection therefore waits for the sink
 	// open, exactly as the direct video route does. A browser handle does not
 	// expire, so that route keeps choosing up front.
-	if (fileService.isDesktop === true) return await preparedDestination(plan, contract, null, prepare);
+	if (fileService.isDesktop === true || fileService.desktopProjectSavingAvailable === true) {
+		return await preparedDestination(plan, contract, null, prepare);
+	}
 	const prepared = await prepare();
 	if (!prepared || typeof prepared !== 'object') {
 		throw new TypeError(`The prepared ${contract.label} destination is invalid.`);

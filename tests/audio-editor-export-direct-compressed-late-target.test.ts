@@ -20,14 +20,17 @@ import { applyMediaChannelMapping } from '../src/common/editor/media-export.js';
 // already puts it — when FFmpeg opens the sink, after the encode has stat-ed
 // its output.
 
-test('a desktop compressed export chooses its target only when FFmpeg opens the sink', async () => {
+for (const [host, fileService] of [
+	['desktop', { isDesktop: true }],
+	['scoped desktop', { isDesktop: false, desktopProjectSavingAvailable: true }],
+] as const) test(`a ${host} compressed export chooses its target only when FFmpeg opens the sink`, async () => {
 	const plan = compressedPlan();
 	const events: string[] = [];
 	const target = preparedTarget(plan.outputs[0]!.fileName, events);
 	const signal = new AbortController().signal;
 
 	const preparation = await prepareDirectCompressedDestination({
-		isDesktop: true,
+		...fileService,
 		prepareSave() { events.push('picker'); return target; },
 	}, plan, null, signal);
 
