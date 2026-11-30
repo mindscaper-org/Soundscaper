@@ -49,6 +49,7 @@ export class ChunkStreamPlaybackProcessor extends ProcessorBase {
 		this.sourceEnded = false;
 		this.primed = false;
 		this.ended = false;
+		this.retired = false;
 		this.reportPlayhead = false;
 		this.lastPlayheadReport = 0;
 		this.lastUnderrunReport = -Infinity;
@@ -61,6 +62,7 @@ export class ChunkStreamPlaybackProcessor extends ProcessorBase {
 		const output = outputs[0] || [];
 		const blockFrames = output[0]?.length || 0;
 		for (const channel of output) channel.fill(0);
+		if (this.retired) return false;
 		if (!blockFrames || !this.streamId || !this.playing || this.ended) return true;
 
 		let outputOffset = 0;
@@ -133,6 +135,14 @@ export class ChunkStreamPlaybackProcessor extends ProcessorBase {
 	}
 
 	#handleMessage(message) {
+		if (this.retired) return;
+		if (message.type === 'dispose-output') {
+			this.retired = true;
+			this.#clear('cancelled');
+			this.messagePort.onmessage = null;
+			this.messagePort.close?.();
+			return;
+		}
 		try {
 			if (message.type === 'configure-stream') this.#configure(message);
 			else if (!this.streamId || message.streamId !== this.streamId) return;
