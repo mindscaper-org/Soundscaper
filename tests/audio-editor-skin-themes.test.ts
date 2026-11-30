@@ -46,6 +46,16 @@ test('every decorative skin has readable text, button states and distinct clip i
 	}
 });
 
+for (const mode of ['light', 'dark'] as const) test(`Retro/${mode} uses the gray canvas and clip bodies`, () => {
+	const theme = resolveSkinTheme('retro', mode);
+	assert.equal(theme.background.canvas.default, '#a0a0a0');
+	for (const clip of Object.values(theme.audio.clip)) {
+		if (!('body' in clip)) continue;
+		assert.equal(clip.body, '#c0c0c0');
+		assert.notEqual(clip.timeSelectionBody, clip.body);
+	}
+});
+
 for (const mode of ['light', 'dark'] as const) test(`Sakura/${mode} colors time displays, track meters and ruler regions`, () => {
 	const theme = resolveSkinTheme('sakura', mode);
 	const base = mode === 'dark' ? darkTheme : lightTheme;

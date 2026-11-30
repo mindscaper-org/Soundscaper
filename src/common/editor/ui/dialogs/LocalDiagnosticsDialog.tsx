@@ -131,22 +131,20 @@ export function LocalDiagnosticsDialogView({
 	>
 		<p>{text(copy, 'localDiagnosticsPrivacy', 'The report stays on this device unless you explicitly export it.')}</p>
 		<div className="kw-audio-editor-dialog__actions">
-			<button
-				type="button"
+			<Button
 				data-local-diagnostics-generate="true"
 				disabled={busy}
 				onClick={onGenerate}
 			>{phase === 'generating'
 					? text(copy, 'localDiagnosticsGenerating', 'Generating report')
-					: text(copy, 'localDiagnosticsGenerate', 'Generate local diagnostic report')}</button>
-			{report && <button
-				type="button"
+					: text(copy, 'localDiagnosticsGenerate', 'Generate local diagnostic report')}</Button>
+			{report && <Button
 				data-local-diagnostics-export="true"
 				disabled={busy}
 				onClick={onExport}
 			>{phase === 'exporting'
 					? text(copy, 'localDiagnosticsExporting', 'Exporting report')
-					: text(copy, 'localDiagnosticsExport', 'Export local diagnostic report')}</button>}
+					: text(copy, 'localDiagnosticsExport', 'Export local diagnostic report')}</Button>}
 		</div>
 		{report && <ReportSummary copy={copy} report={report} />}
 		<div role="status" aria-live="polite" aria-atomic="true">{status}</div>

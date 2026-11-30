@@ -8,6 +8,7 @@ import { Icon } from '@soundscaper/design-system/Icon';
 import '../../../../../vendor/audacity-design-system/components/src/AddTrackFlyout/AddTrackFlyout.css';
 
 import { AUDIO_EDITOR_TRACK_COLORS } from '../../project-audio-factory.js';
+import { useEditorSkin } from '../skins/EditorSkinProvider.tsx';
 import { colorName } from './TimelineOverlayComponents.jsx';
 
 // Arrow keys rove over every enabled item the menu owns. The view toggles below
@@ -173,6 +174,7 @@ export function ContainerAddTrackFlyout({
 
 /** @param {{isOpen: boolean, x: number, y: number, color?: string, copy: Record<string, string>, onChange: (color: string) => void, onClose: () => void, onFollowTrackColor?: () => void}} props */
 export function TrackColorPicker({ isOpen, x, y, color, copy, onChange, onClose, onFollowTrackColor }) {
+	const swatch = useEditorSkin().skin === 'retro' ? 'header' : 'body';
 	return (
 		<ContextMenu
 			isOpen={isOpen}
@@ -197,7 +199,7 @@ export function TrackColorPicker({ isOpen, x, y, color, copy, onChange, onClose,
 					data-color={candidate}
 					data-menu-tooltip-id="context-color"
 					data-selected={color === candidate ? 'true' : 'false'}
-					style={{ backgroundColor: `var(--clip-${candidate}-body)` }}
+					style={{ backgroundColor: `var(--clip-${candidate}-${swatch})` }}
 					aria-label={`${copy.trackColor}: ${colorName(copy, candidate)}`}
 					aria-current={color === candidate ? 'true' : undefined}
 					onClick={() => {

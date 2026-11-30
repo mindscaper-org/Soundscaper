@@ -35,7 +35,7 @@ test('the high contrast skin previews black and white in both modes', () => {
 	}
 });
 
-for (const mode of ['light', 'dark'] as const) test(`Retro/${mode} previews teal canvas and beveled controls`, () => {
+for (const mode of ['light', 'dark'] as const) test(`Retro/${mode} previews gray canvas and beveled controls`, () => {
 	const svg = decodeURIComponent(appearancePreview('retro', mode).split(',')[1]!);
 	const theme = resolveSkinTheme('retro', mode);
 	assert.ok(svg.includes(`<rect width="88" height="64" fill="${theme.background.canvas.default}"/>`));

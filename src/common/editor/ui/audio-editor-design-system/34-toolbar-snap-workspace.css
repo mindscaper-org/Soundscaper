@@ -36,34 +36,15 @@
 }
 
 .kw-audio-editor__snap-interval {
+	min-width: 0;
+	padding: 0 8px;
+	font-size: var(--editor-font-size, 12px);
+}
+
+.kw-audio-editor__snap-interval .button__text {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	height: 24px;
-	padding: 0 8px;
-	border: 0;
-	border-radius: 2px;
-	background: var(--control);
-	color: var(--text);
-	font: inherit;
-	font-size: var(--editor-font-size, 12px);
-	line-height: 16px;
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-.kw-audio-editor__snap-interval:disabled {
-	opacity: 0.5;
-	cursor: default;
-}
-
-.kw-audio-editor__snap-interval:focus-visible {
-	outline: var(--focus-ring-size) solid var(--accent);
-	outline-offset: 1px;
-}
-
-.kw-audio-editor__snap-interval .icon {
-	display: inline-flex;
 }
 
 /* Workspace switcher: the "Workspace: <name>" dropdown at the start of the

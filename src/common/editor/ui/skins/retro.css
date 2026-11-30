@@ -50,13 +50,17 @@ html[data-theme='dark'] [data-editor-skin='retro'] {
 		box-shadow: var(--retro-raised), 2px 2px 6px #0005;
 	}
 
+	.audio-editor-video-clip__display .clip-display__inner {
+		background-color: var(--clip-classic-body);
+	}
+
 	:is(.button, .transport-button, .tool-button, .toggle-tool-button, .toggle-button,
-		.kw-audio-editor__split-button-arrow, .kw-audio-editor__snap-interval, .dropdown__trigger,
+		.kw-audio-editor__split-button-arrow, .dropdown__trigger, .preference-thumbnail__image-button, .audio-editor-help,
 		.editor-skin-choice, .editor-skin-carousel__step, .kw-audio-editor__fullscreen,
 		.kw-audio-editor__chrome-drawer-toggle, .kw-audio-editor__search-compact-trigger,
 		.kw-audio-editor__project-tab, .kw-audio-editor__project-tab-new,
 		.application-header__windows-control, .dialog-header__windows-control,
-		:where([data-editor-tool-toolbar], .editor-skin-preview-actions) button:where(:not(.timecode__format-button))) {
+		:where([data-editor-tool-toolbar]) button:where(:not(.timecode__format-button))) {
 		border-radius: 0;
 		box-shadow: var(--retro-raised);
 
@@ -64,8 +68,7 @@ html[data-theme='dark'] [data-editor-skin='retro'] {
 			box-shadow: var(--retro-sunken);
 
 			> :is(.button__text, .button__icon, .icon, .musescore-icon, .dropdown__text,
-				.kw-audio-editor__split-button-arrow-icon, .kw-audio-editor__snap-interval-label,
-				.editor-skin-button-label) {
+				.kw-audio-editor__split-button-arrow-icon) {
 				translate: 1px 1px;
 			}
 		}
@@ -83,19 +86,103 @@ html[data-theme='dark'] [data-editor-skin='retro'] {
 	:is(.kw-audio-editor__fullscreen, .kw-audio-editor__chrome-drawer-toggle, .kw-audio-editor__search-compact-trigger,
 		.kw-audio-editor__project-tab, .kw-audio-editor__project-tab-new,
 		.application-header__windows-control, .dialog-header__windows-control,
-		.editor-skin-carousel__step, .editor-skin-preview-actions button) {
+		.editor-skin-carousel__step, .dropdown__trigger, .preference-thumbnail__image-button, .audio-editor-help) {
 		background-color: var(--toolbar-button-bg);
 		color: var(--text);
 
-		&:hover {
+		&:hover:not(:disabled, [aria-disabled='true']) {
 			background-color: var(--toolbar-button-hover);
 		}
+	}
+
+	.preference-thumbnail__image {
+		border-radius: 0;
 	}
 }
 
 body[data-editor-skin='retro'] :is(.dropdown__menu, .audio-editor-effect-preset-menu-layer .context-menu) {
 	border-radius: 0;
 	box-shadow: var(--retro-raised), 2px 2px 6px #0005;
+}
+
+@media (forced-colors: none) {
+	:where(#kw-audio-editor-design-system[data-editor-skin='retro'] input:is([type='checkbox'], [type='radio'])) {
+		inline-size: 13px;
+		block-size: 13px;
+	}
+
+	#kw-audio-editor-design-system[data-editor-skin='retro'] {
+		:is(.checkbox, .radio__indicator, input:is([type='checkbox'], [type='radio']):not([aria-hidden='true'])) {
+			box-shadow: var(--retro-sunken);
+		}
+
+		.checkbox {
+			border-radius: 0;
+		}
+
+		.radio__pip {
+			inline-size: 35%;
+			block-size: 35%;
+			background-color: var(--text);
+		}
+
+		:is(.checkbox, input:is([type='checkbox'], [type='radio'])):focus-visible,
+		.radio:focus-visible .radio__indicator {
+			outline: 2px solid var(--focus-color, var(--accent));
+			outline-offset: 2px;
+		}
+
+		/* Keep the native radio grouping, form values and keyboard behavior. */
+		input:is([type='checkbox'], [type='radio']):not([aria-hidden='true']) {
+			appearance: none;
+			display: inline-grid;
+			place-items: center;
+			vertical-align: middle;
+			min-block-size: 0;
+			padding: 0;
+			border: 0;
+			border-radius: 0;
+			background-color: var(--control);
+			color: var(--text);
+
+			&:active:not(:disabled) {
+				background-color: var(--toolbar-button-active);
+			}
+
+			&:disabled {
+				opacity: .5;
+			}
+
+			&:is(:checked, [type='checkbox']:indeterminate)::before {
+				content: '';
+				background-color: currentColor;
+			}
+
+			&[type='checkbox']::before {
+				inline-size: 9px;
+				block-size: 9px;
+				clip-path: polygon(0 53%, 17% 36%, 39% 61%, 83% 10%, 100% 27%, 39% 96%);
+			}
+
+			&[type='checkbox']:indeterminate::before {
+				clip-path: inset(38% 0);
+			}
+
+			&[type='radio'] {
+				border-radius: 50%;
+
+				&::before {
+					inline-size: 5px;
+					block-size: 5px;
+					border-radius: 50%;
+				}
+			}
+		}
+
+		.preference-thumbnail__radio-label {
+			min-block-size: 24px;
+		}
+	}
 }
 
 @media (forced-colors: active) {
