@@ -51,7 +51,7 @@ test('Advanced inventory admits transcript primitives only while exact local con
 
 test('Advanced alignment composes authenticated transcript and audio into one primitive request', async () => {
 	const transcript = transcriptAssetFixture();
-	const fixture = contextFixture(transcript.transcriptProject, transcript.storageKey,
+	const fixture = contextFixture({ ...transcript.transcriptProject, sampleRate: 44_100 }, transcript.storageKey,
 		transcript.transcriptBytes);
 	const prepared = await fixture.preparation.prepareSelectedMedia({
 		sourceId: 'voice-source', operation: 'word-alignment',

@@ -142,7 +142,7 @@ export function project(): FixtureProject {
 		revision: 4, sampleRate: 48_000,
 		primarySequenceId: 'main-sequence', subsequences: [], multicameraGroups: [],
 		assistanceAssets: [],
-		sources: [{ id: 'voice-source', kind: 'audio', contentSha256: SOURCE_SHA256 }],
+		sources: [{ id: 'voice-source', kind: 'audio', contentSha256: SOURCE_SHA256, sampleRate: 48_000 }],
 		clips: [{ id: 'voice-clip', kind: 'audio', sourceId: 'voice-source', sequenceId: 'main-sequence',
 			avLinkId: null, reversed: false, speedRatio: 1, pitchCents: 0,
 			stretchToTempo: false, warpMap: null,

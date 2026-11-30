@@ -9,11 +9,11 @@ import type { LocalAssistanceGuidedExternalInput } from
 
 export async function prepareLocalAssistanceAlignmentContext(
 	input: LocalAssistanceGuidedExternalInput,
-	projectSampleRate: unknown,
+	sourceSampleRate: unknown,
 ): Promise<LocalAssistanceGuidedExternalInput | null> {
 	const transcript = reviewOwnedAssistanceTranscriptV1(JSON.parse(await input.bytes.text()) as unknown);
 	const { fence } = input;
-	if (transcript.sourceId !== fence.sourceId || transcript.sampleRate !== projectSampleRate) {
+	if (transcript.sourceId !== fence.sourceId || transcript.sampleRate !== sourceSampleRate) {
 		throw new TypeError('The alignment transcript does not match its selected audio authority.');
 	}
 	if (transcript.language !== 'en') return null;

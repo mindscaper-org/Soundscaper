@@ -177,9 +177,12 @@ export function createLocalAssistanceAdvancedSelectedContextPreparation<
 			prepareLocalAssistanceGuidedEditorialContext(options),
 		]);
 		if (transcript === null && editorial === null) return null;
-		const alignment = transcript === null || !inventory.sources.some((source) =>
-			source.sourceId === sourceId && source.mediaKind === 'audio') ? null
-			: await prepareLocalAssistanceAlignmentContext(transcript, project.sampleRate);
+		const audioSource = Array.isArray(project.sources) ? project.sources.find((source: unknown) => {
+			const media = source as { readonly id?: unknown; readonly kind?: unknown } | null;
+			return media?.id === sourceId && media.kind === 'audio';
+		}) as { readonly sampleRate?: unknown } | undefined : undefined;
+		const alignment = transcript && audioSource
+			? await prepareLocalAssistanceAlignmentContext(transcript, audioSource.sampleRate) : null;
 		return Object.freeze({ sourceId: fence.sourceId, fence, transcript, alignment, editorial });
 	}
 
