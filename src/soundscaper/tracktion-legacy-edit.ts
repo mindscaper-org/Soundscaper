@@ -119,9 +119,12 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		if (source.kind !== 'audio' || source.channelCount > 32 || !Number.isSafeInteger(source.sampleRate)
 			|| source.sampleRate < 1 || source.sampleRate > AUDIO_EDITOR_PROJECT_MAXIMUM_SAMPLE_RATE
 			|| !source.frameCount) unsupported('this source audio format');
-		// Published assistance audio already contains its processed PCM. Its receipts belong to the editor document.
-		if (Object.keys(source.opaqueExtensions).some(key => !timelineOnly
-			|| (key !== 'org.soundscaper.local-assistance-audio-v1' && key !== 'org.soundscaper.local-assistance-tts-v1'))) {
+		// These operations commit their processed PCM. The source annotations are used by the editor document.
+		if (Object.entries(source.opaqueExtensions).some(([key, value]) => {
+			if (!timelineOnly) return true;
+			if (key === 'sampleEditRevision') return typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1;
+			return key !== 'org.soundscaper.local-assistance-audio-v1' && key !== 'org.soundscaper.local-assistance-tts-v1';
+		})) {
 			unsupported('audio source extensions');
 		}
 		return [source.id, { source, path: `media/${(index + 1).toString(16).padStart(32, '0')}.wav` }];

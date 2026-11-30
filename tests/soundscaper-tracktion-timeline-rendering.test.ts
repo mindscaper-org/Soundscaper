@@ -5,7 +5,9 @@ import test from 'node:test';
 
 import { createAudioPreviewProject } from '../src/common/editor/engine/audio-preview-project.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createTracktionEditorEngine, type TracktionEditorEngineOptions } from '../src/soundscaper/tracktion-editor-engine.ts';
+import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
 import { createProject } from './helpers/audio-editor-runtime-harness.js';
 
 function renderingEngine(options: TracktionEditorEngineOptions) {
@@ -58,6 +60,22 @@ test('a rejected Tracktion render reaches the caller without a legacy render', a
 		await assert.rejects(engine.renderMix({ startFrame: 0, endFrame: 120 }), /Tracktion/u);
 		await assert.rejects(engine.renderMixToSink({ startFrame: 0, endFrame: 120, sink: () => {} }), /Tracktion/u);
 	} finally { await engine.dispose(); }
+});
+
+test('Tracktion stages the edited PCM while checking the closed sample edit receipt', () => {
+	const editable = (opaqueExtensions: Record<string, unknown>) => createSoundscaperProject({
+		sampleRate: 48_000,
+		sources: [{ id: 'sample-edit', sampleRate: 48_000, frameCount: 96, channelCount: 1, opaqueExtensions }],
+		clips: [{ id: 'clip', sourceId: 'sample-edit', timelineStartFrame: 0, durationFrames: 96 }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+	});
+	const project = editable({ sampleEditRevision: 2 });
+	const timeline = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	assert.equal(timeline.media.get('sample-edit')?.source.opaqueExtensions.sampleEditRevision, 2);
+	assert.throws(() => buildLegacyTracktionEdit(project), /audio source extensions/u);
+	for (const annotations of [{ sampleEditRevision: '2' }, { sampleEditRevision: 2, unknownOutputProcessing: true }]) {
+		assert.throws(() => buildLegacyTracktionEdit(editable(annotations), { timelineOnly: true }), /audio source extensions/u);
+	}
 });
 
 test('renders staged macro audio with the source buffers from the loaded preview', async () => {
