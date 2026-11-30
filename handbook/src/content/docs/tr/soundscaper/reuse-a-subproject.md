@@ -3,18 +3,18 @@ title: "Kayıtlı projeyi bağlantılı ses olarak yeniden kullanın"
 description: "Kayıtlı bir projeyi başka bir düzene ekleyin ve sonraki düzenlemelerini izleyin."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"ff1eb7c442461290d4b0b61fc89870619cc8872f4ee2143e65283db0dc1defa9","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"ff1eb7c442461290d4b0b61fc89870619cc8872f4ee2143e65283db0dc1defa9","targetLocale":"tr"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"9f5647bcb9f4fb49517255d8aa1cde239dbb6f4f7cae1a76941c1c157d41f6ac","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"9f5647bcb9f4fb49517255d8aa1cde239dbb6f4f7cae1a76941c1c157d41f6ac","targetLocale":"tr"} -->
 
 Kayıtlı bir projeyi başka bir düzene ekleyin ve sonraki düzenlemelerini izleyin.
 
 ## Başlamadan önce
 
-Alt Soundscaper projesini aynı yerel proje kitaplığına kaydedin. Önce miksini tamamlayın. Arka plan alt proje işleyicisini kullanmadan önce etkin yerel eklenti işlemesini sese render edip işleyin.
+Bilgisayarda, çocuğu bir `.sscape` dosyası olarak kaydedin. Tarayıcıda, aynı yerel proje kitaplığına kaydedin. Karışımını tamamlayın. Arka plan alt proje oluşturucuyu kullanmadan önce aktif yerel eklenti işlemini sese yönlendirin.
 
 ## Adımlar
 
-1. Üst projeyi açıp **Dosya > Subprojects** seçeneğini seçin.
-2. **Project to insert or relink** altında alt projeyi seçip **Insert subproject** seçin. Yayımlanmış miks yeni bir parçada görünür.
+1. Üst projeyi açın. Bilgisayarda, **Dosya > Insert subproject**'yi seçin ve çocuk proje dosyasını seçin. Tarayıcıda, **Dosya > Subprojects**'i seçin, **Project to insert or relink** altında çocuğu seçin, ardından **Insert subproject**'yi seçin.
+2. Yayınlanmış karışım yeni bir parçada görünür. Bağlantıyı yönetmek için **Dosya > Subprojects**'i açın.
 3. **Linked subprojects** altındaki bağlantıyı seçip alt projeyi düzenlemek için **Open subproject** seçin. Kaydedin ve güncellenen sesi dinlemek için üst projeye dönün.
 4. Bu sürümü korumak için **Pin current audio**, alt projeyi izlemeyi bırakmak için **Make independent audio** seçin.
 
@@ -24,4 +24,4 @@ Alt proje güncellendiğinde üst projedeki konum sabit kalır. Yenilemeden sonr
 
 ## Sınırlar ve kurtarma
 
-Yayımlanan süre ve kanal düzeni sabittir; farklı bir aralık için başka bir yerleştirme ekleyin. Taşınabilir üst dosyaya kurulmuş ses dahildir ancak düzenlenebilir alt proje dahil değildir. Alt projeyi ayrı aktarın ve **Relink to selected project** kullanın. Döngüsel bağlantılar reddedilir.
+Yayınlanmış süre ve kanal düzeni sabit kalır; farklı bir aralık için başka bir yerleşim ekleyin. Taşınabilir bir üst proje dosyası, yüklenen sesi içerir, ancak düzenlenebilir çocuk projeyi içermez. Çocuğu ayrı olarak aktarın. Bilgisayarda **Relink to project file**'yı veya tarayıcıda **Relink to selected project**'yı seçin. Döngüsel bağlantılar reddedilir.
