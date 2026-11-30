@@ -34,6 +34,7 @@ const projectNameLimit = 128;
 type ClockedOutput = Readonly<{ context: EngineAudioContext; startFrame: SharedArrayBuffer }>;
 
 export interface TracktionWebBridge extends TracktionProjectBridge {
+	warmEngine(): void;
 	openPlaybackArchive(archive: Blob, projection?: TracktionEditProjection, signal?: AbortSignal, media?: TracktionMediaSources): Promise<TracktionOpenedProject>;
 	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange): Promise<ArrayBuffer>;
 	setBrowserOutputDevice?(deviceId: string): Promise<void>;
@@ -280,6 +281,11 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 	}
 
 	return {
+		warmEngine() {
+			if (globalThis.crossOriginIsolated === false) return;
+			try { worker ??= startWorker(); }
+			catch { /* The next playback request reports startup errors. */ }
+		},
 		setBrowserOutputDevice: (deviceId) => audio.setOutputDevice(deviceId),
 		async startOnCaptureClock(sessionId, context, confirmStartFrame, signal) {
 			const gate = createTracktionStartGate(context);

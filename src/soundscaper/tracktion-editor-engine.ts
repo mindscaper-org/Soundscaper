@@ -10,27 +10,15 @@ import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.t
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import { createTracktionAutomationPreview, hasTracktionEffectAutomationPreview } from './tracktion-automation-preview.ts';
 import { tracktionPlaybackFrame } from './tracktion-edit-projection.ts';
-import { createTracktionDynamicsAnalysis, createTracktionRackSettingsControl, type SendTracktionRackSettings } from './tracktion-editor-rack-settings.ts';
+import { createTracktionDynamicsAnalysis, createTracktionRackSettingsControl } from './tracktion-editor-rack-settings.ts';
 import { createTracktionEditorEqControls } from './tracktion-editor-eq-controls.ts';
+import type { TracktionEditorPlayback } from './tracktion-editor-playback.ts';
 import { createTracktionEditorScrub } from './tracktion-editor-scrub.ts';
 import { isTracktionHostedOutputRate } from './tracktion-hosted-output-contract.ts';
 import { createTracktionPlaybackWorkers } from './tracktion-playback-workers.ts';
-import type { TracktionPlaybackBand, TracktionProjectBridge } from './tracktion-project-contract.ts';
+import type { TracktionPlaybackBand } from './tracktion-project-contract.ts';
 import { tracktionTimelineRendering, type TracktionTimelineRenderers } from './tracktion-timeline-rendering.ts';
-import { confirmTracktionStartFrame, startTracktionPlayback, type StartOnCaptureClock } from './tracktion-transport.ts';
-
-export interface TracktionEditorPlayback extends TracktionProjectBridge {
-	open(project: EngineProject, signal: AbortSignal, rate?: number): Promise<string | null>;
-	serializeTransport?<Value>(operation: () => Promise<Value>): Promise<Value>;
-	onSessionReplaced?(listener: (sessionId: string) => void): () => void;
-	setBrowserOutputDevice?(deviceId: string): Promise<void>;
-	startOnCaptureClock?: StartOnCaptureClock;
-	separateCaptureClockSession?: true;
-	refreshPlayingProject?(project: EngineProject, sessionId: string, signal?: AbortSignal | null): Promise<boolean>;
-	refreshStoppedProject?(project: EngineProject, sessionId: string, signal: AbortSignal): Promise<boolean>;
-	sendRackEffectSettings?: SendTracktionRackSettings;
-	dispose(): Promise<void>;
-}
+import { confirmTracktionStartFrame, startTracktionPlayback } from './tracktion-transport.ts';
 
 export type TracktionEditorEngineOptions = EngineRuntimeOptions & TracktionTimelineRenderers;
 
@@ -380,6 +368,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 		loadProject(next, buffers, settings) {
 			replaceProject(next);
 			const loaded = existing.load(next, buffers, settings);
+			if (next?.sources?.length) playback.warmEngine?.();
 			stagedSources = next && next.schemaVersion === undefined && buffers ? { project: next, buffers } : undefined;
 			return loaded;
 		},
@@ -396,6 +385,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 			const revision = transportRevision;
 			await applied;
 			if (settings?.signal?.aborted || settings?.isCurrent?.() === false) return;
+			if (next?.sources?.length) playback.warmEngine?.();
 			stagedSources = next && next.schemaVersion === undefined && buffers ? { project: next, buffers } : undefined;
 			const resumeCurrent = revision === transportRevision ? resume : null;
 			if (resumeCurrent) {

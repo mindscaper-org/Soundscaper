@@ -8,13 +8,27 @@ import type { SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
 import type { TracktionEditProjection, TracktionPlaybackArchiveProjection } from './tracktion-edit-projection.ts';
 import type { TracktionLiveEdit } from './tracktion-editor-edit.ts';
-import type { TracktionEditorPlayback } from './tracktion-editor-engine.ts';
-import { createTracktionRackSettingsSender } from './tracktion-editor-rack-settings.ts';
+import { createTracktionRackSettingsSender, type SendTracktionRackSettings } from './tracktion-editor-rack-settings.ts';
 import type { createTracktionDesktopClockedOutput } from './tracktion-desktop-clocked-output.ts';
 import type { TracktionSavedEffectAvailability } from './tracktion-effect-contract.ts';
 import { projectTracktionAudition } from './tracktion-mix-project.ts';
 import type { TracktionOpenedProject, TracktionProjectBridge } from './tracktion-project-contract.ts';
+import type { StartOnCaptureClock } from './tracktion-transport.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
+
+export interface TracktionEditorPlayback extends TracktionProjectBridge {
+	open(project: EngineProject, signal: AbortSignal, rate?: number): Promise<string | null>;
+	warmEngine?(): void;
+	serializeTransport?<Value>(operation: () => Promise<Value>): Promise<Value>;
+	onSessionReplaced?(listener: (sessionId: string) => void): () => void;
+	setBrowserOutputDevice?(deviceId: string): Promise<void>;
+	startOnCaptureClock?: StartOnCaptureClock;
+	separateCaptureClockSession?: true;
+	refreshPlayingProject?(project: EngineProject, sessionId: string, signal?: AbortSignal | null): Promise<boolean>;
+	refreshStoppedProject?(project: EngineProject, sessionId: string, signal: AbortSignal): Promise<boolean>;
+	sendRackEffectSettings?: SendTracktionRackSettings;
+	dispose(): Promise<void>;
+}
 
 type PlaybackUpload = TracktionDesktopArchiveUpload<TracktionOpenedProject>;
 interface DesktopPlaybackBridge extends TracktionProjectBridge, Partial<TracktionSavedEffectAvailability> {

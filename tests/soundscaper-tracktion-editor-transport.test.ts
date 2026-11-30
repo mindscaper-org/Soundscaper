@@ -5,7 +5,8 @@ import test from 'node:test';
 
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
 import { secondsToSampleFrame } from '../src/common/editor/timeline-time.ts';
-import { createTracktionEditorEngine, type TracktionEditorEngineOptions, type TracktionEditorPlayback } from '../src/soundscaper/tracktion-editor-engine.ts';
+import { createTracktionEditorEngine, type TracktionEditorEngineOptions } from '../src/soundscaper/tracktion-editor-engine.ts';
+import type { TracktionEditorPlayback } from '../src/soundscaper/tracktion-editor-playback.ts';
 import type { TracktionProjectCommand, TracktionTransportObservation } from '../src/soundscaper/tracktion-project-contract.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { createProject } from './helpers/audio-editor-runtime-harness.js';
