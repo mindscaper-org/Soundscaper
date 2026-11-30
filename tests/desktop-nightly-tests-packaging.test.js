@@ -11,6 +11,7 @@ import { FuseV1Options } from '@electron/fuses';
 
 import hardenNightlyTestsElectron from '../scripts/desktop-nightly-tests-after-pack.mjs';
 import { selectDesktopNightlyTestTargets } from '../scripts/lib/desktop-nightly-tests-target-matrix.mjs';
+import { extractJob, readWorkflow } from './helpers/workflow-jobs.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -317,6 +318,23 @@ test('AI asset updates publish verified target archives only from manual main di
 	assert.match(workflow, /R2_MODELS_SECRET_ACCESS_KEY: \$\{\{ secrets\.R2_MODELS_SECRET_ACCESS_KEY \}\}/u);
 	assert.match(workflow, /node scripts\/export-assistance-runtime-handoff\.mjs/u);
 	assert.match(workflow, /name: assistance-runtime-handoff-\$\{\{ matrix\.target\.platform \}\}-\$\{\{ matrix\.target\.arch \}\}/u);
+});
+
+test('AI asset updates publish both selected models together without building runtimes in models-only mode', async () => {
+	const workflow = await readWorkflow('update-ai-assets.yml');
+	assert.match(workflow, /^ {10}- models-only$/mu);
+	assert.match(workflow, /^ {6}publish_voicefixer:\n(?:^ {8}[^\n]+\n)*?^ {8}type: boolean$/mu);
+	assert.match(extractJob(workflow, 'asset-targets'), /if: github\.ref == 'refs\/heads\/main' && inputs\.targets != 'models-only'/u);
+	const publication = extractJob(workflow, 'publish-models');
+	assert.match(publication, /if: github\.ref == 'refs\/heads\/main' && \(inputs\.publish_basic_pitch \|\| inputs\.publish_voicefixer\)/u);
+	for (const [input, model] of [['BASIC_PITCH', 'basic-pitch'], ['VOICEFIXER', 'voicefixer']]) {
+		assert.ok(publication.includes(`PUBLISH_${input}: \${{ inputs.publish_${input.toLowerCase()} }}`));
+		const command = `node scripts/models/${model}-model-assets.mjs --publish --write-catalog`;
+		assert.ok(publication.includes(`if [[ "$PUBLISH_${input}" == "true" ]]; then\n            ${command}`));
+		assert.ok(publication.includes(`evidence/local-model-publication/${model}.json`));
+		assert.ok(publication.indexOf(command) < publication.indexOf('node scripts/docs-local-models.mjs'));
+	}
+	assert.match(publication, /name: .*local-model-catalog-update/u);
 });
 
 function packagingContext(appOutDir) {
