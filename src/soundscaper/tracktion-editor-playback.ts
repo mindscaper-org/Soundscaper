@@ -39,7 +39,7 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 		if (current?.sessionId !== sessionId) return false;
 		const { readTracktionLiveEdit, tracktionLiveClipMove, tracktionLiveRackChange } = await import('./tracktion-editor-edit.ts');
 		if (signal?.aborted || live !== current) return false;
-		const next = readTracktionLiveEdit(project, { renderNativePlugins: supportsSavedEffects })?.liveEdit;
+		const next = readTracktionLiveEdit(project, { renderNativePlugins: supportsSavedEffects, desktopHosted: Boolean(desktop) })?.liveEdit;
 		if (!next) return false;
 		const change = tracktionLiveClipMove(current.edit, next);
 		if (change === 'unchanged') return true;
@@ -68,8 +68,8 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 		sendRackEffectSettings: rackSettings.send,
 		onSessionReplaced(listener) { replaced.add(listener); return () => { replaced.delete(listener); }; },
 		async open(project, signal, rate) {
-			const projection = rate !== undefined || supportsSavedEffects
-				? { ...(rate !== undefined && { playbackRate: rate }), ...(supportsSavedEffects && { renderNativePlugins: true }) } : undefined;
+			const projection = { ...(rate !== undefined && { playbackRate: rate }),
+				...(supportsSavedEffects && { renderNativePlugins: true }), ...(desktop && { desktopHosted: true }) };
 			const { readTracktionEditorEdit, readTracktionLiveEdit } = await import('./tracktion-editor-edit.ts');
 			const staged = (rate ?? 1) === 1 ? readTracktionLiveEdit(project, projection) : readTracktionEditorEdit(project, projection);
 			if (!staged) return null;

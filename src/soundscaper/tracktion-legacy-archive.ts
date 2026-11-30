@@ -23,7 +23,7 @@ interface LegacyProjectOutput {
 /** Write into the caller's unpublished project directory. The caller owns rollback. */
 export async function stageLegacyTracktionArchive(
 	input: ScapeProjectInput, output: LegacyProjectOutput, signal?: AbortSignal, maximumExpandedBytes?: number, projection?: TracktionEditProjection,
-): Promise<number> {
+): Promise<{ channelCount: number; hasAiDenoise: boolean }> {
 	return await withScapeProjectInput(input, signal, async (entries) => {
 		const limits = maximumExpandedBytes === undefined ? {} : { maximumExpandedBytes };
 		const { manifest, projectText, entryByName, expandedByteBudget } = await readScapeArchiveEnvelope(entries, limits, signal,
@@ -36,7 +36,7 @@ export async function stageLegacyTracktionArchive(
 		const project = parseScapeProjectDocument(projectText, { currentProjectSchemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY });
 		const { validateSoundscaperProject } = await import('./editor-project-validation.ts');
 		if (!validateSoundscaperProject(project)) throw new Error('The Soundscaper project is invalid.');
-		const { edit, media, effectStateBodies, omitMedia } = buildLegacyTracktionEdit(project, projection);
+		const { edit, media, effectStateBodies, hasAiDenoise, omitMedia } = buildLegacyTracktionEdit(project, projection);
 		const editBytes = encoder.encode(edit);
 		if (editBytes.length > maximumTracktionEditBytes) throw new Error('The converted Tracktion Edit exceeds 16 MiB.');
 		const assets = indexScapeProjectAssets(project, manifest);
@@ -90,6 +90,6 @@ export async function stageLegacyTracktionArchive(
 		}
 		signal?.throwIfAborted();
 		await output.writeFile('project.tracktionedit', (append) => append(editBytes), editBytes.byteLength);
-		return Math.max(2, project.masterChannels);
+		return { channelCount: Math.max(2, project.masterChannels), hasAiDenoise };
 	});
 }

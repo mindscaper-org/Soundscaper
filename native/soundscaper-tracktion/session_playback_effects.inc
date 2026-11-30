@@ -14,6 +14,10 @@ bool Session::preparePlaybackEffects(OfflineEffectHost& host)
 	if (isPlaying()) throw std::invalid_argument("Stop Tracktion before preparing its live effects");
 	const auto [rate, frames] = s.playbackEffectFormat();
 	const auto effects = enabledOfflineEffects(*s.edit);
+	if (effects.empty() && s.playbackEffects.empty()) return false;
+	auto& transport = s.edit->getTransport();
+	transport.freePlaybackContext();
+	s.clearPlaybackEffects();
 	std::vector<std::pair<OfflineEffectPlugin*, std::unique_ptr<PlaybackEffectProcessor>>> prepared;
 	if (!effects.empty())
 	{
@@ -23,11 +27,7 @@ bool Session::preparePlaybackEffects(OfflineEffectHost& host)
 		for (auto* effect : effects)
 			prepared.emplace_back(effect, std::make_unique<PlaybackEffectProcessor>(effect->open(host, rate), rate, frames));
 	}
-	if (prepared.empty() && s.playbackEffects.empty()) return false;
 	s.playbackEffects.reserve(prepared.size());
-	auto& transport = s.edit->getTransport();
-	transport.freePlaybackContext();
-	s.clearPlaybackEffects();
 	for (auto& [effect, processor] : prepared)
 	{
 		effect->playback = std::move(processor);
@@ -53,6 +53,15 @@ int Session::servicePlaybackEffects()
 		stop();
 		throw std::invalid_argument("An isolated Tracktion effect failed during live playback");
 	}
+}
+
+void Session::releasePlaybackModels()
+{
+	auto& s = *state;
+	if (isPlaying() || !std::ranges::any_of(s.playbackEffects,
+		[](const auto& effect) { return dynamic_cast<AiDenoisePlugin*>(effect.get()) != nullptr; })) return;
+	s.edit->getTransport().freePlaybackContext();
+	s.clearPlaybackEffects();
 }
 
 void Session::State::clearPlaybackEffects()

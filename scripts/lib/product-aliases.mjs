@@ -46,12 +46,13 @@ export const PRODUCT_STAND_IN_ALIASES = Object.freeze([
 		desktopCodecRuntime: null,
 	},
 	{
-		find: /^\.\/(?:effect-worklets|standard-effect-node|band-dynamics-node|auto-tune-node)\.ts$/u,
+		find: /^\.\/(?:effect-worklets|standard-effect-node|band-dynamics-node|auto-tune-node|ai-denoise-node)\.ts$/u,
 		sourcePaths: [
 			'src/common/editor/engine/effect-worklets.ts',
 			'src/common/editor/engine/standard-effect-node.ts',
 			'src/common/editor/engine/band-dynamics-node.ts',
 			'src/common/editor/engine/auto-tune-node.ts',
+			'src/common/editor/engine/ai-denoise-node.ts',
 		],
 		standIn: 'src/soundscaper/tracktion-project-effect-worklets.ts',
 		product: 'soundscaper',
@@ -291,8 +292,8 @@ export function createProductSubstitutionResolver(repositoryRoot, rows) {
 	};
 }
 
-const webAudioTimelineModule = /\/src\/common\/editor\/engine\/(?:rendering(?:-offline-mix)?|web-audio-timeline-(?:transport|scheduler)|playback-graph|clip-scheduler|effect-worklets|standard-effect-node|band-dynamics-node|auto-tune-node)\.ts$/u;
-const webAudioRackWorklet = /\/src\/common\/editor\/(?:audacity-effects\/live-worklet\.js|first-party-effects\/(?:(?:standard|dynamics)\/worklet\.js|auto-tune\/worklet\.ts))$/u;
+const webAudioTimelineModule = /\/src\/common\/editor\/engine\/(?:rendering(?:-offline-mix)?|web-audio-timeline-(?:transport|scheduler)|playback-graph|clip-scheduler|effect-worklets|standard-effect-node|band-dynamics-node|auto-tune-node|ai-denoise-(?:node|runtime))\.ts$/u;
+const webAudioRackWorklet = /\/src\/common\/editor\/(?:audacity-effects\/live-worklet\.js|first-party-effects\/(?:(?:standard|dynamics)\/worklet\.js|(?:auto-tune|ai-denoise)\/worklet\.ts))$/u;
 
 /**
  * @param {Readonly<{productId: string, desktopCodecComposition?: boolean, repositoryRoot: string}>} composition

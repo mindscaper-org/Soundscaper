@@ -49,6 +49,11 @@ export function createAiDenoiseKernelForProvider(runtimeValue: unknown, modelPat
 		closed = true;
 		for (const denoiser of denoisers) disposeSherpaNativeV1(denoiser);
 	};
+	const reset = (): void => {
+		if (closed) throw new Error('The denoising session is closed.');
+		for (const denoiser of denoisers) callSherpaNativeV1(() => denoiser.reset());
+		sequence = 0;
+	};
 	try {
 		for (let c = 0; c < channelCount; c++) {
 			const denoiser = callSherpaNativeV1(() => new runtime.OnlineSpeechDenoiser({ model: {
@@ -77,7 +82,7 @@ export function createAiDenoiseKernelForProvider(runtimeValue: unknown, modelPat
 		if (metrics.meanMs > 7.5 || metrics.p99Ms >= 10) callSherpaNativeV1(() => {
 			throw new Error(`Real-time AI denoising cannot keep up on this device (mean ${metrics.meanMs.toFixed(2)} ms, p99 ${metrics.p99Ms.toFixed(2)} ms). Use Enhance Dialogue instead.`);
 		});
-		for (const denoiser of denoisers) callSherpaNativeV1(() => denoiser.reset());
+		reset();
 		retained = true;
 		return Object.freeze({ metrics,
 			process(value: unknown): AiDenoiseBlock {
@@ -93,7 +98,7 @@ export function createAiDenoiseKernelForProvider(runtimeValue: unknown, modelPat
 				}
 				sequence++;
 				return { ...block, outputFrames: frames };
-			}, dispose,
+			}, reset, dispose,
 		});
 	} finally { if (!retained) dispose(); }
 }

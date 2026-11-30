@@ -32,6 +32,8 @@ public:
 	virtual ~OfflineEffectInstance() = default;
 	virtual int latencyFrames() const = 0;
 	virtual bool process(std::span<float> left, std::span<float> right) = 0;
+	virtual bool resetStream() { return true; }
+	virtual int schedulingFrames() const { return 0; }
 };
 
 class OfflineEffectHost
@@ -40,5 +42,6 @@ public:
 	virtual ~OfflineEffectHost() = default;
 	virtual std::unique_ptr<OfflineEffectInstance> openStereo(
 		const OfflineEffectIdentity&, int sampleRate, int maximumFrames) = 0;
+	virtual std::unique_ptr<OfflineEffectInstance> openAiDenoise(int, int, int) { return {}; }
 };
 }

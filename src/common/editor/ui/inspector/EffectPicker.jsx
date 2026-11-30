@@ -18,7 +18,7 @@ export default function EffectPicker({
 	onClose, onChoose, onCopyEffect = null, onRemoveEffect = null,
 }) {
 	const types = useMemo(() => (effectTypes || audioEffectTypes()).filter(type => type !== 'ai-denoise'
-		|| Boolean(globalThis.scapeDesktop || globalThis.soundscaperDesktop)), [effectTypes]);
+		|| Boolean(globalThis.scapeDesktop || globalThis.soundscaperDesktop || globalThis.soundscaperTracktionModels)), [effectTypes]);
 	const triggerRef = useRef(anchor);
 	const searchRef = useRef(null);
 	const [type, setType] = useState(types[0] || '');

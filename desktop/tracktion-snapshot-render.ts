@@ -110,9 +110,9 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 		const exchangeDirectory = join(scratch, 'exchange');
 		const { start, end, cutPreview, clipInput, stream, playbackRate, includeTrackPan } = range;
 		const maximumBytes = tracktionRenderPcmBytes(0, tracktionRenderFrameCount(range), range.channelCount) + 4096;
-		const stagedWidth = await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
-			{ timelineOnly: true, renderNativePlugins: true, includeTrackPan, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
-		if (stagedWidth !== range.channelCount) throw new Error('The Tracktion render channel count disagrees with the staged project.');
+		const staged = await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
+			{ timelineOnly: true, renderNativePlugins: true, desktopHosted: true, includeTrackPan, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
+		if (staged.channelCount !== range.channelCount) throw new Error('The Tracktion render channel count disagrees with the staged project.');
 		await Promise.all(['input', 'output'].map((name) => mkdir(join(exchangeDirectory, name), { recursive: true, mode: 0o700 })));
 		if (stream) {
 			const disk = await statfs(exchangeDirectory, { bigint: true });

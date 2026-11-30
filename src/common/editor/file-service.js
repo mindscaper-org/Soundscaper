@@ -80,7 +80,7 @@ export function createAudioEditorFileService(options = {}) {
 		releaseSaveTarget: (target) => writerFor(target)?.releaseSaveTarget?.(target?.id),
 		releaseOriginalFile,
 		externalMediaResolver: externalMediaFiles.resolve, captureExternalMediaFile: (file) => externalMediaFiles.capture(file),
-		bridge,
+		bridge: bridge ?? options.assistanceBridge ?? null,
 		helperTimingProbe: createDesktopHelperVideoTimingProbe({ bridge }),
 		linkedVideoOriginalsAvailable: linkedVideoOriginals.available,
 		linkedVideoOriginalPort,

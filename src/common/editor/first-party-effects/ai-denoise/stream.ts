@@ -51,7 +51,10 @@ export class AiDenoiseStream {
 	}
 	process(input: readonly Float32Array[], output: readonly Float32Array[]): void {
 		const frames = output[0]?.length ?? 0;
-		if (frames !== 128 || output.length !== this.channels) throw new RangeError('Invalid AI denoising audio quantum.');
+		if (frames < 1 || frames > 128 || output.length !== this.channels
+			|| output.some(plane => plane.length !== frames) || input.some(plane => plane.length !== frames)) {
+			throw new RangeError('Invalid AI denoising audio quantum.');
+		}
 		const normalized = Array.from({ length: this.channels }, (_, c) => input[c] ?? new Float32Array(frames));
 		const modelInput = this.inputResampler ? this.inputResampler.push(normalized) : normalized;
 		this.collect(modelInput);

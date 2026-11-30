@@ -4,7 +4,7 @@ import type { utilityProcess } from 'electron/main';
 
 import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import { readTracktionEffectState } from './tracktion-effect-state-files.ts';
-import { createTracktionOfflineRender, type TracktionOfflineEffectHost, type TracktionOfflineEffectRender } from './tracktion-offline-effects.ts';
+import { createTracktionOfflineRender, type TracktionAiDenoiseHost, type TracktionOfflineEffectHost, type TracktionOfflineEffectRender } from './tracktion-offline-effects.ts';
 import {
 	inspectTracktionReply, tracktionCommandTimeout, tracktionEffectCommandScope, TracktionRejectedCommand, type TracktionCommand, type TracktionReply,
 } from './tracktion-peer-contract.ts';
@@ -19,6 +19,7 @@ export async function startTracktionUtilitySession(
 	entry: string,
 	options: TracktionLaunch,
 	effects?: TracktionOfflineEffectHost,
+	denoise?: TracktionAiDenoiseHost,
 ) {
 	const child = fork(entry, [
 		options.mode, options.executable, options.projectDirectory,
@@ -127,8 +128,8 @@ export async function startTracktionUtilitySession(
 		sequence += 1;
 		const scope = tracktionEffectCommandScope(command);
 		try {
-			if (scope === 'playback') effectRender = playbackEffects ??= createTracktionOfflineRender(effects, loadEffectState, scope);
-			if (scope === 'render') effectRender = createTracktionOfflineRender(effects, loadEffectState);
+			if (scope === 'playback') effectRender = playbackEffects ??= createTracktionOfflineRender(effects, loadEffectState, scope, denoise);
+			if (scope === 'render') effectRender = createTracktionOfflineRender(effects, loadEffectState, scope, denoise);
 			const reply = await waitForReply(tracktionCommandTimeout(command) + 1_000, () => {
 				child.postMessage({ kind: 'request', sequence, command });
 			});

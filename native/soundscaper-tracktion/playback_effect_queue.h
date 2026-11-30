@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <stdexcept>
 
 namespace soundscaper::tracktion_backend
@@ -23,7 +24,8 @@ struct SoundscaperEffectBlock
 };
 
 extern "C" std::size_t soundscaper_live_effect_queue_bytes();
-extern "C" void soundscaper_live_effect_queue_init(SoundscaperLiveEffectQueue*, std::uint32_t delayBlocks);
+extern "C" void soundscaper_live_effect_queue_init(SoundscaperLiveEffectQueue*, std::uint32_t delayBlocks, bool strict);
+extern "C" bool soundscaper_live_effect_missed_deadline(const SoundscaperLiveEffectQueue*);
 extern "C" void soundscaper_live_effect_begin_epoch(const SoundscaperLiveEffectQueue*);
 extern "C" void soundscaper_live_effect_process(const SoundscaperLiveEffectQueue*, float* left, float* right, std::size_t frames);
 extern "C" bool soundscaper_live_effect_take_input(const SoundscaperLiveEffectQueue*, SoundscaperEffectBlock*);
@@ -37,9 +39,10 @@ public:
 		  rate(sampleRate), deviceBlock(deviceFrames)
 	{
 		// Allow one full device callback plus four 128-frame scheduling slots.
-		const auto delayBlocks = (deviceBlock + playbackEffectBlockFrames - 1) / playbackEffectBlockFrames + 4;
+		const auto buffered = deviceBlock + instance->schedulingFrames();
+		const auto delayBlocks = (buffered + playbackEffectBlockFrames - 1) / playbackEffectBlockFrames + 4;
 		latency = instance->latencyFrames() + delayBlocks * playbackEffectBlockFrames;
-		soundscaper_live_effect_queue_init(queue(), static_cast<std::uint32_t>(delayBlocks));
+		soundscaper_live_effect_queue_init(queue(), static_cast<std::uint32_t>(delayBlocks), instance->schedulingFrames() != 0);
 	}
 
 	bool matches(int sampleRate, int deviceFrames) const noexcept
@@ -68,8 +71,16 @@ public:
 		int consumed = 0;
 		try
 		{
+			if (soundscaper_live_effect_missed_deadline(queue()))
+				throw std::runtime_error("AI denoising missed its processing deadline");
 			while (consumed < maximumBurst && soundscaper_live_effect_take_input(queue(), &block))
 			{
+				if (completedGeneration != block.generation)
+				{
+					if (completedGeneration && !instance->resetStream())
+						throw std::runtime_error("The live effect could not reset its input clock");
+					completedGeneration = block.generation;
+				}
 				if (!instance->process(block.left, block.right) || !std::ranges::all_of(block.left, finite) || !std::ranges::all_of(block.right, finite))
 					throw std::runtime_error("The live effect returned invalid audio");
 				soundscaper_live_effect_complete(queue(), &block);
@@ -90,6 +101,7 @@ private:
 	std::unique_ptr<OfflineEffectInstance> instance;
 	std::unique_ptr<std::byte[]> storage;
 	int rate, deviceBlock, latency = 0;
+	std::optional<std::uint32_t> completedGeneration;
 	std::atomic_bool failed{false};
 };
 }

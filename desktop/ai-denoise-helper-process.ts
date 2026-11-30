@@ -58,6 +58,11 @@ parent?.on('message', event => {
 			if ((data as { type?: unknown } | null)?.type === 'close') { close(); return; }
 			try {
 				lastInput = Date.now();
+				if ((data as { type?: unknown } | null)?.type === 'reset' && Object.keys(data as object).length === 1) {
+					kernel!.reset();
+					peer!.postMessage({ type: 'reset' });
+					return;
+				}
 				// Electron utility ports clone PCM; their transfer list accepts ports only.
 				peer!.postMessage(kernel!.process(data));
 			} catch (error) { fail(error); }

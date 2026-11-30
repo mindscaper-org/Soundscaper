@@ -16,6 +16,7 @@ class PeerEffectHost final : public OfflineEffectHost
 public:
 	explicit PeerEffectHost(std::function<juce::var(const juce::var&)>);
 	std::unique_ptr<OfflineEffectInstance> openStereo(const OfflineEffectIdentity&, int sampleRate, int maximumFrames) override;
+	std::unique_ptr<OfflineEffectInstance> openAiDenoise(int channels, int sampleRate, int maximumFrames) override;
 	void disconnect();
 
 private:

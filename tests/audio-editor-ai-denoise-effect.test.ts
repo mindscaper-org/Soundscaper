@@ -5,7 +5,7 @@ import { audioEffectLabel, audioEffectTypes, createEffect, normalizeEffect } fro
 import { effectLatencyFrames, effectRackLatencyFrames } from '../src/common/editor/engine/effect-rack.ts';
 import { aiDenoiseGeometry, aiDenoiseRackGeometry, aiDenoiseLatencyFrames, aiDenoiseRequest } from '../src/common/editor/first-party-effects/ai-denoise/contract.ts';
 import { assertStandardRackEffectConfiguration } from '../src/common/editor/controller/effects/internal/rack-standard-effect-admission.ts';
-import { projectUsesAiDenoise } from '../src/common/editor/engine/ai-denoise-node.ts';
+import { projectUsesAiDenoise } from '../src/common/editor/engine/project-ai-denoise.ts';
 
 test('AI denoising survives JSON round trips with fixed PDC and ordinary rack bypass', () => {
 	const effect = createEffect('ai-denoise', { id: 'denoiser' });

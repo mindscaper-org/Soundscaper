@@ -58,6 +58,7 @@ interface ActiveProject {
 	readonly exchange: string;
 	readonly peer: TracktionProjectPeer;
 	readonly savedEffects: boolean;
+	readonly hasAiDenoise: boolean;
 	readonly detachedPlayback: boolean;
 	playbackEffectsPrepared: boolean;
 	audioPreferencesApplied: boolean;
@@ -269,7 +270,8 @@ export class TracktionProjectService {
 			}
 			return active.peer.request(withoutSession(command));
 		}
-		if ((command.kind === 'play' || command.kind === 'playSelection') && active.savedEffects && !active.playbackEffectsPrepared) {
+		if ((command.kind === 'play' || command.kind === 'playSelection')
+			&& (active.hasAiDenoise || active.savedEffects && !active.playbackEffectsPrepared)) {
 			await active.peer.request({ kind: 'preparePlaybackEffects' });
 			this.#assertOwner(owner, signal);
 			active.playbackEffectsPrepared = true;
@@ -328,8 +330,8 @@ export class TracktionProjectService {
 			const directory = projection ? join(scratch, 'project') : legacyCopy ?? selectedDirectory;
 			if (!directory) throw new Error('No Tracktion project directory was selected.');
 			const savedEffects = projection?.savedEffects === true;
-			if (projection) await stageTracktionLegacyDirectory(directory, projection.archive, signal, undefined,
-				{ playbackRate: projection.playbackRate, timelineOnly: true, renderNativePlugins: savedEffects });
+			const staged = projection ? await stageTracktionLegacyDirectory(directory, projection.archive, signal, undefined,
+				{ playbackRate: projection.playbackRate, timelineOnly: true, renderNativePlugins: savedEffects, desktopHosted: true }) : null;
 			const initialEdit = legacyCopy === null && !projection ? selectedEdit : await readEditVersion(directory);
 			await Promise.all(['input', 'output'].map((direction) => mkdir(join(exchange, direction), { recursive: true, mode: 0o700 })));
 			this.#assertOwner(owner, signal);
@@ -341,7 +343,8 @@ export class TracktionProjectService {
 			const peer = await this.#ports.startPeer(command.kind === 'create'
 				? { ...location, mode: 'create', sampleRate: command.sampleRate }
 				: { ...location, mode: 'open' });
-			candidate = { owner, directory, scratch, exchange, peer, audioPreferencesApplied: false, savedEffects, playbackEffectsPrepared: false,
+			candidate = { owner, directory, scratch, exchange, peer, audioPreferencesApplied: false, savedEffects,
+				hasAiDenoise: staged?.hasAiDenoise ?? false, playbackEffectsPrepared: false,
 				detachedPlayback: projection !== undefined,
 				savedRevision: 0, savedEdit: initialEdit, id: randomBytes(16).toString('hex') };
 			this.#assertOwner(owner, signal);

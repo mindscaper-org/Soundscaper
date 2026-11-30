@@ -143,7 +143,7 @@ function assistanceBackgroundPriority(pid) {
 
 export function registerAssistance({
 	channels, handle, on, sendToRenderer, app, settings, dialog, windowFor,
-	externalFfmpegPreferences, onOperationError, storagePaths, fetchImpl = fetch,
+	externalFfmpegPreferences, onOperationError, storagePaths, fetchImpl = fetch, rendererDenoising = true,
 }) {
 	let child = null;
 	const dataRoot = storagePaths?.dataRoot ?? app.getPath('userData');
@@ -270,7 +270,7 @@ export function registerAssistance({
 		},
 		onError: (error) => onOperationError?.(error),
 	});
-	on('soundscaper:v1:ai-denoise:connect', (event, request) => {
+	if (rendererDenoising) on('soundscaper:v1:ai-denoise:connect', (event, request) => {
 		if (event.ports?.length !== 1) { for (const port of event.ports ?? []) port.close(); return; }
 		void denoising.open(request, event.ports[0], event.sender);
 	});
@@ -378,7 +378,7 @@ export function registerAssistance({
 		}),
 		confirmWorkflow: (request, stages) => confirmWorkflow(dialog, windowFor(), request, stages),
 	});
-	return Object.freeze({ semanticQuery, dispose: async () => {
+	return Object.freeze({ semanticQuery, denoising, dispose: async () => {
 		denoising.dispose();
 		await awaitAssistanceCleanupPhases([
 			[() => workflowIpc.dispose()],

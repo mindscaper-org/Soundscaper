@@ -8,11 +8,13 @@ import { app, Menu, type BrowserWindow } from 'electron/main';
 
 import { configureDesktopStorage } from './desktop-storage-bootstrap.ts';
 import { probeTracktionDesktop, tracktionSmokeProfile } from './tracktion-desktop-smoke.ts';
+import { prepareTracktionAssistance } from './tracktion-assistance.ts';
 import type { openTracktionLinkedMedia as OpenTracktionLinkedMedia, TracktionLinkedMedia } from './tracktion-linked-media.ts';
 import { createTracktionPendingProjects } from './tracktion-pending-projects.ts';
 import type { openTracktionProjectLibrary as OpenTracktionProjectLibrary } from './tracktion-project-library.ts';
 import { openTracktionWindow, registerTracktionScheme } from './tracktion-window.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
+import { loadWindowsManagedPolicy } from './windows-managed-policy.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const development = !app.isPackaged;
@@ -71,6 +73,8 @@ async function start(): Promise<void> {
 	let library: Awaited<ReturnType<typeof OpenTracktionProjectLibrary>> | undefined;
 	let linkedMedia: TracktionLinkedMedia | undefined;
 	try {
+		const policy = await loadWindowsManagedPolicy({ productId: 'soundscaper' });
+		const assistance = prepared ? await prepareTracktionAssistance(root, profile, policy, storage) : undefined;
 		const libraryEntry = join(editorServicesRoot, 'tracktion-project-library.mjs');
 		const { openTracktionProjectLibrary } = await import(pathToFileURL(libraryEntry).href) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
 		library = await openTracktionProjectLibrary({
@@ -95,6 +99,8 @@ async function start(): Promise<void> {
 			projectLibraryPreload: join(editorServicesRoot, 'tracktion-project-library-preload.cjs'),
 			linkedMedia,
 			pendingProjects,
+			policy,
+			...(assistance && { assistance }),
 			...(plugins ? { pluginLibrary: plugins.library } : {}),
 			...(smokeProject ? {
 				show: false,

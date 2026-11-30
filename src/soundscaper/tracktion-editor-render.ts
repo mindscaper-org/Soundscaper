@@ -149,7 +149,7 @@ function renderProjection({ cutPreview, includeTrackPan }: TracktionSnapshotRend
 }
 
 function projectForTracktionRender(input: unknown, desktop: boolean, range: TracktionSnapshotRenderRange): SoundscaperProject | null {
-	const snapshot = readTracktionEditorEdit(input, { renderNativePlugins: desktop, ...renderProjection(range) });
+	const snapshot = readTracktionEditorEdit(input, { renderNativePlugins: desktop, desktopHosted: desktop, ...renderProjection(range) });
 	if (!snapshot) return null;
 	const { project, effectStateBodies } = snapshot;
 	return desktop ? projectForTracktionSavedEffectArchive(project, effectStateBodies) : project;

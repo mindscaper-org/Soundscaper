@@ -29,7 +29,7 @@ export async function createTracktionLegacyCopy(path: string, parentPath: string
 
 export async function stageTracktionLegacyDirectory(
 	directory: string, source: ScapeProjectInput, signal: AbortSignal, maximumBytes?: number, projection?: TracktionEditProjection,
-): Promise<number> {
+) {
 	const { stageLegacyTracktionArchive } = await import('../src/soundscaper/tracktion-legacy-archive.ts');
 	await mkdir(join(directory, 'media'), { recursive: true, mode: 0o700 });
 	return await stageLegacyTracktionArchive(source, {

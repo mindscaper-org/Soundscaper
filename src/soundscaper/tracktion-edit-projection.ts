@@ -11,6 +11,8 @@ export interface TracktionEditProjection {
 	readonly timelineOnly?: boolean;
 	/** Desktop playback and export snapshots can carry isolated plug-in bindings. */
 	readonly renderNativePlugins?: boolean;
+	/** Set by the desktop projection paths that can open the denoising model. */
+	readonly desktopHosted?: boolean;
 }
 
 export interface TracktionPlaybackArchiveProjection {

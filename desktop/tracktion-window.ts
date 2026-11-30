@@ -13,12 +13,16 @@ import { createTracktionArchiveUploads } from './tracktion-archive-uploads.ts';
 import { IPC, READ_CAPABILITY_PREFIX } from './constants.js';
 import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
 import { DesktopMainWindowClose } from './main-window-recovery.ts';
+import { enforceManagedIpc, installManagedRequestPolicy } from './managed-network-policy.ts';
+import type { ManagedPolicy } from './managed-policy.ts';
 import { serveStaticFile } from './protocol.js';
+import { tracktionAiDenoiseHost } from './tracktion-ai-denoise-port.ts';
+import type { TracktionAssistance } from './tracktion-assistance.ts';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
 import { registerTracktionEffectAuthoringIpc, TRACKTION_EFFECT_AUTHORING } from './tracktion-effect-authoring-ipc.ts';
 import { createTracktionLiveInputService, tracktionLiveInputChannels } from './tracktion-live-input.ts';
 import type { TracktionLinkedMedia } from './tracktion-linked-media.ts';
-import { readTracktionEffectIdentity, type TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
+import { readTracktionEffectIdentity, type TracktionAiDenoiseHost, type TracktionOfflineEffectHost } from './tracktion-offline-effects.ts';
 import type { TracktionLaunch } from './tracktion-peer.ts';
 import { createTracktionPendingProjects, type TracktionPendingProjects } from './tracktion-pending-projects.ts';
 import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
@@ -58,6 +62,8 @@ export async function openTracktionWindow(options: {
 	readonly dialogs?: TracktionProjectDialogs;
 	readonly offlineEffects?: TracktionOfflineEffectHost;
 	readonly pluginLibrary?: TracktionPluginLibrary;
+	readonly policy?: ManagedPolicy;
+	readonly assistance?: TracktionAssistance;
 }) {
 	const [bundleRoot, executable, libraryPreloadPath] = await Promise.all([
 		realpath(options.bundleRoot), realpath(options.peer), realpath(options.projectLibraryPreload),
@@ -68,12 +74,16 @@ export async function openTracktionWindow(options: {
 	const linkedMedia = options.linkedMedia;
 	const pendingProjects = options.pendingProjects ?? createTracktionPendingProjects();
 	const browserSession = session.fromPartition(partition);
+	if (options.policy) installManagedRequestPolicy(options.policy, browserSession);
 	browserSession.setPermissionCheckHandler(() => false);
 	browserSession.setPermissionRequestHandler((_webContents, _permission, reply) => reply(false));
 	browserSession.protocol.handle(scheme, (request) => serveEditorAsset(bundleRoot, request, scheme, editorUrl, linkedMedia));
 	const libraryPreload = browserSession.registerPreloadScript({ type: 'frame', filePath: libraryPreloadPath });
 	const mediaPreload = browserSession.registerPreloadScript({
 		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-linked-media-preload.cjs'),
+	});
+	const modelPreload = options.assistance && browserSession.registerPreloadScript({
+		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-model-manager-preload.cjs'),
 	});
 
 	const window = new BrowserWindow({
@@ -99,9 +109,10 @@ export async function openTracktionWindow(options: {
 		}) === 1) event.preventDefault();
 	});
 
+	let denoise: TracktionAiDenoiseHost | undefined;
 	const startPeer = (launch: Omit<TracktionLaunch, 'executable' | 'mode'> & ({ mode: 'open' } | { mode: 'create'; sampleRate: number })) => startTracktionUtilitySession(
 		utilityProcess.fork, options.utilityEntry ?? resolve(import.meta.dirname, 'tracktion-utility-process.ts'), { ...launch, executable },
-		options.pluginLibrary ?? options.offlineEffects,
+		options.pluginLibrary ?? options.offlineEffects, denoise,
 	);
 	const archives = createTracktionArchiveUploads<TracktionPlaybackArchiveProjection, TracktionOpenedProject>(options.scratchRoot, 'playback');
 	const audioPreferences = tracktionAudioPreferences(join(app.getPath('userData'), 'Tracktion Audio Setup.json'));
@@ -119,10 +130,14 @@ export async function openTracktionWindow(options: {
 		},
 		startPeer,
 	});
-	const { handle } = createTrustedDesktopIpc({
-		ipcMain, windowFor: () => window.isDestroyed() ? null : window,
-		assertDocumentUrl: (url) => { if (url !== editorUrl) throw new Error('The Tracktion editor document is invalid.'); },
-	});
+	const trust = {
+		windowFor: () => window.isDestroyed() ? null : window,
+		assertDocumentUrl: (url: string) => { if (url !== editorUrl) throw new Error('The Tracktion editor document is invalid.'); },
+		beforeInvoke: (channel: string, args: readonly unknown[]) => {
+			if (options.policy) enforceManagedIpc(options.policy, channel, args);
+		},
+	};
+	const { handle } = createTrustedDesktopIpc({ ipcMain, ...trust });
 	handle(IPC.windowCloseReady, () => { closeReady = true; });
 	handle(IPC.respondToClose, (_event, value) => {
 		const reason = windowClose.respond(value as Parameters<DesktopMainWindowClose['respond']>[0]);
@@ -130,6 +145,21 @@ export async function openTracktionWindow(options: {
 		else if (reason === 'window-close') window.close();
 	});
 	let documentOwner = {};
+	let documentLifetime = new AbortController();
+	const assistanceIpcCleanup: (() => void)[] = [];
+	const assistance = options.assistance?.(window, editorUrl, createTrustedDesktopIpc({
+		...trust, ipcMain: {
+			handle(channel, listener) {
+				ipcMain.handle(channel, listener);
+				assistanceIpcCleanup.push(() => ipcMain.removeHandler(channel));
+			},
+			on(channel, listener) {
+				ipcMain.on(channel, listener);
+				assistanceIpcCleanup.push(() => ipcMain.removeListener(channel, listener));
+			},
+		},
+	}));
+	if (assistance) denoise = tracktionAiDenoiseHost(assistance.denoising, window.webContents, () => documentLifetime.signal);
 	const ownerFor = () => documentOwner;
 	const effectAuthoring = registerTracktionEffectAuthoringIpc({ handle, documentFor: ownerFor }, options.pluginLibrary?.authoring);
 	const renders = registerTracktionSnapshotRenderIpc({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
@@ -149,6 +179,8 @@ export async function openTracktionWindow(options: {
 		windowClose.retireRenderer();
 		const retired = documentOwner;
 		documentOwner = {};
+		documentLifetime.abort();
+		documentLifetime = new AbortController();
 		pendingProjects.retire(retired);
 		effectAuthoring.revoke(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
@@ -186,9 +218,13 @@ export async function openTracktionWindow(options: {
 		browserSession.protocol.unhandle(scheme);
 		browserSession.unregisterPreloadScript(libraryPreload);
 		browserSession.unregisterPreloadScript(mediaPreload);
+		if (modelPreload) browserSession.unregisterPreloadScript(modelPreload);
+		documentLifetime.abort();
+		for (const cleanup of assistanceIpcCleanup) cleanup();
 		disposal = Promise.all([
 			service.dispose(), archives.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(),
 			effectAuthoring.dispose(),
+			assistance?.dispose(),
 			libraryIpc.dispose().finally(() => options.projectLibrary.close()),
 		]).then(() => undefined);
 		return disposal;

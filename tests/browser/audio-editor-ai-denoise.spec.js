@@ -1,100 +1,63 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
-import { addRackEffect, bootEditor, closeEffectsPanel, collectClientErrors, importFiles,
-	openEffectsForTrack, openRackPicker, registerAudioEditorHooks } from './audio-editor-test-helpers.js';
-import { installMilestone7LocalAssistanceFixture } from './helpers/milestone-7-local-assistance.js';
 
-// The fixture models the native PCM endpoint; the production AudioWorklet and graph run in Chromium.
-test.use({ browserCoverage: false });
-test.describe('real-time AI denoising rack', () => {
-	registerAudioEditorHooks();
-	test('ordinary browsers do not offer the native denoising processor', async ({ page }) => {
-		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
-		const panel = await openEffectsForTrack(editor, 0);
-		await openRackPicker(panel, 'track');
-		const picker = page.getByRole('menu', { name: 'Choose an effect', exact: true });
-		await expect(picker.getByRole('menuitem', { name: 'Delay', exact: true })).toBeVisible();
-		await expect(picker.getByRole('menuitem', { name: 'AI denoising (DPDFNet2)', exact: true })).toHaveCount(0);
+import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
+import { tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
+import { expect, test } from './audio-editor-test-fixtures.js';
+import { bootEditor, closeDialog, closeEffectsPanel, disableNativeSavePicker, openEffectsForTrack, openExportDialog,
+	openRackPicker, registerAudioEditorHooks, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+
+test.use({ browserCoverage: false, bypassCSP: true });
+
+registerAudioEditorHooks();
+
+test('ordinary browsers do not offer the native denoising processor', async ({ page }) => {
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	const panel = await openEffectsForTrack(editor, 0);
+	await openRackPicker(panel, 'track');
+	const picker = page.getByRole('menu', { name: 'Choose an effect', exact: true });
+	await expect(picker.getByRole('menuitem', { name: 'Delay', exact: true })).toBeVisible();
+	await expect(picker.getByRole('menuitem', { name: 'AI denoising (DPDFNet2)', exact: true })).toHaveCount(0);
+});
+
+test('an active desktop denoising rack reports its browser limitation and plays after bypass', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	await installTracktionListeningCapture(page);
+	await page.addInitScript(() => {
+		globalThis.timelineBufferStarts = 0;
+		const start = AudioBufferSourceNode.prototype.start;
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			globalThis.timelineBufferStarts++;
+			return Reflect.apply(start, this, args);
+		};
 	});
-	for (const rate of [44100, 96000]) test(`opts in with ${rate} Hz playback, resamples mixed-rate tracks, and closes on stop`, async ({ page, browserName }) => {
-		test.skip(browserName !== 'chromium', 'The native real-time PCM transport runs in Electron (Chromium).');
-		await installMilestone7LocalAssistanceFixture(page, [['dpdfnet2-48khz', '1.0.0', 'speech-enhancement']]);
-		await page.addInitScript(rate => {
-			const Native = globalThis.AudioContext;
-			globalThis.AudioContext = class extends Native {
-				constructor(options) { super({ ...options, sampleRate: rate }); globalThis.__aiDenoiseProbe.contextRates.push(this.sampleRate); }
-			};
-			globalThis.__aiDenoiseProbe = { opened: 0, blocks: 0, closed: 0, failed: false, energy: 0, rates: [], contextRates: [] };
-			// Keep PCM replies off the UI thread, as with the native utility process.
-			function pcmWorker() {
-				globalThis.onmessage = ({ data: { port, channels } }) => {
-					let previous = null, sequence = 0;
-					port.onmessage = ({ data }) => {
-						if (data.type === 'close') { globalThis.postMessage({ closed: true }); port.close(); globalThis.close(); return; }
-						const failed = data.type !== 'block' || data.sequence !== sequence++ || data.input.length !== channels
-							|| data.input.some(plane => plane.length !== 480);
-						const next = data.input.map(plane => plane.slice());
-						let energy = 0;
-						for (const plane of next) for (const sample of plane) energy += sample ** 2;
-						for (let c = 0; c < channels; c++) {
-							data.output[c].fill(0);
-							if (previous) for (let i = 0; i < 480; i++) data.output[c][i] = previous[c][i] * .5;
-						}
-						data.outputFrames = previous ? 480 : 0;
-						previous = next;
-						port.postMessage(data, [...data.input, ...data.output].map(plane => plane.buffer));
-						globalThis.postMessage({ energy, failed });
-					};
-					port.start(); port.postMessage({ type: 'ready' });
-				};
-			}
-			const workerUrl = URL.createObjectURL(new Blob([`(${pcmWorker.toString()})();`], { type: 'text/javascript' }));
-			window.addEventListener('message', event => {
-				if (event.source !== window || event.data?.type !== 'soundscaper-ai-denoise-connect-v1') return;
-				const port = event.ports[0], channels = event.data.request.channelCount;
-				globalThis.__aiDenoiseProbe.opened++;
-				globalThis.__aiDenoiseProbe.rates.push(event.data.request.sampleRate);
-				const worker = new Worker(workerUrl);
-				worker.onmessage = ({ data }) => {
-					if (data.closed) { globalThis.__aiDenoiseProbe.closed++; worker.terminate(); return; }
-					globalThis.__aiDenoiseProbe.blocks++;
-					globalThis.__aiDenoiseProbe.energy += data.energy;
-					globalThis.__aiDenoiseProbe.failed ||= data.failed;
-				};
-				worker.postMessage({ port, channels }, [port]);
-			});
-		}, rate);
-		const errors = collectClientErrors(page);
-		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
-		await importFiles(editor, [createWavFixture({ name: 'noisy-dialogue.wav', frequency: 330, duration: 10, sampleRate: 32000 }),
-			createWavFixture({ name: 'noisy-dialogue-high-rate.wav', frequency: 440, duration: 10, sampleRate: 88200 })]);
-		for (const track of [0, 1]) {
-			const panel = await openEffectsForTrack(editor, track);
-			await addRackEffect(page, panel, 'track', 'AI denoising (DPDFNet2)');
-			await expect(panel).toContainText('AI denoising (DPDFNet2)');
-			await closeEffectsPanel(panel);
-		}
-		await editor.getByRole('button', { name: 'Play', exact: true }).click();
-		await expect.poll(() => page.evaluate(() => globalThis.__aiDenoiseProbe.blocks)).toBeGreaterThan(100);
-		// Native inference keeps replying while the UI thread performs synchronous work.
-		const blocksBeforeStall = await page.evaluate(() => {
-			const blocks = globalThis.__aiDenoiseProbe.blocks;
-			const until = performance.now() + 150;
-			while (performance.now() < until) { /* Simulate a busy UI without delaying the audio clock. */ }
-			return blocks;
-		});
-		await expect.poll(() => page.evaluate(() => globalThis.__aiDenoiseProbe.blocks)).toBeGreaterThan(blocksBeforeStall + 40);
-		await expect(editor.getByRole('alert')).toHaveCount(0);
-		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
-		await expect.poll(() => page.evaluate(() => globalThis.__aiDenoiseProbe.closed)).toBe(2);
-		await editor.getByRole('button', { name: 'Play', exact: true }).click();
-		await expect.poll(() => page.evaluate(() => globalThis.__aiDenoiseProbe.opened)).toBe(4);
-		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
-		await expect.poll(() => page.evaluate(() => globalThis.__aiDenoiseProbe.closed)).toBe(4);
-		expect(await page.evaluate(() => globalThis.__aiDenoiseProbe.failed)).toBe(false);
-		expect(await page.evaluate(() => globalThis.__aiDenoiseProbe.rates)).toEqual([48000, 48000, 48000, 48000]);
-		expect(await page.evaluate(() => globalThis.__aiDenoiseProbe.contextRates)).toContain(rate);
-		expect(await page.evaluate(() => globalThis.__aiDenoiseProbe.energy)).toBeGreaterThan(1);
-		expect(errors).toEqual([]);
-	});
+	const source = { id: 'voice', sampleRate: 48_000, channelCount: 1, frameCount: 12_000 };
+	const project = createSoundscaperProject({ sampleRate: 48_000, sources: [source],
+		tracks: [{ id: 'track', clipIds: ['voice-clip'], effects: [{ id: 'denoise', type: 'ai-denoise', enabled: true, params: {} }] }],
+		clips: [{ id: 'voice-clip', sourceId: source.id, durationFrames: source.frameCount }] });
+	const archive = await tracktionAudioFixtureArchive(project, [{ source: project.sources[0], pcm: [new Float32Array(source.frameCount).fill(.125)] }], 'Desktop-only rack');
+	const editor = await bootEditor(page, '/embed/en/');
+	await editor.locator('[data-aup4-input]').setInputFiles(archive);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot play this project.' })).toBeVisible();
+	await page.getByRole('region', { name: 'Unknown error' }).getByRole('button', { name: 'Close', exact: true }).click();
+	const exportDialog = await openExportDialog(page, editor);
+	await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot render this project or audio range.' })).toBeVisible();
+	await expect(exportDialog.locator('[data-export-download]')).toBeHidden();
+	expect(await page.evaluate(() => globalThis.timelineBufferStarts)).toBe(0);
+	await closeDialog(exportDialog);
+	const panel = await openEffectsForTrack(editor, 0);
+	const rack = panel.getByRole('group', { name: 'AI denoising (DPDFNet2)', exact: true });
+	await rack.getByRole('button', { name: 'Disable effect', exact: true }).click();
+	await expect(rack.getByRole('button', { name: 'Enable effect', exact: true })).toBeVisible();
+	await closeEffectsPanel(panel);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams
+		.some(plane => plane.some(sample => sample > .08)))).toBe(true);
+	const nextExport = await openExportDialog(page, editor);
+	await nextExport.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(nextExport.locator('[data-export-download]')).toBeVisible();
 });

@@ -130,6 +130,9 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	{
 		requireFields(request, {});
 		session.completeHostedPlayback();
+#if ! JUCE_WASM
+		session.releasePlaybackModels();
+#endif
 		return transportObservation(session);
 	}
 #if ! JUCE_WASM
@@ -265,7 +268,13 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		{
 			requireFields(request, {});
 			if (kind == "prepareOutput") session.prepareSystemOutput();
-			if (kind == "stop") session.stop();
+			if (kind == "stop")
+			{
+				session.stop();
+#if ! JUCE_WASM
+				session.releasePlaybackModels();
+#endif
+			}
 		}
 		return transportView(session);
 	}

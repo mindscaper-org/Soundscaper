@@ -37,6 +37,10 @@ test('persistent denoisers preserve channel histories and reset all warmup state
 	assert.ok(result.output[0]!.every(x => x === Math.fround(.2)));
 	assert.ok(result.output[1]!.every(x => x === Math.fround(-.1)));
 	assert.throws(() => kernel.process(block(1)), /reply/);
+	kernel.reset();
+	assert.equal(f.resets.length, 4);
+	assert.equal(kernel.process(block(0)).outputFrames, 0);
+	assert.deepEqual(kernel.process(block(1)).output, result.output);
 	kernel.dispose(); kernel.dispose();
 	assert.throws(() => kernel.process(block(2)), /closed/);
 });

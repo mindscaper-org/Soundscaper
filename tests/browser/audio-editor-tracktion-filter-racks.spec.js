@@ -2,7 +2,6 @@
 
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import { initializePffft } from '../../src/common/editor/pffft.js';
-import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { filterCurveEqProject, graphicEqProject } from '../../native/soundscaper-tracktion/tests/fir_equalizer_fixture.ts';
 import { multichannelRackCases } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
@@ -16,36 +15,6 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 import { expectTracktionSurroundRack } from './helpers/tracktion-wide-rack-checks.ts';
 
 test.use({ browserCoverage: false, bypassCSP: true });
-
-test('a desktop-only AI Denoise rack reports the Tracktion error on browser Play and Export', async ({ page }) => {
-	await disableNativeSavePicker(page);
-	await installTracktionListeningCapture(page);
-	await page.addInitScript(() => {
-		globalThis.timelineBufferStarts = 0;
-		const start = AudioBufferSourceNode.prototype.start;
-		AudioBufferSourceNode.prototype.start = function (...args) {
-			globalThis.timelineBufferStarts++;
-			return Reflect.apply(start, this, args);
-		};
-	});
-	const source = { id: 'voice', sampleRate: 48_000, channelCount: 1, frameCount: 12_000 };
-	const project = createSoundscaperProject({ sampleRate: 48_000, sources: [source],
-		tracks: [{ id: 'track', clipIds: ['voice-clip'], effects: [{ id: 'denoise', type: 'ai-denoise', enabled: true, params: {} }] }],
-		clips: [{ id: 'voice-clip', sourceId: source.id, durationFrames: source.frameCount }] });
-	const archive = await tracktionAudioFixtureArchive(project, [{ source: project.sources[0], pcm: [new Float32Array(source.frameCount).fill(.125)] }], 'Desktop-only rack');
-	const editor = await bootEditor(page, '/embed/en/');
-	await editor.locator('[data-aup4-input]').setInputFiles(archive);
-	await expect(editor).toHaveAttribute('data-project-id', project.id);
-	await waitForProjectActivation(editor);
-	await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
-	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot play this project.' })).toBeVisible();
-	await page.getByRole('region', { name: 'Unknown error' }).getByRole('button', { name: 'Close', exact: true }).click();
-	const exportDialog = await openExportDialog(page, editor);
-	await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
-	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot render this project or audio range.' })).toBeVisible();
-	await expect(exportDialog.locator('[data-export-download]')).toBeHidden();
-	expect(await page.evaluate(() => globalThis.timelineBufferStarts)).toBe(0);
-});
 
 for (const [name, fixture] of [['Graphic EQ', graphicEqProject], ['Filter Curve EQ', filterCurveEqProject]]) test(`a saved ${name} rack exports every frame through Tracktion`, async ({ page }) => {
 	await initializePffft();

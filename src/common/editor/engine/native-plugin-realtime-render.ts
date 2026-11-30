@@ -10,7 +10,7 @@ import {
 } from './offline-render-admission.ts';
 import { resolveRenderFrameRange, resolveRenderTailSeconds, resolveRenderTimelineRanges } from './rendering-range.ts';
 import { scaleSampleFrame } from '../timeline-time.ts';
-import { projectUsesAiDenoise } from './ai-denoise-node.ts';
+import { projectUsesAiDenoise } from './project-ai-denoise.ts';
 import {
 	assertNativePluginOfflineRenderAdmission,
 	nativePluginOfflineInstanceIds,

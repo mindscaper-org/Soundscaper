@@ -29,13 +29,21 @@ juce::DynamicObject::Ptr message(const char* operation, int instance)
 class PeerEffectHost::Instance final : public OfflineEffectInstance
 {
 public:
-	Instance(PeerEffectHost& host, int id, int latency) : owner(host), instance(id), delay(latency) {}
+	Instance(PeerEffectHost& host, int id, int latency, int modelSchedule = 0)
+		: owner(host), instance(id), delay(latency), scheduling(modelSchedule) {}
 	~Instance() override
 	{
 		try { owner.exchange(message("close", instance)); }
 		catch (...) { /* The trusted broker also releases leases at the end of the render. */ }
 	}
 	int latencyFrames() const override { return delay; }
+	int schedulingFrames() const override { return scheduling; }
+	bool resetStream() override
+	{
+		if (scheduling == 0) return true;
+		const auto answer = owner.exchange(message("resetAiDenoise", instance));
+		return answer.isBool() && static_cast<bool>(answer);
+	}
 
 	bool process(std::span<float> left, std::span<float> right) override
 	{
@@ -62,6 +70,7 @@ private:
 	PeerEffectHost& owner;
 	int instance;
 	int delay;
+	int scheduling;
 };
 
 PeerEffectHost::PeerEffectHost(std::function<juce::var(const juce::var&)> request) : transact(std::move(request)) {}
@@ -86,6 +95,21 @@ std::unique_ptr<OfflineEffectInstance> PeerEffectHost::openStereo(const OfflineE
 	const auto latency = exchange(request);
 	if (!latency.isInt()) return {};
 	return std::make_unique<Instance>(*this, id, static_cast<int>(latency));
+}
+
+std::unique_ptr<OfflineEffectInstance> PeerEffectHost::openAiDenoise(int channels, int rate, int frames)
+{
+	if ((channels != 1 && channels != 2) || rate < 8000 || rate > 192000 || frames != maximumFrames
+	    || instances == std::numeric_limits<int>::max()) return {};
+	const auto id = ++instances;
+	const auto request = message("openAiDenoise", id);
+	request->setProperty("channelCount", channels);
+	request->setProperty("sampleRate", rate);
+	request->setProperty("maximumFrames", frames);
+	const auto latency = exchange(request);
+	if (!latency.isInt()) return {};
+	// Allow up to two model hops for waking and inference on the isolated helper.
+	return std::make_unique<Instance>(*this, id, static_cast<int>(latency), rate / 50);
 }
 
 juce::var PeerEffectHost::exchange(juce::DynamicObject::Ptr request)

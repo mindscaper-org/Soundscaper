@@ -6,6 +6,7 @@ import { documentationUrl } from '../../documentation-links.ts';
 import { desktopDownloadUrl } from '../../desktop-download-links.ts';
 import { INSTALL_APPLICATION_MENU_ITEM_ID } from '../install-application-menu.ts';
 import { exposeWebDesktopCommands } from '../web-desktop-command-menus.ts';
+import { resolveLocalModelManagerBridge } from '../local-model-manager-availability.ts';
 import { moveAudioEditorTrackBlock, trackSourceRate } from '../application-menu-model.js';
 import createApplicationMenus from '../application-menus.js';
 import { createDesktopHostMenuItems } from '../desktop-host-menu.ts';
@@ -155,7 +156,8 @@ export function createWorkspaceApplicationMenus({
 				installAvailable: () => installAvailable ?? installPrompt.available(),
 				installApplication: () => run(() => installPrompt.prompt()),
 				downloadDesktop: fileService.isDesktop ? undefined : () => openExternal(desktopDownloadUrl(productId)),
-				openLocalModels: fileService.isDesktop ? () => openSurface('local-models') : undefined,
+				openLocalModels: fileService.isDesktop || resolveLocalModelManagerBridge(fileService.bridge)
+					? () => openSurface('local-models') : undefined,
 				openLocalAssistance: fileService.isDesktop ? (request = { mode: 'advanced' }) => openSurface(assistanceDialogSurface(request)) : undefined,
 				openTextToSpeech: fileService.isDesktop ? () => openSurface('text-to-speech') : undefined,
 				openCorridorKey: fileService.isDesktop ? () => openSurface('corridorkey-2.0') : undefined,

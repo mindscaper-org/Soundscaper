@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type * as ProjectWorklets from '../common/editor/engine/effect-worklets.ts';
+import type * as AiDenoiseNode from '../common/editor/engine/ai-denoise-node.ts';
 import type * as AutoTuneNode from '../common/editor/engine/auto-tune-node.ts';
 import type * as BandDynamicsNode from '../common/editor/engine/band-dynamics-node.ts';
 import type * as StandardEffectNode from '../common/editor/engine/standard-effect-node.ts';
@@ -32,3 +33,7 @@ export const createBandDynamicsNode: typeof BandDynamicsNode.createBandDynamicsN
 export const ensureAutoTuneWorklet: typeof AutoTuneNode.ensureAutoTuneWorklet = requireTracktionInsert;
 export const createAutoTuneNode: typeof AutoTuneNode.createAutoTuneNode = refuseAudioNode;
 export const disposeAutoTuneNode: typeof AutoTuneNode.disposeAutoTuneNode = disposeAudioNode;
+
+export const prepareAiDenoise: typeof AiDenoiseNode.prepareAiDenoise = requireTracktionInsert;
+export const createAiDenoiseNode: typeof AiDenoiseNode.createAiDenoiseNode = refuseAudioNode;
+export const disposeAiDenoiseNode: typeof AiDenoiseNode.disposeAiDenoiseNode = disposeAudioNode;

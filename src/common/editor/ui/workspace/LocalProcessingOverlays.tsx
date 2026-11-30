@@ -32,7 +32,8 @@ export default function LocalProcessingOverlays({ activeSurface, fileService, ca
 	readonly textToSpeechProjectPort?: TextToSpeechProjectPort | null;
 	readonly setActiveSurface: (surface: string | null) => void;
 }) {
-	if (!fileService.isDesktop) return null;
+	const modelBridge = resolveLocalModelManagerBridge(fileService.bridge);
+	if (!fileService.isDesktop && !(activeSurface === 'local-models' && modelBridge)) return null;
 	const request = assistanceDialogRequest(activeSurface);
 	const close = (): void => setActiveSurface(null);
 	const title = request?.mode === 'task' ? assistanceTaskLabel(request.workflowId, copy)
@@ -46,7 +47,7 @@ export default function LocalProcessingOverlays({ activeSurface, fileService, ca
 			<div data-editor-surface="corridorkey-2.0"><CorridorKeyDialog bridgeScope={fileService.bridge}
 				controller={controller} copy={copy} locale={locale} onClose={close} /></div>}
 		{activeSurface === 'local-models' && <div data-editor-surface="local-models">
-			<LocalModelManagerDialog bridge={resolveLocalModelManagerBridge(fileService.bridge)}
+			<LocalModelManagerDialog bridge={modelBridge}
 				copy={copy} locale={locale} onClose={close} />
 		</div>}
 		{request && capabilities.assistanceAssets && <div data-editor-surface="local-assistance">

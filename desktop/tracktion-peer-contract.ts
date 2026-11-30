@@ -98,13 +98,15 @@ export class TracktionRejectedCommand extends Error {}
 
 export function tracktionEffectCommandScope(command: TracktionCommand): TracktionEffectScope | null {
 	switch (command.kind) {
-		case 'preparePlaybackEffects': case 'servicePlaybackEffects': case 'readHostedOutput': return 'playback';
+		case 'preparePlaybackEffects': case 'servicePlaybackEffects': case 'readHostedOutput':
+		case 'stop': case 'completeHostedPlayback': return 'playback';
 		case 'render': case 'renderPcm': case 'renderPcmFile': return 'render';
 		default: return null;
 	}
 }
 
 export function tracktionCommandTimeout(command: TracktionCommand): number {
+	if (command.kind === 'preparePlaybackEffects') return 150_000;
 	return ['render', 'renderPcm', 'renderPcmFile', 'archive', 'copyRange', 'cutRange', 'pasteRange'].includes(command.kind) ? 120_000 : 15_000;
 }
 

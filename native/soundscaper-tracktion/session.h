@@ -216,6 +216,7 @@ public:
 #if !defined(__EMSCRIPTEN__)
 	bool preparePlaybackEffects(OfflineEffectHost&);
 	int servicePlaybackEffects();
+	void releasePlaybackModels();
 #endif
 	AudioHosts audioHosts();
 	AudioDevices audioDevices(const std::string& hostId);

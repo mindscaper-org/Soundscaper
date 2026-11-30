@@ -153,13 +153,12 @@ first. The rack never downloads a model or runtime implicitly. Saved effects
 retain their ordinary enabled/bypass state; web playback requires bypassing this
 desktop-only processor.
 
-The processor admits mono and stereo racks at every supported project sample
-rate. Source playback first conforms each clip to the graph clock. A stateful
-windowed-sinc resampler in the AudioWorklet then converts graph PCM to the
-model's 48 kHz clock before inference; a second resampler returns processed PCM
-to the graph rate. Both retain their history across quanta, preserve channel
-order, and filter frequencies above the destination Nyquist limit. Native PCM
-grants remain strictly 48 kHz. Before audio is scheduled,
+The processor admits mono and stereo racks. Source playback first conforms each
+clip to the graph clock. A stateful windowed-sinc resampler converts graph PCM
+to the model's 48 kHz clock before inference. A second resampler returns
+processed PCM to the graph rate. Both retain their history across quanta,
+preserve channel order, and filter frequencies above the destination Nyquist
+limit. Native PCM grants remain strictly 48 kHz. Before audio is scheduled,
 main authenticates the installed model and runtime and grants a bounded PCM
 port to a dedicated utility process. Each channel owns one persistent streaming
 denoiser. Authenticated GPU providers are tried in fresh processes before CPU
@@ -168,24 +167,24 @@ probe. Warmup processes 16 hops followed by 64 measured hops for the complete
 rack; admission requires mean work of at most 7.5 ms and p99 below 10 ms per
 10 ms hop. Warmup histories are reset before real audio.
 
-The AudioWorklet collects 480-frame hops across 128-frame rendering quanta. A
-16-slot bounded pool and a fixed 4096-frame delay (85.33 ms at 48 kHz) keep
-inference off the rendering thread. At other rates, the delay scales to graph
-frames and includes both resamplers' lookahead, rounded up to one graph frame.
-Existing mixer PDC accounts for that delay;
-hardware I/O adds its own latency. Electron utility ports clone bounded PCM
-bodies rather than transferring ArrayBuffers. The renderer UI and main process
-do not relay individual audio blocks. A missed deadline or malformed reply
-faults the processor and reports the rack error; it never substitutes dry audio
-or shifts later results into earlier output slots.
+Soundscaper's Tracktion insert uses a bounded Rust queue to exchange PCM with
+its desktop effect broker. The broker collects 480-frame inference hops and
+exchanges them with the authenticated utility process. Tracktion accounts for
+the model stream's 4096-frame delay (85.33 ms at 48 kHz), the resamplers'
+lookahead, and its live queue in plug-in delay compensation. A seek resets
+the model and both resamplers when the queue enters a new playback generation.
+Framescaper exchanges the same inference hops through its AudioWorklet and
+retains its mixer delay compensation. Electron utility ports clone bounded
+PCM bodies. Both paths process inference outside the renderer UI thread.
+A missed deadline or malformed reply faults the processor and reports the rack
+error. The streams preserve sample order and alignment after a fault.
 
 Main admits at most four simultaneous sessions, watches heartbeats and the
 one-GiB per-process RSS ceiling, and revokes sessions when the renderer is
-destroyed or the app shuts down. Graph disposal closes the PCM port; an idle
-helper retires after five seconds. Export/freeze uses the existing clocked PCM
-render path with fresh sessions and strict effect-error handling, so a fast
-OfflineAudioContext cannot outrun asynchronous inference. Parallel effect-stack
-workers do not admit this effect and use the conventional graph instead.
+destroyed or the app shuts down. Graph disposal closes the PCM port and an idle
+helper retires after five seconds. Soundscaper's Tracktion render and
+Framescaper's clocked render each open fresh sessions for export and freeze,
+waiting for inference before advancing their render clocks.
 
 The rack PCM grant is independent of selection-based assistance file grants.
 It grants no file picker, capture, microphone, model-installation, or network

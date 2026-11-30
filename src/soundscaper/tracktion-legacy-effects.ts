@@ -31,10 +31,12 @@ interface StripRackControls {
 	automationFor(effectId: string): string | undefined;
 	readonly pitchGuide: TracktionPitchGuide;
 	readonly installedEffect: ((effect: RackEffect, id: number, mapping?: ChannelMapping) => string) | undefined;
+	readonly denoise: DenoiseInsert | undefined;
 }
 
 type RackEffect = Readonly<Record<string, unknown>>;
 type ChannelMapping = Readonly<Record<string, string>>;
+export type DenoiseInsert = (id: number, channels: number, mapping?: ChannelMapping) => string;
 type RackOwner = Readonly<{ effectsActive?: boolean; effects: readonly RackEffect[] }>;
 const preserveChannels = { soundscaperPreserveChannels: true } as const;
 
@@ -70,7 +72,7 @@ function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'o
 	}
 	if (type === 'gate' || type === 'limiter') return 'output';
 	if (type === 'eq' || type === 'compressor') return 'speakers';
-	if (type === 'native-plugin' || type === 'bitcrusher' || type === 'tremolo' || type === 'audacity-echo'
+	if (type === 'native-plugin' || type === 'ai-denoise' || type === 'bitcrusher' || type === 'tremolo' || type === 'audacity-echo'
 		|| isTracktionRackSettingsType(type) || (typeof type === 'string' && isStandardFilterEffect(type))) return 'discrete';
 	return undefined;
 }
@@ -102,22 +104,24 @@ function effectChannelMapping(mode: NonNullable<ReturnType<typeof channelMode>>,
 }
 
 export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => number, sampleRate: number, channelCount: number,
-	installedEffect?: StripRackControls['installedEffect'], clipDetectors?: ReadonlyMap<string, TracktionDetector>, pitchGuide?: TracktionPitchGuide) {
+	installedEffect?: StripRackControls['installedEffect'], clipDetectors?: ReadonlyMap<string, TracktionDetector>,
+	pitchGuide?: TracktionPitchGuide, denoise?: DenoiseInsert) {
 	const effects = clip.effectsActive === false ? [] : (clip.effects ?? []).filter(activeEffect);
 	if (!clip.inverted && !effects.length) return undefined;
 	checkRackWidth(effects, channelCount);
 	const plugins = clip.inverted ? [polarity(nextId(), channelCount)] : [];
-	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect, channelCount, clip.id, clipDetectors, pitchGuide));
+	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect, channelCount, clip.id, clipDetectors, pitchGuide, denoise));
 	const tail = clip.gain === 0 ? 0 : rackTailFrames(effects, sampleRate) / sampleRate;
 	return { plugins, tail };
 }
 
 function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls,
 	installedEffect = controls?.installedEffect, initialChannels = controls?.signalChannels ?? 2, clipId?: string,
-	clipDetectors?: ReadonlyMap<string, TracktionDetector>, pitchGuide = controls?.pitchGuide) {
+	clipDetectors?: ReadonlyMap<string, TracktionDetector>, pitchGuide = controls?.pitchGuide, denoise = controls?.denoise) {
 	return Array.from(rackStages(effects, initialChannels, controls?.declaredChannels), ({ effect, params: values, incoming, output: signalChannels, mapping }) => {
 		const { id, type } = effect;
 		if (type === 'native-plugin' && installedEffect) return installedEffect(effect, nextId(), mapping);
+		if (type === 'ai-denoise' && denoise) return denoise(nextId(), signalChannels, mapping);
 		if (type === 'audacity-invert') return polarity(nextId(), signalChannels);
 		if (type === 'gate') return gate(values, nextId(), incoming, controls?.detectorFor(id), mapping);
 		if (type === 'bitcrusher') return bitcrusher(values, nextId(), signalChannels, mapping);

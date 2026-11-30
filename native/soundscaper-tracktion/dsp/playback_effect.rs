@@ -3,7 +3,7 @@
 use core::cell::UnsafeCell;
 use core::mem::{size_of, MaybeUninit};
 use core::ptr;
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 const BLOCK: usize = 128;
 const CAPACITY: usize = 128;
@@ -72,6 +72,8 @@ struct AudioState {
 pub struct LiveEffectQueue {
     generation: AtomicU32,
     delay: u32,
+    strict: bool,
+    missed_deadline: AtomicBool,
     audio: UnsafeCell<AudioState>,
     input: Ring,
     output: Ring,
@@ -82,9 +84,9 @@ pub struct LiveEffectQueue {
 unsafe impl Sync for LiveEffectQueue {}
 
 impl LiveEffectQueue {
-    fn new(delay: u32) -> Self {
+    fn new(delay: u32, strict: bool) -> Self {
         Self {
-            generation: AtomicU32::new(0), delay,
+            generation: AtomicU32::new(0), delay, strict, missed_deadline: AtomicBool::new(false),
             audio: UnsafeCell::new(AudioState { generation: 0, sequence: 0, offset: 0, warmup: delay,
                 input: EffectBlock::SILENCE, output: EffectBlock::SILENCE }),
             input: Ring::new(), output: Ring::new(),
@@ -118,7 +120,7 @@ impl LiveEffectQueue {
         }
     }
 
-    fn read_output(&self, generation: u32, sequence: u32) -> EffectBlock {
+    fn read_output(&self, generation: u32, sequence: u32) -> Option<EffectBlock> {
         let mut output = None;
         while self.output.consume(|block| {
             if block.generation != generation {
@@ -131,11 +133,11 @@ impl LiveEffectQueue {
             }
             (block.sequence.wrapping_sub(sequence) as i32) <= 0
         }) {
-            if let Some(output) = output {
-                return output;
+            if output.is_some() {
+                break;
             }
         }
-        EffectBlock::SILENCE
+        output
     }
 
     unsafe fn process(&self, mut left: *mut f32, mut right: *mut f32, mut frames: usize) {
@@ -150,7 +152,12 @@ impl LiveEffectQueue {
         while frames != 0 {
             if audio.offset == 0 {
                 audio.output = if audio.warmup == 0 {
-                    self.read_output(generation, audio.sequence.wrapping_sub(self.delay))
+                    self.read_output(generation, audio.sequence.wrapping_sub(self.delay)).unwrap_or_else(|| {
+                        if self.strict && generation == self.generation.load(Ordering::Acquire) {
+                            self.missed_deadline.store(true, Ordering::Release);
+                        }
+                        EffectBlock::SILENCE
+                    })
                 } else {
                     audio.warmup -= 1;
                     EffectBlock::SILENCE
@@ -184,8 +191,13 @@ pub extern "C" fn soundscaper_live_effect_queue_bytes() -> usize {
 // Native code allocates suitably aligned storage before making the slot
 // visible to either thread. It releases it after the graph and service stop.
 #[no_mangle]
-pub unsafe extern "C" fn soundscaper_live_effect_queue_init(queue: *mut LiveEffectQueue, delay_blocks: u32) {
-    queue.write(LiveEffectQueue::new(delay_blocks));
+pub unsafe extern "C" fn soundscaper_live_effect_queue_init(queue: *mut LiveEffectQueue, delay_blocks: u32, strict: bool) {
+    queue.write(LiveEffectQueue::new(delay_blocks, strict));
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn soundscaper_live_effect_missed_deadline(queue: *const LiveEffectQueue) -> bool {
+    (*queue).missed_deadline.load(Ordering::Acquire)
 }
 
 #[no_mangle]
@@ -239,7 +251,7 @@ mod tests {
 
     #[test]
     fn emits_the_exact_buffered_delay_across_device_block_boundaries() {
-        let queue = LiveEffectQueue::new(2);
+        let queue = LiveEffectQueue::new(2, false);
         assert_eq!(audio(&queue, 65, 0.25), vec![0.0; 65]);
         assert_eq!(double(&queue), 0);
         assert_eq!(audio(&queue, 127, 0.5), vec![0.0; 127]);
@@ -252,7 +264,7 @@ mod tests {
 
     #[test]
     fn drops_late_packets_and_preserves_the_following_on_time_packet() {
-        let queue = LiveEffectQueue::new(2);
+        let queue = LiveEffectQueue::new(2, false);
         for value in [1.0, 2.0, 3.0] {
             assert_eq!(audio(&queue, BLOCK, value), vec![0.0; BLOCK]);
         }
@@ -262,8 +274,19 @@ mod tests {
     }
 
     #[test]
+    fn strict_input_clock_reports_a_missing_reply_after_warmup() {
+        let queue = LiveEffectQueue::new(2, true);
+        for value in [1.0, 2.0] {
+            assert_eq!(audio(&queue, BLOCK, value), vec![0.0; BLOCK]);
+            assert!(!queue.missed_deadline.load(Ordering::Acquire));
+        }
+        assert_eq!(audio(&queue, BLOCK, 3.0), vec![0.0; BLOCK]);
+        assert!(queue.missed_deadline.load(Ordering::Acquire));
+    }
+
+    #[test]
     fn seeks_clear_partial_input_and_discard_old_results_still_in_flight() {
-        let queue = LiveEffectQueue::new(2);
+        let queue = LiveEffectQueue::new(2, false);
         audio(&queue, BLOCK + 17, 0.25);
         let stale = queue.take_input().unwrap();
         audio(&queue, BLOCK, 0.5);
@@ -279,7 +302,7 @@ mod tests {
 
     #[test]
     fn progresses_after_the_ring_fills_and_wraps() {
-        let queue = LiveEffectQueue::new(2);
+        let queue = LiveEffectQueue::new(2, false);
         for _ in 0..3 * CAPACITY {
             assert_eq!(audio(&queue, BLOCK, 1.0), vec![0.0; BLOCK]);
         }
@@ -292,7 +315,7 @@ mod tests {
 
     #[test]
     fn transfers_wrapping_stereo_blocks_across_the_audio_and_service_threads() {
-        let queue = LiveEffectQueue::new(2);
+        let queue = LiveEffectQueue::new(2, false);
         let barrier = std::sync::Barrier::new(2);
         std::thread::scope(|scope| {
             scope.spawn(|| {

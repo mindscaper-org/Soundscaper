@@ -22,7 +22,7 @@ import { materializeTracktionFolderState } from './tracktion-folder-snapshot.ts'
 import { buildLegacyTracktionAutomation, legacyFaderPosition, tracktionClosedMute } from './tracktion-legacy-automation.ts';
 import { legacyTracktionClipTime } from './tracktion-legacy-clip-time.ts';
 import { colour, element } from './tracktion-legacy-edit-xml.ts';
-import { legacyTracktionClipRack, legacyTracktionEffects } from './tracktion-legacy-effects.ts';
+import { legacyTracktionClipRack, legacyTracktionEffects, type DenoiseInsert } from './tracktion-legacy-effects.ts';
 import { legacyTracktionClipEnvelope, legacyTracktionFades } from './tracktion-legacy-fades.ts';
 import { legacyTracktionMarkers } from './tracktion-legacy-markers.ts';
 import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } from './tracktion-legacy-midi.ts';
@@ -50,11 +50,17 @@ export interface TracktionWavePlacement {
 }
 
 export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTrackId, includeTrackPan,
-	playbackRate = 1, timelineOnly = false, renderNativePlugins = false }: TracktionEditProjection = {},
+	playbackRate = 1, timelineOnly = false, renderNativePlugins = false, desktopHosted = false }: TracktionEditProjection = {},
 	movableClips?: Map<number, TracktionWavePlacement>) {
 	const materialized = timelineOnly ? materializeTracktionFolderState(input) : input;
 	const project = previewTrackId === undefined ? materialized : selectTracktionProgramme(materialized, previewTrackId);
 	const { sampleRate, master, tempoMap } = project;
+	let hasAiDenoise = false;
+	const denoise: DenoiseInsert | undefined = desktopHosted ? (id, channels, mapping) => {
+		hasAiDenoise = true;
+		return element('PLUGIN', { type: 'soundscaperAiDenoise', id, enabled: true,
+			soundscaperDenoiseChannels: channels, soundscaperPreserveChannels: true, ...mapping });
+	} : undefined;
 	if (!isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
 	const varispeed = playbackRate !== 1;
 	const projectBinOutsideTimeline = timelineOnly || varispeed;
@@ -142,7 +148,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		return [...sends.filter(({ position }) => position === 'pre-effects').map(send),
 			...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
 			strip: source, detectorFor: effectId => routing.detector(source, effectId), automationFor: effectId => automation.effect(source, effectId),
-			pitchGuide,
+			pitchGuide, denoise,
 			signalChannels: routing.inputWidth(source), declaredChannels: routing.rackTargetWidth(source),
 			installedEffect: channelCount === 2 ? savedPlugins.plugin : undefined,
 		}),
@@ -157,7 +163,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		volume(masterStrip, master, masterMuted, masterCurves?.xml));
 	const masterEffects = routing.masterOnTrack ? [] : legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate, {
 		strip: masterStrip, detectorFor: effectId => routing.detector(masterStrip, effectId), automationFor: effectId => automation.effect(masterStrip, effectId),
-		pitchGuide,
+		pitchGuide, denoise,
 		signalChannels: routing.inputWidth(masterStrip), declaredChannels: project.masterChannels,
 		installedEffect: project.masterChannels === 2 ? savedPlugins.plugin : undefined,
 	});
@@ -184,7 +190,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const midiRacks = new Map<string, NonNullable<ReturnType<typeof legacyTracktionClipRack>>>();
 		const clipRack = (clip: (typeof trackClips)[number]) => legacyTracktionClipRack(clip, nextId, sampleRate,
 			media.get(clip.sourceId)?.source.channelCount ?? 2,
-			media.get(clip.sourceId)?.source.channelCount === 2 ? savedPlugins.plugin : undefined, routing.clipDetectors, pitchGuide);
+			media.get(clip.sourceId)?.source.channelCount === 2 ? savedPlugins.plugin : undefined, routing.clipDetectors, pitchGuide, denoise);
 		if (instrument) for (const clip of trackClips) {
 			const rack = clipRack(clip);
 			if (rack) midiRacks.set(clip.id, rack);
@@ -289,7 +295,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		...detectorTracks,
 		masterReturn,
 	].join('\n'));
-	return { edit, media, effectStateBodies: savedPlugins.bodies, effectInstances: savedPlugins.instances, omitMedia: (sourceId: string) => (timelineOnly || previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
+	return { edit, media, hasAiDenoise, effectStateBodies: savedPlugins.bodies, effectInstances: savedPlugins.instances, omitMedia: (sourceId: string) => (timelineOnly || previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
 		&& !retainedSources.has(sourceId) };
 }
 
