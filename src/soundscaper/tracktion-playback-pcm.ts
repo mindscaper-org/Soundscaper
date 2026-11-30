@@ -102,7 +102,7 @@ interface PlaybackPcmOutput {
 
 export interface PlaybackPcmVirtualFiles {
 	readonly sourceIds: ReadonlySet<string>;
-	register(sourceId: string, path: string, byteLength: number, header: Uint8Array): void;
+	register(sourceId: string, path: string, byteLength: number, header: Uint8Array, reverseFrameBytes?: number): void;
 }
 
 /** Derive file identity, relevance, order and sizes from the typed Edit document. */
@@ -117,16 +117,16 @@ export async function stageTracktionPlaybackPcm(upload: Blob | ScapeArchiveByteS
 	const project = parseScapeProjectDocument(new TextDecoder('utf-8', { fatal: true }).decode(body),
 		{ currentProjectSchemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY });
 	if (!validateSoundscaperProject(project)) throw new TypeError('The Tracktion PCM document is invalid.');
-	const { edit, media, omitMedia, hasAiDenoise } = buildLegacyTracktionEdit(project, projection);
+	const { edit, media, reversedMedia, omitMedia, hasAiDenoise } = buildLegacyTracktionEdit(project, { ...projection, virtualAudioSources: virtual?.sourceIds });
 	const editBytes = new TextEncoder().encode(edit);
 	if (editBytes.length > maximumTracktionEditBytes) throw new RangeError('The Tracktion PCM Edit is too large.');
 	let position = prefix.length + length;
-	const virtualFiles = new Map<string, { path: string; byteLength: number; header: Uint8Array }>();
+	const virtualFiles = new Map<string, { path: string; byteLength: number; header: Uint8Array; frameBytes: number }>();
 	const assets = [...media.values()].filter(({ source }) => !omitMedia(source.id)).map(({ path, source }) => {
 		const format = tracktionPlaybackWavFormat(source);
 		const layout = inspectWavLayout(format);
 		if (virtual?.sourceIds.has(source.id)) {
-			virtualFiles.set(source.id, { path, byteLength: layout.byteLength, header: createWavHeader(format) });
+			virtualFiles.set(source.id, { path, byteLength: layout.byteLength, header: createWavHeader(format), frameBytes: Float32Array.BYTES_PER_ELEMENT * source.channelCount });
 			return null;
 		}
 		const offset = position;
@@ -157,7 +157,11 @@ export async function stageTracktionPlaybackPcm(upload: Blob | ScapeArchiveByteS
 		}, layout.byteLength);
 	}
 	signal.throwIfAborted();
-	for (const [sourceId, { path, byteLength, header }] of virtualFiles) virtual?.register(sourceId, path, byteLength, header);
+	for (const [sourceId, { path, byteLength, header, frameBytes }] of virtualFiles) {
+		virtual?.register(sourceId, path, byteLength, header);
+		const reversedPath = reversedMedia.get(sourceId);
+		if (reversedPath) virtual?.register(sourceId, reversedPath, byteLength, header, frameBytes);
+	}
 	await output.writeFile('project.tracktionedit', append => append(editBytes), editBytes.length);
 	return { channelCount: Math.max(2, project.masterChannels), hasAiDenoise };
 }

@@ -13,6 +13,8 @@ export interface TracktionEditProjection {
 	readonly renderNativePlugins?: boolean;
 	/** Set by the desktop projection paths that can open the denoising model. */
 	readonly desktopHosted?: boolean;
+	/** Source IDs whose browser filesystem can expose an oriented WAVE view. */
+	readonly virtualAudioSources?: ReadonlySet<string>;
 }
 
 export interface TracktionPlaybackArchiveProjection {

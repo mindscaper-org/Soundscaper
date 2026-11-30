@@ -7,7 +7,7 @@ interface MediaFileRuntime {
 	HEAPU8: Uint8Array;
 	_malloc(size: number): number;
 	_free(pointer: number): void;
-	_soundscaper_create_media_source(path: number, token: number, byteLength: number): number;
+	_soundscaper_create_media_source(path: number, token: number, byteLength: number, reverseHeaderBytes: number, reverseFrameBytes: number): number;
 }
 
 const readTimeoutMs = 10_000;
@@ -27,7 +27,7 @@ export function createTracktionMediaFiles(postRead: (request: TracktionMediaRequ
 		if (unique.size !== sourceIds.length) throw new TypeError('Duplicate Tracktion PCM sources.');
 		return { sourceIds: unique, register };
 
-		function register(sourceId: string, path: string, byteLength: number, header: Uint8Array): void {
+		function register(sourceId: string, path: string, byteLength: number, header: Uint8Array, reverseFrameBytes = 0): void {
 			const token = ++nextToken;
 			const name = encoder.encode(`/projects/${directory}/${path}\0`);
 			const pointer = runtime._malloc(name.byteLength);
@@ -35,7 +35,8 @@ export function createTracktionMediaFiles(postRead: (request: TracktionMediaRequ
 			try {
 				runtime.HEAPU8.set(name, pointer);
 				files.set(token, { archive, sourceId, header });
-				if (!runtime._soundscaper_create_media_source(pointer, token, byteLength)) throw new Error('Tracktion could not open a PCM source.');
+				if (!runtime._soundscaper_create_media_source(pointer, token, byteLength,
+					reverseFrameBytes ? header.byteLength : 0, reverseFrameBytes)) throw new Error('Tracktion could not open a PCM source.');
 			} catch (error) {
 				files.delete(token);
 				throw error;

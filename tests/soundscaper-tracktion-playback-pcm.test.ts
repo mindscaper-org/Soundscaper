@@ -110,6 +110,40 @@ test('virtual PCM files use only source identifiers owned by the staged Edit', a
 	assert.deepEqual(virtual, [{ id: 'voice', path: 'media/00000000000000000000000000000001.wav', size: bytes.length - documentOnly.length }]);
 });
 
+test('a forward clip and its reversed sibling share one virtual source', async () => {
+	const project = createSoundscaperProject({ sampleRate: 48_000,
+		sources: [{ id: 'voice', channelCount: 2, frameCount: 12, sampleRate: 48_000, chunkFrames: 4 }],
+		clips: [{ id: 'forward', sourceId: 'voice', durationFrames: 4, sourceStartFrame: 3 },
+			{ id: 'backward', sourceId: 'voice', timelineStartFrame: 4, durationFrames: 4, sourceStartFrame: 3, reversed: true }],
+		tracks: [{ id: 'track', clipIds: ['forward', 'backward'] }],
+	});
+	const chunks: Uint8Array[] = [];
+	await writeTracktionPlaybackPcm(project, null, async () => async bytes => { chunks.push(bytes); }, undefined, () => true);
+	const names: string[] = [];
+	await stageTracktionPlaybackPcm(access(Buffer.concat(chunks)), {
+		async writeFile(path, write) {
+			assert.equal(path, 'project.tracktionedit');
+			await write(async body => {
+				const clips = Array.from(new TextDecoder().decode(body).matchAll(/<AUDIOCLIP\b[^>]+/gu), match => match[0]);
+				assert.equal(clips.length, 2);
+				assert.ok(clips[0]!.includes(`source="${names[0]}"`) && clips[1]!.includes(`source="${names[1]}"`));
+				assert.match(clips[1]!, /isReversed="0"/u);
+				assert.ok(clips[1]!.includes(`offset="${5 / 48_000}"`));
+			});
+		},
+	}, new AbortController().signal, { timelineOnly: true }, {
+		sourceIds: new Set(['voice']),
+		register(id, path, size, header, reverseFrameBytes) {
+			assert.equal(id, 'voice');
+			assert.match(path, /^media\/[a-f0-9]{32}\.wav$/u);
+			assert.equal(size - header.byteLength, 12 * 8);
+			assert.equal(reverseFrameBytes, names.length === 0 ? undefined : 8);
+			names.push(path);
+		},
+	});
+	assert.equal(new Set(names).size, 2);
+});
+
 test('a one-hour inline MIDI score stages as notes without opening the generated PCM source', async () => {
 	const frames = 48_000 * 60 * 60;
 	const clip = createMidiClip({ id: 'score', sourceId: 'generated', durationFrames: frames, sourceDurationFrames: frames,

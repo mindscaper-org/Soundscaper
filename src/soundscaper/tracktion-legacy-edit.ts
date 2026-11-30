@@ -53,7 +53,7 @@ export interface TracktionWavePlacement {
 }
 
 export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTrackId, includeTrackPan,
-	playbackRate = 1, timelineOnly = false, renderNativePlugins = false, desktopHosted = false }: TracktionEditProjection = {},
+	playbackRate = 1, timelineOnly = false, renderNativePlugins = false, desktopHosted = false, virtualAudioSources }: TracktionEditProjection = {},
 	movableClips?: Map<number, TracktionWavePlacement>) {
 	const materialized = timelineOnly ? materializeTracktionFolderState(input) : input;
 	const project = previewTrackId === undefined ? materialized : selectTracktionProgramme(materialized, previewTrackId);
@@ -136,6 +136,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	}));
 	const midiFallbacks = new Set<string>();
 	const retainedSources = new Set<string>();
+	const reversedMedia = new Map<string, string>();
 	const volume = (source: StripRef, strip: Pick<AudioTrackLeaf, 'gain' | 'pan'>, muted: boolean, curves: string | undefined) => {
 		const vcaGain = routing.vcaGain(source);
 		const speakerMix = routing.panSpeakerMix(source);
@@ -271,7 +272,9 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			const rack = instrument ? midiRacks.get(clip.id) : clipRack(clip);
 			if (rack && rack.tail > 0) hasClipTails = true;
 			const wave = midiInstrument ? removeMidiClipData(clip) : clip;
-			return waveClip(wave, item, project, playbackRate, clipXmlId, groupID, timelineOnly, crossfades?.get(clip.id), rack);
+			const reversedPath = wave.reversed && virtualAudioSources?.has(clip.sourceId) ? `media/f${item.path.slice(7)}` : undefined;
+			if (reversedPath) reversedMedia.set(clip.sourceId, reversedPath);
+			return waveClip(wave, item, project, playbackRate, clipXmlId, groupID, timelineOnly, crossfades?.get(clip.id), rack, reversedPath);
 		});
 		const destination = outputDevice(routing.destination(source));
 		return element('TRACK', { id: trackId, name: track.name, soundscaperStripId: tracktionAutomationToken(track.id), ...muteState(track), ...colour(track.color) },
@@ -317,7 +320,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		...detectorTracks,
 		masterReturn,
 	].join('\n'));
-	return { edit, media, hasAiDenoise, effectStateBodies: savedPlugins.bodies, effectInstances: savedPlugins.instances, omitMedia: (sourceId: string) => (timelineOnly || previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
+	return { edit, media, reversedMedia, hasAiDenoise, effectStateBodies: savedPlugins.bodies, effectInstances: savedPlugins.instances, omitMedia: (sourceId: string) => (timelineOnly || previewTrackId !== undefined || varispeed || midiFallbacks.has(sourceId))
 		&& !retainedSources.has(sourceId) };
 }
 
@@ -327,7 +330,7 @@ function outputDevice(name: string): string {
 
 function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: AudioWarpRuntimeProject, playbackRate: number,
 	id: number, groupID: number | undefined, timelineOnly: boolean, crossfades: ClipCrossfadeRanges | undefined,
-	rack: ReturnType<typeof legacyTracktionClipRack>): string {
+	rack: ReturnType<typeof legacyTracktionClipRack>, reversedPath: string | undefined): string {
 	const { sampleRate } = project;
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (durationFrames === undefined || timelineStartFrame === undefined) unsupported('unresolved audio clips');
@@ -344,14 +347,14 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	const envelope = legacyTracktionClipEnvelope(clip.envelope, durationFrames, sampleRate * playbackRate, offset);
 	const children = [warp, windows, envelope].filter(Boolean).concat(rack?.plugins ?? []);
 	return element('AUDIOCLIP', {
-		id, source: path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
+		id, source: reversedPath ?? path, name: clip.title, start: timelineStartFrame / sampleRate / playbackRate, length: durationFrames / sampleRate / playbackRate,
 		...(groupID !== undefined && { groupID }),
 		offset, speed, sync: clip.anchor === 'sample' || playbackRate !== 1 ? 1 : 0,
 		...(canFilterDownsampling && { soundscaperFilterDownsampling: true }),
 		...(loop && { ...loop, soundscaperClipLoop: true }),
 		...(stretchPlaybackRate !== undefined && { soundscaperStretchPlaybackRate: stretchPlaybackRate }),
 		...(stretchSampleRate !== undefined && { soundscaperStretchSampleRate: stretchSampleRate }),
-		isReversed: clip.reversed, elastiqueMode: stretchMode,
+		isReversed: clip.reversed && !reversedPath, elastiqueMode: stretchMode,
 		...(pitch && { pitchChange: pitch }),
 		...(pitch && clip.preserveFormants && { elastiqueOptions: '1/0/0/1/64' }),
 		...((rack || envelope) && { soundscaperClipRackTail: rack?.tail ?? 0 }),

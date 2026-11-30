@@ -225,6 +225,16 @@ sample. Playback and offline rendering use the same rate-changing warp map
 and retain its phase when seeking or cropping the input range. Destructive
 selection effects capture this warped signal before the track panner.
 
+When a browser source is read on demand, Reverse opens a read-only WAVE view
+through Tracktion's filesystem. Rust maps each requested window to the original
+media and reverses the order of whole interleaved frames. Forward and reversed
+clips share the backing source. The reversed view uses the full source length
+to resolve trims and loop offsets, and playback and export can seek within it
+without an intermediate reversed file.
+Large generated MIDI sources can use the existing PCM repository on browsers
+where temporary files are unavailable. The staged Edit releases those chunks
+when it closes.
+
 Linked clip speed uses the same reader with a linear source map. Independent
 speed changes use Tracktion's Signalsmith stretch proxies. For upward pitch
 with a higher project clock, the proxy resamples the selected source window

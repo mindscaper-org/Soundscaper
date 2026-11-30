@@ -6,11 +6,12 @@ import { createSoundscaperProject } from '../../src/soundscaper/editor-project.t
 import { createSoundscaperScapeNativeRuntime } from '../../src/soundscaper/editor-scape-native.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseCommandAction, chooseDropdown, chooseFileAction, chooseNestedCommandAction, collectClientErrors, disableNativeSavePicker,
-	importFiles, openExportDialog, readDownloadBytes, seekOnRuler,
+	bootEditor, chooseCommandAction, chooseDropdown, chooseFileAction, chooseNestedCommandAction, clipByName, closeClipProperties,
+	collectClientErrors, disableNativeSavePicker, importFiles, openClipProperties, openExportDialog, readDownloadBytes, seekOnRuler,
 } from './audio-editor-test-helpers.js';
 import { installLiveOutputObserver } from './helpers/live-output-observer.js';
 import { originPrivateFileSystemAvailable } from './helpers/storage-capabilities.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 
 test.use({ browserCoverage: false, bypassCSP: true });
@@ -56,6 +57,31 @@ test('Tracktion plays and exports a late selection from audio larger than its re
 	expect(wav.channels[0]).toHaveLength(sampleRate);
 	expect(wav.channels[0].some(sample => Math.abs(sample) > 0.1)).toBe(true);
 	expect(errors).toEqual([]);
+});
+
+test('Reverse plays the tail of a large imported PCM source from the start', async ({ page }, testInfo) => {
+	test.setTimeout(90_000);
+	const sampleRate = 48_000;
+	const fixture = createWavFixture({ name: 'Large reversed audio.wav', frequency: 660, duration: 354, sampleRate });
+	fixture.buffer.fill(0, 44, 44 + sampleRate * 4 * 120);
+	const path = testInfo.outputPath(fixture.name);
+	await writeFile(path, fixture.buffer);
+	await installTracktionListeningCapture(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await importFiles(editor, [path], { timeout: 35_000 });
+	const properties = await openClipProperties(page, editor, clipByName(editor, fixture.name));
+	const reverse = properties.getByRole('switch', { name: 'Reverse', exact: true });
+	await reverse.click();
+	await expect(reverse).toBeChecked();
+	await closeClipProperties(properties);
+	await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0), { timeout: 15_000 }).toBeGreaterThan(12_000);
+	const audio = await page.evaluate(() => globalThis.__tracktionListening.streams[0].slice(3_000, 7_800));
+	const cycles = audio.filter((value, frame) => frame > 0 && audio[frame - 1] <= 0 && value > 0).length;
+	expect(Math.abs(cycles - 66)).toBeLessThanOrEqual(1);
+	expect(Math.max(...audio.map(Math.abs))).toBeGreaterThan(.1);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 });
 
 test('Tracktion delivers a whole mix above its buffered snapshot limit', async ({ page }, testInfo) => {

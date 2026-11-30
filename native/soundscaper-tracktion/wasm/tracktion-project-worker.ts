@@ -20,7 +20,7 @@ import {
 interface WasmRuntime extends HostedAudioRuntime {
 	FS: TracktionLegacyFilesystem;
 	_soundscaper_submit(id: number, pointer: number, length: number): number;
-	_soundscaper_create_media_source(path: number, token: number, byteLength: number): number;
+	_soundscaper_create_media_source(path: number, token: number, byteLength: number, reverseHeaderBytes: number, reverseFrameBytes: number): number;
 	UTF8ToString(pointer: number): string;
 }
 

@@ -39,6 +39,23 @@ test('the existing Reverse control sends synthesized MIDI audio to Tracktion pla
 	}
 });
 
+test('Reverse plays a MIDI source larger than Tracktion’s browser media budget', async ({ page }) => {
+	test.setTimeout(60_000);
+	const frameCount = 16_848_000;
+	const { editor, clip } = await setup(page, [note('low', 69, 0, 12_000), note('high', 81, frameCount - 12_000, 12_000)],
+		true, { durationFrames: frameCount, events: [{ frame: 0, status: 0xb0, data: [10, 65] }] });
+	const properties = await openClipProperties(page, editor, clip);
+	const reverse = properties.getByRole('switch', { name: 'Reverse', exact: true });
+	await reverse.click();
+	await expect(reverse).toBeChecked();
+	await closeClipProperties(properties);
+
+	const samples = await listen(page, editor, 12_000);
+	assertTone(samples, 3_000, 880);
+	expect(await page.evaluate(() => globalThis.tracktionStreamRanges)).toContainEqual({ start: 0, end: frameCount });
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+});
+
 test('Audio warp and transients changes the source rate of a MIDI clip through Tracktion', async ({ page }) => {
 	const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)]);
 	await clip.press('Enter');
@@ -169,13 +186,13 @@ function note(id, pitch, startFrame, durationFrames) {
 	return { id, pitch, startFrame, durationFrames, channel: 0, velocity: 100 };
 }
 
-async function setup(page, notes, capture = true) {
+async function setup(page, notes, capture = true, { durationFrames = 48_000, events } = {}) {
 	await disableNativeSavePicker(page);
 	await observeTracktionRenders(page);
 	if (capture) await installTracktionListeningCapture(page);
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	const buffer = Buffer.from(writeMidiFile({ sampleRate: 48_000, tempos: [], signatures: [], tracks: [
-		{ name: 'MIDI source', durationFrames: 48_000, notes },
+		{ name: 'MIDI source', durationFrames, notes, events },
 	] }));
 	await importFiles(editor, [{ name: 'MIDI source.mid', mimeType: 'audio/midi', buffer }]);
 	return { editor, clip: clipByName(editor, 'MIDI source') };

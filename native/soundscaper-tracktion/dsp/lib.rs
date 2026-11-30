@@ -36,3 +36,4 @@ mod tremolo;
 mod upsample;
 mod vocoder;
 mod warp;
+mod wave_reverse;
