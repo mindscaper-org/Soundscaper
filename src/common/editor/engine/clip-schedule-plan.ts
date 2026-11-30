@@ -96,6 +96,7 @@ export function normalizeChunkSource(value: unknown): EngineChunkSource {
 		chunkFrames,
 		sampleRate,
 		boundedReads: source.boundedReads === true,
+		immutablePcm: source.immutablePcm === true,
 		readStorageChunk: (chunkIndex: number, context?: EngineChunkReadContext) => (
 			read.call(source, chunkIndex, context)
 		),

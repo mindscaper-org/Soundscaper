@@ -115,6 +115,8 @@ export interface EngineChunkSource {
 	readonly sampleRate: number;
 	/** True when the provider bounds each underlying read, including long initial verification. */
 	readonly boundedReads?: boolean;
+	/** Samples remain fixed for this provider's lifetime. */
+	readonly immutablePcm?: boolean;
 	readStorageChunk(chunkIndex: number, context?: EngineChunkReadContext): Promise<EngineChunkReadValue> | EngineChunkReadValue;
 }
 

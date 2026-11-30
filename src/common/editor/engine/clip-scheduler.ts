@@ -15,8 +15,8 @@ import {
 	chunkChannels,
 	createClipGainChain,
 	createReversedChunkSource,
-	readChunkSourceRange,
 } from './clip-scheduler-chunk-sources.ts';
+import { materializeClipChunkLoops } from './clip-chunk-loop-buffer.ts';
 import {
 	assertSharedPlaybackStart,
 	LIVE_STREAM_PREPARE_AHEAD_SECONDS,
@@ -68,6 +68,7 @@ export interface ScheduledChunkStreamUnderrun extends ChunkStreamUnderrunDetails
 }
 
 export interface ChunkStreamClientLike {
+	readonly reusableOutputNodes?: boolean;
 	open(options: Readonly<{
 		source: EngineChunkSource;
 		outputPort: MessagePort;
@@ -191,26 +192,7 @@ export async function scheduleProjectClips({
 		sampleRate,
 		sourceResolver,
 	});
-	for (const [index, plan] of plans.entries()) {
-		if (!plan.chunkLoopRange || !plan.chunkSource) continue;
-		const { startFrame, endFrame, outputFrames } = plan.chunkLoopRange;
-		const inputFrames = endFrame - startFrame;
-		let buffer: AudioBuffer;
-		if (inputFrames === outputFrames) {
-			const channels = await readChunkSourceRange(plan.chunkSource, startFrame, endFrame, signal);
-			throwIfAborted(signal);
-			buffer = context.createBuffer(channels.length, outputFrames, context.sampleRate);
-			for (const [channel, samples] of channels.entries()) {
-				buffer.getChannelData(channel).set(plan.reversed ? samples.reverse() : samples);
-			}
-		} else {
-			const source = plan.reversed ? createReversedChunkSource(plan.chunkSource) : plan.chunkSource;
-			buffer = await createOfflineChunkResampleBuffer({ context, source, inputFrameCount: inputFrames,
-				inputOffsetFrame: plan.reversed ? source.frameCount - endFrame : startFrame, outputFrameCount: outputFrames, signal });
-		}
-		throwIfAborted(signal);
-		plans[index] = { ...plan, originalBuffer: buffer, chunkSource: null, reversed: false };
-	}
+	if (plans.some(plan => plan.chunkLoopRange)) await materializeClipChunkLoops(plans, context, signal, mode === 'live' ? chunkSources : null);
 	const streamed: PreparedLiveChunkPlan[] = [];
 	let loadedChunkFrames = 0;
 	const totalChunkFrames = plans.reduce((total, plan) => (

@@ -4,7 +4,7 @@ import { addNode, connect, getTransientNodes, releaseTransientNodes, setParam, t
 import { clampFrame, clipStart, finite, getReversedBuffer } from './buffer-math.ts';
 import { scheduleClipGain } from './clip-gain.ts';
 import type { ClipSchedulePlan } from './clip-schedule-plan.ts';
-import { createClipGainChain } from './clip-scheduler-chunk-sources.ts';
+import { connectLiveClipGainChain, createClipGainChain } from './clip-scheduler-chunk-sources.ts';
 import type { AudioScheduledSourceNode } from './project-graph.ts';
 
 export interface PreparedBufferedClip {
@@ -36,8 +36,10 @@ export function prepareBufferedClip({
 		|| (Array.isArray(clip.envelope) && clip.envelope.length > 0)
 		|| clampFrame(clip.fadeInFrames, 0, duration) > 0 || clampFrame(clip.fadeOutFrames, 0, duration) > 0
 		|| plan.crossfadeInRanges.length > 0 || plan.crossfadeOutRanges.length > 0;
-	const chain = needsGainChain ? createClipGainChain(context, plan.trackInput, transientNodes) : null;
-	const scheduledNodes = chain ? [source, chain.fadeInGain, chain.fadeOutGain, chain.clipGain] : [source];
+	const chain = !needsGainChain ? null : mode === 'live'
+		? connectLiveClipGainChain(context, source, plan.trackInput, transientNodes)
+		: createClipGainChain(context, plan.trackInput, transientNodes);
+	const scheduledNodes = chain && mode === 'offline' ? [source, chain.fadeInGain, chain.fadeOutGain, chain.clipGain] : [source];
 	const buffer = plan.reversed ? getReversedBuffer(context, plan.originalBuffer, reversedBuffers) : plan.originalBuffer;
 	source.buffer = buffer;
 	if (plan.loopSourceStartFrame !== undefined && plan.loopSourceEndFrame !== undefined) {
@@ -45,7 +47,7 @@ export function prepareBufferedClip({
 		source.loopStart = plan.loopSourceStartFrame / buffer.sampleRate;
 		source.loopEnd = plan.loopSourceEndFrame / buffer.sampleRate;
 	}
-	connect(source, chain?.input ?? plan.trackInput);
+	if (mode === 'offline' || !chain) connect(source, chain?.input ?? plan.trackInput);
 	const timelineRate = sampleRate * transportRate;
 	let startTime = 0;
 	let started = false;

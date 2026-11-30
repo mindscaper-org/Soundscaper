@@ -5,6 +5,8 @@ import { clipLoopUpdateFields, readClipLoop, trimClipLoopPeriod, clipLoopBoundar
 import { projectUnwarpedClipSourceRange } from '../src/common/editor/audio-clip-source-projection.ts';
 import { prepareBoundedWaveformWindow } from '../src/common/editor/design-system-adapters/waveform.ts';
 import { buildClipSchedulePlans } from '../src/common/editor/engine/clip-schedule-plan.ts';
+import { scheduleProjectClips } from '../src/common/editor/engine/clip-scheduler.ts';
+import { MockAudioContext } from './helpers/mock-audio-context.js';
 import { createBoundarySnapIndex, resolveBoundarySnap } from '../src/common/editor/ui/timeline/boundary-snap.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -127,6 +129,27 @@ test('streamed repetitions seek correctly even after a split has been moved to f
 	const plans = buildClipSchedulePlans({ project: { clips: [clip], tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }] }, sources: new Map(), chunkSources: new Map([['source', chunkSource]]),
 		trackInputs: new Map([['track', {} as AudioNode]]), fromFrame: 0, toFrame: 175, sampleRate: 100 });
 	assert.deepEqual(plans.map(plan => [plan.segmentStart, plan.segmentEnd, plan.offsetFrame]), [[0,75,70], [75,175,20]]);
+});
+
+test('bounded loop PCM is retained across schedules and invalidated by a source replacement', async () => {
+	const context = new MockAudioContext();
+	const clip = { ...looped, sourceDurationFrames: 100 };
+	let reads = 0;
+	const provider = (value: number) => ({ channelCount: 1, sampleRate: 48_000, frameCount: 1000, chunkFrames: 1000, immutablePcm: true,
+		readStorageChunk: () => { reads++; return [new Float32Array(1000).fill(value)]; } });
+	const options = { context: context as unknown as BaseAudioContext, sampleRate: 48_000, contextStartTime: 0,
+		project: { clips: [clip], tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }] }, sources: new Map(),
+		trackInputs: new Map([['track', context.destination as unknown as AudioNode]]), fromFrame: 100, toFrame: 450,
+		reversedBuffers: new WeakMap<AudioBuffer, AudioBuffer>(), sourceResolver: null };
+	const chunkSources = new Map([['source', provider(0.25)]]);
+	await scheduleProjectClips({ ...options, chunkSources, activeSources: new Set(), allNodes: [] });
+	await scheduleProjectClips({ ...options, chunkSources, fromFrame: 150, activeSources: new Set(), allNodes: [] });
+	assert.equal(reads, 1);
+	assert.ok(context.bufferSources[0]?.buffer === context.bufferSources[1]?.buffer);
+	chunkSources.set('source', provider(0.5));
+	await scheduleProjectClips({ ...options, chunkSources, activeSources: new Set(), allNodes: [] });
+	assert.equal(reads, 2);
+	assert.equal(context.bufferSources[2]?.buffer.getChannelData(0)[0], 0.5);
 });
 
 test('the loop pointer snaps full repeats but preserves partial repeats outside the snap tolerance', () => {

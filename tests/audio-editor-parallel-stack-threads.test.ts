@@ -118,7 +118,7 @@ test('real workers deliver every block in order and keep distinct tracks sample 
 	}
 });
 
-test('production worker entry clones prepared EQ WASM, acknowledges start and renders on its thread', { timeout: 10_000 }, async () => {
+test('one production worker renders two fresh EQ generations on its thread', { timeout: 10_000 }, async () => {
 	const parametricEqWasmModule = await WebAssembly.compile(await readFile(new URL('../src/common/editor/parametric-eq/parametric-eq.wasm', import.meta.url)));
 	const track = { id: 'track', type: 'audio', channelCount: 2,
 		effects: [{ id: 'eq', type: 'parametric-eq', params: { outputGain: 0, bands: [] } }] };
@@ -132,32 +132,33 @@ test('production worker entry clones prepared EQ WASM, acknowledges start and re
 			] },
 	};
 	const plan = compileParallelStackPlan(project, { sampleRate: 48_000, workerCount: 1, parametricEqWasmModule });
-	const shared = createParallelStackBuffers({ generation: 9, planeCount: plan.planeCount, taskCount: plan.tasks.length, workerCount: plan.workerCount });
-	const views = createParallelStackViews(shared);
 	const worker = new Worker(new URL('./fixtures/parallel-stack-worker-adapter.ts', import.meta.url));
 	const receive = async (): Promise<ParallelWorkerMessage> => (await once(worker, 'message'))[0] as ParallelWorkerMessage;
 	try {
 		assert.equal((await receive()).type, 'installed');
-		const prepared = receive();
-		worker.postMessage({ type: 'prepare', shared, plan, workerIndex: 0, parametricEqWasmModule });
-		assert.deepEqual(await prepared, { type: 'ready', generation: 9, workerIndex: 0 });
-		startParallelStackBuffers(shared);
-		const started = receive();
-		worker.postMessage({ type: 'start' });
-		assert.deepEqual(await started, { type: 'started', generation: 9, workerIndex: 0 });
-		assert.equal(Atomics.load(views.control, views.workerStateIndex(0)), 1);
-		const bank = claimParallelStackBank(views, 0);
-		assert.ok(bank);
-		for (const input of plan.inputPlaneIndices[0]) bank.planes[input].fill(.25);
-		publishParallelStackBank(views, bank);
-		await waitUntil(() => bank.state() === ParallelStackBankState.Complete || views.status() === ParallelStackStatus.Faulted);
-		assert.equal(views.status(), ParallelStackStatus.Running);
-		for (const output of plan.outputPlaneIndices[0]) assert.ok(bank.planes[output].every((sample) => sample === .25));
-		const stopped = receive();
-		stopParallelStackBuffers(shared);
-		assert.deepEqual(await stopped, { type: 'stopped', generation: 9, workerIndex: 0 });
+		for (const [generation, inputLevel] of [[9, 0.25], [10, 0.75]] as const) {
+			const shared = createParallelStackBuffers({ generation, planeCount: plan.planeCount, taskCount: plan.tasks.length, workerCount: plan.workerCount });
+			const views = createParallelStackViews(shared);
+			const prepared = receive();
+			worker.postMessage({ type: 'prepare', shared, plan, workerIndex: 0, parametricEqWasmModule });
+			assert.deepEqual(await prepared, { type: 'ready', generation, workerIndex: 0 });
+			startParallelStackBuffers(shared);
+			const started = receive();
+			worker.postMessage({ type: 'start' });
+			assert.deepEqual(await started, { type: 'started', generation, workerIndex: 0 });
+			assert.equal(Atomics.load(views.control, views.workerStateIndex(0)), 1);
+			const bank = claimParallelStackBank(views, 0);
+			assert.ok(bank);
+			for (const input of plan.inputPlaneIndices[0]) bank.planes[input].fill(inputLevel);
+			publishParallelStackBank(views, bank);
+			await waitUntil(() => bank.state() === ParallelStackBankState.Complete || views.status() === ParallelStackStatus.Faulted);
+			assert.equal(views.status(), ParallelStackStatus.Running);
+			for (const output of plan.outputPlaneIndices[0]) assert.ok(bank.planes[output].every(sample => sample === inputLevel));
+			const stopped = receive();
+			stopParallelStackBuffers(shared);
+			assert.deepEqual(await stopped, { type: 'stopped', generation, workerIndex: 0 });
+		}
 	} finally {
-		stopParallelStackBuffers(shared);
 		await worker.terminate();
 	}
 });

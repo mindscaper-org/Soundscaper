@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { AudioNodeArray } from './audio-node-utils.ts';
+import { releaseTransientNodes, type AudioNodeArray } from './audio-node-utils.ts';
 import { disposeEffectNodeBindings } from './effect-rack.ts';
 
 interface DisposableAudioGraph {
@@ -34,10 +34,10 @@ export function disposeGraphSources(graph: DisposableAudioGraph, stopSources: bo
 		}
 	}
 	const transientNodes = graph.nodes?.transientNodes;
-	for (const node of [...(transientNodes || [])].reverse()) {
-		disposeEffectNodeBindings(node);
-		try { node.disconnect(); } catch { /* It may already be disconnected. */ }
+	if (transientNodes) {
+		const nodes = [...transientNodes].reverse();
+		for (const node of nodes) disposeEffectNodeBindings(node);
+		releaseTransientNodes(transientNodes, nodes);
 	}
-	transientNodes?.clear();
 	graph.sources?.clear?.();
 }

@@ -8,6 +8,7 @@ import { inheritTrackFolderMediaStateProjectionV12, projectTrackFolderMediaState
 import { resolveProjectGraphSelection } from './project-graph-selection.ts';
 import { resolveTimePitchPlaybackProject } from '../clip-time-pitch-playback-projection.ts';
 import { capturePlaybackSourceResolver } from './playback-source-resolver.ts';
+import { discardCachedCutPreview } from './cut-preview.ts';
 import { preloadPlaybackWorklets } from './playback-worklet-preload.ts';
 import { discardWarmPlaybackMixer } from './warm-playback-mixer.ts';
 import { throwIfAborted } from './async-utils.ts';
@@ -20,6 +21,7 @@ loadProject(project, sourceBuffers = new Map(), options = {}) {
 		throwIfAborted(options.signal);
 		this[ENGINE_CANCEL_SCRUB]();
 		this[ENGINE_HALT_GRAPH]();
+		discardCachedCutPreview(this);
 		discardWarmPlaybackMixer(this);
 		const mediaProject = project ? projectTrackFolderMediaStateV12(project) : project;
 		const resolvedProject = mediaProject?.schemaVersion

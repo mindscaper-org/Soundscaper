@@ -92,3 +92,11 @@ prepare a replacement, including while the previous project is playing. Project
 and context changes retire outdated nodes. Native effects with opaque state,
 graphs with latency-compensation buffers, and the parallel worker backend use
 separate run graphs.
+
+Clip envelope and fade data are reused across schedules. Source nodes remain
+one-shot. The realtime context retains bounded pools of disconnected clip gain
+chains and stream worklets. Reopening a stream allocates a fresh packet channel
+and stream ID. Immutable chunk providers can reuse bounded, materialized loop PCM.
+Cut Preview retains one bounded result for the loaded document and its source
+generation. Stopping transport invalidates old strip measurements while their
+worker stays idle until the next run or engine disposal.

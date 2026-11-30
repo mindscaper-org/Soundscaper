@@ -3,6 +3,7 @@ import { stagePlaybackOutput } from './playback-graph-output.ts';
 import { inheritParallelStackPlayback } from './parallel-stack-playback.ts';
 import { inheritPlaybackSourceResolver } from './playback-source-resolver.ts';
 import { disposePlaybackFrequencyOutput } from './playback-frequency-range.ts';
+import { discardCachedCutPreview } from './cut-preview.ts';
 import { discardWarmPlaybackMixer, inheritWarmPlaybackMixer, promoteWarmPlaybackMixer } from './warm-playback-mixer.ts';
 import { ENGINE_START_TICKER, ENGINE_SCHEDULE_LOOP_AHEAD, ENGINE_CANCEL_SCRUB, ENGINE_HALT_GRAPH } from './runtime-symbols.ts';
 import type { EngineLoadProjectOptions, EngineSourceBufferInput } from './public-api.ts';
@@ -60,6 +61,7 @@ export function createProjectRefreshCandidate(engine: EngineRuntimeHost, project
 			engine.masterLoudnessMeterChannelWeights = target.masterLoudnessMeterChannelWeights;
 			engine.masterLoudnessMeterError = target.masterLoudnessMeterError;
 			for (const key of committedKeys) Reflect.set(engine, key, target[key]);
+			discardCachedCutPreview(engine);
 			promoteWarmPlaybackMixer(engine, target.graph);
 			promoted = true;
 			return previousMeter && previousMeter !== replacementMeter ? () => previousMeter.dispose() : undefined;

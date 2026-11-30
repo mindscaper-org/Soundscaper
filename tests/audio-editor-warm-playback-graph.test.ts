@@ -3,15 +3,16 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { enablePlaybackWorkletPreload } from '../src/common/editor/engine/playback-worklet-preload.ts';
+import type { EngineRuntimeOptions } from '../src/common/editor/engine/lifecycle.ts';
 import type { EngineAudioContext } from '../src/common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../src/common/editor/engine/runtime-class.ts';
 import type { EngineRuntimeHost } from '../src/common/editor/engine/runtime-types.ts';
 import type { EngineProject, EngineTrack } from '../src/common/editor/engine/types.ts';
 import { createRackProject, MockAudioWorkletNode } from './helpers/audio-editor-runtime-harness.js';
-import { MockAudioBuffer, MockAudioContext } from './helpers/mock-audio-context.js';
+import { MockAudioBuffer, MockAudioContext, MockChunkStreamClient } from './helpers/mock-audio-context.js';
 import { waitFor } from './helpers/async-test-control.ts';
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, options: EngineRuntimeOptions = {}) {
 	const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'AudioWorkletNode');
 	Object.defineProperty(globalThis, 'AudioWorkletNode', { configurable: true, value: MockAudioWorkletNode });
 	t.after(() => {
@@ -19,7 +20,7 @@ function fixture(t: TestContext) {
 		else Reflect.deleteProperty(globalThis, 'AudioWorkletNode');
 	});
 	const context = new MockAudioContext();
-	const engine = createAudioEditorEngine({ audioContextFactory: () => context as unknown as EngineAudioContext,
+	const engine = createAudioEditorEngine({ ...options, audioContextFactory: () => context as unknown as EngineAudioContext,
 		monotonicNow: () => context.currentTime * 1000 });
 	enablePlaybackWorkletPreload(engine);
 	t.after(async () => { await engine.dispose(); });
@@ -83,6 +84,39 @@ test('scrub grains, a playing seek and replay share the prebuilt effect rack', a
 	await waitFor(() => context.bufferSources.length === 4, 'the seek to start a new source');
 	assert.equal(currentGraph()?.trackInputs.get('track'), input);
 	assert.equal(context.workletNodes.length, 1);
+});
+
+test('a gained clip reuses its gain chain while stopped sources retire independently', async t => {
+	const { context, engine, project, buffers } = fixture(t);
+	engine.loadProject({ ...project, clips: project.clips?.map(clip => ({ ...clip, gain: 0.5 })) }, buffers);
+	await engine.play();
+	const first = context.bufferSources[0]!;
+	const input = first.connections[0];
+	assert.ok(input);
+	engine.stop();
+	await engine.play();
+	const second = context.bufferSources[1]!;
+	assert.ok(second.connections[0] === input, "the second source connects to the retained gain chain");
+	first.onended?.();
+	assert.ok(second.connections[0] === input, "the second source connects to the retained gain chain");
+	assert.equal(input.connections.length, 1, 'a retired source cannot disconnect a reused chain');
+});
+
+test('successive streamed scrub windows reconfigure a retained worklet', async t => {
+	const streamClient = Object.assign(new MockChunkStreamClient(), { reusableOutputNodes: true });
+	const { context, engine, project } = fixture(t, { chunkStreamClient: streamClient });
+	engine.loadProject(project, new Map(), { chunkSources: new Map([['source-1', {
+		channelCount: 2, frameCount: 4_800, chunkFrames: 4_800, sampleRate: 48_000,
+		readStorageChunk: () => [new Float32Array(4_800), new Float32Array(4_800)],
+	}]]) });
+	await engine.scrub(200, { durationMs: 16 });
+	context.currentTime = 0.02;
+	await engine.scrub(600, { durationMs: 16 });
+	assert.equal(streamClient.opens.length, 2);
+	assert.equal(streamClient.handles[0]?.cancelled, true);
+	assert.equal(streamClient.opens[0]?.outputPort, streamClient.opens[1]?.outputPort);
+	assert.deepEqual(streamClient.opens.map((open: { startFrame: number }) => open.startFrame), [200, 600]);
+	assert.equal(context.workletNodes.filter(node => node.name === 'kw-audio-chunk-stream').length, 1);
 });
 
 test('a playing edit replaces the old graph once, then Stop and Play reuse its mixer', async t => {
