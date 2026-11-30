@@ -219,7 +219,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		}
 		const midiClips = midiInstrument && trackClips.map(clip => {
 			const score = readMidiClip(clip);
-			if (!score) return unsupported('audio clips on a MIDI instrument track');
+			if (!score) return undefined;
 			// Reverse acts on the synthesized signal, including its envelopes and tails.
 			// Warp also acts on source samples and needs the original synthesized audio.
 			if (!instrument || (timelineOnly && (clip.reversed || clip.warpMap || readClipLoop(clip)))) return undefined;

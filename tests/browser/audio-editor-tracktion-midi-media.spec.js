@@ -5,7 +5,7 @@ import { expect, test } from './audio-editor-test-fixtures.js';
 import { midiInstrument, midiInstrumentLabel, selectMidiOption } from './audio-editor-midi-controls.js';
 import {
 	bootEditor, chooseExportProjectFileAction, chooseNestedCommandAction, clipByName, closeClipProperties, collectClientErrors,
-	disableNativeSavePicker, importFiles, openClipProperties,
+	disableNativeSavePicker, importFiles, openClipProperties, openSourceMonitor,
 } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
@@ -13,6 +13,23 @@ import { observeTracktionRenders } from './helpers/tracktion-render-observation.
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
 
 test.use({ bypassCSP: true });
+
+test('Source editor can export processed audio on a MIDI instrument track', async ({ page }) => {
+	const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)], false);
+	await selectInstrument(page, editor, clip, 'sine');
+	const before = await exportSamples(page, editor);
+	assertTone(before, 12_000, 440);
+	const properties = await openSourceMonitor(page, editor, clip);
+	const waveform = properties.getByRole('region', { name: 'Source waveform', exact: true });
+	await waveform.focus();
+	await waveform.press('Control+a');
+	await chooseNestedCommandAction(page, editor, 'Effect', ['Special', 'Invert']);
+	await expect(editor.locator('[data-status]')).toHaveText('Applied the Audacity effect.', { timeout: 20_000 });
+	await closeClipProperties(properties);
+	const after = await exportSamples(page, editor);
+	expect(after).toHaveLength(before.length);
+	assertTone(after, 12_000, 440);
+});
 
 test('the existing Reverse control sends synthesized MIDI audio to Tracktion playback and export', async ({ page }) => {
 	const { editor, clip } = await setup(page, [note('low', 69, 0, 12_000), note('high', 81, 36_000, 12_000)]);
