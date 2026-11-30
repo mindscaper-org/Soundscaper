@@ -29,12 +29,14 @@ public:]=] patched "${code}")
     if (! state.getChildWithName ("SOUNDSCAPERMIDIFADES").isValid())
         return;
 
+    // A converted score can use sixteen channels on each of its 256 SMF ports.
+    constexpr size_t maximumExtraChannels = 256 * 16 - 1;
     std::vector<juce::ValueTree> channels;
     for (auto child : state)
         if (child.hasType ("SOUNDSCAPERMIDICHANNEL"))
         {
             auto sequence = child.getChildWithName (IDs::SEQUENCE);
-            if (! sequence.isValid() || channels.size() == 15)
+            if (! sequence.isValid() || channels.size() == maximumExtraChannels)
                 return;
             channels.push_back (sequence);
         }

@@ -29,7 +29,7 @@ import { legacyTracktionClipRack, legacyTracktionEffects, type DenoiseInsert } f
 import { legacyTracktionClipEnvelope, legacyTracktionFades } from './tracktion-legacy-fades.ts';
 import { legacyTracktionMarkers } from './tracktion-legacy-markers.ts';
 import { legacyMidiClips, legacyMidiInstrument, legacyMidiInstrumentPlugin } from './tracktion-legacy-midi.ts';
-import { legacyMidiChannelMix } from './tracktion-legacy-midi-mix.ts';
+import { legacyMidiPorts } from './tracktion-legacy-midi-mix.ts';
 import { legacyMidiNeedsClipSynth } from './tracktion-legacy-midi-notes.ts';
 import { legacyMidiClipTiming } from './tracktion-legacy-midi-timing.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
@@ -229,11 +229,12 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 				if (timelineOnly) return undefined;
 				unsupported('MIDI clip’s formant-preserving transform');
 			}
-			return { score, timing, mix: legacyMidiChannelMix(score, clip, source, timing) };
+			const ports = legacyMidiPorts(score, clip, source, timing);
+			return { ports, timing, needsClipSynth: ports.length > 1 || ports.some(port => port.mix || legacyMidiNeedsClipSynth(port.score)) };
 		});
 		const clipSynth = instrument && (midiRacks.size > 0
-			|| midiClips?.some(midi => !midi || midi.mix || midi.timing.oscillatorRate !== 1
-				|| midi.timing.transpose !== 0 || legacyMidiNeedsClipSynth(midi.score))
+			|| midiClips?.some(midi => !midi || midi.needsClipSynth || midi.timing.oscillatorRate !== 1
+				|| midi.timing.transpose !== 0)
 			|| trackClips.some(clip => clip.fadeInFrames || clip.fadeOutFrames
 			|| clip.gain !== 1 || clip.envelope.length || crossfades?.has(clip.id)));
 		const synth = instrument && !clipSynth ? legacyMidiInstrumentPlugin(instrument.waveform, nextId()) : '';
@@ -257,8 +258,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 				midiFallbacks.add(clip.sourceId);
 				const rack = midiRacks.get(clip.id);
 				if (rack && rack.tail > 0) hasClipTails = true;
-				return legacyMidiClips(project, clip, midi.score, instrument, nextId, { groupID, varispeed, timing: midi.timing,
-					...(clipSynth && { clipSynth: true, crossfades: crossfades?.get(clip.id), rack, mix: midi.mix }),
+				return legacyMidiClips(project, clip, midi.ports, instrument, nextId, { groupID, varispeed, timing: midi.timing,
+					...(clipSynth && { clipSynth: true, crossfades: crossfades?.get(clip.id), rack }),
 					nativeBeatAtTime: dynamicMusicalTiming ? tempoSequence.beatAtTime : undefined });
 			}
 			if (!midiInstrument && readMidiClip(clip)) unsupported('MIDI clips without a supported instrument');

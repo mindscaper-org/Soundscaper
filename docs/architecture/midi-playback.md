@@ -158,8 +158,10 @@ publishes the corresponding source in the same edit. Older multichannel
 projects retain their authored events and playback.
 
 Imported MIDI ports retain separate controller namespaces for every instrument
-engine. Library and native instruments use one isolated synth per note-bearing
-destination and sum their output. Native event preparation stays on the worker,
+engine. Tracktion’s built-in instruments give each note-bearing port and
+channel its own oscillator and sum them before the clip rack. Library and
+native instruments use one isolated synth per note-bearing destination and sum
+their output. Native event preparation stays on the worker,
 including destination separation and seek state. The MIDI export channel map
 rewrites the projected note and channel messages in the file. The project and
 its sources keep their authored routing.

@@ -2,23 +2,34 @@
 
 import { midiBuiltinChannelCount, midiPanGains } from '../common/editor/engine/midi-channel-pan.ts';
 import { compileMidiExpression, midiExpressionStateIndex, type MidiExpressionState } from '../common/editor/engine/midi-expression.ts';
+import { splitMidiInstrumentPorts } from '../common/editor/engine/midi-instrument-ports.ts';
 import type { MidiClipData } from '../common/editor/midi-model.ts';
 import type { AudioClipLeaf, AudioSourceLeaf } from '../common/editor/project-media-types.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 import type { LegacyMidiClipTiming } from './tracktion-legacy-midi-timing.ts';
 
-/** Compile only the controls that need a sample-domain stage after 4OSC. */
-export function legacyMidiChannelMix(score: MidiClipData, clip: AudioClipLeaf, source: AudioSourceLeaf,
-	{ framesPerSecond, offset }: LegacyMidiClipTiming): ReadonlyMap<number, string> | undefined {
+export interface LegacyMidiPort {
+	readonly score: MidiClipData;
+	readonly mix: ReadonlyMap<number, string> | undefined;
+}
+
+export function legacyMidiPorts(score: MidiClipData, clip: AudioClipLeaf, source: AudioSourceLeaf,
+	timing: LegacyMidiClipTiming): readonly LegacyMidiPort[] {
 	const pan = source.channelCount === 2 && midiBuiltinChannelCount(score) === 2;
+	return splitMidiInstrumentPorts(score).map(part => ({ score: part, mix: legacyMidiChannelMix(part, clip, pan, timing) }));
+}
+
+/** Compile only the controls that need a sample-domain stage after 4OSC. */
+function legacyMidiChannelMix(score: MidiClipData, clip: AudioClipLeaf, pan: boolean,
+	{ framesPerSecond, offset }: LegacyMidiClipTiming): ReadonlyMap<number, string> | undefined {
 	const events = score.interchange?.events.filter(event => {
 		if ((event.status & 0xf0) !== 0xb0) return false;
 		const controller = event.data[0];
 		return controller === 7 || controller === 11 || controller === 121 || (pan && controller === 10);
 	});
-	if (!events?.length) return undefined;
+	if (!pan && !events?.length) return undefined;
 
-	const timelines = compileMidiExpression(events);
+	const timelines = compileMidiExpression(events ?? []);
 	const mixes = new Map<number, string>();
 	for (const channel of new Set(score.notes.map(note => note.channel))) {
 		const points = mixPoints(timelines[channel]!.states, clip, framesPerSecond, pan);
