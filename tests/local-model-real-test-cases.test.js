@@ -82,6 +82,7 @@ test('model guides state their purpose and collapse implementation test detail b
 		assert.ok(page.indexOf(documentation.summary, purposeHeading) > purposeHeading);
 		assert.match(page, /<details id="what-the-packaged-test-checks">\n<summary>[^<]+<\/summary>/u);
 		assert.doesNotMatch(page, /<details[^>]*\bopen\b/u);
+		assert.doesNotMatch(page, /^Input: (?:undefined)?$/mu, `${entry.modelId} needs a test fixture description.`);
 	}
 });
 

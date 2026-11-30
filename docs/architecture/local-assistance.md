@@ -33,7 +33,7 @@ document and retire when that document is replaced.
 | Runtime family | Current responsibility |
 | --- | --- |
 | Sherpa ONNX | Parakeet speech recognition, Silero voice-activity detection, the pyannote/ERes2Net diarization pair, GTCRN/DPDFNet enhancement, and VoxLock voice isolation |
-| ONNX Runtime | Alignment, enhancement, separation, tagging, beats, accurate shots, detection, saliency, OCR, text/image embeddings, and Kokoro speech synthesis |
+| ONNX Runtime | Alignment, enhancement, VoiceFixer restoration, Basic Pitch music transcription, separation, tagging, beats, accurate shots, detection, saliency, OCR, text/image embeddings, and Kokoro speech synthesis |
 | whisper.cpp | Multilingual Whisper recognition through a fixed-argument, no-shell CLI |
 | llama.cpp | Optional Qwen editorial generation with grammar-constrained JSON |
 | Kokoro offline G2P | Pronunciation preprocessing, including GPU-capable learned English Tok2Vec/tagger inference |
@@ -43,7 +43,7 @@ Target packages generate and authenticate Sherpa ONNX 2.0.1, ONNX
 Runtime 1.29.0, whisper.cpp v1.9.3, and llama.cpp b10509 closures for the five
 maintained desktop targets: macOS ARM64, Linux x64 and ARM64, and Windows x64
 and ARM64. Every newly built neural runtime provides a GPU option and portable
-CPU fallback. All 25 catalog models use one of these four neural runtime families;
+CPU fallback. The catalog models use these four neural runtime families;
 the separate Kokoro G2P helper also accelerates its learned English POS models.
 New runtime archives authenticate the available providers per target:
 
@@ -224,10 +224,10 @@ published through the shared MIDI queue. Original audio is retained; the MIDI
 track's standard text metadata retains the model, result and source digests.
 Framescaper does not offer this operation.
 
-Basic Pitch's source candidate is not installation authority. The asset release
-workflow must verify public readback before generating an offered catalog entry;
-the generated licensing row, receipt, execution case and model instructions are
-reviewed and committed together. See [model publication](../operations/local-models/publish.md).
+The asset release workflow verifies Basic Pitch and VoiceFixer public readback
+before generating their offered catalog entries. The licensing rows, receipts,
+execution cases and model instructions are reviewed and committed together.
+See [model publication](../operations/local-models/publish.md).
 
 The versioned, digest-pinned catalog is the authority for what Model Manager
 may offer. It binds each model id and version to its upstream revision,
@@ -252,9 +252,9 @@ publication, artifact digest, runtime/platform compatibility, selected-media
 authority, storage integrity, consent, and result authentication stay fail
 closed when the feature is used.
 
-The catalog currently offers 25 published model identities. Models and native
-engines remain outside ASAR, auto-update payloads, the Pages bundle, and
-JavaScript chunks. The full catalog is not installed with the application.
+Model Manager installs the user-selected models from the catalog on demand.
+Models and native engines remain outside ASAR, auto-update payloads, the Pages
+bundle, and JavaScript chunks.
 
 ## Model lifecycle
 

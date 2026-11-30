@@ -16,6 +16,7 @@ const WINDOWS_REQUIREMENT = 'On Windows, install the latest supported [Microsoft
 const FIXTURES = Object.freeze({
 	'speech-16khz': 'A public-domain excerpt from John F. Kennedy’s inaugural address, with a second of silence added at each end, prepared as mono audio at 16 kHz.',
 	'noisy-speech-48khz': 'A public-domain excerpt from John F. Kennedy’s inaugural address resampled to mono 48 kHz, with added reproducible hiss.',
+	'clipped-speech-48khz': 'A public-domain excerpt from John F. Kennedy’s inaugural address resampled to mono 48 kHz, with reproducible hiss and hard clipping at 8% of full scale.',
 	'visual-subject-frames': 'Two photographs: the public-domain NASA portrait of astronaut Eileen Collins and the CC0 Chelsea cat photograph. Each is fitted into a separate frame with explicit source-frame timing, giving the detectors a human face and a clear object.',
 	'visual-text-frames': 'Frames with the high-contrast words “LOCAL MODEL TEST”, with explicit source-frame timing.',
 	'transcript-text': 'A short nonempty text passage supplied to the real tokenizer and embedding network.',
