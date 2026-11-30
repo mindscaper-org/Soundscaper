@@ -53,6 +53,21 @@ Session::~Session()
 #endif
 }
 
+int Session::setPlaybackWorkers(int workers)
+{
+	if (workers < 0 || workers > 8 || isPlaying() || isRecording())
+		throw std::invalid_argument("Stop Tracktion playback and recording before setting its audio worker limit");
+	auto& engine = state->engine;
+	auto& behaviour = static_cast<SessionBehaviour&>(engine.getEngineBehaviour());
+	const auto cpus = std::clamp(workers + 1, 1, std::max(1, juce::SystemStats::getNumCpus()));
+	if (behaviour.audioCPUs != cpus)
+	{
+		behaviour.audioCPUs = cpus;
+		engine.getDeviceManager().updateNumCPUs();
+	}
+	return cpus - 1; // Tracktion also runs graph tasks on the audio callback thread.
+}
+
 void Session::preparePlayback(int blockFrames, bool monoInput, int deviceSampleRate)
 {
 	auto& s = *state;

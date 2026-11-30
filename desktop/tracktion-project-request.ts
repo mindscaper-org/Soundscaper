@@ -61,6 +61,7 @@ const fields = {
 	transportStatus: ['kind', 'sessionId'],
 	transportObservation: ['kind', 'sessionId'],
 	prepareOutput: ['kind', 'sessionId'],
+	setPlaybackWorkers: ['kind', 'sessionId', 'workers'],
 	prepareHostedOutput: ['kind', 'sessionId', 'sampleRate'],
 	readHostedOutput: ['kind', 'sessionId', 'blocks'],
 	completeHostedPlayback: ['kind', 'sessionId'],
@@ -226,6 +227,9 @@ export function readTracktionProjectRequest(value: unknown): TracktionProjectCom
 	}
 	if ((kind === 'create' || kind === 'prepareHostedOutput') && !isTracktionHostedOutputRate(request.sampleRate)) {
 		throw new TypeError('Invalid Tracktion sample rate.');
+	}
+	if (kind === 'setPlaybackWorkers' && Number(request.workers) > 8) {
+		throw new RangeError('The Tracktion worker count is out of range.');
 	}
 	if (kind === 'readHostedOutput' && (Number(request.blocks) < 1 || Number(request.blocks) > TRACKTION_HOSTED_OUTPUT_MAX_BLOCKS)) {
 		throw new RangeError('The Tracktion hosted output read is out of range.');

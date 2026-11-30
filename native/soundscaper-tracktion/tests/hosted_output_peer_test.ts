@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -22,6 +22,59 @@ import type { TracktionTransportView } from '../../../src/soundscaper/tracktion-
 import { tracktionRackEffectId, tracktionRackSettings } from '../../../src/soundscaper/tracktion-rack-settings-contract.ts';
 import { multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { pcm16Fixture, wavFixture } from './wave_fixture.ts';
+
+test('Tracktion changes playback worker limits while stopped and keeps the effected PCM identical', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000;
+	const source = { id: 'worker-audio', sampleRate, frameCount: 4_096, channelCount: 2 };
+	const tracks = [1, 2, 3, 4].map(index => ({ id: `track-${index}`, type: 'audio' as const, clipIds: [`clip-${index}`],
+		effects: [{ id: `tremolo-${index}`, type: 'tremolo' as const, enabled: true, params: { rate: index, depth: .5 } }] }));
+	const project = createSoundscaperProject({ sampleRate, sources: [source], tracks,
+		clips: tracks.map(track => ({ id: track.clipIds[0], sourceId: source.id, durationFrames: source.frameCount })) });
+	const { edit, media } = buildLegacyTracktionEdit(project);
+	const item = media.get(source.id);
+	assert.ok(item);
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-workers-'));
+	try {
+		const directory = join(root, 'edit');
+		await mkdir(join(directory, 'media'), { recursive: true });
+		await Promise.all([writeFile(join(directory, item.path), pcm16Fixture([.05, -.06].map(x => new Float32Array(source.frameCount).fill(x)), sampleRate)),
+			writeFile(join(directory, 'project.tracktionedit'), edit)]);
+		const listen = async (workers: number) => {
+			const peer = launchTracktionPeer({ executable, projectDirectory: directory, exchangeDirectory: join(root, `exchange-${workers}`),
+				stateDirectory: join(root, `state-${workers}`), mode: 'open' });
+			try {
+				await assert.rejects(peer.request({ kind: 'setPlaybackWorkers', workers: 9 }), /worker count/u);
+				const actual = await peer.request({ kind: 'setPlaybackWorkers', workers });
+				assert.ok(actual.workerCount <= workers);
+				if (availableParallelism() > workers) assert.equal(actual.workerCount, workers);
+				let ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate });
+				for (let attempt = 0; !ready.ready && attempt < 100; attempt++) {
+					await setTimeout(20);
+					ready = await peer.request({ kind: 'prepareHostedOutput', sampleRate });
+				}
+				assert.equal(ready.ready, true);
+				assert.equal((await peer.request({ kind: 'play', frame: 0 })).playing, true);
+				await assert.rejects(peer.request({ kind: 'setPlaybackWorkers', workers }), /Stop Tracktion playback/u);
+				const { pcm, frames } = await peer.request({ kind: 'readHostedOutput', blocks: 16 });
+				assert.equal(frames, 2_048);
+				await peer.request({ kind: 'stop' });
+				assert.equal((await peer.request({ kind: 'setPlaybackWorkers', workers: 0 })).workerCount, 0);
+				return Buffer.from(pcm, 'base64');
+			} finally { await peer.close(); }
+		};
+		const serial = await listen(0);
+		const parallel = await listen(2);
+		let energy = 0;
+		for (let i = 0; i < serial.length; i += 4) {
+			const sample = serial.readFloatLE(i);
+			energy += sample * sample;
+			assert.ok(Math.abs(sample - parallel.readFloatLE(i)) < 1e-6, `byte ${i}: ${sample} and ${parallel.readFloatLE(i)}`);
+		}
+		assert.ok(energy > 20);
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test('Tracktion changes the saved Limiter ceiling without restarting audio or release', async () => {
 	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;

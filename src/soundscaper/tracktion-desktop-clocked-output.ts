@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { raceAbortableRead } from '../common/foundation/abort-race.ts';
+import { readParallelStackPreferences } from '../common/editor/engine/parallel-stack-preferences.ts';
 import { TRACKTION_BLOCK_FRAMES, TracktionAudioQueue } from './tracktion-audio-queue.ts';
 import { TRACKTION_HOSTED_OUTPUT_MAX_BLOCKS } from './tracktion-hosted-output-contract.ts';
 import type { TracktionProjectBridge, TracktionProjectCommand } from './tracktion-project-contract.ts';
@@ -11,6 +12,7 @@ type Run = {
 	readonly sessionId: string;
 	readonly abort: AbortController;
 	readonly output: TracktionAudioQueue;
+	readonly pipelineFrames: number | undefined;
 	ended: boolean;
 	timer?: ReturnType<typeof setTimeout>;
 };
@@ -29,7 +31,7 @@ export function createTracktionDesktopClockedOutput(request: TracktionProjectBri
 	}
 
 	async function fill(run: Run): Promise<void> {
-		const blocks = Math.min(TRACKTION_HOSTED_OUTPUT_MAX_BLOCKS, run.output.writableBlocks());
+		const blocks = Math.min(TRACKTION_HOSTED_OUTPUT_MAX_BLOCKS, run.output.writableBlocks(run.pipelineFrames));
 		if (!blocks) return;
 		const { pcm, frames, ended } = await request({ kind: 'readHostedOutput', sessionId: run.sessionId, blocks });
 		if (active !== run) return;
@@ -68,7 +70,9 @@ export function createTracktionDesktopClockedOutput(request: TracktionProjectBri
 		if (signal.aborted) await audio.close();
 		signal.throwIfAborted();
 		const gate = createTracktionStartGate(context);
-		const run = active = { sessionId, abort: new AbortController(), output: new TracktionAudioQueue(audio.outputBuffer()), ended: false };
+		const { enabled, pipelineFrames } = readParallelStackPreferences();
+		const run = active = { sessionId, abort: new AbortController(), output: new TracktionAudioQueue(audio.outputBuffer()),
+			pipelineFrames: enabled ? pipelineFrames : undefined, ended: false };
 		const pending = AbortSignal.any([signal, run.abort.signal]);
 		const prepare = ((command: TracktionProjectCommand) => request(command.kind === 'prepareOutput'
 			? { ...command, kind: 'prepareHostedOutput', sampleRate: context.sampleRate } : command)) as TracktionProjectBridge['request'];

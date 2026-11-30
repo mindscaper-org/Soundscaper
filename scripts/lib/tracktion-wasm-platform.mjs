@@ -41,7 +41,11 @@ export function prepareTracktionWasmPlatform(workspace, platformSources) {
 	patch(core, '#elif JUCE_WASM\n #include "native/juce_SystemStats_wasm.cpp"',
 		`#elif JUCE_WASM\n #include "native/juce_CommonFile_linux.cpp"\n ${install('juce_core', 'juce_headless_core')}\n #include "native/juce_SystemStats_wasm.cpp"`);
 	patch(core, ' #if JUCE_WASM\n  #include <stdio.h>',
-		' #if JUCE_WASM\n  #include <dirent.h>\n  #include <fnmatch.h>\n  #include <sys/mman.h>\n  #include <sys/statvfs.h>\n  #include <stdio.h>');
+		' #if JUCE_WASM\n  #include <dirent.h>\n  #include <emscripten/threading.h>\n  #include <fnmatch.h>\n  #include <sys/mman.h>\n  #include <sys/statvfs.h>\n  #include <stdio.h>');
+	// Tracktion caps graph workers using JUCE's system CPU count. Keep room in
+	// the preallocated WASM pool for commands, file I/O and other engine threads.
+	patch('juce_core/native/juce_SystemStats_wasm.cpp', '    numLogicalCPUs = 1;',
+		'    numLogicalCPUs = jlimit (1, 9, emscripten_num_logical_cores());');
 	const posix = 'juce_core/native/juce_SharedCode_posix.h';
 	// Emscripten supplies directory metadata and mmap over its virtual filesystem.
 	patch(posix, '#if ! JUCE_WASM\nvoid MemoryMappedFile::openInternal', 'void MemoryMappedFile::openInternal');

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { PROJECT_COMMAND_COPY_BY_LOCALE } from '../common/i18n/project-command-copy.js';
+import { readParallelStackPreferences } from '../common/editor/engine/parallel-stack-preferences.ts';
 import type { EngineAudioContext } from '../common/editor/engine/public-api.ts';
 import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 
@@ -162,7 +163,8 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 		}
 		const startsPlayback = request.kind === 'play' || request.kind === 'playSelection';
 		if (startsPlayback || (request.kind === 'seek' && audio.playing)) {
-			const buffers = { output: audio.outputBuffer() };
+			const { enabled, pipelineFrames } = readParallelStackPreferences();
+			const buffers = { output: audio.outputBuffer(), ...(enabled && { pipelineFrames }) };
 			const { id, value } = await sendToProject(request, undefined, buffers).catch(async (error: unknown) => {
 				if (startsPlayback && project === current && !audio.playing) await audio.stop().catch(() => undefined);
 				throw error;

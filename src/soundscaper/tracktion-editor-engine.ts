@@ -14,6 +14,7 @@ import { createTracktionDynamicsAnalysis, createTracktionRackSettingsControl, ty
 import { createTracktionEditorEqControls } from './tracktion-editor-eq-controls.ts';
 import { createTracktionEditorScrub } from './tracktion-editor-scrub.ts';
 import { isTracktionHostedOutputRate } from './tracktion-hosted-output-contract.ts';
+import { createTracktionPlaybackWorkers } from './tracktion-playback-workers.ts';
 import type { TracktionPlaybackBand, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { tracktionTimelineRendering, type TracktionTimelineRenderers } from './tracktion-timeline-rendering.ts';
 import { confirmTracktionStartFrame, startTracktionPlayback, type StartOnCaptureClock } from './tracktion-transport.ts';
@@ -93,6 +94,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 		loop: engine.setLoop.bind(engine), range: engine.setPlayRange.bind(engine), frequency: engine.setPlaybackFrequencyRange.bind(engine),
 		latency: engine.getPlaybackGraphLatencyFrames.bind(engine), audibleStart: engine.getPlaybackAudibleStartTime.bind(engine),
 	};
+	const workers = createTracktionPlaybackWorkers(engine, command => playback.request(command));
 	let active: Readonly<{ project: EngineProject; sessionId: string; rate: number; hostedRate: number | undefined }> | null = null;
 	const automationPreview = createTracktionAutomationPreview(playback, () => active?.sessionId ?? null, serialize,
 		address => hasTracktionEffectAutomationPreview(active?.project, address));
@@ -169,6 +171,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 		clearInterval(timer);
 		timer = undefined;
 		if (!run) return;
+		workers.stopped();
 		run = state === 'paused' ? { ...run, state } : null;
 		automationPreview.clearAll();
 		retireFrequency();
@@ -275,6 +278,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 			const sessionId = await openSession(current, mode === 'naive' ? rate : undefined, signal, clock?.context.sampleRate);
 			if (signal.aborted) return;
 			if (!sessionId) throw new Error('Tracktion cannot play this project.');
+			await workers.prepare(sessionId, signal);
 			const { loop, durationFrames } = existing.state();
 			if (!selection) assertTracktionLoop(loop, rate);
 			const from = existing.position();
@@ -311,6 +315,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 			if (signal.aborted) { await playback.request({ kind: 'stop', sessionId }); return; }
 			selectionRun = select && selection && { from: select.start, start: selection.startFrame, end: select.end };
 			run = { state: 'playing', origin: run?.origin ?? origin, from: origin, rate, mode, ...(clocked && { clocked }) };
+			workers.started(clocked?.context.sampleRate ?? current.sampleRate ?? engine.sampleRate);
 			report(origin);
 			publishState('playing');
 			timer = setInterval(() => observe(sessionId), 50);
@@ -363,8 +368,9 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 		}
 	}
 
-	const methods: Partial<EnginePublicApi> & EngineMixerParameterPreview & EngineRackEffectCommit = {
+	const methods: Partial<EnginePublicApi> & EngineMixerParameterPreview & EngineRackEffectCommit & { isPreparingPlayback(): boolean } = {
 		ownsTimelineAudio: true,
+		isPreparingPlayback: () => start !== null,
 		...tracktionTimelineRendering(() => project, () => existing.state().durationFrames, options,
 			() => stagedSources?.project === project ? stagedSources?.buffers : undefined),
 		...createTracktionEditorEqControls(engine, playback, activePlayingEdit),

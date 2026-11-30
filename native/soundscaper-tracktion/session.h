@@ -236,6 +236,7 @@ public:
 	void seek(Frame);
 	void setLoop(bool enabled, Frame start, Frame end);
 	void setPlaybackMonitoring(bool metronome, float gain, double rate);
+	int setPlaybackWorkers(int workers);
 	void setAutomationPreview(const juce::String& stripId, bool mixerStrip, TrackParameter, std::optional<float>);
 	void setMasterAutomationPreview(TrackParameter, std::optional<float>);
 	void setRoutingPreview(const juce::String& edgeId, std::optional<float>);

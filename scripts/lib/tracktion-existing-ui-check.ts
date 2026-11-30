@@ -59,5 +59,33 @@ export async function verifyTracktionExistingUi(page: Page, webUrl?: URL): Promi
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	await play.waitFor();
 	assert.equal(Number(await playhead.getAttribute('aria-valuenow')), origin, 'Stop returns to the original editing cursor');
-	if (!webUrl) assert.equal(wasmRequests.length, 0, 'Electron uses the native peer');
+	if (!webUrl) {
+		await verifyNativeWorkers(page, editor);
+		assert.equal(wasmRequests.length, 0, 'Electron uses the native peer');
+	}
+}
+
+async function verifyNativeWorkers(page: Page, editor: ReturnType<Page['locator']>): Promise<void> {
+	const openProcessing = async () => {
+		await editor.getByRole('menuitem', { name: 'Edit', exact: true }).press('Enter');
+		await page.getByRole('menu', { name: 'Edit', exact: true }).getByRole('menuitem', { name: /^Preferences/u }).click();
+		const preferences = page.getByRole('dialog', { name: 'Editor preferences', exact: true });
+		await preferences.getByRole('tab', { name: /Advanced$/u }).click();
+		return preferences;
+	};
+	const closeProcessing = async (preferences: Awaited<ReturnType<typeof openProcessing>>) => {
+		await preferences.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: /^Close$/u }).click();
+		await preferences.waitFor({ state: 'hidden' });
+	};
+	let preferences = await openProcessing();
+	await preferences.getByRole('checkbox', { name: 'Parallel effect stacks', exact: true }).check();
+	await preferences.getByRole('combobox', { name: 'Worker limit', exact: true }).selectOption('parallel-stack-workers-2');
+	await closeProcessing(preferences);
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await editor.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+	preferences = await openProcessing();
+	await preferences.getByText(/^Parallel processing: [012] workers active$/u).waitFor();
+	assert.equal(await preferences.getByRole('checkbox', { name: 'Parallel effect stacks', exact: true }).isDisabled(), true);
+	await closeProcessing(preferences);
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 }

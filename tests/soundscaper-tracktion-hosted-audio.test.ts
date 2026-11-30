@@ -45,6 +45,33 @@ test('the output worklet waits for a capture-clock start and consumes from the e
 	assert.equal(left[37], 0);
 });
 
+test('hosted playback respects the chosen queue depth and order as the consumer catches up', (context) => {
+	context.mock.timers.enable({ apis: ['setInterval'] });
+	for (const pipelineFrames of [768, 1536] as const) {
+		const queue = new TracktionAudioQueue();
+		const address = 4;
+		const memory = new Uint8Array(4096);
+		const samples = new Float32Array(memory.buffer, address, TRACKTION_BLOCK_FRAMES * 2);
+		let block = 0;
+		const audio = new TracktionHostedAudio({ HEAPU8: memory, _malloc: () => address, _free: () => undefined,
+			_soundscaper_read_playback: () => { samples.fill(++block); return 1; },
+		}, { output: queue.shared, pipelineFrames });
+		try {
+			audio.start();
+			const primed = pipelineFrames / TRACKTION_BLOCK_FRAMES;
+			assert.equal(block, primed);
+			const left = new Float32Array(TRACKTION_BLOCK_FRAMES);
+			const right = new Float32Array(TRACKTION_BLOCK_FRAMES);
+			for (let sequence = 1; sequence <= 20; ++sequence) {
+				queue.read(left, right);
+				assert.ok(left.every(value => value === sequence) && right.every(value => value === sequence));
+				context.mock.timers.tick(4);
+				assert.equal(block, primed + sequence);
+			}
+		} finally { audio.stop(); }
+	}
+});
+
 test('hosted playback reserves queue space once per tick and wraps without dropping samples', (context) => {
 	context.mock.timers.enable({ apis: ['setInterval'] });
 	const available = context.mock.method(TracktionAudioQueue.prototype, 'writableBlocks');

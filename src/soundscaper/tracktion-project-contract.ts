@@ -112,6 +112,7 @@ export interface TracktionTransportView extends TracktionTransportObservation {
 
 export type TracktionTransportCommand =
 	| Readonly<{ kind: 'transportStatus' | 'prepareOutput' | 'stop' }>
+	| Readonly<{ kind: 'setPlaybackWorkers'; workers: number }>
 	| Readonly<{ kind: 'play'; frame: number; withoutLoop?: true }>
 	| Readonly<{ kind: 'playSelection'; start: number; end: number; frequency?: TracktionPlaybackBand }>
 	| Readonly<{ kind: 'seek'; frame: number }>
@@ -197,6 +198,7 @@ export type TracktionProjectReply<Command extends TracktionProjectCommand> =
 							: Command extends { kind: 'transportObservation' } ? TracktionTransportObservation
 								: Command extends { kind: 'readHostedOutput' } ? TracktionHostedOutputPacket
 								: Command extends { kind: 'completeHostedPlayback' } ? TracktionTransportObservation
+								: Command extends { kind: 'setPlaybackWorkers' } ? Readonly<{ workerCount: number }>
 								: Command extends TracktionTransportCommand | { kind: 'startRecording' | 'prepareHostedOutput' } ? TracktionTransportView
 									: Command extends { kind: 'setAutomationPoint' } ? TracktionAutomationPointResult
 										: Command extends { kind: 'finishRecording' } ? TracktionRecordingResult

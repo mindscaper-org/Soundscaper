@@ -14,6 +14,7 @@ import {
 interface ParallelStackMenuController {
 	readonly engine?: {
 		getState(): { readonly state: string };
+		isPreparingPlayback?(): boolean;
 		readonly pendingPlayRequest?: number;
 		readonly graph?: object | null;
 	} | null;
@@ -41,6 +42,7 @@ export function createParallelStackMenuRuntime(input: Readonly<{
 		const engine = input.controller?.engine;
 		return {
 			playing: engine?.getState().state === 'playing' || Boolean(engine?.pendingPlayRequest)
+				|| Boolean(engine?.isPreparingPlayback?.())
 				|| Boolean(engine?.graph) || (engine ? parallelStackPreparationPending(engine) : false),
 			recording: snapshot ? Boolean(snapshot.recording || snapshot.recordingStarting
 				|| snapshot.recordingScheduling || snapshot.scheduledRecording) : input.recording,

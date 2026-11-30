@@ -72,6 +72,7 @@ export type TracktionReply<Command extends TracktionCommand> = Command extends {
 	: Command extends { kind: 'readCapture' } ? TracktionLiveInputWireBlock
 	: Command extends { kind: 'readHostedOutput' } ? TracktionHostedOutputPacket<string>
 	: Command extends { kind: 'prepareHostedOutput' } ? TracktionTransportView
+	: Command extends { kind: 'setPlaybackWorkers' } ? Readonly<{ workerCount: number }>
 	: Command extends { kind: 'completeHostedPlayback' } ? TracktionTransportObservation
 	: Command extends { kind: 'preparePlaybackEffects' } ? boolean
 	: Command extends { kind: 'servicePlaybackEffects' } ? Readonly<{ processed: number; playing: boolean }>
@@ -129,6 +130,12 @@ export function inspectTracktionReply<Command extends TracktionCommand>(
 	if (command.kind === 'readDynamicsAnalysis') return readTracktionDynamicsAnalysis(value) as TracktionReply<Command>;
 	if (command.kind === 'readCapture') return readTracktionLiveInputBlock(value, command.frames) as TracktionReply<Command>;
 	if (command.kind === 'readHostedOutput') return readTracktionHostedOutput(value, command.blocks) as TracktionReply<Command>;
+	if (command.kind === 'setPlaybackWorkers') {
+		const { workerCount } = readClosedDomainRecord(value, 'Tracktion playback workers', ['workerCount']);
+		const count = nonnegativeInteger(workerCount);
+		if (count > command.workers) throw new TypeError('Tracktion exceeded the playback worker limit.');
+		return { workerCount: count } as TracktionReply<Command>;
+	}
 	if (command.kind === 'completeHostedPlayback') return readTracktionTransport(value, false) as TracktionReply<Command>;
 	if (command.kind === 'preparePlaybackEffects') {
 		if (typeof value !== 'boolean') throw new TypeError('Invalid Tracktion playback effect preparation.');

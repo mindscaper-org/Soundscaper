@@ -1,8 +1,20 @@
 # Realtime effect stacks across worker threads
 
-The opt-in backend is implemented for browser and desktop playback. This
-document describes its current architecture, admission boundary, and known
-limitations.
+Soundscaper's Tracktion editor configures Tracktion's graph worker pool from
+**Edit → Preferences → Advanced → Processing** before playing an Edit. With
+parallel effect stacks off, the graph runs on its callback thread. The worker
+limit adds up to eight workers, bounded by the cores available to Tracktion.
+The browser and desktop capture-clock playback apply the 768- or 1536-frame
+setting to their PCM queues. Direct desktop playback uses the audio device's
+buffer. Exports use their own Tracktion render contexts.
+
+The published worker limits apply to the Tracktion graph for both stock and
+hosted effects. The editor reports the applied worker count while playing and
+protects configuration changes during transport preparation. Soundscaper
+ships only the Tracktion stack scheduler and reports startup errors in the editor.
+
+The sections below record the former Web Audio effect-worker design and the
+existing Auto-idle contract.
 
 ## Implemented backend
 

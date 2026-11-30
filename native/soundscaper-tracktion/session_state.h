@@ -46,6 +46,15 @@ class SessionBehaviour final : public te::EngineBehaviour
 {
 public:
 	bool autoInitialiseDeviceManager() override { return false; }
+	int getNumberOfCPUsToUseForAudio() override
+	{
+#if JUCE_WASM
+		return audioCPUs.value_or(1);
+#else
+		return audioCPUs ? *audioCPUs : te::EngineBehaviour::getNumberOfCPUsToUseForAudio();
+#endif
+	}
+	std::optional<int> audioCPUs;
 	bool shouldLoadPlugin(te::ExternalPlugin&) override { return false; }
 #if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
 	void addHostAudioIODeviceTypes(juce::OwnedArray<juce::AudioIODeviceType>&) override;

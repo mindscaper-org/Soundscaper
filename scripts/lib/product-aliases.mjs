@@ -293,6 +293,7 @@ export function createProductSubstitutionResolver(repositoryRoot, rows) {
 }
 
 const webAudioTimelineModule = /\/src\/common\/editor\/engine\/(?:rendering(?:-offline-mix)?|web-audio-timeline-(?:transport|scheduler)|playback-graph|clip-scheduler|effect-worklets|standard-effect-node|band-dynamics-node|auto-tune-node|ai-denoise-(?:node|runtime))\.ts$/u;
+const webAudioParallelStack = /\/src\/common\/editor\/(?:controller\/transport\/internal\/parallel-stack-(?:registration|session)|engine\/parallel-stack-(?:audio-graph|collector|dsp|scheduler|worker|worklet))\.ts$/u;
 const webAudioRackWorklet = /\/src\/common\/editor\/(?:audacity-effects\/live-worklet\.js|first-party-effects\/(?:(?:standard|dynamics)\/worklet\.js|(?:auto-tune|ai-denoise)\/worklet\.ts))$/u;
 
 /**
@@ -316,7 +317,7 @@ export function productSubstitutionPlugin(composition) {
 				if (output.type !== 'chunk') continue;
 				for (const id of Object.keys(output.modules)) {
 					const path = id.replaceAll('\\', '/').split('?')[0];
-					if (webAudioTimelineModule.test(path) || webAudioRackWorklet.test(path)) {
+					if (webAudioTimelineModule.test(path) || webAudioRackWorklet.test(path) || webAudioParallelStack.test(path)) {
 						this.error(`Soundscaper bundles Web Audio timeline code in ${output.fileName}.`);
 					}
 				}

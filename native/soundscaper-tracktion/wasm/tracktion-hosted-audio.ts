@@ -17,6 +17,7 @@ const waitForWorker = () => new Promise<void>((resolve) => setTimeout(resolve, 4
 export class TracktionHostedAudio {
 	readonly #runtime: HostedAudioRuntime;
 	readonly #output: TracktionAudioQueue;
+	readonly #pipelineFrames: TracktionAudioBuffers['pipelineFrames'];
 	readonly #capture: TracktionCaptureQueue | undefined;
 	readonly #pointer: number;
 	readonly #inputPointer: number;
@@ -29,6 +30,7 @@ export class TracktionHostedAudio {
 	constructor(runtime: HostedAudioRuntime, buffers: TracktionAudioBuffers) {
 		this.#runtime = runtime;
 		this.#output = new TracktionAudioQueue(buffers.output);
+		this.#pipelineFrames = buffers.pipelineFrames;
 		this.#capture = buffers.capture && new TracktionCaptureQueue(buffers.capture);
 		this.#pointer = runtime._malloc((outputSamples + (this.#capture ? TRACKTION_BLOCK_FRAMES : 0)) * Float32Array.BYTES_PER_ELEMENT);
 		if (!this.#pointer) throw new Error('Tracktion ran out of audio memory');
@@ -85,7 +87,7 @@ export class TracktionHostedAudio {
 		const output = this.#outputView;
 		const input = this.#inputView;
 		// The worklet can only free more output space during a playback tick.
-		const blocks = capture ? burstBlocks : this.#output.writableBlocks();
+		const blocks = capture ? burstBlocks : this.#output.writableBlocks(this.#pipelineFrames);
 		for (let block = 0; block < blocks; block += 1) {
 			const frames = capture && input ? capture.peek(input) : TRACKTION_BLOCK_FRAMES;
 			if (frames === 0) return;

@@ -5,7 +5,6 @@ import type { StaffPadRenderClient } from '../../staffpad/client.js';
 import { createAudioEditorEngine } from '../../engine.js';
 import { enableParallelProductionMeterSessionV21 } from '../../engine/production-meter-runtime-session-v21.ts';
 import { enablePlaybackMeterDemand } from '../../engine/playback-meter-demand.ts';
-import { enableParallelEffectStackPlayback } from '../transport/transport-composition.ts';
 import type { EngineMeterSnapshot, EnginePitchPreserver, EnginePublicApi } from '../../engine/public-api.ts';
 import { createAudioEditorFileService } from '../../file-service.js';
 import { createProjectStore } from '../../storage.js';
@@ -82,7 +81,6 @@ export function createControllerResources(options: ControllerResourceOptions, ca
 	if (options.productId === 'soundscaper' && !engine.ownsTimelineAudio) {
 		enableParallelProductionMeterSessionV21(engine);
 		enablePlaybackMeterDemand(engine);
-		enableParallelEffectStackPlayback(engine);
 	}
 	const renderEngineFactory = options.engineFactory || createAudioEditorEngine;
 	const previews = createPlaybackPreviewEngines(

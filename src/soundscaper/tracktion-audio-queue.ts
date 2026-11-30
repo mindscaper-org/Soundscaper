@@ -1,7 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 export const TRACKTION_BLOCK_FRAMES = 128;
-export type TracktionAudioBuffers = Readonly<{ output: SharedArrayBuffer; capture?: SharedArrayBuffer; startFrame?: SharedArrayBuffer }>;
+export type TracktionAudioBuffers = Readonly<{
+	output: SharedArrayBuffer;
+	capture?: SharedArrayBuffer;
+	startFrame?: SharedArrayBuffer;
+	pipelineFrames?: 768 | 1536;
+}>;
 
 const minimumCapacity = 2048;
 const maximumCapacity = 32_768;
@@ -41,10 +46,10 @@ export class TracktionAudioQueue {
 		this.#samples = new Float32Array(shared, cursorBytes);
 	}
 
-	writableBlocks(): number {
+	writableBlocks(targetFrames = this.#capacity): number {
 		const written = this.#written ??= Atomics.load(this.#cursor, 0);
 		const consumed = Atomics.load(this.#cursor, 1);
-		return Math.floor((this.#capacity - ((written - consumed) >>> 0)) / TRACKTION_BLOCK_FRAMES);
+		return Math.max(0, Math.floor((Math.min(this.#capacity, targetFrames) - ((written - consumed) >>> 0)) / TRACKTION_BLOCK_FRAMES));
 	}
 
 	get drained(): boolean {

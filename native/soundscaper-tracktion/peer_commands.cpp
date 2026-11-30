@@ -126,6 +126,13 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 	const auto& request = *payload;
 	const auto kind = text(request, "kind", 24);
 	const auto integer = [&request](const char* field) { return boundedInteger(request, field); };
+	if (kind == "setPlaybackWorkers")
+	{
+		requireFields(request, {"workers"});
+		const auto workers = integer("workers");
+		if (workers < 0 || workers > 8) throw std::invalid_argument("The Tracktion worker count is out of range");
+		return record({{"workerCount", session.setPlaybackWorkers(static_cast<int>(workers))}});
+	}
 	if (kind == "completeHostedPlayback")
 	{
 		requireFields(request, {});
