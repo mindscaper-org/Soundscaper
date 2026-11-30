@@ -2,10 +2,9 @@
 
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { dialog } from 'electron/main';
 
-import { createDesktopSaveSizeWarningConfirmation } from './save-size-warning-dialog.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake } from './soundscaper-project-library-contract.ts';
+import type { SoundscaperDesktopDocumentSizeConfirmation } from './soundscaper-project-library-document-size-warning.ts';
 import { registerSoundscaperDesktopProjectLibraryMainIpc, type SoundscaperDesktopProjectLibraryMainIpcRegistration } from './soundscaper-project-library-main-ipc.ts';
 import { SoundscaperDesktopProjectLibraryMain } from './soundscaper-project-library-main.ts';
 import { TemporaryProjectStorage } from './temporary-project-storage.ts';
@@ -15,6 +14,7 @@ interface TracktionProjectLibraryOptions {
 	readonly configRoot: string;
 	readonly appDataPath: string;
 	readonly onLeaseLost: (error: unknown) => void;
+	readonly confirmFileSizeWarning: SoundscaperDesktopDocumentSizeConfirmation;
 }
 
 export interface TracktionProjectLibrary {
@@ -34,21 +34,33 @@ export async function openTracktionProjectLibrary(options: TracktionProjectLibra
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath, owner: { product: 'soundscaper', processId: process.pid, instanceId: randomUUID() },
 		handshake: createSoundscaperDesktopProjectLibraryHandshake(), onLeaseLost: options.onLeaseLost,
-		confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation((warning) => dialog.showMessageBox(warning)),
+		confirmFileSizeWarning: options.confirmFileSizeWarning,
 		testControl: null,
 	});
+	const deliveryReads = new Set<Promise<SoundscaperDeliveryProjectAuthority | null>>();
+	let closing: Promise<void> | undefined;
+	async function readDeliveryProject(projectId: string): Promise<SoundscaperDeliveryProjectAuthority | null> {
+		const reader = main.openSession(main.localHandshake);
+		try {
+			const bundle = await reader.readProjectBundle(projectId);
+			if (!bundle) return null;
+			const { projectId: id, projectRevision, sha256, name } = bundle.project;
+			return { projectIdentity: { projectId: id, projectRevision, projectSha256: sha256 }, projectName: name };
+		} finally { await reader.close(); }
+	}
 	return {
 		temporaryStorage: storage,
 		registerRenderer: (renderer) => registerSoundscaperDesktopProjectLibraryMainIpc({ ...renderer, main }),
 		async readDeliveryAuthority(projectId) {
-			const reader = main.openSession(main.localHandshake);
-			try {
-				const bundle = await reader.readProjectBundle(projectId);
-				if (!bundle) return null;
-				const { projectId: id, projectRevision, sha256, name } = bundle.project;
-				return { projectIdentity: { projectId: id, projectRevision, projectSha256: sha256 }, projectName: name };
-			} finally { await reader.close(); }
+			if (closing) return null;
+			const read = readDeliveryProject(projectId);
+			deliveryReads.add(read);
+			try { return await read; }
+			finally { deliveryReads.delete(read); }
 		},
-		close: () => main.close(),
+		close() {
+			closing ??= Promise.allSettled(deliveryReads).then(() => main.close());
+			return closing;
+		},
 	};
 }

@@ -5,11 +5,12 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { takeCoverage } from 'node:v8';
 
-import { app, Menu, type BrowserWindow } from 'electron/main';
+import { app, dialog, Menu, type BrowserWindow } from 'electron/main';
 
 import { IPC, RELEASE_CHANNEL } from './constants.js';
 import { configureDesktopStorage } from './desktop-storage-bootstrap.ts';
 import { exitAfterCoverageCheckpoint } from './coverage-checkpoint-exit.mjs';
+import { createDesktopSaveSizeWarningConfirmation } from './save-size-warning-dialog.ts';
 import { DesktopSettingsStore } from './settings.js';
 import type { TracktionAraRuntime } from './tracktion-ara-ipc.ts';
 import { probeTracktionDesktop, tracktionSmokeProfile } from './tracktion-desktop-smoke.ts';
@@ -96,6 +97,7 @@ async function start(): Promise<void> {
 		const { openTracktionProjectLibrary } = await import(pathToFileURL(libraryEntry).href) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
 		library = await openTracktionProjectLibrary({
 			configRoot: storage?.configRoot ?? profile, appDataPath: storage?.projectLibraryAppData ?? profile,
+			confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation(warning => dialog.showMessageBox(warning)),
 			onLeaseLost: (error) => {
 				console.error('Soundscaper project library write access was lost.', error);
 				editor?.window.destroy();

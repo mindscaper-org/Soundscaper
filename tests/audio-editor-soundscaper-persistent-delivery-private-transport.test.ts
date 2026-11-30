@@ -28,8 +28,9 @@ test('renderer serializes private port operations with cloned bytes accepted by 
 			const channel = new MessageChannel();
 			context.after(() => { channel.port1.close(); channel.port2.close(); });
 			const post = channel.port1.postMessage.bind(channel.port1);
-			channel.port1.postMessage = (value, transfer = []) => {
-				assert.equal(transfer.length, 0, 'Electron MessagePortMain accepts cloned audio bytes');
+			channel.port1.postMessage = (value, options = []) => {
+				const transfers = Array.isArray(options) ? options : options.transfer ?? [];
+				assert.equal(transfers.length, 0, 'Electron MessagePortMain accepts cloned audio bytes');
 				post(value);
 			};
 			return channel as never;
