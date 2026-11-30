@@ -310,8 +310,11 @@ export default function AudioEditorWorkspaceView({ model }) {
 					dismissLabel={copy.close}
 					onDismiss={clearError}
 				/>}
-				{productId === 'soundscaper' && fileService?.isDesktop && <Suspense fallback={null}>
-					<SoundscaperPluginScanToast copy={copy} controller={controller} openSurface={openSurface} />
+				{productId === 'soundscaper' && (fileService?.isDesktop || ((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) && fileService?.desktopHostAvailable)) && <Suspense fallback={null}>
+					<SoundscaperPluginScanToast copy={copy} controller={controller} openSurface={openSurface}
+						{...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) && {
+							ready: snapshot.ready, openTracktionPluginManager: () => { run(() => controller.openTracktionEffectManager?.({ copy, locale })); },
+						})} />
 				</Suspense>}
 				{statusError && <EditorErrorToast key={statusError} id="workspace-status-error"
 					title={copy.unknownError} description={statusError} dismissLabel={copy.close} />}

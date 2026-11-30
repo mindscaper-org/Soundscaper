@@ -32,7 +32,8 @@ export async function startTracktionInstalledPlugins({ profile, parentWindow, re
 					if (!handler) throw new Error('No native ARA handler was registered.');
 					return await handler({ owner }, value);
 				},
-				enableDiscovery: () => registration.setEnabled(true), setDiscoveryEnabled: registration.setEnabled, revokeOwner: registration.revokeOwner,
+				enableDiscovery: () => registration.setEnabled(true), setDiscoveryEnabled: registration.setEnabled,
+				hasScanRoots: registration.hasScanRoots, revokeOwner: registration.revokeOwner,
 			}, dispose: registration.dispose };
 	} catch (error) {
 		await registration.dispose();

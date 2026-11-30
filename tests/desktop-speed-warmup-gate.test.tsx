@@ -3,12 +3,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import React, { act } from 'react';
+import React, { act, useContext } from 'react';
 
-import DesktopSpeedWarmupGate from '../src/common/editor/ui/DesktopSpeedWarmupGate.tsx';
+import DesktopSpeedWarmupGate, { DesktopSpeedWarmupReadyContext } from '../src/common/editor/ui/DesktopSpeedWarmupGate.tsx';
 import { installReactTestDom } from './helpers/react-test-dom.ts';
 
 type Mode = 'memory' | 'speed';
+
+function WarmupReadiness() {
+	return <span data-warmup-ready={String(useContext(DesktopSpeedWarmupReadyContext))} />;
+}
 
 function controllerFor(initialReady: boolean, initialMode: Mode) {
 	let snapshot = Object.freeze({ ready: initialReady, preferences: { performance: { optimizeFor: initialMode } } });
@@ -41,7 +45,7 @@ test('desktop Speed warms after readiness, blocks interactions, and keeps the mo
 		await act(async () => {
 			root.render(<DesktopSpeedWarmupGate controller={controller} desktop productId="soundscaper"
 				locale="en" copy={{}} loadWarmup={async () => { warmupCalls += 1; await pending; }}>
-				<button type="button" data-mounted-workspace="true">Workspace</button>
+				<button type="button" data-mounted-workspace="true">Workspace<WarmupReadiness /></button>
 			</DesktopSpeedWarmupGate>);
 		});
 		const workspace = dom.one('[data-mounted-workspace="true"]');
@@ -51,6 +55,7 @@ test('desktop Speed warms after readiness, blocks interactions, and keeps the mo
 		const gate = dom.one('[data-desktop-speed-warmup="loading"]');
 		assert.equal(gate.hasAttribute('inert'), true);
 		assert.equal(gate.getAttribute('aria-busy'), 'true');
+		assert.ok(dom.find('[data-warmup-ready="false"]'));
 		assert.equal(dom.one('[data-mounted-workspace="true"]'), workspace);
 		assert.equal(warmupCalls, 1);
 		await act(async () => { controller.publish(true, 'memory'); });
@@ -60,6 +65,7 @@ test('desktop Speed warms after readiness, blocks interactions, and keeps the mo
 		assert.equal(gate.getAttribute('data-desktop-speed-warmup'), 'ready');
 		assert.equal(gate.getAttribute('data-desktop-speed-warmup-failed'), '0');
 		assert.equal(gate.hasAttribute('inert'), false);
+		assert.ok(dom.find('[data-warmup-ready="true"]'));
 		assert.equal(dom.one('[data-mounted-workspace="true"]'), workspace);
 	} finally {
 		await act(async () => root.unmount());

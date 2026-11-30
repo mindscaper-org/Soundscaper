@@ -14,6 +14,7 @@ export interface TracktionAraRuntime {
 	request(owner: object, channel: string, value?: unknown): Promise<unknown>;
 	enableDiscovery(): Promise<unknown>;
 	setDiscoveryEnabled?(enabled: boolean): Promise<unknown>;
+	hasScanRoots?(): Promise<boolean>;
 	revokeOwner(owner: object): Promise<unknown>;
 }
 
@@ -54,6 +55,10 @@ async function pluginFolders(runtime: TracktionAraRuntime, owner: object, setEna
 		const { enabled } = read(['kind', 'enabled']);
 		if (typeof enabled !== 'boolean') throw new TypeError('Invalid Tracktion plug-in discovery setting.');
 		return await setEnabled(enabled);
+	}
+	if (kind === 'has-scan-roots') {
+		read(['kind']);
+		return await runtime.hasScanRoots?.() ?? false;
 	}
 	if (kind === 'scan' || kind === 'consent') {
 		const { format, rootId, action } = kind === 'scan' ? read(['kind', 'format', 'rootId'])

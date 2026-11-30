@@ -54,6 +54,7 @@ test('Tracktion plug-in folders use scoped discovery and main-owned root identif
 			return true;
 		},
 		async enableDiscovery() { return true; },
+		async hasScanRoots() { return true; },
 		async setDiscoveryEnabled(enabled: boolean) { calls.push(['enabled', enabled]); return enabled; },
 		async revokeOwner() {},
 	};
@@ -67,6 +68,8 @@ test('Tracktion plug-in folders use scoped discovery and main-owned root identif
 	await assert.rejects(folders({ kind: 'consent', format: 'fixture', action: 'grant' }), /format/iu);
 	await assert.rejects(folders({ kind: 'consent', format: 'clap', action: 'add-custom-root', path: '/tmp' }), /unsupported field/u);
 	await assert.rejects(folders({ kind: 'consent', format: 'clap', action: 'enable-wine-vst3' }), /consent/iu);
+	await assert.rejects(folders({ kind: 'has-scan-roots', rootId: 'external' }), /unsupported field/u);
+	assert.equal(await folders({ kind: 'has-scan-roots' }), true);
 	assert.equal(await folders({ kind: 'consent', format: 'clap', action: 'add-custom-root' }), true);
 	assert.equal(await folders({ kind: 'scan', format: 'clap', rootId: 'opaque' }), true);
 	assert.equal(await folders({ kind: 'scan', format: 'lv2', rootId: 'opaque' }), true);

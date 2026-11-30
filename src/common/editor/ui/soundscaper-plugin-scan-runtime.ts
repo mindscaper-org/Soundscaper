@@ -4,6 +4,28 @@ import { createNativePluginScanController, type NativePluginScanController } fro
 import { soundscaperNativeServicesStoreFor, type SoundscaperNativeServicesBridge } from './soundscaper-native-services-bridge.ts';
 
 const SCANNERS = new WeakMap<SoundscaperNativeServicesBridge, NativePluginScanController>();
+const tracktionScanners = new WeakMap<TracktionPluginFoldersBridge, NativePluginScanController>();
+
+export type TracktionPluginFoldersBridge = Pick<SoundscaperNativeServicesBridge,
+	'nativePluginAvailability' | 'nativePluginScanProgress' | 'setNativePluginConsent' | 'scanNativePlugins'> & {
+	hasScanRoots(): Promise<boolean>;
+	setDiscoveryEnabled(enabled: boolean): Promise<boolean>;
+};
+
+export function resolveTracktionPluginFoldersBridge(): TracktionPluginFoldersBridge | null {
+	const { soundscaperTracktionPluginFolders } = globalThis as typeof globalThis & {
+		soundscaperTracktionPluginFolders?: TracktionPluginFoldersBridge;
+	};
+	return typeof soundscaperTracktionPluginFolders?.hasScanRoots === 'function' ? soundscaperTracktionPluginFolders : null;
+}
+
+export function tracktionPluginScannerFor(bridge: TracktionPluginFoldersBridge): NativePluginScanController {
+	const existing = tracktionScanners.get(bridge);
+	if (existing) return existing;
+	const scanner = createNativePluginScanController(bridge);
+	tracktionScanners.set(bridge, scanner);
+	return scanner;
+}
 
 /** Preferences and the toast share one batch, even while the dialog is closed. */
 export function soundscaperPluginScanRuntimeFor(bridge: SoundscaperNativeServicesBridge): NativePluginScanController {

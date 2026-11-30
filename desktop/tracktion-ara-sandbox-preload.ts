@@ -11,6 +11,7 @@ const folders = (kind: string, fields?: object): Promise<unknown> => ipcRenderer
 contextBridge.exposeInMainWorld('soundscaperTracktionPluginFolders', Object.freeze({
 	nativePluginAvailability: () => folders('availability'),
 	nativePluginScanProgress: () => folders('progress'),
+	hasScanRoots: () => folders('has-scan-roots'),
 	setDiscoveryEnabled: (enabled: boolean) => folders('set-enabled', { enabled }),
 	setNativePluginConsent: ({ format, action, rootId }: { format: string; action: string; rootId?: string }) =>
 		folders('consent', { format, action, ...(rootId !== undefined && { rootId }) }),

@@ -10,6 +10,8 @@ type SessionMode = 'speed' | 'memory';
 type WarmupResult = DesktopSpeedWarmupResult | null | void;
 type WarmupLoader = (options: DesktopSpeedWarmupOptions) => Promise<WarmupResult>;
 
+export const DesktopSpeedWarmupReadyContext = React.createContext(true);
+
 interface GateAttributes {
 	readonly 'data-desktop-speed-warmup'?: 'loading' | 'ready';
 	readonly 'data-desktop-speed-warmup-failed'?: number | 'fatal';
@@ -95,7 +97,7 @@ export default function DesktopSpeedWarmupGate({
 	const content = !speed ? children : React.isValidElement(children)
 		? React.cloneElement(children as React.ReactElement<GateAttributes>, gateAttributes)
 		: <div style={{ display: 'contents' }} {...gateAttributes}>{children}</div>;
-	return <>
+	return <DesktopSpeedWarmupReadyContext.Provider value={!loading}>
 		{content}
 		{loading && <div role="status" style={{
 			position: 'fixed', inset: 0, zIndex: 2147483647,
@@ -104,7 +106,7 @@ export default function DesktopSpeedWarmupGate({
 		}}>
 			<EditorStartupProgress copy={copy} locale={locale} />
 		</div>}
-	</>;
+	</DesktopSpeedWarmupReadyContext.Provider>;
 }
 
 async function loadDesktopWarmup(options: DesktopSpeedWarmupOptions): Promise<WarmupResult> {

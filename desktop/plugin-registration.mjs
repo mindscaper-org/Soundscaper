@@ -24,7 +24,7 @@ import {
 } from './project-library-runtime/desktop/plugin-registry.js';
 import { DesktopPluginScanService } from './project-library-runtime/desktop/plugin-scan-service.js';
 import { createPluginScanProgressSupervisor } from './project-library-runtime/desktop/plugin-scan-progress.js';
-import { scanRootLocation, pluginCandidateIdentity } from './project-library-runtime/desktop/plugin-registration-paths.js';
+import { hasPopulatedPluginScanRoot, scanRootLocation, pluginCandidateIdentity } from './project-library-runtime/desktop/plugin-registration-paths.js';
 import { WineVst3Preferences, WINE_VST3_ACTIONS } from './project-library-runtime/desktop/wine-vst3-preferences.js';
 import { changeWineVst3Configuration } from './project-library-runtime/desktop/wine-vst3-revocation.js';
 import { createDefaultPluginDiscoveryConsent } from './project-library-runtime/desktop/plugin-discovery-defaults.js';
@@ -422,6 +422,10 @@ export function registerDesktopPluginDiscovery({
 			await persistConsent();
 			if (prepareBundled) void bundled.ready().catch(error => console.error('Bundled plug-in startup failed:', error));
 			return Object.freeze([]);
+		},
+		async hasScanRoots() {
+			return settings.snapshot().nativePluginDiscoveryEnabled === true && !supervisor.snapshot().quarantined
+				&& await hasPopulatedPluginScanRoot(consent.describe().formats, discoveryRoots.resolve);
 		},
 		setEnabled: async (enabled) => {
 			const result = await settings.setNativePluginDiscoveryEnabled(enabled === true);

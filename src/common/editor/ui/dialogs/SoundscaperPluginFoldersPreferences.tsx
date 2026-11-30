@@ -19,45 +19,31 @@ import {
 	type SoundscaperNativeServicesDialogAction,
 } from '../soundscaper-native-services-dialog-model.ts';
 import type { SoundscaperNativeEffectPanelProps } from './SoundscaperNativeEffectPanels.tsx';
-import { soundscaperPluginScanRuntimeFor } from '../soundscaper-plugin-scan-runtime.ts';
+import {
+	resolveTracktionPluginFoldersBridge, soundscaperPluginScanRuntimeFor,
+	tracktionPluginScannerFor, type TracktionPluginFoldersBridge,
+} from '../soundscaper-plugin-scan-runtime.ts';
 import SoundscaperPluginScanStatus from './SoundscaperPluginScanStatus.tsx';
 import SoundscaperWinePreferences from './SoundscaperWinePreferences.tsx';
-import { createNativePluginScanController, type NativePluginScanController } from '../../controller/effects/native-plugin-scan-controller.ts';
 import { feedbackFailure, usePresentationFeedback } from '../presentation-feedback.ts';
 
 type FolderCopy = Readonly<Record<string, string | undefined>>;
-type TracktionPluginFoldersBridge = Pick<SoundscaperNativeServicesBridge,
-	'nativePluginAvailability' | 'nativePluginScanProgress' | 'setNativePluginConsent' | 'scanNativePlugins'> & {
-	setDiscoveryEnabled(enabled: boolean): Promise<boolean>;
-};
-const tracktionScanners = new WeakMap<TracktionPluginFoldersBridge, NativePluginScanController>();
 
 export default function SoundscaperPluginFoldersPreferences({ productId, copy }: {
 	readonly productId: string;
 	readonly copy: FolderCopy;
 }) {
 	if (productId !== 'soundscaper') return null;
-	const { soundscaperTracktionPluginFolders } = globalThis as typeof globalThis & {
-		soundscaperTracktionPluginFolders?: TracktionPluginFoldersBridge;
-	};
-	if (typeof soundscaperTracktionPluginFolders?.setDiscoveryEnabled === 'function') {
-		return <TracktionPluginFoldersPreferences bridge={soundscaperTracktionPluginFolders} copy={copy} />;
-	}
+	const tracktion = (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
+		? resolveTracktionPluginFoldersBridge() : null;
+	if (tracktion) return <TracktionPluginFoldersPreferences bridge={tracktion} copy={copy} />;
 	const bridge = resolveSoundscaperNativeServicesBridge();
 	return bridge === null ? null : <PluginFoldersPreferences bridge={bridge} copy={copy} />;
 }
 
-function tracktionScannerFor(bridge: TracktionPluginFoldersBridge) {
-	const existing = tracktionScanners.get(bridge);
-	if (existing) return existing;
-	const scanner = createNativePluginScanController(bridge);
-	tracktionScanners.set(bridge, scanner);
-	return scanner;
-}
-
 function TracktionPluginFoldersPreferences({ bridge, copy: hostCopy }: Readonly<{ bridge: TracktionPluginFoldersBridge; copy: FolderCopy }>) {
 	const copy = resolveSoundscaperNativeServicesCopy(hostCopy);
-	const scanner = tracktionScannerFor(bridge);
+	const scanner = tracktionPluginScannerFor(bridge);
 	const scan = useSyncExternalStore(scanner.subscribe, scanner.getSnapshot, scanner.getSnapshot);
 	const [plugins, setPlugins] = useState<NativePluginAvailability | null>(null);
 	const [working, setWorking] = useState(false);
@@ -80,6 +66,7 @@ function TracktionPluginFoldersPreferences({ bridge, copy: hostCopy }: Readonly<
 	};
 	return <PreferencePanel title={copy.pluginFolders}>
 		{error && <p role="alert">{error}</p>}
+		<p>{copy.pluginFoldersHelp}</p>
 		{plugins && <PreferenceCheckbox label={copy.pluginScanningEnabled} checked={plugins.enabled} disabled={working}
 			onChange={enabled => run(async () => {
 				const applied = await bridge.setDiscoveryEnabled(enabled);
