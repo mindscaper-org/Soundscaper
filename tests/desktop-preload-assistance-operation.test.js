@@ -136,8 +136,14 @@ test('operation progress and unavailable outcomes are strict, correlated, and pa
 	fixture.emit('soundscaper:v1:event:assistance-operation-progress', { contractVersion: 1,
 		jobId: JOB_ID, operation: 'audio-tagging', sequence: 0, phase: 'queued', completed: null,
 		total: null, path: '/private' });
+	fixture.emit('soundscaper:v1:event:assistance-operation-progress', { contractVersion: 1,
+		jobId: JOB_ID, operation: 'audio-tagging', sequence: 1, phase: 'running', completed: 0.375,
+		total: 1, path: '/private' });
 	assert.deepEqual(plain(seen), [{ contractVersion: 1, jobId: JOB_ID, operation: 'audio-tagging',
-		sequence: 0, phase: 'queued', completed: null, total: null }]);
+		sequence: 0, phase: 'queued', completed: null, total: null }, {
+		contractVersion: 1, jobId: JOB_ID, operation: 'audio-tagging',
+		sequence: 1, phase: 'running', completed: 0.375, total: 1,
+	}]);
 });
 
 test('main-owned consent decline remains a closed correlated outcome', async () => {

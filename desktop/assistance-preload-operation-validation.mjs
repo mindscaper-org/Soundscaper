@@ -455,8 +455,8 @@ export function assistanceOperationProgress(value) {
 		value.sequence < 0 ||
 		!(
 			(value.completed === null && value.total === null) ||
-			(Number.isSafeInteger(value.completed) &&
-				Number.isSafeInteger(value.total) &&
+			(Number.isFinite(value.completed) &&
+				Number.isFinite(value.total) &&
 				value.completed >= 0 &&
 				value.total > 0 &&
 				value.completed <= value.total)
