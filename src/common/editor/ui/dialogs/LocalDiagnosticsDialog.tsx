@@ -28,6 +28,7 @@ interface DiagnosticsController {
 
 interface DiagnosticsFileService {
 	readonly isDesktop?: boolean;
+	readonly desktopHostAvailable?: boolean;
 	getEnvironment?(): PromiseLike<unknown> | unknown;
 	saveFile?(request: Readonly<Record<string, unknown>>): PromiseLike<unknown> | unknown;
 }
@@ -50,11 +51,12 @@ export default function LocalDiagnosticsDialog({
 		setReport(null);
 		setPhase('generating');
 		try {
-			const desktopEnvironment = fileService.isDesktop
+			const desktop = fileService.desktopHostAvailable === true || fileService.isDesktop === true;
+			const desktopEnvironment = desktop
 				? await fileService.getEnvironment?.() ?? null
 				: null;
 			const runtime = createLocalDiagnosticsRuntimeIdentity({
-				isDesktop: fileService.isDesktop === true,
+				isDesktop: desktop,
 				locale,
 				desktopEnvironment,
 				navigator: {

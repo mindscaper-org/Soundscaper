@@ -24,13 +24,14 @@ test('the actual Diagnostics surface snapshots native Navigator accessors before
 	const reports: unknown[] = [];
 	const errors: unknown[] = [];
 	let desktop = true;
+	let desktopHostAvailable = false;
 	const render = async () => {
 		await act(async () => root.render(<LocalDiagnosticsDialog copy={ENGLISH_COPY} locale="en"
 			productId="soundscaper" onClose={() => undefined} controller={{
 				getSnapshot: () => ({ project: null, projects: [], projectTabs: [], storage: {} }),
 				getLocalDiagnosticsSnapshot: () => ({ recentErrors: [] }),
 				recordLocalDiagnosticError: error => { errors.push(error); },
-			}} fileService={{ isDesktop: desktop,
+			}} fileService={{ isDesktop: desktop, desktopHostAvailable,
 				getEnvironment: () => ({ platform: 'linux', arch: 'x64', locale: 'en',
 					runtimeVersions: { electron: '43.0.0', chromium: '150.0.0', node: '26.5.0' } }),
 				saveFile: async request => {
@@ -56,6 +57,10 @@ test('the actual Diagnostics surface snapshots native Navigator accessors before
 		assert.equal(healthy.platform, 'linux');
 		assert.equal(healthy.architecture, 'x64');
 		desktop = false;
+		desktopHostAvailable = true;
+		await render();
+		assert.deepEqual(await generateAndExport(), healthy);
+		desktopHostAvailable = false;
 		await render();
 		const environment = await generateAndExport();
 		assert.equal(environment.kind, 'browser');
