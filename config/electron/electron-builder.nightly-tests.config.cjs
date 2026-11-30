@@ -26,6 +26,7 @@ module.exports = {
 		'desktop/nightly-tests-pause-reports.ts',
 		'desktop/process-tree-termination.ts',
 		'desktop/nightly-tests-assistance-host.mjs',
+		'desktop/nightly-tests-editor-host.mjs',
 		'desktop/nightly-tests-assistance.html',
 		'desktop/nightly-tests-manifest.mjs',
 		'desktop/nightly-tests-progress-window.mjs',
@@ -73,6 +74,8 @@ module.exports = {
 				'.local-browsers/**/*',
 				'config/**/*',
 				'desktop/bundled-*-stream.ts',
+				'desktop/coverage-checkpoint-exit.mjs',
+				'desktop/nightly-tests-assistance-host.mjs',
 				'desktop/nightly-tests-checkpoint-reporter.ts',
 				'desktop/process-tree-termination.ts',
 				'desktop/nightly-tests-progress.html',
@@ -112,6 +115,7 @@ module.exports = {
 				'handbook/**/*',
 				'sites/**/*',
 				'licenses/**/*',
+				'native/soundscaper-tracktion/tests/*_fixture.ts',
 				'package.json',
 				// The browser specs import spec-support helpers from here. The
 				// launcher's own modules reach the main process through `files`

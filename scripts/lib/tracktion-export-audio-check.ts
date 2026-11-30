@@ -53,7 +53,7 @@ export async function verifyReopenedTracktionExport(page: Page, app: ElectronApp
 	await verifySelectedTracktionWav(page, app);
 }
 
-async function verifySelectedTracktionWav(page: Page, app?: ElectronApplication): Promise<void> {
+export async function verifySelectedTracktionWav(page: Page, app?: ElectronApplication): Promise<void> {
 	const editor = page.locator('#kw-audio-editor-design-system[data-audio-editor-bound="true"]');
 	await editor.getByText('<Lead>', { exact: true }).first().waitFor();
 	await editor.and(page.locator(':not([data-project-activation-pending])')).waitFor();

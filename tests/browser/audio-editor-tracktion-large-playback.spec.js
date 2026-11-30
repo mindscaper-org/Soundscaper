@@ -61,7 +61,7 @@ test('Play and Export Audio use Tracktion for a 72 MB browser project', async ({
 		expect(archives).toHaveLength(1);
 		expect(archives[0]).toBeGreaterThan(65 * 1024 * 1024);
 		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
-		await verifySelectedTracktionWav(page, true);
+		await verifySelectedTracktionWav(page);
 		expect((await observed()).renders).toEqual([{ start: 0, end: tracktionExportSelection.endFrame }]);
 		if (canInspectScratch) await expect.poll(() => page.evaluate(async () => {
 			try {
