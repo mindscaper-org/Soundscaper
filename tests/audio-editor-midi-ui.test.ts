@@ -33,12 +33,12 @@ test('MIDI track and export actions use beta labels and honor blocking and avail
 	tracks[0]?.onClick();
 	assert.equal(createMidiTrackMenuItems({ ...context, blocked: true }, () => undefined)[0]?.disabled, true);
 	const exports = createMidiExportMenuItems({ ...context, midiAvailable: true }, {
-		midi: () => { calls.push('midi'); }, allegro: () => { calls.push('allegro'); },
+		midi: () => { calls.push('midi'); }, mappedMidi: () => { calls.push('mapped MIDI'); }, allegro: () => { calls.push('allegro'); },
 	});
-	assert.deepEqual(exports.map(({ label }) => label), ['Export MIDI (beta)', 'Export Allegro (beta)']);
+	assert.deepEqual(exports.map(({ label }) => label), ['Export MIDI (beta)', 'Export MIDI with channel mapping', 'Export Allegro (beta)']);
 	for (const item of exports) item.onClick();
-	assert.deepEqual(calls, ['track', 'midi', 'allegro']);
-	assert.ok(createMidiExportMenuItems({ ...context, midiAvailable: false }, { midi: () => undefined, allegro: () => undefined }).every(({ disabled }) => disabled));
+	assert.deepEqual(calls, ['track', 'midi', 'mapped MIDI', 'allegro']);
+	assert.ok(createMidiExportMenuItems({ ...context, midiAvailable: false }, { midi: () => undefined, mappedMidi: () => undefined, allegro: () => undefined }).every(({ disabled }) => disabled));
 });
 
 test('Window exposes the optional piano roll and reflects visibility', () => {

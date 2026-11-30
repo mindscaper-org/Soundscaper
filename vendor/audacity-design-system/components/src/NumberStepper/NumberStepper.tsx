@@ -24,6 +24,7 @@ export interface NumberStepperProps {
   placeholder?: string;
   /** Accessible name for the input, independent of its arrow buttons. */
   ariaLabel?: string;
+  spinbutton?: boolean;
   /**
    * Whether the input is disabled
    */
@@ -76,6 +77,7 @@ export const NumberStepper = React.forwardRef<HTMLInputElement, NumberStepperPro
   defaultValue = '',
   placeholder,
   ariaLabel,
+  spinbutton,
   disabled = false,
   onChange,
   onStep,
@@ -138,7 +140,7 @@ export const NumberStepper = React.forwardRef<HTMLInputElement, NumberStepperPro
     }
 
     // In edit mode, arrow keys increment/decrement
-    if (isEditMode) {
+    if (isEditMode || spinbutton) {
       if (e.key === 'ArrowUp') {
         e.preventDefault();
         handleIncrement();
@@ -179,6 +181,11 @@ export const NumberStepper = React.forwardRef<HTMLInputElement, NumberStepperPro
         value={currentValue}
         placeholder={placeholder}
         aria-label={ariaLabel}
+        role={spinbutton ? 'spinbutton' : undefined}
+        inputMode={spinbutton ? step === 1 ? 'numeric' : 'decimal' : undefined}
+        aria-valuemin={spinbutton ? min : undefined}
+        aria-valuemax={spinbutton ? max : undefined}
+        aria-valuenow={spinbutton && currentValue.trim() && Number.isFinite(Number(currentValue)) ? Number(currentValue) : undefined}
         disabled={disabled}
         onChange={handleChange}
         onFocus={handleInputFocus}
@@ -195,6 +202,7 @@ export const NumberStepper = React.forwardRef<HTMLInputElement, NumberStepperPro
           // The glyph is a private-use codepoint in the icon font, so it is the
           // whole accessible name unless one is given, as BpmStepper's arrows do.
           aria-label={incrementLabel ?? copy.increaseValue}
+          onMouseDown={spinbutton ? event => event.preventDefault() : undefined}
           onClick={handleIncrement}
           disabled={disabled}
           tabIndex={-1}
@@ -205,6 +213,7 @@ export const NumberStepper = React.forwardRef<HTMLInputElement, NumberStepperPro
           type="button"
           className="number-stepper__arrow number-stepper__arrow--down"
           aria-label={decrementLabel ?? copy.decreaseValue}
+          onMouseDown={spinbutton ? event => event.preventDefault() : undefined}
           onClick={handleDecrement}
           disabled={disabled}
           tabIndex={-1}

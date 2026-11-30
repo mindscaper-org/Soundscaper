@@ -290,6 +290,7 @@ test('moved controller domains preserve their optional chunk owners', () => {
 		],
 		'project-interchange-foundations': [
 			'src/common/editor/controller/document/deferred-archive-runtime.ts', 'src/common/editor/controller/shared/file-size-warning.ts', 'src/common/editor/controller/shared/file-size-warning-confirmation.ts',
+			'src/common/i18n/presentation-message.ts', 'src/common/i18n/presentation-progress.ts', 'src/common/i18n/translation-scope.ts',
 		],
 	} as const;
 	for (const [owner, paths] of Object.entries(pathsByOwner)) {

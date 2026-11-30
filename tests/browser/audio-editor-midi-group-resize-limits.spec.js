@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseExportProjectFileAction, chooseNestedCommandAction, disableNativeSavePicker, downloadBytes, importFiles } from './audio-editor-test-helpers.js';
 import { strFromU8, unzipSync } from 'fflate';
 import { readMidiClip } from '../../src/common/editor/midi-model.ts';
@@ -43,7 +44,7 @@ test('right resizing selected notes shares the shortest-note limit without movin
 	const fields = panel.getByRole('group', { name: 'Note editor', exact: true });
 	const selected = fields.getByRole('combobox', { name: 'Selected note', exact: true });
 	const duration = fields.getByRole('spinbutton', { name: 'Note duration (seconds)', exact: true });
-	await selected.selectOption({ index: 1 });
+	await selectMidiOption(page, selected, 1);
 	await duration.fill('0.0625'); await duration.press('Enter');
 	await expect(duration).toHaveValue('0.0625');
 	await expect(panel.locator('.note-rect[data-note-id="1"]')).toHaveCSS('width', '6.25px');
@@ -67,9 +68,9 @@ test('right resizing selected notes shares the shortest-note limit without movin
 	// and requested CSS remain exact and are checked independently below.
 	await expect.poll(async () => Math.abs(Number.parseFloat(await later.evaluate(element => getComputedStyle(element).width)) - 45.3125)).toBeLessThan(1 / 60);
 	await expect(panel.locator('.note-rect[data-note-id="1"]')).toHaveCSS('left', '12.5px');
-	await selected.selectOption({ index: 1 });
+	await selectMidiOption(page, selected, 1);
 	await expect(duration).toHaveValue('0.015625');
-	await selected.selectOption({ index: 2 });
+	await selectMidiOption(page, selected, 2);
 	await expect(duration).toHaveValue('0.453125');
 	const downloading = page.waitForEvent('download');
 	await chooseExportProjectFileAction(page, editor);

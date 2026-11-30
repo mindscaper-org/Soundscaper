@@ -23,6 +23,8 @@ export interface MidiFileTrack {
 	readonly durationFrames?: number;
 	readonly events?: readonly MidiFileEvent[];
 	readonly program?: number;
+	/** Track-level channel for synthesized default program messages. */
+	readonly channel?: number;
 	/** Transient import routing captured at raw NoteOn events, never persisted in clips. */
 	readonly noteDestinations?: readonly MidiNoteDestination[];
 	/** Transient raw timing-only role; authored empty tracks have no flag. */
@@ -83,6 +85,7 @@ export function validateMidiFileDocument(document: MidiFileDocument): void {
 		if (track.durationFrames !== undefined) midiFileInteger(track.durationFrames, 0, Number.MAX_SAFE_INTEGER, 'track duration');
 		count += track.notes.length + (track.events?.length ?? 0);
 		if (track.program !== undefined) midiFileInteger(track.program, 0, 127, 'program');
+		if (track.channel !== undefined) midiFileInteger(track.channel, 0, 15, 'channel');
 		if (track.conductorOnly !== undefined && track.conductorOnly !== true) throw new RangeError('Invalid MIDI conductor-only role.');
 		if (track.noteDestinations) {
 			midiFileInteger(track.noteDestinations.length, 0, track.notes.length, 'note destination count');

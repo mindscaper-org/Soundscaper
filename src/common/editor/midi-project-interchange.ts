@@ -95,7 +95,7 @@ export function midiDocumentFromProject(project: MidiExportProject): MidiFileDoc
 			}
 			if (notes.length > firstNote) boundaries.push({ notes: notes.slice(firstNote), events, endFrame: clipEnd });
 		}
-		return [{ name: String(track.name), notes, events, durationFrames, ...(metadata.program === undefined ? {} : { program: metadata.program }) }];
+		return [{ name: String(track.name), notes, events, durationFrames, ...(metadata.channel === undefined ? {} : { channel: metadata.channel }), ...(metadata.program === undefined ? {} : { program: metadata.program }) }];
 	});
 	if (!tracks.length) throw new RangeError('The project has no MIDI tracks to export.');
 	tempos.set(0, timing.tempos[0]!);
@@ -108,7 +108,7 @@ export function midiDocumentFromProject(project: MidiExportProject): MidiFileDoc
 		// Establish source defaults before its own bank/program setup at the same onset.
 		const setup = additions.filter(isMidiProgramStateEvent);
 		if (tracks[index]!.program !== undefined && !events.some(event => (event.status & 240) === 192) && setup.some(event => (event.status & 240) === 192)) {
-			reserveEvents(1); setup.unshift({ frame: 0, status: 192, data: [tracks[index]!.program!] });
+			reserveEvents(1); setup.unshift({ frame: 0, status: 192 | (tracks[index]!.channel ?? 0), data: [tracks[index]!.program!] });
 		}
 		tracks[index]!.events = [...setup, ...events, ...additions.filter(event => !isMidiProgramStateEvent(event))].sort(byFrame);
 	}

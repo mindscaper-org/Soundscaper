@@ -7,7 +7,10 @@ import { evaluateClipFadeAt } from '../../src/common/editor/audio-clip-transitio
 import { truePeakLimiterLatency } from '../../src/common/editor/audacity-effects/true-peak-limiter-parameters.ts';
 import { noiseGateLatencyFrames } from '../../src/common/editor/first-party-effects/standard/noise-gate-definition.ts';
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
-import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
+import { createMidiClip } from '../../src/common/editor/midi-factory.ts';
+import { withMidiTrackData } from '../../src/common/editor/midi-model.ts';
+import { createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
+import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { multichannelRackArchive, tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
@@ -348,18 +351,23 @@ test('Clip Properties uses the Tracktion Gate and bypasses the clip rack on dema
 	]);
 });
 
-test('a multichannel MIDI clip insert plays and exports its native tail, then bypasses from Clip Properties', async ({ page }) => {
+test('a saved multichannel MIDI clip insert plays and exports its native tail, then bypasses from Clip Properties', async ({ page }) => {
 	await disableNativeSavePicker(page);
 	await observeTracktionRenders(page);
 	await installTracktionListeningCapture(page);
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	const body = 6_000, delay = 12_000;
-	const buffer = Buffer.from(writeMidiFile({ sampleRate, tempos: [{ frame: 0, bpm: 120 }], signatures: [],
-		tracks: [{ name: 'Two MIDI channels', durationFrames: body, notes: [
+	const source = createAudioSource({ id: 'score-audio', sampleRate, frameCount: body, channelCount: 1 });
+	const project = createSoundscaperProject({ id: 'saved-multichannel-clip-rack', sampleRate, sources: [source],
+		tracks: [withMidiTrackData(createAudioTrack({ id: 'score', clipIds: ['notes'] }), { version: 1, instrument: 'triangle' })],
+		clips: [createMidiClip({ id: 'notes', title: 'Two MIDI channels', sourceId: source.id, durationFrames: body, notes: [
 			{ id: 'low', pitch: 69, channel: 0, velocity: 100, startFrame: 0, durationFrames: body },
 			{ id: 'high', pitch: 81, channel: 15, velocity: 100, startFrame: 0, durationFrames: body },
-		] }] }));
-	await importFiles(editor, [{ name: 'Two MIDI channels.mid', mimeType: 'audio/midi', buffer }]);
+		] })] });
+	const archive = await tracktionAudioFixtureArchive(project, [{ source, pcm: [new Float32Array(body)] }], 'Two MIDI channels');
+	await editor.locator('[data-aup4-input]').setInputFiles(archive);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
 	const clip = clipByName(editor, 'Two MIDI channels');
 	const panel = await openClipProperties(page, editor, clip);
 	await showClipTimingFields(panel);

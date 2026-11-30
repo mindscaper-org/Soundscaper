@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption, expectMidiOptionCount } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
 
 async function panHeldGesture(page, anchor, left) {
@@ -20,7 +21,7 @@ test('moving a MIDI note after panning during the held drag follows the source t
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const noteEditor = panel.getByRole('group', { name: 'Note editor', exact: true });
-	await noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const start = noteEditor.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true });
 	await start.fill('1'); await start.press('Enter');
 	const note = panel.locator('.note-rect[data-note-id="1"]');
@@ -61,7 +62,7 @@ test('held MIDI note placement follows source time after a wheel pan', async ({ 
 	await grid.dispatchEvent('mouseup', { button: 0, clientX, clientY });
 	await page.mouse.up();
 	const fields = panel.getByRole('group', { name: 'Note editor', exact: true });
-	await expect(fields.getByRole('combobox', { name: 'Selected note', exact: true }).locator('option')).toHaveCount(3);
+	await expectMidiOptionCount(page, fields.getByRole('combobox', { name: 'Selected note', exact: true }), 3);
 	await expect(fields.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true })).toHaveValue('2.25');
 });
 
@@ -105,7 +106,7 @@ test('held MIDI marquee tests the visible notes after viewport zoom', async ({ p
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const fields = panel.getByRole('group', { name: 'Note editor', exact: true });
-	await fields.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, fields.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const start = fields.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true });
 	await start.fill('1'); await start.press('Enter');
 	const note = panel.locator('.note-rect[data-note-id="1"]'); await expect(note).toHaveCSS('left', '100px');

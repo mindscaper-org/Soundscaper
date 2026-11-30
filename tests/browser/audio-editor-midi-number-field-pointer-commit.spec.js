@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import {
 	bootEditor, chooseCommandAction, chooseNestedCommandAction, clickClipInterior, clipByName,
 	disableNativeSavePicker, downloadBytes, importFiles,
@@ -18,7 +19,7 @@ for (const destination of ['another field', 'another clip']) test(`a typed MIDI 
 	await clickClipInterior(page, clipByName(editor, 'First'));
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const group = editor.getByRole('group', { name: 'Note editor', exact: true });
-	await group.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, group.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const pitch = group.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
 	await expect(pitch).toHaveValue('60');
 	await pitch.fill('67');

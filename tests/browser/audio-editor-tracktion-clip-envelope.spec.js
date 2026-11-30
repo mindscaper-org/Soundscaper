@@ -2,6 +2,7 @@
 
 import { envelopeValueAtFrame } from '../../src/common/editor/automation.js';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
+import { addMidiNote, pianoRoll } from './audio-editor-midi-controls.js';
 import { setClipGain } from './audio-editor-clip-settings-test-helpers.js';
 import { setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
 import { bootEditor, chooseNestedCommandAction, clipByName, closeClipProperties, disableNativeSavePicker, importFiles, openClipProperties,
@@ -107,7 +108,7 @@ test('MIDI Clip Properties gain and an edited envelope reach Tracktion playback 
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-	await editor.getByRole('button', { name: 'Add note', exact: true }).click();
+	await addMidiNote(pianoRoll(editor));
 	const target = clipByName(editor, 'MIDI track (beta)');
 	await expect(target).toBeVisible();
 	let properties = await openClipProperties(page, editor, target);

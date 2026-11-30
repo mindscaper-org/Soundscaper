@@ -2,7 +2,7 @@ import { beginTrackNameRename } from './track-name-keyboard.ts';
 import { resolveRuntimeProjectProjection } from '../../runtime-clip-projection.ts';
 import { editorProjectEditSessionKey } from '../project-edit-session-key.ts';
 import { trackPanelClickSelection } from './clip-pointer-selection.ts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { TextInput } from '@soundscaper/design-system/TextInput';
 import { ToggleToolButton } from '@soundscaper/design-system/ToggleToolButton';
 import { TrackControlPanel } from '@soundscaper/design-system/TrackControlPanel';
@@ -36,6 +36,11 @@ import {
 import { COMPACT_TRACK_PANEL_WIDTH } from './constants.ts';
 import { projectStripPanAvailable } from '../../terminal-channel-widths.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
+import { readMidiTrack } from '../../midi-model.ts';
+import { lazyEditorModule } from '../../../offline/lazy-module.tsx';
+
+const MidiInstrumentSelect = typeof __SCAPE_PRODUCT__ === 'undefined' || __SCAPE_PRODUCT__ === 'soundscaper'
+	? lazyEditorModule(() => import('../workspace/MidiInstrumentSelect.tsx')) : null;
 
 export function TrackControls({
 	controller,
@@ -61,6 +66,7 @@ export function TrackControls({
 	onNavigateVertical,
 }) {
 	const controlsRef = useRef(null);
+	const midi = MidiInstrumentSelect && readMidiTrack(track);
 	usePlaybackMeterVisibility(controller.engine, 'track', track.id, controlsRef);
 	const automationGestureRef = useRef(null);
 	const [editingName, setEditingName] = useState(false);
@@ -244,6 +250,14 @@ export function TrackControls({
 			<TrackControlPanel
 				trackName={track.name}
 				trackType="stereo"
+				{...(midi && {
+					className: 'audio-editor-midi-track-controls',
+					instrumentControl: <Suspense fallback={null}>
+						<MidiInstrumentSelect controller={controller} track={track} instrument={midi.instrument}
+							sampleRate={controller.getSnapshot().project?.sampleRate ?? 48000} disabled={blocked || track.locked}
+							copy={copy} tabIndex={isFlatNavigation ? 0 : -1} run={run} />
+					</Suspense>,
+				})}
 				volume={gainDbToDesignVolume(linearToDb(staticGestures.value(staticAddress('gain'), track.gain)))}
 				defaultVolume={gainDbToDesignVolume(0)}
 				pan={panToDesignValue(staticGestures.value(staticAddress('pan'), track.pan))}

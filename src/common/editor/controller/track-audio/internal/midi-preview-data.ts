@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { midiScoreChannels } from '../../../midi-track-channels.ts';
 import { splitMidiInstrumentPorts } from '../../../engine/midi-instrument-ports.ts';
 import { readMidiClip, type MidiClipData, type MidiPreviewTarget } from '../../../midi-model.ts';
 
@@ -12,7 +13,8 @@ export function midiPreviewData(clips: readonly unknown[], target: MidiPreviewTa
 	const part = parts.find(part => part.notes.some(note => note.id === noteId)) ?? parts[0];
 	const note = part?.notes.find(note => note.id === noteId);
 	if (target.noteId && !note) throw new ReferenceError('The MIDI preview note is missing.');
-	const channel = note?.channel ?? 0, origin = note?.startFrame ?? 0;
+	const channel = note?.channel ?? midiScoreChannels(data.notes, data.interchange?.events)[0] ?? 0;
+	const origin = note?.startFrame ?? 0;
 	return { version: 1, notes: [{ id: 'preview', pitch, velocity: 100, channel, startFrame: 0, durationFrames: 1 }],
 		interchange: { tempos: [], signatures: [], events: (part ?? data).interchange?.events
 			.filter(event => event.frame <= origin && event.status >= 0x80 && event.status < 0xf0

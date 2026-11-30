@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption, expectMidiOptionCount } from './audio-editor-midi-controls.js';
 import { bootEditor, importFiles, chooseCommandAction, chooseNestedCommandAction } from './audio-editor-test-helpers.js';
 
 test('piano editing releases an assigned Alt Delete command while retaining ordinary note Delete', async ({ page }) => {
@@ -28,17 +29,17 @@ test('piano editing releases an assigned Alt Delete command while retaining ordi
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const selected = panel.getByRole('combobox', { name: 'Selected note', exact: true });
-	await expect(selected.getByRole('option')).toHaveCount(2);
-	await selected.selectOption({ index: 1 });
+	await expectMidiOptionCount(page, selected, 2);
+	await selectMidiOption(page, selected, 1);
 	const grid = panel.locator('.kw-audio-editor__piano-roll-notes > [tabindex="0"]');
 	await grid.focus(); await page.keyboard.press('Alt+Delete');
 	await expect(editor.locator('[data-label-track]')).toHaveCount(1);
 	// The assigned command selects its new track. Return to the original authoring target.
 	await clipHeader.click();
-	await expect(selected.getByRole('option')).toHaveCount(2);
+	await expectMidiOptionCount(page, selected, 2);
 	await editor.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(editor.locator('[data-label-track]')).toHaveCount(0);
-	await clipHeader.click(); await selected.selectOption({ index: 1 });
+	await clipHeader.click(); await selectMidiOption(page, selected, 1);
 	await grid.focus(); await page.keyboard.press('Delete');
-	await expect(selected.getByRole('option')).toHaveCount(1);
+	await expectMidiOptionCount(page, selected, 1);
 });

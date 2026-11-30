@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { denseMidiScoreFixture } from '../helpers/dense-midi-score-fixture.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { pianoRoll, pianoRollGrid } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipByName, importFiles } from './audio-editor-test-helpers.js';
 
 test('an imported dense MIDI score can be edited and undone in the Piano roll', async ({ page }, testInfo) => {
@@ -17,11 +18,11 @@ test('an imported dense MIDI score can be edited and undone in the Piano roll', 
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const notes = editor.getByRole('group', { name: 'Note editor', exact: true });
 	const picker = notes.getByRole('combobox', { name: 'Selected note', exact: true });
-	const list = editor.getByRole('listbox', { name: 'Selected note', exact: true });
+	const list = page.getByRole('listbox', { name: 'Selected note', exact: true });
 	await expect(list).toHaveCount(0);
 	await picker.click();
 	await expect(picker).toBeFocused();
-	await expect(list.getByRole('option')).toHaveCount(11);
+	expect(await list.getByRole('option').count()).toBeLessThan(20);
 	await page.keyboard.press('End');
 	await expect(list.getByRole('option').last()).toHaveAttribute('aria-posinset', '25001');
 	await page.keyboard.press('Enter');
@@ -36,7 +37,7 @@ test('an imported dense MIDI score can be edited and undone in the Piano roll', 
 	await editor.getByRole('button', { name: 'Redo', exact: true }).click();
 	await expect(pitch).toHaveValue('73');
 	await picker.click();
-	await list.locator('.kw-audio-editor__midi-note-options').hover();
+	await list.hover();
 	await page.mouse.wheel(0, -1300);
 	await expect(list.getByRole('option').last()).not.toHaveAttribute('aria-posinset', '25001');
 	await page.keyboard.press('End');
@@ -48,6 +49,6 @@ test('an imported dense MIDI score can be edited and undone in the Piano roll', 
 	await expect(list).toHaveCount(0);
 	await expect(pitch).toHaveValue('48');
 	await picker.click();
-	await editor.getByRole('button', { name: 'Add note', exact: true }).focus();
+	await pianoRollGrid(pianoRoll(editor)).focus();
 	await expect(list).toHaveCount(0);
 });

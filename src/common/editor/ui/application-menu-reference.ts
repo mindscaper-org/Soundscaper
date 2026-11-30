@@ -44,6 +44,7 @@ const REFERENCE_SEEDS: readonly ReferenceSeed[] = Object.freeze([
 	['save-aup4', 'Export AUP4', 'File > Export other', SOUNDSCAPER],
 	['export-edl', 'Export edit list (EDL)', 'File > Export other', BOTH],
 	['midi-export-file', 'Export MIDI (beta)', 'File > Export other', SOUNDSCAPER],
+	['midi-export-channel-map', 'Export MIDI with channel mapping', 'File > Export other', SOUNDSCAPER],
 	['allegro-export-file', 'Export Allegro (beta)', 'File > Export other', SOUNDSCAPER],
 	['new-midi-track', 'MIDI track (beta)', 'Tracks > Add new track', SOUNDSCAPER],
 	['track-playlists', 'Track playlists', 'Tracks', SOUNDSCAPER],

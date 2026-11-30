@@ -2,6 +2,7 @@
 
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
+import { pianoRoll, addMidiNote, midiInstrument, midiInstrumentLabel, selectMidiOption, expectMidiOptionCount } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipByName, collectClientErrors, disableNativeSavePicker, importFiles,
 	openNestedCommandMenu, getMenuItem, openEffectsForTrack, addRackEffect, closeEffectsPanel, openClipProperties,
 	waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
@@ -102,8 +103,8 @@ for (const [fade, suffix] of [[null, ''], [0, ' without clip fades'], [3_600, ' 
 	const errors = collectClientErrors(page), editor = await bootEditor(page, '/embed/en/');
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-	await editor.getByRole('button', { name: 'Add note', exact: true }).click();
-	await expect(editor.getByRole('combobox', { name: 'Selected note', exact: true }).getByRole('option')).toHaveCount(2);
+	await addMidiNote(pianoRoll(editor));
+	await expectMidiOptionCount(page, editor.getByRole('combobox', { name: 'Selected note', exact: true }), 2);
 	if (fade !== null) {
 		const properties = await openClipProperties(page, editor, clipByName(editor, 'MIDI track (beta)'));
 		await setClipTimeFrames(properties, 'fadeInFrame', fade);
@@ -113,9 +114,9 @@ for (const [fade, suffix] of [[null, ''], [0, ' without clip fades'], [3_600, ' 
 	await dialog.getByRole('textbox', { name: 'Playlist name', exact: true }).fill('Second take');
 	await dialog.getByRole('button', { name: 'Duplicate current playlist', exact: true }).click();
 	await dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click();
-	const instrument = editor.getByRole('combobox', { name: 'Instrument', exact: true });
-	await instrument.selectOption('square');
-	await expect(instrument).toHaveValue('square');
+	const instrument = midiInstrument(editor);
+	await selectMidiOption(page, instrument, 'square');
+	await expect(instrument).toContainText(midiInstrumentLabel('square'));
 	dialog = await openPlaylists(page, editor);
 	await dialog.getByRole('listbox', { name: 'Playlists', exact: true }).selectOption({ label: 'Original' });
 	await dialog.getByRole('button', { name: 'Activate playlist', exact: true }).click();

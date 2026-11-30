@@ -20,6 +20,8 @@ import {
 import { resolveSoundscaperNativeServicesWorkspaceRuntime,
 	useSoundscaperNativeServicesMenuRefresh } from './SoundscaperNativeServicesSurface.tsx';
 
+const SOUNDSCAPER_BUILD = typeof __SCAPE_PRODUCT__ === 'undefined' || __SCAPE_PRODUCT__ === 'soundscaper';
+
 export {
 	useProductNativeServicesMenuRefresh as useFramescaperNativeServicesMenuRefresh,
 	useSoundscaperNativeServicesMenuRefresh,
@@ -340,6 +342,7 @@ export function createWorkspaceApplicationMenus({
 				addAudioTrack: () => run(() => controller.actions.track.add()),
 				addMidiTrack: () => run(() => controller.actions.midi.addTrack()),
 				exportMidi: () => run(() => controller.actions.midi.exportFile('midi')),
+				...(SOUNDSCAPER_BUILD && { exportMappedMidi: () => openSurface('midi-export-channel-map') }),
 				exportAllegro: () => run(() => controller.actions.midi.exportFile('allegro')),
 				addMonoTrack: () => run(() => controller.actions.track.addMono()),
 				addStereoTrack: () => run(() => controller.actions.track.addStereo()),

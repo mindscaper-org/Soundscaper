@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
+import { addMidiNote, selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipByName, closeClipProperties, disableNativeSavePicker,
 	importFiles, openClipProperties, showClipTimingFields } from './audio-editor-test-helpers.js';
 import { setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
@@ -17,7 +18,7 @@ test('MIDI note editing retains ordinary and split stereo rendered levels', asyn
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-	await panel.getByRole('button', { name: 'Add note', exact: true }).click();
+	await addMidiNote(panel);
 	const midi = clipByName(editor, 'MIDI track (beta)');
 	await expect(midi).toBeVisible();
 	const properties = await openClipProperties(page, editor, midi);
@@ -39,7 +40,7 @@ test('MIDI note editing retains ordinary and split stereo rendered levels', asyn
 	expect(original).toBeGreaterThan(.001);
 
 	await midi.locator('.clip-header').click();
-	await panel.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, panel.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const velocity = panel.getByRole('spinbutton', { name: 'Velocity', exact: true });
 	await expect(velocity).toHaveValue('100');
 	await velocity.fill('99');
@@ -62,7 +63,7 @@ test('MIDI note editing retains ordinary and split stereo rendered levels', asyn
 	expect(splitLevel / original).toBeGreaterThan(.98);
 	expect(splitLevel / original).toBeLessThan(1.02);
 	await midi.locator('.clip-header').click();
-	await panel.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, panel.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	await expect(velocity).toHaveValue('100');
 	await velocity.fill('99');
 	await velocity.press('Enter');

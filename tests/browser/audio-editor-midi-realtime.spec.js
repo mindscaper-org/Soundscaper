@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { midiInstrument, midiInstrumentLabel, selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, collectClientErrors, importFiles, seekOnRuler } from './audio-editor-test-helpers.js';
 import { installLiveOutputObserver } from './helpers/live-output-observer.js';
 
@@ -33,7 +34,7 @@ test('long MIDI imports, edits and plays without waiting for a full PCM render',
 	await importFiles(editor, [longChord()]);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const noteEditor = editor.getByRole('group', { name: 'Note editor', exact: true });
-	await noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const velocity = noteEditor.getByRole('spinbutton', { name: 'Velocity', exact: true });
 	await velocity.fill('90'); await velocity.press('Enter');
 	await expect(velocity).toHaveValue('90');
@@ -48,14 +49,14 @@ test('long MIDI imports, edits and plays without waiting for a full PCM render',
 	expect(errors).toEqual([]);
 });
 
-for (const instrument of ['libadlmidi', 'fluidsynth']) test(`${instrument} is opt-in through the existing piano roll and generates audible worker PCM`, async ({ page }) => {
+for (const instrument of ['libadlmidi', 'fluidsynth']) test(`${instrument} is opt-in through the MIDI track instrument selector and generates audible worker PCM`, async ({ page }) => {
 	await installLiveOutputObserver(page, '__midiOutput');
 	const errors = collectClientErrors(page), editor = await bootEditor(page, '/embed/en/');
 	await importFiles(editor, [longChord()]);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-	const select = editor.getByRole('combobox', { name: 'Instrument', exact: true });
-	await select.selectOption(instrument);
-	await expect(select).toHaveValue(instrument);
+	const select = midiInstrument(editor);
+	await selectMidiOption(page, select, instrument);
+	await expect(select).toContainText(midiInstrumentLabel(instrument));
 	await chooseNestedCommandAction(page, editor, 'View', ['Zoom', 'Fit project to width']);
 	await seekOnRuler(page, editor, 400);
 	const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
@@ -96,7 +97,7 @@ test.describe('MIDI libraries under the shipped content security policy', () => 
 		const errors = collectClientErrors(page), editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [longChord()]);
 		await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-		await editor.getByRole('combobox', { name: 'Instrument', exact: true }).selectOption(instrument);
+		await selectMidiOption(page, midiInstrument(editor), instrument);
 		await editor.getByRole('button', { name: 'Play', exact: true }).click();
 		await expect.poll(() => page.evaluate(() => globalThis.__midiCspPeak)).toBeGreaterThan(0.002);
 		await editor.getByRole('button', { name: 'Stop', exact: true }).click();

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
 
 test('keyboard traversal to the note edit surface exposes a visible focus indicator', async ({ page }) => {
@@ -9,8 +10,8 @@ test('keyboard traversal to the note edit surface exposes a visible focus indica
 	await chooseNestedCommandAction(page, editor,'Window',['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', {exact:true});
 	const notes = panel.getByRole('group',{name:'Note editor',exact:true});
-	await notes.getByRole('combobox',{name:'Selected note',exact:true}).selectOption({index:1});
-	await notes.getByRole('button',{name:'Preview selected note',exact:true}).focus();
+	await selectMidiOption(page, notes.getByRole('combobox',{name:'Selected note',exact:true}), 1);
+	await notes.getByRole('spinbutton', { name: 'Velocity', exact: true }).focus();
 	await page.keyboard.press('Tab');
 	await expect(panel.locator('[data-piano-key][tabindex="0"]')).toBeFocused();
 	await page.keyboard.press('Tab');

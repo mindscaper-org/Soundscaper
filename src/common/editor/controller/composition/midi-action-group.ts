@@ -2,6 +2,8 @@
 import type { ProjectChangedOptions } from '../document/project-mutation-service.ts';
 import type { EditorActionRuntime } from './action-facade-runtime.ts';
 import type { AudioEditorCommand } from '../../commands/protocol.ts';
+import type { MidiExportChannels } from '../../midi-export-channels.ts';
+import { midiScoreChannels } from '../../midi-track-channels.ts';
 import { readMidiClip, readMidiTrack } from '../../midi-model.ts';
 import type { MidiTransferSelection, MidiTransferSnapshot } from '../track-audio/midi-service-types.ts';
 import type { MidiProject, MidiService } from '../track-audio/midi-service-types.ts';
@@ -66,14 +68,14 @@ export function createMidiActionGroup(scope: EditorActionRuntime) {
 			} catch (error) { if (!task.signal.aborted) throw error; }
 			finally { task.finish(); }
 		},
-		exportFile: async (format: 'midi' | 'allegro') => {
+		exportFile: async (format: 'midi' | 'allegro', channels?: MidiExportChannels) => {
 			const id = scope.getProject()?.id;
 			const token = id ? scope.captureProjectGeneration?.() : undefined;
 			const isOriginCurrent = () => scope.getProject()?.id === id
 				&& (!token || isCurrentAssertion(() => scope.assertProjectGeneration?.(token)));
 			const loaded = await service();
 			if (!isOriginCurrent()) throw new EditorProjectChangedError();
-			return loaded.exportFile(format, isOriginCurrent);
+			return loaded.exportFile(format, isOriginCurrent, channels);
 		},
 	});
 	const commitTransfer = (command: AudioEditorCommand, preview: (command: AudioEditorCommand) => MidiTransferSnapshot,
@@ -102,14 +104,16 @@ export function createMidiActionGroup(scope: EditorActionRuntime) {
 			}
 		}
 		const clips = new Map(after.clips.map(clip => [clip.id, clip]));
-		const changedInstrument = after.tracks.some(track => {
-			const instrument = readMidiTrack(track)?.instrument;
-			return instrument && track.clipIds?.some(id => {
+		const changedOwner = after.tracks.some(track => {
+			const owner = readMidiTrack(track);
+			return owner && track.clipIds?.some(id => {
 				const clip = clips.get(id);
-				return clip && readMidiClip(clip) && !reusable.get(clip.sourceId)?.has(JSON.stringify(instrument));
+				const data = readMidiClip(clip);
+				return clip && data && (!reusable.get(clip.sourceId)?.has(JSON.stringify(owner.instrument))
+					|| owner.channel !== undefined && midiScoreChannels(data.notes, data.interchange?.events).some(channel => channel !== owner.channel));
 			});
 		});
-		if (!changedInstrument && !hasPendingEdits()) return scope.commit(command, selection, options);
+		if (!changedOwner && !hasPendingEdits()) return scope.commit(command, selection, options);
 		return edit(service => service.commitTransfer(command, preview, selection, options));
 	};
 	function hasPendingEdits(): boolean { return pendingCalls.size > 0 || Boolean(owner?.hasPendingEdits()); }

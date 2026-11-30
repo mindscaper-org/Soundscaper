@@ -46,7 +46,6 @@ import {
 	EDITOR_OPTIONAL_SPLIT_TOOL_CHUNK_TEST,
 	EDITOR_OPTIONAL_SURFACE_CHUNK_TEST,
 	EDITOR_PFFFT_RUNTIME_CHUNK_TEST,
-	EDITOR_PRESENTATION_CHUNK_TEST,
 	EDITOR_PRODUCTION_METER_CHUNK_TEST,
 	EDITOR_RECORDING_RUNTIME_CHUNK_TEST,
 	EDITOR_SELECTION_EFFECTS_RUNTIME_CHUNK_TEST,
@@ -144,16 +143,6 @@ export const chunkGroups = [
 		includeDependenciesRecursively: false,
 	},
 	{
-		// Project validation and storage publish tagged errors without importing the
-		// controller composition or a selected product bootstrap to obtain a helper.
-		name: 'editor-presentation',
-		test: EDITOR_PRESENTATION_CHUNK_TEST,
-		priority: 98,
-		minSize: 0,
-		maxSize: 400_000,
-		includeDependenciesRecursively: false,
-	},
-	{
 		// Both products import this lifecycle from separate lazy entries. Its own
 		// owner prevents the broad shell split from emitting a back-edge to whichever
 		// product bootstrap the current build selected.
@@ -212,7 +201,7 @@ export const chunkGroups = [
 	},
 	{
 		name: 'vendor-design-system',
-		test: /(?:^|[\\/])vendor[\\/]audacity-design-system[\\/](?:core[\\/]src|tokens[\\/]src|components[\\/]src[\\/](?:ThemeProvider|contexts|hooks|utils|component-copy\.ts|constants\.ts|assets[\\/]fonts))/,
+		test: /(?:^|[\\/])vendor[\\/]audacity-design-system[\\/](?:core[\\/]src|tokens[\\/]src|components[\\/]src[\\/](?:ThemeProvider|contexts|hooks|utils|Dropdown[\\/]dropdown-option-navigation\.ts|component-copy\.ts|constants\.ts|assets[\\/]fonts))/,
 		priority: 95,
 		maxSize: 400_000,
 		includeDependenciesRecursively: false,

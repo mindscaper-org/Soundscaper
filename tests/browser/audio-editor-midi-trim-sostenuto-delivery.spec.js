@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { midiInstrument, selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipField, closeClipProperties, commitInput, disableNativeSavePicker, importFiles, openClipProperties } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
@@ -13,7 +14,7 @@ test('MIDI export explains a trimmed sostenuto voice instead of saving a silent 
 	}] }));
 	await importFiles(editor, [{ name: 'Pedal held.mid', mimeType: 'audio/midi', buffer }]);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-	await editor.getByRole('combobox', { name: 'Instrument', exact: true }).selectOption('fluidsynth');
+	await selectMidiOption(page, midiInstrument(editor), 'fluidsynth');
 	const properties = await openClipProperties(page, editor, editor.locator('[data-clip-id]').first());
 	await commitInput(clipField(properties, 'sourceStartFrame'), '.5');
 	await closeClipProperties(properties);

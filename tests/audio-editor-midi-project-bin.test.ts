@@ -31,6 +31,6 @@ test('moving MIDI through Project Bin preserves the original instrument after re
 	f.apply({ type: 'project-bin/move-from-timeline', clipIds: ['clip'] });
 	const reopened = midiServiceFixture(structuredClone(f.project()));
 	reopened.apply({ type: 'project-bin/place', binClipId: 'clip', clipId: 'placed', trackId: 'target', timelineStartFrame: 0 });
-	assert.deepEqual(readMidiTrack(reopened.project().tracks.find(track => track.id === 'target')), { version: 1, instrument: 'square', program: 81 });
+	assert.deepEqual(readMidiTrack(reopened.project().tracks.find(track => track.id === 'target')), { version: 1, instrument: 'square', channel: 0, program: 81 });
 	assert.equal(readMidiClip(reopened.project().clips[0])?.notes[0]?.pitch, 60);
 });
