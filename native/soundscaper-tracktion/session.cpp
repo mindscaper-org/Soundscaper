@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "session_state.h"
+#include "session_settings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,12 +15,6 @@ namespace soundscaper::tracktion_backend
 namespace
 {
 const juce::Identifier projectSampleRate("soundscaperProjectSampleRate");
-
-void ensureDirectory(const juce::File& directory)
-{
-	if (!directory.createDirectory().wasOk() || directory.isSymbolicLink())
-		throw std::runtime_error("Cannot create a Tracktion directory");
-}
 
 #if JUCE_LINUX && ! JUCE_WASM
 bool copyCompleteWave(const juce::File& source, const juce::File& destination)
@@ -47,32 +42,6 @@ bool copyCompleteWave(const juce::File& source, const juce::File& destination)
 	return source.getSize() == bytes && staging.getFile().getSize() == bytes && staging.overwriteTargetFileWithTemporary();
 }
 #endif
-
-class HeadlessSettings final : public te::PropertyStorage
-{
-public:
-	HeadlessSettings(const juce::File& directory, bool streamedMedia)
-		: te::PropertyStorage("Soundscaper Tracktion"), directory(directory), streamedMedia(streamedMedia)
-	{
-		ensureDirectory(directory);
-	}
-
-	juce::File getAppPrefsFolder() override { return directory; }
-	juce::var getProperty(te::SettingID setting, const juce::var& defaultValue) override
-	{
-		// Mapping a streamed file synthesizes its window eagerly in WasmFS.
-		if (streamedMedia && setting == te::SettingID::cacheSizeSamples) return 8'192;
-		return te::PropertyStorage::getProperty(setting, defaultValue);
-	}
-	void setProperty(te::SettingID setting, const juce::var& value) override
-	{
-		if (!streamedMedia || setting != te::SettingID::cacheSizeSamples) te::PropertyStorage::setProperty(setting, value);
-	}
-
-private:
-	juce::File directory;
-	const bool streamedMedia;
-};
 
 bool admitsSampleRate(double sampleRate)
 {

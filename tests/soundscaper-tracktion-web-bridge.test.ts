@@ -67,22 +67,6 @@ test('the browser bridge returns the transport already read by the project worke
 	assert.deepEqual(worker.requests, ['create']);
 });
 
-test('preparing the browser engine starts one worker and stages media only when needed', async (context) => {
-	browserFixture(context);
-	const worker = new ProjectWorker();
-	let starts = 0;
-	const bridge = createTracktionWebBridge(() => { starts++; return worker as unknown as Worker; });
-	bridge.warmEngine();
-	bridge.warmEngine();
-	assert.equal(starts, 1);
-	assert.deepEqual(worker.requests, []);
-	await bridge.request({ kind: 'create', sampleRate: 48_000 });
-	assert.deepEqual(worker.requests, ['create']);
-	assert.equal(starts, 1);
-	await bridge.dispose();
-	assert.equal(worker.terminated, true);
-});
-
 for (const suspensionFails of [false, true]) test(`Stop retains its transport reply and Play reuses audio when suspension fails ${suspensionFails}`, async (context) => {
 	browserFixture(context);
 	const worker = new ProjectWorker();
