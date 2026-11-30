@@ -1,9 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { FileSizeWarningRequiredError } from '../common/editor/controller/shared/file-size-warning.ts';
 import { openThreadedMidiRenderer } from '../common/editor/engine/midi-threaded-renderer.ts';
-import { SCAPE_MIME_TYPE } from '../common/editor/scape-project-format.ts';
-import { exportScapeProject } from '../common/editor/scape-project.js';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { isGeneratedMidiSource } from '../common/editor/storage/midi-source.ts';
 import { inspectWavLayout } from '../common/editor/wav.js';
@@ -18,8 +15,8 @@ import {
 
 const smallArchiveBytes = 65 * 1024 * 1024;
 
-export async function withWebTracktionPlaybackPcm<Result>(project: SoundscaperProject, store: AudioEditorProjectStore,
-	omitMedia: (sourceId: string) => boolean, signal: AbortSignal,
+export async function withWebTracktionPcmEdit<Result>(project: SoundscaperProject, store: AudioEditorProjectStore,
+	omitMedia: (sourceId: string) => boolean, sourceMode: 'live' | 'canonical', signal: AbortSignal,
 	consume: (archive: Blob, media: TracktionMediaSources) => Promise<Result>): Promise<Result | null> {
 	const media = new Map<string, TracktionPcmSource>();
 	let sink: Awaited<ReturnType<typeof openPlaybackSink>> | undefined;
@@ -37,7 +34,7 @@ export async function withWebTracktionPlaybackPcm<Result>(project: SoundscaperPr
 				const record = await store.getSourceMetadata(source.storageKey);
 				if (!record) continue;
 				const recipe = isGeneratedMidiSource(record) ? record.midiRecipe : undefined;
-				if (recipe?.instrument === 'fluidsynth' || recipe?.instrument === 'libadlmidi') {
+				if (sourceMode === 'live' && (recipe?.instrument === 'fluidsynth' || recipe?.instrument === 'libadlmidi')) {
 					const { data, instrument, sampleRate } = recipe;
 					if (sampleRate !== source.sampleRate || record.frameCount !== source.frameCount || record.channelCount !== source.channelCount) {
 						throw new Error('The Tracktion MIDI source geometry changed.');
@@ -73,40 +70,6 @@ export async function withWebTracktionPlaybackPcm<Result>(project: SoundscaperPr
 		if (!attached) await Promise.allSettled([...media.values()].map(source => source.close()));
 		if (sealed) await sink?.remove();
 		else await sink?.abort();
-	}
-}
-
-export async function withWebTracktionArchive<Result>(project: SoundscaperProject, store: AudioEditorProjectStore,
-	signal: AbortSignal | undefined, consume: (archive: Blob) => Promise<Result>): Promise<Result | null> {
-	try {
-		const { blob } = await exportScapeProject(project, store, { signal, maximumBlobBytes: smallArchiveBytes });
-		signal?.throwIfAborted();
-		if (!blob) throw new Error('Soundscaper could not stage the project for Tracktion.');
-		return await consume(blob);
-	} catch (error) {
-		if (error instanceof TracktionWebPlaybackCapacityError) return null;
-		if (!(error instanceof FileSizeWarningRequiredError)) throw error;
-		if (error.warning.thresholdBytes !== smallArchiveBytes || error.warning.byteLength > tracktionWebPlaybackArchiveBytes) return null;
-	}
-	// A leased scratch file can be read by the worker as a Blob without transferring a project-sized buffer.
-	const sink = await openPlaybackSink();
-	let sealed = false;
-	try {
-		await exportScapeProject(project, store, { signal, createWritable(maximum: number) {
-			if (maximum > tracktionWebPlaybackArchiveBytes) throw new TracktionWebPlaybackCapacityError();
-			return new WritableStream<Uint8Array>({ write: (chunk) => sink.write(chunk) });
-		} });
-		const archive = await sink.close(SCAPE_MIME_TYPE);
-		sealed = true;
-		signal?.throwIfAborted();
-		return await consume(archive);
-	} catch (error) {
-		if (error instanceof TracktionWebPlaybackCapacityError
-			|| (error instanceof DOMException && error.name === 'QuotaExceededError')) return null;
-		throw error;
-	} finally {
-		if (sealed) await sink.remove();
-		else await sink.abort();
 	}
 }
 

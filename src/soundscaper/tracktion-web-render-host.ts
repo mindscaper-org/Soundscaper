@@ -2,6 +2,7 @@
 
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import type { TracktionSnapshotRenderRange } from './tracktion-snapshot-render-contract.ts';
+import type { TracktionMediaSources } from './tracktion-wav-source.ts';
 import { createTracktionWebBridge, type TracktionWebBridge } from './tracktion-web-bridge.ts';
 
 const idleLifetimeMs = 15_000;
@@ -9,7 +10,7 @@ let idle: { host: TracktionWebBridge; timeout: ReturnType<typeof setTimeout> } |
 
 /** A successful render closes its Edit and can lend its warm WASM host to the next job. */
 export async function renderOnTracktionWebHost(archive: Blob, range: TracktionSnapshotRenderRange, projection: TracktionEditProjection,
-	signal?: AbortSignal): Promise<ArrayBuffer> {
+	media: TracktionMediaSources, signal: AbortSignal): Promise<ArrayBuffer> {
 	signal?.throwIfAborted();
 	const cached = idle;
 	idle = undefined;
@@ -18,7 +19,7 @@ export async function renderOnTracktionWebHost(archive: Blob, range: TracktionSn
 	const cancel = () => { void host.dispose().catch(console.error); };
 	signal?.addEventListener('abort', cancel, { once: true });
 	try {
-		const opened = await host.openPlaybackArchive(archive, projection, signal);
+		const opened = await host.openPlaybackArchive(archive, projection, signal, media);
 		signal?.throwIfAborted();
 		const audio = await host.renderSnapshot(opened, range);
 		// Closing releases the temporary files and retires the worker if WASM memory grew.

@@ -24,7 +24,8 @@ export function tracktionStagedSourceStore(store: AudioEditorProjectStore, proje
 			if (!source) throw new Error(`The Tracktion render source ${key} is absent.`);
 			for (let start = 0; start < source.frames; start += source.chunkFrames) {
 				signal?.throwIfAborted();
-				yield source.planes.map(plane => plane.subarray(start, start + source.chunkFrames));
+				const frames = Math.min(source.chunkFrames, source.frames - start);
+				yield { index: start / source.chunkFrames, frames, channels: source.planes.map(plane => plane.subarray(start, start + frames)) };
 			}
 		},
 	});

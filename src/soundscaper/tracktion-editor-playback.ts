@@ -140,8 +140,8 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 function webPlayback(store: AudioEditorProjectStore) {
 	const host = createTracktionWebBridge(() => new Worker('/tracktion/tracktion-project-worker.js'));
 	return { ...host, async stage(project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal, projection?: TracktionEditProjection) {
-		const { withWebTracktionPlaybackPcm } = await import('./tracktion-web-project-archive.ts');
-		return await withWebTracktionPlaybackPcm(project, store, omitMedia, signal,
+		const { withWebTracktionPcmEdit } = await import('./tracktion-web-project-archive.ts');
+		return await withWebTracktionPcmEdit(project, store, omitMedia, 'live', signal,
 			(archive, media) => host.openPlaybackArchive(archive, projection, signal, media));
 	} };
 }

@@ -269,8 +269,9 @@ media into main-owned scratch storage in bounded chunks. Playback with external
 plug-in state bodies uses the authenticated project archive. The converter
 reads the upload by range and releases it after opening the Edit.
 Cancellation and renderer replacement retire the desktop upload and its files.
-Browser playback passes a Blob to the worker for range reads. Larger archives
-use leased origin-private scratch storage when available. The worker reserves
+Browser playback and mix rendering pass a compact PCM Blob to the worker for
+range reads. Larger uploads use leased origin-private scratch storage when
+available. The worker reserves
 exact file sizes and limits resident media per Edit to 128 MiB within the
 512 MiB Wasm heap. When a project exceeds the resident media budget, JUCE reads
 stored PCM and generated SoundFont and FM sources through read-only virtual WAVE

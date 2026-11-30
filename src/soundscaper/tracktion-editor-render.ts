@@ -36,6 +36,7 @@ interface TracktionDesktopRenderBridge {
 }
 
 type RenderRange = TracktionSnapshotRenderRange & { readonly discard: number };
+type RenderEdit = Readonly<{ project: SoundscaperProject; omitMedia(sourceId: string): boolean }>;
 const serializeDesktopRenders = serializeTracktionOperations();
 
 export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore): ProductAudioMixRenderer {
@@ -64,8 +65,9 @@ export function createTracktionAudioMixStream(store: AudioEditorProjectStore): O
 		if (!desktop || typeof desktop.readRenderFile !== 'function') return null;
 		const range = mixRange(options, isTracktionFileRenderRange);
 		if (!range) return null;
-		const snapshotProject = projectForTracktionRender(projectTracktionMix(project, options), true, range);
-		if (!snapshotProject) return null;
+		const edit = projectForTracktionRender(projectTracktionMix(project, options), true, range);
+		if (!edit) return null;
+		const { project: snapshotProject } = edit;
 		const channelCount = Math.max(2, snapshotProject.masterChannels);
 		if (!isTracktionFileRenderRange(range.start, range.end, channelCount)
 			|| (!preferStreaming && isTracktionSnapshotRenderRange(range.start, range.end, channelCount))) return null;
@@ -113,12 +115,13 @@ export function createTracktionPreparedSpeedRenderer(store: AudioEditorProjectSt
 async function renderProject(input: unknown, range: RenderRange, store: AudioEditorProjectStore, signal?: AbortSignal) {
 	signal?.throwIfAborted();
 	const { discard, ...snapshot } = range;
-	const project = projectForTracktionRender(input, !!desktopRenderBridge(), snapshot);
-	if (!project) return null;
+	const edit = projectForTracktionRender(input, !!desktopRenderBridge(), snapshot);
+	if (!edit) return null;
+	const { project } = edit;
 	const channelCount = Math.max(2, project.masterChannels);
 	if (!isTracktionSnapshotRenderRange(snapshot.start, snapshot.end, channelCount)
 		|| !isTracktionSnapshotRenderRange(0, tracktionRenderFrameCount(snapshot), channelCount)) return null;
-	const bytes = await renderOnHost(project, store, snapshot, signal);
+	const bytes = await renderOnHost(edit, store, snapshot, signal);
 	if (!bytes) return null;
 	const channels = await readTracktionPcm(bytes, project.sampleRate, project.masterChannels, range, signal);
 	return { channels, sampleRate: project.sampleRate, frameCount: channels[0]!.length };
@@ -148,14 +151,14 @@ function renderProjection({ cutPreview, includeTrackPan }: TracktionSnapshotRend
 	return { ...(cutPreview && { previewTrackId: cutPreview.trackId }), ...(includeTrackPan === false && { includeTrackPan }) };
 }
 
-function projectForTracktionRender(input: unknown, desktop: boolean, range: TracktionSnapshotRenderRange): SoundscaperProject | null {
+function projectForTracktionRender(input: unknown, desktop: boolean, range: TracktionSnapshotRenderRange): RenderEdit | null {
 	const snapshot = readTracktionEditorEdit(input, { renderNativePlugins: desktop, desktopHosted: desktop, ...renderProjection(range) });
 	if (!snapshot) return null;
-	const { project, effectStateBodies } = snapshot;
-	return desktop ? projectForTracktionSavedEffectArchive(project, effectStateBodies) : project;
+	const { project, effectStateBodies, omitMedia } = snapshot;
+	return { project: desktop ? projectForTracktionSavedEffectArchive(project, effectStateBodies) : project, omitMedia };
 }
 
-async function renderOnHost(project: SoundscaperProject, store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange,
+async function renderOnHost({ project, omitMedia }: RenderEdit, store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange,
 	signal?: AbortSignal): Promise<ArrayBuffer | null> {
 	const desktop = desktopRenderBridge();
 	if (desktop) {
@@ -166,9 +169,10 @@ async function renderOnHost(project: SoundscaperProject, store: AudioEditorProje
 		}
 		return result;
 	}
-	const { withWebTracktionArchive } = await import('./tracktion-web-project-archive.ts');
-	return await withWebTracktionArchive(project, store, signal, (archive) =>
-		renderOnTracktionWebHost(archive, range, renderProjection(range), signal));
+	const { withWebTracktionPcmEdit } = await import('./tracktion-web-project-archive.ts');
+	const renderSignal = signal ?? new AbortController().signal;
+	return await withWebTracktionPcmEdit(project, store, omitMedia, 'canonical', renderSignal, (archive, media) =>
+		renderOnTracktionWebHost(archive, range, renderProjection(range), media, renderSignal));
 }
 
 function desktopRenderBridge(): TracktionDesktopRenderBridge | undefined {
