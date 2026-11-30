@@ -117,6 +117,9 @@ project's tempo and meter continue to drive the timeline and metronome.
 Source conductor events, markers and release velocities stay in the saved
 Soundscaper score for MIDI delivery.
 
+System Exclusive device setup also stays in the saved score for MIDI delivery.
+Tracktion’s built-in oscillator renders the score’s notes and channel controls.
+
 Tracktion plays linear speed and beat-duration changes by placing the MIDI
 notes and controller steps in the resolved clip duration. The built-in clip
 oscillator applies independent pitch in semitones or follows the source rate

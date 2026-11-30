@@ -167,6 +167,22 @@ test('Tracktion synthesizes the same MIDI notes with the tempo-match flag enable
 	assert.throws(() => buildLegacyTracktionEdit(flagged), /automatic clip tempo matching/u);
 });
 
+test('Tracktion admits MIDI device setup during timeline rendering', () => {
+	const clip = createMidiClip({ id: 'keys', sourceId: 'source', durationFrames: 1_024,
+		notes: [{ id: 'key', pitch: 69, startFrame: 16, durationFrames: 1_000, channel: 0, velocity: 100 }],
+		interchange: { tempos: [], signatures: [], events: [
+			{ frame: 0, status: 0xf0, data: [0x7d, 1] }, { frame: 8, status: 0xf7, data: [2, 0xf7] },
+		] } });
+	const project = createSoundscaperProject({ clips: [clip],
+		sources: [{ id: 'source', frameCount: 1_024, channelCount: 1 }],
+		tracks: [createMidiTrack({ id: 'track', instrument: 'sine', clipIds: [clip.id] })],
+	});
+	const { edit, omitMedia } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	assert.match(edit, /<NOTE p="69"/u);
+	assert.equal(omitMedia('source'), true);
+	assert.throws(() => buildLegacyTracktionEdit(project), /system or unsupported channel modes/u);
+});
+
 test('renders staged macro audio with the source buffers from the loaded preview', async () => {
 	const preview = createAudioPreviewProject({ sampleRate: 48_000, masterChannels: 1,
 		sources: [{ id: 'input', frameCount: 16, channelCount: 1, sampleRate: 48_000 }],

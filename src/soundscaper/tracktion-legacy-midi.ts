@@ -32,6 +32,7 @@ interface LegacyInstrument {
 interface MidiClipProjection {
 	readonly timing: LegacyMidiClipTiming;
 	readonly varispeed: boolean;
+	readonly timelineOnly: boolean;
 	readonly groupID: number | undefined;
 	readonly nativeBeatAtTime: ((seconds: number) => number) | undefined;
 	readonly clipSynth?: boolean;
@@ -63,7 +64,7 @@ export function legacyMidiInstrumentPlugin(waveform: number, id: number,
 export function legacyMidiClips(
 	project: SoundscaperProject, clip: AudioClipLeaf,
 	ports: readonly LegacyMidiPort[], instrument: LegacyInstrument, nextId: () => number,
-	{ timing, varispeed, groupID, nativeBeatAtTime, clipSynth, crossfades, rack }: MidiClipProjection,
+	{ timing, varispeed, timelineOnly, groupID, nativeBeatAtTime, clipSynth, crossfades, rack }: MidiClipProjection,
 ): string[] {
 	if (clip.reversed || clip.warpMap
 		|| clip.avLinkId || clip.binItemId
@@ -83,7 +84,7 @@ export function legacyMidiClips(
 	let noteBytes = 0;
 	const sequences = ports.flatMap(({ score, mix }) => {
 		const playableNotes = compileLegacyMidiNotes(score, clip.sourceStartFrame + clip.sourceDurationFrames);
-		return [...midiChannels(score)].map(([channel, { notes, events }]) => {
+		return [...midiChannels(score, timelineOnly)].map(([channel, { notes, events }]) => {
 			let exactSwitches = false;
 			const items: string[] = [];
 			for (const { note, start: from, end, stopWithoutTail } of playableNotes(channel, notes)) {
@@ -120,7 +121,7 @@ export function legacyMidiClips(
 		[...channelState, ...synths, ...(rack?.plugins ?? []), gain, fades].join('\n'))];
 }
 
-function midiChannels(score: MidiClipData): ReadonlyMap<number, { notes: MidiNote[]; events: MidiFileEvent[] }> {
+function midiChannels(score: MidiClipData, timelineOnly: boolean): ReadonlyMap<number, { notes: MidiNote[]; events: MidiFileEvent[] }> {
 	const channels = new Map<number, { notes: MidiNote[]; events: MidiFileEvent[] }>();
 	const sequenceFor = (channel: number) => {
 		const existing = channels.get(channel);
@@ -135,6 +136,8 @@ function midiChannels(score: MidiClipData): ReadonlyMap<number, { notes: MidiNot
 	}
 	for (const event of score.interchange?.events ?? []) {
 		if (isMidiKeyRelease(event) || isMidiPedal(event) || event.status === 0xff) continue;
+		// The built-in oscillator only needs channel messages. The saved score retains external device setup.
+		if (timelineOnly && (event.status === 0xf0 || event.status === 0xf7)) continue;
 		if (event.status >= 0xf0 || event.releaseId !== undefined) unsupportedMidi('system or unsupported channel modes');
 		sequenceFor(event.status & 0x0f).events.push(event);
 	}

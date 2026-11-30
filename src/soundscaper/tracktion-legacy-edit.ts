@@ -258,7 +258,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 				midiFallbacks.add(clip.sourceId);
 				const rack = midiRacks.get(clip.id);
 				if (rack && rack.tail > 0) hasClipTails = true;
-				return legacyMidiClips(project, clip, midi.ports, instrument, nextId, { groupID, varispeed, timing: midi.timing,
+				return legacyMidiClips(project, clip, midi.ports, instrument, nextId, { groupID, varispeed, timelineOnly, timing: midi.timing,
 					...(clipSynth && { clipSynth: true, crossfades: crossfades?.get(clip.id), rack }),
 					nativeBeatAtTime: dynamicMusicalTiming ? tempoSequence.beatAtTime : undefined });
 			}
