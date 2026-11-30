@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { normalizeProjectSampleRate } from '../../../project-sample-rate.ts';
+
 type PlanarPcm = readonly Float32Array[];
 
 interface StreamingResampler {
@@ -30,8 +32,8 @@ export function createRealtimeExportPcmTransform(options: Readonly<{
 }>): RealtimeExportPcmTransform {
 	const inputChannelCount = channelCount(options.inputChannelCount, 'input');
 	const outputChannelCount = channelCount(options.outputChannelCount, 'output');
-	const inputSampleRate = sampleRate(options.inputSampleRate, 'input');
-	const outputSampleRate = sampleRate(options.outputSampleRate, 'output');
+	const inputSampleRate = normalizeProjectSampleRate(options.inputSampleRate);
+	const outputSampleRate = deliverySampleRate(options.outputSampleRate);
 	if (typeof options.applyChannelMapping !== 'function' || typeof options.createResampler !== 'function') {
 		throw new TypeError('Direct WAV PCM transform dependencies are required.');
 	}
@@ -102,9 +104,9 @@ function channelCount(value: number, label: string): number {
 	return value;
 }
 
-function sampleRate(value: number, label: string): number {
+function deliverySampleRate(value: number): number {
 	if (!Number.isSafeInteger(value) || value < 8_000 || value > 384_000) {
-		throw new RangeError(`Direct WAV ${label} sample rate must be an integer from 8000 to 384000.`);
+		throw new RangeError('Direct WAV output sample rate must be an integer from 8000 to 384000.');
 	}
 	return value;
 }

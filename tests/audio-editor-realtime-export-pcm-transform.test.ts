@@ -5,6 +5,21 @@ import test from 'node:test';
 
 import { applyMediaChannelMapping } from '../src/common/editor/media-export.js';
 import { createRealtimeExportPcmTransform } from '../src/common/editor/controller/export/internal/realtime-export-pcm-transform.ts';
+import { createStreamingWindowedSincResampler } from '../src/common/editor/resample.js';
+
+test('streamed delivery resamples a 768 kHz project into an exact 48 kHz WAV extent', () => {
+	const transform = createRealtimeExportPcmTransform({
+		inputChannelCount: 1, inputSampleRate: 768_000,
+		outputChannelCount: 1, outputSampleRate: 48_000, channelMapping: null,
+		applyChannelMapping: channels => channels, createResampler: createStreamingWindowedSincResampler,
+	});
+	const first = transform.push([new Float32Array(384).fill(0.25)])[0]!;
+	const second = transform.push([new Float32Array(384).fill(0.25)])[0]!;
+	const last = transform.finish(48)[0]!;
+	const samples = Float32Array.from([...first, ...second, ...last]);
+	assert.equal(samples.length, 48);
+	assert.ok(Math.abs(samples[24]! - 0.25) < 1e-6);
+});
 
 test('direct WAV resamples selection-only upmixes before duplicating channels', () => {
 	const mapping = {

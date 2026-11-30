@@ -2,7 +2,7 @@
 
 import type { OpenProductAudioMixStream } from '../common/editor/controller/export/export-snapshot-renderer.ts';
 import { positiveInteger } from '../common/editor/engine/buffer-math.ts';
-import type { ProductAudioMixRenderer } from '../common/editor/engine/product-audio-mix-renderer.ts';
+import { productAudioBufferView, type ProductAudioMixRenderer } from '../common/editor/engine/product-audio-mix-renderer.ts';
 import type { EnginePublicApi, EngineRenderMixOptions, EngineSourceBufferInput } from '../common/editor/engine/public-api.ts';
 import { resolveRenderFrameRange, resolveRenderTailSeconds } from '../common/editor/engine/rendering-range.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
@@ -39,17 +39,7 @@ export function tracktionTimelineRendering(getProject: () => EngineProject | nul
 	return {
 		async renderMix(options = {}) {
 			const { project, range } = request(options);
-			const rendered = await buffered(project, range);
-			return {
-				...rendered,
-				length: rendered.frameCount,
-				numberOfChannels: rendered.channels.length,
-				getChannelData(channel: number) {
-					const samples = rendered.channels[channel];
-					if (!samples) throw new RangeError('The Tracktion render has no such channel.');
-					return samples;
-				},
-			};
+			return productAudioBufferView(await buffered(project, range));
 		},
 		async renderMixRealtime(options = {}) {
 			const { project, range, sampleRate } = request(options);

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { EngineRenderMixOptions } from '../../engine/public-api.ts';
-import type { ProductAudioMixRenderer } from '../../engine/product-audio-mix-renderer.ts';
+import { productAudioBufferView, type ProductAudioMixRenderer } from '../../engine/product-audio-mix-renderer.ts';
 
 /**
  * The offline render one delivery asks for.
@@ -86,7 +86,7 @@ async function renderSnapshot(
 	if (productRange && renderProductMix) {
 		const rendered = await renderProductMix(snapshot, productRange, signal);
 		throwIfAborted(signal);
-		if (rendered) return rendered;
+		if (rendered) return productAudioBufferView(rendered);
 	}
 	const renderEngine = createCacheAwareRenderEngine();
 	try {
