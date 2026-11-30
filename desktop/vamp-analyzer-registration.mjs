@@ -72,7 +72,7 @@ function registerSharedPluginRoutes(options, vamp) {
 	const { channels, handle, ownerFor, effects } = options;
 	handle(channels.nativePluginScan, async (event, value) => {
 		const owner = ownerFor(event);
-		await effects.ready?.();
+		if (effects.prepareBundledOnScan !== false) await effects.ready?.();
 		const analyzer = value?.format === 'vamp';
 		const outcome = analyzer
 			? await vamp.scanRoot(owner, value)

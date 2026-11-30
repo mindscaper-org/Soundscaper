@@ -21,6 +21,7 @@ export async function startTracktionInstalledPlugins({ profile, parentWindow, re
 		channels: IPC,
 		handle: (channel, listener) => { if (araChannels.has(channel)) araHandlers.set(channel, listener); },
 		ownerFor: event => event.owner,
+		prepareBundledOnScan: false,
 		settings, desktopRoot: import.meta.dirname, userDataPath: profile, parentWindow, resourcesPath, packaged: true,
 	});
 	try {

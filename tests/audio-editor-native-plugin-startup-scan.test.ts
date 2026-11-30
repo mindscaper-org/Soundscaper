@@ -7,6 +7,7 @@ import {
 	type NativePluginScanAvailability,
 	type NativePluginScanResult,
 } from '../src/common/editor/controller/effects/native-plugin-scan-controller.ts';
+import { scheduleTracktionStartupScan } from '../src/common/editor/ui/soundscaper-plugin-scan-runtime.ts';
 
 function deferred<Value>() {
 	let resolve: (value: Value) => void = () => undefined;
@@ -52,6 +53,47 @@ function fixture() {
 
 const result: NativePluginScanResult = { status: 'described', scan: { entries: [{}] } };
 async function flush() { for (let index = 0; index < 12; index += 1) await Promise.resolve(); }
+
+test('Tracktion automatic scanning gives foreground input and project work priority', () => {
+	const timers = new Map<number, () => void>();
+	const idle = new Map<number, () => void>();
+	const inputs = new EventTarget();
+	let nextId = 0;
+	let work = true;
+	let scans = 0;
+	const schedule = (queue: Map<number, () => void>, callback: () => void) => {
+		const id = ++nextId;
+		queue.set(id, callback);
+		return id;
+	};
+	const fire = (queue: Map<number, () => void>) => {
+		const pending = [...queue.values()];
+		queue.clear();
+		for (const callback of pending) callback();
+	};
+	const stop = scheduleTracktionStartupScan(() => { scans++; }, () => work, {
+		setTimeout: callback => schedule(timers, callback),
+		clearTimeout: id => { timers.delete(id); },
+		requestIdleCallback: callback => schedule(idle, callback),
+		cancelIdleCallback: id => { idle.delete(id); },
+		addEventListener: (name, callback) => inputs.addEventListener(name, callback),
+		removeEventListener: (name, callback) => inputs.removeEventListener(name, callback),
+	});
+	fire(timers);
+	inputs.dispatchEvent(new Event('pointerdown'));
+	fire(idle);
+	assert.equal(scans, 0);
+	fire(timers);
+	fire(idle);
+	assert.equal(scans, 0);
+	work = false;
+	fire(timers);
+	fire(idle);
+	assert.equal(scans, 1);
+	inputs.dispatchEvent(new Event('keydown'));
+	assert.equal(timers.size, 0);
+	stop();
+});
 
 test('opening starts one background scan and reports folder and helper progress', async () => {
 	const f = fixture();

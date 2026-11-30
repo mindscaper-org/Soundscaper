@@ -7,12 +7,15 @@ import EditorToast from '../EditorToast.tsx';
 import { DesktopSpeedWarmupReadyContext } from '../DesktopSpeedWarmupGate.tsx';
 import { resolveSoundscaperNativeServicesBridge } from '../soundscaper-native-services-bridge.ts';
 import { resolveSoundscaperNativeServicesCopy } from '../soundscaper-native-services-copy.ts';
-import { resolveTracktionPluginFoldersBridge, soundscaperPluginScanRuntimeFor, tracktionPluginScannerFor } from '../soundscaper-plugin-scan-runtime.ts';
+import { resolveTracktionPluginFoldersBridge, scheduleTracktionStartupScan, soundscaperPluginScanRuntimeFor, tracktionPluginScannerFor } from '../soundscaper-plugin-scan-runtime.ts';
 import { openSoundscaperPluginManager } from './SoundscaperNativeServicesSurface.tsx';
 
 interface Props {
 	readonly copy: Readonly<Record<string, string | undefined>>;
-	readonly controller: object;
+	readonly controller: {
+		getSnapshot?(): Readonly<{ importing?: unknown; exporting?: unknown; recording?: unknown; playbackOptions?: { preparing?: boolean } }>;
+		getTelemetrySnapshot?(): Readonly<{ taskProgress?: unknown; transportState?: string }>;
+	};
 	readonly ready?: boolean;
 	readonly openSurface: (surface: string, options: Readonly<{ section: string }>) => void;
 	readonly openTracktionPluginManager?: () => void;
@@ -28,7 +31,7 @@ export default function SoundscaperPluginScanToast(props: Props) {
 		openManager={() => openSoundscaperPluginManager(props.controller)} />;
 }
 
-function PluginScanToast({ scanner, copy: hostCopy, ready, openSurface, hasScanRoots, openManager }: Props & {
+function PluginScanToast({ scanner, controller, copy: hostCopy, ready, openSurface, hasScanRoots, openManager }: Props & {
 	readonly scanner: NativePluginScanController;
 	readonly hasScanRoots?: () => Promise<boolean>;
 	readonly openManager?: () => void;
@@ -41,13 +44,18 @@ function PluginScanToast({ scanner, copy: hostCopy, ready, openSurface, hasScanR
 		if (!hasScanRoots) { void scanner.startOnOpen(); return undefined; }
 		if (!ready || !warmupReady) return undefined;
 		let active = true;
-		const idle = globalThis.requestIdleCallback(() => {
+		const stop = scheduleTracktionStartupScan(() => {
 			void hasScanRoots().then(found => {
 				if (active && found) return scanner.startOnOpen();
 			}).catch(console.error);
-		}, { timeout: 2000 });
-		return () => { active = false; globalThis.cancelIdleCallback(idle); };
-	}, [scanner, ready, warmupReady, hasScanRoots]);
+		}, () => {
+			const snapshot = controller.getSnapshot?.();
+			const telemetry = controller.getTelemetrySnapshot?.();
+			return Boolean(telemetry?.taskProgress || telemetry?.transportState === 'playing' || snapshot?.importing
+				|| snapshot?.exporting || snapshot?.recording || snapshot?.playbackOptions?.preparing);
+		});
+		return () => { active = false; stop(); };
+	}, [scanner, controller, ready, warmupReady, hasScanRoots]);
 	if (scan.status === 'idle' || dismissedGeneration === scan.generation) return null;
 	const running = scan.status === 'running';
 	const title = running ? copy.pluginScanToastRunning

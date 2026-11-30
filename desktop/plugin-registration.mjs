@@ -170,6 +170,7 @@ export function registerDesktopPluginDiscovery({
 	isPluginHostFormatActivated = productionPluginFormatActivated,
 	createPluginHostHelper = null,
 	openPersistentPluginSession = openNativePersistentPluginSession,
+	prepareBundledOnScan = true,
 	vampAnalyzerRuntime = null, vampAnalyzerBackend = null,
 	nativePluginBridgeTarget = process.platform === 'win32' ? `win-${process.arch}` : `${process.platform}-${process.arch}`,
 }) {
@@ -285,6 +286,7 @@ export function registerDesktopPluginDiscovery({
 		...(vampAnalyzerRuntime ? { runtime: vampAnalyzerRuntime } : {}),
 		...(vampAnalyzerBackend ? { backend: vampAnalyzerBackend } : {}),
 		effects: Object.freeze({ service, registry, allowances, hosting, isFormatActive: formatIsActive, ready: bundled.ready,
+			prepareBundledOnScan,
 			onInstallationAllowed: bundled.setAllowed,
 			onInstallationRevoked: (id) => ara.withdrawInstallation(id),
 			settleQuarantine: () => scannerQuarantine.settle() }),
