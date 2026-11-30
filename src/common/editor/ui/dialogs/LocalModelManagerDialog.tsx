@@ -136,7 +136,7 @@ export function LocalModelManagerDialogView({
 		/>}
 	>
 		<p>{text(copy, 'localModelsDescription',
-			'Models and required engines download when you install a model. Processing runs locally on this device.')}</p>
+			'Models and required engines download when you install a model. Processing runs on this device.')}</p>
 		{runtimeSummary && <section className="kw-local-model-manager__runtime" aria-label={text(
 			copy, 'localModelsRuntime', 'Speech engine',
 		)}>

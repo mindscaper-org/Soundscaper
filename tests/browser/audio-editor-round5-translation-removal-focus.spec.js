@@ -13,7 +13,7 @@ test('removing the final filtered translation change restores its message-search
 	await expect(dialog.getByRole('textbox', { name: 'Your translation', exact: true })).toBeVisible();
 	await dialog.getByRole('textbox', { name: 'Your translation', exact: true }).fill('Wiedergabe Test');
 	await dialog.getByRole('button', { name: 'Save draft', exact: true }).click();
-	await expect(dialog).toContainText('Draft saved locally.');
+	await expect(dialog).toContainText('Draft saved on this device.');
 	await dialog.getByRole('combobox', { name: 'Show messages', exact: true }).selectOption('changed');
 	const remove = dialog.getByRole('button', { name: 'Remove this change', exact: true });
 	await remove.focus();

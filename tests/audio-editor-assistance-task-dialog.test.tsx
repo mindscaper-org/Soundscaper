@@ -62,11 +62,11 @@ test('task footer follows processing and review state without allowing an empty 
 	assert.doesNotMatch(initial, /Apply selected|Review result/);
 	const processing = renderToStaticMarkup(<LocalAssistanceTaskActions {...actions} canCancel />);
 	assert.match(processing, /Cancel processing/);
-	assert.doesNotMatch(processing, /Run locally/);
+	assert.doesNotMatch(processing, /Run/);
 	assert.match(renderToStaticMarkup(<LocalAssistanceTaskActions {...actions} canReview />), /Review result/);
 	const review = renderToStaticMarkup(<LocalAssistanceTaskActions {...actions} reviewReady canReview />);
 	assert.match(review, /disabled=""[^>]*><span[^>]*>Apply selected/);
-	assert.doesNotMatch(review, /Review result|Run locally/);
+	assert.doesNotMatch(review, /Review result|Run/);
 });
 
 test('task action labels follow effects, analyzers, and generators', async () => {

@@ -23,7 +23,7 @@ test('ordinary Guided cleanup auditions retain Playback volume', async ({ page }
 		await expect(volume).toHaveValue(String(gain));
 		const assistance = await openAssistanceTask(page, editor, 'Clean Filler & Silence');
 		await assistance.getByRole('button', { name: 'Apply', exact: true }).click();
-		await expect(assistance.getByRole('status', { name: 'Processing status' })).toHaveText('Processing selected media locally');
+		await expect(assistance.getByRole('status', { name: 'Processing status' })).toHaveText('Processing selected media');
 		await completeMilestone7Run(page);
 		await expect(assistance.getByRole('status', { name: 'Processing status' })).toContainText('Processing finished.');
 		await assistance.getByRole('button', { name: 'Review result', exact: true }).click();

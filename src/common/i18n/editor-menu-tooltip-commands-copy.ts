@@ -415,7 +415,7 @@ export const MENU_TOOLTIP_COMMANDS: Readonly<Record<string, readonly [string, st
 	"install-application": ["Install Framescaper", "Add this web application to your device for convenient standalone access."],
 	"download-desktop-version": ["Download desktop version", "Get the native application package for your operating system."],
 	"revert-factory": ["Revert to factory settings", "Restore the original application preferences."],
-	"debug-storage": ["Debug storage", "Inspect the application’s locally stored working data."],
+	"debug-storage": ["Debug storage", "Inspect the application’s working data on this device."],
 	"desktop-product-help": ["Framescaper Help", "Open usage guidance for this application."],
 	"desktop-check-updates": ["Check for updates", "Look for a newer available release of the installed application."],
 	"desktop-view-source": ["View source", "Open the application’s source code repository."],

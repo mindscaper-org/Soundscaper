@@ -422,7 +422,7 @@ test('Spectral Delete from a reopened project cannot edit a different tab after 
 		await selectSpectralBand(page, editor, '250', '400');
 		await chooseNestedCommandAction(page, editor, 'Effect', ['Spectral editing', 'Spectral delete']);
 		await expect.poll(() => entered).toBe(true);
-		const effectProgress = page.getByRole('progressbar', { name: 'Processing spectral selection locally' });
+		const effectProgress = page.getByRole('progressbar', { name: 'Processing spectral selection' });
 		await expect(effectProgress).toBeVisible();
 		await chooseNestedCommandAction(page, editor, 'Window', ['Destination recording']);
 		await waitForProjectActivation(editor);

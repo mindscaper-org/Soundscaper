@@ -260,7 +260,7 @@ export function LocalAssistanceDialogView({
 				: copy.advancedLocalProcessing || 'Advanced Local Processing'} copy={copy} />}
 		<p>{request?.mode === 'task' ? copy[`assistanceDescription.${request.workflowId}`]
 			: text(copy, 'localAssistanceDescription',
-				'Process explicitly selected media locally with an installed, compatible model.')}</p>
+				'Process explicitly selected media with an installed, compatible model.')}</p>
 		{!request && <div className="kw-local-assistance__tabs" role="tablist"
 			aria-label={text(copy, 'localAssistanceMode', LOCAL_ASSISTANCE_ADDITIONAL_COPY.localAssistanceMode)}>
 			<button type="button" role="tab" aria-selected={activeSurface === 'guided'}

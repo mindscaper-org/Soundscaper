@@ -4,7 +4,7 @@
 export const TIMELINE_ANNOTATION_COPY_BY_LOCALE = Object.freeze({
 	en: Object.freeze({
 		labels: 'Labels',
-		labelsImporting: 'Importing labels locally',
+		labelsImporting: 'Importing labels',
 		labelsImported: 'Imported {count} label(s).',
 		labelsExported: 'Exported {count} label(s).',
 		labelsImportEmpty: 'The file contains no readable labels.',
