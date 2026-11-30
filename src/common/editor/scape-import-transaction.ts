@@ -223,23 +223,29 @@ export class ScapeImportTransaction {
 				mayDiscardProjectAssets = false;
 			}
 		}
-		if (mayDiscardProjectAssets) {
-			for (const publication of [...this.#mediaPublications].reverse()) {
-				try {
-					await publication.discardIfCurrent();
-				} catch (error) {
-					cleanupErrors.push(error);
-				}
-			}
-			for (const source of [...this.#sourcePublications].reverse()) {
-				try {
-					await this.#store.discardSourceIfCurrent(source);
-				} catch (error) {
-					cleanupErrors.push(error);
-				}
-			}
-		}
+		if (mayDiscardProjectAssets) cleanupErrors.push(...await this.#discardAssets());
 		throw aggregateScapeErrors(primary, cleanupErrors, 'The Scape import and rollback both failed.');
+	}
+
+	async closeStagedRead(): Promise<void> {
+		if (this.#complete) return;
+		if (this.#projectWriteAttempted) throw new Error('Cannot release assets published to an editable project.');
+		this.#complete = true;
+		const failures = await this.#discardAssets();
+		if (failures.length) throw new AggregateError(failures, 'Could not release staged Scape media.');
+	}
+
+	async #discardAssets(): Promise<unknown[]> {
+		const failures: unknown[] = [];
+		for (const publication of this.#mediaPublications.splice(0).reverse()) {
+			try { await publication.discardIfCurrent(); }
+			catch (error) { failures.push(error); }
+		}
+		for (const source of this.#sourcePublications.splice(0).reverse()) {
+			try { await this.#store.discardSourceIfCurrent(source); }
+			catch (error) { failures.push(error); }
+		}
+		return failures;
 	}
 
 	async #restoreProject(projectId: string, snapshot: ProjectSnapshot): Promise<boolean> {

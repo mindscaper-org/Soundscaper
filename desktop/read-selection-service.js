@@ -16,7 +16,7 @@ const PROJECT_EXTENSION_SET = new Set(ACCEPTED_PROJECT_FILE_EXTENSIONS);
 // Native Scape projects use their archive reader; every other accepted file
 // uses a selected range so opening it does not copy the original into memory.
 export function readProfileForSelectedPath(purpose, filePath) {
-	if (purpose === 'project'
+	if ((purpose === 'project' || purpose === 'scape')
 		&& PROJECT_EXTENSION_SET.has(extname(String(filePath || '')).toLowerCase())
 		&& mimeTypeForPath(filePath) === SCAPE_PROJECT_MIME_TYPE) return READ_PROFILE_SCAPE_RANGE_V1;
 	return acceptsFile(purpose, filePath) ? READ_PROFILE_SELECTED_RANGE_V1 : READ_PROFILE_MATERIALIZED_V1;
@@ -33,4 +33,22 @@ export function registerSelectedReadCapability(store, filePath, { owner, purpose
 		const originalFile = await originalFiles.registerRead(descriptor.id, { owner });
 		return originalFile ? Object.freeze({ ...descriptor, originalFile }) : descriptor;
 	}) : registered;
+}
+
+/** Fence a remembered project to the exact generation admitted by the registry. */
+export async function registerRememberedScapeRead(store, file, { owner, originalFiles }) {
+	const descriptor = await registerSelectedReadCapability(store, file.path, { owner, purpose: 'scape', originalFiles });
+	let accepted = false;
+	try {
+		const grant = await store.resolveOriginalFileGrant(descriptor.id, { owner });
+		accepted = grant?.path === file.path && Object.entries(file.identity).every(([key, value]) => grant.identity[key] === value);
+		if (!accepted) throw new DOMException('The saved Scape file changed before it could be opened.', 'AbortError');
+		return descriptor;
+	} finally {
+		if (!accepted) {
+			try {
+				if (descriptor.originalFile) originalFiles?.release(descriptor.originalFile.id, { owner });
+			} finally { await store.release(descriptor.id, { owner }); }
+		}
+	}
 }

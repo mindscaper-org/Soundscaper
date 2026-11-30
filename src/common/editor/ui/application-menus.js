@@ -79,7 +79,7 @@ export default function createApplicationMenus({
 	capabilities,
 	locale,
 	copy,
-	desktopHost = { view: [], tools: [], help: [] },
+	desktop = false, recentScapeFiles = [], desktopHost = { view: [], tools: [], help: [] },
 	desktopOriginalOverwrite = /** @type {import('./original-file-overwrite-menu.ts').OriginalFileOverwriteMenuPort | null} */ (null),
 	blender = /** @type {import('./blender-application-menu.ts').BlenderMenuPort | null} */ (null),
 	project,
@@ -101,6 +101,7 @@ export default function createApplicationMenus({
 	viewMenu = {},
 	crossProductHandoffAvailable = false,
 }) {
+	const recentProjects = desktop ? recentScapeFiles : snapshot.recentProjects ?? [];
 	const divider = () => ({ divider: true });
 	const editingActions = resolveEditingActionAvailability({
 		project,
@@ -198,20 +199,20 @@ export default function createApplicationMenus({
 					label: copy.recentProjects,
 					disabled: blocked,
 					items: [
-						...(snapshot.recentProjects || []).map((recentProject) => ({
+						...recentProjects.map((recentProject) => ({
 							id: `recent-project-${recentProject.id}`,
 							documentationId: 'recent-project',
 							label: recentProject.title,
 							onClick: () => actions.openRecentProject(recentProject.id),
 						})),
-						...(snapshot.recentProjects?.length ? [divider()] : []),
-						{ id: 'clear-recent', label: copy.clearRecentProjects, disabled: !snapshot.recentProjects?.length, onClick: actions.clearRecentProjects },
+						...(recentProjects.length ? [divider()] : []),
+						{ id: 'clear-recent', label: copy.clearRecentProjects, disabled: !recentProjects.length, onClick: actions.clearRecentProjects },
 					],
 				},
 				{ id: 'file-close', label: copy.closeProject, shortcut: 'Ctrl+W', disabled: blocked, onClick: actions.closeProject },
 				divider(),
 				...createProjectFileSaveMenuItems({ productId, copy, blocked, editBlocked, handoffBlocked,
-					readOnly: Boolean(snapshot.readOnly), crossProductHandoffAvailable, actions }),
+					readOnly: Boolean(snapshot.readOnly), hasSubprojectLinks: Boolean(project?.metadata?.subprojects?.length), crossProductHandoffAvailable, actions }),
 				divider(),
 				{ id: 'import-audio', label: copy.importFile, preserveLabel: true, shortcut: 'Ctrl+I', disabled: blocked, onClick: actions.importFiles },
 				...productItems.fileImport,
@@ -274,7 +275,7 @@ export default function createApplicationMenus({
 					id: 'project-management',
 					label: copy.projectManagement,
 					items: [
-						{ id: 'local-projects', label: copy.projectsTitle, disabled: blocked, onClick: actions.openProjects },
+						...(!desktop ? [{ id: 'local-projects', label: copy.projectsTitle, disabled: blocked, onClick: actions.openProjects }] : []),
 						...(productId === 'soundscaper' ? [
 							{ id: 'recover-project', label: copy.projectRecoveryMenu, preserveLabel: true, disabled: blocked, onClick: actions.openProjectRecovery },
 							{ id: 'recover-audacity-project', label: copy.recoverAudacityProjectMenu, preserveLabel: true, disabled: blocked, onClick: actions.openAudacityRecovery },
@@ -285,9 +286,9 @@ export default function createApplicationMenus({
 						divider(),
 						{ id: 'project-properties', label: copy.metadata, disabled: blocked, onClick: actions.openMetadata },
 						{ id: 'rename-project', label: copy.renameProject, disabled: editBlocked, onClick: actions.renameProject },
-						{ id: 'duplicate-project', label: copy.duplicateProject, disabled: blocked, onClick: actions.duplicateProject },
+						...(!desktop ? [{ id: 'duplicate-project', label: copy.duplicateProject, disabled: blocked, onClick: actions.duplicateProject },
 						{ id: 'delete-project', label: copy.deleteProject, disabled: editBlocked, onClick: actions.deleteProject },
-						{ id: 'clear-data', label: copy.clearData, disabled: blocked, onClick: actions.clearData },
+						{ id: 'clear-data', label: copy.clearData, disabled: blocked, onClick: actions.clearData }] : []),
 					],
 				},
 			],

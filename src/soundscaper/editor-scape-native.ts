@@ -82,7 +82,11 @@ export function createSoundscaperScapeNativeRuntime() {
 				projectAssetExtension,
 			}));
 			if (result.readOnly) return result;
-			return Object.freeze({ ...result, project: cloneSoundscaperProject(result.project) });
+			try { return Object.freeze({ ...result, project: cloneSoundscaperProject(result.project) }); }
+			catch (error) {
+				await result.closeStagedRead?.();
+				throw error;
+			}
 		},
 		exportScapeProject: (
 			project: SoundscaperProject | unknown,

@@ -1,15 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { createAddTrackCommand, createAddClipCommand } from '../../commands/factories.ts';
 import type { AudioEditorCommand } from '../../commands/protocol.ts';
-import { readSubprojectLinks, type SubprojectLink } from '../../subprojects.ts';
+import { canAccessSubprojectLink, readSubprojectLinks, subprojectFileReference, subprojectFileScope, type SubprojectLink } from '../../subprojects.ts';
 import { assertFollowingSubprojectsAvailable, assertSubprojectGraphAcyclic, cacheSubprojectDigests, cacheSubprojectDocumentReads, MissingSubprojectError, resolveSubprojectGraph, type ResolvedSubprojectNode } from './internal/subprojects/subproject-graph.ts';
 import { createSubprojectRenderer, SubprojectRenderUnavailableError, type SubprojectRendererRuntime } from './internal/subprojects/subproject-renderer.ts';
+import { createFileSubprojectReader, type SubprojectFileRuntime } from './internal/subprojects/subproject-files.ts';
 import { EditorProjectChangedError, type EditorProjectToken } from '../shared/lifecycle.ts';
 
 export function createStoredSubprojectActions(runtime: Omit<SubprojectRuntime, 'plan' | 'render'> & {
 	readonly renderer: SubprojectRendererRuntime;
+	readonly fileRuntime?: SubprojectFileRuntime;
 }) {
-	return createSubprojectActions({ ...runtime, ...createSubprojectRenderer(runtime.renderer) });
+	const renderer = createSubprojectRenderer(runtime.renderer);
+	if (!runtime.fileRuntime) return createSubprojectActions({ ...runtime, ...renderer });
+	const files = createFileSubprojectReader(runtime.fileRuntime);
+	return createSubprojectActions({ ...runtime, ...renderer, files,
+		render: (node, geometry, signal) => files.withStagedGraph(node, signal, staged => renderer.render(staged, geometry, signal)),
+		retainUnavailableDescendants: undefined });
 }
 
 export interface SubprojectDocument extends Readonly<Record<string, unknown>> {
@@ -33,6 +40,7 @@ export interface SubprojectRuntime {
 	assertWritable(): void;
 	captureGeneration?(): EditorProjectToken;
 	assertGeneration?(token: EditorProjectToken): void;
+	readonly files?: ReturnType<typeof createFileSubprojectReader>;
 	loadProject(id: string): Promise<SubprojectDocument | null>;
 	listProjects(): Promise<readonly { readonly id: string; readonly title?: unknown; readonly schemaFamily?: unknown }[]>;
 	getLibraryId(): Promise<string>;
@@ -51,6 +59,11 @@ export interface SubprojectRuntime {
 export function createSubprojectActions(runtime: SubprojectRuntime) {
 	let queue: Promise<unknown> = Promise.resolve();
 	const installed = new Map<string, string>();
+	const files = runtime.files;
+	const desktopFiles = files !== undefined;
+	const currentLibraryId = () => desktopFiles ? Promise.resolve('') : runtime.getLibraryId();
+	const loadProject = (signal?: AbortSignal) => cacheSubprojectDocumentReads((id, fileId) =>
+		files ? (fileId ? files.load(fileId, id, signal) : Promise.resolve(null)) : runtime.loadProject(id));
 	const enqueue = <Result>(operation: () => Promise<Result>): Promise<Result> => {
 		const next = queue.then(operation); queue = next.catch(() => undefined); return next;
 	};
@@ -72,25 +85,25 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 			return current;
 		};
 	}
-	async function admitGraph(id: string, libraryId: string, parentId: string, signal?: AbortSignal): Promise<ResolvedSubprojectNode> {
-		const load = cacheSubprojectDocumentReads(runtime.loadProject);
-		await assertSubprojectGraphAcyclic(id, libraryId, load, [parentId], signal);
-		return resolveSubprojectGraph(id, libraryId, load, [parentId], signal);
+	async function admitGraph(id: string, libraryId: string, parentId: string, signal?: AbortSignal, fileId?: string): Promise<ResolvedSubprojectNode> {
+		const load = loadProject(signal);
+		await assertSubprojectGraphAcyclic(id, libraryId, load, [parentId], signal, fileId, desktopFiles);
+		return resolveSubprojectGraph(id, libraryId, load, [parentId], signal, files?.digest, fileId, desktopFiles);
 	}
 	async function publish(project: SubprojectDocument, expected: SubprojectLink | null,
 		node: ResolvedSubprojectNode, geometry: SubprojectGeometry, libraryId: string, assertCurrent: ReturnType<typeof captureFence>,
-		options: Readonly<{ signal?: AbortSignal; relink?: boolean; force?: boolean; observedDigest?: string }> = {}): Promise<void> {
-		const { signal, relink, force, observedDigest = node.digest } = options;
+		options: Readonly<{ signal?: AbortSignal; relink?: boolean; force?: boolean; observedDigest?: string; fileId?: string }> = {}): Promise<void> {
+		const { signal, relink, force, observedDigest = node.digest, fileId } = options;
 		const rendered = await runtime.render(node, geometry, signal);
 		let committed = false;
 		try {
 			assertCurrent(project);
-			const current = await admitGraph(node.project.id, libraryId, project.id, signal);
+			const current = await admitGraph(node.project.id, libraryId, project.id, signal, fileId);
 			assertCurrent(project);
-			if (force) assertFollowingSubprojectsAvailable(current, libraryId);
+			if (force) assertFollowingSubprojectsAvailable(current, libraryId, desktopFiles);
 			if (current.digest !== observedDigest) throw new DOMException('The saved subproject changed before publication.', 'AbortError');
 			const link: SubprojectLink = { ...geometry, id: expected?.id ?? runtime.createId('subproject'),
-				projectId: node.project.id, libraryId, title: node.project.title.slice(0, 256),
+				projectId: node.project.id, libraryId: fileId ? subprojectFileScope(fileId) : libraryId, title: node.project.title.slice(0, 256),
 				sourceId: String(rendered.source.id), revision: node.project.revision, contentDigest: node.digest,
 				followLatest: expected?.followLatest ?? true };
 			const install: AudioEditorCommand = relink && expected ? { type: 'subproject/relink', expected, link, source: rendered.source }
@@ -111,28 +124,28 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 	}
 	async function refresh(options: { readonly id?: string; readonly force?: boolean; readonly signal?: AbortSignal },
 		assertCurrent: ReturnType<typeof captureFence>): Promise<void> {
-		const original = assertCurrent(), libraryId = await runtime.getLibraryId();
+		const original = assertCurrent(), libraryId = await currentLibraryId();
 		assertCurrent(original);
-		let load = cacheSubprojectDocumentReads(runtime.loadProject);
-		let digestProject = cacheSubprojectDigests();
+		let load = loadProject(options.signal);
+		let digestProject = cacheSubprojectDigests(files?.digest);
 		for (const initial of readSubprojectLinks(original)) {
 			if (options.id && initial.id !== options.id) continue;
 			const project = assertCurrent();
 			const link = readSubprojectLinks(project).find(candidate => candidate.id === initial.id);
 			if (!link || (!link.followLatest && !options.force)) continue;
-			if (link.libraryId !== libraryId) {
-				if (options.force) throw new RangeError('This subproject belongs to another library. Relink it explicitly to resume updates.');
+			if (!canAccessSubprojectLink(link, libraryId, desktopFiles)) {
+				if (options.force) throw new RangeError('Relink this subproject to resume updates.');
 				continue;
 			}
 			let node: ResolvedSubprojectNode;
 			try {
-				node = await resolveSubprojectGraph(link.projectId, libraryId, load, [project.id], options.signal, digestProject);
+				node = await resolveSubprojectGraph(link.projectId, libraryId, load, [project.id], options.signal, digestProject, subprojectFileReference(link), desktopFiles);
 			} catch (error) {
 				if (!options.force && error instanceof MissingSubprojectError) continue;
 				throw error;
 			}
 			assertCurrent(project);
-			if (options.force) assertFollowingSubprojectsAvailable(node, libraryId);
+			if (options.force) assertFollowingSubprojectsAvailable(node, libraryId, desktopFiles);
 			const alreadyPublished = (digest: string): boolean => digest === link.contentDigest
 				|| installed.get(`${project.id}:${link.id}`) === digest;
 			if (!options.force && alreadyPublished(node.digest)) continue;
@@ -143,51 +156,62 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 					assertCurrent(project);
 					if (alreadyPublished(node.digest)) continue;
 				}
-				await publish(project, link, node, link, libraryId, assertCurrent, { ...options, observedDigest });
+				await publish(project, link, node, link, libraryId, assertCurrent, { ...options, observedDigest, fileId: subprojectFileReference(link) });
 			} catch (error) {
 				if (options.force || !(error instanceof SubprojectRenderUnavailableError)) throw error;
 				assertCurrent(project);
 				continue;
 			}
-			load = cacheSubprojectDocumentReads(runtime.loadProject);
-			digestProject = cacheSubprojectDigests();
+			load = loadProject(options.signal);
+			digestProject = cacheSubprojectDigests(files?.digest);
 		}
 	}
-	return Object.freeze({
-		libraryId: () => runtime.getLibraryId(),
+	const actions = Object.freeze({
+		libraryId: currentLibraryId,
 		async candidates() {
 			const assertCurrent = captureFence();
-			const projects = await runtime.listProjects();
+			const projects = desktopFiles ? [] : await runtime.listProjects();
 			const id = assertCurrent().id;
 			return projects.filter(project => project.id !== id && project.schemaFamily === 'soundscaper')
 				.map(project => ({ id: project.id, title: String(project.title ?? project.id) }));
 		},
-		async add(projectId: string) {
+		insertFile: async (): Promise<void> => {
+			const assertCurrent = captureFence();
+			const choice = await files?.choose();
+			if (choice) { assertCurrent(); await actions.add(choice.project.id, choice.fileId); }
+		},
+		relinkFile: async (id: string): Promise<void> => {
+			const assertCurrent = captureFence();
+			const choice = await files?.choose();
+			if (choice) { assertCurrent(); await actions.relink(id, choice.project.id, choice.fileId); }
+		},
+		fileAvailable: (id: string) => files?.available(id) ?? Promise.resolve(false),
+		async add(projectId: string, fileId?: string) {
 			const assertCurrent = captureFence();
 			await enqueue(async () => {
 				assertCurrent();
 				await runtime.prepare();
 				const project = assertCurrent();
-				const libraryId = await runtime.getLibraryId();
-				const node = await admitGraph(projectId, libraryId, project.id);
+				const libraryId = await currentLibraryId();
+				const node = await admitGraph(projectId, libraryId, project.id, undefined, fileId);
 				assertCurrent(project);
-				await publish(project, null, node, runtime.plan(node.project, project.sampleRate), libraryId, assertCurrent);
+				await publish(project, null, node, runtime.plan(node.project, project.sampleRate), libraryId, assertCurrent, { fileId });
 			});
 		},
 		async refresh(options: Parameters<typeof refresh>[0] = {}) {
 			const assertCurrent = captureFence(options.signal);
 			await enqueue(() => refresh(options, assertCurrent));
 		},
-		async relink(id: string, projectId: string) {
+		async relink(id: string, projectId: string, fileId?: string) {
 			const assertCurrent = captureFence();
 			await enqueue(async () => {
 				const project = assertCurrent();
 				const expected = readSubprojectLinks(project).find(link => link.id === id);
 				if (!expected) throw new ReferenceError('Unknown subproject.');
-				const libraryId = await runtime.getLibraryId();
-				const node = await admitGraph(projectId, libraryId, project.id);
+				const libraryId = await currentLibraryId();
+				const node = await admitGraph(projectId, libraryId, project.id, undefined, fileId);
 				assertCurrent(project);
-				await publish(project, expected, node, expected, libraryId, assertCurrent, { relink: true });
+				await publish(project, expected, node, expected, libraryId, assertCurrent, { relink: true, fileId });
 			});
 		},
 		async follow(id: string, followLatest: boolean): Promise<void> {
@@ -196,9 +220,9 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 			const link = readSubprojectLinks(project).find(candidate => candidate.id === id);
 			if (!link) throw new ReferenceError('Unknown subproject.');
 			if (followLatest) {
-				const libraryId = await runtime.getLibraryId();
-				if (link.libraryId !== libraryId) throw new RangeError('Relink this subproject to the current library before following changes.');
-				await admitGraph(link.projectId, libraryId, project.id);
+				const libraryId = await currentLibraryId();
+				if (!canAccessSubprojectLink(link, libraryId, desktopFiles)) throw new RangeError('Relink this subproject before following changes.');
+				await admitGraph(link.projectId, libraryId, project.id, undefined, subprojectFileReference(link));
 				assertCurrent(project);
 			}
 			installed.delete(`${requireProject().id}:${id}`);
@@ -209,13 +233,20 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 			if (!link) throw new ReferenceError('Unknown subproject.');
 			runtime.commit({ type: 'subproject/detach', expected: link });
 		},
-		async open(id: string): Promise<unknown> {
+		async open(id: string, openFile?: (fileId: string) => PromiseLike<unknown>): Promise<unknown> {
 			const assertCurrent = captureFence();
 			const project = assertCurrent();
 			const link = readSubprojectLinks(project).find(candidate => candidate.id === id);
 			if (!link) throw new ReferenceError('Unknown subproject.');
-			if (link.libraryId !== await runtime.getLibraryId()) throw new RangeError('The editable subproject belongs to another library.');
+			if (!canAccessSubprojectLink(link, await currentLibraryId(), desktopFiles)) throw new RangeError('Relink this subproject before opening it.');
 			assertCurrent(project);
+			const fileId = subprojectFileReference(link);
+			if (fileId) {
+				if (!await files?.load(fileId, link.projectId)) throw new MissingSubprojectError();
+				assertCurrent();
+				if (!openFile) throw new TypeError('The Scape file opener is unavailable.');
+				return await openFile(fileId);
+			}
 			return runtime.openProject(link.projectId);
 		},
 		async watch(signal: AbortSignal): Promise<void> {
@@ -233,6 +264,7 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 			}
 		},
 	});
+	return actions;
 }
 
 type SubprojectActions = ReturnType<typeof createSubprojectActions>;

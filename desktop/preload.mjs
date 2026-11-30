@@ -58,7 +58,7 @@ const SHA256 = /^[a-f0-9]{64}$/u;
 const api = Object.freeze({
 	...(PRELOAD_PRODUCT_ID === 'soundscaper' ? { blender: createBlenderPreloadBridge({ invoke: (channel, value) => ipcRenderer.invoke(channel, value) }) } : {}),
 	getEnvironment: () => ipcRenderer.invoke(CHANNELS.environment),
-	...createProjectSavingPreload(ipcRenderer, { opaqueId, original: (value) => sanitizeOriginalFile(value), boolean: strictBoolean }),
+	...createProjectSavingPreload(ipcRenderer, { opaqueId, original: (value) => sanitizeOriginalFile(value), boolean: strictBoolean, readDescriptor: sanitizeReadDescriptor }),
 	captureExternalMedia: (file) => { if (typeof file === 'string') return ipcRenderer.invoke(CHANNELS.captureExternalMedia, opaqueId(file, 64)).then((value) => value === null ? null : text(value, 32768)); const path = webUtils?.getPathForFile(file); return Promise.resolve(path ? text(btoa(Array.from(new TextEncoder().encode(JSON.stringify({ version: 1, path })), (byte) => String.fromCharCode(byte)).join('')), 32768) : null); }, resolveExternalMedia: (value) => ipcRenderer.invoke(CHANNELS.resolveExternalMedia, { projectReadId: opaqueId(value?.projectReadId, 64), sourceId: text(value?.sourceId, 256) }).then(sanitizeReadDescriptor),
 	cpuProfiler: createCpuProfilerPreload((channel) => ipcRenderer.invoke(channel)),
 	readMcpStatus: () => ipcRenderer.invoke(CHANNELS.mcpStatus).then(mcpStatus), startMcp: () => ipcRenderer.invoke(CHANNELS.mcpStart).then(mcpStatus), stopMcp: () => ipcRenderer.invoke(CHANNELS.mcpStop).then(mcpStatus), onMcpRequest: (listener) => subscribe(CHANNELS.mcpRequest, listener, mcpRequest), respondMcpRequest: (response) => ipcRenderer.send(CHANNELS.mcpResponse, mcpResponse(response)),

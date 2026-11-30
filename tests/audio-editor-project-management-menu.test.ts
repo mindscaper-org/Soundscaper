@@ -63,6 +63,17 @@ test('File groups eleven Soundscaper and nine Framescaper project commands in bo
 	}
 });
 
+test('desktop File menus omit temporary project administration', () => {
+	for (const productId of ['soundscaper', 'framescaper']) {
+		const { management } = menuFixture({ productId, desktop: true });
+		const commandIds = management.items?.map(item => item.id);
+		for (const id of ['local-projects', 'duplicate-project', 'delete-project', 'clear-data']) {
+			assert.ok(!commandIds?.includes(id), id);
+		}
+		assert.equal(commandIds?.includes('recover-project'), productId === 'soundscaper');
+	}
+});
+
 test('Project management preserves every command action', () => {
 	for (const productId of ['soundscaper', 'framescaper']) {
 		const { management, calls } = menuFixture({ productId, manifest: true });
@@ -94,14 +105,14 @@ test('nested commands preserve busy, read-only and archive availability rules', 
 });
 
 function menuFixture({ productId = 'soundscaper', locale = 'en', blocked = false,
-	editBlocked = false, manifest = false }: {
-	productId?: string; locale?: 'en' | 'de'; blocked?: boolean; editBlocked?: boolean; manifest?: boolean;
+	editBlocked = false, manifest = false, desktop = false }: {
+	productId?: string; locale?: 'en' | 'de'; blocked?: boolean; editBlocked?: boolean; manifest?: boolean; desktop?: boolean;
 } = {}) {
 	const calls: string[] = [];
 	const copy = locale === 'de' ? GERMAN_COPY : ENGLISH_COPY;
 	const project = createCurrentAudioEditorProject();
 	const menus = createApplicationMenus({
-		productId, aboutLabel: 'About', capabilities: {}, locale, copy, project,
+		productId, aboutLabel: 'About', capabilities: {}, locale, copy, project, desktop,
 		snapshot: {
 			project, selectedTrackId: null,
 			archiveManifest: manifest ? { manifest: { members: [] } } : null,

@@ -5,7 +5,7 @@ export const WORKSPACE_OVERLAY_MODEL_KEYS = Object.freeze([
 	'clipExportRequest', 'closeNyquist', 'controller', 'copy', 'dialog', 'displayAudioSupported',
 	'dialogTrackId', 'dialogValue', 'effectWindows', 'editBlocked', 'fileService', 'confirmFileSizeWarning',
 	'generatorType', 'locale', 'macroDraft', 'nyquistTarget', 'preferences',
-	'preferencesPage', 'projectBinEffectivelyOpen', 'productId', 'run', 'scapeOpenDecision',
+	'preferencesPage', 'projectBinEffectivelyOpen', 'productId', 'run', 'scapeOpenDecision', 'openScapeReference',
 	'setActiveSurface', 'setDialog', 'setDialogValue', 'closeEffectWindow', 'setMacroDraft',
 	'selectedMediaPreparation', 'settleScapeOpenDecision', 'showArmControls',
 	'soundscaperWorkflow', 'snapshot', 'toggleWorkspacePanel',

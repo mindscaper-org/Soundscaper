@@ -61,7 +61,7 @@ export const MENU_TOOLTIP_COMMANDS: Readonly<Record<string, readonly [string, st
 	"export-omf": ["Export OMF", "Package supported timeline structure and media for older post-production systems."],
 	"project-management": ["Project management", "Organize stored sessions and prepare their source media for archiving."],
 	"local-projects": ["Local projects", "Browse sessions stored by this application on your device."],
-	"recover-project": ["Recover a project", "Look for a working copy that can restore an interrupted session."],
+	"recover-project": ["Recover a project", "Select a project and review the available repairs."],
 	"recover-audacity-project": ["Recover Audacity project", "Inspect an interrupted upstream session and restore the recoverable contents."],
 	"consolidate-media": ["Consolidate media", "Gather referenced source files into a self-contained set for moving or archiving."],
 	"trim-media": ["Trim media to what is used", "Discard unused source material while retaining the portions needed by the timeline."],

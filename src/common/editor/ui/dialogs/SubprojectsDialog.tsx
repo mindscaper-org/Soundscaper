@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
 import type { SubprojectActionFacade } from '../../controller/document/subproject-actions.ts';
-import { readSubprojectLinks, SUBPROJECT_LIMIT } from '../../subprojects.ts';
+import { canAccessSubprojectLink, readSubprojectLinks, subprojectFileReference, SUBPROJECT_LIMIT } from '../../subprojects.ts';
 import { selectAudioEditorEditBlock, type AudioEditorEditBlockingSnapshot } from '../../edit-blocking.ts';
 import { resolveSubprojectCopy } from '../../../i18n/editor-subproject-copy.ts';
 import { feedbackFailure, usePresentationFeedback } from '../presentation-feedback.ts';
@@ -16,11 +16,15 @@ export interface SubprojectsDialogProps {
 	readonly snapshot: AudioEditorEditBlockingSnapshot & { readonly ready?: boolean; readonly project?: { readonly id: string; readonly metadata?: unknown } | null };
 	readonly copy: Readonly<Record<string, string>>;
 	readonly onClose: () => void;
+	readonly openScapeReference?: (fileId: string) => PromiseLike<unknown>;
 }
 
-export default function SubprojectsDialog({ controller, snapshot, copy, onClose }: SubprojectsDialogProps) {
+export default function SubprojectsDialog({ controller, snapshot, copy, onClose, openScapeReference }: SubprojectsDialogProps) {
 	const text = resolveSubprojectCopy(copy), actions = controller.actions.subprojects;
 	const links = readSubprojectLinks(snapshot.project);
+	const desktop = openScapeReference !== undefined;
+	const fileIds = links.map(subprojectFileReference).filter(Boolean).join(' ');
+	const [availableFiles, setAvailableFiles] = useState<ReadonlySet<string>>(new Set());
 	const [candidates, setCandidates] = useState<readonly { id: string; title: string }[]>([]);
 	const [libraryId, setLibraryId] = useState('');
 	const [candidateId, setCandidateId] = useState(''), [selectedId, setSelectedId] = useState(''), [busy, setBusy] = useState(false);
@@ -30,14 +34,28 @@ export default function SubprojectsDialog({ controller, snapshot, copy, onClose 
 	const [openedSession] = useState(sessionKey);
 	useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 	useEffect(() => {
+		if (desktop) return;
 		let current = true;
 		void Promise.all([actions.candidates(), actions.libraryId()]).then(([value, id]) => { if (current) { setCandidates(value); setLibraryId(id); } })
 			.catch((cause: unknown) => { if (current) setError(feedbackFailure(cause)); });
 		return () => { current = false; };
-	}, [actions, setError]);
+	}, [actions, desktop, setError]);
+	useEffect(() => {
+		if (!desktop || !fileIds) return;
+		let current = true;
+		const ids = fileIds.split(' ');
+		void Promise.all(ids.map(async id => await actions.fileAvailable(id) ? id : null))
+			.then(results => { if (current) setAvailableFiles(new Set(results.filter(id => id !== null))); })
+			.catch((cause: unknown) => { if (current) setError(feedbackFailure(cause)); });
+		return () => { current = false; };
+	}, [actions, desktop, fileIds, setError]);
 	useEffect(() => { if (sessionKey !== openedSession) onClose(); }, [sessionKey, openedSession, onClose]);
 	const blocked = !snapshot.ready || !snapshot.project || selectAudioEditorEditBlock(snapshot).blocked || busy || sessionKey !== openedSession;
 	const selected = links.find(link => link.id === selectedId);
+	const accessible = (link: typeof links[number]) => {
+		const file = subprojectFileReference(link);
+		return canAccessSubprojectLink(link, libraryId, desktop) && (!file || availableFiles.has(file));
+	};
 	function perform(operation: () => unknown | PromiseLike<unknown>): void {
 		if (blocked || pending.current) return;
 		pending.current = true; setBusy(true); setError('');
@@ -50,24 +68,24 @@ export default function SubprojectsDialog({ controller, snapshot, copy, onClose 
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={busy} onClick={close}>{text.close}</Button>} />}>
 		<div className="kw-audio-editor-dialog__form" aria-busy={busy}>
 			<p className="audio-editor-panel-hint">{text.instructions}</p>
-			<label className="kw-audio-editor-dialog__field"><EditorControlLabel>{text.candidate}</EditorControlLabel>
+			{!desktop && <><label className="kw-audio-editor-dialog__field"><EditorControlLabel>{text.candidate}</EditorControlLabel>
 				<select value={candidateId} disabled={blocked} onChange={event => setCandidateId(event.currentTarget.value)}>
 					<option value="">{text.choose}</option>
 					{candidates.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.title}</option>)}
 				</select>
 			</label>
-			<Button variant="primary" disabled={blocked || !candidateId || links.length >= SUBPROJECT_LIMIT} onClick={() => perform(() => actions.add(candidateId))}>{text.insert}</Button>
+			<Button variant="primary" disabled={blocked || !candidateId || links.length >= SUBPROJECT_LIMIT} onClick={() => perform(() => actions.add(candidateId))}>{text.insert}</Button></>}
 			{links.length === 0 ? <p>{text.empty}</p> : <>
 				<label className="kw-audio-editor-dialog__field"><EditorControlLabel>{text.list}</EditorControlLabel>
 					<select size={Math.min(8, Math.max(2, links.length))} value={selected?.id ?? ''} disabled={blocked} onChange={event => setSelectedId(event.currentTarget.value)}>
-						{links.map(link => <option key={link.id} value={link.id}>{link.title} — {libraryId && link.libraryId !== libraryId ? text.relinkRequired : link.followLatest ? text.automatic : text.pinned}</option>)}
+						{links.map(link => <option key={link.id} value={link.id}>{link.title} — {!accessible(link) ? text.relinkRequired : link.followLatest ? text.automatic : text.pinned}</option>)}
 					</select>
 				</label>
 				<div className="audio-editor-dialog-footer">
-					<Button variant="secondary" disabled={blocked || !selected} onClick={() => perform(() => actions.open(selectedId))}>{text.open}</Button>
-					<Button variant="secondary" disabled={blocked || !selected} onClick={() => perform(() => actions.refresh({ id: selectedId, force: true }))}>{text.refresh}</Button>
+					<Button variant="secondary" disabled={blocked || !selected || !accessible(selected)} onClick={() => perform(() => actions.open(selectedId, openScapeReference))}>{text.open}</Button>
+					<Button variant="secondary" disabled={blocked || !selected || !accessible(selected)} onClick={() => perform(() => actions.refresh({ id: selectedId, force: true }))}>{text.refresh}</Button>
 					<Button variant="secondary" disabled={blocked || !selected} onClick={() => perform(() => actions.follow(selectedId, !selected?.followLatest))}>{selected?.followLatest ? text.pin : text.follow}</Button>
-					<Button variant="secondary" disabled={blocked || !selected || !candidateId} onClick={() => perform(() => actions.relink(selectedId, candidateId))}>{text.relink}</Button>
+					<Button variant="secondary" disabled={blocked || !selected || (!desktop && !candidateId)} onClick={() => perform(() => desktop ? actions.relinkFile(selectedId) : actions.relink(selectedId, candidateId))}>{desktop ? text.relinkFile : text.relink}</Button>
 					<Button variant="secondary" disabled={blocked || !selected} onClick={() => perform(() => actions.detach(selectedId))}>{text.detach}</Button>
 				</div>
 			</>}
