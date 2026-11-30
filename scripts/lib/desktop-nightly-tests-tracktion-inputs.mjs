@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/** Exact local inputs for the Tracktion browser fixtures in the nightly package. */
+export const NIGHTLY_TRACKTION_FIXTURE_INPUTS = Object.freeze([
+	'native/soundscaper-tracktion/tests/auto_duck_fixture.ts',
+	'native/soundscaper-tracktion/tests/convolution_reverb_fixture.ts',
+	'native/soundscaper-tracktion/tests/direct_main_fixture.ts',
+	'native/soundscaper-tracktion/tests/fir_equalizer_fixture.ts',
+	'native/soundscaper-tracktion/tests/implicit_routing_fixture.ts',
+	'native/soundscaper-tracktion/tests/legacy_project_fixture.ts',
+	'native/soundscaper-tracktion/tests/master_routing_fixture.ts',
+	'native/soundscaper-tracktion/tests/multi_tap_delay_fixture.ts',
+	'native/soundscaper-tracktion/tests/multichannel_gate_fixture.ts',
+	'native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts',
+	'native/soundscaper-tracktion/tests/noise_reduction_fixture.ts',
+	'native/soundscaper-tracktion/tests/parallel_assignment_fixture.ts',
+	'native/soundscaper-tracktion/tests/rack_width_fixture.ts',
+	'native/soundscaper-tracktion/tests/saved_compressor_fixture.ts',
+	'native/soundscaper-tracktion/tests/saved_effect_fixture.ts',
+	'native/soundscaper-tracktion/tests/saved_limiter_fixture.ts',
+	'native/soundscaper-tracktion/tests/surround_routing_fixture.ts',
+	'native/soundscaper-tracktion/tests/vocoder_fixture.ts',
+	'native/soundscaper-tracktion/tests/wave_fixture.ts',
+	'scripts/lib/tracktion-desktop-export-destination.ts',
+	'scripts/lib/tracktion-export-audio-check.ts',
+	'scripts/lib/tracktion-export-tail-check.ts',
+	'scripts/lib/tracktion-stem-export-check.ts',
+	'tests/helpers/aup4-opaque-native-state-fixture.ts',
+	'tests/helpers/tracktion-cue-project.ts',
+	'tests/helpers/tracktion-folder-project.ts',
+	'tests/helpers/tracktion-sequence-project.ts',
+	'tests/helpers/tracktion-vca-project.ts',
+	'tests/helpers/tracktion-wide-rack-archive.ts',
+].map(source => ({
+	source, destination: source, kind: 'file', label: 'Tracktion audio and project fixture support',
+})));

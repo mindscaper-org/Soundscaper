@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { NIGHTLY_BROWSER_MEDIA_INPUTS } from '../../scripts/lib/desktop-nightly-tests-browser-media-inputs.mjs';
 import nativeFixtureSources from '../../scripts/lib/desktop-nightly-tests-native-fixture-inputs.cjs';
+import { NIGHTLY_TRACKTION_FIXTURE_INPUTS } from '../../scripts/lib/desktop-nightly-tests-tracktion-inputs.mjs';
 
 const BURN_IN_FONT_FILES = [
 	'inter-cyrillic-ext-600-normal.woff',
@@ -38,7 +39,7 @@ export async function createFixture(context) {
 		version: '1.0.0-rc.1',
 	})}\n`);
 	for (const [path, body] of [
-		...await Promise.all(nativeFixtureSources.map(async (source) => [
+		...await Promise.all([...nativeFixtureSources, ...NIGHTLY_TRACKTION_FIXTURE_INPUTS.map(({ source }) => source)].map(async (source) => [
 			source, await readFile(new URL(`../../${source}`, import.meta.url), 'utf8'),
 		])),
 		['LICENSE', 'AGPL fixture\n'],
