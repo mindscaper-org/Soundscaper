@@ -36,7 +36,7 @@ export const enginePlaybackSessionMethods = {
 		this[ENGINE_ASSERT_ACTIVE]();
 		const frame = playbackSessionStart(this) ?? this.getPositionFrames();
 		this[ENGINE_CANCEL_SCRUB]();
-		this[ENGINE_HALT_GRAPH](true);
+		this[ENGINE_HALT_GRAPH]();
 		this.masterLoudnessMeter?.setRunning(false);
 		this.positionFrame = clampFrame(frame, 0, this.playbackDurationFrames);
 		this.playRange = null;

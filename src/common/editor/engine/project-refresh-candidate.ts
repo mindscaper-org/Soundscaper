@@ -3,6 +3,7 @@ import { stagePlaybackOutput } from './playback-graph-output.ts';
 import { inheritParallelStackPlayback } from './parallel-stack-playback.ts';
 import { inheritPlaybackSourceResolver } from './playback-source-resolver.ts';
 import { disposePlaybackFrequencyOutput } from './playback-frequency-range.ts';
+import { discardWarmPlaybackMixer, inheritWarmPlaybackMixer, promoteWarmPlaybackMixer } from './warm-playback-mixer.ts';
 import { ENGINE_START_TICKER, ENGINE_SCHEDULE_LOOP_AHEAD, ENGINE_CANCEL_SCRUB, ENGINE_HALT_GRAPH } from './runtime-symbols.ts';
 import type { EngineLoadProjectOptions, EngineSourceBufferInput } from './public-api.ts';
 import type { EngineRuntimeHost } from './runtime-types.ts';
@@ -47,6 +48,7 @@ export function createProjectRefreshCandidate(engine: EngineRuntimeHost, project
 		setRunning: () => undefined, reset: () => undefined, requestSnapshot: () => undefined, dispose: () => undefined };
 	const sharedMeter = candidate.masterLoudnessMeter;
 	inheritParallelStackPlayback(engine, candidate);
+	inheritWarmPlaybackMixer(engine, candidate);
 	stagePlaybackOutput(candidate);
 	return {
 		candidate,
@@ -58,6 +60,7 @@ export function createProjectRefreshCandidate(engine: EngineRuntimeHost, project
 			engine.masterLoudnessMeterChannelWeights = target.masterLoudnessMeterChannelWeights;
 			engine.masterLoudnessMeterError = target.masterLoudnessMeterError;
 			for (const key of committedKeys) Reflect.set(engine, key, target[key]);
+			promoteWarmPlaybackMixer(engine, target.graph);
 			promoted = true;
 			return previousMeter && previousMeter !== replacementMeter ? () => previousMeter.dispose() : undefined;
 		},
@@ -66,6 +69,7 @@ export function createProjectRefreshCandidate(engine: EngineRuntimeHost, project
 			disposed = true;
 			candidate[ENGINE_CANCEL_SCRUB]();
 			candidate[ENGINE_HALT_GRAPH]();
+			discardWarmPlaybackMixer(candidate);
 			disposePlaybackFrequencyOutput(candidate);
 			if (candidate.masterLoudnessMeter !== sharedMeter) candidate.masterLoudnessMeter?.dispose();
 			if (candidate.chunkStreamClient !== engine.chunkStreamClient) candidate.chunkStreamClient?.dispose?.();

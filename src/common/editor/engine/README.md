@@ -83,10 +83,12 @@ geometry. Selection and metadata changes carry unfinished playback updates
 forward without changing ordinary rename behavior. Stop and Pause cancel audio
 preparation but still install the edited document for the next explicit Play.
 
-The interactive engine can prepare a disconnected conventional mixer for the
-stopped project after its worklets load. A playback run owns its own source
-nodes and cancellation signal. Stop and Pause retire that schedule and park
-eligible mixer nodes. Filters and tremolo reset at the next run's audio-clock
-boundary. Mixer automation, processors without an admitted reset, parallel
-processing, and clocked starts use fresh graphs. Project and context changes
-retire the parked mixer.
+The interactive engine prepares a disconnected conventional mixer after its
+worklets load. Playback and scrub grains share eligible mixer nodes. Each run
+owns its source nodes and cancellation signal. Stop, Pause, seek, and scrub
+retirement clear those sources and their future native automation. Retained
+effect processors reset at the next run's audio-clock boundary. Project edits
+prepare a replacement, including while the previous project is playing. Project
+and context changes retire outdated nodes. Native effects with opaque state,
+graphs with latency-compensation buffers, and the parallel worker backend use
+separate run graphs.

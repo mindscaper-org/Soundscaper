@@ -19,10 +19,12 @@ import {
 	scheduleProjectClips,
 } from './clip-scheduler.ts';
 import { buildPlaybackGraph } from './playback-graph.ts';
+import { isPlaybackOutputStaged } from './playback-graph-output.ts';
 import { disposeGraph } from './dispose-project-graph.ts';
-import { cancelParallelStackPreparation, parallelStackSourceStartTime, setParallelStackEndFrame } from './parallel-stack-playback.ts';
+import { cancelParallelStackPreparation, parallelStackPlaybackEnabled, parallelStackSourceStartTime, setParallelStackEndFrame } from './parallel-stack-playback.ts';
 export { disposeGraph } from './dispose-project-graph.ts';
 import { playbackOutputDestination } from './playback-output.ts';
+import { preloadPlaybackWorklets } from './playback-worklet-preload.ts';
 import { setPendingPlaybackClocked } from './playback-session.ts';
 import { isPlaybackLoopEnabled } from './playback-frequency-range.ts';
 import { observeActiveStreamCompletion, unexpectedActiveStreamAbort } from './playback-stream-failure.ts';
@@ -31,7 +33,7 @@ import { samplePlaybackMeters } from './playback-meter-sampling.ts';
 import { roundScheduledParameterContextFrameOffset } from './scheduled-parameter-registry.ts';
 import { isCutPreviewActive, releaseCutPreview } from './cut-preview.ts';
 import { cancelProjectRefresh } from './project-refresh-state.ts';
-import { parkWarmPlaybackMixer, takeWarmPlaybackMixer, warmPlaybackMixerStart } from './warm-playback-mixer.ts';
+import { isWarmPlaybackRun, parkWarmPlaybackMixer, takeWarmPlaybackMixer, warmPlaybackMixerStart } from './warm-playback-mixer.ts';
 import {
 	ENGINE_CANCEL_SCRUB,
 	ENGINE_EMIT_METERS,
@@ -97,9 +99,8 @@ async [ENGINE_SCHEDULE_PLAYBACK](this: EngineRuntimeHost, fromFrame, scheduledTi
 		);
 		const meteringAtBuild = this.meterListeners.size > 0;
 		const destination = this.masterLoudnessMeter?.node || playbackDestination;
-		const warmMixer = this.playbackMode === 'normal' && !minimumStartLeadSeconds && !onBeforeStart
-			? takeWarmPlaybackMixer(this, destination) : null;
-		const prepared = warmMixer ?? buildPlaybackGraph(this, destination, fromFrame);
+		const warm = parallelStackPlaybackEnabled(this) ? null : takeWarmPlaybackMixer(this, destination);
+		const prepared = warm ?? buildPlaybackGraph(this, destination, fromFrame);
 		const preparedGraph = prepared instanceof Promise ? await prepared : prepared;
 		if (!current()) {
 			if (preparedGraph) disposeGraph(preparedGraph, true);
@@ -161,7 +162,7 @@ async [ENGINE_SCHEDULE_PLAYBACK](this: EngineRuntimeHost, fromFrame, scheduledTi
 				allowUnstartedStartRebase: true,
 				minimumStartLeadSeconds,
 				onBeforeStart,
-				onSourceStart: warmPlaybackMixerStart(graph),
+				onSourceStart: warmPlaybackMixerStart(graph, !isPlaybackOutputStaged(this)),
 			});
 		} catch (error) {
 			if (this.graph === graph) this[ENGINE_HALT_GRAPH]();
@@ -295,7 +296,7 @@ async [ENGINE_ENSURE_MASTER_LOUDNESS_METER](context) {
 			// run and retires with it.
 			this.positionFrame = Math.min(this.playbackDurationFrames, this.playEndFrame);
 			this.playRange = null;
-			this[ENGINE_HALT_GRAPH](true);
+			this[ENGINE_HALT_GRAPH]();
 			this.masterLoudnessMeter?.setRunning(false);
 			this[ENGINE_SET_STATE]('stopped');
 			this[ENGINE_EMIT_POSITION]();
@@ -367,12 +368,13 @@ async [ENGINE_ENSURE_MASTER_LOUDNESS_METER](context) {
 		cancelProjectRefresh(this);
 		this.pendingPlayRequest = 0;
 		setPendingPlaybackClocked(this, false);
+		if (this.scrubbing) this[ENGINE_HALT_GRAPH]();
 		this.scrubbing = false;
 		this.scrubNextAt = 0;
 		this.scrubGeneration += 1;
 	},
 
-[ENGINE_HALT_GRAPH](retainMixer = false) {
+[ENGINE_HALT_GRAPH]() {
 		cancelParallelStackPreparation(this);
 		releaseCutPreview(this);
 		this.masterLoudnessMeter?.setRunning(false);
@@ -385,7 +387,10 @@ async [ENGINE_ENSURE_MASTER_LOUDNESS_METER](context) {
 		if (this.graph) {
 			const graph = this.graph;
 			this.graph = null;
-			if (!retainMixer || !parkWarmPlaybackMixer(this, graph)) disposeGraph(graph, true);
+			if (!parkWarmPlaybackMixer(this, graph)) {
+				disposeGraph(graph, true);
+				if (this.project && isWarmPlaybackRun(graph)) preloadPlaybackWorklets(this, this.project);
+			}
 		}
 	},
 

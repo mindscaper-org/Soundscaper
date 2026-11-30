@@ -2,13 +2,17 @@
 
 import { MockParam } from './mock-audio-context.js';
 
+const retainedEffects = new Set([
+	'kw-standard-effect', 'kw-audio-bitcrusher', 'kw-band-dynamics', 'kw-audacity-live-effect', 'kw-parametric-eq',
+]);
+
 export function createMockAudioWorkletNodeClass(NodeBase) {
 	return class MockAudioWorkletNode extends NodeBase {
 		constructor(context, name, options = {}) {
 			super('audio-worklet');
 			this.context = context;
 			this.name = name;
-			this.parameters = name === 'kw-standard-effect' ? new Map([['playbackRun', new MockParam(1)]]) : new Map();
+			this.parameters = retainedEffects.has(name) ? new Map([['playbackRun', new MockParam(1)]]) : new Map();
 			this.options = options;
 			this.messages = [];
 			this.readinessProbe = name === 'kw-audacity-live-effect'

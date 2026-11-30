@@ -128,7 +128,7 @@ for (const canceled of [false, true]) test(`late startup resource failure belong
 	} finally { release(); }
 });
 
-test('a stopped filter and tremolo mixer starts and replays without constructing the effects again', async ({ page }) => {
+test('a stopped filter and tremolo mixer is shared by Play, replay, and timeline scrub', async ({ page }) => {
 	await installPlaybackPeak(page);
 	await page.addInitScript(() => {
 		const counts = window.__warmMixerCounts = { effects: 0, sources: 0 };
@@ -164,6 +164,16 @@ test('a stopped filter and tremolo mixer starts and replays without constructing
 		await expect.poll(() => page.evaluate(() => window.__playbackPeak())).toBeGreaterThan(.03);
 		await stop.click();
 		await expect(play).toBeVisible();
+	}
+	const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+	await playhead.press('Home');
+	const handle = await playhead.locator('.playhead-cursor__icon').boundingBox();
+	expect(handle).not.toBeNull();
+	await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+	for (const sources of [3, 4]) {
+		await page.mouse.down();
+		try { await expect.poll(readCounts).toEqual({ effects: 2, sources }); }
+		finally { await page.mouse.up(); }
 	}
 });
 

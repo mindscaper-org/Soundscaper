@@ -4,8 +4,11 @@ import { createDeesserProcessor } from '../deesser/dsp.ts';
 import { createMultibandCompressorProcessor } from '../multiband-compressor/dsp.ts';
 import { IdleEffectGate } from '../../idle-effect-processing.ts';
 import { idleEffectHoldFrames } from '../../idle-effect-policy.ts';
+import { EffectPlaybackRun, effectPlaybackRunParameter } from '../../effect-playback-run.ts';
 
 export class BandDynamicsProcessor extends (globalThis.AudioWorkletProcessor || class {}) {
+	static get parameterDescriptors() { return [effectPlaybackRunParameter]; }
+
 	constructor(options = {}) {
 		super();
 		const settings = options.processorOptions || {};
@@ -21,6 +24,12 @@ export class BandDynamicsProcessor extends (globalThis.AudioWorkletProcessor || 
 		const create = settings.type === 'deesser' ? createDeesserProcessor : createMultibandCompressorProcessor;
 		this.processor = create({ sampleRate: this.sampleRate,
 			channelCount: settings.channelCount || 2, params: settings.params || {} });
+		this.playback = new EffectPlaybackRun(() => this.#reset(), (inputs, output, frames) => {
+			if (!this.idle.before(inputs, output, frames)) return;
+			this.processor.processBlock(inputs[0] || [], output, frames);
+			this.idle.after(output, frames);
+			this.#reportAnalysis();
+		});
 		if (this.port) this.port.onmessage = ({ data }) => {
 			if (this.idle.handleMessage(data || {})) return;
 			try {
@@ -29,24 +38,20 @@ export class BandDynamicsProcessor extends (globalThis.AudioWorkletProcessor || 
 					this.params = { ...this.params, ...data.params };
 					this.idle.wake(idleEffectHoldFrames(this.effectType, this.params, this.sampleRate));
 				}
-				else if (data?.type === 'reset') {
-					this.processor.reset();
-					this.idle.wake();
-					this.analysisWindow = null;
-				}
+				else if (data?.type === 'reset') this.#reset();
 			} catch (error) {
 				this.port.postMessage({ type: 'error', message: String(error?.message || error) });
 			}
 		};
 	}
-	process(inputs, outputs) {
-		const output = outputs[0] || [];
-		const frames = output[0]?.length || 0;
-		if (!this.idle.before(inputs, output, frames)) return true;
-		this.processor.processBlock(inputs[0] || [], output, frames);
-		this.idle.after(output, frames);
-		this.#reportAnalysis();
+	process(inputs, outputs, parameters) {
+		this.playback.process(inputs, outputs[0] || [], parameters?.playbackRun);
 		return true;
+	}
+	#reset() {
+		this.processor.reset();
+		this.idle.wake();
+		this.analysisWindow = null;
 	}
 	#reportAnalysis() {
 		const analysis = this.processor.readAnalysis?.();

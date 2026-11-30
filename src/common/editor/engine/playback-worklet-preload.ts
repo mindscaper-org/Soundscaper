@@ -16,20 +16,23 @@ export function enablePlaybackWorkletPreload(engine: object): void {
 
 /** Prime context-local modules for the interactive engine without starting transport. */
 export function preloadPlaybackWorklets(engine: EngineRuntimeHost, project: EngineProject): void {
-	if (!playbackOwners.has(engine) || typeof globalThis.AudioWorkletNode !== 'function') return;
+	if (!playbackOwners.has(engine)) return;
 	if (!engine.durationFrames && ![...projectEffectRacks(project)].some(rack =>
 		rack.effects.some(effect => effect.enabled !== false && effect.bypassed !== true))) return;
 	const isCurrent = () => !engine.disposed && engine.project === project;
 	void Promise.resolve().then(async () => {
 		if (!isCurrent()) return;
 		const context = await engine.getAudioContext({ resume: false });
-		if (!isCurrent() || engine.context !== context || !context.audioWorklet?.addModule) return;
-		await Promise.all([
-			ensureProjectWorklets(context, project, { modulesOnly: true }),
-			engine.meterListeners.size && (Number(project.masterChannels) || 2) <= 8
-				? ensureEbuR128Worklet(context) : undefined,
-		]);
-		if (isCurrent() && engine.context === context && engine.state === 'stopped' && !engine.pendingPlayRequest) {
+		if (!isCurrent() || engine.context !== context) return;
+		if (typeof context.audioWorklet?.addModule === 'function' && typeof globalThis.AudioWorkletNode === 'function') {
+			await Promise.all([
+				ensureProjectWorklets(context, project, { modulesOnly: true }),
+				engine.meterListeners.size && (Number(project.masterChannels) || 2) <= 8
+					? ensureEbuR128Worklet(context) : undefined,
+			]);
+		}
+		if (isCurrent() && engine.context === context && !engine.graph && !engine.pendingPlayRequest
+			&& (engine.state === 'stopped' || engine.state === 'paused')) {
 			prepareWarmPlaybackMixer(engine);
 		}
 	}).catch(() => {

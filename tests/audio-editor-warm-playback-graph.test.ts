@@ -6,6 +6,7 @@ import { enablePlaybackWorkletPreload } from '../src/common/editor/engine/playba
 import type { EngineAudioContext } from '../src/common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../src/common/editor/engine/runtime-class.ts';
 import type { EngineRuntimeHost } from '../src/common/editor/engine/runtime-types.ts';
+import type { EngineProject, EngineTrack } from '../src/common/editor/engine/types.ts';
 import { createRackProject, MockAudioWorkletNode } from './helpers/audio-editor-runtime-harness.js';
 import { MockAudioBuffer, MockAudioContext } from './helpers/mock-audio-context.js';
 import { waitFor } from './helpers/async-test-control.ts';
@@ -18,10 +19,12 @@ function fixture(t: TestContext) {
 		else Reflect.deleteProperty(globalThis, 'AudioWorkletNode');
 	});
 	const context = new MockAudioContext();
-	const engine = createAudioEditorEngine({ audioContextFactory: () => context as unknown as EngineAudioContext });
+	const engine = createAudioEditorEngine({ audioContextFactory: () => context as unknown as EngineAudioContext,
+		monotonicNow: () => context.currentTime * 1000 });
 	enablePlaybackWorkletPreload(engine);
 	t.after(async () => { await engine.dispose(); });
-	const project = createRackProject({ tracks: [{ id: 'track', effects: [] }] });
+	const project: EngineProject & { readonly tracks: readonly EngineTrack[] } =
+		createRackProject({ tracks: [{ id: 'track', effects: [] }] });
 	const buffers = new Map([['source-1', new MockAudioBuffer(2, 4_800, 48_000) as unknown as AudioBuffer]]);
 	return { context, engine, runtime: engine as unknown as EngineRuntimeHost, project, buffers };
 }
@@ -51,6 +54,123 @@ test('opening prepares the mixer and Stop retires only each playback schedule', 
 	assert.equal(context.bufferSources.length, 2);
 	assert.notEqual(context.bufferSources[1], voice);
 	assert.equal(context.nodeKinds.filter(kind => kind === 'stereo-panner').length, 1);
+});
+
+test('scrub grains, a playing seek and replay share the prebuilt effect rack', async t => {
+	const { context, engine, runtime, buffers } = fixture(t);
+	const project = createRackProject({ tracks: [{ id: 'track', effects: [
+		{ id: 'tremolo', type: 'tremolo', params: { depth: 40 } },
+	] }] });
+	const currentGraph = () => runtime.graph;
+	engine.loadProject(project, buffers);
+	await waitFor(() => context.workletNodes.length === 1, 'the prebuilt rack');
+	await engine.scrub(200, { durationMs: 16 });
+	const first = currentGraph();
+	assert.ok(first);
+	assert.equal(context.workletNodes.length, 1);
+	const input = first.trackInputs.get('track');
+	const source = context.bufferSources[0];
+	context.currentTime = 0.02;
+	await engine.scrub(600, { durationMs: 16 });
+	assert.ok(first.abortController.signal.aborted);
+	assert.equal(source.disconnected, true);
+	assert.equal(currentGraph()?.trackInputs.get('track'), input);
+	await waitFor(() => currentGraph() === null, 'the scrub grain to expire');
+	engine.endScrub();
+	await engine.play();
+	assert.equal(currentGraph()?.trackInputs.get('track'), input);
+	engine.seek(800);
+	await waitFor(() => context.bufferSources.length === 4, 'the seek to start a new source');
+	assert.equal(currentGraph()?.trackInputs.get('track'), input);
+	assert.equal(context.workletNodes.length, 1);
+});
+
+test('a playing edit replaces the old graph once, then Stop and Play reuse its mixer', async t => {
+	const { context, engine, runtime, project, buffers } = fixture(t);
+	const currentGraph = () => runtime.graph;
+	const original = { ...project, id: 'editable-mixer' };
+	engine.loadProject(original, buffers);
+	await engine.play();
+	const previous = currentGraph()?.trackInputs.get('track');
+	const edited = { ...original, tracks: original.tracks.map(track => ({ ...track, pan: 0.5 })) };
+	await engine.applyProject(edited, buffers);
+	const replacement = currentGraph()?.trackInputs.get('track');
+	assert.ok(replacement);
+	assert.notEqual(replacement, previous);
+	engine.stop();
+	await engine.play();
+	assert.equal(currentGraph()?.trackInputs.get('track'), replacement);
+	assert.equal(context.nodeKinds.filter(kind => kind === 'stereo-panner').length, 2);
+});
+
+test('a stopped edit prepares an updated mixer before the next scrub or Play', async t => {
+	const { context, engine, runtime, project, buffers } = fixture(t);
+	const currentGraph = () => runtime.graph;
+	engine.loadProject(project, buffers);
+	await waitFor(() => context.nodeKinds.includes('stereo-panner'), 'the original stopped mixer');
+	await engine.play();
+	const previous = currentGraph()?.trackInputs.get('track');
+	engine.stop();
+	const edited = { ...project, tracks: project.tracks.map(track => ({ ...track, pan: -0.5 })) };
+	await engine.applyProject(edited, buffers);
+	await waitFor(() => context.nodeKinds.filter(kind => kind === 'stereo-panner').length === 2, 'the edited stopped mixer');
+	await engine.scrub(200);
+	assert.notEqual(currentGraph()?.trackInputs.get('track'), previous);
+	engine.endScrub();
+	await engine.play();
+	assert.equal(context.nodeKinds.filter(kind => kind === 'stereo-panner').length, 2);
+});
+
+test('a live worklet parameter change prepares a replacement after stopping', async t => {
+	const { context, engine, buffers } = fixture(t);
+	const project = createRackProject({ tracks: [{ id: 'track', effects: [
+		{ id: 'tremolo', type: 'tremolo', params: { depth: 40 } },
+	] }] });
+	engine.loadProject(project, buffers);
+	await engine.play();
+	assert.equal(context.workletNodes.length, 1);
+	assert.equal(typeof engine.configureRackEffect('track', 'track', 'tremolo', { depth: 60 }), 'number');
+	engine.stop();
+	await waitFor(() => context.workletNodes.length === 2, 'the stopped rack with the live edit');
+	await engine.play();
+	assert.equal(context.workletNodes.length, 2);
+});
+
+test('retiring a run cancels future track gain automation on the retained mixer', async t => {
+	const { context, engine, runtime, project, buffers } = fixture(t);
+	const withEnvelope = { ...project, tracks: project.tracks.map(track => ({ ...track,
+		envelope: [{ frame: 0, value: 0.25 }, { frame: 2_400, value: 0.75 }],
+	})) };
+	const currentGraph = () => runtime.graph;
+	engine.loadProject(withEnvelope, buffers);
+	await engine.play();
+	const gain = currentGraph()?.trackGainParams.get('track')?.param;
+	assert.ok(gain);
+	let canceledAt: number | undefined;
+	gain.cancelScheduledValues = time => { canceledAt = time; return gain; };
+	context.currentTime = 0.02;
+	engine.stop();
+	assert.equal(canceledAt, 0.02);
+	await engine.scrub(2_400);
+	assert.equal(currentGraph()?.trackGainParams.get('track')?.param === gain, true);
+});
+
+test('bitcrusher and band dynamics retain their worklets and reset on each source clock', async t => {
+	const { context, engine, buffers } = fixture(t);
+	const project = createRackProject({ tracks: [{ id: 'track', effects: [
+		{ id: 'crush', type: 'bitcrusher', params: { bitDepth: 8 } },
+		{ id: 'deess', type: 'deesser', params: {} },
+	] }] });
+	engine.loadProject(project, buffers);
+	await waitFor(() => context.workletNodes.length === 2, 'the stopped dynamics and bitcrusher rack');
+	await engine.play();
+	engine.stop();
+	context.currentTime = 0.02;
+	await engine.scrub(200);
+	assert.equal(context.workletNodes.length, 2);
+	for (const node of context.workletNodes as readonly { parameters: ReadonlyMap<string, { events: readonly unknown[][] }> }[]) {
+		assert.deepEqual(node.parameters.get('playbackRun')?.events.at(-1), ['set', 3, context.bufferSources[1]?.started?.[0]]);
+	}
 });
 
 test('filter and tremolo nodes survive replay and receive new source-clock run identifiers', async t => {

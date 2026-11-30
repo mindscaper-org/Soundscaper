@@ -6,11 +6,12 @@ import type { EngineRuntimeHost } from './runtime-types.ts';
 const staged = new WeakSet<EngineRuntimeHost>();
 
 export function stagePlaybackOutput(engine: EngineRuntimeHost): void { staged.add(engine); }
+export function isPlaybackOutputStaged(engine: EngineRuntimeHost): boolean { return staged.has(engine); }
 
 /** Each graph has its own audio-clock gate, upstream of the session loudness meter. */
 export function createPlaybackGraphOutput(engine: EngineRuntimeHost, context: BaseAudioContext, destination: AudioNode | null): GainNode {
 	const output = context.createGain();
-	setParam(output.gain, !destination || staged.has(engine) ? 0 : 1, context.currentTime);
+	setParam(output.gain, !destination || isPlaybackOutputStaged(engine) ? 0 : 1, context.currentTime);
 	if (destination) output.connect(destination);
 	return output;
 }
