@@ -334,6 +334,7 @@ test('AI asset updates publish both selected models together without building ru
 		assert.ok(publication.includes(`evidence/local-model-publication/${model}.json`));
 		assert.ok(publication.indexOf(command) < publication.indexOf('node scripts/docs-local-models.mjs'));
 	}
+	assert.match(publication, /- name: Generate model instructions\n {8}run: \|\n {10}npm install --global npm@12\.0\.1\n {10}npm ci --ignore-scripts --no-audit --no-fund\n {10}node scripts\/docs-local-models\.mjs/u);
 	assert.match(publication, /name: .*local-model-catalog-update/u);
 });
 
