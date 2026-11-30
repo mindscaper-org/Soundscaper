@@ -93,7 +93,8 @@ export function windowActionForAccelerator(input, platform, development) {
 
 /** Install window-scoped accelerators without creating an OS-global shortcut. */
 export function registerFocusedWindowAccelerators({ window, platform, development, dispatch, runAction }) {
-	if (!window?.webContents || typeof window.webContents.on !== 'function'
+	const contents = window?.webContents;
+	if (!contents || typeof contents.on !== 'function'
 		|| typeof dispatch !== 'function' || typeof runAction !== 'function') {
 		throw new TypeError('Focused accelerators require an application window and dispatcher.');
 	}
@@ -106,12 +107,14 @@ export function registerFocusedWindowAccelerators({ window, platform, developmen
 		if (action) runAction(action);
 		else dispatch(command);
 	};
-	window.webContents.on('before-input-event', listener);
+	contents.on('before-input-event', listener);
 	let attached = true;
 	return () => {
 		if (!attached) return;
 		attached = false;
-		window.webContents.removeListener('before-input-event', listener);
+		if (window.isDestroyed?.() !== true && contents.isDestroyed?.() !== true) {
+			contents.removeListener('before-input-event', listener);
+		}
 	};
 }
 

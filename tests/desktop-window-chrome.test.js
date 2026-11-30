@@ -164,6 +164,22 @@ test('accelerators dispatch only while their owning window is focused and can be
 	assert.deepEqual(removed, [['before-input-event', listener]]);
 });
 
+test('accelerators can be detached after Electron destroys their window', () => {
+	let destroyed = false;
+	const window = {
+		isDestroyed: () => destroyed,
+		get webContents() {
+			assert.equal(destroyed, false, 'a destroyed BrowserWindow cannot expose WebContents');
+			return { on() {}, removeListener() { assert.equal(destroyed, false); } };
+		},
+	};
+	const detach = registerFocusedWindowAccelerators({ window, platform: 'linux',
+		development: true, dispatch() {}, runAction() {} });
+	destroyed = true;
+	assert.doesNotThrow(detach);
+	assert.doesNotThrow(detach);
+});
+
 test('window actions form a closed enum and act on the current live window', () => {
 	assert.deepEqual(WINDOW_ACTIONS, [
 		'minimize', 'toggle-maximize', 'toggle-fullscreen', 'quit', 'reload', 'toggle-dev-tools',

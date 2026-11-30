@@ -83,8 +83,10 @@ export async function prepareTracktionDesktopShell(options: ShellOptions) {
 				retireProfiler: profiler.cancel,
 				dispose() {
 					disposeAccelerators();
-					window.removeListener('maximize', publish).removeListener('unmaximize', publish)
-						.removeListener('enter-full-screen', publish).removeListener('leave-full-screen', publish);
+					if (!window.isDestroyed()) {
+						window.removeListener('maximize', publish).removeListener('unmaximize', publish)
+							.removeListener('enter-full-screen', publish).removeListener('leave-full-screen', publish);
+					}
 					for (const channel of channels) ipcMain.removeHandler(channel);
 				},
 			};
