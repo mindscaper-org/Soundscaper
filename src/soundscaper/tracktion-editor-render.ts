@@ -6,6 +6,7 @@ import type { EnginePreparedSpeedRenderer } from '../common/editor/engine/prepar
 import type { ProductAudioMixRenderer } from '../common/editor/engine/product-audio-mix-renderer.ts';
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import { resolveRenderPreRollFrames } from '../common/editor/engine/rendering-range.ts';
+import type { EngineProject } from '../common/editor/engine/types.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { inspectWavBlobPcm } from '../common/editor/wav-import.js';
 import { createWavBlobPcmChunkReader, type WavBlobPcmSource } from '../common/editor/wav-pcm-chunk-reader.ts';
@@ -14,13 +15,14 @@ import { serializeTracktionOperations, uploadDesktopTracktionArchive, type Track
 import { projectTracktionDryClip } from './tracktion-dry-clip-project.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { readTracktionEditorEdit } from './tracktion-editor-edit.ts';
-import { projectTracktionMix } from './tracktion-mix-project.ts';
+import { projectTracktionAudition, projectTracktionMix } from './tracktion-mix-project.ts';
 import { projectForTracktionSavedEffectArchive } from './tracktion-saved-plugin-projection.ts';
 import {
 	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionPreparedSpeedRender, isTracktionSnapshotRenderRange,
 	tracktionRenderFrameCount, tracktionSnapshotPcmBytes,
 	type TracktionRenderFile, type TracktionSnapshotRenderRange,
 } from './tracktion-snapshot-render-contract.ts';
+import { tracktionStagedSourceStore } from './tracktion-staged-sources.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
 
 type RenderUpload = TracktionDesktopArchiveUpload<ArrayBuffer | TracktionRenderFile>;
@@ -37,8 +39,14 @@ type RenderRange = TracktionSnapshotRenderRange & { readonly discard: number };
 const serializeDesktopRenders = serializeTracktionOperations();
 
 export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore): ProductAudioMixRenderer {
-	return async (project, options, signal) => {
+	return async (project, options, signal, stagedSources) => {
 		signal?.throwIfAborted();
+		if (stagedSources && project && typeof project === 'object' && !('schemaVersion' in project)) {
+			const audition = projectTracktionAudition(project as EngineProject);
+			const range = mixRange(options);
+			return audition && range ? await renderProject(projectTracktionMix(audition, options), range,
+				tracktionStagedSourceStore(store, audition, stagedSources), signal ?? undefined) : null;
+		}
 		const dryClip = projectTracktionDryClip(project, options);
 		if (dryClip) {
 			const range = mixRange({ ...options, trackId: null, includeTrackPan: true });
@@ -56,7 +64,7 @@ export function createTracktionAudioMixStream(store: AudioEditorProjectStore): O
 		if (!desktop || typeof desktop.readRenderFile !== 'function') return null;
 		const range = mixRange(options, isTracktionFileRenderRange);
 		if (!range) return null;
-		const snapshotProject = projectForTracktionRender(projectTracktionMix(project, options), true);
+		const snapshotProject = projectForTracktionRender(projectTracktionMix(project, options), true, range);
 		if (!snapshotProject) return null;
 		const channelCount = Math.max(2, snapshotProject.masterChannels);
 		if (!isTracktionFileRenderRange(range.start, range.end, channelCount)
@@ -105,7 +113,7 @@ export function createTracktionPreparedSpeedRenderer(store: AudioEditorProjectSt
 async function renderProject(input: unknown, range: RenderRange, store: AudioEditorProjectStore, signal?: AbortSignal) {
 	signal?.throwIfAborted();
 	const { discard, ...snapshot } = range;
-	const project = projectForTracktionRender(input, !!desktopRenderBridge(), snapshot.cutPreview?.trackId);
+	const project = projectForTracktionRender(input, !!desktopRenderBridge(), snapshot);
 	if (!project) return null;
 	const channelCount = Math.max(2, project.masterChannels);
 	if (!isTracktionSnapshotRenderRange(snapshot.start, snapshot.end, channelCount)
@@ -118,8 +126,7 @@ async function renderProject(input: unknown, range: RenderRange, store: AudioEdi
 
 function mixRange(options: EngineRenderMixOptions, valid = isTracktionSnapshotRenderRange): RenderRange | null {
 	const { startFrame, endFrame, outputFrames, preRollFrames } = options;
-	if (options.trackId != null || options.joinedRanges || options.includeTrackPan === false
-		|| startFrame === undefined || endFrame === undefined || !valid(startFrame, endFrame)
+	if (options.joinedRanges || startFrame === undefined || endFrame === undefined || !valid(startFrame, endFrame)
 		|| typeof outputFrames !== 'number' || !Number.isSafeInteger(outputFrames)) return null;
 	const tail = outputFrames - (endFrame - startFrame);
 	if (tail < 0 || (tail > 0 && !options.includeTail)) return null;
@@ -129,6 +136,7 @@ function mixRange(options: EngineRenderMixOptions, valid = isTracktionSnapshotRe
 	const end = endFrame + tail;
 	const isolateStart = preRollFrames === false && start > 0;
 	return valid(start, end) ? { start, end, discard,
+		...(options.includeTrackPan === false && { includeTrackPan: false }),
 		...((tail > 0 || isolateStart) && { clipInput: { end: endFrame, isolateStart } }) } : null;
 }
 
@@ -136,8 +144,12 @@ export function projectForTracktionEdit(input: unknown, projection?: TracktionEd
 	return readTracktionEditorEdit(input, projection)?.project ?? null;
 }
 
-function projectForTracktionRender(input: unknown, desktop: boolean, previewTrackId?: string): SoundscaperProject | null {
-	const snapshot = readTracktionEditorEdit(input, { renderNativePlugins: desktop, ...(previewTrackId && { previewTrackId }) });
+function renderProjection({ cutPreview, includeTrackPan }: TracktionSnapshotRenderRange): TracktionEditProjection {
+	return { ...(cutPreview && { previewTrackId: cutPreview.trackId }), ...(includeTrackPan === false && { includeTrackPan }) };
+}
+
+function projectForTracktionRender(input: unknown, desktop: boolean, range: TracktionSnapshotRenderRange): SoundscaperProject | null {
+	const snapshot = readTracktionEditorEdit(input, { renderNativePlugins: desktop, ...renderProjection(range) });
 	if (!snapshot) return null;
 	const { project, effectStateBodies } = snapshot;
 	return desktop ? projectForTracktionSavedEffectArchive(project, effectStateBodies) : project;
@@ -177,7 +189,7 @@ async function renderWebArchive(archive: Blob, range: TracktionSnapshotRenderRan
 	signal?.throwIfAborted();
 	signal?.addEventListener('abort', cancel, { once: true });
 	try {
-		const opened = await host.openPlaybackArchive(archive, range.cutPreview && { previewTrackId: range.cutPreview.trackId });
+		const opened = await host.openPlaybackArchive(archive, renderProjection(range));
 		signal?.throwIfAborted();
 		return await host.renderSnapshot(opened, range);
 	} catch (error) { signal?.throwIfAborted(); throw error; }

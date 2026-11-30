@@ -6,6 +6,7 @@ import { isTracktionCutPreviewTrack } from './tracktion-snapshot-render-contract
 
 export interface TracktionEditProjection {
 	readonly previewTrackId?: string;
+	readonly includeTrackPan?: false;
 	readonly playbackRate?: number;
 	readonly timelineOnly?: boolean;
 	/** Desktop playback and export snapshots can carry isolated plug-in bindings. */
@@ -27,10 +28,12 @@ export function tracktionPlaybackFrame(frame: number, rate: number): number {
 
 export function readTracktionEditProjection(value: unknown): TracktionEditProjection {
 	if (value === undefined) return {};
-	const { previewTrackId, playbackRate, timelineOnly } = readClosedDomainRecord(value, 'Tracktion Edit projection', ['previewTrackId', 'playbackRate', 'timelineOnly'], []);
+	const { previewTrackId, playbackRate, timelineOnly, includeTrackPan } = readClosedDomainRecord(value, 'Tracktion Edit projection',
+		['previewTrackId', 'playbackRate', 'timelineOnly', 'includeTrackPan'], []);
 	if (previewTrackId !== undefined && !isTracktionCutPreviewTrack(previewTrackId)) throw new TypeError('The Tracktion cut preview track is invalid.');
 	if (playbackRate !== undefined && !isTracktionPlaybackRate(playbackRate)) throw new RangeError('The Tracktion playback rate is out of range.');
 	if (timelineOnly !== undefined && typeof timelineOnly !== 'boolean') throw new TypeError('The Tracktion timeline projection is invalid.');
+	if (includeTrackPan !== undefined && includeTrackPan !== false) throw new TypeError('The Tracktion pan projection is invalid.');
 	return { ...(previewTrackId !== undefined && { previewTrackId }), ...(playbackRate !== undefined && { playbackRate }),
-		...(timelineOnly !== undefined && { timelineOnly }) };
+		...(timelineOnly !== undefined && { timelineOnly }), ...(includeTrackPan === false && { includeTrackPan }) };
 }

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createAudioPreviewProject } from '../src/common/editor/engine/audio-preview-project.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
 import { createTracktionEditorEngine, type TracktionEditorEngineOptions } from '../src/soundscaper/tracktion-editor-engine.ts';
 import { createProject } from './helpers/audio-editor-runtime-harness.js';
@@ -56,6 +57,26 @@ test('a rejected Tracktion render reaches the caller without a legacy render', a
 	try {
 		await assert.rejects(engine.renderMix({ startFrame: 0, endFrame: 120 }), /Tracktion/u);
 		await assert.rejects(engine.renderMixToSink({ startFrame: 0, endFrame: 120, sink: () => {} }), /Tracktion/u);
+	} finally { await engine.dispose(); }
+});
+
+test('renders staged macro audio with the source buffers from the loaded preview', async () => {
+	const preview = createAudioPreviewProject({ sampleRate: 48_000, masterChannels: 1,
+		sources: [{ id: 'input', frameCount: 16, channelCount: 1, sampleRate: 48_000 }],
+		clips: [{ id: 'clip', sourceId: 'input', durationFrames: 16 }], tracks: [{ id: 'target', clipIds: ['clip'] }],
+	});
+	const sources = new Map<string, AudioBuffer>();
+	const engine = renderingEngine({
+		async renderTimeline(project, range, _signal, ...rest: unknown[]) {
+			assert.equal(project, preview);
+			assert.equal(range.trackId, 'target');
+			assert.deepEqual(rest, [sources]);
+			return { channels: [new Float32Array(16)], sampleRate: 48_000, frameCount: 16 };
+		},
+	});
+	try {
+		engine.loadProject(preview, sources);
+		assert.equal((await engine.renderTrack('target', { includeTrackPan: false })).length, 16);
 	} finally { await engine.dispose(); }
 });
 

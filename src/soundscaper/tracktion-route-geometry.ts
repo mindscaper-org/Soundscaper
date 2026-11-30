@@ -20,7 +20,7 @@ interface RouteGeometry {
 
 /** An implicit connection carries its tap width. A bus panner sees the widest incoming signal. */
 export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], declared: Width,
-	rackOutput: (source: MixerEndpointV21, incoming: number, declared: number) => number, mainId: string) {
+	rackOutput: (source: MixerEndpointV21, incoming: number, declared: number) => number, mainId: string, includeTrackPan = true) {
 	const nodes = new Map<string, RoutingNode>();
 	const routes = new Map<string, RouteGeometry>();
 	const node = (endpoint: MixerEndpointV21): RoutingNode => {
@@ -47,7 +47,7 @@ export function resolveTracktionRouteGeometry(edges: readonly MixerEdgeV21[], de
 		for (const edge of source.outgoing) {
 			const { destination } = edge;
 			if (destination.kind === 'effect-sidechain') continue;
-			const route = resolveTracktionRouteLayout(edge, sourceWidth, source.rackWidth, declared(destination));
+			const route = resolveTracktionRouteLayout(edge, sourceWidth, source.rackWidth, declared(destination), includeTrackPan);
 			routes.set(edge.id, route);
 			const target = node(destination);
 			target.width = Math.max(target.width, route.width);
@@ -65,8 +65,9 @@ export function tracktionWideSpeakerMix(input: number, output: number): string |
 	return input !== output && Math.max(input, output) > 2 ? `${input}:${output}` : undefined;
 }
 
-export function resolveTracktionRouteLayout(edge: MixerEdgeV21, sourceWidth: number, rackWidth: number, destinationWidth: number): RouteGeometry {
-	const post = edge.position === 'post-fader' && sourceWidth <= 2;
+export function resolveTracktionRouteLayout(edge: MixerEdgeV21, sourceWidth: number, rackWidth: number, destinationWidth: number,
+	includeTrackPan = true): RouteGeometry {
+	const post = includeTrackPan && edge.position === 'post-fader' && sourceWidth <= 2;
 	const tapWidth = post ? 2 : sourceWidth;
 	const signalWidth = post ? 2 : rackWidth;
 	const authored = edge.channelMap;

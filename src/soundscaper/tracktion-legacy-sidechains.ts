@@ -65,6 +65,7 @@ export function buildTracktionSidechains(
 	nextId: () => number,
 	addSend: (stripKey: string, route: TracktionAuxRoute) => void,
 	curves: ReadonlyMap<string, string>,
+	includeTrackPan = true,
 ) {
 	const targets = new Map<string, Map<string, Detector>>();
 	const detectors: Detector[] = [];
@@ -81,7 +82,7 @@ export function buildTracktionSidechains(
 			effects.set(effectId, detector);
 			detectors.push(detector);
 		}
-		const layout = resolveTracktionRouteLayout(edge, width(edge.source), rackWidth(edge.source), width(strip));
+		const layout = resolveTracktionRouteLayout(edge, width(edge.source), rackWidth(edge.source), width(strip), includeTrackPan);
 		detector.width = Math.max(detector.width, layout.width);
 		detector.taps.push({ edge, layout });
 	}

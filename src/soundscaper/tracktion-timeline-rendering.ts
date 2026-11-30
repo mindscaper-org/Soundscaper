@@ -3,7 +3,7 @@
 import type { OpenProductAudioMixStream } from '../common/editor/controller/export/export-snapshot-renderer.ts';
 import { positiveInteger } from '../common/editor/engine/buffer-math.ts';
 import type { ProductAudioMixRenderer } from '../common/editor/engine/product-audio-mix-renderer.ts';
-import type { EnginePublicApi, EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
+import type { EnginePublicApi, EngineRenderMixOptions, EngineSourceBufferInput } from '../common/editor/engine/public-api.ts';
 import { resolveRenderFrameRange, resolveRenderTailSeconds } from '../common/editor/engine/rendering-range.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
 
@@ -14,7 +14,8 @@ export interface TracktionTimelineRenderers {
 
 /** Deliver or stream the native render without constructing an editor audio graph. */
 export function tracktionTimelineRendering(getProject: () => EngineProject | null, durationFrames: () => number,
-	{ renderTimeline, openTimelineRenderStream }: TracktionTimelineRenderers): Pick<EnginePublicApi, 'renderMix' | 'renderMixRealtime'> {
+	{ renderTimeline, openTimelineRenderStream }: TracktionTimelineRenderers,
+	getStagedSources: () => EngineSourceBufferInput | undefined): Pick<EnginePublicApi, 'renderMix' | 'renderMixRealtime'> {
 	function request(options: EngineRenderMixOptions) {
 		const project = getProject();
 		if (!project) throw new Error('Load a Soundscaper project before rendering with Tracktion.');
@@ -29,7 +30,7 @@ export function tracktionTimelineRendering(getProject: () => EngineProject | nul
 	async function buffered(project: EngineProject, range: EngineRenderMixOptions) {
 		const signal = range.signal ?? null;
 		signal?.throwIfAborted();
-		const rendered = await renderTimeline?.(project, range, signal);
+		const rendered = await renderTimeline?.(project, range, signal, getStagedSources());
 		signal?.throwIfAborted();
 		if (!rendered) throw new Error('Tracktion cannot render this project or audio range.');
 		return rendered;

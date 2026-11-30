@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
+import { projectTracktionMix, readTracktionMixProject } from '../../../src/soundscaper/tracktion-mix-project.ts';
 import { autoDuckProject } from './auto_duck_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
 import { pcm16Fixture, waveData } from './wave_fixture.ts';
@@ -28,6 +29,24 @@ test('Tracktion Gate opens and closes on an external detector', async () => {
 	for (let channel = 0; channel < 2; ++channel) {
 		assert.deepEqual([8_000, 24_000, 40_000].map(frame => pcm.readInt16LE(frame * 4 + channel * 2)), [512, 2048, 512]);
 	}
+});
+
+test('a selected mono Tracktion render omits other lanes and ignores pan without losing fader gain', async () => {
+	const sampleRate = 48_000, frames = 2_384;
+	const ids = ['target', 'other'];
+	const project = createSoundscaperProject({ sampleRate, masterChannels: 1,
+		sources: ids.map(id => ({ id, sampleRate, frameCount: frames, channelCount: 1 })),
+		tracks: ids.map(id => ({ id, type: 'audio', clipIds: [id], gain: .5, pan: 1 })),
+		clips: ids.map(id => ({ id, sourceId: id, durationFrames: frames })),
+	});
+	const scoped = readTracktionMixProject(projectTracktionMix(project, { trackId: 'target', includeMaster: false, respectMuteSolo: false }));
+	assert.ok(scoped);
+	const { edit, media } = buildLegacyTracktionEdit(scoped, { includeTrackPan: false, timelineOnly: true });
+	const entries: Record<string, Uint8Array> = { 'project.tracktionedit': Buffer.from(edit) };
+	for (const id of ids) entries[media.get(id)!.path] = pcm16Fixture([new Float32Array(frames).fill(id === 'target' ? .25 : -.875)], sampleRate);
+	const output = await render(entries);
+	assert.equal(output.length, frames * 4);
+	for (const frame of [0, 127, 331, 1_537, frames - 1]) assert.equal(output.readInt16LE(frame * 4), 4096);
 });
 
 for (const [label, explicit, scope, clipStart] of [['explicit routing', true, 'track', 0], ['a saved control track', false, 'track', 0],

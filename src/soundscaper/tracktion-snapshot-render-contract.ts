@@ -25,6 +25,7 @@ export interface TracktionSnapshotRenderRange {
 	readonly cutPreview?: TracktionCutPreview;
 	readonly clipInput?: TracktionRenderClipInput;
 	readonly playbackRate?: number;
+	readonly includeTrackPan?: false;
 }
 
 export function isTracktionPreparedSpeedRender(end: number, playbackRate: unknown): playbackRate is number {

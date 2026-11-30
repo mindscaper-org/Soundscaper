@@ -47,7 +47,8 @@ export interface TracktionWavePlacement {
 	readonly start: number;
 }
 
-export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTrackId, playbackRate = 1, timelineOnly = false, renderNativePlugins = false }: TracktionEditProjection = {},
+export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTrackId, includeTrackPan,
+	playbackRate = 1, timelineOnly = false, renderNativePlugins = false }: TracktionEditProjection = {},
 	movableClips?: Map<number, TracktionWavePlacement>) {
 	const project = timelineOnly ? materializeTracktionFolderState(input) : input;
 	const { sampleRate, master, tempoMap } = project;
@@ -99,7 +100,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const timing = createRuntimeProjectionContext();
 	const beatFrame = (beat: RationalInput) => timing.resolveBeatFrame(beat, tempoMap, sampleRate);
 	const automation = buildLegacyTracktionAutomation(project, beatFrame, playbackRate);
-	const routing = buildLegacyTracktionRouting(project, tracks, widths.tracks, nextId, automation.edges);
+	const routing = buildLegacyTracktionRouting(project, tracks, widths.tracks, nextId, automation.edges, includeTrackPan !== false);
 
 	const clips = new Map(project.clips.map((clip) => [clip.id, clip]));
 	const media = new Map(project.sources.map((source, index): [string, EditMedia] => {

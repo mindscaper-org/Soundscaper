@@ -19,7 +19,7 @@ import { resolveTracktionRouteGeometry, tracktionWideSpeakerMix } from './trackt
 
 /** Tracktion persists destination audio-track numbers and resolves them to Edit IDs on load. */
 export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks: readonly AudioTrackLeaf[],
-	trackWidths: ReadonlyMap<string, number>, nextId: () => number, curves: ReadonlyMap<string, string>) {
+	trackWidths: ReadonlyMap<string, number>, nextId: () => number, curves: ReadonlyMap<string, string>, includeTrackPan: boolean) {
 	const mixer = reconcileAutoDuckControlRoutes(project, project, project.mixer, trackWidths);
 	const { groups, sends, cues, vcas, outputs, edges } = mixer;
 	const main = outputs.find(({ role }) => role === 'main');
@@ -56,7 +56,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		const owner = source.kind === 'track' ? trackById.get(source.id)
 			: source.kind === 'mixer-node' ? busById.get(source.id) : project.master;
 		return tracktionRackOutputWidth(owner, expandedTrackWidth(source, incoming), expandedTrackWidth(source, declared));
-	}, main.id);
+	}, main.id, includeTrackPan);
 	const mainInput = geometry.inputWidth({ kind: 'output', id: main.id });
 	const addSend = (key: string, route: TracktionAuxRoute): void => {
 		const routes = auxRoutes.get(key);
@@ -122,7 +122,7 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 				curve ?? (edge.level !== 1 ? tracktionConstantGain(edge.level) : undefined)));
 		}
 	}
-	const sidechains = buildTracktionSidechains(edges, width, geometry.rackWidth, nextAuxBus, nextId, addSend, curves);
+	const sidechains = buildTracktionSidechains(edges, width, geometry.rackWidth, nextAuxBus, nextId, addSend, curves, includeTrackPan);
 	const clipDetectors = buildTracktionClipDetectors(project, source => expandedTrackWidth(source, geometry.inputWidth(source)),
 		nextAuxBus + sidechains.detectors.length, nextId, addSend);
 	const detectors = [...sidechains.detectors, ...clipDetectors.values()];
@@ -143,11 +143,13 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		inputWidth: (source: MixerEndpointV21) => expandedTrackWidth(source, geometry.inputWidth(source)),
 		rackTargetWidth: (source: MixerEndpointV21) => expandedTrackWidth(source, width(source)),
 		panWidth(source: MixerEndpointV21): number {
+			// The discrete fader applies gain to the existing planes with no panning or channel expansion.
+			if (!includeTrackPan) return 3;
 			const declared = width(source);
 			return declared > 2 ? declared : Math.min(2, geometry.rackWidth(source));
 		},
 		panSpeakerMix(source: MixerEndpointV21): string | undefined {
-			return width(source) <= 2 ? tracktionWideSpeakerMix(geometry.rackWidth(source), 2) : undefined;
+			return includeTrackPan && width(source) <= 2 ? tracktionWideSpeakerMix(geometry.rackWidth(source), 2) : undefined;
 		},
 		explicitMutes,
 		detectors,

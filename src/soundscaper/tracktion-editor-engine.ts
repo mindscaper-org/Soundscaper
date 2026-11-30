@@ -5,7 +5,7 @@ import { clampFrame, normalizePlayAtSpeedRate } from '../common/editor/engine/bu
 import type { ClockedPlaybackStartHook } from '../common/editor/engine/clocked-playback-start.ts';
 import { cancelCutPreviewRender } from '../common/editor/engine/cut-preview.ts';
 import type { EngineRuntimeOptions } from '../common/editor/engine/lifecycle.ts';
-import type { EngineAudioContext, EngineMixerParameterPreview, EnginePlayAtSpeedOptions, EnginePublicApi, EngineRackEffectCommit } from '../common/editor/engine/public-api.ts';
+import type { EngineAudioContext, EngineMixerParameterPreview, EnginePlayAtSpeedOptions, EnginePublicApi, EngineRackEffectCommit, EngineSourceBufferInput } from '../common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../common/editor/engine/runtime-class.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import { createTracktionAutomationPreview, hasTracktionEffectAutomationPreview } from './tracktion-automation-preview.ts';
@@ -49,6 +49,7 @@ type TracktionRun = Readonly<{
 export function createTracktionEditorEngine(options: TracktionEditorEngineOptions, playback: TracktionEditorPlayback): EnginePublicApi & EngineMixerParameterPreview & EngineRackEffectCommit {
 	let run: TracktionRun | null = null;
 	let project: EngineProject | null = null;
+	let stagedSources: { project: EngineProject; buffers: EngineSourceBufferInput } | undefined;
 	const positionListeners = new Set<NonNullable<EngineRuntimeOptions['onPosition']>>();
 	const stateListeners = new Set<NonNullable<EngineRuntimeOptions['onState']>>();
 	if (options.onPosition) positionListeners.add(options.onPosition);
@@ -364,14 +365,17 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 
 	const methods: Partial<EnginePublicApi> & EngineMixerParameterPreview & EngineRackEffectCommit = {
 		ownsTimelineAudio: true,
-		...tracktionTimelineRendering(() => project, () => existing.state().durationFrames, options),
+		...tracktionTimelineRendering(() => project, () => existing.state().durationFrames, options,
+			() => stagedSources?.project === project ? stagedSources?.buffers : undefined),
 		...createTracktionEditorEqControls(engine, playback, activePlayingEdit),
 		configureRackEffect: createTracktionRackSettingsControl(engine, playback.sendRackEffectSettings ?? (command => playback.request(command)), activePlayingEdit),
 		readDynamicsAnalysis: createTracktionDynamicsAnalysis(playback, activePlayingEdit),
 		requiresRackEffectProjectSync: () => run?.state === 'playing' && active !== null,
 		loadProject(next, buffers, settings) {
 			replaceProject(next);
-			return existing.load(next, buffers, settings);
+			const loaded = existing.load(next, buffers, settings);
+			stagedSources = next && next.schemaVersion === undefined && buffers ? { project: next, buffers } : undefined;
+			return loaded;
 		},
 		async applyProject(next, buffers, settings) {
 			if (next && next !== project && run?.state === 'playing' && playback.refreshPlayingProject) {
@@ -386,6 +390,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 			const revision = transportRevision;
 			await applied;
 			if (settings?.signal?.aborted || settings?.isCurrent?.() === false) return;
+			stagedSources = next && next.schemaVersion === undefined && buffers ? { project: next, buffers } : undefined;
 			const resumeCurrent = revision === transportRevision ? resume : null;
 			if (resumeCurrent) {
 				project = next;
@@ -524,6 +529,7 @@ export function createTracktionEditorEngine(options: TracktionEditorEngineOption
 		async dispose() {
 			scrubber.end(false);
 			halt('stopped');
+			stagedSources = undefined;
 			active = null;
 			unsubscribe?.();
 			unsubscribeLoss?.();

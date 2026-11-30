@@ -2,7 +2,6 @@
 
 import type { EngineProject } from '../common/editor/engine/types.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
-import { createSoundscaperProject } from './editor-project.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
 import type { TracktionEditProjection, TracktionPlaybackArchiveProjection } from './tracktion-edit-projection.ts';
@@ -11,6 +10,7 @@ import type { TracktionEditorPlayback } from './tracktion-editor-engine.ts';
 import { createTracktionRackSettingsSender } from './tracktion-editor-rack-settings.ts';
 import type { createTracktionDesktopClockedOutput } from './tracktion-desktop-clocked-output.ts';
 import type { TracktionSavedEffectAvailability } from './tracktion-effect-contract.ts';
+import { projectTracktionAudition } from './tracktion-mix-project.ts';
 import type { TracktionOpenedProject, TracktionProjectBridge } from './tracktion-project-contract.ts';
 import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
 
@@ -100,23 +100,12 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 	return { ...playback, audition: {
 		...playback,
 		async open(project, signal, rate) {
-			const preview = auditionEdit(project);
+			const preview = projectTracktionAudition(project);
 			return preview && await playback.open(preview, signal, rate);
 		},
 		// The timeline controller owns the shared host.
 		dispose: async () => {},
 	} };
-}
-
-function auditionEdit(project: EngineProject): SoundscaperProject | null {
-	const { title, sampleRate, masterChannels, sources, clips, tracks, master, tempoMap, mixer } = project;
-	try {
-		return createSoundscaperProject({ title, sampleRate, masterChannels, sources, clips: clips?.map(clip => ({ ...clip })),
-			tracks: tracks?.map(track => ({ ...track })), master, tempoMap, mixer });
-	} catch (error) {
-		if (error instanceof TypeError || error instanceof RangeError) return null;
-		throw error;
-	}
 }
 
 function webPlayback(store: AudioEditorProjectStore) {

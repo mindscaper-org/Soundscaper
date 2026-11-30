@@ -59,20 +59,22 @@ export function registerTracktionSnapshotRenderIpc(ports: RenderPorts, scope: Pi
 
 function readAdmission(input: unknown) {
 	const required = ['maximumBytes', 'start', 'end'];
-	const { maximumBytes, start, end, cutPreview, clipInput, stream, playbackRate, channelCount = 2 } = readClosedDomainRecord(input, 'Tracktion snapshot render',
-		[...required, 'cutPreview', 'clipInput', 'stream', 'playbackRate', 'channelCount'], required);
+	const { maximumBytes, start, end, cutPreview, clipInput, stream, playbackRate, includeTrackPan, channelCount = 2 } = readClosedDomainRecord(input, 'Tracktion snapshot render',
+		[...required, 'cutPreview', 'clipInput', 'stream', 'playbackRate', 'channelCount', 'includeTrackPan'], required);
 	const valid = stream === true ? isTracktionFileRenderRange : isTracktionSnapshotRenderRange;
 	if ((stream !== undefined && typeof stream !== 'boolean') || typeof start !== 'number' || typeof end !== 'number'
 		|| typeof channelCount !== 'number' || !valid(start, end, channelCount)) {
 		throw new TypeError('The Tracktion snapshot render range is invalid.');
 	}
 	if (cutPreview !== undefined && clipInput !== undefined) throw new TypeError('A Tracktion cut preview cannot specify clip input bounds.');
+	if (includeTrackPan !== undefined && includeTrackPan !== false) throw new TypeError('The Tracktion render pan projection is invalid.');
 	if (playbackRate !== undefined && (start !== 0 || stream || cutPreview !== undefined || clipInput !== undefined
 		|| !isTracktionPreparedSpeedRender(end, playbackRate)
 		|| !isTracktionSnapshotRenderRange(0, Math.round(end / playbackRate), channelCount))) {
 		throw new TypeError('The Tracktion render playback rate or range is invalid.');
 	}
 	const context = { start, end, channelCount, stream: stream === true,
+		...(includeTrackPan === false && { includeTrackPan }),
 		...(playbackRate !== undefined && { playbackRate }),
 		...(cutPreview !== undefined && { cutPreview: readCutPreview(cutPreview, start, end) }),
 		...(clipInput !== undefined && { clipInput: readClipInput(clipInput, start, end) }) };
@@ -106,10 +108,10 @@ async function renderSnapshot(ports: RenderPorts, archive: ScapeArchiveByteSourc
 	try {
 		const projectDirectory = join(scratch, 'project');
 		const exchangeDirectory = join(scratch, 'exchange');
-		const { start, end, cutPreview, clipInput, stream, playbackRate } = range;
+		const { start, end, cutPreview, clipInput, stream, playbackRate, includeTrackPan } = range;
 		const maximumBytes = tracktionRenderPcmBytes(0, tracktionRenderFrameCount(range), range.channelCount) + 4096;
 		const stagedWidth = await stageTracktionLegacyDirectory(projectDirectory, archive, signal, undefined,
-			{ timelineOnly: true, renderNativePlugins: true, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
+			{ timelineOnly: true, renderNativePlugins: true, includeTrackPan, ...(cutPreview && { previewTrackId: cutPreview.trackId }) });
 		if (stagedWidth !== range.channelCount) throw new Error('The Tracktion render channel count disagrees with the staged project.');
 		await Promise.all(['input', 'output'].map((name) => mkdir(join(exchangeDirectory, name), { recursive: true, mode: 0o700 })));
 		if (stream) {
