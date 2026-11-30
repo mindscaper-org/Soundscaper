@@ -2,12 +2,19 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { createTracktionAiDenoiseInstance } from '../desktop/tracktion-ai-denoise.ts';
 import { createTracktionOfflineRender } from '../desktop/tracktion-offline-effects.ts';
+import type { TracktionCommand, TracktionReply } from '../desktop/tracktion-peer-contract.ts';
+import { TracktionProjectService } from '../desktop/tracktion-project-service.ts';
 import { AI_DENOISE_HOP, type AiDenoiseBlock } from '../src/common/editor/first-party-effects/ai-denoise/contract.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readTracktionLiveEdit } from '../src/soundscaper/tracktion-editor-edit.ts';
+import { writeTracktionPlaybackPcm } from '../src/soundscaper/tracktion-playback-pcm.ts';
+import { createScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
 
 function fakeDenoiser() {
 	let sequence = 0;
@@ -107,4 +114,47 @@ test('the Tracktion peer receives only the authorized denoising session by its o
 	const denied = createTracktionOfflineRender();
 	assert.deepEqual(await denied.respond(grant), { kind: 'offlineEffectReply', sequence: 1, ok: false, value: null });
 	await denied.dispose();
+});
+
+test('Tracktion keeps the warmed model when the playback graph needs a second start attempt', async (context) => {
+	const root = await mkdtemp(join(tmpdir(), 'tracktion-denoise-start-'));
+	const owner = {};
+	const project = createSoundscaperProject({ sampleRate: 48_000,
+		sources: [{ id: 'source', channelCount: 1, frameCount: 480 }],
+		tracks: [{ id: 'track', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: 'source', durationFrames: 480,
+			effects: [{ id: 'denoise', type: 'ai-denoise', params: {}, enabled: true }] }],
+	});
+	const parts: Uint8Array[] = [];
+	await writeTracktionPlaybackPcm(project, { async *readSourceChunks() {
+		yield { chunkIndex: 0, channels: [new Float32Array(480)] };
+	} }, async () => async bytes => { parts.push(bytes); });
+	const bytes = Buffer.concat(parts);
+	const archive = createScapeArchiveByteSource({ size: bytes.length, read: ({ offset, length }) => bytes.subarray(offset, offset + length) });
+	const commands: string[] = [];
+	let startCount = 0;
+	const service = new TracktionProjectService({
+		scratchRoot: root, isOwnerCurrent: candidate => candidate === owner,
+		chooseCreateDirectory: async () => null, chooseOpenProject: async () => null,
+		chooseWave: async () => null, chooseExport: async () => null,
+		startPeer: async () => ({
+			async request<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>> {
+				commands.push(command.kind);
+				const reply = command.kind === 'project' ? { revision: 0, sampleRate: 48_000, tracks: [] }
+					: command.kind === 'preparePlaybackEffects' ? true : { playing: command.kind === 'play' && ++startCount >= 2 };
+				return reply as unknown as TracktionReply<Command>;
+			},
+			async close() {},
+		}),
+	});
+	context.after(async () => { await service.dispose(); await rm(root, { force: true, recursive: true }); });
+	const { sessionId } = await service.openPlayback(owner, archive, { playbackRate: 1, pcm: true }, new AbortController().signal);
+	const play = { kind: 'play', sessionId, frame: 0 } as const;
+	await service.request(owner, { kind: 'prepareHostedOutput', sessionId, sampleRate: 48_000 });
+	assert.deepEqual(await service.request(owner, play), { playing: false });
+	assert.deepEqual(await service.request(owner, play), { playing: true });
+	assert.deepEqual(await service.request(owner, { kind: 'stop', sessionId }), { playing: false });
+	assert.deepEqual(await service.request(owner, play), { playing: true });
+	assert.deepEqual(commands, ['project', 'prepareHostedOutput', 'preparePlaybackEffects', 'transportStatus', 'play', 'play', 'stop',
+		'preparePlaybackEffects', 'play']);
 });

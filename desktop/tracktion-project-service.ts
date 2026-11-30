@@ -6,7 +6,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 
 import type { ScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
 import type {
-	TracktionOpenedProject, TracktionProjectCommand, TracktionProjectReply,
+	TracktionOpenedProject, TracktionProjectCommand, TracktionProjectReply, TracktionTransportView,
 } from '../src/soundscaper/tracktion-project-contract.ts';
 import { startTracktionRecording } from '../src/soundscaper/tracktion-transport.ts';
 import type { TracktionAudioPreferences } from './tracktion-audio-preferences.ts';
@@ -261,23 +261,45 @@ export class TracktionProjectService {
 			this.#assertOwner(owner, signal);
 			return active.peer.request(withoutSession(command));
 		});
-		if (command.kind === 'prepareOutput') return this.#prepareOutput(active, signal);
-		if (command.kind === 'prepareHostedOutput' || command.kind === 'readHostedOutput' || command.kind === 'completeHostedPlayback') {
+		if (command.kind === 'prepareOutput') {
+			return this.#preparePlaybackGraph(active, await this.#prepareOutput(active, signal), signal);
+		}
+		if (command.kind === 'prepareHostedOutput') {
+			if (!active.detachedPlayback) throw new Error('Hosted output requires a detached Tracktion playback Edit.');
+			return this.#preparePlaybackGraph(active, await active.peer.request(withoutSession(command)), signal);
+		}
+		if (command.kind === 'readHostedOutput' || command.kind === 'completeHostedPlayback') {
 			if (!active.detachedPlayback) throw new Error('Hosted output requires a detached Tracktion playback Edit.');
 			if (command.kind === 'readHostedOutput') {
 				const packet = await active.peer.request(withoutSession(command));
 				return { ...packet, pcm: Uint8Array.from(Buffer.from(packet.pcm, 'base64')).buffer };
 			}
+			if (active.hasAiDenoise && command.kind === 'completeHostedPlayback') active.playbackEffectsPrepared = false;
 			return active.peer.request(withoutSession(command));
 		}
-		if ((command.kind === 'play' || command.kind === 'playSelection')
-			&& (active.hasAiDenoise || active.savedEffects && !active.playbackEffectsPrepared)) {
-			await active.peer.request({ kind: 'preparePlaybackEffects' });
-			this.#assertOwner(owner, signal);
-			active.playbackEffectsPrepared = true;
+		if ((command.kind === 'play' || command.kind === 'playSelection') && (active.hasAiDenoise || active.savedEffects)) {
+			await this.#preparePlaybackEffects(active, signal);
+			const played = await active.peer.request(withoutSession(command));
+			// Reopening a model invalidates the graph's mapped readers. Keep that
+			// model through readiness retries, and warm a fresh one on the next Play.
+			if (active.hasAiDenoise && played.playing) active.playbackEffectsPrepared = false;
+			return played;
 		}
-
+		if (active.hasAiDenoise && command.kind === 'stop') active.playbackEffectsPrepared = false;
 		return active.peer.request(withoutSession(command));
+	}
+
+	async #preparePlaybackEffects(active: ActiveProject, signal: AbortSignal): Promise<void> {
+		if (active.playbackEffectsPrepared) return;
+		active.playbackEffectsPrepared = await active.peer.request({ kind: 'preparePlaybackEffects' });
+		this.#assertOwner(active.owner, signal);
+	}
+
+	async #preparePlaybackGraph(active: ActiveProject, transport: TracktionTransportView, signal: AbortSignal): Promise<TracktionTransportView> {
+		if (transport.playing || !active.hasAiDenoise || active.playbackEffectsPrepared) return transport;
+		// Model warmup can outlast the renderer's graph readiness timeout.
+		await this.#preparePlaybackEffects(active, signal);
+		return active.peer.request({ kind: 'transportStatus' });
 	}
 
 	async #prepareOutput(active: ActiveProject, signal: AbortSignal) {
