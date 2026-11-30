@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { midiInstrument, midiInstrumentLabel, selectMidiOption } from './audio-editor-midi-controls.js';
 import {
 	bootEditor, chooseNestedCommandAction, clipByName, closeClipProperties, collectClientErrors, disableNativeSavePicker, importFiles, openClipProperties,
 } from './audio-editor-test-helpers.js';
@@ -137,9 +138,9 @@ async function setup(page, notes, capture = true) {
 async function selectInstrument(page, editor, clip, instrument) {
 	await clip.click();
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-	const select = editor.getByRole('combobox', { name: 'Instrument', exact: true });
-	await select.selectOption(instrument);
-	await expect(select).toHaveValue(instrument);
+	const select = midiInstrument(editor);
+	await selectMidiOption(page, select, instrument);
+	await expect(select).toContainText(midiInstrumentLabel(instrument));
 	await expect(editor.getByText('All changes saved locally', { exact: true })).toBeVisible();
 }
 
