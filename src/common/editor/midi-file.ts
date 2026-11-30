@@ -306,7 +306,7 @@ export function writeMidiFile(document: MidiFileDocument): Uint8Array<ArrayBuffe
 		}
 		if (!separateConductor && index === 0) for (const event of conductor) events.push(event);
 		if (track.program !== undefined && !track.events?.some(event => (event.status & 240) === 192)) {
-			events.push({ tick: 0, status: 192, data: [track.program] });
+			events.push({ tick: 0, status: 192 | (track.channel ?? 0), data: [track.program] });
 		}
 		for (const note of track.notes) {
 			if (note.velocity === 0) throw new RangeError('A zero-velocity MIDI note cannot be exported as a sounding note. Raise its velocity or delete it.');

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { pianoRollGrid } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, disableNativeSavePicker, downloadBytes, clickClipInterior, clipByName } from './audio-editor-test-helpers.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 import { parseMidiFile } from '../../src/common/editor/midi-file.ts';
@@ -50,7 +51,7 @@ test('a native MIDI four-measure clip and its offered note grid follow authored 
 	await expect(editor.getByRole('spinbutton', { name: 'Project tempo (BPM)', exact: true })).toHaveValue('120');
 	const createAndDraw = async () => {
 		const panel = await newPianoRoll(page, editor, workspace);
-		await expect(panel.getByRole('combobox', { name: 'Note grid', exact: true })).toHaveValue('4');
+		await expect(panel.getByRole('combobox', { name: 'Note grid', exact: true })).toContainText('1/16');
 		const grid = panel.locator('.kw-audio-editor__piano-roll-notes > [tabindex="0"]');
 		await expect.poll(async () => (await grid.boundingBox())?.width ?? 0).toBeGreaterThan(450);
 		const rect = await grid.boundingBox();
@@ -64,7 +65,7 @@ test('a native MIDI four-measure clip and its offered note grid follow authored 
 	};
 	const healthy = await createAndDraw();
 	await expect(healthy.getByRole('spinbutton', { name: 'Note duration (seconds)', exact: true })).toHaveValue('0.125');
-	await healthy.getByRole('button', { name: 'Delete selected notes', exact: true }).click();
+	await pianoRollGrid(healthy).press('Delete');
 	await expect(healthy.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true })).toBeDisabled();
 	await workspace.selectOption('music');
 	await editor.getByRole('button', { name: 'Musical timeline', exact: true }).click();

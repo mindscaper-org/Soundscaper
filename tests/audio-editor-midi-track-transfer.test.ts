@@ -29,7 +29,7 @@ for (const command of [
 		const original = fixture();
 		const moved = applyEditorCommand(original, command);
 		const destination = moved.tracks.find(track => track.id === 'audio')!;
-		assert.deepEqual(readMidiTrack(destination), { version: 1, instrument: 'square', program: 80 });
+		assert.deepEqual(readMidiTrack(destination), { version: 1, instrument: 'square', channel: 0, program: 80 });
 		assert.deepEqual(destination.opaqueExtensions.unrelated, { kept: true });
 		assert.ok(midiDocumentFromProject(moved).tracks.some(track => track.notes.length === 1));
 		const edited = applyEditorCommand(moved, { type: 'midi/clip-set', clipId: 'clip', sourceId: 'source',

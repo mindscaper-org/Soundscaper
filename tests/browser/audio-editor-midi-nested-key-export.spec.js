@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { addMidiNote, selectMidiOption, expectMidiOptionCount } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, disableNativeSavePicker, downloadBytes } from './audio-editor-test-helpers.js';
 import { parseAllegroFile } from '../../src/common/editor/allegro-file.ts';
 
@@ -11,16 +12,18 @@ test('nested same-key notes refuse misleading MIDI and remain exportable as Alle
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const fields = editor.getByRole('group', { name: 'Note editor', exact: true });
-	const add = panel.getByRole('button', { name: 'Add note', exact: true });
 	const select = fields.getByRole('combobox', { name: 'Selected note', exact: true });
-	await add.click();
-	await expect(select.getByRole('option')).toHaveCount(2);
+	await addMidiNote(panel);
+	await expectMidiOptionCount(page, select, 2);
 	const duration = fields.getByRole('spinbutton', { name: 'Note duration (seconds)', exact: true });
 	await duration.fill('0.5');
 	await duration.press('Tab');
 	await expect(duration).toHaveValue('0.5');
-	await add.click();
-	await expect(select.getByRole('option')).toHaveCount(3);
+	await addMidiNote(panel, 14, 40);
+	const pitch = fields.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
+	await pitch.fill('60');
+	await pitch.press('Enter');
+	await expectMidiOptionCount(page, select, 3);
 	const start = fields.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true });
 	await start.fill('0.125');
 	await start.press('Tab');
@@ -38,9 +41,9 @@ test('nested same-key notes refuse misleading MIDI and remain exportable as Alle
 	await expect(page.locator('[data-editor-toast="workspace-error"]')).toContainText(
 		'MIDI export cannot preserve overlapping notes on the same MIDI key. Export Allegro or save the native project.');
 	expect(downloads).toHaveLength(0);
-	await select.selectOption({ index: 1 });
+	await selectMidiOption(page, select, 1);
 	await expect(duration).toHaveValue('0.5');
-	await select.selectOption({ index: 2 });
+	await selectMidiOption(page, select, 2);
 	await expect(start).toHaveValue('0.125');
 	await expect(duration).toHaveValue('0.125');
 	const downloading = page.waitForEvent('download');

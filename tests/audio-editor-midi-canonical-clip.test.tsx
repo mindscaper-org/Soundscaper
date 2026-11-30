@@ -8,6 +8,7 @@ import PianoRollWorkspacePanel from '../src/common/editor/ui/workspace/PianoRoll
 import { withMidiClipData, withMidiTrackData, type MidiNote } from '../src/common/editor/midi-model.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createCurrentAudioEditorProject } from '../src/common/editor/project-current.ts';
+import { clickMidiGrid } from './helpers/midi-panel-controls.ts';
 import { installReactTestDom, ReactTestElement, reactProps } from './helpers/react-test-dom.ts';
 
 const placements = ['sample', 'musical', 'fixed samples', 'reversed', 'stretched', 'cross rate', 'looped', 'warped'] as const;
@@ -25,8 +26,7 @@ for (const placement of placements) test(`${placement} canonical MIDI clip publi
 		assert.deepEqual(requests, [{ timelineStartFrame: reversed ? 60_000 : 48_000, sourceStartFrame: 0, durationFrames }]);
 		assert.equal(requests.every(request => Object.values(request).every(Number.isSafeInteger)), true);
 		assert.equal(cursorX, `${fixture.playheadX}px`);
-		const add = dom.container.querySelectorAll('button').find(node => node.textContent === 'Add note'); assert.ok(add);
-		await act(async () => { reactProps(add).onClick?.({}); });
+		await fixture.addNote();
 		assert.equal(fixture.added[0]?.startFrame, 0, 'source editing stays local after timeline placement and transforms');
 		assert.equal(fixture.added[0]?.durationFrames, sourceRate / 8);
 	});
@@ -90,6 +90,7 @@ async function mount(placement: Placement) {
 	await act(async () => root.render(<PianoRollWorkspacePanel controller={controller} snapshot={{ project, selectedTrackId: track.id, selectedClipId: clip.id }} copy={{}} blocked={false} run={operation => operation()} />));
 	const dispatch = async (type: string, event: object) => { await act(async () => { for (const listener of [...listeners.get(type) ?? []]) listener(event as Event); }); };
 	return { dom, requests, added, sourceRate,
+		addNote: () => clickMidiGrid(dom.one('.kw-audio-editor__piano-roll-notes').querySelector('[tabindex="0"]')!, () => dispatch('mouseup', { button: 0 })),
 		playheadX: placement === 'reversed' ? 75 : placement === 'stretched' ? 12.5 : placement === 'warped' ? 37.5 : 25,
 		async resize(edge: 'left' | 'right', delta: number) {
 			const name = dom.container.querySelectorAll('span').find(node => node.textContent === 'Native notes');

@@ -337,6 +337,7 @@ export function createWorkspaceApplicationMenus({
 				addAudioTrack: () => run(() => controller.actions.track.add()),
 				addMidiTrack: () => run(() => controller.actions.midi.addTrack()),
 				exportMidi: () => run(() => controller.actions.midi.exportFile('midi')),
+				exportMappedMidi: () => openSurface('midi-export-channel-map'),
 				exportAllegro: () => run(() => controller.actions.midi.exportFile('allegro')),
 				addMonoTrack: () => run(() => controller.actions.track.addMono()),
 				addStereoTrack: () => run(() => controller.actions.track.addStereo()),

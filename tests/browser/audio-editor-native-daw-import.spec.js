@@ -2,6 +2,7 @@
 
 import { BlobReader, BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js/index-native.js';
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseCommandAction, chooseFileAction, chooseNestedCommandAction, clickClipInterior, clipByName, disableNativeSavePicker, downloadBytes, fileDataTransfer, importFiles, openEffectsForTrack, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 import { ardourSession, soundcraftSession } from '../helpers/native-daw-import-fixtures.ts';
@@ -121,7 +122,7 @@ test('File Import makes Ardour and SoundCraft MIDI editable through Window Piano
 		await clickClipInterior(page, clipByName(editor, 'MIDI phrase'));
 		const noteEditor = editor.getByRole('group', { name: 'Note editor', exact: true });
 		if (!await noteEditor.isVisible()) await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-		await noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+		await selectMidiOption(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 		await expect(noteEditor.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true })).toHaveValue('64');
 		await noteEditor.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true }).fill('67');
 		await noteEditor.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true }).press('Tab');
@@ -134,7 +135,7 @@ test('File Import makes Ardour and SoundCraft MIDI editable through Window Piano
 		await clickClipInterior(page, clipByName(editor, 'MIDI phrase'));
 		const restored = editor.getByRole('group', { name: 'Note editor', exact: true });
 		if (!await restored.isVisible()) await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-		await restored.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+		await selectMidiOption(page, restored.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 		await expect(restored.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true })).toHaveValue('67');
 	}
 });

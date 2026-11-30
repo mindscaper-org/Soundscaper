@@ -49,6 +49,7 @@ export const MENU_TOOLTIP_COMMANDS: Readonly<Record<string, readonly [string, st
 	"delivery-report": ["Delivery Report", "Review the results and any issues from the most recent output job."],
 	"export-other": ["Export other", "Create files for other editing applications or specialized delivery workflows."],
 	"midi-export-file": ["Export MIDI (beta)", "Write note events and timing to a standard musical performance file."],
+	"midi-export-channel-map": ["Export MIDI with channel mapping", "Choose a MIDI output channel for each track in the exported file."],
 	"allegro-export-file": ["Export Allegro (beta)", "Write musical event data in a text format compatible with Audacity."],
 	"save-aup3": ["Export AUP3", "Create an editable session for Audacity 3, with supported media and edits."],
 	"save-aup4": ["Export AUP4", "Create an editable session for Audacity 4, with supported media and edits."],

@@ -10,29 +10,26 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { createCurrentAudioEditorProject } from '../src/common/editor/project-current.ts';
 import { projectForRuntimeConsumers } from '../src/common/editor/project-current-runtime.ts';
 import { secondsToSampleFrame } from '../src/common/editor/timeline-time.ts';
+import { blurMidiNumber, changeMidiNumber, chooseMidiDropdown, focusMidiNumber } from './helpers/midi-panel-controls.ts';
 import { installReactTestDom, ReactTestElement, reactProps } from './helpers/react-test-dom.ts';
 
 test('a requested numeric pitch immediately reaches the existing selected-note preview', async context => {
 	const fixture = await mount(context);
 	await fixture.editPitch(67);
-	fixture.preview();
 	assert.deepEqual(fixture.previews, [67]);
-	assert.equal(fixture.dom.one('[value="note"]').textContent, '67 · 0.000s');
+	assert.equal(fixture.dom.one('[aria-label="Selected note"]').querySelector('.dropdown__text')!.textContent, '67 · 0.000s');
 	await fixture.resolve(0);
-	fixture.preview();
-	assert.deepEqual(fixture.previews, [67, 67]);
+	assert.deepEqual(fixture.previews, [67]);
 	assert.equal(fixture.errors.length, 0);
 });
 
 test('a failed numeric publication restores the persisted note for the next preview', async context => {
 	const fixture = await mount(context);
 	await fixture.editPitch(67);
-	fixture.preview();
 	assert.deepEqual(fixture.previews, [67]);
 	await fixture.reject(0);
-	fixture.preview();
-	assert.deepEqual(fixture.previews, [67, 60]);
-	assert.equal(fixture.dom.one('[value="note"]').textContent, '60 · 0.000s');
+	assert.deepEqual(fixture.previews, [67]);
+	assert.equal(fixture.dom.one('[aria-label="Selected note"]').querySelector('.dropdown__text')!.textContent, '60 · 0.000s');
 	assert.equal(fixture.errors.length, 1);
 });
 
@@ -41,12 +38,10 @@ for (const firstFails of [false, true]) test(`an older numeric completion leaves
 	await fixture.editPitch(67);
 	await fixture.editPitch(68);
 	if (firstFails) await fixture.reject(0); else await fixture.resolve(0);
-	fixture.preview();
-	assert.deepEqual(fixture.previews, [68]);
-	assert.equal(fixture.dom.one('[value="note"]').textContent, '68 · 0.000s');
+	assert.deepEqual(fixture.previews, [67, 68]);
+	assert.equal(fixture.dom.one('[aria-label="Selected note"]').querySelector('.dropdown__text')!.textContent, '68 · 0.000s');
 	if (firstFails) await fixture.resolve(1); else await fixture.reject(1);
-	fixture.preview();
-	assert.deepEqual(fixture.previews, [68, firstFails ? 68 : 67]);
+	assert.match(fixture.dom.one('[aria-label="Selected note"]').querySelector('.dropdown__text')!.textContent, new RegExp(String(firstFails ? 68 : 67)));
 	assert.equal(fixture.errors.length, 1);
 });
 
@@ -57,8 +52,7 @@ test('rejecting an older pitch edit preserves a newer velocity projection', asyn
 	const paint = fixture.dom.one('[data-note-id="1"]').style.values.get('--note-fill');
 	assert.ok(paint);
 	await fixture.reject(0);
-	fixture.preview();
-	assert.deepEqual(fixture.previews, [60]);
+	assert.deepEqual(fixture.previews, [62]);
 	assert.equal(fixture.dom.one('[data-note-id="1"]').style.values.get('--note-fill'), paint);
 	await fixture.resolve(1);
 	assert.equal(fixture.errors.length, 1);
@@ -70,16 +64,13 @@ test('an older numeric publication retains the newer held note gesture and relea
 	await fixture.beginDrag();
 	await fixture.moveDrag();
 	await fixture.resolve(0);
-	fixture.preview();
 	assert.equal(fixture.previews.at(-1), 61);
 	assert.equal(String(Reflect.get(fixture.dom.one('[data-note-id="1"]').style, 'width')), '60px');
 	await fixture.finishDrag();
 	await fixture.resolve(1);
-	fixture.preview();
 	assert.equal(fixture.previews.at(-1), 61);
 	await fixture.replacePersistedPitch(60);
-	fixture.preview();
-	assert.equal(fixture.previews.at(-1), 60, 'completed edits must not retain a stale optimistic owner');
+	assert.equal(fixture.dom.one('[aria-label="Selected note"]').querySelector('.dropdown__text')!.textContent, '60 · 0.000s', 'completed edits retire their optimistic owner');
 });
 
 async function mount(context: TestContext) {
@@ -136,14 +127,11 @@ async function mount(context: TestContext) {
 		globals.IS_REACT_ACT_ENVIRONMENT = prior; dom.restore();
 	});
 	await act(async () => { render(); });
-	const selected = dom.one('.kw-audio-editor__piano-roll-note-editor').querySelector('select'); assert.ok(selected);
-	await act(async () => { reactProps(selected).onChange?.({ currentTarget: { value: 'note' } }); });
+	await chooseMidiDropdown(dom.one('[aria-label="Selected note"]'), '60 · 0.000s');
 	const editField = async (label: string, value: number) => {
-		const field = dom.one('.kw-audio-editor__piano-roll-note-editor').querySelectorAll('label')
-			.find(candidate => candidate.textContent === label);
-		const input = field?.querySelector('input'); assert.ok(input);
-		await act(async () => { reactProps(input).onFocus?.({}); reactProps(input).onChange?.({ currentTarget: { value: String(value) } }); });
-		await act(async () => { reactProps(input).onBlur?.({}); });
+		const input = dom.one(`[aria-label="${label}"]`);
+		await act(async () => { focusMidiNumber(input); changeMidiNumber(input, String(value)); });
+		await act(async () => { blurMidiNumber(input); });
 	};
 	return { dom, previews, errors, editPitch: (value: number) => editField('Pitch (MIDI number)', value),
 		editVelocity: (value: number) => editField('Velocity', value),
@@ -159,7 +147,6 @@ async function mount(context: TestContext) {
 			const data = readMidiClip(clip); assert.ok(data);
 			clip = withMidiClipData(clip, updateMidiNotesData(data, [{ id: 'note', changes: { pitch } }])); render();
 		}); },
-		preview() { const button = dom.container.querySelectorAll('button').find(candidate => candidate.textContent === 'Preview selected note'); assert.ok(button); reactProps(button).onClick?.({}); },
 		async resolve(index: number) { await act(async () => { requests[index]!.resolve(); await Promise.allSettled(tasks.slice(0, index + 1)); }); },
 		async reject(index: number) { await act(async () => { requests[index]!.reject(new Error('Write failed')); await Promise.allSettled(tasks.slice(0, index + 1)); }); },
 	};

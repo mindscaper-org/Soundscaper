@@ -45,6 +45,8 @@ export type MidiClipPayload = MidiClipData | string;
 export interface MidiTrackData {
 	readonly version: 1;
 	readonly instrument: MidiInstrument;
+	/** Authored track channel. Absent on projects saved before track-level channels. */
+	readonly channel?: number;
 	/** The original zero-based program is retained for MIDI interchange. */
 	readonly program?: number;
 }
@@ -195,6 +197,7 @@ export function normalizeMidiTrackData(value: unknown): MidiTrackData {
 	return {
 		version: 1,
 		instrument: instrument as MidiInstrument,
+		...(input.channel === undefined ? {} : { channel: integer(input.channel, 0, 15, 'MIDI track.channel') }),
 		...(input.program === undefined ? {} : { program: integer(input.program, 0, 127, 'MIDI track.program') }),
 	};
 }

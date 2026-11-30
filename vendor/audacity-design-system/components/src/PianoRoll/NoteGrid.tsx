@@ -216,9 +216,11 @@ export const NoteGrid: React.FC<NoteGridProps> = ({
         };
         setGridCursor('ew-resize');
 
+        let moved = false;
         const handleBoundaryMove = (me: MouseEvent) => {
           const drag = clipBoundaryDragRef.current;
-          if (!drag) return;
+          if (!drag || !moved && Math.abs(me.clientX - e.clientX) < NOTE_MOVE_THRESHOLD) return;
+          moved = true;
 
           const deltaTime = pointerPosition(me).time - drag.initialPointerTime;
           const minDuration = durationAt(drag.initialTrimStart, 1 / 4);
@@ -247,6 +249,13 @@ export const NoteGrid: React.FC<NoteGridProps> = ({
           clipBoundaryDragRef.current = null;
           isDraggingRef.current = false;
           setGridCursor('crosshair');
+          if (!moved) {
+            const pitch = yToPitch(localY), startTime = Math.max(0, snapTime(xToTime(localX)));
+            if (pitch < 0 || pitch > 127) return;
+            onDeselectAll();
+            onPlayNote?.(pitch);
+            onAddNote({ pitch, startTime, id: Date.now(), velocity: DEFAULT_VELOCITY, duration: lastResizedDurationRef.current ?? durationAt(startTime) });
+          }
         };
 
         releaseGesture.current = retainPianoRollMouseGesture(document, handleBoundaryMove, handleBoundaryUp);

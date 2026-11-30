@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
 
 test('piano-roll edge resize uses the note position after a horizontal wheel pan', async ({ page }) => {
@@ -10,7 +11,7 @@ test('piano-roll edge resize uses the note position after a horizontal wheel pan
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const noteEditor = panel.getByRole('group', { name: 'Note editor', exact: true });
-	await noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const start = noteEditor.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true });
 	await start.fill('1');
 	await start.press('Enter');
@@ -37,7 +38,7 @@ test('a short MIDI note retains a body that can be dragged', async ({ page }) =>
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const noteEditor = panel.getByRole('group', { name: 'Note editor', exact: true });
-	await noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const duration = noteEditor.getByRole('spinbutton', { name: 'Note duration (seconds)', exact: true });
 	await duration.fill('0.02');
 	await duration.press('Enter');

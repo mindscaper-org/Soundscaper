@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+.piano-roll-velocity-lane {
+  position: relative;
+  box-sizing: border-box;
+  height: 68px;
+  border-top: 1px solid;
+  overflow: hidden;
+}
+
+.piano-roll-velocity-lane__bar {
+  position: absolute;
+  bottom: 0;
+  border-radius: 2px 2px 0 0;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.piano-roll-velocity-lane__bar[data-selected],
+.piano-roll-velocity-lane__bar:focus {
+  z-index: 1;
+}
+
+.piano-roll-velocity-lane__bar:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.piano-roll-velocity-lane__bar[aria-disabled='true'] {
+  cursor: default;
+}
