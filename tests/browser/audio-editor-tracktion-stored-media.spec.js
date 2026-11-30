@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { writeFile } from 'node:fs/promises';
+import { open, writeFile } from 'node:fs/promises';
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor, chooseCommandAction, chooseDropdown, chooseNestedCommandAction, collectClientErrors, disableNativeSavePicker,
@@ -51,5 +51,53 @@ test('Tracktion plays and exports a late selection from audio larger than its re
 	expect(wav.sampleRate).toBe(sampleRate);
 	expect(wav.channels[0]).toHaveLength(sampleRate);
 	expect(wav.channels[0].some(sample => Math.abs(sample) > 0.1)).toBe(true);
+	expect(errors).toEqual([]);
+});
+
+test('Tracktion delivers a whole mix above its buffered snapshot limit', async ({ page }, testInfo) => {
+	test.setTimeout(120_000);
+	const sampleRate = 48_000;
+	const duration = 180;
+	const path = testInfo.outputPath('long-mix.wav');
+	await writeFile(path, createWavFixture({ name: 'long-mix.wav', frequency: 440, duration, sampleRate }).buffer);
+	await disableNativeSavePicker(page);
+	await page.addInitScript(() => {
+		const Original = globalThis.Worker;
+		globalThis.tracktionFileRenders = 0;
+		globalThis.Worker = class extends Original {
+			postMessage(message, ...options) {
+				if (message.request?.kind === 'renderPcmFile') globalThis.tracktionFileRenders++;
+				return Reflect.apply(Original.prototype.postMessage, this, [message, ...options]);
+			}
+		};
+	});
+	const errors = collectClientErrors(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	await importFiles(editor, [path], { timeout: 30_000 });
+	const dialog = await openExportDialog(page, editor);
+	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '32-bit Float');
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const link = dialog.locator('[data-export-download]');
+	await expect(link).toBeVisible({ timeout: 90_000 });
+	const downloading = page.waitForEvent('download');
+	await link.click();
+	const result = await downloading;
+	const file = await open(await result.path(), 'r');
+	try {
+		const { size } = await file.stat();
+		const header = Buffer.alloc(256);
+		await file.read(header, 0, header.length, 0);
+		const data = header.indexOf('data', 12, 'ascii');
+		expect(header.toString('ascii', 0, 4)).toBe('RIFF');
+		expect(header.toString('ascii', 8, 12)).toBe('WAVE');
+		expect(data).toBeGreaterThan(0);
+		expect(header.readUInt32LE(data + 4)).toBe(sampleRate * duration * 2 * 4);
+		expect(size).toBeGreaterThan(64 * 1024 ** 2);
+		const tail = Buffer.alloc(512);
+		await file.read(tail, 0, tail.length, size - tail.length);
+		const samples = Array.from({ length: tail.length / 4 }, (_, frame) => tail.readFloatLE(frame * 4));
+		expect(samples.some(sample => Number.isFinite(sample) && Math.abs(sample) > 0.1)).toBe(true);
+	} finally { await file.close(); }
+	expect(await page.evaluate(() => globalThis.tracktionFileRenders)).toBe(1);
 	expect(errors).toEqual([]);
 });

@@ -19,11 +19,11 @@ import { projectTracktionAudition, projectTracktionMix } from './tracktion-mix-p
 import { projectForTracktionSavedEffectArchive } from './tracktion-saved-plugin-projection.ts';
 import {
 	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionPreparedSpeedRender, isTracktionSnapshotRenderRange,
-	tracktionRenderFrameCount, tracktionSnapshotPcmBytes,
+	tracktionRenderFrameCount, tracktionRenderPcmBytes, tracktionSnapshotPcmBytes, tracktionWebRenderFileBytes,
 	type TracktionRenderFile, type TracktionSnapshotRenderRange,
 } from './tracktion-snapshot-render-contract.ts';
 import { tracktionStagedSourceStore } from './tracktion-staged-sources.ts';
-import { renderOnTracktionWebHost } from './tracktion-web-render-host.ts';
+import { renderFileOnTracktionWebHost, renderOnTracktionWebHost } from './tracktion-web-render-host.ts';
 
 type RenderUpload = TracktionDesktopArchiveUpload<ArrayBuffer | TracktionRenderFile>;
 interface TracktionDesktopRenderBridge {
@@ -62,34 +62,51 @@ export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore):
 export function createTracktionAudioMixStream(store: AudioEditorProjectStore): OpenProductAudioMixStream {
 	return async ({ project, range: options, preferStreaming, signal }) => {
 		const desktop = desktopRenderBridge();
-		if (!desktop || typeof desktop.readRenderFile !== 'function') return null;
+		if (desktop && typeof desktop.readRenderFile !== 'function') return null;
 		const range = mixRange(options, isTracktionFileRenderRange);
 		if (!range) return null;
-		const edit = projectForTracktionRender(projectTracktionMix(project, options), true, range);
+		const edit = projectForTracktionRender(projectTracktionMix(project, options), Boolean(desktop), range);
 		if (!edit) return null;
 		const { project: snapshotProject } = edit;
 		const channelCount = Math.max(2, snapshotProject.masterChannels);
 		if (!isTracktionFileRenderRange(range.start, range.end, channelCount)
 			|| (!preferStreaming && isTracktionSnapshotRenderRange(range.start, range.end, channelCount))) return null;
 		const { discard, ...snapshot } = range;
-		const file = await renderDesktopArchive(desktop, snapshotProject, store, snapshot, signal, true);
-		if (file instanceof ArrayBuffer) throw new Error('Tracktion did not return a render file.');
-		const dispose = async () => { await desktop.releaseRenderFile(file.id); };
+		const output = desktop ? await renderDesktopFile(desktop, snapshotProject, store, snapshot, signal)
+			: await renderWebFile(edit, store, snapshot, channelCount, signal);
+		if (!output) return null;
 		try {
 			signal.throwIfAborted();
-			const reader = await tracktionPcmReader({ size: file.size, slice(start, end) {
-				return { arrayBuffer: async () => {
-					signal.throwIfAborted();
-					return await desktop.readRenderFile({ id: file.id, offset: start, length: end - start });
-				} };
-			} }, snapshotProject.sampleRate, channelCount, range, signal);
+			const reader = await tracktionPcmReader(output.file, snapshotProject.sampleRate, channelCount, range, signal);
 			return { sampleRate: snapshotProject.sampleRate, frameCount: range.end - range.start - discard,
-				chunks: tracktionPcmChunks(reader, discard, snapshotProject.masterChannels, signal), dispose };
+				chunks: tracktionPcmChunks(reader, discard, snapshotProject.masterChannels, signal), dispose: output.dispose };
 		} catch (error) {
-			await dispose();
+			await output.dispose();
 			throw error;
 		}
 	};
+}
+
+async function renderDesktopFile(desktop: TracktionDesktopRenderBridge, project: SoundscaperProject, store: AudioEditorProjectStore,
+	range: TracktionSnapshotRenderRange, signal: AbortSignal) {
+	const output = await renderDesktopArchive(desktop, project, store, range, signal, true);
+	if (output instanceof ArrayBuffer) throw new Error('Tracktion did not return a render file.');
+	const file: WavBlobPcmSource = { size: output.size, slice(start, end) {
+		return { arrayBuffer: async () => {
+			signal.throwIfAborted();
+			return await desktop.readRenderFile({ id: output.id, offset: start, length: end - start });
+		} };
+	} };
+	return { file, dispose: async () => { await desktop.releaseRenderFile(output.id); } };
+}
+
+async function renderWebFile({ project, omitMedia }: RenderEdit, store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange,
+	channelCount: number, signal: AbortSignal) {
+	const maximumBytes = tracktionRenderPcmBytes(range.start, range.end, channelCount) + 4096;
+	if (maximumBytes > tracktionWebRenderFileBytes) return null;
+	const { withWebTracktionPcmEdit } = await import('./tracktion-web-project-archive.ts');
+	return await withWebTracktionPcmEdit(project, store, omitMedia, 'canonical', signal, (archive, media) =>
+		renderFileOnTracktionWebHost(archive, range, renderProjection(range), media, maximumBytes, signal));
 }
 
 export function createTracktionCutPreviewRenderer(store: AudioEditorProjectStore): EngineCutPreviewRenderer {

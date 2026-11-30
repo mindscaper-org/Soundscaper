@@ -68,7 +68,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 		const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService({ renderSavedNativePlugins, compatibility,
 			...(effectBridge && { prepareProjectForActivation: savedEffects.prepare }) }), store);
 		const tracktion = createTracktionEditorPlayback(store);
-		const renderers = createTracktionEditorRenderers(store, Boolean(soundscaperTracktion));
+		const renderers = createTracktionEditorRenderers(store);
 		const { renderTimeline, openTimelineRenderStream } = renderers;
 		const deliveryBridge = desktopProjectLibrary && (globalThis as typeof globalThis & {
 			soundscaperTracktionDelivery?: SoundscaperPersistentDeliveryControllerRuntime['bridge'];
@@ -108,7 +108,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 				release(stream) { recordingInput?.release(stream); },
 			} }),
 			renderProductAudioMix: renderTimeline,
-			...(openTimelineRenderStream && { openProductAudioMixStream: openTimelineRenderStream }),
+			openProductAudioMixStream: openTimelineRenderStream,
 			...(deliveryBridge && { bindSoundscaperPersistentDeliveryRuntime: runtime => { deliveryExport = runtime; } }),
 		});
 		const delivery = deliveryBridge && deliveryExport && createSoundscaperPersistentDeliveryControllerComposition({
@@ -121,7 +121,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 		}, options => createAudioEditorController(null, { ...options, productId: 'soundscaper', headless: true }), () => {
 			const batchStore = createSoundscaperEphemeralProjectStore();
 			const batchPlayback = createTracktionEditorPlayback(batchStore);
-			const batchRenderers = createTracktionEditorRenderers(batchStore, true);
+			const batchRenderers = createTracktionEditorRenderers(batchStore);
 			const audition = (options = {}) => createTracktionEditorEngine({ ...options, ...batchRenderers }, batchPlayback.audition);
 			return {
 				store: batchStore, projectRuntime: runtime, sessionController: runtime.createSessionController(),

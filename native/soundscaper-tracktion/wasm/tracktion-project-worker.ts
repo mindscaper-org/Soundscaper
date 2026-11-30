@@ -9,6 +9,7 @@ import { tracktionWebPlaybackCapacityCode, TracktionWebPlaybackCapacityError } f
 import { TracktionHostedAudio, type HostedAudioRuntime } from './tracktion-hosted-audio.ts';
 import { stageWebLegacyTracktionProject, type TracktionLegacyFilesystem } from './tracktion-legacy-project.ts';
 import { createTracktionMediaFiles } from './tracktion-media-files.ts';
+import { createTracktionRenderOutput } from './tracktion-render-output.ts';
 
 import {
 	discardWorkingProject, publishTracktionProject, restoreTracktionProject,
@@ -19,6 +20,7 @@ interface WasmRuntime extends HostedAudioRuntime {
 	FS: TracktionLegacyFilesystem;
 	_soundscaper_submit(id: number, pointer: number, length: number): number;
 	_soundscaper_create_media_source(path: number, token: number, byteLength: number): number;
+	_soundscaper_mount_render_output(): number;
 	UTF8ToString(pointer: number): string;
 }
 
@@ -28,14 +30,16 @@ interface WasmSettings {
 	tracktionCompleted(id: number, pointer: number): void;
 	tracktionReadMedia(token: number, offset: number, destination: Uint8Array): boolean;
 	tracktionReleaseMedia(token: number): void;
+	tracktionRenderOutput: ReturnType<typeof createTracktionRenderOutput>['fileOperation'];
 	onAbort(reason: unknown): void;
 }
 
 type ProjectCommand = Readonly<{ kind: string; asset?: string }> & Readonly<Record<string, unknown>>;
-type CommandMessage = Readonly<{ id: number; request: ProjectCommand; input?: ArrayBuffer | Blob; audio?: TracktionAudioBuffers; media?: readonly string[] }>;
+type CommandMessage = Readonly<{ id: number; request: ProjectCommand; input?: ArrayBuffer | Blob; audio?: TracktionAudioBuffers;
+	media?: readonly string[]; renderInput?: true; renderFile?: FileSystemFileHandle }>;
 type WorkerMessage = CommandMessage | Readonly<{ cancelPlaybackArchive: number }>;
 type NativeReply = Readonly<{ error?: string; detail?: string; value?: unknown }>;
-type WorkerReply = NativeReply & Readonly<{ output?: ArrayBuffer; releaseEngine?: true; transport?: TracktionTransportObservation }>;
+type WorkerReply = NativeReply & Readonly<{ output?: ArrayBuffer; outputFile?: Blob; releaseEngine?: true; transport?: TracktionTransportObservation }>;
 
 const scope = globalThis as unknown as {
 	location: Location;
@@ -57,6 +61,7 @@ let hasClipboard = false;
 let queue = Promise.resolve();
 const playbackArchives = new Map<number, AbortController>();
 const mediaFiles = createTracktionMediaFiles(request => scope.postMessage(request));
+const renderOutput = createTracktionRenderOutput();
 
 const ready = new Promise<void>((resolve) => {
 	const startup = new AbortController();
@@ -94,6 +99,7 @@ const ready = new Promise<void>((resolve) => {
 		},
 		tracktionReadMedia: mediaFiles.read,
 		tracktionReleaseMedia: mediaFiles.release,
+		tracktionRenderOutput: renderOutput.fileOperation,
 		onAbort: abort,
 	};
 });
@@ -198,7 +204,7 @@ async function openProject(runtime: WasmRuntime, message: CommandMessage, signal
 		if (legacy) await stageWebLegacyTracktionProject(runtime.FS, next, message.input, request.projection, signal, virtualMedia);
 		signal?.throwIfAborted();
 		const nativeRequest = legacy ? { kind: 'open', project: next.directory,
-			...(virtualMedia?.sourceIds.size && { streamedMedia: true }) } : { ...native, project: next.directory };
+			...(virtualMedia?.sourceIds.size && !message.renderInput && { streamedMedia: true }) } : { ...native, project: next.directory };
 		const reply = await submit(runtime, { ...message, request: nativeRequest });
 		if (!reply.error) {
 			stopAudio();
@@ -229,6 +235,12 @@ async function run(message: CommandMessage, signal?: AbortSignal): Promise<Worke
 	try {
 		if (request.kind === 'create' || request.kind === 'open' || request.kind === 'openLegacyArchive' || request.kind === 'openPlaybackArchive') {
 			return await openProject(runtime, message, signal);
+		}
+		if (request.kind === 'renderPcmFile') {
+			if (!request.asset || !assetId.test(request.asset)) throw new Error('The Tracktion asset handle is invalid');
+			const { maximumBytes, ...native } = request;
+			return await renderOutput.render(runtime, request.asset, maximumBytes, message.renderFile,
+				() => submit(runtime, { ...message, request: native }));
 		}
 		if (importing || exporting) {
 			if (!request.asset || !assetId.test(request.asset)) throw new Error('The Tracktion asset handle is invalid');

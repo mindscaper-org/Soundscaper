@@ -2,6 +2,12 @@
 
 export const tracktionSnapshotPcmBytes = 64 * 1024 * 1024;
 export const tracktionRenderReadBytes = 1024 * 1024;
+export const tracktionWebRenderFileBytes = 0x7fff_ffff;
+
+export interface TracktionWebRenderDestination {
+	readonly maximumBytes: number;
+	readonly handle?: FileSystemFileHandle;
+}
 
 export interface TracktionRenderFile {
 	readonly id: string;

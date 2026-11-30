@@ -1,16 +1,44 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
+import type { TracktionOpenedProject } from './tracktion-project-contract.ts';
 import type { TracktionSnapshotRenderRange } from './tracktion-snapshot-render-contract.ts';
 import type { TracktionMediaSources } from './tracktion-wav-source.ts';
 import { createTracktionWebBridge, type TracktionWebBridge } from './tracktion-web-bridge.ts';
+import { openTracktionRenderScratch } from './tracktion-web-render-scratch.ts';
 
 const idleLifetimeMs = 15_000;
 let idle: { host: TracktionWebBridge; timeout: ReturnType<typeof setTimeout> } | undefined;
 
-/** A successful render closes its Edit and can lend its warm WASM host to the next job. */
 export async function renderOnTracktionWebHost(archive: Blob, range: TracktionSnapshotRenderRange, projection: TracktionEditProjection,
 	media: TracktionMediaSources, signal: AbortSignal): Promise<ArrayBuffer> {
+	return await withWebRenderHost(archive, projection, media, signal, async (host, opened) => {
+		const output = await host.renderSnapshot(opened, range);
+		if (!(output instanceof ArrayBuffer)) throw new Error('Tracktion did not return buffered render PCM.');
+		return output;
+	});
+}
+
+export async function renderFileOnTracktionWebHost(archive: Blob, range: TracktionSnapshotRenderRange, projection: TracktionEditProjection,
+	media: TracktionMediaSources, maximumBytes: number, signal: AbortSignal) {
+	const scratch = await openTracktionRenderScratch();
+	const dispose = async () => { await scratch?.remove(); };
+	try {
+		const output = await withWebRenderHost(archive, projection, media, signal, (host, opened) =>
+			host.renderSnapshot(opened, range, { maximumBytes, handle: scratch?.handle }));
+		const file = output instanceof Blob ? output : await scratch?.handle.getFile();
+		signal.throwIfAborted();
+		if (!file || file.size <= 44 || file.size > maximumBytes) throw new Error('Tracktion did not return a complete render file.');
+		return { file, dispose };
+	} catch (error) {
+		await dispose();
+		throw error;
+	}
+}
+
+/** A successful render closes its Edit and can lend its warm WASM host to the next job. */
+async function withWebRenderHost<Result>(archive: Blob, projection: TracktionEditProjection, media: TracktionMediaSources, signal: AbortSignal,
+	render: (host: TracktionWebBridge, opened: TracktionOpenedProject) => Promise<Result>): Promise<Result> {
 	signal?.throwIfAborted();
 	const cached = idle;
 	idle = undefined;
@@ -19,9 +47,9 @@ export async function renderOnTracktionWebHost(archive: Blob, range: TracktionSn
 	const cancel = () => { void host.dispose().catch(console.error); };
 	signal?.addEventListener('abort', cancel, { once: true });
 	try {
-		const opened = await host.openPlaybackArchive(archive, projection, signal, media);
+		const opened = await host.openPlaybackArchive(archive, projection, signal, media, true);
 		signal?.throwIfAborted();
-		const audio = await host.renderSnapshot(opened, range);
+		const audio = await render(host, opened);
 		// Closing releases the temporary files and retires the worker if WASM memory grew.
 		const closed = await host.request({ kind: 'close', sessionId: opened.sessionId }).then(() => true, () => false);
 		signal?.throwIfAborted();

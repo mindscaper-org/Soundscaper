@@ -279,6 +279,10 @@ files. Tracktion reads bounded ranges from the editor's source providers and
 runs the playback graph. The worker binds each virtual file to its owning Edit
 and releases the source lease when that Edit closes. Cancellation releases
 temporary archives and unpublished Edits.
+Long browser mixes render through Tracktion into a temporary WAVE file and
+reach the export encoder in bounded reads. The file uses origin-private
+storage when available and a bounded Blob when local file storage is
+unavailable.
 Temporary playback and render Edits include clips placed from the Project Bin.
 Playback includes tracks from every timeline sequence on Soundscaper's project
 sample clock. Audio delivery stages only its owning sequence and the media its

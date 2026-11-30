@@ -19,7 +19,7 @@ interface SyncAccessHandleLike {
 	close(): void;
 }
 
-interface SyncFileHandleLike {
+export interface SyncFileHandleLike {
 	createSyncAccessHandle(options?: { readonly mode?: string }): Promise<SyncAccessHandleLike>;
 	getFile(): Promise<Blob>;
 }

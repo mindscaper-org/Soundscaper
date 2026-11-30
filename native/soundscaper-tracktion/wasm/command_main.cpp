@@ -39,7 +39,7 @@ juce::var execute(const juce::var& request)
 		throw std::invalid_argument("The Tracktion command must have a kind");
 
 	const auto kind = object->getProperty("kind").toString();
-	const juce::File exchange("/exchange"), clipboard("/clipboard");
+	const juce::File exchange(kind == "renderPcmFile" ? "/stream-exchange" : "/exchange"), clipboard("/clipboard");
 	if (kind == "create" || kind == "open" || kind == "openArchive")
 	{
 		const auto& project = object->getProperty("project");

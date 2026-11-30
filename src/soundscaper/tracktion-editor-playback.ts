@@ -38,15 +38,15 @@ interface DesktopPlaybackBridge extends TracktionProjectBridge, Partial<Tracktio
 	abortPlaybackArchive: PlaybackUpload['abort'];
 }
 
-export function createTracktionEditorRenderers(store: AudioEditorProjectStore, desktopHosted: boolean) {
+export function createTracktionEditorRenderers(store: AudioEditorProjectStore) {
 	const renderTimeline: ProductAudioMixRenderer = async (...args) => {
 		const { createTracktionAudioMixRenderer } = await import('./tracktion-editor-render.ts');
 		return await createTracktionAudioMixRenderer(store)(...args);
 	};
-	const openTimelineRenderStream: OpenProductAudioMixStream | undefined = desktopHosted ? async request => {
+	const openTimelineRenderStream: OpenProductAudioMixStream = async request => {
 		const { createTracktionAudioMixStream } = await import('./tracktion-editor-render.ts');
 		return await createTracktionAudioMixStream(store)(request);
-	} : undefined;
+	};
 	return { renderTimeline, openTimelineRenderStream };
 }
 
