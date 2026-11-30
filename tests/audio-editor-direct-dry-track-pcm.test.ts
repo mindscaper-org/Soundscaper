@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { renderSimpleDryTrackPcm } from '../src/common/editor/controller/effects/internal/direct-dry-track-pcm.ts';
 import type { EffectAudioProject } from '../src/common/editor/controller/effects/internal/effect-audio-service-types.ts';
+import { withMidiClipData } from '../src/common/editor/midi-model.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createAudioEditorProjectV17 } from '../src/common/editor/project-v17.ts';
 import { createHarness } from './audio-editor-effect-audio-service-fixture.ts';
@@ -41,6 +42,23 @@ test('positive zero and both minimum-normal signs remain directly admitted witho
 	assert.ok(output);
 	assert.deepEqual(new Uint32Array(output[0].buffer).subarray(0, 3),
 		new Uint32Array(channels[0].buffer).subarray(17, 20));
+});
+
+test('editable stereo MIDI goes through the owning renderer without reading cached or stored PCM', async () => {
+	const { project, buffer } = fixture();
+	const probes = {
+		cached: new Map([['source', { ...buffer, getChannelData() { throw new Error('Read cached MIDI'); } }]]),
+		stored: new Map([['source', { sampleRate: 44_100, channelCount: 2, frameCount: 2_003, chunkFrames: 512,
+			async readStorageChunk() { throw new Error('Read stored MIDI'); } }]]),
+	};
+	for (const compact of [false, true]) {
+		const clip = withMidiClipData(project.clips[0]!, { version: 1, notes: [
+			{ id: 'note', pitch: 69, startFrame: 0, durationFrames: 2_000, channel: 0, velocity: 100 },
+		] }, compact);
+		const midi = { ...project, clips: [clip] };
+		assert.equal(await renderSimpleDryTrackPcm(midi, probes.cached, 'track', 101, 1_602, 2), null);
+		assert.equal(await renderSimpleDryTrackPcm(midi, new Map(), 'track', 101, 1_602, 2, null, null, probes.stored), null);
+	}
 });
 
 test('signed zero, subnormal and nonfinite PCM fall back through the owning dry-render service', async () => {

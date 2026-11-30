@@ -99,6 +99,12 @@ export function hasCompactMidiScore(value: unknown): boolean {
 	return extensions !== null && Object.hasOwn(extensions, MIDI_COMPACT_SCORE_KEY);
 }
 
+/** Identify score carriers without decoding their notes. */
+export function hasMidiClipData(value: unknown): boolean {
+	const extensions = carrierExtensions(value);
+	return extensions !== null && (Object.hasOwn(extensions, MIDI_COMPACT_SCORE_KEY) || Object.hasOwn(extensions, MIDI_EXTENSION_KEY));
+}
+
 export function serializeMidiClipData(data: MidiClipData, compact = false): MidiClipPayload {
 	return packMidiScore(normalizeMidiClipData(data), compact);
 }

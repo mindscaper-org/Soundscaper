@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { readClipLoop } from '../../../audio-clip-loop.ts';
+import { hasMidiClipData } from '../../../midi-model.ts';
 import { readWaveformPcmWindow } from '../../source/waveform-analysis.ts';
 import type { EngineChunkSourceInput, EngineSourceBufferInput } from '../../../engine/public-api.ts';
 import type { EffectAudioProject } from './effect-audio-service-types.ts';
@@ -42,7 +43,7 @@ export async function renderSimpleDryTrackPcm(project: EffectAudioProject, sourc
 			clip = candidate;
 		}
 	}
-	if (!clip) return null;
+	if (!clip || hasMidiClipData(clip)) return null;
 	const duration = clip.durationFrames!;
 	const clipStart = clip.timelineStartFrame!;
 	const sourceStart = clip.sourceStartFrame ?? 0;

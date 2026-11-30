@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createMidiClip, createMidiTrack } from '../common/editor/midi-factory.ts';
-import { hasCompactMidiScore, MIDI_EXTENSION_KEY } from '../common/editor/midi-model.ts';
+import { hasMidiClipData } from '../common/editor/midi-model.ts';
 import type { AudioSourceLeaf } from '../common/editor/project-media-types.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import type { GeneratedMidiSource } from '../common/editor/storage/midi-source-contract.d.ts';
@@ -14,7 +14,7 @@ import { isTracktionOscillator } from './tracktion-midi-audition-contract.ts';
 export async function* tracktionGeneratedMidiSources(project: SoundscaperProject, store: AudioEditorProjectStore,
 	omitMedia: (sourceId: string) => boolean, signal?: AbortSignal) {
 	const midiSourceIds = new Set(project.clips.flatMap(clip => clip.kind === 'audio'
-		&& !omitMedia(clip.sourceId) && (hasCompactMidiScore(clip) || Object.hasOwn(clip.opaqueExtensions, MIDI_EXTENSION_KEY))
+		&& !omitMedia(clip.sourceId) && hasMidiClipData(clip)
 		? [clip.sourceId] : []));
 	for (const source of project.sources) {
 		if (source.kind !== 'audio' || !midiSourceIds.has(source.id)) continue;

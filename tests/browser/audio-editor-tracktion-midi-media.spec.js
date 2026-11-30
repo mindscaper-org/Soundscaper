@@ -14,6 +14,24 @@ import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
 
 test.use({ bypassCSP: true });
 
+test('timeline Invert processes the Tracktion render of a stereo MIDI score', async ({ page }) => {
+	const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)], false,
+		{ events: [{ frame: 0, status: 0xb0, data: [10, 48] }] });
+	await selectInstrument(page, editor, clip, 'sine');
+	const before = await exportSamples(page, editor);
+	assertTone(before, 12_000, 440);
+	const rendersBeforeEffect = await page.evaluate(() => globalThis.tracktionRenderRanges.length);
+	await clip.locator('.clip-header').click();
+	await chooseNestedCommandAction(page, editor, 'Select', ['Region', 'Track start to end']);
+	await chooseNestedCommandAction(page, editor, 'Effect', ['Special', 'Invert']);
+	await expect(editor.locator('[data-status]')).toHaveText('Applied the Audacity effect.', { timeout: 20_000 });
+	const after = await exportSamples(page, editor);
+	expect(after).toHaveLength(before.length);
+	const differences = after.slice(4_800, 43_200).map((value, index) => Math.abs(value + before[index + 4_800]));
+	expect(Math.max(...differences)).toBeLessThan(.002);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges.length)).toBeGreaterThan(rendersBeforeEffect + 1);
+});
+
 test('Source editor inverts a selection of the same built-in MIDI audio heard on the timeline', async ({ page }) => {
 	const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)], false);
 	await selectInstrument(page, editor, clip, 'sine');
