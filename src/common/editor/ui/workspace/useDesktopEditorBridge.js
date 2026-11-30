@@ -133,7 +133,7 @@ export function useDesktopEditorBridge({
 			for (const unsubscribe of unsubscribers) unsubscribe();
 		};
 	}, [controller, copy, fileService, onError, openDesktopFiles, openSurface, run, snapshot.readOnly, toggleFullscreen]);
-	if (!fileService.isDesktop) return null;
+	if (!fileService.isDesktop && !fileService.desktopHostAvailable) return null;
 	return {
 		platform: desktopEnvironment?.platform,
 		fullscreen: isFullscreen,

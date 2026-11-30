@@ -42,6 +42,7 @@ import { registerTracktionSharing } from './tracktion-sharing.ts';
 import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels, tracktionRenderFileChannels } from './tracktion-snapshot-render.ts';
 import { startTracktionUtilitySession } from './tracktion-utility-session.ts';
 import { registerTracktionVampIpc, TRACKTION_VAMP_REQUEST, type TracktionVampRuntime } from './tracktion-vamp-ipc.ts';
+import { desktopWindowOptions, hideNativeWindowButtons } from './window-chrome.mjs';
 
 // Chromium identifies IndexedDB and OPFS by both the session partition and origin.
 const EDITOR_PROFILES = {
@@ -125,11 +126,13 @@ export async function openTracktionWindow(options: {
 
 	const window = new BrowserWindow({
 		title: 'Soundscaper', width: 1120, height: 720, show: options.show ?? true,
+		...(options.shell && desktopWindowOptions({ rendererRoot: bundleRoot, productId: 'soundscaper' })),
 		webPreferences: {
 			partition, contextIsolation: true, sandbox: true, nodeIntegration: false,
 			preload: resolve(import.meta.dirname, 'tracktion-preload.cjs'),
 		},
 	});
+	if (options.shell) hideNativeWindowButtons(window, process.platform);
 	window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 	window.webContents.on('will-navigate', (event) => event.preventDefault());
 	const windowClose = new DesktopMainWindowClose();
