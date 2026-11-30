@@ -3,6 +3,7 @@ import { BASIC_PITCH_INPUT_SAMPLES, BASIC_PITCH_OUTPUT_FRAMES, BASIC_PITCH_BORDE
 	BASIC_PITCH_RETAINED_FRAMES, BASIC_PITCH_WINDOW_STEP, createBasicPitchNoteDecoder } from '../src/common/editor/assistance/basic-pitch-notes.ts';
 import { MUSIC_TRANSCRIPTION_MAXIMUM_SAMPLES } from '../src/common/editor/assistance/music-transcription-v1.ts';
 import { BASIC_PITCH_MODEL_ID, BASIC_PITCH_MODEL_VERSION } from '../src/common/editor/assistance/basic-pitch-model.ts';
+import { isLocalAssistanceMediaType, LOCAL_ASSISTANCE_OUTPUT_MEDIA_TYPES } from '../src/common/editor/assistance/local-assistance-media-contract.ts';
 import { openAssistanceFloat32MonoWaveFileV1 } from './assistance-float32-mono-wave-file-reader.ts';
 import { assertAssistanceOnnxJobV1, createAssistanceOnnxSessionV1,
 	publishAssistanceOnnxOutputV1, reviewAssistanceOnnxRuntimeModuleV1 } from './assistance-onnx-worker-common.ts';
@@ -22,7 +23,8 @@ export function createAssistanceBasicPitchWorkerAdapterV1(loadRuntime: Loader) {
 		const model = grant.models[0], input = grant.inputs[0], output = grant.outputs[0];
 		if (grant.models.length !== 1 || model?.modelId !== BASIC_PITCH_MODEL_ID || model.version !== BASIC_PITCH_MODEL_VERSION || model.artifactRole !== 'nmp'
 			|| grant.inputs.length !== 1 || input?.role !== 'audio' || input.mediaType !== 'audio/wav'
-			|| grant.outputs.length !== 1 || output?.role !== 'midi-notes' || output.mediaType !== 'application/vnd.soundscaper.midi-notes+json'
+			|| grant.outputs.length !== 1 || output?.role !== 'midi-notes'
+			|| !isLocalAssistanceMediaType(LOCAL_ASSISTANCE_OUTPUT_MEDIA_TYPES['midi-notes'], output.mediaType)
 			|| settings.schemaVersion !== 1 || settings.operation !== 'music-transcription'
 			|| JSON.stringify(settings.inputRoles) !== '["audio"]' || JSON.stringify(settings.outputRoles) !== '["midi-notes"]') {
 			throw new TypeError('Basic Pitch requires exact audio, model and MIDI note output grants.');

@@ -35,11 +35,11 @@ function predictions() {
 	return { [outputNames[0]!]: tensor(onsets, [1, 172, 88]), [outputNames[1]!]: tensor(notes, [1, 172, 88]),
 		[outputNames[2]!]: tensor(new Float32Array(172 * 264), [1, 172, 264]) };
 }
-async function fixture(context: TestContext, sampleCount = 22_050) {
+async function fixture(context: TestContext, mediaType = 'application/vnd.soundscaper.midi-notes+json') {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-basic-pitch-'));
 	context.after(() => rm(root, { recursive: true, force: true }));
 	const input = join(root, 'audio.wav'), output = join(root, 'notes.json'), model = join(root, 'nmp.onnx');
-	const pcm = new Float32Array(sampleCount); pcm[0] = 0.25;
+	const pcm = new Float32Array(22_050); pcm[0] = 0.25;
 	const wave = encodeWav([pcm], { sampleRate: 22_050, bitDepth: 32, float: true, dither: false });
 	const bytes = Buffer.from('fixture-network');
 	await Promise.all([writeFile(input, wave), writeFile(output, new Uint8Array()), writeFile(model, bytes)]);
@@ -50,7 +50,7 @@ async function fixture(context: TestContext, sampleCount = 22_050) {
 		inputs: [{ path: input, claim: { claimVersion: 1, claimId: '2'.repeat(40), jobId, role: 'audio', mediaType: 'audio/wav', byteLength: wave.byteLength, sha256: sha(wave) } }],
 		models: [{ modelId: 'basic-pitch', version: '1.0.0', artifactRole: 'nmp', path: model, byteLength: bytes.length, sha256: sha(bytes) }],
 		outputs: [{ path: output, reservation: { claimVersion: 1, claimId: '3'.repeat(40), jobId, role: 'midi-notes',
-			mediaType: 'application/vnd.soundscaper.midi-notes+json', maximumByteLength: 8 * 1024 ** 2 } }],
+			mediaType, maximumByteLength: 8 * 1024 ** 2 } }],
 	});
 	const job = { protocolVersion: 1 as const, jobId, familyId: 'onnxruntime-node' as const, task: 'music-transcription' as const,
 		maximumRssBytes: 1024 ** 3, maximumDurationMs: 60_000, grant,
@@ -74,6 +74,14 @@ test('Basic Pitch uses the exact graph, pads the first window and publishes poly
 	assert.equal(result.sampleCount, 22_050);
 	assert.deepEqual(result.notes.map(n => [n.pitch, n.startSample]), [[60, 1280], [64, 1280], [67, 1280]]);
 	assert.equal(released, 1);
+});
+
+test('Basic Pitch publishes MIDI notes using the advanced editor workflow JSON reservation', async context => {
+	const value = await fixture(context, 'application/json');
+	await runAssistanceRuntimeFamilyWorkerJobV1({ job: value.job,
+		execute: createAssistanceBasicPitchWorkerAdapterV1(async () => runtime(async () => predictions())) });
+	const result = JSON.parse(await readFile(value.output, 'utf8')) as { notes: { pitch: number }[] };
+	assert.deepEqual(result.notes.map(({ pitch }) => pitch), [60, 64, 67]);
 });
 
 test('a corrupt Basic Pitch tensor is rejected without publishing an output', async context => {
