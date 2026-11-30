@@ -45,7 +45,9 @@ test('projects a saved Noise Reduction profile and edits its controls without re
 
 test('admits Master and bus noise-profile renders after removing their only rack effect', () => {
 	const base = noiseProfileProject(6);
-	const effect = base.tracks[0]!.effects[0]!;
+	const track = base.tracks[0];
+	assert.ok(track?.type === 'audio');
+	const effect = track.effects[0]!;
 	const neutral = createSoundscaperProject({ ...base, tracks: base.tracks.map(track => ({ ...track, effects: [] })) });
 	const master = createSoundscaperProject({ ...neutral, master: { ...neutral.master, effects: [effect] } });
 	assert.ok(readTracktionLiveEdit(createMasterNoiseProfileRenderProject({ ...master, master: { ...master.master, effects: [] } })));
