@@ -377,10 +377,12 @@ function codecOperation(value: unknown): DesktopCodecOperation {
 }
 
 function settings(value: unknown, operation: string, format: string): Readonly<Record<string, number | string>> {
+	const mp3Rate = operation === 'audio-encode' && format === 'mp3' && value !== null && typeof value === 'object'
+		? ['preset', 'vbrQuality', 'averageBitrateKbps'].find(field => Object.hasOwn(value, field)) : undefined;
 	const fields = operation === 'audio-decode' ? ['sampleFormat']
 		: format === 'flac' ? ['compressionLevel', 'bitDepth']
 			: format === 'ogg-vorbis' ? ['quality']
-				: format === 'wavpack' ? ['compressionLevel'] : ['bitrateKbps'];
+				: format === 'wavpack' ? ['compressionLevel'] : [mp3Rate ?? 'bitrateKbps'];
 	const record = exactRecord(value, fields, 'bundled audio codec settings');
 	for (const field of fields) {
 		if (typeof record[field] !== 'string' && !Number.isSafeInteger(record[field])) {

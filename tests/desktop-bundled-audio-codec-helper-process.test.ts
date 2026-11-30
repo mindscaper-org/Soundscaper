@@ -180,6 +180,32 @@ test('helper runs bounded preflight and execution jobs through private files', a
 	});
 });
 
+test('the isolated MP3 helper admits all four desktop rate controls and rejects mixed controls', async (context) => {
+	const files = await fixture(context);
+	const staged = await jobFiles(files.scratchRoot);
+	const configuration = { ...files.configuration, codec: 'lame' as const,
+		dependencies: bundledAudioCodecSpec('lame').dependencies.map(path => ({ path, byteLength: 1, sha256: 'a'.repeat(64) })) };
+	const controls: unknown[] = [];
+	const base = runtime({ preflight: async request => {
+		controls.push(request.settings);
+		return { disposition: 'supported', reason: null };
+	} });
+	const codecRuntime = { ...base, provider: { ...base.provider, id: bundledAudioCodecSpec('lame').providerId(configuration.target) } };
+	const preflight = (settings: Readonly<Record<string, number>>) => runBundledAudioCodecHelperJob({
+		configuration, runtime: codecRuntime,
+		value: { contractVersion: 1, type: 'job', phase: 'preflight',
+			operation: { ...operation(), direction: 'encode', container: 'mp3', codec: 'mp3',
+				sampleFormat: 'f32p', sampleRate: 48_000, channelCount: 1 },
+			request: { ...staged.request, operation: 'audio-encode', format: 'mp3', sampleRate: 48_000, channelCount: 1, settings } },
+	});
+	const settings: readonly Readonly<Record<string, number>>[] = [{ preset: 2 }, { vbrQuality: 4 }, { averageBitrateKbps: 192 }, { bitrateKbps: 192 }];
+	for (const control of settings) {
+		assert.deepEqual(await preflight(control), { contractVersion: 1, status: 'preflight', disposition: 'supported', reason: null });
+	}
+	assert.deepEqual(controls, settings);
+	await assert.rejects(preflight({ preset: 2, bitrateKbps: 192 }), /settings/iu);
+});
+
 test('helper acknowledges one exact canary only after its authenticated runtime is ready', async (context) => {
 	const files = await fixture(context);
 	const posted: unknown[] = [];
