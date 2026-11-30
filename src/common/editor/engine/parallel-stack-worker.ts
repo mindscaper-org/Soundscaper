@@ -48,7 +48,12 @@ globalThis.addEventListener('message', (event: MessageEvent<unknown>) => {
 			started = true;
 			const generation = views.geometry.generation;
 			scheduler.loop(() => globalThis.postMessage({ type: 'started', generation, workerIndex }));
-			globalThis.postMessage({ type: 'stopped', generation, workerIndex });
+			const completedWorker = workerIndex;
+			scheduler = null;
+			views = null;
+			workerIndex = -1;
+			started = false;
+			globalThis.postMessage({ type: 'stopped', generation, workerIndex: completedWorker });
 		} else throw new TypeError('Unknown parallel worker message.');
 	} catch (error) {
 		if (views) faultParallelStackViews(views, ParallelStackFault.Worker);

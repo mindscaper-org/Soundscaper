@@ -24,6 +24,7 @@ export type ParallelStackPlaybackFactory = (
 interface Registration {
 	readonly factory: ParallelStackPlaybackFactory;
 	readonly enabled: () => boolean;
+	readonly dispose?: () => void;
 	pending: AbortController | null;
 }
 
@@ -53,15 +54,16 @@ export function parallelStackSourceStartTime(graph: ProjectGraph, requestedTime:
 }
 
 /** The owning controller supplies browser resources; render/export engines have no registration. */
-export function registerParallelStackPlayback(engine: object, factory: ParallelStackPlaybackFactory, enabled: () => boolean = () => true): void {
-	cancelParallelStackPreparation(engine);
-	registrations.set(engine, { factory, enabled, pending: null });
+export function registerParallelStackPlayback(engine: object, factory: ParallelStackPlaybackFactory,
+	enabled: () => boolean = () => true, dispose?: () => void): void {
+	disposeParallelStackPlayback(engine);
+	registrations.set(engine, { factory, enabled, dispose, pending: null });
 }
 
 /** A replacement prepares independently; aborting it must not retire the running registration. */
 export function inheritParallelStackPlayback(engine: object, candidate: object): void {
 	const registration = registrations.get(engine);
-	if (registration) registrations.set(candidate, { ...registration, pending: null });
+	if (registration) registrations.set(candidate, { ...registration, dispose: undefined, pending: null });
 }
 
 export function parallelStackPlaybackEnabled(engine: object): boolean { return registrations.get(engine)?.enabled() ?? false; }
@@ -74,6 +76,12 @@ export function cancelParallelStackPreparation(engine: object): void {
 	const registration = registrations.get(engine);
 	registration?.pending?.abort();
 	if (registration) registration.pending = null;
+}
+
+export function disposeParallelStackPlayback(engine: object): void {
+	cancelParallelStackPreparation(engine);
+	registrations.get(engine)?.dispose?.();
+	registrations.delete(engine);
 }
 
 export async function prepareParallelStackPlayback(

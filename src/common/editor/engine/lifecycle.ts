@@ -26,6 +26,7 @@ import { engineProjectRefreshMethods } from './project-refresh-playback.ts';
 import { engineProjectLoadingMethods } from './project-loading.ts';
 import { setPlaybackSourceResolver } from './playback-source-resolver.ts';
 import { disposePlaybackFrequencyOutput } from './playback-frequency-range.ts';
+import { disposeParallelStackPlayback } from './parallel-stack-playback.ts';
 import { discardWarmPlaybackMixer } from './warm-playback-mixer.ts';
 import {
 	ENGINE_ASSERT_ACTIVE,
@@ -420,6 +421,7 @@ async [ENGINE_DISPOSE_RESOURCES]() {
 	disposeParallelProductionMeterSessionV21(this);
 		this[ENGINE_CANCEL_SCRUB]();
 		this[ENGINE_HALT_GRAPH]();
+		disposeParallelStackPlayback(this);
 		discardCachedCutPreview(this);
 		discardWarmPlaybackMixer(this);
 		this.project = null;
