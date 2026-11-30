@@ -2,6 +2,59 @@
 	"schemaVersion": 1,
 	"cases": [
 		{
+			"id": "voicefixer-speech-declipping",
+			"modelIds": [
+				"voicefixer"
+			],
+			"operation": "speech-enhancement",
+			"fixtureId": "clipped-speech-48khz",
+			"validation": "changed-audio",
+			"documentation": {
+				"modelTitles": {
+					"voicefixer": "VoiceFixer Speech Declipping and Restoration"
+				},
+				"summary": "Restore clipped speech with the optional local VoiceFixer model.",
+				"menu": "Effect → Noise Removal & Repair → Enhance Dialogue → Model",
+				"steps": [
+					"Select the clipped speech recording.",
+					"Install VoiceFixer through Tools → Local Models → Manage Models, then choose VoiceFixer in Enhance Dialogue.",
+					"Apply the effect. Listen to the result and use Undo to restore the original if needed."
+				],
+				"limitations": [
+					"The model resynthesizes speech and can change voice timbre, room sound and background noise. It is not validated for music.",
+					"Channels are processed independently with five-second windows and 50% overlap. Selection duration and channel count are preserved.",
+					"CPU processing may be slow; GPU availability depends on the authenticated runtime and machine.",
+					"The packaged test establishes finite, changed audio and exact geometry, rather than perceptual recovery of the original."
+				]
+			}
+		},
+		{
+			"id": "basic-pitch-melody-chords",
+			"modelIds": [
+				"basic-pitch"
+			],
+			"operation": "music-transcription",
+			"fixtureId": "melody-chords-22050hz",
+			"validation": "midi-notes",
+			"documentation": {
+				"modelTitles": {
+					"basic-pitch": "Basic Pitch audio to MIDI"
+				},
+				"summary": "Transcribe the notes of one melodic or polyphonic instrument into an editable MIDI track.",
+				"menu": "Tools → Advanced Local Processing → Audio to MIDI (Basic Pitch)",
+				"steps": [
+					"Select a recording of one instrument or a clean vocal melody.",
+					"Install Basic Pitch through Model Manager, choose Audio to MIDI (Basic Pitch), and run the selected passage.",
+					"Review the detected note count, accept to create a MIDI track, then audition and correct it through Window → Piano roll (beta)."
+				],
+				"limitations": [
+					"Full mixes, reverberation and strong harmonics can produce missed or extra notes.",
+					"This mode creates discrete notes and estimated velocities, without pitch bends, instrument separation or rhythmic quantization.",
+					"Selections are limited to 30 minutes; GPU availability and speed depend on the authenticated runtime and machine."
+				]
+			}
+		},
+		{
 			"id": "gtcrn-speech-enhancement",
 			"modelIds": [
 				"gtcrn"

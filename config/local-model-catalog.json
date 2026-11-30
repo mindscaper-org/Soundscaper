@@ -8,6 +8,110 @@
 	},
 	"entries": [
 		{
+			"modelId": "voicefixer",
+			"version": "1.0.0",
+			"task": "speech-enhancement",
+			"platforms": [
+				"darwin-arm64",
+				"linux-x64",
+				"linux-arm64",
+				"win32-x64",
+				"win32-arm64"
+			],
+			"minimumMemoryBytes": 4294967296,
+			"licensingEvidence": {
+				"id": "voicefixer",
+				"sha256": "3b331d6b94f7c6974b9d269892c69f4805ee351347c82a1f2760170f8246ef09"
+			},
+			"upstream": {
+				"source": "https://huggingface.co/TigreGotico/audiosronnx-voicefixer",
+				"revision": "aa259fa578b9d5f4c76fda3cd967f73542b0e15b",
+				"artifacts": [
+					{
+						"fileName": "analysis.onnx",
+						"byteLength": 282016051,
+						"sha256": "113d24062c5c9f87293a4e4771fbd4930136ccdff87ccbe6a6cb47726fc9cae9",
+						"url": "https://huggingface.co/TigreGotico/audiosronnx-voicefixer/resolve/aa259fa578b9d5f4c76fda3cd967f73542b0e15b/analysis.onnx"
+					},
+					{
+						"fileName": "vocoder.onnx",
+						"byteLength": 132905282,
+						"sha256": "51b513f2e5510bd7d1e61d255015d47e2fc7b5af95eb35f25b6e5030446c5310",
+						"url": "https://huggingface.co/TigreGotico/audiosronnx-voicefixer/resolve/aa259fa578b9d5f4c76fda3cd967f73542b0e15b/vocoder.onnx"
+					},
+					{
+						"fileName": "mel_filters.npy",
+						"byteLength": 524928,
+						"sha256": "d534ace99f19552fadd89d07d8cef0e3ff398b608ed2247c975c153b95b17f04",
+						"url": "https://huggingface.co/TigreGotico/audiosronnx-voicefixer/resolve/aa259fa578b9d5f4c76fda3cd967f73542b0e15b/mel_filters.npy"
+					}
+				]
+			},
+			"distribution": {
+				"kind": "identity-mirrored"
+			},
+			"artifacts": [
+				{
+					"fileName": "analysis.onnx",
+					"byteLength": 282016051,
+					"sha256": "113d24062c5c9f87293a4e4771fbd4930136ccdff87ccbe6a6cb47726fc9cae9",
+					"url": "https://assets.soundscaper.org/models/voicefixer/1.0.0/analysis.onnx"
+				},
+				{
+					"fileName": "vocoder.onnx",
+					"byteLength": 132905282,
+					"sha256": "51b513f2e5510bd7d1e61d255015d47e2fc7b5af95eb35f25b6e5030446c5310",
+					"url": "https://assets.soundscaper.org/models/voicefixer/1.0.0/vocoder.onnx"
+				},
+				{
+					"fileName": "mel_filters.npy",
+					"byteLength": 524928,
+					"sha256": "d534ace99f19552fadd89d07d8cef0e3ff398b608ed2247c975c153b95b17f04",
+					"url": "https://assets.soundscaper.org/models/voicefixer/1.0.0/mel_filters.npy"
+				}
+			]
+		},
+		{
+			"modelId": "basic-pitch",
+			"version": "1.0.0",
+			"task": "music-transcription",
+			"platforms": [
+				"darwin-arm64",
+				"linux-x64",
+				"linux-arm64",
+				"win32-x64",
+				"win32-arm64"
+			],
+			"minimumMemoryBytes": 2147483648,
+			"licensingEvidence": {
+				"id": "basic-pitch",
+				"sha256": "33c0be94add08e720070b913b93700793cb5e2c556e0ee864473d0f68a287865"
+			},
+			"upstream": {
+				"source": "https://github.com/spotify/basic-pitch",
+				"revision": "fa5997af0a8210982619003269994a1be25eddf3",
+				"artifacts": [
+					{
+						"fileName": "nmp.onnx",
+						"byteLength": 230444,
+						"sha256": "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec",
+						"url": "https://raw.githubusercontent.com/spotify/basic-pitch/fa5997af0a8210982619003269994a1be25eddf3/basic_pitch/saved_models/icassp_2022/nmp.onnx"
+					}
+				]
+			},
+			"distribution": {
+				"kind": "identity-mirrored"
+			},
+			"artifacts": [
+				{
+					"fileName": "nmp.onnx",
+					"byteLength": 230444,
+					"sha256": "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec",
+					"url": "https://assets.soundscaper.org/models/basic-pitch/1.0.0/nmp.onnx"
+				}
+			]
+		},
+		{
 			"modelId": "silero-vad-v6",
 			"version": "6.2.1",
 			"task": "voice-activity-detection",

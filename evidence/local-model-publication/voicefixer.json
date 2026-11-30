@@ -1,0 +1,32 @@
+{
+	"schemaVersion": 1,
+	"modelId": "voicefixer",
+	"version": "1.0.0",
+	"checkedAt": "2026-11-30T11:30:43.651Z",
+	"checks": [
+		"public-head",
+		"byte-range",
+		"cors",
+		"full-sha256"
+	],
+	"artifacts": [
+		{
+			"fileName": "analysis.onnx",
+			"byteLength": 282016051,
+			"sha256": "113d24062c5c9f87293a4e4771fbd4930136ccdff87ccbe6a6cb47726fc9cae9",
+			"url": "https://assets.soundscaper.org/models/voicefixer/1.0.0/analysis.onnx"
+		},
+		{
+			"fileName": "vocoder.onnx",
+			"byteLength": 132905282,
+			"sha256": "51b513f2e5510bd7d1e61d255015d47e2fc7b5af95eb35f25b6e5030446c5310",
+			"url": "https://assets.soundscaper.org/models/voicefixer/1.0.0/vocoder.onnx"
+		},
+		{
+			"fileName": "mel_filters.npy",
+			"byteLength": 524928,
+			"sha256": "d534ace99f19552fadd89d07d8cef0e3ff398b608ed2247c975c153b95b17f04",
+			"url": "https://assets.soundscaper.org/models/voicefixer/1.0.0/mel_filters.npy"
+		}
+	]
+}

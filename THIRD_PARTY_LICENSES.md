@@ -1,6 +1,6 @@
 # Third-party browser runtime notices
 
-## Basic Pitch model candidate
+## Basic Pitch music transcription
 
 Spotify Basic Pitch supplies the optional instrument-agnostic polyphonic
 transcription model. Copyright Spotify AB; code and the repository-distributed
@@ -19,10 +19,9 @@ Soundscaper's TypeScript note decoder and MIDI publication code are original
 AGPL-3.0-only implementation code.
 
 The upstream paper identifies MAESTRO, GuitarSet, MedleyDB-Pitch, iKala and Slakh
-as training sources. Their recordings are not redistributed. The model is a
-candidate until the **Update AI assets** workflow verifies immutable product
-publication and prepares its catalog/evidence update for review. Upstream URLs
-are provenance and staging inputs, never an installation fallback.
+as training sources. The model download contains the ONNX checkpoint. Public
+readback is recorded in [the Basic Pitch publication receipt](evidence/local-model-publication/basic-pitch.json).
+Model Manager downloads the pinned mirror from the product asset server.
 
 ## Optional desktop Windows VST3 bridge
 
@@ -1727,7 +1726,7 @@ texts are retained in `src/common/editor/ear/THIRD_PARTY_NOTICES.txt`, emitted
 as an asset referenced by the delivery report. Rebuild with `npm run build:ear`
 and verify with `npm run audit:ear`. See `src/common/editor/ear/NOTICE.md`.
 
-## VoiceFixer speech restoration candidate
+## VoiceFixer speech restoration
 
 VoiceFixer is by Haohe Liu and collaborators. The original checkpoints are
 published under [CC-BY-4.0](https://zenodo.org/records/5600188); inference code
@@ -1742,6 +1741,12 @@ the original unclipped waveform exactly.
 
 The immutable source revision, exact artifact identities and full notice texts
 are recorded in `config/voicefixer-model-source.json` and
-`LICENSES/local-models/voicefixer-*`. This candidate is not offered through Model
-Manager until verified product-asset publication completes. No model bytes are
-bundled in this repository or the application installer.
+`LICENSES/local-models/voicefixer-*`. Model Manager downloads the exact ONNX
+conversion and mel filters as optional artifacts. Public readback is recorded
+in [the VoiceFixer publication receipt](evidence/local-model-publication/voicefixer.json).
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `analysis.onnx` | 282016051 | `113d24062c5c9f87293a4e4771fbd4930136ccdff87ccbe6a6cb47726fc9cae9` |
+| `vocoder.onnx` | 132905282 | `51b513f2e5510bd7d1e61d255015d47e2fc7b5af95eb35f25b6e5030446c5310` |
+| `mel_filters.npy` | 524928 | `d534ace99f19552fadd89d07d8cef0e3ff398b608ed2247c975c153b95b17f04` |

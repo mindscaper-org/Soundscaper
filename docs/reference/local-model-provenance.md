@@ -84,8 +84,7 @@ the zero-network alternative.
 
 ## Offered speech and audio models
 
-The current catalog contains 25 published identities. The table states the
-maintained decision, not every possible replacement.
+The following entries cover the maintained speech and audio models.
 
 | Catalog id | Use | Code / weights | Decision |
 | --- | --- | --- | --- |
@@ -97,11 +96,13 @@ maintained decision, not every possible replacement.
 | `pyannote-segmentation-3.0` | Speaker segmentation | MIT / MIT | Uses the reviewed ungated Sherpa mirror, never the gated upstream URL at install time |
 | `speech-3d-speaker-eres2net` | Speaker embeddings | Apache-2.0 / Apache-2.0 | Forms the admitted diarization pair with pyannote segmentation |
 | `deepfilternet3` | 48 kHz speech enhancement | MIT OR Apache-2.0 / same | Channel-preserving cleanup model |
+| `voicefixer` | Speech declipping and restoration | MIT inference, Apache-2.0 converter / CC-BY-4.0 checkpoints | Mirrors the pinned ONNX analysis and vocoder graphs and mel filters |
 | `gtcrn` | Lightweight 16 kHz speech denoise | MIT / MIT | Official streaming ONNX checkpoint, identity-mirrored with Sherpa metadata |
 | `dpdfnet2-48khz` | Full-band speech enhancement | Apache-2.0 / Apache-2.0 | Reviewed 48 kHz HR graph; retains GPU selection and CPU fallback on provider failure |
 | `voxlock` | Target-speaker isolation | Apache-2.0 / Apache-2.0 | Matched enrollment and int8 chunk graphs; one shared voice reference across all selected channels |
 | `tiger-dnr` | Dialogue/Music/Effects separation | MIT / Apache-2.0 | Repository-owned ONNX core with owned spectral processing |
 | `panns-cnn10` | AudioSet reaction and event tagging | MIT / MIT | Pins the official 527-class map and records the lack of separate checkpoint terms |
+| `basic-pitch` | Audio-to-MIDI transcription | Apache-2.0 / Apache-2.0 | Mirrors the pinned ONNX checkpoint and uses Soundscaper's discrete-note decoder |
 | `beat-this-small0` | CPU beat/downbeat baseline | MIT / MIT | Default beat tracker |
 | `beat-this-final0` | Higher-quality beat/downbeat tracking | MIT / MIT | Optional quality pack |
 | `dereverb-room` | Room dereverberation | MIT / GPL-3.0 | Reproducible selected replacement for unlicensed UVR de-reverb weights |
@@ -180,8 +181,8 @@ Runtime, whisper.cpp, llama.cpp, and Kokoro G2P closures they need; packages
 that omit a closure report typed unavailability rather than borrowing another
 target's evidence or substituting an engine.
 
-`config/local-model-real-test-cases.json` contains 23 cases covering all 25
-published model identities. The generated handbook pages derive their purpose,
+`config/local-model-real-test-cases.json` covers all published model identities.
+The generated handbook pages derive their purpose,
 fixture, validation, engine availability, and test explanation from that
 manifest and the catalog. Nightly-with-tests installs through Model Manager and
 runs the packaged worker; direct conversion parity and production-worker
