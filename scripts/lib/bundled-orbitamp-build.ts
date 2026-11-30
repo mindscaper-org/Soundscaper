@@ -30,7 +30,8 @@ export function createBundledOrbitAmpBuildPlan(options: Options) {
 		? ['-A', options.target === 'win-arm64' ? 'ARM64' : 'x64', '-DCMAKE_SYSTEM_VERSION=10.0.26100',
 			'-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded']
 		: [];
-	const sdk = options.target === 'mac-arm64'
+	const macArm64 = options.target === 'mac-arm64';
+	const sdk = macArm64
 		? ['-DCMAKE_OSX_ARCHITECTURES=arm64', `-DCMAKE_OSX_SYSROOT=${absolute(options.macosSdkPath)}`]
 		: [];
 	return Object.freeze({
@@ -45,7 +46,8 @@ export function createBundledOrbitAmpBuildPlan(options: Options) {
 			`-DFETCHCONTENT_SOURCE_DIR_CLAP-JUCE-EXTENSIONS=${clap}`, '-DFETCHCONTENT_FULLY_DISCONNECTED=ON',
 			'-DCMAKE_BUILD_TYPE=Release', '-DORBITAMP_COPY_PLUGIN=OFF', '-DORBITAMP_DEV_FACTORY=OFF',
 			'-DORBITAMP_NAM_CORE_SRC=', '-DORBITAMP_NAMZ_SRC=']),
-		buildArguments: Object.freeze(['--build', build, '--config', 'Release', '--target', 'OrbitAmp_VST3', '--parallel', '2']),
+		buildArguments: Object.freeze(['--build', build, '--config', 'Release', '--target', 'OrbitAmp_VST3',
+			'--parallel', macArm64 ? '1' : '2']),
 		output: join(build, 'OrbitAmp_artefacts', 'Release', 'VST3', 'OrbitAmp.vst3'),
 		factory: join(build, 'Factory'),
 		binary: join(install, 'runtime', plugin.binaryPath),

@@ -199,8 +199,8 @@ function authenticatedBuildPlan({
 		definitions.push('-DCMAKE_OSX_ARCHITECTURES=arm64');
 	}
 	if (target === 'linux-arm64') definitions.push('-DCMAKE_SYSTEM_PROCESSOR=arm64');
-	// Bound concurrent JUCE compiler processes on macOS ARM64 runners.
-	const parallel = target === 'mac-arm64' ? ['--parallel', '2'] : ['--parallel'];
+	// Leave memory for the macOS ARM64 runner while compiling JUCE.
+	const parallel = target === 'mac-arm64' ? ['--parallel', '1'] : ['--parallel'];
 	const plan = Object.freeze({
 		schemaVersion: 1,
 		target,

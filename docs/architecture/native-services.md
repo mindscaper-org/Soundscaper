@@ -119,6 +119,10 @@ stage only the matching result for the current source revision, target, and
 build plan. A `ci-generated` manifest row with no payload remains unavailable
 and must report that fact.
 
+The macOS ARM64 professional host and bundled plug-in builds run one compiler
+job at a time to leave memory for the hosted runner. This includes the nested
+LuaJIT build for Surge XT.
+
 The optional native source cache is uncommitted build input. Provisioning verifies
 each archive and extracted tree against the [acquisitions register](../../config/milestone-5-native-source-acquisitions.json).
 The original `orbit-amp`, `orbit-core`, `orbit-guitar`, `orbit-appkit`, and
