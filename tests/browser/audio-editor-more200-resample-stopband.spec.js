@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, disableNativeSavePicker, importFiles, openClipProperties, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, clipByName, disableNativeSavePicker, importFiles, openClipProperties, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { resampleClipFormat, expectClipSampleRate } from './audio-editor-clip-settings-test-helpers.js';
 import { encodeWav } from '../../src/common/editor/wav.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
@@ -31,7 +31,7 @@ for (const rate of [8_000, 48_000, 384_000]) test(`File Resample to ${rate} Hz p
 	await chooseCommandAction(page, editor, 'Edit', 'Redo'); await expectClipSampleRate(properties, rate);
 });
 
-for (const rate of [96_000, 768_000]) test(`Mix export filters out-of-band audio in a ${rate} Hz source`, async ({ page }) => {
+for (const [rate, loop] of [[96_000, false], [768_000, false], [96_000, true]]) test(`Mix export filters out-of-band audio in a ${rate} Hz ${loop ? 'looped clip' : 'source'}`, async ({ page }) => {
 	const samples = Float32Array.from({ length: rate }, (_, frame) => .2 * (
 		Math.sin(2 * Math.PI * 1_000 * frame / rate) + Math.sin(2 * Math.PI * 35_000 * frame / rate)
 		+ .5 * Math.sin(2 * Math.PI * 20_000 * frame / rate)));
@@ -40,10 +40,18 @@ for (const rate of [96_000, 768_000]) test(`Mix export filters out-of-band audio
 	await importFiles(editor, [{ name: 'High rate.wav', mimeType: 'audio/wav',
 		buffer: Buffer.from(encodeWav([samples], { sampleRate: rate, float: true })) }]);
 	await waitForProjectActivation(editor);
+	if (loop) {
+		const clip = clipByName(editor, 'High rate.wav');
+		await clip.locator('.clip-header').click();
+		await clip.getByRole('slider', { name: 'Looped clip length', exact: true }).press('ArrowRight');
+		await expect(clip.locator('[data-loop-boundary-frame]')).toHaveCount(1);
+	}
 	const output = await exportSamples(page, editor);
-	expect(output).toHaveLength(48_000);
-	const low = amplitude(output, 1_000), treble = amplitude(output, 20_000), alias = amplitude(output, 13_000);
-	expect(low).toBeGreaterThan(.13);
-	expect(treble).toBeGreaterThan(.065);
-	expect(alias).toBeLessThan(.001);
+	expect(output).toHaveLength(loop ? 96_000 : 48_000);
+	for (let start = 0; start < output.length; start += 48_000) {
+		const period = output.slice(start, start + 48_000);
+		expect(amplitude(period, 1_000)).toBeGreaterThan(.13);
+		expect(amplitude(period, 20_000)).toBeGreaterThan(.065);
+		expect(amplitude(period, 13_000)).toBeLessThan(.001);
+	}
 });

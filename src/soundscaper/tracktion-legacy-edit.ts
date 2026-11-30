@@ -328,7 +328,7 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	}
 	const { offset, speed, pitch, stretchMode, warp, loop, stretchPlaybackRate, stretchSampleRate } =
 		legacyTracktionClipTime(project, { ...clip, durationFrames, timelineStartFrame }, source, playbackRate);
-	const canFilterDownsampling = !warp && !loop && stretchMode === 0;
+	const canFilterDownsampling = !warp && stretchMode === 0;
 	const { windows, ...fades } = legacyTracktionFades(clip, crossfades, durationFrames, sampleRate * playbackRate, offset);
 	const envelope = legacyTracktionClipEnvelope(clip.envelope, durationFrames, sampleRate * playbackRate, offset);
 	const children = [warp, windows, envelope].filter(Boolean).concat(rack?.plugins ?? []);

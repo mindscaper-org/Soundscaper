@@ -101,7 +101,14 @@ private:
     }
 
     const auto fileStart       = editTimeToFileSample (sectionEditTime.getStart());]=] code "${code}")
-	file(CONFIGURE OUTPUT "${destination}/${wave}" CONTENT "${code}" @ONLY)
+	string(REPLACE [=[        choc::buffer::copy (destBuffer, interleavedOutputScratchBuffer.getStart (numFramesToDo));
+        readPosition += numFramesToDo;]=] [=[        choc::buffer::copy (destBuffer, interleavedOutputScratchBuffer.getStart (numFramesToDo));
+        // Keep the seek cursor in clip time so continuous playback can retain the filter history.
+        readPosition += numFramesToDo * speedRatio;]=] configured "${code}")
+	if(configured STREQUAL code)
+		message(FATAL_ERROR "Requalify the Tracktion sinc resampler cursor")
+	endif()
+	file(CONFIGURE OUTPUT "${destination}/${wave}" CONTENT "${configured}" @ONLY)
 endfunction()
 
 function(soundscaper_patch_tracktion_wave_rate_graph source output)
@@ -109,17 +116,30 @@ function(soundscaper_patch_tracktion_wave_rate_graph source output)
     {
         assert (role != ClipRole::launcher);]=] [=[    // The physical or hosted device can run below the Edit's clock.
     // Use Tracktion's band-limited reader for plain decimating WAVE clips.
-    const bool filterDownsampling = (bool) clip.state.getProperty ("soundscaperFilterDownsampling", false)
-        && role != ClipRole::launcher && ! clip.isLooping() && ! clip.getWarpTime() && ! clip.usesTimeStretchedProxy()
-        && playFile.getInfo().sampleRate * clip.getSpeedRatio() > params.sampleRate;
+    const bool canFilterDownsampling = (bool) clip.state.getProperty ("soundscaperFilterDownsampling", false)
+        && role != ClipRole::launcher && ! clip.getWarpTime() && ! clip.usesTimeStretchedProxy();
+    const auto fileRate = canFilterDownsampling ? playFile.getInfo().sampleRate : 0.0;
+    const bool filterDownsampling = fileRate * clip.getSpeedRatio() > params.sampleRate
+        && (! clip.isLooping() || fileRate > params.sampleRate);
 
     if (clip.canUseProxy() && ! filterDownsampling)
     {
         assert (role != ClipRole::launcher);]=] code "${source}")
+	string(REPLACE [=[            node = makeNode<WaveNodeRealTime> (playFile,
+                                               toTime (clipTimeRangeToUse, clip.edit.tempoSequence),
+                                               clip.getPosition().getOffset(),
+                                               clip.getLoopRange(),]=] [=[            const auto loopRange = clip.getLoopRange();
+            // The realtime reader scales a loop around its origin. The authored
+            // loop start is on the clip clock and needs converting to the file clock too.
+            const auto originShift = TimeDuration::fromSeconds (loopRange.getStart().inSeconds() * (clip.getSpeedRatio() - 1.0));
+            node = makeNode<WaveNodeRealTime> (playFile,
+                                               toTime (clipTimeRangeToUse, clip.edit.tempoSequence),
+                                               clip.getPosition().getOffset(),
+                                               filterDownsampling ? loopRange + originShift : loopRange,]=] withLoop "${code}")
 	string(REPLACE [=[                                               clip.getResamplingQuality(),
                                                speedFadeDesc, std::move (editTempoPosition),]=] [=[                                               filterDownsampling ? ResamplingQuality::sincMedium : clip.getResamplingQuality(),
-                                               speedFadeDesc, std::move (editTempoPosition),]=] configured "${code}")
-	if(code STREQUAL source OR configured STREQUAL code)
+                                               speedFadeDesc, std::move (editTempoPosition),]=] configured "${withLoop}")
+	if(code STREQUAL source OR withLoop STREQUAL code OR configured STREQUAL withLoop)
 		message(FATAL_ERROR "Requalify the Tracktion playback-rate graph")
 	endif()
 	set(${output} "${configured}" PARENT_SCOPE)

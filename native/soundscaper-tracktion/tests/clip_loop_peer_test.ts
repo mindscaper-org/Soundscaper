@@ -10,7 +10,7 @@ import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { withClipLoop } from '../../../src/common/editor/audio-clip-loop.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
-import { waveData, wavFixture } from './wave_fixture.ts';
+import { pcm16Fixture, waveData, wavFixture } from './wave_fixture.ts';
 
 for (const { reversed, playbackRate, linkedRate, sourceSpan = 12_000, sourceRate = 48_000 } of [
 	{ reversed: false, playbackRate: 1, linkedRate: 1 },
@@ -79,6 +79,49 @@ for (const { reversed, playbackRate, linkedRate, sourceSpan = 12_000, sourceRate
 		} finally { await rm(root, { recursive: true, force: true }); }
 	});
 }
+
+test('Tracktion filters a high-clock source loop and keeps its reversed trim and fractional speed', async () => {
+	const executable = process.env.SOUNDSCAPER_TRACKTION_TEST_PEER;
+	assert.ok(executable);
+	const sampleRate = 48_000, sourceRate = 96_000, sourceStartFrame = 7_200, sourceDurationFrames = 96_000;
+	const periodFrames = 32_000, offsetFrames = 5_000, length = 64_000, speedRatio = 1.5;
+	const source = { id: 'voice', sampleRate: sourceRate, frameCount: 144_000, channelCount: 1 };
+	const project = createSoundscaperProject({ sampleRate, sources: [source],
+		tracks: [{ id: 'track', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: source.id, sourceStartFrame, sourceDurationFrames, durationFrames: length,
+			reversed: true, speedRatio, linkPitchAndTempo: true, opaqueExtensions: withClipLoop({}, { periodFrames, offsetFrames }) }] });
+	const { edit, media } = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const asset = media.get(source.id);
+	assert.ok(asset);
+	const pcm = new Float32Array(source.frameCount);
+	for (let frame = 0; frame < sourceDurationFrames; frame++) {
+		const phase = 2 * Math.PI * frame / sourceRate;
+		pcm[sourceStartFrame + frame] = .2 * (Math.sin(1_000 * phase) + Math.sin(35_000 * phase));
+	}
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-tracktion-bandlimited-loop-'));
+	const projectDirectory = join(root, 'project'), exchangeDirectory = join(root, 'exchange');
+	try {
+		await Promise.all([mkdir(join(projectDirectory, 'media'), { recursive: true }), mkdir(join(exchangeDirectory, 'output'), { recursive: true })]);
+		await Promise.all([writeFile(join(projectDirectory, 'project.tracktionedit'), edit),
+			writeFile(join(projectDirectory, asset.path), pcm16Fixture([pcm], sourceRate))]);
+		const peer = launchTracktionPeer({ executable, projectDirectory, exchangeDirectory, stateDirectory: join(root, 'state'), mode: 'open' });
+		try {
+			const id = 'a'.repeat(32);
+			await peer.request({ kind: 'renderPcm', revision: 0, start: 0, end: length, asset: id });
+			const rendered = waveData(await readFile(join(exchangeDirectory, 'output', id + '.wav')));
+			assert.equal(rendered.byteLength, length * 8);
+			for (const first of [500, periodFrames - offsetFrames + 500]) {
+				let maximumError = 0;
+				for (let frame = first; frame < first + 2_000; frame++) {
+					const phase = sourceDurationFrames - 1 - ((frame + offsetFrames) % periodFrames) * 3;
+					const expected = .2 * Math.SQRT1_2 * Math.sin(2 * Math.PI * 1_000 * phase / sourceRate);
+					maximumError = Math.max(maximumError, Math.abs(rendered.readFloatLE(frame * 8) - expected));
+				}
+				assert.ok(maximumError < .001, `the loop differed from its phase-aligned filtered tone by ${maximumError}`);
+			}
+		} finally { await peer.close(); }
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
 
 function sample(frame: number): number {
 	return ((frame * 97 % 601) - 300) * 32;
