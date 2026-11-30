@@ -15,7 +15,7 @@ type TracktionClipTime = Readonly<{
 
 export function legacyTracktionClipTime(project: AudioWarpRuntimeProject, clip: ResolvedClip,
 	source: AudioSourceLeaf, playbackRate: number): TracktionClipTime {
-	if (clip.stretchToTempo) throw unsupported('automatic clip tempo matching');
+	// The authored duration already accounts for tempo-following timing.
 	const loop = readClipLoop(clip);
 	if (loop && !clipCanLoop(clip)) throw unsupported('this clip loop geometry');
 	const sourceCycleFrames = loop?.periodFrames ?? clip.durationFrames;

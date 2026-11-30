@@ -20,6 +20,7 @@ import { showClipTimingFields,
 	closeEffectsPanel,
 	closeWorkspacePanel,
 	collectClientErrors,
+	disableNativeSavePicker,
 	importFiles,
 	openAnalysisPanel,
 	openClipProperties,
@@ -30,6 +31,7 @@ import { showClipTimingFields,
 	showToolbarButton,
 	trackNameText,
 } from './audio-editor-test-helpers.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 
 async function expectCompatibilityToastWithinEditor(editor) {
@@ -281,6 +283,7 @@ test.describe('audio editor React/design-system workflows', () => {
 
 	test('keeps an active missing AUP4 effect visible, bypassed, and ordered across save and reopen', async ({ page }) => {
 		test.setTimeout(90_000);
+		await disableNativeSavePicker(page);
 		const errors = collectClientErrors(page);
 		const editor = await bootEditor(page, '/embed/en/');
 		const fixture = await createAup4MissingEffectFixture();
@@ -336,15 +339,19 @@ test.describe('audio editor React/design-system workflows', () => {
 		await closeEffectsPanel(effectsPanel);
 		await expect(compatibilitySummary).toBeHidden();
 
+		await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
 		await editor.getByRole('button', { name: 'Play', exact: true }).click();
-		await expect(editor.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+		await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 		await expect(compatibilitySummary).toBeHidden();
+		const samples = await exportSamples(page, editor);
+		expect(samples).toHaveLength(48_000);
+		// At this sine crest the invert is already audible. One echo period later
+		// the bypassed superverb leaves the combined gain at the saved 0.25 decay.
+		const dry = samples[354];
+		expect(dry).toBeLessThan(-0.10);
+		expect(samples[354 + 4_800] / dry).toBeCloseTo(1.25, 2);
 
-		await page.evaluate(() => Object.defineProperty(globalThis, 'showSaveFilePicker', {
-			configurable: true,
-			value: undefined,
-		}));
 		const downloadPromise = page.waitForEvent('download');
 		await chooseNestedCommandAction(page, editor, 'File', ['Export other', 'Export AUP4']);
 		const download = await downloadPromise;

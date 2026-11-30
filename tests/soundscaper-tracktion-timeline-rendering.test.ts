@@ -3,13 +3,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { decodeAudacityProjectTree } from '../src/common/editor/aup4-conversion.js';
+import { upgradeAudacityProjectDatabase } from '../src/common/editor/aup4-database.js';
 import { createAudioPreviewProject } from '../src/common/editor/engine/audio-preview-project.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
 import { CROSS_PRODUCT_HANDOFF_PROVENANCE_KEY, createCrossProductHandoffProvenance } from '../src/common/transfer/cross-product-handoff-provenance.ts';
+import { importSoundscaperAudacityProject } from '../src/soundscaper/editor-audacity-project-import.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createTracktionEditorEngine, type TracktionEditorEngineOptions } from '../src/soundscaper/tracktion-editor-engine.ts';
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
+import { aup4NativeRichFixture } from './fixtures/aup4-native-rich.js';
 import { createProject } from './helpers/audio-editor-runtime-harness.js';
+import { SQL } from './helpers/aup4-database-harness.js';
 
 function renderingEngine(options: TracktionEditorEngineOptions) {
 	const engine = createTracktionEditorEngine(options, {
@@ -105,6 +110,45 @@ test('Tracktion plays an editable copy with the same audio as the project withou
 	]) {
 		assert.throws(() => buildLegacyTracktionEdit({ ...project, opaqueExtensions }, { timelineOnly: true }), /additional project editing data/u);
 	}
+});
+
+test('Tracktion renders imported Audacity audio and keeps its round-trip records in the document', async () => {
+	const database = new SQL.Database(aup4NativeRichFixture());
+	try {
+		const { root } = upgradeAudacityProjectDatabase(database).validation.document;
+		const decoded = await decodeAudacityProjectTree(root, () => assert.fail('Timeline projection does not read samples'), { planAudio: true });
+		const project = importSoundscaperAudacityProject(decoded.project);
+		const unchanged = structuredClone(project);
+		const timeline = buildLegacyTracktionEdit(project, { timelineOnly: true });
+		assert.equal([...timeline.edit.matchAll(/<AUDIOCLIP\b/gu)].length, 5);
+		assert.ok([...timeline.media.keys()].some(id => !timeline.omitMedia(id)));
+		assert.deepEqual(project, unchanged);
+		assert.throws(() => buildLegacyTracktionEdit(project), /additional project editing data/u);
+		const unknown = (opaqueExtensions: object) => ({ ...opaqueExtensions, unknownOutputProcessing: true });
+		assert.throws(() => buildLegacyTracktionEdit({ ...project, opaqueExtensions: unknown(project.opaqueExtensions as object) }, { timelineOnly: true }), /additional project editing data/u);
+		assert.throws(() => buildLegacyTracktionEdit({ ...project, sources: project.sources.map(source => ({
+			...source, opaqueExtensions: unknown(source.opaqueExtensions),
+		})) }, { timelineOnly: true }), /audio source extensions/u);
+		assert.throws(() => buildLegacyTracktionEdit({ ...project, tracks: project.tracks.map(track => ({
+			...track, opaqueExtensions: unknown(track.opaqueExtensions),
+		})) }, { timelineOnly: true }), /track extensions/u);
+		assert.throws(() => buildLegacyTracktionEdit({ ...project, clips: project.clips.map(clip => ({
+			...clip, opaqueExtensions: unknown(clip.opaqueExtensions),
+		})) }, { timelineOnly: true }), /audio clip processing/u);
+	} finally { database.close(); }
+});
+
+test('the saved tempo-match flag uses the canonical timing for Tracktion playback', () => {
+	const project = createSoundscaperProject({ sampleRate: 48_000,
+		sources: [{ id: 'audio', sampleRate: 48_000, frameCount: 48_000, channelCount: 1 }],
+		clips: [{ id: 'clip', sourceId: 'audio', durationFrames: 32_000, sourceDurationFrames: 48_000, speedRatio: 1.5 }],
+		tracks: [{ id: 'track', clipIds: ['clip'] }],
+	});
+	const withFlag = { ...project, clips: project.clips.map(clip => ({ ...clip, stretchToTempo: true })) };
+	const { edit } = buildLegacyTracktionEdit(withFlag, { timelineOnly: true });
+	assert.equal(edit, buildLegacyTracktionEdit(project, { timelineOnly: true }).edit);
+	assert.match(edit, /<AUDIOCLIP[^>]+speed="1.5"[^>]+elastiqueMode="15"/u);
+	assert.throws(() => buildLegacyTracktionEdit(withFlag), /automatic clip tempo matching/u);
 });
 
 test('renders staged macro audio with the source buffers from the loaded preview', async () => {

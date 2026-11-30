@@ -1,11 +1,36 @@
 import initSqlJs from 'sql.js';
 import { createAup3Fixture, expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseFileAction, trackNameText, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseFileAction, disableNativeSavePicker, trackNameText, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { createAup3ProjectData, serializeAup3Xml } from '../aup3-fixture.js';
 import { FORMAT_FILE_FAILURE_COPY } from '../../src/common/i18n/editor-format-file-failure-copy.ts';
 import { OPERATION_STATUS_COPY_BY_LOCALE } from '../../src/common/i18n/operation-status-copy.js';
 
 import { persistedProject } from './helpers/complex-editing-workflows.js';
+import { exportSamples } from './helpers/round2-audio-export.js';
+
+test('plays and exports audio from an opened AUP3 project', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	const sampleRate = 48_000;
+	const samples = Array.from({ length: sampleRate }, (_, frame) => 0.45 * Math.sin(2 * Math.PI * 440 * frame / sampleRate));
+	const bytes = await createAup3Fixture({ sampleRate, tracks: [{ name: 'Audacity tone',
+		clips: [{ name: 'Audacity tone', samples, stretchToTempo: true }] }] });
+	const chooser = page.waitForEvent('filechooser');
+	await chooseFileAction(page, editor, 'Open');
+	await (await chooser).setFiles({ name: 'tone.aup3', mimeType: 'application/x-audacity-project', buffer: Buffer.from(bytes) });
+	await expect(editor.locator('[data-status]')).toContainText('Audacity project opened', { timeout: 30_000 });
+	await editor.getByRole('slider', { name: 'Playhead', exact: true }).press('Home');
+	await editor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+
+	const exported = await exportSamples(page, editor);
+	expect(exported).toHaveLength(sampleRate);
+	const window = exported.slice(3_000, 21_000);
+	const cycles = window.slice(1).filter((sample, index) => sample > 0 && window[index] <= 0).length;
+	expect(Math.abs(cycles * sampleRate / window.length - 440)).toBeLessThan(5);
+	expect(Math.max(...window.map(Math.abs))).toBeCloseTo(0.3182, 3);
+});
 
 test('opens shared and checkpointed AUP3 audio, reloads native storage, and recovers from a readable refusal', async ({ page }) => {
 	const caseTimeout = test.info().timeout;

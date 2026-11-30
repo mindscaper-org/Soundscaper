@@ -18,6 +18,7 @@ import type { RationalInput } from '../common/editor/timeline-time.ts';
 import { hasOnlyCrossProductHandoffProvenance } from '../common/transfer/cross-product-handoff-provenance.ts';
 import { soundscaperNativePluginFeatureId } from './editor-native-plugin-requirements.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
+import { hasOnlyAudacityClipMetadata, hasOnlyAudacityProjectMetadata, hasOnlyAudacityTrackMetadata, isAudacitySourceMetadata } from './tracktion-audacity-metadata.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 import { isTracktionPlaybackRate, type TracktionEditProjection } from './tracktion-edit-projection.ts';
 import { materializeTracktionFolderState } from './tracktion-folder-snapshot.ts';
@@ -89,7 +90,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.trackFolders)
 			&& !(projectBinOutsideTimeline && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
 		|| (Object.keys(project.opaqueExtensions as object).length
-			&& !(timelineOnly && hasOnlyCrossProductHandoffProvenance(project)))) unsupported('additional project editing data');
+			&& !(timelineOnly && (hasOnlyCrossProductHandoffProvenance(project)
+				|| hasOnlyAudacityProjectMetadata(project.opaqueExtensions))))) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
 	if ([trackPlaylists, sessionSnapshots, subprojects].some((value) => Array.isArray(value) && value.length)) {
 		unsupported('playlists, snapshots or subprojects');
@@ -125,7 +127,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		if (Object.entries(source.opaqueExtensions).some(([key, value]) => {
 			if (!timelineOnly) return true;
 			if (key === 'sampleEditRevision') return typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1;
-			return key !== 'org.soundscaper.local-assistance-audio-v1' && key !== 'org.soundscaper.local-assistance-tts-v1';
+			return key !== 'org.soundscaper.local-assistance-audio-v1' && key !== 'org.soundscaper.local-assistance-tts-v1'
+				&& !isAudacitySourceMetadata(key, value);
 		})) {
 			unsupported('audio source extensions');
 		}
@@ -188,7 +191,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const trackId = nextId();
 		const midiInstrument = legacyMidiInstrument(track, timelineOnly);
 		const instrument = midiInstrument === 'source' ? undefined : midiInstrument;
-		if (!midiInstrument && Object.keys(track.opaqueExtensions).length) unsupported('track extensions');
+		if (!midiInstrument && Object.keys(track.opaqueExtensions).length
+			&& !(timelineOnly && hasOnlyAudacityTrackMetadata(track.opaqueExtensions))) unsupported('track extensions');
 		const source = { kind: 'track', id: track.id } as const;
 		const plugins = stripPlugins(source, track, widths.tracks.get(track.id) ?? project.masterChannels);
 		const trackClips = (!previewTracks || previewTracks.has(track.id) ? track.clipIds : []).map((clipId) => {
@@ -325,9 +329,10 @@ function waveClip(clip: AudioClipLeaf, { source, path }: EditMedia, project: Aud
 	const { sampleRate } = project;
 	const { durationFrames, timelineStartFrame, gain } = clip;
 	if (durationFrames === undefined || timelineStartFrame === undefined) unsupported('unresolved audio clips');
+	if (!timelineOnly && clip.stretchToTempo) unsupported('automatic clip tempo matching in native Edit conversion');
 	const extensions = readClipLoop(clip) ? withoutClipLoop(clip.opaqueExtensions) : clip.opaqueExtensions;
 	if (clip.avLinkId || (!timelineOnly && clip.binItemId)
-		|| Object.keys(extensions).length) unsupported('audio clip processing or links');
+		|| (Object.keys(extensions).length && !(timelineOnly && hasOnlyAudacityClipMetadata(extensions)))) unsupported('audio clip processing or links');
 	if (playbackRate !== 1 && (timelineStartFrame + durationFrames) / sampleRate / playbackRate > 48 * 3600) {
 		unsupported('a playback timeline longer than 48 hours');
 	}
