@@ -86,7 +86,7 @@ export function ExportDialog({
 	const downloadRef = useRef(null);
 	const startedDownloadUrl = useRef(snapshot.export?.output?.url || null);
 	currentOperationOwner.current = operationOwner;
-	const desktop = fileService?.isDesktop === true;
+	const desktop = fileService?.isDesktop === true || fileService?.desktopAudioCodecsAvailable === true;
 	const projectChannelCount = snapshot.project?.masterChannels || 2;
 	const availability = useDesktopExportAvailability(fileService, isOpen, operationOwner, settings, projectChannelCount);
 	const presetKind = isVideoExportDialogFormat(settings.format) ? 'video' : 'audio';

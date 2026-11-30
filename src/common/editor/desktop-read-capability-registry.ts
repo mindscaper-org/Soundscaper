@@ -20,3 +20,23 @@ export function desktopReadCapabilityIdFor(media: unknown): string | null {
 	if (!media || typeof media !== 'object') return null;
 	return capabilityIds.get(media) ?? null;
 }
+
+export function nameDesktopReadBlob(blob: Blob, descriptor: Readonly<{
+	id: string; name?: string; mimeType?: string; lastModified?: number;
+}>, FileConstructor: typeof File | undefined): File | Blob {
+	const timestamp = Number(descriptor.lastModified);
+	const lastModified = Number.isSafeInteger(timestamp) && timestamp >= 0 ? timestamp : Date.now();
+	const name = descriptor.name || 'desktop-file';
+	if (typeof FileConstructor === 'function') {
+		const type = descriptor.mimeType || blob.type || 'application/octet-stream';
+		const file = new FileConstructor([blob], name, { type, lastModified });
+		registerDesktopReadCapability(file, descriptor.id);
+		return file;
+	}
+	Object.defineProperties(blob, {
+		name: { value: name, configurable: true },
+		lastModified: { value: lastModified, configurable: true },
+	});
+	registerDesktopReadCapability(blob, descriptor.id);
+	return blob;
+}

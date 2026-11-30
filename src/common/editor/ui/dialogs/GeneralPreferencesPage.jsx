@@ -149,6 +149,10 @@ export default function GeneralPreferencesPage({
 				<>
 					<Separator />
 					<DesktopUpdatePreferencesPanel fileService={fileService} copy={copy} run={run} />
+				</>
+			)}
+			{(fileService.isDesktop || fileService.desktopFfmpegPreferencesAvailable) && (
+				<>
 					<Separator />
 					<DesktopFfmpegPreferencePanel fileService={fileService} copy={copy} />
 				</>

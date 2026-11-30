@@ -5,6 +5,7 @@ interface EncodedAudio { readonly name: string; readonly bytes: ArrayBuffer }
 interface InputFile { readonly name: string; readonly size: number; arrayBuffer(): Promise<ArrayBuffer>; slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> } }
 export interface MacroAudioInputFileService {
 	readonly isDesktop: boolean;
+	readonly desktopAudioFilesAvailable?: boolean;
 	chooseFiles(request: { purpose: string; multiple?: boolean }): Promise<unknown[]>;
 	withReadDescriptors(descriptors: unknown[], options: { signal: AbortSignal }, consume: (files: readonly InputFile[]) => Promise<EncodedAudio>): Promise<EncodedAudio>;
 }
@@ -21,7 +22,7 @@ export function createMacroAudioInputResolver(
 	const selected = new Map<string, Promise<EncodedAudio>>();
 	return async (keyValue, sampleRate, signal) => {
 		signal.throwIfAborted();
-		if (!fileService.isDesktop) throw new Error('Input audio files for macro programs require the desktop app.');
+		if (!fileService.isDesktop && !fileService.desktopAudioFilesAvailable) throw new Error('Input audio files for macro programs require the desktop app.');
 		const key = macroAudioInputKey(keyValue);
 		let encoded = selected.get(key);
 		if (!encoded) {

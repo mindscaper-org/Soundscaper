@@ -2,6 +2,8 @@
 
 import { dialog, type BrowserWindow } from 'electron/main';
 
+import { readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
+
 import { IPC, READ_PROFILE_SCAPE_RANGE_V1 } from './constants.js';
 import { registerExternalMediaIpc } from './external-media-ipc.ts';
 import { createPendingProjectDelivery } from './file-associations.js';
@@ -49,14 +51,26 @@ export function registerTracktionProjectFiles({ handle, ownerFor, windowFor, edi
 	handle(IPC.releaseRead, (_event, id) => pendingProjects.afterRelease(reads.release(readId(id), { owner: ownerFor() })));
 	handle(IPC.chooseFiles, async (_event, value) => {
 		const owner = ownerFor();
-		const choice = validateFileChoice({ purpose: 'project' });
-		if (value !== undefined) throw new TypeError('The project picker does not accept arguments.');
-		const result = await dialog.showOpenDialog(windowFor(), { title: 'Open file', properties: ['openFile'], filters: choice.filters });
+		const audio = value === undefined ? null : readClosedDomainRecord(value, 'Tracktion audio picker', ['purpose', 'multiple']);
+		if (audio && (audio.purpose !== 'audio' || typeof audio.multiple !== 'boolean')) {
+			throw new TypeError('Invalid Tracktion audio picker options.');
+		}
+		const choice = validateFileChoice({ purpose: audio ? 'audio' : 'project', multiple: audio?.multiple === true });
+		const result = await dialog.showOpenDialog(windowFor(), { title: audio ? 'Import files' : 'Open file',
+			properties: choice.multiple ? ['openFile', 'multiSelections'] : ['openFile'], filters: choice.filters });
 		if (result.canceled || owner !== ownerFor() || !result.filePaths.length) return [];
-		if (result.filePaths.length !== 1) throw new TypeError('The project picker must return one file.');
-		const descriptor = await register(result.filePaths[0]!, owner);
-		if (owner !== ownerFor()) await throwAfterReadCapabilityRollback(reads, [descriptor], owner, new Error('The project picker document was replaced.'));
-		return [descriptor];
+		if (result.filePaths.length > (choice.multiple ? 100 : 1)) throw new RangeError('Too many audio files were selected.');
+		const descriptors: Awaited<ReturnType<typeof register>>[] = [];
+		try {
+			for (const path of result.filePaths) {
+				descriptors.push(audio ? relocate(await registerSelectedReadCapability(reads, path, { owner, purpose: 'audio' })) : await register(path, owner));
+				if (owner !== ownerFor()) throw new Error('The file picker document was replaced.');
+			}
+			return descriptors;
+		} catch (error) {
+			for (const descriptor of descriptors) if (descriptor.originalFile) originals.release(descriptor.originalFile.id, { owner });
+			return await throwAfterReadCapabilityRollback(reads, descriptors, owner, error);
+		}
 	});
 	registerExternalMediaIpc({ channels: IPC, ownerFor, acceptsFile,
 		readCapabilities: {

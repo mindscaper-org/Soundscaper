@@ -16,7 +16,7 @@ import {
 import { createDesktopScapeArchiveByteSource } from './desktop-scape-archive-byte-source.ts';
 import { createDesktopHelperVideoTimingProbe } from './desktop-helper-video-timing-probe.ts';
 import { createDesktopLinkedOriginalAccess } from './desktop-linked-original-port.ts';
-import { desktopReadCapabilityIdFor, registerDesktopReadCapability } from './desktop-read-capability-registry.ts';
+import { desktopReadCapabilityIdFor, nameDesktopReadBlob, registerDesktopReadCapability } from './desktop-read-capability-registry.ts';
 import { readSourceWithRecovery } from './storage/source-read-recovery.ts';
 import { releaseDownloadObjectUrl } from './object-url-revoke.ts';
 import { createDesktopLinkedVideoOriginalAccess } from './storage/desktop-linked-video-original-port.ts';
@@ -70,7 +70,12 @@ export function createAudioEditorFileService(options = {}) {
 		kind: isDesktop ? 'desktop' : 'browser',
 		isDesktop,
 		desktopProjectFilesAvailable: typeof linkedMediaBridge?.chooseProjectFiles === 'function',
+		desktopAudioFilesAvailable: typeof linkedMediaBridge?.chooseAudioFiles === 'function',
+		desktopMacroFilesAvailable: typeof linkedMediaBridge?.chooseAudioFiles === 'function'
+			&& typeof linkedMediaBridge?.prepareBatchSaveTarget === 'function',
 		desktopProjectSavingAvailable: Boolean(saveBridge),
+		desktopAudioCodecsAvailable: typeof linkedMediaBridge?.getDesktopAudioCodecCapabilities === 'function',
+		desktopFfmpegPreferencesAvailable: typeof linkedMediaBridge?.getExternalFfmpegStatus === 'function',
 		desktopWindowClosingAvailable: typeof linkedMediaBridge?.onCloseRequested === 'function',
 		signalProjectOpenReady: () => linkedMediaBridge?.signalProjectOpenReady?.(),
 		browserProjectPickerAvailable: !isDesktop && typeof scope.showOpenFilePicker === 'function',
@@ -116,10 +121,10 @@ export function createAudioEditorFileService(options = {}) {
 		chooseSesxMediaFolder: (request) => bridge?.chooseSesxMediaFolder?.(request) ?? Promise.resolve({ status: 'cancelled' }),
 		releaseSesxSession: (sessionReadId) => bridge?.releaseSesxSession?.(sessionReadId) ?? Promise.resolve(false),
 		chooseSaveTarget,
-		chooseBatchSaveDirectory: (suggestedNames = []) => bridge?.chooseBatchSaveDirectory?.({ suggestedNames }) ?? null,
-		planBatchSaveOutputs: (batchId, suggestedNames) => bridge?.planBatchSaveOutputs?.({ batchId, suggestedNames }) ?? null,
-		prepareBatchSaveTarget: (batchId, index) => bridge?.prepareBatchSaveTarget?.({ batchId, index }) ?? null,
-		releaseBatchSaveDirectory: (batchId) => bridge?.releaseBatchSaveDirectory?.(batchId),
+		chooseBatchSaveDirectory: (suggestedNames = []) => linkedMediaBridge?.chooseBatchSaveDirectory?.({ suggestedNames }) ?? null,
+		planBatchSaveOutputs: (batchId, suggestedNames) => linkedMediaBridge?.planBatchSaveOutputs?.({ batchId, suggestedNames }) ?? null,
+		prepareBatchSaveTarget: (batchId, index) => linkedMediaBridge?.prepareBatchSaveTarget?.({ batchId, index }) ?? null,
+		releaseBatchSaveDirectory: (batchId) => linkedMediaBridge?.releaseBatchSaveDirectory?.(batchId),
 		prepareSave,
 		writeFile,
 		saveFile,
@@ -127,16 +132,16 @@ export function createAudioEditorFileService(options = {}) {
 		signalReady: () => linkedMediaBridge?.signalReady?.(),
 		respondToClose: (request) => linkedMediaBridge?.respondToClose?.(request),
 		setLocale: (locale) => bridge?.setLocale?.(locale),
-		getExternalFfmpegStatus: () => bridge?.getExternalFfmpegStatus?.() ?? null,
-		chooseExternalFfmpeg: () => bridge?.chooseExternalFfmpeg?.() ?? null,
-		clearExternalFfmpeg: () => bridge?.clearExternalFfmpeg?.() ?? null,
-		rescanExternalFfmpeg: () => bridge?.rescanExternalFfmpeg?.() ?? null,
-		installExternalFfmpeg: () => bridge?.installExternalFfmpeg?.() ?? null,
-		getDesktopAudioCodecCapabilities: (request) => bridge?.getDesktopAudioCodecCapabilities?.(request) ?? null,
+		getExternalFfmpegStatus: () => linkedMediaBridge?.getExternalFfmpegStatus?.() ?? null,
+		chooseExternalFfmpeg: () => linkedMediaBridge?.chooseExternalFfmpeg?.() ?? null,
+		clearExternalFfmpeg: () => linkedMediaBridge?.clearExternalFfmpeg?.() ?? null,
+		rescanExternalFfmpeg: () => linkedMediaBridge?.rescanExternalFfmpeg?.() ?? null,
+		installExternalFfmpeg: () => linkedMediaBridge?.installExternalFfmpeg?.() ?? null,
+		getDesktopAudioCodecCapabilities: (request) => linkedMediaBridge?.getDesktopAudioCodecCapabilities?.(request) ?? null,
 		getDesktopVideoExportCapabilities: () => bridge?.getDesktopVideoExportCapabilities?.() ?? null,
-		runDesktopAudioCodecStreamCommand: (request) => bridge?.runDesktopAudioCodecStreamCommand?.(request) ?? null,
-		runDesktopAudioCodecOperation: (request) => bridge?.runDesktopAudioCodecOperation?.(request) ?? null,
-		cancelDesktopAudioCodecOperation: (requestId) => bridge?.cancelDesktopAudioCodecOperation?.(requestId) ?? null,
+		runDesktopAudioCodecStreamCommand: (request) => linkedMediaBridge?.runDesktopAudioCodecStreamCommand?.(request) ?? null,
+		runDesktopAudioCodecOperation: (request) => linkedMediaBridge?.runDesktopAudioCodecOperation?.(request) ?? null,
+		cancelDesktopAudioCodecOperation: (requestId) => linkedMediaBridge?.cancelDesktopAudioCodecOperation?.(requestId) ?? null,
 		beginDesktopVideoCodecOperation: (request) => bridge?.beginDesktopVideoCodecOperation?.(request) ?? null,
 		writeDesktopVideoCodecInput: (request) => bridge?.writeDesktopVideoCodecInput?.(request) ?? null,
 		closeDesktopVideoCodecInput: (request) => bridge?.closeDesktopVideoCodecInput?.(request) ?? null,
@@ -159,6 +164,7 @@ export function createAudioEditorFileService(options = {}) {
 	});
 	async function chooseFiles(request = {}) {
 		const descriptors = !bridge && request.purpose === 'project' ? await linkedMediaBridge?.chooseProjectFiles?.()
+			: !bridge && request.purpose === 'audio' ? await linkedMediaBridge?.chooseAudioFiles?.(request.multiple === true)
 			: await bridge?.chooseFiles?.({
 				purpose: normalizePurpose(request.purpose, ['project', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut']),
 				...(request.multiple ? { multiple: true } : {}),
@@ -175,7 +181,7 @@ export function createAudioEditorFileService(options = {}) {
 			if (!isReadDescriptor(descriptor)) throw new TypeError('A valid desktop read descriptor is required.');
 			assertDesktopMaterializedReadProfile(descriptor);
 			const blob = await materializeReadDescriptor(descriptor, request.signal);
-			const file = createNamedFile(blob, descriptor, scope); registerOriginal(file, descriptor); await externalMediaFiles.capture(file, descriptor.id); return file;
+			const file = nameDesktopReadBlob(blob, descriptor, scope.File || globalThis.File); registerOriginal(file, descriptor); await externalMediaFiles.capture(file, descriptor.id); return file;
 		}), false);
 	}
 	async function withReadDescriptors(descriptors, request = {}, consume) {
@@ -206,7 +212,7 @@ export function createAudioEditorFileService(options = {}) {
 					files.push(selectedRanges.createDesktopSelectedRangeBlob(descriptor, { fetch: fetchFile, signal: request.signal }));
 				} else {
 					const blob = await materializeReadDescriptor(descriptor, request.signal);
-					files.push(createNamedFile(blob, descriptor, scope));
+					files.push(nameDesktopReadBlob(blob, descriptor, scope.File || globalThis.File));
 				}
 			}
 			try { for (const [index, file] of files.entries()) { registerOriginal(file, descriptors[index]); await externalMediaFiles.capture(file, descriptors[index].id); } return await consume(Object.freeze(files)); }
@@ -505,28 +511,6 @@ function uniqueReadIds(descriptors) {
 		.map((descriptor) => descriptor?.id)
 		.filter((id) => id != null)
 		.map(String))];
-}
-
-function createNamedFile(blob, descriptor, scope) {
-	const FileConstructor = scope.File || globalThis.File;
-	const descriptorTimestamp = Number(descriptor.lastModified);
-	const options = {
-		type: descriptor.mimeType || blob.type || 'application/octet-stream',
-		lastModified: Number.isSafeInteger(descriptorTimestamp) && descriptorTimestamp >= 0
-			? descriptorTimestamp
-			: Date.now(),
-	};
-	if (typeof FileConstructor === 'function') {
-		const file = new FileConstructor([blob], descriptor.name || 'desktop-file', options);
-		registerDesktopReadCapability(file, descriptor.id);
-		return file;
-	}
-	Object.defineProperties(blob, {
-		name: { value: descriptor.name || 'desktop-file', configurable: true },
-		lastModified: { value: options.lastModified, configurable: true },
-	});
-	registerDesktopReadCapability(blob, descriptor.id);
-	return blob;
 }
 
 function toBlob(input, mimeType) {

@@ -13,6 +13,7 @@ import { WorkspacePanelOverlayPortal } from './WorkspacePanelOverlayPortal.tsx';
 import MacrosPalettePanel from './MacrosPalettePanel.tsx';
 
 const MacroManager = lazyEditorModule(() => import('../inspector/AudioEditorMacroManagerDialog.jsx'));
+const MacroFileBatchDialog = lazyEditorModule(() => import('../dialogs/MacroFileBatchDialog.tsx'));
 
 export default function MacrosPaletteWorkspacePanel(props) {
 	return <PaletteSession key={editorProjectEditSessionKey(props.controller, props.snapshot.project?.id)} {...props} />;
@@ -22,6 +23,7 @@ function PaletteSession({ controller, snapshot, copy, locale, fileService, run }
 	const host = useRef(null);
 	const [manager, setManager] = useState(null);
 	const [draft, setDraft] = useState(null);
+	const [batch, setBatch] = useState(null);
 	const macros = snapshot.macros?.library || [];
 	const scripts = snapshot.macros?.scripts || [];
 	const blocked = !snapshot.project || selectAudioEditorEditBlock(snapshot).blocked;
@@ -53,14 +55,17 @@ function PaletteSession({ controller, snapshot, copy, locale, fileService, run }
 				const script = scripts.find((candidate) => candidate.id === entry.id);
 				if (!script) return;
 				return controller.actions.macros.runScript({ scriptId: script.id, name: script.name, source: script.source,
-					...(fileService?.isDesktop ? { resolveAudioInput: createMacroAudioInputResolver(fileService,
+					...(fileService?.isDesktop || fileService?.desktopAudioFilesAvailable ? { resolveAudioInput: createMacroAudioInputResolver(fileService,
 						(bytes, sampleRate) => controller.engine.decodeAudioData(bytes, { sampleRate })) } : {}) });
 			})} />
 		<WorkspacePanelOverlayPortal target={host.current?.closest('[data-audio-editor]')}>
 			<Suspense fallback={<p role="status">{copy.loading}</p>}>
 				{manager && <MacroManager isOpen productId={snapshot.productId} controller={controller} snapshot={snapshot}
 					copy={copy} locale={locale} fileService={fileService} draft={draft} onDraftChange={setDraft}
-					initialScriptId={manager.scriptId} onClose={() => setManager(null)} />}
+					initialScriptId={manager.scriptId} onClose={() => setManager(null)}
+					onApplyToFiles={(macro) => { setManager(null); setBatch(macro); }} />}
+				{batch && <MacroFileBatchDialog controller={controller} snapshot={snapshot} copy={copy} fileService={fileService}
+					initialMacro={batch} onClose={() => setBatch(null)} />}
 			</Suspense>
 		</WorkspacePanelOverlayPortal>
 	</div>;

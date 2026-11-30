@@ -34,3 +34,19 @@ test('file service does not invent a browser codec fallback when the preload cal
 	assert.equal(service.runDesktopAudioCodecOperation({}), null);
 	assert.equal(service.cancelDesktopAudioCodecOperation('desktop-audio-request-1'), null);
 });
+
+test('Tracktion’s desktop bridge supplies capability queries, stream commands and FFmpeg preferences', async () => {
+	const service = createAudioEditorFileService({ bridge: null, linkedMediaBridge: {
+		async getDesktopAudioCodecCapabilities(query) { return [{ query }]; },
+		async runDesktopAudioCodecOperation(request) { return { request }; },
+		async cancelDesktopAudioCodecOperation(id) { return id === 'owned'; },
+		async runDesktopAudioCodecStreamCommand(command) { return { command }; },
+		async getExternalFfmpegStatus() { return { state: 'ready' }; },
+	} });
+	assert.equal(service.desktopAudioCodecsAvailable, true);
+	assert.deepEqual(await service.getDesktopAudioCodecCapabilities('flac'), [{ query: 'flac' }]);
+	assert.deepEqual(await service.runDesktopAudioCodecOperation('decode'), { request: 'decode' });
+	assert.equal(await service.cancelDesktopAudioCodecOperation('owned'), true);
+	assert.deepEqual(await service.runDesktopAudioCodecStreamCommand('read'), { command: 'read' });
+	assert.deepEqual(await service.getExternalFfmpegStatus(), { state: 'ready' });
+});

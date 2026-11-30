@@ -231,6 +231,7 @@ export async function openTracktionWindow(options: {
 	}
 	window.once('closed', () => { void dispose().catch(console.error); });
 	try {
+		await assistance?.ready;
 		await window.loadURL(editorUrl);
 	} catch (error) {
 		window.destroy();

@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { EngineProject } from '../common/editor/engine/types.ts';
+import type { ProductAudioMixRenderer } from '../common/editor/engine/product-audio-mix-renderer.ts';
+import type { OpenProductAudioMixStream } from '../common/editor/controller/export/export-snapshot-renderer.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { serializeTracktionOperations, uploadDesktopTracktionArchive, type TracktionDesktopArchiveUpload } from './tracktion-desktop-project-archive.ts';
@@ -20,6 +22,18 @@ interface DesktopPlaybackBridge extends TracktionProjectBridge, Partial<Tracktio
 	writePlaybackArchive: PlaybackUpload['write'];
 	finishPlaybackArchive: PlaybackUpload['finish'];
 	abortPlaybackArchive: PlaybackUpload['abort'];
+}
+
+export function createTracktionEditorRenderers(store: AudioEditorProjectStore, desktopHosted: boolean) {
+	const renderTimeline: ProductAudioMixRenderer = async (...args) => {
+		const { createTracktionAudioMixRenderer } = await import('./tracktion-editor-render.ts');
+		return await createTracktionAudioMixRenderer(store)(...args);
+	};
+	const openTimelineRenderStream: OpenProductAudioMixStream | undefined = desktopHosted ? async request => {
+		const { createTracktionAudioMixStream } = await import('./tracktion-editor-render.ts');
+		return await createTracktionAudioMixStream(store)(request);
+	} : undefined;
+	return { renderTimeline, openTimelineRenderStream };
 }
 
 export function createTracktionEditorPlayback(store: AudioEditorProjectStore): TracktionEditorPlayback & {

@@ -44,7 +44,7 @@ export default function MacroScriptPanel({ controller, copy, script, blocked, on
 				scriptId: script.id,
 				name: script.name,
 				source: script.source,
-				...(fileService?.isDesktop ? { resolveAudioInput: createMacroAudioInputResolver(fileService,
+				...(fileService?.isDesktop || fileService?.desktopAudioFilesAvailable ? { resolveAudioInput: createMacroAudioInputResolver(fileService,
 					(bytes, sampleRate) => controller.engine.decodeAudioData(bytes, { sampleRate })) } : {}),
 			});
 			if (runRef.current !== operation) return;

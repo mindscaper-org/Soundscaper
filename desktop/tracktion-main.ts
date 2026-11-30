@@ -74,7 +74,7 @@ async function start(): Promise<void> {
 	let linkedMedia: TracktionLinkedMedia | undefined;
 	try {
 		const policy = await loadWindowsManagedPolicy({ productId: 'soundscaper' });
-		const assistance = prepared ? await prepareTracktionAssistance(root, profile, policy, storage) : undefined;
+		const assistance = prepared ? await prepareTracktionAssistance(root, resources, profile, policy, storage) : undefined;
 		const libraryEntry = join(editorServicesRoot, 'tracktion-project-library.mjs');
 		const { openTracktionProjectLibrary } = await import(pathToFileURL(libraryEntry).href) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
 		library = await openTracktionProjectLibrary({

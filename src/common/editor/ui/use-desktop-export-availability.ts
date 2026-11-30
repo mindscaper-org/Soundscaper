@@ -9,6 +9,7 @@ import { videoExportPlanFormat } from '../video-export-request-format.ts';
 import type { DesktopVideoExportFormat, DesktopVideoExportFileService } from '../desktop-video-export-capability.ts';
 
 interface FileService extends DesktopVideoExportFileService {
+	readonly desktopAudioCodecsAvailable?: boolean;
 	readonly getDesktopAudioCodecCapabilities?: (query: unknown) => unknown | Promise<unknown>;
 	readonly getExternalFfmpegStatus?: () => unknown | Promise<unknown>;
 	readonly installExternalFfmpeg?: () => unknown | Promise<unknown>;
@@ -24,22 +25,23 @@ export function useDesktopExportAvailability(
 ) {
 	const format = String(settings.format);
 	const desktop = fileService?.isDesktop === true;
+	const desktopAudio = desktop || fileService?.desktopAudioCodecsAvailable === true;
 	const store = useMemo(() => createExportFormatAvailability({
 		readFfmpegStatus: () => fileService?.getExternalFfmpegStatus?.(),
 		...(fileService?.installExternalFfmpeg ? { installFfmpeg: () => fileService.installExternalFfmpeg!() } : {}),
 	}), [fileService]);
 	const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 	const query = useMemo(() => {
-		if (!desktop || !COMPRESSED.has(format)) return null;
+		if (!desktopAudio || !COMPRESSED.has(format)) return null;
 		try {
 			const batch = createDesktopExportCodecQuery(settings, projectChannelCount);
 			return { ...batch, operations: batch.operations.filter(tuple => tuple.format === format) };
 		} catch (error) { return error instanceof Error ? error : new Error(String(error)); }
-	}, [desktop, format, projectChannelCount, settings.sampleRate, settings.channelMapping, settings.channelMatrix,
+	}, [desktopAudio, format, projectChannelCount, settings.sampleRate, settings.channelMapping, settings.channelMatrix,
 		settings.binaural, settings.earLayout, settings.sampleFormat, settings.compressionLevel, settings.quality, settings.bitRate,
 		settings.bitRateMode, settings.averageBitRate, settings.vbrQuality, settings.bitRatePreset, settings.vbrMode]);
 	const selection = useMemo(() => ({ owner, query, format }), [owner, query, format]);
-	const needsCheck = desktop && (COMPRESSED.has(format) || format.startsWith('video-') || format === 'custom-ffmpeg');
+	const needsCheck = (desktopAudio && COMPRESSED.has(format)) || (desktop && (format.startsWith('video-') || format === 'custom-ffmpeg'));
 	useEffect(() => {
 		if (!isOpen || !needsCheck) { store.reset(); return undefined; }
 		void store.check(selection, async () => {
