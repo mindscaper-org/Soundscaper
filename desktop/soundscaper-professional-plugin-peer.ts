@@ -293,7 +293,7 @@ export function createSoundscaperProfessionalPluginPeer(options: Readonly<{
 			const answer = await instance.session.request(OPERATION.vendor, (writer) => {
 				writer.byte(1); writer.text(capability);
 			}).catch((error: unknown) => {
-				if (error instanceof ProfessionalPeerReplyError && STATUS[error.status] === 'unsupported') return null;
+				if (error instanceof UnsupportedProfessionalPeerOperation) return null;
 				throw error;
 			});
 			if (answer === null) return false;
@@ -452,19 +452,16 @@ function readParameter(reader: BinaryReader, index: number): ProfessionalPluginP
 	});
 }
 
-class ProfessionalPeerReplyError extends Error {
-	readonly code: string;
-	constructor(readonly status: number, detail: string) {
-		super(detail);
-		this.code = STATUS[status] ?? 'unsupported';
-	}
+class UnsupportedProfessionalPeerOperation extends Error {
+	readonly code = 'unsupported';
 }
 
 function response(value: Uint8Array, operation: number): BinaryReader {
 	const reader = new BinaryReader(value);
 	if (reader.byte() !== VERSION || reader.byte() !== operation) throw new Error('The isolated peer response is misbound.');
 	const status = reader.unsigned32();
-	if (status !== 0) throw new ProfessionalPeerReplyError(status, reader.text(2_048));
+	if (STATUS[status] === 'unsupported') throw new UnsupportedProfessionalPeerOperation(reader.text(2_048));
+	if (status !== 0) throw Object.assign(new Error(reader.text(2_048)), { code: STATUS[status] ?? 'unsupported' });
 	return new BinaryReader(reader.blob(MAXIMUM_FRAME_BYTES - 16));
 }
 
