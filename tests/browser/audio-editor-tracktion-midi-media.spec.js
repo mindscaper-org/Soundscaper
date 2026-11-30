@@ -14,21 +14,29 @@ import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
 
 test.use({ bypassCSP: true });
 
-test('Source editor can export processed audio on a MIDI instrument track', async ({ page }) => {
+test('Source editor inverts a selection of the same built-in MIDI audio heard on the timeline', async ({ page }) => {
 	const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)], false);
 	await selectInstrument(page, editor, clip, 'sine');
 	const before = await exportSamples(page, editor);
 	assertTone(before, 12_000, 440);
 	const properties = await openSourceMonitor(page, editor, clip);
 	const waveform = properties.getByRole('region', { name: 'Source waveform', exact: true });
-	await waveform.focus();
-	await waveform.press('Control+a');
+	const bounds = await waveform.boundingBox();
+	expect(bounds).not.toBeNull();
+	const y = bounds.y + bounds.height / 2;
+	await page.mouse.move(bounds.x + bounds.width / 4, y);
+	await page.mouse.down();
+	await page.mouse.move(bounds.x + bounds.width * 3 / 4, y, { steps: 4 });
+	await page.mouse.up();
 	await chooseNestedCommandAction(page, editor, 'Effect', ['Special', 'Invert']);
 	await expect(editor.locator('[data-status]')).toHaveText('Applied the Audacity effect.', { timeout: 20_000 });
 	await closeClipProperties(properties);
 	const after = await exportSamples(page, editor);
 	expect(after).toHaveLength(before.length);
-	assertTone(after, 12_000, 440);
+	for (const [start, end, polarity] of [[4_800, 9_600, 1], [16_000, 32_000, -1], [38_400, 43_200, 1]]) {
+		const differences = after.slice(start, end).map((value, index) => Math.abs(value - polarity * before[index + start]));
+		expect(Math.max(...differences)).toBeLessThan(.002);
+	}
 });
 
 test('the existing Reverse control sends synthesized MIDI audio to Tracktion playback and export', async ({ page }) => {

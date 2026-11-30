@@ -18,6 +18,7 @@ import {
 	normalizeAudioSelectionEffectParams,
 } from '../../effects.js';
 import { effectRackLatencyFrames } from '../../engine.js';
+import { productAudioBufferView } from '../../engine/product-audio-mix-renderer.ts';
 import { createStableId } from '../../project.js';
 import { audioTrackChannelCount } from '../../project-audio-factory.js';
 import { createAudioSource } from '../../project-media-factory.ts';
@@ -103,7 +104,7 @@ type SelectionEffectResult = ReturnType<typeof createSelectionEffectResultServic
  * refusing stand-ins owned by this domain.
  */
 export function createEffectsComposition(dependencies: EffectsCompositionDependencies) {
-	const { state, copy, engine, store, taskProgress, absentSubsystem } = dependencies;
+	const { state, copy, engine, store, taskProgress, absentSubsystem, readProductSourceAudio } = dependencies;
 	const requireProject = (): EffectsCompositionProject => {
 		const project = dependencies.getProject();
 		if (!project) throw new Error('Effects require an open project.');
@@ -113,13 +114,16 @@ export function createEffectsComposition(dependencies: EffectsCompositionDepende
 	const assertProject = (token: ReturnType<typeof captureProject>) => dependencies.projectGeneration.assertCurrent(token);
 	const memoryError = () => audacityEffectMemoryError(copy);
 	const effectMemoryLimitBytes = () => effectPeakMemoryLimitBytes(dependencies.isDesktop === true, state.preferences?.advanced?.effectMemoryLimitGiB);
-	const sourceEditor = createSourceEditorEffects<AudioBuffer>({
+	const sourceEditor = createSourceEditorEffects({
 		getProject: dependencies.getCommandProject,
 		publishDocumentSnapshot: dependencies.publishDocumentSnapshot,
-		loadSourceWindow: (source, request) => loadSourceEditorAudioWindow(source, request, { store,
+		readProductSourceAudio,
+		loadSourceWindow: (source, request) => loadSourceEditorAudioWindow(source, request, { store, readProductSourceAudio,
 			buffer: typeof dependencies.sourceBuffers.get === 'function' ? dependencies.sourceBuffers.get(source.id) as AudioBuffer | undefined : undefined }),
 		loadSourceBuffer: async (source) => {
 			if (source.frameCount * source.channelCount * Float32Array.BYTES_PER_ELEMENT > effectMemoryLimitBytes()) throw memoryError();
+			const rendered = await readProductSourceAudio?.(source, { startFrame: 0, endFrame: source.frameCount });
+			if (rendered) return productAudioBufferView({ channels: rendered.channels, sampleRate: source.sampleRate, frameCount: source.frameCount });
 			const cached = typeof dependencies.sourceBuffers.get === 'function'
 				? dependencies.sourceBuffers.get(source.id) as AudioBuffer | undefined : undefined;
 			if (cached) return cached;

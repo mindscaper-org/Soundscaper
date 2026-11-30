@@ -16,6 +16,7 @@ export interface SourceEditorAudioWindow {
 	readonly endFrame: number;
 	readonly channels: readonly Float32Array[];
 }
+export type ReadProductSourceAudio = (source: SourceEditorAudioSource, request: SourceEditorAudioWindowRequest) => Promise<SourceEditorAudioWindow | null>;
 export interface SourceEditorAudioWindowStore extends Partial<StoredSourceReader> {
 	getSourceMetadata?(sourceId: string): Promise<unknown> | unknown;
 }
@@ -25,6 +26,7 @@ const MAXIMUM_SOURCE_WINDOW_FRAMES = 262_144;
 export async function loadSourceEditorAudioWindow(source: SourceEditorAudioSource, request: SourceEditorAudioWindowRequest, options: {
 	readonly store?: SourceEditorAudioWindowStore;
 	readonly buffer?: AudioBufferLike;
+	readonly readProductSourceAudio?: ReadProductSourceAudio;
 }): Promise<SourceEditorAudioWindow | null> {
 	throwIfAborted(request.signal);
 	const { startFrame, endFrame } = request;
@@ -32,6 +34,9 @@ export async function loadSourceEditorAudioWindow(source: SourceEditorAudioSourc
 		throw new RangeError('A source audio window requires a valid native sample range.');
 	}
 	if (endFrame - startFrame > MAXIMUM_SOURCE_WINDOW_FRAMES) return null;
+	const rendered = await options.readProductSourceAudio?.(source, request);
+	throwIfAborted(request.signal);
+	if (rendered) return rendered;
 	const buffer = options.buffer;
 	if (buffer) return { sourceId: source.id, startFrame, endFrame,
 		channels: Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel).slice(startFrame, endFrame)) };

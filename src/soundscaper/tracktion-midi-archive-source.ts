@@ -5,9 +5,13 @@ import { isTracktionOscillator } from './tracktion-midi-audition-contract.ts';
 
 /** Bake the same continuous 4OSC source that Tracktion uses for clip transforms. */
 export const renderTracktionMidiArchiveSource: RenderGeneratedMidi = (record, signal) =>
-	isTracktionOscillator(record.midiRecipe.instrument) ? readTracktionMidiArchiveSource(record, signal) : null;
+	renderTracktionMidiSource(record, signal);
 
-async function* readTracktionMidiArchiveSource(record: GeneratedMidiSource, signal = new AbortController().signal) {
+export function renderTracktionMidiSource(record: GeneratedMidiSource, signal?: AbortSignal, endFrame = record.frameCount) {
+	return isTracktionOscillator(record.midiRecipe.instrument) ? readTracktionMidiSource(record, endFrame, signal) : null;
+}
+
+async function* readTracktionMidiSource(record: GeneratedMidiSource, endFrame: number, signal = new AbortController().signal) {
 	const [{ createAudioSource }, { createTracktionGeneratedMidiEdit }, { desktopRenderBridge },
 		{ openTracktionMidiWaveChunks, tracktionMidiSourceChunks }] = await Promise.all([
 		import('../common/editor/project-media-factory.ts'), import('./tracktion-generated-midi-source.ts'),
@@ -17,17 +21,20 @@ async function* readTracktionMidiArchiveSource(record: GeneratedMidiSource, sign
 	const { id, frameCount, channelCount, chunkFrames, midiRecipe: { sampleRate } } = record;
 	if (!id || typeof frameCount !== 'number' || !Number.isSafeInteger(frameCount) || frameCount < 1
 		|| (channelCount !== 1 && channelCount !== 2) || typeof chunkFrames !== 'number'
-		|| !Number.isSafeInteger(chunkFrames) || chunkFrames < 1) throw new Error('The Tracktion MIDI source geometry is invalid.');
+		|| !Number.isSafeInteger(chunkFrames) || chunkFrames < 1 || !Number.isSafeInteger(endFrame) || endFrame < 1 || endFrame > frameCount) {
+		throw new Error('The Tracktion MIDI source geometry is invalid.');
+	}
 	const source = createAudioSource({ id, storageKey: id, frameCount, channelCount, chunkFrames, sampleRate });
 	const dry = createTracktionGeneratedMidiEdit(source, record);
-	if (!dry) throw new Error('Tracktion could not prepare the MIDI source for saving.');
+	if (!dry) throw new Error('Tracktion could not prepare the MIDI source.');
+	const outputSource = endFrame === frameCount ? source : { ...source, frameCount: endFrame };
 	if (desktopRenderBridge()) {
 		const [{ openDesktopTracktionMidiWave }, { isTracktionSnapshotRenderRange }] = await Promise.all([
 			import('./tracktion-desktop-generated-midi.ts'), import('./tracktion-snapshot-render-contract.ts'),
 		]);
-		const output = await openDesktopTracktionMidiWave(source, dry, signal, isTracktionSnapshotRenderRange(0, frameCount));
+		const output = await openDesktopTracktionMidiWave(outputSource, dry, signal, isTracktionSnapshotRenderRange(0, endFrame));
 		try {
-			const chunks = await openTracktionMidiWaveChunks(source, output.file, signal);
+			const chunks = await openTracktionMidiWaveChunks(outputSource, output.file, signal);
 			yield* chunks(signal);
 		} finally { await output.dispose(); }
 		return;
@@ -35,8 +42,8 @@ async function* readTracktionMidiArchiveSource(record: GeneratedMidiSource, sign
 	const [{ openWebTracktionMidiStream }, { tracktionPcmPacketFrames }] = await Promise.all([
 		import('./tracktion-web-generated-midi.ts'), import('./tracktion-pcm-stream.ts'),
 	]);
-	if (tracktionPcmPacketFrames % chunkFrames !== 0) throw new Error('The Tracktion MIDI archive chunk size is invalid.');
-	const stream = await openWebTracktionMidiStream(source, dry, signal);
+	if (tracktionPcmPacketFrames % chunkFrames !== 0) throw new Error('The Tracktion MIDI source chunk size is invalid.');
+	const stream = await openWebTracktionMidiStream(outputSource, dry, signal);
 	try {
 		let offset = 0;
 		for await (const channels of stream.chunks) {

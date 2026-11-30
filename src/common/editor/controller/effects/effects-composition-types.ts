@@ -95,6 +95,7 @@ export type EffectsCompositionEngine = Pick<EnginePublicApi,
 
 export interface EffectsCompositionDependencies {
 	readonly importMidiDocument?: import('../../assistance/music-transcription-v1.ts').MusicMidiImporter;
+	readonly readProductSourceAudio?: import('./internal/source-editor-audio-window.ts').ReadProductSourceAudio;
 	readonly isDesktop?: boolean;
 	readonly beginResultTransaction: () => Pick<MacroTransaction<unknown>, 'commit' | 'rollback'>;
 	readonly pauseSourcePreview?: () => void;

@@ -2,7 +2,7 @@
 
 import type { AudioBufferLike } from '../../source/source-audio.ts';
 import type { EffectSelectionProject, EffectTarget } from '../effect-selection-service.ts';
-import type { SourceEditorAudioWindow, SourceEditorAudioWindowRequest } from './source-editor-audio-window.ts';
+import type { ReadProductSourceAudio, SourceEditorAudioWindow, SourceEditorAudioWindowRequest } from './source-editor-audio-window.ts';
 import { SOURCE_CHUNK_FRAMES } from '../../../source-pcm-contract.ts';
 import { raceAbortableRead } from '../../../../foundation/abort-race.ts';
 import { roundRational } from '../../../timeline-time.ts';
@@ -26,6 +26,7 @@ interface Dependencies<Buffer extends AudioBufferLike> {
 	readonly getProject: () => EffectSelectionProject;
 	readonly loadSourceBuffer: (source: SourceEditorAudioSource) => Promise<Buffer | null>;
 	readonly loadSourceWindow?: (source: SourceEditorAudioSource, request: SourceEditorAudioWindowRequest) => Promise<SourceEditorAudioWindow | null>;
+	readonly readProductSourceAudio?: ReadProductSourceAudio;
 	readonly publishDocumentSnapshot: () => void;
 }
 interface SelectedSource extends SourceEditorSelection {
@@ -131,13 +132,13 @@ export function createSourceEditorEffects<Buffer extends AudioBufferLike>(depend
 		const current = dependencies.getProject();
 		return !request.signal?.aborted && current.id === project.id && current.clips.some(item => item.id === clipId && item.sourceId === source.id) ? result : null;
 	}
-	async function renderRange(trackId: string, startFrame: number, endFrame: number): Promise<Float32Array[] | null> {
+	async function renderRange(trackId: string, startFrame: number, endFrame: number, signal?: AbortSignal | null): Promise<Float32Array[] | null> {
 		const selected = target();
 		if (!selected?.sourceId || selected.track.id !== trackId) return null;
 		const sourceId = selected.sourceId;
 		const source = findSource(dependencies.getProject(), sourceId);
 		if (!source) throw new RangeError('The selected source is no longer available.');
-		const windowed = await readWindows(source, startFrame, endFrame);
+		const windowed = await readWindows(source, startFrame, endFrame, signal);
 		if (windowed) return windowed;
 		const buffer = await readSource(sourceId);
 		return Array.from({ length: buffer.numberOfChannels }, (_, index) => {
@@ -152,7 +153,16 @@ export function createSourceEditorEffects<Buffer extends AudioBufferLike>(depend
 		signal?.throwIfAborted();
 		const loadSourceWindow = dependencies.loadSourceWindow;
 		if (!loadSourceWindow) return null;
+		const first = Math.max(0, startFrame), last = Math.min(endFrame, source.frameCount);
+		const request = { startFrame: first, endFrame: last, ...(signal ? { signal } : {}) };
+		const rendered = first < last && await dependencies.readProductSourceAudio?.(source, request);
+		signal?.throwIfAborted();
+		if (rendered && first === startFrame && last === endFrame) return [...rendered.channels];
 		const output = Array.from({ length: source.channelCount }, () => new Float32Array(endFrame - startFrame));
+		if (rendered) {
+			for (let channel = 0; channel < output.length; channel++) output[channel]!.set(rendered.channels[channel]!, first - startFrame);
+			return output;
+		}
 		let available = true;
 		for (let from = Math.max(0, startFrame); from < Math.min(source.frameCount, endFrame); from += SOURCE_CHUNK_FRAMES) {
 			const to = Math.min(source.frameCount, endFrame, from + SOURCE_CHUNK_FRAMES);

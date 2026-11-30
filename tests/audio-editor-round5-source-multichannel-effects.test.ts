@@ -68,3 +68,28 @@ test('source and timeline processing keep the bounded native layout', async () =
 		assert.equal(harness.events.commits.length, 0);
 	}
 });
+
+test('a product source render can supply a padded effect input in one cancellable read', async () => {
+	const source = createAudioSource({ id: 'midi', frameCount: 6, channelCount: 1, sampleRate: 48_000 });
+	const clip = createAudioClip({ id: 'clip', sourceId: source.id, sourceDurationFrames: 6, durationFrames: 6 });
+	const project = createSoundscaperProject({ sources: [source], clips: [clip],
+		tracks: [createAudioTrack({ id: 'track', clipIds: [clip.id] })] });
+	const abort = new AbortController();
+	const sourceEditor = createSourceEditorEffects({
+		getProject: () => projectForRuntimeConsumers(project) as unknown as EffectSelectionProject,
+		async loadSourceWindow() { throw new Error('Unexpected stored source window'); },
+		async loadSourceBuffer() { throw new Error('Unexpected stored source buffer'); },
+		async readProductSourceAudio(source, range) {
+			assert.deepEqual(range, { startFrame: 0, endFrame: 6, signal: abort.signal });
+			return { ...range, sourceId: source.id, channels: [Float32Array.of(1, 2, 3, 4, 5, 6)] };
+		},
+		publishDocumentSnapshot() {},
+	});
+	sourceEditor.setSourceSelection({ clipId: clip.id, startFrame: 0, endFrame: 6 });
+	const selected = sourceEditor.target();
+	assert.ok(selected);
+	assert.deepEqual(await sourceEditor.renderRange(selected.track.id, -2, 8, abort.signal),
+		[Float32Array.of(0, 0, 1, 2, 3, 4, 5, 6, 0, 0)]);
+	abort.abort();
+	await assert.rejects(sourceEditor.renderRange(selected.track.id, -2, 8, abort.signal), { name: 'AbortError' });
+});

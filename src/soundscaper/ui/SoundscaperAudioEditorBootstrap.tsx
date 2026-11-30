@@ -111,6 +111,10 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 			} }),
 			renderProductAudioMix: renderTimeline,
 			openProductAudioMixStream: openTimelineRenderStream,
+			async readProductSourceAudio(source, range) {
+				const { readTracktionSourceAudio } = await import('../tracktion-source-editor-audio.ts');
+				return await readTracktionSourceAudio(store, source, range);
+			},
 			...(deliveryBridge && { bindSoundscaperPersistentDeliveryRuntime: runtime => { deliveryExport = runtime; } }),
 		});
 		const delivery = deliveryBridge && deliveryExport && createSoundscaperPersistentDeliveryControllerComposition({

@@ -62,7 +62,7 @@ export function createEffectAudioService<Buffer = EffectAudioBuffer>(runtime: Ef
 		const project = runtime.getProject();
 		const token = runtime.captureProject();
 		if (runtime.renderSourceRange) {
-			const sourceChannels = await runtime.renderSourceRange(trackId, startFrame, endFrame);
+			const sourceChannels = await runtime.renderSourceRange(trackId, startFrame, endFrame, signal);
 			signal?.throwIfAborted();
 			runtime.assertProject(token);
 			if (sourceChannels) return sourceChannels;
