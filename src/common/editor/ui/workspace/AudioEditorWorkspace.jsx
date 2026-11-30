@@ -162,7 +162,7 @@ const DEFERRED_WEB_VCR_PANEL_ID = 'web-vcr'; export default function AudioEditor
 	const blocked = busyBlock.blocked;
 	const editBlocked = editBlock.blocked;
 	const handoffBlocked = handoffBlock.blocked;
-	const displayAudioSupported = fileService.isDesktop
+	const displayAudioSupported = fileService.isDesktop || fileService.desktopHostAvailable
 		? desktopEnvironment?.capabilities?.displayAudio === true
 		: supportsDisplayAudioCapture();
 	const selectedClip = project?.clips.find((clip) => clip.id === snapshot.selectedClipId) || null;

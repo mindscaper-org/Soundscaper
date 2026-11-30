@@ -4,7 +4,7 @@ import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { shell } from 'electron';
-import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, session, utilityProcess } from 'electron/main';
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, protocol, safeStorage, session, utilityProcess } from 'electron/main';
 
 import { readClosedDomainArray, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import { SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS } from '../src/soundscaper/editor-native-plugin-state.ts';
@@ -19,6 +19,7 @@ import { enforceManagedIpc, installManagedRequestPolicy } from './managed-networ
 import type { ManagedPolicy } from './managed-policy.ts';
 import { registerDesktopMcpMain } from './mcp-main-registration.ts';
 import { serveStaticFile } from './protocol.js';
+import { configureSoundscaperCaptureSessionSecurityV1, type SoundscaperCaptureSessionSecuritySession } from './soundscaper-capture-session-security.ts';
 import { tracktionAiDenoiseHost } from './tracktion-ai-denoise-port.ts';
 import { registerTracktionAraIpc, type TracktionAraRuntime } from './tracktion-ara-ipc.ts';
 import type { TracktionAssistance } from './tracktion-assistance.ts';
@@ -167,6 +168,12 @@ export async function openTracktionWindow(options: {
 		},
 	};
 	const { handle } = createTrustedDesktopIpc({ ipcMain, ...trust });
+	const captureSecurity = options.shell && configureSoundscaperCaptureSessionSecurityV1({
+		productId: 'soundscaper', platform: process.platform, trustedOrigin: editorOrigin,
+		windowFor: trust.windowFor, isEditorDocumentUrl: url => url === editorUrl,
+		session: browserSession as unknown as SoundscaperCaptureSessionSecuritySession,
+		desktopCapturer: { getSources: options => desktopCapturer.getSources({ ...options, types: [...options.types] }) },
+	});
 	const host = options.shell?.register(window, editorUrl, handle);
 	handle(IPC.windowCloseReady, () => { closeReady = true; });
 	handle(IPC.respondToClose, (_event, value) => {
@@ -280,6 +287,7 @@ export async function openTracktionWindow(options: {
 		if (blenderPreload) browserSession.unregisterPreloadScript(blenderPreload);
 		if (shellPreload) browserSession.unregisterPreloadScript(shellPreload);
 		host?.dispose();
+		captureSecurity?.dispose();
 		sharing?.dispose();
 		ara.dispose();
 		documentLifetime.abort();

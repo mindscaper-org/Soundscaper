@@ -51,7 +51,7 @@ export async function prepareTracktionDesktopShell(options: ShellOptions) {
 			handle(IPC.environment, () => ({
 				platform: process.platform, arch: process.arch, version, development, locale: settings.snapshot().locale,
 				managedPreferences: { launchId: managedLaunchId, preferences: policy.editorPreferences },
-				supportedLocales: [...SUPPORTED_LOCALES], capabilities: { displayAudio: false },
+				supportedLocales: [...SUPPORTED_LOCALES], capabilities: { displayAudio: process.platform === 'win32' },
 				runtimeVersions: { electron: process.versions.electron, chromium: process.versions.chrome, node: process.versions.node },
 			}));
 			handle(IPC.windowAction, (_event, action) => runAction(action));
