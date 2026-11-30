@@ -23,6 +23,8 @@ test('the editor applies managed launch preferences from the scoped desktop host
 	await controller.ready;
 	const preferences = controller.getSnapshot().preferences as ReturnType<typeof createAudioEditorPreferencesV1>;
 	assert.equal(preferences.appearance.theme, 'dark');
+	assert.equal(preferences.performance.optimizeFor, 'speed');
+	assert.equal(preferences.waveformDisplay.renderer, 'gpu');
 });
 
 test('managed presets reset selected preferences on each launch and permit session changes', async () => {

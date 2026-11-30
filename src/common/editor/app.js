@@ -152,7 +152,7 @@ export function createAudioEditorController(_root = null, options = {}) {
 		copy, onPosition: updatePlayhead, onMeter: bindings.updateMeters, onState: bindings.updateTransportState,
 		setStatus: bindings.setStatus, updateExportProgress: bindings.updateExportProgress, getPlaybackOutputDevice: () => state.preferredOutputDeviceId,
 	});
-	const defaultOptimizationMode = fileService.isDesktop ? 'speed' : 'memory', defaultWaveformRenderer = fileService.isDesktop ? 'gpu' : undefined, sessionController = bindSessionHistoryAdmission(rawSessionController, (value) => projectRuntime.createHistory(value).present);
+	const desktopHost = fileService.isDesktop || fileService.desktopHostAvailable, defaultOptimizationMode = desktopHost ? 'speed' : 'memory', defaultWaveformRenderer = desktopHost ? 'gpu' : undefined, sessionController = bindSessionHistoryAdmission(rawSessionController, (value) => projectRuntime.createHistory(value).present);
 	const currentTimeMs = typeof options.now === 'function' ? options.now : () => Date.now();
 	const { scheduleTimer, clearScheduledTimer, scheduleInterval, clearScheduledInterval } = createControllerTimers(options);
 	/** @type {import('./controller/document/document-state.ts').ControllerDocumentState<import('./controller/document/document-composition-types.ts').DocumentProject, import('./controller/document/document-composition-types.ts').DocumentHistory>} */
@@ -266,7 +266,7 @@ export function createAudioEditorController(_root = null, options = {}) {
 		getProject: () => documentState.project, publishDocumentSnapshot, setStatus: bindings.setStatus, handleError: bindings.handleError,
 	});
 	const preferences = createPreferencesComposition({
-		productId, defaultWorkspace: product.defaultWorkspace, defaultOptimizationMode, defaultWaveformRenderer, isDesktop: fileService.isDesktop || fileService.desktopHostAvailable, state, lifetime, copy, engine,
+		productId, defaultWorkspace: product.defaultWorkspace, defaultOptimizationMode, defaultWaveformRenderer, isDesktop: desktopHost, state, lifetime, copy, engine,
 		loadSetting: (key, fallback) => store.loadSetting(key, fallback), loadManagedPreferences: async () => (await fileService.getEnvironment())?.managedPreferences ?? null, persistSetting, publish: publishDocumentSnapshot, setPcmOptimizationMode: (mode) => store.setPcmOptimizationMode?.(mode),
 	});
 	const preferencesService = preferences.service;
@@ -520,7 +520,7 @@ export function createAudioEditorController(_root = null, options = {}) {
 	const { cancelPersistentAudioDelivery, exportVideo, handleExportAction, renderSnapshot } = tracks.export;
 	bindSoundscaperPersistentDeliveryRuntime(options, { exportService: tracks.export, getProject: documentScope.get, getSaveState: () => state.saveState, captureProjectGeneration: documentScope.captureCurrent, assertProjectGeneration: documentScope.assertCurrent, deliveryReport: () => state.deliveryReport, cancelExport: cancelPersistentAudioDelivery, publishDocumentSnapshot });
 	const effects = createEffectsComposition({
-		importMidiDocument: bindings.midiController.importDocument, state: effectsAccess, copy, locale, composition, absentSubsystem, isDesktop: fileService.isDesktop || fileService.desktopHostAvailable, lifetime, projectGeneration, projectRuntime, store, engine, sourceBuffers, sourceChunkProviders, sourcePeaks, pauseSourcePreview: () => { clips.clipSourcePreview.stop(); void bindings.projectBin.stopPreview().catch(bindings.handleError); },
+		importMidiDocument: bindings.midiController.importDocument, state: effectsAccess, copy, locale, composition, absentSubsystem, isDesktop: desktopHost, lifetime, projectGeneration, projectRuntime, store, engine, sourceBuffers, sourceChunkProviders, sourcePeaks, pauseSourcePreview: () => { clips.clipSourcePreview.stop(); void bindings.projectBin.stopPreview().catch(bindings.handleError); },
 		taskProgress, nyquistEvaluator, getProject: () => documentState.project, getCommandProject, activeSelection, selectedTracksTimeRange: bindings.selectedTracksTimeRange, editingBlocked, setSelection: bindings.selection.setSelection,
 		persistSetting, publishDocumentSnapshot, batchPresentation: documentChannel.batch, setStatus: bindings.setStatus, preflightStorage: bindings.preflightStorage, renderSnapshot, prepareCommittedTimePitchCaches: bindings.prepareCommittedTimePitchCaches,
 		createRenderEngine: bindings.createCacheAwareRenderEngine, commit: bindings.commit, beginResultTransaction: () => doc.mutation.beginMacroTransaction(), cacheSourceBuffer: bindings.cacheSourceBuffer, snapTimelineFrame: bindings.selection.snapFrame, projectDurationFrames, projectSampleRate, handleError: bindings.handleError, activateStoredSource: async (source, signal, peaks) => bindings.activateStoredSource(source, await store.getSourceMetadata(source.storageKey || source.id), { signal, requireChunkStream: true, peaks }), releaseStoredSource: async (sourceId) => { await sources.sourceLifecycle.retireSourceChunkProvider(sourceId); await sources.sourceLifecycle.invalidateSourceRuntime(sourceId); },

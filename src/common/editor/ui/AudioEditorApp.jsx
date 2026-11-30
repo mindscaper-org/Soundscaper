@@ -22,7 +22,7 @@ export function BoundAudioEditorApp(props) {
 	const copy = presentation.copy;
 	const locale = presentation.locale;
 	return <AudioEditorFrame copy={copy} locale={locale} controller={props.controller}>
-		<DesktopSpeedWarmupGate controller={props.controller} desktop={props.fileService.isDesktop}
+		<DesktopSpeedWarmupGate controller={props.controller} desktop={props.fileService.isDesktop || props.fileService.desktopHostAvailable}
 			productId={props.productId} locale={locale} copy={copy}>
 			<div dir={getLocaleDescriptor(locale)?.direction || 'ltr'} style={{ display: 'contents' }}>
 				<AudioEditorWorkspace {...props} copy={copy} locale={locale} confirmFileSizeWarning={props.fileSizeWarningConfirmation?.confirm} />
