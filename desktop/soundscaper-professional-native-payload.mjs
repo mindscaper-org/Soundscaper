@@ -23,7 +23,7 @@ const TARGET_FIELDS = Object.freeze([
 	'buildResult', 'payload', 'osAudioCodec', 'pluginPeer', 'deliveryFilesystem', 'isolation',
 ]);
 
-export async function describeSoundscaperProfessionalNativePayload(location, readFileImpl = readFile) {
+async function selectProfessionalNativeRelease(location, readFileImpl) {
 	const target = runtimeTarget(location.platform ?? process.platform, location.arch ?? process.arch);
 	if (!target) return unavailable('unsupported-platform', 'This platform is not a professional native target.');
 	let manifest;
@@ -41,6 +41,27 @@ export async function describeSoundscaperProfessionalNativePayload(location, rea
 	if (!selected || selected.status !== 'built' || selected.payload === null) {
 		return unavailable('payload-not-generated', selected?.blockedBy ?? 'No CI build result is staged for this target.');
 	}
+	return Object.freeze({ status: 'available', target, manifest, selected });
+}
+
+export async function describeSoundscaperDeliveryFilesystem(location, readFileImpl = readFile) {
+	const release = await selectProfessionalNativeRelease(location, readFileImpl);
+	if (release.status === 'unavailable') return release;
+	const { manifest, selected, target } = release;
+	try {
+		const [descriptor] = await Promise.all([
+			runtimeArtifact(location, manifest, target, selected.deliveryFilesystem, readFileImpl),
+			runtimeArtifact(location, manifest, target, selected.buildResult, readFileImpl,
+				bytes => parseSoundscaperProfessionalNativeBuildAuthority(bytes, target)),
+		]);
+		return Object.freeze({ status: 'available', descriptor });
+	} catch (error) { return unavailable('payload-digest-mismatch', errorMessage(error)); }
+}
+
+export async function describeSoundscaperProfessionalNativePayload(location, readFileImpl = readFile) {
+	const release = await selectProfessionalNativeRelease(location, readFileImpl);
+	if (release.status === 'unavailable') return release;
+	const { manifest, selected, target } = release;
 	let payload;
 	let osAudioCodec;
 	let buildResult;

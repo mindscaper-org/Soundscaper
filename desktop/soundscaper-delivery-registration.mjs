@@ -12,7 +12,7 @@ import {
 import { registerSoundscaperDeliveryMainIpc } from './project-library-runtime/desktop/soundscaper-delivery-main-ipc.js';
 import { SoundscaperDeliveryService } from './project-library-runtime/desktop/soundscaper-delivery-service.js';
 import { createDesktopSaveSizeWarningConfirmation } from './project-library-runtime/desktop/save-size-warning-dialog.js';
-import { describeSoundscaperProfessionalNativePayload } from './soundscaper-professional-native-payload.mjs';
+import { describeSoundscaperDeliveryFilesystem } from './soundscaper-professional-native-payload.mjs';
 
 /** Composes the Soundscaper-only durable queue without growing the desktop entrypoint. */
 export async function startSoundscaperDeliveryRegistration(options) {
@@ -53,13 +53,9 @@ export async function startSoundscaperDeliveryRegistration(options) {
 }
 
 async function deliveryFilesystem(options) {
-	const availability = await describeSoundscaperProfessionalNativePayload(options.nativePayloadLocation);
+	const availability = await describeSoundscaperDeliveryFilesystem(options.nativePayloadLocation);
 	if (availability.status === 'available') {
-		const executablePath = availability.descriptor?.deliveryFilesystem?.path;
-		if (typeof executablePath !== 'string') {
-			throw new Error('The authenticated professional payload omitted its delivery filesystem helper.');
-		}
-		return createSoundscaperDeliveryFilesystemProcessAuthority({ executablePath });
+		return createSoundscaperDeliveryFilesystemProcessAuthority({ executablePath: availability.descriptor.path });
 	}
 	const detail = `Authenticated persistent delivery is unavailable (${String(availability.reason)}): ${String(availability.detail)}`;
 	if (options.releaseChannel === 'stable') {

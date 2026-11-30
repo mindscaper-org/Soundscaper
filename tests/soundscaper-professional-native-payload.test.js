@@ -28,7 +28,7 @@ import {
 	createSoundscaperProfessionalNativeToolchainReceipt,
 	soundscaperProfessionalNativeToolchainIdentity,
 } from '../scripts/lib/soundscaper-professional-native-toolchain.mjs';
-import { describeSoundscaperProfessionalNativePayload } from '../desktop/soundscaper-professional-native-payload.mjs';
+import { describeSoundscaperDeliveryFilesystem, describeSoundscaperProfessionalNativePayload } from '../desktop/soundscaper-professional-native-payload.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -173,6 +173,28 @@ test('runtime resolution selects only the authenticated professional payload', a
 		platform: 'darwin', arch: 'arm64',
 	});
 	assert.deepEqual([pending.status, pending.reason], ['unavailable', 'payload-not-generated']);
+});
+
+test('delivery startup authenticates its filesystem helper and build receipt with bounded payload reads', async (context) => {
+	const fixture = await builtFixture(context);
+	const release = await verifySoundscaperProfessionalNativePayload({ repositoryRoot: fixture.root, target: 'linux-x64' });
+	const resourcesPath = join(fixture.root, 'resources');
+	const outputRoot = professionalNativePayloadOutputRoot(join(resourcesPath, 'runtime'), release);
+	await stageVerifiedSoundscaperProfessionalNativePayload({ release, outputRoot });
+	const location = { applicationRoot: fixture.root, packaged: true, resourcesPath, platform: 'linux', arch: 'x64' };
+	const reads = [];
+	const available = await describeSoundscaperDeliveryFilesystem(location, async path => {
+		reads.push(path);
+		return await readFile(path);
+	});
+	const executable = join(outputRoot, 'soundscaper_delivery_fs');
+	assert.equal(available.status, 'available');
+	assert.equal(available.descriptor.path, executable);
+	assert.deepEqual(reads.filter(path => path.startsWith(outputRoot)).sort(), [
+		join(outputRoot, 'soundscaper-professional-native-build-result.json'), executable,
+	].sort());
+	await writeFile(executable, 'tampered');
+	assert.equal((await describeSoundscaperDeliveryFilesystem(location)).reason, 'payload-digest-mismatch');
 });
 
 test('the Soundscaper plug-in peer authenticates bundled effects and instruments without the audio addon', async (context) => {
