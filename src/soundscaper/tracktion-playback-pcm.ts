@@ -30,7 +30,7 @@ export function tracktionPlaybackDocumentLength(prefix: Uint8Array): number {
 }
 
 /** Send a detached playback document followed by one canonical Float32 WAVE per source. */
-export async function writeTracktionPlaybackPcm(project: SoundscaperProject, store: Pick<AudioEditorProjectStore, 'readSourceChunks'>,
+export async function writeTracktionPlaybackPcm(project: SoundscaperProject, store: Pick<AudioEditorProjectStore, 'readSourceChunks'> | null,
 	open: (byteLength: number) => Promise<(bytes: Uint8Array) => Promise<void>>, signal?: AbortSignal,
 	omitMedia: (sourceId: string) => boolean = buildLegacyTracktionEdit(project, { timelineOnly: true, desktopHosted: true }).omitMedia): Promise<void> {
 	signal?.throwIfAborted();
@@ -46,6 +46,8 @@ export async function writeTracktionPlaybackPcm(project: SoundscaperProject, sto
 		const format = tracktionPlaybackWavFormat(source);
 		return { source, format, bytes: inspectWavLayout(format).byteLength };
 	});
+	const readSourceChunks = store?.readSourceChunks.bind(store);
+	if (sources.length && !readSourceChunks) throw new Error('The Tracktion Edit requires a PCM source reader.');
 	const size = sources.reduce((bytes, item) => bytes + item.bytes, prefix.length + document.length);
 	if (!Number.isSafeInteger(size)) throw new RangeError('The Tracktion PCM upload is too large.');
 	const append = await open(size);
@@ -56,7 +58,7 @@ export async function writeTracktionPlaybackPcm(project: SoundscaperProject, sto
 		const wave = createWavStreamEncoder({ ...format, collect: false, onChunk: append });
 		const read = new AbortController();
 		const readSignal = signal ? AbortSignal.any([signal, read.signal]) : read.signal;
-		const chunks = store.readSourceChunks(source.storageKey, { signal: readSignal });
+		const chunks = readSourceChunks!(source.storageKey, { signal: readSignal });
 		let written = 0;
 		let next = readAhead();
 		try {

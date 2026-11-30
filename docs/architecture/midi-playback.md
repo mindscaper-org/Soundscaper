@@ -5,6 +5,11 @@ MIDI tracks retain editable notes and channel events. Edits publish an immutable
 Storage schema v2 admits this record type without changing the v1 stores or
 discarding existing projects, history, or PCM. Archives materialize ordinary PCM
 alongside the editable carrier so the archive retains its audio fallback.
+Soundscaper's portable project save renders generated built-in sources with a
+dry Tracktion Edit at the source clock, matching the audio used for clip
+transforms. The archive writer consumes canonical PCM chunks alongside the
+editable score. The browser streams them from WASM, and existing baked media
+is copied from storage.
 
 Dense scores use a bounded, versioned text carrier containing note tuples and
 the original interchange events. The project and command graphs count that

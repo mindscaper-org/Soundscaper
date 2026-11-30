@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { readFile } from 'node:fs/promises';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { midiInstrument, midiInstrumentLabel, selectMidiOption } from './audio-editor-midi-controls.js';
 import {
-	bootEditor, chooseNestedCommandAction, clipByName, closeClipProperties, collectClientErrors, disableNativeSavePicker, importFiles, openClipProperties,
+	bootEditor, chooseExportProjectFileAction, chooseNestedCommandAction, clipByName, closeClipProperties, collectClientErrors,
+	disableNativeSavePicker, importFiles, openClipProperties,
 } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
@@ -56,6 +58,46 @@ test('Audio warp and transients changes the source rate of a MIDI clip through T
 		assertTone(samples, 12_000, 660);
 		assertTone(samples, 30_000, 220);
 	}
+});
+
+test('a saved .sscape reopens with the same reversed MIDI audio and an editable score', async ({ browser, page }) => {
+	const { editor, clip } = await setup(page, [note('low', 69, 0, 12_000), note('high', 81, 36_000, 12_000)], false);
+	await selectInstrument(page, editor, clip, 'sine');
+	const properties = await openClipProperties(page, editor, clip);
+	const reverse = properties.getByRole('switch', { name: 'Reverse', exact: true });
+	await reverse.click();
+	await expect(reverse).toBeChecked();
+	await closeClipProperties(properties);
+	const before = await exportSamples(page, editor);
+	const rendersBeforeSave = await page.evaluate(() => globalThis.tracktionStreamRanges.length);
+
+	const downloading = page.waitForEvent('download');
+	await chooseExportProjectFileAction(page, editor);
+	const download = await downloading;
+	const name = download.suggestedFilename();
+	expect(name).toMatch(/\.sscape$/u);
+	const archive = await readFile(await download.path());
+	await download.delete();
+
+	const context = await browser.newContext({ bypassCSP: true });
+	try {
+		const opened = await context.newPage();
+		await disableNativeSavePicker(opened);
+		await observeTracktionRenders(opened);
+		const restored = await bootEditor(opened, new URL('/embed/en/', page.url()).href, { showProjectBin: false });
+		await restored.locator('[data-aup4-input]').setInputFiles({ name, mimeType: 'application/vnd.soundscaper.scape+zip', buffer: archive });
+		const restoredClip = clipByName(restored, 'MIDI source');
+		await restoredClip.click();
+		await chooseNestedCommandAction(opened, restored, 'Window', ['Piano roll (beta)']);
+		await expect(midiInstrument(restored)).toContainText('Sine');
+		await expect(restored.getByRole('combobox', { name: 'Selected note', exact: true })).toBeVisible();
+		const after = await exportSamples(opened, restored);
+		expect(after).toHaveLength(before.length);
+		expect(Math.max(...after.map((sample, index) => Math.abs(sample - before[index])))).toBeLessThan(.0001);
+		expect(await opened.evaluate(() => globalThis.tracktionStreamRanges)).toEqual([]);
+		expect(await page.evaluate((start) => globalThis.tracktionStreamRanges.slice(start), rendersBeforeSave),
+			'Tracktion renders the saved source before the archive is committed').toEqual([{ start: 0, end: 48_000 }]);
+	} finally { await context.close(); }
 });
 
 test('Looped clip length repeats an editable MIDI source through Tracktion', async ({ page }) => {

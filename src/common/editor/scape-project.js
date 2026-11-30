@@ -150,6 +150,7 @@ export async function exportScapeProject(project, store, options = {}) {
 					(byteLength) => { size += byteLength; },
 					signal,
 					plan.audioChunkBudget,
+					options.renderGeneratedMidi,
 				);
 				await awaitScapeOperation(writer.add(asset.entry, stream, { level: 0, zip64: true, signal }), signal);
 			}

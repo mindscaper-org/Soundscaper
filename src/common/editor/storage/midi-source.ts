@@ -1,16 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { midiBuiltinChannelCount } from '../engine/midi-channel-pan.ts';
-import { normalizeMidiClipData, normalizeMidiTrackData, type MidiClipData, type MidiInstrument } from '../midi-model.ts';
+import { normalizeMidiClipData, normalizeMidiTrackData } from '../midi-model.ts';
 import { openMidiInstrumentSession } from '../engine/midi-audio-renderer.ts';
 import type { StorageRecord } from './media-records.ts';
+import type { GeneratedMidiSource, MidiSourceRecipe } from './midi-source-contract.d.ts';
 import type { SourceRecordRepository } from './source-record-repository.ts';
 import { createId, PENDING_SOURCE_RETENTION_MS } from './source-write-common.ts';
 
 export const MIDI_SOURCE_STORAGE = 'midi-generated-v1';
 export const MIDI_SOURCE_CHUNK_FRAMES = 1024;
-export interface MidiSourceRecipe { readonly data: MidiClipData; readonly instrument: MidiInstrument; readonly sampleRate: number }
+export type { MidiSourceRecipe } from './midi-source-contract.d.ts';
 
-export function isGeneratedMidiSource(value: unknown): value is StorageRecord & { readonly midiRecipe: MidiSourceRecipe } {
+export function isGeneratedMidiSource(value: unknown): value is StorageRecord & GeneratedMidiSource {
 	return value !== null && typeof value === 'object' && 'storage' in value && value.storage === MIDI_SOURCE_STORAGE;
 }
 

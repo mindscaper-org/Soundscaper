@@ -34,7 +34,7 @@ export async function withWebTracktionPcmEdit<Result>(project: SoundscaperProjec
 			const { openWebTracktionGeneratedMidi } = await import('./tracktion-web-generated-midi.ts');
 			const bytes = inspectWavLayout(tracktionPlaybackWavFormat(source)).byteLength;
 			const fileBacked = memoryMidiBytes + bytes > tracktionWebPlaybackMediaBytes;
-			const wave = await openWebTracktionGeneratedMidi(source, dry, store, signal, fileBacked);
+			const wave = await openWebTracktionGeneratedMidi(source, dry, signal, fileBacked);
 			media.set(source.id, wave);
 			residentBytes -= bytes;
 			if (!fileBacked) memoryMidiBytes += bytes;

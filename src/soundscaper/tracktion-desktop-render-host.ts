@@ -28,7 +28,7 @@ export function desktopRenderBridge(): TracktionDesktopRenderBridge | undefined 
 	return (globalThis as typeof globalThis & { soundscaperTracktion?: TracktionDesktopRenderBridge }).soundscaperTracktion;
 }
 
-export async function renderDesktopArchive(desktop: TracktionDesktopRenderBridge, project: SoundscaperProject, store: AudioEditorProjectStore,
+export async function renderDesktopArchive(desktop: TracktionDesktopRenderBridge, project: SoundscaperProject, store: AudioEditorProjectStore | null,
 	range: TracktionSnapshotRenderRange, signal?: AbortSignal, { stream = false, omitMedia, usePcm, midiSource }: DesktopRenderOptions = {}): Promise<ArrayBuffer | TracktionRenderFile> {
 	const hasSavedEffects = project.nativePluginStates.length > 0;
 	const pcm = !hasSavedEffects && omitMedia && (usePcm || project.sources.every(source => omitMedia(source.id))) ? { omitMedia } : undefined;
@@ -40,7 +40,7 @@ export async function renderDesktopArchive(desktop: TracktionDesktopRenderBridge
 	}, project, store, signal, hasSavedEffects, pcm));
 }
 
-export async function renderDesktopFile(desktop: TracktionDesktopRenderBridge, project: SoundscaperProject, store: AudioEditorProjectStore,
+export async function renderDesktopFile(desktop: TracktionDesktopRenderBridge, project: SoundscaperProject, store: AudioEditorProjectStore | null,
 	range: TracktionSnapshotRenderRange, signal: AbortSignal, options: Omit<DesktopRenderOptions, 'stream'>) {
 	const output = await renderDesktopArchive(desktop, project, store, range, signal, { ...options, stream: true });
 	if (output instanceof ArrayBuffer) throw new Error('Tracktion did not return a render file.');

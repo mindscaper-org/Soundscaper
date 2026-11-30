@@ -8,6 +8,7 @@ import type { PcmRepository } from './pcm-repository.ts';
 import { combineSourceReadAbortSignals, SOURCE_PCM_READ_SESSION_RELEASED_ERROR_NAME } from './source-pcm-read-session.ts';
 import type { SourceRecordRepository } from './source-record-repository.ts';
 import { SAMPLE_BLOCK_SOURCE_STORAGE } from './sample-block-source.ts';
+import type { RenderGeneratedMidi } from './midi-source-contract.d.ts';
 import { isGeneratedMidiSource } from './midi-source.ts';
 
 const SESSION_CLEANUP_REASON = new Error('Source PCM read sessions are being released.');
@@ -45,6 +46,10 @@ export interface SourceReadOptions {
 	readonly signal?: AbortSignal;
 	readonly renderStartFrame?: number;
 	readonly expectedSource?: StorageRecord;
+}
+
+export interface SourceChunkReadOptions extends SourceReadOptions {
+	readonly renderGeneratedMidi?: RenderGeneratedMidi;
 }
 
 /** Read-only canonical PCM supplied outside the owned source-record store. */
@@ -190,10 +195,10 @@ export class SourceReadRepository {
 
 	async *chunks(
 		sourceId: string,
-		{ signal }: SourceReadOptions = {},
+		{ signal, renderGeneratedMidi }: SourceChunkReadOptions = {},
 	): AsyncGenerator<SourcePcmChunk> {
 		throwIfAborted(signal);
-		yield* this.#chunks(sourceId, new Set(), signal);
+		yield* this.#chunks(sourceId, new Set(), signal, renderGeneratedMidi);
 		throwIfAborted(signal);
 	}
 
@@ -288,6 +293,7 @@ export class SourceReadRepository {
 		sourceId: string,
 		ancestors: ReadonlySet<string>,
 		signal?: AbortSignal,
+		renderGeneratedMidi?: RenderGeneratedMidi,
 	): AsyncGenerator<SourcePcmChunk> {
 		throwIfAborted(signal);
 		const source = await this.#options.records.getMetadata(sourceId);
@@ -299,7 +305,14 @@ export class SourceReadRepository {
 		}
 		if (ancestors.has(sourceId)) throw new Error('The immutable source dependency graph contains a cycle.');
 		const nextAncestors = new Set(ancestors).add(sourceId);
-		if (source.storage === SAMPLE_BLOCK_SOURCE_STORAGE || isGeneratedMidiSource(source)) {
+		const midi = isGeneratedMidiSource(source);
+		const rendered = midi ? renderGeneratedMidi?.(source, signal) : null;
+		if (rendered) {
+			yield* rendered;
+			await this.#assertExpectedSourceCurrent(sourceId, source, signal);
+			return;
+		}
+		if (source.storage === SAMPLE_BLOCK_SOURCE_STORAGE || midi) {
 			const session = await this.openSession(sourceId, { signal, expectedSource: source });
 			if (!session) throw new Error('Sample-block source disappeared during reading.');
 			try {

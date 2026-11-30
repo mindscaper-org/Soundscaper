@@ -24,6 +24,7 @@ import { createSoundscaperPlaybackProjectService } from '../editor-project-playb
 import { createSoundscaperEphemeralProjectStore } from '../editor-project-store.ts';
 import { hasSoundscaperProjectOpenRecovery, withSoundscaperProjectRecovery } from '../editor-project-recovery-binding.ts';
 import { createSoundscaperScapeNativeRuntime } from '../editor-scape-native.ts';
+import { renderTracktionMidiArchiveSource } from '../tracktion-midi-archive-source.ts';
 import { createTracktionEditorEngine } from '../tracktion-editor-engine.ts';
 import { withTracktionEditorWorkflows } from '../tracktion-editor-workflows.ts';
 import { createTracktionEditorPlayback, createTracktionEditorRenderers } from '../tracktion-editor-playback.ts';
@@ -78,6 +79,7 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 			productId: 'soundscaper', headless: true, ...presentation, fileService, store,
 			projectRuntime: runtime, sessionController: runtime.createSessionController(), acquireProjectLock: runtime.acquireProjectLock,
 			playbackProjectService: playback, scapeProjectRuntime: createSoundscaperScapeNativeRuntime({ compatibility,
+				renderGeneratedMidi: renderTracktionMidiArchiveSource,
 				...(effectBridge && { prepareCompatibility: savedEffects.prepare }) }),
 			async adaptAudacityProject(project, routing) {
 				const { importSoundscaperAudacityProject } = await import('../editor-audacity-project-import.ts');

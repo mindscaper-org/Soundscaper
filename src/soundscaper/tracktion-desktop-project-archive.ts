@@ -20,7 +20,7 @@ export function serializeTracktionOperations() {
 }
 
 export async function uploadDesktopTracktionArchive<Result>(upload: TracktionDesktopArchiveUpload<Result>,
-	project: SoundscaperProject, store: AudioEditorProjectStore, signal?: AbortSignal,
+	project: SoundscaperProject, store: AudioEditorProjectStore | null, signal?: AbortSignal,
 	includeNativePluginState = false, pcm?: Readonly<{ omitMedia: (sourceId: string) => boolean }>): Promise<Result> {
 	const { createDesktopPreparedSave } = await import('../common/editor/file-save-stream.ts');
 	let completed: Awaited<ReturnType<TracktionDesktopArchiveUpload<Result>['finish']>> | undefined;
@@ -55,6 +55,7 @@ export async function uploadDesktopTracktionArchive<Result>(upload: TracktionDes
 				await writer?.close();
 			} finally { writer?.releaseLock(); }
 		} else {
+			if (!store) throw new Error('The Tracktion archive requires a media store.');
 			const { exportScapeProject } = await import('../common/editor/scape-project.js');
 			const options = { signal, createWritable: (bytes: number) => destination.createWritable(bytes, 'maximum') };
 			if (includeNativePluginState) {

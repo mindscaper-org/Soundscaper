@@ -9,6 +9,7 @@ import type { ScapeArchiveEntry } from '../scape/archive-envelope.ts';
 import { aggregateScapeErrors, awaitScapeOperation, throwIfScapeAborted } from '../scape/abort.ts';
 import { ScapeAudioChunkBudget, SCAPE_MAXIMUM_AUDIO_CHUNKS } from './scape-expanded-byte-budget.ts';
 import { type ScapeExpandedByteBudget } from '../scape/expanded-byte-budget.ts';
+import type { RenderGeneratedMidi } from './storage/midi-source-contract.d.ts';
 import {
 	pcmRawByteLength,
 	validatePcmGeometry,
@@ -52,7 +53,7 @@ interface ScapeSourceChunk {
 interface ScapeSourceReaderStore {
 	readSourceChunks(
 		sourceId: string,
-		options?: Readonly<{ signal?: AbortSignal }>,
+		options?: Readonly<{ signal?: AbortSignal; renderGeneratedMidi?: RenderGeneratedMidi }>,
 	): AsyncIterable<readonly Float32Array[] | ScapeSourceChunk>;
 }
 
@@ -77,12 +78,13 @@ export function scapeAudioSourceStream(
 	onBytes: (byteLength: number) => void,
 	signal?: AbortSignal,
 	audioChunkBudget = new ScapeAudioChunkBudget(),
+	renderGeneratedMidi?: RenderGeneratedMidi,
 ): ReadableStream<Uint8Array> {
 	throwIfScapeAborted(signal);
 	const sourceGeometry = scapeAudioSourceLayout(source);
 	const iterator = store.readSourceChunks(
 		source.storageKey || source.id,
-		{ signal },
+		{ signal, ...(renderGeneratedMidi && { renderGeneratedMidi }) },
 	)[Symbol.asyncIterator]();
 	let queue: Uint8Array[] = [];
 	let iteratorClosed = false;

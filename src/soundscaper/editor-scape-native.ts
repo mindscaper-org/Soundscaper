@@ -9,6 +9,7 @@ import {
 	SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 } from '../common/editor/project-schema-identity.ts';
 import type { ScapeProjectInput } from '../common/editor/scape-project-input.ts';
+import type { RenderGeneratedMidi } from '../common/editor/storage/midi-source-contract.d.ts';
 import {
 	adaptSoundscaperScapeNativePluginStateStore,
 	type SoundscaperScapeNativePluginStateStore,
@@ -29,9 +30,12 @@ export interface SoundscaperScapeNativeStore extends SoundscaperScapeNativePlugi
 }
 
 /** Bind portable archive I/O to the family-qualified Soundscaper baseline. */
-export function createSoundscaperScapeNativeRuntime({ compatibility = createSoundscaperProjectFeatureCompatibilityService(), prepareCompatibility }: {
+export function createSoundscaperScapeNativeRuntime({
+	compatibility = createSoundscaperProjectFeatureCompatibilityService(), prepareCompatibility, renderGeneratedMidi,
+}: {
 	readonly compatibility?: SoundscaperProjectFeatureCompatibilityService;
 	readonly prepareCompatibility?: (project: unknown, options: Readonly<{ signal: AbortSignal }>) => Promise<void>;
+	readonly renderGeneratedMidi?: RenderGeneratedMidi;
 } = {}) {
 	const { copyFutureScapeArchive, exportScapeProject, importScapeProject, inspectScapeProject } =
 		deferredArchiveRuntime;
@@ -108,6 +112,7 @@ export function createSoundscaperScapeNativeRuntime({ compatibility = createSoun
 				currentProjectSchemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 				currentProjectSchemaVersion: PROJECT_SCHEMA_VERSION,
 				projectAssetExtension,
+				renderGeneratedMidi,
 			},
 		),
 		copyScapeArchive: (

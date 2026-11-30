@@ -4,6 +4,7 @@ import { createMidiClip, createMidiTrack } from '../common/editor/midi-factory.t
 import { hasCompactMidiScore, MIDI_EXTENSION_KEY } from '../common/editor/midi-model.ts';
 import type { AudioSourceLeaf } from '../common/editor/project-media-types.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
+import type { GeneratedMidiSource } from '../common/editor/storage/midi-source-contract.d.ts';
 import { isGeneratedMidiSource } from '../common/editor/storage/midi-source.ts';
 import { createSoundscaperProject } from './editor-project.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
@@ -19,19 +20,21 @@ export async function* tracktionGeneratedMidiSources(project: SoundscaperProject
 		if (source.kind !== 'audio' || !midiSourceIds.has(source.id)) continue;
 		signal?.throwIfAborted();
 		const record = await store.getSourceMetadata(source.storageKey);
-		if (!isGeneratedMidiSource(record)) continue;
-		const { data, instrument, sampleRate } = record.midiRecipe;
-		if (!isTracktionOscillator(instrument)) continue;
-		if (sampleRate !== source.sampleRate || record.frameCount !== source.frameCount || record.channelCount !== source.channelCount) {
-			throw new Error('The Tracktion MIDI source geometry changed.');
-		}
-		const clip = createMidiClip({ sourceId: source.id, durationFrames: source.frameCount,
-			notes: data.notes, interchange: data.interchange, compactScore: true });
-		const stereo = source.channelCount === 2;
-		const track = createMidiTrack({ instrument, clipIds: [clip.id], pan: stereo ? 0 : -1 }, sampleRate);
-		const dry = createSoundscaperProject({ sampleRate, masterChannels: 2, sources: [source], clips: [clip], tracks: [track] });
-		yield { source, dry };
+		const dry = isGeneratedMidiSource(record) ? createTracktionGeneratedMidiEdit(source, record) : null;
+		if (dry) yield { source, dry };
 	}
+}
+
+export function createTracktionGeneratedMidiEdit(source: AudioSourceLeaf, record: GeneratedMidiSource): SoundscaperProject | null {
+	const { data, instrument, sampleRate } = record.midiRecipe;
+	if (!isTracktionOscillator(instrument)) return null;
+	if (sampleRate !== source.sampleRate || record.frameCount !== source.frameCount || record.channelCount !== source.channelCount) {
+		throw new Error('The Tracktion MIDI source geometry changed.');
+	}
+	const clip = createMidiClip({ sourceId: source.id, durationFrames: source.frameCount,
+		notes: data.notes, interchange: data.interchange, compactScore: true });
+	const track = createMidiTrack({ instrument, clipIds: [clip.id], pan: source.channelCount === 2 ? 0 : -1 }, sampleRate);
+	return createSoundscaperProject({ sampleRate, masterChannels: 2, sources: [source], clips: [clip], tracks: [track] });
 }
 
 export function tracktionMidiSourceRange(source: AudioSourceLeaf) {
