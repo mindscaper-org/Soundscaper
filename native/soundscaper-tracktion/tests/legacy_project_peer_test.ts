@@ -66,12 +66,21 @@ test('desktop opens an editable legacy Soundscaper archive as a separate Trackti
 		assert.deepEqual(after.clips, [{ ...clip, start: 80, end: 144 }]);
 		assert.deepEqual(await readFile(archive), originalBytes);
 
-		const withPlugin = await legacySoundscaperArchive({ effect: true });
-		selected = join(root, 'Refused.sscape');
-		await writeFile(selected, Buffer.from(await withPlugin.arrayBuffer()));
-		await assert.rejects(service.request(owner, { kind: 'open' }), /plug-in or effect state/u);
+		selected = join(root, 'Truncated.sscape');
+		await writeFile(selected, originalBytes.subarray(0, 8));
+		await assert.rejects(service.request(owner, { kind: 'open' }), /archive|ZIP/u);
 		assert.deepEqual(await readdir(destination), children, 'A refused archive leaves no partial project.');
 		assert.deepEqual(await service.request(owner, { kind: 'project', sessionId: reopened.sessionId, offset: 0 }), reopened.project);
+
+		const withPlugin = await legacySoundscaperArchive({ effect: true });
+		selected = join(root, 'Phaser mix.sscape');
+		await writeFile(selected, Buffer.from(await withPlugin.arrayBuffer()));
+		const effected = await service.request(owner, { kind: 'open' });
+		assert.ok(effected && 'sessionId' in effected);
+		await service.request(owner, { kind: 'render', sessionId: effected.sessionId, revision: 0 });
+		const phaserPcm = waveData(await readFile(output));
+		assert.equal(phaserPcm.length, pcm.length);
+		assert.notDeepEqual(phaserPcm, pcm, 'The converted Edit renders its saved Phaser.');
 
 		selected = join(root, 'Bus mix.sscape');
 		await writeFile(selected, Buffer.from(await (await legacySoundscaperArchive({ bus: true })).arrayBuffer()));
