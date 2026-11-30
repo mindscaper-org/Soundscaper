@@ -3,9 +3,9 @@
 The `audacity` entries of the JSON catalogs in this directory carry translations from the Audacity project, converted from the Qt TS catalogs Audacity publishes for its translators' reviewed work. They are used under the GNU General Public License version 3 (`GPL-3.0-only`), whose text is in `LICENSE.txt` beside this file, and combined with this AGPL-3.0-only application under section 13 of both licences. The Audacity-derived strings remain governed by the GPLv3, including human corrections whose `community` metadata retains Audacity upstream provenance. Other `machine` and `human` entries are this project's own.
 
 - upstream project: <https://github.com/audacity/audacity>
-- upstream licence and notices: <https://github.com/audacity/audacity/blob/90ca9ed02aaab7a75edaf56cb6457ea03530b930/LICENSE.txt>
-- source commit: `90ca9ed02aaab7a75edaf56cb6457ea03530b930`
-- translation artifact: `Audacity_locale_263270910.zip` (artifact 14803227546 of workflow run 45144219072, <https://github.com/audacity/audacity/actions/runs/45144219072>), SHA-256 `152faaeb16c9c3add22df2e827165df37a407a80e9e5563998f37ae4bf27bc24`, 16422439 bytes
+- upstream licence and notices: <https://github.com/audacity/audacity/blob/af51a29faf6362bb01744004ae90b6ab63abf42b/LICENSE.txt>
+- source commit: `af51a29faf6362bb01744004ae90b6ab63abf42b`
+- translation artifact: `Audacity_locale_263340911.zip` (artifact 15360988432 of workflow run 46387592685, <https://github.com/audacity/audacity/actions/runs/46387592685>), SHA-256 `233868b977dd471164ef83f402ce7e82846a5a541ab22dfa00dc8a67b6f12be9`, 16697453 bytes
 - reviewed key mapping: version 4, SHA-256 `797820fac1c286d704e84032b05d8eccfb117944f07bc4c0f4502566ef70de11` (`src/common/i18n/audacity-qt-mapping.js`)
 
 Modification notice: Soundscaper converts reviewed Audacity Qt TS messages to per-locale JSON catalogs, excludes unsafe or inapplicable entries, adapts reviewed placeholders and mnemonics, and removes ellipsis punctuation.
