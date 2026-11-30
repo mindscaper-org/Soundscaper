@@ -7,6 +7,14 @@ import { exportSamples } from './helpers/round2-audio-export.js';
 const text = 'AutoDuck:DuckAmountDb="-12" InnerFadeDownLen="0" InnerFadeUpLen="0" OuterFadeDownLen="0.01" OuterFadeUpLen="0.01" ThresholdDb="-30" MaximumPause="0.1"\n';
 for (const precedingSilent of [true]) test(`native AutoDuck follows control below selected music; preceding silent=${precedingSilent}`, async ({ page }) => {
 	await disableNativeSavePicker(page);
+	await page.addInitScript(() => {
+		globalThis.__macroRenderWorkers = new Set();
+		const post = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...ports) {
+			if (message?.request?.kind === 'renderPcm') globalThis.__macroRenderWorkers.add(this);
+			return Reflect.apply(post, this, [message, ...ports]);
+		};
+	});
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await chooseCommandAction(page, editor, 'Tracks', 'Remove tracks');
 	const media = [
@@ -33,4 +41,5 @@ for (const precedingSilent of [true]) test(`native AutoDuck follows control belo
 	const coefficient = values => {let sum=0;for(let frame=14400;frame<33600;frame++)sum+=values[frame]*Math.sin(2*Math.PI*440*frame/48000);return sum;};
 	const ratio=coefficient(after)/coefficient(before); console.log('AutoDuck selected Music native expected belowVoice',JSON.stringify({precedingSilent,ratio}));
 	expect(ratio).toBeCloseTo(10**(-12/20),2);
+	expect(await page.evaluate(() => globalThis.__macroRenderWorkers.size)).toBe(1);
 });

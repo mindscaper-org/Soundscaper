@@ -23,7 +23,7 @@ import {
 	type TracktionRenderFile, type TracktionSnapshotRenderRange,
 } from './tracktion-snapshot-render-contract.ts';
 import { tracktionStagedSourceStore } from './tracktion-staged-sources.ts';
-import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
+import { renderOnTracktionWebHost } from './tracktion-web-render-host.ts';
 
 type RenderUpload = TracktionDesktopArchiveUpload<ArrayBuffer | TracktionRenderFile>;
 interface TracktionDesktopRenderBridge {
@@ -167,7 +167,8 @@ async function renderOnHost(project: SoundscaperProject, store: AudioEditorProje
 		return result;
 	}
 	const { withWebTracktionArchive } = await import('./tracktion-web-project-archive.ts');
-	return await withWebTracktionArchive(project, store, signal, (archive) => renderWebArchive(archive, range, signal));
+	return await withWebTracktionArchive(project, store, signal, (archive) =>
+		renderOnTracktionWebHost(archive, range, renderProjection(range), signal));
 }
 
 function desktopRenderBridge(): TracktionDesktopRenderBridge | undefined {
@@ -181,22 +182,6 @@ async function renderDesktopArchive(desktop: TracktionDesktopRenderBridge, proje
 		write: desktop.writeRenderArchive, finish: desktop.finishRenderArchive,
 		abort: desktop.abortRenderArchive,
 	}, project, store, signal, project.nativePluginStates.length > 0));
-}
-
-async function renderWebArchive(archive: Blob, range: TracktionSnapshotRenderRange, signal?: AbortSignal): Promise<ArrayBuffer> {
-	const host = createTracktionWebBridge(() => new Worker('/tracktion/tracktion-project-worker.js'));
-	const cancel = () => { void host.dispose().catch(console.error); };
-	signal?.throwIfAborted();
-	signal?.addEventListener('abort', cancel, { once: true });
-	try {
-		const opened = await host.openPlaybackArchive(archive, renderProjection(range));
-		signal?.throwIfAborted();
-		return await host.renderSnapshot(opened, range);
-	} catch (error) { signal?.throwIfAborted(); throw error; }
-	finally {
-		signal?.removeEventListener('abort', cancel);
-		await host.dispose();
-	}
 }
 
 async function readTracktionPcm(bytes: ArrayBuffer, sampleRate: number, channelCount: number, range: TracktionSnapshotRenderRange & { readonly discard: number }, signal?: AbortSignal) {
