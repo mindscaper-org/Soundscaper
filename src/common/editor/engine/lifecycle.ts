@@ -9,6 +9,7 @@ import { createChunkStreamAudioNode } from '../chunk-stream-worklet-node.js';
 import { createAudioWarpRenderPathStatus } from '../audio-warp-runtime.ts';
 import { clearPreparedAudioWarpPlayback } from './audio-warp-fallback.ts';
 import { clearPlaybackMeterDemand } from './playback-meter-demand.ts';
+import { disposeParallelProductionMeterSessionV21 } from './production-meter-runtime-session-v21.ts';
 import {
 	normalizeChunkSource,
 	normalizeSourceResolver,
@@ -413,6 +414,7 @@ dispose() {
 
 async [ENGINE_DISPOSE_RESOURCES]() {
 		clearPlaybackMeterDemand(this);
+	disposeParallelProductionMeterSessionV21(this);
 		this[ENGINE_CANCEL_SCRUB]();
 		this[ENGINE_HALT_GRAPH]();
 		discardWarmPlaybackMixer(this);

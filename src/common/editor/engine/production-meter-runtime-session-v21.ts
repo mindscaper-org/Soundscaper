@@ -55,14 +55,21 @@ export function enableParallelProductionMeterSessionV21(owner: object, options: 
 		project: null, banks: null });
 }
 
-/** A stopped graph releases its worker and discards replies from that graph. */
+/** Discard measurements from a stopped graph while keeping its worker idle. */
 export function suspendParallelProductionMeterSessionV21(owner: object): void {
 	const parallel = parallelSessions.get(owner);
 	if (!parallel) return;
-	parallel.client.dispose();
-	parallel.client = createProductionStripMeterWorkerClient(parallel.options);
+	if (parallel.client.failed()) {
+		parallel.client.dispose();
+		parallel.client = createProductionStripMeterWorkerClient(parallel.options);
+	} else parallel.client.reset();
 	parallel.project = null;
 	parallel.banks = null;
+}
+
+export function disposeParallelProductionMeterSessionV21(owner: object): void {
+	parallelSessions.get(owner)?.client.dispose();
+	parallelSessions.delete(owner);
 }
 
 /** Sample all production meters through one bounded, project-scoped session. */
