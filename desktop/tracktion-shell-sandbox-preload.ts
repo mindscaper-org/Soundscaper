@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { contextBridge, ipcRenderer } from 'electron';
+import { createCpuProfilerPreload } from './cpu-profile-preload.ts';
 import { createUpdatePreferencesPreload } from './update-preferences.ts';
 
 function invoke(channel: string, value?: unknown): Promise<unknown> {
@@ -14,6 +15,7 @@ function subscribe(channel: string, listener: (value: unknown) => void) {
 }
 
 contextBridge.exposeInMainWorld('soundscaperTracktionShell', Object.freeze({
+	cpuProfiler: Object.freeze({ ...createCpuProfilerPreload(channel => invoke(channel)), source: 'tracktion' }),
 	getEnvironment: () => invoke('soundscaper:v1:environment'),
 	setLocale: (locale: string) => invoke('soundscaper:v1:locale:set', locale),
 	runWindowAction: (action: string) => invoke('soundscaper:v1:window:action', action),

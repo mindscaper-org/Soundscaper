@@ -15,6 +15,8 @@ import { UPDATE_PREFERENCES_CHANNEL } from './update-preferences.ts';
 import type { createDesktopUpdates as CreateDesktopUpdates } from './update-registration.mjs';
 import { validateLocale } from './validation.js';
 import { registerFocusedWindowAccelerators, runWindowAction } from './window-chrome.mjs';
+import { CPU_PROFILE_CHANNEL, CPU_PROFILE_CANCEL_CHANNEL } from '../src/common/editor/cpu-profile-contract.ts';
+import { createTracktionCpuProfiler, tracktionEditorCpuSeconds, type TracktionEffectTiming } from './tracktion-cpu-profile.ts';
 
 type Handle = ReturnType<typeof createTrustedDesktopIpc>['handle'];
 type ShellOptions = Readonly<{
@@ -39,10 +41,15 @@ export async function prepareTracktionDesktopShell(options: ShellOptions) {
 	const development = !app.isPackaged;
 	return {
 		preloadPath,
-		register(window: BrowserWindow, editorUrl: string, trusted: Handle) {
+		register(window: BrowserWindow, editorUrl: string, trusted: Handle,
+			readEffects: () => Promise<readonly TracktionEffectTiming[]>) {
 			const channels = new Set<string>();
 			const handle: Handle = (channel, listener) => { trusted(channel, listener); channels.add(channel); };
 			const windowFor = () => window.isDestroyed() ? null : window;
+			const profiler = createTracktionCpuProfiler({ now: () => performance.now(), readEffects,
+				editorCpuSeconds: () => tracktionEditorCpuSeconds(app.getAppMetrics(), process.pid, window.webContents.getOSProcessId()) });
+			handle(CPU_PROFILE_CHANNEL, profiler.capture);
+			handle(CPU_PROFILE_CANCEL_CHANNEL, profiler.cancel);
 			const updateAllowed = policy.allows('ApplicationUpdatesAllowed');
 			const updates = createUpdates?.({ app, appName: 'Soundscaper', tagPrefix: UPDATE_TAG_PREFIX,
 				currentVersion: version, settings, storage: { stateRoot: options.stateRoot, portable: options.portable },
@@ -73,6 +80,7 @@ export async function prepareTracktionDesktopShell(options: ShellOptions) {
 				development, dispatch: () => undefined, runAction });
 			return {
 				async startup() { if (options.checkUpdatesOnStartup) await updates?.startup(); },
+				retireProfiler: profiler.cancel,
 				dispose() {
 					disposeAccelerators();
 					window.removeListener('maximize', publish).removeListener('unmaximize', publish)

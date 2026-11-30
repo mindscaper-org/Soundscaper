@@ -8,7 +8,7 @@ export interface CpuEffectReading {
 	readonly key: string;
 	readonly cpuPercent: number | null;
 	readonly elapsedPercent: number;
-	readonly calls: number;
+	readonly calls: number | null;
 }
 
 export interface CpuProfileReading {
@@ -18,6 +18,7 @@ export interface CpuProfileReading {
 }
 
 export interface CpuProfilerBridge {
+	readonly source?: 'tracktion';
 	capture(): Promise<CpuProfileReading>;
 	cancel(): Promise<void>;
 }

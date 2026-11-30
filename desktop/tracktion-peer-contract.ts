@@ -18,6 +18,7 @@ import {
 	type TracktionTransportCommand, type TracktionTransportObservation, type TracktionTransportView,
 } from '../src/soundscaper/tracktion-project-contract.ts';
 import { readClosedDomainArray, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
+import { readTracktionEffectTimings, type TracktionEffectTimingPage } from './tracktion-cpu-profile.ts';
 import type { TracktionRenderClipInput } from '../src/soundscaper/tracktion-snapshot-render-contract.ts';
 
 import { readTracktionAudioDeviceReply } from './tracktion-audio-device-wire.ts';
@@ -61,12 +62,14 @@ export type TracktionCommand =
 	| Readonly<{ kind: 'preparePlaybackEffects' }>
 	| Readonly<{ kind: 'servicePlaybackEffects' }>
 	| Readonly<{ kind: 'transportObservation' }>
+	| Readonly<{ kind: 'effectTimings'; offset: number }>
 	| TracktionTransportCommand
 	| TracktionEqSpectrumRequest
 	| TracktionDynamicsAnalysisRequest
 	| TracktionRecordingCommand;
 
 export type TracktionReply<Command extends TracktionCommand> = Command extends { kind: 'openCapture' } ? TracktionLiveInput
+	: Command extends { kind: 'effectTimings' } ? TracktionEffectTimingPage
 	: Command extends TracktionEqSpectrumRequest ? TracktionEqSpectrum | null
 	: Command extends TracktionDynamicsAnalysisRequest ? DynamicsAnalysisWindow | null
 	: Command extends { kind: 'readCapture' } ? TracktionLiveInputWireBlock
@@ -125,6 +128,7 @@ export function inspectTracktionReply<Command extends TracktionCommand>(
 	}
 	if (header.ok !== true) throw new TypeError('Invalid Tracktion success flag.');
 	const { value } = readClosedDomainRecord(parsed, 'Tracktion success', ['ok', 'value']);
+	if (command.kind === 'effectTimings') return readTracktionEffectTimings(value, command.offset) as TracktionReply<Command>;
 	if (command.kind === 'openCapture') return readTracktionLiveInput(value, command.channelCount) as TracktionReply<Command>;
 	if (command.kind === 'readParametricEqSpectrum') return readTracktionEqSpectrum(value) as TracktionReply<Command>;
 	if (command.kind === 'readDynamicsAnalysis') return readTracktionDynamicsAnalysis(value) as TracktionReply<Command>;

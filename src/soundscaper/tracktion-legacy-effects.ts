@@ -4,6 +4,7 @@ import { liveParamRanges, validateLiveParamRanges } from '../common/editor/audac
 import { normalizeAudacityEffectParams } from '../common/editor/audacity-effects/manifest.js';
 import { effectSignalChannelCount } from '../common/editor/effect-signal-width.ts';
 import { AUDIO_EFFECT_DEFINITIONS, rackTailFrames } from '../common/editor/effects.js';
+import { effectGraphKey } from '../common/editor/engine/effect-rack-node-registry.ts';
 import { BITCRUSHER_DITHER_MODES, BITCRUSHER_INTERPOLATION_MODES, BITCRUSHER_EFFECT_DEFINITION,
 	BITCRUSHER_MAXIMUM_BITS, BITCRUSHER_MINIMUM_BITS, BITCRUSHER_MAXIMUM_DOWNSAMPLING } from '../common/editor/first-party-effects/bitcrusher/definition.js';
 import { standardDelayCapacityFrames } from '../common/editor/first-party-effects/standard/delay-definition.ts';
@@ -16,7 +17,7 @@ import type { AudioClipLeaf } from '../common/editor/project-media-types.ts';
 import { isTracktionResonantFilter, tracktionFilterToken } from './tracktion-filter-contract.ts';
 import { UnsupportedTracktionProjection } from './tracktion-legacy-admission.ts';
 import { legacyFaderPosition } from './tracktion-legacy-automation.ts';
-import { element } from './tracktion-legacy-edit-xml.ts';
+import { element, tracktionPluginCpuKey } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionParametricEq } from './tracktion-legacy-parametric-eq.ts';
 import { tracktionNoiseProfileAttributes } from './tracktion-noise-profile.ts';
 import type { TracktionPitchGuide } from './tracktion-pitch-guide.ts';
@@ -25,6 +26,7 @@ import type { TracktionDetector } from './tracktion-legacy-sidechains.ts';
 
 interface StripRackControls {
 	readonly strip: StripRef;
+	readonly cpuProfileScope?: 'track' | 'master' | 'group' | 'send';
 	readonly signalChannels: number;
 	readonly declaredChannels: number;
 	detectorFor(effectId: unknown): TracktionDetector | undefined;
@@ -61,7 +63,14 @@ export function legacyTracktionEffects(effects: readonly RackEffect[], active: b
 	if (!active) return [];
 	const rack = effects.filter(activeEffect);
 	checkRackWidth(rack, Math.max(controls.signalChannels, controls.declaredChannels));
-	return effectPlugins(rack, nextId, sampleRate, controls);
+	const plugins = effectPlugins(rack, nextId, sampleRate, controls);
+	const { cpuProfileScope, strip } = controls;
+	if (!cpuProfileScope) return plugins;
+	const owner = 'id' in strip ? strip.id : null;
+	return plugins.map((plugin, index) => {
+		const id = rack[index]?.id;
+		return typeof id === 'string' && id ? tracktionPluginCpuKey(plugin, effectGraphKey(cpuProfileScope, owner, id)) : plugin;
+	});
 }
 
 function channelMode({ type, params }: RackEffect): 'speakers' | 'discrete' | 'output' | undefined {

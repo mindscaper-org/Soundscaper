@@ -102,7 +102,7 @@ export function createAudioEditorFileService(options = {}) {
 		linkedOriginalPort: linkedOriginals.port,
 		chooseLinkedAudioOriginal: linkedOriginals.chooseAudio,
 		releaseLinkedAudioOriginal: linkedOriginals.releaseAudio,
-		cpuProfiler: bridge?.cpuProfiler,
+		cpuProfiler: hostBridge?.cpuProfiler,
 		getEnvironment: () => hostBridge?.getEnvironment?.() ?? null,
 		rememberProjectFile: (value) => linkedMediaBridge?.rememberProjectFile?.(value) ?? null,
 		restoreProjectFile: (value) => linkedMediaBridge?.restoreProjectFile?.(value) ?? null,

@@ -18,6 +18,11 @@ export function element(tag: string, attributes: Attributes, content?: string): 
 	return content === undefined ? `<${tag}${props}/>` : `<${tag}${props}>\n${content}\n</${tag}>`;
 }
 
+export function tracktionPluginCpuKey(xml: string, key: string): string {
+	if (key.length > 384 || !xml.startsWith('<PLUGIN ')) return xml;
+	return `<PLUGIN soundscaperCpuProfileKey="${escapeAttribute(key)}"${xml.slice('<PLUGIN'.length)}`;
+}
+
 function escapeAttribute(text: string): string {
 	for (const character of text) {
 		const value = character.codePointAt(0)!;

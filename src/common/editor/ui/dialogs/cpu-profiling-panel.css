@@ -1,3 +1,5 @@
+[data-cpu-profiling-overlay] { pointer-events: none; }
+[data-cpu-profiling] { pointer-events: auto; }
 .kw-cpu-profiling table { width: 100%; border-collapse: collapse; }
 .kw-cpu-profiling th, .kw-cpu-profiling td { padding: 6px 10px; text-align: end; font-variant-numeric: tabular-nums; }
 .kw-cpu-profiling th:first-child { text-align: start; }

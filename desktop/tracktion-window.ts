@@ -174,7 +174,7 @@ export async function openTracktionWindow(options: {
 		session: browserSession as unknown as SoundscaperCaptureSessionSecuritySession,
 		desktopCapturer: { getSources: options => desktopCapturer.getSources({ ...options, types: [...options.types] }) },
 	});
-	const host = options.shell?.register(window, editorUrl, handle);
+	const host = options.shell?.register(window, editorUrl, handle, () => service.readEffectTimings(window));
 	handle(IPC.windowCloseReady, () => { closeReady = true; });
 	handle(IPC.respondToClose, (_event, value) => {
 		const reason = windowClose.respond(value as Parameters<DesktopMainWindowClose['respond']>[0]);
@@ -235,6 +235,7 @@ export async function openTracktionWindow(options: {
 	});
 	function retireDocumentOwner() {
 		closeReady = false;
+		void host?.retireProfiler();
 		windowClose.retireRenderer();
 		const retired = documentOwner;
 		documentOwner = {};

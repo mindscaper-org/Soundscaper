@@ -178,7 +178,7 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 					</React.Suspense>
 				</div>
 			)}
-			{activeSurface === 'cpu-profiling' && fileService.isDesktop && fileService.cpuProfiler && <CpuProfilingPanel
+			{activeSurface === 'cpu-profiling' && fileService.cpuProfiler && <CpuProfilingPanel
 				bridge={fileService.cpuProfiler} project={snapshot.project} copy={copy} locale={locale} onClose={() => setActiveSurface(null)} />}
 			{activeSurface === 'local-diagnostics' && (
 				<div data-editor-surface="local-diagnostics">

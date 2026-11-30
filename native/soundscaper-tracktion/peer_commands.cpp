@@ -137,6 +137,19 @@ juce::var dispatch(Session& session, const juce::File& exchange, const juce::Fil
 		return transportObservation(session);
 	}
 #if ! JUCE_WASM
+	if (kind == "effectTimings")
+	{
+		requireFields(request, {"offset"});
+		const auto offset = static_cast<size_t>(integer("offset"));
+		const auto timings = session.effectTimings();
+		juce::Array<juce::var> rows;
+		for (size_t index = offset; index < timings.size() && index - offset < 24u; ++index)
+		{
+			const auto& [key, elapsed] = timings[index];
+			rows.add(record({{"key", key}, {"elapsedPercent", elapsed}}));
+		}
+		return record({{"effects", juce::var(rows)}, {"nextOffset", pageCursor(offset + static_cast<size_t>(rows.size()), timings.size())}});
+	}
 	if (kind == "prepareHostedOutput")
 	{
 		requireFields(request, {"sampleRate"});

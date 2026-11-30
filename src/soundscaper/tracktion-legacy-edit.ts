@@ -135,6 +135,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		muted ? tracktionClosedMute : curves);
 	};
 	const { explicitMutes } = routing;
+	const profileEffects = desktopHosted && timelineOnly;
+	const profileSends = profileEffects ? new Set(routing.mixer.sends.map(({ id }) => id)) : null;
 	const muteState = (strip: Pick<AudioTrackLeaf, 'mute' | 'solo'>) =>
 		({ mute: !explicitMutes && strip.mute, solo: !explicitMutes && strip.solo });
 	const stripPlugins = (source: StripRef, strip: Pick<AudioTrackLeaf, 'gain' | 'pan' | 'mute' | 'effectsActive'>
@@ -151,6 +153,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
 		return [...sends.filter(({ position }) => position === 'pre-effects').map(send),
 			...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
+			...(profileEffects && { cpuProfileScope: source.kind === 'mixer-node'
+				? (profileSends?.has(source.id) ? 'send' : 'group') : source.kind }),
 			strip: source, detectorFor: effectId => routing.detector(source, effectId), automationFor: effectId => automation.effect(source, effectId),
 			pitchGuide, denoise,
 			signalChannels: routing.inputWidth(source), declaredChannels: routing.rackTargetWidth(source),
@@ -166,6 +170,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	const masterVolume = routing.masterOnTrack ? '' : element('MASTERVOLUME', {},
 		volume(masterStrip, master, masterMuted, masterCurves?.xml));
 	const masterEffects = routing.masterOnTrack ? [] : legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate, {
+		...(profileEffects && { cpuProfileScope: 'master' as const }),
 		strip: masterStrip, detectorFor: effectId => routing.detector(masterStrip, effectId), automationFor: effectId => automation.effect(masterStrip, effectId),
 		pitchGuide, denoise,
 		signalChannels: routing.inputWidth(masterStrip), declaredChannels: project.masterChannels,

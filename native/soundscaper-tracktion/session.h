@@ -226,6 +226,9 @@ public:
 	bool playbackReady() const;
 	bool outputInterrupted() const;
 	bool isPlaying() const;
+#if ! JUCE_WASM
+	std::vector<std::pair<juce::String, double>> effectTimings() const;
+#endif
 	bool isRecording() const;
 	bool hasLoopOrPunchRecording() const;
 	bool hasShortPlaybackLoop() const;

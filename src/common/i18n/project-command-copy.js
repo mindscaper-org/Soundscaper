@@ -40,6 +40,7 @@ export const PROJECT_COMMAND_COPY_BY_LOCALE = Object.freeze({
 			cpuProfilingEmpty: 'No realtime effects in this project.',
 			cpuProfilingFailed: 'CPU profiling failed.',
 			cpuProfilingNotes: 'Processing time includes scheduling delays. A dash means no measurement is available. Basic editor includes the application and editor processes, mixing, rendering, and profiling overhead, excluding measured effect CPU. GPU and external helper processes are excluded.',
+			cpuProfilingTracktionNotes: 'Basic editor measures the application and editor window. Effect processing time shows the share of a Tracktion audio block spent inside each effect.',
 			importAudio: 'Import audio',
 			importLabels: 'Import labels',
 			importFile: 'Import',

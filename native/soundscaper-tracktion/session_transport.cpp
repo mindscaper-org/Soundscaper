@@ -250,6 +250,23 @@ bool Session::playbackReady() const
 
 bool Session::isPlaying() const { return state->edit->getTransport().isPlaying(); }
 
+#if ! JUCE_WASM
+std::vector<std::pair<juce::String, double>> Session::effectTimings() const
+{
+	std::vector<std::pair<juce::String, double>> timings;
+	if (!isPlaying()) return timings;
+	for (auto* plugin : te::getAllPlugins(*state->edit, false))
+	{
+		if (!plugin->isEnabled()) continue;
+		auto key = plugin->state.getProperty("soundscaperCpuProfileKey").toString();
+		const auto elapsed = plugin->getCpuUsage() * 100.0;
+		if (key.isNotEmpty() && key.length() <= 384 && elapsed > 0.0)
+			timings.emplace_back(std::move(key), elapsed);
+	}
+	return timings;
+}
+#endif
+
 Frame Session::State::playbackMixEnd() const
 {
 	auto end = edit->getAudioClipEnd();

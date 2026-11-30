@@ -22,13 +22,14 @@ export default function CpuProfilingPanel({ bridge, project, copy, locale, onClo
 		schedule: (callback, delay) => setTimeout(callback, delay), clear: timer => clearTimeout(timer),
 	}), [bridge, copy.cpuProfilingFailed]);
 	const rows = cpuProfileEffectRows(project, reading?.effects ?? []);
+	const tracktion = bridge.source === 'tracktion';
 	const percent = (value: number | null | undefined) => value == null ? '—'
 		: new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }).format(value / 100);
 	return <AudioEditorDialogShell isOpen modal={false} title={copy.cpuProfiling} onClose={onClose}
-		width={660} dataAttributes={{ 'data-cpu-profiling': true }}>
+		width={660} overlayDataAttributes={{ 'data-cpu-profiling-overlay': true }} dataAttributes={{ 'data-cpu-profiling': true }}>
 		<div className="kw-cpu-profiling">
 			<p>{copy.cpuProfilingDescription}</p>
-			<p>{copy.cpuProfilingRestart}</p>
+			{!tracktion && <p>{copy.cpuProfilingRestart}</p>}
 			{error && <p role="alert">{error}</p>}
 			<table>
 				<thead><tr><th scope="col">{copy.cpuProfilingComponent}</th><th scope="col">{copy.cpuProfilingCpu}</th><th scope="col">{copy.cpuProfilingElapsed}</th></tr></thead>
@@ -37,7 +38,7 @@ export default function CpuProfilingPanel({ bridge, project, copy, locale, onClo
 					{rows.map(row => <tr key={row.key}>
 						<th scope="row">{row.scope === 'master' ? copy.master : row.ownerName} · {copy.cpuProfilingEffectPosition
 							.replace('{effect}', effectName(row.effect, copy)).replace('{position}', String(row.position))}
-							{row.native && <small>{copy.cpuProfilingNative}</small>}
+								{row.native && !tracktion && <small>{copy.cpuProfilingNative}</small>}
 						</th>
 						{row.disabled ? <td colSpan={2}>{copy.cpuProfilingBypassed}</td> : <>
 							<td>{percent(row.reading?.cpuPercent)}</td><td>{percent(row.reading?.elapsedPercent)}</td>
@@ -46,7 +47,7 @@ export default function CpuProfilingPanel({ bridge, project, copy, locale, onClo
 				</tbody>
 			</table>
 			{!rows.length && <p>{copy.cpuProfilingEmpty}</p>}
-			<p>{copy.cpuProfilingNotes}</p>
+			<p>{tracktion ? copy.cpuProfilingTracktionNotes : copy.cpuProfilingNotes}</p>
 		</div>
 	</AudioEditorDialogShell>;
 }

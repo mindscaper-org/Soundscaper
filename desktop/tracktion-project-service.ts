@@ -16,6 +16,7 @@ import { TracktionRejectedCommand, type TracktionCommand, type TracktionReply } 
 import { createTracktionExportWriter, stageTracktionWave } from './tracktion-project-files.ts';
 import { readTracktionProjectRequest } from './tracktion-project-request.ts';
 import type { TracktionPlaybackArchiveProjection } from '../src/soundscaper/tracktion-edit-projection.ts';
+import type { TracktionEffectTiming, TracktionEffectTimingPage } from './tracktion-cpu-profile.ts';
 
 interface TracktionProjectPeer {
 	request<Command extends TracktionCommand>(command: Command): Promise<TracktionReply<Command>>;
@@ -85,6 +86,7 @@ export class TracktionProjectService {
 	#active: ActiveProject | null = null;
 	#clipboard: Readonly<{ owner: object; directory: string }> | null = null;
 	#operation: Operation | null = null;
+	#effectTimingCapture: Promise<readonly TracktionEffectTiming[]> | null = null;
 	#closing = false;
 	#disposal: Promise<void> | null = null;
 
@@ -96,6 +98,27 @@ export class TracktionProjectService {
 			(signal) => this.#execute(owner, command, signal));
 	}
 
+	async readEffectTimings(owner: object): Promise<readonly TracktionEffectTiming[]> {
+		this.#assertOwner(owner);
+		const active = this.#active;
+		if (!active || active.owner !== owner || this.#operation || this.#effectTimingCapture) return [];
+		const capture = this.#collectEffectTimings(active);
+		this.#effectTimingCapture = capture;
+		try { return await capture; }
+		finally { this.#effectTimingCapture = null; }
+	}
+
+	async #collectEffectTimings(active: ActiveProject): Promise<readonly TracktionEffectTiming[]> {
+		const effects: TracktionEffectTiming[] = [];
+		let offset: number | null = 0;
+		while (offset !== null && this.#active === active) {
+			const page: TracktionEffectTimingPage = await active.peer.request({ kind: 'effectTimings', offset });
+			effects.push(...page.effects);
+			offset = page.nextOffset;
+		}
+		return this.#active === active ? effects : [];
+	}
+
 	async openPlayback(owner: object, archive: ScapeArchiveByteSource, projection: TracktionPlaybackArchiveProjection, uploadSignal: AbortSignal): Promise<TracktionOpenedProject> {
 		const opened = await this.#run(owner, null, (signal) => this.#open(owner, { kind: 'open' },
 			AbortSignal.any([signal, uploadSignal]), { archive, ...projection }));
@@ -104,6 +127,7 @@ export class TracktionProjectService {
 	}
 
 	async #run(owner: object, sessionId: string | null, execute: (signal: AbortSignal) => Promise<Reply>): Promise<Reply> {
+		if (this.#effectTimingCapture) await this.#effectTimingCapture.catch(() => undefined);
 		this.#assertOwner(owner);
 		if (this.#operation) throw new Error('A Tracktion project command is already in progress.');
 
