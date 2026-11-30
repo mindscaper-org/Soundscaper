@@ -26,7 +26,7 @@
 
 .kw-audio-editor__piano-roll-controls {
 	flex-shrink: 0;
-	max-height: calc(100% - 168px);
+	max-height: calc(100% - 184px);
 	overflow-y: auto;
 	box-sizing: border-box;
 	padding: 6px;
@@ -46,6 +46,8 @@
 
 .kw-audio-editor__piano-roll-keys {
 	flex: 0 0 104px;
+	display: grid;
+	grid-template-rows: minmax(0, 1fr) auto;
 }
 
 .kw-audio-editor__piano-roll-velocity-label {

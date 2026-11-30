@@ -10,6 +10,7 @@ import { Dropdown } from '@soundscaper/design-system/Dropdown';
 import { LabeledCheckbox } from '@soundscaper/design-system/LabeledCheckbox';
 import { readMidiTrack, type MidiInstrument, type MidiNote, type MidiPreviewTarget } from '../../midi-model.ts';
 import { createStableId } from '../../stable-id.js';
+import { secondsToSampleFrame } from '../../timeline-time.ts';
 import type { EditorAudioClip, EditorAudioTrack } from '../../types.ts';
 import { resolveMidiCopy } from '../../../i18n/editor-midi-copy.ts';
 import { useElementSize } from '../use-element-size.ts';
@@ -114,7 +115,7 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 	const musicalClock = useMemo(() => createMidiPanelMusicalClock({ sampleRate: project.sampleRate,
 		tempoMap: project.tempoMap, signatureMap: project.signatureMap, tempo }), [project.sampleRate, project.tempoMap, project.signatureMap, tempo]);
 	const gridWidth = Math.max(0, panelSize.width - 104);
-	const gridHeight = Math.max(48, panelSize.height - controlsSize.height - 52 - VELOCITY_LANE_HEIGHT);
+	const gridHeight = Math.max(64, panelSize.height - controlsSize.height - 52 - VELOCITY_LANE_HEIGHT);
 	const velocityNotes = useMemo(() => designClip.notes.map((note, index) => ({ ...note, id: notes[index]!.id })), [designClip.notes, notes]);
 	const selectedNotes = useMemo(() => notes.filter(note => selectedIds.has(note.id)), [notes, selectedIds]);
 	const activeNote = selectedNotes[0];
@@ -301,7 +302,8 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 					onAddNote={note => {
 						const id = createStableId('midi-note');
 						edit(() => controller.actions.midi.addNote(clip.id, { id, pitch: note.pitch, velocity: note.velocity, channel: trackData?.channel ?? 0,
-							startFrame: Math.max(0, Math.round(note.startTime * sampleRate)), durationFrames: Math.max(1, Math.round(note.duration * sampleRate)) }));
+							startFrame: Math.max(0, Math.round(note.startTime * sampleRate)),
+							durationFrames: Math.max(1, secondsToSampleFrame(note.duration, sampleRate, 'point')) }));
 						setSelectedIds(new Set([id]));
 					}}
 					onDeleteNotes={ids => deleteNotes(ids.flatMap(id => notes[id - 1]?.id ? [notes[id - 1]!.id] : []))}
