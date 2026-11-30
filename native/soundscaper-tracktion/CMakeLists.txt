@@ -101,19 +101,31 @@ if(BUILD_TESTING)
 	add_test(NAME soundscaper_tracktion_session COMMAND soundscaper_tracktion_session_test)
 
 	find_program(SOUNDSCAPER_TRACKTION_NODE node REQUIRED)
-	add_test(NAME soundscaper_tracktion_peer
-		COMMAND "${CMAKE_COMMAND}" -E env "SOUNDSCAPER_TRACKTION_TEST_PEER=$<TARGET_FILE:soundscaper_tracktion_peer>"
-			"${SOUNDSCAPER_TRACKTION_NODE}" --import tsx --test --test-concurrency=1
-			native/soundscaper-tracktion/tests/peer_test.ts native/soundscaper-tracktion/tests/clipboard_peer_test.ts
-			native/soundscaper-tracktion/tests/automation_peer_test.ts
-			native/soundscaper-tracktion/tests/import_peer_test.ts
-			native/soundscaper-tracktion/tests/render_peer_test.ts
-			native/soundscaper-tracktion/tests/pipewire_output_test.ts
-			native/soundscaper-tracktion/tests/live_input_peer_test.ts
-			native/soundscaper-tracktion/tests/hosted_output_peer_test.ts native/soundscaper-tracktion/tests/parametric_eq_peer_test.ts
-			native/soundscaper-tracktion/tests/offline_effect_peer_test.ts native/soundscaper-tracktion/tests/plugin_library_test.ts)
+	function(add_tracktion_peer_tests name)
+		add_test(NAME "${name}"
+			COMMAND "${CMAKE_COMMAND}" -E env "SOUNDSCAPER_TRACKTION_TEST_PEER=$<TARGET_FILE:soundscaper_tracktion_peer>"
+				"${SOUNDSCAPER_TRACKTION_NODE}" --import tsx --test --test-concurrency=1 ${ARGN})
+		set_tests_properties("${name}" PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.." TIMEOUT 30)
+	endfunction()
+	add_tracktion_peer_tests(soundscaper_tracktion_peer
+		native/soundscaper-tracktion/tests/peer_test.ts native/soundscaper-tracktion/tests/clipboard_peer_test.ts
+		native/soundscaper-tracktion/tests/automation_peer_test.ts)
+	add_tracktion_peer_tests(soundscaper_tracktion_peer_projects native/soundscaper-tracktion/tests/import_peer_test.ts)
+	set(multichannel_rack_cases "^Tracktion renders the multichannel ")
+	set(routing_cases native/soundscaper-tracktion/tests/routing_peer_test.ts)
+	add_tracktion_peer_tests(soundscaper_tracktion_peer_multichannel
+		"--test-name-pattern=${multichannel_rack_cases}" "${routing_cases}")
+	add_tracktion_peer_tests(soundscaper_tracktion_peer_routing
+		"--test-skip-pattern=${multichannel_rack_cases}" "${routing_cases}")
+	add_tracktion_peer_tests(soundscaper_tracktion_peer_render
+		native/soundscaper-tracktion/tests/render_peer_test.ts native/soundscaper-tracktion/tests/parametric_eq_peer_test.ts
+		native/soundscaper-tracktion/tests/offline_effect_peer_test.ts native/soundscaper-tracktion/tests/plugin_library_test.ts)
+	add_tracktion_peer_tests(soundscaper_tracktion_peer_devices
+		native/soundscaper-tracktion/tests/pipewire_output_test.ts native/soundscaper-tracktion/tests/live_input_peer_test.ts
+		native/soundscaper-tracktion/tests/hosted_output_peer_test.ts)
+	set_tests_properties(soundscaper_tracktion_peer soundscaper_tracktion_peer_devices PROPERTIES RESOURCE_LOCK tracktion_test_audio)
 	add_test(NAME soundscaper_tracktion_audio_queue
 		COMMAND "${SOUNDSCAPER_TRACKTION_NODE}" --import tsx --test native/soundscaper-tracktion/tests/audio_queue_test.ts)
-	set_tests_properties(soundscaper_tracktion_peer soundscaper_tracktion_audio_queue PROPERTIES
+	set_tests_properties(soundscaper_tracktion_audio_queue PROPERTIES
 		WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.." TIMEOUT 30)
 endif()
