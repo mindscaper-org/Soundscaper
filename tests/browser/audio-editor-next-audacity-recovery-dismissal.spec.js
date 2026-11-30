@@ -4,6 +4,10 @@ import { expect, test, createAup3Fixture } from './audio-editor-test-fixtures.js
 import { bootEditor, chooseNestedCommandAction } from './audio-editor-test-helpers.js';
 
 test('pending Audacity file recovery keeps its progress dialog until the import completes', async ({ page }) => {
+	const proxyWorkers = [];
+	page.on('request', (request) => {
+		if (new URL(request.url()).pathname.includes('sqlite3-opfs-async-proxy')) proxyWorkers.push(request.url());
+	});
 	await page.addInitScript(() => {
 		const NativeWorker = globalThis.Worker;
 		const queued = [];
@@ -42,4 +46,5 @@ test('pending Audacity file recovery keeps its progress dialog until the import 
 	await expect(dialog).toBeHidden();
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	await expect(editor.locator('[data-status]')).toContainText('Audacity project opened');
+	expect(proxyWorkers).toEqual([]);
 });

@@ -44,6 +44,8 @@ const IMPORT_CHUNK_BYTES = 1024 * 1024;
 const projects = new Map();
 const snapshots = createAup4SnapshotWrites({ requireWritableProject });
 const requestState = new Aup4WorkerRequestState();
+// This worker installs its own synchronous-access-handle pool for durable files.
+globalThis.sqlite3ApiConfig = { disable: { vfs: { opfs: true, 'opfs-wl': true } } };
 let sqlitePromise;
 let poolPromise;
 globalThis.addEventListener('message', (event) => {
