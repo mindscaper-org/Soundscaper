@@ -5,11 +5,13 @@ import { clipTimePitchPlaybackProjection } from '../../../clip-time-pitch-playba
 import type { PrepareSpectrogramProcessedPcm, SpectrogramProcessedPcm } from '../../../spectrogram-processed-pcm-contract.ts';
 import type { ProjectVisualClip, ProjectVisualProject, ProjectVisualSource } from '../../document/project-visual-types.ts';
 import type { ClipTimePitchCacheEntry, ClipTimePitchCachePort } from '../clip-time-pitch-service.ts';
+import type { SourceRuntimeCompositionDependencies } from '../source-runtime-composition-types.ts';
 
 export interface ProcessedSpectrogramDependencies {
 	getProject(): ProjectVisualProject | null;
 	captureAuthority(projectId: string): () => void;
 	readonly cache: Pick<ClipTimePitchCachePort, 'prepareCommittedOutput'>;
+	readonly openProductSpectrogramPcm?: SourceRuntimeCompositionDependencies['openProductSpectrogramPcm'];
 	open(entry: ClipTimePitchCacheEntry): SpectrogramProcessedPcm;
 }
 
@@ -30,9 +32,15 @@ export function processedSpectrogramPreparation(
 			if (dependencies.getProject() !== project) throw new DOMException('The spectral recording changed.', 'AbortError');
 		};
 		assertCurrent();
-		const entry = await dependencies.cache.prepareCommittedOutput(playbackClip, source, { signal, projectSampleRate: typeof project.sampleRate === 'number' ? project.sampleRate : undefined });
-		assertCurrent();
-		const pcm = dependencies.open(entry);
+		let pcm: SpectrogramProcessedPcm;
+		if (dependencies.openProductSpectrogramPcm) {
+			pcm = await dependencies.openProductSpectrogramPcm(project, clip, source, signal);
+			try { assertCurrent(); } catch (error) { await pcm.dispose(); throw error; }
+		} else {
+			const entry = await dependencies.cache.prepareCommittedOutput(playbackClip, source, { signal, projectSampleRate: typeof project.sampleRate === 'number' ? project.sampleRate : undefined });
+			assertCurrent();
+			pcm = dependencies.open(entry);
+		}
 		return Object.freeze({
 			frameCount: pcm.frameCount,
 			async readWindow(start: number, end: number, readSignal: AbortSignal) {

@@ -35,6 +35,7 @@ export interface ControllerOptions extends ControllerResourceOptions, Controller
 	readonly renderProductAudioMix?: import('../../engine/product-audio-mix-renderer.ts').ProductAudioMixRenderer;
 	readonly readProductSourceAudio?: import('../effects/effects-composition-types.ts').EffectsCompositionDependencies['readProductSourceAudio'];
 	readonly frequencyWaveformMidi?: SourceRuntimeCompositionDependencies['frequencyWaveformMidi'];
+	readonly openProductSpectrogramPcm?: SourceRuntimeCompositionDependencies['openProductSpectrogramPcm'];
 	readonly openProductAudioMixStream?: import('../export/export-snapshot-renderer.ts').OpenProductAudioMixStream;
 	readonly productId?: string;
 	readonly product?: Readonly<{ id: string }>;

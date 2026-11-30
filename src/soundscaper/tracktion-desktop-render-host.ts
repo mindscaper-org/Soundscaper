@@ -14,9 +14,10 @@ type DesktopRenderOptions = Readonly<{
 	usePcm?: boolean;
 	stream?: boolean;
 	midiSource?: true;
+	spectrogram?: true;
 }>;
 export interface TracktionDesktopRenderBridge {
-	beginRenderArchive(request: TracktionSnapshotRenderRange & Readonly<{ maximumBytes: number; channelCount: number; stream?: boolean; pcm?: true; midiSource?: true }>): ReturnType<RenderUpload['begin']>;
+	beginRenderArchive(request: TracktionSnapshotRenderRange & Readonly<{ maximumBytes: number; channelCount: number; stream?: boolean; pcm?: true; midiSource?: true; spectrogram?: true }>): ReturnType<RenderUpload['begin']>;
 	writeRenderArchive: RenderUpload['write'];
 	finishRenderArchive: RenderUpload['finish'];
 	abortRenderArchive: RenderUpload['abort'];
@@ -29,12 +30,12 @@ export function desktopRenderBridge(): TracktionDesktopRenderBridge | undefined 
 }
 
 export async function renderDesktopArchive(desktop: TracktionDesktopRenderBridge, project: SoundscaperProject, store: AudioEditorProjectStore | null,
-	range: TracktionSnapshotRenderRange, signal?: AbortSignal, { stream = false, omitMedia, usePcm, midiSource }: DesktopRenderOptions = {}): Promise<ArrayBuffer | TracktionRenderFile> {
+	range: TracktionSnapshotRenderRange, signal?: AbortSignal, { stream = false, omitMedia, usePcm, midiSource, spectrogram }: DesktopRenderOptions = {}): Promise<ArrayBuffer | TracktionRenderFile> {
 	const hasSavedEffects = project.nativePluginStates.length > 0;
 	const pcm = !hasSavedEffects && omitMedia && (usePcm || project.sources.every(source => omitMedia(source.id))) ? { omitMedia } : undefined;
 	return await serializeDesktopRenders(() => uploadDesktopTracktionArchive({
 		begin: (maximumBytes) => desktop.beginRenderArchive({ ...range, maximumBytes, stream, channelCount: Math.max(2, project.masterChannels),
-			...(pcm && { pcm: true }), ...(midiSource && { midiSource }) }),
+			...(pcm && { pcm: true }), ...(midiSource && { midiSource }), ...(spectrogram && { spectrogram }) }),
 		write: desktop.writeRenderArchive, finish: desktop.finishRenderArchive,
 		abort: desktop.abortRenderArchive,
 	}, project, store, signal, hasSavedEffects, pcm));

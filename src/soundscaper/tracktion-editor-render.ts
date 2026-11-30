@@ -8,6 +8,7 @@ import type { ProductAudioMixRenderer } from '../common/editor/engine/product-au
 import type { EngineRenderMixOptions } from '../common/editor/engine/public-api.ts';
 import { resolveRenderPreRollFrames } from '../common/editor/engine/rendering-range.ts';
 import type { EngineProject } from '../common/editor/engine/types.ts';
+import { AUDIO_EDITOR_PCM_CHUNK_FRAMES } from '../common/editor/pcm-chunks.js';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { inspectWavBlobPcm } from '../common/editor/wav-import.js';
 import { createWavBlobPcmChunkReader, type WavBlobPcmSource } from '../common/editor/wav-pcm-chunk-reader.ts';
@@ -22,7 +23,7 @@ import { openTracktionPcmStream } from './tracktion-pcm-stream.ts';
 import { projectForTracktionSavedEffectArchive } from './tracktion-saved-plugin-projection.ts';
 import {
 	isTracktionCutPreviewTrack, isTracktionFileRenderRange, isTracktionPreparedSpeedRender, isTracktionSnapshotRenderRange,
-	tracktionRenderFrameCount, tracktionRenderPcmBytes, tracktionSnapshotPcmBytes,
+	tracktionRenderFrameCount, tracktionRenderPcmBytes, tracktionRenderReadBytes, tracktionSnapshotPcmBytes,
 	type TracktionSnapshotRenderRange,
 } from './tracktion-snapshot-render-contract.ts';
 import { tracktionStagedSourceStore } from './tracktion-staged-sources.ts';
@@ -51,7 +52,7 @@ export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore):
 	};
 }
 
-export function createTracktionAudioMixStream(store: AudioEditorProjectStore): OpenProductAudioMixStream {
+export function createTracktionAudioMixStream(store: AudioEditorProjectStore, { spectrogram }: { readonly spectrogram?: true } = {}): OpenProductAudioMixStream {
 	return async ({ project, range: options, preferStreaming, signal }) => {
 		const desktop = desktopRenderBridge();
 		const range = mixRange(options);
@@ -65,7 +66,7 @@ export function createTracktionAudioMixStream(store: AudioEditorProjectStore): O
 		if (!desktop) return openWebTracktionProjectPcmStream(edit, store, range, signal);
 		if (typeof desktop.readRenderFile !== 'function') return null;
 		const { discard, ...snapshot } = range;
-		const output = await renderDesktopProjectFile(desktop, edit, store, snapshot, signal);
+		const output = await renderDesktopProjectFile(desktop, edit, store, snapshot, signal, spectrogram);
 		try {
 			signal.throwIfAborted();
 			const reader = await tracktionPcmReader(output.file, snapshotProject.sampleRate, channelCount, range, signal);
@@ -92,9 +93,9 @@ function openWebTracktionProjectPcmStream({ project, omitMedia }: RenderEdit, st
 }
 
 function renderDesktopProjectFile(desktop: TracktionDesktopRenderBridge, { project, omitMedia }: RenderEdit,
-	store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange, signal: AbortSignal) {
+	store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange, signal: AbortSignal, spectrogram?: true) {
 	return withDesktopTracktionMidiSources(project, store, omitMedia, signal, (mediaStore, generated) =>
-		renderDesktopFile(desktop, project, mediaStore, range, signal, { omitMedia, usePcm: generated }));
+		renderDesktopFile(desktop, project, mediaStore, range, signal, { omitMedia, usePcm: generated, spectrogram }));
 }
 
 export function createTracktionCutPreviewRenderer(store: AudioEditorProjectStore): EngineCutPreviewRenderer {
@@ -221,7 +222,8 @@ async function tracktionPcmReader(source: WavBlobPcmSource, sampleRate: number, 
 		|| descriptor.sampleRate !== sampleRate || descriptor.frameCount !== tracktionRenderFrameCount(range)) {
 		throw new Error('The Tracktion render returned unexpected PCM geometry.');
 	}
-	return createWavBlobPcmChunkReader(source, { descriptor });
+	const chunkFrames = Math.min(AUDIO_EDITOR_PCM_CHUNK_FRAMES, Math.floor(tracktionRenderReadBytes / descriptor.blockAlign));
+	return createWavBlobPcmChunkReader(source, { descriptor, chunkFrames });
 }
 
 async function* tracktionPcmChunks(reader: ReturnType<typeof createWavBlobPcmChunkReader>, discard: number, channelCount: number, signal?: AbortSignal) {

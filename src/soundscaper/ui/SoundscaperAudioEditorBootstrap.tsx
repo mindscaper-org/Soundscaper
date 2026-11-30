@@ -112,6 +112,10 @@ const lifecycle = createAudioEditorWebRuntimeLifecycle({
 			renderProductAudioMix: renderTimeline,
 			openProductAudioMixStream: openTimelineRenderStream,
 			frequencyWaveformMidi: { rendererId: 'tracktion-4osc-v1', render: renderTracktionMidiArchiveSource },
+			async openProductSpectrogramPcm(...request) {
+				const { openTracktionSpectrogramPcm } = await import('../tracktion-spectrogram-render.ts');
+				return await openTracktionSpectrogramPcm(store, ...request);
+			},
 			async readProductSourceAudio(source, range) {
 				const { readTracktionSourceAudio } = await import('../tracktion-source-editor-audio.ts');
 				return await readTracktionSourceAudio(store, source, range);

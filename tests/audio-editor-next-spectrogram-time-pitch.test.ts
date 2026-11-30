@@ -61,6 +61,30 @@ test('processed PCM rejects late reads after the canonical revision changes and 
 	await pcm.dispose(); assert.deepEqual(f.counts(), { opens: 1, reads: 0, disposals: 1 });
 });
 
+test('a late product spectrogram render is released when the document changes', async () => {
+	const f = fixture();
+	let current = f.project;
+	let disposals = 0;
+	let finish = () => {};
+	const prepare = processedSpectrogramPreparation({
+		getProject: () => current, captureAuthority: () => () => {},
+		cache: { async prepareCommittedOutput() { throw new Error('Unexpected shared time-and-pitch cache'); } },
+		open() { throw new Error('Unexpected stored PCM'); },
+		async openProductSpectrogramPcm(project, clip, source) {
+			assert.equal(project, f.project); assert.equal(clip, f.clip); assert.equal(source, f.source);
+			await new Promise<void>(resolve => { finish = resolve; });
+			return { frameCount: 24_000, async readWindow() { throw new Error('Unexpected retired read'); },
+				dispose() { disposals++; } };
+		},
+	}, f.project, f.clip, f.source);
+	assert.ok(prepare);
+	const pending = prepare(new AbortController().signal);
+	current = createSoundscaperProject({ ...f.project, title: 'Revised' });
+	finish();
+	await assert.rejects(pending, { name: 'AbortError' });
+	assert.equal(disposals, 1);
+});
+
 test('untransformed and linked-varispeed clips keep their existing source projection', () => {
 	const f = fixture();
 	const dependencies = { getProject: () => f.project, captureAuthority: () => () => {}, cache: { async prepareCommittedOutput() { throw new Error('No cache is needed'); } },

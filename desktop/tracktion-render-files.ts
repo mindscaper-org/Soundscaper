@@ -19,13 +19,14 @@ export function createTracktionRenderFiles() {
 	const retired = new WeakSet<object>();
 	const releasing = new Map<object, Promise<void>>();
 	let disposal: Promise<void> | undefined;
+	const canPublish = (owner: object): boolean => !disposal && !retired.has(owner) && !files.has(owner) && !releasing.has(owner);
 
 	async function publish(owner: object, path: string, maximumBytes: number, cleanup: () => Promise<void>): Promise<TracktionRenderFile> {
 		const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
 		try {
 			const file = await handle.stat();
 			if (!file.isFile() || file.size <= 0 || file.size > maximumBytes) throw new Error('Tracktion produced an invalid WAV file.');
-			if (disposal || retired.has(owner) || files.has(owner) || releasing.has(owner)) {
+			if (!canPublish(owner)) {
 				throw new Error('The Tracktion render document cannot receive another file.');
 			}
 			const id = randomBytes(16).toString('hex');
@@ -85,5 +86,5 @@ export function createTracktionRenderFiles() {
 		});
 		return disposal;
 	}
-	return { publish, read, release, revokeOwner, dispose, owns: (owner: object, id: unknown) => typeof id === 'string' && files.get(owner)?.id === id };
+	return { publish, read, release, revokeOwner, dispose, canPublish, owns: (owner: object, id: unknown) => typeof id === 'string' && files.get(owner)?.id === id };
 }

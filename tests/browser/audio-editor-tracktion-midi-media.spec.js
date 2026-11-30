@@ -1,13 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { readFile } from 'node:fs/promises';
-import { expect, test } from './audio-editor-test-fixtures.js';
+import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { midiInstrument, midiInstrumentLabel, selectMidiOption } from './audio-editor-midi-controls.js';
 import {
-	bootEditor, chooseExportProjectFileAction, chooseNestedCommandAction, clipByName, closeClipProperties, collectClientErrors,
-	disableNativeSavePicker, importFiles, openClipProperties, openSourceMonitor,
+	bootEditor, chooseExportProjectFileAction, chooseNestedCommandAction, clipByName, clipField, closeClipProperties, collectClientErrors, commitInput,
+	disableNativeSavePicker, importFiles, openClipProperties, openSourceMonitor, showClipTimingFields,
 } from './audio-editor-test-helpers.js';
+import { setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
+import { chooseTrackMenuAction } from './helpers/track-menu.js';
 import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
@@ -85,6 +87,44 @@ test('Source editor 3-band waveform analyzes Tracktion’s built-in MIDI samples
 	expect(analyzed).toHaveLength(4_800);
 	const differences = analyzed.map((sample, index) => Math.abs(sample - audio[index + 4_800]));
 	expect(Math.max(...differences)).toBeLessThan(.002);
+});
+
+test('Source editor spectrogram analyzes the rendered pitch of an editable MIDI clip', async ({ page }) => {
+	test.setTimeout(60_000);
+	await observeSpectrogramInput(page);
+	const { editor, clip } = await setup(page, [note('held', 69, 0, 48_000)], false,
+		{ events: [{ frame: 0, status: 0xb0, data: [10, 48] }] });
+	await selectInstrument(page, editor, clip, 'sine');
+	const properties = await openClipProperties(page, editor, clip);
+	await commitInput(clipField(properties, 'pitchCents'), '12');
+	await showClipTimingFields(properties);
+	const clipStart = 12_000;
+	await setClipTimeFrames(properties, 'startFrame', clipStart);
+	await closeClipProperties(properties);
+	const audio = await exportSamples(page, editor);
+	assertTone(audio, clipStart + 12_000, 880);
+	const source = await openSourceMonitor(page, editor, clip);
+	const beforeSpectrogram = await page.evaluate(() => globalThis.legacySineRenders);
+	await source.getByRole('region', { name: 'Source vertical ruler', exact: true }).click({ button: 'right' });
+	await page.getByRole('menuitem', { name: 'Spectrogram', exact: true }).click();
+	await expectSpectrogramInput(page, audio, clipStart);
+	expect(await page.evaluate(() => globalThis.legacySineRenders)).toBe(beforeSpectrogram);
+});
+
+test('timeline spectrogram analyzes the rendered pitch of a recording', async ({ page }) => {
+	await observeSpectrogramInput(page);
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	const recording = createWavFixture({ name: 'Pitched recording.wav', channelCount: 2, sampleRate: 48_000, duration: 1, frequency: 440 });
+	await importFiles(editor, [recording]);
+	const clip = clipByName(editor, recording.name);
+	const properties = await openClipProperties(page, editor, clip);
+	await commitInput(clipField(properties, 'pitchCents'), '12');
+	await closeClipProperties(properties);
+	const audio = await exportSamples(page, editor);
+	assertTone(audio, 12_000, 880);
+	await chooseTrackMenuAction(page, editor, clip.locator('xpath=ancestor::div[@data-track-row]'), ['Track visualization', 'Spectrogram']);
+	await expectSpectrogramInput(page, audio, 0);
 });
 
 test('the existing Reverse control sends synthesized MIDI audio to Tracktion playback and export', async ({ page }) => {
@@ -257,6 +297,32 @@ test.describe('MIDI source synthesis under the shipped content security policy',
 
 function note(id, pitch, startFrame, durationFrames) {
 	return { id, pitch, startFrame, durationFrames, channel: 0, velocity: 100 };
+}
+
+async function observeSpectrogramInput(page) {
+	await page.addInitScript(() => {
+		globalThis.spectralPcm = [];
+		globalThis.legacySineRenders = 0;
+		const post = Worker.prototype.postMessage;
+		Worker.prototype.postMessage = function (message, ...args) {
+			if (message?.type === 'timeline-spectrogram/v1') globalThis.spectralPcm.push({
+				offset: message.sourceFrameOffset, values: Array.from(message.channels[0]),
+			});
+			if (message?.instrument === 'sine') globalThis.legacySineRenders++;
+			return Reflect.apply(post, this, [message, ...args]);
+		};
+	});
+}
+
+async function expectSpectrogramInput(page, timelineAudio, clipStart) {
+	await expect.poll(() => page.evaluate(() => globalThis.spectralPcm.some(({ offset, values }) =>
+		offset <= 4_800 && offset + values.length >= 9_600))).toBe(true);
+	const analyzed = await page.evaluate(() => {
+		const { values, offset } = globalThis.spectralPcm.find(item => item.offset <= 4_800 && item.offset + item.values.length >= 9_600);
+		return values.slice(4_800 - offset, 9_600 - offset);
+	});
+	const differences = analyzed.map((sample, index) => Math.abs(sample - timelineAudio[clipStart + index + 4_800]));
+	expect(Math.max(...differences)).toBeLessThan(.002);
 }
 
 async function setup(page, notes, capture = true, { durationFrames = 48_000, events } = {}) {

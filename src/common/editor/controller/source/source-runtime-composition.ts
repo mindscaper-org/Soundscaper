@@ -201,7 +201,7 @@ export function createSourceRuntimeComposition<RenderEngine extends ClipTimePitc
 
 	const projectVisual = dependencies.createProjectVisualService({
 		prepareSpectrogramPcm: (project, clip, source) => processedSpectrogramPreparation({
-			getProject: dependencies.getProject, cache: dependencies.timePitchCache,
+			getProject: dependencies.getProject, cache: dependencies.timePitchCache, openProductSpectrogramPcm: dependencies.openProductSpectrogramPcm,
 			captureAuthority(projectId) { const token = captureProject(projectId); return () => { assertProject(token); }; },
 			open(entry) {
 				if (!isStoredSourceMetadata(entry.metadata)) throw new Error('The committed spectral source metadata is unavailable.');
