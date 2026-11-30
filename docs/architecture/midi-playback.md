@@ -127,18 +127,20 @@ when the editor links pitch and tempo. Ordinary varispeed playback scales the
 same clip clock again. The temporary Edit seeks and renders with the same
 timing and pitch while MIDI file delivery retains the authored note pitches.
 
-The regular editor stages reversed, warped, and looping MIDI as Tracktion wave clips.
-Tracktion applies the transform to the synthesized source, including its
-attacks, releases and controller changes, then applies the clip and mixer
-processing. FluidSynth and libADLMIDI supply their PCM through the same source
-path. The project continues to own the instrument and editable MIDI data.
+The regular editor stages reversed, warped, and looping MIDI as Tracktion wave
+clips. For generated built-in instruments, a detached Tracktion Edit renders
+the score continuously at its source rate. The wave clip can then seek through
+the resulting audio, including its attacks, releases and controller changes,
+before the clip and mixer stages. The source stays in bounded memory or in a
+temporary seekable file. The desktop's temporary source file has separate
+ownership from the streamed mix file. Previously baked sources retain their
+stored PCM, and FluidSynth and libADLMIDI supply their own generated audio.
+The project continues to own the instrument and editable MIDI data.
 On tracks with both wave and inline MIDI clips, the inline oscillators live
 on their own clips and the track receives both signals.
 
-The Soundscaper transport lets Tracktion stage the Edit before preparing any
-StaffPad clip caches. The compatibility graph requests its cache when it
-takes over playback or a preview. A live handoff to that graph waits for the
-edited sources and can be canceled with the transport.
+The Soundscaper transport uses the Tracktion Edit for timeline playback and
+preview. Cancelling staging releases any temporary source files.
 
 The Tracktion playback Edit uses the authored score's sounding note lengths
 for sustain, sostenuto, and All Notes Off or Omni mode releases. A cold seek

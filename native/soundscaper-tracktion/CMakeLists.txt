@@ -121,6 +121,8 @@ if(BUILD_TESTING)
 	add_tracktion_peer_tests(soundscaper_tracktion_peer_render
 		native/soundscaper-tracktion/tests/render_peer_test.ts native/soundscaper-tracktion/tests/parametric_eq_peer_test.ts
 		native/soundscaper-tracktion/tests/offline_effect_peer_test.ts native/soundscaper-tracktion/tests/plugin_library_test.ts)
+	add_tracktion_peer_tests(soundscaper_tracktion_peer_generated_midi
+		native/soundscaper-tracktion/tests/generated_midi_peer_test.ts)
 	add_tracktion_peer_tests(soundscaper_tracktion_peer_devices
 		native/soundscaper-tracktion/tests/pipewire_output_test.ts native/soundscaper-tracktion/tests/live_input_peer_test.ts
 		native/soundscaper-tracktion/tests/hosted_output_peer_test.ts)

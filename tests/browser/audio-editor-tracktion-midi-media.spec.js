@@ -15,6 +15,7 @@ test.use({ bypassCSP: true });
 test('the existing Reverse control sends synthesized MIDI audio to Tracktion playback and export', async ({ page }) => {
 	const { editor, clip } = await setup(page, [note('low', 69, 0, 12_000), note('high', 81, 36_000, 12_000)]);
 	await selectInstrument(page, editor, clip, 'sine');
+	const forward = await exportSamples(page, editor);
 	const properties = await openClipProperties(page, editor, clip);
 	const reverse = properties.getByRole('switch', { name: 'Reverse', exact: true });
 	await reverse.click();
@@ -22,17 +23,17 @@ test('the existing Reverse control sends synthesized MIDI audio to Tracktion pla
 	await closeClipProperties(properties);
 
 	const exported = await exportSamples(page, editor);
-	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }]);
+	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }, { start: 0, end: 48_000 }]);
+	expect(await page.evaluate(() => globalThis.tracktionStreamRanges)).toContainEqual({ start: 0, end: 48_000 });
 	const playback = await listen(page, editor);
 	for (const samples of [exported, playback]) {
 		assertTone(samples, 3_000, 880);
 		assertTone(samples, 39_000, 440);
 		expect(samples.slice(16_000, 32_000).every(value => Math.abs(value) < .0001)).toBe(true);
-		// A reversed release grows more slowly than a reversed attack fades.
-		const sourceFrame = 47_703;
-		const amplitude = Math.min(1, (48_000 - sourceFrame) / 384) * 100 / 127 * .18;
-		const expected = Math.SQRT1_2 * Math.tanh(amplitude * Math.sin(2 * Math.PI * 880 * (sourceFrame - 36_000) / 48_000));
-		expect(Math.abs(samples[48_000 - sourceFrame - 1] - expected)).toBeLessThan(.001);
+		// The realtime graph applies its own short ramp at the transport boundary.
+		const start = samples === exported ? 0 : 1_000;
+		const differences = samples.slice(start, 4_800).map((sample, index) => Math.abs(sample - forward[47_999 - start - index]));
+		expect(Math.max(...differences)).toBeLessThan(samples === exported ? .002 : .0001);
 	}
 });
 
@@ -50,6 +51,7 @@ test('Audio warp and transients changes the source rate of a MIDI clip through T
 	await warp.getByRole('button', { name: 'Close', exact: true }).click();
 	const exported = await exportSamples(page, editor);
 	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }]);
+	expect(await page.evaluate(() => globalThis.tracktionStreamRanges)).toContainEqual({ start: 0, end: 48_000 });
 	for (const samples of [exported, await listen(page, editor)]) {
 		assertTone(samples, 12_000, 660);
 		assertTone(samples, 30_000, 220);
@@ -63,6 +65,7 @@ test('Looped clip length repeats an editable MIDI source through Tracktion', asy
 	const exported = await exportSamples(page, editor);
 	expect(exported).toHaveLength(96_000);
 	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 96_000 }]);
+	expect(await page.evaluate(() => globalThis.tracktionStreamRanges)).toContainEqual({ start: 0, end: 48_000 });
 	for (const samples of [exported, await listen(page, editor, 92_000)]) {
 		for (const start of [0, 48_000]) {
 			assertTone(samples, start + 3_000, 440);
@@ -77,6 +80,7 @@ for (const instrument of ['fluidsynth', 'libadlmidi']) test(`${instrument} sourc
 	await selectInstrument(page, editor, clip, instrument);
 	const exported = await exportSamples(page, editor);
 	expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }]);
+	expect(await page.evaluate(() => globalThis.tracktionStreamRanges)).toEqual([]);
 	const played = await listen(page, editor);
 	for (const samples of [exported, played]) {
 		expect(Math.max(...samples.slice(12_000, 16_800).map(Math.abs))).toBeGreaterThan(.002);

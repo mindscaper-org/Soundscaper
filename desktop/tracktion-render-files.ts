@@ -85,5 +85,5 @@ export function createTracktionRenderFiles() {
 		});
 		return disposal;
 	}
-	return { publish, read, release, revokeOwner, dispose };
+	return { publish, read, release, revokeOwner, dispose, owns: (owner: object, id: unknown) => typeof id === 'string' && files.get(owner)?.id === id };
 }

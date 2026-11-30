@@ -3,8 +3,13 @@
 export async function observeTracktionRenders(page) {
 	await page.addInitScript(() => {
 		globalThis.tracktionRenderRanges = [];
+		globalThis.tracktionStreamRanges = [];
 		const postMessage = Worker.prototype.postMessage;
 		Worker.prototype.postMessage = function (message, ...args) {
+			if (message?.request?.kind === 'renderPcmStream') {
+				const { start, end } = message.request;
+				globalThis.tracktionStreamRanges.push({ start, end });
+			}
 			if (message?.request?.kind === 'renderPcm') {
 				const { start, end } = message.request;
 				const observe = ({ data }) => {

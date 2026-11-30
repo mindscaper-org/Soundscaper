@@ -183,7 +183,8 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 		}) }),
 		stage: (project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal, projection?: TracktionEditProjection) => serializeUpload(async () => {
 			const savedEffects = projection?.renderNativePlugins === true;
-			const opened = await uploadDesktopTracktionArchive({
+			const { withDesktopTracktionMidiSources } = await import('./tracktion-desktop-generated-midi.ts');
+			return await withDesktopTracktionMidiSources(project, store, omitMedia, signal, mediaStore => uploadDesktopTracktionArchive({
 				begin: (maximumBytes) => desktop.beginPlaybackArchive({ maximumBytes, playbackRate: projection?.playbackRate ?? 1,
 					...(savedEffects ? { savedEffects } : { pcm: true }) }),
 				write: desktop.writePlaybackArchive, abort: desktop.abortPlaybackArchive,
@@ -192,8 +193,7 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 					sessionId = complete.result.sessionId;
 					return complete;
 				}),
-			}, project, store, signal, savedEffects, savedEffects ? undefined : { omitMedia });
-			return opened;
+			}, project, mediaStore, signal, savedEffects, savedEffects ? undefined : { omitMedia }));
 		}),
 		dispose: () => serialize(async () => {
 			clockedOutput?.stop();

@@ -5,9 +5,11 @@ import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import { isGeneratedMidiSource } from '../common/editor/storage/midi-source.ts';
 import { inspectWavLayout } from '../common/editor/wav.js';
 import type { SoundscaperProject } from './editor-project-validation.ts';
+import { tracktionGeneratedMidiSources } from './tracktion-generated-midi-source.ts';
 import { openTracktionMidiPcmSource } from './tracktion-media-read.ts';
 import { writeTracktionPlaybackPcm, tracktionPlaybackWavFormat } from './tracktion-playback-pcm.ts';
 import { openTracktionStoredPcmSource } from './tracktion-stored-media-source.ts';
+import { openTracktionTemporaryPcm } from './tracktion-temporary-pcm.ts';
 import type { TracktionMediaSources, TracktionPcmSource } from './tracktion-wav-source.ts';
 import {
 	TRACKTION_PLAYBACK_PCM_MIME, tracktionWebPlaybackArchiveBytes, tracktionWebPlaybackMediaBytes, TracktionWebPlaybackCapacityError,
@@ -19,7 +21,7 @@ export async function withWebTracktionPcmEdit<Result>(project: SoundscaperProjec
 	omitMedia: (sourceId: string) => boolean, sourceMode: 'live' | 'canonical', signal: AbortSignal,
 	consume: (archive: Blob, media: TracktionMediaSources) => Promise<Result>): Promise<Result | null> {
 	const media = new Map<string, TracktionPcmSource>();
-	let sink: Awaited<ReturnType<typeof openPlaybackSink>> | undefined;
+	let sink: Awaited<ReturnType<typeof openTracktionTemporaryPcm>> | undefined;
 	const parts: BlobPart[] = [];
 	let sealed = false;
 	let attached = false;
@@ -27,9 +29,20 @@ export async function withWebTracktionPcmEdit<Result>(project: SoundscaperProjec
 		const sources = project.sources.filter(source => source.kind === 'audio').filter(source => !omitMedia(source.id))
 			.map(source => ({ source, bytes: inspectWavLayout(tracktionPlaybackWavFormat(source)).byteLength }));
 		let residentBytes = sources.reduce((total, { bytes }) => total + bytes, 0);
+		let memoryMidiBytes = 0;
+		for await (const { source, dry } of tracktionGeneratedMidiSources(project, store, omitMedia, signal)) {
+			const { openWebTracktionGeneratedMidi } = await import('./tracktion-web-generated-midi.ts');
+			const bytes = inspectWavLayout(tracktionPlaybackWavFormat(source)).byteLength;
+			const fileBacked = memoryMidiBytes + bytes > tracktionWebPlaybackMediaBytes;
+			const wave = await openWebTracktionGeneratedMidi(source, dry, store, signal, fileBacked);
+			media.set(source.id, wave);
+			residentBytes -= bytes;
+			if (!fileBacked) memoryMidiBytes += bytes;
+		}
 		if (residentBytes > tracktionWebPlaybackMediaBytes) {
 			const stored = [];
 			for (const { source, bytes } of sources) {
+				if (media.has(source.id)) continue;
 				signal.throwIfAborted();
 				const record = await store.getSourceMetadata(source.storageKey);
 				if (!record) continue;
@@ -53,7 +66,7 @@ export async function withWebTracktionPcmEdit<Result>(project: SoundscaperProjec
 		await writeTracktionPlaybackPcm(project, store, async size => {
 			if (size > tracktionWebPlaybackArchiveBytes) throw new TracktionWebPlaybackCapacityError();
 			if (size <= smallArchiveBytes) return async bytes => { parts.push(Uint8Array.from(bytes)); };
-			sink = await openPlaybackSink();
+			sink = await openTracktionTemporaryPcm('tracktion-playback');
 			return sink.write;
 		}, signal, sourceId => omitMedia(sourceId) || media.has(sourceId));
 		const archive = sink ? await sink.close(TRACKTION_PLAYBACK_PCM_MIME) : new Blob(parts, { type: TRACKTION_PLAYBACK_PCM_MIME });
@@ -71,13 +84,4 @@ export async function withWebTracktionPcmEdit<Result>(project: SoundscaperProjec
 		if (sealed) await sink?.remove();
 		else await sink?.abort();
 	}
-}
-
-async function openPlaybackSink() {
-	const { createTemporaryFileSink } = await import('../common/editor/storage/temporary-export-sink.ts');
-	return await createTemporaryFileSink('tracktion-playback', {
-		temporaryExportClosed: 'The temporary export sink is closed.',
-		largeStemsStorageRequired: 'Large exports require file storage.',
-		stemArchiveClosed: 'The archive is closed.',
-	});
 }

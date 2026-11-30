@@ -28,7 +28,7 @@ export const tracktionRenderFileChannels = {
 	release: 'soundscaper-tracktion:render-file:release',
 } as const;
 
-type RenderRange = TracktionSnapshotRenderRange & { readonly stream: boolean; readonly channelCount: number; readonly pcm: boolean };
+type RenderRange = TracktionSnapshotRenderRange & { readonly stream: boolean; readonly channelCount: number; readonly pcm: boolean; readonly midiSource: boolean };
 type RenderResult = ArrayBuffer | TracktionRenderFile;
 
 interface Peer {
@@ -44,23 +44,31 @@ interface RenderPorts {
 export function registerTracktionSnapshotRenderIpc(ports: RenderPorts, scope: Pick<TracktionIpcScope, 'handle' | 'documentFor'>) {
 	const archives = createTracktionArchiveUploads<RenderRange, RenderResult>(ports.scratchRoot, 'render');
 	const files = createTracktionRenderFiles();
+	const sources = createTracktionRenderFiles();
 	registerTracktionArchiveIpc(scope, tracktionRenderArchiveChannels, archives, readAdmission, (event) => {
 		const owner = scope.documentFor(event);
 		return (source, range, signal) => renderSnapshot(ports, source, range, signal,
-			(path, maximumBytes, cleanup) => files.publish(owner, path, maximumBytes, cleanup));
+			(path, maximumBytes, cleanup) => (range.midiSource ? sources : files).publish(owner, path, maximumBytes, cleanup));
 	});
-	scope.handle(tracktionRenderFileChannels.read, (event, request) => files.read(scope.documentFor(event), request));
-	scope.handle(tracktionRenderFileChannels.release, (event, id) => files.release(scope.documentFor(event), id));
+	scope.handle(tracktionRenderFileChannels.read, (event, request) => {
+		const owner = scope.documentFor(event);
+		const { id } = readClosedDomainRecord(request, 'Tracktion render read', ['id', 'offset', 'length']);
+		return (sources.owns(owner, id) ? sources : files).read(owner, request);
+	});
+	scope.handle(tracktionRenderFileChannels.release, (event, id) => {
+		const owner = scope.documentFor(event);
+		return (sources.owns(owner, id) ? sources : files).release(owner, id);
+	});
 	return {
-		async dispose(): Promise<void> { await Promise.all([archives.dispose(), files.dispose()]); },
-		async revokeOwner(owner: object): Promise<void> { await Promise.all([archives.revokeOwner(owner), files.revokeOwner(owner)]); },
+		async dispose(): Promise<void> { await Promise.all([archives.dispose(), files.dispose(), sources.dispose()]); },
+		async revokeOwner(owner: object): Promise<void> { await Promise.all([archives.revokeOwner(owner), files.revokeOwner(owner), sources.revokeOwner(owner)]); },
 	};
 }
 
 function readAdmission(input: unknown) {
 	const required = ['maximumBytes', 'start', 'end'];
-	const { maximumBytes, start, end, cutPreview, clipInput, stream, playbackRate, includeTrackPan, pcm, channelCount = 2 } = readClosedDomainRecord(input, 'Tracktion snapshot render',
-		[...required, 'cutPreview', 'clipInput', 'stream', 'playbackRate', 'channelCount', 'includeTrackPan', 'pcm'], required);
+	const { maximumBytes, start, end, cutPreview, clipInput, stream, playbackRate, includeTrackPan, pcm, midiSource, channelCount = 2 } = readClosedDomainRecord(input, 'Tracktion snapshot render',
+		[...required, 'cutPreview', 'clipInput', 'stream', 'playbackRate', 'channelCount', 'includeTrackPan', 'pcm', 'midiSource'], required);
 	const valid = stream === true ? isTracktionFileRenderRange : isTracktionSnapshotRenderRange;
 	if ((stream !== undefined && typeof stream !== 'boolean') || typeof start !== 'number' || typeof end !== 'number'
 		|| typeof channelCount !== 'number' || !valid(start, end, channelCount)) {
@@ -69,12 +77,16 @@ function readAdmission(input: unknown) {
 	if (cutPreview !== undefined && clipInput !== undefined) throw new TypeError('A Tracktion cut preview cannot specify clip input bounds.');
 	if (includeTrackPan !== undefined && includeTrackPan !== false) throw new TypeError('The Tracktion render pan projection is invalid.');
 	if (pcm !== undefined && pcm !== true) throw new TypeError('The Tracktion render PCM upload mode is invalid.');
+	if (midiSource !== undefined && (midiSource !== true || pcm !== true || stream !== true || start !== 0 || channelCount !== 2
+		|| clipInput !== undefined || cutPreview !== undefined || playbackRate !== undefined || includeTrackPan !== undefined)) {
+		throw new TypeError('The Tracktion MIDI source render request is invalid.');
+	}
 	if (playbackRate !== undefined && (start !== 0 || stream || cutPreview !== undefined || clipInput !== undefined
 		|| !isTracktionPreparedSpeedRender(end, playbackRate)
 		|| !isTracktionSnapshotRenderRange(0, Math.round(end / playbackRate), channelCount))) {
 		throw new TypeError('The Tracktion render playback rate or range is invalid.');
 	}
-	const context: RenderRange = { start, end, channelCount, stream: stream === true, pcm: pcm === true,
+	const context: RenderRange = { start, end, channelCount, stream: stream === true, pcm: pcm === true, midiSource: midiSource === true,
 		...(includeTrackPan === false && { includeTrackPan }),
 		...(playbackRate !== undefined && { playbackRate }),
 		...(cutPreview !== undefined && { cutPreview: readCutPreview(cutPreview, start, end) }),
