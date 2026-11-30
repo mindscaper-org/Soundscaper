@@ -17,7 +17,7 @@ interface Props {
 	readonly snapshot: TranscriptPanelSnapshot;
 	readonly copy: Readonly<Record<string, string>>;
 	readonly locale: string;
-	readonly fileService: { readonly isDesktop: boolean; readonly bridge?: unknown };
+	readonly fileService: { readonly isDesktop: boolean; readonly localAssistanceAvailable?: boolean; readonly bridge?: unknown };
 	readonly blocked: boolean;
 }
 
@@ -55,6 +55,7 @@ function TranscriptEditingSurface({ controller, snapshot, copy, locale, fileServ
 	const wordPositions = useMemo(() => indexTranscriptWordPositions(words), [words]);
 	const hasSegmentTiming = useMemo(() => words.some(word => word.granularity === 'segment'), [words]);
 	const hasGenerationTargets = Boolean(document?.targets.length);
+	const generationAvailable = fileService.localAssistanceAvailable || fileService.isDesktop;
 	const projectId = snapshot.project?.id;
 	const geometry = useMemo(() => transcriptEditingGeometryKey(snapshot.project), [snapshot.project]);
 	const disabled = blocked || snapshot.readOnly === true || removing || generation !== null;
@@ -192,14 +193,14 @@ function TranscriptEditingSurface({ controller, snapshot, copy, locale, fileServ
 				onDone={finishGeneration} onClose={cancelGeneration} />
 		</div> : null}
 		{loading && !words.length ? <p role="status">{labels.loading}</p> : null}
-		{!loading && !generation && (!words.length || (fileService.isDesktop && hasGenerationTargets)) ? <div className="kw-audio-editor__transcript-empty">
+		{!loading && !generation && (!words.length || (generationAvailable && hasGenerationTargets)) ? <div className="kw-audio-editor__transcript-empty">
 			{!words.length ? <p>{hasGenerationTargets ? labels.empty : labels.noAudio}</p> : null}
-			<Button disabled={disabled || !fileService.isDesktop || !hasGenerationTargets} onClick={() => {
+			<Button disabled={disabled || !generationAvailable || !hasGenerationTargets} onClick={() => {
 				if (!document) return;
 				setError(''); setProgress({ completed: 0, total: document.targets.length });
 				setGeneration({ document, cancellation: new AbortController() });
 			}}>{labels.generate}</Button>
-			{!fileService.isDesktop && <p>{labels.desktopRequired}</p>}
+			{!generationAvailable && <p>{labels.desktopRequired}</p>}
 		</div> : null}
 		{words.length ? <>
 			<p className="kw-audio-editor__transcript-help">{labels.instructions}</p>

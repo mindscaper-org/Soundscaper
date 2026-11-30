@@ -5,10 +5,14 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 import TranscriptEditingPanel from '../src/common/editor/ui/workspace/TranscriptEditingPanel.tsx';
-import type { TranscriptEditingWord } from '../src/common/editor/transcript-editing.ts';
+import { createAudioEditorFileService } from '../src/common/editor/file-service.js';
+import type { TranscriptEditingWord, TranscriptGenerationTarget } from '../src/common/editor/transcript-editing.ts';
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 
-async function mountPanel(context: TestContext, text: readonly string[]) {
+async function mountPanel(context: TestContext, text: readonly string[], options: Readonly<{
+	targets?: readonly TranscriptGenerationTarget[];
+	fileService?: React.ComponentProps<typeof TranscriptEditingPanel>['fileService'];
+}> = {}) {
 	const dom = new JSDOM('<div id="editor"></div>', { pretendToBeVisual: true });
 	const previous = new Map<string, PropertyDescriptor | undefined>();
 	for (const [key, value] of Object.entries({ window: dom.window, document: dom.window.document,
@@ -29,14 +33,14 @@ async function mountPanel(context: TestContext, text: readonly string[]) {
 		speaker: null, trackId: 'track', trackName: 'Speech', clipId: 'clip', startFrame: index * 24_000,
 		endFrame: (index + 1) * 24_000, granularity: 'word', locked: false }));
 	const controller = { getSnapshot: () => ({ project }), actions: {
-		transcript: { read: async () => ({ projectId: project.id, revision: project.revision, words, targets: [] }),
+		transcript: { read: async () => ({ projectId: project.id, revision: project.revision, words, targets: options.targets ?? [] }),
 			remove: async (_projectId: string, _revision: number, ids: readonly string[]) => {
 				project.revision++; words = words.filter(word => !ids.includes(word.id));
 			} },
 		timeline: { selectClip() {}, setExactSelection() {} }, transport: { seek() {} }, edit: { undo() {}, redo() {} },
 	} };
 	await act(async () => root.render(<TranscriptEditingPanel controller={controller} snapshot={{ project }}
-		copy={ENGLISH_COPY} locale="en" fileService={{ isDesktop: false }} blocked={false} />));
+		copy={ENGLISH_COPY} locale="en" fileService={options.fileService ?? { isDesktop: false }} blocked={false} />));
 	const textbox = dom.window.document.querySelector<HTMLElement>('[role="textbox"]')!;
 	return { dom, textbox, select(index: number) {
 		const word = textbox.querySelectorAll('[data-transcript-word]')[index]!;
@@ -47,6 +51,16 @@ async function mountPanel(context: TestContext, text: readonly string[]) {
 		await act(async () => { textbox.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
 	} };
 }
+
+test('the scoped desktop Local Assistance port enables generation from the transcript panel', async context => {
+	const fileService = createAudioEditorFileService({ bridge: null, assistanceBridge: { localAssistance: { async models() { return []; } } } });
+	const { dom } = await mountPanel(context, ['Existing speech.'], { fileService, targets: [
+		{ trackId: 'track', clipId: 'clip-2', startFrame: 24_000, endFrame: 48_000 },
+	] });
+	const generate = [...dom.window.document.querySelectorAll('button')].find(button => button.textContent === 'Generate transcript');
+	assert.ok(generate, 'another recording can generate its transcript from the panel');
+	assert.equal(generate.disabled, false);
+});
 
 test('deleting the final transcript word keeps keyboard focus in the visible editor', async context => {
 	const { dom, textbox, select, press } = await mountPanel(context, ['Last.']);
