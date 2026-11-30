@@ -18,6 +18,7 @@ import { directMainChangeFrame, tracktionDirectMainProject } from './direct_main
 import { implicitRoutingModes, implicitRoutingProject, implicitRoutingStep } from './implicit_routing_fixture.ts';
 import { masterRoutingChangeFrame, tracktionMasterRoutingProject } from './master_routing_fixture.ts';
 import { multichannelGateCases, multichannelGateProject } from './multichannel_gate_fixture.ts';
+import { assertMultiTapDelayRender } from './multi_tap_delay_render.ts';
 import { audacityDynamicsReference, audacityReverbTailProject, multichannelRackCases, multichannelRackProject } from './multichannel_rack_fixture.ts';
 import { assignmentChangeFrame, tracktionParallelAssignmentProject } from './parallel_assignment_fixture.ts';
 import { convolutionReverbCases, convolutionReverbProject } from './convolution_reverb_fixture.ts';
@@ -115,6 +116,8 @@ for (const scenario of vocoderCases) test(`Tracktion renders the Vocoder from a 
 		assert.ok(maximumError < 2e-6, `channel ${channel}, maximum error ${maximumError}`);
 	}
 });
+
+assertMultiTapDelayRender();
 
 test('Tracktion renders the Audacity Reverb clip tail after the last source sample', async () => {
 	const { project, source, pcm, expected, end } = audacityReverbTailProject(6);

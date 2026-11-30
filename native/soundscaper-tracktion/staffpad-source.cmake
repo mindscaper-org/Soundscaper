@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+function(soundscaper_prepare_staffpad source destination)
+	file(READ "${source}/source-manifest.json" manifest)
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}/source-manifest.json")
+	string(JSON count LENGTH "${manifest}" sourceFiles)
+	math(EXPR last "${count} - 1")
+	foreach(index RANGE ${last})
+		string(JSON path GET "${manifest}" sourceFiles ${index} path)
+		string(JSON expected GET "${manifest}" sourceFiles ${index} sha256)
+		set(input "${source}/native/${path}")
+		file(SHA256 "${input}" actual)
+		if(NOT actual STREQUAL expected)
+			message(FATAL_ERROR "StaffPad source hash mismatch for ${path}")
+		endif()
+		if(path MATCHES "^StaffPad/(TimeAndPitch.cpp|VectorOps.h)$")
+			set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${input}")
+		else()
+			configure_file("${input}" "${destination}/${path}" COPYONLY)
+		endif()
+	endforeach()
+
+	# Match the phase restart of a fresh StaffPad session without allocating on seek.
+	set(relative "StaffPad/TimeAndPitch.cpp")
+	file(READ "${source}/native/${relative}" code)
+	string(REPLACE "#include <cassert>" "#include <bit>\n#include <cassert>" code "${code}")
+	string(REPLACE "    std::vector<std::complex<float> > v(size);\n" "" code "${code}")
+	string(REPLACE [=[    generateRandomPhaseVector(
+        d->random_phases.getPtr(0), _numBins, d->randomGenerator);
+]=] "" code "${code}")
+	string(REPLACE [=[void TimeAndPitch::reset()
+{
+]=] [=[void TimeAndPitch::reset()
+{
+    d->randomGenerator.seed(0);
+    generateRandomPhaseVector(
+        d->random_phases.getPtr(0), _numBins, d->randomGenerator);
+]=] code "${code}")
+
+	# Use the same seeded shuffle for every C++ standard library.
+	string(REPLACE [=[    std::uniform_int_distribution<size_t> dis(0, n - 1);
+    const auto middle = dis(d->randomGenerator);
+]=] [=[    unsigned middle = 0;
+    if (n > 1) {
+        const auto mask = std::bit_ceil(static_cast<unsigned>(n)) - 1;
+        do {
+            middle = static_cast<unsigned>(d->randomGenerator()) & mask;
+        } while (middle >= static_cast<unsigned>(n));
+    }
+]=] code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
+
+	set(relative "StaffPad/VectorOps.h")
+	file(READ "${source}/native/${relative}" code)
+	string(REPLACE "#if defined(_MSC_VER)" "#if !defined(STAFFPAD_SCALAR_ONLY) && defined(_MSC_VER)" code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
+endfunction()

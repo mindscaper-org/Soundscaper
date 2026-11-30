@@ -18,6 +18,7 @@
 #include "session_saved_compressor.h"
 #include "session_saved_limiter.h"
 #include "session_vocoder.h"
+#include "session_multi_tap_delay.h"
 
 #include <algorithm>
 #include <array>
@@ -347,6 +348,7 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<AudacityReverbInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<RoomReverbInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<VocoderInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<MultiTapDelayInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<HumRemovalInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<ClickRemovalInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<FilterCurveEqInsert>>();

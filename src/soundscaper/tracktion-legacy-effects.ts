@@ -6,6 +6,7 @@ import { effectSignalChannelCount } from '../common/editor/effect-signal-width.t
 import { AUDIO_EFFECT_DEFINITIONS, rackTailFrames } from '../common/editor/effects.js';
 import { BITCRUSHER_DITHER_MODES, BITCRUSHER_INTERPOLATION_MODES, BITCRUSHER_EFFECT_DEFINITION,
 	BITCRUSHER_MAXIMUM_BITS, BITCRUSHER_MINIMUM_BITS, BITCRUSHER_MAXIMUM_DOWNSAMPLING } from '../common/editor/first-party-effects/bitcrusher/definition.js';
+import { standardDelayCapacityFrames } from '../common/editor/first-party-effects/standard/delay-definition.ts';
 import { isStandardFilterEffect, normalizeStandardFilterParams,
 	type StandardFilterEffectType } from '../common/editor/first-party-effects/standard/filters-definition.ts';
 import { normalizeStandardModulationParams,
@@ -208,6 +209,7 @@ function configuredInsert(type: TracktionRackSettingsType, values: RackEffect, i
 	rackId: string, mapping?: ChannelMapping, automation?: string, detector?: TracktionDetector): string {
 	try {
 		const settings = tracktionRackSettings(type, values);
+		if (type === 'multi-tap-delay') standardDelayCapacityFrames(values, sampleRate, channels);
 		const gate = type === 'noise-gate';
 		if (gate && (settings.gateFrequency ?? 0) >= sampleRate / 2) throw new RangeError('Noise Gate frequency must be below Nyquist.');
 		return element('PLUGIN', {

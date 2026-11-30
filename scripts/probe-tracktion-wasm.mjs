@@ -12,6 +12,7 @@ const sdk = 'emscripten/emsdk:3.1.64@sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5
 const cache = resolve(import.meta.dirname, '../.native-build');
 const project = resolve(import.meta.dirname, '../native/soundscaper-tracktion');
 const parametricEq = resolve(import.meta.dirname, '../src/common/editor/parametric-eq/native');
+const staffPad = resolve(import.meta.dirname, '../src/common/editor/staffpad');
 const graphOnly = process.argv[2] === '--graph';
 const browserCheck = process.argv[2] === '--browser';
 const browserBuild = process.argv[2] === '--build-browser';
@@ -39,6 +40,7 @@ try {
 	else execFileSync('cmake', [
 		`-DSOUNDSCAPER_TRACKTION_SOURCE=${sources.tracktion}`, `-DSOUNDSCAPER_TRACKTION_WORKSPACE=${tracktion}`,
 		`-DSOUNDSCAPER_TRACKTION_JUCE_SOURCE=${sources.juce}`, `-DSOUNDSCAPER_TRACKTION_JUCE_WORKSPACE=${juce}`,
+		`-DSOUNDSCAPER_STAFFPAD_SOURCE=${staffPad}`, `-DSOUNDSCAPER_STAFFPAD_WORKSPACE=${resolve(workspace, 'staffpad')}`,
 		'-P', resolve(project, 'wasm/prepare-tracktion.cmake'),
 	], { stdio: 'inherit' });
 	mkdirSync(output);

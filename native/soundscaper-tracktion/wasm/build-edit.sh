@@ -28,7 +28,7 @@ flags=(-O2 -DNDEBUG -pthread -fexceptions -ffunction-sections -fdata-sections
 	-DJUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 -DJUCE_STANDALONE_APPLICATION=1
 	-DJUCE_WEB_BROWSER=0 -DJUCE_USE_CURL=0 -DTRACKTION_LOG_ENABLED=0
 	-DTRACKTION_ENABLE_TIMESTRETCH_SIGNALSMITH=1
-	-I/source/juce/modules -I/source/tracktion/modules -I/project -I/parametric-eq)
+	-I/source/juce/modules -I/source/tracktion/modules -I/project -I/parametric-eq -I/source/staffpad -I/source/staffpad/pffft)
 
 sources=("${modules[@]/#/\/source\/juce\/modules\/}"
 	/source/tracktion/modules/tracktion_engine/tracktion_engine_*.cpp
@@ -39,6 +39,7 @@ sources=("${modules[@]/#/\/source\/juce\/modules\/}"
 	/project/session_device.cpp /project/session_spectral_output.cpp /project/session_effects.cpp /project/session_gate.cpp /project/session_bitcrusher.cpp
 	/project/session_tremolo.cpp /project/session_parametric_eq.cpp /project/session_rack_inserts.cpp /project/session_routing.cpp /project/session_media.cpp /project/project_archive.cpp
 	/parametric-eq/parametric_eq_configuration.cpp /parametric-eq/parametric_eq_design.cpp /parametric-eq/parametric_eq_processing.cpp
+	/source/staffpad/StaffPad/TimeAndPitch.cpp /source/staffpad/StaffPad/FourierTransform_pffft.cpp /source/staffpad/pffft/pffft.c
 	/source/juce/modules/juce_core/juce_core_zlib.c
 	/source/juce/modules/juce_audio_formats/juce_audio_formats_*.c
 	/source/juce/modules/juce_graphics/juce_graphics_*.c)
@@ -53,6 +54,9 @@ compile_object() {
 	shift
 	if [[ "$source" == /parametric-eq/* ]]; then
 		exec em++ -std=c++20 "$@" -ffp-contract=off -c "$source" -o "$object"
+	fi
+	if [[ "$source" == /source/staffpad/* ]]; then
+		set -- "$@" -DSTAFFPAD_SCALAR_ONLY=1 -DPFFFT_SIMD_DISABLE=1 -ffp-contract=off
 	fi
 	if [[ "$source" == *.cpp ]]; then
 		exec em++ -std=c++20 "$@" -c "$source" -o "$object"

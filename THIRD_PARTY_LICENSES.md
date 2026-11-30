@@ -371,6 +371,8 @@ The committed scalar, single-threaded StaffPad module and its preferred source a
 
 The exact allowlist, per-file hashes, imports, exports, toolchain image, modifications, and license-file hashes are recorded in [`source-manifest.json`](src/common/editor/staffpad/source-manifest.json). Detailed notices are in [`NOTICE.md`](src/common/editor/staffpad/NOTICE.md). Rebuild with `npm run build:staffpad`; verify sources, binary imports, the absence of prohibited library symbols, and the artifact hash with `npm run audit:staffpad`.
 
+Tracktion’s multi-tap Delay uses the same pinned scalar StaffPad and PFFFT sources in the desktop peer and browser core. The build verifies the source hashes and prepares a copy whose reset restores the initial phase generator without reconstructing the processor. The standalone `staffpad.wasm` keeps its independent reproducible build and audit.
+
 Audacity is a registered trademark. This project is not affiliated with or endorsed by the Audacity project or Muse Group.
 
 ## libFLAC 1.5.0 WebAssembly

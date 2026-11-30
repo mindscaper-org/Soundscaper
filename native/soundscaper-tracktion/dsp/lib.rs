@@ -22,6 +22,7 @@ mod fir_equalizer;
 mod gate;
 mod graphic_eq_curve;
 mod hum_removal;
+mod multi_tap_delay;
 mod noise_gate;
 #[cfg(not(target_arch = "wasm32"))]
 mod playback_effect;

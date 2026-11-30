@@ -7,6 +7,7 @@ import { DEESSER_EFFECT_DEFINITION, isBandDynamicsEffect, MULTIBAND_COMPRESSOR_E
 	SAVED_COMPRESSOR_EFFECT_DEFINITION, SAVED_LIMITER_EFFECT_DEFINITION,
 	normalizeBandDynamicsParams } from '../common/editor/first-party-effects/dynamics/definition.ts';
 import { HUM_REMOVAL_EFFECT_DEFINITION, normalizeHumRemovalParams } from '../common/editor/first-party-effects/hum-removal/definition.ts';
+import { normalizeStandardDelayParams, STANDARD_DELAY_EFFECT_DEFINITION, standardDelayLatencyFrames, standardDelayTailSeconds } from '../common/editor/first-party-effects/standard/delay-definition.ts';
 import { normalizeStandardModulationParams, STANDARD_MODULATION_EFFECT_DEFINITIONS } from '../common/editor/first-party-effects/standard/modulation-definition.ts';
 import { NOISE_GATE_EFFECT_DEFINITION, normalizeNoiseGateParams } from '../common/editor/first-party-effects/standard/noise-gate-definition.ts';
 import { REVERB_EFFECT_DEFINITION } from '../common/editor/first-party-effects/reverb/definition.ts';
@@ -15,6 +16,7 @@ import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 
 export const tracktionRackPluginTypes = {
 	'noise-gate': 'soundscaperGate',
+	'multi-tap-delay': 'soundscaperMultiTapDelay',
 	deesser: 'soundscaperDeesser',
 	'multiband-compressor': 'soundscaperMultibandCompressor',
 	compressor: 'soundscaperSavedCompressor',
@@ -74,6 +76,7 @@ export type TracktionDynamicsAnalysisRequest = Readonly<{ kind: 'readDynamicsAna
 
 const editorRanges = {
 	'noise-gate': { ...NOISE_GATE_EFFECT_DEFINITION.ranges, stereoLink: [0, 1] },
+	'multi-tap-delay': { ...STANDARD_DELAY_EFFECT_DEFINITION.ranges, delayType: [0, 2] },
 	deesser: DEESSER_EFFECT_DEFINITION.ranges,
 	'multiband-compressor': MULTIBAND_COMPRESSOR_EFFECT_DEFINITION.ranges,
 	compressor: SAVED_COMPRESSOR_EFFECT_DEFINITION.ranges,
@@ -98,6 +101,7 @@ const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]
 };
 const graphicEq = AUDACITY_EFFECT_DEFINITIONS['audacity-graphic-eq'].params;
 const graphicEqBandFields = graphicEq.gains.frequencies.map((_: number, index: number) => `band${String(index).padStart(2, '0')}`);
+const delayTypes = STANDARD_DELAY_EFFECT_DEFINITION.choices.delayType.options;
 
 export function isTracktionRackSettingsType(type: unknown): type is TracktionRackSettingsType {
 	return typeof type === 'string' && Object.hasOwn(tracktionRackPluginTypes, type);
@@ -110,6 +114,13 @@ export function tracktionRackEffectId(scope: string, target: unknown, effect: st
 
 export function canUpdateTracktionRackSettings(type: TracktionRackSettingsType, previous: Settings, next: Settings, sampleRate?: number): boolean {
 	if (type === 'reverb' && (previous.mix === 0 || next.mix === 0)) return false;
+	if (type === 'multi-tap-delay') {
+		const beforePitch = previous.mix === 0 ? 0 : previous.pitchShift;
+		const afterPitch = next.mix === 0 ? 0 : next.pitchShift;
+		if (beforePitch !== afterPitch || (beforePitch !== 0 && previous.echoes !== next.echoes)) return false;
+		if (sampleRate === undefined) return previous.time === next.time && previous.echoes === next.echoes && previous.delayType === next.delayType;
+		return delayMinimumFrames(next, sampleRate) <= delayMinimumFrames(previous, sampleRate);
+	}
 	if (type === 'audacity-auto-duck' && sampleRate !== undefined) {
 		return audacityLiveEffectLatencyFrames(type, sampleRate, previous) === audacityLiveEffectLatencyFrames(type, sampleRate, next);
 	}
@@ -121,6 +132,12 @@ export function canUpdateTracktionRackSettings(type: TracktionRackSettingsType, 
 		return Math.round(previous.preDelay / 1000 * sampleRate) === Math.round(next.preDelay / 1000 * sampleRate);
 	}
 	return (fixedGeometry[type] ?? []).every(field => previous[field] === next[field]);
+}
+
+function delayMinimumFrames(settings: Settings, sampleRate: number): number {
+	const params = { ...settings, delayType: delayTypes[settings.delayType ?? 0] };
+	return Math.ceil(standardDelayTailSeconds({ ...params, mix: 1, pitchShift: 0 }, sampleRate) * sampleRate)
+		+ standardDelayLatencyFrames(params, sampleRate) + 2;
 }
 
 function audacityFields(type: AudacityRackType): Readonly<Record<string, Parameter>> {
@@ -180,13 +197,14 @@ export function readTracktionRackSettings(type: TracktionRackSettingsType, value
 		});
 		return { filterLength, interpolation, ...Object.fromEntries(bands) };
 	}
-	if (type === 'noise-gate' || type === 'compressor' || type === 'limiter' || type === 'reverb' || type === 'hum-removal'
+	if (type === 'noise-gate' || type === 'multi-tap-delay' || type === 'compressor' || type === 'limiter' || type === 'reverb' || type === 'hum-removal'
 		|| type === 'vocoder' || isBandDynamicsEffect(type)) {
 		const ranges = editorRanges[type];
 		const settings = readClosedDomainRecord(value, 'Tracktion rack settings', Object.keys(ranges));
 		return Object.fromEntries(Object.entries(ranges).map(([field, [minimum, maximum]]) => {
 			const number = settings[field];
-			const discrete = field === 'stereoLink' || field === 'harmonics' || field === 'bands' || field === 'outputMode';
+			const discrete = field === 'stereoLink' || field === 'harmonics' || field === 'bands' || field === 'outputMode'
+				|| field === 'echoes' || field === 'delayType';
 			if (!inRange(number, minimum, maximum) || (discrete && !Number.isInteger(number))) {
 				throw new RangeError(`Invalid Tracktion rack parameter ${field}.`);
 			}
@@ -211,6 +229,10 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 		return readTracktionRackSettings(type, { ...numeric, stereoLink: stereoLink === 'linked' ? 1 : 0 });
 	}
 	if (type === 'hum-removal') return readTracktionRackSettings(type, normalizeHumRemovalParams(input));
+	if (type === 'multi-tap-delay') {
+		const { delayType, ...numeric } = normalizeStandardDelayParams(input);
+		return readTracktionRackSettings(type, { ...numeric, delayType: delayTypes.indexOf(String(delayType)) });
+	}
 	if (type === 'vocoder') {
 		const { outputMode, ...numeric } = normalizeStandardModulationParams(type, input);
 		return readTracktionRackSettings(type, { ...numeric, outputMode: outputMode === 'both-channels' ? 0 : 1 });

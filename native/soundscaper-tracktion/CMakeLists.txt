@@ -28,6 +28,7 @@ set(dsp_sources "${dsp_dir}/lib.rs" "${dsp_dir}/bass_treble.rs" "${dsp_dir}/nois
 	"${dsp_dir}/fir_equalizer.rs" "${dsp_dir}/graphic_eq_curve.rs"
 	"${dsp_dir}/auto_duck.rs"
 	"${dsp_dir}/dynamics_lookahead.rs" "${dsp_dir}/dynamics_true_peak.rs" "${dsp_dir}/hum_removal.rs" "${dsp_dir}/playback_effect.rs"
+	"${dsp_dir}/multi_tap_delay.rs"
 	"${dsp_dir}/room_response.rs" "${dsp_dir}/saved_compressor.rs" "${dsp_dir}/saved_limiter.rs" "${dsp_dir}/tremolo.rs"
 	"${dsp_dir}/upsample.rs" "${dsp_dir}/vocoder.rs" "${dsp_dir}/warp.rs" "${dsp_dir}/rust-toolchain.toml")
 set(dsp_object "${CMAKE_CURRENT_BINARY_DIR}/soundscaper_dsp${CMAKE_CXX_OUTPUT_EXTENSION}")
@@ -41,17 +42,23 @@ set_source_files_properties("${dsp_object}" PROPERTIES EXTERNAL_OBJECT TRUE GENE
 set(peq_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../src/common/editor/parametric-eq/native")
 set(peq_sources "${peq_dir}/parametric_eq_configuration.cpp" "${peq_dir}/parametric_eq_design.cpp"
 	"${peq_dir}/parametric_eq_processing.cpp")
+include(staffpad-source.cmake)
+set(staffpad_build_source "${CMAKE_CURRENT_BINARY_DIR}/staffpad-source")
+soundscaper_prepare_staffpad("${CMAKE_CURRENT_SOURCE_DIR}/../../src/common/editor/staffpad" "${staffpad_build_source}")
+set(staffpad_sources "${staffpad_build_source}/pffft/pffft.c" "${staffpad_build_source}/StaffPad/FourierTransform_pffft.cpp"
+	"${staffpad_build_source}/StaffPad/TimeAndPitch.cpp")
+set_source_files_properties(${staffpad_sources} PROPERTIES COMPILE_DEFINITIONS "STAFFPAD_SCALAR_ONLY=1;PFFFT_SIMD_DISABLE=1")
 
 # Link the pinned engine once for the native peer and the C++ session test.
 add_library(soundscaper_tracktion_session STATIC
 	session.cpp session_paging.cpp session_automation.cpp session_range.cpp session_clipboard.cpp session_transport.cpp session_recording.cpp
 	session_device.cpp session_live_input.cpp session_spectral_output.cpp session_effects.cpp session_gate.cpp session_bitcrusher.cpp
 	session_tremolo.cpp session_parametric_eq.cpp session_rack_inserts.cpp session_routing.cpp session_media.cpp project_archive.cpp
-	${peq_sources} "${dsp_object}")
+	${peq_sources} ${staffpad_sources} "${dsp_object}")
 if(MSVC)
-	set_source_files_properties(${peq_sources} PROPERTIES COMPILE_OPTIONS "/fp:strict")
+	set_source_files_properties(${peq_sources} ${staffpad_sources} PROPERTIES COMPILE_OPTIONS "/fp:strict")
 else()
-	set_source_files_properties(${peq_sources} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+	set_source_files_properties(${peq_sources} ${staffpad_sources} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()
 target_compile_features(soundscaper_tracktion_session PUBLIC cxx_std_20)
 target_compile_definitions(soundscaper_tracktion_session PUBLIC
@@ -65,6 +72,7 @@ target_include_directories(soundscaper_tracktion_session PUBLIC
 	"${CMAKE_CURRENT_SOURCE_DIR}"
 	"${peq_dir}"
 	"${SOUNDSCAPER_TRACKTION_JUCE_SOURCE}/modules")
+target_include_directories(soundscaper_tracktion_session PRIVATE "${staffpad_build_source}" "${staffpad_build_source}/pffft")
 target_link_libraries(soundscaper_tracktion_session PRIVATE tracktion::tracktion_engine)
 if(WIN32)
 	target_compile_definitions(soundscaper_tracktion_session PUBLIC JUCE_ASIO=1 JUCE_ASIO_USE_EXTERNAL_SDK=1)

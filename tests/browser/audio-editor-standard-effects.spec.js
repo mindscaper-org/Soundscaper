@@ -188,14 +188,18 @@ test.describe('regular effects converted from Nyquist', () => {
 		});
 	});
 
-	test('pitched realtime Delay loads StaffPad and keeps playing through live pitch changes', async ({ page }) => {
+	test('Tracktion plays pitched realtime Delay and keeps playing through live pitch changes', async ({ page }) => {
 		await recordStandardEffectNodes(page);
+		await page.addInitScript(() => {
+			globalThis.__tracktionDelayPlays = 0;
+			const post = Worker.prototype.postMessage;
+			Worker.prototype.postMessage = function (message, ...ports) {
+				if (message?.request?.kind === 'play') globalThis.__tracktionDelayPlays++;
+				return Reflect.apply(post, this, [message, ...ports]);
+			};
+		});
 		const errors = collectClientErrors(page);
 		const nyquistRequests = collectNyquistRequests(page);
-		const staffPadRequests = [];
-		page.on('request', request => {
-			if (/staffpad[^/]*\.wasm(?:\?|$)/iu.test(request.url())) staffPadRequests.push(request.url());
-		});
 		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 		await importFiles(editor, [createWavFixture({ name: 'live-pitched-delay.wav', frequency: 440, duration: 30 })]);
 		const panel = await openEffectsForTrack(editor, 1);
@@ -207,18 +211,17 @@ test.describe('regular effects converted from Nyquist', () => {
 		await closeDialog(dialog);
 		await editor.getByRole('button', { name: 'Play', exact: true }).click();
 		await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 20000 });
-		await expect.poll(() => page.evaluate(() => globalThis.__standardEffectNodes.staffPadDelays)).toBeGreaterThan(0);
-		expect(staffPadRequests.length).toBeGreaterThan(0);
-		const created = await page.evaluate(() => globalThis.__standardEffectNodes.created);
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionDelayPlays)).toBe(1);
 		await panel.getByRole('group', { name: 'Delay', exact: true }).getByRole('button', { name: 'Select effect', exact: true }).click();
 		dialog = page.getByRole('dialog', { name: 'Delay', exact: true });
 		await commitInput(dialog.getByRole('spinbutton', { name: 'Pitch shift per echo', exact: true }), '1');
 		await expect(dialog.getByRole('spinbutton', { name: 'Pitch shift per echo', exact: true })).toHaveValue('1');
-		await expect.poll(() => page.evaluate(() => globalThis.__standardEffectNodes.created)).toBeGreaterThan(created);
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionDelayPlays)).toBeGreaterThan(1);
 		await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 		await closeDialog(dialog);
 		await editor.locator('[data-transport="stop"] button').click();
 		await expect(page.locator('[data-editor-toast="workspace-error"], [data-editor-toast="workspace-status-error"]')).toHaveCount(0);
+		expect(await page.evaluate(() => globalThis.__standardEffectNodes.created)).toBe(0);
 		expect(nyquistRequests).toEqual([]);
 		expect(errors).toEqual([]);
 	});

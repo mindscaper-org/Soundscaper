@@ -125,6 +125,24 @@ test('sends Vocoder levels, output mode and band count to the active Tracktion i
 	});
 });
 
+test('keeps multi-tap Delay history for gain and shorter taps and rebuilds for pitch or more storage', () => {
+	const withDelay = (params: Readonly<Record<string, unknown>>) => createSoundscaperProject({ ...project,
+		tracks: project.tracks.map(track => ({ ...track, effects: [{ type: 'multi-tap-delay', id: 'delay', params, enabled: true }] })),
+	});
+	const initial = { time: .1, echoes: 4, echoGain: -6, pitchShift: 0, mix: 1 };
+	const before = withDelay(initial);
+	const next = { ...initial, time: .07, echoGain: -8, delayType: 'bouncing-ball' };
+	const after = withDelay(next);
+	assert.deepEqual(tracktionLiveRackChange(snapshot(before), snapshot(after), after), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('track', 'track', 'delay'), effectType: 'multi-tap-delay',
+		settings: { ...next, delayType: 1 },
+	});
+	for (const params of [{ ...next, time: .2 }, { ...next, pitchShift: -1.5 }]) {
+		const changed = withDelay(params);
+		assert.equal(tracktionLiveRackChange(snapshot(after), snapshot(changed), changed), null);
+	}
+});
+
 test('updates all Bass and Treble controls on one running insert', () => {
 	function withTone(params: Readonly<Record<string, unknown>>, muted = false) {
 		const effects = [{ id: 'tone', type: 'audacity-bass-treble', params, enabled: true }];

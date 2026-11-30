@@ -12,6 +12,7 @@ import { createAudacityLiveProcessor } from '../../../src/common/editor/audacity
 import { createBitcrusherProcessor } from '../../../src/common/editor/first-party-effects/bitcrusher/dsp.js';
 import { createDeesserProcessor } from '../../../src/common/editor/first-party-effects/deesser/dsp.ts';
 import { createMultibandCompressorProcessor } from '../../../src/common/editor/first-party-effects/multiband-compressor/dsp.ts';
+import { createStandardDelayProcessor } from '../../../src/common/editor/first-party-effects/standard/delay-dsp.ts';
 import { createTremoloProcessor } from '../../../src/common/editor/first-party-effects/standard/tremolo-dsp.ts';
 import { createVocoderProcessor } from '../../../src/common/editor/first-party-effects/standard/vocoder-dsp.ts';
 import { initializePffft } from '../../../src/common/editor/pffft.js';
@@ -261,6 +262,8 @@ for (const { type, initial, change, topology } of [
 		change: { bassDb: 7.2, volumeDb: 4.1 }, topology: null },
 	{ type: 'vocoder', initial: { bands: 34, noiseLevel: 29, radarLevel: 15, distance: 18 },
 		change: { distance: 34, outputGain: -6, outputMode: 'right-only', radarFrequency: 55 }, topology: null },
+	{ type: 'multi-tap-delay', initial: { time: .013, echoGain: -7, echoes: 3, mix: .85 },
+		change: { time: .008, echoGain: -5, mix: .62, delayType: 'bouncing-ball' }, topology: { time: .52 } },
 	{ type: 'audacity-distortion', initial: { mode: 'even-harmonics', dcBlock: true, parameter1: 37, parameter2: 43 },
 		change: { parameter1: 83, parameter2: 71 }, topology: { dcBlock: false } },
 	{ type: 'audacity-graphic-eq', initial: { filterLength: 257, interpolation: 'cosine', gains: Array.from({ length: 31 }, (_, index) => index % 5 - 2) },
@@ -370,7 +373,7 @@ for (const { type, initial, change, topology } of [
 
 function hostedRackProcessor(type: string, sampleRate: number, channelCount: number, params: Readonly<Record<string, unknown>>) {
 	const create = type === 'deesser' ? createDeesserProcessor : type === 'multiband-compressor' ? createMultibandCompressorProcessor
-		: type === 'vocoder' ? createVocoderProcessor : null;
+		: type === 'vocoder' ? createVocoderProcessor : type === 'multi-tap-delay' ? createStandardDelayProcessor : null;
 	if (!create) return createAudacityLiveProcessor(type, sampleRate, params);
 	const processor = create({ sampleRate, channelCount, params });
 	return { updateParams: processor.updateParams, process(input: Float32Array[], output: Float32Array[]) {
