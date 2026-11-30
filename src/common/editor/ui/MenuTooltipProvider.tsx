@@ -88,8 +88,11 @@ export function MenuTooltipProvider({ children, resolve, resolveShortcut }: {
 		const changed = () => { if (active && !active.target.isConnected) dismiss(); };
 		const observer = new MutationObserver(changed);
 		const viewport = document.documentElement;
-		// A pointerout may omit its related target during an in-page transition.
-		viewport.addEventListener('pointerleave', dismiss);
+		const leave = (event: PointerEvent) => {
+			// Firefox can dispatch a root pointerleave while the pointer still hits the page.
+			if (!document.elementFromPoint(event.clientX, event.clientY)) dismiss();
+		};
+		viewport.addEventListener('pointerleave', leave);
 		document.addEventListener('pointerover', over);
 		document.addEventListener('pointerout', out);
 		document.addEventListener('pointermove', move);
@@ -101,7 +104,7 @@ export function MenuTooltipProvider({ children, resolve, resolveShortcut }: {
 		return () => {
 			cancelPending();
 			observer.disconnect();
-			viewport.removeEventListener('pointerleave', dismiss);
+			viewport.removeEventListener('pointerleave', leave);
 			document.removeEventListener('pointerover', over);
 			document.removeEventListener('pointerout', out);
 			document.removeEventListener('pointermove', move);
