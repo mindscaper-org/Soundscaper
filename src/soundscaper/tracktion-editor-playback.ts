@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { EngineProject } from '../common/editor/engine/types.ts';
+import type { PlanarPcm } from '../common/editor/rendered-audio-channels.ts';
 import type { ProductAudioMixRenderer } from '../common/editor/engine/product-audio-mix-renderer.ts';
 import type { OpenProductAudioMixStream } from '../common/editor/controller/export/export-snapshot-renderer.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
@@ -19,6 +20,7 @@ import { createTracktionWebBridge } from './tracktion-web-bridge.ts';
 
 export interface TracktionEditorPlayback extends TracktionProjectBridge {
 	open(project: EngineProject, signal: AbortSignal, rate?: number): Promise<string | null>;
+	openPreparedPcm?(pcm: PlanarPcm, sampleRate: number, signal: AbortSignal): Promise<string>;
 	warmEngine?(): void;
 	warmMidiAudition?(): void;
 	renderMidiAudition?(note: TracktionMidiAudition): Promise<ArrayBuffer>;
@@ -65,6 +67,12 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 	const replaced = new Set<(sessionId: string) => void>();
 	let currentSession: string | null = null;
 	let live: { sessionId: string; revision: number; edit: TracktionLiveEdit } | null = null;
+	function adopt(opened: TracktionOpenedProject): void {
+		const previous = currentSession;
+		currentSession = opened.sessionId;
+		rackSettings.clear();
+		if (previous) for (const listener of replaced) listener(previous);
+	}
 
 	async function refreshEdit(project: EngineProject, sessionId: string, playing: boolean, signal?: AbortSignal | null) {
 		const current = live;
@@ -110,15 +118,22 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 				staged.project, staged.effectStateBodies) : staged.project;
 			const opened = await host.stage(snapshot, staged.omitMedia, signal,
 				supportsSavedEffects ? { ...projection, renderNativePlugins: savedEffects } : projection);
-			if (opened) {
-				const previous = currentSession;
-				currentSession = opened.sessionId;
-				rackSettings.clear();
-				if (previous) for (const listener of replaced) listener(previous);
-			}
+			if (opened) adopt(opened);
 			live = opened && 'liveEdit' in staged
 				? { sessionId: opened.sessionId, revision: opened.project.revision, edit: staged.liveEdit } : null;
 			return opened?.sessionId ?? null;
+		},
+		async openPreparedPcm(pcm, sampleRate, signal) {
+			const [{ tracktionPreparedPcmEdit }, { tracktionStagedSourceStore }] = await Promise.all([
+				import('./tracktion-prepared-pcm-edit.ts'), import('./tracktion-staged-sources.ts'),
+			]);
+			signal.throwIfAborted();
+			const { project, buffers } = tracktionPreparedPcmEdit(pcm, sampleRate);
+			const opened = await host.stage(project, () => false, signal, undefined, tracktionStagedSourceStore(store, project, buffers));
+			if (!opened) throw new Error('Tracktion could not open the prepared preview.');
+			live = null;
+			adopt(opened);
+			return opened.sessionId;
 		},
 		refreshPlayingProject: (project, sessionId, signal) => refreshEdit(project, sessionId, true, signal),
 		refreshStoppedProject: (project, sessionId, signal) => refreshEdit(project, sessionId, false, signal),
@@ -143,9 +158,10 @@ export function createTracktionEditorPlayback(store: AudioEditorProjectStore): T
 
 function webPlayback(store: AudioEditorProjectStore) {
 	const host = createTracktionWebBridge(() => new Worker('/tracktion/tracktion-project-worker.js'));
-	return { ...host, warmMidiAudition: host.warmEngine, async stage(project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal, projection?: TracktionEditProjection) {
+	return { ...host, warmMidiAudition: host.warmEngine, async stage(project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal,
+		projection?: TracktionEditProjection, input = store) {
 		const { withWebTracktionPcmEdit } = await import('./tracktion-web-project-archive.ts');
-		return await withWebTracktionPcmEdit(project, store, omitMedia, 'live', signal,
+		return await withWebTracktionPcmEdit(project, input, omitMedia, 'live', signal,
 			(archive, media) => host.openPlaybackArchive(archive, projection, signal, media));
 	} };
 }
@@ -158,7 +174,11 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 	const subscribeLoss = desktop.onProjectLost;
 	const request: TracktionProjectBridge['request'] = command => {
 		if (command.kind === 'stop' || command.kind === 'close') clockedOutput?.stop(command.sessionId);
-		return serialize(() => desktop.request(command));
+		return serialize(async () => {
+			const reply = await desktop.request(command);
+			if (command.kind === 'close' && sessionId === command.sessionId) sessionId = null;
+			return reply;
+		});
 	};
 	return {
 		request,
@@ -181,10 +201,11 @@ function desktopPlayback(desktop: DesktopPlaybackBridge, store: AudioEditorProje
 			if (sessionId === id) sessionId = null;
 			listener(id, message, clipboard);
 		}) }),
-		stage: (project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal, projection?: TracktionEditProjection) => serializeUpload(async () => {
+		stage: (project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal,
+			projection?: TracktionEditProjection, input = store) => serializeUpload(async () => {
 			const savedEffects = projection?.renderNativePlugins === true;
 			const { withDesktopTracktionMidiSources } = await import('./tracktion-desktop-generated-midi.ts');
-			return await withDesktopTracktionMidiSources(project, store, omitMedia, signal, mediaStore => uploadDesktopTracktionArchive({
+			return await withDesktopTracktionMidiSources(project, input, omitMedia, signal, mediaStore => uploadDesktopTracktionArchive({
 				begin: (maximumBytes) => desktop.beginPlaybackArchive({ maximumBytes, playbackRate: projection?.playbackRate ?? 1,
 					...(savedEffects ? { savedEffects } : { pcm: true }) }),
 				write: desktop.writePlaybackArchive, abort: desktop.abortPlaybackArchive,

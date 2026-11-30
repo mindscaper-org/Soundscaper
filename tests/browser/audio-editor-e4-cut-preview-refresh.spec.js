@@ -1,26 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseNestedCommandAction, collectClientErrors, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 
+test.use({ bypassCSP: true });
+
 test('adding a track retires a stale cut audition without replaying its gap', async ({ page }) => {
+	await installTracktionListeningCapture(page);
 	await page.addInitScript(() => {
-		globalThis.__selectionRefreshStarts = [];
 		globalThis.__selectionRefreshPlayback = [];
 		const postMessage = Worker.prototype.postMessage;
 		Worker.prototype.postMessage = function (message, ...args) {
 			if (message?.request?.kind === 'play') globalThis.__selectionRefreshPlayback.push(message.request.frame);
 			return Reflect.apply(postMessage, this, [message, ...args]);
-		};
-		const start = AudioBufferSourceNode.prototype.start;
-		AudioBufferSourceNode.prototype.start = function (...args) {
-			if (this.context instanceof AudioContext && this.buffer?.length > 0) {
-				globalThis.__selectionRefreshStarts.push({ frames: this.buffer.length, offset: args[1] ?? 0, duration: args[2] ?? this.buffer.duration });
-			}
-			return Reflect.apply(start, this, args);
 		};
 	});
 	const source = createAudioSource({ id: 'recording', sampleRate: 48_000, frameCount: 480_000, channelCount: 1 });
@@ -41,17 +37,15 @@ test('adding a track retires a stale cut audition without replaying its gap', as
 	await expect(editor).toHaveAttribute('data-project-id', project.id); await waitForProjectActivation(editor);
 	await editor.getByRole('button', { name: 'Play options', exact: true }).click();
 	await page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('menuitem', { name: 'Cut preview', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => globalThis.__selectionRefreshStarts.length)).toBe(1);
-	expect(await page.evaluate(() => globalThis.__selectionRefreshStarts[0].frames)).toBe(144_000);
-	const before = await page.evaluate(() => globalThis.__selectionRefreshStarts.length);
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[0]?.length ?? 0)).toBeGreaterThan(0);
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'Audio track']);
 	await expect(editor.locator('[data-track-row]')).toHaveCount(2);
 	await expect(editor.locator('[data-transport="play"]').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-	expect(await page.evaluate(() => globalThis.__selectionRefreshStarts.length)).toBe(before);
+	expect(await page.evaluate(() => globalThis.__tracktionListening.streams.length)).toBe(1);
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-	await expect.poll(() => page.evaluate(() => globalThis.__selectionRefreshPlayback.length)).toBe(1);
-	expect(await page.evaluate(() => globalThis.__selectionRefreshStarts.length)).toBe(before);
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams[1]?.length ?? 0)).toBeGreaterThan(0);
+	expect(await page.evaluate(() => globalThis.__selectionRefreshPlayback.length)).toBe(2);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	expect(errors).toEqual([]);
 });

@@ -7,16 +7,25 @@ const registerListeningProcessor = (name, Processor) => registerProcessor(name, 
 	constructor(options) {
 		super(options);
 		this.captureCursor = new Int32Array(options.processorOptions.output, 0, 2);
+		const gate = options.processorOptions.startFrame;
+		this.captureGate = gate && new BigInt64Array(gate);
 	}
 	process(inputs, outputs, parameters) {
 		const before = Atomics.load(this.captureCursor, 1);
+		let offset = 0;
+		if (this.captureGate && outputs[0]?.[0]) {
+			const size = outputs[0][0].length;
+			const target = Number(Atomics.load(this.captureGate, 0));
+			offset = target < 0 ? size : Math.min(size, Math.max(0, target - currentFrame));
+			if (offset < size) this.captureGate = undefined;
+		}
 		const running = super.process(inputs, outputs, parameters);
 		const count = (Atomics.load(this.captureCursor, 1) - before) >>> 0;
 		if (count) {
 			const channels = ${JSON.stringify(channels)}.map(index => outputs[0][index]);
 			const samples = new Float32Array(count * channels.length);
 			for (let frame = 0; frame < count; frame++) {
-				for (let index = 0; index < channels.length; index++) samples[frame * channels.length + index] = channels[index][frame];
+				for (let index = 0; index < channels.length; index++) samples[frame * channels.length + index] = channels[index][offset + frame];
 			}
 			this.port.postMessage(samples, [samples.buffer]);
 		}
@@ -37,22 +46,15 @@ export async function installTracktionListeningCapture(page, channel = 0) {
 	});
 	await page.addInitScript(({ source, routedPath, width }) => {
 		const listening = globalThis.__tracktionListening = { streams: [], legacyClicks: 0, settings: [], rackEdits: [] };
-		globalThis.AudioContext = new Proxy(AudioContext, {
-			construct(target, args) {
-				const context = Reflect.construct(target, args);
-				const worklet = context.audioWorklet;
-				const add = worklet.addModule.bind(worklet);
-				worklet.addModule = async (path, options) => {
-					if (!new URL(path, location.href).pathname.endsWith('/tracktion-audio-worklet.js')) return await add(path, options);
-					if (routedPath) return await add(routedPath, options);
-					const response = await fetch(path);
-					const workletSource = (await response.text()).replace('registerProcessor(', 'registerListeningProcessor(');
-					const captured = URL.createObjectURL(new Blob([source, workletSource], { type: 'text/javascript' }));
-					try { await add(captured, options); } finally { URL.revokeObjectURL(captured); }
-				};
-				return context;
-			},
-		});
+		const add = AudioWorklet.prototype.addModule;
+		AudioWorklet.prototype.addModule = async function (path, options) {
+			if (!new URL(path, location.href).pathname.endsWith('/tracktion-audio-worklet.js')) return await add.call(this, path, options);
+			if (routedPath) return await add.call(this, routedPath, options);
+			const response = await fetch(path);
+			const workletSource = (await response.text()).replace('registerProcessor(', 'registerListeningProcessor(');
+			const captured = URL.createObjectURL(new Blob([source, workletSource], { type: 'text/javascript' }));
+			try { await add.call(this, captured, options); } finally { URL.revokeObjectURL(captured); }
+		};
 		const post = Worker.prototype.postMessage;
 		Worker.prototype.postMessage = function (message, ...ports) {
 			if (message?.request?.kind === 'setPlaybackMonitoring') listening.settings.push(message.request);

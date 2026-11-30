@@ -13,24 +13,16 @@ for (const mode of ['normal', 'long-gap', 'short-gap', 'phase-gap']) test(`metro
 	if (mode === 'normal') await installTracktionListeningCapture(page);
 	else await page.addInitScript(() => {
 		globalThis.__metroClicks = [];
-		globalThis.__metroStarts = [];
-		const begin = AudioBufferSourceNode.prototype.start;
-		AudioBufferSourceNode.prototype.start = function (...args) {
-			if (this.context instanceof AudioContext) globalThis.__metroStarts.push({
-				time: args[0] ?? this.context.currentTime, frames: this.buffer?.length,
-			});
-			return Reflect.apply(begin, this, args);
-		};
+		globalThis.__metroStart = null;
 		const Worklet = AudioWorkletNode;
 		globalThis.AudioWorkletNode = new Proxy(Worklet, { construct(target, args) {
 			const node = Reflect.construct(target, args);
-			if (args[1] === 'kw-audio-chunk-stream') {
-				const post = node.port.postMessage;
-				node.port.postMessage = function (value, ...rest) {
-					if (value.type === 'play-stream') globalThis.__metroStarts.push({
-						time: value.contextStartFrame / node.context.sampleRate, stream: true,
-					});
-					return Reflect.apply(post, this, [value, ...rest]);
+			const gate = args[2]?.processorOptions?.startFrame;
+			if (args[1] === 'soundscaper-tracktion-output' && gate) {
+				const frame = new BigInt64Array(gate);
+				globalThis.__metroStart = () => {
+					const accepted = Atomics.load(frame, 0);
+					return accepted < 0n ? null : Number(accepted) / node.context.sampleRate;
 				};
 			}
 			return node;
@@ -90,13 +82,13 @@ for (const mode of ['normal', 'long-gap', 'short-gap', 'phase-gap']) test(`metro
 	await editor.getByRole('button', { name: 'Play options', exact: true }).click();
 	await page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('menuitem', { name: 'Cut preview', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => {
-		const start = globalThis.__metroStarts[0]?.time;
-		return start === undefined ? 0 : globalThis.__metroClicks.filter(click => click.peak > .01 && click.time - start >= .475).length;
+		const start = globalThis.__metroStart?.();
+		return start == null ? 0 : globalThis.__metroClicks.filter(click => click.peak > .01 && click.time - start >= .475).length;
 	})).toBeGreaterThanOrEqual(2);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
-	const data = await page.evaluate(() => ({ clicks: globalThis.__metroClicks, starts: globalThis.__metroStarts }));
-	const start = data.starts[0]; expect(start).toBeTruthy();
-	const times = data.clicks.filter(click => click.peak > .01).map(click => click.time - start.time);
+	const data = await page.evaluate(() => ({ clicks: globalThis.__metroClicks, start: globalThis.__metroStart?.() }));
+	expect(data.start).toBeGreaterThan(0);
+	const times = data.clicks.filter(click => click.peak > .01).map(click => click.time - data.start);
 	const sourceTimes = times.map(time => time < cutStart / 48_000 ? time : time + (cutEnd - cutStart) / 48_000);
 	expect(sourceTimes.every(time => Math.abs(time / .5 - Math.round(time / .5)) < .02)).toBe(true);
 });

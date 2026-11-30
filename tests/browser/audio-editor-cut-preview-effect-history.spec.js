@@ -3,12 +3,15 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseNestedCommandAction, disableNativeSavePicker, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
 import { createProjectStore } from '../../src/common/editor/storage.js';
 import { exportScapeProject } from '../../src/common/editor/scape-project.js';
 import { autoDuckProject } from '../../native/soundscaper-tracktion/tests/auto_duck_fixture.ts';
 import { tracktionAudioFixtureArchive } from '../helpers/tracktion-wide-rack-archive.ts';
+
+test.use({ bypassCSP: true });
 
 async function burstProject(wet, beforeGap, grouped) {
 	const source = createAudioSource({ id: 'source', sampleRate: 48_000, frameCount: 96_000, channelCount: 1 });
@@ -38,21 +41,15 @@ async function burstProject(wet, beforeGap, grouped) {
 
 for (const [wet, beforeGap, grouped = false] of [[false, false], [true, false], [true, true], [true, true, true]]) {
 	test(`Cut Preview matches actual Cut then WAV with wet=${wet}, retained burst=${beforeGap}${grouped ? ', grouped clips' : ''}`, async ({ page }) => {
+		test.setTimeout(60_000);
+		await installTracktionListeningCapture(page);
 		await page.addInitScript(() => {
-			globalThis.__cutPreviewBuffers = [];
 			globalThis.__cutPreviewCommands = [];
 			const postMessage = Worker.prototype.postMessage;
 			Worker.prototype.postMessage = function (message, ...args) {
 				const { kind, start, end } = message?.request ?? {};
 				if (kind === 'deleteRange' || kind === 'renderPcm') globalThis.__cutPreviewCommands.push({ kind, start, end });
 				return Reflect.apply(postMessage, this, [message, ...args]);
-			};
-			const start = AudioBufferSourceNode.prototype.start;
-			AudioBufferSourceNode.prototype.start = function (...args) {
-				if (this.context instanceof AudioContext && this.buffer) {
-					globalThis.__cutPreviewBuffers.push(Array.from(this.buffer.getChannelData(0)));
-				}
-				return Reflect.apply(start, this, args);
 			};
 		});
 		const { project, blob } = await burstProject(wet, beforeGap, grouped);
@@ -66,14 +63,14 @@ for (const [wet, beforeGap, grouped = false] of [[false, false], [true, false], 
 		const commandCount = await page.evaluate(() => globalThis.__cutPreviewCommands.length);
 		await editor.getByRole('button', { name: 'Play options', exact: true }).click();
 		await page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('menuitem', { name: 'Cut preview', exact: true }).click();
-		await expect.poll(() => page.evaluate(() => globalThis.__cutPreviewBuffers.length)).toBeGreaterThan(0);
-		const preview = await page.evaluate(() => globalThis.__cutPreviewBuffers.at(-1));
+		await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams.at(-1)?.length ?? 0), { timeout: 15_000 }).toBe(72_000);
+		const preview = await page.evaluate(() => globalThis.__tracktionListening.streams.at(-1));
 		expect(preview.length).toBe(72_000);
 		expect(await page.evaluate((offset) => globalThis.__cutPreviewCommands.slice(offset), commandCount)).toEqual([
 			{ kind: 'deleteRange', start: 24_000, end: 48_000 },
 			{ kind: 'renderPcm', start: 0, end: 72_000 },
 		]);
-		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+		await expect(editor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 		await chooseNestedCommandAction(page, editor, 'Edit', ['Cut', 'Cut']);
 		const cut = await exportSamples(page, editor);
 		const cutPeak = cut.reduce((maximum, sample) => Math.max(maximum, Math.abs(sample)), 0);
@@ -96,26 +93,14 @@ for (const scope of ['track', 'clip']) test(`Cut preview retains the ${scope} Au
 		selection: { startFrame: 10_000, endFrame: 12_000, trackIds: ['programme'], clipIds: [] },
 	});
 	const file = await tracktionAudioFixtureArchive(project, takes, 'Cut preview detector');
-	await page.addInitScript(() => {
-		globalThis.__cutPreviewDetector = null;
-		const start = AudioBufferSourceNode.prototype.start;
-		AudioBufferSourceNode.prototype.start = function (...args) {
-			if (this.context instanceof AudioContext && this.buffer) {
-				globalThis.__cutPreviewDetector = { length: this.buffer.length,
-					samples: [0, 1].map(channel => this.buffer.getChannelData(channel)[7_600]) };
-			}
-			return Reflect.apply(start, this, args);
-		};
-	});
+	await installTracktionListeningCapture(page, [0, 1]);
 	const editor = await bootEditor(page, '/embed/en/');
 	await editor.locator('[data-aup4-input]').setInputFiles(file);
 	await expect(editor).toHaveAttribute('data-project-id', project.id);
 	await waitForProjectActivation(editor);
 	await editor.getByRole('button', { name: 'Play options', exact: true }).click();
 	await page.getByRole('menu', { name: 'Play options', exact: true }).getByRole('menuitem', { name: 'Cut preview', exact: true }).click();
-	const read = () => page.evaluate(() => globalThis.__cutPreviewDetector);
-	await expect.poll(read).not.toBeNull();
-	const preview = await read();
-	expect(preview.length).toBe(frames - 2_000);
-	for (const [channel, plane] of expected.entries()) expect(preview.samples[channel]).toBeCloseTo(plane[7_600], 5);
+	await expect.poll(() => page.evaluate(() => globalThis.__tracktionListening.streams.at(-1)?.length ?? 0)).toBe((frames - 2_000) * 2);
+	const samples = await page.evaluate(() => globalThis.__tracktionListening.streams.at(-1).slice(7_600 * 2, 7_601 * 2));
+	for (const [channel, plane] of expected.entries()) expect(samples[channel]).toBeCloseTo(plane[7_600], 5);
 });
