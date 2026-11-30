@@ -50,6 +50,8 @@ export interface DesktopAudioCodecRuntimeSettings extends FileSizeWarningOptions
 	readonly metadata?: Readonly<Record<string, unknown>>;
 	readonly embeddedChapters?: readonly EmbeddedExportChapter[];
 	readonly compressionLevel?: number; readonly quality?: number; readonly bitRate?: number;
+	readonly bitRateMode?: string; readonly bitRatePreset?: number; readonly averageBitRate?: number;
+	readonly vbrQuality?: number; readonly vbrMode?: string;
 	readonly applyDither?: boolean;
 	readonly maximumOutputBytes?: number; readonly maximumOutputChunkBytes?: number;
 	readonly signal?: AbortSignal;
@@ -109,7 +111,8 @@ const ENCODE_SETTING_FIELDS = new Set<string>([
 	'format', 'backend', 'extension', 'mimeType', 'capabilities', 'sampleRate',
 	'inputChannelCount', 'channelCount', 'channelMapping',
 	'sampleFormat', 'bitDepth', 'floatingPoint', 'dither', 'metadata', 'embeddedChapters',
-	'compressionLevel', 'quality', 'bitRate', 'applyDither', 'maximumOutputBytes',
+	'compressionLevel', 'quality', 'bitRate', 'bitRateMode', 'bitRatePreset', 'averageBitRate', 'vbrQuality', 'vbrMode',
+	'applyDither', 'maximumOutputBytes',
 	'maximumOutputChunkBytes', 'signal', 'assertCurrent', 'onProgress', 'confirmFileSizeWarning',
 ]);
 const DECODE_SETTING_FIELDS = new Set<string>([
