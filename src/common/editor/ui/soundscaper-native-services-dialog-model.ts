@@ -301,18 +301,7 @@ async function perform(
 		return Object.freeze({});
 	}
 	if (action.type === 'consent') {
-		if (action.consent === 'add-standard-root' || action.consent === 'add-custom-root') {
-			await grantFolderFormat(bridge, action.format);
-		}
-		const outcome = await bridge.setNativePluginConsent({
-			format: action.format,
-			action: action.consent,
-			rootId: action.rootId ?? '',
-		});
-		if (outcome && typeof outcome === 'object' && 'status' in outcome && outcome.status === 'refused') {
-			throw new Error('message' in outcome ? String(outcome.message) : 'The folder could not be added.');
-		}
-		return Object.freeze({ plugins: await bridge.nativePluginAvailability() });
+		return Object.freeze({ plugins: await setSoundscaperPluginFolderConsent(bridge, action) });
 	}
 	if (action.type === 'scan') {
 		await grantFolderFormat(bridge, action.format);
@@ -415,8 +404,24 @@ async function perform(
 }
 
 /** Choosing or scanning a folder is the user's consent; no separate format switch is needed. */
-async function grantFolderFormat(bridge: SoundscaperNativeServicesBridge, format: string): Promise<void> {
-	const plugins = await bridge.nativePluginAvailability();
+type PluginFolderConsentPort = Pick<SoundscaperNativeServicesBridge, 'nativePluginAvailability' | 'setNativePluginConsent'>;
+
+export async function setSoundscaperPluginFolderConsent(bridge: PluginFolderConsentPort,
+	action: Extract<SoundscaperNativeServicesDialogAction, { type: 'consent' }>, current?: NativePluginAvailability | null) {
+	if (action.consent === 'add-standard-root' || action.consent === 'add-custom-root') {
+		await grantFolderFormat(bridge, action.format, current);
+	}
+	const outcome = await bridge.setNativePluginConsent({
+		format: action.format, action: action.consent, ...(action.rootId !== undefined && { rootId: action.rootId }),
+	});
+	if (outcome && typeof outcome === 'object' && 'status' in outcome && outcome.status === 'refused') {
+		throw new Error('message' in outcome ? String(outcome.message) : 'The folder could not be added.');
+	}
+	return await bridge.nativePluginAvailability();
+}
+
+async function grantFolderFormat(bridge: PluginFolderConsentPort, format: string, current?: NativePluginAvailability | null): Promise<void> {
+	const plugins = current ?? await bridge.nativePluginAvailability();
 	if (!plugins.consent.formats.find((entry) => entry.format === format)?.granted) {
 		await bridge.setNativePluginConsent({ format, action: 'grant' });
 	}

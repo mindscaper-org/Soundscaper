@@ -34,6 +34,7 @@ const {
 	registerDesktopPluginDiscovery,
 } = await import('../desktop/plugin-registration.mjs');
 const { DesktopPluginRegistry } = await import('../desktop/plugin-registry.ts');
+const { createTracktionPluginRuntime } = await import('../desktop/tracktion-plugin-runtime.mjs');
 const { nativeTierScanEntry: scanEntry } = await import('./helpers/desktop-native-tier-fixtures.js');
 
 function recordFixtureInstallation(registry) {
@@ -202,6 +203,29 @@ test('bundled plug-in discovery can wait for the first catalog request', async (
 	const prepareCatalog = registration.tracktionEffects(({ bundled }) => bundled.ready);
 	await Promise.all([prepareCatalog(), prepareCatalog()]);
 	assert.equal(payloadReads, 1);
+});
+
+test('the Tracktion catalog prepares a new generation after discovery is reenabled', async () => {
+	let enabled = true;
+	let ready = Promise.resolve([]);
+	let rebinds = 0;
+	const library = createTracktionPluginRuntime({
+		settings: { snapshot: () => ({ nativePluginDiscoveryEnabled: enabled }) },
+		registry: new DesktopPluginRegistry({ isQuarantined: () => false }),
+		allowances: {
+			allowedInstallationIds: () => ['installation'],
+			async rebind() { rebinds += 1; return true; },
+		},
+		bundled: { ready: () => ready },
+	});
+	await Promise.all([library.catalog(), library.authoring.catalog()]);
+	assert.equal(rebinds, 1);
+	enabled = false;
+	assert.deepEqual(await library.catalog(), []);
+	ready = Promise.resolve([]);
+	enabled = true;
+	await library.catalog();
+	assert.equal(rebinds, 2);
 });
 
 async function verifyQuarantineStorage(t, separateStateDirectory) {

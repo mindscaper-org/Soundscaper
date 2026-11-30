@@ -1,17 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PreferencePanel } from '@soundscaper/design-system/PreferencePanel';
 import PreferenceCheckbox from '../EditorPreferenceCheckbox.tsx';
 import { ProcessingButton as Button } from './ProcessingButton.tsx';
 import {
 	resolveSoundscaperNativeServicesBridge,
 	soundscaperNativeServicesStoreFor,
+	type NativePluginAvailability,
 	type SoundscaperNativeServicesBridge,
 } from '../soundscaper-native-services-bridge.ts';
 import { resolveSoundscaperNativeServicesCopy } from '../soundscaper-native-services-copy.ts';
 import { createSoundscaperNativeServicesDialogRuntime } from '../soundscaper-native-services-dialog-runtime.ts';
 import {
+	EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE,
+	setSoundscaperPluginFolderConsent,
 	soundscaperNativeServicesActionKey,
 	type SoundscaperNativeServicesDialogAction,
 } from '../soundscaper-native-services-dialog-model.ts';
@@ -19,18 +22,81 @@ import type { SoundscaperNativeEffectPanelProps } from './SoundscaperNativeEffec
 import { soundscaperPluginScanRuntimeFor } from '../soundscaper-plugin-scan-runtime.ts';
 import SoundscaperPluginScanStatus from './SoundscaperPluginScanStatus.tsx';
 import SoundscaperWinePreferences from './SoundscaperWinePreferences.tsx';
+import { createNativePluginScanController, type NativePluginScanController } from '../../controller/effects/native-plugin-scan-controller.ts';
+import { feedbackFailure, usePresentationFeedback } from '../presentation-feedback.ts';
+
+type FolderCopy = Readonly<Record<string, string | undefined>>;
+type TracktionPluginFoldersBridge = Pick<SoundscaperNativeServicesBridge,
+	'nativePluginAvailability' | 'nativePluginScanProgress' | 'setNativePluginConsent' | 'scanNativePlugins'> & {
+	setDiscoveryEnabled(enabled: boolean): Promise<boolean>;
+};
+const tracktionScanners = new WeakMap<TracktionPluginFoldersBridge, NativePluginScanController>();
 
 export default function SoundscaperPluginFoldersPreferences({ productId, copy }: {
 	readonly productId: string;
-	readonly copy: Readonly<Record<string, string | undefined>>;
+	readonly copy: FolderCopy;
 }) {
-	const bridge = productId === 'soundscaper' ? resolveSoundscaperNativeServicesBridge() : null;
+	if (productId !== 'soundscaper') return null;
+	const { soundscaperTracktionPluginFolders } = globalThis as typeof globalThis & {
+		soundscaperTracktionPluginFolders?: TracktionPluginFoldersBridge;
+	};
+	if (typeof soundscaperTracktionPluginFolders?.setDiscoveryEnabled === 'function') {
+		return <TracktionPluginFoldersPreferences bridge={soundscaperTracktionPluginFolders} copy={copy} />;
+	}
+	const bridge = resolveSoundscaperNativeServicesBridge();
 	return bridge === null ? null : <PluginFoldersPreferences bridge={bridge} copy={copy} />;
+}
+
+function tracktionScannerFor(bridge: TracktionPluginFoldersBridge) {
+	const existing = tracktionScanners.get(bridge);
+	if (existing) return existing;
+	const scanner = createNativePluginScanController(bridge);
+	tracktionScanners.set(bridge, scanner);
+	return scanner;
+}
+
+function TracktionPluginFoldersPreferences({ bridge, copy: hostCopy }: Readonly<{ bridge: TracktionPluginFoldersBridge; copy: FolderCopy }>) {
+	const copy = resolveSoundscaperNativeServicesCopy(hostCopy);
+	const scanner = tracktionScannerFor(bridge);
+	const scan = useSyncExternalStore(scanner.subscribe, scanner.getSnapshot, scanner.getSnapshot);
+	const [plugins, setPlugins] = useState<NativePluginAvailability | null>(null);
+	const [working, setWorking] = useState(false);
+	const [error, setError] = usePresentationFeedback(hostCopy);
+	const pending = useRef(false);
+	useEffect(() => {
+		if (scan.status === 'running') return undefined;
+		let current = true;
+		void bridge.nativePluginAvailability().then(value => { if (current) setPlugins(value); })
+			.catch((cause: unknown) => { if (current) setError(feedbackFailure(cause)); });
+		return () => { current = false; };
+	}, [bridge, scan.generation, scan.status, setError]);
+	const run = (operation: () => Promise<NativePluginAvailability>): void => {
+		if (pending.current) return;
+		pending.current = true;
+		setWorking(true);
+		setError('');
+		void operation().then(setPlugins).catch((cause: unknown) => setError(feedbackFailure(cause)))
+			.finally(() => { pending.current = false; setWorking(false); });
+	};
+	return <PreferencePanel title={copy.pluginFolders}>
+		{error && <p role="alert">{error}</p>}
+		{plugins && <PreferenceCheckbox label={copy.pluginScanningEnabled} checked={plugins.enabled} disabled={working}
+			onChange={enabled => run(async () => {
+				const applied = await bridge.setDiscoveryEnabled(enabled);
+				scanner.setEnabled(applied);
+				return { ...plugins, enabled: applied };
+			})} />}
+		<SoundscaperPluginScanStatus scan={scan} plugins={plugins} copy={copy} />
+		<SoundscaperPluginFoldersPanel copy={copy} state={{ ...EMPTY_SOUNDSCAPER_NATIVE_SERVICES_DIALOG_STATE, plugins }}
+			disabled={working || scan.status === 'running'} scanning={scan.status === 'running'}
+			perform={action => { if (action.type === 'consent') run(() => setSoundscaperPluginFolderConsent(bridge, action, plugins)); }}
+			scanFolders={() => { void scanner.scan(); }} />
+	</PreferencePanel>;
 }
 
 function PluginFoldersPreferences({ bridge, copy: hostCopy }: {
 	readonly bridge: SoundscaperNativeServicesBridge;
-	readonly copy: Readonly<Record<string, string | undefined>>;
+	readonly copy: FolderCopy;
 }) {
 	const copy = useMemo(() => resolveSoundscaperNativeServicesCopy(hostCopy), [hostCopy]);
 	const runtime = useMemo(() => createSoundscaperNativeServicesDialogRuntime(bridge), [bridge]);
@@ -43,6 +109,7 @@ function PluginFoldersPreferences({ bridge, copy: hostCopy }: {
 	const perform = (action: SoundscaperNativeServicesDialogAction): void => { void runtime.perform(action); };
 	return <PreferencePanel title={copy.pluginFolders}>
 		{state.error && <p role="alert">{state.error}</p>}
+		<p>{copy.pluginFoldersHelp}</p>
 		<SoundscaperPluginScanStatus scan={scan} plugins={state.plugins} copy={copy} />
 		<SoundscaperPluginFoldersPanel copy={copy} state={state}
 			disabled={state.pending !== null || scan.status === 'running'} perform={perform}
@@ -70,7 +137,6 @@ export function SoundscaperPluginFoldersPanel({ copy, state, disabled, perform, 
 		.map((root) => ({ format: format.format, rootId: root.rootId })));
 	const scanning = backgroundScanning || Object.values(state.scans).some((scan) => scan.running);
 	return <div className="kw-plugin-folder-preferences">
-		<p>{copy.pluginFoldersHelp}</p>
 		<SoundscaperWinePreferences wine={plugins?.consent.linuxWineVst3} copy={copy} disabled={disabled} perform={perform} />
 		{plugins?.consent.windowsX86Vst2?.supported && <PreferenceCheckbox
 			label={copy.windowsX86Vst2} checked={plugins.consent.windowsX86Vst2.enabled} disabled={disabled}

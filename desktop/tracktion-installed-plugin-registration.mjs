@@ -13,7 +13,7 @@ export async function startTracktionInstalledPlugins({ profile, parentWindow, re
 	if (PRODUCT_ID !== 'soundscaper') throw new Error('Tracktion requires a prepared Soundscaper desktop runtime.');
 	const settings = new DesktopSettingsStore(join(profile, 'settings.json'));
 	await settings.load();
-	const araChannels = new Set([...Object.values(ARA_CHANNELS), IPC.nativePluginAvailability,
+	const araChannels = new Set([...Object.values(ARA_CHANNELS), IPC.nativePluginAvailability, IPC.nativePluginScanProgress,
 		IPC.nativePluginInventory, IPC.nativePluginConsent, IPC.nativePluginScan, IPC.nativePluginSetInstallationAllowed,
 		IPC.nativePluginSelectInstallation]);
 	const araHandlers = new Map();
@@ -32,7 +32,7 @@ export async function startTracktionInstalledPlugins({ profile, parentWindow, re
 					if (!handler) throw new Error('No native ARA handler was registered.');
 					return await handler({ owner }, value);
 				},
-				enableDiscovery: () => registration.setEnabled(true), revokeOwner: registration.revokeOwner,
+				enableDiscovery: () => registration.setEnabled(true), setDiscoveryEnabled: registration.setEnabled, revokeOwner: registration.revokeOwner,
 			}, dispose: registration.dispose };
 	} catch (error) {
 		await registration.dispose();

@@ -9,7 +9,7 @@ import { openTracktionProfessionalEffect } from './project-library-runtime/deskt
 export function createTracktionPluginRuntime({ registry, allowances, quarantine, bundled, settings,
 	consent, service, parentWindow, settleScanFaults, isFormatActive, openPersistentPluginSession, createHostHelper }) {
 	const isEnabled = () => settings.snapshot().nativePluginDiscoveryEnabled === true;
-	let catalogStarted;
+	let preparedCatalog;
 	const rebind = (installationId) => allowances.rebind(registry, installationId);
 	return createTracktionPluginLibrary({
 		registry, isEnabled, isFormatActive, rebind,
@@ -50,11 +50,15 @@ export function createTracktionPluginRuntime({ registry, allowances, quarantine,
 			await allowances.capture(registry);
 		},
 		prepareCatalog: () => {
-			catalogStarted ??= (async () => {
-				await bundled.ready();
-				for (const id of allowances.allowedInstallationIds()) await rebind(id);
-			})();
-			return catalogStarted;
+			const bundle = bundled.ready();
+			if (preparedCatalog?.bundle !== bundle) {
+				const ready = (async () => {
+					await bundle;
+					for (const id of allowances.allowedInstallationIds()) await rebind(id);
+				})();
+				preparedCatalog = { bundle, ready };
+			}
+			return preparedCatalog.ready;
 		},
 		open: async (installationId, sampleRate, maximumFrames, savedState) => {
 			const grant = registry.hostGrantFor(installationId);

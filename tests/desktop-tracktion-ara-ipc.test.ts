@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ARA_CHANNELS, TRACKTION_ARA_DISCOVERY } from '../src/common/editor/ara-contract.ts';
+import { TRACKTION_PLUGIN_FOLDERS } from '../src/common/editor/native-plugin-folders-contract.ts';
 import { IPC } from '../desktop/constants.js';
 import { registerTracktionAraIpc, type TracktionAraRuntime } from '../desktop/tracktion-ara-ipc.ts';
 
@@ -40,4 +41,39 @@ test('Tracktion ARA admits only the active document and VST3 inventory', async (
 	assert.deepEqual(calls.slice(-5), [[IPC.nativePluginScan, { format: 'vst3', rootId: 'opaque' }],
 		[IPC.nativePluginInventory, undefined], [IPC.nativePluginSetInstallationAllowed, { installationId, allowed: true }],
 		[ARA_CHANNELS.close, { sessionId: 'opaque' }], [owner]]);
+});
+
+test('Tracktion plug-in folders use scoped discovery and main-owned root identifiers', async () => {
+	const handlers = new Map<string, (event: unknown, value: unknown) => unknown>();
+	const owner = {};
+	const calls: unknown[][] = [];
+	const native = {
+		async request(activeOwner: object, channel: string, value: unknown) {
+			assert.equal(activeOwner, owner);
+			calls.push([channel, value]);
+			return true;
+		},
+		async enableDiscovery() { return true; },
+		async setDiscoveryEnabled(enabled: boolean) { calls.push(['enabled', enabled]); return enabled; },
+		async revokeOwner() {},
+	};
+	const binding = registerTracktionAraIpc({
+		handle(channel, listener) { handlers.set(channel, listener); }, documentFor: () => owner,
+		removeHandler(channel) { handlers.delete(channel); },
+	}, native);
+	assert.ok(handlers.has(TRACKTION_PLUGIN_FOLDERS));
+	const folders = (value: unknown) => Promise.resolve().then(() => handlers.get(TRACKTION_PLUGIN_FOLDERS)!({}, value));
+	await assert.rejects(folders({ kind: 'scan', format: 'clap', rootId: '/tmp/effects' }), /identifier/iu);
+	await assert.rejects(folders({ kind: 'consent', format: 'fixture', action: 'grant' }), /format/iu);
+	await assert.rejects(folders({ kind: 'consent', format: 'clap', action: 'add-custom-root', path: '/tmp' }), /unsupported field/u);
+	await assert.rejects(folders({ kind: 'consent', format: 'clap', action: 'enable-wine-vst3' }), /consent/iu);
+	assert.equal(await folders({ kind: 'consent', format: 'clap', action: 'add-custom-root' }), true);
+	assert.equal(await folders({ kind: 'scan', format: 'clap', rootId: 'opaque' }), true);
+	assert.equal(await folders({ kind: 'scan', format: 'lv2', rootId: 'opaque' }), true);
+	assert.equal(await folders({ kind: 'set-enabled', enabled: false }), false);
+	assert.deepEqual(calls, [[IPC.nativePluginConsent, { format: 'clap', action: 'add-custom-root' }],
+		[IPC.nativePluginScan, { format: 'clap', rootId: 'opaque' }], [IPC.nativePluginScan, { format: 'lv2', rootId: 'opaque' }],
+		['enabled', false]]);
+	binding.dispose();
+	assert.equal(handlers.size, 0);
 });
