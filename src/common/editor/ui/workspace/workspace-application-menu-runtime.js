@@ -98,20 +98,16 @@ export function createWorkspaceApplicationMenus({
 	// installable, which is long after the first menus were built, so the Help
 	// entry reads the shared capture at menu-open time instead of a snapshot.
 	const installPrompt = applicationInstallPromptCapture();
+	const openMcpConnection = (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
+		&& productId === 'soundscaper' && fileService.desktopMcpAvailable ? () => openSurface('desktop-mcp') : undefined;
 	const desktopHost = createDesktopHostMenuItems(fileService.isDesktop !== true
 		|| desktopHostRuntime === null || desktopHostRuntime === undefined ? null : {
 		...desktopHostRuntime,
 		copy,
 		productId,
 		productName: copy.title,
-		...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) ? {
-			openMcpConnection: productId === 'soundscaper'
-				&& typeof fileService.readMcpStatus === 'function'
-				&& typeof fileService.startMcp === 'function'
-				&& typeof fileService.stopMcp === 'function'
-				? () => openSurface('desktop-mcp') : undefined,
-		} : {}),
-	});
+		...(openMcpConnection && { openMcpConnection }),
+	}, openMcpConnection ? { copy, open: openMcpConnection } : undefined);
 	const { selectionMenu, viewMenu } = createWorkspaceSelectionViewMenuPorts({
 		controller, parityRuntime, snapshot, run, zoomProject, setShowArmControls, toggleWorkspacePanel, openSurface,
 	});

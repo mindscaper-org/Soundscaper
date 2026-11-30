@@ -16,6 +16,7 @@ import { createTrustedDesktopIpc } from './main-trusted-ipc.ts';
 import { DesktopMainWindowClose } from './main-window-recovery.ts';
 import { enforceManagedIpc, installManagedRequestPolicy } from './managed-network-policy.ts';
 import type { ManagedPolicy } from './managed-policy.ts';
+import { registerDesktopMcpMain } from './mcp-main-registration.ts';
 import { serveStaticFile } from './protocol.js';
 import { tracktionAiDenoiseHost } from './tracktion-ai-denoise-port.ts';
 import { registerTracktionAraIpc, type TracktionAraRuntime } from './tracktion-ara-ipc.ts';
@@ -63,6 +64,7 @@ export async function openTracktionWindow(options: {
 	readonly browserProfile?: EditorProfile;
 	readonly utilityEntry?: string;
 	readonly sharingStateRoot?: string;
+	readonly mcp?: true;
 	readonly show?: boolean;
 	readonly dialogs?: TracktionProjectDialogs;
 	readonly offlineEffects?: TracktionOfflineEffectHost;
@@ -98,6 +100,9 @@ export async function openTracktionWindow(options: {
 	});
 	const sharingPreload = options.sharingStateRoot && browserSession.registerPreloadScript({
 		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-sharing-preload.cjs'),
+	});
+	const mcpPreload = options.mcp && browserSession.registerPreloadScript({
+		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-mcp-preload.cjs'),
 	});
 
 	const window = new BrowserWindow({
@@ -179,6 +184,17 @@ export async function openTracktionWindow(options: {
 	const vamp = registerTracktionVampIpc({ handle, documentFor: ownerFor }, options.vamp);
 	const renders = registerTracktionSnapshotRenderIpc({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
 	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
+	const isActiveEditor = () => !window.isDestroyed() && window.webContents.getURL() === editorUrl;
+	const mcp = options.mcp && registerDesktopMcpMain({ handle, removeHandler,
+		on: handle, off: removeHandler,
+		currentOwner: ownerFor, ownerFor,
+		isOwnerCurrent: owner => owner === documentOwner && isActiveEditor(),
+		sendToRenderer: (channel, value) => {
+			if (!isActiveEditor()) return false;
+			window.webContents.send(channel, value);
+			return true;
+		},
+	});
 	if (options.sharingStateRoot) sharing = registerTracktionSharing({ origin: editorOrigin, stateRoot: options.sharingStateRoot,
 		ownerSignal: () => documentLifetime.signal, ...(options.policy && { policy: options.policy }),
 		handle, removeHandler, platform: process.platform, safeStorage, shell });
@@ -203,7 +219,7 @@ export async function openTracktionWindow(options: {
 		pendingProjects.retire(retired);
 		effectAuthoring.revoke(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
-			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired), revokePluginOwner(retired)]).catch(console.error);
+			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired), revokePluginOwner(retired), mcp?.revoke()]).catch(console.error);
 	}
 	const revokePluginOwner = (owner: object) => options.ara ? ara.revokeOwner(owner) : vamp.revokeOwner(owner);
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
@@ -242,6 +258,7 @@ export async function openTracktionWindow(options: {
 		if (modelPreload) browserSession.unregisterPreloadScript(modelPreload);
 		if (araPreload) browserSession.unregisterPreloadScript(araPreload);
 		if (sharingPreload) browserSession.unregisterPreloadScript(sharingPreload);
+		if (mcpPreload) browserSession.unregisterPreloadScript(mcpPreload);
 		sharing?.dispose();
 		ara.dispose();
 		documentLifetime.abort();
@@ -249,7 +266,7 @@ export async function openTracktionWindow(options: {
 		disposal = Promise.all([
 			service.dispose(), archives.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(),
 			effectAuthoring.dispose(), revokePluginOwner(documentOwner),
-			assistance?.dispose(),
+			assistance?.dispose(), mcp?.dispose(),
 			libraryIpc.dispose().finally(() => options.projectLibrary.close()),
 		]).then(() => undefined);
 		return disposal;

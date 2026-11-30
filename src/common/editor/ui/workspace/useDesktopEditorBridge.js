@@ -50,7 +50,7 @@ export function useDesktopEditorBridge({
 	}, [controller, fileService]);
 	useEffect(() => {
 		if (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || !__SCAPE_DESKTOP_RENDERER__
-			|| !fileService.isDesktop || controller.getSnapshot().productId !== 'soundscaper'
+			|| !fileService.desktopMcpAvailable || controller.getSnapshot().productId !== 'soundscaper'
 			|| typeof fileService.onMcpRequest !== 'function') return undefined;
 		let disposed = false;
 		let port = null;

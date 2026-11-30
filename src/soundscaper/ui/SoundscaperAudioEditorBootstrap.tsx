@@ -35,11 +35,13 @@ type Runtime = AudioEditorWebRuntime<ReturnType<typeof createAudioEditorControll
 
 const lifecycle = createAudioEditorWebRuntimeLifecycle({
 	createFileService() {
-		const { soundscaperLinkedMediaDesktop, soundscaperTracktionModels } = globalThis as typeof globalThis & {
+		const desktop = globalThis as typeof globalThis & {
 			soundscaperLinkedMediaDesktop?: object;
 			soundscaperTracktionModels?: object;
+			soundscaperTracktionMcp?: object;
 		};
-		return createAudioEditorFileService({ linkedMediaBridge: soundscaperLinkedMediaDesktop, assistanceBridge: soundscaperTracktionModels });
+		return createAudioEditorFileService({ linkedMediaBridge: desktop.soundscaperLinkedMediaDesktop, assistanceBridge: desktop.soundscaperTracktionModels,
+			...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) ? { mcpBridge: desktop.soundscaperTracktionMcp } : {}) });
 	},
 	createEnvironment(fileService) {
 		return createTracktionEditorProjectEnvironment({

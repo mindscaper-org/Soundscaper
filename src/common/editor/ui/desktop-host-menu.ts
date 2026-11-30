@@ -98,8 +98,19 @@ const EMPTY_DESKTOP_HOST_MENU_ITEMS: DesktopHostMenuItems = Object.freeze({
 	help: Object.freeze([]),
 });
 
-export function createDesktopHostMenuItems(input: DesktopHostMenuInput | null): DesktopHostMenuItems {
-	if (input === null) return EMPTY_DESKTOP_HOST_MENU_ITEMS;
+export function createDesktopHostMenuItems(input: DesktopHostMenuInput | null, standaloneMcp?: Readonly<{
+	copy: Pick<DesktopHostCopy, 'desktopServices' | 'ui.desktopMcp.connection'>;
+	open(): void;
+}>): DesktopHostMenuItems {
+	if (input === null) {
+		if ((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) && standaloneMcp) {
+			return Object.freeze({ ...EMPTY_DESKTOP_HOST_MENU_ITEMS, tools: Object.freeze([
+				item('desktop-services', standaloneMcp.copy.desktopServices, undefined, undefined,
+					[desktopMcpItem(standaloneMcp.copy, standaloneMcp.open)]),
+			]) });
+		}
+		return EMPTY_DESKTOP_HOST_MENU_ITEMS;
+	}
 	const apply = (action: DesktopNativeTierControlAction, enabled?: boolean) => () => {
 		input.applyNativeTierControl(action, enabled);
 	};
@@ -116,7 +127,7 @@ export function createDesktopHostMenuItems(input: DesktopHostMenuInput | null): 
 				apply('set-native-effect-discovery-enabled', !input.snapshot.nativeEffectDiscoveryEnabled)),
 			...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
 				&& input.productId === 'soundscaper' && input.openMcpConnection ? [
-				item('desktop-mcp-connection', input.copy['ui.desktopMcp.connection'] ?? 'MCP connection', input.openMcpConnection),
+				desktopMcpItem(input.copy, input.openMcpConnection),
 			] : []),
 		])]),
 		help: Object.freeze([
@@ -126,6 +137,10 @@ export function createDesktopHostMenuItems(input: DesktopHostMenuInput | null): 
 			item('desktop-view-source', input.copy.viewSource, () => input.openExternal('source')),
 		]),
 	});
+}
+
+function desktopMcpItem(copy: Pick<DesktopHostCopy, 'ui.desktopMcp.connection'>, open: () => void): DesktopHostMenuItem {
+	return item('desktop-mcp-connection', copy['ui.desktopMcp.connection'] ?? 'MCP connection', open);
 }
 
 export function createDesktopNativeTierControlsStore(

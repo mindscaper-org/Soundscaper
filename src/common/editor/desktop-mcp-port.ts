@@ -54,11 +54,12 @@ export function createSoundscaperDesktopMcpPort({
 			return executeRequest(controller, request.operation, request.args);
 		})
 			.then((result) => fileService.respondMcpRequest({ requestId: request.requestId, success: true, result }))
-			.catch((error: unknown) => fileService.respondMcpRequest({
+			.catch((error: unknown) => active ? fileService.respondMcpRequest({
 				requestId: request.requestId,
 				success: false,
 				error: boundedError(error),
-			}));
+			}) : undefined)
+			.catch(() => undefined);
 	});
 	return Object.freeze({ dispose: () => { active = false; unsubscribe(); } });
 }

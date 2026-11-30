@@ -123,7 +123,7 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 				<AudacityRecoveryDialog fileService={fileService} open={controller.actions.project.openAudacityProject} copy={copy} run={run} onClose={() => setActiveSurface((current) => recoverySurfaceAfterClose(current, 'audacity-recovery'))} />
 			)}
 			{(typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
-				&& productId === 'soundscaper' && fileService.isDesktop && activeSurface === 'desktop-mcp'
+				&& productId === 'soundscaper' && fileService.desktopMcpAvailable && activeSurface === 'desktop-mcp'
 				&& DesktopMcpDialog && typeof fileService.readMcpStatus === 'function'
 				&& typeof fileService.startMcp === 'function' && typeof fileService.stopMcp === 'function' && (
 				<div data-editor-surface="desktop-mcp">

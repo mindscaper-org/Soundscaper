@@ -106,7 +106,7 @@ async function start(): Promise<void> {
 			linkedMedia,
 			pendingProjects,
 			policy,
-			...(prepared ? { sharingStateRoot: storage?.stateRoot ?? profile } : {}),
+			...(prepared ? { sharingStateRoot: storage?.stateRoot ?? profile, mcp: true } : {}),
 			...(assistance && { assistance }),
 			...(plugins ? { pluginLibrary: plugins.library, vamp: plugins.vamp, ara: plugins.ara } : {}),
 			...(smokeProject ? {

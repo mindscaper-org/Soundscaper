@@ -146,6 +146,15 @@ test('a browser renderer build omits the desktop MCP menu row', () => {
 	}
 });
 
+test('a scoped desktop MCP bridge opens the existing submenu without the broad desktop services', () => {
+	let opened = 0;
+	const menu = createDesktopHostMenuItems(null, { copy: copy(), open: () => { opened++; } });
+	assert.equal(menu.tools[0]?.id, 'desktop-services');
+	assert.deepEqual(menu.tools[0]?.items?.map(item => item.id), ['desktop-mcp-connection']);
+	menu.tools[0]?.items?.[0]?.onClick?.();
+	assert.equal(opened, 1);
+});
+
 test('development menu shortcut labels follow the desktop platform', () => {
 	const menusForPlatform = (platform: string) => createDesktopHostMenuItems({
 		copy: copy(), development: true, platform, productId: 'soundscaper', productName: 'Soundscaper', snapshot: snapshot(),

@@ -40,6 +40,7 @@ export function createAudioEditorFileService(options = {}) {
 	const bridge = options.bridge === undefined ? resolveAudioEditorDesktopBridge(scope) : options.bridge;
 	const linkedMediaBridge = bridge ?? options.linkedMediaBridge ?? null;
 	const saveBridge = typeof linkedMediaBridge?.chooseSaveTarget === 'function' ? linkedMediaBridge : null;
+	const mcpBridge = (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) ? options.mcpBridge ?? bridge : null;
 	const writerFor = (target) => bridge ?? (target?.id ? saveBridge : null);
 	const document = options.document === undefined ? scope.document : options.document;
 	const urlApi = options.urlApi || scope.URL;
@@ -106,11 +107,13 @@ export function createAudioEditorFileService(options = {}) {
 		chooseTemporaryDataFolder: () => bridge?.chooseTemporaryDataFolder?.() ?? null,
 		confirmProjectSave: (value) => linkedMediaBridge?.confirmProjectSave?.(value) ?? 'cancel',
 		...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) ? {
-			readMcpStatus: () => bridge?.readMcpStatus?.() ?? null,
-			startMcp: () => bridge?.startMcp?.() ?? null,
-			stopMcp: () => bridge?.stopMcp?.() ?? null,
-			onMcpRequest: (listener) => subscribeBridgeEvent(bridge, 'onMcpRequest', listener),
-			respondMcpRequest: (response) => bridge?.respondMcpRequest?.(response),
+			desktopMcpAvailable: typeof mcpBridge?.readMcpStatus === 'function' && typeof mcpBridge?.startMcp === 'function'
+				&& typeof mcpBridge?.stopMcp === 'function' && typeof mcpBridge?.onMcpRequest === 'function' && typeof mcpBridge?.respondMcpRequest === 'function',
+			readMcpStatus: () => mcpBridge?.readMcpStatus?.() ?? null,
+			startMcp: () => mcpBridge?.startMcp?.() ?? null,
+			stopMcp: () => mcpBridge?.stopMcp?.() ?? null,
+			onMcpRequest: (listener) => subscribeBridgeEvent(mcpBridge, 'onMcpRequest', listener),
+			respondMcpRequest: (response) => mcpBridge?.respondMcpRequest?.(response),
 		} : {}),
 		chooseFiles,
 		protectProjectCopySource,
