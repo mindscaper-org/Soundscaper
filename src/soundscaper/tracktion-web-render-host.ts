@@ -20,12 +20,12 @@ export async function renderOnTracktionWebHost(archive: Blob, range: TracktionSn
 }
 
 export async function renderFileOnTracktionWebHost(archive: Blob, range: TracktionSnapshotRenderRange, projection: TracktionEditProjection,
-	media: TracktionMediaSources, maximumBytes: number, signal: AbortSignal) {
+	media: TracktionMediaSources, maximumBytes: number, signal: AbortSignal, onProgress?: (value: number) => void) {
 	const scratch = await openTracktionRenderScratch();
 	const dispose = async () => { await scratch?.remove(); };
 	try {
 		const output = await withWebRenderHost(archive, projection, media, signal, (host, opened) =>
-			host.renderSnapshot(opened, range, { maximumBytes, handle: scratch?.handle }));
+			host.renderSnapshot(opened, range, { maximumBytes, handle: scratch?.handle, onProgress }));
 		const file = output instanceof Blob ? output : await scratch?.handle.getFile();
 		signal.throwIfAborted();
 		if (!file || file.size <= 44 || file.size > maximumBytes) throw new Error('Tracktion did not return a complete render file.');

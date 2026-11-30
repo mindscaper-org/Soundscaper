@@ -13,7 +13,7 @@ import type {
 	TracktionTransportObservation, TracktionTransportView,
 } from './tracktion-project-contract.ts';
 import { createTracktionStartGate, startTracktionPlayback, startTracktionRecording, type StartOnCaptureClock } from './tracktion-transport.ts';
-import type { TracktionSnapshotRenderRange, TracktionWebRenderDestination } from './tracktion-snapshot-render-contract.ts';
+import type { TracktionSnapshotRenderRange, TracktionWebRenderDestination, TracktionWebRenderProgress } from './tracktion-snapshot-render-contract.ts';
 import { TracktionWebAudio } from './tracktion-web-audio.ts';
 import type { TracktionLocalProject } from './tracktion-web-project-library.ts';
 import type { TracktionMediaSources } from './tracktion-wav-source.ts';
@@ -24,7 +24,7 @@ import {
 
 type WorkerReply = Readonly<{ id: number; value?: unknown; output?: ArrayBuffer; outputFile?: Blob; error?: string; detail?: string;
 	releaseEngine?: true; transport?: TracktionTransportObservation }>;
-type WorkerMessage = WorkerReply | TracktionBrowserPlaybackEnd | TracktionMediaRequest | Readonly<{ fatal: string }>;
+type WorkerMessage = WorkerReply | TracktionBrowserPlaybackEnd | TracktionMediaRequest | TracktionWebRenderProgress | Readonly<{ fatal: string }>;
 type Reply = TracktionProjectReply<TracktionProjectCommand>;
 type WorkerRequestOptions = Readonly<{
 	input?: ArrayBuffer | Blob | (() => Promise<ArrayBuffer>);
@@ -33,6 +33,7 @@ type WorkerRequestOptions = Readonly<{
 	media?: TracktionMediaSources;
 	renderInput?: true;
 	renderFile?: FileSystemFileHandle;
+	onRenderProgress?: (value: number) => void;
 }>;
 
 const copy = PROJECT_COMMAND_COPY_BY_LOCALE.en;
@@ -53,7 +54,8 @@ export interface TracktionWebBridge extends TracktionProjectBridge {
 }
 
 export function createTracktionWebBridge(createWorker: () => Worker): TracktionWebBridge {
-	const pending = new Map<number, Readonly<{ resolve(reply: WorkerReply): void; reject(error: Error): void }>>();
+	const pending = new Map<number, Readonly<{ resolve(reply: WorkerReply): void; reject(error: Error): void;
+		onRenderProgress?: (value: number) => void }>>();
 	const audio = new TracktionWebAudio();
 	let project: Readonly<{ sessionId: string; name: string; sampleRate: number }> | undefined;
 	let sequence = 0;
@@ -121,6 +123,10 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 			}
 			const request = pending.get(data.id);
 			if (!request) return;
+			if ('renderProgress' in data) {
+				if (data.renderProgress > 0 && data.renderProgress < 1) request.onRenderProgress?.(data.renderProgress);
+				return;
+			}
 			if (data.error === tracktionWebPlaybackCapacityCode) request.reject(new TracktionWebPlaybackCapacityError());
 			else if (data.error) request.reject(new Error(data.error === 'QuotaExceededError' ? copy.projectSaveStorageFull : data.detail ?? data.error));
 			else request.resolve(data);
@@ -133,7 +139,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 
 	async function send(
 		request: Readonly<Record<string, unknown>>,
-		{ input, buffers, signal, media, renderInput, renderFile }: WorkerRequestOptions = {},
+		{ input, buffers, signal, media, renderInput, renderFile, onRenderProgress }: WorkerRequestOptions = {},
 	): Promise<WorkerReply> {
 		signal?.throwIfAborted();
 		const engine = worker ??= startWorker();
@@ -143,7 +149,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 		const cancel = () => { if (worker === engine && pending.has(id)) engine.postMessage({ cancelPlaybackArchive: id }); };
 		try {
 			return await new Promise((resolve, reject) => {
-				pending.set(id, { resolve, reject });
+				pending.set(id, { resolve, reject, onRenderProgress });
 				const post = (body?: ArrayBuffer | Blob) => {
 					if (request.kind !== 'renderPcmFile') deadline = window.setTimeout(() => {
 						retireWorker(engine, new Error('The Tracktion browser worker did not respond'));
@@ -324,7 +330,8 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 				mode: 'allTracks', trackId: null, start: cutPreview.start, end: cutPreview.end }) as { revision: number });
 			const reply = await send({ kind: destination ? 'renderPcmFile' : 'renderPcm', revision, asset: handle(), start, end,
 				...(clipInput && { clipInput }), ...(playbackRate !== undefined && { playbackRate }),
-				...(destination && { maximumBytes: destination.maximumBytes }) }, { renderFile: destination?.handle });
+				...(destination && { maximumBytes: destination.maximumBytes }) },
+			{ renderFile: destination?.handle, onRenderProgress: destination?.onProgress });
 			if (destination) return reply.outputFile;
 			if (!reply.output) throw new Error('The Tracktion browser worker did not return float PCM');
 			return reply.output;

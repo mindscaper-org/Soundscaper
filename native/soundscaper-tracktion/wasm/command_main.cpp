@@ -32,7 +32,7 @@ void prepareHostedDevice(bool primeStoppedPlayback = false, int sampleRate = 0)
 	playbackPrepared = true;
 }
 
-juce::var execute(const juce::var& request)
+juce::var execute(const juce::var& request, int commandId)
 {
 	const auto* object = request.getDynamicObject();
 	if (!object || !object->getProperty("kind").isString())
@@ -85,6 +85,11 @@ juce::var execute(const juce::var& request)
 		return {};
 	}
 	if (!session) throw std::invalid_argument("There is no open Tracktion project");
+	if (kind == "renderPcmFile")
+		return dispatch(*session, exchange, clipboard, request, nullptr, nullptr, [commandId](float progress)
+		{
+			MAIN_THREAD_ASYNC_EM_ASM({ Module['tracktionRenderProgress']($0, $1); }, commandId, static_cast<double>(progress));
+		});
 	if (kind == "prepareOutput")
 	{
 		const auto hasRate = object->hasProperty("sampleRate");
@@ -116,7 +121,7 @@ void respond(int id, const juce::String& body)
 		juce::var request;
 		if (!juce::JSON::parse(body, request).wasOk())
 			throw std::invalid_argument("The Tracktion command is malformed");
-		reply->setProperty("value", execute(request));
+		reply->setProperty("value", execute(request, id));
 	}
 	catch (const std::invalid_argument& error)
 	{

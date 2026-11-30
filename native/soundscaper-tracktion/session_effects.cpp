@@ -318,7 +318,8 @@ Frame Session::State::mixEnd() const
 
 void Session::render(Revision expected, const juce::File& output, Frame start, Frame end,
                      const std::atomic_bool* cancelled, OfflineEffectHost* effects, RenderFormat format,
-                     std::optional<RenderClipInput> clipInput, std::optional<double> playbackRate)
+                     std::optional<RenderClipInput> clipInput, std::optional<double> playbackRate,
+                     const std::function<void(float)>& reportProgress)
 {
 	auto& s = *state;
 	s.checkRevision(expected);
@@ -376,7 +377,16 @@ void Session::render(Revision expected, const juce::File& output, Frame start, F
 	if (!task)
 		throw std::runtime_error("Tracktion could not prepare the render");
 	task->setCancellationCheck([&] { return isCancelled() || bindings.failed.load(); });
-	while (task->runJob() != juce::ThreadPoolJob::jobHasFinished) {}
+	float reported = 0.0f;
+	while (task->runJob() != juce::ThreadPoolJob::jobHasFinished)
+	{
+		const auto current = task->getCurrentTaskProgress();
+		if (reportProgress && current < 1.0f && current - reported >= 0.01f)
+		{
+			reportProgress(current);
+			reported = current;
+		}
+	}
 	if (isCancelled())
 		throw std::runtime_error("The Tracktion render was cancelled");
 	if (bindings.failed.load())

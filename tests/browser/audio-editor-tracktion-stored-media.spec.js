@@ -63,10 +63,24 @@ test('Tracktion delivers a whole mix above its buffered snapshot limit', async (
 	await disableNativeSavePicker(page);
 	await page.addInitScript(() => {
 		const Original = globalThis.Worker;
-		globalThis.tracktionFileRenders = 0;
+		const proof = globalThis.tracktionFileRender = { runs: 0, progress: [] };
+		const observer = new MutationObserver(() => {
+			const output = document.querySelector('[data-export-progress] output');
+			if (output && proof.pending) proof.progress.push(Number.parseInt(output.textContent, 10));
+		});
+		observer.observe(document, { subtree: true, childList: true, characterData: true });
 		globalThis.Worker = class extends Original {
 			postMessage(message, ...options) {
-				if (message.request?.kind === 'renderPcmFile') globalThis.tracktionFileRenders++;
+				if (message.request?.kind === 'renderPcmFile') {
+					proof.runs++;
+					proof.pending = true;
+					const finish = ({ data }) => {
+						if (data.id !== message.id || 'renderProgress' in data) return;
+						proof.pending = false;
+						this.removeEventListener('message', finish);
+					};
+					this.addEventListener('message', finish);
+				}
 				return Reflect.apply(Original.prototype.postMessage, this, [message, ...options]);
 			}
 		};
@@ -98,6 +112,9 @@ test('Tracktion delivers a whole mix above its buffered snapshot limit', async (
 		const samples = Array.from({ length: tail.length / 4 }, (_, frame) => tail.readFloatLE(frame * 4));
 		expect(samples.some(sample => Number.isFinite(sample) && Math.abs(sample) > 0.1)).toBe(true);
 	} finally { await file.close(); }
-	expect(await page.evaluate(() => globalThis.tracktionFileRenders)).toBe(1);
+	const { runs, progress } = await page.evaluate(() => globalThis.tracktionFileRender);
+	expect(runs).toBe(1);
+	expect(progress.some(value => value > 0 && value < 70)).toBe(true);
+	expect(progress.every((value, index) => index === 0 || value >= progress[index - 1])).toBe(true);
 	expect(errors).toEqual([]);
 });

@@ -179,7 +179,8 @@ export async function renderAndEncodeAudioExport(
 		&& settings.measureLoudness !== true && allowsRealtimeFallback(plan, settings)) {
 		assertDirectCurrent();
 		const stream = await runtime.openProductAudioMixStream({ project: snapshot, range: productRange, signal,
-			preferStreaming: plan.render.strategy === 'realtime-stream' });
+			preferStreaming: plan.render.strategy === 'realtime-stream',
+			onProgress: value => { if (!signal.aborted) taskProgress?.updateActive?.(value); } });
 		if (stream) {
 			try {
 				return await renderRealtimeEncoded(snapshot, plan, settings, signal, renderSources, renderTarget,

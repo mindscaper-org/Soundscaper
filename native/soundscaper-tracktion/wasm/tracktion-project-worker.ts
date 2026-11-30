@@ -3,6 +3,7 @@
 import type { TracktionAudioBuffers } from '../../../src/soundscaper/tracktion-audio-queue.ts';
 import type { TracktionMediaRequest } from '../../../src/soundscaper/tracktion-media-wire.ts';
 import type { TracktionBrowserPlaybackEnd, TracktionEditResult, TracktionTransportObservation } from '../../../src/soundscaper/tracktion-project-contract.ts';
+import type { TracktionWebRenderProgress } from '../../../src/soundscaper/tracktion-snapshot-render-contract.ts';
 import { requireTracktionWebUpload } from '../../../src/soundscaper/tracktion-web-upload.ts';
 import { tracktionWebPlaybackCapacityCode, TracktionWebPlaybackCapacityError } from '../../../src/soundscaper/tracktion-web-playback-capacity.ts';
 
@@ -28,6 +29,7 @@ interface WasmSettings {
 	mainScriptUrlOrBlob: string;
 	tracktionReady(): void;
 	tracktionCompleted(id: number, pointer: number): void;
+	tracktionRenderProgress(id: number, value: number): void;
 	tracktionReadMedia(token: number, offset: number, destination: Uint8Array): boolean;
 	tracktionReleaseMedia(token: number): void;
 	tracktionRenderOutput: ReturnType<typeof createTracktionRenderOutput>['fileOperation'];
@@ -44,7 +46,7 @@ type WorkerReply = NativeReply & Readonly<{ output?: ArrayBuffer; outputFile?: B
 const scope = globalThis as unknown as {
 	location: Location;
 	Module: WasmRuntime | WasmSettings;
-	postMessage(reply: (WorkerReply & Readonly<{ id: number }>) | TracktionBrowserPlaybackEnd | TracktionMediaRequest | Readonly<{ fatal: string }>, transfer?: Transferable[]): void;
+	postMessage(reply: (WorkerReply & Readonly<{ id: number }>) | TracktionBrowserPlaybackEnd | TracktionMediaRequest | TracktionWebRenderProgress | Readonly<{ fatal: string }>, transfer?: Transferable[]): void;
 	importScripts(url: string): void;
 	onmessage: ((event: MessageEvent<WorkerMessage>) => void) | null;
 };
@@ -100,6 +102,9 @@ const ready = new Promise<void>((resolve) => {
 		tracktionReadMedia: mediaFiles.read,
 		tracktionReleaseMedia: mediaFiles.release,
 		tracktionRenderOutput: renderOutput.fileOperation,
+		tracktionRenderProgress(id, value) {
+			if (completion?.id === id) scope.postMessage({ id, renderProgress: value });
+		},
 		onAbort: abort,
 	};
 });

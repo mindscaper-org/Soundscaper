@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -267,7 +268,8 @@ public:
 	void render(Revision, const juce::File& output, Frame start, Frame end,
 	            const std::atomic_bool* cancelled = nullptr, OfflineEffectHost* effects = nullptr,
 	            RenderFormat = RenderFormat::wav16, std::optional<RenderClipInput> = std::nullopt,
-	            std::optional<double> playbackRate = std::nullopt);
+	            std::optional<double> playbackRate = std::nullopt,
+	            const std::function<void(float)>& reportProgress = {});
 
 private:
 	friend juce::var dispatchRackEffectSettings(Session&, const juce::DynamicObject&);

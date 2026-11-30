@@ -60,7 +60,7 @@ export function createTracktionAudioMixRenderer(store: AudioEditorProjectStore):
 }
 
 export function createTracktionAudioMixStream(store: AudioEditorProjectStore): OpenProductAudioMixStream {
-	return async ({ project, range: options, preferStreaming, signal }) => {
+	return async ({ project, range: options, preferStreaming, signal, onProgress }) => {
 		const desktop = desktopRenderBridge();
 		if (desktop && typeof desktop.readRenderFile !== 'function') return null;
 		const range = mixRange(options, isTracktionFileRenderRange);
@@ -73,7 +73,7 @@ export function createTracktionAudioMixStream(store: AudioEditorProjectStore): O
 			|| (!preferStreaming && isTracktionSnapshotRenderRange(range.start, range.end, channelCount))) return null;
 		const { discard, ...snapshot } = range;
 		const output = desktop ? await renderDesktopFile(desktop, snapshotProject, store, snapshot, signal)
-			: await renderWebFile(edit, store, snapshot, channelCount, signal);
+			: await renderWebFile(edit, store, snapshot, channelCount, signal, onProgress);
 		if (!output) return null;
 		try {
 			signal.throwIfAborted();
@@ -101,12 +101,12 @@ async function renderDesktopFile(desktop: TracktionDesktopRenderBridge, project:
 }
 
 async function renderWebFile({ project, omitMedia }: RenderEdit, store: AudioEditorProjectStore, range: TracktionSnapshotRenderRange,
-	channelCount: number, signal: AbortSignal) {
+	channelCount: number, signal: AbortSignal, onProgress?: (value: number) => void) {
 	const maximumBytes = tracktionRenderPcmBytes(range.start, range.end, channelCount) + 4096;
 	if (maximumBytes > tracktionWebRenderFileBytes) return null;
 	const { withWebTracktionPcmEdit } = await import('./tracktion-web-project-archive.ts');
 	return await withWebTracktionPcmEdit(project, store, omitMedia, 'canonical', signal, (archive, media) =>
-		renderFileOnTracktionWebHost(archive, range, renderProjection(range), media, maximumBytes, signal));
+		renderFileOnTracktionWebHost(archive, range, renderProjection(range), media, maximumBytes, signal, onProgress));
 }
 
 export function createTracktionCutPreviewRenderer(store: AudioEditorProjectStore): EngineCutPreviewRenderer {

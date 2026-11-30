@@ -32,6 +32,7 @@ export type OpenProductAudioMixStream = (request: Readonly<{
 	range: EngineRenderMixOptions;
 	preferStreaming: boolean;
 	signal: AbortSignal;
+	onProgress?: (value: number) => void;
 }>) => Promise<ProductAudioMixStream | null>;
 
 export interface ExportSnapshotRendererRuntime {
