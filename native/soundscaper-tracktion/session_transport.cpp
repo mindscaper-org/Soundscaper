@@ -156,6 +156,9 @@ void Session::prepareSystemOutput()
 	}
 	s.systemOutput = true;
 	s.outputWasInterrupted = false;
+#if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
+	const ScopedPipeWireOutputClock outputClock(devices.deviceManager);
+#endif
 	devices.dispatchPendingUpdates();
 	s.edit->getTransport().ensureContextAllocated();
 }

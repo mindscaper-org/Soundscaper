@@ -45,6 +45,16 @@ test('Tracktion sustains PipeWire playback and can restart from the stopped play
 			const host = hosts.find(({ name }) => name === 'PipeWire');
 			assert.ok(host, 'the fixture exposes the PipeWire host');
 			const status = () => peer.request({ kind: 'transportStatus' });
+			await peer.request({ kind: 'useAudioProfile', hostId: host.id, inputId: '', outputId: '',
+				inputChannel: 0, outputChannel: 0, sampleRate: 48_000, blockSize: 256 });
+			const preparing = performance.now();
+			const prepared = await peer.request({ kind: 'prepareOutput' });
+			const prepareMs = performance.now() - preparing;
+			assert.ok(prepareMs < 180, `idle PipeWire output prepared in ${prepareMs.toFixed(1)} ms`);
+			assert.equal(prepared.playing, false);
+			assert.equal(prepared.frame, 0);
+			await sleep(30);
+			assert.equal(monitor.frameCount(), 0, 'preparing the graph did not emit project audio');
 			for (const blockSize of [256, 512]) {
 				await peer.request({ kind: 'setAudioSetup', hostId: host.id, inputId: '', outputId: '',
 					inputChannel: 0, outputChannel: 0, sampleRate: 48_000, blockSize });

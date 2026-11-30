@@ -6,6 +6,10 @@
 #include <cmath>
 #include <stdexcept>
 
+#if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
+#include "pipewire_device.h"
+#endif
+
 namespace soundscaper::tracktion_backend
 {
 namespace
@@ -290,6 +294,9 @@ AppliedAudioSetup Session::setAudioSetup(AudioSetup requested, AudioSetupMode mo
 	s.systemAudioSetup = AppliedAudioSetup{std::move(requested), static_cast<int>(std::lround(actual.sampleRate)), actual.bufferSize};
 	s.systemOutputName = outputName;
 	s.systemHostName = typeName;
+#if defined(SOUNDSCAPER_TRACKTION_PIPEWIRE)
+	const ScopedPipeWireOutputClock outputClock(manager);
+#endif
 	manager.dispatchPendingMessages();
 	devices.rescanWaveDeviceList();
 	devices.dispatchPendingUpdates();

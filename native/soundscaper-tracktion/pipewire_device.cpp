@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <mutex>
 #include <utility>
 
 extern "C"
@@ -152,6 +153,13 @@ public:
 		notify();
 	}
 
+	void setOutputClockPriming(bool active)
+	{
+		const std::scoped_lock lock(outputClockMutex);
+		outputClockPriming.store(active, std::memory_order_release);
+		notify();
+	}
+
 	void quiesce()
 	{
 		signalThreadShouldExit();
@@ -190,7 +198,13 @@ private:
 			// producer until Play or capture needs another audio block.
 			if (!inputStream && !playbackActive.load(std::memory_order_acquire))
 			{
-				wait(-1);
+				if (!outputClockPriming.load(std::memory_order_acquire))
+					wait(-1);
+				else
+				{
+					primeOutputClock();
+					wait(1);
+				}
 				continue;
 			}
 			const bool outputAvailable = outputStream && !soundscaper_pipewire_disconnected(outputStream.get());
@@ -227,6 +241,13 @@ private:
 		if (!threadShouldExit()) healthy.store(false, std::memory_order_release);
 	}
 
+	void primeOutputClock()
+	{
+		// Drain the priming callback before the message thread can start Play.
+		const std::scoped_lock lock(outputClockMutex);
+		if (outputClockPriming.load(std::memory_order_relaxed)) process(blockSize, false);
+	}
+
 	void processInput(uint32_t requested, bool sendOutput)
 	{
 		const auto count = soundscaper_pipewire_read_interleaved(inputStream.get(), inputInterleaved.data(), requested);
@@ -261,6 +282,8 @@ private:
 	juce::AudioIODeviceCallback* callback = nullptr;
 	std::atomic<bool> healthy{false};
 	std::atomic<bool> playbackActive{false};
+	std::atomic<bool> outputClockPriming{false};
+	std::mutex outputClockMutex;
 	juce::String error;
 	int sampleRate = 48000;
 	int blockSize = defaultBlock;
@@ -333,6 +356,17 @@ private:
 
 	std::vector<Endpoint> inputs, outputs;
 };
+}
+
+ScopedPipeWireOutputClock::ScopedPipeWireOutputClock(juce::AudioDeviceManager& deviceManager)
+	: manager(deviceManager)
+{
+	if (auto* pipewire = dynamic_cast<PipeWireDevice*>(manager.getCurrentAudioDevice())) pipewire->setOutputClockPriming(true);
+}
+
+ScopedPipeWireOutputClock::~ScopedPipeWireOutputClock()
+{
+	if (auto* pipewire = dynamic_cast<PipeWireDevice*>(manager.getCurrentAudioDevice())) pipewire->setOutputClockPriming(false);
 }
 
 PipeWireRoute pipeWireCapture(juce::AudioIODevice* device)
