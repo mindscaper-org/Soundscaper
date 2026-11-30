@@ -16,6 +16,7 @@ function deferred<Value>() {
 
 function fixture() {
 	const calls: string[] = [];
+	let availabilityQueries = 0;
 	const jobs = [deferred<NativePluginScanResult>(), deferred<NativePluginScanResult>()];
 	let availability: NativePluginScanAvailability = {
 		enabled: true, quarantined: false, payload: { status: 'available' },
@@ -27,7 +28,10 @@ function fixture() {
 	};
 	let tick: (() => void) | null = null;
 	const controller = createNativePluginScanController({
-		nativePluginAvailability: () => Promise.resolve(availability),
+		nativePluginAvailability: () => {
+			availabilityQueries++;
+			return Promise.resolve(availability);
+		},
 		nativePluginScanProgress: () => Promise.resolve(availability),
 		scanNativePlugins: ({ rootId }) => {
 			calls.push(rootId);
@@ -38,6 +42,7 @@ function fixture() {
 		clearInterval: () => { tick = null; },
 	});
 	return { controller, calls, jobs,
+		availabilityQueries: () => availabilityQueries,
 		setAvailability: (next: NativePluginScanAvailability) => { availability = next; },
 		availability: () => availability,
 		tick: async () => { tick?.(); await flush(); },
@@ -68,6 +73,7 @@ test('opening starts one background scan and reports folder and helper progress'
 	assert.equal(f.controller.getSnapshot().status, 'complete');
 	assert.equal(f.controller.getSnapshot().found, 2);
 	assert.equal(f.controller.getSnapshot().progress, 1);
+	assert.equal(f.availabilityQueries(), 1, 'folder scans reuse the admitted plan and poll lightweight status');
 	assert.equal(f.hasTimer(), false);
 	await f.controller.startOnOpen();
 	assert.deepEqual(f.calls, ['system', 'custom']);

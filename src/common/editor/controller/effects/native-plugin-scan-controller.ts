@@ -107,14 +107,18 @@ export function createNativePluginScanController(port: ScanPort, timers: ScanTim
 			stopPolling = () => timers.clearInterval(timer);
 			for (const folder of folders) {
 				if (!alive()) return;
-				const next = await port.nativePluginAvailability();
+				// Main revalidates each root and its authenticated scanner when admitting the job.
+				const progress = await port.nativePluginScanProgress?.().catch(() => null);
+				const next = progress ? null : await port.nativePluginAvailability();
 				if (!alive()) return;
-				if (!next.enabled) { cancel(); return; }
-				if (!canScan(next)) {
-					publish({ status: 'failed', currentFolder: '', detail: snapshot.detail || 'The plug-in scanner is unavailable.' });
-					return;
+				if (!(progress?.enabled ?? next?.enabled)) { cancel(); return; }
+				if (next) {
+					if (!canScan(next)) {
+						publish({ status: 'failed', currentFolder: '', detail: snapshot.detail || 'The plug-in scanner is unavailable.' });
+						return;
+					}
+					if (!scanFolders(next).some((entry) => entry.rootId === folder.rootId && entry.format === folder.format)) continue;
 				}
-				if (!scanFolders(next).some((entry) => entry.rootId === folder.rootId && entry.format === folder.format)) continue;
 				currentRootId = folder.rootId;
 				publish({ currentFolder: folder.name, progress: snapshot.completed / folders.length });
 				const result = await port.scanNativePlugins({ format: folder.format, rootId: folder.rootId });
