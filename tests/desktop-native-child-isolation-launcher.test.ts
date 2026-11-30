@@ -309,6 +309,9 @@ test('the professional plug-in RPC executes only in the enforced isolated child'
 	assert.equal(await plugin.readPluginParameter(instance, 0), 0.75);
 	assert.deepEqual(await plugin.savePluginState(instance), Uint8Array.of(1, 2, 3));
 	assert.equal(await plugin.loadPluginState(instance, Uint8Array.of(3, 2, 1)), true);
+	assert.equal(await plugin.openPluginVendorWindow(instance, `refuse_window.${'a'.repeat(64)}`), false);
+	assert.equal(await plugin.readPluginParameter(instance, 0), 0.75);
+	await assert.rejects(plugin.openPluginVendorWindow(instance, `unknown_status.${'a'.repeat(64)}`));
 	const windowCapability = `window_01.${'a'.repeat(64)}`;
 	assert.equal(await plugin.openPluginVendorWindow(instance, windowCapability), true);
 	await assert.rejects(plugin.closePluginVendorWindow(instance, `window_02.${'b'.repeat(64)}`), /refused/iu);

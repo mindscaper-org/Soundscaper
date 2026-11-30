@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 struct soundscaper_pro_plugin_instance {
 	int selected;
@@ -109,6 +110,8 @@ extern "C" soundscaper_pro_status soundscaper_pro_plugin_write_parameter(
 extern "C" soundscaper_pro_status soundscaper_pro_plugin_open_vendor_window(
 	soundscaper_pro_plugin_instance *instance, const char *capability) {
 	if (instance == nullptr || capability == nullptr) return SOUNDSCAPER_PRO_UNSUPPORTED;
+	if (std::string_view(capability).starts_with("refuse_window.")) return SOUNDSCAPER_PRO_UNSUPPORTED;
+	if (std::string_view(capability).starts_with("unknown_status.")) return static_cast<soundscaper_pro_status>(11);
 	instance->window = capability; return SOUNDSCAPER_PRO_OK;
 }
 extern "C" void soundscaper_pro_plugin_close_vendor_window(soundscaper_pro_plugin_instance *instance) {
