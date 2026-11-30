@@ -93,7 +93,7 @@
 		"src/common/editor/video-source-timing-view.ts": 576,
 		"src/common/editor/web-vcr-domain.ts": 600,
 		"src/common/offline/browser-runtime-store.ts": 575,
-		"src/common/transfer/cross-product-handoff-conversion.ts": 598,
+		"src/common/transfer/cross-product-handoff-conversion.ts": 588,
 		"src/common/transfer/transfer-store-federation.ts": 554,
 		"src/framescaper/editor-local-assistance-highlight-publication.ts": 576,
 		"src/framescaper/editor-project-retime-commands.ts": 583,

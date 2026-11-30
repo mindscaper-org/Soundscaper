@@ -133,6 +133,17 @@ export function readCrossProductHandoffProvenance(
 	return admitCrossProductHandoffProvenance(extensions[CROSS_PRODUCT_HANDOFF_PROVENANCE_KEY]);
 }
 
+export function hasOnlyCrossProductHandoffProvenance(project: unknown): boolean {
+	try {
+		const held = record(project, 'Cross-product project');
+		const extensions = record(held.opaqueExtensions, 'Cross-product project opaqueExtensions');
+		return Reflect.ownKeys(extensions).length === 1
+			&& readCrossProductHandoffProvenance(held) !== null;
+	} catch {
+		return false;
+	}
+}
+
 export function crossProductHandoffProvenanceMatchesReport(
 	value: unknown,
 	report: unknown,

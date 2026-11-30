@@ -32,6 +32,7 @@ import {
 	crossProductHandoffProvenanceMatchesReport,
 	crossProductHandoffReportClaimsSha256,
 	createCrossProductHandoffProvenance,
+	hasOnlyCrossProductHandoffProvenance,
 	readCrossProductHandoffProvenance,
 } from './cross-product-handoff-provenance.ts';
 
@@ -349,7 +350,7 @@ function classifyRoots(
 ): readonly Readonly<CrossProductHandoffRootPolicy>[] {
 	return Object.freeze(crossProductHandoffRootPolicy(family).map((policy) => {
 		const value = source[policy.root];
-		if (policy.root === 'opaqueExtensions' && hasOnlyPriorHandoffProvenance(source)) {
+		if (policy.root === 'opaqueExtensions' && hasOnlyCrossProductHandoffProvenance(source)) {
 			return Object.freeze({
 				...policy,
 				disposition: 'omit-with-report' as const,
@@ -371,17 +372,6 @@ function classifyRoots(
 		});
 		return policy;
 	}));
-}
-
-function hasOnlyPriorHandoffProvenance(source: Record<string, unknown>): boolean {
-	try {
-		const extensions = record(source.opaqueExtensions, 'Cross-product source opaqueExtensions');
-		return Reflect.ownKeys(extensions).length === 1
-			&& Object.hasOwn(extensions, CROSS_PRODUCT_HANDOFF_PROVENANCE_KEY)
-			&& readCrossProductHandoffProvenance(source) !== null;
-	} catch {
-		return false;
-	}
 }
 
 function conversionReport(

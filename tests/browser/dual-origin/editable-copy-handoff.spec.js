@@ -362,15 +362,18 @@ async function startPlayback(editor) {
 }
 
 async function assertTransferResponsePolicies(request) {
-	for (const origin of [SOUNDSCAPER_ORIGIN, FRAMESCAPER_ORIGIN]) {
+	for (const [origin, embedderPolicy] of [
+		[SOUNDSCAPER_ORIGIN, 'require-corp'],
+		[FRAMESCAPER_ORIGIN, 'credentialless'],
+	]) {
 		const sender = await request.get(`${origin}/transfer/send/`);
 		expect(sender.status()).toBe(200);
 		expect(sender.headers()['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
-		expect(sender.headers()['cross-origin-embedder-policy']).toBe('credentialless');
+		expect(sender.headers()['cross-origin-embedder-policy']).toBe(embedderPolicy);
 		const receiver = await request.get(`${origin}/transfer/receive/`);
 		expect(receiver.status()).toBe(200);
 		expect(receiver.headers()['cross-origin-opener-policy']).toBe('unsafe-none');
-		expect(receiver.headers()['cross-origin-embedder-policy']).toBe('credentialless');
+		expect(receiver.headers()['cross-origin-embedder-policy']).toBe(embedderPolicy);
 	}
 	const retired = await request.get(`${SOUNDSCAPER_ORIGIN}/framescaper/en/`, { maxRedirects: 0 });
 	expect(retired.status()).toBe(301);

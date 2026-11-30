@@ -15,6 +15,7 @@ import { AUDIO_EDITOR_PROJECT_MAXIMUM_SAMPLE_RATE, isAudioEditorProjectSampleRat
 import { createRuntimeProjectionContext, resolveRuntimeClipProjection } from '../common/editor/runtime-clip-projection.ts';
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import type { RationalInput } from '../common/editor/timeline-time.ts';
+import { hasOnlyCrossProductHandoffProvenance } from '../common/transfer/cross-product-handoff-provenance.ts';
 import { soundscaperNativePluginFeatureId } from './editor-native-plugin-requirements.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
@@ -87,7 +88,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.masteringSequences)
 			&& !(timelineOnly && featureId === PROJECT_FEATURE_CAPABILITY_IDS.trackFolders)
 			&& !(projectBinOutsideTimeline && featureId === PROJECT_FEATURE_CAPABILITY_IDS.projectBin))
-		|| Object.keys(project.opaqueExtensions as object).length) unsupported('additional project editing data');
+		|| (Object.keys(project.opaqueExtensions as object).length
+			&& !(timelineOnly && hasOnlyCrossProductHandoffProvenance(project)))) unsupported('additional project editing data');
 	const { trackPlaylists, sessionSnapshots, subprojects } = project.metadata;
 	if ([trackPlaylists, sessionSnapshots, subprojects].some((value) => Array.isArray(value) && value.length)) {
 		unsupported('playlists, snapshots or subprojects');

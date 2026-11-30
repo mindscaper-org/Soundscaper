@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { createAudioPreviewProject } from '../src/common/editor/engine/audio-preview-project.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
+import { CROSS_PRODUCT_HANDOFF_PROVENANCE_KEY, createCrossProductHandoffProvenance } from '../src/common/transfer/cross-product-handoff-provenance.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createTracktionEditorEngine, type TracktionEditorEngineOptions } from '../src/soundscaper/tracktion-editor-engine.ts';
 import { buildLegacyTracktionEdit } from '../src/soundscaper/tracktion-legacy-edit.ts';
@@ -75,6 +76,34 @@ test('Tracktion stages the edited PCM while checking the closed sample edit rece
 	assert.throws(() => buildLegacyTracktionEdit(project), /audio source extensions/u);
 	for (const annotations of [{ sampleEditRevision: '2' }, { sampleEditRevision: 2, unknownOutputProcessing: true }]) {
 		assert.throws(() => buildLegacyTracktionEdit(editable(annotations), { timelineOnly: true }), /audio source extensions/u);
+	}
+});
+
+test('Tracktion plays an editable copy with the same audio as the project without transfer provenance', () => {
+	const project = createSoundscaperProject({
+		id: 'editable-copy', sampleRate: 48_000,
+		sources: [{ id: 'copied-audio', sampleRate: 48_000, frameCount: 96, channelCount: 1 }],
+		clips: [{ id: 'clip', sourceId: 'copied-audio', timelineStartFrame: 0, durationFrames: 96 }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+	});
+	const receipt = createCrossProductHandoffProvenance({
+		invocationId: 'framescaper-copy',
+		source: { schemaFamily: 'framescaper', schemaVersion: 1, projectId: 'source', sha256: '1'.repeat(64) },
+		destination: { schemaFamily: 'soundscaper', schemaVersion: 1, projectId: project.id },
+		reportClaimsSha256: '2'.repeat(64),
+	});
+	const baseline = buildLegacyTracktionEdit(project, { timelineOnly: true });
+	const copied = { ...project, opaqueExtensions: { [CROSS_PRODUCT_HANDOFF_PROVENANCE_KEY]: receipt } };
+	const timeline = buildLegacyTracktionEdit(copied, { timelineOnly: true });
+	assert.equal(timeline.edit, baseline.edit);
+	assert.deepEqual(timeline.media, baseline.media);
+	assert.equal(timeline.omitMedia('copied-audio'), false);
+	assert.throws(() => buildLegacyTracktionEdit(copied), /additional project editing data/u);
+	for (const opaqueExtensions of [
+		{ [CROSS_PRODUCT_HANDOFF_PROVENANCE_KEY]: { ...receipt, version: 2 } },
+		{ ...copied.opaqueExtensions, unknownOutputProcessing: true },
+	]) {
+		assert.throws(() => buildLegacyTracktionEdit({ ...project, opaqueExtensions }, { timelineOnly: true }), /additional project editing data/u);
 	}
 });
 
