@@ -40,7 +40,7 @@ struct LiveInputBlock
 };
 #endif
 
-enum class OpenMode { create, open };
+enum class OpenMode { create, open, openStreamed };
 enum class AudioImportSource { borrowed, stagedUpload };
 enum class RangeDeleteMode { leaveGap, perClip, track, allTracks };
 enum class RangePasteMode { overlap, insertTracks, insertAll };

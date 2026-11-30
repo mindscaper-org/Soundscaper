@@ -2,6 +2,7 @@
 
 import { requireTracktionWebUpload } from '../../../src/soundscaper/tracktion-web-upload.ts';
 import { readTracktionEditProjection } from '../../../src/soundscaper/tracktion-edit-projection.ts';
+import type { PlaybackPcmVirtualFiles } from '../../../src/soundscaper/tracktion-playback-pcm.ts';
 import {
 	TRACKTION_PLAYBACK_PCM_MIME, tracktionWebPlaybackArchiveBytes, tracktionWebPlaybackMediaBytes, TracktionWebPlaybackCapacityError,
 } from '../../../src/soundscaper/tracktion-web-playback-capacity.ts';
@@ -20,6 +21,7 @@ const maximumExpandedBytes = 64 * 1024 * 1024;
 
 export async function stageWebLegacyTracktionProject(
 	fs: TracktionLegacyFilesystem, project: WorkingProject, input: ArrayBuffer | Blob | undefined, options: unknown, signal?: AbortSignal,
+	virtualMedia?: PlaybackPcmVirtualFiles,
 ): Promise<void> {
 	const playback = signal !== undefined;
 	const archive = playback ? requirePlaybackBlob(input) : requireLegacyArchive(input);
@@ -53,8 +55,11 @@ export async function stageWebLegacyTracktionProject(
 		},
 	};
 	if (signal && archive.type === TRACKTION_PLAYBACK_PCM_MIME) {
-		await stageTracktionPlaybackPcm(archive, output, signal, { ...projection, timelineOnly: true });
-	} else await stageLegacyTracktionArchive(archive, output, signal, playback ? tracktionWebPlaybackArchiveBytes : maximumExpandedBytes, projection);
+		await stageTracktionPlaybackPcm(archive, output, signal, { ...projection, timelineOnly: true }, virtualMedia);
+	} else {
+		if (virtualMedia) throw new TypeError('Tracktion PCM sources require a detached Edit.');
+		await stageLegacyTracktionArchive(archive, output, signal, playback ? tracktionWebPlaybackArchiveBytes : maximumExpandedBytes, projection);
+	}
 }
 
 function requirePlaybackBlob(input: unknown): Blob {

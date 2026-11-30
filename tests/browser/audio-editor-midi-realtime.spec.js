@@ -56,8 +56,10 @@ for (const instrument of ['libadlmidi', 'fluidsynth']) test(`${instrument} is op
 	const select = editor.getByRole('combobox', { name: 'Instrument', exact: true });
 	await select.selectOption(instrument);
 	await expect(select).toHaveValue(instrument);
+	await chooseNestedCommandAction(page, editor, 'View', ['Zoom', 'Fit project to width']);
 	await seekOnRuler(page, editor, 400);
-	await expect(editor.getByRole('slider', { name: 'Playhead', exact: true })).not.toHaveAttribute('aria-valuenow', '0');
+	const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+	await expect.poll(async () => Number(await playhead.getAttribute('aria-valuenow'))).toBeGreaterThan(48_000 * 60);
 	const play = editor.getByRole('button', { name: 'Play', exact: true });
 	await play.evaluate(button => {
 		button.addEventListener('click', () => { globalThis.__midiPlayAt = performance.now(); }, { once: true });

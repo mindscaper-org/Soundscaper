@@ -98,9 +98,14 @@ interface PlaybackPcmOutput {
 	writeFile(path: string, write: (append: (bytes: Uint8Array) => Promise<void>) => Promise<void>, byteLength: number): Promise<void>;
 }
 
+export interface PlaybackPcmVirtualFiles {
+	readonly sourceIds: ReadonlySet<string>;
+	register(sourceId: string, path: string, byteLength: number, header: Uint8Array): void;
+}
+
 /** Derive file identity, relevance, order and sizes from the typed Edit document. */
 export async function stageTracktionPlaybackPcm(upload: Blob | ScapeArchiveByteSource, output: PlaybackPcmOutput,
-	signal: AbortSignal, projection: TracktionEditProjection) {
+	signal: AbortSignal, projection: TracktionEditProjection, virtual?: PlaybackPcmVirtualFiles) {
 	const input = upload instanceof Blob ? createScapeArchiveByteSource({ size: upload.size, maximumReadBytes: 1024 * 1024,
 		async read({ offset, length }) { return new Uint8Array(await upload.slice(offset, offset + length).arrayBuffer()); } }) : upload;
 	const prefix = await readScapeArchiveByteRange(input, { offset: 0, length: TRACKTION_PLAYBACK_PCM_HEADER_BYTES, signal });
@@ -114,15 +119,23 @@ export async function stageTracktionPlaybackPcm(upload: Blob | ScapeArchiveByteS
 	const editBytes = new TextEncoder().encode(edit);
 	if (editBytes.length > maximumTracktionEditBytes) throw new RangeError('The Tracktion PCM Edit is too large.');
 	let position = prefix.length + length;
+	const virtualFiles = new Map<string, { path: string; byteLength: number; header: Uint8Array }>();
 	const assets = [...media.values()].filter(({ source }) => !omitMedia(source.id)).map(({ path, source }) => {
 		const format = tracktionPlaybackWavFormat(source);
-		const offset = position;
 		const layout = inspectWavLayout(format);
+		if (virtual?.sourceIds.has(source.id)) {
+			virtualFiles.set(source.id, { path, byteLength: layout.byteLength, header: createWavHeader(format) });
+			return null;
+		}
+		const offset = position;
 		position += layout.byteLength;
 		return { path, format, offset, layout };
 	});
+	if (virtual && virtualFiles.size !== virtual.sourceIds.size) throw new RangeError('A Tracktion PCM source is outside this Edit.');
 	if (position !== input.size) throw new RangeError('The Tracktion PCM upload length disagrees with its source geometry.');
-	for (const { path, format, layout, offset } of assets) {
+	for (const asset of assets) {
+		if (!asset) continue;
+		const { path, format, layout, offset } = asset;
 		const header = createWavHeader(format);
 		const uploadedHeader = await readScapeArchiveByteRange(input, { offset, length: header.byteLength, signal });
 		if (!uploadedHeader.every((byte, index) => byte === header[index])) throw new TypeError('The Tracktion PCM source header is invalid.');
@@ -142,6 +155,7 @@ export async function stageTracktionPlaybackPcm(upload: Blob | ScapeArchiveByteS
 		}, layout.byteLength);
 	}
 	signal.throwIfAborted();
+	for (const [sourceId, { path, byteLength, header }] of virtualFiles) virtual?.register(sourceId, path, byteLength, header);
 	await output.writeFile('project.tracktionedit', append => append(editBytes), editBytes.length);
 	return { channelCount: Math.max(2, project.masterChannels), hasAiDenoise };
 }

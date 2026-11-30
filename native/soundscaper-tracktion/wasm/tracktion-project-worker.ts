@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { TracktionAudioBuffers } from '../../../src/soundscaper/tracktion-audio-queue.ts';
+import type { TracktionMediaRequest } from '../../../src/soundscaper/tracktion-media-wire.ts';
 import type { TracktionBrowserPlaybackEnd, TracktionEditResult, TracktionTransportObservation } from '../../../src/soundscaper/tracktion-project-contract.ts';
 import { requireTracktionWebUpload } from '../../../src/soundscaper/tracktion-web-upload.ts';
 import { tracktionWebPlaybackCapacityCode, TracktionWebPlaybackCapacityError } from '../../../src/soundscaper/tracktion-web-playback-capacity.ts';
 
 import { TracktionHostedAudio, type HostedAudioRuntime } from './tracktion-hosted-audio.ts';
 import { stageWebLegacyTracktionProject, type TracktionLegacyFilesystem } from './tracktion-legacy-project.ts';
+import { createTracktionMediaFiles } from './tracktion-media-files.ts';
 
 import {
 	discardWorkingProject, publishTracktionProject, restoreTracktionProject,
@@ -16,6 +18,7 @@ import {
 interface WasmRuntime extends HostedAudioRuntime {
 	FS: TracktionLegacyFilesystem;
 	_soundscaper_submit(id: number, pointer: number, length: number): number;
+	_soundscaper_create_media_source(path: number, token: number, byteLength: number): number;
 	UTF8ToString(pointer: number): string;
 }
 
@@ -23,11 +26,13 @@ interface WasmSettings {
 	mainScriptUrlOrBlob: string;
 	tracktionReady(): void;
 	tracktionCompleted(id: number, pointer: number): void;
+	tracktionReadMedia(token: number, offset: number, destination: Uint8Array): boolean;
+	tracktionReleaseMedia(token: number): void;
 	onAbort(reason: unknown): void;
 }
 
 type ProjectCommand = Readonly<{ kind: string; asset?: string }> & Readonly<Record<string, unknown>>;
-type CommandMessage = Readonly<{ id: number; request: ProjectCommand; input?: ArrayBuffer | Blob; audio?: TracktionAudioBuffers }>;
+type CommandMessage = Readonly<{ id: number; request: ProjectCommand; input?: ArrayBuffer | Blob; audio?: TracktionAudioBuffers; media?: readonly string[] }>;
 type WorkerMessage = CommandMessage | Readonly<{ cancelPlaybackArchive: number }>;
 type NativeReply = Readonly<{ error?: string; detail?: string; value?: unknown }>;
 type WorkerReply = NativeReply & Readonly<{ output?: ArrayBuffer; releaseEngine?: true; transport?: TracktionTransportObservation }>;
@@ -35,7 +40,7 @@ type WorkerReply = NativeReply & Readonly<{ output?: ArrayBuffer; releaseEngine?
 const scope = globalThis as unknown as {
 	location: Location;
 	Module: WasmRuntime | WasmSettings;
-	postMessage(reply: (WorkerReply & Readonly<{ id: number }>) | TracktionBrowserPlaybackEnd | Readonly<{ fatal: string }>, transfer?: Transferable[]): void;
+	postMessage(reply: (WorkerReply & Readonly<{ id: number }>) | TracktionBrowserPlaybackEnd | TracktionMediaRequest | Readonly<{ fatal: string }>, transfer?: Transferable[]): void;
 	importScripts(url: string): void;
 	onmessage: ((event: MessageEvent<WorkerMessage>) => void) | null;
 };
@@ -51,6 +56,7 @@ let initialMemoryBytes = 0;
 let hasClipboard = false;
 let queue = Promise.resolve();
 const playbackArchives = new Map<number, AbortController>();
+const mediaFiles = createTracktionMediaFiles(request => scope.postMessage(request));
 
 const ready = new Promise<void>((resolve) => {
 	const startup = new AbortController();
@@ -86,6 +92,8 @@ const ready = new Promise<void>((resolve) => {
 				if (pointer !== 0) runtime._free(pointer);
 			}
 		},
+		tracktionReadMedia: mediaFiles.read,
+		tracktionReleaseMedia: mediaFiles.release,
 		onAbort: abort,
 	};
 });
@@ -186,9 +194,11 @@ async function openProject(runtime: WasmRuntime, message: CommandMessage, signal
 	try {
 		if (request.kind === 'open') next = await restoreTracktionProject(runtime.FS, next);
 		const legacy = request.kind === 'openLegacyArchive' || request.kind === 'openPlaybackArchive';
-		if (legacy) await stageWebLegacyTracktionProject(runtime.FS, next, message.input, request.projection, signal);
+		const virtualMedia = mediaFiles.forArchive(runtime, message.id, message.media, next.directory);
+		if (legacy) await stageWebLegacyTracktionProject(runtime.FS, next, message.input, request.projection, signal, virtualMedia);
 		signal?.throwIfAborted();
-		const nativeRequest = legacy ? { kind: 'open', project: next.directory } : { ...native, project: next.directory };
+		const nativeRequest = legacy ? { kind: 'open', project: next.directory,
+			...(virtualMedia?.sourceIds.size && { streamedMedia: true }) } : { ...native, project: next.directory };
 		const reply = await submit(runtime, { ...message, request: nativeRequest });
 		if (!reply.error) {
 			stopAudio();

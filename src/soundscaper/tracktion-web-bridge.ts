@@ -7,6 +7,8 @@ import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 
 import type { TracktionAudioBuffers } from './tracktion-audio-queue.ts';
 import type { TracktionEditProjection } from './tracktion-edit-projection.ts';
+import type { TracktionMediaSources } from './tracktion-media-read.ts';
+import { answerTracktionMediaRead, type TracktionMediaRequest } from './tracktion-media-wire.ts';
 import type {
 	TracktionBrowserPlaybackEnd, TracktionOpenedProject, TracktionProjectBridge, TracktionProjectCommand, TracktionProjectPage, TracktionProjectReply,
 	TracktionTransportObservation, TracktionTransportView,
@@ -22,7 +24,7 @@ import {
 
 type WorkerReply = Readonly<{ id: number; value?: unknown; output?: ArrayBuffer; error?: string; detail?: string;
 	releaseEngine?: true; transport?: TracktionTransportObservation }>;
-type WorkerMessage = WorkerReply | TracktionBrowserPlaybackEnd | Readonly<{ fatal: string }>;
+type WorkerMessage = WorkerReply | TracktionBrowserPlaybackEnd | TracktionMediaRequest | Readonly<{ fatal: string }>;
 type Reply = TracktionProjectReply<TracktionProjectCommand>;
 
 const copy = PROJECT_COMMAND_COPY_BY_LOCALE.en;
@@ -32,7 +34,7 @@ const projectNameLimit = 128;
 type ClockedOutput = Readonly<{ context: EngineAudioContext; startFrame: SharedArrayBuffer }>;
 
 export interface TracktionWebBridge extends TracktionProjectBridge {
-	openPlaybackArchive(archive: Blob, projection?: TracktionEditProjection, signal?: AbortSignal): Promise<TracktionOpenedProject>;
+	openPlaybackArchive(archive: Blob, projection?: TracktionEditProjection, signal?: AbortSignal, media?: TracktionMediaSources): Promise<TracktionOpenedProject>;
 	renderSnapshot(opened: TracktionOpenedProject, range: TracktionSnapshotRenderRange): Promise<ArrayBuffer>;
 	setBrowserOutputDevice?(deviceId: string): Promise<void>;
 	startOnCaptureClock: StartOnCaptureClock;
@@ -46,15 +48,26 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 	let sequence = 0;
 	let worker: Worker | undefined;
 	let playbackId: number | undefined;
+	let activeMedia: number | undefined;
+	const mediaSources = new Map<number, TracktionMediaSources>();
 	const interruptionListeners = new Set<() => void>();
 	const playbackEndListeners = new Set<(sessionId: string, transport: TracktionTransportObservation) => void>();
 	const projectLossListeners = new Set<(sessionId: string, message: string) => void>();
+	async function releaseMedia(id?: number): Promise<void> {
+		if (id === undefined) return;
+		const sources = mediaSources.get(id);
+		if (!sources) return;
+		mediaSources.delete(id);
+		await Promise.allSettled([...sources.values()].map(source => source.close()));
+	}
 
 	function disposeWorker(opened: Worker, error: Error): boolean {
 		if (worker !== opened) return false;
 		worker = undefined;
 		opened.terminate();
 		for (const request of pending.values()) request.reject(error);
+		for (const id of mediaSources.keys()) void releaseMedia(id);
+		activeMedia = undefined;
 		return true;
 	}
 
@@ -89,6 +102,12 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 				void publishPlaybackEnd(data).catch(() => undefined);
 				return;
 			}
+			if ('mediaRead' in data) {
+				void answerTracktionMediaRead(data, mediaSources.get(data.mediaRead)).catch((error: unknown) => {
+					if (data.mediaRead === activeMedia) retireWorker(opened, error instanceof Error ? error : new Error(String(error)));
+				});
+				return;
+			}
 			const request = pending.get(data.id);
 			if (!request) return;
 			if (data.error === tracktionWebPlaybackCapacityCode) request.reject(new TracktionWebPlaybackCapacityError());
@@ -106,10 +125,12 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 		input?: ArrayBuffer | Blob | (() => Promise<ArrayBuffer>),
 		buffers?: TracktionAudioBuffers,
 		signal?: AbortSignal,
+		media?: TracktionMediaSources,
 	): Promise<WorkerReply> {
 		signal?.throwIfAborted();
 		const engine = worker ??= startWorker();
 		const id = ++sequence;
+		if (media?.size) mediaSources.set(id, media);
 		let deadline: number | undefined;
 		const cancel = () => { if (worker === engine && pending.has(id)) engine.postMessage({ cancelPlaybackArchive: id }); };
 		try {
@@ -119,7 +140,8 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 					deadline = window.setTimeout(() => {
 						retireWorker(engine, new Error('The Tracktion browser worker did not respond'));
 					}, 60_000);
-					engine.postMessage({ id, request, input: body, audio: buffers }, body instanceof ArrayBuffer ? [body] : []);
+					engine.postMessage({ id, request, input: body, audio: buffers,
+						...(media?.size && { media: [...media.keys()] }) }, body instanceof ArrayBuffer ? [body] : []);
 					signal?.addEventListener('abort', cancel, { once: true });
 				};
 				if (typeof input === 'function') {
@@ -129,6 +151,7 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 				} else post(input);
 			});
 		} catch (error) {
+			await releaseMedia(id);
 			signal?.throwIfAborted();
 			throw error;
 		} finally {
@@ -234,6 +257,9 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 		if (request.kind !== 'close') return reply.value;
 		project = undefined;
 		playbackId = undefined;
+		const previousMedia = activeMedia;
+		activeMedia = undefined;
+		await releaseMedia(previousMedia);
 		if (reply.releaseEngine && engine) disposeWorker(engine, new Error('This Tracktion project handle has expired'));
 		await audio.close();
 		return null;
@@ -242,6 +268,9 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 	async function describeOpened(name: string, reply: WorkerReply, initiallyUnsaved: boolean): Promise<TracktionOpenedProject> {
 		const opened = worker;
 		playbackId = undefined;
+		const previousMedia = activeMedia;
+		activeMedia = mediaSources.has(reply.id) ? reply.id : undefined;
+		await releaseMedia(previousMedia);
 		await audio.close();
 		if (!opened || worker !== opened) throw new Error('The Tracktion browser worker stopped while opening the project');
 		const page = reply.value as TracktionProjectPage;
@@ -266,12 +295,12 @@ export function createTracktionWebBridge(createWorker: () => Worker): TracktionW
 				throw error;
 			}
 		},
-		async openPlaybackArchive(archive, projection, signal) {
+		async openPlaybackArchive(archive, projection, signal, media) {
 			if (!archive.size) throw new Error('Choose a nonempty Scape file for Tracktion');
 			if (archive.size > tracktionWebPlaybackArchiveBytes) throw new TracktionWebPlaybackCapacityError();
 			const name = 'Soundscaper playback';
 			const reply = await send({ kind: 'openPlaybackArchive', project: handle(), name,
-				projection: { ...projection, timelineOnly: true } }, archive, undefined, signal);
+				projection: { ...projection, timelineOnly: true } }, archive, undefined, signal, media);
 			return await describeOpened(name, reply, true);
 		},
 		async renderSnapshot(opened, { start, end, cutPreview, clipInput, playbackRate }) {

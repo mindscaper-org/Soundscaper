@@ -47,8 +47,11 @@ juce::var execute(const juce::var& request)
 		const auto& rate = object->getProperty("sampleRate");
 		const auto create = kind == "create";
 		const auto archives = kind == "openArchive";
+		const auto streamed = kind == "open" && object->hasProperty("streamedMedia");
+		const auto& streamedMedia = object->getProperty("streamedMedia");
 		if (!project.isString() || handle.length() != 32 || !handle.containsOnly("0123456789abcdef")
-		    || object->getProperties().size() != (create || archives ? 3 : 2) || (create && !rate.isInt()))
+		    || object->getProperties().size() != (create || archives || streamed ? 3 : 2)
+		    || (create && !rate.isInt()) || (streamed && (!streamedMedia.isBool() || !static_cast<bool>(streamedMedia))))
 			throw std::invalid_argument("The Tracktion project command is invalid");
 		const auto directory = juce::File("/projects").getChildFile(handle);
 		if (archives)
@@ -60,8 +63,8 @@ juce::var execute(const juce::var& request)
 			const auto archive = juce::File("/exchange/input").getChildFile(asset + ".zip");
 			extractProjectArchive(archive, directory, browserProjectArchiveLimits);
 		}
-		auto next = std::make_unique<Session>(directory, juce::File("/runtime"),
-		                                      create ? OpenMode::create : OpenMode::open, static_cast<int>(rate));
+		const auto mode = streamed ? OpenMode::openStreamed : (create ? OpenMode::create : OpenMode::open);
+		auto next = std::make_unique<Session>(directory, juce::File("/runtime"), mode, static_cast<int>(rate));
 		if (create) next->save(next->revision());
 		juce::DynamicObject::Ptr page = new juce::DynamicObject();
 		page->setProperty("kind", "project");

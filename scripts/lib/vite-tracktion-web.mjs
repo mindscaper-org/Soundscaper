@@ -119,7 +119,7 @@ export async function tracktionEngineInputDigest(root) {
 		'scripts/lib/tracktion-sources.mjs', 'scripts/lib/tracktion-wasm-platform.mjs', 'scripts/lib/tracktion-web-static.mjs',
 		'scripts/lib/milestone-5-source-archive-extraction.mjs', 'scripts/lib/exclusive-rename.mjs',
 		'native/framescaper-media-host/build/source-authentication.mjs',
-		...await sourceFiles(root, 'native/soundscaper-tracktion', /\.(?:c|cmake|cpp|h|inc|rs|sh|toml|txt)$/u),
+		...await sourceFiles(root, 'native/soundscaper-tracktion', /\.(?:c|cmake|cpp|h|inc|js|rs|sh|toml|txt)$/u),
 		...await sourceFiles(root, 'src/common/editor/parametric-eq/native', /\.(?:cpp|h)$/u),
 		'src/common/editor/staffpad/source-manifest.json',
 		...await sourceFiles(root, 'src/common/editor/staffpad/native', /\.(?:c|cpp|h)$/u),

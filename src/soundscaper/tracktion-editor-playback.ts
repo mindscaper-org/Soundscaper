@@ -128,7 +128,7 @@ function webPlayback(store: AudioEditorProjectStore) {
 	return { ...host, async stage(project: SoundscaperProject, omitMedia: (sourceId: string) => boolean, signal: AbortSignal, projection?: TracktionEditProjection) {
 		const { withWebTracktionPlaybackPcm } = await import('./tracktion-web-project-archive.ts');
 		return await withWebTracktionPlaybackPcm(project, store, omitMedia, signal,
-			(archive) => host.openPlaybackArchive(archive, projection, signal));
+			(archive, media) => host.openPlaybackArchive(archive, projection, signal, media));
 	} };
 }
 

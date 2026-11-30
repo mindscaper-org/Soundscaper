@@ -90,6 +90,26 @@ test('Tracktion checks the authored WAV header and audio samples before publishi
 	}
 });
 
+test('virtual PCM files use only source identifiers owned by the staged Edit', async () => {
+	const { bytes } = await fixture();
+	const documentOnly = bytes.subarray(0, 8 + bytes.readUInt32LE(4));
+	const written: string[] = [];
+	const virtual: Array<{ id: string; path: string; size: number }> = [];
+	const output = { async writeFile(path: string) { written.push(path); } };
+	const register = (id: string, path: string, size: number) => { virtual.push({ id, path, size }); };
+	const signal = new AbortController().signal;
+	await assert.rejects(stageTracktionPlaybackPcm(access(documentOnly), output, signal, { timelineOnly: true }, {
+		sourceIds: new Set(['voice', 'foreign']), register,
+	}), /outside this Edit/u);
+	assert.deepEqual(virtual, []);
+	assert.deepEqual(written, []);
+	await stageTracktionPlaybackPcm(access(documentOnly), output, signal, { timelineOnly: true }, {
+		sourceIds: new Set(['voice']), register,
+	});
+	assert.deepEqual(written, ['project.tracktionedit']);
+	assert.deepEqual(virtual, [{ id: 'voice', path: 'media/00000000000000000000000000000001.wav', size: bytes.length - documentOnly.length }]);
+});
+
 test('a one-hour inline MIDI score stages as notes without opening the generated PCM source', async () => {
 	const frames = 48_000 * 60 * 60;
 	const clip = createMidiClip({ id: 'score', sourceId: 'generated', durationFrames: frames, sourceDurationFrames: frames,
