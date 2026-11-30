@@ -135,11 +135,13 @@ test('stages MIDI formant preservation after synthesis and keeps the authored sc
 	assert.throws(() => buildLegacyTracktionEdit(project), /MIDI clip’s formant-preserving transform/u);
 });
 
-test('projects warped MIDI and library instruments through their playable waveform sources', () => {
+test('projects warped MIDI and library or native instruments through their playable waveform sources', () => {
 	const clip = createMidiClip({ id: 'notes', sourceId: 'source', sourceDurationFrames: 48_000, durationFrames: 48_000,
 		notes: [{ id: 'middle', pitch: 69, startFrame: 12_000, durationFrames: 24_000, channel: 0, velocity: 100 }],
 	});
-	for (const instrument of ['sine', 'fluidsynth', 'libadlmidi'] as const) {
+	const nativeInstrument = { kind: 'native', format: 'vst3', name: 'Fixture instrument',
+		binarySha256: 'a'.repeat(64), stablePluginId: 'fixture-instrument', state: '' } as const;
+	for (const instrument of ['sine', 'fluidsynth', 'libadlmidi', nativeInstrument] as const) {
 		const project = createSoundscaperProject({ sampleRate: 48_000,
 			sources: [{ id: 'source', frameCount: 48_000, channelCount: instrument === 'sine' ? 1 : 2 }],
 			tracks: [createMidiTrack({ id: 'keys', instrument, clipIds: [clip.id] })],
@@ -148,7 +150,7 @@ test('projects warped MIDI and library instruments through their playable wavefo
 				{ outer: 48_000, source: 48_000, mode: 'forward' },
 			] } }],
 		});
-		assert.ok(projectForTracktionEdit(project), instrument);
+		assert.ok(projectForTracktionEdit(project), typeof instrument === 'string' ? instrument : instrument.name);
 		const { edit, omitMedia } = buildLegacyTracktionEdit(project, { timelineOnly: true });
 		assert.match(edit, /<AUDIOCLIP [^>]*source="media\/\w+\.wav"/u);
 		assert.doesNotMatch(edit, /<MIDICLIP|type="4osc"/u);
