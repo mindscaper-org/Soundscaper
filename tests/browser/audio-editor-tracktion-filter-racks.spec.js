@@ -2,6 +2,7 @@
 
 import { createStandardFilterProcessor } from '../../src/common/editor/first-party-effects/standard/filters-dsp.ts';
 import { initializePffft } from '../../src/common/editor/pffft.js';
+import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { filterCurveEqProject, graphicEqProject } from '../../native/soundscaper-tracktion/tests/fir_equalizer_fixture.ts';
 import { multichannelRackCases } from '../../native/soundscaper-tracktion/tests/multichannel_rack_fixture.ts';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
@@ -16,7 +17,7 @@ import { expectTracktionSurroundRack } from './helpers/tracktion-wide-rack-check
 
 test.use({ browserCoverage: false, bypassCSP: true });
 
-test('an unsupported track rack reports the Tracktion error on Play and Export', async ({ page }) => {
+test('a desktop-only AI Denoise rack reports the Tracktion error on browser Play and Export', async ({ page }) => {
 	await disableNativeSavePicker(page);
 	await installTracktionListeningCapture(page);
 	await page.addInitScript(() => {
@@ -27,11 +28,15 @@ test('an unsupported track rack reports the Tracktion error on Play and Export',
 			return Reflect.apply(start, this, args);
 		};
 	});
+	const source = { id: 'voice', sampleRate: 48_000, channelCount: 1, frameCount: 12_000 };
+	const project = createSoundscaperProject({ sampleRate: 48_000, sources: [source],
+		tracks: [{ id: 'track', clipIds: ['voice-clip'], effects: [{ id: 'denoise', type: 'ai-denoise', enabled: true, params: {} }] }],
+		clips: [{ id: 'voice-clip', sourceId: source.id, durationFrames: source.frameCount }] });
+	const archive = await tracktionAudioFixtureArchive(project, [{ source: project.sources[0], pcm: [new Float32Array(source.frameCount).fill(.125)] }], 'Desktop-only rack');
 	const editor = await bootEditor(page, '/embed/en/');
-	await importFiles(editor, [createWavFixture({ name: 'Rack rejection.wav', sampleRate: 48_000, duration: 2 })]);
-	const panel = await openEffectsForTrack(editor, 1);
-	await addRackEffect(page, panel, 'track', 'Automatic pitch correction');
-	await closeDialog(page.getByRole('dialog', { name: 'Automatic pitch correction', exact: true }));
+	await editor.locator('[data-aup4-input]').setInputFiles(archive);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
 	await editor.getByRole('button', { name: 'Play', exact: true }).press('Enter');
 	await expect(page.getByRole('alert').filter({ hasText: 'Tracktion cannot play this project.' })).toBeVisible();
 	await page.getByRole('region', { name: 'Unknown error' }).getByRole('button', { name: 'Close', exact: true }).click();

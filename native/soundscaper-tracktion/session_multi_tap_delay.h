@@ -2,13 +2,34 @@
 
 #pragma once
 
-#include "session_delay_pitch.h"
+#include "session_staffpad_pitch_stream.h"
 #include "session_rack_settings.h"
 
 #include <array>
 
 namespace soundscaper::tracktion_backend
 {
+struct DelayPitchGeometry
+{
+	StaffPadPitchStream::Geometry stream;
+
+	static DelayPitchGeometry at(double rate, double shift)
+	{
+		const auto fft = 1 << (12 + static_cast<int>(std::floor(std::log2(rate / 44100.0) + .5)));
+		const auto ratio = std::pow(2.0, shift / 12.0);
+		const auto delivery = static_cast<int>(std::ceil(fft / 4.0 * std::max(1.0, 1.0 / ratio))) + StaffPadPitchStream::maximumBlock + 1;
+		return { { fft, delivery, ratio } };
+	}
+
+	std::size_t latency() const
+	{
+		const auto pitch = static_cast<float>(stream.ratio);
+		const auto coefficient = pitch < 1.f ? 1.f / 3.f : 2.f / 3.f;
+		const auto nativeDelay = static_cast<int>(static_cast<float>(stream.fft - stream.fft / 4 + 3) * (pitch * coefficient + (1.f - coefficient)));
+		return static_cast<std::size_t>(stream.delivery + nativeDelay);
+	}
+};
+
 struct MultiTapDelaySettings
 {
 	double time, echoGain, pitchShift, mix;
@@ -39,7 +60,7 @@ struct MultiTapDelayInsert
 		MultiTapDelayHistory stream {};
 		MultiTapDelayTaps taps {};
 		std::vector<float> rings, pitched;
-		std::vector<DelayPitchStage> stages;
+		std::vector<StaffPadPitchStream> stages;
 		std::size_t capacity = 0, stageLatency = 0;
 	};
 
@@ -87,12 +108,12 @@ struct MultiTapDelayInsert
 		{
 			if (rate < 8000 || rate > 192000) throw std::invalid_argument("Invalid StaffPad Delay sample rate");
 			const auto geometry = DelayPitchGeometry::at(rate, values.pitchShift);
-			const auto fft = static_cast<std::size_t>(geometry.fft);
+			const auto fft = static_cast<std::size_t>(geometry.stream.fft);
 			const auto estimated = count * ((channels / 2) * (128 * fft + 65536) + (channels % 2) * (96 * fft + 65536));
 			if (estimated > 48 * 1024 * 1024) throw std::invalid_argument("The StaffPad Delay configuration exceeds its native memory limit");
 			state.stageLatency = geometry.latency();
 			state.stages.reserve(count);
-			for (std::size_t echo = 0; echo < count; ++echo) state.stages.emplace_back(geometry, channels);
+			for (std::size_t echo = 0; echo < count; ++echo) state.stages.emplace_back(geometry.stream, channels);
 		}
 		state.rings.resize(planeCount * state.capacity);
 		state.pitched.resize(channels * count * pitchQuantum);

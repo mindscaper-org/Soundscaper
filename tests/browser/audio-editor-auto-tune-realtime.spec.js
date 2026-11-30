@@ -6,33 +6,18 @@ import {
 	addRackEffect, bootEditor, chooseDropdown, closeDialog, closeEffectsPanel, collectClientErrors, commitInput,
 	disableNativeSavePicker, importFiles, openEffectsForTrack, openExportDialog, readDownloadBytes, registerAudioEditorHooks, waitForEditor,
 } from './audio-editor-test-helpers.js';
+import { installTracktionListeningCapture } from './helpers/tracktion-listening-capture.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 
 async function observeAutoTune(page) {
+	await installTracktionListeningCapture(page);
 	await page.addInitScript(() => {
-		const records = { created: 0, configured: 0, disposed: 0, analyser: null };
-		globalThis.__autoTune = records;
+		globalThis.__legacyPitchCorrectionNodes = 0;
 		const NativeNode = globalThis.AudioWorkletNode;
 		globalThis.AudioWorkletNode = new Proxy(NativeNode, {
 			construct(Constructor, args) {
-				const node = Reflect.construct(Constructor, args);
-				if (args[1] === 'kw-auto-tune') {
-					records.created++;
-					const context = args[0], analyser = context.createAnalyser(), mute = context.createGain();
-					analyser.fftSize = 8192;
-					mute.gain.value = 0;
-					node.connect(analyser).connect(mute).connect(context.destination);
-					records.analyser = analyser;
-					const post = node.port.postMessage.bind(node.port);
-					node.port.postMessage = (...messages) => {
-						if (messages[0]?.type === 'configure') records.configured++;
-						if (messages[0]?.type === 'dispose') {
-							records.disposed++;
-							analyser.disconnect(); mute.disconnect();
-						}
-						return post(...messages);
-					};
-				}
-				return node;
+				if (args[1] === 'kw-auto-tune') globalThis.__legacyPitchCorrectionNodes++;
+				return Reflect.construct(Constructor, args);
 			},
 		});
 	});
@@ -40,23 +25,24 @@ async function observeAutoTune(page) {
 
 async function outputPitch(page) {
 	return page.evaluate(() => {
-		const analyser = globalThis.__autoTune.analyser;
-		if (!analyser) return 0;
-		const pcm = new Float32Array(analyser.fftSize);
-		analyser.getFloatTimeDomainData(pcm);
+		const pcm = globalThis.__tracktionListening.streams[0]?.slice(-8_192);
+		if (pcm?.length !== 8_192) return 0;
 		const crossings = [];
 		for (let frame = 1; frame < pcm.length; frame++) {
 			if (pcm[frame - 1] <= 0 && pcm[frame] > 0) crossings.push(frame - 1 - pcm[frame - 1] / (pcm[frame] - pcm[frame - 1]));
 		}
-		return crossings.length < 20 ? 0 : (crossings.length - 1) * analyser.context.sampleRate / (crossings.at(-1) - crossings[0]);
+		return crossings.length < 20 ? 0 : (crossings.length - 1) * 48_000 / (crossings.at(-1) - crossings[0]);
 	});
 }
+
+test.use({ browserCoverage: false, bypassCSP: true });
 
 test.describe('Automatic pitch correction realtime rack', () => {
 	registerAudioEditorHooks();
 
 	test('offline WAV export retains corrected pitch and trims the rack delay', async ({ page }) => {
 		await disableNativeSavePicker(page);
+		await observeTracktionRenders(page);
 		const errors = collectClientErrors(page);
 		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 		await importFiles(editor, [createWavFixture({ name: 'export-voice.wav', frequency: 450, duration: 1, sampleRate: 48000 })]);
@@ -75,6 +61,7 @@ test.describe('Automatic pitch correction realtime rack', () => {
 		const metadata = await inspectWavBlobPcm(wav);
 		expect(metadata.frameCount).toBe(48000);
 		expect(metadata.sampleRate).toBe(48000);
+		expect(await page.evaluate(() => globalThis.tracktionRenderRanges)).toEqual([{ start: 0, end: 48_000 }]);
 		const samples = [];
 		await streamWavBlobPcm(wav, { onChunk: channels => { samples.push(...channels[0]); } });
 		const crossings = [];
@@ -87,7 +74,7 @@ test.describe('Automatic pitch correction realtime rack', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('corrects live audio, changes controls without replacing the node, and restores the saved rack', async ({ page }) => {
+	test('corrects live audio, updates its Tracktion insert, and restores the saved rack', async ({ page }) => {
 		await observeAutoTune(page);
 		const errors = collectClientErrors(page);
 		let editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
@@ -100,7 +87,7 @@ test.describe('Automatic pitch correction realtime rack', () => {
 		await editor.getByRole('button', { name: 'Play', exact: true }).click();
 		await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 		await expect.poll(async () => Math.abs(await outputPitch(page) - 440)).toBeLessThan(1);
-		const created = await page.evaluate(() => globalThis.__autoTune.created);
+		expect(await page.evaluate(() => globalThis.__tracktionListening.streams.length)).toBe(1);
 		await panel.locator('[data-effect-rack]').getByRole('group', { name: 'Automatic pitch correction', exact: true })
 			.getByRole('button', { name: 'Select effect', exact: true }).click();
 		dialog = page.getByRole('dialog', { name: 'Automatic pitch correction', exact: true });
@@ -110,12 +97,14 @@ test.describe('Automatic pitch correction realtime rack', () => {
 		await expect.poll(async () => Math.abs(await outputPitch(page) - Math.sqrt(450 * 440))).toBeLessThan(1);
 		await commitInput(dialog.getByRole('spinbutton', { name: 'Mix', exact: true }), '0');
 		await expect.poll(async () => Math.abs(await outputPitch(page) - 450)).toBeLessThan(1);
-		expect(await page.evaluate(() => globalThis.__autoTune.created)).toBe(created);
-		expect(await page.evaluate(() => globalThis.__autoTune.configured)).toBeGreaterThan(0);
+		expect(await page.evaluate(() => globalThis.__tracktionListening.streams.length)).toBe(1);
+		expect(await page.evaluate(() => globalThis.__tracktionListening.rackEdits.some(
+			({ effectType, settings }) => effectType === 'auto-tune' && settings.amount === 50 && settings.mix === 0,
+		))).toBe(true);
+		expect(await page.evaluate(() => globalThis.__legacyPitchCorrectionNodes)).toBe(0);
 		await expect(editor.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 		await closeDialog(dialog);
 		await editor.locator('[data-transport="stop"] button').click();
-		await expect.poll(() => page.evaluate(() => globalThis.__autoTune.disposed)).toBeGreaterThan(0);
 		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved', { timeout: 10000 });
 		await page.reload();
 		editor = await waitForEditor(page);

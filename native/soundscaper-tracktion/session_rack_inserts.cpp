@@ -20,6 +20,7 @@
 #include "session_vocoder.h"
 #include "session_multi_tap_delay.h"
 #include "session_noise_reduction.h"
+#include "session_auto_tune.h"
 
 #include <algorithm>
 #include <array>
@@ -271,6 +272,9 @@ public:
 			const auto width = keyed ? static_cast<std::size_t>(buffer->getNumChannels()) - programme : programme;
 			Filter::processKeyed(&processor, planes, programme, detector, width, start, frames);
 		}
+		else if constexpr (requires { Filter::processOnInputTimeline(&processor, planes, programme, start, frames, startTime, rate); })
+			Filter::processOnInputTimeline(&processor, planes, programme, start, frames,
+				context.editTime.getStart().inSeconds() - context.soundscaperInputLatency.inSeconds() + static_cast<double>(skip) / rate, rate);
 		else if constexpr (requires { Filter::processOnTimeline(&processor, planes, programme, start, frames, startTime, rate); })
 			Filter::processOnTimeline(&processor, planes, programme, start, frames,
 				context.editTime.getStart().inSeconds() + static_cast<double>(skip) / rate, rate);
@@ -354,6 +358,7 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<VocoderInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<MultiTapDelayInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<NoiseReductionInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<AutoTuneInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<HumRemovalInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<ClickRemovalInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<FilterCurveEqInsert>>();

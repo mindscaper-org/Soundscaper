@@ -31,6 +31,7 @@ import { legacyMidiNeedsClipSynth } from './tracktion-legacy-midi-notes.ts';
 import { legacyMidiClipTiming } from './tracktion-legacy-midi-timing.ts';
 import { buildLegacyTracktionRouting } from './tracktion-legacy-routing.ts';
 import { buildLegacyTracktionTempo } from './tracktion-legacy-tempo.ts';
+import { createTracktionPitchGuide } from './tracktion-pitch-guide.ts';
 import { createTracktionSavedPluginProjection } from './tracktion-saved-plugin-projection.ts';
 import { cutPreviewTracks, selectTracktionProgramme } from './tracktion-selected-programme.ts';
 
@@ -96,6 +97,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 	}
 	const widths = resolveTerminalChannelWidths(project, project.masterChannels);
 	const savedPlugins = createTracktionSavedPluginProjection(renderNativePlugins ? project.nativePluginStates : []);
+	const pitchGuide = createTracktionPitchGuide(project, playbackRate);
 	let id = 0;
 	const nextId = () => ++id;
 	const groups = new Map<string, number>();
@@ -140,6 +142,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		return [...sends.filter(({ position }) => position === 'pre-effects').map(send),
 			...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
 			strip: source, detectorFor: effectId => routing.detector(source, effectId), automationFor: effectId => automation.effect(source, effectId),
+			pitchGuide,
 			signalChannels: routing.inputWidth(source), declaredChannels: routing.rackTargetWidth(source),
 			installedEffect: channelCount === 2 ? savedPlugins.plugin : undefined,
 		}),
@@ -154,6 +157,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		volume(masterStrip, master, masterMuted, masterCurves?.xml));
 	const masterEffects = routing.masterOnTrack ? [] : legacyTracktionEffects(master.effects, master.effectsActive !== false, nextId, sampleRate, {
 		strip: masterStrip, detectorFor: effectId => routing.detector(masterStrip, effectId), automationFor: effectId => automation.effect(masterStrip, effectId),
+		pitchGuide,
 		signalChannels: routing.inputWidth(masterStrip), declaredChannels: project.masterChannels,
 		installedEffect: project.masterChannels === 2 ? savedPlugins.plugin : undefined,
 	});
@@ -180,7 +184,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const midiRacks = new Map<string, NonNullable<ReturnType<typeof legacyTracktionClipRack>>>();
 		const clipRack = (clip: (typeof trackClips)[number]) => legacyTracktionClipRack(clip, nextId, sampleRate,
 			media.get(clip.sourceId)?.source.channelCount ?? 2,
-			media.get(clip.sourceId)?.source.channelCount === 2 ? savedPlugins.plugin : undefined, routing.clipDetectors);
+			media.get(clip.sourceId)?.source.channelCount === 2 ? savedPlugins.plugin : undefined, routing.clipDetectors, pitchGuide);
 		if (instrument) for (const clip of trackClips) {
 			const rack = clipRack(clip);
 			if (rack) midiRacks.set(clip.id, rack);

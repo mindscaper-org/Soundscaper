@@ -40,6 +40,7 @@ sources=("${modules[@]/#/\/source\/juce\/modules\/}"
 	/project/session_tremolo.cpp /project/session_parametric_eq.cpp /project/session_rack_inserts.cpp /project/session_routing.cpp /project/session_media.cpp /project/project_archive.cpp
 	/parametric-eq/parametric_eq_configuration.cpp /parametric-eq/parametric_eq_design.cpp /parametric-eq/parametric_eq_processing.cpp
 	/source/staffpad/StaffPad/TimeAndPitch.cpp /source/staffpad/StaffPad/FourierTransform_pffft.cpp /source/staffpad/pffft/pffft.c
+	/source/staffpad/FormantShifter.cpp /project/session_staffpad_pitch.cpp
 	/source/juce/modules/juce_core/juce_core_zlib.c
 	/source/juce/modules/juce_audio_formats/juce_audio_formats_*.c
 	/source/juce/modules/juce_graphics/juce_graphics_*.c)
@@ -55,7 +56,7 @@ compile_object() {
 	if [[ "$source" == /parametric-eq/* ]]; then
 		exec em++ -std=c++20 "$@" -ffp-contract=off -c "$source" -o "$object"
 	fi
-	if [[ "$source" == /source/staffpad/* ]]; then
+	if [[ "$source" == /source/staffpad/* || "$source" == /project/session_staffpad_pitch.cpp ]]; then
 		set -- "$@" -DSTAFFPAD_SCALAR_ONLY=1 -DPFFFT_SIMD_DISABLE=1 -ffp-contract=off
 	fi
 	if [[ "$source" == *.cpp ]]; then

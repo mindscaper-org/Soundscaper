@@ -3,6 +3,7 @@
 import { AUDACITY_EFFECT_DEFINITIONS, normalizeAudacityEffectParams } from '../common/editor/audacity-effects/manifest.js';
 import { audacityLiveEffectLatencyFrames } from '../common/editor/audacity-effects/live-capabilities.js';
 import type { DynamicsAnalysisWindow } from '../common/editor/engine/dynamics-analysis-telemetry.ts';
+import { AUTO_TUNE_EFFECT_DEFINITION, AUTO_TUNE_KEYS, normalizeAutoTuneParams } from '../common/editor/first-party-effects/auto-tune/definition.ts';
 import { DEESSER_EFFECT_DEFINITION, isBandDynamicsEffect, MULTIBAND_COMPRESSOR_EFFECT_DEFINITION,
 	SAVED_COMPRESSOR_EFFECT_DEFINITION, SAVED_LIMITER_EFFECT_DEFINITION,
 	normalizeBandDynamicsParams } from '../common/editor/first-party-effects/dynamics/definition.ts';
@@ -16,6 +17,7 @@ import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 
 export const tracktionRackPluginTypes = {
 	'noise-gate': 'soundscaperGate',
+	'auto-tune': 'soundscaperAutoTune',
 	'multi-tap-delay': 'soundscaperMultiTapDelay',
 	deesser: 'soundscaperDeesser',
 	'multiband-compressor': 'soundscaperMultibandCompressor',
@@ -77,6 +79,7 @@ export type TracktionDynamicsAnalysisRequest = Readonly<{ kind: 'readDynamicsAna
 
 const editorRanges = {
 	'noise-gate': { ...NOISE_GATE_EFFECT_DEFINITION.ranges, stereoLink: [0, 1] },
+	'auto-tune': { ...AUTO_TUNE_EFFECT_DEFINITION.ranges, key: [0, 11], scale: [0, 2] },
 	'multi-tap-delay': { ...STANDARD_DELAY_EFFECT_DEFINITION.ranges, delayType: [0, 2] },
 	deesser: DEESSER_EFFECT_DEFINITION.ranges,
 	'multiband-compressor': MULTIBAND_COMPRESSOR_EFFECT_DEFINITION.ranges,
@@ -198,14 +201,14 @@ export function readTracktionRackSettings(type: TracktionRackSettingsType, value
 		});
 		return { filterLength, interpolation, ...Object.fromEntries(bands) };
 	}
-	if (type === 'noise-gate' || type === 'multi-tap-delay' || type === 'compressor' || type === 'limiter' || type === 'reverb' || type === 'hum-removal'
+	if (type === 'noise-gate' || type === 'auto-tune' || type === 'multi-tap-delay' || type === 'compressor' || type === 'limiter' || type === 'reverb' || type === 'hum-removal'
 		|| type === 'vocoder' || isBandDynamicsEffect(type)) {
 		const ranges = editorRanges[type];
 		const settings = readClosedDomainRecord(value, 'Tracktion rack settings', Object.keys(ranges));
 		return Object.fromEntries(Object.entries(ranges).map(([field, [minimum, maximum]]) => {
 			const number = settings[field];
 			const discrete = field === 'stereoLink' || field === 'harmonics' || field === 'bands' || field === 'outputMode'
-				|| field === 'echoes' || field === 'delayType';
+				|| field === 'echoes' || field === 'delayType' || field === 'key' || field === 'scale';
 			if (!inRange(number, minimum, maximum) || (discrete && !Number.isInteger(number))) {
 				throw new RangeError(`Invalid Tracktion rack parameter ${field}.`);
 			}
@@ -230,6 +233,11 @@ export function tracktionRackSettings(type: TracktionRackSettingsType, input: Re
 		return readTracktionRackSettings(type, { ...numeric, stereoLink: stereoLink === 'linked' ? 1 : 0 });
 	}
 	if (type === 'hum-removal') return readTracktionRackSettings(type, normalizeHumRemovalParams(input));
+	if (type === 'auto-tune') {
+		const { amount, retune, mix, key, scale } = normalizeAutoTuneParams(input);
+		return readTracktionRackSettings(type, { amount, retune, mix, key: AUTO_TUNE_KEYS.indexOf(key),
+			scale: AUTO_TUNE_EFFECT_DEFINITION.choices.scale.options.indexOf(scale) });
+	}
 	if (type === 'multi-tap-delay') {
 		const { delayType, ...numeric } = normalizeStandardDelayParams(input);
 		return readTracktionRackSettings(type, { ...numeric, delayType: delayTypes.indexOf(String(delayType)) });

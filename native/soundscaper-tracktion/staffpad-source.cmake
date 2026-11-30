@@ -13,7 +13,7 @@ function(soundscaper_prepare_staffpad source destination)
 		if(NOT actual STREQUAL expected)
 			message(FATAL_ERROR "StaffPad source hash mismatch for ${path}")
 		endif()
-		if(path MATCHES "^StaffPad/(TimeAndPitch.cpp|VectorOps.h)$")
+		if(path MATCHES "^(StaffPad/(TimeAndPitch.cpp|VectorOps.h)|FormantShifter[.](h|cpp))$")
 			set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${input}")
 		else()
 			configure_file("${input}" "${destination}/${path}" COPYONLY)
@@ -53,5 +53,24 @@ function(soundscaper_prepare_staffpad source destination)
 	set(relative "StaffPad/VectorOps.h")
 	file(READ "${source}/native/${relative}" code)
 	string(REPLACE "#if defined(_MSC_VER)" "#if !defined(STAFFPAD_SCALAR_ONLY) && defined(_MSC_VER)" code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
+
+	# Formant processing runs in the Tracktion callback. Prepare its reusable
+	# interpolation scratch along with the FFT and other persistent buffers.
+	set(relative "FormantShifter.h")
+	file(READ "${source}/native/${relative}" code)
+	string(REPLACE "    std::vector<float> mWeights;"
+		"    std::vector<float> mWeights;\n    std::vector<float> mResampleScratch;" code "${code}")
+	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
+
+	set(relative "FormantShifter.cpp")
+	file(READ "${source}/native/${relative}" code)
+	string(REPLACE "size_t ResampleFreqDomain(float* x, size_t fftSize, double factor)"
+		"size_t ResampleFreqDomain(float* x, size_t fftSize, double factor, std::vector<float>& tmp)" code "${code}")
+	string(REPLACE "    std::vector<float> tmp(end);\n" "" code "${code}")
+	string(REPLACE "    mWeights.resize(numBins);"
+		"    mWeights.resize(numBins);\n    mResampleScratch.resize(numBins);" code "${code}")
+	string(REPLACE "ResampleFreqDomain(mEnvelopeReal.data(), fftSize, factor)"
+		"ResampleFreqDomain(mEnvelopeReal.data(), fftSize, factor, mResampleScratch)" code "${code}")
 	file(CONFIGURE OUTPUT "${destination}/${relative}" CONTENT "${code}" @ONLY)
 endfunction()

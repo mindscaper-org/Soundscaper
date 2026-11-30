@@ -32,7 +32,42 @@ function(soundscaper_prepare_tracktion_plugin_reset source destination)
 	if(code STREQUAL patched)
 		message(FATAL_ERROR "The Tracktion rack input clock patch no longer matches")
 	endif()
+	string(REPLACE [=[
+    return { &destBuffer,
+             0, destBuffer.getNumSamples(),
+]=] [=[
+    PluginRenderContext context { &destBuffer,
+             0, destBuffer.getNumSamples(),
+]=] patched "${code}")
+	string(REPLACE [=[
+             isRendering, canProcessBypassed };
+}
+]=] [=[
+             isRendering, canProcessBypassed };
+    if (plugin->state.hasProperty ("soundscaperPitchGuideRate"))
+        context.soundscaperInputLatency = TimeDuration::fromSamples (
+            std::max (0, getNodeProperties().latencyNumSamples - latencyNumSamples), sampleRate);
+    return context;
+}
+]=] code "${patched}")
+	if(code STREQUAL patched)
+		message(FATAL_ERROR "The Tracktion pitch guide input clock patch no longer matches")
+	endif()
 	file(CONFIGURE OUTPUT "${destination}/${plugin_node}" CONTENT "${code}" @ONLY)
+
+	set(plugin_header "modules/tracktion_engine/plugins/tracktion_Plugin.h")
+	soundscaper_read_tracktion_source("${source}" "${plugin_header}"
+		"0d47104e8ba2555f55e939e3292e5ac308ba548f56a088ac87714b0c29e9bf9b" code)
+	string(REPLACE "    TimeRange editTime;" [=[
+    TimeRange editTime;
+
+    /** Delay already applied to the audio arriving at a Soundscaper MIDI-guided insert. */
+    TimeDuration soundscaperInputLatency {};
+]=] patched "${code}")
+	if(patched STREQUAL code)
+		message(FATAL_ERROR "The Tracktion pitch guide render context patch no longer matches")
+	endif()
+	file(CONFIGURE OUTPUT "${destination}/${plugin_header}" CONTENT "${patched}" @ONLY)
 endfunction()
 
 function(soundscaper_patch_tracktion_clip_rack_tail input output)

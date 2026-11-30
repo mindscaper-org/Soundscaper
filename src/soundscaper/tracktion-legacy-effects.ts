@@ -19,6 +19,7 @@ import { legacyFaderPosition } from './tracktion-legacy-automation.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
 import { legacyTracktionParametricEq } from './tracktion-legacy-parametric-eq.ts';
 import { tracktionNoiseProfileAttributes } from './tracktion-noise-profile.ts';
+import type { TracktionPitchGuide } from './tracktion-pitch-guide.ts';
 import { isTracktionRackSettingsType, tracktionRackEffectId, tracktionRackPluginTypes, tracktionRackSettings, type TracktionRackSettingsType } from './tracktion-rack-settings-contract.ts';
 import type { TracktionDetector } from './tracktion-legacy-sidechains.ts';
 
@@ -28,6 +29,7 @@ interface StripRackControls {
 	readonly declaredChannels: number;
 	detectorFor(effectId: unknown): TracktionDetector | undefined;
 	automationFor(effectId: string): string | undefined;
+	readonly pitchGuide: TracktionPitchGuide;
 	readonly installedEffect: ((effect: RackEffect, id: number, mapping?: ChannelMapping) => string) | undefined;
 }
 
@@ -100,19 +102,19 @@ function effectChannelMapping(mode: NonNullable<ReturnType<typeof channelMode>>,
 }
 
 export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => number, sampleRate: number, channelCount: number,
-	installedEffect?: StripRackControls['installedEffect'], clipDetectors?: ReadonlyMap<string, TracktionDetector>) {
+	installedEffect?: StripRackControls['installedEffect'], clipDetectors?: ReadonlyMap<string, TracktionDetector>, pitchGuide?: TracktionPitchGuide) {
 	const effects = clip.effectsActive === false ? [] : (clip.effects ?? []).filter(activeEffect);
 	if (!clip.inverted && !effects.length) return undefined;
 	checkRackWidth(effects, channelCount);
 	const plugins = clip.inverted ? [polarity(nextId(), channelCount)] : [];
-	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect, channelCount, clip.id, clipDetectors));
+	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect, channelCount, clip.id, clipDetectors, pitchGuide));
 	const tail = clip.gain === 0 ? 0 : rackTailFrames(effects, sampleRate) / sampleRate;
 	return { plugins, tail };
 }
 
 function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls,
 	installedEffect = controls?.installedEffect, initialChannels = controls?.signalChannels ?? 2, clipId?: string,
-	clipDetectors?: ReadonlyMap<string, TracktionDetector>) {
+	clipDetectors?: ReadonlyMap<string, TracktionDetector>, pitchGuide = controls?.pitchGuide) {
 	return Array.from(rackStages(effects, initialChannels, controls?.declaredChannels), ({ effect, params: values, incoming, output: signalChannels, mapping }) => {
 		const { id, type } = effect;
 		if (type === 'native-plugin' && installedEffect) return installedEffect(effect, nextId(), mapping);
@@ -128,7 +130,7 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 				? controls?.detectorFor(id) ?? clipDetectors?.get(String(rackParams(effect.context).controlTrackId ?? '')) : undefined;
 			if (type === 'audacity-auto-duck' && !detector) throw new UnsupportedTracktionProjection('Auto Duck requires a valid control track or detector route.');
 			return type === 'limiter' ? savedLimiter(values, nextId(), incoming, rackId, controls?.detectorFor(id), mapping)
-				: configuredInsert(type, effect, nextId(), signalChannels, sampleRate, rackId, mapping, controls?.automationFor(id), detector);
+				: configuredInsert(type, effect, nextId(), signalChannels, sampleRate, rackId, mapping, controls?.automationFor(id), detector, pitchGuide);
 		}
 		if (type === 'eq' && typeof id === 'string') return legacyTracktionParametricEq(values, nextId(), signalChannels,
 			controls?.strip ?? { kind: 'clip', id: clipId ?? '' }, id, mapping);
@@ -207,7 +209,7 @@ function audacityEcho(values: Readonly<Record<string, unknown>>, id: number, cha
 }
 
 function configuredInsert(type: TracktionRackSettingsType, effect: RackEffect, id: number, channels: number, sampleRate: number,
-	rackId: string, mapping?: ChannelMapping, automation?: string, detector?: TracktionDetector): string {
+	rackId: string, mapping?: ChannelMapping, automation?: string, detector?: TracktionDetector, pitchGuide?: TracktionPitchGuide): string {
 	try {
 		const values = rackParams(effect.params);
 		const settings = tracktionRackSettings(type, values);
@@ -220,6 +222,7 @@ function configuredInsert(type: TracktionRackSettingsType, effect: RackEffect, i
 			...(gate ? { soundscaperNoiseGate: true, soundscaperGateProgrammeChannels: channels }
 				: { [type === 'audacity-bass-treble' ? 'soundscaperToneChannels' : 'soundscaperFilterChannels']: channels }),
 			...(type === 'audacity-noise-reduction' && tracktionNoiseProfileAttributes(effect.context)),
+			...(type === 'auto-tune' && pitchGuide?.(String(values.controlTrackId ?? ''))),
 			soundscaperResetOnPlayheadJump: true, soundscaperRackId: rackId, ...settings,
 		}, detector ? `${sidechainWires(channels, detector) ?? ''}${automation ?? ''}` : automation);
 	} catch (error) {

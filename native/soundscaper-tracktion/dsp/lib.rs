@@ -25,6 +25,7 @@ mod hum_removal;
 mod multi_tap_delay;
 mod noise_gate;
 mod noise_reduction;
+mod pitch_correction;
 #[cfg(not(target_arch = "wasm32"))]
 mod playback_effect;
 mod room_response;

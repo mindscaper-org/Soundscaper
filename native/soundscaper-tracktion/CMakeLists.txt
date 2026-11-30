@@ -29,6 +29,7 @@ set(dsp_sources "${dsp_dir}/lib.rs" "${dsp_dir}/bass_treble.rs" "${dsp_dir}/nois
 	"${dsp_dir}/auto_duck.rs"
 	"${dsp_dir}/dynamics_lookahead.rs" "${dsp_dir}/dynamics_true_peak.rs" "${dsp_dir}/hum_removal.rs" "${dsp_dir}/playback_effect.rs"
 	"${dsp_dir}/multi_tap_delay.rs" "${dsp_dir}/noise_reduction.rs" "${dsp_dir}/spectral_fft.rs"
+	"${dsp_dir}/pitch_correction.rs"
 	"${dsp_dir}/room_response.rs" "${dsp_dir}/saved_compressor.rs" "${dsp_dir}/saved_limiter.rs" "${dsp_dir}/tremolo.rs"
 	"${dsp_dir}/upsample.rs" "${dsp_dir}/vocoder.rs" "${dsp_dir}/warp.rs" "${dsp_dir}/rust-toolchain.toml")
 set(dsp_object "${CMAKE_CURRENT_BINARY_DIR}/soundscaper_dsp${CMAKE_CXX_OUTPUT_EXTENSION}")
@@ -45,8 +46,8 @@ set(peq_sources "${peq_dir}/parametric_eq_configuration.cpp" "${peq_dir}/paramet
 include(staffpad-source.cmake)
 set(staffpad_build_source "${CMAKE_CURRENT_BINARY_DIR}/staffpad-source")
 soundscaper_prepare_staffpad("${CMAKE_CURRENT_SOURCE_DIR}/../../src/common/editor/staffpad" "${staffpad_build_source}")
-set(staffpad_sources "${staffpad_build_source}/pffft/pffft.c" "${staffpad_build_source}/StaffPad/FourierTransform_pffft.cpp"
-	"${staffpad_build_source}/StaffPad/TimeAndPitch.cpp")
+set(staffpad_sources session_staffpad_pitch.cpp "${staffpad_build_source}/pffft/pffft.c" "${staffpad_build_source}/StaffPad/FourierTransform_pffft.cpp"
+	"${staffpad_build_source}/StaffPad/TimeAndPitch.cpp" "${staffpad_build_source}/FormantShifter.cpp")
 set_source_files_properties(${staffpad_sources} PROPERTIES COMPILE_DEFINITIONS "STAFFPAD_SCALAR_ONLY=1;PFFFT_SIMD_DISABLE=1")
 
 # Link the pinned engine once for the native peer and the C++ session test.
