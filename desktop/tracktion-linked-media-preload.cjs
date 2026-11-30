@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('soundscaperLinkedMediaDesktop', Object.freeze({
 	rememberProjectFile: (request) => ipcRenderer.invoke('soundscaper:v1:project-saving:rememberProjectFile', request),
 	restoreProjectFile: (id) => ipcRenderer.invoke('soundscaper:v1:project-saving:restoreProjectFile', id),
 	confirmProjectSave: (request) => ipcRenderer.invoke('soundscaper:v1:project-saving:confirmProjectSave', request),
+	temporaryDataStatus: () => ipcRenderer.invoke('soundscaper:v1:project-saving:temporaryDataStatus'),
+	chooseTemporaryDataFolder: () => ipcRenderer.invoke('soundscaper:v1:project-saving:chooseTemporaryDataFolder'),
 	signalProjectOpenReady: () => ipcRenderer.invoke('soundscaper:v1:renderer:ready'),
 	signalReady: () => ipcRenderer.invoke('soundscaper:v1:close:ready'),
 	respondToClose: (value) => ipcRenderer.invoke('soundscaper:v1:close:respond', { requestId: value?.requestId, allow: value?.allow === true }),

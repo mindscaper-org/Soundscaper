@@ -104,7 +104,7 @@ async function start(): Promise<void> {
 		const mediaEntry = join(editorServicesRoot, 'tracktion-linked-media.mjs');
 		const { openTracktionLinkedMedia } = await import(pathToFileURL(mediaEntry).href) as { openTracktionLinkedMedia: typeof OpenTracktionLinkedMedia };
 		linkedMedia = await openTracktionLinkedMedia(join(storage?.dataRoot ?? profile, 'linked-video-locators-project-v1.json'),
-			storage?.configRoot ?? profile, storage?.projectsDirectory);
+			storage?.configRoot ?? profile, storage?.projectsDirectory, library.temporaryStorage);
 		editor = await openTracktionWindow({
 			bundleRoot: prepared ? join(resources, 'renderer') : join(root, '.desktop-build/tracktion-editor'),
 			peer: prepared ? join(resources, 'runtime/tracktion', peerName)

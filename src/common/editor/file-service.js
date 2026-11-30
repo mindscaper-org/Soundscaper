@@ -80,6 +80,7 @@ export function createAudioEditorFileService(options = {}) {
 		desktopMacroFilesAvailable: typeof linkedMediaBridge?.chooseAudioFiles === 'function'
 			&& typeof linkedMediaBridge?.prepareBatchSaveTarget === 'function',
 		desktopProjectSavingAvailable: Boolean(saveBridge),
+		desktopTemporaryDataAvailable: typeof linkedMediaBridge?.temporaryDataStatus === 'function' && typeof linkedMediaBridge?.chooseTemporaryDataFolder === 'function',
 		desktopAudioCodecsAvailable: typeof linkedMediaBridge?.getDesktopAudioCodecCapabilities === 'function',
 		desktopFfmpegPreferencesAvailable: typeof linkedMediaBridge?.getExternalFfmpegStatus === 'function',
 		desktopWindowClosingAvailable: typeof linkedMediaBridge?.onCloseRequested === 'function',
@@ -107,8 +108,8 @@ export function createAudioEditorFileService(options = {}) {
 		getEnvironment: () => hostBridge?.getEnvironment?.() ?? null,
 		rememberProjectFile: (value) => linkedMediaBridge?.rememberProjectFile?.(value) ?? null,
 		restoreProjectFile: (value) => linkedMediaBridge?.restoreProjectFile?.(value) ?? null,
-		temporaryDataStatus: () => bridge?.temporaryDataStatus?.() ?? null,
-		chooseTemporaryDataFolder: () => bridge?.chooseTemporaryDataFolder?.() ?? null,
+		temporaryDataStatus: () => linkedMediaBridge?.temporaryDataStatus?.() ?? null,
+		chooseTemporaryDataFolder: () => linkedMediaBridge?.chooseTemporaryDataFolder?.() ?? null,
 		confirmProjectSave: (value) => linkedMediaBridge?.confirmProjectSave?.(value) ?? 'cancel',
 		...((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__) ? {
 			desktopMcpAvailable: typeof mcpBridge?.readMcpStatus === 'function' && typeof mcpBridge?.startMcp === 'function'

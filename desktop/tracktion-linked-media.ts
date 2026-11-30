@@ -11,18 +11,20 @@ import { DesktopLinkedVideoLocatorStore, type LoadedDesktopLinkedVideoLocator } 
 import { errorResponse, ProtocolError, serveCapability } from './protocol.js';
 import { createDesktopSaveSizeWarningConfirmation } from './save-size-warning-dialog.ts';
 import { SesxMediaSessionStore } from './sesx-media-session.mjs';
+import type { TemporaryProjectStorage } from './temporary-project-storage.ts';
 import { registerTracktionProjectFiles, type TracktionFileRenderer } from './tracktion-desktop-file-open.ts';
 import { openTracktionProjectSaves } from './tracktion-desktop-file-save.ts';
 
 /** Reuse the existing on-disk bindings and owner-scoped media reads in the Tracktion window. */
-export async function openTracktionLinkedMedia(registryPath: string, configRoot = dirname(registryPath), projectDirectory?: () => Promise<string | null>) {
+export async function openTracktionLinkedMedia(registryPath: string, configRoot = dirname(registryPath),
+	projectDirectory?: () => Promise<string | null>, temporaryStorage?: Pick<TemporaryProjectStorage, 'status' | 'select'>) {
 	const reads = new ReadCapabilityStore({ confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation((options) => dialog.showMessageBox(options), 'loading') });
 	const locators = new DesktopLinkedVideoLocatorStore({
 		readCapabilities: reads,
 		registry: new FileDesktopLinkedVideoLocatorRegistry(registryPath),
 		confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation((options) => dialog.showMessageBox(options), 'linking'),
 	});
-	const projectSaves = await locators.ready().then(() => openTracktionProjectSaves(reads, configRoot, projectDirectory)).catch(async (error: unknown) => {
+	const projectSaves = await locators.ready().then(() => openTracktionProjectSaves(reads, configRoot, projectDirectory, temporaryStorage)).catch(async (error: unknown) => {
 		await Promise.all([locators.dispose(), reads.dispose()]);
 		throw error;
 	});

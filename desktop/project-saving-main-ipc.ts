@@ -8,7 +8,7 @@ interface Options {
 	readonly ownerFor: (event: unknown) => object;
 	readonly channels: Readonly<Record<string, string>>;
 	readonly files: ProjectFileAssociations;
-	readonly storage?: TemporaryProjectStorage;
+	readonly storage?: Pick<TemporaryProjectStorage, 'status' | 'select'>;
 	readonly chooseFolder?: (defaultPath: string) => Promise<string | null>;
 	readonly prompt: (options: Readonly<{ title: string; message: string; buttons: string[]; defaultId: number; cancelId: number; type: 'question'; noLink: boolean }>) => Promise<{ response: number }>;
 }

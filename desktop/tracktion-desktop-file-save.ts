@@ -12,11 +12,12 @@ import { registerProjectSavingIpc } from './project-saving-main-ipc.ts';
 import { cleanReadCapabilityDisplayName } from './read-capability-support.js';
 import { createDesktopSaveSizeWarningConfirmation } from './save-size-warning-dialog.ts';
 import { AtomicSaveManager, SaveTargetStore } from './save-targets.js';
+import type { TemporaryProjectStorage } from './temporary-project-storage.ts';
 import type { TracktionFileRenderer } from './tracktion-desktop-file-open.ts';
 import { acceptsFile } from './validation.js';
 
 export async function openTracktionProjectSaves(reads: ReadCapabilityStore, configRoot: string,
-	projectDirectory = () => Promise.resolve<string | null>(null)) {
+	projectDirectory = () => Promise.resolve<string | null>(null), storage?: Pick<TemporaryProjectStorage, 'status' | 'select'>) {
 	const targets = new SaveTargetStore();
 	const saves = new AtomicSaveManager({ targets, confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation((options) => dialog.showMessageBox(options)) });
 	const originals = new OriginalFileOverwriteStore({ reads, targets, acceptsFile,
@@ -31,6 +32,12 @@ export async function openTracktionProjectSaves(reads: ReadCapabilityStore, conf
 				dialog, handle, opaqueId, ownerFor, readCapabilities: reads, saves, saveTargets: targets,
 				originalFiles: originals, windowFor, projectDirectory });
 			registerProjectSavingIpc({ channels: IPC, handle, ownerFor, files,
+				storage, async chooseFolder(defaultPath) {
+					const result = await dialog.showOpenDialog(windowFor(), {
+						title: 'Temporary data folder', defaultPath, properties: ['openDirectory', 'createDirectory'],
+					});
+					return result.canceled ? null : result.filePaths[0] ?? null;
+				},
 				prompt: (options) => dialog.showMessageBox(windowFor(), options) });
 		},
 		async revokeOwner(owner: object): Promise<void> {

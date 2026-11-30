@@ -18,6 +18,7 @@ interface TracktionProjectLibraryOptions {
 }
 
 export interface TracktionProjectLibrary {
+	readonly temporaryStorage: Pick<TemporaryProjectStorage, 'status' | 'select'>;
 	registerRenderer(options: {
 		readonly handle: (channel: string, handler: (event: unknown, value?: unknown) => unknown) => void;
 		readonly removeHandler: (channel: string) => void;
@@ -37,6 +38,7 @@ export async function openTracktionProjectLibrary(options: TracktionProjectLibra
 		testControl: null,
 	});
 	return {
+		temporaryStorage: storage,
 		registerRenderer: (renderer) => registerSoundscaperDesktopProjectLibraryMainIpc({ ...renderer, main }),
 		async readDeliveryAuthority(projectId) {
 			const reader = main.openSession(main.localHandshake);

@@ -10,6 +10,7 @@ import EditorControlLabel from '../EditorControlLabel.tsx';
 interface FolderStatus { readonly folder: string; readonly selectedFolder: string; readonly restartRequired: boolean }
 export interface TemporaryDataFileService {
 	readonly isDesktop?: boolean;
+	readonly desktopTemporaryDataAvailable?: boolean;
 	temporaryDataStatus?(): PromiseLike<unknown> | unknown;
 	chooseTemporaryDataFolder?(): PromiseLike<unknown> | unknown;
 }
@@ -23,6 +24,7 @@ export default function TemporaryDataPreferencesPanel(d: Readonly<{
 	const copy = d.copy as Readonly<Record<'temporaryDataSection' | 'temporaryProjectsLimit' | 'temporaryProjectsCount' | 'temporaryProjectsDescription' | 'temporaryDataFolder' | 'temporaryDataBrowserFolder' | 'temporaryDataBrowse' | 'temporaryDataBrowserFolderDescription' | 'temporaryDataRestart', string>>;
 	const preferences = normalizeTemporaryDataPreferences(d.preferences);
 	const { fileService, run } = d;
+	const available = fileService?.desktopTemporaryDataAvailable ?? fileService?.isDesktop ?? false;
 	const [folder, setFolder] = useState<FolderStatus | null>(null);
 	useEffect(() => {
 		let active = true;
@@ -46,10 +48,10 @@ export default function TemporaryDataPreferencesPanel(d: Readonly<{
 		<p className="kw-audio-editor-preferences__note">{copy.temporaryProjectsDescription}</p>
 		<label className="kw-audio-editor-preferences__field">
 			<EditorControlLabel>{copy.temporaryDataFolder}</EditorControlLabel>
-			<input type="text" readOnly value={d.fileService?.isDesktop ? folder?.selectedFolder ?? '' : copy.temporaryDataBrowserFolder} />
+			<input type="text" readOnly value={available ? folder?.selectedFolder ?? '' : copy.temporaryDataBrowserFolder} />
 		</label>
-		{d.fileService?.isDesktop
-			? <Button variant="secondary" disabled={!d.fileService.chooseTemporaryDataFolder} onClick={choose}>{copy.temporaryDataBrowse}</Button>
+		{available
+			? <Button variant="secondary" disabled={!fileService?.chooseTemporaryDataFolder} onClick={choose}>{copy.temporaryDataBrowse}</Button>
 			: <p className="kw-audio-editor-preferences__note">{copy.temporaryDataBrowserFolderDescription}</p>}
 		{folder?.restartRequired && <p role="status" className="kw-audio-editor-preferences__note">{copy.temporaryDataRestart}</p>}
 	</PreferencePanel>;
