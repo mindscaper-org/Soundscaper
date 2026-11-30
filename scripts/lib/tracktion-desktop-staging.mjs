@@ -33,7 +33,7 @@ function stagedDesktopImports(desktopRoot) {
 	return {
 		name: 'staged-desktop-imports',
 		setup(build) {
-			build.onResolve({ filter: /^\.\/(?:constants\.js|protocol\.js|save-targets\.js|tracktion-installed-plugin-registration\.mjs)$/ },
+			build.onResolve({ filter: /^\.\/(?:constants\.js|freesound-integration\.js|protocol\.js|save-targets\.js|tracktion-installed-plugin-registration\.mjs)$/ },
 				(args) => args.resolveDir === desktopRoot ? { path: args.path, external: true } : undefined);
 		},
 	};

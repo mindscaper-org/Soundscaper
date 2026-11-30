@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { createRecoveringOnlineFetch, readOnlineMutationAcknowledgment } from '../../online-request-recovery.ts';
+import { resolveDesktopSharingAction, soundscaperSharingDesktopOrigin } from '../../desktop-sharing.ts';
 
 export type FreesoundPublishLicense = 'cc0' | 'cc-by' | 'cc-by-nc';
 export type FreesoundOAuthPlatform = 'web' | 'desktop';
@@ -106,12 +107,7 @@ export interface FreesoundApiClient {
 	readonly reserveAuthorization: () => FreesoundAuthorizationReservation;
 }
 
-interface DesktopAuthorizationBridge {
-	openFreesoundAuthorization?: (url: string) => Promise<unknown> | unknown;
-}
-
 const API_PREFIX = '/api/freesound/';
-const DESKTOP_PREFIX = 'soundscaper-app://bundle/_desktop/freesound';
 
 /** Resolve authenticated calls without allowing callers to redirect the transport outside Freesound. */
 export function createFreesoundClientTransport(
@@ -121,17 +117,17 @@ export function createFreesoundClientTransport(
 	if (!suppliedFetch) throw new Error('Freesound requires the Fetch API.');
 	const fetchRequest = createRecoveringOnlineFetch(suppliedFetch, { maximumBufferedBytes: 2 * 1024 * 1024 });
 	const location = options.location ?? globalThis.location;
-	const desktop = location?.protocol === 'soundscaper-app:';
+	const desktop = soundscaperSharingDesktopOrigin(location) !== null;
 	const scope = options.scope ?? globalThis;
-	const bridge = desktopAuthorizationBridge(scope);
+	const openDesktopAuthorization = resolveDesktopSharingAction(scope, 'openFreesoundAuthorization');
 	const openWindow = browserWindowOpen(scope);
 	const openAuthorization = options.openAuthorization ?? ((url: string) => {
 		assertFreesoundAuthorizationUrl(url, location);
 		if (desktop) {
-			if (typeof bridge?.openFreesoundAuthorization !== 'function') {
+			if (!openDesktopAuthorization) {
 				throw new Error('The desktop OAuth bridge is unavailable.');
 			}
-			return bridge.openFreesoundAuthorization(url) as Promise<void> | void;
+			return openDesktopAuthorization(url) as Promise<void> | void;
 		}
 		const opened = openWindow?.(url, '_blank', 'noopener,noreferrer');
 		if (!opened) throw new Error('Allow the Freesound authorization window and try again.');
@@ -165,7 +161,7 @@ export function createFreesoundClientTransport(
 
 export function createFreesoundApiClient(
 	transport: FreesoundClientTransport = createFreesoundClientTransport(),
-	platform: FreesoundOAuthPlatform = globalThis.location?.protocol === 'soundscaper-app:' ? 'desktop' : 'web',
+	platform: FreesoundOAuthPlatform = soundscaperSharingDesktopOrigin(globalThis.location) ? 'desktop' : 'web',
 ): FreesoundApiClient {
 	return Object.freeze({
 		platform,
@@ -243,28 +239,12 @@ function resolveFreesoundApiUrl(
 	if (!path.startsWith(API_PREFIX) || path.includes('\\') || path.includes('#')) {
 		throw new TypeError('A valid Freesound API path is required.');
 	}
-	if (location?.protocol === 'soundscaper-app:') {
-		return `${DESKTOP_PREFIX}${path}`;
-	}
+	const desktopOrigin = soundscaperSharingDesktopOrigin(location);
+	if (desktopOrigin) return `${desktopOrigin}/_desktop/freesound${path}`;
 	if (!location || !['http:', 'https:'].includes(location.protocol)) {
 		throw new Error('Freesound API calls require a trusted application origin.');
 	}
 	return new URL(path, location.origin).href;
-}
-
-function desktopAuthorizationBridge(scope: unknown): DesktopAuthorizationBridge | null {
-	const root = recordOrNull(scope);
-	const windowScope = recordOrNull(root?.window);
-	for (const candidate of [
-		recordOrNull(root?.soundscaperDesktop)?.v1,
-		recordOrNull(windowScope?.soundscaperDesktop)?.v1,
-	]) {
-		const bridge = recordOrNull(candidate);
-		if (bridge && typeof bridge.openFreesoundAuthorization === 'function') {
-			return bridge as DesktopAuthorizationBridge;
-		}
-	}
-	return null;
 }
 
 function browserWindowOpen(scope: unknown): typeof globalThis.open | undefined {

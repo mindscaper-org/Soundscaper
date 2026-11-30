@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { AUDIOCOM_COPY_BY_LOCALE } from '../../../i18n/audiocom-copy.ts';
 import { useTranslationScope } from '../use-translation-scope.ts';
 import { AUDIO_COM_DEFAULT_SERVER_URL } from '../../advanced-preferences.ts';
+import { resolveDesktopSharingAction, soundscaperSharingDesktopOrigin } from '../../desktop-sharing.ts';
 import {
 	createAudiocomPanelSession,
 	audiocomPanelSession,
@@ -60,11 +61,9 @@ export default function AudiocomPanelContainer({
 	const openLink = useCallback((url: string) => {
 		setLinkError('');
 		void Promise.resolve().then(async () => {
-			const bridge = (globalThis as typeof globalThis & {
-				soundscaperDesktop?: { v1?: { openAudiocomLink?: (url: string) => Promise<unknown> } };
-			}).soundscaperDesktop?.v1;
-			if (!bridge?.openAudiocomLink) throw new Error(localizedCopy.openLinkError);
-			await bridge.openAudiocomLink(url);
+			const openDesktopLink = resolveDesktopSharingAction(globalThis, 'openAudiocomLink');
+			if (!openDesktopLink) throw new Error(localizedCopy.openLinkError);
+			await openDesktopLink(url);
 		}).catch((reason: unknown) => setLinkError(reason instanceof Error ? reason.message : localizedCopy.openLinkError));
 	}, [localizedCopy.openLinkError]);
 	const devices = record(snapshot.audioDevices);
@@ -83,7 +82,7 @@ export default function AudiocomPanelContainer({
 	useEffect(() => { void archives.initialize(); return () => { if (!controller) archives.dispose(); }; }, [archives, controller]);
 	useEffect(() => { void archives.setConnected(state.auth.status === 'connected'); }, [archives, state.auth.status]);
 	return <AudiocomPanel copy={localizedCopy} state={state} disabled={disabled} linkError={linkError}
-		onOpenLink={globalThis.location?.protocol === 'soundscaper-app:' ? openLink : undefined}
+		onOpenLink={soundscaperSharingDesktopOrigin(globalThis.location) ? openLink : undefined}
 		onSearch={(request) => { void session.search(request); }}
 		onPreview={(id) => { void session.preview(id); }} onStopPreview={session.stopPreview}
 		onConnect={() => { void session.connect(); }} onDisconnect={() => { void session.disconnect(); }}

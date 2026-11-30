@@ -3,7 +3,8 @@
 import { realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess } from 'electron/main';
+import { shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, session, utilityProcess } from 'electron/main';
 
 import { readClosedDomainArray, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import { SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS } from '../src/soundscaper/editor-native-plugin-state.ts';
@@ -30,6 +31,7 @@ import type { TracktionPluginLibrary } from './tracktion-plugin-library.ts';
 import { registerTracktionProjectIpc, TRACKTION_PROJECT_LOST, TRACKTION_PROJECT_REQUEST, tracktionPlaybackArchiveChannels } from './tracktion-project-ipc.ts';
 import type { TracktionProjectLibrary } from './tracktion-project-library.ts';
 import { TracktionProjectService } from './tracktion-project-service.ts';
+import { registerTracktionSharing } from './tracktion-sharing.ts';
 import { registerTracktionSnapshotRenderIpc, tracktionRenderArchiveChannels, tracktionRenderFileChannels } from './tracktion-snapshot-render.ts';
 import { startTracktionUtilitySession } from './tracktion-utility-session.ts';
 import { registerTracktionVampIpc, TRACKTION_VAMP_REQUEST, type TracktionVampRuntime } from './tracktion-vamp-ipc.ts';
@@ -60,6 +62,7 @@ export async function openTracktionWindow(options: {
 	readonly pendingProjects?: TracktionPendingProjects;
 	readonly browserProfile?: EditorProfile;
 	readonly utilityEntry?: string;
+	readonly sharingStateRoot?: string;
 	readonly show?: boolean;
 	readonly dialogs?: TracktionProjectDialogs;
 	readonly offlineEffects?: TracktionOfflineEffectHost;
@@ -81,7 +84,8 @@ export async function openTracktionWindow(options: {
 	if (options.policy) installManagedRequestPolicy(options.policy, browserSession);
 	browserSession.setPermissionCheckHandler(() => false);
 	browserSession.setPermissionRequestHandler((_webContents, _permission, reply) => reply(false));
-	browserSession.protocol.handle(scheme, (request) => serveEditorAsset(bundleRoot, request, scheme, editorUrl, linkedMedia));
+	let sharing: ReturnType<typeof registerTracktionSharing> | undefined;
+	browserSession.protocol.handle(scheme, request => sharing?.serve(request) ?? serveEditorAsset(bundleRoot, request, scheme, editorUrl, linkedMedia));
 	const libraryPreload = browserSession.registerPreloadScript({ type: 'frame', filePath: libraryPreloadPath });
 	const mediaPreload = browserSession.registerPreloadScript({
 		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-linked-media-preload.cjs'),
@@ -91,6 +95,9 @@ export async function openTracktionWindow(options: {
 	});
 	const araPreload = options.ara && browserSession.registerPreloadScript({
 		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-ara-preload.cjs'),
+	});
+	const sharingPreload = options.sharingStateRoot && browserSession.registerPreloadScript({
+		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-sharing-preload.cjs'),
 	});
 
 	const window = new BrowserWindow({
@@ -172,6 +179,9 @@ export async function openTracktionWindow(options: {
 	const vamp = registerTracktionVampIpc({ handle, documentFor: ownerFor }, options.vamp);
 	const renders = registerTracktionSnapshotRenderIpc({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
 	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
+	if (options.sharingStateRoot) sharing = registerTracktionSharing({ origin: editorOrigin, stateRoot: options.sharingStateRoot,
+		ownerSignal: () => documentLifetime.signal, ...(options.policy && { policy: options.policy }),
+		handle, removeHandler, platform: process.platform, safeStorage, shell });
 	const ara = registerTracktionAraIpc({ handle, documentFor: ownerFor, removeHandler }, options.ara);
 	const libraryIpc = options.projectLibrary.registerRenderer({
 		handle, removeHandler, ownerFor,
@@ -231,6 +241,8 @@ export async function openTracktionWindow(options: {
 		browserSession.unregisterPreloadScript(mediaPreload);
 		if (modelPreload) browserSession.unregisterPreloadScript(modelPreload);
 		if (araPreload) browserSession.unregisterPreloadScript(araPreload);
+		if (sharingPreload) browserSession.unregisterPreloadScript(sharingPreload);
+		sharing?.dispose();
 		ara.dispose();
 		documentLifetime.abort();
 		for (const cleanup of assistanceIpcCleanup) cleanup();

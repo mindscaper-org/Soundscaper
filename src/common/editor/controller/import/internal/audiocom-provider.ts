@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { soundscaperSharingDesktopOrigin } from '../../../desktop-sharing.ts';
+
 export interface AudiocomProvider {
 	readonly kind: 'audiocom' | 'audiocity';
 	readonly apiOrigin: string;
@@ -30,7 +32,7 @@ export function selectedAudiocomApiOrigin(value: unknown = DEFAULT_AUDIOCOM_PROV
 
 function providerOrigin(value: unknown, location?: Pick<Location, 'origin' | 'protocol'>): string {
 	const url = canonicalOrigin(value);
-	const localEditor = location?.protocol === 'soundscaper-app:' || /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/u.test(location?.origin ?? '');
+	const localEditor = soundscaperSharingDesktopOrigin(location) !== null || /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/u.test(location?.origin ?? '');
 	if (url.protocol === 'http:' && !localEditor) throw new Error('Invalid audio provider origin.');
 	return url.origin;
 }

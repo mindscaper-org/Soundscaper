@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { createRecoveringOnlineFetch, readOnlineMutationAcknowledgment } from '../../../online-request-recovery.ts';
+import { resolveDesktopSharingAction, soundscaperSharingDesktopOrigin } from '../../../desktop-sharing.ts';
 
 import type {
 	AudiocomAccount, AudiocomApiClient, AudiocomAuthorizationReservation,
@@ -9,7 +10,6 @@ import { audiocomProvider, DEFAULT_AUDIOCOM_PROVIDER, selectedAudiocomApiOrigin,
 import { sanitizeSuggestedFileName } from '../../../portable-save-file-name.ts';
 
 const PREFIX = '/api/audiocom/';
-const DESKTOP_PREFIX = 'soundscaper-app://bundle/_desktop/audiocom';
 
 export class AudiocomApiError extends Error {
 	constructor(readonly status: number, message: string) { super(message); this.name = 'AudiocomApiError'; }
@@ -25,11 +25,11 @@ interface ClientOptions {
 /** Same-origin control and streaming uploads keep provider grants out of renderers. */
 export function createAudiocomApiClient(options: ClientOptions = {}): AudiocomApiClient {
 	const location = options.location ?? globalThis.location;
-	const desktop = location?.protocol === 'soundscaper-app:';
+	const desktopOrigin = soundscaperSharingDesktopOrigin(location);
 	const apiOrigin = selectedAudiocomApiOrigin(options.apiOrigin);
 	const fetchImpl = createRecoveringOnlineFetch(options.fetch ?? globalThis.fetch.bind(globalThis));
-	const requestUrl = (path: string): string => desktop
-		? `${DESKTOP_PREFIX}${path}` : new URL(path, location?.origin ?? 'https://soundscaper.org').href;
+	const requestUrl = (path: string): string => desktopOrigin
+		? `${desktopOrigin}/_desktop/audiocom${path}` : new URL(path, location?.origin ?? 'https://soundscaper.org').href;
 	const request = (path: string, init: RequestInit = {}): Promise<Response> => {
 		const headers = new Headers(init.headers); headers.set('X-Audiocom-Api-Origin', apiOrigin);
 		return fetchImpl(requestUrl(path), { ...init, headers, credentials: 'include', redirect: 'error' });
@@ -58,7 +58,7 @@ export function createAudiocomApiClient(options: ClientOptions = {}): AudiocomAp
 		},
 		startOAuth: async signal => {
 			await loadProvider(signal);
-			const data = record(await responseData(await request(`${PREFIX}oauth/start`, json({ client: desktop ? 'desktop' : 'web' }, signal))));
+			const data = record(await responseData(await request(`${PREFIX}oauth/start`, json({ client: desktopOrigin ? 'desktop' : 'web' }, signal))));
 			const attempt = {
 				attemptId: requiredString(data.attemptId), handoffToken: requiredString(data.handoffToken),
 				authorizeUrl: requiredString(data.authorizeUrl), expiresAt: requiredString(data.expiresAt),
@@ -75,7 +75,7 @@ export function createAudiocomApiClient(options: ClientOptions = {}): AudiocomAp
 			return { connected: true };
 		},
 		disconnect: async signal => { await responseData(await request(`${PREFIX}oauth/session`, { method: 'DELETE', signal })); },
-		reserveAuthorization: options.reserveAuthorization ?? (() => reserveAuthorization(desktop, location, () => provider)),
+		reserveAuthorization: options.reserveAuthorization ?? (() => reserveAuthorization(desktopOrigin !== null, location, () => provider)),
 		search: async ({ query, page }, signal): Promise<AudiocomSearchPage> => {
 			const params = new URLSearchParams({ q: query, page: String(page) });
 			const data = record(await responseData(await request(`${PREFIX}search?${params}`, { signal })));
@@ -130,11 +130,11 @@ function isPreviewOrigin(origin: string): boolean {
 
 function reserveAuthorization(desktop: boolean, location: Pick<Location, 'origin' | 'protocol'> | undefined, provider: () => AudiocomProvider): AudiocomAuthorizationReservation {
 	if (desktop) {
-		const bridge = (globalThis as typeof globalThis & { soundscaperDesktop?: { v1?: { openAudiocomAuthorization?: (url: string) => Promise<unknown> } } }).soundscaperDesktop?.v1;
+		const openDesktopAuthorization = resolveDesktopSharingAction(globalThis, 'openAudiocomAuthorization');
 		return { open: async url => {
 			assertAudiocomAuthorizationUrl(url, location, provider());
-			if (!bridge?.openAudiocomAuthorization) throw new Error('The desktop audio.com connection is unavailable.');
-			await bridge.openAudiocomAuthorization(url);
+			if (!openDesktopAuthorization) throw new Error('The desktop audio.com connection is unavailable.');
+			await openDesktopAuthorization(url);
 		}, close: () => undefined };
 	}
 	const opened = globalThis.open('about:blank', '_blank');
