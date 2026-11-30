@@ -58,6 +58,18 @@ test('ARA finishes a committed edit even if the plug-in session fails while clos
 	assert.equal(calls.filter(call => call === 'start').length, 1)
 })
 
+test('ARA can still publish when the native desktop cannot open a vendor window', async () => {
+	const { session, calls, bridge } = fixture()
+	bridge.openEditor = async () => false
+	await session.open('installation')
+	await session.openEditor()
+	assert.equal(session.getSnapshot().phase, 'editing')
+	assert.equal(session.getSnapshot().failureCode, 'editor-failed')
+	await session.apply()
+	assert.equal(session.getSnapshot().phase, 'applied')
+	assert.equal(calls.filter(call => call === 'apply').length, 1)
+})
+
 test('ARA stale clip and malformed renders close native authority without publishing', async () => {
 	const stale = fixture()
 	await stale.session.open('installation')

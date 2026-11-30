@@ -11,7 +11,7 @@ const source = Object.freeze({
 	frameCount: 4, sourceStartSeconds: 0, playbackStartSeconds: 2, durationSeconds: 4 / 48_000,
 })
 
-function fixture(options: { supported?: boolean; deferred?: boolean } = {}) {
+function fixture(options: { supported?: boolean; deferred?: boolean; vendorWindow?: boolean } = {}) {
 	const calls: string[] = []
 	let release: (() => void) | undefined
 	const backend: AraBackend = {
@@ -27,6 +27,7 @@ function fixture(options: { supported?: boolean; deferred?: boolean } = {}) {
 	}
 	const service = new DesktopAraSessions({
 		isEnabled: () => true,
+		canOpenVendorWindow: () => options.vendorWindow !== false,
 		open: async () => {
 			if (options.deferred) await new Promise<void>((resolve) => { release = resolve })
 			return backend
@@ -76,4 +77,16 @@ test('non-ARA plugins close cleanly and owner revocation wins pending acquisitio
 	pending.release()
 	await assert.rejects(acquisition, /revoked/u)
 	assert.deepEqual(pending.calls, ['close'])
+})
+
+test('an unavailable desktop vendor window never reaches the isolated peer', async () => {
+	const { service, calls } = fixture({ vendorWindow: false })
+	const owner = {}
+	const { sessionId } = await service.start(owner, { installationId: 'installed-1', source })
+	await service.write(owner, { sessionId, startFrame: 0, channels: [new Float32Array(4)] })
+	await service.bind(owner, { sessionId })
+	assert.equal(await service.openEditor(owner, { sessionId }), false)
+	await service.render(owner, { sessionId, startFrame: 0, frameCount: 4 })
+	await service.close(owner, { sessionId })
+	assert.deepEqual(calls, ['configure', 'write', 'bind', 'render', 'close'])
 })

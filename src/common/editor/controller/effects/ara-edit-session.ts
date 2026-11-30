@@ -84,8 +84,10 @@ export function createAraEditSession(options: Readonly<{ bridge: AraBridge; clip
 			const token = generation
 			try {
 				current(token)
-				await options.bridge.openEditor({ sessionId })
+				const opened = await options.bridge.openEditor({ sessionId })
 				current(token)
+				publish('editing', opened ? '' : 'The isolated plug-in editor is unavailable on this desktop.',
+					0, opened ? null : 'editor-failed')
 			} catch (error) { await failure(error, token, 'editor-failed') }
 		},
 		async apply(): Promise<void> {

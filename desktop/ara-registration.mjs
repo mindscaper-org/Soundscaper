@@ -13,6 +13,8 @@ export function registerDesktopAra(options) {
 	const runtime = new DesktopAraSessions({
 		isEnabled: () => settings.snapshot().nativePluginDiscoveryEnabled === true
 			&& consent.isGranted('vst3') && isFormatActive('vst3'),
+		// The current Linux plug-in sandbox has no lease on a display server.
+		canOpenVendorWindow: () => process.platform !== 'linux',
 		isAdmitted: (installationId) => {
 			try { return !quarantine.isQuarantined(registry.hostDescriptorFor(installationId).binarySha256); }
 			catch { return false; }

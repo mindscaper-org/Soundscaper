@@ -30,6 +30,7 @@ interface Session {
 interface AraSessionOptions {
 	isEnabled(): boolean
 	isAdmitted?(installationId: string): boolean
+	canOpenVendorWindow?(): boolean
 	open(installationId: string, source: AraSource): Promise<AraBackend>
 	mintId?: () => string
 }
@@ -100,6 +101,7 @@ export class DesktopAraSessions {
 		const record = araRecord(value, ['sessionId'])
 		return this.#run(owner, record.sessionId, async (session) => {
 			if (!session.bound) throw new Error('ARA source is not bound.')
+			if (this.#options.canOpenVendorWindow?.() === false) return false
 			await session.backend.openEditor()
 			return true
 		})
