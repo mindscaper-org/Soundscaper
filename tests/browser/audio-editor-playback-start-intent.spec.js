@@ -11,7 +11,7 @@ for (const edit of [false, true]) test(`Stop survives cold worklet readiness and
 	test.skip(browserName === 'webkit', NATIVE_OUTPUT_PEER_WEBKIT_REASON);
 	await installNativeOutputPeer(page);
 	await page.addInitScript(() => {
-		window.__stoppedWarmup = { armed: false, entered: [], finished: 0 };
+		window.__stoppedWarmup = { armed: false, loaded: [], finished: 0 };
 		const Native = AudioContext;
 		window.AudioContext = new Proxy(Native, { construct(target, args) {
 			const context = Reflect.construct(target, args), add = context.audioWorklet.addModule.bind(context.audioWorklet);
@@ -19,8 +19,9 @@ for (const edit of [false, true]) test(`Stop survives cold worklet readiness and
 			context.audioWorklet.addModule = async (...values) => {
 				const actual = add(...values), state = window.__stoppedWarmup;
 				if (state.armed) {
-					state.entered.push(String(values[0]));
-					await Promise.all([actual, state.gate]);
+					await actual;
+					state.loaded.push(String(values[0]));
+					await state.gate;
 					state.finished++;
 				} else await actual;
 			};
@@ -45,21 +46,21 @@ for (const edit of [false, true]) test(`Stop survives cold worklet readiness and
 		bytes = Buffer.from(await (await exportScapeProject(project, store)).blob.arrayBuffer());
 	} finally { await store.close(); }
 	const editor = await bootEditor(page, '/embed/en/');
-	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Warmup.sscape', mimeType: 'application/zip', buffer: bytes });
-	await expect(editor).toHaveAttribute('data-project-id', project.id); await waitForProjectActivation(editor);
 	await editor.getByRole('button', { name: 'Audio setup', exact: true }).click();
 	const setup = editor.getByRole('dialog', { name: 'Audio setup', exact: true });
 	await setup.getByRole('combobox', { name: 'Host', exact: true }).selectOption('alsa');
 	await expect(setup.getByRole('combobox', { name: 'Speakers', exact: true })).toBeEnabled();
 	await page.keyboard.press('Escape');
-	await chooseNestedCommandAction(page, editor, 'Window', ['Mixer']);
 	await page.evaluate(() => {
 		const state = window.__stoppedWarmup;
 		state.gate = new Promise(resolve => { state.release = resolve; });
 		state.armed = true;
 	});
+	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Warmup.sscape', mimeType: 'application/zip', buffer: bytes });
+	await expect(editor).toHaveAttribute('data-project-id', project.id); await waitForProjectActivation(editor);
+	await expect.poll(() => page.evaluate(() => new Set(window.__stoppedWarmup.loaded).size)).toBeGreaterThanOrEqual(2);
+	await chooseNestedCommandAction(page, editor, 'Window', ['Mixer']);
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => window.__stoppedWarmup.entered.length)).toBeGreaterThan(0);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	await expect(editor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 	if (edit) {
@@ -121,11 +122,11 @@ for (const canceled of [false, true]) test(`late startup resource failure belong
 	const old = await startupFailureProgramme(true), plain = await startupFailureProgramme(false);
 	const editor = await bootEditor(page, '/embed/en/');
 	try {
+		armed = true;
 		await editor.locator('[data-aup4-input]').setInputFiles(old.file);
 		await expect(editor).toHaveAttribute('data-project-id', old.id); await waitForProjectActivation(editor);
-		armed = true;
-		await editor.getByRole('button', { name: 'Play', exact: true }).click();
 		await expect.poll(() => requests.length).toBeGreaterThan(0);
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
 		if (canceled) {
 			await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 			await editor.locator('[data-aup4-input]').setInputFiles(plain.file);
@@ -133,7 +134,8 @@ for (const canceled of [false, true]) test(`late startup resource failure belong
 			await editor.getByRole('button', { name: 'Play', exact: true }).click();
 			await expect.poll(() => page.evaluate(() => window.__latePlayPeak())).toBeGreaterThan(.03);
 		}
-		armed = false;
+		// If Play is still resuming its context, its retry can arrive after this failure.
+		armed = !canceled;
 		const failure = page.waitForResponse(response => requests.includes(response.url()) && response.status() === 503);
 		release(); await (await failure).finished();
 		await page.evaluate(() => new Promise(resolve => { requestAnimationFrame(() => { requestAnimationFrame(resolve); }); }));
