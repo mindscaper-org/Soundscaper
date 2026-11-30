@@ -76,7 +76,9 @@ test('renders staged macro audio with the source buffers from the loaded preview
 	});
 	try {
 		engine.loadProject(preview, sources);
-		assert.equal((await engine.renderTrack('target', { includeTrackPan: false })).length, 16);
+		const rendered = await engine.renderTrack('target', { includeTrackPan: false });
+		assert.ok('length' in rendered);
+		assert.equal(rendered.length, 16);
 	} finally { await engine.dispose(); }
 });
 

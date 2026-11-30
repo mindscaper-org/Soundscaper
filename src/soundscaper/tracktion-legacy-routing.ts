@@ -19,7 +19,7 @@ import { resolveTracktionRouteGeometry, tracktionWideSpeakerMix } from './trackt
 
 /** Tracktion persists destination audio-track numbers and resolves them to Edit IDs on load. */
 export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks: readonly AudioTrackLeaf[],
-	trackWidths: ReadonlyMap<string, number>, nextId: () => number, curves: ReadonlyMap<string, string>, includeTrackPan: boolean) {
+	trackWidths: ReadonlyMap<string, number>, nextId: () => number, curves: ReadonlyMap<string, string>, includeTrackPan = true) {
 	const mixer = reconcileAutoDuckControlRoutes(project, project, project.mixer, trackWidths);
 	const { groups, sends, cues, vcas, outputs, edges } = mixer;
 	const main = outputs.find(({ role }) => role === 'main');

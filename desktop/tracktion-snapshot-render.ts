@@ -73,7 +73,7 @@ function readAdmission(input: unknown) {
 		|| !isTracktionSnapshotRenderRange(0, Math.round(end / playbackRate), channelCount))) {
 		throw new TypeError('The Tracktion render playback rate or range is invalid.');
 	}
-	const context = { start, end, channelCount, stream: stream === true,
+	const context: RenderRange = { start, end, channelCount, stream: stream === true,
 		...(includeTrackPan === false && { includeTrackPan }),
 		...(playbackRate !== undefined && { playbackRate }),
 		...(cutPreview !== undefined && { cutPreview: readCutPreview(cutPreview, start, end) }),
