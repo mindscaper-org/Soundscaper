@@ -6,8 +6,9 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { app, utilityProcess, type BrowserWindow } from 'electron/main';
+import { app, dialog, utilityProcess, type BrowserWindow } from 'electron/main';
 
+import { createDesktopSaveSizeWarningConfirmation } from '../../../desktop/save-size-warning-dialog.ts';
 import type { openTracktionLinkedMedia as OpenTracktionLinkedMedia, TracktionLinkedMedia } from '../../../desktop/tracktion-linked-media.ts';
 import { startTracktionUtilitySession } from '../../../desktop/tracktion-utility-session.ts';
 import type { TracktionPluginLibrary } from '../../../desktop/tracktion-plugin-library.ts';
@@ -65,7 +66,10 @@ async function run(binaryPath: string, bundleRoot: string, scratch: string): Pro
 		const servicesRoot = resolve(import.meta.dirname, '../../../.desktop-build/tracktion-library');
 		const libraryEntry = join(servicesRoot, 'tracktion-project-library.mjs');
 		const { openTracktionProjectLibrary } = await import(libraryEntry) as { openTracktionProjectLibrary: typeof OpenTracktionProjectLibrary };
-		projectLibrary = await openTracktionProjectLibrary({ configRoot: userData, appDataPath: userData, onLeaseLost: (error) => { console.error(error); } });
+		projectLibrary = await openTracktionProjectLibrary({ configRoot: userData, appDataPath: userData,
+			confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation(warning => dialog.showMessageBox(warning)),
+			onLeaseLost: error => { console.error(error); },
+		});
 		const mediaEntry = join(servicesRoot, 'tracktion-linked-media.mjs');
 		const { openTracktionLinkedMedia } = await import(mediaEntry) as { openTracktionLinkedMedia: typeof OpenTracktionLinkedMedia };
 		linkedMedia = await openTracktionLinkedMedia(join(userData, 'linked-video-locators-project-v1.json'));
