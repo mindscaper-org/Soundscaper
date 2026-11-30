@@ -24,7 +24,7 @@ export async function startTracktionInstalledPlugins({ profile, parentWindow, re
 		settings, desktopRoot: import.meta.dirname, userDataPath: profile, parentWindow, resourcesPath, packaged: true,
 	});
 	try {
-		await registration.ready();
+		await registration.ready({ prepareBundled: false });
 		return { library: registration.tracktionEffects(createTracktionPluginRuntime),
 			vamp: tracktionAnalyzers(registration.tracktionVamp()), ara: {
 				async request(owner, channel, value) {

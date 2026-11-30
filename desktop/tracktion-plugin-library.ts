@@ -77,6 +77,7 @@ export function createTracktionPluginLibrary(options: Readonly<{
 	}
 	async function exactInstallation(identity: TracktionOfflineEffectIdentity, scope: TracktionEffectScope): Promise<string | null> {
 		if (!isEnabled()) return null;
+		await options.prepareCatalog();
 		const installationId = installationIdFor(identity.sha256, identity.stableId);
 		if (!await options.rebind(installationId)) return null;
 		const current = identityFor(installationId, scope);

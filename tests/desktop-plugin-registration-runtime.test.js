@@ -175,6 +175,35 @@ test('the production host refuses to rehost an instance whose state was oversize
 test('repeated host crashes quarantine the digest durably, and the explicit clear rehosts it', (t) => verifyQuarantineStorage(t, false));
 test('plug-in quarantine writes use the state directory', (t) => verifyQuarantineStorage(t, true));
 
+test('bundled plug-in discovery can wait for the first catalog request', async (t) => {
+	const { mkdtemp, rm } = await import('node:fs/promises');
+	const { tmpdir } = await import('node:os');
+	const { join } = await import('node:path');
+	const userDataPath = await mkdtemp(join(tmpdir(), 'deferred-plugin-discovery-'));
+	let payloadReads = 0;
+	const registration = registerDesktopPluginDiscovery({
+		channels: new Proxy({}, { get: (_target, name) => String(name) }),
+		handle: () => undefined, ownerFor: () => null,
+		settings: { snapshot: () => ({ nativePluginDiscoveryEnabled: true }) },
+		supervisor: {
+			runJob: async () => { throw new Error('the payload is unavailable'); },
+			snapshot: () => ({ state: 'idle', quarantined: false }),
+			clearQuarantine: () => undefined, dispose: () => undefined,
+		},
+		describePayload: async () => { payloadReads += 1; return { status: 'unavailable' }; },
+		userDataPath, parentWindow: () => null, desktopRoot: userDataPath, packaged: false, resourcesPath: userDataPath,
+	});
+	t.after(async () => {
+		await registration.dispose();
+		await rm(userDataPath, { recursive: true, force: true });
+	});
+	await registration.ready({ prepareBundled: false });
+	assert.equal(payloadReads, 0);
+	const prepareCatalog = registration.tracktionEffects(({ bundled }) => bundled.ready);
+	await Promise.all([prepareCatalog(), prepareCatalog()]);
+	assert.equal(payloadReads, 1);
+});
+
 async function verifyQuarantineStorage(t, separateStateDirectory) {
 	const { mkdtemp, readFile, rm } = await import('node:fs/promises');
 	const { tmpdir } = await import('node:os');

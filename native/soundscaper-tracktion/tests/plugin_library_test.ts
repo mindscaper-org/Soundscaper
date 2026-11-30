@@ -37,9 +37,10 @@ test('Tracktion attaches only exact stereo effect installations admitted by the 
 	let prompts = 0;
 	let opened = 0;
 	let closed = 0;
+	let catalogPrepared = false;
 	const initialState = Uint8Array.of(29, 0, 128);
 	const library = createTracktionPluginLibrary({
-		registry, prepareCatalog: async () => undefined, rebind: async () => authenticated,
+		registry, prepareCatalog: async () => { catalogPrepared = true; }, rebind: async () => catalogPrepared && authenticated,
 		scan: async () => undefined, isEnabled: () => enabled, isFormatActive: (format) => format === 'clap',
 		authorize: async ({ id }) => {
 			prompts += 1;
@@ -52,6 +53,8 @@ test('Tracktion attaches only exact stereo effect installations admitted by the 
 				async close() { closed += 1; } };
 		},
 	});
+	assert.equal(await library.canOpenStereo(effect), false);
+	assert.equal(catalogPrepared, true, 'saved effects prepare the catalog even before the picker opens');
 	assert.deepEqual(await library.catalog(), [{ id: installationId, name: 'Gain', vendor: 'Fixture', format: 'clap', allowed: false }]);
 	const { signal } = new AbortController();
 	assert.equal(await library.openStereo(effect, 48_000, 128), null);

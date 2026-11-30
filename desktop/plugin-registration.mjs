@@ -417,10 +417,10 @@ export function registerDesktopPluginDiscovery({
 		settlePluginQuarantineWrites: () => Promise.all([
 			hosting?.settleQuarantineWrites(), vamp.settleQuarantineWrites(), ara.settleQuarantineWrites(),
 		]),
-		ready: async () => {
+		ready: async ({ prepareBundled = true } = {}) => {
 			await Promise.all([quarantine.load(), wine.ready()]);
 			await persistConsent();
-			void bundled.ready().catch(error => console.error('Bundled plug-in startup failed:', error));
+			if (prepareBundled) void bundled.ready().catch(error => console.error('Bundled plug-in startup failed:', error));
 			return Object.freeze([]);
 		},
 		setEnabled: async (enabled) => {
