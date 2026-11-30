@@ -173,7 +173,8 @@ export function createWorkspaceApplicationMenus({
 				openTracktionVampAnalyzer: (typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
 					&& typeof globalThis.soundscaperTracktionVamp?.describe === 'function'
 					? () => openSurface('tracktion-vamp') : undefined,
-				araClipEditing: fileService.isDesktop === true && controller?.araClipEditing ? {
+				araClipEditing: (fileService.isDesktop === true || ((typeof __SCAPE_DESKTOP_RENDERER__ === 'undefined' || __SCAPE_DESKTOP_RENDERER__)
+					&& typeof globalThis.soundscaperTracktionAra?.ara?.start === 'function')) && controller?.araClipEditing ? {
 					open: () => run(() => import('./AraClipEditorSurface.tsx').then(({ openAraClipEditorSurface }) =>
 						openAraClipEditorSurface({ controller, copy, locale }))),
 				} : null,

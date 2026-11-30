@@ -2,6 +2,7 @@
 
 import { join } from 'node:path';
 
+import { ARA_CHANNELS } from './project-library-runtime/src/common/editor/ara-contract.js';
 import { IPC, PRODUCT_ID } from './constants.js';
 import { registerDesktopPluginDiscovery } from './plugin-registration.mjs';
 import { DesktopSettingsStore } from './settings.js';
@@ -12,17 +13,27 @@ export async function startTracktionInstalledPlugins({ profile, parentWindow, re
 	if (PRODUCT_ID !== 'soundscaper') throw new Error('Tracktion requires a prepared Soundscaper desktop runtime.');
 	const settings = new DesktopSettingsStore(join(profile, 'settings.json'));
 	await settings.load();
+	const araChannels = new Set([...Object.values(ARA_CHANNELS), IPC.nativePluginAvailability,
+		IPC.nativePluginInventory, IPC.nativePluginConsent, IPC.nativePluginScan, IPC.nativePluginSetInstallationAllowed,
+		IPC.nativePluginSelectInstallation]);
+	const araHandlers = new Map();
 	const registration = registerDesktopPluginDiscovery({
 		channels: IPC,
-		// Discovery and host methods are main-owned. Tracktion has its own project IPC.
-		handle: () => undefined,
-		ownerFor: () => { throw new Error('Tracktion plug-ins require project authority.'); },
+		handle: (channel, listener) => { if (araChannels.has(channel)) araHandlers.set(channel, listener); },
+		ownerFor: event => event.owner,
 		settings, desktopRoot: import.meta.dirname, userDataPath: profile, parentWindow, resourcesPath, packaged: true,
 	});
 	try {
 		await registration.ready();
 		return { library: registration.tracktionEffects(createTracktionPluginRuntime),
-			vamp: tracktionAnalyzers(registration.tracktionVamp()), dispose: registration.dispose };
+			vamp: tracktionAnalyzers(registration.tracktionVamp()), ara: {
+				async request(owner, channel, value) {
+					const handler = araHandlers.get(channel);
+					if (!handler) throw new Error('No native ARA handler was registered.');
+					return await handler({ owner }, value);
+				},
+				enableDiscovery: () => registration.setEnabled(true), revokeOwner: registration.revokeOwner,
+			}, dispose: registration.dispose };
 	} catch (error) {
 		await registration.dispose();
 		throw error;

@@ -9,6 +9,7 @@ import { app, Menu, type BrowserWindow } from 'electron/main';
 
 import { configureDesktopStorage } from './desktop-storage-bootstrap.ts';
 import { exitAfterCoverageCheckpoint } from './coverage-checkpoint-exit.mjs';
+import type { TracktionAraRuntime } from './tracktion-ara-ipc.ts';
 import { probeTracktionDesktop, tracktionSmokeProfile } from './tracktion-desktop-smoke.ts';
 import { prepareTracktionAssistance } from './tracktion-assistance.ts';
 import type { openTracktionLinkedMedia as OpenTracktionLinkedMedia, TracktionLinkedMedia } from './tracktion-linked-media.ts';
@@ -106,7 +107,7 @@ async function start(): Promise<void> {
 			pendingProjects,
 			policy,
 			...(assistance && { assistance }),
-			...(plugins ? { pluginLibrary: plugins.library, vamp: plugins.vamp } : {}),
+			...(plugins ? { pluginLibrary: plugins.library, vamp: plugins.vamp, ara: plugins.ara } : {}),
 			...(smokeProject ? {
 				show: false,
 				dialogs: {
@@ -147,7 +148,7 @@ async function start(): Promise<void> {
 
 async function installedPlugins(parentWindow: () => Electron.BrowserWindow | null) {
 	if (!prepared) return null;
-	type PluginRuntime = { library: TracktionPluginLibrary; vamp: TracktionVampRuntime; dispose(): Promise<void> };
+	type PluginRuntime = { library: TracktionPluginLibrary; vamp: TracktionVampRuntime; ara: TracktionAraRuntime; dispose(): Promise<void> };
 	const { startTracktionInstalledPlugins } = await import('./tracktion-installed-plugin-registration.mjs') as {
 		startTracktionInstalledPlugins(options: { profile: string; parentWindow: typeof parentWindow; resourcesPath: string }): Promise<PluginRuntime>;
 	};

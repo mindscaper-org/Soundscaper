@@ -3,6 +3,7 @@
 /** Pathless, bounded ARA clip transport shared by the desktop and renderer. */
 export const ARA_CHUNK_FRAMES = 65_536
 export const ARA_SOURCE_MAXIMUM_BYTES = 512 * 1_024 * 1_024
+export const TRACKTION_ARA_DISCOVERY = 'soundscaper-tracktion:ara-discovery'
 export const ARA_CHANNELS = Object.freeze({
 	start: 'scape:v1:ara:start', write: 'scape:v1:ara:write', bind: 'scape:v1:ara:bind',
 	editor: 'scape:v1:ara:editor', render: 'scape:v1:ara:render', close: 'scape:v1:ara:close',

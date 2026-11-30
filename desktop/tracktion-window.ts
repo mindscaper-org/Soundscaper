@@ -17,6 +17,7 @@ import { enforceManagedIpc, installManagedRequestPolicy } from './managed-networ
 import type { ManagedPolicy } from './managed-policy.ts';
 import { serveStaticFile } from './protocol.js';
 import { tracktionAiDenoiseHost } from './tracktion-ai-denoise-port.ts';
+import { registerTracktionAraIpc, type TracktionAraRuntime } from './tracktion-ara-ipc.ts';
 import type { TracktionAssistance } from './tracktion-assistance.ts';
 import { tracktionAudioPreferences } from './tracktion-audio-preferences.ts';
 import { registerTracktionEffectAuthoringIpc, TRACKTION_EFFECT_AUTHORING } from './tracktion-effect-authoring-ipc.ts';
@@ -64,6 +65,7 @@ export async function openTracktionWindow(options: {
 	readonly offlineEffects?: TracktionOfflineEffectHost;
 	readonly pluginLibrary?: TracktionPluginLibrary;
 	readonly vamp?: TracktionVampRuntime;
+	readonly ara?: TracktionAraRuntime;
 	readonly policy?: ManagedPolicy;
 	readonly assistance?: TracktionAssistance;
 }) {
@@ -86,6 +88,9 @@ export async function openTracktionWindow(options: {
 	});
 	const modelPreload = options.assistance && browserSession.registerPreloadScript({
 		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-assistance-preload.cjs'),
+	});
+	const araPreload = options.ara && browserSession.registerPreloadScript({
+		type: 'frame', filePath: resolve(import.meta.dirname, 'tracktion-ara-preload.cjs'),
 	});
 
 	const window = new BrowserWindow({
@@ -167,6 +172,7 @@ export async function openTracktionWindow(options: {
 	const vamp = registerTracktionVampIpc({ handle, documentFor: ownerFor }, options.vamp);
 	const renders = registerTracktionSnapshotRenderIpc({ scratchRoot: options.scratchRoot, startPeer }, { handle, documentFor: ownerFor });
 	const removeHandler = (channel: string) => ipcMain.removeHandler(channel);
+	const ara = registerTracktionAraIpc({ handle, documentFor: ownerFor, removeHandler }, options.ara);
 	const libraryIpc = options.projectLibrary.registerRenderer({
 		handle, removeHandler, ownerFor,
 	});
@@ -187,8 +193,9 @@ export async function openTracktionWindow(options: {
 		pendingProjects.retire(retired);
 		effectAuthoring.revoke(retired);
 		void Promise.all([libraryIpc.revokeOwner(retired), linkedMedia.revokeOwner(retired),
-			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired), vamp.revokeOwner(retired)]).catch(console.error);
+			archives.revokeOwner(retired), renders.revokeOwner(retired), assistance?.revokeOwner(retired), revokePluginOwner(retired)]).catch(console.error);
 	}
+	const revokePluginOwner = (owner: object) => options.ara ? ara.revokeOwner(owner) : vamp.revokeOwner(owner);
 	window.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
 		if (isMainFrame && !isSameDocument) retireDocumentOwner();
 	});
@@ -223,11 +230,13 @@ export async function openTracktionWindow(options: {
 		browserSession.unregisterPreloadScript(libraryPreload);
 		browserSession.unregisterPreloadScript(mediaPreload);
 		if (modelPreload) browserSession.unregisterPreloadScript(modelPreload);
+		if (araPreload) browserSession.unregisterPreloadScript(araPreload);
+		ara.dispose();
 		documentLifetime.abort();
 		for (const cleanup of assistanceIpcCleanup) cleanup();
 		disposal = Promise.all([
 			service.dispose(), archives.dispose(), renders.dispose(), capture.dispose(), linkedMedia.dispose(),
-			effectAuthoring.dispose(), vamp.revokeOwner(documentOwner),
+			effectAuthoring.dispose(), revokePluginOwner(documentOwner),
 			assistance?.dispose(),
 			libraryIpc.dispose().finally(() => options.projectLibrary.close()),
 		]).then(() => undefined);
