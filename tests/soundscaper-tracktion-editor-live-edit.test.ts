@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { autoDuckProject } from '../native/soundscaper-tracktion/tests/auto_duck_fixture.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readTracktionLiveEdit, tracktionLiveClipMove, tracktionLiveRackChange } from '../src/soundscaper/tracktion-editor-edit.ts';
 import { createTracktionRackSettingsControl, createTracktionRackSettingsSender } from '../src/soundscaper/tracktion-editor-rack-settings.ts';
@@ -94,6 +95,21 @@ test('updates Noise Gate controls without replacing the Edit when lookahead is u
 		settings: { threshold: -40, attack: .01, lookahead: .01, hold: .05, release: .1, rangeDb: -54, gateFrequency: 0, stereoLink: 1 },
 	});
 	const changedDelay = withGate({ lookahead: .025, rangeDb: -54, stereoLink: 'linked' });
+	assert.equal(tracktionLiveRackChange(snapshot(edited), snapshot(changedDelay), changedDelay), null);
+});
+
+test('updates Auto Duck amount and threshold on the playing Edit and rebuilds for longer lookahead', () => {
+	const { project: fixture, effect } = autoDuckProject(false);
+	const settings = { ...effect.params, duckAmountDb: -16, thresholdDb: -26 };
+	const withSettings = (params: Readonly<Record<string, unknown>>) => createSoundscaperProject({ ...fixture,
+		tracks: fixture.tracks.map(track => track.id === 'programme' ? { ...track, effects: [{ ...effect, params }] } : track),
+	});
+	const edited = withSettings(settings);
+	assert.deepEqual(tracktionLiveRackChange(snapshot(fixture), snapshot(edited), edited), {
+		kind: 'setRackEffectSettings', rackId: tracktionRackEffectId('track', 'programme', 'duck'),
+		effectType: 'audacity-auto-duck', settings,
+	});
+	const changedDelay = withSettings({ ...settings, maximumPause: .031 });
 	assert.equal(tracktionLiveRackChange(snapshot(edited), snapshot(changedDelay), changedDelay), null);
 });
 

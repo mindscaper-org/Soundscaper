@@ -8,18 +8,20 @@ import type { MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
 import type { StripRef } from '../common/editor/parameter-address.ts';
 import type { AudioTrackLeaf } from '../common/editor/project-media-types.ts';
+import { reconcileAutoDuckControlRoutes } from './editor-auto-duck-routes.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { tracktionAutomationToken } from './tracktion-automation-contract.ts';
 import { tracktionConstantGain } from './tracktion-legacy-automation.ts';
 import { tracktionRackOutputWidth } from './tracktion-legacy-effects.ts';
 import { element } from './tracktion-legacy-edit-xml.ts';
-import { buildTracktionSidechains, tracktionAuxLevel, type TracktionAuxRoute } from './tracktion-legacy-sidechains.ts';
+import { buildTracktionClipDetectors, buildTracktionSidechains, tracktionAuxLevel, type TracktionAuxRoute } from './tracktion-legacy-sidechains.ts';
 import { resolveTracktionRouteGeometry, tracktionWideSpeakerMix } from './tracktion-route-geometry.ts';
 
 /** Tracktion persists destination audio-track numbers and resolves them to Edit IDs on load. */
 export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks: readonly AudioTrackLeaf[],
 	trackWidths: ReadonlyMap<string, number>, nextId: () => number, curves: ReadonlyMap<string, string>) {
-	const { groups, sends, cues, vcas, outputs, edges } = project.mixer;
+	const mixer = reconcileAutoDuckControlRoutes(project, project, project.mixer, trackWidths);
+	const { groups, sends, cues, vcas, outputs, edges } = mixer;
 	const main = outputs.find(({ role }) => role === 'main');
 	if (main?.channelCount !== project.masterChannels) throw unsupportedRouting();
 	const vcaGain = createProjectVcaGainResolverV21(vcas);
@@ -121,12 +123,15 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 		}
 	}
 	const sidechains = buildTracktionSidechains(edges, width, geometry.rackWidth, nextAuxBus, nextId, addSend, curves);
+	const clipDetectors = buildTracktionClipDetectors(project, source => expandedTrackWidth(source, geometry.inputWidth(source)),
+		nextAuxBus + sidechains.detectors.length, nextId, addSend);
+	const detectors = [...sidechains.detectors, ...clipDetectors.values()];
 	// Keep pre-fader taps running and let the authored graph resolve solo
 	// reachability across both the direct and auxiliary routes.
-	const explicitMutes = masterOnTrack || usesAuxAssignments || cues.length > 0 || outputs.length > 1 || project.trackFolders.length > 0 || sidechains.detectors.length > 0
+	const explicitMutes = masterOnTrack || usesAuxAssignments || cues.length > 0 || outputs.length > 1 || project.trackFolders.length > 0 || detectors.length > 0
 		|| edges.some(edge => edge.kind === 'send' && edge.enabled && edge.position === 'pre-fader')
 		|| project.automationLanes.some(({ address }) => address.kind === 'strip' && address.parameterId === 'mute');
-	const soloOpen = explicitMutes ? createProjectSoloGainResolverV21(project.mixer, tracks, true) : undefined;
+	const soloOpen = explicitMutes ? createProjectSoloGainResolverV21(mixer, tracks, true) : undefined;
 	return {
 		buses,
 		auxiliaryBuses,
@@ -145,7 +150,9 @@ export function buildLegacyTracktionRouting(project: SoundscaperProject, tracks:
 			return width(source) <= 2 ? tracktionWideSpeakerMix(geometry.rackWidth(source), 2) : undefined;
 		},
 		explicitMutes,
-		...sidechains,
+		detectors,
+		clipDetectors,
+		detector: sidechains.detector,
 		soloOpen(source: MixerEndpointV21): boolean {
 			return soloOpen?.(mixerEndpointKeyV21(source)) ?? true;
 		},

@@ -12,7 +12,7 @@ interface Effect {
 }
 interface Rack {
 	readonly strip: StripRef;
-	readonly width: number;
+	readonly width?: number;
 	readonly effects: readonly Effect[];
 }
 
@@ -22,12 +22,12 @@ interface Rack {
  * explicit detector route share one Undo operation.
  */
 export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
-	projectValue: Readonly<Record<string, unknown>>, graph: MixerGraphV21): MixerGraphV21 {
+	projectValue: Readonly<Record<string, unknown>>, graph: MixerGraphV21, trackWidths?: ReadonlyMap<string, number>): MixerGraphV21 {
 	const project = projectValue as unknown as SoundscaperProject;
-	const widths = resolveTerminalChannelWidths(project, project.masterChannels).tracks;
-	const previousControls = new Map(racks(previous, previous.mixer).flatMap(rack => rack.effects.map(effect =>
+	const widths = () => trackWidths ??= resolveTerminalChannelWidths(project, project.masterChannels).tracks;
+	const previousControls = previous === project ? null : new Map(racks(previous, previous.mixer).flatMap(rack => rack.effects.map(effect =>
 		[effectKey(rack.strip, effect.id), effect.context?.controlTrackId] as const)));
-	let edges = [...graph.edges];
+	let edges = graph.edges;
 	for (const rack of racks(project, graph)) for (const effect of rack.effects) {
 		if (effect.type !== 'audacity-auto-duck') continue;
 		const control = effect.context?.controlTrackId;
@@ -37,23 +37,24 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 			&& mixerEndpointKeyV21(edge.destination.strip) === mixerEndpointKeyV21(rack.strip);
 		const assigned = edges.filter(targetsEffect);
 		const key = effectKey(rack.strip, effect.id);
-		const changedControl = previousControls.has(key) && previousControls.get(key) !== control;
+		const changedControl = previousControls?.has(key) === true && previousControls.get(key) !== control;
 		// An unchanged selector cannot rewrite advanced routing authored elsewhere.
 		if (assigned.length > 0 && !changedControl) continue;
 		if (assigned.length === 1 && assigned[0]!.source.kind === 'track' && assigned[0]!.source.id === control) continue;
 		const existing = assigned[0];
-		const sourceWidth = widths.get(control) ?? project.masterChannels;
-		const retainedMap = existing && (existing.channelMap.length === 0 || existing.channelMap.length === rack.width
+		const sourceWidth = widths().get(control) ?? project.masterChannels;
+		const rackWidth = rack.width ?? (rack.strip.kind === 'track' ? widths().get(rack.strip.id) : undefined) ?? project.masterChannels;
+		const retainedMap = existing && (existing.channelMap.length === 0 || existing.channelMap.length === rackWidth
 			&& existing.channelMap.every(channel => channel >= -1 && channel < sourceWidth));
 		let id = existing?.id ?? `sidechain:auto-duck:${effect.id}`;
 		while (!existing && edges.some(edge => edge.id === id)) id += ':';
 		const route: MixerEdgeV21 = { id, kind: 'sidechain', source: { kind: 'track', id: control },
 			destination: { kind: 'effect-sidechain', strip: rack.strip, effectId: effect.id },
 			position: existing?.position ?? 'pre-fader', level: existing?.level ?? 1, enabled: existing?.enabled ?? true,
-			channelMap: retainedMap ? existing.channelMap : defaultMixerChannelMapV21(sourceWidth, rack.width) };
+			channelMap: retainedMap ? existing.channelMap : defaultMixerChannelMapV21(sourceWidth, rackWidth) };
 		edges = [...edges.filter(edge => !targetsEffect(edge)), route];
 	}
-	return { ...graph, edges };
+	return edges === graph.edges ? graph : { ...graph, edges };
 }
 
 function effectKey(strip: StripRef, effectId: string): string {
@@ -61,11 +62,10 @@ function effectKey(strip: StripRef, effectId: string): string {
 }
 
 function racks(project: SoundscaperProject, graph: MixerGraphV21): readonly Rack[] {
-	const widths = resolveTerminalChannelWidths(project, project.masterChannels).tracks;
 	return [
 		{ strip: { kind: 'master' }, width: project.masterChannels, effects: project.master.effects },
 		...project.tracks.filter(track => track.type === 'audio').map(track => ({
-			strip: { kind: 'track' as const, id: track.id }, width: widths.get(track.id) ?? project.masterChannels,
+			strip: { kind: 'track' as const, id: track.id },
 			effects: track.effects ?? [],
 		})),
 		...[...graph.groups, ...graph.sends, ...graph.cues].map(bus => ({

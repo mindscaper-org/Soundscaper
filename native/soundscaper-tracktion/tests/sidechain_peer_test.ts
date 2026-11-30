@@ -9,8 +9,9 @@ import { test } from 'node:test';
 import { launchTracktionPeer } from '../../../desktop/tracktion-peer.ts';
 import { createSoundscaperProject } from '../../../src/soundscaper/editor-project.ts';
 import { buildLegacyTracktionEdit } from '../../../src/soundscaper/tracktion-legacy-edit.ts';
+import { autoDuckProject } from './auto_duck_fixture.ts';
 import { assertSidechainRender, sidechainProjectEntries } from './sidechain_fixture.ts';
-import { waveData } from './wave_fixture.ts';
+import { pcm16Fixture, waveData } from './wave_fixture.ts';
 
 test('Tracktion renders a sidechain detector with no direct output', async () => {
 	assertSidechainRender(await render(sidechainProjectEntries()));
@@ -28,6 +29,28 @@ test('Tracktion Gate opens and closes on an external detector', async () => {
 		assert.deepEqual([8_000, 24_000, 40_000].map(frame => pcm.readInt16LE(frame * 4 + channel * 2)), [512, 2048, 512]);
 	}
 });
+
+for (const [label, explicit, scope, clipStart] of [['explicit routing', true, 'track', 0], ['a saved control track', false, 'track', 0],
+	['a clip control track', false, 'clip', 0], ['a clip moved into an active duck region', false, 'clip', 7_000]] as const) {
+	test(`Tracktion Auto Duck uses the first detector channel with ${label}`, async () => {
+		const { project, takes, frames, expected } = autoDuckProject(explicit, scope, clipStart);
+		const { edit, media } = buildLegacyTracktionEdit(project);
+		const entries: Record<string, Uint8Array> = { 'project.tracktionedit': Buffer.from(edit) };
+		for (const { source, pcm } of takes) {
+			const item = media.get(source.id);
+			assert.ok(item);
+			entries[item.path] = pcm16Fixture(pcm, source.sampleRate);
+		}
+		const output = await render(entries);
+		assert.equal(output.length, frames * 4);
+		for (const [channel, plane] of expected.entries()) {
+			for (const [frame, sample] of plane.entries()) {
+				const actual = output.readInt16LE(frame * 4 + channel * 2);
+				assert.ok(Math.abs(actual - Math.round(sample * 32_768)) <= 1, `channel ${channel}, frame ${frame}: ${actual} versus ${sample}`);
+			}
+		}
+	});
+}
 
 for (const fromMaster of [false, true]) test(`A Soundscaper ${fromMaster ? 'Master pre-fader ' : ''}sidechain level lane controls only the Tracktion detector`, async () => {
 	const sourceIds = ['program', 'key'];

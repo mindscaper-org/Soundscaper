@@ -2,6 +2,7 @@
 
 import type { MixerEdgePositionV21, MixerEdgeV21, MixerEndpointV21 } from '../common/editor/mixer-graph-v21.ts';
 import { mixerEndpointKeyV21 } from '../common/editor/mixer-signal-edge-v21.ts';
+import type { SoundscaperProject } from './editor-project-validation.ts';
 
 import { tracktionConstantGain } from './tracktion-legacy-automation.ts';
 import { resolveTracktionRouteLayout, tracktionWideSpeakerMix } from './tracktion-route-geometry.ts';
@@ -19,7 +20,7 @@ interface Detector extends TracktionDetector {
 
 export interface TracktionAuxRoute {
 	readonly bus: number;
-	readonly position: MixerEdgePositionV21;
+	readonly position: MixerEdgePositionV21 | 'pre-effects';
 	readonly level: number;
 	readonly enabled: boolean;
 	readonly curve?: string;
@@ -33,6 +34,27 @@ export interface TracktionAuxRoute {
 export function tracktionAuxLevel(level: number, curve: string | undefined, edgeId: string) {
 	if (curve) return { level: 1, curve, edgeId };
 	return level > 10 ** .3 ? { level: 1, curve: tracktionConstantGain(level) } : { level };
+}
+
+/** Clip ducking reads the control track after its clip effects and before its strip rack. */
+export function buildTracktionClipDetectors(project: SoundscaperProject, width: (source: MixerEndpointV21) => number,
+	firstBus: number, nextId: () => number, addSend: (stripKey: string, route: TracktionAuxRoute) => void) {
+	const detectors = new Map<string, TracktionDetector>();
+	for (const clip of project.clips) {
+		if (clip.kind !== 'audio' || clip.effectsActive === false) continue;
+		for (const effect of clip.effects ?? []) {
+			if (effect.type !== 'audacity-auto-duck' || effect.enabled === false || effect.bypassed === true) continue;
+			const { context } = effect;
+			const control = context && typeof context === 'object' && 'controlTrackId' in context ? context.controlTrackId : null;
+			if (typeof control !== 'string' || detectors.has(control)
+				|| !project.tracks.some(track => track.type === 'audio' && track.id === control)) continue;
+			const source = { kind: 'track', id: control } as const;
+			const bus = firstBus + detectors.size;
+			detectors.set(control, { bus, trackId: nextId(), width: width(source) });
+			addSend(mixerEndpointKeyV21(source), { bus, position: 'pre-effects', enabled: true, level: 1 });
+		}
+	}
+	return detectors;
 }
 
 export function buildTracktionSidechains(

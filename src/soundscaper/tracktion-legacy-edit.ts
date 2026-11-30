@@ -133,7 +133,8 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 				...(speakerMix && { soundscaperSpeakerMix: speakerMix }),
 				...(renderMonoFold && { soundscaperFoldOutputForRender: true }),
 				...(edgeId !== undefined && { soundscaperEdgeId: tracktionAutomationToken(edgeId) }) }, curve);
-		return [...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
+		return [...sends.filter(({ position }) => position === 'pre-effects').map(send),
+			...legacyTracktionEffects(strip.effects, strip.effectsActive !== false, nextId, sampleRate, {
 			strip: source, detectorFor: effectId => routing.detector(source, effectId), automationFor: effectId => automation.effect(source, effectId),
 			signalChannels: routing.inputWidth(source), declaredChannels: routing.rackTargetWidth(source),
 			installedEffect: channelCount === 2 ? savedPlugins.plugin : undefined,
@@ -175,7 +176,7 @@ export function buildLegacyTracktionEdit(input: SoundscaperProject, { previewTra
 		const midiRacks = new Map<string, NonNullable<ReturnType<typeof legacyTracktionClipRack>>>();
 		const clipRack = (clip: (typeof trackClips)[number]) => legacyTracktionClipRack(clip, nextId, sampleRate,
 			media.get(clip.sourceId)?.source.channelCount ?? 2,
-			media.get(clip.sourceId)?.source.channelCount === 2 ? savedPlugins.plugin : undefined);
+			media.get(clip.sourceId)?.source.channelCount === 2 ? savedPlugins.plugin : undefined, routing.clipDetectors);
 		if (instrument) for (const clip of trackClips) {
 			const rack = clipRack(clip);
 			if (rack) midiRacks.set(clip.id, rack);

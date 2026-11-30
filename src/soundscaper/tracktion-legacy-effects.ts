@@ -98,18 +98,19 @@ function effectChannelMapping(mode: NonNullable<ReturnType<typeof channelMode>>,
 }
 
 export function legacyTracktionClipRack(clip: AudioClipLeaf, nextId: () => number, sampleRate: number, channelCount: number,
-	installedEffect?: StripRackControls['installedEffect']) {
+	installedEffect?: StripRackControls['installedEffect'], clipDetectors?: ReadonlyMap<string, TracktionDetector>) {
 	const effects = clip.effectsActive === false ? [] : (clip.effects ?? []).filter(activeEffect);
 	if (!clip.inverted && !effects.length) return undefined;
 	checkRackWidth(effects, channelCount);
 	const plugins = clip.inverted ? [polarity(nextId(), channelCount)] : [];
-	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect, channelCount, clip.id));
+	plugins.push(...effectPlugins(effects, nextId, sampleRate, undefined, installedEffect, channelCount, clip.id, clipDetectors));
 	const tail = clip.gain === 0 ? 0 : rackTailFrames(effects, sampleRate) / sampleRate;
 	return { plugins, tail };
 }
 
 function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sampleRate: number, controls?: StripRackControls,
-	installedEffect = controls?.installedEffect, initialChannels = controls?.signalChannels ?? 2, clipId?: string) {
+	installedEffect = controls?.installedEffect, initialChannels = controls?.signalChannels ?? 2, clipId?: string,
+	clipDetectors?: ReadonlyMap<string, TracktionDetector>) {
 	return Array.from(rackStages(effects, initialChannels, controls?.declaredChannels), ({ effect, params: values, incoming, output: signalChannels, mapping }) => {
 		const { id, type } = effect;
 		if (type === 'native-plugin' && installedEffect) return installedEffect(effect, nextId(), mapping);
@@ -121,8 +122,11 @@ function effectPlugins(effects: readonly RackEffect[], nextId: () => number, sam
 		if (isTracktionRackSettingsType(type) && typeof id === 'string') {
 			const owner = controls?.strip ?? { kind: 'clip', id: clipId ?? '' };
 			const rackId = tracktionRackEffectId(owner.kind, 'id' in owner ? owner.id : null, id);
+			const detector = type === 'audacity-auto-duck'
+				? controls?.detectorFor(id) ?? clipDetectors?.get(String(rackParams(effect.context).controlTrackId ?? '')) : undefined;
+			if (type === 'audacity-auto-duck' && !detector) throw new UnsupportedTracktionProjection('Auto Duck requires a valid control track or detector route.');
 			return type === 'limiter' ? savedLimiter(values, nextId(), incoming, rackId, controls?.detectorFor(id), mapping)
-				: configuredInsert(type, values, nextId(), signalChannels, sampleRate, rackId, mapping, controls?.automationFor(id));
+				: configuredInsert(type, values, nextId(), signalChannels, sampleRate, rackId, mapping, controls?.automationFor(id), detector);
 		}
 		if (type === 'eq' && typeof id === 'string') return legacyTracktionParametricEq(values, nextId(), signalChannels,
 			controls?.strip ?? { kind: 'clip', id: clipId ?? '' }, id, mapping);
@@ -201,17 +205,18 @@ function audacityEcho(values: Readonly<Record<string, unknown>>, id: number, cha
 }
 
 function configuredInsert(type: TracktionRackSettingsType, values: RackEffect, id: number, channels: number, sampleRate: number,
-	rackId: string, mapping?: ChannelMapping, automation?: string): string {
+	rackId: string, mapping?: ChannelMapping, automation?: string, detector?: TracktionDetector): string {
 	try {
 		const settings = tracktionRackSettings(type, values);
 		const gate = type === 'noise-gate';
 		if (gate && (settings.gateFrequency ?? 0) >= sampleRate / 2) throw new RangeError('Noise Gate frequency must be below Nyquist.');
 		return element('PLUGIN', {
 			type: tracktionRackPluginTypes[type], id, enabled: true, ...(type !== 'reverb' && preserveChannels), ...mapping,
+			...(detector && { sidechainSourceID: detector.trackId, soundscaperProgrammeChannels: channels }),
 			...(gate ? { soundscaperNoiseGate: true, soundscaperGateProgrammeChannels: channels }
 				: { [type === 'audacity-bass-treble' ? 'soundscaperToneChannels' : 'soundscaperFilterChannels']: channels }),
 			soundscaperResetOnPlayheadJump: true, soundscaperRackId: rackId, ...settings,
-		}, automation);
+		}, detector ? `${sidechainWires(channels, detector) ?? ''}${automation ?? ''}` : automation);
 	} catch (error) {
 		if (error instanceof RangeError) throw new UnsupportedTracktionProjection(error.message);
 		throw error;

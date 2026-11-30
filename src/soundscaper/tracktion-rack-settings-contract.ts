@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { AUDACITY_EFFECT_DEFINITIONS, normalizeAudacityEffectParams } from '../common/editor/audacity-effects/manifest.js';
+import { audacityLiveEffectLatencyFrames } from '../common/editor/audacity-effects/live-capabilities.js';
 import type { DynamicsAnalysisWindow } from '../common/editor/engine/dynamics-analysis-telemetry.ts';
 import { DEESSER_EFFECT_DEFINITION, isBandDynamicsEffect, MULTIBAND_COMPRESSOR_EFFECT_DEFINITION,
 	SAVED_COMPRESSOR_EFFECT_DEFINITION, SAVED_LIMITER_EFFECT_DEFINITION,
@@ -19,6 +20,7 @@ export const tracktionRackPluginTypes = {
 	limiter: 'soundscaperSavedLimiter',
 	reverb: 'soundscaperRoomReverb',
 	'hum-removal': 'soundscaperHumRemoval',
+	'audacity-auto-duck': 'soundscaperAutoDuck',
 	'audacity-bass-treble': 'soundscaperBassTreble',
 	'audacity-classic-filters': 'soundscaperClassicFilter',
 	'audacity-click-removal': 'soundscaperClickRemoval',
@@ -81,6 +83,7 @@ const fixedGeometry: Partial<Record<TracktionRackSettingsType, readonly string[]
 	'noise-gate': ['lookahead'],
 	limiter: ['lookahead'],
 	reverb: ['decay', 'preDelay'],
+	'audacity-auto-duck': ['maximumPause', 'outerFadeDown', 'outerFadeUp', 'innerFadeUp'],
 	'audacity-classic-filters': ['family', 'direction', 'order'],
 	'audacity-compressor': ['lookaheadMs'],
 	'audacity-filter-curve-eq': ['filterLength'],
@@ -104,6 +107,9 @@ export function tracktionRackEffectId(scope: string, target: unknown, effect: st
 
 export function canUpdateTracktionRackSettings(type: TracktionRackSettingsType, previous: Settings, next: Settings, sampleRate?: number): boolean {
 	if (type === 'reverb' && (previous.mix === 0 || next.mix === 0)) return false;
+	if (type === 'audacity-auto-duck' && sampleRate !== undefined) {
+		return audacityLiveEffectLatencyFrames(type, sampleRate, previous) === audacityLiveEffectLatencyFrames(type, sampleRate, next);
+	}
 	if (type === 'audacity-click-removal') {
 		const bypassed = (settings: Settings): boolean => settings.threshold === 0 || settings.maximumWidth === 0;
 		return bypassed(previous) === bypassed(next);
@@ -187,7 +193,8 @@ export function readTracktionRackSettings(type: TracktionRackSettingsType, value
 	return Object.fromEntries(Object.entries(fields).map(([field, descriptor]) => {
 		const number = settings[field];
 		const { kind, options, minimum = 0, maximum = kind === 'boolean' ? 1 : (options?.length ?? 0) - 1, integer, even } = descriptor;
-		if (!inRange(number, minimum, maximum) || ((integer || options || kind === 'boolean') && !Number.isInteger(number))
+		const maximumLive = type === 'audacity-auto-duck' && field === 'maximumPause' ? 7 : maximum;
+		if (!inRange(number, minimum, maximumLive) || ((integer || options || kind === 'boolean') && !Number.isInteger(number))
 			|| (even && number % 2 !== 0)) throw new RangeError(`Invalid Tracktion filter parameter ${field}.`);
 		return [field, number];
 	}));

@@ -26,6 +26,7 @@ set(dsp_dir "${CMAKE_CURRENT_SOURCE_DIR}/dsp")
 set(dsp_sources "${dsp_dir}/lib.rs" "${dsp_dir}/bass_treble.rs" "${dsp_dir}/noise_gate.rs" "${dsp_dir}/classic_filter.rs" "${dsp_dir}/audacity_modulation.rs" "${dsp_dir}/bitcrusher.rs" "${dsp_dir}/curve.rs" "${dsp_dir}/fade.rs" "${dsp_dir}/fader.rs" "${dsp_dir}/filter.rs"
 	"${dsp_dir}/audacity_distortion.rs" "${dsp_dir}/audacity_dynamics.rs" "${dsp_dir}/audacity_reverb.rs" "${dsp_dir}/band_dynamics.rs" "${dsp_dir}/click_removal.rs" "${dsp_dir}/gate.rs"
 	"${dsp_dir}/fir_equalizer.rs" "${dsp_dir}/graphic_eq_curve.rs"
+	"${dsp_dir}/auto_duck.rs"
 	"${dsp_dir}/dynamics_lookahead.rs" "${dsp_dir}/dynamics_true_peak.rs" "${dsp_dir}/hum_removal.rs" "${dsp_dir}/playback_effect.rs"
 	"${dsp_dir}/room_response.rs" "${dsp_dir}/saved_compressor.rs" "${dsp_dir}/saved_limiter.rs" "${dsp_dir}/tremolo.rs"
 	"${dsp_dir}/upsample.rs" "${dsp_dir}/warp.rs" "${dsp_dir}/rust-toolchain.toml")

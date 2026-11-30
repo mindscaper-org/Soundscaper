@@ -6,6 +6,7 @@
 #include "dsp/bass_treble.h"
 #include "peer_rack_controls.h"
 #include "session_audacity_dynamics.h"
+#include "session_auto_duck.h"
 #include "session_audacity_reverb.h"
 #include "session_band_dynamics.h"
 #include "session_rack_settings.h"
@@ -341,6 +342,7 @@ void registerRackInsertPlugins(te::Engine& engine)
 	plugins.createBuiltInType<RackInsertPlugin<MultibandInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<AudacityCompressorInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<AudacityLimiterInsert>>();
+	plugins.createBuiltInType<RackInsertPlugin<AutoDuckInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<AudacityReverbInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<RoomReverbInsert>>();
 	plugins.createBuiltInType<RackInsertPlugin<HumRemovalInsert>>();

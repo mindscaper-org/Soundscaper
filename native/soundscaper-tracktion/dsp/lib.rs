@@ -6,6 +6,7 @@ mod audacity_distortion;
 mod audacity_dynamics;
 mod audacity_modulation;
 mod audacity_reverb;
+mod auto_duck;
 mod band_dynamics;
 mod bass_treble;
 mod bitcrusher;
