@@ -108,8 +108,6 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 	const selectedAuthoringSurface = framescaperSelectedVisualAuthoringSurface(activeSurface);
 	const selectedFramescaperProject = productId === 'framescaper'
 		&& isCurrentProjectSchemaIdentity(snapshot.project, FRAMESCAPER_PROJECT_SCHEMA_FAMILY);
-	const framescaperProxyProject = productId === 'framescaper'
-		&& isCurrentProjectSchemaIdentity(snapshot.project, FRAMESCAPER_PROJECT_SCHEMA_FAMILY);
 	// A dialog that cannot draw the document shows the refusal in the dialog
 	// layer; the workspace behind it stays.
 	return <React.Suspense fallback={<LazyInspectorFallback copy={copy} />}>
@@ -246,7 +244,7 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 					</React.Suspense>
 				</div>
 			)}
-			{framescaperProxyProject && activeSurface === 'video-proxy' && (
+			{selectedFramescaperProject && activeSurface === 'video-proxy' && (
 				<div data-editor-surface="video-proxy">
 					<React.Suspense fallback={<LazyInspectorFallback copy={copy} />}>
 						<FramescaperVideoProxyDialog
@@ -475,12 +473,9 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 					</React.Suspense>
 				</div>
 			)}
-			{MidiExportChannelDialog && activeSurface === 'midi-export-channel-map' && snapshot.project && (
-				<React.Suspense fallback={<LazyInspectorFallback copy={copy} />}>
-					<MidiExportChannelDialog key={snapshot.project.id} project={snapshot.project} copy={copy}
-						exportFile={controller.actions.midi.exportFile} onClose={() => setActiveSurface(null)} />
-				</React.Suspense>
-			)}
+			{MidiExportChannelDialog && activeSurface === 'midi-export-channel-map' && snapshot.project &&
+				<MidiExportChannelDialog key={snapshot.project.id} project={snapshot.project} copy={copy}
+					exportFile={controller.actions.midi.exportFile} onClose={() => setActiveSurface(null)} />}
 			{activeSurface === 'label-export' && (
 				<div data-editor-surface="label-export">
 					<React.Suspense fallback={<LazyInspectorFallback copy={copy} />}>
