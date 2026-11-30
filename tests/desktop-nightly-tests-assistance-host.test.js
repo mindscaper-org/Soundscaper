@@ -23,11 +23,13 @@ test('the diagnostic host requires explicit model mode, an isolated profile, and
 	const options = { argv: ARGV, environment: ENVIRONMENT, platform: 'linux', arch: 'x64' };
 	const plan = resolveNightlyAssistanceHostPlan(options);
 	assert.equal(plan.productApp, '/opt/products/soundscaper.asar');
-	assert.equal(plan.preload, '/opt/products/soundscaper.asar/desktop/preload.mjs');
+	assert.equal(plan.preload, '/opt/products/soundscaper.asar/desktop/tracktion-assistance-preload.cjs');
 	assert.equal(plan.icon, '/opt/products/soundscaper/linux-unpacked/resources/renderer/offline-icons/soundscaper-512.png');
-	assert.equal(resolveNightlyAssistanceHostPlan({ ...options, environment: {
+	const framescaper = resolveNightlyAssistanceHostPlan({ ...options, environment: {
 		...ENVIRONMENT, SOUNDSCAPER_LOCAL_ASSISTANCE_PRODUCT_ID: 'framescaper',
-	} }).icon, '/opt/products/framescaper/linux-unpacked/resources/renderer/offline-icons/framescaper-512.png');
+	} });
+	assert.equal(framescaper.icon, '/opt/products/framescaper/linux-unpacked/resources/renderer/offline-icons/framescaper-512.png');
+	assert.equal(framescaper.preload, '/opt/products/framescaper.asar/desktop/preload.mjs');
 	assert.equal(plan.profile, '/tmp/model-profile');
 	assert.equal(plan.modelCache, '/tmp/model-cache');
 	assert.throws(() => resolveNightlyAssistanceHostPlan({ ...options, environment: { ...ENVIRONMENT, SOUNDSCAPER_LOCAL_ASSISTANCE_REAL_MODELS: '0' } }), /explicit/u);

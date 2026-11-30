@@ -16,6 +16,10 @@ const SPEECH_HELPER_FAILURE_CAUSES = new Set([
 	'job-mismatch', 'cancelled', 'cancellation-timeout', 'disposed', 'resource-violation',
 ]);
 
+export function packagedAssistancePreload(productId) {
+	return productId === 'soundscaper' ? 'desktop/tracktion-assistance-preload.cjs' : 'desktop/preload.mjs';
+}
+
 /** Retain main-process failure causes without writing profile paths into nightly artifacts. */
 export function summarizeNightlyAssistanceError(error) {
 	const summary = [];
@@ -69,7 +73,7 @@ export function resolveNightlyAssistanceHostPlan({ argv, environment, platform =
 	// host-only copy there while the product executable keeps its original ASAR.
 	const productApp = join(productRoot, `${productId}.asar`);
 	return Object.freeze({ productId, profile, modelCache, productApp,
-		preload: join(productApp, 'desktop/preload.mjs'),
+		preload: join(productApp, packagedAssistancePreload(productId)),
 		icon: join(productResources, 'renderer', 'offline-icons', `${productId}-512.png`),
 		document: join(import.meta.dirname, 'nightly-tests-assistance.html') });
 }

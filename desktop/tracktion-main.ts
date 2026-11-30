@@ -3,10 +3,12 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { takeCoverage } from 'node:v8';
 
 import { app, Menu, type BrowserWindow } from 'electron/main';
 
 import { configureDesktopStorage } from './desktop-storage-bootstrap.ts';
+import { exitAfterCoverageCheckpoint } from './coverage-checkpoint-exit.mjs';
 import { probeTracktionDesktop, tracktionSmokeProfile } from './tracktion-desktop-smoke.ts';
 import { prepareTracktionAssistance } from './tracktion-assistance.ts';
 import type { openTracktionLinkedMedia as OpenTracktionLinkedMedia, TracktionLinkedMedia } from './tracktion-linked-media.ts';
@@ -36,6 +38,8 @@ const storage = isolatedProfile ? null : configureDesktopStorage({
 const browserProfile = storage ? 'production' : 'isolated';
 const profile = app.getPath('userData');
 registerTracktionScheme(browserProfile);
+const exit = (code: number) => exitAfterCoverageCheckpoint({ checkpoint: takeCoverage,
+	exit: (exitCode: number) => app.exit(exitCode), reportError: (error: unknown) => console.error(error) }, code);
 const pendingProjects = createTracktionPendingProjects();
 let mainWindow: BrowserWindow | undefined;
 
@@ -55,7 +59,7 @@ if (app.requestSingleInstanceLock()) {
 	});
 	void start().catch((error: unknown) => {
 		console.error(error);
-		app.exit(1);
+		exit(1);
 	});
 } else {
 	app.quit();
@@ -134,9 +138,9 @@ async function start(): Promise<void> {
 		event.preventDefault();
 		if (shuttingDown) return;
 		shuttingDown = true;
-		void running.dispose().finally(() => plugins?.dispose()).then(() => app.exit(0), (error: unknown) => {
+		void running.dispose().finally(() => plugins?.dispose()).then(() => exit(0), (error: unknown) => {
 			console.error(error);
-			app.exit(1);
+			exit(1);
 		});
 	});
 }

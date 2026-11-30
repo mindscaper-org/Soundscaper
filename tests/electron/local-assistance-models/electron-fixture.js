@@ -37,6 +37,7 @@ export async function launchModelTestElectron({ testInfo, productId = 'framescap
 	if (!['soundscaper', 'framescaper'].includes(productId)) {
 		throw new TypeError('The local-model test product is invalid.');
 	}
+	const tracktion = productId === 'soundscaper';
 	const executablePath = requiredPath('SOUNDSCAPER_NIGHTLY_TESTS_EXECUTABLE');
 	await access(executablePath);
 	const platform = process.env.SOUNDSCAPER_PACKAGED_RUNTIME_PLATFORM ?? process.platform;
@@ -67,9 +68,10 @@ export async function launchModelTestElectron({ testInfo, productId = 'framescap
 			if (child?.pid && page) {
 				await completeLocalAssistanceCoverage({
 					child,
-					closePage: () => editor ? page.evaluate(() => {
-						void globalThis.soundscaperDesktop.v1.runWindowAction('quit');
-					}) : page.close(),
+					closePage: () => editor ? page.evaluate(useTracktion => {
+						if (useTracktion) window.close();
+						else void globalThis.soundscaperDesktop.v1.runWindowAction('quit');
+					}, tracktion) : page.close(),
 					collector: coverageCollector,
 					timeoutMs: STARTUP_TIMEOUT_MS,
 				});
@@ -140,22 +142,21 @@ export async function launchModelTestElectron({ testInfo, productId = 'framescap
 		page = context.pages()[0] ?? await context.waitForEvent('page', {
 			timeout: STARTUP_TIMEOUT_MS,
 		});
-		const hostUrl = (url) => editor ? url.protocol === `${productId}-app:` && url.hostname === 'bundle'
+		const editorScheme = tracktion ? 'soundscaper-tracktion-app:' : 'framescaper-app:';
+		const hostUrl = (url) => editor ? url.protocol === editorScheme && url.hostname === 'bundle'
 			: url.protocol === 'soundscaper-nightly-assistance:' && url.hostname === 'host' && url.pathname === '/';
+		const waitForBridge = () => page.waitForFunction(useTracktion => {
+			const desktop = useTracktion ? globalThis.soundscaperTracktionModels : globalThis.soundscaperDesktop?.v1;
+			return typeof desktop?.localAssistance?.createJob === 'function' && typeof desktop?.installAssistanceModel === 'function';
+		}, tracktion, { timeout: STARTUP_TIMEOUT_MS });
 		await page.waitForURL(hostUrl, { timeout: STARTUP_TIMEOUT_MS });
-		await page.waitForFunction(() =>
-			typeof globalThis.soundscaperDesktop?.v1?.localAssistance?.createJob === 'function'
-			&& typeof globalThis.soundscaperDesktop?.v1?.installAssistanceModel === 'function',
-			undefined, { timeout: STARTUP_TIMEOUT_MS });
+		await waitForBridge();
 		if (coverageLaunch !== null) {
 			coverageCollector = await coverageLaunch.start({
 				context, page, mainProcessId: child.pid, timeoutMs: STARTUP_TIMEOUT_MS,
 			});
 			await page.waitForURL(hostUrl, { timeout: STARTUP_TIMEOUT_MS });
-			await page.waitForFunction(() =>
-				typeof globalThis.soundscaperDesktop?.v1?.localAssistance?.createJob === 'function'
-				&& typeof globalThis.soundscaperDesktop?.v1?.installAssistanceModel === 'function',
-			undefined, { timeout: STARTUP_TIMEOUT_MS });
+			await waitForBridge();
 		}
 		if (editor) {
 			await page.locator('[data-audio-editor]').waitFor({ timeout: STARTUP_TIMEOUT_MS });
@@ -193,8 +194,8 @@ async function installModel(page, model, packageIdentity, testInfo) {
 	const delivery = await verifyCatalogModelDelivery(model, {
 		signal: AbortSignal.timeout(PUBLIC_DELIVERY_TIMEOUT_MS),
 	});
-	const installation = await page.evaluate(async (id) => {
-		const desktop = globalThis.soundscaperDesktop.v1;
+	const installation = await page.evaluate(async ({ id, tracktion }) => {
+		const desktop = tracktion ? globalThis.soundscaperTracktionModels : globalThis.soundscaperDesktop.v1;
 		const before = await desktop.listAssistanceModels();
 		const previouslyInstalled = before.models.some((entry) => entry.modelId === id
 			&& entry.availability === 'installed');
@@ -216,7 +217,7 @@ async function installModel(page, model, packageIdentity, testInfo) {
 		} finally {
 			unsubscribe();
 		}
-	}, modelId);
+	}, { id: modelId, tracktion: packageIdentity.productId === 'soundscaper' });
 	if (installation.model.modelId !== modelId || installation.model.availability !== 'installed') {
 		throw new Error(`The real installer did not install ${String(modelId)}.`);
 	}

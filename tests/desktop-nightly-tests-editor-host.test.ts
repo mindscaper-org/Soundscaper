@@ -31,7 +31,7 @@ test('nightly editor host synchronously loads production main with isolated sett
 	});
 	assert.equal(plan.profile, '/tmp/editor-profile');
 	assert.deepEqual(calls, [
-		['verify', '/opt/products/soundscaper.asar/desktop/preload.mjs'],
+		['verify', '/opt/products/soundscaper.asar/desktop/tracktion-assistance-preload.cjs'],
 		['verify', '/opt/products/soundscaper/linux-unpacked/resources/renderer/offline-icons/soundscaper-512.png'],
 		['setPath', 'userData', '/tmp/editor-profile'], ['setPath', 'appData', '/tmp/editor-profile/application-data'],
 		['appPath', '/opt/products/soundscaper.asar'],

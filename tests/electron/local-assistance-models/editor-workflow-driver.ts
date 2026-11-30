@@ -26,6 +26,7 @@ interface Library { readProjectBundle(id: string): Promise<{ document: string } 
 type TestScope = typeof globalThis & {
 	__nightlyWorkflowObservation?: Observation;
 	soundscaperDesktop: { v1: ObservableBridge };
+	soundscaperTracktionModels?: ObservableBridge;
 	soundscaperProjectLibraryDesktop?: { v1: Library };
 	framescaperDesktop: { v1: { projectLibrary: Library } };
 };
@@ -36,7 +37,7 @@ export async function observeEditorWorkflows(page: Page): Promise<void> {
 		const scope = globalThis as TestScope;
 		const observation: Observation = { workflow: [], primitive: [] };
 		scope.__nightlyWorkflowObservation = observation;
-		const bridge = scope.soundscaperDesktop.v1.localAssistance;
+		const bridge = (scope.soundscaperTracktionModels ?? scope.soundscaperDesktop.v1).localAssistance;
 		bridge.workflow.onProgress(event => { observation.workflow.push(structuredClone(event)); });
 		bridge.onProgress(event => { observation.primitive.push(structuredClone(event)); });
 	});

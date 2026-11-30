@@ -28,7 +28,8 @@ export function modelOutputReservations(operation) {
 
 export async function executeModelOperation(page, request) {
 	return page.evaluate(async (value) => {
-		const bridge = globalThis.soundscaperDesktop.v1.localAssistance;
+		const desktop = globalThis.soundscaperTracktionModels ?? globalThis.soundscaperDesktop.v1;
+		const bridge = desktop.localAssistance;
 		const installed = await bridge.models();
 		const models = value.expectedModels.map((expected) => {
 			const model = installed.find((entry) => entry.modelId === expected.modelId);

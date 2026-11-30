@@ -6,6 +6,8 @@ import { lstat, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/prom
 import { isAbsolute, join, posix, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { packagedAssistancePreload } from '../../../desktop/nightly-tests-assistance-host.mjs';
+
 import { resolvePackagedProductExecutable } from '../../../scripts/lib/desktop-packaged-product-executable.mjs';
 import {
 	INSTALL_WORKLET_COVERAGE_CHECKPOINT,
@@ -197,7 +199,7 @@ function createCollector({ configuration, evidence, executableResources, fileSys
 				delete sources[url];
 			}
 			const paths = configuration.platform === 'win32' ? win32 : posix;
-			const preloadPath = paths.join(productAppAsar.path, 'desktop/preload.mjs');
+			const preloadPath = paths.join(productAppAsar.path, packagedAssistancePreload(configuration.productId));
 			if (!capture.entries.some(({ url }) =>
 				coverageUrlMatchesPath(url, preloadPath, configuration.platform)
 					&& typeof sources[url] === 'string')) {
