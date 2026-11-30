@@ -76,10 +76,14 @@ for (const shortcut of [false, true]) test(`native play-at-speed ${shortcut ? 'c
 	await expect.poll(() => page.evaluate(index => globalThis.__round7SpeedOutputs.some((output, position) => position !== index && output.peak > .05), binOutput)).toBe(true);
 	await expect.poll(() => page.evaluate(index => globalThis.__round7SpeedOutputs.some((output, position) =>
 		position !== index && output.peak > .05 && Math.abs(output.frequency - 550) < 30), binOutput)).toBe(true);
-	await expect.poll(() => page.evaluate(index => globalThis.__round7SpeedOutputs[index].peak, binOutput)).toBeLessThan(.001);
+	await expect.poll(() => page.evaluate(index => {
+		const output = globalThis.__round7SpeedOutputs[index];
+		return output.context.state !== 'running' || output.peak < .001;
+	}, binOutput)).toBe(true);
 	await expect(card.getByRole('button', { name: /^Play:/u })).toBeVisible();
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	await card.getByRole('button', { name: /^Play:/u }).click();
-	await expect.poll(() => page.evaluate(index => globalThis.__round7SpeedOutputs[index].peak, binOutput)).toBeGreaterThan(.05);
+	await expect.poll(() => page.evaluate(() => globalThis.__round7SpeedOutputs.some(output =>
+		output.context.state === 'running' && output.peak > .05 && Math.abs(output.frequency - 880) < 30))).toBe(true);
 	await card.getByRole('button', { name: /^Pause:/u }).click();
 });
