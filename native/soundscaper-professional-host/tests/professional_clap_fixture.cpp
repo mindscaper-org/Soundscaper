@@ -31,6 +31,8 @@ const clap_plugin_descriptor_t descriptor{
 struct Instance {
 	clap_plugin_t plugin{};
 	float gain = 2.0F;
+	bool editorCreated = false;
+	bool editorShowAttempted = false;
 };
 
 Instance &instance(const clap_plugin_t *plugin)
@@ -106,6 +108,23 @@ bool load(const clap_plugin_t *plugin, const clap_istream_t *stream)
 const clap_plugin_audio_ports_t audioPorts{portCount, port};
 const clap_plugin_latency_t latencyExtension{latency};
 const clap_plugin_state_t stateExtension{save, load};
+const clap_plugin_gui_t guiExtension{
+	.is_api_supported = [](const clap_plugin_t *, const char *, bool floating) { return floating; },
+	.create = [](const clap_plugin_t *plugin, const char *, bool) {
+		auto &value = instance(plugin);
+		if (value.editorCreated) return false;
+		value.editorCreated = true;
+		return true;
+	},
+	.destroy = [](const clap_plugin_t *plugin) { instance(plugin).editorCreated = false; },
+	.show = [](const clap_plugin_t *plugin) {
+		auto &value = instance(plugin);
+		const bool canShow = value.editorCreated && value.editorShowAttempted;
+		value.editorShowAttempted = true;
+		return canShow;
+	},
+	.hide = [](const clap_plugin_t *) { return true; },
+};
 
 const void *extension(const clap_plugin_t *, const char *id)
 {
@@ -113,6 +132,7 @@ const void *extension(const clap_plugin_t *, const char *id)
 	if (std::strcmp(id, CLAP_EXT_AUDIO_PORTS) == 0) return &audioPorts;
 	if (std::strcmp(id, CLAP_EXT_LATENCY) == 0) return &latencyExtension;
 	if (std::strcmp(id, CLAP_EXT_STATE) == 0) return &stateExtension;
+	if (std::strcmp(id, CLAP_EXT_GUI) == 0) return &guiExtension;
 	return nullptr;
 }
 

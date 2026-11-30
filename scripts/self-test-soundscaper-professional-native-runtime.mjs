@@ -131,6 +131,13 @@ async function isolatedProfessionalPeerSmoke(roots_, target_) {
 		fixture.path, 48_000, 256, 'clap', descriptions[0].stableId, context,
 	);
 	try {
+		const windowCapability = `fixture_editor.${'a'.repeat(64)}`;
+		assert(!await plugin.openPluginVendorWindow(instance, windowCapability),
+			'The fixture should refuse its first editor show.');
+		assert(await plugin.openPluginVendorWindow(instance, windowCapability),
+			'The fixture could not recreate its editor after the refused show.');
+		assert(await plugin.closePluginVendorWindow(instance, windowCapability),
+			'The recreated fixture editor could not be closed.');
 		const input = [Float32Array.of(1, 2, -3, 0.5), Float32Array.of(-1, 4, 0.25, 8)];
 		const first = [new Float32Array(4), new Float32Array(4)];
 		const second = [new Float32Array(4), new Float32Array(4)];

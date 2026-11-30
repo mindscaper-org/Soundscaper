@@ -345,8 +345,11 @@ public:
 		const char *api = CLAP_WINDOW_API_X11;
 #endif
 		if (!guiExtension->is_api_supported(plugin, api, true)
-			|| !guiExtension->create(plugin, api, true)
-			|| !guiExtension->show(plugin)) return SOUNDSCAPER_PRO_UNSUPPORTED;
+			|| !guiExtension->create(plugin, api, true)) return SOUNDSCAPER_PRO_UNSUPPORTED;
+		if (!guiExtension->show(plugin)) {
+			guiExtension->destroy(plugin);
+			return SOUNDSCAPER_PRO_UNSUPPORTED;
+		}
 		guiOpen = true;
 		return SOUNDSCAPER_PRO_OK;
 	}
