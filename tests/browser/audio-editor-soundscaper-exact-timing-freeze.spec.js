@@ -32,6 +32,7 @@ import {
 } from './audio-editor-test-helpers.js';
 import { createDeterministicAvFixture } from './fixtures/deterministic-av-media.js';
 import { SOUNDSCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
+import { observeTracktionRenders } from './helpers/tracktion-render-observation.js';
 
 const WEBKIT_AV_IMPORT_DEFERRED = 'Playwright WebKit rejects the IndexedDB Blob write that persists an imported A/V source.';
 const FREEZE_SAMPLE_RATE = 48_000;
@@ -77,10 +78,11 @@ test.describe('Soundscaper exact timing and freeze workflows', () => {
 		expect(clientErrors).toEqual([]);
 	});
 
-	test('freezes native AudioWorklet PCM with zero-boundary PDC and an exact insert tail', async ({ page }) => {
+	test('freezes Tracktion PCM with zero-boundary PDC and an exact insert tail', async ({ page }) => {
 		test.setTimeout(90_000);
 		await disableNativeSavePicker(page);
 		await disableOpfsForRawPcmEvidence(page);
+		await observeTracktionRenders(page);
 		const clientErrors = collectClientErrors(page);
 		const editor = await bootEditor(page, '/embed/en/');
 		await chooseCommandAction(page, editor, 'Edit', 'Preferences');
@@ -135,16 +137,16 @@ test.describe('Soundscaper exact timing and freeze workflows', () => {
 		await closeDialog(delay);
 		await closeEffectsPanel(effectsPanel);
 
-		await installNativeFreezeObservation(page);
+		const renderedBefore = await page.evaluate(() => globalThis.tracktionRenderRanges.length);
 		const freezeHistory = await openHistoryPanel(page, editor);
 		const historyBefore = await freezeHistory.locator('[data-history-list] > li').count();
 		await freezeSelectedTrack(page, editor, freezeHistory, historyBefore);
 		await chooseFileAction(page, editor, 'Save project');
 		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 
-		const [pcm, nativeRender] = await Promise.all([
+		const [pcm, renderRanges] = await Promise.all([
 			readFrozenRawPcm(page, projectId, trackId),
-			readNativeFreezeObservation(page),
+			page.evaluate(offset => globalThis.tracktionRenderRanges.slice(offset), renderedBefore),
 		]);
 		// Decoders disagree by a frame on the same encoded input - firefox returns 257
 		// frames where chromium returns 256 - so the fixture's frame count is a floor
@@ -180,16 +182,7 @@ test.describe('Soundscaper exact timing and freeze workflows', () => {
 		expect(Math.round(pcm.effects[1].params.time * FREEZE_SAMPLE_RATE))
 			.toBe(FREEZE_DELAY_FRAMES);
 
-		expect(nativeRender.renderStarts).toBe(1);
-		expect(nativeRender.contexts).toContainEqual({
-			numberOfChannels: 1,
-			length: expectedFrameCount + FREEZE_INSERT_LATENCY_FRAMES,
-			sampleRate: FREEZE_SAMPLE_RATE,
-		});
-		expect(nativeRender.workletProcessors).toEqual([
-			'kw-audio-dynamics',
-			'kw-audio-delay',
-		]);
+		expect(renderRanges).toEqual([{ start: 0, end: expectedFrameCount }]);
 
 		const expected = Array.from({ length: expectedFrameCount }, (_, frame) => Math.fround(
 			(frame < inputFrames ? input[frame] * 0.5 : 0)
@@ -325,62 +318,6 @@ async function disableOpfsForRawPcmEvidence(page) {
 			value: undefined,
 		});
 	});
-}
-
-async function installNativeFreezeObservation(page) {
-	await page.evaluate(() => {
-		const NativeOfflineAudioContext = globalThis.OfflineAudioContext;
-		const NativeAudioWorkletNode = globalThis.AudioWorkletNode;
-		if (typeof NativeOfflineAudioContext !== 'function') {
-			throw new Error('Chromium did not expose OfflineAudioContext for the freeze regression.');
-		}
-		if (typeof NativeAudioWorkletNode !== 'function') {
-			throw new Error('Chromium did not expose AudioWorkletNode for the freeze regression.');
-		}
-		const observation = {
-			contexts: [],
-			renderStarts: 0,
-			workletProcessors: [],
-		};
-		globalThis.__soundscaperNativeFreezeObservation = observation;
-		const ObservedOfflineAudioContext = new Proxy(NativeOfflineAudioContext, {
-			construct(target, argumentsList) {
-				const context = Reflect.construct(target, argumentsList, target);
-				observation.contexts.push({
-					numberOfChannels: context.destination.channelCount,
-					length: context.length,
-					sampleRate: context.sampleRate,
-				});
-				const nativeStartRendering = context.startRendering.bind(context);
-				context.startRendering = (...argumentsValue) => {
-					observation.renderStarts += 1;
-					return nativeStartRendering(...argumentsValue);
-				};
-				return context;
-			},
-		});
-		const ObservedAudioWorkletNode = new Proxy(NativeAudioWorkletNode, {
-			construct(target, argumentsList) {
-				const node = Reflect.construct(target, argumentsList, target);
-				observation.workletProcessors.push(String(argumentsList[1]));
-				return node;
-			},
-		});
-		Object.defineProperty(globalThis, 'OfflineAudioContext', {
-			configurable: true,
-			value: ObservedOfflineAudioContext,
-			writable: true,
-		});
-		Object.defineProperty(globalThis, 'AudioWorkletNode', {
-			configurable: true,
-			value: ObservedAudioWorkletNode,
-			writable: true,
-		});
-	});
-}
-
-async function readNativeFreezeObservation(page) {
-	return page.evaluate(() => structuredClone(globalThis.__soundscaperNativeFreezeObservation));
 }
 
 async function readFrozenRawPcm(page, projectId, trackId,
