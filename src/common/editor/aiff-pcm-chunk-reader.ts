@@ -427,31 +427,38 @@ function decodeInterleavedPcm(
 		{ length: descriptor.channelCount },
 		() => new Float32Array(frameCount),
 	);
+	const { sampleFormat, littleEndian = false, channelCount, bytesPerSample, blockAlign } = descriptor;
+	if (sampleFormat === 'int24') {
+		const highByte = littleEndian ? 2 : 0;
+		const lowByte = littleEndian ? 0 : 2;
+		for (let channel = 0; channel < channelCount; channel += 1) {
+			const output = channels[channel]!;
+			let offset = channel * bytesPerSample;
+			for (let frame = 0; frame < frameCount; frame += 1, offset += blockAlign) {
+				const word = (bytes[offset + highByte]! << 16) | (bytes[offset + 1]! << 8) | bytes[offset + lowByte]!;
+				output[frame] = ((word << 8) >> 8) / 0x800000;
+			}
+		}
+		return Object.freeze(channels);
+	}
 	const view = dataView(bytes);
 	let offset = 0;
 	for (let frame = 0; frame < frameCount; frame += 1) {
-		for (let channel = 0; channel < descriptor.channelCount; channel += 1) {
-			channels[channel]![frame] = readSample(view, offset, descriptor.sampleFormat, descriptor.littleEndian ?? false);
-			offset += descriptor.bytesPerSample;
+		for (let channel = 0; channel < channelCount; channel += 1) {
+			channels[channel]![frame] = readSample(view, offset, sampleFormat, littleEndian);
+			offset += bytesPerSample;
 		}
 	}
 	return Object.freeze(channels);
 }
 
-function readSample(view: DataView, offset: number, format: AiffPcmSampleFormat, littleEndian: boolean): number {
+function readSample(view: DataView, offset: number, format: Exclude<AiffPcmSampleFormat, 'int24'>, littleEndian: boolean): number {
 	if (format === 'float32' || format === 'float64') {
 		const value = Math.fround(format === 'float32' ? view.getFloat32(offset, false) : view.getFloat64(offset, false));
 		return Number.isFinite(value) ? value : 0;
 	}
 	if (format === 'int8') return view.getInt8(offset) / 0x80;
 	if (format === 'int16') return view.getInt16(offset, littleEndian) / 0x8000;
-	if (format === 'int24') {
-		let value = (view.getUint8(offset + (littleEndian ? 2 : 0)) << 16)
-			| (view.getUint8(offset + 1) << 8)
-			| view.getUint8(offset + (littleEndian ? 0 : 2));
-		if ((value & 0x800000) !== 0) value |= 0xff000000;
-		return value / 0x800000;
-	}
 	return view.getInt32(offset, littleEndian) / 0x80000000;
 }
 
