@@ -187,13 +187,13 @@ async function importScapeProjectAttempt(input, store, options, remapAllSources)
 				entryByName,
 				expandedByteBudget,
 				manifest,
-				projectText,
+				projectDocument, projectText,
 			} = await readScapeArchiveEnvelope(entries, options.archiveLimits || {}, signal, assetExtension?.assetKinds, isDesktopScapeArchiveByteSource(input), { confirmFileSizeWarning: options.confirmFileSizeWarning, assertCurrent: options.assertCurrent });
 			const audioChunkBudget = new ScapeAudioChunkBudget();
 			const projectBytes = TEXT_ENCODER.encode(projectText);
 			verifyScapeAssetBytes(projectBytes, manifest.project, 'project document');
 			throwIfScapeAborted(signal);
-			const loaded = loadScapeProjectDocument(projectText, manifest.project, options);
+			const loaded = loadScapeProjectDocument(projectDocument, manifest.project, options);
 			if (loaded.readOnly) {
 				return { project: loaded.project, manifest, readOnly: true, reason: loaded.reason, collision: null };
 			}
@@ -493,11 +493,11 @@ export async function inspectScapeProject(input, store = null, options = {}, ret
 	const signal = options.signal;
 	const assetExtension = resolveScapeProjectAssetExtension(options.projectAssetExtension);
 	return withScapeProjectInput(input, signal, async (entries) => {
-		const { manifest, projectText } = await readScapeArchiveEnvelope(entries,
+		const { manifest, projectDocument, projectText } = await readScapeArchiveEnvelope(entries,
 			options.archiveLimits || {}, signal, assetExtension?.assetKinds, isDesktopScapeArchiveByteSource(input), { confirmFileSizeWarning: options.confirmFileSizeWarning, assertCurrent: options.assertCurrent });
 		verifyScapeAssetBytes(TEXT_ENCODER.encode(projectText), manifest.project, 'project document');
 		throwIfScapeAborted(signal);
-		const loaded = loadScapeProjectDocument(projectText, manifest.project, options);
+		const loaded = loadScapeProjectDocument(projectDocument, manifest.project, options);
 		if (!loaded.readOnly) {
 			assetExtension?.validateImportAssets(loaded.project, manifest);
 			indexScapeProjectAssets(loaded.project, manifest, {

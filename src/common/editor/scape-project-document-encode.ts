@@ -294,6 +294,8 @@ export function admitBinary(byteLength: number, budget: Pick<BinaryBudget, 'limi
 }
 
 function encodeBase64(bytes: Uint8Array): string {
+	const native = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
+	if (typeof native === 'function') return native.call(bytes);
 	let output = '';
 	for (let index = 0; index < bytes.length; index += 3) {
 		const first = bytes[index] ?? 0;

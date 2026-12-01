@@ -18,7 +18,7 @@ import { SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../src/common/editor/project-
 import { copyFutureScapeArchive } from '../src/common/editor/scape-archive-copy.ts';
 import { createScapeArchiveByteSource } from '../src/common/scape/archive-byte-source.ts';
 import { digestBytes as digestScapeBytes } from '../src/common/media/bytes.ts';
-import { exportScapeProject } from '../src/common/editor/scape-project.js';
+import { exportScapeProject, importScapeProject, inspectScapeProject } from '../src/common/editor/scape-project.js';
 import { createProjectStore } from '../src/common/editor/storage.js';
 import {
 	rewriteScapeManifest,
@@ -26,6 +26,30 @@ import {
 } from './helpers/scape-archive-rewrite.js';
 
 const SOURCE_ID = 'copy-audio-source';
+
+test('Scape inspection, import and opaque copy each parse project metadata once', async (context) => {
+	const current = await currentArchive(context);
+	const future = await futureArchive(context);
+	const originalParse = JSON.parse;
+	let projectParses = 0;
+	context.mock.method(JSON, 'parse', (text: string) => {
+		if (text.startsWith('{') && text.includes(`"id":"${SOURCE_ID}"`) && !text.includes('"format":"scape-project"')) {
+			projectParses += 1;
+		}
+		return originalParse(text) as unknown;
+	});
+	const options = {
+		currentProjectSchemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
+		loadProject: (project: unknown) => ({ project: project as Record<string, unknown>, readOnly: false }),
+	};
+
+	assert.equal((await inspectScapeProject(current, null, options)).readOnly, false);
+	assert.equal(projectParses, 1);
+	assert.equal((await importScapeProject(current, null, { ...options, readDocumentOnly: true })).readOnly, false);
+	assert.equal(projectParses, 2);
+	assert.equal((await collectCopy(future)).result.schemaVersion, 2);
+	assert.equal(projectParses, 3);
+});
 
 test('a future Soundscaper v2 archive copies byte-for-byte from Blob and byte-source inputs', async (context) => {
 	const future = await futureArchive(context);

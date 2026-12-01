@@ -172,6 +172,17 @@ export function parseScapeProjectDocument(
 	return parsed;
 }
 
+/** Restore binary values in archive JSON that already passed structural admission. */
+export function decodeParsedScapeProjectDocument(
+	parsed: unknown,
+	currentProjectSchemaFamily: ProjectSchemaFamily,
+): unknown {
+	if (hasBaselineProjectIdentity(parsed, currentProjectSchemaFamily)) {
+		decodeCurrentProject(parsed, SCAPE_PROJECT_BINARY_HARD_LIMITS);
+	}
+	return parsed;
+}
+
 /** Parse bounded inert JSON without activating any family-owned binary extension. */
 export function parseOpaqueScapeProjectDocument(
 	text: string,

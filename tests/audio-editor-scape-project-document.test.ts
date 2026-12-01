@@ -30,6 +30,27 @@ const EXPECTED_HARD_LIMITS = Object.freeze({
 	maximumTraversalDepth: 128,
 });
 
+test('the native Base64 encoder and the portable encoder produce identical Scape JSON', (context) => {
+	const prototype = Uint8Array.prototype as Uint8Array & { toBase64: () => string };
+	const native = prototype.toBase64;
+	if (typeof native !== 'function') return context.skip('Requires the native Uint8Array Base64 encoder.');
+	const encoder = context.mock.method(prototype, 'toBase64', function (this: Uint8Array): string {
+		return native.call(this);
+	});
+	const { serialize } = codecFunctions();
+	const input = currentProject({ payloads: [Uint8Array.of(254), Uint8Array.of(5, 6), Uint8Array.of(1, 2, 3)] });
+	const nativeText = serialize(input);
+	assert.equal(encoder.mock.callCount(), 3);
+	encoder.mock.restore();
+	const descriptor = Object.getOwnPropertyDescriptor(prototype, 'toBase64')!;
+	try {
+		Object.defineProperty(prototype, 'toBase64', { ...descriptor, value: undefined });
+		assert.equal(serialize(input), nativeText);
+	} finally {
+		Object.defineProperty(prototype, 'toBase64', descriptor);
+	}
+});
+
 test('published binary fields retain exact bytes and archive limits through private copies', () => {
 	const storage = Uint8Array.of(255, 0, 128, 255);
 	const buffer = Uint8Array.of(7, 13).buffer;
