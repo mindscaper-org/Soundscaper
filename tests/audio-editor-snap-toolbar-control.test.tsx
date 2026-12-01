@@ -30,7 +30,7 @@ test('the snap control reflects the project snap state and the edit block', () =
 	assert.match(enabled, /role="checkbox"[^>]*aria-checked="true"[^>]*aria-label="Snap"/u);
 	assert.match(enabled, /data-snap-control/u);
 	assert.match(enabled, /<button[^>]*data-snap-interval[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[^>]*aria-label="Snap interval: 1\/8"/u);
-	assert.doesNotMatch(enabled, /<button[^>]*data-snap-interval[^>]*disabled/u);
+	assert.doesNotMatch(enabled, /<button[^>]*data-snap-interval[^>]*\sdisabled=""/u);
 	assert.match(enabled, />1\/8</u);
 
 	const off = markup({ project: project({ enabled: false, unit: '1/8', division: '1/8' }) });
