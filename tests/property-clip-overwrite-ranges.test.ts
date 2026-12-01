@@ -3,7 +3,7 @@
 /**
  * Property coverage for what an overwrite removes and what survives it.
  *
- * These three helpers decide, before a single clip is written, which spans of
+ * These helpers decide, before a single clip is written, which spans of
  * existing material an edit keeps. Their whole value is that the answer does
  * not depend on the order the cuts arrive in, so they are exercised against a
  * frame-by-frame model over generated layouts rather than worked examples.
@@ -14,11 +14,12 @@ import test from 'node:test';
 
 import fc from 'fast-check';
 
+import { assertNonOverlappingClips } from '../src/common/editor/commands/clip-overwrite-ranges.js';
 import {
-	appendOverwriteCut,
-	assertNonOverlappingClips,
-	remainingClipRanges,
-} from '../src/common/editor/commands/clip-overwrite-ranges.js';
+	createOverwriteCutCatalog,
+	mergeOverwriteCuts,
+	remainingRangesAfterCuts,
+} from '../src/common/editor/commands/overwrite-intervals.ts';
 
 const SEED = 20_260_906;
 const RUNS = 200;
@@ -43,6 +44,12 @@ const spansArbitrary = fc.array(spanArbitrary, { minLength: 0, maxLength: 8, siz
 
 function endFrameOf(span: Span): number {
 	return span.timelineStartFrame + span.durationFrames;
+}
+
+function remainingClipRanges(clip: Span, cuts: readonly Span[]): Range[] {
+	const merged = mergeOverwriteCuts(cuts.map(cut => [cut.timelineStartFrame, endFrameOf(cut)]));
+	return remainingRangesAfterCuts(clip.timelineStartFrame, endFrameOf(clip), merged)
+		?? [[clip.timelineStartFrame, endFrameOf(clip)]];
 }
 
 /** The surviving spans, worked out one frame at a time. */
@@ -70,7 +77,7 @@ function overlaps(first: Span, second: Span): boolean {
 test('the surviving ranges are exactly the frames no cut covers', () => {
 	fc.assert(
 		fc.property(spanArbitrary, spansArbitrary, (clip, cuts) => {
-			const ranges = remainingClipRanges(clip, cuts) as unknown as Range[];
+			const ranges = remainingClipRanges(clip, cuts);
 			assert.deepEqual(ranges, modelRemainingRanges(clip, cuts));
 			let previousEnd = clip.timelineStartFrame;
 			for (const [startFrame, endFrame] of ranges) {
@@ -98,7 +105,7 @@ test('the surviving ranges do not depend on the order the cuts arrive in', () =>
 test('cutting what already survived removes nothing further', () => {
 	fc.assert(
 		fc.property(spanArbitrary, spansArbitrary, (clip, cuts) => {
-			for (const [startFrame, endFrame] of remainingClipRanges(clip, cuts) as unknown as Range[]) {
+			for (const [startFrame, endFrame] of remainingClipRanges(clip, cuts)) {
 				const survivor: Span = { timelineStartFrame: startFrame, durationFrames: endFrame - startFrame };
 				assert.deepEqual(
 					remainingClipRanges(survivor, cuts),
@@ -111,7 +118,7 @@ test('cutting what already survived removes nothing further', () => {
 	);
 });
 
-test('a track collects each distinct cut once, in span order', () => {
+test('a track queues each distinct cut once and prepares the union of its cut spans', () => {
 	fc.assert(
 		fc.property(
 			fc.array(fc.tuple(fc.constantFrom('track-a', 'track-b'), spanArbitrary), {
@@ -120,34 +127,28 @@ test('a track collects each distinct cut once, in span order', () => {
 				size: 'max',
 			}),
 			(appends) => {
-				const cutsByTrackId = new Map<string, Span[]>();
+				const catalog = createOverwriteCutCatalog();
 				const seen = new Map<string, Set<string>>();
 				for (const [trackId, span] of appends) {
 					const key = `${String(span.timelineStartFrame)}:${String(endFrameOf(span))}`;
 					const known = seen.get(trackId) ?? new Set<string>();
-					const before = JSON.stringify(cutsByTrackId.get(trackId) ?? []);
-					const added = appendOverwriteCut(cutsByTrackId, trackId, span) as boolean;
-					assert.equal(added, !known.has(key), `appending ${key} to ${trackId} reported the wrong novelty`);
-					if (!added) {
-						assert.equal(JSON.stringify(cutsByTrackId.get(trackId)), before, 'a duplicate changes nothing');
-					}
+					const before = catalog.pending.length;
+					catalog.append(trackId, [span.timelineStartFrame, endFrameOf(span)]);
+					assert.equal(catalog.pending.length - before, known.has(key) ? 0 : 1);
 					known.add(key);
 					seen.set(trackId, known);
 				}
-				for (const [trackId, cuts] of cutsByTrackId) {
-					const keys = cuts.map((cut) => `${String(cut.timelineStartFrame)}:${String(endFrameOf(cut))}`);
-					assert.deepEqual(new Set(keys), seen.get(trackId), 'the track holds exactly the distinct cuts');
-					assert.equal(keys.length, new Set(keys).size, 'and holds none of them twice');
-					for (let index = 1; index < cuts.length; index += 1) {
-						const previous = cuts[index - 1];
-						const current = cuts[index];
-						assert.ok(
-							previous.timelineStartFrame < current.timelineStartFrame
-								|| (previous.timelineStartFrame === current.timelineStartFrame
-									&& endFrameOf(previous) <= endFrameOf(current)),
-							'cuts stay ordered by start then end',
-						);
-					}
+				for (const [trackId, expected] of seen) {
+					const keys = catalog.pending.filter(entry => entry.trackId === trackId)
+						.map(({ cut }) => `${String(cut[0])}:${String(cut[1])}`);
+					assert.deepEqual(new Set(keys), expected);
+					assert.equal(keys.length, expected.size);
+					const cuts = catalog.prepare(trackId);
+					assert.ok(cuts);
+					assert.ok(cuts.every((cut, index) => !index || cuts[index - 1]![1] < cut[0]));
+					const spans = appends.filter(([id]) => id === trackId).map(([, span]) => span);
+					assert.deepEqual(remainingRangesAfterCuts(0, 400, cuts),
+						modelRemainingRanges({ timelineStartFrame: 0, durationFrames: 400 }, spans));
 				}
 			},
 		),
