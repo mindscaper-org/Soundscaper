@@ -18,11 +18,13 @@ const tones = [330, 660].map((frequency, index) => createWavFixture({
 async function installParallelStackProbe(page) {
 	await page.addInitScript(() => {
 		const probe = { workers: [], generations: [], errors: [] };
+		let nextThreadId = 0;
 		Object.defineProperty(globalThis, '__parallelStackProbe', { configurable: true, value: probe });
 		const NativeWorker = globalThis.Worker;
 		globalThis.Worker = class extends NativeWorker {
 			constructor(url, options) {
 				super(url, options);
+				this.threadId = nextThreadId++;
 				this.parallelStackRecord = null;
 				this.addEventListener('message', ({ data }) => {
 					const record = this.parallelStackRecord;
@@ -40,7 +42,7 @@ async function installParallelStackProbe(page) {
 				if (message?.type === 'prepare' && message.shared?.control instanceof SharedArrayBuffer
 					&& message.plan?.tasks && Number.isInteger(message.workerIndex)) {
 					this.parallelStackRecord = {
-						generation: message.shared.geometry.generation, workerIndex: message.workerIndex,
+						generation: message.shared.geometry.generation, workerIndex: message.workerIndex, threadId: this.threadId,
 						ready: false, started: false, stopped: false, terminated: false,
 					};
 					probe.workers.push(this.parallelStackRecord);
@@ -282,14 +284,21 @@ test('browser effect stacks process in parallel through a main-thread stall and 
 	expect(stall.before).toHaveLength(2);
 	for (let worker = 0; worker < 2; worker += 1) expect(stall.after[worker] - stall.before[worker]).toBeGreaterThan(10);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => globalThis.__parallelStackProbe.workers.every((worker) => worker.terminated))).toBe(true);
+	await expect.poll(() => page.evaluate(() => globalThis.__parallelStackProbe.workers.every((worker) => worker.stopped || worker.terminated))).toBe(true);
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => {
 		const probe = globalThis.__parallelStackProbe;
 		return probe.generations.length === 2 && probe.workers.slice(2).filter((worker) => worker.ready && worker.started).length === 2
 			&& probe.signal().peak > 0.05;
 	}), { timeout: 20_000 }).toBe(true);
+	const workers = await page.evaluate(() => globalThis.__parallelStackProbe.workers);
+	for (const worker of workers.slice(0, 2)) {
+		const replacement = workers.slice(2).find(candidate => candidate.workerIndex === worker.workerIndex);
+		expect(replacement?.threadId === worker.threadId).toBe(!worker.terminated);
+	}
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__parallelStackProbe.workers.slice(2).every(worker => worker.terminated)),
+		{ timeout: 15_000 }).toBe(true);
 	expect(await page.evaluate(() => globalThis.__parallelStackProbe.errors)).toEqual([]);
 	expect(errors).toEqual([]);
 });
