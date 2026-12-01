@@ -243,7 +243,7 @@ export interface EnginePublicApi {
 	 */
 	decodeAudioData(
 		data: ArrayBuffer | Blob,
-		options?: Readonly<{ sampleRate?: number | null }>,
+		options?: Readonly<{ sampleRate?: number | null; signal?: AbortSignal }>,
 	): Promise<AudioBuffer>;
 	/** Pass null to release the explicit clock and follow the project when the context is idle. */
 	getAudioContext(options?: Readonly<{ resume?: boolean; sampleRate?: number | null }>): Promise<EngineAudioContext>;
