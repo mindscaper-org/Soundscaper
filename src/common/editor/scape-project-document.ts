@@ -386,6 +386,8 @@ function validateCanonicalBase64(value: string, expectedBytes: number): void {
 }
 
 function decodeBase64(value: string, byteLength: number): Uint8Array {
+	const native = (Uint8Array as typeof Uint8Array & { fromBase64?: (value: string) => Uint8Array }).fromBase64;
+	if (typeof native === 'function') return native.call(Uint8Array, value);
 	const output = new Uint8Array(byteLength);
 	let offset = 0;
 	for (let index = 0; index < value.length; index += 4) {
