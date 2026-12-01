@@ -371,12 +371,38 @@ export async function inspectDeliveryFile(
 	name: string,
 	assertFence: (operation: string) => void = () => undefined,
 ): Promise<SoundscaperDeliveryFileInspection | null> {
+	return inspectDeliveryFileHandle(root, name, assertFence);
+}
+
+/** Re-establish the publication barrier before settling a prepared journal. */
+export async function syncSoundscaperRecoveredDelivery(
+	root: SoundscaperDeliveryRoot,
+	name: string,
+	expected: SoundscaperDeliveryFileInspection,
+	assertFence: (operation: string) => void = () => undefined,
+): Promise<void> {
+	if (process.platform !== 'win32') {
+		await syncSoundscaperDeliveryRootDirectory(root, assertFence);
+		return;
+	}
+	// Windows flushes hard-link metadata through the file handle, as in native publication.
+	const inspected = await inspectDeliveryFileHandle(root, name, assertFence, expected);
+	if (inspected === null) throw new Error('The delivery artifact disappeared before its durability barrier.');
+}
+
+async function inspectDeliveryFileHandle(
+	root: SoundscaperDeliveryRoot,
+	name: string,
+	assertFence: (operation: string) => void,
+	flushExpected?: SoundscaperDeliveryFileInspection,
+): Promise<SoundscaperDeliveryFileInspection | null> {
 	let handle: FileHandle;
 	try {
-		handle = await open(
-			await rootFile(root, name, assertFence),
-			constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
-		);
+		const path = await rootFile(root, name, assertFence);
+		if (flushExpected && await realpath(path) !== path) {
+			throw new Error('The delivery artifact changed before its durability barrier.');
+		}
+		handle = await open(path, (flushExpected ? constants.O_RDWR : constants.O_RDONLY) | (constants.O_NOFOLLOW ?? 0));
 	} catch (error) {
 		if (hasCode(error, 'ENOENT')) return null;
 		throw error;
@@ -401,9 +427,19 @@ export async function inspectDeliveryFile(
 		if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size
 			|| BigInt(offset) !== after.size) throw new Error('The delivery artifact changed during inspection.');
 		if (after.size > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError('The delivery artifact is too large to inspect safely.');
-		return Object.freeze({
+		const inspection = Object.freeze({
 			byteLength: Number(after.size), sha256: digest.digest('hex'), ...fileIdentity(after),
 		});
+		if (flushExpected) {
+			if (!sameDeliveryFileIdentity(inspection, flushExpected)
+				|| inspection.byteLength !== flushExpected.byteLength || inspection.sha256 !== flushExpected.sha256
+				|| before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) {
+				throw new Error('The delivery artifact changed before its durability barrier.');
+			}
+			await handle.sync();
+			assertFence('directory-sync');
+		}
+		return inspection;
 	} finally { await handle.close(); assertFence('inspect-close'); }
 }
 

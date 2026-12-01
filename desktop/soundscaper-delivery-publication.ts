@@ -12,7 +12,7 @@ import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import {
 	sameDeliveryFileIdentity,
 	SoundscaperDeliveryRootStore,
-	syncSoundscaperDeliveryRootDirectory,
+	syncSoundscaperRecoveredDelivery,
 	type SoundscaperDeliveryRoot,
 	type SoundscaperDeliveryFileInspection,
 	type SoundscaperDeliveryWrite,
@@ -179,11 +179,10 @@ export class SoundscaperDeliveryPublication {
 			await this.#failRecovery(row, root, 'publication-conflict');
 			return;
 		}
-		const exactPublished = exactJournalArtifact(published, journal)
-			&& sameDeliveryFileIdentity(published!, rowIdentity(row));
-		if (exactPublished) {
+		if (published && exactJournalArtifact(published, journal)
+			&& sameDeliveryFileIdentity(published, rowIdentity(row))) {
 			if (journal.phase === 'prepared') {
-				await syncSoundscaperDeliveryRootDirectory(root, this.#fileFence);
+				await syncSoundscaperRecoveredDelivery(root, String(journal.final_name), published, this.#fileFence);
 				this.#repository.markPublished(row.job_id);
 			}
 			if (!await this.#retireRecoveryStage(row, root, journalResult(journal, row).report)) return;
@@ -233,11 +232,10 @@ export class SoundscaperDeliveryPublication {
 		if (!journal) return;
 		const published = await this.#filesystem.inspectFinal(root, String(journal.final_name), this.#fileFence);
 		const row = this.#repository.row(jobId);
-		const exactPublished = exactJournalArtifact(published, journal)
-			&& sameDeliveryFileIdentity(published!, rowIdentity(row));
-		if (exactPublished) {
+		if (published && exactJournalArtifact(published, journal)
+			&& sameDeliveryFileIdentity(published, rowIdentity(row))) {
 			if (journal.phase === 'prepared') {
-				await syncSoundscaperDeliveryRootDirectory(root, this.#fileFence);
+				await syncSoundscaperRecoveredDelivery(root, String(journal.final_name), published, this.#fileFence);
 				this.#repository.markPublished(jobId);
 			}
 			await this.removeRecordedPartial(row, root, write);
