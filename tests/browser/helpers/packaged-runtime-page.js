@@ -16,16 +16,21 @@ export function usesPackagedRuntimeDiagnosticPage(file) {
 
 /** Configure the disposable test profile before workflows can close projects. */
 export async function preparePackagedRuntimeSavingPreferences(page) {
-	await page.getByRole('menubar', { name: 'Application menu', exact: true })
-		.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-	await page.getByRole('menu', { name: 'Edit', exact: true })
-		.getByRole('menuitem', { name: /^Preferences(?:\s|$)/u }).click();
+	const action = { timeout: 30_000 };
+	const edit = page.getByRole('menubar', { name: 'Application menu', exact: true })
+		.getByRole('menuitem', { name: 'Edit', exact: true });
+	await edit.focus(action);
+	await edit.press('Enter', action);
+	const settings = page.getByRole('menu', { name: 'Edit', exact: true })
+		.getByRole('menuitem', { name: /^Preferences(?:\s|$)/u });
+	await settings.focus(action);
+	await settings.press('Enter', action);
 	const preferences = page.getByRole('dialog', { name: 'Editor preferences', exact: true });
-	await preferences.getByRole('tab', { name: /General$/u }).click();
+	await preferences.getByRole('tab', { name: /General$/u }).click(action);
 	await preferences.getByRole('group', { name: 'Ask to save projects when closing', exact: true })
-		.getByRole('button').click();
-	await page.getByRole('option', { name: 'Off', exact: true }).click();
-	await preferences.getByRole('button', { name: 'Close', exact: true }).last().click();
+		.getByRole('button').click(action);
+	await page.getByRole('option', { name: 'Off', exact: true }).click(action);
+	await preferences.getByRole('button', { name: 'Close', exact: true }).last().click(action);
 }
 
 export async function bypassPackagedRuntimeServiceWorker(context, page) {

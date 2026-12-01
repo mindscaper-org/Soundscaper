@@ -10,12 +10,14 @@ import { DesktopSettingsStore } from '../desktop/settings.js';
 import { ReleaseChecker } from '../desktop/update-check.ts';
 import { seedDesktopNightlyPackagedLocale } from '../scripts/lib/desktop-nightly-tests-packaged-runtime.mjs';
 
-test('disposable nightly profiles disable automatic update dialogs without changing desktop defaults', async context => {
+test('disposable nightly profiles avoid update dialogs and host plug-in discovery', async context => {
 	const profile = await mkdtemp(join(tmpdir(), 'nightly-dialogs-'));
 	context.after(() => rm(profile, { recursive: true, force: true }));
 	await seedDesktopNightlyPackagedLocale(profile);
 	const settings = new DesktopSettingsStore(join(profile, 'desktop-settings.json'));
-	assert.equal((await settings.load(['de-DE'])).updatesEnabled, false);
+	const nightly = await settings.load(['de-DE']);
+	assert.equal(nightly.updatesEnabled, false);
+	assert.equal(nightly.nativePluginDiscoveryEnabled, false);
 	let requests = 0;
 	const checker = new ReleaseChecker({
 		currentVersion: '1.0.0-rc.Nov.9.a', settings,
@@ -29,5 +31,7 @@ test('disposable nightly profiles disable automatic update dialogs without chang
 	assert.deepEqual(await checker.check({ manual: true }), { status: 'current' });
 	assert.equal(requests, 1, 'manual update checks remain available');
 	const ordinary = new DesktopSettingsStore(join(profile, 'ordinary-settings.json'));
-	assert.equal((await ordinary.load(['en'])).updatesEnabled, true);
+	const defaults = await ordinary.load(['en']);
+	assert.equal(defaults.updatesEnabled, true);
+	assert.equal(defaults.nativePluginDiscoveryEnabled, true);
 });
