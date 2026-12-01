@@ -106,3 +106,17 @@ test('unaligned PCM destinations preserve sample values and byte guards', () => 
 		assert.deepEqual([...backing.subarray(17)], new Array(6).fill(0x7f));
 	}
 });
+
+test('mono and stereo writes preserve sequential reads of overlapping input and output', () => {
+	if (new Uint8Array(Uint32Array.of(1).buffer)[0] !== 1) return;
+	const mono = Float32Array.of(-0, 0.25, 0.5, 0.75);
+	writeInterleavedFloat32Pcm(new Uint8Array(mono.buffer), [mono.subarray(0, 3)], {
+		destinationFrameOffset: 1, nonFinite: 'preserve',
+	});
+	assert.deepEqual(mono, Float32Array.of(-0, -0, -0, -0));
+	const stereo = Float32Array.of(Number.POSITIVE_INFINITY, 0.25, 0.5, 0.75);
+	writeInterleavedFloat32Pcm(new Uint8Array(stereo.buffer), [stereo.subarray(0, 2), stereo.subarray(0, 2)], {
+		nonFinite: 'zero',
+	});
+	assert.deepEqual(stereo, new Float32Array(4));
+});
