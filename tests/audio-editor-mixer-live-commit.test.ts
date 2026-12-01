@@ -146,6 +146,7 @@ test('committing beneath an authored Read lane restores its future events withou
 	f.controller.actions.edit.commit({ type: 'automation-lane/set', laneId: lane.id, expected: null, lane }); await settle(3);
 	await f.controller.actions.transport.playPause();
 	const source = f.context.bufferSources.at(-1); assert.ok(source);
+	const start = f.engine.getPlaybackAudibleStartTime(); assert.ok(start !== null);
 	const restores: unknown[] = [], restore = f.engine.restoreScheduledAutomationLane.bind(f.engine);
 	f.engine.restoreScheduledAutomationLane = value => { restores.push(value); return restore(value); };
 	f.context.currentTime = .6;
@@ -153,7 +154,7 @@ test('committing beneath an authored Read lane restores its future events withou
 	f.controller.actions.mixer.commitParameterGesture(MASTER, .6); await settle(3);
 	assert.equal(f.context.bufferSources.at(-1), source);
 	assert.deepEqual(restores, [lane]);
-	assert.ok(f.context.gains.some(node => node.gain.events.some(event => event[1] === .8 && event[2] === 4)),
+	assert.ok(f.context.gains.some(node => node.gain.events.some(event => event[1] === .8 && event[2] === start + 4)),
 		'the original future automation event remains scheduled on the retained graph');
 	assert.equal(await f.runtimeGain(), .6);
 	assert.deepEqual(f.controller.getSnapshot().project?.automationLanes, [lane]);
@@ -163,10 +164,11 @@ test('legacy envelope targets retain their ordinary rebuild fallback and gain co
 	const f = await fixture(t, 1, false);
 	f.controller.actions.mixer.updateMaster({ envelope: [{ frame: 0, value: .2 }, { frame: 192_000, value: .8 }] }); await settle(3);
 	await f.controller.actions.transport.playPause();
+	const start = f.engine.getPlaybackAudibleStartTime(); assert.ok(start !== null);
 	f.context.currentTime = .6;
 	f.controller.actions.mixer.beginParameterGesture(MASTER);
 	f.controller.actions.mixer.commitParameterGesture(MASTER, .5); await settle(3);
-	assert.ok(f.context.gains.some(node => node.gain.events.some(event => event[1] === .4 && event[2] === 4)),
+	assert.ok(f.context.gains.some(node => node.gain.events.some(event => event[1] === .4 && event[2] === start + 4)),
 		'the future envelope gain must still multiply the newly adopted .5 static value');
 });
 

@@ -124,7 +124,9 @@ test('Loop to selection then Play retains a menu-authored blank ending through c
 	await new Promise<void>(resolve => { setTimeout(resolve, 0); });
 	await controller.actions.transport.playPause();
 	assert.deepEqual(controller.project!.loop, { enabled: true, startFrame: 0, endFrame: 96_000 });
-	assert.equal(engine.getState().state, 'playing'); device.currentTime = 1.25;
+	assert.equal(engine.getState().state, 'playing');
+	const start = device.bufferSources[0]?.started?.[0]; assert.ok(typeof start === 'number');
+	device.currentTime = start + 1.25;
 	await controller.actions.transport.playStopSelect();
 	assert.equal(controller.project!.selection!.startFrame, 60_000, 'the engine obeys the region published by the actual loop command');
 });
