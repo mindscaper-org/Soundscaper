@@ -28,8 +28,11 @@ export function midiInstrumentLabel(value) {
 }
 
 export async function openMidiOptions(page, trigger) {
-	await trigger.click();
-	return page.getByRole('listbox', { name: await trigger.getAttribute('aria-label'), exact: true });
+	await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+	await trigger.press('Enter');
+	const list = page.getByRole('listbox', { name: await trigger.getAttribute('aria-label'), exact: true });
+	await expect(list).toBeVisible();
+	return list;
 }
 
 export async function selectMidiOption(page, trigger, option) {
@@ -42,5 +45,6 @@ export async function selectMidiOption(page, trigger, option) {
 export async function expectMidiOptionCount(page, trigger, count, name) {
 	const list = await openMidiOptions(page, trigger);
 	await expect(list.getByRole('option', name ? { name, exact: true } : {})).toHaveCount(count);
-	await page.keyboard.press('Escape');
+	await trigger.press('Escape');
+	await expect(list).toBeHidden();
 }
