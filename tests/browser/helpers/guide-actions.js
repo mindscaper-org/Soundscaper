@@ -17,7 +17,7 @@ import {
 	bootEditor,
 	chooseExportProjectFileAction,
 	chooseFileAction,
-	closeClipProperties, closeDialog,
+	closeClipProperties,
 	closeEffectsPanel,
 	collectClientErrors,
 	openClipProperties,
@@ -51,8 +51,10 @@ export async function runRackEffect(page, state, entry) {
 	const panel = await openEffectsForTrack(editor, trackCount - 1);
 	await addRackEffect(page, panel, 'track', entry.name);
 	const settings = page.getByRole('dialog', { name: entry.name, exact: true });
-	await expect(settings).toBeVisible();
-	await closeDialog(settings);
+	const close = settings.getByRole('button', { name: 'Close', exact: true });
+	await expect(close).toBeEnabled();
+	await close.press('Enter');
+	await expect(settings).toBeHidden();
 	await expect(panel.locator('[data-effect-rack]').getByRole('group', { name: entry.name, exact: true })).toBeVisible();
 	await closeEffectsPanel(panel);
 }

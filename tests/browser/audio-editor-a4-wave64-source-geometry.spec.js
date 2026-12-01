@@ -59,13 +59,13 @@ for (const format of ['w64']) test(`native ${format} retains authored48k PCM and
 			if (buffer) globalThis.__wave64NativeBuffers.push({ native: buffer instanceof AudioBuffer, frames: buffer.length, channels: buffer.numberOfChannels });
 		} });
 	});
-	const { file: original, channels } = nativeWave64Fixture();
-	const file = original;
-	await disableNativeSavePicker(page); const editor = await bootEditor(page, '/embed/en/');
+	const { file, channels } = nativeWave64Fixture();
+	const bytes = Buffer.from(await file.arrayBuffer());
+	// Retire the probe document and its decoder before starting the editor.
 	const native = await page.evaluate(async bytes => {
 		try { const buffer = await new OfflineAudioContext(2, 1, 48_000).decodeAudioData(Uint8Array.from(bytes).buffer);
 			return [0, 1].map(channel => [...buffer.getChannelData(channel)]); } catch { return null; }
-	}, [...new Uint8Array(await file.arrayBuffer())]);
+	}, [...bytes]);
 	test.skip(native === null, 'This native platform does not decode Wave64; no decoder is added.');
 	expect(native[0].length).toBeGreaterThanOrEqual(4800); expect(native[0].length).toBeLessThan(5824);
 	let error = 0;
@@ -74,9 +74,10 @@ for (const format of ['w64']) test(`native ${format} retains authored48k PCM and
 		expect(native[channel].slice(4800).every(value => value === 0)).toBe(true);
 	}
 	expect(error).toBeLessThan(1e-7);
-	const selecting = page.waitForEvent('filechooser');
-	await chooseCommandAction(page, editor, 'File', 'Import');
-	await (await selecting).setFiles({ name: file.name, mimeType: file.type, buffer: Buffer.from(await file.arrayBuffer()) });
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	const [chooser] = await Promise.all([page.waitForEvent('filechooser'), chooseCommandAction(page, editor, 'File', 'Import')]);
+	await chooser.setFiles({ name: file.name, mimeType: file.type, buffer: bytes });
 	// Native WebKit decoding can outlast the ordinary UI assertion window in CI.
 	await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 60_000 });
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');

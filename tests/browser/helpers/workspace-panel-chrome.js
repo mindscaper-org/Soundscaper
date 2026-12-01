@@ -32,9 +32,8 @@ export function workspacePanelMenu(editor) {
 export async function openWorkspacePanelMenu(editor, panelId) {
 	const panel = editor.locator(`[data-workspace-panel="${panelId}"]`);
 	const button = workspacePanelMenuButton(panel);
-	await button.focus();
-	await expect(button).toBeFocused();
-	await button.press('Enter');
+	await expect(button).toBeVisible();
+	await button.press('Shift+F10');
 	const menu = workspacePanelMenu(editor);
 	await expect(menu).toBeVisible();
 	return menu;
