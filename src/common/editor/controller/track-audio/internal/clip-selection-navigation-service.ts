@@ -235,24 +235,15 @@ function adjacentClip(
 	next: boolean,
 ): ProjectedAudioClipCandidate | null {
 	const selectedIds = new Set(selection.clipIds ?? []);
-	const candidates = projectedAudioClips(project, selection).filter(clip => !selectedIds.has(clip.clipId));
-	const sameStart = candidates.filter((clip) => (
-		clip.startFrame === startFrame && (next ? clip.endFrame > endFrame : clip.endFrame < endFrame)
-	));
-	if (sameStart.length) return sameStart.sort(compareCandidateOrder)[0] ?? null;
-	const directional = candidates.filter((clip) => (
-		next ? clip.startFrame > startFrame : clip.startFrame < startFrame
-	));
-	if (!directional.length) return null;
-	let adjacentStart = directional[0]!.startFrame;
-	for (const clip of directional.slice(1)) {
-		if (next ? clip.startFrame < adjacentStart : clip.startFrame > adjacentStart) {
-			adjacentStart = clip.startFrame;
-		}
+	const direction = next ? 1 : -1;
+	let closest: ProjectedAudioClipCandidate | null = null;
+	for (const clip of projectedAudioClips(project, selection)) {
+		if (selectedIds.has(clip.clipId)) continue;
+		const fromSelection = clip.startFrame - startFrame || clip.endFrame - endFrame;
+		if (fromSelection * direction <= 0) continue;
+		if (!closest || ((clip.startFrame - closest.startFrame) * direction || compareCandidateOrder(clip, closest)) < 0) closest = clip;
 	}
-	return directional
-		.filter((clip) => clip.startFrame === adjacentStart)
-		.sort(compareCandidateOrder)[0] ?? null;
+	return closest;
 }
 
 /** Native clip navigation changes the region, retaining track and spectral scope. */
