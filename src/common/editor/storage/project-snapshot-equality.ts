@@ -34,8 +34,14 @@ function sameSnapshotValue(left: unknown, right: unknown, seen: WeakMap<object, 
 	if (prior) prior.add(right);
 	else seen.set(left, new WeakSet([right]));
 	const leftKeys = Reflect.ownKeys(left);
-	const rightKeys = new Set(Reflect.ownKeys(right));
-	if (leftKeys.length !== rightKeys.size || leftKeys.some((key) => !rightKeys.has(key))) return false;
+	const rightKeys = Reflect.ownKeys(right);
+	if (leftKeys.length !== rightKeys.length) return false;
+	for (let index = 0; index < leftKeys.length; index += 1) {
+		if (leftKeys[index] === rightKeys[index]) continue;
+		const rightKeySet = new Set(rightKeys);
+		if (leftKeys.some((key) => !rightKeySet.has(key))) return false;
+		break;
+	}
 	for (const key of leftKeys) {
 		const leftDescriptor = Object.getOwnPropertyDescriptor(left, key);
 		const rightDescriptor = Object.getOwnPropertyDescriptor(right, key);
@@ -49,7 +55,18 @@ function sameSnapshotValue(left: unknown, right: unknown, seen: WeakMap<object, 
 
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
 	if (left.byteLength !== right.byteLength) return false;
-	for (let index = 0; index < left.byteLength; index += 1) {
+	let index = 0;
+	if (left.byteLength >= 64 && left.byteOffset % 4 === 0 && right.byteOffset % 4 === 0
+		&& left.buffer instanceof ArrayBuffer && right.buffer instanceof ArrayBuffer) {
+		const wordCount = Math.floor(left.byteLength / 4);
+		const leftWords = new Uint32Array(left.buffer, left.byteOffset, wordCount);
+		const rightWords = new Uint32Array(right.buffer, right.byteOffset, wordCount);
+		for (let word = 0; word < wordCount; word += 1) {
+			if (leftWords[word] !== rightWords[word]) return false;
+		}
+		index = wordCount * 4;
+	}
+	for (; index < left.byteLength; index += 1) {
 		if (left[index] !== right[index]) return false;
 	}
 	return true;
