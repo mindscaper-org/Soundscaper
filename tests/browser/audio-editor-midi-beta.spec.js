@@ -2,6 +2,7 @@
 
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
 import { pianoRollGrid, addMidiNote, midiInstrument, midiInstrumentLabel, selectMidiOption, expectMidiOptionCount } from './audio-editor-midi-controls.js';
+import { parseMidiFile } from '../../src/common/editor/midi-file.ts';
 import {
 	bootEditor, chooseNestedCommandAction, clickClipInterior, clipByName, collectClientErrors,
 	disableNativeSavePicker, downloadBytes, importFiles, waitForEditor,
@@ -155,7 +156,8 @@ test.describe('beta MIDI editing and shared transport', () => {
 		await addMidiNote(panel, 4, 72);
 		const notes = noteEditor.getByRole('combobox', { name: 'Selected note', exact: true });
 		await expectMidiOptionCount(page, notes, 3);
-		await panel.getByRole('group', { name: 'Piano roll notes', exact: true }).click({ position: { x: 110, y: 108 } });
+		await panel.locator('.note-rect[data-note-id="1"]').click();
+		await expect(pianoRollGrid(panel)).toBeFocused();
 		await page.keyboard.press('Delete');
 		await expectMidiOptionCount(page, notes, 2);
 	});
@@ -167,21 +169,23 @@ test.describe('beta MIDI editing and shared transport', () => {
 		const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 		await addMidiNote(panel, 4, 72);
 		await expectMidiOptionCount(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 3);
-		const grid = panel.getByRole('group', { name: 'Piano roll notes', exact: true });
-		await grid.click({ position: { x: 110, y: 108 } });
+		await panel.locator('.note-rect[data-note-id="1"]').click();
+		await expect(pianoRollGrid(panel)).toBeFocused();
 		await page.keyboard.press('ControlOrMeta+a');
-		const bounds = await panel.locator('.note-rect[data-note-id="2"]').boundingBox();
+		const note = panel.locator('.note-rect[data-note-id="2"]');
+		await expect(panel.locator('.note-rect--selected')).toHaveCount(2);
+		await note.hover();
+		const bounds = await note.boundingBox();
 		if (!bounds) throw new Error('The added note is outside the grid.');
-		const x = bounds.x + bounds.width - 1, y = bounds.y + bounds.height / 2;
-		await page.mouse.move(x, y);
-		await expect.poll(() => page.evaluate(({ x, y }) => {
-			const target = document.elementFromPoint(x, y);
-			return target ? getComputedStyle(target).cursor : null;
-		}, { x, y })).toBe('ew-resize');
+		const position = { x: bounds.width - 2, y: bounds.height / 2 };
+		await note.hover({ position });
+		await expect(note).toHaveCSS('cursor', 'ew-resize');
+		const duration = noteEditor.getByRole('spinbutton', { name: 'Note duration (seconds)', exact: true });
 		await page.mouse.down();
-		await page.mouse.move(x + 25, y, { steps: 3 });
+		await page.mouse.move(bounds.x + position.x + 25, bounds.y + position.y, { steps: 3 });
+		await expect(duration).toHaveValue('0.75');
 		await page.mouse.up();
-		await expect(noteEditor.getByRole('spinbutton', { name: 'Note duration (seconds)', exact: true })).toHaveValue('0.75');
+		await expect(duration).toHaveValue('0.75');
 		await page.keyboard.press('Delete');
 		await expectMidiOptionCount(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	});
@@ -219,23 +223,25 @@ test.describe('beta MIDI editing and shared transport', () => {
 		const noteEditor = await openPianoRoll(page, editor);
 		const start = noteEditor.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true });
 		const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-		const note = panel.locator('[data-note-id="1"]');
-		await expect(note).toBeVisible();
+		const note = panel.locator('.note-rect[data-note-id="1"]');
+		await note.hover();
 		const bounds = await note.boundingBox();
 		if (!bounds) throw new Error('The imported MIDI note is outside the grid.');
 		const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
-		await page.mouse.move(x, y);
 		await page.mouse.down();
-		await page.mouse.move(x + 50, y);
+		await page.mouse.move(x + 50, y, { steps: 3 });
 		await expect(start).toHaveValue('0.5');
 		await page.mouse.down({ button: 'right' });
 		await page.mouse.up({ button: 'right' });
-		await page.mouse.move(x + 75, y);
+		await page.mouse.move(x + 75, y, { steps: 3 });
 		await expect(start).toHaveValue('0.75');
 		await page.mouse.up();
 		const downloading = page.waitForEvent('download');
 		await chooseNestedCommandAction(page, editor, 'File', ['Export other', 'Export MIDI (beta)']);
-		await (await downloading).delete();
+		const download = await downloading;
+		const midi = parseMidiFile(await downloadBytes(download), { sampleRate: 48_000 });
+		await download.delete();
+		expect(midi.tracks.flatMap(track => track.notes.map(note => note.startFrame))).toEqual([36_000]);
 		await expect(start).toHaveValue('0.75');
 	});
 
@@ -246,8 +252,10 @@ test.describe('beta MIDI editing and shared transport', () => {
 		const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 		await addMidiNote(panel, 4, 72);
 		await expectMidiOptionCount(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 3);
-		await panel.getByRole('group', { name: 'Piano roll notes', exact: true }).click({ position: { x: 110, y: 108 } });
+		await panel.locator('.note-rect[data-note-id="1"]').click();
+		await expect(pianoRollGrid(panel)).toBeFocused();
 		await page.keyboard.press('ControlOrMeta+A');
+		await expect(panel.locator('.note-rect--selected')).toHaveCount(2);
 		await page.keyboard.press('Delete');
 		await expectMidiOptionCount(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	});
