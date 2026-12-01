@@ -73,6 +73,23 @@ test('a failed background load is retried by Play', async t => {
 	assert.equal(engine.getState().state, 'playing');
 });
 
+test('pitched Delay fetches its native runtime when Play requests it', async t => {
+	const { context, engine, project, buffers, urls } = fixture(t);
+	let requests = 0;
+	t.mock.method(globalThis, 'fetch', () => {
+		requests++;
+		return Promise.resolve(new Response(null, { status: 503 }));
+	});
+	engine.loadProject(project([{ id: 'delay', type: 'multi-tap-delay', params: { pitchShift: 2, mix: 1 } }]), buffers);
+	await waitFor(() => urls.some(isTremoloWorklet), 'the standard effect worklet module');
+	await settle();
+	assert.equal(requests, 0, 'worklet registration does not fetch pitch processing');
+	assert.equal(context.workletNodes.length, 0, 'the warm mixer waits for the required runtime');
+	await assert.rejects(engine.play(), /Unable to load StaffPad WASM \(503/u);
+	assert.equal(requests, 1);
+	assert.equal(context.bufferSources.length, 0);
+});
+
 test('AI denoise preload registers its module without opening an inference session', async t => {
 	const { context, engine, project, buffers, urls } = fixture(t);
 	engine.loadProject(project([{ id: 'denoise', type: 'ai-denoise', params: {} }]), buffers);

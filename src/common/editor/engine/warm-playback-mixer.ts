@@ -13,6 +13,7 @@ import { effectLatencyFrames } from './effect-rack.ts';
 import { buildDetachedPlaybackMixer } from './playback-graph.ts';
 import { isParametricEqType, projectEffectRacks } from './project-effects.ts';
 import { ENGINE_EMIT_PARAMETRIC_EQ_ERROR } from './runtime-symbols.ts';
+import { isStandardDelayRuntimeLoaded, standardDelayNeedsRuntime } from './standard-effect-node.ts';
 import { cancelUnstartedProjectAutomation } from './unstarted-playback-start.ts';
 import type { ProjectGraph } from './project-graph.ts';
 import type { ProjectGraphSelection } from './project-graph-selection.ts';
@@ -58,14 +59,15 @@ function canUseWarmPlaybackMixer(engine: EngineRuntimeHost): boolean {
 	return enabled.has(engine) && !engine.disposed && !cpuProfileControl();
 }
 
-function hasResettableMixer(project: EngineProject, sampleRate: number): boolean {
+function hasResettableMixer(project: EngineProject, context: EngineAudioContext): boolean {
 	// Retained processors must be able to reset at the source clock. Native
 	// delay lines used for latency compensation have their own persistent PCM.
 	for (const { effects } of projectEffectRacks(project)) {
 		for (const effect of effects) {
 			if (effect.enabled === false || effect.bypassed === true) continue;
 			const type = String(effect.type || effect.kind || '').toLowerCase();
-			if (effectLatencyFrames(effect, sampleRate)
+			if (effectLatencyFrames(effect, context.sampleRate)
+				|| (standardDelayNeedsRuntime(type, effect.params) && !isStandardDelayRuntimeLoaded(context))
 				|| !(isStandardEffect(type) || isParametricEqType(type) || isBandDynamicsEffect(type)
 					|| isAudacityLiveEffect(type) || type === BITCRUSHER_EFFECT_TYPE)) return false;
 		}
@@ -102,7 +104,7 @@ export function prepareWarmPlaybackMixer(engine: EngineRuntimeHost): void {
 	if (previous && isCurrentMixer(engine, previous)) return;
 	discardWarmPlaybackMixer(engine);
 	const { context, project } = engine;
-	if (!context || !project || !canUseWarmPlaybackMixer(engine) || !hasResettableMixer(project, context.sampleRate)) return;
+	if (!context || !project || !canUseWarmPlaybackMixer(engine) || !hasResettableMixer(project, context)) return;
 	let mixer: WarmPlaybackMixer | null = null;
 	const graph = buildDetachedPlaybackMixer(engine, context, project, error => {
 		if (!mixer) return;
