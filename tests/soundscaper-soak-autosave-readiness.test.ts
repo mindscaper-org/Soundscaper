@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { Page } from '@playwright/test';
+
 import { createSoundscaperSoakWorkflowDriver } from '../scripts/lib/soundscaper-soak-workflows.mjs';
 
 test('packaged autosave restarts with the saved project identity and media', async () => {
@@ -33,7 +35,7 @@ test('packaged autosave rejects reopening with missing media', async () => {
 	await assert.rejects(driver.execute('autosave-reload'), /clips 2 to 0/u);
 });
 
-function editorPage(projectId: string, clipCount: string) {
+function editorPage(projectId: string, clipCount: string): Page {
 	const attributes: Record<string, string> = {
 		'data-audio-editor-bound': 'true', 'data-editor-ready': 'true',
 		'data-project-id': projectId, 'data-track-count': '1', 'data-clip-count': clipCount,
@@ -50,5 +52,5 @@ function editorPage(projectId: string, clipCount: string) {
 				},
 			};
 		},
-	};
+	} as unknown as Page;
 }

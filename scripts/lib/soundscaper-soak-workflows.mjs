@@ -10,6 +10,14 @@ import {
 } from './soundscaper-soak-media.mjs';
 import { createForeignScapeCustodyFixture } from './soundscaper-soak-scape-custody.mjs';
 
+/**
+ * @param {{
+ *   page: import('@playwright/test').Page,
+ *   target: 'browser' | 'desktop',
+ *   outputDirectory?: string,
+ *   restartRuntime?: ((options: { abrupt?: boolean }) => Promise<import('@playwright/test').Page>) | null,
+ * }} options
+ */
 export function createSoundscaperSoakWorkflowDriver({ page, target, outputDirectory, restartRuntime = null }) {
 	if (!page || typeof page.locator !== 'function' || !['browser', 'desktop'].includes(target)) {
 		throw new TypeError('Soak-debug workflows require a Playwright page and runtime target.');
