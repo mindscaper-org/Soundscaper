@@ -98,11 +98,11 @@ test.describe('Soundscaper soak-debug UI driver', () => {
 		}
 	});
 
-	test('reopens an autosaved project through Local projects after closing it', async ({ page }, testInfo) => {
+	test('reopens the same autosaved project after reloading the editor', async ({ page }, testInfo) => {
 		test.setTimeout(120_000);
 		await bootEditor(page, '/embed/en/');
 		const workflows = createSoundscaperSoakWorkflowDriver({
-			page, target: 'desktop', outputDirectory: testInfo.outputPath('soak-autosave-output'),
+			page, target: 'browser', outputDirectory: testInfo.outputPath('soak-autosave-output'),
 		});
 		await workflows.execute('media-import', { variant: 21 });
 		const editor = page.locator('[data-audio-editor]');
