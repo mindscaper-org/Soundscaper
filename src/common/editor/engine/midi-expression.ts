@@ -40,12 +40,18 @@ export function compileMidiExpression(events: readonly MidiFileEvent[]): readonl
 export function createMidiExpressionIndex(events: readonly MidiFileEvent[]) {
 	const groups = new Map<number, MidiFileEvent[]>();
 	const selectors: { frame: number; port: number }[] = [];
-	let port = 0;
-	for (const event of [...events].sort((left, right) => left.frame - right.frame)) {
+	const relevant: MidiFileEvent[] = [];
+	for (const event of events) {
 		const status = event.status;
-		if (status === 255 && event.metaType === 0x21 && event.data.length === 1) {
+		if ((status & 0xf0) === 0xb0 || (status & 0xf0) === 0xe0
+			|| (status === 255 && event.metaType === 0x21 && event.data.length === 1)) relevant.push(event);
+	}
+	relevant.sort((left, right) => left.frame - right.frame);
+	let port = 0;
+	for (const event of relevant) {
+		if (event.status === 255) {
 			port = event.data[0]!; selectors.push({ frame: event.frame, port });
-		} else if ((status & 0xf0) === 0xb0 || (status & 0xf0) === 0xe0) {
+		} else {
 			const group = groups.get(port); if (group) group.push(event); else groups.set(port, [event]);
 		}
 	}
