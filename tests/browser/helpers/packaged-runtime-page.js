@@ -19,12 +19,11 @@ export async function preparePackagedRuntimeSavingPreferences(page) {
 	const action = { timeout: 30_000 };
 	const edit = page.getByRole('menubar', { name: 'Application menu', exact: true })
 		.getByRole('menuitem', { name: 'Edit', exact: true });
-	await edit.focus(action);
-	await edit.press('Enter', action);
+	// Startup can move Windows keyboard focus while the renderer menu mounts.
+	await edit.dispatchEvent('click', undefined, action);
 	const settings = page.getByRole('menu', { name: 'Edit', exact: true })
 		.getByRole('menuitem', { name: /^Preferences(?:\s|$)/u });
-	await settings.focus(action);
-	await settings.press('Enter', action);
+	await settings.dispatchEvent('click', undefined, action);
 	const preferences = page.getByRole('dialog', { name: 'Editor preferences', exact: true });
 	await preferences.getByRole('tab', { name: /General$/u }).click(action);
 	await preferences.getByRole('group', { name: 'Ask to save projects when closing', exact: true })
