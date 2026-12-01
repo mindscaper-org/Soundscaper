@@ -40,6 +40,23 @@ test('ordinary downloads and permanent release errors keep their original respon
 	}
 });
 
+test('an expired GitHub asset redirect recovers through the exact release API asset', async () => {
+	const expired = Object.defineProperties(new Response(null, { statusText: 'jwt:expired' }), {
+		status: { value: 618 },
+		url: { value: 'https://release-assets.githubusercontent.com/github-production-release-asset/1/fixture' },
+	});
+	const fetchImpl: typeof fetch = async (input, init) => {
+		const address = String(input);
+		if (address === url) return expired;
+		if (address === metadataUrl) return Response.json({ tag_name: 'tool@1.0', assets: [asset] });
+		assert.equal(address, assetUrl);
+		assert.equal(init?.cache, 'no-store');
+		return new Response('fresh asset bytes');
+	};
+	assert.equal(await (await fetchGithubReleaseAsset(url, {}, { fetchImpl })).text(), 'fresh asset bytes');
+	assert.equal(await fetchGithubReleaseAsset('https://other.invalid/archive', {}, { fetchImpl: async () => expired }), expired);
+});
+
 test('an interrupted HTTP/2 request can use the release API, while cancellation cannot', async () => {
 	let requests = 0;
 	const fetchImpl: typeof fetch = async input => {

@@ -45,8 +45,8 @@ test('electron-builder retries the observed Electron ZIP HTTP 504 and preserves 
 	}
 });
 
-test('electron-builder retries the observed SHASUMS256.txt HTTP 504', () => {
-	const harness = createHarness('transient-shasums');
+for (const mode of ['transient-shasums', 'expired-shasums']) test(`electron-builder retries ${mode} while downloading SHASUMS256.txt`, () => {
+	const harness = createHarness(mode);
 	try {
 		const result = harness.run(['--config', 'config/electron/electron-builder.config.cjs', '--win', '--arm64']);
 		assert.equal(result.status, 0, result.stderr);
@@ -123,6 +123,12 @@ case "$FAKE_NPX_MODE" in
   transient-shasums)
     if [ "$attempt" -eq 1 ]; then
       echo '  x Response code 504 () for https://github.com/electron/electron/releases/download/v43.7.7/SHASUMS256.txt' >&2
+      exit 19
+    fi
+    ;;
+  expired-shasums)
+    if [ "$attempt" -eq 1 ]; then
+      echo '  x Response code 618 (jwt:expired) for https://release-assets.githubusercontent.com/github-production-release-asset/1/checksums' >&2
       exit 19
     fi
     ;;
