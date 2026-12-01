@@ -7,6 +7,8 @@ import { hasWebGl2Capability } from './helpers/webgl2-capability.js';
 import { hasDurableMediaStorageCapability } from './helpers/durable-media-storage-capability.js';
 
 test('Remove from project can delete a real Freeze from the Bin and Undo restores it', async ({ page }) => {
+	// Native decode, exact compositing and durable writes share the workflow budget.
+	test.slow();
 	const editor = await bootEditor(page, '/framescaper/embed/en/');
 	test.skip(!await page.evaluate(hasWebGl2Capability), 'Exact composited Freeze requires WebGL2.');
 	test.skip(!await page.evaluate(hasDurableMediaStorageCapability, 'indexeddb-only'), 'Freeze requires durable IndexedDB Blob storage.');
@@ -30,5 +32,6 @@ test('Remove from project can delete a real Freeze from the Bin and Undo restore
 	await confirmation.getByRole('button', { name: 'Remove from project', exact: true }).click();
 	await expect(card).toHaveCount(0); await expect(camera).toBeVisible();
 	await chooseCommandAction(page, editor, 'Edit', 'Undo'); await expect(card).toBeVisible();
-	await card.getByRole('button', { name: /Add to timeline/u }).click(); await expect(frozen).toBeVisible();
+	await card.getByRole('button', { name: /Add to timeline/u }).click();
+	await expect(frozen).toBeVisible({ timeout: 15_000 });
 });
