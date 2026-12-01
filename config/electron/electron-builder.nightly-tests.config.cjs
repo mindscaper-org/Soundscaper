@@ -21,6 +21,7 @@ module.exports = {
 		'desktop/nightly-tests-pause-reports.ts',
 		'desktop/process-tree-termination.ts',
 		'desktop/nightly-tests-assistance-host.mjs',
+		'desktop/nightly-tests-editor-host.mjs',
 		'desktop/nightly-tests-assistance.html',
 		'desktop/nightly-tests-manifest.mjs',
 		'desktop/nightly-tests-progress-window.mjs',

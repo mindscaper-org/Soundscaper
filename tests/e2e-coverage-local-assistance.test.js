@@ -58,6 +58,16 @@ test('local PID binding remains session-scoped when it collides with an ordinary
 	assert.doesNotThrow(() => assembleE2ECoverageCapture(fixture));
 });
 
+test('local editor host coverage authenticates product code while excluding the launcher entry', () => {
+	const fixture = makeFixture();
+	const path = localFile(fixture, NODE_FILE);
+	const profile = readJson(path);
+	profile.result.push(v8Entry('file:///opt/nightly/resources/app.asar/desktop/nightly-tests-editor-host.mjs'));
+	writeJson(path, profile);
+	refreshLocalAssistanceFileRecord(fixture.runRoot, PRODUCT, NODE_FILE);
+	assert.doesNotThrow(() => assembleE2ECoverageCapture(fixture));
+});
+
 test('local sessions cannot replace either ordinary packaged runtime or an ordinary main surface', () => {
 	const missingRuntime = makeFixture();
 	rmSync(join(missingRuntime.runRoot, 'coverage/v8-packaged/packaged-soundscaper.json'));

@@ -233,9 +233,12 @@ test('the nightly payload runs the Framescaper baseline lifecycle against the sh
 		'the selected lifecycle must exercise the real product route without generating source');
 });
 
-test('the nightly launcher ASAR satisfies every local import it reaches', async () => {
+test('the nightly launcher ASAR satisfies its local imports and synchronous editor-host entry', async () => {
 	const result = await build({
-		entryPoints: [join(REPOSITORY_ROOT, 'desktop/nightly-tests-main.mjs')],
+		entryPoints: [
+			join(REPOSITORY_ROOT, 'desktop/nightly-tests-main.mjs'),
+			join(REPOSITORY_ROOT, 'desktop/nightly-tests-editor-host.mjs'),
+		],
 		bundle: true,
 		write: false,
 		metafile: true,
@@ -243,7 +246,7 @@ test('the nightly launcher ASAR satisfies every local import it reaches', async 
 		logLimit: 0,
 		platform: 'node',
 		format: 'esm',
-		outfile: join(REPOSITORY_ROOT, '.nightly-test-launcher-imports.mjs'),
+		outdir: join(REPOSITORY_ROOT, '.nightly-test-launcher-imports'),
 		plugins: [{
 			name: 'nightly-test-launcher-imports',
 			setup(api) {
