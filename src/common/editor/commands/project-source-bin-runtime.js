@@ -42,7 +42,6 @@ import {
 	normalizeCommandIds,
 	normalizeFrequencyRange,
 	normalizeSelectionIds,
-	requireClip,
 	requireProjectBin,
 	requireProjectBinClip,
 	requireSource,
@@ -58,6 +57,7 @@ import {
 	updateSource,
 } from './project-source-record-runtime.js';
 import { createClipEditIndex, mediaClipOwnerIndex, requireIndexedOwner } from './clip-edit-index.ts';
+import { assertSelectionInventory } from './selection-command-ids.ts';
 import { movedBinItemIds } from './bin-move-index.ts';
 import { cloneVideoCompositionCarrierFields } from './video-composition-carrier.ts';
 import {
@@ -84,8 +84,7 @@ function setSelection(project, command) {
 	const annotationIds = supportsAnnotations
 		? normalizeSelectionIds(command.annotationIds ?? project.selection?.annotationIds ?? [], 'selection.annotationIds')
 		: [];
-	for (const trackId of trackIds) requireTrack(project, trackId);
-	for (const clipId of clipIds) requireClip(project, clipId);
+	assertSelectionInventory(project, trackIds, clipIds);
 	if (supportsAnnotations) {
 		const availableAnnotationIds = new Set(project.timelineAnnotations.map(({ id }) => id));
 		for (const annotationId of annotationIds) {

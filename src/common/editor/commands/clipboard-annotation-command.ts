@@ -95,6 +95,7 @@ export function assertPasteSequenceMaps(
 	project: DataRecord,
 	clipboard: AudioEditorClipboard,
 	command: MutablePasteCommand,
+	sequenceAt?: (trackId: string) => { readonly id: string },
 ): void {
 	if (clipboard.schemaVersion < 3) return;
 	const sequenceMapDescriptor = Object.getOwnPropertyDescriptor(command, 'sequenceMap');
@@ -103,12 +104,13 @@ export function assertPasteSequenceMaps(
 		throw new TypeError('paste.sequenceMap must be an own enumerable data property.');
 	}
 	const sequenceMap = snapshotDataRecord(sequenceMapDescriptor.value, 'paste.sequenceMap');
-	const lookup = immutablePasteSequences(project);
+	const lookup = sequenceAt ? null : immutablePasteSequences(project);
 	for (const track of clipboard.tracks) {
 		const sourceSequenceId = requiredId(track.sourceSequenceId, 'clipboard track sourceSequenceId');
 		if (!Object.hasOwn(sequenceMap, sourceSequenceId)) continue;
 		const targetTrackId = command.trackMap?.[track.sourceTrackId] || track.sourceTrackId;
-		const targetSequenceId = lookup?.matches()
+		const targetSequenceId = sequenceAt ? requiredId(sequenceAt(targetTrackId).id, `target sequence for track ${targetTrackId}`)
+			: lookup?.matches()
 			? requiredId(lookup.sequenceId(targetTrackId), `target sequence for ${lookup.hasTrack(targetTrackId) ? 'track' : 'new track'} ${targetTrackId}`)
 			: sequenceIdForTrack(project, targetTrackId);
 		if (sequenceMap[sourceSequenceId] !== targetSequenceId) {

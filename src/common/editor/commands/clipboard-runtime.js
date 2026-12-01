@@ -274,13 +274,16 @@ export function pasteClipboard(project, command) {
 	const scale = project.sampleRate / clipboard.sampleRate;
 	if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('The clipboard sample rate is invalid.');
 	const pastedDurationFrames = Math.max(1, Math.round(clipboard.durationFrames * scale));
-	const conformsToVideoGrid = hasSequenceGeometryProjectAuthority(project) && clipboardContainsVideo(clipboard);
+	const trackById = firstById(project.tracks);
+	const sequenceAt = hasSequenceGeometryProjectAuthority(project) ? createClipboardSequenceReader(project, trackById) : null;
+	const conformsToVideoGrid = Boolean(sequenceAt) && clipboardContainsVideo(clipboard);
 	const conformedAnchorBySequenceId = conformedPasteAnchors(
 		project,
 		clipboard,
 		command,
 		atFrame,
 		pastedDurationFrames,
+		sequenceAt ?? undefined,
 	);
 	const mode = command.mode || 'reject';
 	if (!['reject', 'overlap', 'insert-track', 'insert-all'].includes(mode)) {
@@ -288,14 +291,14 @@ export function pasteClipboard(project, command) {
 	}
 	const targetTracks = new Set();
 	for (const clipboardTrack of clipboard.tracks || []) {
-		const targetTrack = requireTrack(project, command.trackMap?.[clipboardTrack.sourceTrackId] || clipboardTrack.sourceTrackId);
+		const targetTrack = requireIndexedTrack(trackById, command.trackMap?.[clipboardTrack.sourceTrackId] || clipboardTrack.sourceTrackId);
 		const sourceTrackType = clipboardTrack.sourceTrackType || clipboardTrack.clips?.[0]?.kind || 'audio';
 		if (hasProjectBinMediaAuthority(project) && targetTrack.type !== sourceTrackType) {
 			throw new RangeError(`A ${sourceTrackType} clipboard track cannot be pasted into a ${targetTrack.type} track.`);
 		}
 		targetTracks.add(targetTrack);
 	}
-	assertPasteSequenceMaps(project, clipboard, command);
+	assertPasteSequenceMaps(project, clipboard, command, sequenceAt ?? undefined);
 	const pasteGeometry = createAnnotationPasteGeometry(
 		project,
 		atFrame,
@@ -326,7 +329,7 @@ export function pasteClipboard(project, command) {
 		);
 	} else if (mode === 'overlap' && command.collisionClipIds?.length) {
 		const collisionTrackIds = command.collisionTrackIds || [];
-		const groups = pasteTrackGroups(project, collisionTrackIds, conformsToVideoGrid);
+		const groups = pasteTrackGroups(project, collisionTrackIds, conformsToVideoGrid, sequenceAt ?? undefined);
 		const clipTrackId = new Map(command.collisionClipIds.map((clipId) => (
 			[clipId, requireClipTrack(project, clipId).id]
 		)));
@@ -349,7 +352,7 @@ export function pasteClipboard(project, command) {
 		}
 	} else if (mode === 'insert-track' || mode === 'insert-all') {
 		const tracks = command.collisionTrackIds?.length
-			? command.collisionTrackIds.map((trackId) => requireTrack(project, trackId))
+			? command.collisionTrackIds.map((trackId) => requireIndexedTrack(trackById, trackId))
 			: mode === 'insert-all'
 				? project.tracks.filter((track) => Array.isArray(track.clipIds))
 				: [...targetTracks];
@@ -361,6 +364,7 @@ export function pasteClipboard(project, command) {
 				atFrame,
 				pastedDurationFrames,
 				conformsToVideoGrid,
+				sequenceAt ?? undefined,
 			);
 			insertSpaceOnTrack(
 				project,
@@ -376,12 +380,16 @@ export function pasteClipboard(project, command) {
 	}
 	const additions = stageClipboardClipAdditions(
 		project, clipboard, command, scale, atFrame, mode, conformedAnchorBySequenceId,
+		trackById, sequenceAt,
 	);
+	const tracksToSort = new Set();
 	for (const { track, clip } of additions) {
 		project.clips.push(adoptMidiTransferContext(clip, track));
 		track.clipIds.push(clip.id);
+		if (track.clipIds.length > 1) tracksToSort.add(track);
 	}
-	for (const track of new Set(additions.map((addition) => addition.track))) sortTrack(project, track);
+	const sortLookup = tracksToSort.size > 1 ? { get: createClipEditIndex(project.clips).require } : undefined;
+	for (const track of tracksToSort) sortTrack(project, track, sortLookup);
 	commitAnnotationPaste();
 	commitTakePaste();
 }
@@ -391,6 +399,25 @@ function preparePasteCollisionIds(project, command, idFactory, rippleTrackIds) {
 	const durationFrames = Math.max(1, Math.round(command.clipboard.durationFrames * scale));
 	const conformsToVideoGrid = hasSequenceGeometryProjectAuthority(project)
 		&& clipboardContainsVideo(command.clipboard);
+	let clipIndex;
+	let directReads = 0;
+	const readClip = (id) => {
+		// Small pastes can find their material before reaching the end of the catalog.
+		if (directReads < 2) {
+			directReads += 1;
+			return requireClip(project, id);
+		}
+		return (clipIndex ??= createClipEditIndex(project.clips)).require(id);
+	};
+	const trackSpans = new Map();
+	const spanFor = (trackId) => {
+		let span = trackSpans.get(trackId);
+		if (!span) {
+			span = pasteSpanForTrack(project, trackId, command.atFrame, durationFrames, conformsToVideoGrid);
+			trackSpans.set(trackId, span);
+		}
+		return span;
+	};
 	const targetIds = new Set((command.clipboard.tracks || []).map((track) => command.trackMap?.[track.sourceTrackId] || track.sourceTrackId));
 	if (rippleTrackIds) {
 		if (command.mode !== 'insert-track') throw new RangeError('Scoped ripple tracks require insert-track paste.');
@@ -406,20 +433,14 @@ function preparePasteCollisionIds(project, command, idFactory, rippleTrackIds) {
 			.map((track) => command.trackMap?.[track.sourceTrackId] || track.sourceTrackId));
 		baseClipIds = project.tracks
 			.filter((track) => pastedVideoTrackIds.has(track.id))
-			.flatMap((track) => track.clipIds.filter((clipId) => {
-				const clip = requireClip(project, clipId);
-				const span = pasteSpanForTrack(
-					project,
-					track.id,
-					command.atFrame,
-					durationFrames,
-					conformsToVideoGrid,
-				);
-				return (
-					clip.timelineStartFrame < span.endFrame
-					&& clipEndFrame(clip) > span.startFrame
-				);
-			}));
+			.flatMap((track) => {
+				let span;
+				return track.clipIds.filter((clipId) => {
+					const clip = readClip(clipId);
+					span ??= spanFor(track.id);
+					return clip.timelineStartFrame < span.endFrame && clipEndFrame(clip) > span.startFrame;
+				});
+			});
 	} else {
 		baseClipIds = targetTracks.flatMap((track) => track.clipIds);
 	}
@@ -434,16 +455,11 @@ function preparePasteCollisionIds(project, command, idFactory, rippleTrackIds) {
 	command.collisionClipIds = collisionClipIds;
 	command.collisionTrackIds = tracks.map((track) => track.id);
 	for (const track of tracks) {
+		let span;
 		for (const clipId of track.clipIds) {
 			if (!collisionClipIdSet.has(clipId)) continue;
-			const clip = requireClip(project, clipId);
-			const span = pasteSpanForTrack(
-				project,
-				track.id,
-				command.atFrame,
-				durationFrames,
-				conformsToVideoGrid,
-			);
+			const clip = readClip(clipId);
+			span ??= spanFor(track.id);
 			const spansBoundary = command.mode === 'overlap'
 				? clip.timelineStartFrame < span.startFrame && clipEndFrame(clip) > span.endFrame
 				: (command.mode === 'insert-track' || command.mode === 'insert-all')
