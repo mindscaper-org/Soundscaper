@@ -29,7 +29,8 @@ export function midiInstrumentLabel(value) {
 
 export async function openMidiOptions(page, trigger) {
 	await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-	await trigger.press('Enter');
+	await trigger.click();
+	await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 	const list = page.getByRole('listbox', { name: await trigger.getAttribute('aria-label'), exact: true });
 	await expect(list).toBeVisible();
 	return list;

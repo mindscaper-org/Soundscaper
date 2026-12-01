@@ -156,9 +156,13 @@ test.describe('beta MIDI editing and shared transport', () => {
 		await addMidiNote(panel, 4, 72);
 		const notes = noteEditor.getByRole('combobox', { name: 'Selected note', exact: true });
 		await expectMidiOptionCount(page, notes, 3);
-		await panel.locator('.note-rect[data-note-id="1"]').click();
-		await expect(pianoRollGrid(panel)).toBeFocused();
-		await page.keyboard.press('Delete');
+		const note = panel.locator('.note-rect[data-note-id="1"]');
+		await note.click();
+		await expect(note).toHaveClass(/note-rect--selected/u);
+		const grid = pianoRollGrid(panel);
+		await expect(grid).toBeFocused();
+		await grid.press('Delete');
+		await expect(panel.locator('.note-rect[data-note-id]:not([data-note-id^="-"])')).toHaveCount(1);
 		await expectMidiOptionCount(page, notes, 2);
 	});
 
@@ -252,11 +256,15 @@ test.describe('beta MIDI editing and shared transport', () => {
 		const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 		await addMidiNote(panel, 4, 72);
 		await expectMidiOptionCount(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 3);
-		await panel.locator('.note-rect[data-note-id="1"]').click();
-		await expect(pianoRollGrid(panel)).toBeFocused();
-		await page.keyboard.press('ControlOrMeta+A');
+		const note = panel.locator('.note-rect[data-note-id="1"]');
+		await note.click();
+		await expect(note).toHaveClass(/note-rect--selected/u);
+		const grid = pianoRollGrid(panel);
+		await expect(grid).toBeFocused();
+		await grid.press('ControlOrMeta+A');
 		await expect(panel.locator('.note-rect--selected')).toHaveCount(2);
-		await page.keyboard.press('Delete');
+		await grid.press('Delete');
+		await expect(panel.locator('.note-rect[data-note-id]:not([data-note-id^="-"])')).toHaveCount(0);
 		await expectMidiOptionCount(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	});
 

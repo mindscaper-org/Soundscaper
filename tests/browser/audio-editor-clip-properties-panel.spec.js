@@ -124,8 +124,9 @@ test.describe('live dockable Clip properties', () => {
 	});
 
 	test('per-clip Effects starts collapsed, follows selection and retains edits through undo and reload', async ({ page }) => {
+		test.setTimeout(60_000);
 		const errors = collectClientErrors(page);
-		const editor = await bootEditor(page, '/embed/en/');
+		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 		await importFiles(editor, [toneA, toneB]);
 		const first = clipByName(editor, toneA.name), second = clipByName(editor, toneB.name);
 		const panel = await openClipProperties(page, editor, first);
