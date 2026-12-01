@@ -60,6 +60,21 @@ test('packed gate windows reproduce both Float32 propagation passes', () => {
 		}
 	}
 });
+
+test('packed gates find distant openings as they enter the attack horizon', () => {
+	const frames = 2_110, bins = 3, firstWindow = 1_003;
+	const envelope = createNoiseReductionGainEnvelope(frames, bins, 0.125, 0.5, 0.5, firstWindow);
+	envelope.open(1_002, 0);
+	envelope.open(1_024, 1);
+	envelope.open(2_109, 0);
+	for (let frame = firstWindow; frame < frames; frame++) {
+		const previous = 0.5 ** (frame - 1_002);
+		const future = 0.5 ** (2_109 - frame);
+		assert.deepEqual(envelope.read(frame), Float32Array.of(
+			Math.max(0.125, previous, future), Math.max(0.125, 0.5 ** Math.abs(1_024 - frame)), 0.125,
+		), String(frame));
+	}
+});
 const noiseFixtures = [
 	[1, 'aed10bdbfd0848a0574e33f976612b608cce839142609af684cbcf047fc6a442', 'fba27741564d198448a060efcd05ed34ac00b0c6590ea1b027c34544e6bc69b0'],
 	[511, 'fac9c45c9f1acf8a0368cf5417700d7c0812a28c9967a4c342866fad05be191a', 'fac4ce6192c0ee8432c4f87bd40820303627ecd2a3dcb498a205a740cc97817d'],

@@ -149,7 +149,7 @@ export function estimateAudacityEffectPeakBytes(type, inputFrames, params = {}, 
 		}
 		case 'audacity-loudness-normalization':
 			scratchBytes += Math.ceil(sampleRate * 0.4) * FLOAT64_BYTES
-				+ 65_536 * Uint32Array.BYTES_PER_ELEMENT;
+				+ (65_536 + 2_048) * Uint32Array.BYTES_PER_ELEMENT;
 			break;
 		case 'audacity-noise-reduction':
 			// Per-frame spectra/gains and Float64 overlap-add accumulators for the

@@ -8,6 +8,7 @@
  */
 
 const BIN_COUNT = 65_536;
+const WORD_COUNT = BIN_COUNT / 32;
 const ABSOLUTE_GATE = (-70 + 0.691) / 10;
 
 export interface LoudnessPowerHistogram {
@@ -17,35 +18,52 @@ export interface LoudnessPowerHistogram {
 
 export function createLoudnessPowerHistogram(): LoudnessPowerHistogram {
 	const regular = new Uint32Array(BIN_COUNT);
+	const occupied = new Uint32Array(WORD_COUNT);
 	const high = new Map<number, number>();
+	let firstWord = WORD_COUNT;
+	let lastWord = -1;
 	return {
 		add(power) {
 			if (!(power > 0)) return 0;
 			const index = powerIndex(power);
 			if (index < 0) return 0;
-			if (index < BIN_COUNT) regular[index] = regular[index]! + 1;
-			else high.set(index, (high.get(index) ?? 0) + 1);
+			if (index < BIN_COUNT) {
+				regular[index] = regular[index]! + 1;
+				const word = index >>> 5;
+				occupied[word] = occupied[word]! | (1 << (index % 32));
+				firstWord = Math.min(firstWord, word);
+				lastWord = Math.max(lastWord, word);
+			} else high.set(index, (high.get(index) ?? 0) + 1);
 			return 1;
 		},
 		meanPower() {
-			const absolute = sums(0);
+			const highIndices = [...high.keys()].sort((first, second) => first - second);
+			const absolute = sums(0, highIndices);
 			if (absolute.count === 0 || absolute.power === 0) return 0;
 			const relativeIndex = powerIndex(absolute.power / absolute.count / 10);
-			const gated = sums(Math.max(0, relativeIndex + 1));
+			const gated = sums(Math.max(0, relativeIndex + 1), highIndices);
 			return gated.count === 0 ? 0 : gated.power / gated.count;
 		},
 	};
 
-	function sums(startIndex: number): { power: number; count: number } {
+	function sums(startIndex: number, highIndices: readonly number[]): { power: number; count: number } {
 		let power = 0;
 		let count = 0;
-		for (let index = startIndex; index < BIN_COUNT; index += 1) {
-			const entries = regular[index]!;
-			if (entries === 0) continue;
-			power += binPower(index) * entries;
-			count += entries;
+		const first = Math.floor(startIndex / 32);
+		for (let wordIndex = Math.max(firstWord, first); wordIndex <= lastWord; wordIndex += 1) {
+			let word = occupied[wordIndex]!;
+			if (wordIndex === first) word &= -1 << (startIndex % 32);
+			while (word !== 0) {
+				const lowest = word & -word;
+				const index = wordIndex * 32 + 31 - Math.clz32(lowest);
+				word ^= lowest;
+				const entries = regular[index]!;
+				if (entries === 0) continue;
+				power += binPower(index) * entries;
+				count += entries;
+			}
 		}
-		for (const index of [...high.keys()].sort((first, second) => first - second)) {
+		for (const index of highIndices) {
 			if (index < startIndex) continue;
 			const entries = high.get(index)!;
 			power += binPower(index) * entries;

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyDeesser, createDeesserProcessor } from '../src/common/editor/first-party-effects/deesser/dsp.ts';
+import { BandCompressor } from '../src/common/editor/first-party-effects/dynamics/core.ts';
 import { audioEffectLabel, audioEffectTypes, audioSelectionEffectTypes, createEffect } from '../src/common/editor/effects.js';
 import { applyAudioSelectionEffectAsync } from '../src/common/editor/selection-effects-runtime.js';
 import { EFFECT_MENU_GROUPS } from '../src/common/editor/ui/application-menu-model.js';
@@ -49,6 +50,22 @@ test('silence, below-threshold audio and zero reduction pass through exactly', (
 	}
 	const input = tone(9000);
 	assert.deepEqual(applyDeesser([input], rate, { ...params, reduction: 0 })[0], input);
+});
+
+test('a detector well below the knee avoids the logarithm and retains its release state', context => {
+	const compressor = new BandCompressor(rate);
+	compressor.configure(-30, 6, 0.001, 0.01, 12);
+	const log = context.mock.method(Math, 'log10');
+	for (let frame = 0; frame < 128; frame++) assert.equal(compressor.gain(1e-8), 1);
+	assert.equal(log.mock.callCount(), 0);
+	let gain = 1;
+	for (let frame = 0; frame < 512; frame++) gain = compressor.gain(0.1);
+	assert.ok(gain < 1);
+	for (let frame = 0; frame < 512; frame++) gain = compressor.gain(1e-8);
+	const calls = log.mock.callCount();
+	const released = compressor.gain(1e-8);
+	assert.ok(released > gain && released < 1);
+	assert.equal(log.mock.callCount(), calls);
 });
 
 test('turning live de-esser reduction off clears compression before re-enabling it', () => {
