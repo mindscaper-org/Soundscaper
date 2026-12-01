@@ -101,11 +101,41 @@ export function sampleFrameToBeat(
 	tempoMap: HoldTempoMap,
 	sampleRate: number,
 ): Rational {
+	validateInverseFrame(frame);
+	const events = inverseTempoEvents(tempoMap, sampleRate);
+	return invertTempoFrame(frame, events, tempoEventFrames(events, tempoMap, sampleRate), sampleRate);
+}
+
+/** Invert both viewport edges using a single exact tempo-frame preparation. */
+export function sampleFrameRangeToBeats(
+	startFrame: number,
+	endFrame: number,
+	tempoMap: HoldTempoMap,
+	sampleRate: number,
+): readonly [Rational, Rational] {
+	validateInverseFrame(startFrame);
+	validateInverseFrame(endFrame);
+	const events = inverseTempoEvents(tempoMap, sampleRate);
+	const frames = tempoEventFrames(events, tempoMap, sampleRate);
+	return [invertTempoFrame(startFrame, events, frames, sampleRate), invertTempoFrame(endFrame, events, frames, sampleRate)];
+}
+
+function validateInverseFrame(frame: number): void {
 	if (!Number.isSafeInteger(frame) || frame < 0) throw new RangeError('frame must be a non-negative safe integer.');
+}
+
+function inverseTempoEvents(tempoMap: HoldTempoMap, sampleRate: number): readonly HoldTempoEvent[] {
 	if (!Number.isSafeInteger(sampleRate) || sampleRate <= 0) throw new RangeError('sampleRate must be positive.');
 	if (!Array.isArray(tempoMap?.events) || !tempoMap.events.length) throw new TypeError('A hold tempo map is required.');
-	const events = tempoMap.events;
-	const eventFrames = tempoEventFrames(events, tempoMap, sampleRate);
+	return tempoMap.events;
+}
+
+function invertTempoFrame(
+	frame: number,
+	events: readonly HoldTempoEvent[],
+	eventFrames: readonly number[],
+	sampleRate: number,
+): Rational {
 	let activeIndex = 0;
 	for (let index = 1; index < events.length; index += 1) {
 		const candidateFrame = frameAt(eventFrames, index);
@@ -124,11 +154,10 @@ export function createSampleFrameBeatProjector(
 	tempoMap: HoldTempoMap,
 	sampleRate: number,
 ): (frame: number) => Rational {
-	if (!Number.isSafeInteger(sampleRate) || sampleRate <= 0) throw new RangeError('sampleRate must be positive.');
-	if (!Array.isArray(tempoMap?.events) || !tempoMap.events.length) throw new TypeError('A hold tempo map is required.');
-	const frames = tempoEventFrames(tempoMap.events, tempoMap, sampleRate);
+	const events = inverseTempoEvents(tempoMap, sampleRate);
+	const frames = tempoEventFrames(events, tempoMap, sampleRate);
 	let searchFrame = 0;
-	const facts = tempoMap.events.map((event, index) => {
+	const facts = events.map((event, index) => {
 		const frame = frameAt(frames, index);
 		// The one-shot inverse stops at the first greater frame, even for malformed
 		// sample positions. Event zero is never a stopping boundary.
@@ -140,7 +169,7 @@ export function createSampleFrameBeatProjector(
 		};
 	});
 	return (frame): Rational => {
-		if (!Number.isSafeInteger(frame) || frame < 0) throw new RangeError('frame must be a non-negative safe integer.');
+		validateInverseFrame(frame);
 		let lower = 1;
 		let upper = facts.length;
 		while (lower < upper) {

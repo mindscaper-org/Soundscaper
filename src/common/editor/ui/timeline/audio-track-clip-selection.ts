@@ -8,6 +8,10 @@ export function createAudioTrackClipSelectionReader(): (
 ) => ReadonlySet<string> {
 	let previous: ReadonlySet<string> = new Set();
 	return (clips, selectedClipIds, selectedClipId) => {
+		if (selectedClipIds.size === 0 && selectedClipId == null) {
+			if (previous.size) previous = new Set();
+			return previous;
+		}
 		const selected = new Set(clips
 			.filter((clip) => selectedClipIds.size > 0
 				? selectedClipIds.has(clip.id)

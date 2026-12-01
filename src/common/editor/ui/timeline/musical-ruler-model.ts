@@ -7,7 +7,7 @@ import {
 	type SignatureMap,
 } from '../../musical-grid.ts';
 import { createMonotonicBeatFrameProjector } from '../../monotonic-tempo-projector.ts';
-import { sampleFrameToBeat } from '../../timeline-tempo-inverse.ts';
+import { sampleFrameRangeToBeats } from '../../timeline-tempo-inverse.ts';
 import {
 	addRationals,
 	compareRationals,
@@ -39,6 +39,13 @@ export interface MusicalRulerTickOptions {
 	readonly pixelsPerFrame?: number;
 }
 
+interface PreparedRulerSignature {
+	readonly numerator: number;
+	readonly measure: Rational;
+	readonly pulse: Rational | null;
+	stride?: Rational;
+}
+
 interface MusicalRulerProject {
 	readonly timeDisplay?: Readonly<{ readonly format?: unknown }>;
 	readonly tempoMap?: Readonly<{ readonly events?: readonly unknown[] }>;
@@ -63,8 +70,7 @@ export function createMusicalRulerTicks(options: MusicalRulerTickOptions): reado
 	const pixelsPerFrame = options.pixelsPerFrame === undefined
 		? Number.POSITIVE_INFINITY
 		: positiveFinite(options.pixelsPerFrame, 'pixelsPerFrame');
-	const startBeat = sampleFrameToBeat(startFrame, options.tempoMap, sampleRate);
-	const endBeat = sampleFrameToBeat(endFrame, options.tempoMap, sampleRate);
+	const [startBeat, endBeat] = sampleFrameRangeToBeats(startFrame, endFrame, options.tempoMap, sampleRate);
 	const firstBar = Math.max(0, surroundingBarBoundaries(startBeat, options.signatureMap).lowerBar);
 	const lastBar = Math.max(firstBar, surroundingBarBoundaries(endBeat, options.signatureMap).lowerBar);
 	const barCount = lastBar - firstBar + 1;
@@ -78,8 +84,14 @@ export function createMusicalRulerTicks(options: MusicalRulerTickOptions): reado
 	let cursorBar = alignedFirstBar;
 	let barBeat = barStartBeat(alignedFirstBar, options.signatureMap);
 	let signatureIndex = signatureIndexAtBar(alignedFirstBar, options.signatureMap);
-	let signature = options.signatureMap.events[signatureIndex]!;
 	const slowestTempo = slowestTempoBpm(options.tempoMap, startBeat, endBeat);
+	const prepareSignature = ({ numerator, denominator }: SignatureEvent): PreparedRulerSignature => ({
+		numerator,
+		measure: normalizeRational({ num: numerator * 4, den: denominator }),
+		pulse: barStride === 1 && minorPulsesMayBeVisible(denominator, slowestTempo, sampleRate, pixelsPerFrame)
+			? normalizeRational({ num: 4, den: denominator }) : null,
+	});
+	let signature = prepareSignature(options.signatureMap.events[signatureIndex]!);
 	for (let bar = alignedFirstBar; bar <= lastBar && ticks.length < MAXIMUM_TICKS; bar += barStride) {
 		const barFrame = projectBeat(barBeat);
 		if (barFrame >= startFrame && barFrame <= endFrame && barFrame > previousFrame) {
@@ -87,15 +99,9 @@ export function createMusicalRulerTicks(options: MusicalRulerTickOptions): reado
 			ticks.push(Object.freeze({ frame: barFrame, bar, beat: 0, major, label: major ? String(bar + 1) : '' }));
 			previousFrame = barFrame;
 		}
-		if (barStride === 1 && minorPulsesMayBeVisible(
-			signature.denominator,
-			slowestTempo,
-			sampleRate,
-			pixelsPerFrame,
-		)) {
-			const beatStep = normalizeRational({ num: 4, den: signature.denominator });
+		if (signature.pulse) {
 			for (let beat = 1; beat < signature.numerator && ticks.length < MAXIMUM_TICKS; beat += 1) {
-				const position = addRationals(barBeat, multiplyRationals(beat, beatStep));
+				const position = addRationals(barBeat, multiplyRationals(beat, signature.pulse));
 				const frame = projectBeat(position);
 				if (frame < startFrame || frame > endFrame || frame <= previousFrame) continue;
 				if ((frame - previousFrame) * pixelsPerFrame < MINIMUM_MINOR_TICK_PIXELS) continue;
@@ -109,12 +115,16 @@ export function createMusicalRulerTicks(options: MusicalRulerTickOptions): reado
 			const nextSignature = options.signatureMap.events[++signatureIndex]!;
 			barBeat = addRationals(barBeat, multiplyRationals(
 				nextSignature.bar - cursorBar,
-				measureBeats(signature),
+				signature.measure,
 			));
 			cursorBar = nextSignature.bar;
-			signature = nextSignature;
+			signature = prepareSignature(nextSignature);
 		}
-		barBeat = addRationals(barBeat, multiplyRationals(nextBar - cursorBar, measureBeats(signature)));
+		const remainingBars = nextBar - cursorBar;
+		const offset = remainingBars === barStride
+			? signature.stride ??= multiplyRationals(barStride, signature.measure)
+			: multiplyRationals(remainingBars, signature.measure);
+		barBeat = addRationals(barBeat, offset);
 		cursorBar = nextBar;
 	}
 	return Object.freeze(ticks);
@@ -172,10 +182,6 @@ function signatureIndexAtBar(bar: number, map: SignatureMap): number {
 		activeIndex = index;
 	}
 	return activeIndex;
-}
-
-function measureBeats(signature: SignatureEvent): Rational {
-	return normalizeRational({ num: signature.numerator * 4, den: signature.denominator });
 }
 
 function positiveSafeInteger(value: unknown, name: string): number {

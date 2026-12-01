@@ -66,3 +66,14 @@ test('audio row selection retains identity until projected clip membership chang
 	const trimmed = read([{ id: 'second' }], new Set(['first', 'second']), null);
 	assert.deepEqual([...trimmed], ['second'], 'removed projected clips leave the selection');
 });
+
+test('empty row selection skips all visible clip reads', () => {
+	const read = createAudioTrackClipSelectionReader();
+	const selected = read([{ id: 'clip' }], new Set(['clip']), null);
+	let idReads = 0;
+	const visible = Array.from({ length: 1_000 }, () => ({ get id() { idReads++; return 'clip'; } }));
+	const empty = read(visible, new Set(), null);
+	assert.notEqual(empty, selected);
+	assert.equal(read(visible, new Set(), undefined), empty);
+	assert.equal(idReads, 0);
+});

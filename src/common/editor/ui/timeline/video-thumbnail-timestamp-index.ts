@@ -12,6 +12,13 @@ export function createVideoThumbnailTimestampLookup(candidates: unknown, options
 		if (candidate && typeof candidate === 'object' && Number.isFinite(timestamp)) entries.push({ timestamp, ordinal, candidate });
 	}
 	entries.sort((left, right) => left.timestamp - right.timestamp || left.ordinal - right.ordinal);
+	// Identical timestamps have the same distance at every query. Keep their
+	// first authored candidate so the nearest lookup needs a single search.
+	let unique = 0;
+	for (const entry of entries) {
+		if (unique === 0 || entries[unique - 1]!.timestamp !== entry.timestamp) entries[unique++] = entry;
+	}
+	entries.length = unique;
 	return time => {
 		if (!Number.isFinite(time)) return undefined;
 		if (options.nearest) {
@@ -23,14 +30,7 @@ export function createVideoThumbnailTimestampLookup(candidates: unknown, options
 			const before = entries[low - 1], after = entries[low];
 			const selected = !before ? after : !after ? before
 				: time - before.timestamp <= after.timestamp - time ? before : after;
-			if (!selected) return undefined;
-			// The nearest preceding entry can be the last of several duplicates.
-			high = low; low = 0;
-			while (low < high) {
-				const middle = (low + high) >>> 1;
-				if (entries[middle]!.timestamp < selected.timestamp) low = middle + 1; else high = middle;
-			}
-			return entries[low]?.candidate;
+			return selected?.candidate;
 		}
 		let low = 0; let high = entries.length;
 		while (low < high) {

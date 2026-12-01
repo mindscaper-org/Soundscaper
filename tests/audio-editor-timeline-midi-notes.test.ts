@@ -59,3 +59,16 @@ test('timeline MIDI follows a musical warp across a tempo change', () => {
 	] } });
 	assert.deepEqual(preview?.spans, [{ pitch: 64, start: 24_000, end: 48_000 }]);
 });
+
+test('scrolling reuses MIDI source geometry while trimming projects a fresh note view', () => {
+	const midiClip = withMidiClipData(clip, { version: 1, notes });
+	const initial = projectTimelineMidiNotes(midiClip);
+	const scrolled = projectTimelineMidiNotes({ ...midiClip, waveformStartFrame: 200, waveformEndFrame: 350 });
+	assert.ok(initial && scrolled);
+	assert.equal(scrolled.spans, initial.spans, 'scrolling changes only the note viewport');
+	assert.deepEqual([scrolled.windowStart, scrolled.windowLength], [200, 150]);
+	assert.ok(Object.isFrozen(scrolled.spans) && scrolled.spans.every(Object.isFrozen));
+	const trimmed = projectTimelineMidiNotes({ ...midiClip, sourceStartFrame: 160, sourceDurationFrames: 100 });
+	assert.deepEqual(trimmed?.spans, [{ pitch: 64, start: 0, end: 200 }]);
+	assert.deepEqual([trimmed?.pitchMin, trimmed?.pitchMax], [64, 64]);
+});
