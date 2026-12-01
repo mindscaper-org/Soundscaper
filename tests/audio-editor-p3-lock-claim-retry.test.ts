@@ -7,6 +7,7 @@ import { createProjectLockService, type ProjectLockState } from '../src/common/e
 import type { ProjectLifecycleLock } from '../src/common/editor/controller/document/project-lifecycle-types.ts';
 import { COPY, createAudioEditorController, createMemoryEngine, createProjectStore } from './helpers/audio-editor-controller-harness.js';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
+import { deferred } from './helpers/async-test-control.ts';
 
 type Options = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 
@@ -70,7 +71,7 @@ for (const recovery of ['timer', 'handoff'] as const) test(`a read-only ${recove
 	const projectId = 'contested';
 	const previous: ProjectLifecycleLock = { projectId, method: 'test-lock', readOnly: true, release() {} };
 	const state: ProjectLockState = { disposed: false, readOnly: true, projectLock: previous, projectLockRetryTimer: 0 };
-	const preflight = Promise.withResolvers<boolean>();
+	const preflight = deferred<boolean>();
 	let checks = 0;
 	let released = false;
 	let forcedClaims = 0;
