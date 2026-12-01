@@ -10,6 +10,8 @@ export interface UnifiedExactLinearSourceFrame {
 }
 
 const opacityByByte = Float32Array.from({ length: 256 }, (_, byte) => byte / 255);
+const ungradedBytePalettes = new Map<number, Float32Array>();
+const nativeArrayIterator = Array.prototype[Symbol.iterator];
 
 export function gradeUnifiedExactLinearSourceFrame(
 	prepared: PreparedManagedSdrGradeStackV1,
@@ -19,8 +21,7 @@ export function gradeUnifiedExactLinearSourceFrame(
 	const pixels = new Float32Array(frame.pixels.length);
 	const scale = frame.pixels instanceof Uint8Array ? 255 : 1;
 	const palette = scale === 255 && prepared.grades.length === 0 && frame.pixels.length >= 1024
-		? Float32Array.from({ length: 256 }, (_, byte) => applyPreparedManagedSdrGradeStackLinearChannelsV1(
-			prepared, byte / 255, byte / 255, byte / 255, 1)[0]) : null;
+		? ungradedBytePalette(prepared) : null;
 	if (palette) {
 		const source: unknown = Object.getOwnPropertyDescriptor(frame, 'pixels')?.value;
 		const width: unknown = Object.getOwnPropertyDescriptor(frame, 'width')?.value;
@@ -55,6 +56,33 @@ export function gradeUnifiedExactLinearSourceFrame(
 		pixels.set(value, offset);
 	}
 	return Object.freeze({ width: frame.width, height: frame.height, pixels });
+}
+
+/** A linear identity and two transfer/range pairs each own at most one table. */
+function ungradedBytePalette(prepared: PreparedManagedSdrGradeStackV1): Float32Array {
+	const key = ungradedBytePaletteKey(prepared);
+	const cached = key === null ? undefined : ungradedBytePalettes.get(key);
+	if (cached) return cached;
+	const palette = Float32Array.from({ length: 256 }, (_, byte) => applyPreparedManagedSdrGradeStackLinearChannelsV1(
+		prepared, byte / 255, byte / 255, byte / 255, 1)[0]);
+	if (key !== null) ungradedBytePalettes.set(key, palette);
+	return palette;
+}
+
+function ungradedBytePaletteKey(prepared: PreparedManagedSdrGradeStackV1): number | null {
+	if (Object.getPrototypeOf(prepared) !== Object.prototype || !Object.isFrozen(prepared)) return null;
+	for (const key of ['decoding', 'transfer', 'limitedRange', 'grades']) {
+		const descriptor = Object.getOwnPropertyDescriptor(prepared, key);
+		if (!descriptor || !('value' in descriptor)) return null;
+	}
+	const { decoding, transfer, limitedRange, grades } = prepared;
+	if (!Array.isArray(grades) || Object.getPrototypeOf(grades) !== Array.prototype || !Object.isFrozen(grades)
+		|| grades[Symbol.iterator] !== nativeArrayIterator) return null;
+	if (decoding === 'linear') return 0;
+	if ((decoding !== 'file' && decoding !== 'canvas-readback') || typeof limitedRange !== 'boolean') return null;
+	if (transfer === 'srgb') return 1 + Number(limitedRange);
+	if (transfer === 'bt709') return 3 + Number(limitedRange);
+	return null;
 }
 
 function throwIfGradingAborted(signal?: AbortSignal): void {

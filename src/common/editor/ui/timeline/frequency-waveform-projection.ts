@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { projectUnwarpedClipSourceRange } from '../../audio-clip-source-projection.ts';
+import { createUnwarpedClipSourceRangeProjector } from '../../audio-clip-source-projection.ts';
 import { frequencyWaveformNeedsWindow } from '../../frequency-waveform-resolution.ts';
 import {
 	createAudioWarpRuntimeEvaluator,
@@ -216,6 +216,9 @@ export function prepareFrequencyWaveformProjection(
 		: null;
 	const peakBlockSize = level?.blockSize ?? 1;
 	const sourceBands = level?.bands ?? window!.bands;
+	// Summary planes share one bucket grid. PCM window bands share the frame
+	// grid while their FFT centroid keeps its separate center grid.
+	const bandBucketCount = level?.centroid.weights.length ?? window!.frameCount;
 	const signedGain = finiteNumber(clip.gain ?? 1, 'clip.gain') * (clip.inverted ? -1 : 1);
 	const fadeInFrames = localFrame(clip.fadeInFrames ?? 0, durationFrames, 'clip.fadeInFrames');
 	const fadeOutFrames = localFrame(clip.fadeOutFrames ?? 0, durationFrames, 'clip.fadeOutFrames');
@@ -236,6 +239,8 @@ export function prepareFrequencyWaveformProjection(
 		const localStart = startFrame + frameCount * column / columnCount;
 		const localEnd = startFrame + frameCount * (column + 1) / columnCount;
 		const sourceRange = sourceRangeAt(localStart, localEnd);
+		const bounds = bucketRange(bandBucketCount, peakBlockSize,
+			sourceRange.startFrame - sourceWindowStart, sourceRange.endFrame - sourceWindowStart);
 		const fade = maximumFadeEnvelope(
 			localStart,
 			localEnd,
@@ -249,18 +254,8 @@ export function prepareFrequencyWaveformProjection(
 		for (const band of ['low', 'mid', 'high'] as const) {
 			for (let channelIndex = 0; channelIndex < sourceBands[band].length; channelIndex += 1) {
 				const range = level
-					? aggregateBandRange(
-						level.bands[band][channelIndex]!,
-						level.blockSize,
-						sourceRange.startFrame,
-						sourceRange.endFrame,
-					)
-					: aggregateWindowBandRange(
-						window!.bands[band][channelIndex]!,
-						window!.startFrame,
-						sourceRange.startFrame,
-						sourceRange.endFrame,
-					);
+					? aggregateBandRange(level.bands[band][channelIndex]!, bounds)
+					: aggregateWindowBandRange(window!.bands[band][channelIndex]!, bounds);
 				const output = bandChannels[band][channelIndex]!;
 				let minimum = Math.min(range.minimum * signedScale, range.maximum * signedScale);
 				let maximum = Math.max(range.minimum * signedScale, range.maximum * signedScale);
@@ -271,7 +266,7 @@ export function prepareFrequencyWaveformProjection(
 			}
 		}
 		const centroid = level
-			? aggregateCentroid(level, sourceRange.startFrame, sourceRange.endFrame)
+			? aggregateCentroid(level.centroid, bounds)
 			: aggregateWindowCentroid(window!, sourceRange.startFrame, sourceRange.endFrame);
 		const magnitudeScale = Math.abs(signedScale);
 		const scaledWeight = centroid.weight * magnitudeScale;
@@ -305,16 +300,8 @@ export function prepareFrequencyWaveformProjection(
 
 function aggregateWindowBandRange(
 	channel: Float32Array,
-	windowStartFrame: number,
-	absoluteStart: number,
-	absoluteEnd: number,
+	{ start, end }: BucketBounds,
 ): Readonly<{ minimum: number; maximum: number }> {
-	const { start, end } = bucketRange(
-		channel.length,
-		1,
-		absoluteStart - windowStartFrame,
-		absoluteEnd - windowStartFrame,
-	);
 	let minimum = Number.POSITIVE_INFINITY;
 	let maximum = Number.NEGATIVE_INFINITY;
 	for (let frame = start; frame < end; frame += 1) {
@@ -347,28 +334,32 @@ function createSourceRangeProjector(
 			project,
 			clip as Parameters<typeof createAudioWarpRuntimeEvaluator>[1],
 		);
+		let previousEndFrame = NaN;
+		let previousEndSource = 0;
 		return (startFrame, endFrame) => {
-			const first = rationalNumber(evaluator.sourceAtTimelineFrame(clip.timelineStartFrame + startFrame));
-			const last = rationalNumber(evaluator.sourceAtTimelineFrame(clip.timelineStartFrame + endFrame));
+			const timelineStart = clip.timelineStartFrame + startFrame;
+			const first = timelineStart === previousEndFrame ? previousEndSource
+				: rationalNumber(evaluator.sourceAtTimelineFrame(timelineStart));
+			const timelineEnd = clip.timelineStartFrame + endFrame;
+			const last = rationalNumber(evaluator.sourceAtTimelineFrame(timelineEnd));
+			previousEndFrame = timelineEnd;
+			previousEndSource = last;
 			return { startFrame: Math.min(first, last), endFrame: Math.max(first, last) };
 		};
 	}
-	return (startFrame, endFrame) => projectUnwarpedClipSourceRange({
+	return createUnwarpedClipSourceRangeProjector({
 		opaqueExtensions: clip.opaqueExtensions,
 		durationFrames,
 		sourceStartFrame,
 		sourceDurationFrames,
 		reversed: Boolean(clip.reversed),
-	}, startFrame, endFrame);
+	});
 }
 
 function aggregateBandRange(
 	channel: FrequencyWaveformBandChannel,
-	blockSize: number,
-	absoluteStart: number,
-	absoluteEnd: number,
+	{ start, end }: BucketBounds,
 ): Readonly<{ minimum: number; maximum: number }> {
-	const { start, end } = bucketRange(channel.minimums.length, blockSize, absoluteStart, absoluteEnd);
 	let minimum = Number.POSITIVE_INFINITY;
 	let maximum = Number.NEGATIVE_INFINITY;
 	for (let bucket = start; bucket < end; bucket += 1) {
@@ -379,21 +370,14 @@ function aggregateBandRange(
 }
 
 function aggregateCentroid(
-	level: FrequencyWaveformLevel,
-	absoluteStart: number,
-	absoluteEnd: number,
+	centroid: FrequencyWaveformLevel['centroid'],
+	{ start, end }: BucketBounds,
 ): Readonly<{ numerator: number; weight: number }> {
-	const { start, end } = bucketRange(
-		level.centroid.weights.length,
-		level.blockSize,
-		absoluteStart,
-		absoluteEnd,
-	);
 	let numerator = 0;
 	let weight = 0;
 	for (let bucket = start; bucket < end; bucket += 1) {
-		numerator += finiteSample(level.centroid.numerators[bucket]);
-		weight += Math.max(0, finiteSample(level.centroid.weights[bucket]));
+		numerator += finiteSample(centroid.numerators[bucket]);
+		weight += Math.max(0, finiteSample(centroid.weights[bucket]));
 	}
 	return { numerator, weight };
 }
@@ -404,22 +388,17 @@ function aggregateWindowCentroid(
 	absoluteEnd: number,
 ): Readonly<{ numerator: number; weight: number }> {
 	if (!window.centroid.weights.length) return { numerator: 0, weight: 0 };
-	const { start, end } = bucketRange(
+	return aggregateCentroid(window.centroid, bucketRange(
 		window.centroid.weights.length,
 		window.centroid.hopSize,
 		absoluteStart - window.centroid.firstCenterFrame,
 		absoluteEnd - window.centroid.firstCenterFrame,
-	);
-	let numerator = 0;
-	let weight = 0;
-	for (let bucket = start; bucket < end; bucket += 1) {
-		numerator += finiteSample(window.centroid.numerators[bucket]);
-		weight += Math.max(0, finiteSample(window.centroid.weights[bucket]));
-	}
-	return { numerator, weight };
+	));
 }
 
-function bucketRange(length: number, blockSize: number, startFrame: number, endFrame: number) {
+type BucketBounds = Readonly<{ start: number; end: number }>;
+
+function bucketRange(length: number, blockSize: number, startFrame: number, endFrame: number): BucketBounds {
 	const start = Math.max(0, Math.min(length - 1, Math.floor(startFrame / blockSize)));
 	const end = Math.min(length, Math.max(start + 1, Math.ceil(endFrame / blockSize)));
 	if (!length || end <= start) throw new RangeError('Frequency analysis does not cover the requested source range.');

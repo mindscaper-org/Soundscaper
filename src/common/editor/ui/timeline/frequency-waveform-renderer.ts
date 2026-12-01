@@ -33,8 +33,12 @@ export interface RainbowWaveformChannelDrawingOptions extends FrequencyWaveformC
 	readonly theme?: FrequencyWaveformTheme;
 }
 
-const rainbowColorCache = new WeakMap<FrequencyWaveformProjection, Partial<Record<FrequencyWaveformTheme,
-	Readonly<{ colors: readonly string[]; rmsColors: readonly string[] }>>>>();
+interface RainbowColors {
+	readonly colors: readonly string[];
+	rmsColors?: readonly string[];
+}
+
+const rainbowColorCache = new WeakMap<FrequencyWaveformProjection, Partial<Record<FrequencyWaveformTheme, RainbowColors>>>();
 
 /** Keep mode-specific palette and dispatch out of the ordinary timeline startup painter. */
 export function drawFrequencyWaveformChannel(
@@ -102,9 +106,13 @@ export function drawRainbowWaveformChannel(
 	options: RainbowWaveformChannelDrawingOptions,
 ): void {
 	const theme = options.theme ?? 'light';
-	const { colors, rmsColors } = rainbowColors(projection, theme);
+	const palette = rainbowColors(projection, theme);
+	const { colors } = palette;
+	const rmsColors = options.showRms && rendering.mode === 'summary'
+		? (palette.rmsColors ??= colors.map(color => frequencyWaveformRmsColor(color, theme)))
+		: null;
 	const colorAt = (x: number) => colors[columnAt(x, options.width, colors.length)] ?? 'rgb(50, 50, 50)';
-	const rmsColorAt = (x: number) => rmsColors[columnAt(x, options.width, rmsColors.length)] ?? 'rgb(128, 128, 128)';
+	const rmsColorAt = rmsColors && ((x: number) => rmsColors[columnAt(x, options.width, rmsColors.length)] ?? 'rgb(128, 128, 128)');
 	drawAudacityWaveformChannel(context, rendering, {
 		...options,
 		sampleColor: colorAt,
@@ -120,13 +128,11 @@ function rainbowColors(projection: FrequencyWaveformProjection, theme: Frequency
 		entry = {};
 		rainbowColorCache.set(projection, entry);
 	}
-	if (!entry[theme]) {
-		const colors = Array.from(projection.centroidHz, (frequency, index) => frequencyWaveformColor(
+	return (entry[theme] ??= {
+		colors: Array.from(projection.centroidHz, (frequency, index) => frequencyWaveformColor(
 			frequency, projection.centroidWeight[index] ?? 0, projection.sampleRate, theme,
-		));
-		entry[theme] = { colors, rmsColors: colors.map((color) => frequencyWaveformRmsColor(color, theme)) };
-	}
-	return entry[theme]!;
+		)),
+	});
 }
 
 function drawSummaryCenterLine(

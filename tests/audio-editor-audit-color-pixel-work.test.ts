@@ -8,6 +8,31 @@ import { prepareManagedSdrGradeStackV1, applyPreparedManagedSdrGradeStackLinearC
 	defaultVideoSourceColorInterpretationV1 } from '../src/common/editor/video-color-management-v27.ts';
 import { parseCubeLutV1, sampleCubeLut } from '../src/common/imaging/cube-lut-v1.ts';
 
+test('independently prepared preview frames reuse immutable ungraded transfer tables', () => {
+	const interpretation = defaultVideoSourceColorInterpretationV1('video', 'source');
+	const frame = { width: 32, height: 8, pixels: Uint8Array.from({ length: 1_024 }, (_, index) => index % 256) };
+	const from: (source: ArrayLike<number>, map: (value: number, index: number) => number) => Float32Array = Float32Array.from;
+	const ownFrom = Object.getOwnPropertyDescriptor(Float32Array, 'from');
+	let tableAllocations = 0;
+	Object.defineProperty(Float32Array, 'from', { configurable: true, value(source: ArrayLike<number>, map: (value: number, index: number) => number) {
+		if (source.length === 256) tableAllocations += 1;
+		return from.call(Float32Array, source, map);
+	} });
+	try {
+		const file = () => gradeUnifiedExactLinearSourceFrame(prepareManagedSdrGradeStackV1({ decoding: 'file', grades: [], interpretation }), frame);
+		const first = file();
+		const second = file();
+		assert.deepEqual(first.pixels, second.pixels);
+		assert.notEqual(first.pixels, second.pixels);
+		const canvas = gradeUnifiedExactLinearSourceFrame(prepareManagedSdrGradeStackV1({ decoding: 'canvas-readback', grades: [], interpretation }), frame);
+		assert.notDeepEqual(first.pixels, canvas.pixels);
+		assert.ok(tableAllocations <= 2, `created ${String(tableAllocations)} transfer tables`);
+	} finally {
+		if (ownFrom) Object.defineProperty(Float32Array, 'from', ownFrom);
+		else Reflect.deleteProperty(Float32Array, 'from');
+	}
+});
+
 test('ungraded byte frames reuse the finite transfer palette with exact Float32 output', () => {
 	const pixels = Uint8Array.from({ length: 4_096 }, (_, index) => (index * 23 + Math.floor(index / 4)) % 256);
 	for (const decoding of ['file', 'canvas-readback', 'linear'] as const) for (const sourceKind of ['still', 'video'] as const) {

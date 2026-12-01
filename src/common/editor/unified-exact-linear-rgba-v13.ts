@@ -12,6 +12,7 @@ import {
 import type { UnifiedExactLinearSourceFrame } from './unified-exact-linear-source-frame.ts';
 import type { UnifiedExactRenderRgbaFrameV13 } from './unified-exact-render-finishing-consumers-v13.ts';
 import { compositeNormalLinearPixels, encodeNormalLinearPixelsOverBackground } from './unified-exact-linear-normal-composition.ts';
+import { encodeLinearOutputPixels } from './unified-exact-linear-output-pixels.ts';
 
 export interface UnifiedExactLinearPremultipliedFrameV13 {
 	readonly width: number;
@@ -237,6 +238,10 @@ export function encodeUnifiedExactLinearFrameV13(
 		throw new RangeError('A linear encoded target must match its frame geometry.');
 	}
 	const encode = createManagedSdrLinearByteEncoderV1(outputSpace);
+	if (hasOrdinaryFrameFields(frame) && !Object.hasOwn(pixels, 'length')) {
+		encodeLinearOutputPixels(pixels, frame.pixels, encode);
+		return pixels;
+	}
 	for (let offset = 0; offset < pixels.length; offset += 4) {
 		const alpha = clamp(frame.pixels[offset + 3]!);
 		for (let channel = 0; channel < 3; channel += 1) {
