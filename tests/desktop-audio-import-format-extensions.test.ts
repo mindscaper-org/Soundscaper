@@ -64,7 +64,7 @@ test('Audacity import-only formats keep source geometry and fixed FFmpeg demuxer
 });
 
 test('Audacity import-only formats cannot enter an encode contract or advertised export formats', () => {
-	assert.equal(DESKTOP_AUDIO_CODEC_FORMATS.length, 8);
+	assert.equal(DESKTOP_AUDIO_CODEC_FORMATS.length, 9);
 	for (const { format } of FORMATS.filter(({ format }) => format !== 'wma')) {
 		assert.equal((DESKTOP_AUDIO_CODEC_FORMATS as readonly string[]).includes(format), false);
 		assert.throws(() => normalizeDesktopAudioCodecRequest({
