@@ -108,6 +108,7 @@ export interface DesktopAudioCodecRuntimeCompositionOptions {
 	>;
 	readonly createBundledRuntime?: DesktopAudioCodecRuntimeFactory;
 	readonly bundledAacRuntime?: DesktopAudioCodecProviderRuntime;
+	readonly bundledWbPlusRuntime?: DesktopAudioCodecProviderRuntime;
 	readonly createOperatingSystemRuntime?: DesktopAudioCodecRuntimeFactory;
 	readonly createExternalRunner?: ExternalFfmpegAudioRunnerFactory;
 	readonly onReceipt?: (observation: DesktopAudioCodecReceiptObservation) => void;
@@ -206,6 +207,7 @@ export function createDesktopAudioCodecRuntimeComposition(
 	});
 
 	function bundledRuntimeFor(format: DesktopAudioCodecRequest['format']): DesktopAudioCodecProviderRuntime {
+		if (format === 'amr-wbplus-core') return options.bundledWbPlusRuntime ?? bundled;
 		return format === 'aac-m4a' || format === 'he-aac-m4a' ? options.bundledAacRuntime ?? bundled : bundled;
 	}
 }

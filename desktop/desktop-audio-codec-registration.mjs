@@ -74,9 +74,13 @@ export async function registerDesktopAudioCodecs(options) {
 			target, osVersion: options.operatingSystemVersion, scratchRoot, verifyAddon, spawn,
 		});
 		const aac = await fdk();
+		const executable = options.environment?.SCAPE_DEV_WBPLUS_RUST;
+		const wbplus = !options.packaged && typeof executable === 'string' && isAbsolute(executable)
+			? await (await import('./project-library-runtime/desktop/wbplus-core-runtime.js')).loadWbPlusCoreRuntime({ executable, scratchRoot }) : null;
 		return modules.createDesktopAudioCodecRuntimeComposition({
 			target, scratchRoot, externalFfmpegPreferences: options.externalFfmpegPreferences,
 			...(aac === null ? {} : { bundledAacRuntime: aac.runtime }),
+			...(wbplus === null ? {} : { bundledWbPlusRuntime: wbplus }),
 			...(bundledRuntime === null ? {} : { createBundledRuntime: () => bundledRuntime }),
 			...(operatingSystemRuntime === null
 				? {} : { createOperatingSystemRuntime: () => operatingSystemRuntime }),

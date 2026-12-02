@@ -100,6 +100,19 @@ After `npm ci`, `npm run build:amr-wbplus` builds the Rust command-line tool in
 codec tests. The standalone repository owns the optional local reference build
 and its pinned source archive. Neither is included in desktop packages.
 
+For local import, build the binary and start the development desktop app with
+its absolute path. Use File > Import to open a raw `.wb+` file.
+
+```sh
+npm run build:amr-wbplus
+SCAPE_DEV_WBPLUS_RUST="$PWD/.native-build/wbplusrust/release/wbplusrust" npm run desktop:dev
+```
+
+This path imports the 12.8 kHz low-band core of mono files using the nominal
+clock. The main process enforces the audio broker's input and output limits
+and supervises the local decoder. Stereo, full-band synthesis, and export are
+still in development. Release builds exclude the Rust binary.
+
 Soundscaper desktop MP4 and MOV offer bundled AAC-LC by default and AC-3 as a
 second audio option. The picture path produces H.264 with WebCodecs or with a
 verified picture-only external FFmpeg operation. Mediabunny muxes the picture

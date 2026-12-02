@@ -68,6 +68,7 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/desktop-audio-codec-operation-contract.js',
 	'desktop/desktop-audio-decode-formats.js',
 	'desktop/desktop-audio-codec-runtime-composition.js',
+	'desktop/wbplus-core-runtime.js',
 	'desktop/desktop-audio-ffmpeg-plan.js',
 	'desktop/desktop-matroska-audio-profile.js',
 	'src/common/editor/matroska-audio-tracks.js',

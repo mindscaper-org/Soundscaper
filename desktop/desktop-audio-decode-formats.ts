@@ -5,7 +5,7 @@ import type { DesktopAudioCodecFormat } from './desktop-audio-codec-operation-co
 
 /** Import-only profiles never enter the encode/export format register. */
 export const DESKTOP_AUDIO_DECODE_ONLY_FORMATS = Object.freeze([
-	'dts', 'dtshd', 'matroska', 'matroska-mp3', 'wav-mulaw', 'wav-alaw',
+	'amr-wbplus-core', 'dts', 'dtshd', 'matroska', 'matroska-mp3', 'wav-mulaw', 'wav-alaw',
 ] as const);
 export type DesktopAudioDecodeOnlyFormat = typeof DESKTOP_AUDIO_DECODE_ONLY_FORMATS[number];
 export type DesktopAudioDecodeFormat = Exclude<DesktopAudioCodecFormat, 'he-aac-m4a'> | DesktopAudioDecodeOnlyFormat;
@@ -21,7 +21,7 @@ export function desktopAudioDecodeFormat(value: unknown): DesktopAudioDecodeForm
 }
 
 export function maximumDesktopAudioChannelCount(format: DesktopAudioDecodeFormat | DesktopAudioCodecFormat): number {
-	if (isAmrFormat(format)) return 1;
+	if (isAmrFormat(format) || format === 'amr-wbplus-core') return 1;
 	return format === 'mp3' || format === 'mp2' || format === 'matroska-mp3' || format === 'he-aac-m4a' ? 2 : format === 'ac3' ? 6 : 8;
 }
 

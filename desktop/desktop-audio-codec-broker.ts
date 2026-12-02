@@ -142,6 +142,7 @@ const AUDIO_OPERATIONS: Readonly<Record<DesktopAudioCodecRequest['format'], Read
 		decodeSampleFormat: 'f32', encodeSampleFormat: 'f32p',
 	}),
 	'amr-nb': Object.freeze({ container: 'amr', codec: 'amr-nb', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
+	'amr-wbplus-core': Object.freeze({ container: 'amr-wbplus', codec: 'amr-wbplus-core', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
 	'amr-wb': Object.freeze({ container: 'amr', codec: 'amr-wb', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
 	ac3: Object.freeze({ container: 'ac3', codec: 'ac3', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
 	dts: Object.freeze({ container: 'dts', codec: 'dca', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),

@@ -6,7 +6,7 @@ import { readAc3Syncframe } from './ac3/ac3-syncframes.ts';
 import { inspectDtsStorageFormat } from './dts-audio-sample-rate.ts';
 
 const MIME_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
-	'audio/amr': 'amr-nb', 'audio/amr-wb': 'amr-wb',
+	'audio/amr': 'amr-nb', 'audio/amr-wb': 'amr-wb', 'audio/amr-wb+': 'amr-wbplus-core',
 	'audio/ac3': 'ac3', 'audio/x-ac3': 'ac3',
 	'audio/flac': 'flac', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg-vorbis',
 	'audio/opus': 'opus', 'audio/wavpack': 'wavpack', 'audio/x-wavpack': 'wavpack',
@@ -16,15 +16,16 @@ const MIME_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.
 const EXTENSION_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
 	flac: 'flac', mp3: 'mp3', ogg: 'ogg-vorbis', oga: 'ogg-vorbis', opus: 'opus',
 	wv: 'wavpack', wavpack: 'wavpack', mp2: 'mp2', aac: 'aac-m4a', m4a: 'aac-m4a', mp4: 'aac-m4a',
-	amr: 'amr-nb', awb: 'amr-wb', ac3: 'ac3', mka: 'matroska', wma: 'wma',
+	amr: 'amr-nb', awb: 'amr-wb', 'wb+': 'amr-wbplus-core', ac3: 'ac3', mka: 'matroska', wma: 'wma',
 });
 
 export function identifyDesktopAudioInput(file: Blob | ArrayBuffer | ArrayBufferView, bytes: Uint8Array,
 	explicit: unknown,
 ): DesktopAudioDecodeFormat {
+	if (explicit === 'amr-wbplus-core') return explicit;
 	if (explicit !== undefined) return desktopAudioDecodeFormat(canonicalMediaExportFormat(explicit));
 	const fileName = file instanceof Blob && 'name' in file && typeof file.name === 'string' ? file.name : '';
-	const extension = /\.([A-Za-z0-9]+)$/u.exec(fileName)?.[1]?.toLowerCase();
+	const extension = /\.([A-Za-z0-9]+\+?)$/u.exec(fileName)?.[1]?.toLowerCase();
 	const amr = amrStorageFormat(bytes);
 	if (amr) return amr;
 	const signature = signatureFormat(bytes);

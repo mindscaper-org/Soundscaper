@@ -418,7 +418,7 @@ function ownedBytes(value: ArrayBuffer | ArrayBufferView): Uint8Array<ArrayBuffe
 
 function desktopAudioOutputBound(format: string, requested?: number): number {
 	const maximum = requested ?? Number.MAX_SAFE_INTEGER;
-	return format === 'ac3' || isAmrFormat(format) || format === 'dts' || format === 'dtshd'
+	return format === 'ac3' || format === 'amr-wbplus-core' || isAmrFormat(format) || format === 'dts' || format === 'dtshd'
 		? Math.min(maximum, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES) : maximum;
 }
 

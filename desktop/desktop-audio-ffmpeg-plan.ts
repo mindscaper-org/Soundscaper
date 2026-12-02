@@ -59,6 +59,7 @@ const DECODE_FORMATS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<DecodeF
 	dtshd: decodeFormat(['dtshd'], ['dca']),
 	'amr-nb': decodeFormat([], []),
 	'amr-wb': decodeFormat([], []),
+	'amr-wbplus-core': decodeFormat([], []),
 	flac: decodeFormat(['flac'], ['flac']),
 	mp3: decodeFormat(['mp3'], ['mp3float']),
 	'ogg-vorbis': decodeFormat(['ogg'], ['vorbis']),
