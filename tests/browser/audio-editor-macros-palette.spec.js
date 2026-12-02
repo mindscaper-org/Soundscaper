@@ -36,6 +36,7 @@ test('Macros palette is an opt-in dockable launcher with a separate Macro manage
 	const chooserPending = page.waitForEvent('filechooser');
 	await manager.getByRole('button', { name: 'Import macro', exact: true }).click();
 	await (await chooserPending).setFiles({ name: 'Create track.txt', mimeType: 'text/plain', buffer: Buffer.from('NewMonoTrack:\n') });
+	await expect(manager.getByLabel('Macro name', { exact: true })).toHaveValue('Create track');
 	await closeDialog(manager);
 	await palette().getByRole('listitem', { name: 'Create track', exact: true }).getByRole('button', { name: 'Run', exact: true }).click();
 	await expect(editor).toHaveAttribute('data-track-count', '2');
