@@ -26,7 +26,8 @@ interface Target { readonly framebuffer: WebGLFramebuffer; readonly texture: Web
 interface RenderResult { readonly pixels: number[]; readonly legacyPresentationPixels?: number[];
 	readonly authoredTypes?: unknown[]; readonly globalProgramLinks?: number; readonly curveProgramLinks?: number; readonly wheelsProgramLinked?: boolean; readonly chromaProgramLinked?: boolean; readonly blackWhiteProgramLinked?: boolean; readonly hslProgramLinked?: boolean; readonly detailProgramLinked?: boolean; readonly clarityProgramLinked?: boolean; readonly glError?: number }
 interface Compositor {
-	readonly gl: WebGL2RenderingContext; readonly programs: readonly WebGLProgram[];
+	readonly gl: WebGL2RenderingContext; readonly programs: readonly (WebGLProgram | null)[];
+	prepareEffectProgram(effectCode: number): WebGLProgram;
 	resizeToDisplaySize(options: Readonly<{ outputWidth: number; outputHeight: number }>): void;
 	passesForEffects(effects: readonly unknown[], scale: Readonly<{ x: number; y: number }>): readonly unknown[];
 	render(layers: readonly unknown[], options: Readonly<Record<string, unknown>>): { status: string; renderedEntryCount: number; effects: { omitted: readonly unknown[]; fallbackRendered: readonly unknown[] } };
@@ -118,14 +119,18 @@ async function render(mode: Mode, pixels: Uint8Array<ArrayBuffer>, width: number
 	let texture: WebGLTexture | null = null;
 	try {
 		compositor.resizeToDisplaySize({ outputWidth: width, outputHeight: height });
-		const globalProgramLinks = [18, 19].filter(index => gl.getProgramParameter(compositor.programs[index], gl.LINK_STATUS) === true).length;
-		const curveProgramLinks = [24, 25].filter(index => gl.getProgramParameter(compositor.programs[index], gl.LINK_STATUS) === true).length;
-		const wheelsProgramLinked = gl.getProgramParameter(compositor.programs[26], gl.LINK_STATUS) === true;
-		const chromaProgramLinked = gl.getProgramParameter(compositor.programs[21],gl.LINK_STATUS) === true;
-		const blackWhiteProgramLinked = gl.getProgramParameter(compositor.programs[22],gl.LINK_STATUS) === true;
-		const hslProgramLinked = gl.getProgramParameter(compositor.programs[23],gl.LINK_STATUS) === true;
-		const detailProgramLinked = gl.getProgramParameter(compositor.programs[27],gl.LINK_STATUS) === true;
-		const clarityProgramLinked = gl.getProgramParameter(compositor.programs[29],gl.LINK_STATUS) === true;
+		// The compositor links on first draw. Qualify linked programs independently
+		// of the particular effect stack used for the pixel readback below.
+		const linked = (code: number) => gl.getProgramParameter(
+			compositor.programs[code] ?? compositor.prepareEffectProgram(code), gl.LINK_STATUS) === true;
+		const globalProgramLinks = [18, 19].filter(linked).length;
+		const curveProgramLinks = [24, 25].filter(linked).length;
+		const wheelsProgramLinked = linked(26);
+		const chromaProgramLinked = linked(21);
+		const blackWhiteProgramLinked = linked(22);
+		const hslProgramLinked = linked(23);
+		const detailProgramLinked = linked(27);
+		const clarityProgramLinked = linked(29);
 		if (mode === 'presentation') {
 			const drawable = new ImageData(new Uint8ClampedArray(pixels), width, height);
 			const report = compositor.render([{ entries: [{ clipId: 'native-global', video: { drawable, videoWidth: width, videoHeight: height,

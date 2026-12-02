@@ -75,7 +75,7 @@ function target(pixels:Uint8Array<ArrayBuffer>,width:number,height:number,effect
 	const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
 	const compositor=new VideoPreviewCompositor(canvas)as unknown as Compositor,gl=compositor.gl;let texture:WebGLTexture|null=null,output:Uint8Array|undefined;
 	try{
-		compositor.resizeToDisplaySize({outputWidth:width,outputHeight:height});const noiseProgramLinked=gl.getProgramParameter(compositor.programs[30],gl.LINK_STATUS)===true;
+		compositor.resizeToDisplaySize({outputWidth:width,outputHeight:height});
 		texture=gl.createTexture();if(!texture)throw Error('Native noise texture unavailable.');gl.bindTexture(gl.TEXTURE_2D,texture);
 		for(const parameter of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,parameter,gl.NEAREST);
 		for(const parameter of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,parameter,gl.CLAMP_TO_EDGE);
@@ -83,6 +83,7 @@ function target(pixels:Uint8Array<ArrayBuffer>,width:number,height:number,effect
 		gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
 		const passes=compositor.passesForEffects(effects,{x:1,y:1}),entry=applyVideoPreviewEntryEffects(compositor,texture,passes,{x:0,y:0,width,height},undefined,'native-noise')as Target;
 		output=new Uint8Array(pixels.length);gl.bindFramebuffer(gl.FRAMEBUFFER,entry.framebuffer);gl.finish();gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,output);
+		const noiseProgramLinked=gl.getProgramParameter(compositor.programs[30],gl.LINK_STATUS)===true;
 		return{pixels:[...output],noiseProgramLinked,glError:gl.getError(),passCodes:passes.map(pass=>Object.getOwnPropertyDescriptor(pass,'code')?.value as unknown)};
 	}finally{output?.fill(0);if(texture)gl.deleteTexture(texture);compositor.dispose();canvas.remove();}
 }
