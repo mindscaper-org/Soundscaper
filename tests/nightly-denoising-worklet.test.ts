@@ -15,7 +15,7 @@ test('the denoising regression loads the shipped processor and refuses missing o
 	await writeFile(join(assets, 'editor.js'), 'const type = "kw-ai-denoise";');
 	await writeFile(join(assets, 'processor.js.map'), 'registerProcessor("kw-ai-denoise", Processor);');
 	await assert.rejects(packagedDenoisingWorklet(resources), /exactly one kw-ai-denoise processor/u);
-	await writeFile(join(assets, 'worklet-shipped-hash.js'), 'registerProcessor("kw-ai-denoise", Processor);');
+	await writeFile(join(assets, 'worklet-shipped-hash.js'), 'registerProcessor(`kw-ai-denoise`,Processor);');
 	assert.equal(await packagedDenoisingWorklet(resources), '/assets/worklet-shipped-hash.js');
 	await assert.rejects(packagedDenoisingWorklet(resources, 'kw-audio-render-capture'), /exactly one kw-audio-render-capture processor/u);
 	await writeFile(join(assets, 'render-capture-worklet-hash.js'), 'globalThis.registerProcessor("kw-audio-render-capture", Processor);');

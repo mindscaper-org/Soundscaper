@@ -11,10 +11,11 @@ export async function packagedDenoisingWorklet(resourcesRoot: string,
 ): Promise<string> {
 	const assets = join(resourcesRoot, 'renderer/assets');
 	const matches: string[] = [];
+	const registration = new RegExp(String.raw`\bregisterProcessor\(\s*(["'\x60])${processorName}\1\s*,`, 'u');
 	for (const name of await readdir(assets)) {
 		if (!name.endsWith('.js')) continue;
 		const source = await readFile(join(assets, name), 'utf8');
-		if (new RegExp(`registerProcessor\\(["']${processorName}["']`, 'u').test(source)) matches.push(name);
+		if (registration.test(source)) matches.push(name);
 	}
 	assert.equal(matches.length, 1, `the packaged renderer must contain exactly one ${processorName} processor`);
 	return `/assets/${matches[0]!}`;
