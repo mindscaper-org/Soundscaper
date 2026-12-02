@@ -5,3 +5,4 @@ pub mod innovation;
 pub mod lattice;
 pub mod spectrum;
 pub mod synthesis;
+pub mod tcx;

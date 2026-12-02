@@ -60,10 +60,11 @@ impl PackedSpectrum {
             .map(|&x| Complex::real(f64::from(x)))
             .collect();
         let transformed = transform(&input);
+        let scale = 1.0 / samples.len() as f64;
         let mut packed = Vec::with_capacity(samples.len());
-        packed.extend([transformed[0].re as f32, 0.0]);
+        packed.extend([(transformed[0].re * scale) as f32, 0.0]);
         for bin in &transformed[1..samples.len() / 2] {
-            packed.extend([bin.re as f32, bin.im as f32]);
+            packed.extend([(bin.re * scale) as f32, (bin.im * scale) as f32]);
         }
         Self::from_coefficients(frame, packed)
     }
@@ -84,9 +85,15 @@ impl PackedSpectrum {
     }
 
     pub fn inverse(&self) -> Vec<f32> {
+        self.inverse_real()
+            .into_iter()
+            .map(|sample| sample as f32)
+            .collect()
+    }
+
+    pub(crate) fn inverse_real(&self) -> Vec<f64> {
         let size = self.coefficients.len();
         let mut input = vec![Complex::default(); size];
-        let normalizer = 1.0 / size as f64;
         input[0] = Complex::real(f64::from(self.coefficients[0]));
         for (index, pair) in self.coefficients.chunks_exact(2).enumerate().skip(1) {
             // Conjugate the input to use the same roots for the inverse. The
@@ -100,10 +107,7 @@ impl PackedSpectrum {
                 ..input[index]
             };
         }
-        transform(&input)
-            .iter()
-            .map(|bin| (bin.re * normalizer) as f32)
-            .collect()
+        transform(&input).into_iter().map(|bin| bin.re).collect()
     }
 }
 

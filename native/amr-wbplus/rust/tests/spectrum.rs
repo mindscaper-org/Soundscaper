@@ -23,7 +23,7 @@ fn flat_dc_and_zeroed_nyquist_in_all_tcx_transforms() {
     ] {
         let input = vec![0.25; frame.transform_samples()];
         let spectrum = PackedSpectrum::forward(frame, &input).unwrap();
-        assert!((spectrum.coefficients()[0] - 0.25 * input.len() as f32).abs() < 0.001);
+        assert!((spectrum.coefficients()[0] - 0.25).abs() < 1e-5);
         assert_eq!(spectrum.coefficients()[1], 0.0);
         assert!(
             spectrum
@@ -56,8 +56,8 @@ fn mixed_radix_transform_reconstructs_nontrivial_complex_bins() {
             })
             .collect::<Vec<_>>();
         let packed = PackedSpectrum::forward(frame, &wave).unwrap();
-        assert!((packed.coefficients()[2 * 7 + 1] + n as f32 * 0.3).abs() < 0.002);
-        assert!((packed.coefficients()[2 * 13] - n as f32 * 0.1).abs() < 0.002);
+        assert!((packed.coefficients()[2 * 7 + 1] + 0.3).abs() < 1e-5);
+        assert!((packed.coefficients()[2 * 13] - 0.1).abs() < 1e-5);
         for (original, rebuilt) in wave.iter().zip(packed.inverse()) {
             assert!((*original - rebuilt).abs() < 1e-5);
         }

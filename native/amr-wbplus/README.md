@@ -5,7 +5,9 @@
 The [Rust crate](rust/) implements raw AMR-WB+ framing, ACELP and TCX core
 parameter parsing, ACELP innovation decoding for the five lowest core rates,
 TCX spectrum transforms and RE8 lattice rounding, and low-band linear
-prediction from supplied spectral pairs. It follows
+prediction from supplied spectral pairs. It also reconstructs the weighted TCX
+target from a de-shaped spectrum using the decoded gain and windowed overlap.
+It follows
 [TS 26.290](https://www.etsi.org/deliver/etsi_ts/126200_126299/126290/18.00.00_60/ts_126290v180000p.pdf)
 and [TS 26.190](https://www.etsi.org/deliver/etsi_ts/126100_126199/126190/18.00.00_60/ts_126190v180000p.pdf).
 The crate is AGPL-3.0-only and builds offline with Rust 1.85 or newer.
