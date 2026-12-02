@@ -1,0 +1,40 @@
+# Local AMR-WB+ encoder and decoder
+
+The build uses the 3GPP TS 26.304 floating-point reference codec to produce
+standalone command-line tools for raw AMR-WB+ files. It uses the official
+ETSI V18.0.0 source archive, which carries the v6.6.0 C implementation.
+The archive is supplied by the caller. The source and built programs are
+outside Soundscaper’s distribution and desktop import/export paths.
+
+On little-endian Linux, [obtain the ETSI source archive](https://www.etsi.org/deliver/etsi_ts/126300_126399/126304/18.00.00_60/ts_126304v180000p0.zip)
+under the terms applicable to your use. Install a C compiler, `unzip` and
+the usual GNU core utilities. Run the build from the repository root with a
+fresh output directory.
+
+```sh
+mkdir -p private
+npm run build:amr-wbplus -- /path/to/ts_126304v180000p0.zip private/amr-wbplus
+```
+
+The build pins the archive’s SHA-256, normalizes Windows include separators
+in a scratch copy, and links the reference codec with local stubs that reject
+the 3GP container interfaces. No precompiled code from the archive is loaded.
+Mode 23 selects mono AMR-WB+ and mode 47 selects stereo AMR-WB+. The example
+uses a 48 kHz, stereo PCM16 WAV. Encode and decode with `-ff raw`.
+
+```sh
+private/amr-wbplus/amr-wbplus-encode -mi 47 -ff raw -if stereo.wav -of stereo.wb+
+private/amr-wbplus/amr-wbplus-decode -ff raw -fs 48000 -if stereo.wb+ -of decoded.wav
+```
+
+Use `-mi 23` on encode and `-mono` on decode for mono PCM. The reference
+programs operate in codec frames and may shorten the end of a partial
+superframe. Use the raw format and options described in
+[TS 26.304 Annex A](https://www.etsi.org/deliver/etsi_ts/126300_126399/126304/18.00.00_60/ts_126304v180000p.pdf)
+for mode and input/output details.
+
+Run the local mono and stereo smoke test with the same archive.
+
+```sh
+SCAPE_AMR_WBPLUS_REFERENCE_ARCHIVE=/path/to/ts_126304v180000p0.zip node --import tsx --test tests/amr-wbplus-local-build.test.ts
+```
