@@ -203,10 +203,10 @@ export async function verifyIndexedSearch(page: Page, editor: Locator, query = '
 	await chooseNestedCommandAction(page, editor, 'Tools', ['Search', 'Indexed Search']);
 	const search = editor.getByRole('combobox', { name: 'Search commands and media', exact: true });
 	await search.fill(query);
-	const result = editor.locator('[data-editor-search-option][data-editor-search-kind="assistance"]').first();
+	const result = editor.locator('[data-editor-search-option][data-editor-search-kind="assistance"][data-disabled="false"]').first();
 	await expect(result).toBeVisible({ timeout: INFERENCE_TIMEOUT });
 	await result.click();
-	await expect(search).toBeHidden();
+	await expect(search).toHaveAttribute('aria-expanded', 'false');
 	await expect(playhead).toHaveAttribute('aria-valuenow', /^\d+$/u);
 	await expect(playhead).not.toHaveAttribute('aria-valuenow', before!);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
