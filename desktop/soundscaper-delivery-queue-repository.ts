@@ -190,7 +190,7 @@ export class SoundscaperDeliveryQueueRepository {
 	sealWrite(jobId: string, byteLength: number, sha256: string): void {
 		this.mutation('write-sealed', jobId, 'running', () => {
 			this.#database.prepare(`
-				UPDATE delivery_queue SET staged_byte_length = ?, staged_sha256 = ?, progress = 1,
+				UPDATE delivery_queue SET staged_byte_length = ?, staged_sha256 = ?,
 					updated_at_ms = MAX(updated_at_ms, ?) WHERE job_id = ?
 			`).run(byteLength, sha256, this.#now(), jobId);
 		});

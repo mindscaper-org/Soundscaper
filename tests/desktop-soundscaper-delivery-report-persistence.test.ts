@@ -71,6 +71,7 @@ test('validated success and failure reports survive service restart independentl
 	});
 	await service.writeChunk({ writeId: write.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
 	await service.finishWrite(write.writeId);
+	service.updateProgress(completedClaim!.claimId, 0.98);
 	const completedReport = result(completedDescription, 4, undefined, 'completed.wav').report;
 	await service.complete({
 		claimId: completedClaim!.claimId,
@@ -88,6 +89,7 @@ test('validated success and failure reports survive service restart independentl
 		{ attempt: 2, failureCode: 'retry-encode-failed' },
 	]);
 	assert.deepEqual(rows.get(completed.jobId)?.report, completedReport);
+	assert.equal(rows.get(completed.jobId)?.progress, 1);
 	assert.deepEqual(rows.get(completed.jobId)?.reportHistory, [{
 		attempt: 1, outcome: 'completed', failureCode: null, report: completedReport,
 	}]);
