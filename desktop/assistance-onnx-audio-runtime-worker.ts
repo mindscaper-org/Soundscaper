@@ -24,6 +24,9 @@ import {
 	reviewAssistanceAudioTagsV1,
 	type AssistanceAudioTagWindowV1,
 } from '../src/common/editor/assistance/m7-semantic-results.ts';
+import {
+	isLocalAssistanceMediaType, LOCAL_ASSISTANCE_OUTPUT_MEDIA_TYPES,
+} from '../src/common/editor/assistance/local-assistance-media-contract.ts';
 import type {
 	AssistanceOnnxRuntimeModuleV1,
 	AssistanceOnnxTensorV1,
@@ -61,8 +64,6 @@ export interface AssistanceOnnxAudioRuntimeWorkerDependenciesV1 {
 }
 
 const AUDIO_INPUT_MEDIA_TYPE = 'audio/wav';
-const AUDIO_TAG_RESULT_MEDIA_TYPE = 'application/vnd.soundscaper.audio-tags+json';
-const BEAT_RESULT_MEDIA_TYPE = 'application/vnd.soundscaper.beat-grid+json';
 const PANNS_INPUT_NAMES = Object.freeze(['waveform']);
 const PANNS_OUTPUT_NAMES = Object.freeze(['clipwise_probabilities', 'embedding']);
 const BEAT_INPUT_NAMES = Object.freeze(['log_mel_spectrogram']);
@@ -137,7 +138,7 @@ async function executePanns(
 		|| grant.models.length !== 1 || grant.models[0]!.modelId !== 'panns-cnn10'
 		|| grant.models[0]!.artifactRole !== 'panns-cnn10'
 		|| grant.outputs.length !== 1 || grant.outputs[0]!.role !== 'audio-tags'
-		|| grant.outputs[0]!.mediaType !== AUDIO_TAG_RESULT_MEDIA_TYPE) {
+		|| !isLocalAssistanceMediaType(LOCAL_ASSISTANCE_OUTPUT_MEDIA_TYPES['audio-tags'], grant.outputs[0]!.mediaType)) {
 		throw new TypeError('PANNs Cnn10 requires one exact audio, model, and audio-tags grant.');
 	}
 	context.signal?.throwIfAborted();
@@ -210,7 +211,7 @@ async function executeBeatThis(
 		|| grant.models.length !== 1 || model === undefined || !BEAT_MODEL_IDS.has(model.modelId)
 		|| model.version !== '1.1.0' || model.artifactRole !== model.modelId
 		|| grant.outputs.length !== 1 || grant.outputs[0]!.role !== 'beat-grid'
-		|| grant.outputs[0]!.mediaType !== BEAT_RESULT_MEDIA_TYPE) {
+		|| !isLocalAssistanceMediaType(LOCAL_ASSISTANCE_OUTPUT_MEDIA_TYPES['beat-grid'], grant.outputs[0]!.mediaType)) {
 		throw new TypeError('Beat This requires one exact v1.1.0 checkpoint, audio, and beat-grid grant.');
 	}
 	context.signal?.throwIfAborted();

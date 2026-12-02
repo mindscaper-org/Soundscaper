@@ -97,7 +97,7 @@ test('PANNs Cnn10 runs exact one-second CPU windows and publishes excitement tag
 	const samples = new Float32Array(32_001);
 	samples[0] = 0.25;
 	samples[32_000] = 0.75;
-	const value = await fixture(context, 'audio-tagging', samples);
+	const value = await fixture(context, 'audio-tagging', samples, { outputMediaType: 'application/json' });
 	const seen: Array<Readonly<{ dims: readonly number[]; first: number; last: number }>> = [];
 	const runtime = fakeRuntime(['waveform'], ['clipwise_probabilities', 'embedding'], async (feeds) => {
 		const waveform = feeds.waveform!;
@@ -136,7 +136,7 @@ test('PANNs Cnn10 runs exact one-second CPU windows and publishes excitement tag
 });
 
 test('Beat This runs pinned padded log-mel chunks and publishes the deterministic beat grid', async (context) => {
-	const value = await fixture(context, 'beat-tracking', new Float32Array(1_024));
+	const value = await fixture(context, 'beat-tracking', new Float32Array(1_024), { outputMediaType: 'application/json' });
 	const seen: Array<Readonly<{ dims: readonly number[]; finite: boolean }>> = [];
 	const runtime = fakeRuntime(['log_mel_spectrogram'], ['beat_logits', 'downbeat_logits'],
 		async (feeds) => {
