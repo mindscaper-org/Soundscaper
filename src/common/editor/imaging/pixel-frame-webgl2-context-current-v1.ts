@@ -89,6 +89,7 @@ export async function openPixelFrameWebGl2ContextCurrentV1(frame: Readonly<Linea
 		for (const value of framebuffers) attempt(() => { native.deleteFramebuffer(value); });
 		for (const value of textures) attempt(() => { native.deleteTexture(value); });
 		if (cubeTexture) attempt(() => { native.deleteTexture(cubeTexture!); });
+		attempt(() => { native.useProgram(null); });
 		for (const value of programs) attempt(() => { native.deleteProgram(value); });
 		for (const value of shaders) attempt(() => { native.deleteShader(value); });
 		attempt(() => { native.getExtension('WEBGL_lose_context')?.loseContext(); });
