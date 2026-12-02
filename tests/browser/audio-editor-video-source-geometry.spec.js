@@ -26,27 +26,30 @@ const ROTATED_ANAMORPHIC = videoSourceGeometryMedia.find(
 );
 
 test.describe('3B-2b source display geometry qualification', () => {
-	test('portable reopen preserves the authored orientation of the Programme picture', async ({ page, browser }) => {
+	test('portable reopen preserves the authored orientation of the Programme picture', async ({ page, createBrowserContext }) => {
 		test.setTimeout(60_000);
 		await disableNativeSavePicker(page);
 		const editor = await bootEditor(page, '/framescaper/embed/en/');
 		await importFiles(editor, [ROTATED_ANAMORPHIC.file]);
 		await expectProgrammeQuadrants(page, editor);
+		const projectId = await editor.getAttribute('data-project-id');
+		expect(projectId).toBeTruthy();
 
 		const download = page.waitForEvent('download');
 		await chooseExportProjectFileAction(page, editor);
 		const buffer = Buffer.from(await downloadBytes(await download));
-		const reopened = await browser.newPage();
+		await page.context().close();
+		const context = await createBrowserContext();
+		const reopened = context.pages()[0] ?? await context.newPage();
 		try {
 			const target = await bootEditor(reopened, '/framescaper/embed/en/');
-			const projectId = await target.getAttribute('data-project-id');
 			const chooser = reopened.waitForEvent('filechooser');
 			await chooseFileAction(reopened, target, 'Open');
 			await (await chooser).setFiles({ name: 'Rotated footage.fscape', mimeType: 'application/zip', buffer });
-			await expect(target).not.toHaveAttribute('data-project-id', projectId);
+			await expect(target).toHaveAttribute('data-project-id', projectId);
 			await waitForProjectActivation(target);
 			await expectProgrammeQuadrants(reopened, target);
-		} finally { await reopened.close(); }
+		} finally { await context.close(); }
 	});
 
 	test('the probe reports coded geometry and each engine resolves its own residual', async ({
@@ -178,9 +181,9 @@ test.describe('3B-2b source display geometry qualification', () => {
 async function expectProgrammeQuadrants(page, editor) {
 	const preview = editor.locator('[data-video-preview]');
 	const canvas = preview.locator('[data-video-preview-canvas]');
-	await expect(preview).toHaveAttribute('data-video-preview-renderer', 'ready');
 	await seekFramescaperTimecode(page, editor, '00:00:00:12');
 	await expect(preview).toHaveAttribute('data-video-preview-evaluated-timeline-sample', '19200');
+	await expect(preview).toHaveAttribute('data-video-preview-renderer', 'ready');
 	await expect.poll(async () => {
 		const screenshot = await canvas.screenshot({ scale: 'css' });
 		return page.evaluate(async ({ png, display }) => {

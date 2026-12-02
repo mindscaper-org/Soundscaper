@@ -25,6 +25,7 @@ import type {
 import { outputAtSequencePosition } from '../common/editor/unified-exact-render-output-timing.ts';
 import type { VideoCanvasFit } from '../common/editor/video-canvas-fit.ts';
 import { registeredVideoTimingIndex } from '../common/editor/video-source-time.ts';
+import { loadVideoTimingAsset } from '../common/editor/video-timing-storage.ts';
 import {
 	bindVideoSourceTimingView,
 	type BoundVideoSourceTimingView,
@@ -96,7 +97,7 @@ export async function createFramescaperSelectedVisualPreviewSessionFinishing(
 	const project = record(options.project, 'Selected finishing visual preview project');
 	if (!hasExecutableVisualState(project)) return null;
 	const canvas = previewCanvas(options.width, options.height, options.fit);
-	const timingViews = previewTimingViews(project);
+	const timingViews = await previewTimingViews(project, options.store, options.signal);
 	const createSupplemental = options.createSupplementalPictureExecutionV16;
 	const assertCurrentV16 = options.assertCurrentV16;
 	const resourcePicture = createSupplemental !== undefined || hasSelectedCubeLutPictureV2(options.project as FramescaperProjectFinishing);
@@ -280,7 +281,9 @@ function previewTimingSidecars(
 	}));
 }
 
-function previewTimingViews(project: Data): ReadonlyMap<string, VideoSourceTimingView> {
+async function previewTimingViews(
+	project: Data, store: Pick<AudioEditorProjectStore, 'loadMediaAsset'>, signal?: AbortSignal,
+): Promise<ReadonlyMap<string, VideoSourceTimingView>> {
 	const result = new Map<string, VideoSourceTimingView>();
 	for (const source of records(project.sources, 'Selected finishing sources')) {
 		if (source.kind !== 'video') continue;
@@ -297,7 +300,10 @@ function previewTimingViews(project: Data): ReadonlyMap<string, VideoSourceTimin
 		if (decision.mode !== 'exact' || source.timingAsset == null) {
 			throw new RangeError(`Video source ${sourceId} has no executable timing decision.`);
 		}
-		const index = registeredVideoTimingIndex(source);
+		// A portable project can reach the preview before its source visuals register timing.
+		const index = registeredVideoTimingIndex(source) ?? (await loadVideoTimingAsset(store, source.timingAsset, {
+			signal, sourceSha256: stableId(source.contentSha256, `Video source ${sourceId} digest`),
+		})).index;
 		if (!index) throw new Error(`Video source ${sourceId} exact timing is not loaded for preview.`);
 		result.set(sourceId, Object.freeze({
 			kind: 'vfr',
