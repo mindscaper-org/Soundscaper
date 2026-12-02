@@ -348,6 +348,16 @@ The exact allowlist, per-file hashes, imports, exports, toolchain image, modific
 
 Audacity is a registered trademark. This project is not affiliated with or endorsed by the Audacity project or Muse Group.
 
+## OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3 WebAssembly
+
+The standalone desktop AMR module uses the Apache-2.0 OpenCORE AMR
+implementation for AMR-NB encode/decode and AMR-WB decode, and the Apache-2.0
+VisualOn implementation for AMR-WB encode. The license and both upstream
+NOTICE files are retained in `src/common/editor/amr/licenses/` and delivered
+under `licenses/codecs/amr/`. The desktop corresponding-source bundle
+contains the original archives and the pinned Emscripten 3.1.64 build route.
+AMR-WB+ reference sources and binaries are outside the packaged codec closure.
+
 ## libFLAC 1.5.0 WebAssembly
 
 Soundscaper distributes one exact memory-only Emscripten build of libFLAC
@@ -706,13 +716,10 @@ complete enabled-codec inventory, codec behavior, absence of patent exposure,
 or patent clearance.
 
 The maintained first-party PCM container readers remain application source.
-The exact libFLAC 1.5.0 signed-24, libopus 1.6.1 plus libogg 1.3.6 Ogg Opus,
-libvorbis 1.3.7 plus libogg 1.3.6 Ogg Vorbis, and WavPack 5.9.0 float32
-providers described above are the supported bundled compressed-codec runtimes
-in the shipped desktop composition. Every other
-bundled compressed-codec candidate provides policy and tuple contracts only
-and fails closed as unavailable. Operating-system codecs remain limited to
-their separately verified exact target profiles.
+The shipped desktop composition includes the exact FLAC, Ogg Opus, Ogg
+Vorbis, WavPack, mpg123, LAME, TwoLAME, AC-3, WMA, and AMR WebAssembly providers.
+Operating-system codecs remain limited to their separately verified exact
+target profiles.
 
 As the final provider tier, the desktop application may execute an FFmpeg
 program already installed on the user's system after bounded discovery or an

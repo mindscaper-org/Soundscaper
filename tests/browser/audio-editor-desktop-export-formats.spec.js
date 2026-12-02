@@ -31,7 +31,8 @@ async function installCodecBridge(page, mode) {
 					if (tuple.format === 'mp3' && ![8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000].includes(tuple.sampleRate)) {
 						return { ...tuple, available: false, provider: null, reason: 'unsupported-settings' };
 					}
-					const unavailable = !state.installed || (state.mode === 'unsupported' && tuple.format === 'flac');
+					const bundledAmr = ['amr-nb', 'amr-wb'].includes(tuple.format);
+					const unavailable = !bundledAmr && (!state.installed || (state.mode === 'unsupported' && tuple.format === 'flac'));
 					return { ...tuple, available: !unavailable, provider: unavailable ? null : 'bundled',
 						reason: !unavailable ? null : state.installed ? 'unsupported-by-configured-ffmpeg' : 'configure-external-ffmpeg',
 						...(state.mode === 'unsupported' && tuple.format === 'flac' ? { missingCapabilities: ['encoder:flac'] } : {}),
@@ -181,4 +182,26 @@ test("all audio formats remain visible and missing FFmpeg can be installed from 
 		await chooseDropdown(page, chapterDialog.locator('[data-export-field="output"]'), 'Individual stems (split by tracks)');
 		await expect(chapters).toHaveCount(0);
 	}, { timeout: caseTimeout });
+});
+
+test('desktop AMR export uses mono, native clocks and exact fractional speech bitrates', async ({ page }) => {
+	await installCodecBridge(page, 'missing');
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await importFiles(editor, [toneA]);
+	const dialog = await openExportDialog(page, editor);
+	const format = dialog.getByRole('group', { name: 'Format', exact: true });
+	const rate = dialog.getByRole('spinbutton', { name: 'Sample Rate', exact: false });
+	const quality = dialog.getByRole('group', { name: 'Quality', exact: true });
+	for (const [label, id, sampleRate, bitRate] of [
+		['AMR-NB', 'amr-nb', 8000, 4.75], ['AMR-WB', 'amr-wb', 16000, 8.85],
+	]) {
+		await chooseDropdown(page, format, label);
+		await expect(rate).toHaveValue(String(sampleRate));
+		await chooseDropdown(page, quality, `${bitRate} kbps`);
+		await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.queries.at(-1)?.operations[0])).toEqual({
+			operation: 'audio-encode', format: id, channelCount: 1, sampleRate, settings: { bitrateKbps: bitRate },
+		});
+		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+	}
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 });

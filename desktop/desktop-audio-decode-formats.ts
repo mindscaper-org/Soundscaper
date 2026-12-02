@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isAmrFormat } from '../src/common/editor/amr/amr-profile.ts';
 import type { DesktopAudioCodecFormat } from './desktop-audio-codec-operation-contract.ts';
 
 /** Import-only profiles never enter the encode/export format register. */
@@ -10,7 +11,7 @@ export type DesktopAudioDecodeOnlyFormat = typeof DESKTOP_AUDIO_DECODE_ONLY_FORM
 export type DesktopAudioDecodeFormat = DesktopAudioCodecFormat | DesktopAudioDecodeOnlyFormat;
 
 const DECODE_ONLY_FORMATS = new Set<string>(DESKTOP_AUDIO_DECODE_ONLY_FORMATS);
-const ENCODE_FORMATS = new Set(['flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3', 'wma']);
+const ENCODE_FORMATS = new Set(['flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3', 'amr-nb', 'amr-wb', 'wma']);
 
 export function desktopAudioDecodeFormat(value: unknown): DesktopAudioDecodeFormat {
 	if (typeof value !== 'string' || !(DECODE_ONLY_FORMATS.has(value) || ENCODE_FORMATS.has(value))) {
@@ -20,6 +21,7 @@ export function desktopAudioDecodeFormat(value: unknown): DesktopAudioDecodeForm
 }
 
 export function maximumDesktopAudioChannelCount(format: DesktopAudioDecodeFormat): number {
+	if (isAmrFormat(format)) return 1;
 	return format === 'mp3' || format === 'mp2' || format === 'matroska-mp3' ? 2 : format === 'ac3' ? 6 : 8;
 }
 

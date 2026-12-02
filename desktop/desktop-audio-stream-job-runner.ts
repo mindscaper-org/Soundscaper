@@ -6,7 +6,7 @@ import { normalizeDesktopAudioTransferPlan, audioStreamRecord } from './desktop-
 import type { DesktopAudioStreamJob } from './desktop-audio-stream-service.ts';
 
 const CODECS: Readonly<Record<string, BundledAudioCodecId>> = Object.freeze({
-	ac3: 'ac3', flac: 'flac', mp3: 'lame', 'ogg-vorbis': 'vorbis', opus: 'opus', wavpack: 'wavpack', mp2: 'twolame', wma: 'wma',
+	ac3: 'ac3', 'amr-nb': 'amr', 'amr-wb': 'amr', flac: 'flac', mp3: 'lame', 'ogg-vorbis': 'vorbis', opus: 'opus', wavpack: 'wavpack', mp2: 'twolame', wma: 'wma',
 });
 
 /** One authenticated utility process owns each streaming encoder instance. */

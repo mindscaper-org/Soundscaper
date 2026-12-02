@@ -1,4 +1,5 @@
 import { WMA_DEFAULT_BITRATE } from '../../wma/wma-export-profile.ts';
+import { isAmrFormat } from '../../amr/amr-profile.ts';
 import { changeSpatialExportSetting } from '../ear-export-settings.ts';
 import { useEffect, useMemo, useRef, useState } from 'react'; import { feedbackFailure, usePresentationFeedback } from '../presentation-feedback.ts';
 import { Button } from '@soundscaper/design-system/Button';
@@ -291,9 +292,10 @@ export function ExportDialog({
 				settings.format, settings[mp3Format ? mp3QualityKey : 'bitRate'], formatQualityOptions, desktop, copy,
 			) : null)
 		: null;
-	const audioFormatDescriptors = Object.values(MEDIA_EXPORT_FORMATS).filter(descriptor => descriptor.id !== 'custom-ffmpeg' && (descriptor.id !== 'ac3' || desktop));
+	const audioFormatDescriptors = Object.values(MEDIA_EXPORT_FORMATS).filter(descriptor => descriptor.id !== 'custom-ffmpeg' && (desktop || descriptor.id !== 'ac3' && !isAmrFormat(descriptor.id)));
 	const pcmFormat = Boolean(formatDescriptor?.sampleFormats?.length);
-	const bitrateFormat = ['mp3', 'opus', 'mp2', 'aac-m4a', 'wma'].includes(settings.format);
+	const amrFormat = isAmrFormat(settings.format);
+	const bitrateFormat = amrFormat || ['mp3', 'opus', 'mp2', 'aac-m4a', 'wma'].includes(settings.format);
 	const requestClose = () => {
 		if (metadataOpen) {
 			setMetadataOpen(false);
@@ -394,7 +396,7 @@ export function ExportDialog({
 						<ExportChannelsField
 							copy={copy}
 							value={settings.binaural || settings.earLayout ? 'preserve' : settings.channelMapping}
-							disabled={settingsDisabled || settings.format === 'bw64' || settings.binaural || Boolean(settings.earLayout)}
+							disabled={settingsDisabled || amrFormat || settings.format === 'bw64' || settings.binaural || Boolean(settings.earLayout)}
 							onChange={(value) => setCodec('channelMapping', value)}
 							onEditMapping={() => setMappingOpen(true)}
 						/>
@@ -422,7 +424,7 @@ export function ExportDialog({
 					{!videoFormat && ['flac', 'wavpack'].includes(settings.format) && (
 						<LabeledDropdown label={copy.quality} hook="quality" value={settings.compressionLevel} onChange={(value) => setCodec('compressionLevel', value)} disabled={settingsDisabled} options={exportDialogCompressionLevels(settings.format, desktop).map((level) => ({ value: String(level), label: `${copy.level} ${level}` }))} />
 					)}
-					{!videoFormat && <label className="audio-editor-field" data-export-field="sampleRate"><EditorControlLabel>{copy.sampleRate}</EditorControlLabel><input type="number" min="8000" max={maximumAudioSampleRate} step="1" list="audio-editor-export-rates" value={settings.sampleRate} disabled={settingsDisabled || admPassthrough} onFocus={() => setEditingSampleRate(true)} onChange={(event) => set('sampleRate', event.currentTarget.value)} onBlur={() => { setEditingSampleRate(false); setCodec('sampleRate', settings.sampleRate); }} /><datalist id="audio-editor-export-rates">{exportDialogSampleRateSuggestions(maximumAudioSampleRate, snapshot.project?.sampleRate, settings.format, desktop).map((value) => <option key={value} value={value} />)}</datalist></label>}
+					{!videoFormat && <label className="audio-editor-field" data-export-field="sampleRate"><EditorControlLabel>{copy.sampleRate}</EditorControlLabel><input type="number" min="8000" max={maximumAudioSampleRate} step="1" list="audio-editor-export-rates" value={settings.sampleRate} disabled={settingsDisabled || admPassthrough || amrFormat} onFocus={() => setEditingSampleRate(true)} onChange={(event) => set('sampleRate', event.currentTarget.value)} onBlur={() => { setEditingSampleRate(false); setCodec('sampleRate', settings.sampleRate); }} /><datalist id="audio-editor-export-rates">{exportDialogSampleRateSuggestions(maximumAudioSampleRate, snapshot.project?.sampleRate, settings.format, desktop).map((value) => <option key={value} value={value} />)}</datalist></label>}
 					<ExportEmbeddedChaptersField copy={copy} settings={settings} project={selectionProject} exporting={settingsDisabled} onChange={set} />
 					{videoFormat && (
 						<VideoDeliveryFields

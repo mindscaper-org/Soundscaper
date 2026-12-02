@@ -1,0 +1,59 @@
+{
+	"schemaVersion": 1,
+	"opencore": {
+		"version": "0.1.6",
+		"archiveUrl": "https://deb.debian.org/debian/pool/main/o/opencore-amr/opencore-amr_0.1.6.orig.tar.gz",
+		"archiveSha256": "483eb4061088e2b34b358e47540b5d495a96cd468e361050fae615b1809dc4a1",
+		"archiveBytes": 939179
+	},
+	"visualon": {
+		"version": "0.1.3",
+		"archiveUrl": "https://deb.debian.org/debian/pool/main/v/vo-amrwbenc/vo-amrwbenc_0.1.3.orig.tar.gz",
+		"archiveSha256": "5652b391e0f0e296417b841b02987d3fd33e6c0af342c69542cbb016a71d9d4e",
+		"archiveBytes": 608936
+	},
+	"toolchain": {
+		"emscriptenVersion": "3.1.64",
+		"dockerImage": "emscripten/emsdk:3.1.64",
+		"dockerImageDigest": "sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5b2e68834c14dc1ba2b2962e125cc",
+		"sourceDateEpoch": "1796227200"
+	},
+	"localFiles": [
+		{
+			"path": "amr-wasm.c",
+			"sha256": "7ecc916d1eb0f4cb372440375a688bc3f0e65e875d7d327b3d47244c9b1df457"
+		},
+		{
+			"path": "amr-storage.ts",
+			"sha256": "f6e465dc9535f99f7a77c30df1337c046c75cad1b72137cddcd2420d5efa26c3"
+		},
+		{
+			"path": "amr-profile.ts",
+			"sha256": "1e58a9e9bd6304c5c8b9cfa4c5cd481637ee9484ec23e92956b1442963e26453"
+		},
+		{
+			"path": "NOTICE.md",
+			"sha256": "bf443d7540a57357183a7999a7fd9d797cc11908c0fbf00feef8dd834474fb40"
+		}
+	],
+	"licenseFiles": [
+		{
+			"path": "licenses/APACHE-2.0.txt",
+			"sha256": "8b3f1762349248d444ab9acbafe73941254e36e1064954da56bb9ddbd5873ddb"
+		},
+		{
+			"path": "licenses/OPENCORE-NOTICE.txt",
+			"sha256": "d106802b5e406073c1d10fbe9f638234c6973ebce37df71773179642085eb489"
+		},
+		{
+			"path": "licenses/VISUALON-NOTICE.txt",
+			"sha256": "e2ae60e14bece975eeab49210fcaf4ee529b77e6ca13e7d6556b6bb203897b31"
+		}
+	],
+	"wasm": {
+		"path": "amr.wasm",
+		"sha256": "fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78",
+		"byteLength": 368992,
+		"maximumBytes": 1048576
+	}
+}

@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { constants as fsConstants, type Stats } from 'node:fs';
 import { open, readFile, type FileHandle } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
+import { isAmrFormat } from '../src/common/editor/amr/amr-profile.ts';
+import { createAmrEncodeSession, openBundledAmrWasm } from './bundled-amr-wasm.ts';
 import { createAc3EncodeSession, openBundledAc3Wasm } from './bundled-ac3-wasm.ts';
 import type { BrowserDedicatedAudioFormat } from '../src/common/editor/browser-dedicated-audio-codec.ts';
 import { openDedicatedAudioEncodeSession } from '../src/common/editor/dedicated-audio-encode-session.ts';
@@ -53,7 +55,12 @@ export async function runDesktopAudioStreamHelperJob(configuration: BundledAudio
 			const settings = plan.tuple.format === 'flac' ? { compressionLevel: codecSettings.compressionLevel! } : codecSettings;
 			if (plan.tuple.format === 'flac' && codecSettings.bitDepth !== 24) throw new RangeError('The reviewed desktop streaming FLAC profile requires 24-bit output.');
 			if ((plan.tuple.format === 'ac3') !== (configuration.codec === 'ac3')) throw new TypeError('The AC-3 stream payload does not match the request.');
-			session = plan.tuple.format === 'ac3'
+			const format = plan.tuple.format;
+			const amr = isAmrFormat(format);
+			if (amr !== (configuration.codec === 'amr')) throw new TypeError('The AMR stream payload does not match the request.');
+			if (amr && plan.tuple.channelCount !== 1) throw new RangeError('AMR streaming requires mono PCM.');
+			session = amr ? createAmrEncodeSession(await openBundledAmrWasm(payload), format, codecSettings.bitrateKbps!, plan.frameCount, plan.tuple.sampleRate)
+				: format === 'ac3'
 				? createAc3EncodeSession(await openBundledAc3Wasm(payload), { frameCount: plan.frameCount,
 					channelCount: plan.tuple.channelCount, sampleRate: plan.tuple.sampleRate, bitrateKbps: codecSettings.bitrateKbps! })
 				: await openDedicatedAudioEncodeSession({ format: plan.tuple.format as BrowserDedicatedAudioFormat | 'wma', frameCount: plan.frameCount,

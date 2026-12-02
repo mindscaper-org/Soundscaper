@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isAmrFormat } from './amr/amr-profile.ts';
 import { encodeDesktopAudioSettings } from './desktop-audio-encode-settings.ts';
 import { inspectEncodedAudioSampleRate } from './audio-file-metadata.js';
 /** Renderer adapter for the pathless, main-owned desktop audio codec bridge. */
@@ -413,7 +414,7 @@ function ownedBytes(value: ArrayBuffer | ArrayBufferView): Uint8Array<ArrayBuffe
 
 function desktopAudioOutputBound(format: string, requested?: number): number {
 	const maximum = requested ?? Number.MAX_SAFE_INTEGER;
-	return format === 'ac3' ? Math.min(maximum, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES) : maximum;
+	return format === 'ac3' || isAmrFormat(format) ? Math.min(maximum, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES) : maximum;
 }
 
 function desktopFormat(value: unknown): DesktopAudioCodecFormat {

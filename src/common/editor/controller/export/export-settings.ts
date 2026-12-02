@@ -9,6 +9,8 @@ import {
 	normalizeLoudnessNormalizationTarget,
 } from '../../loudness-normalization.ts';
 
+import { amrProfile, isAmrFormat } from '../../amr/amr-profile.ts';
+
 export const EDITOR_EXPORT_FORMATS = Object.freeze([
 	'wav',
 	'bwf',
@@ -22,6 +24,8 @@ export const EDITOR_EXPORT_FORMATS = Object.freeze([
 	'mp2',
 	'aac-m4a',
 	'ac3',
+	'amr-nb',
+	'amr-wb',
 	'wma',
 	'custom-ffmpeg',
 ] as const);
@@ -86,7 +90,8 @@ export function normalizeEditorExportSettings(
 	projectMetadata: unknown = {},
 ): Readonly<EditorExportSettings> {
 	const format = isExportFormat(value.format) ? value.format : 'wav';
-	const defaultBitRate = BIT_RATE_DEFAULTS[format];
+	const amr = isAmrFormat(format) ? amrProfile(format) : null;
+	const defaultBitRate = amr?.defaultBitrate ?? BIT_RATE_DEFAULTS[format];
 	const requestedBitDepth = Number(value.bitDepth);
 	const bitDepth = requestedBitDepth === 16 || requestedBitDepth === 20 || requestedBitDepth === 32
 		? requestedBitDepth
@@ -120,9 +125,9 @@ export function normalizeEditorExportSettings(
 		quality: format === 'ogg-vorbis' ? quality : undefined,
 		compressionLevel: format === 'flac' || format === 'wavpack' ? compressionLevel : undefined,
 		sampleRate: value.sampleRate == null || value.sampleRate === ''
-			? projectSampleRate
+			? amr?.sampleRates[0] ?? projectSampleRate
 			: Number(value.sampleRate),
-		channelMapping: value.channelMapping || 'preserve',
+		channelMapping: value.channelMapping || (amr ? 'mono' : 'preserve'),
 		metadata: value.metadata || projectMetadata,
 		...((format === 'bwf' || format === 'bw64') ? {
 			bext: value.bext as BextMetadataInput | null | undefined,

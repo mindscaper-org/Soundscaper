@@ -2,6 +2,7 @@
 
 /** Static main-safe provider identities for bundled codecs executed only in utility processes. */
 
+import { amrProfile, isAmrFormat } from '../src/common/editor/amr/amr-profile.ts';
 import { AC3_SAMPLE_RATES, ac3EncodeBitrate } from '../src/common/editor/ac3/ac3-syncframes.ts';
 import type { BundledAudioCodecId } from './bundled-audio-codec-helper-configuration.js';
 import {
@@ -15,6 +16,7 @@ import type {
 import type { DesktopCodecTarget } from '../src/common/editor/desktop-codec-provider-catalog.js';
 
 const UNSUPPORTED_REASONS: Readonly<Record<BundledAudioCodecId, string>> = Object.freeze({
+	amr: 'The bundled AMR codec requires mono speech at the codec’s native sample rate.',
 	ac3: 'The bundled AC-3 codec requires baseline AC-3 and a supported channel layout.',
 	wma: 'The bundled WMA payload supports ASF input and WMA Standard output.',
 	flac: 'The bundled libFLAC payload supports bounded f32 decode and signed-24 encode only.',
@@ -59,6 +61,8 @@ function operationMatches(codec: BundledAudioCodecId, operation: DesktopCodecOpe
 			&& operation.sampleRate! <= 192_000 && Number.isSafeInteger(operation.channelCount)
 			&& operation.channelCount! >= 1 && operation.channelCount! <= 8;
 	if (!geometry) return false;
+	if (codec === 'amr') return operation.container === 'amr' && isAmrFormat(operation.codec) && operation.sampleFormat === 'f32'
+		&& (direction === 'decode' || (operation.channelCount === 1 && operation.sampleRate === amrProfile(operation.codec).sampleRates[0]));
 	if (codec === 'ac3') return operation.container === 'ac3' && operation.codec === 'ac3' && operation.sampleFormat === 'f32'
 		&& (direction === 'decode' || (AC3_SAMPLE_RATES.includes(operation.sampleRate!) && ac3EncodeBitrate(operation.channelCount!) !== undefined));
 	if (codec === 'wma') return operation.container === 'asf' && operation.codec === 'wma'

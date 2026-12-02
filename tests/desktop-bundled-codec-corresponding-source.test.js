@@ -19,7 +19,7 @@ import {
 } from '../scripts/lib/desktop-bundled-codec-build-dependencies.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const CODECS = Object.freeze(['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack', 'wma']);
+const CODECS = Object.freeze(['ac3', 'amr', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack', 'wma']);
 
 test('the desktop corresponding-source checkout binds all shipped codec modules', async () => {
 	const result = await validateDesktopBundledCodecSourceCheckout({ repositoryRoot: ROOT });
@@ -36,8 +36,10 @@ test('the desktop corresponding-source checkout binds all shipped codec modules'
 		'mpg123-1.33.7-signing-key.asc',
 		'mpg123-1.33.7.tar.bz2',
 		'mpg123-1.33.7.tar.bz2.sig',
+		'opencore-amr_0.1.6.orig.tar.gz',
 		'opus-1.6.1.tar.gz',
 		'twolame-0.4.0.tar.gz',
+		'vo-amrwbenc_0.1.3.orig.tar.gz',
 	]);
 	assert.equal(result.files.some(({ path }) => path.endsWith('.wasm')), false);
 	assert.equal(result.files.some(({ path }) => path === 'scripts/lib/bundled-codec-source-input.mjs'), true);
@@ -49,7 +51,7 @@ test('the desktop corresponding-source checkout binds all shipped codec modules'
 		assert.equal(sourcePaths.has(`src/common/editor/${codec.id}/source-manifest.json`), true);
 		assert.equal(sourcePaths.has(`scripts/build-${codec.id}-wasm.mjs`), true);
 		assert.equal(sourcePaths.has(
-			codec.id === 'ac3' ? 'src/common/editor/ac3/ac3-wasm.c' : codec.id === 'wma' ? 'src/common/editor/wma/native/wma_decode.c' : `src/common/editor/${codec.id}/native/soundscaper_${codec.id}.c`,
+			['ac3', 'amr'].includes(codec.id) ? `src/common/editor/${codec.id}/${codec.id}-wasm.c` : codec.id === 'wma' ? 'src/common/editor/wma/native/wma_decode.c' : `src/common/editor/${codec.id}/native/soundscaper_${codec.id}.c`,
 		), true);
 	}
 	for (const path of [

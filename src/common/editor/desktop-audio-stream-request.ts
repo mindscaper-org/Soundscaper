@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { isAmrFormat } from './amr/amr-profile.ts';
 import { DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES, DESKTOP_AUDIO_CODEC_MAXIMUM_CHANNEL_COUNT, type DesktopAudioCodecFormat } from '../../../desktop/desktop-audio-codec-operation-contract.ts';
 import type { DesktopAudioCodecCapabilityTuple } from '../../../desktop/desktop-audio-codec-capability-contract.ts';
 import { applyMediaChannelMapping, createMediaExportCapabilities, normalizeMediaExportSettings } from './media-export.js';
@@ -17,7 +18,7 @@ export async function buildDesktopAudioStreamRequest(file: Blob, format: Desktop
 	queryCapability?: Parameters<typeof queryDesktopAudioCodecCapability>[0],
 ): Promise<DesktopAudioStreamEncoderRequest | null> {
 	const descriptor = await inspectWavBlobPcm(file, { signal: settings.signal }) as WavPcmDescriptor;
-	const media = normalizeMediaExportSettings(format, { ...settings, capabilities,
+	const media = normalizeMediaExportSettings(format, { ...settings, capabilities: isAmrFormat(format) ? undefined : capabilities,
 		inputChannelCount: descriptor.channelCount, sampleRate: settings.sampleRate ?? descriptor.sampleRate }) as NormalizedMediaSettings;
 	if (descriptor.frameCount * media.channelCount * 4 <= DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES) return null;
 	const tuple: DesktopAudioCodecCapabilityTuple = { operation: 'audio-encode', format,
@@ -51,7 +52,7 @@ export async function stagedDesktopWavPcm(file: Blob, format: DesktopAudioCodecF
 	}
 	const media = normalizeMediaExportSettings(format, {
 		...settings,
-		capabilities,
+		capabilities: isAmrFormat(format) ? undefined : capabilities,
 		inputChannelCount: descriptor.channelCount,
 		sampleRate: settings.sampleRate ?? descriptor.sampleRate,
 	}) as NormalizedMediaSettings;

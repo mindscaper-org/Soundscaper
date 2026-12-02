@@ -14,7 +14,7 @@ import { inspectIrcamPcmSourceGeometry } from './ircam-pcm-source-geometry.ts';
 import { inspectPafPcmSourceGeometry } from './paf-pcm-source-geometry.ts';
 import { inspectIff16svPcmSourceGeometry } from './iff16sv-pcm-source-geometry.ts';
 import { inspectVocPcmSampleRate } from './voc-pcm-sample-rate.ts';
-import { inspectAmrWbAudioSampleRate } from './amr-wb-audio-sample-rate.ts';
+import { inspectAmrStorageSampleRate } from './amr/amr-storage.ts';
 import { inspectOggSpeexSampleRate } from './ogg-speex-source-identity.ts';
 
 const MAX_SIGNATURE_SCAN_BYTES = 1024 * 1024;
@@ -66,7 +66,7 @@ export function inspectEncodedAudioSampleRate(input) {
 			?? inspectApeAudioSampleRate(bytes)
 			?? inspectTtaAudioSampleRate(bytes)
 			?? inspectSbcAudioSampleRate(bytes)
-			?? inspectAmrWbAudioSampleRate(bytes)
+			?? inspectAmrStorageSampleRate(bytes)
 			?? inspectDolbyAudioSampleRate(bytes)
 			?? inspectDtsAudioSampleRate(bytes)
 			?? inspectFlacSampleRate(bytes)
@@ -109,7 +109,7 @@ export function inspectDecodedAudioSampleRate(input) {
 			?? inspectApeAudioSampleRate(bytes)
 			?? inspectTtaAudioSampleRate(bytes)
 			?? inspectSbcAudioSampleRate(bytes)
-			?? inspectAmrWbAudioSampleRate(bytes)
+			?? inspectAmrStorageSampleRate(bytes)
 			?? inspectDolbyAudioSampleRate(bytes)
 			?? inspectDtsAudioSampleRate(bytes)
 			?? inspectFlacSampleRate(bytes)

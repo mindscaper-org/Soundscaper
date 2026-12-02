@@ -1,3 +1,4 @@
+import { isAmrFormat } from '../amr/amr-profile.ts';
 import { resolveSelectionRange } from '../selection-range.ts';
 import { videoExportRequestFormat } from '../video-export-request-format.ts';
 import { exportDialogEmbeddedChapterRequest } from './export-dialog-embedded-chapters.ts';
@@ -101,7 +102,7 @@ export function createExportDialogRequest(settings, options = {}) {
 		sampleFormat: settings.sampleFormat,
 		bitDepth: Number(settings.sampleFormat.replace(/\D/g, '')) || undefined,
 		floatingPoint: settings.sampleFormat === 'float32',
-		bitRate: ['mp3', 'opus', 'mp2', 'aac-m4a', 'wma'].includes(settings.format) ? Number(settings.bitRate) : undefined,
+		bitRate: (isAmrFormat(settings.format) || ['mp3', 'opus', 'mp2', 'aac-m4a', 'wma'].includes(settings.format)) ? Number(settings.bitRate) : undefined,
 		/* MP3 states every mode's own value so the encoder can pick the named one. */
 		...(settings.format === 'mp3' ? {
 			bitRateMode: settings.bitRateMode || 'preset',

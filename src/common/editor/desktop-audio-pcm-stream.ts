@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { isAmrFormat } from './amr/amr-profile.ts';
 import { normalizeDesktopAudioStreamPlan } from '../../../desktop/desktop-audio-stream-contract.ts';
 import type { DesktopAudioCodecFormat } from '../../../desktop/desktop-audio-codec-operation-contract.ts';
 import type { DesktopAudioCodecCapabilityTuple } from '../../../desktop/desktop-audio-codec-capability-contract.ts';
@@ -40,7 +41,7 @@ export async function prepareDesktopPcmStream(geometry: DesktopPcmStreamGeometry
 		|| !Number.isSafeInteger(geometry.sampleRate) || geometry.sampleRate < 1) {
 		throw new RangeError('Desktop PCM stream geometry is invalid.');
 	}
-	const media = normalizeMediaExportSettings(format, { ...settings, capabilities: createMediaExportCapabilities(),
+	const media = normalizeMediaExportSettings(format, { ...settings, capabilities: isAmrFormat(format) ? undefined : createMediaExportCapabilities(),
 		inputChannelCount: geometry.channelCount, sampleRate: settings.sampleRate ?? geometry.sampleRate }) as NormalizedMediaSettings;
 	if (media.sampleRate !== geometry.sampleRate || media.channelCount !== geometry.channelCount
 		|| (media.channelMapping as { mode?: unknown }).mode !== 'preserve'

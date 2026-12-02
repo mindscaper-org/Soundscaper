@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { stageDesktopBundledAc3Runtime } from './desktop-bundled-ac3-runtime.mjs';
+import { stageDesktopBundledAmrRuntime } from './desktop-bundled-amr-runtime.mjs';
 import { stageDesktopBundledFlacRuntime } from './desktop-bundled-flac-runtime.mjs';
 import { stageDesktopBundledLameRuntime } from './desktop-bundled-lame-runtime.mjs';
 import { stageDesktopBundledMpg123Runtime } from './desktop-bundled-mpg123-runtime.mjs';
@@ -13,6 +14,7 @@ import { stageDesktopBundledWavPackRuntime } from './desktop-bundled-wavpack-run
 /** Stages every exact reviewed bundled audio payload into the compiled graph. */
 export async function stageDesktopBundledAudioRuntime(options) {
 	await stageDesktopBundledAc3Runtime(options);
+	await stageDesktopBundledAmrRuntime(options);
 	await stageDesktopBundledFlacRuntime(options);
 	await stageDesktopBundledLameRuntime(options);
 	await stageDesktopBundledMpg123Runtime(options);
