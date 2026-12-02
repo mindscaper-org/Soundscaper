@@ -19,6 +19,8 @@ type DecodePlan = Geometry & Readonly<{
 	leadingFrames: number; decodedFrames: number; frameCount: number;
 }>;
 const MAXIMUM_TRIMMED_PREROLL = 8 * AAC_PACKET_FRAMES;
+const ADTS_HEADER_BYTES = 7;
+const ADTS_STAGING_BYTES = 128 * 1024;
 
 /** Stage one contiguous AAC track using the core clock for ADTS framing. */
 export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, maximumPcmBytes: number,
@@ -55,6 +57,8 @@ export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, max
 		const packetFrames = AAC_PACKET_FRAMES * declaredRatio;
 		const maximumRatio = mayExpand && channelCount <= 2 && AAC_RATES.some(rate => rate === sampleRate * 2)
 			? 2 : declaredRatio;
+		const staging = new Uint8Array(ADTS_STAGING_BYTES);
+		let staged = 0;
 		let decodedFrames = 0, endFrame = 0, firstFrame = 0;
 		for await (const packet of new EncodedPacketSink(track).packets()) {
 			signal?.throwIfAborted();
@@ -71,17 +75,18 @@ export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, max
 			// The final PCM budget is for presented samples. Allow bounded
 			// preroll and a partial last AAC packet in scratch.
 			if (decodedFrames - MAXIMUM_TRIMMED_PREROLL - packetFrames > maximumPcmBytes / (channelCount * 4)) return null;
-			if (adts) {
-				await file.writeFile(packet.data, { signal });
-				continue;
+			const size = packet.byteLength + (adts ? 0 : ADTS_HEADER_BYTES);
+			if (size > staging.byteLength - staged) {
+				await file.writeFile(staging.subarray(0, staged), { signal });
+				staged = 0;
 			}
-			const size = packet.byteLength + 7;
-			const header = Uint8Array.of(0xff, 0xf1, 0x40 | frequency << 2 | channelCount >> 2,
-				(channelCount & 3) << 6 | size >> 11, size >> 3, (size & 7) << 5 | 0x1f, 0xfc);
-			const data = new Uint8Array(size);
-			data.set(header);
-			data.set(packet.data, 7);
-			await file.writeFile(data, { signal });
+			if (!adts) {
+				staging.set([0xff, 0xf1, 0x40 | frequency << 2 | channelCount >> 2,
+					(channelCount & 3) << 6 | size >> 11, size >> 3, (size & 7) << 5 | 0x1f, 0xfc], staged);
+				staged += ADTS_HEADER_BYTES;
+			}
+			staging.set(packet.data, staged);
+			staged += packet.byteLength;
 		}
 		const leadingFrames = Math.max(0, -firstFrame);
 		if (declaredRatio === 2) {
@@ -90,6 +95,7 @@ export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, max
 		}
 		const frameCount = endFrame - Math.max(0, firstFrame);
 		if (leadingFrames > MAXIMUM_TRIMMED_PREROLL || frameCount < 1 || frameCount * channelCount * 4 > maximumPcmBytes) return null;
+		if (staged) await file.writeFile(staging.subarray(0, staged), { signal });
 		return { sampleRate, channelCount, coreRate, declaredRatio, maximumRatio, leadingFrames, decodedFrames, frameCount };
 	} catch (error) {
 		signal?.throwIfAborted();

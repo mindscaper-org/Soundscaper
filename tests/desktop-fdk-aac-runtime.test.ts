@@ -12,6 +12,7 @@ import { opaqueIsoHeAacFixture } from './helpers/opaque-iso-aac-fixture.ts';
 import { buildDesktopAudioFfmpegPlan } from '../desktop/desktop-audio-ffmpeg-plan.ts';
 import { deriveDesktopAudioCodecOperation, type DesktopAudioCodecProviderRuntime } from '../desktop/desktop-audio-codec-broker.ts';
 import { loadFdkAacRuntime } from '../desktop/fdk-aac-runtime.ts';
+import { writeFdkAdts } from '../desktop/fdk-aac-container.ts';
 
 import { createDesktopAudioCodecRuntimeComposition } from '../desktop/desktop-audio-codec-runtime-composition.ts';
 import type { ExternalFfmpegRuntimeAdmission } from '../desktop/external-ffmpeg-preference-service.ts';
@@ -32,6 +33,21 @@ test('the AAC fallback chooses the raw ADTS demuxer for a stored AAC stream', ()
 	const plan = buildDesktopAudioFfmpegPlan(decodeRequest(input));
 	assert.deepEqual(plan.arguments.slice(plan.arguments.indexOf('-f'), plan.arguments.indexOf('-f') + 4),
 		['-f', 'aac', '-c:a', 'aac']);
+});
+
+test('FDK AAC staging preserves every packet across scratch buffer boundaries', async () => {
+	await using directory = await scratch();
+	const fixture = new Uint8Array(await implicitAacFixture('he').file.arrayBuffer());
+	const adts = Buffer.concat(Array.from({ length: 300 }, () => fixture));
+	const path = join(directory.path, 'input.aac');
+	const plan = await writeFdkAdts(adts, path, 100_000_000);
+	assert.equal(plan?.sampleRate, 24_000);
+	assert.equal(plan.frameCount, 300 * 5 * 1024);
+	assert.deepEqual(await readFile(path), adts);
+	const cancelled = new AbortController();
+	cancelled.abort(new Error('AAC staging cancelled'));
+	await assert.rejects(writeFdkAdts(adts, join(directory.path, 'cancelled.aac'), 100_000_000, cancelled.signal),
+		/AAC staging cancelled/);
 });
 
 test('the staged FDK binary encodes and decodes AAC-LC without priming or tail padding', { skip: !target }, async () => {
