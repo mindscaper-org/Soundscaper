@@ -329,7 +329,7 @@ async function persistentDeliveryRecovery(page, target, outputDirectory, variant
 	await waitForQueueState(job, 'completed', 180_000);
 	const jobId = await job.getAttribute('data-delivery-queue-job');
 	if (!jobId) throw new Error('Persistent delivery produced no durable job identifier.');
-	await queue.getByRole('button', { name: 'Close', exact: true }).click();
+	await queue.getByRole('button', { name: 'Close', exact: true }).last().click();
 	page = await restartPage({ abrupt: false });
 	editor = await waitForEditor(page);
 	await chooseMenu(page, editor, 'File', 'Delivery queue');
@@ -337,7 +337,7 @@ async function persistentDeliveryRecovery(page, target, outputDirectory, variant
 	const recovered = queue.locator(`[data-delivery-queue-job="${escapeCss(jobId)}"]`);
 	await recovered.waitFor({ state: 'visible', timeout: 30_000 });
 	await waitForQueueState(recovered, 'completed', 30_000);
-	await queue.getByRole('button', { name: 'Close', exact: true }).click();
+	await queue.getByRole('button', { name: 'Close', exact: true }).last().click();
 	return {};
 }
 
