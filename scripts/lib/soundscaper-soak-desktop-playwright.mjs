@@ -112,7 +112,7 @@ export async function openSoundscaperDesktopSoakSession(options, dependencies) {
 				} catch (error) { operationError = error; }
 				let cleanupError;
 				if (!(failed && options.keepProfileOnFailure)) {
-					try { await rm(profile, { recursive: true, force: true }); }
+					try { await rm(profile, { recursive: true, force: true, maxRetries: 5 }); }
 					catch (error) { cleanupError = error; }
 				}
 				throwCombined(operationError, cleanupError, 'Packaged soak shutdown and profile cleanup failed.');
@@ -120,7 +120,7 @@ export async function openSoundscaperDesktopSoakSession(options, dependencies) {
 		});
 	} catch (error) {
 		if (runtime) await retireSoundscaperDesktopSoakRuntime(runtime, { abrupt: true }).catch(() => undefined);
-		if (!options.keepProfileOnFailure) await rm(profile, { recursive: true, force: true });
+		if (!options.keepProfileOnFailure) await rm(profile, { recursive: true, force: true, maxRetries: 5 });
 		throw error;
 	}
 }

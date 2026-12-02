@@ -311,8 +311,8 @@ async function persistentDeliveryRecovery(page, target, outputDirectory, variant
 	await presetDialog.getByRole('textbox', { name: 'Preset name', exact: true }).fill(presetName);
 	await presetDialog.getByRole('button', { name: 'Save preset', exact: true }).click();
 	await presetDialog.waitFor({ state: 'hidden' });
-	await exportDialog.getByRole('button', { name: 'Preset', exact: true })
-		.filter({ hasText: presetName }).waitFor({ state: 'visible' });
+	await exportDialog.getByRole('button', { name: `Preset: ${presetName} (custom)`, exact: true })
+		.waitFor({ state: 'visible', timeout: 30_000 });
 	await exportDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await exportDialog.waitFor({ state: 'hidden' });
 	await chooseMenu(page, editor, 'File', 'Delivery queue');
