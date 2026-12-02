@@ -141,7 +141,8 @@ test.describe('exact selected-schema cross-product Scape handoffs', () => {
 		}
 	});
 
-	test('a reserved Lightscaper suffix and the legacy one open in both products', async ({ createBrowserContext, page }) => {
+	test('a Lightscaper suffix and the legacy suffix preserve the archive family', async ({ createBrowserContext, browserName, page }) => {
+		test.slow(browserName === 'webkit', 'This handoff boots three isolated editor runtimes.');
 		await disableDirectScapeSave(page);
 		const origin = await bootEditor(page, PRODUCT_PATHS.soundscaper);
 		await importFiles(origin, [toneA]);
@@ -154,9 +155,7 @@ test.describe('exact selected-schema cross-product Scape handoffs', () => {
 		await page.context().close();
 		const openedRuntimes = [];
 		try {
-			// The suffix is only a routing hint, so a Scape archive under the
-			// reserved `.liscape` and under the retired `.scape` is admitted the
-			// same way the product's own suffix is.
+			// Both alternate suffixes must route through archive-family admission.
 			for (const [productId, name] of [
 				['soundscaper', 'reserved.liscape'],
 				['framescaper', 'legacy.SCAPE'],
@@ -165,7 +164,14 @@ test.describe('exact selected-schema cross-product Scape handoffs', () => {
 				openedRuntimes.push(runtime);
 				const errors = collectClientErrors(runtime.page);
 				await openScapeArchive(runtime.editor, archive, name);
-				await expect(runtime.editor).toHaveAttribute('data-project-id', projectId, { timeout: 20_000 });
+				if (productId === 'soundscaper') {
+					await expect(runtime.editor).toHaveAttribute('data-project-id', projectId, { timeout: 20_000 });
+					await expect(clipByName(runtime.editor, toneA.name)).toBeVisible();
+				} else {
+					await expect(runtime.editor).toHaveAttribute('data-project-id', /^opaque-project-/u, { timeout: 20_000 });
+					await expect(runtime.editor).toHaveAttribute('data-edit-block-reason', 'read-only');
+					await expect(clipByName(runtime.editor, toneA.name)).toHaveCount(0);
+				}
 				expect(errors).toEqual([]);
 				await runtime.context.close();
 			}
