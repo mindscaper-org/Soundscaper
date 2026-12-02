@@ -7,6 +7,7 @@ import { isAbsolute, join } from 'node:path';
 
 import { assertFiniteVideoKeyframeContainer } from '../src/common/editor/video-keyframe-video-container.js';
 import {
+	DESKTOP_VIDEO_CODEC_NAMES,
 	createDesktopExternalFfmpegVideoCapabilities,
 	createDesktopExternalFfmpegVideoWorkload,
 	type DesktopExternalFfmpegVideoCapabilities,
@@ -56,9 +57,9 @@ export interface ExternalFfmpegVideoVerificationResult extends DesktopExternalFf
 	readonly pictureOnlyH264Encoder?: DesktopVideoH264Encoder;
 }
 
-const FORMATS = Object.freeze(['mp4', 'webm', 'mov'] as const);
+const FORMATS = Object.freeze(['mp4', 'webm', 'mov', 'cineform'] as const);
 const OUTPUT_LIMIT = 256 * 1024;
-const VIDEO_BYTES = new Uint8Array(16 * 16 * 4);
+
 const AUDIO_BYTES = float32SilenceWav();
 
 export class ExternalFfmpegVideoVerificationIdentityError extends Error {
@@ -81,9 +82,7 @@ export async function verifyExternalFfmpegVideoAdmission(
 	const inspectOutput = options.inspectOutput ?? inspectExternalFfmpegVideoCanaryOutput;
 	await assertIdentity(pair, options.digestExecutable);
 	const formats: Record<DesktopVideoCodecFormat, DesktopExternalFfmpegVideoCapabilities['formats']['mp4']> = {
-		mp4: tokenCapabilities.formats.mp4,
-		webm: tokenCapabilities.formats.webm,
-		mov: tokenCapabilities.formats.mov,
+		...tokenCapabilities.formats,
 	};
 	let h264Encoder: DesktopVideoH264Encoder | undefined;
 	for (const format of FORMATS) {
@@ -109,7 +108,7 @@ export async function verifyExternalFfmpegVideoAdmission(
 		if (!verified) {
 			formats[format] = Object.freeze({
 				available: false, provider: null,
-				reason: `The configured FFmpeg failed exact ${format === 'mov' ? 'H264/AAC MOV' : format === 'mp4' ? 'H264/AAC MP4' : 'VP9/Opus WebM'} execution verification. Manage or rescan it in Edit > Preferences > General.`,
+				reason: `The configured FFmpeg failed exact ${DESKTOP_VIDEO_CODEC_NAMES[format]} execution verification. Manage or rescan it in Edit > Preferences > General.`,
 			});
 		}
 	}
@@ -149,7 +148,7 @@ async function verifyFormat(
 	try {
 		await chmod(scratchDirectory, 0o700);
 		throwIfAborted(options.signal);
-		const outputPath = join(scratchDirectory, `canary.${format}`);
+		const outputPath = join(scratchDirectory, `canary.${format === 'cineform' ? 'mov' : format}`);
 		const plan = canaryPlan(format, hasAudio);
 		const execution = createDesktopExternalFfmpegVideoWorkload(plan, { outputPath }, h264Encoder);
 		const process = launchExternalFfmpegVideoProcess({
@@ -170,7 +169,7 @@ async function verifyFormat(
 		});
 		try {
 			await Promise.all([
-				writeAndClose(process.videoInput, VIDEO_BYTES, controller.signal),
+				writeAndClose(process.videoInput, new Uint8Array(plan.videoInputBytes), controller.signal),
 				...(hasAudio ? [writeAndClose(process.audioInput!, AUDIO_BYTES, controller.signal)] : []),
 				process.completion,
 			]);
@@ -218,12 +217,14 @@ async function writeAndClose(
 }
 
 function canaryPlan(format: DesktopVideoCodecFormat, hasAudio: boolean): DesktopVideoCodecOperationPlan {
+	const extent = format === 'cineform' ? 64 : 16;
+	const fps = format === 'cineform' ? 24 : 1;
 	return Object.freeze({
-		schemaVersion: 1, format, quality: 'balanced', width: 16, height: 16,
-		frameRate: Object.freeze({ num: 1, den: 1 }), frameCount: 1,
-		sampleRate: 48_000, durationFrames: 48_000,
-		videoInputBytes: VIDEO_BYTES.byteLength, audioInputBytes: hasAudio ? AUDIO_BYTES.byteLength : null,
-		ringCapacityBytes: 4_096, audioRingCapacityBytes: hasAudio ? 4_096 : null,
+		schemaVersion: 1, format, quality: 'balanced', width: extent, height: extent,
+		frameRate: Object.freeze({ num: fps, den: 1 }), frameCount: 1,
+		sampleRate: 48_000, durationFrames: 48_000 / fps,
+		videoInputBytes: extent * extent * 4, audioInputBytes: hasAudio ? AUDIO_BYTES.byteLength : null,
+		ringCapacityBytes: Math.max(4_096, extent * extent * 4), audioRingCapacityBytes: hasAudio ? 4_096 : null,
 		maximumOutputBytes: OUTPUT_LIMIT,
 	});
 }

@@ -53,7 +53,7 @@ export async function assertFiniteVideoKeyframeContainerFile(
 	const reader = createReader(source, path, evidence, options);
 	if (isWmvExportFormat(format)) {
 		validateWmvAsf(await reader.read(0, Math.min(WMV_ASF_PREFIX_BYTES, stat.size)), stat.size, { format });
-	} else if (format === 'mp4' || format === 'mov') await assertMp4(reader, stat.size);
+	} else if (format === 'mp4' || format === 'mov' || format === 'cineform') await assertMp4(reader, stat.size);
 	else await assertWebm(reader, stat.size);
 	assertReady(options);
 	CONTAINER_FILE_EVIDENCE.add(evidence);

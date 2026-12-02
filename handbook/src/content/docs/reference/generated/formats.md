@@ -21,10 +21,13 @@ Project files and label files are listed separately in [Project and label files]
 | AAC / M4A | .m4a | aac / M4A | Lossy | 8 | FFmpeg runtime required (encoders: aac; muxers: ipod or mp4) | Soundscaper, Framescaper |
 | AC-3 | .ac3 | ac3 / AC-3 | Lossy | 6 | FFmpeg runtime required (encoders: ac3; muxers: ac3) | Soundscaper, Framescaper |
 | AIFF | .aiff | PCM / AIFF/AIFF-C | Lossless | 32 | Built in | Soundscaper, Framescaper |
+| AMR-NB | .amr | libopencore_amrnb / AMR-NB | Lossy | 1 | FFmpeg runtime required (encoders: libopencore_amrnb; muxers: amr) | Soundscaper, Framescaper |
+| AMR-WB | .awb | libvo_amrwbenc / AMR-WB | Lossy | 1 | FFmpeg runtime required (encoders: libvo_amrwbenc; muxers: amr) | Soundscaper, Framescaper |
 | BW64 / ADM | .wav | PCM / BW64 | Lossless | 32 | Built in | Soundscaper, Framescaper |
 | Broadcast WAV (BWF) | .wav | PCM / BWF | Lossless | 32 | Built in | Soundscaper, Framescaper |
 | Custom FFmpeg | Chosen at export | Custom / Custom | Depends on settings | 32 | FFmpeg runtime required; settings determine the encoder and container | Soundscaper, Framescaper |
 | FLAC | .flac | flac / FLAC | Lossless | 8 | FFmpeg runtime required (encoders: flac; muxers: flac) | Soundscaper, Framescaper |
+| HE-AAC v1 / M4A | .m4a | aac / M4A | Lossy | 2 | FFmpeg runtime required (encoders: runtime-selected; muxers: runtime-selected) | Soundscaper, Framescaper |
 | MP2 | .mp2 | mp2 / MPEG audio | Lossy | 2 | FFmpeg runtime required (encoders: mp2; muxers: mp2) | Soundscaper, Framescaper |
 | MP3 | .mp3 | libmp3lame / MP3 | Lossy | 2 | FFmpeg runtime required (encoders: libmp3lame; muxers: mp3) | Soundscaper, Framescaper |
 | Ogg Vorbis | .ogg | libvorbis / Ogg | Lossy | 8 | FFmpeg runtime required (encoders: libvorbis; muxers: ogg) | Soundscaper, Framescaper |
@@ -37,6 +40,7 @@ Project files and label files are listed separately in [Project and label files]
 
 | Format | Extension | Codecs / container | Runtime requirement | Products |
 | --- | --- | --- | --- | --- |
+| CineForm (MOV) | .mov | cfhd video; pcm_s24le audio / mov | Desktop only; external FFmpeg runtime required (encoders: cfhd, pcm_s24le; muxers: mov) | Framescaper |
 | MOV | .mov | h264 video; aac audio / mov | Desktop only; external FFmpeg runtime required (encoders: libx264, aac; muxers: mov) | Soundscaper |
 | MP4 | .mp4 | h264 video; aac audio / mp4 | FFmpeg runtime required (encoders: libx264, aac; muxers: mp4) | Soundscaper, Framescaper |
 | WMV 7 | .wmv | wmv1 video; wmav2 audio / asf | Built in (WMV codec) | Framescaper |

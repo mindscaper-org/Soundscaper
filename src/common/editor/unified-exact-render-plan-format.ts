@@ -30,7 +30,7 @@ export function normalizeUnifiedExactRenderFormat(
 	const container = field(record, 'container');
 	const containers = version === 14 || version === 15
 		? ['webm', 'mov', 'mxf', 'matroska', 'image2', ...NATIVE_LEGACY_VIDEO_FORMATS.map(({ format }) => format.container)] as const
-		: version === 13 ? ['mp4', 'webm', 'asf'] as const : ['mp4', 'webm'] as const;
+		: version === 13 ? ['mp4', 'webm', 'asf', 'mov'] as const : ['mp4', 'webm'] as const;
 	if (!(containers as readonly unknown[]).includes(container)) {
 		throw new RangeError('Unified render container is unsupported.');
 	}

@@ -14,6 +14,11 @@ on adjacent linked lanes.
 The original video is stored as project media. Posters and filmstrip thumbnails
 are disposable previews and can be regenerated.
 
+On desktop, choose **File > Import CineForm as MP4** to edit a CineForm MOV.
+This requires a compatible external FFmpeg installation, configured under
+**Edit > Preferences > General**. The project saves an SDR H.264 copy with AAC
+from the first audio track, when present. The selected MOV stays on disk.
+
 ## 2. Review source and sequence
 
 Use the Source Monitor to inspect material before placing or adjusting it. Use

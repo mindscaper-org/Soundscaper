@@ -298,7 +298,7 @@ function saveRequest(
 
 function videoFileTypes(descriptor: VideoFormatDescriptor): readonly Readonly<Record<string, unknown>>[] {
 	return Object.freeze([Object.freeze({
-		description: descriptor.id === 'mov' ? 'MOV video' : descriptor.id === 'mp4' ? 'MP4 video' : 'WebM video',
+		description: `${descriptor.label} video`,
 		accept: Object.freeze({
 			[descriptor.mimeType]: Object.freeze([`.${descriptor.extension}`]),
 		}),

@@ -21,6 +21,7 @@ import { acceptsFile, validateFileChoice, validateSaveChoice } from './validatio
  */
 
 // Save purposes that write a project rather than exporting something out of one.
+/** @typedef {(path: string, owner: object, register: (media: {path: string, displayName: string, dispose: () => Promise<void>}) => Promise<unknown>) => Promise<unknown>} OwnedVideoImport */
 const SAVE_DIALOG_TITLES = new Map([
 	['project', 'Save project'],
 	['project-copy', 'Save project copy'],
@@ -45,7 +46,7 @@ function acceptedProjectSuffix(path) {
 export function registerFileCapabilityIpc({
 	channels, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor, pendingOpenProjects,
 	readCapabilities, saves, saveTargets, originalFiles = /** @type {OriginalFileCapabilityService | null} */ (null), sesxMediaSessions = null, windowFor,
-	legacyVideoImport = /** @type {((path: string, owner: object, register: (media: {path: string, displayName: string, dispose: () => Promise<void>}) => Promise<unknown>) => Promise<unknown>) | null} */ (null),
+	legacyVideoImport = /** @type {OwnedVideoImport | null} */ (null), importCineForm = /** @type {OwnedVideoImport | null} */ (null),
 	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null),
 }) {
 	const macroBatchSave = createMacroBatchSaveRequestHandler({ targets: saveTargets, chooseDirectory: async () => {
@@ -55,22 +56,24 @@ export function registerFileCapabilityIpc({
 	async function chooseFiles(event, value) {
 		const owner = ownerFor(event);
 		const choice = validateFileChoice(value);
-		const nativeVideo = choice.purpose === 'legacy-video';
-		if (nativeVideo && !legacyVideoImport) throw new Error('Native legacy video import is unavailable.');
+		const videoTitle = choice.purpose === 'legacy-video' ? 'Import H.26x or MPEG-2 video'
+			: choice.purpose === 'cineform' ? 'Import CineForm as MP4' : null;
+		const importVideo = choice.purpose === 'legacy-video' ? legacyVideoImport : choice.purpose === 'cineform' ? importCineForm : null;
+		if (videoTitle && !importVideo) throw new Error(`${videoTitle} is unavailable.`);
 		const smokeFilePaths = desktopSmokeProbe.resolveOpenPaths(choice);
 		const result = smokeFilePaths !== null ? { canceled: false, filePaths: smokeFilePaths }
 			: await dialog.showOpenDialog(windowFor(), {
-				title: nativeVideo ? 'Import H.26x or MPEG-2 video' : choice.purpose === 'scape' ? 'Choose a Scape project' : choice.purpose === 'project' ? 'Open file' : 'Import files',
-				properties: choice.multiple && !nativeVideo ? ['openFile', 'multiSelections'] : ['openFile'], filters: choice.filters,
+				title: videoTitle ?? (choice.purpose === 'scape' ? 'Choose a Scape project' : choice.purpose === 'project' ? 'Open file' : 'Import files'),
+				properties: choice.multiple && !importVideo ? ['openFile', 'multiSelections'] : ['openFile'], filters: choice.filters,
 			});
 		if (result.canceled) return [];
-		if (nativeVideo) {
+		if (importVideo) {
 			const path = result.filePaths[0];
 			if (!path || result.filePaths.length !== 1 || !acceptsFile(choice.purpose, path)) {
-				throw new TypeError('Native legacy video import requires one supported file.');
+				throw new TypeError('Video conversion requires one supported file.');
 			}
-			if (ownerFor(event) !== owner) throw new Error('The native video picker owner changed.');
-			return [await legacyVideoImport(path, owner, (media) => readCapabilities.registerOwnedVideoRange(media, { owner }))];
+			if (ownerFor(event) !== owner) throw new Error('The video picker owner changed.');
+			return [await importVideo(path, owner, (media) => readCapabilities.registerOwnedVideoRange(media, { owner }))];
 		}
 		const descriptors = [];
 		try {

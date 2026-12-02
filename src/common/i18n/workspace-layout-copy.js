@@ -33,6 +33,7 @@ export const WORKSPACE_LAYOUT_COPY_BY_LOCALE = Object.freeze({
 			videoExportMp4: 'MP4 video',
 			videoExportMov: 'MOV video',
 			videoExportWebm: 'WebM video',
+			videoExportCineForm: 'CineForm video (MOV)',
 			videoExportWmv7: 'WMV 7 video',
 			videoExportWmv8: 'WMV 8 video',
 			panelHistory: 'History',

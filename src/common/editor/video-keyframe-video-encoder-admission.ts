@@ -66,11 +66,11 @@ export function normalizeRequest(value: VideoKeyframeVideoEncoderRequest, deskto
 	const frameSource = data(record, 'frameSource', 'video keyframe video encoder request');
 	assertVideoKeyframeExportFrameSource(frameSource);
 	const producer = data(record, 'producer', 'video keyframe video encoder request');
-	if (format !== 'mp4' && format !== 'webm' && format !== 'mov' && !isWmvExportFormat(format)) {
+	if (format !== 'mp4' && format !== 'webm' && format !== 'mov' && format !== 'cineform' && !isWmvExportFormat(format)) {
 		throw new RangeError('Video keyframe video encoder format must be mp4, webm, or mov.');
 	}
-	if (format === 'mov' && !desktopExternalFfmpeg) {
-		throw new RangeError('MOV export requires desktop external FFmpeg.');
+	if ((format === 'mov' || format === 'cineform') && !desktopExternalFfmpeg) {
+		throw new RangeError(`${format === 'mov' ? 'MOV' : 'CineForm'} export requires desktop external FFmpeg.`);
 	}
 	const maximumOutputBytes = boundedMaximum(
 		optional(record, 'maximumOutputBytes', outputLimit),

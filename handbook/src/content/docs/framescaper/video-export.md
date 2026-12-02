@@ -18,6 +18,11 @@ Open the export dialog and select a video format. Framescaper supports MP4 and
 WebM delivery through the configured video runtime. Choose the dimensions,
 frame rate, and other options appropriate for the destination.
 
+On desktop, **CineForm video (MOV)** is available when the configured FFmpeg
+installation passes the CineForm export check. It writes 10-bit 4:2:2 video
+with optional 24-bit PCM audio. The canvas width must be divisible by 16 and
+the height must be at least 32 pixels.
+
 Video encoding is more resource-intensive than ordinary timeline playback.
 Keep the editor open until the export reports completion.
 

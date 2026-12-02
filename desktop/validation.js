@@ -54,6 +54,7 @@ const FILE_PURPOSES = Object.freeze({
 		extensions: NATIVE_LEGACY_VIDEO_EXTENSIONS,
 		filters: Object.freeze([{ name: 'H.26x and MPEG-2 video', extensions: NATIVE_LEGACY_VIDEO_EXTENSIONS }]),
 	}),
+	cineform: Object.freeze({ extensions: ['mov'], filters: [{ name: 'CineForm MOV', extensions: ['mov'] }] }),
 	video: Object.freeze({
 		extensions: Object.freeze(['m4v', 'mov', 'mp4', 'webm']),
 		filters: Object.freeze([{ name: 'Video', extensions: ['m4v', 'mov', 'mp4', 'webm'] }]),
@@ -110,6 +111,7 @@ const SAVE_PURPOSES = Object.freeze({
 			{ name: 'All files', extensions: ['*'] },
 		],
 	}),
+	cineform: Object.freeze({ extensions: ['mov'], filters: [{ name: 'CineForm MOV', extensions: ['mov'] }] }),
 	video: Object.freeze({
 		defaultExtension: 'mp4',
 		filters: [
@@ -262,7 +264,7 @@ export function validateFileChoice(value) {
 	const definition = FILE_PURPOSES[purpose];
 	return {
 		purpose,
-		multiple: value?.multiple === true,
+		multiple: purpose !== 'cineform' && value?.multiple === true,
 		filters: definition.filters.map((filter) => ({ ...filter, extensions: [...filter.extensions] })),
 		extensions: definition.extensions,
 	};

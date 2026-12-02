@@ -220,6 +220,7 @@ export default function createApplicationMenus({
 						?? 'Import H.26x or MPEG-2 video', disabled: editBlocked, onClick: actions.importLegacyVideo,
 				}] : []),
 				...productItems.fileImport,
+				...(actions.importCineForm ? [{ id: 'import-cineform', label: copy.importCineForm, disabled: blocked, onClick: actions.importCineForm }] : []),
 				{
 					id: 'export-audio', label: exportSurfaceMenuLabel(copy, productId),
 					// Framescaper delivers picture here, so it keeps its own name instead of

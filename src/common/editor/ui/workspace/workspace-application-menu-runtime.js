@@ -252,6 +252,7 @@ export function createWorkspaceApplicationMenus({
 				importLegacyVideo: fileService.isDesktop && productId === 'framescaper'
 					? () => run(() => openDesktopFiles('legacy-video', false, { destination: 'timeline' }))
 					: null,
+				importCineForm: productId === 'framescaper' && fileService.isDesktop ? () => run(() => openDesktopFiles('cineform', false, { destination: 'timeline' })) : undefined,
 				exportAudio: () => openSurface('export'),
 				openDeliveryQueue: () => openSurface('delivery-queue'),
 				exportLabels: () => openSurface('label-export'),

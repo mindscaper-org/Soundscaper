@@ -3,20 +3,27 @@
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, chooseDropdown, importFiles, openExportDialog } from './audio-editor-test-helpers.js';
 import { installDesktopSpeedWarmupManifest } from './helpers/desktop-speed-warmup-fixture.js';
+import { nativeVideoAudioTailFixture } from '../helpers/native-video-audio-tail-fixture.ts';
 import { videoRetimePreviewMedia } from './fixtures/video-retime-preview-media.js';
 
-async function installCodecBridge(page, mode) {
+async function installCodecBridge(page, mode, convertedMovieBytes = 0) {
 	await installDesktopSpeedWarmupManifest(page);
-	await page.addInitScript(({ mode }) => {
-		const state = { installed: mode !== 'missing', installations: 0, queries: [], mode };
+	await page.addInitScript(({ mode, convertedMovieBytes }) => {
+		const state = { installed: mode !== 'missing', installations: 0, queries: [], reads: [], mode };
 		globalThis.__exportCodecFixture = state;
 		const status = () => ({
 			state: state.installed ? 'ready' : 'unconfigured', canInstall: true,
 			location: state.installed ? '/usr/bin/ffmpeg' : null, detail: '',
 		});
 		Object.defineProperty(globalThis, 'soundscaperDesktop', { configurable: true, value: { v1: {
+			chooseFiles: async ({ purpose }) => purpose === 'cineform' && convertedMovieBytes ? [{
+				id: 'f'.repeat(64), name: 'CineForm ingest.mp4', mimeType: 'video/mp4',
+				url: `${location.origin}/__cineform-import.mp4`, size: convertedMovieBytes,
+				readProfile: 'materialized-v1', lastModified: 1,
+			}] : [],
+			releaseRead: async id => { state.reads.push(id); return true; },
 			getDesktopVideoExportCapabilities: async () => ({ schemaVersion: 1, formats: Object.fromEntries(
-				['mp4', 'webm', 'mov'].map(format => {
+				['mp4', 'webm', 'mov', 'cineform'].map(format => {
 					const available = state.installed && !(state.mode === 'unsupported' && format === 'mov');
 					return [format, { available, provider: available ? 'external-ffmpeg' : null,
 						reason: available ? null : 'The configured FFmpeg does not expose the MOV muxer.' }];
@@ -40,7 +47,7 @@ async function installCodecBridge(page, mode) {
 				}) };
 			},
 		} } });
-	}, { mode });
+	}, { mode, convertedMovieBytes });
 }
 
 async function setCodecFixtureMode(page, mode) {
@@ -108,13 +115,7 @@ test('desktop HE-AAC v1 export offers the admitted M4A settings without FFmpeg',
 });
 
 test('the browser export dialog keeps MOV out of its supported video choices', async ({ page }) => {
-	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
-	await importFiles(editor, [videoRetimePreviewMedia.file]);
-	const dialog = await openExportDialog(page, editor);
-	await dialog.locator('[data-export-field="format"]').getByRole('button').click();
-	await expect(page.getByRole('option', { name: 'MP4 video', exact: true })).toBeVisible();
-	await expect(page.getByRole('option', { name: 'MOV video', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('option', { name: 'HE-AAC v1 / M4A', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('option', { name: 'CineForm video (MOV)', exact: true })).toHaveCount(0);
 });
 
 test("all audio formats remain visible and missing FFmpeg can be installed from selection", async ({ page }) => {

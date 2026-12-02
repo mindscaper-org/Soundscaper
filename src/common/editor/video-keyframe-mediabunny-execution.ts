@@ -87,7 +87,7 @@ export async function executeVideoKeyframeMediabunnyEncoder(
 ): Promise<VideoKeyframeMediabunnyExecutionResult> {
 	const { workload, frameSource, producer, webCodecs } = request;
 	const { format, extension, mimeType } = workload;
-	if (format === 'mov' || extension === '.mov' || mimeType === 'video/quicktime') {
+	if (format === 'mov' || format === 'cineform' || extension === '.mov' || mimeType === 'video/quicktime') {
 		throw new RangeError('MOV export requires desktop external FFmpeg.');
 	}
 	if (workload.videoEncoder !== 'webcodecs') {

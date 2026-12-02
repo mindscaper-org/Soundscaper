@@ -275,7 +275,22 @@ WebCodecs admission and has no FFmpeg fallback.
 The external tier implements the closed desktop keyed-RGBA delivery path:
 H.264/AAC in MP4 or MOV and VP9/Opus in WebM. MOV requires external FFmpeg's
 `libx264`, `aac`, and `mov` muxer, and always selects the external provider;
-browser-native format discovery cannot admit it. For MP4, main prefers
+browser-native format discovery cannot admit it. CineForm MOV is a separate
+desktop delivery using `cfhd`, 10-bit 4:2:2, and optional 24-bit PCM. The
+provider verifies the tuple with an encode and FFprobe canary before exposing
+it to the Framescaper desktop export dialog. The keyed compositor supplies RGBA
+frames at its normal working precision.
+
+**File > Import CineForm as MP4** selects a local CineForm MOV and prepares a
+project-owned H.264 MP4 with optional AAC from the first audio track. Main
+stages and verifies the selected input inside a private scratch directory,
+disables external MOV data references, and checks the converted stream count,
+picture dimensions, and video packet count before transferring a temporary
+read capability to the ordinary importer. Releasing that capability retires
+the scratch copy. This path accepts SDR CineForm 4:2:2 and RGB without alpha.
+The original file remains on disk and the project stores the converted media.
+
+For MP4, main prefers
 `h264_videotoolbox` on macOS or `h264_mf` on Windows after token eligibility and
 an exact execution canary. An unavailable or failed native canary may fall back
 to independently verified `libx264`; AAC uses `aac`. The chosen H.264 encoder

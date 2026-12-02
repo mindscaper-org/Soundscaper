@@ -277,7 +277,7 @@ async function executeOfflineVideo<Output>(
 
 function normalizeRequest(value: unknown): NormalizedRequest {
 	const request = closedRecord(value, 'offline video export request', REQUEST_FIELDS);
-	if (request.format !== 'mp4' && request.format !== 'webm' && request.format !== 'mov' && !isWmvExportFormat(request.format)) {
+	if (request.format !== 'mp4' && request.format !== 'webm' && request.format !== 'mov' && request.format !== 'cineform' && !isWmvExportFormat(request.format)) {
 		throw new RangeError('Offline video export format must be mp4, webm, or mov.');
 	}
 	if (!(request.signal instanceof AbortSignal)) throw new TypeError('Offline video export requires an AbortSignal.');

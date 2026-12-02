@@ -45,6 +45,7 @@ const EXPECTED_CODECS: Readonly<Record<DesktopVideoCodecFormat, Readonly<{
 	readonly audio: string;
 }>>> = Object.freeze({
 	mov: Object.freeze({ video: 'h264', audio: 'aac' }),
+	cineform: Object.freeze({ video: 'cfhd', audio: 'pcm_s24le' }),
 	mp4: Object.freeze({ video: 'h264', audio: 'aac' }),
 	webm: Object.freeze({ video: 'vp9', audio: 'opus' }),
 });
@@ -241,13 +242,15 @@ function assertExactCodecTuple(
 			: 'External FFprobe does not contain exactly two canary streams.');
 	}
 	const expected = EXPECTED_CODECS[format];
+	const extent = format === 'cineform' ? 64 : 16;
+	const pixelFormat = format === 'cineform' ? 'yuv422p10le' : 'yuv420p';
 	const video = streams.filter((stream) => stream.codecType === 'video');
 	const audio = streams.filter((stream) => stream.codecType === 'audio');
 	const indices = streams.map((stream) => stream.index).sort((left, right) => left - right);
 	if (indices[0] !== 0 || (!pictureOnly && indices[1] !== 1)
 		|| video.length !== 1 || audio.length !== (pictureOnly ? 0 : 1)
 		|| video[0]?.codecName !== expected.video
-		|| video[0]?.width !== 16 || video[0]?.height !== 16 || video[0]?.pixelFormat !== 'yuv420p'
+		|| video[0]?.width !== extent || video[0]?.height !== extent || video[0]?.pixelFormat !== pixelFormat
 		|| (!pictureOnly && (audio[0]?.codecName !== expected.audio
 			|| audio[0]?.sampleRate !== 48_000 || audio[0]?.channels !== 2))) {
 		throw inspectionError('External FFprobe reported the wrong exact codec tuple.');
@@ -281,7 +284,7 @@ function dataProperty(value: unknown, name: string, label: string): unknown {
 
 function validateOptions(options: ExternalFfmpegVideoCanaryInspectionRequest): void {
 	if (!options || typeof options !== 'object'
-		|| options.format !== 'mp4' && options.format !== 'webm' && options.format !== 'mov'
+		|| options.format !== 'mp4' && options.format !== 'webm' && options.format !== 'mov' && options.format !== 'cineform'
 		|| !validAbsolutePath(options.ffprobePath)
 		|| !validAbsolutePath(options.outputPath)
 		|| !validAbsolutePath(options.workingDirectory)

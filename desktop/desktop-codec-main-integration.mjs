@@ -24,6 +24,7 @@ export async function registerDesktopCodecProviders(options, dependencies = {}) 
 	}
 	let disposal = null;
 	return Object.freeze({
+		importCineForm: providers[1]?.importCineForm,
 		async revokeOwner(owner) {
 			const results = await Promise.allSettled(providers.map((provider) => provider.revokeOwner(owner)));
 			const failures = rejectedReasons(results);

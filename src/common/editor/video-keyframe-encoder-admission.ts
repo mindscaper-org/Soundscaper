@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { assertCineFormExportGeometry } from './cineform-profile.ts';
 import { VIDEO_ENCODING_DESCRIPTORS } from './video-keyframe-encoding-formats.ts';
 import {
 	assertVideoKeyframeExportFrameSource,
@@ -12,7 +13,6 @@ import {
 import { VIDEO_CANVAS_MAXIMUM_EXTENT } from './video-canvas-fit.ts';
 import {
 	normalizeVideoDeliveryQuality,
-	resolveVideoDeliveryFfmpegQuality,
 	type VideoDeliveryQuality,
 } from './video-delivery-quality.ts';
 
@@ -42,7 +42,7 @@ export const VIDEO_KEYFRAME_ENCODER_MAXIMUM_FRAME_COUNT = 2_000_000;
 export const VIDEO_KEYFRAME_ENCODER_MAXIMUM_TOTAL_RGBA_BYTES = 1024 ** 4;
 export const VIDEO_KEYFRAME_ENCODER_MAXIMUM_AGGREGATE_RING_BYTES = 16 * 1024 * 1024;
 
-export type VideoKeyframeEncoderFormat = 'mp4' | 'webm' | 'mov';
+export type VideoKeyframeEncoderFormat = 'mp4' | 'webm' | 'mov' | 'cineform';
 
 export interface VideoKeyframeEncoderWorkloadRequest {
 	readonly frameSource: VideoKeyframeExportFrameSource;
@@ -147,13 +147,16 @@ export function admitVideoKeyframeEncoderWorkload(
 	const videoEncoder = videoEncoderTier(optionalDataProperty(
 		request, 'videoEncoder', 'ffmpeg', 'video keyframe encoder workload',
 	));
-	if (format === 'mov' && videoEncoder !== 'ffmpeg') throw new RangeError('MOV export requires external FFmpeg.');
+	if ((format === 'mov' || format === 'cineform') && videoEncoder !== 'ffmpeg') {
+		throw new RangeError(`${format === 'mov' ? 'MOV' : 'CineForm'} export requires external FFmpeg.`);
+	}
+	if (format === 'cineform') assertCineFormExportGeometry(source.canvas);
 	// The tier the plan stated, read here rather than baked into the descriptor,
 	// so this path and the composed-graph path spell the same tier the same way.
-	const quality = resolveVideoDeliveryFfmpegQuality(format, normalizeVideoDeliveryQuality(
+	const quality = normalizeVideoDeliveryQuality(
 		optionalDataProperty(request, 'quality', undefined, 'video keyframe encoder workload'),
 		'Video keyframe encoder quality',
-	));
+	);
 	const inputPath = canonicalPath(
 		dataProperty(request, 'inputPath', 'video keyframe encoder workload'), 'input path',
 	);
@@ -340,7 +343,7 @@ function validateFrameSource(value: unknown): VideoKeyframeExportFrameSource {
 }
 
 function videoFormat(value: unknown): VideoKeyframeEncoderFormat {
-	if (value !== 'mp4' && value !== 'webm' && value !== 'mov') {
+	if (value !== 'mp4' && value !== 'webm' && value !== 'mov' && value !== 'cineform') {
 		throw new RangeError('Video keyframe encoder format must be mp4, webm, or mov.');
 	}
 	return value;

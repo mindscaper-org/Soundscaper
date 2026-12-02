@@ -107,7 +107,7 @@ export class ReadCapabilityStore {
 	}
 
 	registerOwnedVideoRange({ path, displayName, dispose }, { owner }) {
-		return this.#admitPath(path, { owner, displayName, mimeType: 'video/webm', ownedSnapshot: { path, dispose } }, READ_PROFILE_SELECTED_RANGE_V1);
+		return this.#admitPath(path, { owner, displayName, ownedSnapshot: { path, dispose } }, READ_PROFILE_SELECTED_RANGE_V1);
 	}
 	registerSelectedAudioRangePath(filePath, { owner, expectedIdentity } = {}) {
 		try {
@@ -197,8 +197,8 @@ export class ReadCapabilityStore {
 	}
 
 	async resolveOriginalFileGrant(id, { owner = /** @type {object | undefined} */ (undefined) } = {}) {
-		requireReadCapabilityOwner(owner);
-		return resolveReadCapabilityOriginalFileGrant(this.#liveEntry(String(id || '')), owner,
+		const entry = this.#liveEntry(String(id || ''));
+		return resolveReadCapabilityOriginalFileGrant(entry?.sourcePath === null ? null : entry, owner,
 			(entry) => this.#confirmGrantEntry(entry));
 	}
 
