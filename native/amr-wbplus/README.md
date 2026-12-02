@@ -6,6 +6,16 @@ ETSI V18.0.0 source archive, which carries the v6.6.0 C implementation.
 The archive is supplied by the caller. The source and built programs are
 outside Soundscaper’s distribution and desktop import/export paths.
 
+The archive carries no explicit redistribution license for the
+[June 2006 v6.6.0 implementation](https://www.etsi.org/deliver/etsi_ts/126300_126399/126304/06.06.00_60/ts_126304v060600p.pdf#page=2).
+The [ETSI software copyright clause adopted in 2011](https://portal.etsi.org/directives/29_directives_jan_2012.pdf#page=37)
+postdates the original contribution. Redistribution requires a verified grant
+covering that code.
+An independent implementation also needs the normative numeric data. For
+example, [TS 26.290 §6.2](https://www.etsi.org/deliver/etsi_ts/126200_126299/126290/18.00.00_60/ts_126290v180000p.pdf#page=62)
+defines how to use the high-band gain codebook and the reference package
+supplies its entries.
+
 On little-endian Linux, [obtain the ETSI source archive](https://www.etsi.org/deliver/etsi_ts/126300_126399/126304/18.00.00_60/ts_126304v180000p0.zip)
 under the terms applicable to your use. Install a C compiler, `unzip` and
 the usual GNU core utilities. Run the build from the repository root with a
