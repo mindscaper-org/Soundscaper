@@ -28,7 +28,6 @@ export async function rejectAfterInheritedPreviewRetirement(
 
 interface TimelineImagePreviewComposition {
 	readonly inherited: ProductVideoVisualPreviewSession | null;
-	readonly hasImages: boolean;
 	readonly imageFrame: (timelineSample: number) => ProductVideoVisualPreviewFrame;
 	readonly emptyFrame: () => ProductVideoVisualPreviewFrame;
 	readonly mergeFrames: (left: ProductVideoVisualPreviewFrame, right: ProductVideoVisualPreviewFrame) => ProductVideoVisualPreviewFrame;
@@ -41,7 +40,7 @@ interface TimelineImagePreviewComposition {
 /** Retain the borrowed native session's exact cancellation and joined retirement. */
 export function composeTimelineImagePreviewSession(options: TimelineImagePreviewComposition): ProductVideoVisualPreviewSession {
 	const { inherited } = options;
-	const renderExact = options.hasImages ? undefined : inherited?.renderExact;
+	const renderExact = inherited?.renderExact;
 	const inheritedClose = inherited?.close;
 	let disposed = false;
 	const assertOpen = () => {

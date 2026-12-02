@@ -13,7 +13,6 @@ import type {
 	VideoKeyframeVideoEncoderResult,
 	VideoKeyframeVideoSinkEncoderResult,
 } from '../common/editor/video-keyframe-video-encoder.ts';
-import { createVisibleVideoTrackPredicate } from '../common/editor/video-track-visibility.js';
 import type {
 	ProductVideoExportEncodedOutput,
 	ProductVideoExportPlan,
@@ -49,6 +48,7 @@ import {
 } from './video-export-exact-execution-finishing.ts';
 import {
 	createFramescaperVideoVisualPlanFinishing,
+	hasFramescaperVideoExportPictureFinishing,
 	isFramescaperVideoVisualPlanFinishing,
 	type FramescaperVideoVisualPlanFinishing,
 } from './video-export-visual-plan-finishing.ts';
@@ -160,11 +160,11 @@ export function createFramescaperVideoExportStrategyFinishing(
 		hasPicture(exportProject: Readonly<Record<string, unknown>>) {
 			const authority = exports.get(exportProject);
 			if (!authority) throw new TypeError('Selected finishing picture authority requires an owned export project.');
-			return hasVisibleVisualPicture(authority.canonicalProject);
+			return hasFramescaperVideoExportPictureFinishing(authority.canonicalSnapshot, ['still', 'generator']);
 		},
 		createPlan(request: ProductVideoExportStrategyPlanRequest) {
 			const authority = currentAuthority(profile, request, exports);
-			const plan = hasVisibleVideoPicture(authority.canonicalProject)
+			const plan = hasFramescaperVideoExportPictureFinishing(authority.canonicalSnapshot, ['video'], request.range)
 				? delegate.createPlan({
 					...request,
 					canonicalProject: authority.retimeProject,
@@ -442,31 +442,6 @@ function optionalPictureFunction(
 		throw new TypeError(`finishing picture export dependencies.${key} must be an own function.`);
 	}
 	return descriptor.value as (...arguments_: never[]) => unknown;
-}
-
-function hasVisibleVideoPicture(project: Readonly<Record<string, unknown>>): boolean {
-	return hasVisiblePictureKind(project, new Set(['video']));
-}
-
-function hasVisibleVisualPicture(project: Readonly<Record<string, unknown>>): boolean {
-	return hasVisiblePictureKind(project, new Set(['still', 'generator']));
-}
-
-function hasVisiblePictureKind(
-	project: Readonly<Record<string, unknown>>,
-	kinds: ReadonlySet<string>,
-): boolean {
-	const sequences = records(project.sequences, 'finishing picture sequences');
-	const primary = sequences.find(({ id }) => id === project.primarySequenceId);
-	if (!primary) throw new ReferenceError('finishing picture primary sequence is unavailable.');
-	const trackIds = new Set(array(primary.trackIds, 'finishing picture sequence track IDs').map(String));
-	const clips = new Map(records(project.clips, 'finishing picture clips').map((clip) => [String(clip.id), clip]));
-	const tracks = records(project.tracks, 'finishing picture tracks');
-	const visible = createVisibleVideoTrackPredicate(tracks);
-	return tracks.some((track) => trackIds.has(String(track.id)) && visible(track)
-		&& array(track.clipIds, 'finishing picture track clip IDs').some((id) => (
-			kinds.has(String(clips.get(String(id))?.kind))
-		)));
 }
 
 function allVideoSourceIds(projectValue: Readonly<Record<string, unknown>>): readonly string[] {

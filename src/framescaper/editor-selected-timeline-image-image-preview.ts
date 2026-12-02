@@ -178,7 +178,7 @@ export async function createFramescaperSelectedVisualPreviewSessionTimelineImage
 	const clipsAt = createFramescaperImageClipIndex(clips);
 	const schedulePrefetch = createFramescaperImagePreviewPrefetchTimelineImage();
 	return composeTimelineImagePreviewSession({
-		inherited, hasImages: clips.length !== 0,
+		inherited,
 		imageFrame(sample) {
 			throwIfFramescaperImagePreviewAbortedTimelineImage(options.signal);
 			const frame = sequenceFrameAtSample(sample, sequence.rate, project.sampleRate);

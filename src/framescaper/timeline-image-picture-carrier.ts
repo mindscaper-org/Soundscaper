@@ -69,7 +69,7 @@ export function createTimelineImagePictureCarrier(project: Readonly<Record<strin
 		.map((track) => [String(track.id), track] as const));
 	foundation.tracks = records(foundation.tracks, 'timelineImage inherited export tracks').map((track) => {
 		const canonical = canonicalTracks.get(String(track.id));
-		return canonical ? { ...track, clipIds: [...array(canonical.clipIds, 'timelineImage export track clip IDs')] } : track;
+		return canonical && canonical.type !== 'label' ? { ...track, clipIds: [...array(canonical.clipIds, 'timelineImage export track clip IDs')] } : track;
 	});
 	foundation.sources = [
 		...records(foundation.sources, 'timelineImage inherited export sources'),

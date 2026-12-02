@@ -16,6 +16,7 @@ import { admitActiveImageAssets, admitImageExecutionResources, type ImageExecuti
 import { DEFAULT_VIDEO_CLIP_COMPOSITION } from '../common/editor/video-clip-composition.ts';
 import { defaultVideoSourceColorInterpretationV1 } from '../common/editor/video-color-management-v27.ts';
 import { resolveVideoRenderDescription } from '../common/editor/video-render-description.ts';
+import { projectTrackFolderMediaStateV12 } from '../common/editor/track-folder-media-runtime.ts';
 import { createVisibleVideoTrackPredicate } from '../common/editor/video-track-visibility.js';
 import {
 	framescaperImageSourceForClipTimelineImage,
@@ -314,13 +315,14 @@ function visibleImageClips(
 	const sequence = project.sequences.find(({ id }) => id === project.primarySequenceId);
 	if (!sequence) throw new ReferenceError('The timelineImage image export primary sequence is unavailable.');
 	const sequenceTrackIds = new Set(sequence.trackIds);
-	const tracks = project.tracks.filter(track => track.type === 'video').filter(({ id }) => sequenceTrackIds.has(id));
+	const tracks = projectTrackFolderMediaStateV12(project).tracks
+		.filter(track => track.type === 'video' && sequenceTrackIds.has(track.id));
 	const visible = createVisibleVideoTrackPredicate(tracks);
 	return Object.freeze(project.clips.flatMap((value) => {
 		if (value.kind !== 'image') return [];
 		const clip = value as FramescaperImageClipV1;
 		if (clip.sequenceId !== sequence.id || !activeClipIds.has(clip.id)) return [];
-		const track = tracks.find(({ clipIds }) => clipIds.includes(clip.id));
+		const track = tracks.find(({ clipIds }) => Array.isArray(clipIds) && clipIds.includes(clip.id));
 		if (!track || !visible(track)) return [];
 		const trackIndex = sequence.trackIds.indexOf(track.id);
 		if (trackIndex < 0) throw new ReferenceError(`timelineImage image track ${track.id} is outside its sequence.`);
