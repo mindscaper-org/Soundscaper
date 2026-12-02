@@ -31,7 +31,7 @@ export const EDITOR_WORKFLOW_CASES = {
 	'detect-beats-tempo': { modelIds: ['beat-this-small0'], fixture: 'rhythm' },
 	'mark-cuts': { modelIds: ['transnetv2'], video: true },
 	'index-transcript': { modelIds: ['nomic-embed-text-v1.5'], transcript: true },
-	'index-video': { modelIds: ['transnetv2', 'siglip2-base-patch16-224', 'ppocr-v4-mobile'], video: true },
+	'index-video': { modelIds: ['transnetv2', 'siglip2-base-patch16-224', 'ppocr-v4-mobile'], video: true, externalFfmpeg: true },
 	'reframe': { modelIds: [...SUBJECTS, 'u2netp-saliency'], video: true },
 	'make-highlights': { modelIds: [QWEN], video: true, externalFfmpeg: true, visualIndex: true },
 	'generate-editorial-text': { modelIds: [QWEN], transcript: true, productId: 'framescaper' },

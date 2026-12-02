@@ -40,3 +40,9 @@ test('nightly exercises the Qwen editorial menus in the product that ships the m
 	assert.equal(EDITOR_WORKFLOW_CASES['generate-editorial-text'].productId, 'framescaper');
 	assert.equal(EDITOR_WORKFLOW_CASES['advanced:editorial-generation'].productId, 'framescaper');
 });
+
+test('nightly checks for the external video runtime only for the workflows that need it', () => {
+	assert.deepEqual(Object.entries(EDITOR_WORKFLOW_CASES)
+		.filter(([, modelCase]) => 'externalFfmpeg' in modelCase && modelCase.externalFfmpeg)
+		.map(([workflowId]) => workflowId), ['index-video', 'make-highlights']);
+});
