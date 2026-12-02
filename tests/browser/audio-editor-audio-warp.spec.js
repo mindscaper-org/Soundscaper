@@ -250,12 +250,14 @@ async function captureProductionWarpPlayback(page, mode) {
 	await expect(editor).toHaveAttribute('data-project-id', `${PROJECT_ID}-${fixture}`, { timeout: 20_000 });
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => globalThis.__audioWarpCaptureStarts ?? 0)).toBeGreaterThan(0);
-	return page.evaluate(async () => {
+	return page.evaluate(async (frameCount) => {
 		const context = globalThis.__audioWarpCaptureContext;
 		if (!context) throw new Error('Production playback did not create its capture AudioContext.');
+		const firstFrame = Math.round(globalThis.__audioWarpCaptureStartTime * context.sampleRate);
 		const rendered = await context.startRendering();
-		return [...rendered.getChannelData(0)];
-	});
+		if (firstFrame + frameCount > rendered.length) throw new Error('The playback start exceeded the capture window.');
+		return [...rendered.getChannelData(0).subarray(firstFrame, firstFrame + frameCount)];
+	}, FRAME_COUNT);
 }
 
 async function installWarpCapture(page) {
@@ -266,7 +268,7 @@ async function installWarpCapture(page) {
 		if (!NativeOfflineAudioContext) throw new Error('OfflineAudioContext is required for warp parity.');
 		class CapturingAudioContext extends NativeOfflineAudioContext {
 			constructor() {
-				super(2, frameCount, sampleRate);
+				super(2, frameCount + sampleRate, sampleRate);
 				globalThis.__audioWarpCaptureContext = this;
 				globalThis.__audioWarpCaptureStarts = 0;
 			}
@@ -275,9 +277,9 @@ async function installWarpCapture(page) {
 			createBufferSource() {
 				const source = super.createBufferSource();
 				const start = source.start.bind(source);
-				source.start = (...args) => {
-					globalThis.__audioWarpCaptureStarts += 1;
-					return start(...args);
+				source.start = (when = 0, ...args) => {
+					if (globalThis.__audioWarpCaptureStarts++ === 0) globalThis.__audioWarpCaptureStartTime = when;
+					return start(when, ...args);
 				};
 				return source;
 			}

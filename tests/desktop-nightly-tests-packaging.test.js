@@ -11,12 +11,13 @@ import { FuseV1Options } from '@electron/fuses';
 
 import hardenNightlyTestsElectron from '../scripts/desktop-nightly-tests-after-pack.mjs';
 import { selectDesktopNightlyTestTargets } from '../scripts/lib/desktop-nightly-tests-target-matrix.mjs';
+import { extractJob, readWorkflow } from './helpers/workflow-jobs.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 
 test('nightly-with-tests packaging is isolated, portable, and keeps its payload outside ASAR', () => {
-	const configPath = resolve(ROOT, 'electron-builder.nightly-tests.config.cjs');
+	const configPath = resolve(ROOT, 'config/electron/electron-builder.nightly-tests.config.cjs');
 	delete require.cache[configPath];
 	const config = require(configPath);
 
@@ -29,8 +30,8 @@ test('nightly-with-tests packaging is isolated, portable, and keeps its payload 
 	assert.equal(config.afterPack, './scripts/desktop-nightly-tests-after-pack.mjs');
 	assert.deepEqual(config.win.target, ['portable']);
 	assert.equal(config.portable.splashImage, '.desktop-build/icons/nightly-tests-splash.bmp');
-	assert.equal(config.portable.useZip, true);
-	assert.equal(config.portable.unpackDirName, false);
+	assert.equal(config.portable.useZip, false);
+	assert.equal(config.portable.unpackDirName, true);
 	assert.deepEqual(config.mac.target, ['zip']);
 	assert.equal(config.mac.signIgnore, '/Contents/Resources/nightly-tests/products/');
 	const macSignIgnore = new RegExp(config.mac.signIgnore, 'u');
@@ -46,7 +47,7 @@ test('nightly-with-tests packaging is isolated, portable, and keeps its payload 
 	for (const platform of ['win', 'mac']) {
 		const iconPath = `.desktop-build/icons/icon.${platform === 'win' ? 'ico' : 'png'}`;
 		assert.equal(config[platform].icon, iconPath);
-		assert.equal(require(resolve(ROOT, 'electron-builder.config.cjs'))[platform].icon,
+		assert.equal(require(resolve(ROOT, 'config/electron/electron-builder.config.cjs'))[platform].icon,
 			iconPath);
 	}
 	assert.equal(config.linux.icon, '.desktop-build/icons/linux');
@@ -79,9 +80,6 @@ test('nightly-with-tests packaging is isolated, portable, and keeps its payload 
 	assert.ok(payload.filter.includes('config/**/*'));
 	assert.ok(payload.filter.includes('sites/**/*'));
 	assert.equal(payload.filter.includes('dist/**/*'), false);
-	assert.ok(payload.filter.includes('playwright.nightly-metrics.config.mjs'));
-	assert.ok(payload.filter.includes('playwright.nightly-packaged-coverage.config.mjs'));
-	assert.ok(payload.filter.includes('playwright.nightly-tests.config.mjs'));
 	assert.ok(payload.filter.includes('desktop/soak-debug-*.mjs'));
 	assert.ok(payload.filter.includes('scripts/*.mjs'));
 	assert.ok(payload.filter.includes('scripts/lib/**/*'));
@@ -104,23 +102,13 @@ test('nightly-with-tests packaging is isolated, portable, and keeps its payload 
 	assert.equal(config.extraResources.some(({ to }) => to === 'renderer' || to === 'runtime'), false);
 });
 
-test('the Windows ARM64 portable package uses an embedded archive until direct-directory NSIS supports it', () => {
-	const configPath = resolve(ROOT, 'electron-builder.nightly-tests.config.cjs');
-	const originalArch = process.env.SOUNDSCAPER_NIGHTLY_TESTS_PACKAGE_ARCH;
-	try {
-		for (const [arch, useZip] of [['x64', true], ['arm64', false]]) {
-			process.env.SOUNDSCAPER_NIGHTLY_TESTS_PACKAGE_ARCH = arch;
-			delete require.cache[configPath];
-			assert.equal(require(configPath).portable.useZip, useZip, arch);
-		}
-		process.env.SOUNDSCAPER_NIGHTLY_TESTS_PACKAGE_ARCH = 'ia32';
-		delete require.cache[configPath];
-		assert.throws(() => require(configPath), /SOUNDSCAPER_NIGHTLY_TESTS_PACKAGE_ARCH must be x64 or arm64/u);
-	} finally {
-		if (originalArch === undefined) delete process.env.SOUNDSCAPER_NIGHTLY_TESTS_PACKAGE_ARCH;
-		else process.env.SOUNDSCAPER_NIGHTLY_TESTS_PACKAGE_ARCH = originalArch;
-		delete require.cache[configPath];
-	}
+test('the nightly NSIS launcher extracts its embedded Windows archive with the system tar', async () => {
+	const portable = await readFile(require.resolve('app-builder-lib/templates/nsis/portable.nsi'), 'utf8');
+	const extraction = await readFile(require.resolve('app-builder-lib/templates/nsis/include/extractAppPackage.nsh'), 'utf8');
+	assert.match(portable, /!if "\$\{APP_ID\}" == "org\.soundscaper\.desktop\.nightly-tests"\s+!define SOUNDSCAPER_NIGHTLY_PORTABLE/u);
+	assert.match(extraction, /!ifdef SOUNDSCAPER_NIGHTLY_PORTABLE\s+!insertmacro scapeNightlyExtractPayload "\$\{FILE\}"\s+!else[\s\S]*?CopyFiles /u);
+	assert.match(portable, /Sysnative\\tar\.exe[\s\S]*?StrCmp \$R0 "0"[\s\S]*?SetErrorLevel 1[\s\S]*?Quit/u);
+	assert.match(portable, /ExecWait[^\n]+\n[\s\S]*?!insertmacro scapeNightlyRemovePayload/u);
 });
 
 test('generated nightly-with-tests packages stay outside version control', async () => {
@@ -148,7 +136,7 @@ test('nightly-with-tests enables RunAsNode without weakening the other desktop f
 
 test('the production package keeps RunAsNode disabled and excludes the nightly payload', async () => {
 	const [configSource, fuseSource, mainSource] = await Promise.all([
-		readFile(resolve(ROOT, 'electron-builder.config.cjs'), 'utf8'),
+		readFile(resolve(ROOT, 'config/electron/electron-builder.config.cjs'), 'utf8'),
 		readFile(resolve(ROOT, 'scripts/lib/desktop-electron-fuses-current-v1.ts'), 'utf8'),
 		readFile(resolve(ROOT, 'desktop/main.mjs'), 'utf8'),
 	]);
@@ -232,8 +220,22 @@ test('desktop test artifacts build on main pushes and manual target selections w
 	assert.ok(testGuard.startsWith('if: >-'));
 	assert.doesNotMatch(testGuard, /github\.event_name|workflow_run/u);
 	assert.doesNotMatch(testGuard, /inputs\.artifact_variant/u);
-	assert.match(testJob, /needs: \[nightly-test-targets, browser-sites, professional-native-build\]/u);
+	assert.match(testJob, /needs: \[nightly-test-targets, browser-sites, professional-native-source, professional-native-build\]/u);
 	assert.match(testGuard, /needs\.nightly-test-targets\.result == 'success'/u);
+	assert.match(testGuard, /needs\.professional-native-source\.result == 'success'/u);
+	const { steps } = require('js-yaml').load(workflow).jobs['package-with-tests'];
+	const downloadSources = steps.findIndex(step => step.uses?.startsWith('actions/download-artifact@')
+		&& step.with?.name === 'nightly-professional-native-source-cache');
+	const restoreSources = steps.findIndex(step => step.run?.startsWith(
+		'node scripts/provision-milestone-5-native-sources.mjs --restore-archives --soundscaper-professional',
+	));
+	const packageProducts = steps.findIndex(step => step.run === 'node scripts/desktop-nightly-tests-products.mjs');
+	assert.ok(downloadSources >= 0 && downloadSources < restoreSources && restoreSources < packageProducts,
+		'packaging must restore and authenticate the native source archives before staging product notices');
+	const sourceRoot = steps[downloadSources].with.path;
+	assert.match(steps[restoreSources].run, /--root "\$RUNNER_TEMP\/nightly-professional-native-source-cache"/u);
+	assert.equal(sourceRoot, '${{ runner.temp }}/nightly-professional-native-source-cache');
+	assert.equal(steps[packageProducts].env.SOUNDSCAPER_M5_NATIVE_SOURCE_ROOT, sourceRoot);
 	// The package still names the selected commit while reusing an older runtime handoff.
 	const sourceRevision = String.raw`\$\{\{ github\.sha \}\}`;
 	assert.doesNotMatch(workflow, /^ {2}verify-assistance-runtime-handoff:|npm run desktop:publish:assistance-runtimes|R2_MODELS_/mu);
@@ -291,9 +293,8 @@ test('desktop test artifacts build on main pushes and manual target selections w
 	assert.doesNotMatch(testJob, /qualification|admission|readiness signature/iu);
 	assert.match(
 		testJob,
-		/ci-electron-builder\.sh[\s\\]*--config electron-builder\.nightly-tests\.config\.cjs/u,
+		/ci-electron-builder\.sh[\s\\]*--config config\/electron\/electron-builder\.nightly-tests\.config\.cjs/u,
 	);
-	assert.match(testJob, /SOUNDSCAPER_NIGHTLY_TESTS_PACKAGE_ARCH: \$\{\{ matrix\.target\.arch \}\}/u);
 	assert.match(testJob, /name: nightly-with-tests-\$\{\{ matrix\.target\.platform \}\}-\$\{\{ matrix\.target\.arch \}\}/u);
 	assert.match(testJob, /release\/desktop-nightly-tests\/\*\.AppImage/u);
 	assert.match(testJob, /release\/desktop-nightly-tests\/\*\.exe/u);
@@ -317,6 +318,24 @@ test('AI asset updates publish verified target archives only from manual main di
 	assert.match(workflow, /R2_MODELS_SECRET_ACCESS_KEY: \$\{\{ secrets\.R2_MODELS_SECRET_ACCESS_KEY \}\}/u);
 	assert.match(workflow, /node scripts\/export-assistance-runtime-handoff\.mjs/u);
 	assert.match(workflow, /name: assistance-runtime-handoff-\$\{\{ matrix\.target\.platform \}\}-\$\{\{ matrix\.target\.arch \}\}/u);
+});
+
+test('AI asset updates publish both selected models together without building runtimes in models-only mode', async () => {
+	const workflow = await readWorkflow('update-ai-assets.yml');
+	assert.match(workflow, /^ {10}- models-only$/mu);
+	assert.match(workflow, /^ {6}publish_voicefixer:\n(?:^ {8}[^\n]+\n)*?^ {8}type: boolean$/mu);
+	assert.match(extractJob(workflow, 'asset-targets'), /if: github\.ref == 'refs\/heads\/main' && inputs\.targets != 'models-only'/u);
+	const publication = extractJob(workflow, 'publish-models');
+	assert.match(publication, /if: github\.ref == 'refs\/heads\/main' && \(inputs\.publish_basic_pitch \|\| inputs\.publish_voicefixer\)/u);
+	for (const [input, model] of [['BASIC_PITCH', 'basic-pitch'], ['VOICEFIXER', 'voicefixer']]) {
+		assert.ok(publication.includes(`PUBLISH_${input}: \${{ inputs.publish_${input.toLowerCase()} }}`));
+		const command = `node scripts/models/${model}-model-assets.mjs --publish --write-catalog`;
+		assert.ok(publication.includes(`if [[ "$PUBLISH_${input}" == "true" ]]; then\n            ${command}`));
+		assert.ok(publication.includes(`evidence/local-model-publication/${model}.json`));
+		assert.ok(publication.indexOf(command) < publication.indexOf('node scripts/docs-local-models.mjs'));
+	}
+	assert.match(publication, /- name: Generate model instructions\n {8}run: \|\n {10}npm install --global npm@12\.0\.1\n {10}npm ci --ignore-scripts --no-audit --no-fund\n {10}node scripts\/docs-local-models\.mjs/u);
+	assert.match(publication, /name: .*local-model-catalog-update/u);
 });
 
 function packagingContext(appOutDir) {

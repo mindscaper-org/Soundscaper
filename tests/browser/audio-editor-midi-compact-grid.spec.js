@@ -10,18 +10,27 @@ test('piano-roll note editing surface remains reachable in a narrow editor', asy
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const grid = panel.locator('.kw-audio-editor__piano-roll-notes > [tabindex="0"]');
-	await panel.locator('.kw-audio-editor__piano-roll-controls').hover();
-	await page.mouse.wheel(0, 800);
+	await grid.scrollIntoViewIfNeeded();
 	await expect(grid).toBeInViewport({ ratio: 0.9 });
 	const note = panel.locator('.note-rect[data-note-id="1"]');
 	await expect(note).toBeInViewport({ ratio: 0.9 });
-	await note.hover();
 	const bounds = await note.boundingBox();
 	if (!bounds) throw new Error('Note drawing surface is unavailable');
+	const x = bounds.x + bounds.width / 2;
+	const y = bounds.y + bounds.height / 2;
+	await page.mouse.move(x, y);
 	await page.mouse.down();
-	await expect(grid).toHaveCSS('cursor', 'grabbing');
-	await page.mouse.move(bounds.x + bounds.width / 2 + 26, bounds.y + bounds.height / 2, { steps: 2 });
-	await expect(note).toHaveCSS('left', '25px');
-	await page.mouse.up();
+	try {
+		await expect(grid).toHaveCSS('cursor', 'grabbing');
+		// Keep moving inside the target snap cell until Chromium delivers an update.
+		let offset = 24;
+		await expect.poll(async () => {
+			await page.mouse.move(x + offset, y);
+			offset = offset === 24 ? 26 : 24;
+			return note.evaluate(element => element.style.left);
+		}).toBe('25px');
+	} finally {
+		await page.mouse.up();
+	}
 	await expect(panel.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true })).toHaveValue('0.25');
 });

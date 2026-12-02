@@ -188,7 +188,7 @@ test('sandbox preload exposes only the versioned narrow bridge', async () => {
 	const bridge = exposed.get('scapeDesktop');
 	const baseFields = [
 		'chooseBatchSaveDirectory', 'planBatchSaveOutputs', 'prepareBatchSaveTarget', 'releaseBatchSaveDirectory',
-		'rememberProjectFile', 'restoreProjectFile', 'temporaryDataStatus', 'chooseTemporaryDataFolder', 'confirmProjectSave',
+		'rememberProjectFile', 'restoreProjectFile', 'scapeFiles', 'temporaryDataStatus', 'chooseTemporaryDataFolder', 'confirmProjectSave',
 		'updatePreferences',
 		'captureExternalMedia', 'resolveExternalMedia', 'prepareOriginalOverwrite', 'releaseOriginalFile',
 		'abortWrite', 'applyNativeTierControl', 'ara', 'awaitVideoSourceProbe', 'beginDesktopVideoCodecOperation', 'beginVideoSourceProbe', 'beginWrite', 'bindNativeAudioSession', 'calibrateNativeAudioSession',

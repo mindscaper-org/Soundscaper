@@ -2,6 +2,7 @@
 
 /** Native ORT kernel traces prove that the model actually executed on a GPU EP. */
 
+import { createReadStream } from 'node:fs';
 import { lstat, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -13,7 +14,8 @@ export interface AssistanceOnnxGpuKernelCountsV1 {
 	readonly processIds?: readonly number[];
 }
 
-const MAXIMUM_PROFILE_BYTES = 64 * 1024 ** 2;
+const MAXIMUM_PROFILE_BYTES = 512 * 1024 ** 2;
+const MAXIMUM_RECORD_SIZE = 1024 ** 2;
 const PROVIDERS = { webgpu: 'WebGpuExecutionProvider', coreml: 'CoreMLExecutionProvider' };
 // Pinned ORT WebGPU tensor kernels only alias or copy buffers for these ops;
 // their host-side Compute events never establish shader arithmetic.
@@ -30,28 +32,35 @@ export function reviewAssistanceOnnxGpuProfileV1(
 
 function reviewProfile(value: unknown, expectedProviderName: string): AssistanceOnnxGpuKernelCountsV1 {
 	if (!Array.isArray(value)) throw new TypeError('The native ONNX GPU profile must be an event array.');
-	let gpuKernelCount = 0, cpuKernelCount = 0;
+	const counter = createKernelCounter(expectedProviderName);
+	for (const item of value as readonly unknown[]) counter.add(item);
+	return counter.result();
+}
+
+function createKernelCounter(expectedProviderName: string) {
+	let gpu = 0, cpu = 0;
 	const processIds = new Set<number>();
-	for (const item of value as readonly unknown[]) {
-		if (!item || typeof item !== 'object') continue;
-		const event = item as Record<string, unknown>;
-		if (event.cat !== 'Node' || event.ph !== 'X' || typeof event.name !== 'string'
-			|| !event.name.endsWith('_kernel_time') || typeof event.dur !== 'number'
-			|| !Number.isFinite(event.dur) || event.dur <= 0
-			|| !event.args || typeof event.args !== 'object') continue;
-		const args = event.args as Record<string, unknown>;
-		// GPU transfers and synchronization around CPU model work are not GPU compute.
-		if (/memcpy|fence|waitevent|recordevent/iu.test(event.name)
-			|| typeof args.op_name === 'string' && /memcpy|fence|waitevent|recordevent/iu.test(args.op_name)) continue;
-		const selected = args.provider;
-		if (selected === expectedProviderName) {
-			if (typeof args.op_name === 'string' ? GPU_VIEW_OPS.has(args.op_name.toLowerCase())
-				: GPU_VIEW_KERNEL_NAME.test(event.name)) continue;
-			gpuKernelCount += 1;
-			addProcessId(processIds, event.pid);
-		} else if (selected === 'CPUExecutionProvider') cpuKernelCount += 1;
-	}
-	return kernelCounts(gpuKernelCount, cpuKernelCount, processIds);
+	return {
+		add(item: unknown) {
+			if (!item || typeof item !== 'object') return;
+			const event = item as Record<string, unknown>;
+			if (event.cat !== 'Node' || event.ph !== 'X' || typeof event.name !== 'string'
+				|| !event.name.endsWith('_kernel_time') || typeof event.dur !== 'number'
+				|| !Number.isFinite(event.dur) || event.dur <= 0
+				|| !event.args || typeof event.args !== 'object') return;
+			const args = event.args as Record<string, unknown>;
+			// GPU transfers and synchronization around CPU model work are not GPU compute.
+			if (/memcpy|fence|waitevent|recordevent/iu.test(event.name)
+				|| typeof args.op_name === 'string' && /memcpy|fence|waitevent|recordevent/iu.test(args.op_name)) return;
+			if (args.provider === expectedProviderName) {
+				if (typeof args.op_name === 'string' ? GPU_VIEW_OPS.has(args.op_name.toLowerCase())
+					: GPU_VIEW_KERNEL_NAME.test(event.name)) return;
+				gpu += 1;
+				addProcessId(processIds, event.pid);
+			} else if (args.provider === 'CPUExecutionProvider') cpu += 1;
+		},
+		result: () => kernelCounts(gpu, cpu, processIds),
+	};
 }
 
 function addProcessId(processIds: Set<number>, value: unknown): void {
@@ -63,6 +72,42 @@ function addProcessId(processIds: Set<number>, value: unknown): void {
 function kernelCounts(gpuKernelCount: number, cpuKernelCount: number, processIds: ReadonlySet<number>): AssistanceOnnxGpuKernelCountsV1 {
 	return Object.freeze({ gpuKernelCount, cpuKernelCount,
 		...(processIds.size ? { processIds: Object.freeze([...processIds]) } : {}) });
+}
+
+// ORT emits exactly one event per line. Large streaming-model traces only
+// need one record in memory.
+async function reviewNativeProfile(path: string, byteLength: number, provider: string) {
+	type State = 'opening' | 'event-or-close' | 'event' | 'close' | 'finished';
+	const counter = createKernelCounter(provider);
+	const stream = createReadStream(path, { encoding: 'utf8', end: byteLength });
+	let remainder = '';
+	let state: State = 'opening';
+	function reviewLine(state: State, value: string): State {
+		if (value.length > MAXIMUM_RECORD_SIZE) throw new Error('The native ONNX profile exceeds its record size bound.');
+		const line = value.trim();
+		if (!line) return state;
+		if (state === 'opening' && line === '[') return 'event-or-close';
+		if ((state === 'event-or-close' || state === 'close') && line === ']') return 'finished';
+		if ((state === 'event-or-close' || state === 'event') && line.startsWith('{')) {
+			const trailingComma = line.endsWith(',');
+			try { counter.add(JSON.parse(trailingComma ? line.slice(0, -1) : line) as unknown); }
+			catch (error) {
+				if (!(error instanceof SyntaxError)) throw error;
+				throw new Error('The native ONNX profile contains an invalid event.', { cause: error });
+			}
+			return trailingComma ? 'event' : 'close';
+		}
+		throw new Error('The native ONNX profile is not a complete event array.');
+	}
+	for await (const chunk of stream as AsyncIterable<string>) {
+		const lines = (remainder + chunk).split('\n');
+		remainder = lines.pop()!;
+		if (remainder.length > MAXIMUM_RECORD_SIZE) throw new Error('The native ONNX profile exceeds its record size bound.');
+		for (const line of lines) state = reviewLine(state, line);
+	}
+	if (stream.bytesRead !== byteLength) throw new Error('The native ONNX profile changed during readback.');
+	if (reviewLine(state, remainder) !== 'finished') throw new Error('The native ONNX profile is not a complete event array.');
+	return counter.result();
 }
 
 export async function readAssistanceOnnxGpuProfileDirectoryV1(
@@ -82,15 +127,21 @@ export async function readAssistanceOnnxGpuProfileDirectoryV1(
 		if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size < 2 || totalBytes > MAXIMUM_PROFILE_BYTES) {
 			throw new Error('The native ONNX profile is not a bounded regular file.');
 		}
-		const bytes = await readFile(path);
-		if (bytes.length !== metadata.size) throw new Error('The native ONNX profile changed during readback.');
-		const proof = reviewProfile(JSON.parse(bytes.toString('utf8')) as unknown, expectedProviderName);
+		const proof = metadata.size > MAXIMUM_RECORD_SIZE
+			? await reviewNativeProfile(path, metadata.size, expectedProviderName)
+			: reviewProfile(await readCompactProfile(path, metadata.size), expectedProviderName);
 		gpuKernelCount += proof.gpuKernelCount;
 		cpuKernelCount += proof.cpuKernelCount;
 		for (const id of proof.processIds ?? []) addProcessId(processIds, id);
 	}
 	if (!gpuKernelCount) throw new Error('The native ONNX profile proves no executed GPU kernels.');
 	return kernelCounts(gpuKernelCount, cpuKernelCount, processIds);
+}
+
+async function readCompactProfile(path: string, byteLength: number): Promise<unknown> {
+	const bytes = await readFile(path);
+	if (bytes.length !== byteLength) throw new Error('The native ONNX profile changed during readback.');
+	return JSON.parse(bytes.toString('utf8')) as unknown;
 }
 
 export async function createAssistanceOnnxGpuProfileV1() {

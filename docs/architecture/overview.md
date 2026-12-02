@@ -176,6 +176,10 @@ rebuild either monolith.
 a 600-line default ceiling and an 800-line browser-spec ceiling.
 `eslint-suppressions.json` similarly records exact
 counts for pre-existing lint debt while leaving new violations unsuppressed.
+The root `tsconfig.json` covers the application and is discovered by editors.
+The other TypeScript projects live in `config/typescript/`, Electron packaging
+configs in `config/electron/`, and specialized Playwright configs in
+`config/playwright/`. The default Playwright config is at the root.
 TypeScript linting resolves the strict projects and rejects floating or
 misused promises; Node's test-registration function is the sole known-safe
 promise-returning call.
@@ -245,6 +249,9 @@ use the existing atomic publisher and refresh permission after commit. Browser
 file handles require granted write permission; download-only contexts retain
 internal saves and offer an explicit export.
 Collision and recovery copies choose their own destination when first saved.
+Desktop Open Recent reopens Scape files using main-owned opaque references in
+the desktop profile. Explicit Scape recovery starts with a file picker. The
+temporary catalog remains available for working-copy and crash recovery.
 
 Desktop close prompts default on and enumerate every open writable project.
 Save and canceled/failed picker results are awaited before allowing shutdown;
@@ -354,11 +361,25 @@ capability owns scratch cleanup through release and renderer revocation. Recover
 save targets refuse the original input path and hard-link aliases. Browsers
 continue to accept a single project file without companion discovery.
 
-Recovery first retains all imported metadata. If native clip XML exceeds the
-editor document node budget, it retries without native-only clip XML and source
-block-boundary hints, reporting that omission. Editable audio, timing, envelopes,
-track state and project/track extension data remain. Ordinary imports do not use
-this fallback, and all existing document limits remain in force.
+Legacy Audacity `.aup` Open admits `.au` blocks and external WAV or AIFF PCM
+from the selected companion folder. Import can also receive the project and
+its companion files as a batch. Alias matching uses only those selected files,
+prefers matching directory suffixes, and rejects ambiguous originals. The
+importer copies the exact frame range and channel of each alias into the clip
+at the Audacity track rate. The resulting project owns the audio and travels
+independently of the original files. Companion-folder Open uses only files
+referenced by the project.
+
+Normal import and recovery first retain all imported metadata. If native clip
+XML exceeds the editor document node budget, they retry with the editable
+audio, timing, envelopes, track state and project/track extensions. The
+compatibility report identifies the omitted native-only clip XML and source
+block-boundary hints. Writable Audacity imports also apply the existing Scape
+binary limits to optional Audacity XML records and report any omissions.
+Desktop Soundscaper moves its own native plug-in state to plug-in storage
+before this step and removes its duplicate bytes from the positional XML
+template. The browser keeps that state as a complete, inactive XML record
+when it fits. The original Audacity file still holds every omitted record.
 
 Soundscaper Scape recovery reads the owning-family document through the bounded
 archive reader, verifies its digest, and streams media verification before

@@ -4,6 +4,7 @@ interface Helpers {
 	opaqueId(value: unknown, length: number): string;
 	original(value: unknown): unknown;
 	boolean(value: unknown): boolean;
+	readDescriptor?(value: unknown): unknown;
 }
 const prefix = 'soundscaper:v1:project-saving:';
 export function createProjectSavingPreload(ipc: Ipc, helpers: Helpers) {
@@ -26,6 +27,7 @@ export function createProjectSavingPreload(ipc: Ipc, helpers: Helpers) {
 			const row = record(value, ['baseline', 'originalFile']);
 			return Object.freeze({ baseline: digest(row.baseline), originalFile: row.originalFile === null ? null : helpers.original(row.originalFile) });
 		}),
+		...(helpers.readDescriptor ? { scapeFiles: createScapeFilesPreload(ipc, helpers) } : {}),
 		temporaryDataStatus: () => ipc.invoke(`${prefix}temporaryDataStatus`).then(folderStatus),
 		chooseTemporaryDataFolder: () => ipc.invoke(`${prefix}chooseTemporaryDataFolder`).then(folderStatus),
 		confirmProjectSave: (value: Record<string, unknown>) => {
@@ -49,3 +51,27 @@ function text(value: unknown, maximum: number): string {
 	return value;
 }
 function digest(value: unknown): string { if (typeof value !== 'string' || !/^[a-f0-9]{64}$/u.test(value)) throw new TypeError('Invalid project file baseline'); return value; }
+
+function createScapeFilesPreload(ipc: Ipc, helpers: Helpers) {
+	const invoke = (operation: string, details: Record<string, unknown> = {}) =>
+		ipc.invoke(`${prefix}scapeFileReferences`, { operation, ...details });
+	return Object.freeze({
+		recent: () => invoke('recent').then(value => {
+			if (!Array.isArray(value) || value.length > 20) throw new TypeError('Invalid recent project files');
+			return Object.freeze(value.map(entry => {
+				const row = record(entry, ['id', 'title']);
+				return Object.freeze({ id: helpers.opaqueId(row.id, 48), title: text(row.title, 255) });
+			}));
+		}),
+		clear: () => invoke('clear'),
+		remember: (readId: string, recent: boolean) => invoke('remember', { id: helpers.opaqueId(readId, 64), recent: recent === true })
+			.then(value => helpers.opaqueId(value, 48)),
+		open: (id: string, edit: boolean) => invoke('open', { id: helpers.opaqueId(id, 48), edit: edit === true }).then(value => {
+			if (value === null) return null;
+			const row = record(value, ['version', 'descriptor']);
+			return Object.freeze({ version: text(row.version, 256), descriptor: helpers.readDescriptor!(row.descriptor) });
+		}),
+		version: (id: string) => invoke('version', { id: helpers.opaqueId(id, 48) })
+			.then(value => value === null ? null : text(value, 256)),
+	});
+}

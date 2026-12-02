@@ -21,7 +21,7 @@ import {
 	prepareScapeExport,
 	serializeScapeExportManifest,
 } from './scape-export-plan.ts';
-import { assertScapeImportStore, beginScapeImportTransaction } from './scape-import-transaction.ts';
+import { assertScapeImportStore, beginScapeImportTransaction, ScapeImportTransaction } from './scape-import-transaction.ts';
 import { preflightScapeImportCapacity } from './scape-import-capacity.ts';
 import { indexScapeProjectAssets, indexScapeProjectTimingAssets } from './scape-project-assets.ts';
 import {
@@ -187,13 +187,13 @@ async function importScapeProjectAttempt(input, store, options, remapAllSources)
 				entryByName,
 				expandedByteBudget,
 				manifest,
-				projectText,
+				projectDocument, projectText,
 			} = await readScapeArchiveEnvelope(entries, options.archiveLimits || {}, signal, assetExtension?.assetKinds, isDesktopScapeArchiveByteSource(input), { confirmFileSizeWarning: options.confirmFileSizeWarning, assertCurrent: options.assertCurrent });
 			const audioChunkBudget = new ScapeAudioChunkBudget();
 			const projectBytes = TEXT_ENCODER.encode(projectText);
 			verifyScapeAssetBytes(projectBytes, manifest.project, 'project document');
 			throwIfScapeAborted(signal);
-			const loaded = loadScapeProjectDocument(projectText, manifest.project, options);
+			const loaded = loadScapeProjectDocument(projectDocument, manifest.project, options);
 			if (loaded.readOnly) {
 				return { project: loaded.project, manifest, readOnly: true, reason: loaded.reason, collision: null };
 			}
@@ -207,8 +207,9 @@ async function importScapeProjectAttempt(input, store, options, remapAllSources)
 			});
 			const timingAssetByStorageKey = indexScapeProjectTimingAssets(project, manifest);
 			const timingReferenceByStorageKey = indexScapeTimingReferences(project.sources || []);
+			if (options.readDocumentOnly) return { project, manifest, readOnly: false, reason: null, collision: null };
 			assertScapeImportStore(store);
-			const existingProject = await awaitScapeOperation(store.loadProject(project.id), signal);
+			const existingProject = options.stageForRead ? null : await awaitScapeOperation(store.loadProject(project.id), signal);
 			const collision = options.collision || 'copy';
 			if (collision === 'reuse') {
 				const reused = reuseUnchangedScapeProject(project, existingProject);
@@ -227,7 +228,8 @@ async function importScapeProjectAttempt(input, store, options, remapAllSources)
 			if (existingProject && collision === 'copy') {
 				project = createProjectCopyDocument(project, { id: createStableId('project'), title: options.copySuffix ? `${project.title} ${options.copySuffix}` : undefined, timestamp: new Date().toISOString() });
 			}
-			transaction = await beginScapeImportTransaction(store, signal, project.id,
+			transaction = options.stageForRead ? new ScapeImportTransaction(store, signal)
+				: await beginScapeImportTransaction(store, signal, project.id,
 				existingProject && collision === 'replace' ? existingProject : null,
 				options.acquireReplaceProjectWriteAuthority, { confirmFileSizeWarning: options.confirmFileSizeWarning, assertCurrent: options.assertCurrent });
 			for (const [storageKey, asset] of timingAssetByStorageKey) {
@@ -461,6 +463,7 @@ async function importScapeProjectAttempt(input, store, options, remapAllSources)
 			blob: options.archiveReaderFactory,
 			byteSource: options.archiveByteSourceReaderFactory,
 		});
+		if (transaction && options.stageForRead) return { ...result, closeStagedRead: () => transaction.closeStagedRead() };
 		if (transaction) { result.project = admitPublishedScapeProject(await transaction.publishProject(result.project), result.project, options); result.publicationCommitted = true; }
 		return result;
 	} catch (error) {
@@ -490,11 +493,11 @@ export async function inspectScapeProject(input, store = null, options = {}, ret
 	const signal = options.signal;
 	const assetExtension = resolveScapeProjectAssetExtension(options.projectAssetExtension);
 	return withScapeProjectInput(input, signal, async (entries) => {
-		const { manifest, projectText } = await readScapeArchiveEnvelope(entries,
+		const { manifest, projectDocument, projectText } = await readScapeArchiveEnvelope(entries,
 			options.archiveLimits || {}, signal, assetExtension?.assetKinds, isDesktopScapeArchiveByteSource(input), { confirmFileSizeWarning: options.confirmFileSizeWarning, assertCurrent: options.assertCurrent });
 		verifyScapeAssetBytes(TEXT_ENCODER.encode(projectText), manifest.project, 'project document');
 		throwIfScapeAborted(signal);
-		const loaded = loadScapeProjectDocument(projectText, manifest.project, options);
+		const loaded = loadScapeProjectDocument(projectDocument, manifest.project, options);
 		if (!loaded.readOnly) {
 			assetExtension?.validateImportAssets(loaded.project, manifest);
 			indexScapeProjectAssets(loaded.project, manifest, {

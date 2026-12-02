@@ -88,6 +88,40 @@ test('frequency projection creates three aligned band plans and centroid columns
 	assert.deepEqual([...projection.centroidWeight], [1, 2, 3, 4]);
 });
 
+test('one viewport preparation resolves the clip loop once', () => {
+	const isSafeInteger = Number.isSafeInteger;
+	let periodChecks = 0;
+	Number.isSafeInteger = (value: unknown) => {
+		if (value === 251) periodChecks += 1;
+		return isSafeInteger(value);
+	};
+	let projection: ReturnType<typeof prepareFrequencyWaveformProjection>;
+	try {
+		projection = prepareFrequencyWaveformProjection(analysis(), clip({
+			durationFrames: 1_000,
+			opaqueExtensions: { 'org.soundscaper.clip-loop/v1': { periodFrames: 251, offsetFrames: 5 } },
+		}), { startFrame: 0, endFrame: 1_000, pixelWidth: 200 });
+	} finally { Number.isSafeInteger = isSafeInteger; }
+	assert.equal(projection.centroidHz.length, 200);
+	assert.equal(periodChecks, 1);
+});
+
+test('all frequency summary planes use the same bucket bounds for each column', () => {
+	const floor = Math.floor;
+	let bucketStarts = 0;
+	Math.floor = (value: number) => {
+		if (value === 0.8 || value === 1.6 || value === 2.4 || value === 3.2) bucketStarts += 1;
+		return floor(value);
+	};
+	let projection: ReturnType<typeof prepareFrequencyWaveformProjection>;
+	try {
+		projection = prepareFrequencyWaveformProjection(analysis(), clip(), { startFrame: 0, endFrame: 4, pixelWidth: 5 });
+	} finally { Math.floor = floor; }
+	assert.deepEqual([...summaryChannel(projection.bands.low).maximum], [1, 2, 3, 4, 4]);
+	assert.deepEqual([...projection.centroidHz].map(Math.round), [100, 167, 260, 357, 400]);
+	assert.equal(bucketStarts, 4);
+});
+
 test('frequency projection follows reverse, stretch, gain, fades, and inversion', () => {
 	const projection = prepareFrequencyWaveformProjection(analysis(), clip({
 		durationFrames: 8,
@@ -136,7 +170,8 @@ test('frequency projection follows the shared nonlinear audio-warp mapping', () 
 			events: [{ id: 'tempo', beat: { num: 0, den: 1 }, bpm: { num: 120, den: 1 } }],
 		},
 	};
-	const projection = prepareFrequencyWaveformProjection(analysis(), clip({
+	const warped = clip({
+		timelineStartFrame: 10_000,
 		durationFrames: 1_024,
 		waveformEndFrame: 1_024,
 		kind: 'audio',
@@ -149,15 +184,21 @@ test('frequency projection follows the shared nonlinear audio-warp mapping', () 
 				{ outer: 1_024, source: 1_024, mode: 'forward' as const },
 			],
 		},
-	}), {
-		startFrame: 0,
-		endFrame: 1_024,
-		pixelWidth: 4,
-		project,
 	});
+	const isSafeInteger = Number.isSafeInteger;
+	let boundaryEvaluations = 0;
+	Number.isSafeInteger = (value: unknown) => {
+		if (value === 10_256) boundaryEvaluations += 1;
+		return isSafeInteger(value);
+	};
+	let projection: ReturnType<typeof prepareFrequencyWaveformProjection>;
+	try {
+		projection = prepareFrequencyWaveformProjection(analysis(), warped, { startFrame: 0, endFrame: 1_024, pixelWidth: 4, project });
+	} finally { Number.isSafeInteger = isSafeInteger; }
 
 	assert.deepEqual([...summaryChannel(projection.bands.low).maximum], [1, 1, 3, 4]);
 	assert.deepEqual([...projection.centroidHz].map(Math.round), [100, 100, 260, 357]);
+	assert.equal(boundaryEvaluations, 1);
 });
 
 test('frequency projection uses sample-resolution bounded windows at close zoom', () => {

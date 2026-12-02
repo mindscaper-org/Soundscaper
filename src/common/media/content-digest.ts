@@ -16,6 +16,9 @@ const throwIfAborted = createAbortGuard('Media content hashing was cancelled.');
  * environments, but cannot raise this 4 MiB resident-read bound.
  */
 export const MEDIA_CONTENT_DIGEST_CHUNK_BYTES = 4 * 1024 * 1024;
+const NATIVE_DIGEST_MIN_BYTES = 64 * 1024;
+// SubtleCrypto may hold another copy of the input while hashing.
+const NATIVE_DIGEST_MAX_BYTES = 1024 * 1024;
 
 export interface MediaContentDigestOptions {
 	readonly chunkBytes?: number;
@@ -53,7 +56,7 @@ export function canonicalMediaContentBlob(input: unknown): Blob {
 	}
 }
 
-/** Incrementally returns the lowercase SHA-256 of a retained media Blob. */
+/** Returns the lowercase SHA-256 of a retained media Blob using bounded reads. */
 export async function digestMediaContent(
 	blob: MediaContentDigestBlob,
 	options: MediaContentDigestOptions = {},
@@ -72,37 +75,54 @@ export async function digestMediaContent(
 		throw new TypeError('Media content must provide Blob.slice().');
 	}
 
+	const subtle = blobSize >= NATIVE_DIGEST_MIN_BYTES && blobSize <= Math.min(chunkBytes, NATIVE_DIGEST_MAX_BYTES)
+		? globalThis.crypto?.subtle : undefined;
+	if (typeof subtle?.digest === 'function') {
+		const bytes = await readDigestChunk(blob, 0, blobSize, signal);
+		try {
+			const digest = await raceAbortableRead(() => subtle.digest('SHA-256', bytes), signal, 'immediate');
+			throwIfAborted(signal);
+			return bytesToHex(new Uint8Array(digest));
+		} catch {
+			throwIfAborted(signal);
+			return bytesToHex(sha256(new Uint8Array(bytes)));
+		}
+	}
+
 	const digest = sha256.create();
 	for (let start = 0; start < blobSize;) {
+		const end = start + Math.min(chunkBytes, blobSize - start);
+		const buffer = await readDigestChunk(blob, start, end, signal);
 		throwIfAborted(signal);
-		const requestedBytes = Math.min(chunkBytes, blobSize - start);
-		const end = start + requestedBytes;
-		const part = blob.slice(start, end);
-		if (!part || typeof part.arrayBuffer !== 'function') {
-			throw new TypeError('Media content Blob slices must provide arrayBuffer().');
-		}
-		let buffer: ArrayBuffer;
-		try {
-			buffer = await raceAbortableRead(() => part.arrayBuffer(), signal, 'immediate');
-		} catch (error) {
-			throwIfAborted(signal);
-			throw error;
-		}
-		throwIfAborted(signal);
-		if (!(buffer instanceof ArrayBuffer)) {
-			throw new TypeError('Media content Blob slice arrayBuffer() must return an ArrayBuffer.');
-		}
-		if (buffer.byteLength !== requestedBytes) {
-			throw new Error(
-				`Media content Blob slice returned ${buffer.byteLength} bytes; expected ${requestedBytes}.`,
-			);
-		}
 		digest.update(new Uint8Array(buffer));
 		start = end;
 	}
 	return bytesToHex(digest.digest());
 }
 
+async function readDigestChunk(blob: MediaContentDigestBlob, start: number, end: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+	throwIfAborted(signal);
+	const part = blob.slice(start, end);
+	if (!part || typeof part.arrayBuffer !== 'function') {
+		throw new TypeError('Media content Blob slices must provide arrayBuffer().');
+	}
+	let buffer: ArrayBuffer;
+	try {
+		buffer = await raceAbortableRead(() => part.arrayBuffer(), signal, 'immediate');
+	} catch (error) {
+		throwIfAborted(signal);
+		throw error;
+	}
+	throwIfAborted(signal);
+	if (!(buffer instanceof ArrayBuffer)) {
+		throw new TypeError('Media content Blob slice arrayBuffer() must return an ArrayBuffer.');
+	}
+	const requestedBytes = end - start;
+	if (buffer.byteLength !== requestedBytes) {
+		throw new Error(`Media content Blob slice returned ${buffer.byteLength} bytes; expected ${requestedBytes}.`);
+	}
+	return buffer;
+}
 
 function positiveSafeInteger(value: unknown, label: string): number {
 	if (!Number.isSafeInteger(value) || Number(value) < 1) {

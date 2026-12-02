@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { build, type Metafile } from 'esbuild';
 import { NIGHTLY_TEST_PAYLOAD_INPUTS, NIGHTLY_TEST_RUNTIME_PACKAGE_ROOTS } from '../scripts/lib/desktop-nightly-tests-staging.mjs';
-import configuration from '../electron-builder.nightly-tests.config.cjs';
+import configuration from '../config/electron/electron-builder.nightly-tests.config.cjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), SPEC = 'tests/browser/framescaper-image-geometry.spec.js';
 const HELPER = 'tests/helpers/image-geometry-native-fixture.ts';
@@ -43,8 +43,8 @@ test('native geometry emits no Node or unresolved runtime imports and is an exac
 	for (const output of Object.values(native.outputs)) for (const dependency of output.imports) {
 		assert.equal(builtins.has(dependency.path), false); assert.equal(dependency.external, false, dependency.path);
 	}
-	const config = JSON.parse(await readFile(resolve(ROOT, 'tsconfig.tests.json'), 'utf8')) as { include: string[] };
-	assert.ok(config.include.includes(HELPER)); assert.equal(config.include.includes('tests/helpers/**/*.ts'), false);
+	const config = JSON.parse(await readFile(resolve(ROOT, 'config/typescript/tsconfig.tests.json'), 'utf8')) as { include: string[] };
+	assert.ok(config.include.includes(`../../${HELPER}`)); assert.equal(config.include.includes('../../tests/helpers/**/*.ts'), false);
 });
 
 function assertAdmitted(graph: Metafile, inputs: readonly Input[]): void {

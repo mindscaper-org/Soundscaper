@@ -75,9 +75,10 @@ export function timelineLabelTrackContentHeight(
 	const preparation = prepareTimelineLabels(labels);
 	const previous = preparation.heights.get(key);
 	if (previous !== undefined) return previous;
-	const busy: Array<{ key: number; row: number }> = [], available: Array<{ key: number; row: number }> = [];
+	const busy: Array<{ key: number; row: number }> = [];
 	// Duplicate IDs overwrite earlier entries in layoutTimelineLabels' public Map.
 	const finalRows = preparation.uniqueIds ? null : new Map<string, number>();
+	const available: Array<{ key: number; row: number }> | null = finalRows ? [] : null;
 	let rowCount = 0;
 	for (const label of preparation.sorted) {
 		const point = label.startFrame === label.endFrame;
@@ -86,10 +87,12 @@ export function timelineLabelTrackContentHeight(
 			: (label.endFrame - label.startFrame) / sampleRate * pixelsPerSecond;
 		while (busy[0] && busy[0].key <= startX) {
 			const released = heapPop(busy)!;
-			heapPush(available, { key: released.row, row: released.row });
+			if (available) heapPush(available, { key: released.row, row: released.row });
 		}
-		const row = heapPop(available)?.row ?? rowCount++;
+		// With unique IDs the highest row is determined by peak concurrency.
+		const row = available ? heapPop(available)?.row ?? rowCount++ : busy.length;
 		heapPush(busy, { key: startX + width + (point ? metrics.earWidth + metrics.pointFlagGap : 0), row });
+		if (!available && busy.length > rowCount) rowCount = busy.length;
 		finalRows?.set(label.id, row);
 	}
 	let lastRow = Math.max(0, rowCount - 1);

@@ -45,4 +45,4 @@
 - Never branch off main unless prompted to.
 - Clean up your worktrees, branches, and caches after a merge.
 - Write work ledgers in ignored `private/`, never in `docs/`. Keep docs for durable
-  technical information. Don't store logs of test runs in there unless you actually need them.
+  technical information. Make sure to delete temporarily downloaded artifacts, logs, build trees, caches and such from `private/` after you're done with them. 

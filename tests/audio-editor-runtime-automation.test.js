@@ -51,10 +51,7 @@ test('engine schedules track automation in project time and composes it with sta
 		engine.seek(2);
 		await engine.play();
 
-		const fadeIn = context.bufferSources[0].connections[0];
-		const fadeOut = fadeIn.connections[0];
-		const clipGain = fadeOut.connections[0];
-		const trackInput = clipGain.connections[0];
+		const trackInput = engine.graph.trackInputs.get('envelope-track');
 		const limiter = trackInput.connections[0];
 		const trackGain = limiter.connections[0];
 		assert.equal(limiter.kind, 'audio-worklet');

@@ -8,6 +8,28 @@ import { createPlaybackGraphOutput, attachPlaybackGraphOutput } from './playback
 import { disposeGraph } from './dispose-project-graph.ts';
 import { ENGINE_EMIT_PARAMETRIC_EQ_ERROR, ENGINE_HANDLE_SCHEDULING_ERROR } from './runtime-symbols.ts';
 import type { EngineRuntimeHost } from './runtime-types.ts';
+import type { EngineProject } from './types.ts';
+
+function compileConventionalMixer(engine: EngineRuntimeHost, context: AudioContext, project: EngineProject, output: GainNode,
+	onError = (error: unknown) => engine[ENGINE_EMIT_PARAMETRIC_EQ_ERROR](error)): ProjectGraph {
+	try {
+		return attachPlaybackGraphOutput(buildProjectGraph(context, output, project, {
+			metering: engine.meterListeners.size > 0,
+			respectMuteSolo: true, effectAnalysis: true, monitoring: true,
+			graph: engine.projectGraphSelection ?? undefined,
+			parametricEqWasmModule: getParametricEqWasmModule(context),
+			onParametricEqError: onError,
+		}), output);
+	} catch (error) {
+		output.disconnect();
+		throw error;
+	}
+}
+
+export function buildDetachedPlaybackMixer(engine: EngineRuntimeHost, context: AudioContext, project: EngineProject,
+	onError: (error: unknown) => void): ProjectGraph {
+	return compileConventionalMixer(engine, context, project, createPlaybackGraphOutput(engine, context, null), onError);
+}
 
 /** Prepare one generation without letting an asynchronous worker startup resurrect stopped playback. */
 export function buildPlaybackGraph(
@@ -19,13 +41,7 @@ export function buildPlaybackGraph(
 	if (!context || !project) return null;
 	const output = createPlaybackGraphOutput(engine, context, destination);
 	const attach = (graph: ProjectGraph) => attachPlaybackGraphOutput(graph, output);
-	const conventional = (): ProjectGraph => { try { return attach(buildProjectGraph(context, output, project, {
-		metering: engine.meterListeners.size > 0,
-		respectMuteSolo: true, effectAnalysis: true, monitoring: true,
-		graph: engine.projectGraphSelection ?? undefined,
-		parametricEqWasmModule: getParametricEqWasmModule(context),
-		onParametricEqError: (error: unknown) => engine[ENGINE_EMIT_PARAMETRIC_EQ_ERROR](error),
-	})); } catch (error) { output.disconnect(); throw error; } };
+	const conventional = () => compileConventionalMixer(engine, context, project, output);
 	// Seek and the conventional scheduler have synchronous graph construction semantics.
 	if (!parallelStackPlaybackEnabled(engine)) return conventional();
 	if (engine.projectGraphSelection !== 'v21') {

@@ -21,6 +21,12 @@ export async function startSoundscaperDeliveryRegistration(options) {
 	if (!authority || typeof authority.readProjectAuthority !== 'function') {
 		throw new Error('Soundscaper persistent delivery requires the exact project-library authority.');
 	}
+	const readProjectAuthority = async (projectId) => {
+		const project = await authority.readProjectAuthority(projectId);
+		if (!project) return null;
+		const projectSha256 = await options.projectFiles.deliveryDigest(projectId);
+		return projectSha256 ? { ...project, projectIdentity: { ...project.projectIdentity, projectSha256 } } : null;
+	};
 	const filesystem = await deliveryFilesystem(options);
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: resolve(options.userDataPath, SOUNDSCAPER_DELIVERY_DATABASE_FILE_NAME),
@@ -28,7 +34,7 @@ export async function startSoundscaperDeliveryRegistration(options) {
 		processId: options.processId,
 		filesystem,
 		confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation((value) => options.dialog.showMessageBox(value)),
-		readProjectIdentity: async (projectId) => (await authority.readProjectAuthority(projectId))?.projectIdentity ?? null,
+		readProjectIdentity: async (projectId) => (await readProjectAuthority(projectId))?.projectIdentity ?? null,
 	});
 	try {
 		const ipc = registerSoundscaperDeliveryMainIpc({
@@ -38,7 +44,7 @@ export async function startSoundscaperDeliveryRegistration(options) {
 			removeListener: options.removeListener,
 			ownerFor: options.ownerFor,
 			service,
-			readProjectAuthority: authority.readProjectAuthority,
+			readProjectAuthority,
 			dialog: options.dialog,
 			windowFor: options.windowFor,
 		});

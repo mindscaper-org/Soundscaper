@@ -16,7 +16,8 @@ class ProcessorHost {
 	readonly port = { onmessage: null as ((event: { data: Message }) => void) | null, postMessage(): void {} };
 }
 interface HostedProcessor extends ProcessorHost {
-	process(inputs: readonly (readonly Float32Array[])[], outputs: readonly (readonly Float32Array[])[]): boolean;
+	process(inputs: readonly (readonly Float32Array[])[], outputs: readonly (readonly Float32Array[])[],
+		parameters?: Readonly<Record<string, Float32Array>>): boolean;
 }
 
 function installGlobal(name: string, value: unknown): () => void {
@@ -71,6 +72,28 @@ test('a disposed standard worklet stops processing and ignores subsequent config
 		output[0].fill(1);
 		assert.equal(processor.process([input], [output]), false);
 		assert.ok(output[0].every(sample => sample === 0));
+	} finally { restoreRate(); restoreHost(); }
+});
+
+test('a parked filter or tremolo starts a new DSP run at the scheduled sample', async () => {
+	const restoreHost = installGlobal('AudioWorkletProcessor', ProcessorHost);
+	const restoreRate = installGlobal('sampleRate', 48_000);
+	try {
+		const { StandardEffectProcessor } = await import('../src/common/editor/first-party-effects/standard/worklet.js');
+		const input = new Float32Array(128).fill(.25);
+		const start = 17;
+		for (const type of ['highpass-filter', 'tremolo']) {
+			const options = { processorOptions: { type, channelCount: 1 } };
+			const retained = new StandardEffectProcessor(options) as unknown as HostedProcessor;
+			const fresh = new StandardEffectProcessor(options) as unknown as HostedProcessor;
+			const samples = new Float32Array(128), expected = new Float32Array(128 - start);
+			retained.process([[input]], [[samples]], { playbackRun: Float32Array.of(2) });
+			const transition = new Float32Array(128).fill(3, start);
+			retained.process([[input]], [[samples]], { playbackRun: transition });
+			fresh.process([[input.subarray(start)]], [[expected]]);
+			assert.deepEqual(samples.subarray(0, start), new Float32Array(start));
+			assert.deepEqual(samples.subarray(start), expected, type);
+		}
 	} finally { restoreRate(); restoreHost(); }
 });
 

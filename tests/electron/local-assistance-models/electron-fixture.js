@@ -23,6 +23,7 @@ import {
 	prepareLocalAssistanceRuntimeCoverage,
 } from './runtime-coverage.js';
 import { readModelGpuEvidence } from './model-gpu-evidence.ts';
+import { waitForPackagedRuntimeProductPage } from '../../browser/helpers/packaged-runtime-coverage.js';
 import { preparePackagedRuntimeSavingPreferences } from '../../browser/helpers/packaged-runtime-page.js';
 
 const STARTUP_TIMEOUT_MS = 90_000;
@@ -148,6 +149,8 @@ export async function launchModelTestElectron({ testInfo, productId = 'framescap
 			&& typeof globalThis.soundscaperDesktop?.v1?.installAssistanceModel === 'function',
 			undefined, { timeout: STARTUP_TIMEOUT_MS });
 		if (coverageLaunch !== null) {
+			// The production editor can block a coverage reload while its initial project save is pending.
+			if (editor) page = await waitForPackagedRuntimeProductPage(context, `${productId}-app://bundle`, STARTUP_TIMEOUT_MS);
 			coverageCollector = await coverageLaunch.start({
 				context, page, mainProcessId: child.pid, timeoutMs: STARTUP_TIMEOUT_MS,
 			});
@@ -158,7 +161,8 @@ export async function launchModelTestElectron({ testInfo, productId = 'framescap
 			undefined, { timeout: STARTUP_TIMEOUT_MS });
 		}
 		if (editor) {
-			await page.locator('[data-audio-editor]').waitFor({ timeout: STARTUP_TIMEOUT_MS });
+			await page.locator('[data-audio-editor][data-editor-ready="true"]')
+				.waitFor({ timeout: STARTUP_TIMEOUT_MS });
 			await preparePackagedRuntimeSavingPreferences(page);
 		}
 		return Object.freeze({ page, processLog, close, packageIdentity,
@@ -166,8 +170,10 @@ export async function launchModelTestElectron({ testInfo, productId = 'framescap
 			installModel: (model) => installModel(page, model, packageIdentity, testInfo),
 		});
 	} catch (cause) {
-		await close();
-		throw new Error(`Real-model Electron startup failed.\n${output}`, { cause });
+		const message = `Real-model Electron startup failed.\n${output}`;
+		try { await close(); }
+		catch (cleanup) { throw new AggregateError([cause, cleanup], message, { cause: cleanup }); }
+		throw new Error(message, { cause });
 	}
 }
 

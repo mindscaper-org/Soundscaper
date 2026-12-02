@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ClipTimePitchRenderCacheCoordinator } from '../src/common/editor/clip-time-pitch-cache.js';
+import { prepareClipTimePitchPlan } from '../src/common/editor/clip-time-pitch-plan-cache.ts';
 import {
 	FakeStaffPadClient,
 	clipFixture,
@@ -26,6 +27,9 @@ test('an active playback resolver keeps its buffers when replacement renders pub
 		cache.attachAudioBuffer(second.cacheKey, removedBuffer);
 		const resolver = cache.createEngineSourceResolver();
 		const active = resolver.snapshot();
+		assert.equal(resolver.snapshot(), active);
+		await cache.resolveForPlayback(firstClip, source);
+		assert.equal(resolver.snapshot(), active, 'a cache hit does not change the playback buffers');
 
 		const changedClip = { ...firstClip, speedRatio: 0.5, durationFrames: 32 };
 		const replacement = await cache.prepareCommittedOutput(changedClip, source);
@@ -35,12 +39,28 @@ test('an active playback resolver keeps its buffers when replacement renders pub
 
 		assert.equal(active(firstClip)?.buffer, oldBuffer);
 		assert.equal(active(secondClip)?.buffer, removedBuffer, 'even clips first reached on a later loop keep their buffers');
-		assert.equal(resolver.snapshot()(changedClip)?.buffer, newBuffer);
+		const latest = resolver.snapshot();
+		assert.notEqual(latest, active);
+		assert.equal(latest(changedClip)?.buffer, newBuffer);
+		assert.equal(latest(secondClip), null);
 		assert.equal(resolver(secondClip), null);
 	} finally {
 		await cache.dispose();
 		await store.close();
 	}
+});
+
+test('a time/pitch plan is reused until linked source bytes change', async () => {
+	let sha256 = 'a'.repeat(64);
+	const store = { getSourceMetadata: () => ({ storage: 'linked-audio-original-v1', sha256 }) };
+	const clip = clipFixture({ pitchCents: 100 });
+	const source = sourceFixture();
+	const options = { immutableInputs: true };
+	const first = await prepareClipTimePitchPlan(store, clip, source, options, 1024 ** 2);
+	assert.equal(await prepareClipTimePitchPlan(store, clip, source, options, 1024 ** 2), first);
+	sha256 = 'b'.repeat(64);
+	const replacement = await prepareClipTimePitchPlan(store, clip, source, options, 1024 ** 2);
+	assert.notEqual(replacement.finalKey, first.finalKey);
 });
 
 function bufferFixture(length: number) {

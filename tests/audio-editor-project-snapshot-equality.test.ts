@@ -20,6 +20,37 @@ test('large project arrays do not repeatedly search a linear list of keys', () =
 	} finally { Array.prototype.includes = nativeIncludes; }
 });
 
+test('snapshots with identical key order do not need set membership lookups', (context) => {
+	const left = [{ clip: 'a', frame: 100 }, { clip: 'b', frame: 200 }];
+	const right = structuredClone(left);
+	const nativeHas = Set.prototype.has;
+	let searches = 0;
+	context.mock.method(Set.prototype, 'has', function (this: Set<unknown>, value: unknown): boolean {
+		if (value === 'clip' || value === 'frame') searches += 1;
+		return nativeHas.call(this, value);
+	});
+	assert.equal(sameProjectSnapshot(left, right), true);
+	assert.equal(searches, 0);
+	assert.equal(sameProjectSnapshot(left[0], { frame: 100, clip: 'a' }), true);
+});
+
+test('snapshot comparison checks all bytes of offset views and their remaining tails', () => {
+	const reference = new Uint8Array(79).map((_, index) => index);
+	for (const offset of [1, 4]) {
+		const left = new DataView(reference.buffer, offset, 67);
+		const copy = reference.slice();
+		const right = new DataView(copy.buffer, offset, 67);
+		copy[offset - 1] = 255;
+		copy[offset + 67] = 255;
+		assert.equal(sameProjectSnapshot(left, right), true);
+		copy[offset + 20] = 255;
+		assert.equal(sameProjectSnapshot(left, right), false);
+		copy[offset + 20] = reference[offset + 20]!;
+		copy[offset + 66] = 255;
+		assert.equal(sameProjectSnapshot(left, right), false);
+	}
+});
+
 test('snapshot equality preserves array order and sparse holes', () => {
 	assert.equal(sameProjectSnapshot([1, 2], [2, 1]), false);
 	assert.equal(sameProjectSnapshot(new Array<unknown>(2), [undefined, undefined]), false);

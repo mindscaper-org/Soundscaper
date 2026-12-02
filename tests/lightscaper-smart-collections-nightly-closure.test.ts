@@ -61,7 +61,7 @@ async function actualGraphs(): Promise<Readonly<{ spec: Metafile; native: Metafi
 }
 
 async function assertAdmitted(graph: Metafile, inputs: readonly Input[]): Promise<void> {
-	const { default: config } = await import('../electron-builder.nightly-tests.config.cjs');
+	const { default: config } = await import('../config/electron/electron-builder.nightly-tests.config.cjs');
 	assert.ok(Array.isArray(config.extraResources));
 	const payload = config.extraResources.find(resource => typeof resource === 'object' && resource.to === 'nightly-tests');
 	assert.ok(payload && typeof payload === 'object' && Array.isArray(payload.filter));

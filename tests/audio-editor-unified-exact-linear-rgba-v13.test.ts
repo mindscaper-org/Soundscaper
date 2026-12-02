@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { videoPreviewRenderGeometry } from '../src/common/editor/video-preview-render-description.ts';
 import { sampleUnifiedExactRgbaChannelV13 } from '../src/common/editor/unified-exact-rgba-sampling-v13.ts';
+import { createManagedSdrLinearByteEncoderV1 } from '../src/common/editor/video-color-byte-encoding.ts';
 
 import {
 	addUnifiedExactLinearDissolveV13,
@@ -43,6 +44,24 @@ test('a canonical half dissolve adds graded premultiplied layers before one outp
 	assert.ok(encoded[1]! >= 187 && encoded[1]! <= 188);
 	assert.equal(encoded[2], 0);
 	assert.equal(encoded[3], 255);
+});
+
+test('transparent and opaque output pixels skip alpha rounding and still replace the whole output', () => {
+	const alphas = [-Infinity, 0, 1e-13, 1, 2, Infinity, NaN, 0.5];
+	const source = createUnifiedExactLinearPremultipliedFrameV13(alphas.length, 1);
+	for (const [index, alpha] of alphas.entries()) {
+		source.pixels[index * 4 + 3] = alpha;
+		if (!(alpha > 1e-12)) source.pixels[index * 4] = NaN;
+	}
+	const target = new Uint8Array(source.pixels.length).fill(123);
+	createManagedSdrLinearByteEncoderV1('srgb');
+	const round = Math.round;
+	let roundCalls = 0;
+	Math.round = (value: number) => { roundCalls += 1; return round(value); };
+	try { assert.equal(encodeUnifiedExactLinearFrameV13(source, 'srgb', target), target); }
+	finally { Math.round = round; }
+	assert.deepEqual([...target], alphas.flatMap(alpha => [0, 0, 0, Math.round(Math.max(0, Math.min(1, alpha)) * 255) || 0]));
+	assert.equal(roundCalls, 1);
 });
 
 test('placement applies masks to alpha without changing straight color', () => {

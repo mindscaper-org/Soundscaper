@@ -12,6 +12,7 @@ import { interchangeClipControls, interchangeTrackControls } from './timeline-in
 import { prepareTimelineInterchangeMidi, type TimelineInterchangeMidiSource } from './timeline-interchange-midi.ts';
 import { timelineInterchangeMix } from './timeline-interchange-mix.ts';
 import { timelineInterchangeTrackTree } from './timeline-interchange-track-tree.ts';
+import { midiScoreChannels } from './midi-track-channels.ts';
 import { withMidiClipData, withMidiTrackData } from './midi-model.ts';
 
 export interface TimelineInterchangeImportOptions {
@@ -107,7 +108,8 @@ export function buildTimelineInterchangeProject(document: TimelineInterchangeDoc
 			}
 		}
 		const importedTrack = { id, type: track.kind, name: track.name, ...(track.opaqueExtensions ? { opaqueExtensions: track.opaqueExtensions } : {}), effects: track.effects ?? [], ...(track.color ? { color: track.color } : {}), ...interchangeTrackControls(track, document.format, draft), clipIds };
-		tracks.push(track.midi ? withMidiTrackData(importedTrack, { version: 1, instrument: 'triangle' }) : importedTrack);
+		const channel = track.clips.flatMap(({ midi }) => midi ? midiScoreChannels(midi.notes, midi.interchange?.events) : [])[0] ?? 0;
+		tracks.push(track.midi ? withMidiTrackData({ ...importedTrack, height: 142 }, { version: 1, instrument: 'triangle', channel }) : importedTrack);
 		if (track.midi) addDeliveryReportItem(draft, { code: `${document.format}.midi-instrument-converted`, disposition: 'converted', severity: 'warning',
 			scope: { kind: 'track', id }, message: 'Editable MIDI uses the triangle synthesizer; assign the desired instrument after import.' });
 	}

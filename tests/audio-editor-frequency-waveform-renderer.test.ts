@@ -144,3 +144,32 @@ test('rainbow renderer colors both peak and RMS spans from each centroid column'
 	assert.notEqual(context.fills[0]?.color, context.fills[1]?.color, 'RMS remains visible inside each peak span');
 	assert.deepEqual(context.strokes, ['#divider']);
 });
+
+test('rainbow paints peaks without generating overlay colors until RMS is enabled', () => {
+	const rendering = summary([1, 1]);
+	const plan = {
+		sampleRate: 48_000, peakBlockSize: 256,
+		bands: { low: rendering, mid: rendering, high: rendering },
+		centroidHz: Float32Array.of(100, 22_050), centroidWeight: Float32Array.of(1, 1),
+	};
+	const exec = RegExp.prototype.exec;
+	let overlayConversions = 0;
+	RegExp.prototype.exec = function (this: RegExp, value: string) {
+		if (this.source.startsWith('^rgb\\(')) overlayConversions += 1;
+		return exec.call(this, value);
+	};
+	try {
+		const peaks = recordingContext();
+		drawRainbowWaveformChannel(peaks as unknown as CanvasRenderingContext2D, rendering, plan, drawing);
+		assert.equal(peaks.fills.length, 2);
+		assert.equal(overlayConversions, 0);
+		const overlay = recordingContext();
+		drawRainbowWaveformChannel(overlay as unknown as CanvasRenderingContext2D, rendering, plan, { ...drawing, showRms: true });
+		assert.deepEqual(overlay.fills.map(({ color }) => color), [
+			'rgb(99, 80, 155)', 'rgb(71, 58, 112)', 'rgb(176, 76, 69)', 'rgb(127, 55, 50)',
+		]);
+		assert.equal(overlayConversions, 2);
+		drawRainbowWaveformChannel(overlay as unknown as CanvasRenderingContext2D, rendering, plan, { ...drawing, showRms: true });
+		assert.equal(overlayConversions, 2);
+	} finally { RegExp.prototype.exec = exec; }
+});

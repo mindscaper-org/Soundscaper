@@ -47,6 +47,25 @@ export function readSubprojectLinks(project: unknown): readonly SubprojectLink[]
 	});
 }
 
+// Older readers can still play the rendered audio and treat the file scope as foreign.
+const FILE_SCOPE = 'scape-file:';
+const FILE_REFERENCE = /^[a-f0-9]{48}$/u;
+
+export function subprojectFileScope(fileId: string): string {
+	if (!FILE_REFERENCE.test(fileId)) throw new TypeError('Invalid subproject file reference.');
+	return FILE_SCOPE + fileId;
+}
+
+export function subprojectFileReference(link: SubprojectLink): string | undefined {
+	if (!link.libraryId.startsWith(FILE_SCOPE)) return undefined;
+	const id = link.libraryId.slice(FILE_SCOPE.length);
+	return FILE_REFERENCE.test(id) ? id : undefined;
+}
+
+export function canAccessSubprojectLink(link: SubprojectLink, libraryId: string, desktopFiles: boolean): boolean {
+	return desktopFiles ? Boolean(subprojectFileReference(link)) : link.libraryId === libraryId;
+}
+
 export function validateSubprojectLinks(project: unknown): void {
 	const links = readSubprojectLinks(project);
 	if (links.length === 0) return;

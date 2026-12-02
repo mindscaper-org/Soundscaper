@@ -25,10 +25,12 @@ import { midiTransferExtensions } from '../../commands/midi-transfer-context.ts'
 import { prepareMidiTransferPublication } from './internal/midi-transfer-publication.ts';
 import { midiWarpNoteGrowth } from './internal/midi-warp-note-growth.ts';
 import { deliverMidiFile } from './internal/midi-file-delivery.ts';
+import { applyMidiExportChannels } from '../../midi-export-channels.ts';
+import { midiScoreChannels } from '../../midi-track-channels.ts';
 import { midiPreviewData } from './internal/midi-preview-data.ts';
 import type { MidiProject, MidiService, MidiServiceDependencies } from './midi-service-types.ts';
 
-type ImportedMidiTrack = Readonly<{ name: string; data: MidiClipData; program?: number; durationFrames?: number }>;
+type ImportedMidiTrack = Readonly<{ name: string; data: MidiClipData; program?: number; channel?: number; durationFrames?: number }>;
 
 /** Serialize edits and publish every note document together with its playable PCM fallback. */
 export function createMidiService(dependencies: MidiServiceDependencies): Readonly<MidiService> {
@@ -69,11 +71,19 @@ export function createMidiService(dependencies: MidiServiceDependencies): Readon
 			const durationFrames = createIndexedBeatFrameProjector(timing.tempoMap, project.sampleRate)(barStartBeat(4, timing.signatureMap));
 			return (await importTracks(project, [{ name: dependencies.trackName(), data: { version: 1, notes: [] } }], 0, durationFrames))[0]!;
 		}),
-		addNote: (clipId, note) => editClip(clipId, data => addMidiNoteData(data, structuredClone(note))),
+		addNote: (clipId, note) => {
+			const authored = structuredClone(note);
+			return editClip(clipId, (data, channel) => addMidiNoteData(data, { ...authored, channel: channel ?? authored.channel }));
+		},
 		updateNote: (clipId, id, changes) => service.updateNotes(clipId, [{ id, changes }]),
 		updateNotes: (clipId, updates) => {
 			const detached = structuredClone(updates);
-			return editClip(clipId, data => updateMidiNotesData(data, detached));
+			return editClip(clipId, (data, channel) => {
+				if (detached.some(({ changes }) => changes.channel !== undefined && changes.channel !== channel)) {
+					throw new RangeError('MIDI channels belong to tracks. Use a channel map when exporting MIDI.');
+				}
+				return updateMidiNotesData(data, detached);
+			});
 		},
 		deleteNotes: (clipId, ids) => editClip(clipId, data => removeMidiNoteData(data, [...ids])),
 		resizeClip: (clipId, changes) => {
@@ -148,7 +158,7 @@ export function createMidiService(dependencies: MidiServiceDependencies): Readon
 				if (!Number.isSafeInteger(offset) || offset < 0) throw new RangeError('Invalid MIDI import position.');
 				const { midiFileImportTracks } = await import('../../midi-file-import-tracks.ts');
 				const tracks = midiFileImportTracks(detached);
-				const prepared = tracks.map(track => ({ name: track.name || dependencies.trackName(), program: track.program,
+				const prepared = tracks.map(track => ({ name: track.name || dependencies.trackName(), program: track.program, channel: track.channel,
 					durationFrames: track.durationFrames,
 					data: { version: 1 as const, notes: track.notes, interchange: { events: track.events ?? [], tempos: detached.tempos, signatures: detached.signatures } } }));
 				const compactScore = needsCompactMidiScore(prepared.map(track => track.data));
@@ -156,12 +166,16 @@ export function createMidiService(dependencies: MidiServiceDependencies): Readon
 					: importTracks(project, prepared, offset, 1, options.signal, compactScore);
 			});
 		},
-		exportFile: async (format, isOriginCurrent = () => true) => {
+		exportFile: async (format, isOriginCurrent = () => true, channels) => {
+			const map = channels ? new Map(channels) : undefined;
 			const requested = requireProject();
 			await pending;
 			const project = requireProject();
 			if (project.id !== requested.id || !isOriginCurrent()) throw new EditorProjectChangedError();
-			const document = midiDocumentFromProject(project);
+			const projected = midiDocumentFromProject(project);
+			const document = format === 'midi' && map
+				? applyMidiExportChannels(projected, project.tracks.filter(track => readMidiTrack(track)).map(track => String(track.id)), map)
+				: projected;
 			const name = project.title.replace(/[\\/:*?"<>|]/gu, '_') || 'MIDI';
 			const waiter = { expected: project }; deliveries.add(waiter);
 			const isCurrent = () => isOriginCurrent() && dependencies.getProject() === waiter.expected;
@@ -212,10 +226,10 @@ export function createMidiService(dependencies: MidiServiceDependencies): Readon
 		if (track.locked) throw new RangeError('The MIDI track is locked.');
 		return { clip, data, track, trackData };
 	}
-	function editClip(clipId: string, edit: (data: MidiClipData) => MidiClipData): Promise<void> {
+	function editClip(clipId: string, edit: (data: MidiClipData, channel: number | undefined) => MidiClipData): Promise<void> {
 		return enqueue(async project => {
 			const { clip, data, trackData } = findMidi(project, clipId);
-			const next = edit(data);
+			const next = edit(data, trackData.channel ?? midiScoreChannels(data.notes, data.interchange?.events)[0]);
 			const previousNotes = new Map(data.notes.map(note => [note.id, note]));
 			const noteEnd = next.notes.reduce((end, note) => {
 				const previous = previousNotes.get(note.id);
@@ -276,7 +290,7 @@ export function createMidiService(dependencies: MidiServiceDependencies): Readon
 				sources.push(source);
 				const trackId = dependencies.createId('midi-track');
 				const clipId = dependencies.createId('midi-clip');
-				const track = createMidiTrack({ id: trackId, name: imported.name, program: imported.program }, project.sampleRate);
+				const track = createMidiTrack({ id: trackId, name: imported.name, program: imported.program, channel: imported.channel }, project.sampleRate);
 				const clip = createMidiClip({ id: clipId, sourceId: source.id, title: imported.name,
 					timelineStartFrame: offset, sourceStartFrame: 0, sourceDurationFrames: source.frameCount, durationFrames: source.frameCount,
 					notes: imported.data.notes, interchange: imported.data.interchange, compactScore });
@@ -303,7 +317,7 @@ export function createMidiService(dependencies: MidiServiceDependencies): Readon
 				const clipId = dependencies.createId('midi-clip');
 				const clip = createMidiClip({ id: clipId, sourceId: source.id, title: imported.name,
 					durationFrames: source.frameCount, notes: imported.data.notes, interchange: imported.data.interchange, compactScore });
-				const context = withMidiTrackData({ type: 'audio' }, { version: 1, instrument: 'triangle', program: imported.program });
+				const context = withMidiTrackData({ type: 'audio' }, { version: 1, instrument: 'triangle', program: imported.program, channel: imported.channel });
 				commands.push(createAddSourceCommand({ ...source }), { type: 'project-bin/add', clip: {
 					...clip, opaqueExtensions: midiTransferExtensions({ ...clip }, context),
 				} });

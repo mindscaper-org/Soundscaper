@@ -10,7 +10,8 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { createCurrentAudioEditorProject } from '../src/common/editor/project-current.ts';
 import { projectForRuntimeConsumers } from '../src/common/editor/project-current-runtime.ts';
 import { secondsToSampleFrame } from '../src/common/editor/timeline-time.ts';
-import { installReactTestDom, ReactTestElement, reactProps } from './helpers/react-test-dom.ts';
+import { blurMidiNumber, changeMidiNumber, chooseMidiDropdown, focusMidiNumber } from './helpers/midi-panel-controls.ts';
+import { installReactTestDom, ReactTestElement } from './helpers/react-test-dom.ts';
 
 test('the duration step endpoint commits one positive source frame through the actual note editor', async () => {
 	const dom = installReactTestDom();
@@ -41,13 +42,10 @@ test('the duration step endpoint commits one positive source frame through the a
 	try {
 		await act(async () => root.render(<PianoRollWorkspacePanel controller={controller} snapshot={{ project, selectedTrackId: track.id, selectedClipId: clip.id }}
 			copy={{}} blocked={false} run={operation => operation()} />));
-		const selected = dom.one('.kw-audio-editor__piano-roll-note-editor').querySelector('select');
-		assert.ok(selected);
-		await act(async () => { reactProps(selected).onChange?.({ currentTarget: { value: 'note' } }); });
-		const duration = dom.container.querySelectorAll('input').find(input => String(reactProps(input).value) === '0.001');
-		assert.ok(duration);
-		await act(async () => { reactProps(duration).onFocus?.({}); reactProps(duration).onChange?.({ currentTarget: { value: '0' } }); });
-		await act(async () => { reactProps(duration).onBlur?.({}); });
+		await chooseMidiDropdown(dom.one('[aria-label="Selected note"]'), '60 · 0.000s');
+		const duration = dom.one('[aria-label="Note duration (seconds)"]');
+		await act(async () => { focusMidiNumber(duration); changeMidiNumber(duration, '0'); });
+		await act(async () => { blurMidiNumber(duration); });
 		assert.deepEqual(commits, [[{ id: 'note', changes: { durationFrames: 1 } }]]);
 	} finally {
 		await act(async () => root.unmount());

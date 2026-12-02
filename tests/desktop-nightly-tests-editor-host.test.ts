@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startNightlyEditorHost, NIGHTLY_EDITOR_HOST_FLAG } from '../desktop/nightly-tests-editor-host.mjs';
+import { resolveProductDesktopMetadata } from '../scripts/lib/product-release-lines.mjs';
 
 const argv = [NIGHTLY_EDITOR_HOST_FLAG, '--user-data-dir=/tmp/editor-profile',
 	'--remote-debugging-address=127.0.0.1', '--remote-debugging-port=45000'];
@@ -11,6 +12,7 @@ const environment = { SOUNDSCAPER_LOCAL_ASSISTANCE_REAL_MODELS: '1',
 	SOUNDSCAPER_LOCAL_ASSISTANCE_MODEL_CACHE: '/tmp/model-cache' };
 
 test('nightly editor host synchronously loads production main with isolated settings and actual product resources', async () => {
+	const metadata = resolveProductDesktopMetadata('soundscaper');
 	const calls: unknown[][] = [];
 	const app = { setPath: (...args: unknown[]) => calls.push(['setPath', ...args]),
 		setAppPath: (path: string) => calls.push(['appPath', path]), getVersion: () => 'launcher-version' };
@@ -19,11 +21,11 @@ test('nightly editor host synchronously loads production main with isolated sett
 	let settings: unknown;
 	const plan = startNightlyEditorHost({ app, dialog }, { argv, environment, platform: 'linux', arch: 'x64',
 		fileSystem: { accessSync: (path: string) => calls.push(['verify', path]), mkdirSync: () => undefined,
-			readFileSync: () => JSON.stringify({ schemaVersion: 1, id: 'soundscaper', applicationVersion: '1.2.3' }),
+			readFileSync: () => JSON.stringify(metadata),
 			writeFileSync: (_path: string, value: string) => { settings = JSON.parse(value); } },
 		setResourcesPath: (path: string) => calls.push(['resources', path]),
 		loadMain: (path: string) => {
-			assert.equal(app.getVersion(), '1.2.3');
+			assert.equal(app.getVersion(), metadata.packageVersion ?? metadata.applicationVersion);
 			assert.deepEqual(settings, { schemaVersion: 1, locale: 'en', updatesEnabled: false,
 				modelsDirectory: '/tmp/model-cache', nativePluginDiscoveryEnabled: false });
 			calls.push(['main', path]);

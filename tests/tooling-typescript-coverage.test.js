@@ -10,7 +10,7 @@ import ts from 'typescript';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 function toolingProject() {
-	const path = resolve(ROOT, 'tsconfig.tooling.json');
+	const path = resolve(ROOT, 'config/typescript/tsconfig.tooling.json');
 	const project = ts.readConfigFile(path, ts.sys.readFile);
 	assert.equal(project.error, undefined);
 	const parsed = ts.parseJsonConfigFileContent(project.config, ts.sys, dirname(path), undefined, path);
@@ -28,7 +28,7 @@ test('included tooling JavaScript opts into diagnostics after TypeScript expands
 		assert.match(
 			await readFile(path, 'utf8'),
 			/^\/\/ @ts-check\n/u,
-			`${path} is included by tsconfig.tooling.json but receives no JavaScript diagnostics`,
+			`${path} is included by config/typescript/tsconfig.tooling.json but receives no JavaScript diagnostics`,
 		);
 	}
 });

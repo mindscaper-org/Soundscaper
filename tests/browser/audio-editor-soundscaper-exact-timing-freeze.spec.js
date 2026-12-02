@@ -96,14 +96,7 @@ test.describe('Soundscaper exact timing and freeze workflows', () => {
 		const projectId = await editor.getAttribute('data-project-id');
 		expect(trackId).toBeTruthy();
 		expect(projectId).toBeTruthy();
-		const [download] = await Promise.all([
-			page.waitForEvent('download'),
-			chooseFileAction(page, editor, 'Save project'),
-		]);
-		// The recovery save state can settle before the archive download starts.
-		// Complete that browser navigation before changing storage and reloading.
-		await downloadBytes(download);
-		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+		await saveProjectBeforeReload(page, editor);
 		// Native dynamics remain readable in saved projects after the rack replaces
 		// their menu entries with the Audacity processors.
 		await restoreLegacyLimiterProject(page, projectId, trackId);
@@ -229,6 +222,7 @@ test.describe('Soundscaper exact timing and freeze workflows', () => {
 
 	test('freezes an octave-shifted 440 Hz clip at 880 Hz', async ({ page }) => {
 		test.setTimeout(180_000);
+		await disableNativeSavePicker(page);
 		await disableOpfsForRawPcmEvidence(page);
 		const clientErrors = collectClientErrors(page);
 		const editor = await bootEditor(page, '/embed/en/');
@@ -253,8 +247,7 @@ test.describe('Soundscaper exact timing and freeze workflows', () => {
 		await commitInput(delay.locator('[data-effect-param="mix"] input'), '0');
 		await closeDialog(delay);
 		await closeEffectsPanel(effectsPanel);
-		await chooseFileAction(page, editor, 'Save project');
-		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+		await saveProjectBeforeReload(page, editor);
 		await page.reload();
 		await waitForEditor(page);
 		await track.locator('[data-track-header]').click();
@@ -280,6 +273,16 @@ test.describe('Soundscaper exact timing and freeze workflows', () => {
 		expect(clientErrors).toEqual([]);
 	});
 });
+
+async function saveProjectBeforeReload(page, editor) {
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		chooseFileAction(page, editor, 'Save project'),
+	]);
+	// The recovery save state can settle before the archive download starts.
+	await downloadBytes(download);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+}
 
 function toneAmplitude(samples, frequency, sampleRate) {
 	let cosine = 0;

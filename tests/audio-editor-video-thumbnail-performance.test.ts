@@ -31,3 +31,22 @@ void test('thumbnail timestamp lookup preserves first authored matches and stric
 	const exact = createVideoThumbnailTimestampLookup(overlap)!;
 	for (const value of [0, 0.96, 1, 1.05, 1.09, 2]) assert.equal(exact(value), overlap.find(candidate => Math.abs(candidate.timestamp - value) < 0.05));
 });
+
+void test('filmstrip queries collapse duplicate timestamps while preserving authored order and nearest ties', () => {
+	const outside = { timestamp: 0, url: 'out of range' };
+	const dense = Array.from({ length: 10_000 }, (_, index) => ({ timestamp: 1.08 - index % 20 / 200, url: String(index) }));
+	const candidates = [outside, ...dense, { timestamp: 1.08, url: 'duplicate' }];
+	const lookup = createVideoThumbnailTimestampLookup(candidates)!;
+	const queries = [0.98, 1, 1.05, 1.1, 1.12, 1.13, 1.15];
+	const expected = queries.map(time => candidates.find(({ timestamp }) => Math.abs(timestamp - time) < 0.05));
+	assert.deepEqual(queries.map(lookup), expected);
+	const abs = Math.abs;
+	let comparisons = 0;
+	Math.abs = value => { comparisons++; return abs(value); };
+	try { assert.deepEqual(queries.map(lookup), expected); } finally { Math.abs = abs; }
+	assert.ok(comparisons < 300, `used ${String(comparisons)} timestamp comparisons`);
+	const nearest = createVideoThumbnailTimestampLookup(candidates, { nearest: true })!;
+	assert.equal(nearest(1.11), dense[0]);
+	assert.equal(nearest(1.08), dense[0]);
+	assert.equal(createVideoThumbnailTimestampLookup([{ timestamp: 2, url: 'later time' }, { timestamp: 0, url: 'earlier time' }], { nearest: true })!(1)?.url, 'earlier time');
+});

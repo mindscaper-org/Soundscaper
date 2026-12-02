@@ -34,6 +34,26 @@ test('archive damage discovered during import is reinspected and requires recove
 	assert.deepEqual(decisions, ['recovery']);
 });
 
+test('explicit Scape file recovery admits only repair copies', async () => {
+	let damaged = false;
+	const service = createScapeOpenRequestService({
+		lifetime: new EditorControllerLifetime(),
+		inspectScape: (_file, options) => {
+			assert.equal(options.recover, true);
+			return { exists: true, recoveryChanges: damaged ? [{ path: 'tracks', reason: 'Damage' }] : [] };
+		},
+		openScape: (_file, options) => {
+			assert.equal(options.recover, true);
+			assert.equal(options.collision, 'copy');
+			return 'recovered';
+		},
+	});
+	const choose = ({ kind }: { kind: string }) => { assert.equal(kind, 'recovery'); return 'copy' as const; };
+	await assert.rejects(service.openScapeFile(new Blob(), choose, { recoverOnly: true }), /no recoverable damage/iu);
+	damaged = true;
+	assert.equal(await service.openScapeFile(new Blob(), choose, { recoverOnly: true }), 'recovered');
+});
+
 test('declining archive recovery publishes nothing and never opens the repaired copy', async () => {
 	const service = createScapeOpenRequestService({
 		lifetime: new EditorControllerLifetime(),

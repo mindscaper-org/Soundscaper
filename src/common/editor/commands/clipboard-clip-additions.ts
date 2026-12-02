@@ -1,14 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { retimedClipSourceStretchFields } from '../clip-source-stretch-memory.ts';
-import { clipsOverlap } from '../project.js';
-import { hasSequenceGeometryProjectAuthority } from '../project-schema-version.ts';
 import { scaleClipboardClip } from './clipboard-clip-scaling-runtime.js';
-import { sequenceForTrack } from './clipboard-time-runtime.js';
-import { assertClipSourceBounds, normalizeClipForProject, requireTrack } from './shared-runtime.js';
-import { createClipEditIndex } from './clip-edit-index.ts';
+import { assertClipSourceBounds, normalizeClipForProject } from './shared-runtime.js';
+import { createClipEditIndex, requireIndexedTrack } from './clip-edit-index.ts';
 import { firstById } from './editing-work-index.ts';
 import { pastedAudioEffectRack } from './clipboard-audio-effects.ts';
+import { existingPasteOverlap, pendingPasteAdmission } from './clipboard-paste-overlap.ts';
 import type { CurrentAudioEditorClipboardDescriptor } from './clipboard-command-v2.ts';
 
 interface Clip extends Record<string, unknown> {
@@ -20,7 +18,6 @@ interface Clip extends Record<string, unknown> {
 interface Track extends Record<string, unknown> { id: string; clipIds: string[] }
 interface Project extends Record<string, unknown> {
 	clips: Clip[];
-	tracks: Track[];
 	sources: (Record<string, unknown> & { id: string })[];
 	projectBin?: { clips: Clip[] };
 }
@@ -46,21 +43,18 @@ const assertSourceBounds = assertClipSourceBounds as unknown as (project: object
 export function stageClipboardClipAdditions(
 	projectValue: object, clipboard: CurrentAudioEditorClipboardDescriptor, command: PasteCommand,
 	scale: number, atFrame: number, mode: string, conformedAnchorBySequenceId: ReadonlyMap<string, unknown>,
+	trackById: ReadonlyMap<string, Track>, sequenceAt: ((trackId: string) => { readonly id: string }) | null,
 ): { track: Track; clip: Clip }[] {
 	const project = projectValue as Project;
 	const additions: { track: Track; clip: Clip }[] = [];
 	const clipIds = new Set(project.clips.map(clip => clip.id));
 	for (const clip of project.projectBin?.clips ?? []) clipIds.add(clip.id);
 	const sources = firstById(project.sources);
-	const trackIds = new Set(project.tracks.map(track => track.id));
 	const clipIndex = mode === 'reject' ? createClipEditIndex(project.clips) : null;
-	const existingByTrack = new Map<string, Clip[]>();
-	const pendingByTrack = new Map<string, Clip[]>();
+	const admissionByTrack = new Map<string, { existing: ReturnType<typeof existingPasteOverlap>; admit: ReturnType<typeof pendingPasteAdmission> }>();
 	for (const clipboardTrack of clipboard.tracks || []) {
-		const targetTrack = requireTrack(project, command.trackMap?.[clipboardTrack.sourceTrackId] || clipboardTrack.sourceTrackId) as Track;
-		const targetSequence = hasSequenceGeometryProjectAuthority(project)
-			? sequenceForTrack(project, targetTrack.id) as Record<string, unknown> & { id: string }
-			: null;
+		const targetTrack = requireIndexedTrack(trackById, command.trackMap?.[clipboardTrack.sourceTrackId] || clipboardTrack.sourceTrackId);
+		const targetSequence = sequenceAt?.(targetTrack.id) ?? null;
 		const conformedAnchor = targetSequence ? conformedAnchorBySequenceId.get(targetSequence.id) : null;
 		for (const descriptor of clipboardTrack.clips || []) {
 			const key = descriptor.key as string;
@@ -72,22 +66,20 @@ export function stageClipboardClipAdditions(
 				command.videoEffectIds?.[key], targetSequence, conformedAnchor, project,
 			);
 			const clip = normalizeClipForProject(project, { ...scaled,
-				...pastedAudioEffectRack(descriptor.effects, command.trackMap ?? {}, trackIds),
+				...pastedAudioEffectRack(descriptor.effects, command.trackMap ?? {}, trackById),
 				...retimedClipSourceStretchFields(descriptor, Number(project.sampleRate), clipboard.sampleRate),
 			}) as Clip;
 			assertSourceBounds(project, clip, sources.get(clip.sourceId));
-			if (mode === 'reject' && clipIndex) {
-				let existing = existingByTrack.get(targetTrack.id);
-				if (!existing) {
-					existing = targetTrack.clipIds.map(clipId => clipIndex.require(clipId));
-					existingByTrack.set(targetTrack.id, existing);
+			if (clipIndex) {
+				let admission = admissionByTrack.get(targetTrack.id);
+				if (!admission) {
+					const existing = targetTrack.clipIds.map(clipId => clipIndex.require(clipId));
+					admission = { existing: existingPasteOverlap(existing, clipboardTrack.clips?.length ?? 0), admit: pendingPasteAdmission() };
+					admissionByTrack.set(targetTrack.id, admission);
 				}
-				const pending = pendingByTrack.get(targetTrack.id) ?? [];
-				if (existing.some(candidate => clipsOverlap(candidate, clip)) || pending.some(candidate => clipsOverlap(candidate, clip))) {
+				if (admission.existing(clip) || !admission.admit(clip)) {
 					throw new RangeError(`Clip overlaps existing material on track ${targetTrack.id}.`);
 				}
-				pending.push(clip);
-				pendingByTrack.set(targetTrack.id, pending);
 			}
 			// Pending IDs intentionally remain unreserved: persisted command admission
 			// retains its authority over duplicate IDs within this staged command.

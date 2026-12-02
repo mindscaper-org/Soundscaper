@@ -107,7 +107,7 @@ admits up to one hour and 1,000,000,000 final file bytes, with a one-hour execut
 deadline, cancellation, progress, and final codec geometry/checksum validation.
 Neither input PCM nor encoded output accumulates in one JavaScript or WASM buffer.
 
-Opted-in label chapters use the shared MP3 and M4A container writers after native
+Opted-in chapters use the shared MP3 and M4A container writers after native
 encoding and before publication. Chapter data stays outside the closed codec
 bridge. MP3 chapter tags retain the native scratch file through a bounded range
 view, and final file-size warnings include the chapter bytes.
@@ -161,7 +161,9 @@ execute the Windows/macOS native canaries; each target-native workflow records
 what it built and tested and does not check native binaries into Git.
 
 The desktop build compiles the hash-pinned Fedora FDK AAC 2.0.3 fork into a
-standalone, statically linked codec executable for each maintained target. The
+standalone, statically linked codec executable for each maintained target.
+Source acquisition checks the same byte length and SHA-256 on each Ubuntu
+mirror and falls back to the second mirror if the first fails. The
 frontend exposes AAC-LC encode and decode through ADTS and interleaved float32
 PCM files. A decoder patch refuses in-band SBR so implicit HE-AAC falls through
 to FFmpeg with its full audio spectrum intact. The desktop process owns the

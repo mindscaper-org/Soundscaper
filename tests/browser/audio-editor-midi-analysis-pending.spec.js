@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test, readFile } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseCommandAction, chooseNestedCommandAction, collectClientErrors, disableNativeSavePicker, importFiles } from './audio-editor-test-helpers.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
@@ -32,7 +33,7 @@ const observedMidiFactory=(dependencies)=>${factory[1]}({...dependencies,store:{
 	const projectId = await editor.getAttribute('data-project-id');
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-	await panel.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, panel.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const pitch = panel.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
 	const setPitch = async (value, held = false) => {
 		if (held) await page.evaluate(() => { globalThis.__holdMidiWrite = true; });

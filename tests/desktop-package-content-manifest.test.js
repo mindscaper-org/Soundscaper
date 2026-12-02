@@ -86,7 +86,7 @@ test('Stable Soundscaper admits no legacy native-addon manifest or helper payloa
 		resourcesRoot: stable.resourcesRoot, runtimeManifestPath: stable.runtimeManifestPath,
 		productId: 'soundscaper', targetId: 'linux-x64',
 	}, stableNotices.dependencies);
-	assert.equal(written.fileCount, 23);
+	assert.equal(written.fileCount, 11 + stable.runtimeManifest.desktopNotices.professionalNative.notices.length);
 
 	const missingNotices = await packageTree(context, { professionalBuilt: true });
 	await rm(join(missingNotices.resourcesRoot, 'runtime/native/linux-x64'), { recursive: true });
@@ -334,6 +334,15 @@ test('Framescaper admits its authenticated media host but no unmanaged FFmpeg pa
 	const written = await writeFramescaperManifest(fixture);
 	assert.equal(written.status, 'installed-resource-closure-audited');
 
+	for (const target of ['linux-x64', 'win-arm64']) {
+		const unexpected = await framescaperPackageTree(context);
+		await makeMediaHostPending(unexpected);
+		const hostRoot = join(unexpected.resourcesRoot, 'runtime/native/framescaper-media-host', target);
+		await mkdir(hostRoot, { recursive: true });
+		await writeFile(join(hostRoot, 'media-host'), 'unattested media host');
+		await assert.rejects(writeFramescaperManifest(unexpected),
+			/unexpected files under runtime\/native\/framescaper-media-host/u);
+	}
 });
 
 async function makeMediaHostPending(fixture) {

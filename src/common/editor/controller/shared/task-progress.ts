@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { freezePresentationMessage, type LocalizedPresentationMessage } from '../../../i18n/presentation-message.ts';
+import { formatPresentationMessage, freezePresentationMessage, type LocalizedPresentationMessage } from '../../../i18n/presentation-message.ts';
 
 export type EditorTaskProgressKind =
 	| 'analysis'
@@ -19,6 +19,7 @@ export interface EditorTaskProgress {
 	readonly id: string;
 	readonly kind: EditorTaskProgressKind;
 	readonly label: string;
+	readonly detail?: string;
 	readonly value: number | null;
 	readonly cancellable?: boolean;
 	readonly localization?: LocalizedPresentationMessage;
@@ -28,6 +29,7 @@ export interface EditorTaskProgressPhase {
 	readonly start?: number;
 	readonly end?: number;
 	readonly value?: number | null;
+	readonly detail?: LocalizedPresentationMessage;
 }
 
 export interface EditorTaskProgressHandle {
@@ -58,6 +60,7 @@ export function createEditorTaskProgressCoordinator({
 }: Readonly<{ onChange?: (progress: EditorTaskProgress | null) => void; formatMessage?: (message: LocalizedPresentationMessage) => string }> = {}): EditorTaskProgressCoordinator & { refreshLocalization(): void } {
 	let sequence = 0;
 	let active: MutableTaskProgress | null = null;
+	const formatDetail = formatMessage ?? ((message: LocalizedPresentationMessage) => formatPresentationMessage({}, message));
 
 	function publish(): void {
 		onChange(active ? freezeProgress(active) : null);
@@ -96,6 +99,8 @@ export function createEditorTaskProgressCoordinator({
 			setIndeterminate(nextLabel?: string, nextLocalization?: LocalizedPresentationMessage): boolean {
 				if (!ownsTask()) return false;
 				if (nextLabel !== undefined) { active!.label = normalizeLabel(nextLocalization && formatMessage ? formatMessage(nextLocalization) : nextLabel); active!.localization = nextLocalization ? freezePresentationMessage(nextLocalization) : undefined; }
+				active!.detailMessage = undefined;
+				active!.detail = undefined;
 				active!.phaseValue = null;
 				active!.value = null;
 				publish();
@@ -123,6 +128,8 @@ export function createEditorTaskProgressCoordinator({
 		const end = clampProgress(phase.end ?? 1);
 		task.label = normalizeLabel(localization && formatMessage ? formatMessage(localization) : label);
 		task.localization = localization ? freezePresentationMessage(localization) : undefined;
+		task.detailMessage = phase.detail ? freezePresentationMessage(phase.detail) : undefined;
+		task.detail = task.detailMessage ? formatDetail(task.detailMessage) : undefined;
 		task.phaseStart = Math.min(start, end);
 		task.phaseEnd = Math.max(start, end);
 		task.phaseValue = phase.value == null ? null : clampProgress(phase.value);
@@ -168,8 +175,9 @@ export function createEditorTaskProgressCoordinator({
 			return true;
 		},
 		refreshLocalization(): void {
-			if (!active?.localization || !formatMessage) return;
-			active.label = formatMessage(active.localization);
+			if (!active || !formatMessage || !(active.localization || active.detailMessage)) return;
+			if (active.localization) active.label = formatMessage(active.localization);
+			if (active.detailMessage) active.detail = formatDetail(active.detailMessage);
 			publish();
 		},
 	});
@@ -179,6 +187,8 @@ interface MutableTaskProgress extends EditorTaskProgress {
 	label: string;
 	localization?: LocalizedPresentationMessage;
 	value: number | null;
+	detail?: string;
+	detailMessage?: LocalizedPresentationMessage;
 	phaseStart: number;
 	phaseEnd: number;
 	phaseValue: number | null;
@@ -190,6 +200,7 @@ function freezeProgress(progress: MutableTaskProgress): EditorTaskProgress {
 		id: progress.id,
 		kind: progress.kind,
 		label: progress.label,
+		...(progress.detail ? { detail: progress.detail } : {}),
 		value: progress.value,
 		...(progress.cancel ? { cancellable: true } : {}),
 		...(progress.localization ? { localization: progress.localization } : {}),

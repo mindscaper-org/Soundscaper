@@ -44,6 +44,7 @@ const FramescaperImageDevelopOwnerSurfaceV1 = FRAMESCAPER_BUILD
 const FramescaperImageHdrMergeOwnerSurfaceCurrentV1 = FRAMESCAPER_BUILD
 	? lazyEditorModule(() => import('../dialogs/FramescaperImageHdrMergeOwnerSurfaceCurrentV1.tsx')) : null;
 const DeliveryQueueDialog = lazyEditorModule(() => import('../inspector/DeliveryQueueDialog.jsx'));
+const MidiExportChannelDialog = SOUNDSCAPER_BUILD ? lazyEditorModule(() => import('../dialogs/MidiExportChannelDialog.tsx')) : null;
 const LabelExportDialog = lazyEditorModule(() => import('../inspector/LabelExportDialog.jsx'));
 const SelectionEffectsDialog = lazyEditorModule(() => import('../inspector/SelectionEffectsDialog.jsx'));
 const MixRenderDialog = lazyEditorModule(() => import('../dialogs/MixRenderDialog.tsx'));
@@ -92,7 +93,7 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 		projectBinEffectivelyOpen,
 		productId,
 		run,
-		scapeOpenDecision,
+		scapeOpenDecision, openScapeReference,
 		setActiveSurface,
 		setDialog,
 		setDialogValue,
@@ -468,6 +469,7 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 					</React.Suspense>
 				</div>
 			)}
+			{activeSurface === 'midi-export-channel-map' && MidiExportChannelDialog && snapshot.project && <MidiExportChannelDialog key={snapshot.project.id} project={snapshot.project} copy={copy} exportFile={controller.actions.midi.exportFile} onClose={() => setActiveSurface(null)} />}
 			{activeSurface === 'label-export' && (
 				<div data-editor-surface="label-export">
 					<React.Suspense fallback={<LazyInspectorFallback copy={copy} />}>
@@ -505,7 +507,7 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 					/>
 				</div>
 			)}
-			<WorkspaceAudioAnalysisOverlays activeSurface={activeSurface} surfaceRequestId={surfaceRequestId} controller={controller} snapshot={snapshot} copy={copy} fileService={fileService} onClose={() => setActiveSurface(null)} />
+			<WorkspaceAudioAnalysisOverlays openScapeReference={fileService.scapeFiles ? openScapeReference : undefined} activeSurface={activeSurface} surfaceRequestId={surfaceRequestId} controller={controller} snapshot={snapshot} copy={copy} fileService={fileService} onClose={() => setActiveSurface(null)} />
 			<LocalProcessingOverlays activeSurface={activeSurface} fileService={fileService} controller={controller}
 				capabilities={capabilities} snapshot={snapshot} copy={copy} locale={locale}
 				selectedMediaPreparation={selectedMediaPreparation}

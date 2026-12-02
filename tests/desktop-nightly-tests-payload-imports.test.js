@@ -31,7 +31,7 @@ const KEYING_PRORES_SPEC = join(BROWSER_TESTS, 'framescaper-corridorkey-native-s
 const KEYING_PRORES_ENTRY = join(REPOSITORY_ROOT,
 	'src/common/editor/controller/assistance/internal/video/local-assistance-video-keying-native-decoder.ts');
 const PHOTO_DIAGNOSTIC = 'scripts/lib/lightscaper-large-library-diagnostics-v1.ts';
-// The `testMatch` of playwright.nightly-tests.config.mjs.
+// The `testMatch` of config/playwright/playwright.nightly-tests.config.mjs.
 const TEST_FILE = /\.(?:spec|test)\.[cm]?[jt]sx?$/u;
 const BUILTIN_MODULES = new Set([
 	...builtinModules.flatMap((name) => [name, `node:${name}`]),
@@ -301,9 +301,12 @@ test('the staged photo diagnostic loads through the packaged Playwright TypeScri
 	assert.match(stdout, /Total: 1 test in 1 file/u);
 });
 
-test('the nightly launcher ASAR satisfies every local import it reaches', async () => {
+test('the nightly launcher ASAR satisfies its local imports and synchronous editor-host entry', async () => {
 	const result = await build({
-		entryPoints: [join(REPOSITORY_ROOT, 'desktop/nightly-tests-main.mjs')],
+		entryPoints: [
+			join(REPOSITORY_ROOT, 'desktop/nightly-tests-main.mjs'),
+			join(REPOSITORY_ROOT, 'desktop/nightly-tests-editor-host.mjs'),
+		],
 		bundle: true,
 		write: false,
 		metafile: true,
@@ -311,7 +314,7 @@ test('the nightly launcher ASAR satisfies every local import it reaches', async 
 		logLimit: 0,
 		platform: 'node',
 		format: 'esm',
-		outfile: join(REPOSITORY_ROOT, '.nightly-test-launcher-imports.mjs'),
+		outdir: join(REPOSITORY_ROOT, '.nightly-test-launcher-imports'),
 		plugins: [{
 			name: 'nightly-test-launcher-imports',
 			setup(api) {
@@ -322,7 +325,7 @@ test('the nightly launcher ASAR satisfies every local import it reaches', async 
 			},
 		}],
 	});
-	const { default: config } = await import('../electron-builder.nightly-tests.config.cjs');
+	const { default: config } = await import('../config/electron/electron-builder.nightly-tests.config.cjs');
 	const included = config.files.filter((pattern) => !pattern.startsWith('!'));
 	const failures = physicalEsbuildInputPaths(result.metafile)
 		.map((input) => relative(REPOSITORY_ROOT, resolve(REPOSITORY_ROOT, input)))
@@ -355,7 +358,7 @@ function isStagedInput(input) {
 }
 
 async function readPackagedPayloadFilter() {
-	const { default: config } = await import('../electron-builder.nightly-tests.config.cjs');
+	const { default: config } = await import('../config/electron/electron-builder.nightly-tests.config.cjs');
 	const payload = config.extraResources.find(({ to }) => to === 'nightly-tests');
 	assert.ok(payload?.filter, 'the nightly-tests payload must be packaged through a filtered resource');
 	return payload.filter;

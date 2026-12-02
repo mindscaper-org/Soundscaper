@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseFileAction, chooseNestedCommandAction, clickClipInterior, clipByName, disableNativeSavePicker, downloadBytes, fileDataTransfer, importFiles, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { createAafExport } from '../../src/common/editor/aaf-export.ts';
 import { encodeWav } from '../../src/common/editor/wav.js';
@@ -63,7 +64,7 @@ test('AAF embedded MIDI and OTIO linked MIDI open through File menus and remain 
 		await clickClipInterior(page, melody());
 		const notes = editor.getByRole('group', { name: 'Note editor', exact: true });
 		if (!await notes.isVisible()) await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-		await notes.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+		await selectMidiOption(page, notes.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 		const pitch = notes.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
 		await expect(pitch).toHaveValue('64'); await pitch.fill('67'); await pitch.press('Tab');
 		const id = await editor.getAttribute('data-project-id');
@@ -73,7 +74,7 @@ test('AAF embedded MIDI and OTIO linked MIDI open through File menus and remain 
 		await clickClipInterior(page, melody());
 		const restored = editor.getByRole('group', { name: 'Note editor', exact: true });
 		if (!await restored.isVisible()) await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-		await restored.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+		await selectMidiOption(page, restored.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 		await expect(restored.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true })).toHaveValue('67');
 	}
 });

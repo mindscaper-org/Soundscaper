@@ -20,7 +20,7 @@ const SURFACES = Object.freeze([
 		label: 'electron-builder',
 		productIds: PRODUCT_IDS,
 		args: ['--eval', [
-			"const config = require('./electron-builder.config.cjs');",
+			"const config = require('./config/electron/electron-builder.config.cjs');",
 			"const productIds = new Map([['Soundscaper', 'soundscaper'], ['Framescaper', 'framescaper'], ['Lightscaper', 'lightscaper']]);",
 			"process.stdout.write(productIds.get(config.productName) ?? 'unrecognized-product');",
 		].join(' ')],

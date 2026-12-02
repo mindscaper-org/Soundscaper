@@ -3,18 +3,18 @@ title: "إعادة استخدام مشروع محفوظ كصوت مرتبط"
 description: "أدرج مشروعًا محفوظًا في ترتيب آخر وتابع تعديلاته اللاحقة."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"ff1eb7c442461290d4b0b61fc89870619cc8872f4ee2143e65283db0dc1defa9","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"ff1eb7c442461290d4b0b61fc89870619cc8872f4ee2143e65283db0dc1defa9","targetLocale":"ar"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"9f5647bcb9f4fb49517255d8aa1cde239dbb6f4f7cae1a76941c1c157d41f6ac","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"9f5647bcb9f4fb49517255d8aa1cde239dbb6f4f7cae1a76941c1c157d41f6ac","targetLocale":"ar"} -->
 
 أدرج مشروعًا محفوظًا في ترتيب آخر وتابع تعديلاته اللاحقة.
 
 ## قبل البدء
 
-احفظ مشروع Soundscaper الفرعي في مكتبة المشروعات المحلية نفسها. أنهِ مزجه أولًا. صَيِّر معالجة الإضافات الأصلية النشطة وثبّتها في الصوت قبل استخدام مصيّر المشروعات الفرعية في الخلفية.
+على سطح المكتب، احفظ المشروع الفرعي كملف `.sscape`. في المتصفح، احفظه في نفس مكتبة المشاريع المحلية. أنهِ مزجها أولاً. قم بتقديم والتزام معالجة المكونات الإضافية الأصلية النشطة إلى الصوت قبل استخدام مُقدِّم المشروع الفرعي في الخلفية.
 
 ## الخطوات
 
-1. افتح المشروع الأصل واختر **الملف > Subprojects**.
-2. اختر المشروع الفرعي ضمن **Project to insert or relink**، ثم اختر **Insert subproject**. سيظهر مزيجه المنشور في مسار جديد.
+1. افتح الأصل. على سطح المكتب، اختر **الملف > Insert subproject** وحدد ملف المشروع الفرعي. في المتصفح، اختر **الملف > Subprojects**، وحدد المشروع الفرعي ضمن **Project to insert or relink**، ثم اختر **Insert subproject**.
+2. يظهر المزيج المنشور على مسار جديد. افتح **الملف > Subprojects** لإدارة الارتباط.
 3. حدد الارتباط ضمن **Linked subprojects** واختر **Open subproject** لتحرير المشروع الفرعي. احفظه، ثم ارجع إلى المشروع الأصل للاستماع إلى الصوت المحدّث.
 4. اختر **Pin current audio** للاحتفاظ بهذه المراجعة، أو **Make independent audio** لإيقاف متابعة المشروع الفرعي.
 
@@ -24,4 +24,4 @@ diataxis: how-to
 
 ## الحدود والاسترداد
 
-تبقى المدة المنشورة وتخطيط القنوات ثابتين؛ أدرج موضعًا آخر لاستخدام نطاق مختلف. يتضمن ملف المشروع الأصل المحمول الصوت المثبّت، لكنه لا يتضمن المشروع الفرعي القابل للتحرير. انقل المشروع الفرعي على حدة واستخدم **Relink to selected project**. تُرفض الارتباطات الدورية.
+تظل المدة وتخطيط القناة المنشورتين ثابتتين؛ أدخل موضعًا آخر لنطاق مختلف. يتضمن ملف الأصل القابل للتحويل الصوت المثبت، ولكن ليس المشروع الفرعي القابل للتحرير. انقل المشروع الفرعي بشكل منفصل. اختر **Relink to project file** على سطح المكتب أو **Relink to selected project** في المتصفح. تُرفض الروابط الدورية.

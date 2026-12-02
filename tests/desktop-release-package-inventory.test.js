@@ -180,6 +180,8 @@ test('stable Soundscaper assembly refuses incomplete or substituted professional
 		[(value) => { value.isolation.runtimeClosure[0].path = value.isolation.runtimeClosure[0].path
 			.replace('/runtime/', '/foreign/'); },
 			/runtime closure/iu],
+		[(value) => { value.isolation.pluginResources[0].path = value.isolation.runtimeClosure[0].path; },
+			/plug-in resource/iu],
 		[(value) => { value.buildAuthority.sourceRevision = 'f'.repeat(40); },
 			/build source revision.*runtime manifest|runtime manifest.*build source revision/iu],
 	];
@@ -392,10 +394,12 @@ test('the desktop nightly assembles the release inventory rather than leaving it
 	assert.equal(packageMetadata.scripts['desktop:release-assets:soundscaper'],
 		'node scripts/desktop-release-assets.mjs --product soundscaper');
 	assert.ok(npmScriptsRunBy(job).has('desktop:release-assets'));
-	assert.match(job, /pattern: nightly-\$\{\{ needs\.quality\.outputs\.release-product-pattern \}\}-\*/u,
+	assert.match(job, /pattern: nightly-\$\{\{ needs\.quality\.outputs\.release-product-pattern \}\}-\*\s+path: \$\{\{ runner\.temp \}\}\/milestone-5-packages/u,
 		'the job must collect every target in the resolved product scope');
-	assert.match(job, /merge-multiple: true/u, 'the targets must land in one release directory');
-	assert.match(job, /needs: \[quality, package, flatpak\]/u, 'the assembler needs the resolved scope and every package format');
+	assert.match(job, /destination="release\/desktop\/\$\{file##\*\/\}"\s+test ! -e "\$destination"\s+mv -- "\$file" "\$destination"/u,
+		'verified target files must land in the release directory without overwriting an existing file');
+	assert.match(job, /needs: \[quality, package, package-linux, flatpak, milestone-5-native-audit-source\]/u,
+		'the assembler needs the resolved scope, every package format, and the native audit sources');
 	assert.match(job,
 		/npm run desktop:release-assets -- \$\{\{ needs\.quality\.outputs\.release-assembler-arguments \}\}/u,
 		'the assembler must receive the resolved product scope');
@@ -422,6 +426,7 @@ function stableProfessionalSummary(target) {
 	const sandboxProfile = artifact('native-isolation-profile-v1.json', 76);
 	const brokerPolicy = artifact('native-isolation-broker-v1.json', 77);
 	const runtimeClosure = [artifact('runtime/libprofessional-runtime.dylib', 78)];
+	const pluginResources = [artifact('runtime/effects/OrbitAmp.vst3/Contents/Resources/Factory/Fixture.orbitrig.zip', 79)];
 	const sourceAuthentication = {
 		schemaVersion: 1, status: 'authenticated', sources: [{ id: 'electron-node-api-headers' }],
 	};
@@ -434,7 +439,7 @@ function stableProfessionalSummary(target) {
 		buildAuthority,
 		payload, buildResult, osAudioCodec, pluginPeer, deliveryFilesystem,
 		isolation: {
-			launcher, sandboxProfile, brokerPolicy, entrypointPath: pluginPeer.path, runtimeClosure,
+			launcher, sandboxProfile, brokerPolicy, entrypointPath: pluginPeer.path, runtimeClosure, pluginResources,
 		},
 	};
 }

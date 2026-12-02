@@ -117,7 +117,7 @@ test.describe('menu-only Local Assistance workflows', () => {
 			await dialog.accept();
 		});
 		await guided.getByRole('button', { name: 'Analyze', exact: true }).click();
-		await expect(guided.getByRole('status', { name: 'Processing status' })).toHaveText('Processing selected media locally');
+		await expect(guided.getByRole('status', { name: 'Processing status' })).toHaveText('Processing selected media');
 		await expect.poll(() => fixtureSnapshot(page).then(({ progressEvents }) => progressEvents)).toBe(1);
 		await page.evaluate(() => globalThis.__m7AssistanceFixture.completeRun());
 		await expect(guided.getByRole('status', { name: 'Processing status' })).toContainText('Processing finished.');

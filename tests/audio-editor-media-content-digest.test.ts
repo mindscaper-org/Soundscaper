@@ -97,6 +97,45 @@ test('media content SHA-256 is incremental, lowercase, and bounded to Blob slice
 	]);
 });
 
+test('media content sends a bounded single read to native SHA-256', async (context) => {
+	const digest = context.mock.method(globalThis.crypto.subtle, 'digest');
+	const bytes = Uint8Array.from({ length: 256 * 1024 }, (_, index) => index % 251);
+	const expected = createHash('sha256').update(bytes).digest('hex');
+	const blob = new ObservedBlob([bytes]);
+	assert.equal(await digestMediaContent(blob), expected);
+	assert.deepEqual(blob.slices, [{ start: 0, end: bytes.length }]);
+	assert.equal(digest.mock.callCount(), 1);
+	assert.equal(await digestMediaContent(blob, { chunkBytes: 128 * 1024 }), expected);
+	assert.equal(digest.mock.callCount(), 1);
+});
+
+test('media content reuses the bounded read when native SHA-256 is unavailable', async (context) => {
+	const digest = context.mock.method(globalThis.crypto.subtle, 'digest', () => Promise.reject(new Error('Unavailable')));
+	const bytes = Uint8Array.from({ length: 64 * 1024 }, (_, index) => index % 251);
+	const blob = new ObservedBlob([bytes]);
+	assert.equal(await digestMediaContent(blob), createHash('sha256').update(bytes).digest('hex'));
+	assert.deepEqual(blob.slices, [{ start: 0, end: bytes.length }]);
+	assert.equal(digest.mock.callCount(), 1);
+});
+
+test('media content cancellation can finish while native hashing is pending', async (context) => {
+	const started = deferred<void>();
+	const pending = deferred<ArrayBuffer>();
+	context.mock.method(globalThis.crypto.subtle, 'digest', () => {
+		started.resolve();
+		return pending.promise;
+	});
+	const controller = new AbortController();
+	const reason = new Error('Cancel the pending native digest');
+	const result = digestMediaContent(new Blob([new ArrayBuffer(256 * 1024)]), { signal: controller.signal });
+	const observed = result.catch((error: unknown) => error);
+	const state = await Promise.race([started.promise.then(() => 'started'), observed]);
+	assert.equal(state, 'started');
+	controller.abort(reason);
+	assert.equal(await observed, reason);
+	pending.resolve(new ArrayBuffer(32));
+});
+
 test('media content SHA-256 supports a zero-byte Blob without scheduling a read', async () => {
 	const blob = new ObservedBlob([]);
 	assert.equal(

@@ -2,7 +2,7 @@
 	"schemaVersion": 2,
 	"locale": "km",
 	"provenance": {
-		"audacity": {"repository":"audacity/audacity","headSha":"de2e43dc13474ba712ade5ea8e47550eba0e8bfb","runId":35327911264,"artifactId":10539339149,"workflowUrl":"https://github.com/audacity/audacity/actions/runs/35327911264","archiveName":"Audacity_locale_262610911.zip","archiveSha256":"13b1ff11c39a677c711a1d29738a394aaca7a200533927aab3f45bbd76c1ff8e","archiveByteLength":15413913,"licenseSpdx":"GPL-3.0-only","upstreamProjectUrl":"https://github.com/audacity/audacity","upstreamLicenseUrl":"https://github.com/audacity/audacity/blob/de2e43dc13474ba712ade5ea8e47550eba0e8bfb/LICENSE.txt","modificationNotice":"Soundscaper converts reviewed Audacity Qt TS messages to per-locale JSON catalogs, excludes unsafe or inapplicable entries, adapts reviewed placeholders and mnemonics, and removes ellipsis punctuation.","mappingVersion":3,"mappingSha256":"f4cf0434f47eaa9434d079a1623b9d9501e9c8da0d83f0c73344f7765113b57c"}
+		"audacity": {"repository":"audacity/audacity","headSha":"af51a29faf6362bb01744004ae90b6ab63abf42b","runId":46387592685,"artifactId":15360988432,"workflowUrl":"https://github.com/audacity/audacity/actions/runs/46387592685","archiveName":"Audacity_locale_263340911.zip","archiveSha256":"233868b977dd471164ef83f402ce7e82846a5a541ab22dfa00dc8a67b6f12be9","archiveByteLength":16697453,"licenseSpdx":"GPL-3.0-only","upstreamProjectUrl":"https://github.com/audacity/audacity","upstreamLicenseUrl":"https://github.com/audacity/audacity/blob/af51a29faf6362bb01744004ae90b6ab63abf42b/LICENSE.txt","modificationNotice":"Soundscaper converts reviewed Audacity Qt TS messages to per-locale JSON catalogs, excludes unsafe or inapplicable entries, adapts reviewed placeholders and mnemonics, and removes ellipsis punctuation.","mappingVersion":4,"mappingSha256":"797820fac1c286d704e84032b05d8eccfb117944f07bc4c0f4502566ef70de11"}
 	},
 	"entries": {
 		"clipping": ["audacity","Clipping","ខ្ទាស់"],
@@ -14,8 +14,8 @@
 		"metadataComments": ["audacity","Comments","មតិយោបល់"],
 		"metadataYear": ["audacity","Year","ឆ្នាំ"],
 		"pan": ["audacity","Pan","បន្ទះ"],
+		"paste": ["audacity","Paste","បិទភ្ជាប់"],
 		"pause": ["audacity","Pause","ផ្អាក P"],
-		"play": ["audacity","Play","ចាក់"],
 		"reverse": ["audacity","Reverse","ដាក់​បញ្ច្រាស"],
 		"stop": ["audacity","Stop","បញ្ឈប់ S"],
 		"theme": ["audacity","Theme","ស្បែក"],

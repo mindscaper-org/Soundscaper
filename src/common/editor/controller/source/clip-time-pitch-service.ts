@@ -35,7 +35,7 @@ export interface ClipTimePitchCachePort {
 	resolveForPlayback(
 		clip: ProjectVisualClip,
 		source: ProjectVisualSource,
-		options?: Readonly<{ signal?: AbortSignal | null; projectSampleRate?: number }>,
+		options?: Readonly<{ signal?: AbortSignal | null; projectSampleRate?: number; immutableInputs?: boolean }>,
 	): Promise<ClipTimePitchCacheEntry>;
 	getCommitted?(cacheKey: string): ClipTimePitchCacheEntry | undefined;
 	loadCommittedChannels(
@@ -79,6 +79,7 @@ export interface ClipTimePitchCacheServiceDependencies<
 	readonly sourceResolver: unknown;
 	readonly sourceChunkProviders: ReadonlyMap<string, unknown>;
 	getProject(): ProjectVisualProject;
+	readImmutableProject?(): ProjectVisualProject | null;
 	captureProject(projectId: string): EditorProjectToken;
 	assertProject(token: EditorProjectToken): void;
 	createBufferFromChannels(
@@ -126,6 +127,7 @@ export function createClipTimePitchCacheService<
 	dependencies: ClipTimePitchCacheServiceDependencies<RenderEngine>,
 ): Readonly<ClipTimePitchCacheService<RenderEngine>> {
 	const renderEngines = new Set<RenderEngine>();
+	const inventories = new WeakMap<ProjectVisualProject, readonly ClipTimePitchPair[]>();
 	return Object.freeze({
 		projectTimePitchPairs,
 		projectHasTimePitchClips,
@@ -144,15 +146,23 @@ export function createClipTimePitchCacheService<
 		snapshot: ProjectVisualProject | null | undefined,
 	): readonly ClipTimePitchPair[] {
 		if (!snapshot || !hasCoreEditingProjectAuthority(snapshot)) return Object.freeze([]);
+		const existing = inventories.get(snapshot);
+		if (existing) return existing;
+		const sourceById = new Map<string, ProjectVisualSource>();
+		for (const source of snapshot.sources) {
+			if (!sourceById.has(source.id)) sourceById.set(source.id, source);
+		}
 		const pairs: ClipTimePitchPair[] = [];
 		for (const clip of snapshot.clips) {
 			if (clip.kind === 'video') continue;
-			const source = findSource(snapshot, clip.sourceId);
+			const source = sourceById.get(clip.sourceId);
 			if (!source) continue;
 			const playbackClip = clipTimePitchPlaybackProjection(snapshot, clip, source);
 			if (clipNeedsTimePitchRender(playbackClip)) pairs.push(Object.freeze({ clip: playbackClip, source }));
 		}
-		return Object.freeze(pairs);
+		const inventory = Object.freeze(pairs);
+		if (dependencies.readImmutableProject?.() === snapshot) inventories.set(snapshot, inventory);
+		return inventory;
 	}
 
 	function projectHasTimePitchClips(
@@ -274,9 +284,10 @@ export function createClipTimePitchCacheService<
 		// The incoming snapshot can omit clips that the active graph or history
 		// still uses. Document/session retention owns their cache retirement.
 		const refreshes: Promise<ClipTimePitchCacheEntry>[] = [];
+		const immutableInputs = dependencies.readImmutableProject?.() === snapshot;
 		for (const { clip, source } of projectTimePitchPairs(snapshot)) {
 			assertOwned(projectToken, signal);
-			const resolved = await dependencies.cache.resolveForPlayback(clip, source, { signal, projectSampleRate: typeof snapshot.sampleRate === 'number' ? snapshot.sampleRate : undefined });
+			const resolved = await dependencies.cache.resolveForPlayback(clip, source, { signal, immutableInputs, projectSampleRate: typeof snapshot.sampleRate === 'number' ? snapshot.sampleRate : undefined });
 			assertOwned(projectToken, signal);
 			await materializeOwned(resolved, signal, projectToken);
 			if (resolved.stale && resolved.pending) {
@@ -382,10 +393,6 @@ export function createClipTimePitchCacheService<
 	function handlePlaybackCacheError(error: unknown): void {
 		if (!isAbortError(error)) dependencies.handleError(error);
 	}
-}
-
-function findSource(project: ProjectVisualProject, sourceId: string): ProjectVisualSource | null {
-	return project.sources.find((source) => source.id === sourceId) ?? null;
 }
 
 function clipNeedsTimePitchRender(clip: ProjectVisualClip): boolean {

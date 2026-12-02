@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { clipEnvelopeEvaluator } from '../src/common/editor/engine/clip-envelope-preparation.ts';
 import { buildClipSchedulePlans } from '../src/common/editor/engine/clip-schedule-plan.ts';
 
 function fixture() {
@@ -54,4 +55,17 @@ test('indexed windows preserve fresh baseline plans across boundaries and nested
 		const baseline = buildClipSchedulePlans({ ...options, project: { ...project } });
 		assert.deepEqual(indexed, baseline, `${fromFrame}..${toFrame}`);
 	}
+});
+
+test('clip envelope evaluation is retained across windows and invalidated by a point edit', () => {
+	const envelope = [{ frame: 20, value: 0.5 }];
+	const clip = { envelope };
+	const previous = clipEnvelopeEvaluator({}, clip, 100);
+	assert.equal(clipEnvelopeEvaluator({}, clip, 100), previous);
+	assert.equal(previous(20), 0.5);
+	envelope[0]!.value = 0.25;
+	const edited = clipEnvelopeEvaluator({}, clip, 100);
+	assert.notEqual(edited, previous);
+	assert.equal(edited(20), 0.25);
+	assert.equal(previous(20), 0.5);
 });

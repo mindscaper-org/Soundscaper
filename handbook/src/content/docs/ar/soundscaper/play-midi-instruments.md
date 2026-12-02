@@ -3,7 +3,7 @@ title: "تشغيل MIDI عبر آلة موسيقية"
 description: "اختر مُركِّبًا لنغمات MIDI واحتفظ بالأداء قابلًا للتحرير."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","targetLocale":"ar"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","targetLocale":"ar"} -->
 
 اختر مُركِّبًا لنغمات MIDI واحتفظ بالأداء قابلًا للتحرير.
 
@@ -14,13 +14,17 @@ diataxis: how-to
 ## الخطوات
 
 1. اختر **قائمة المسارات > إضافة مسار جديد > MIDI track (beta)** إذا احتجت إلى مسار.
-2. افتح **نافذة > Piano roll (beta)**. أضف نغمات أو حدد مادة MIDI موجودة.
-3. اختر **Instrument**. للآلة الأصلية، افتح **Instrument settings** لضبط صوتها وحفظ إعداد مسبق.
+2. افتح **نافذة > Piano roll (beta)**. انقر على مكان فارغ في الشبكة لإضافة نوتة. انقر بزر الماوس الأيمن على نوتة لإزالتها، أو حددها واضغط على **Delete**. اسحب شريطًا في مسار السرعة لتغيير مدى صعوبة تشغيل النوتة.
+3. اختر **Instrument** أسفل **تأثيرات** في رأس مسار MIDI. بالنسبة لأداة أصلية، افتح **Instrument settings** لضبط صوتها وحفظ إعداد مسبق.
 4. ابدأ التشغيل، وتحقق من النغمات والاستدامة، ثم احفظ المشروع وأعد فتحه.
 
 ## التحقق من النتيجة
 
 ينبغي أن تسمع الآلة المختارة مع بقاء النغمات قابلة للتحرير في لفة البيانو. يفترض أن تعود إعدادات الآلة والإعدادات المسبقة بعد إعادة الفتح عند تثبيت الإضافة المطلوبة.
+
+## التصدير بقنوات MIDI مختلفة
+
+اختر **ملف > تصدير آخر > Export MIDI with channel mapping** لتعيين قناة الإخراج لكل مسار في ملف MIDI. يحتفظ التشغيل في المشروع بتعيينات القنوات الحالية.
 
 ## الحدود والاسترداد
 

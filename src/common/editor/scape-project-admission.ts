@@ -8,10 +8,7 @@ import {
 	type ProjectSchemaFamily,
 	type ProjectSchemaIdentity,
 } from './project-schema-identity.ts';
-import {
-	parseOpaqueScapeProjectDocument,
-	parseScapeProjectDocument,
-} from './scape-project-document.ts';
+import { decodeParsedScapeProjectDocument } from './scape-project-document.ts';
 import { sameProjectSnapshot } from './storage/project-snapshot-equality.ts';
 
 type DataRecord = Record<string, unknown>;
@@ -35,15 +32,12 @@ export interface ScapeProjectAdmission extends Readonly<Record<string, unknown>>
 
 /** Classify the tuple before decoding or traversing any product-owned field. */
 export function loadScapeProjectDocument(
-	projectText: string,
+	projectDocument: unknown,
 	declaredIdentity: unknown,
 	options: ScapeProjectAdmissionOptions = {},
 ): ScapeProjectAdmission {
 	const currentFamily = resolveScapeCurrentProjectSchemaFamily(options);
-	const opaqueProject = parseOpaqueScapeProjectDocument(projectText, {
-		currentProjectSchemaFamily: currentFamily,
-	});
-	const classification = classifyProjectSchemaIdentity(opaqueProject, currentFamily);
+	const classification = classifyProjectSchemaIdentity(projectDocument, currentFamily);
 	const declared = readProjectSchemaIdentity(declaredIdentity);
 	if (declared.schemaFamily !== classification.identity.schemaFamily
 		|| declared.schemaVersion !== classification.identity.schemaVersion) {
@@ -51,15 +45,13 @@ export function loadScapeProjectDocument(
 	}
 	if (classification.disposition !== 'current') {
 		return Object.freeze({
-			project: opaqueProject as DataRecord,
+			project: projectDocument as DataRecord,
 			readOnly: true,
 			reason: classification.disposition === 'foreign' ? 'foreign-family' : 'newer-schema',
 			identity: classification.identity,
 		});
 	}
-	const parsed = parseScapeProjectDocument(projectText, {
-		currentProjectSchemaFamily: currentFamily,
-	});
+	const parsed = decodeParsedScapeProjectDocument(projectDocument, currentFamily);
 	if (typeof options.loadProject !== 'function') {
 		throw new TypeError('The Scape project admission owner must be a function.');
 	}

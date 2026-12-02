@@ -84,6 +84,17 @@ export function createStandardDelayProcessor({ sampleRate, channelCount, params 
 		// Preserve its zero-fraction interpolation and the sign of unpitched zero.
 		return pitched || sample === 0 ? sample + 0 * (ring[index + 1 === length ? 0 : index + 1] - sample) : sample;
 	}
+	function readMuted(ring: Float32Array): number {
+		const dry = read(ring, writeIndex);
+		// Muted taps are finite, but adding a signed zero can change -0.
+		if (!Object.is(dry, -0)) return dry;
+		let echoes = 0;
+		for (let echo = 0; echo < offsets.length; echo++) {
+			const index = writeIndex - offsets[echo];
+			echoes += read(ring, index < 0 ? index + length : index) * gains[echo];
+		}
+		return dry + wet * echoes;
+	}
 	function reset() { for (const ring of rings) ring.fill(0); for (const stream of pitchStreams) stream.reset(); writeIndex = 0; }
 	configure(params);
 	return {
@@ -97,6 +108,14 @@ export function createStandardDelayProcessor({ sampleRate, channelCount, params 
 					const value = input[channel]?.[frame] ?? 0;
 					samples[channel] = Number.isFinite(value) ? value : 0;
 					rings[channel][writeIndex] = samples[channel];
+				}
+				if (wet === 0) {
+					for (let channel = 0; channel < channelCount; channel++) {
+						if (output[channel]) output[channel][frame] = readMuted(rings[channel]);
+					}
+					writeIndex += 1;
+					if (writeIndex === length) writeIndex = 0;
+					continue;
 				}
 				for (let echo = 0; echo < pitchStreams.length; echo++) {
 					pitchStreams[echo].processFrame(samples);

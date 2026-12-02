@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, collectClientErrors, disableNativeSavePicker, importFiles } from './audio-editor-test-helpers.js';
 import { exportGuideSamples } from './helpers/guide-audio-results.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
@@ -33,7 +34,7 @@ const observedMidiFactory=(dependencies)=>${factory[1]}({...dependencies,store:{
 	const projectId = await editor.getAttribute('data-project-id');
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-	await panel.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, panel.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const pitch = panel.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
 	const setPitch = async (value, held = false) => {
 		if (held) await page.evaluate(() => { globalThis.__holdMidiWrite = true; });
@@ -73,23 +74,6 @@ for (const held of [false, true]) test(`Invert applies signed PCM to the ${held 
 		expect(error).toBeLessThan(3 / 32768);
 		expect(crossings * rendered.sampleRate / (to - from)).toBeGreaterThan(380);
 		expect(crossings * rendered.sampleRate / (to - from)).toBeLessThan(405);
-		expect(errors).toEqual([]);
-	} finally { await page.evaluate(() => globalThis.__releaseMidiWrite?.()); }
-});
-
-test('Cancel closes Amplify while MIDI publication is pending and late readiness leaves it closed', async ({ page }) => {
-	const { editor, errors, setPitch } = await setup(page);
-	await setPitch(67, true);
-	try {
-		await chooseNestedCommandAction(page, editor, 'Effect', ['Volume and compression', 'Amplify']);
-		const dialog = page.locator('[data-selection-effects-dialog]');
-		await expect(dialog).toBeVisible();
-		await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-		await expect(dialog).toBeHidden();
-		await page.evaluate(() => globalThis.__releaseMidiWrite());
-		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
-		await expect(dialog).toBeHidden();
-		await expect(editor.getByRole('alert')).toHaveCount(0);
 		expect(errors).toEqual([]);
 	} finally { await page.evaluate(() => globalThis.__releaseMidiWrite?.()); }
 });

@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { strFromU8, unzipSync } from 'fflate';
 import { nativeSdsFixture } from '../helpers/native-sds-fixture.ts';
+import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { encodeWav } from '../../src/common/editor/wav.js';
 import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { probeNativeAudio } from './helpers/native-audio-decode-probe.js';
 import { bootEditor, chooseDropdown, chooseExportProjectFileAction, disableNativeSavePicker, downloadBytes, waitForProjectActivation,
 	openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
 
@@ -34,14 +36,14 @@ for (const format of ['sds', 'sds-open', 'opaque']) test(`native SDS ${format} r
 	});
 	const { file: original, channels } = nativeSdsFixture();
 	const file = format === 'opaque' ? new File([original], 'Reference.bin', { type: 'application/octet-stream' }) : original;
+	const bytes = Buffer.from(await file.arrayBuffer());
+	const native = (await probeNativeAudio(page, bytes, { sampleRate: 32_000, channelCount: 1, readSamples: true }))?.samples ?? null;
 	await disableNativeSavePicker(page); const editor = await bootEditor(page, '/embed/en/');
 	const originalProjectId = await editor.getAttribute('data-project-id');
-	const native = await page.evaluate(async bytes => {
-		try { const buffer = await new OfflineAudioContext(1, 1, 32_000).decodeAudioData(Uint8Array.from(bytes).buffer);
-			return [0].map(channel => [...buffer.getChannelData(channel)]); } catch { return null; }
-	}, [...new Uint8Array(await file.arrayBuffer())]);
+	const input = editor.locator(format === 'sds-open' ? '[data-aup4-input]' : '[data-import-input]');
+	const payload = { name: file.name, mimeType: format === 'sds-open' ? 'application/octet-stream' : file.type, buffer: bytes };
 	if (native === null) {
-		await editor.locator(format === 'sds-open' ? '[data-aup4-input]' : '[data-import-input]').setInputFiles({ name: file.name, mimeType: format === 'sds-open' ? 'application/octet-stream' : file.type, buffer: Buffer.from(await file.arrayBuffer()) });
+		await input.setInputFiles(payload);
 		await expect(editor.locator('[data-editor-toast="workspace-status-error"]')).toContainText('0 file(s) imported, 1 failed', { timeout: 20_000 });
 		await expect(editor).toHaveAttribute('data-clip-count', '0');
 		await expect(editor).toHaveAttribute('data-project-id', originalProjectId);
@@ -57,7 +59,7 @@ for (const format of ['sds', 'sds-open', 'opaque']) test(`native SDS ${format} r
 		expect(native[channel].slice(4800).every(value => value === 0)).toBe(true);
 	}
 	expect(error).toBeLessThan(1e-7);
-	await editor.locator(format === 'sds-open' ? '[data-aup4-input]' : '[data-import-input]').setInputFiles({ name: file.name, mimeType: format === 'sds-open' ? 'application/octet-stream' : file.type, buffer: Buffer.from(await file.arrayBuffer()) });
+	await input.setInputFiles(payload);
 	await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 60_000 });
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
 	const saving = page.waitForEvent('download'); await chooseExportProjectFileAction(page, editor);
@@ -88,10 +90,7 @@ for (const format of ['sds', 'sds-open', 'opaque']) test(`native SDS ${format} r
 		await referenceEditor.locator('[data-import-input]').setInputFiles({ name: 'Native PCM.wav', mimeType: 'audio/wav', buffer: Buffer.from(control) });
 		await expect(referenceEditor).toHaveAttribute('data-clip-count', '1');
 		const controlWave = await exportFloatWave(referencePage, referenceEditor);
-		const samples = await page.evaluate(async files => Promise.all(files.map(async bytes => {
-			const buffer = await new OfflineAudioContext(2, 1, 32_000).decodeAudioData(Uint8Array.from(bytes).buffer);
-			return [0, 1].map(channel => [...buffer.getChannelData(channel)]);
-		})), [[...wave], [...controlWave]]);
+		const samples = [wave, controlWave].map(bytes => readWavePcm(bytes).channels);
 		error = 0;
 		for (let channel = 0; channel < 2; channel++) for (let frame = 0; frame < 4800; frame++) error = Math.max(error, Math.abs(samples[0][channel][frame] - samples[1][channel][frame]));
 		expect(error).toBeLessThan(1e-7);

@@ -45,6 +45,16 @@ test('source audition scopes cache preparation without evicting other project cl
 	assert.deepEqual(harness.cache.prepared, ['pitched']);
 });
 
+test('playback reuses the inventory of an unchanged authoritative snapshot', () => {
+	const project = projectFixture();
+	const harness = createHarness(project, { immutableProject: true });
+	const previous = harness.service.projectTimePitchPairs(project);
+	assert.equal(harness.service.projectTimePitchPairs(project), previous);
+	const edited = projectFixture({ clips: [clipFixture({ pitchCents: 0 })] });
+	harness.switchProject(edited);
+	assert.deepEqual(harness.service.projectTimePitchPairs(edited), []);
+});
+
 test('playback preparation preserves history and still-playing clip caches while a replacement loads', async () => {
 	for (const managed of [false, true]) {
 		const project = projectFixture();
@@ -228,6 +238,7 @@ test('cache-aware render-engine cleanup drains every consumer and retains failur
 function createHarness(
 	initialProject: ClipTransformProject,
 	options: Readonly<{
+		immutableProject?: boolean;
 		disposeRenderEngine?: (index: number) => PromiseLike<void> | void;
 		prepareCommitted?: () => Promise<ClipTimePitchCacheEntry>;
 		resolvePlayback?: () => Promise<ClipTimePitchCacheEntry>;
@@ -266,6 +277,7 @@ function createHarness(
 		sourceResolver,
 		sourceChunkProviders,
 		getProject: () => project,
+		readImmutableProject: options.immutableProject ? () => project : undefined,
 		captureProject: (projectId) => generation.capture(projectId),
 		assertProject: (token) => generation.assertCurrent(token),
 		createBufferFromChannels: async (channels, sampleRate) => audioBufferFixture(channels, sampleRate),

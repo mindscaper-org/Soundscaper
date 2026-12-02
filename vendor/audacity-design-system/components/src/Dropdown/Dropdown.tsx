@@ -1,7 +1,8 @@
 import { iconNameToChar } from '../Icon/icon-codes.ts';
-import React, { useState, useRef, useEffect, useId } from 'react';
+import React, { useState, useRef, useEffect, useId, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme } from '../ThemeProvider';
+import { DROPDOWN_OPTION_HEIGHT, dropdownKeyboardTarget, dropdownOptionWindow, hasVirtualDropdownOptions, revealDropdownOption } from './dropdown-option-navigation';
 import '../assets/fonts/musescore-icon.css';
 import './Dropdown.css';
 
@@ -12,6 +13,8 @@ export interface DropdownOption {
 }
 
 export interface DropdownProps {
+  /** Accessible caption for a select-only combobox. */
+  ariaLabel?: string;
   /**
    * Available options
    */
@@ -48,6 +51,7 @@ export interface DropdownProps {
 
 export const Dropdown: React.FC<DropdownProps> = ({
   options,
+  ariaLabel,
   value,
   placeholder = 'Select option',
   disabled = false,
@@ -64,6 +68,10 @@ export const Dropdown: React.FC<DropdownProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const scrollActiveRowRef = useRef(true);
   const menuId = useId();
+  const search = useRef({ text: '', time: 0 });
+  const [scrollTop, setScrollTop] = useState(0);
+  const virtual = hasVirtualDropdownOptions(options);
+  const [firstOption, lastOption] = dropdownOptionWindow(options.length, virtual, scrollTop);
 
   const selectedOption = options.find((opt) => opt.value === value);
   const displayText = selectedOption ? selectedOption.label : placeholder;
@@ -90,6 +98,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
 
   const handleToggle = () => {
     if (!disabled) {
+      search.current.text = '';
       const newIsOpen = !isOpen;
       setIsOpen(newIsOpen);
       if (newIsOpen) {
@@ -114,7 +123,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (disabled) return;
+    if (disabled || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return;
 
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -141,16 +150,12 @@ export const Dropdown: React.FC<DropdownProps> = ({
       if (triggerRef.current) {
         triggerRef.current.focus();
       }
-    } else if (e.key === 'ArrowDown' && isOpen) {
-      // Only handle arrow keys when dropdown is already open
+    } else if (isOpen) {
+      const next = dropdownKeyboardTarget(options, hoveredIndex, e.key, e.timeStamp, search.current);
+      if (next === undefined) return;
       e.preventDefault();
       scrollActiveRowRef.current = true;
-      setHoveredIndex((prev) => nextEnabledOption(options, prev, 1));
-    } else if (e.key === 'ArrowUp' && isOpen) {
-      // Only handle arrow keys when dropdown is already open
-      e.preventDefault();
-      scrollActiveRowRef.current = true;
-      setHoveredIndex((prev) => nextEnabledOption(options, prev, -1));
+      setHoveredIndex(next);
     }
     // When dropdown is closed, arrow keys will be handled by parent (TabGroupField)
   };
@@ -190,14 +195,20 @@ export const Dropdown: React.FC<DropdownProps> = ({
 
   // Focus management: when dropdown opens, focus the menu
   useEffect(() => {
-    if (isOpen && menuRef.current) {
+    if (!ariaLabel && isOpen && menuRef.current) {
       menuRef.current.focus();
     }
-  }, [isOpen, menuPosition]);
+  }, [ariaLabel, isOpen, menuPosition]);
 
-  useEffect(() => {
-    if (scrollActiveRowRef.current) menuRef.current?.querySelector('.dropdown__option--hover')?.scrollIntoView({ block: 'nearest' });
-  }, [hoveredIndex, menuPosition]);
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu || !scrollActiveRowRef.current || hoveredIndex < 0) return;
+    if (virtual) {
+      setScrollTop(revealDropdownOption(menu, hoveredIndex));
+    } else {
+      menu.querySelector('.dropdown__option--hover')?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [hoveredIndex, menuPosition, virtual]);
 
   const { theme } = useTheme();
 
@@ -238,14 +249,18 @@ export const Dropdown: React.FC<DropdownProps> = ({
         type="button"
         className={`dropdown__trigger ${getStateClass()}`}
         onClick={handleToggle}
+        onBlur={ariaLabel ? () => setIsOpen(false) : undefined}
         disabled={disabled}
+        role={ariaLabel ? 'combobox' : undefined}
+        aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
+        aria-activedescendant={ariaLabel && isOpen && hoveredIndex >= firstOption && hoveredIndex < lastOption ? `${menuId}-${hoveredIndex}` : undefined}
         tabIndex={tabIndex}
       >
         <span className="dropdown__text">{displayText}</span>
-        <span className="dropdown__icon musescore-icon">{iconNameToChar('SMALL_ARROW_DOWN')}</span>
+        <span className="dropdown__icon musescore-icon" aria-hidden="true">{iconNameToChar('SMALL_ARROW_DOWN')}</span>
       </button>
 
       {isOpen && !disabled && menuPosition && createPortal(
@@ -254,9 +269,10 @@ export const Dropdown: React.FC<DropdownProps> = ({
           id={menuId}
           className="dropdown__menu"
           role="listbox"
-          aria-label={triggerRef.current?.getAttribute('aria-label') || displayText}
-          aria-activedescendant={hoveredIndex >= 0 ? `${menuId}-${hoveredIndex}` : undefined}
+          aria-label={ariaLabel || displayText}
+          aria-activedescendant={hoveredIndex >= firstOption && hoveredIndex < lastOption ? `${menuId}-${hoveredIndex}` : undefined}
           tabIndex={-1}
+          onScroll={virtual ? event => setScrollTop(event.currentTarget.scrollTop) : undefined}
           style={{
             position: 'fixed',
             top: `${menuPosition.top}px`,
@@ -272,7 +288,9 @@ export const Dropdown: React.FC<DropdownProps> = ({
             '--dropdown-option-hover-outline': theme.border.focus,
           } as React.CSSProperties}
         >
-          {options.map((option, index) => {
+          {virtual && <div aria-hidden="true" style={{ height: firstOption * DROPDOWN_OPTION_HEIGHT }} />}
+          {options.slice(firstOption, lastOption).map((option, offset) => {
+            const index = firstOption + offset;
             if (option.disabled) {
               // Render separator for disabled items
               return (
@@ -290,28 +308,26 @@ export const Dropdown: React.FC<DropdownProps> = ({
                 className={`dropdown__option ${
                   option.value === value ? 'dropdown__option--selected' : ''
                 } ${hoveredIndex === index ? 'dropdown__option--hover' : ''}`}
+                onMouseDown={ariaLabel ? event => event.preventDefault() : undefined}
                 onClick={() => handleSelect(option.value)}
                 onMouseEnter={() => { scrollActiveRowRef.current = false; setHoveredIndex(index); }}
                 onMouseLeave={() => { scrollActiveRowRef.current = false; setHoveredIndex(-1); }}
                 role="option"
                 aria-selected={option.value === value}
+                aria-posinset={virtual ? index + 1 : undefined}
+                aria-setsize={virtual ? options.length : undefined}
+                style={virtual ? { height: DROPDOWN_OPTION_HEIGHT, boxSizing: 'border-box', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } : undefined}
               >
                 {option.label}
               </div>
             );
           })}
+          {virtual && <div aria-hidden="true" style={{ height: (options.length - lastOption) * DROPDOWN_OPTION_HEIGHT }} />}
         </div>,
         document.body
       )}
     </div>
   );
 };
-
-function nextEnabledOption(options: DropdownOption[], current: number, direction: 1 | -1): number {
-  for (let index = current + direction; index >= 0 && index < options.length; index += direction) {
-    if (!options[index].disabled) return index;
-  }
-  return current;
-}
 
 export default Dropdown;

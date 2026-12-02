@@ -71,6 +71,19 @@ export interface ClipGainOptions {
 	readonly crossfadeOutRanges?: readonly FrameRange[];
 }
 
+type FadeRamp = readonly [frame: number, value: number];
+interface FadeCurve {
+	readonly duration: number;
+	readonly fadeFrames: number;
+	readonly shape: number | undefined;
+	readonly ranges: readonly FrameRange[];
+	readonly boundaries: readonly number[];
+	readonly evaluate: (frame: number) => number;
+	window?: Readonly<{ start: number; end: number; initial: number; ramps: readonly FadeRamp[] }>;
+}
+const clipFades = new WeakMap<EngineClip, { in?: FadeCurve; out?: FadeCurve }>();
+const MAXIMUM_CACHED_FADE_RAMPS = 512;
+
 export function scheduleClipGain(
 	fadeInParam: AudioParam,
 	fadeOutParam: AudioParam,
@@ -108,53 +121,63 @@ export function scheduleClipGain(
 			);
 		}
 	}
-	const fadeIn = clampFrame(clip.fadeInFrames, 0, duration);
-	const fadeOut = clampFrame(clip.fadeOutFrames, 0, duration);
-	const crossfadeInRanges = options.crossfadeInRanges || [];
-	const crossfadeOutRanges = options.crossfadeOutRanges || [];
-	const fadeInAt = (frame: number): number => evaluateClipEdgeGainAt(
-		frame, duration, fadeIn, crossfadeInRanges, 'in', clip.fadeInShape,
-	);
-	const fadeOutAt = (frame: number): number => evaluateClipEdgeGainAt(
-		frame, duration, fadeOut, crossfadeOutRanges, 'out', clip.fadeOutShape,
-	);
-	scheduleGainAutomation(fadeInParam, fadeInAt, segmentStart, segmentEnd, startTime, sampleRate, [
-		0, fadeIn, ...crossfadeInRanges.flat(),
-	]);
-	// A crossfade-out range that ends before the clip does steps straight back to
-	// unity, so the boundary one frame past its end keeps that jump from being
-	// stretched into a long ramp across whatever is left of the clip.
-	scheduleGainAutomation(fadeOutParam, fadeOutAt, segmentStart, segmentEnd, startTime, sampleRate, [
-		duration - fadeOut, duration,
-		...crossfadeOutRanges.flatMap(([start, end]) => [start, end, end + 1]),
-	]);
+	scheduleGainAutomation(fadeInParam, fadeCurve(clip, duration, 'in', options.crossfadeInRanges ?? []),
+		segmentStart, segmentEnd, startTime, sampleRate);
+	scheduleGainAutomation(fadeOutParam, fadeCurve(clip, duration, 'out', options.crossfadeOutRanges ?? []),
+		segmentStart, segmentEnd, startTime, sampleRate);
 }
 
 export { evaluateClipCrossfadeAt as crossfadeGainAt } from '../audio-clip-transition-gain.ts';
 
+function fadeCurve(clip: EngineClip, duration: number, direction: 'in' | 'out', ranges: readonly FrameRange[]): FadeCurve {
+	let entry = clipFades.get(clip);
+	if (!entry) { entry = {}; clipFades.set(clip, entry); }
+	const incoming = direction === 'in';
+	const fadeFrames = clampFrame(incoming ? clip.fadeInFrames : clip.fadeOutFrames, 0, duration);
+	const shape = incoming ? clip.fadeInShape : clip.fadeOutShape;
+	const cached = entry[direction];
+	if (cached?.duration === duration && cached.fadeFrames === fadeFrames && Object.is(cached.shape, shape)
+		&& cached.ranges.length === ranges.length && cached.ranges.every(([start, end], index) => {
+			const range = ranges[index];
+			return range?.[0] === start && range[1] === end;
+		})) return cached;
+	const owned = ranges.map(([start, end]): FrameRange => [start, end]);
+	// An early crossfade-out returns to unity one frame after its last sample.
+	const points = incoming ? [0, fadeFrames, ...owned.flat()]
+		: [duration - fadeFrames, duration, ...owned.flatMap(([start, end]) => [start, end, end + 1])];
+	const curve = { duration, fadeFrames, shape, ranges: owned,
+		boundaries: [...new Set(points.filter(Number.isFinite))].sort((left, right) => left - right),
+		evaluate: (frame: number) => evaluateClipEdgeGainAt(frame, duration, fadeFrames, owned, direction, shape) };
+	if (points.length <= MAXIMUM_CACHED_FADE_RAMPS) entry[direction] = curve;
+	else delete entry[direction];
+	return curve;
+}
+
 function scheduleGainAutomation(
 	param: AudioParam,
-	evaluate: (frame: number) => number,
+	curve: FadeCurve,
 	segmentStart: number,
 	segmentEnd: number,
 	startTime: number,
 	sampleRate: number,
-	boundaries: readonly number[],
 ): void {
-	setParam(param, evaluate(segmentStart), startTime);
-	const boundariesWithinSegment = [...new Set(boundaries
-		.filter((frame) => Number.isFinite(frame) && frame > segmentStart && frame < segmentEnd))]
-		.sort((left, right) => left - right);
-	const points: number[] = [];
-	let previous = segmentStart;
-	for (const boundary of [...boundariesWithinSegment, segmentEnd]) {
-		// Linear AudioParam ramps need intermediate points to follow a curved fade.
-		// Sample adaptively, including where an authored fade meets a crossfade.
-		addCurvedGainPoints(evaluate, previous, boundary, points, 0);
-		previous = boundary;
+	let window = curve.window;
+	if (!window || window.start !== segmentStart || window.end !== segmentEnd) {
+		const boundaries = curve.boundaries.filter(frame => frame > segmentStart && frame < segmentEnd);
+		const points: number[] = [];
+		let previous = segmentStart;
+		for (const boundary of [...boundaries, segmentEnd]) {
+			// Preserve the same adaptive samples for each clipped window.
+			addCurvedGainPoints(curve.evaluate, previous, boundary, points, 0);
+			previous = boundary;
+		}
+		window = { start: segmentStart, end: segmentEnd, initial: curve.evaluate(segmentStart),
+			ramps: points.map((frame): FadeRamp => [frame, curve.evaluate(frame)]) };
+		if (window.ramps.length <= MAXIMUM_CACHED_FADE_RAMPS) curve.window = window;
 	}
-	for (const frame of points) {
-		linearRamp(param, evaluate(frame), startTime + (frame - segmentStart) / sampleRate);
+	setParam(param, window.initial, startTime);
+	for (const [frame, value] of window.ramps) {
+		linearRamp(param, value, startTime + (frame - segmentStart) / sampleRate);
 	}
 }
 

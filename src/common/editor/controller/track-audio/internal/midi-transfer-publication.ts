@@ -4,6 +4,7 @@ import { createAddSourceCommand } from '../../../commands/factories.ts';
 import type { AudioEditorCommand } from '../../../commands/protocol.ts';
 import type { AudioSourceLeaf } from '../../../project-media-types.ts';
 import type { MidiServiceDependencies, MidiTransferSnapshot } from '../midi-service-types.ts';
+import { midiClipOnChannel } from '../../../midi-track-channels.ts';
 import { publishMidiSource } from './midi-source-publication.ts';
 import { retainedMidiSourceFrames } from './midi-source-retention.ts';
 
@@ -22,10 +23,11 @@ export async function prepareMidiTransferPublication(
 	const sources = new Map(after.sources?.map(source => [source.id, source]));
 	const commands: AudioEditorCommand[] = [];
 	for (const clip of after.clips) {
-		const data = readMidiClip(clip), owner = newOwners.get(clip.id);
-		if (!data || !owner) continue;
+		const original = readMidiClip(clip), owner = newOwners.get(clip.id);
+		if (!original || !owner) continue;
+		const data = owner.channel === undefined ? original : midiClipOnChannel(original, owner.channel);
 		const old = oldClips.get(clip.id);
-		if (old && old.sourceId === clip.sourceId && JSON.stringify(oldOwners.get(clip.id)?.instrument) === JSON.stringify(owner.instrument)) continue;
+		if (data === original && old && old.sourceId === clip.sourceId && JSON.stringify(oldOwners.get(clip.id)?.instrument) === JSON.stringify(owner.instrument)) continue;
 		const source = typeof clip.sourceId === 'string' ? sources.get(clip.sourceId) : undefined;
 		if (source?.kind !== 'audio' || !Number.isSafeInteger(source.sampleRate) || Number(source.sampleRate) < 1
 			|| !Number.isSafeInteger(source.frameCount) || Number(source.frameCount) < 1) {

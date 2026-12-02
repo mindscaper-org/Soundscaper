@@ -29,8 +29,8 @@ export const AUDACITY_EFFECT_DIALOG_COPY_BY_LOCALE = Object.freeze({
 			noiseProfileMissing: 'First capture a noise profile from a selection containing only noise.',
 			noiseProfileReady: 'Noise profile is ready.',
 			audacitySelectionHint: 'Select a track and a time range or clip.',
-			audacityProcessing: 'Processing the Audacity effect locally',
-			audacityProfileProcessing: 'Analyzing a noise profile locally',
+			audacityProcessing: 'Processing the Audacity effect',
+			audacityProfileProcessing: 'Analyzing a noise profile',
 			audacityApplied: 'Applied the Audacity effect.',
 	}),
 });

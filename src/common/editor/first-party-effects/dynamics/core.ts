@@ -29,6 +29,7 @@ export class BandCompressor {
 	private attack = 0;
 	private release = 0;
 	private threshold = 0;
+	private belowKneePower = -Infinity;
 	private slope = 0;
 	private maximum = 60;
 	constructor(private readonly rate: number) {
@@ -37,6 +38,12 @@ export class BandCompressor {
 	}
 	configure(threshold: number, ratio: number, attack: number, release: number, maximum = 60): void {
 		this.threshold = threshold;
+		// Leave a dB of room so values near the knee use the original calculation.
+		const supported = Number.isFinite(this.rate) && this.rate >= 8000 && this.rate <= 384000
+			&& Number.isFinite(threshold) && threshold >= -60 && threshold <= 0
+			&& Number.isFinite(ratio) && ratio >= 1 && Number.isFinite(maximum) && maximum >= 0
+			&& Number.isFinite(attack) && attack > 0 && Number.isFinite(release) && release > 0;
+		this.belowKneePower = supported ? 10 ** ((threshold - 4) / 10) : -Infinity;
 		this.slope = 1 - 1 / ratio;
 		if (!Object.is(attack, this.attackSeconds)) {
 			this.attack = Math.exp(-1 / (attack * this.rate));
@@ -52,9 +59,14 @@ export class BandCompressor {
 	gain(power: number): number {
 		this.energy = this.detector * this.energy + this.detectorComplement * power;
 		if ((this.slope === 0 || this.maximum === 0) && Number.isFinite(this.energy)) return 1;
-		const over = 10 * Math.log10(Math.max(1e-30, this.energy)) - this.threshold;
-		const knee = over <= -3 ? 0 : over >= 3 ? over : (over + 3) ** 2 / 12;
-		const target = Math.min(this.maximum, knee * this.slope);
+		let target = 0;
+		if (this.energy < this.belowKneePower) {
+			if (this.reduction === 0) return 1;
+		} else {
+			const over = 10 * Math.log10(Math.max(1e-30, this.energy)) - this.threshold;
+			const knee = over <= -3 ? 0 : over >= 3 ? over : (over + 3) ** 2 / 12;
+			target = Math.min(this.maximum, knee * this.slope);
+		}
 		const coefficient = target > this.reduction ? this.attack : this.release;
 		this.reduction = coefficient * this.reduction + (1 - coefficient) * target;
 		return 10 ** (-Math.min(this.maximum, this.reduction) / 20);

@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { strFromU8, unzipSync } from 'fflate';
 import { nativeIrcamFixture } from '../helpers/native-ircam-fixture.ts';
+import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { probeNativeAudio } from './helpers/native-audio-decode-probe.js';
 import { bootEditor, chooseDropdown, chooseExportProjectFileAction, disableNativeSavePicker, downloadBytes,
 	openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
 
@@ -19,11 +21,9 @@ test('native ircam retains authored48k PCM and extent through File Import, Save 
 		} });
 	});
 	const { file, channels } = nativeIrcamFixture();
-	await disableNativeSavePicker(page); const editor = await bootEditor(page, '/embed/en/');
-	const native = await page.evaluate(async bytes => {
-		try { const buffer = await new OfflineAudioContext(2, 1, 48_000).decodeAudioData(Uint8Array.from(bytes).buffer);
-			return [0, 1].map(channel => [...buffer.getChannelData(channel)]); } catch { return null; }
-	}, [...new Uint8Array(await file.arrayBuffer())]);
+	const bytes = Buffer.from(await file.arrayBuffer());
+	// Retire the probe document and its decoder before starting the editor.
+	const native = (await probeNativeAudio(page, bytes, { sampleRate: 48_000, channelCount: 2, readSamples: true }))?.samples ?? null;
 	test.skip(native === null, 'This native platform does not decode IRCAM; no decoder is added.');
 	expect(native[0].length).toBeGreaterThanOrEqual(4800); expect(native[0].length).toBeLessThan(5824);
 	let error = 0;
@@ -32,8 +32,11 @@ test('native ircam retains authored48k PCM and extent through File Import, Save 
 		expect(native[channel].slice(4800).every(value => value === 0)).toBe(true);
 	}
 	expect(error).toBeLessThan(1e-7);
-	await editor.locator('[data-import-input]').setInputFiles({ name: file.name, mimeType: file.type, buffer: Buffer.from(await file.arrayBuffer()) });
-	await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 10_000 });
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	await editor.locator('[data-import-input]').setInputFiles({ name: file.name, mimeType: file.type, buffer: bytes });
+	await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 30_000 });
+	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
 	const saving = page.waitForEvent('download'); await chooseExportProjectFileAction(page, editor);
 	const entries = unzipSync(await downloadBytes(await saving)), project = JSON.parse(strFromU8(entries['project.json']));
 	expect(project.sources[0]).toMatchObject({ sampleRate: 48_000, frameCount: 4800, channelCount: 2 });
@@ -50,10 +53,7 @@ test('native ircam retains authored48k PCM and extent through File Import, Save 
 	const wave = await readDownloadBytes(page, link);
 	expect(await inspectWavBlobPcm(new Blob([wave]))).toMatchObject({ sampleRate: 48_000, frameCount: 4800, channelCount: 2 });
 	expect(await page.evaluate(() => globalThis.__ircamNativeBuffers)).toContainEqual({ native: true, frames: 4800, channels: 2 });
-	const rendered = await page.evaluate(async bytes => {
-		const buffer = await new OfflineAudioContext(2, 1, 48_000).decodeAudioData(Uint8Array.from(bytes).buffer);
-		return [0, 1].map(channel => [...buffer.getChannelData(channel)]);
-	}, [...wave]);
+	const { channels: rendered } = readWavePcm(wave);
 	error = 0;
 	for (let channel = 0; channel < 2; channel++) for (let frame = 1000; frame < 3800; frame++) error = Math.max(error, Math.abs(rendered[channel][frame] - channels[channel][frame]));
 	expect(error).toBeLessThan(1e-6);

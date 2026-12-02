@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { midiInstrument, selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipByName, closeClipProperties, disableNativeSavePicker, downloadBytes, importFiles, openClipProperties } from './audio-editor-test-helpers.js';
 import { parseMidiFile, writeMidiFile } from '../../src/common/editor/midi-file.ts';
 import { openMidiAudioRenderer } from '../../src/common/editor/engine/midi-audio-renderer.ts';
@@ -12,7 +13,7 @@ test('Reverse and MIDI export retain a recorded FluidSynth pan trajectory', asyn
 	const clip = clipByName(editor, 'Left then right');
 	await clip.click();
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-	await editor.getByRole('combobox', { name: 'Instrument', exact: true }).selectOption('fluidsynth');
+	await selectMidiOption(page, midiInstrument(editor), 'fluidsynth');
 	const properties = await openClipProperties(page, editor, clip);
 	await properties.getByRole('switch', { name: 'Reverse', exact: true }).click();
 	await closeClipProperties(properties);

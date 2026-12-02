@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseNestedCommandAction, clipByName, importFiles } from './audio-editor-test-helpers.js';
+import { bootEditor, clipByName, getMenuItem, importFiles, openNestedCommandMenu } from './audio-editor-test-helpers.js';
 
 test('a spectral band handle keeps its first native touch adjustment', async ({ page, browserName }) => {
 	test.skip(browserName !== 'chromium', 'Native multi-touch uses the Chromium input protocol.');
@@ -10,8 +10,13 @@ test('a spectral band handle keeps its first native touch adjustment', async ({ 
 	const clip = clipByName(editor, toneA.name);
 	await clip.locator('.clip-header').click();
 	await editor.getByRole('button', { name: 'Spectrogram', exact: true }).click();
-	await chooseNestedCommandAction(page, editor, 'Select', ['Spectral', 'Spectral brush']);
+	const row = clip.locator('xpath=ancestor::div[@data-track-row]');
+	await expect(row).toHaveAttribute('data-display-mode', 'spectrogram');
+	const spectral = await openNestedCommandMenu(page, editor, 'Select', ['Spectral']);
+	await getMenuItem(spectral, 'Spectral brush').click();
+	await expect(page.getByRole('menu', { name: 'Select', exact: true })).toBeHidden();
 	const brush = editor.getByRole('button', { name: 'Spectral brush', exact: true });
+	await expect(brush).toBeVisible();
 	const surface = await brush.boundingBox();
 	expect(surface).not.toBeNull();
 	const clipBounds = await clip.boundingBox();

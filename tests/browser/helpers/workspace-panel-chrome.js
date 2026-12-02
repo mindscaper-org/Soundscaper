@@ -32,9 +32,8 @@ export function workspacePanelMenu(editor) {
 export async function openWorkspacePanelMenu(editor, panelId) {
 	const panel = editor.locator(`[data-workspace-panel="${panelId}"]`);
 	const button = workspacePanelMenuButton(panel);
-	await button.focus();
-	await expect(button).toBeFocused();
-	await button.press('Enter');
+	await expect(button).toBeVisible();
+	await button.press('Shift+F10');
 	const menu = workspacePanelMenu(editor);
 	await expect(menu).toBeVisible();
 	return menu;
@@ -47,7 +46,10 @@ export async function openWorkspacePanelMenu(editor, panelId) {
  */
 export async function closeWorkspacePanel(editor, panelId, copy = null) {
 	const menu = await openWorkspacePanelMenu(editor, panelId);
-	await menu.getByRole('menuitem', copy ? { name: copy.close, exact: true } : { name: CLOSE_MENU_LABEL }).click();
+	const close = menu.getByRole('menuitem', copy ? { name: copy.close, exact: true } : { name: CLOSE_MENU_LABEL });
+	await close.focus();
+	await expect(close).toBeFocused();
+	await close.press('Enter');
 	await expect(editor.locator(`[data-workspace-panel="${panelId}"]`)).toBeHidden();
 }
 

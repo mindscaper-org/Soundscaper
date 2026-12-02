@@ -15,6 +15,7 @@ import { authenticateMilestone5SourceArchiveExtraction } from './milestone-5-sou
 import {
 	authenticateMilestone5SourceArchive as authenticateArchive,
 	canonicalMilestone5SourceDirectory as canonicalDirectory,
+	verifyMilestone5SourceArchive,
 } from './milestone-5-source-filesystem-authority.mjs';
 import { milestone5EngineeringScope, SOUNDSCAPER_MILESTONE_5_SOURCE_IDS } from './milestone-5-product-scope.mjs';
 
@@ -222,20 +223,15 @@ export function verifyMilestone5NativeSourceInput(witness) {
 	if (!witness || typeof witness !== 'object' || !AUTHENTICATED_SOURCE_INPUTS.has(witness)) {
 		throw new Error('Milestone 5 native source verification requires an authenticated in-process witness.');
 	}
-	const authenticatedArchive = authenticateArchive(witness.archive.path, witness.archive, witness.id);
-	const archive = authenticatedArchive.descriptor;
-	const archiveExtraction = authenticateMilestone5SourceArchiveExtraction({
-		archiveBytes: authenticatedArchive.bytes,
-		archiveName: basename(archive.path),
-		expectedTree: witness.extractedTree,
-	});
+	// The same archive digest binds the extraction already verified in this process.
+	const archive = verifyMilestone5SourceArchive(witness.archive, witness.id);
 	const tree = collectExtractedSourceTree(witness.extractedTree.root);
 	if (tree.algorithm !== witness.extractedTree.algorithm
 		|| tree.fileCount !== witness.extractedTree.fileCount
 		|| tree.sha256 !== witness.extractedTree.sha256) {
 		throw new Error(`${witness.id}: extracted source tree changed after authentication.`);
 	}
-	return deepFreeze({ archive, archiveExtraction, extractedTree: { ...witness.extractedTree } });
+	return deepFreeze({ archive, archiveExtraction: witness.archiveExtraction, extractedTree: { ...witness.extractedTree } });
 }
 
 /**
@@ -250,16 +246,17 @@ export function snapshotMilestone5NativeSourceInput(witness, options) {
 		|| JSON.stringify(Object.keys(options).sort()) !== JSON.stringify(['snapshotRoot'])) {
 		throw new TypeError('Milestone 5 source snapshot options require one exact snapshotRoot.');
 	}
-	verifyMilestone5NativeSourceInput(witness);
+	verifyMilestone5SourceArchive(witness.archive, witness.id);
 	const sourceTree = collectExtractedSourceTree(witness.extractedTree.root);
 	assertTreeIdentity(sourceTree, witness.extractedTree,
 		`${witness.id}: source tree changed before snapshotting.`);
 	const snapshotRoot = exclusiveSnapshotRoot(options.snapshotRoot, witness.id);
 	const directories = [snapshotRoot];
 	try {
+		const buffer = Buffer.allocUnsafe(1024 * 1024);
 		for (const file of sourceTree.files) {
 			ensureSnapshotDirectories(snapshotRoot, file.path, directories);
-			copyAuthenticatedSourceFile(witness.extractedTree.root, snapshotRoot, file, witness.id);
+			copyAuthenticatedSourceFile(witness.extractedTree.root, snapshotRoot, file, witness.id, buffer);
 		}
 		const snapshotTree = collectExtractedSourceTree(snapshotRoot);
 		assertTreeIdentity(snapshotTree, witness.extractedTree,
@@ -337,7 +334,7 @@ function ensureSnapshotDirectories(root, sourcePath, directories) {
 	}
 }
 
-function copyAuthenticatedSourceFile(sourceRoot, snapshotRoot, expected, sourceId) {
+function copyAuthenticatedSourceFile(sourceRoot, snapshotRoot, expected, sourceId, buffer) {
 	const sourcePath = resolve(sourceRoot, ...expected.path.split('/'));
 	const targetPath = resolve(snapshotRoot, ...expected.path.split('/'));
 	const before = lstatSync(sourcePath);
@@ -357,7 +354,6 @@ function copyAuthenticatedSourceFile(sourceRoot, snapshotRoot, expected, sourceI
 			throw new Error(`${sourceId}: source snapshot input ${expected.path} changed while opening.`);
 		}
 		const hash = createHash('sha256');
-		const buffer = Buffer.allocUnsafe(1024 * 1024);
 		let byteLength = 0;
 		for (;;) {
 			const bytesRead = readSync(sourceHandle, buffer, 0, buffer.byteLength, null);

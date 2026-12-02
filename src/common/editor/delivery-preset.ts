@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { isEarLayout } from './ear/layouts.ts';
+import { readEmbedChapters, readEmbeddedChapterTrack } from './export-chapter-track.ts';
 import { MEDIA_EXPORT_FORMATS } from './media-export.js';
 import { VIDEO_EXPORT_FORMATS } from './video-export.js';
 import { captureImageExportTextV1 } from './image-export-text-v1.ts';
@@ -34,7 +35,7 @@ export const DELIVERY_PRESET_SETTINGS: Readonly<Record<DeliveryPresetKind, reado
 	audio: Object.freeze([
 		'sampleRate', 'channelMapping', 'sampleFormat', 'dither',
 		'bitRate', 'quality', 'compressionLevel', 'mode', 'chapterSource', 'includeTail', 'renderAsLoop', 'binaural', 'earLayout',
-		'loudnessNormalization', 'embedLabelChapters',
+		'loudnessNormalization', 'embedLabelChapters', 'embedChapters', 'embeddedChapterTrack',
 		/* MP3 carries Audacity's bit-rate mode plus the value each mode keeps. */
 		'bitRateMode', 'bitRatePreset', 'vbrQuality', 'averageBitRate',
 		/* Opus carries Audacity's VBR Mode. */
@@ -117,6 +118,10 @@ export function validateDeliveryPreset(value: unknown): DeliveryPreset {
 	}
 	if (kind === 'audio' && rawSettings.earLayout !== undefined && !isEarLayout(rawSettings.earLayout)) {
 		throw new DeliveryPresetError('The EBU EAR output layout is unsupported.');
+	}
+	if (kind === 'audio') {
+		readEmbedChapters(rawSettings.embedChapters);
+		readEmbeddedChapterTrack(rawSettings.embeddedChapterTrack);
 	}
 	const textWatermark = Object.hasOwn(rawSettings, 'textWatermark')
 		? captureImageExportTextV1(readClosedDomainField(rawSettings, 'textWatermark', 'Delivery preset settings')) : undefined;

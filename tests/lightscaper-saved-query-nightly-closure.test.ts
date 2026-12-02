@@ -54,11 +54,11 @@ test('the actual routed saved-query entry emits no Node or unresolved local runt
 });
 
 test('both saved-query native helpers are exact strict test roots', async () => {
-	const config = JSON.parse(await readFile(resolve(ROOT, 'tsconfig.tests.json'), 'utf8')) as { include: unknown };
+	const config = JSON.parse(await readFile(resolve(ROOT, 'config/typescript/tsconfig.tests.json'), 'utf8')) as { include: unknown };
 	assert.ok(Array.isArray(config.include));
-	for (const path of NEW_HELPERS) assert.ok(config.include.includes(path), `strict test roots omit ${path}`);
-	assert.equal(config.include.includes('tests/helpers/**/*.ts'), false);
-	assert.equal(config.include.includes('tests/**/*.ts'), false);
+	for (const path of NEW_HELPERS) assert.ok(config.include.includes(`../../${path}`), `strict test roots omit ${path}`);
+	assert.equal(config.include.includes('../../tests/helpers/**/*.ts'), false);
+	assert.equal(config.include.includes('../../tests/**/*.ts'), false);
 });
 
 function actualGraphs(): Promise<Graphs> {
@@ -90,7 +90,7 @@ async function readActualGraphs(): Promise<Graphs> {
 }
 
 async function assertAdmitted(graph: Metafile, inputs: readonly Input[]): Promise<void> {
-	const { default: config } = await import('../electron-builder.nightly-tests.config.cjs');
+	const { default: config } = await import('../config/electron/electron-builder.nightly-tests.config.cjs');
 	assert.ok(Array.isArray(config.extraResources));
 	const payload = config.extraResources.find(resource => typeof resource === 'object' && resource.to === 'nightly-tests');
 	assert.ok(payload && typeof payload === 'object' && Array.isArray(payload.filter));

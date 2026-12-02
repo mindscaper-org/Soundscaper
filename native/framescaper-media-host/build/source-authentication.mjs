@@ -22,7 +22,8 @@ const MAXIMUM_SOURCE_FILE_BYTES_BIGINT = BigInt(MAXIMUM_SOURCE_FILE_BYTES);
 export function collectExtractedSourceTree(sourceRoot) {
 	const root = canonicalDirectory(sourceRoot, 'extracted source root');
 	const files = [];
-	collectFiles(root, '', files, { totalBytes: 0, inodes: new Set() });
+	const buffer = Buffer.allocUnsafe(1024 * 1024);
+	collectFiles(root, '', files, { totalBytes: 0, inodes: new Set() }, buffer);
 	files.sort(comparePath);
 	const portablePaths = new Set();
 	for (const file of files) {
@@ -105,7 +106,7 @@ export function verifySourceAuthenticationWitness(witness) {
 	return false;
 }
 
-function collectFiles(root, prefix, files, budget) {
+function collectFiles(root, prefix, files, budget, buffer) {
 	for (const name of readdirSync(join(root, prefix)).sort(compareStrings)) {
 		if (prefix === '' && name === SOURCE_RECEIPT) continue;
 		assertPortableSourceSegment(name);
@@ -116,7 +117,7 @@ function collectFiles(root, prefix, files, budget) {
 			if (info.isSymbolicLink() || realpathSync(absolute) !== absolute) {
 				throw new Error(`Extracted source directory ${path} is not canonical.`);
 			}
-			collectFiles(root, path, files, budget);
+			collectFiles(root, path, files, budget, buffer);
 			continue;
 		}
 		if (!info.isFile() || info.isSymbolicLink() || realpathSync(absolute) !== absolute) {
@@ -130,7 +131,7 @@ function collectFiles(root, prefix, files, budget) {
 			throw new Error(`Extracted source entry ${path} is a hard-linked duplicate.`);
 		}
 		if (inode !== null) budget.inodes.add(inode);
-		const descriptor = describeCanonicalFile(absolute, path, info);
+		const descriptor = describeCanonicalFile(absolute, path, info, buffer);
 		budget.totalBytes += descriptor.byteLength;
 		if (files.length >= MAXIMUM_SOURCE_FILES || budget.totalBytes > MAXIMUM_SOURCE_TREE_BYTES) {
 			throw new Error('Extracted source tree exceeds its admission budget.');
@@ -139,7 +140,7 @@ function collectFiles(root, prefix, files, budget) {
 	}
 }
 
-function describeCanonicalFile(absolute, path, before) {
+function describeCanonicalFile(absolute, path, before, buffer) {
 	const handle = openSync(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
 	try {
 		const opened = fstatSync(handle, { bigint: true });
@@ -149,7 +150,6 @@ function describeCanonicalFile(absolute, path, before) {
 			throw new Error(`Extracted source entry ${path} changed while opening.`);
 		}
 		const hash = createHash('sha256');
-		const buffer = Buffer.allocUnsafe(1024 * 1024);
 		let byteLength = 0;
 		for (;;) {
 			const bytesRead = readSync(handle, buffer, 0, buffer.byteLength, null);

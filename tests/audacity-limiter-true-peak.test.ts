@@ -97,3 +97,18 @@ test('enabled limiter edits retain queued audio and reset clears both resampling
 	assert.equal(edited.latencyFrames, 80);
 	assert.ok(truePeakLimiterScratchBytes(50, 192_000, 32) > 5_000_000);
 });
+
+test('true peak processing reuses full and partial scratch views across blocks', context => {
+	const processor = new LimiterLiveProcessor(48_000, { ...params, limitTruePeaks: true });
+	const full = Array.from({ length: 2 }, () => new Float32Array(128));
+	const partial = Array.from({ length: 2 }, () => new Float32Array(37));
+	processor.process(full, full);
+	processor.process(partial, partial);
+	const subarray = context.mock.method(Float32Array.prototype, 'subarray');
+	for (let index = 0; index < 3; index++) {
+		processor.process(full, full);
+		processor.process(partial, partial);
+	}
+	assert.equal(subarray.mock.callCount(), 0);
+	assert.equal(processor.readAnalysis()?.frames, (128 + 37) * 4);
+});

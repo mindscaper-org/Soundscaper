@@ -23,8 +23,8 @@ test('native selected-finishing helper is exactly admitted and bundles no Node/W
 		visit(source); assert.deepEqual(entries, ['../helpers/framescaper-global-export-fixture.ts']);
 		assert.deepEqual(NIGHTLY_TEST_PAYLOAD_INPUTS.filter(input => input.source === HELPER).map(input => ({ source: input.source,
 			destination: input.destination, kind: input.kind })), [{ source: HELPER, destination: HELPER, kind: 'file' }]);
-		const config = JSON.parse(await readFile(new URL('../tsconfig.tests.json', import.meta.url), 'utf8')) as { include: string[] };
-		assert.ok(config.include.includes(HELPER));
+		const config = JSON.parse(await readFile(new URL('../config/typescript/tsconfig.tests.json', import.meta.url), 'utf8')) as { include: string[] };
+		assert.ok(config.include.includes(`../../${HELPER}`));
 		assert.equal(NIGHTLY_TEST_PAYLOAD_INPUTS.some(input => input.source === 'tests/helpers' && input.kind === 'directory'), false);
 		const bundle = await build({ absWorkingDir: ROOT, entryPoints: [fileURLToPath(new URL(entries[0]!, new URL('./browser/', import.meta.url)))], bundle: true, write: false,
 			format: 'esm', platform: 'browser', metafile: true, logLevel: 'silent' });

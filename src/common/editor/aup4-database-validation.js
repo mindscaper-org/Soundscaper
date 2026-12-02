@@ -97,7 +97,7 @@ export function validateAudacityProjectDatabase(database, options = {}) {
 			});
 			if (missingSampleBlockIds.length) issues.push({
 				level: 'warning', code: 'MISSING_LOCAL_AUDIO',
-				message: `${missingSampleBlockIds.length} referenced audio ${missingSampleBlockIds.length === 1 ? 'block is' : 'blocks are'} unavailable locally; no cloud retrieval was attempted.`,
+				message: `${missingSampleBlockIds.length} referenced audio ${missingSampleBlockIds.length === 1 ? 'block is' : 'blocks are'} unavailable on this device. No cloud retrieval was attempted.`,
 			});
 			const recovered = failures.length > 0;
 			return {

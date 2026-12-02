@@ -7,15 +7,41 @@ import {
 	audacityXmlAttribute,
 	audacityXmlChildren,
 	createAudacityXmlNode,
+	decodeAudacityBinaryXml,
+	encodeAudacityBinaryXml,
 } from '../src/common/editor/audacity-binary-xml.js';
 import { decodeAup4ProjectTree } from '../src/common/editor/aup4-conversion.js';
 import {
 	cloneAup4OpaqueProjectValue,
 	rehydrateAup4OpaqueInt64Attribute,
 } from '../src/common/editor/aup4-opaque-persistence.ts';
+import { SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE } from '../src/common/editor/audacity-binary-xml-values.ts';
 import { createAup4ProjectTree } from '../src/common/editor/aup4-profile.js';
+import { publishProjectView } from '../src/common/editor/controller/document/document-snapshot.ts';
+import { fitAudacityOpaqueBinary } from '../src/common/editor/controller/document/internal/native-project/audacity-import-opaque-budget.ts';
+import { parseScapeProjectDocument, serializeScapeProjectDocument } from '../src/common/editor/scape-project-document.ts';
+import { importSoundscaperAudacityProject } from '../src/soundscaper/editor-audacity-project-import.ts';
+import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 
 const xmlChildren = audacityXmlChildren as unknown as (node: unknown, name: string) => unknown[];
+
+test('opaque Audacity binary omissions apply consistently across the project and its native template', () => {
+	const small = { kind: 'blob', name: 'small-state', value: Uint8Array.of(1, 255) };
+	const copies = Array.from({ length: 257 }, () => ({ kind: 'blob', name: 'mirrored-state', value: Uint8Array.of(17) }));
+	const carrier = { kind: 'node', node: { name: SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE, content: [copies[256]] } };
+	const master = { kind: 'node', node: { name: 'effects', content: [] } };
+	const project = { state: [small, ...copies.slice(0, 256)], opaqueExtensions: {
+		aup4RootTemplate: { node: { content: [carrier, master] } }, aup4UnknownNodes: [carrier], aup4MasterEffectsContentIndex: 1,
+	} };
+	const { project: fitted, omission } = fitAudacityOpaqueBinary(project);
+	assert.deepEqual(fitted, { state: [small], opaqueExtensions: {
+		aup4RootTemplate: { node: { content: [master] } }, aup4UnknownNodes: [], aup4MasterEffectsContentIndex: 0,
+	} });
+	assert.equal(omission?.code, 'AUDACITY_OPAQUE_BINARY_OMITTED');
+	assert.equal(project.state.length, 257);
+	assert.equal(project.opaqueExtensions.aup4RootTemplate.node.content.length, 2);
+	assert.strictEqual(fitAudacityOpaqueBinary(fitted).project, fitted);
+});
 
 test('opaque AUP4 int64 values persist as exact JSON-safe decimals and rehydrate for export', () => {
 	const imported = {
@@ -60,4 +86,41 @@ test('AUP4 conversion persists nested int64 attributes safely and re-exports exa
 		audacityXmlAttribute(xmlChildren(rewritten, 'plugin-state')[0], 'revision'),
 		integer,
 	);
+});
+
+test('imported Audacity plug-in bytes survive immutable publication, Scape reopen, and native export', async () => {
+	const bytes = Uint8Array.of(0, 1, 128, 255);
+	const nativeEffect = createAudacityXmlNode('effect', [
+		{ kind: 'attribute', name: 'id', type: 'string', value: 'Effect_VST3_Acme_PlugIn_Path' },
+	], [{ kind: 'blob', name: 'state', value: bytes }]);
+	const rack = createAudacityXmlNode('effects', [], [{ kind: 'node', node: nativeEffect }]);
+	const native = encodeAudacityBinaryXml(createAudacityXmlNode('project', [
+		{ kind: 'attribute', name: 'version', type: 'string', value: '2.0.0' },
+		{ kind: 'attribute', name: 'audacityversion', type: 'string', value: '4.0.0' },
+	], [{ kind: 'node', node: rack }]));
+	const decoded = await decodeAup4ProjectTree(decodeAudacityBinaryXml(native.dictionary, native.document).root, async () => null);
+	const imported = importSoundscaperAudacityProject(decoded.project);
+	const published = publishProjectView(imported);
+	assert.strictEqual(publishProjectView(imported), published);
+	assert.ok(validateSoundscaperProject(published));
+	const effect = published.master.effects[0];
+	assert.ok(effect);
+	assert.equal(effect.type, 'missing');
+	const opaque = effect.opaqueAudacityNode as { node: { content: { value: unknown }[] } };
+	const state = opaque.node.content.at(-1);
+	assert.ok(state?.value instanceof Uint8Array);
+	assert.ok(Object.isFrozen(state));
+	assert.deepEqual(state.value, bytes);
+	state.value.fill(42);
+	assert.deepEqual(state.value, bytes);
+
+	const serialized = serializeScapeProjectDocument(published);
+	assert.equal(serialized, serializeScapeProjectDocument(imported));
+	const reopened = parseScapeProjectDocument(serialized);
+	assert.ok(validateSoundscaperProject(reopened));
+	const rewritten = createAup4ProjectTree(reopened);
+	const exported = encodeAudacityBinaryXml(rewritten);
+	const reparsed = decodeAudacityBinaryXml(exported.dictionary, exported.document).root;
+	const effects = xmlChildren(xmlChildren(reparsed, 'effects').at(-1), 'effect');
+	assert.deepEqual(effects[0], nativeEffect);
 });

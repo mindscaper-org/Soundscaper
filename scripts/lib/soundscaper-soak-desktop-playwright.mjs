@@ -20,7 +20,12 @@ import {
 	capturePackagedExecutableResourcesBeforeLaunch,
 } from './packaged-executable-resource-identity.mjs';
 import { seedDesktopNightlyPackagedLocale } from './desktop-nightly-tests-packaged-runtime.mjs';
-import { packagedRuntimeProductBaseURL } from '../../tests/browser/helpers/packaged-runtime-page.js';
+import {
+	packagedRuntimeProductBaseURL,
+	preparePackagedRuntimeSavingPreferences as prepareSoundscaperDesktopSoakPreferences,
+} from '../../tests/browser/helpers/packaged-runtime-page.js';
+
+export { prepareSoundscaperDesktopSoakPreferences };
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../..');
 
@@ -272,21 +277,6 @@ async function relaunchDesktopRuntime(options) {
 		}
 	} while (Date.now() < deadline);
 	throw bootstrapError('The packaged app writer leases did not become available after restart.', lastError);
-}
-
-export async function prepareSoundscaperDesktopSoakPreferences(page) {
-	// This disposable profile has no interactive owner to answer native save
-	// dialogs. Configure it before workflows close projects or quit the app.
-	await page.getByRole('menubar', { name: 'Application menu', exact: true })
-		.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-	await page.getByRole('menu', { name: 'Edit', exact: true })
-		.getByRole('menuitem', { name: /^Preferences(?:\s|$)/u }).click();
-	const preferences = page.getByRole('dialog', { name: 'Editor preferences', exact: true });
-	await preferences.getByRole('tab', { name: /General$/u }).click();
-	await preferences.getByRole('group', { name: 'Ask to save projects when closing', exact: true })
-		.getByRole('button').click();
-	await page.getByRole('option', { name: 'Off', exact: true }).click();
-	await preferences.getByRole('button', { name: 'Close', exact: true }).last().click();
 }
 
 export async function quitDesktopRuntime(runtime) {

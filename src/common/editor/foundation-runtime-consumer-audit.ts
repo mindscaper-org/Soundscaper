@@ -271,6 +271,10 @@ export const FOUNDATION_RUNTIME_TIMING_READER_EXCLUSIONS: readonly FoundationRun
 /** Non-shield importers discovered beside the owned consumer and boundary files. */
 export const FOUNDATION_RUNTIME_PROJECTION_IMPORTER_EXCLUSIONS: readonly FoundationRuntimeProjectionImporterExclusion[] = deepFreeze([
 	{
+		file: 'src/common/editor/engine/cut-preview.ts',
+		reason: 'The Cut Preview cache checks the brand of the project already admitted by the engine before retaining rendered PCM. The engine owns project projection and renders each preview range.',
+	},
+	{
 		file: 'src/common/editor/labeled-audio-regions.ts',
 		reason: 'The labeled edit adapter resolves musical label tracks before deriving command ranges; it consumes label regions for edit planning rather than runtime clip playback or media delivery.',
 	},

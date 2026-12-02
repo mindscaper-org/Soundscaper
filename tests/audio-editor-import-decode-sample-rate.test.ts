@@ -16,9 +16,11 @@ class RealtimeContextStub {
 	state = 'running';
 	destination = {};
 	decoded: ArrayBuffer[] = [];
+	stalls = false;
 
 	async decodeAudioData(encoded: ArrayBuffer): Promise<DecodedStub> {
 		this.decoded.push(encoded);
+		if (this.stalls) return new Promise(() => {});
 		return { sampleRate: this.sampleRate, length: 8 };
 	}
 
@@ -29,6 +31,7 @@ class OfflineContextStub {
 	static readonly constructedRates: number[] = [];
 	static instances: OfflineContextStub[] = [];
 	static rejectDecode = false;
+	static stalledDecodes = 0;
 	static refusedRates = new Set<number>();
 
 	sampleRate: number;
@@ -47,6 +50,10 @@ class OfflineContextStub {
 
 	async decodeAudioData(encoded: ArrayBuffer): Promise<DecodedStub> {
 		this.decoded.push(encoded);
+		if (OfflineContextStub.stalledDecodes > 0) {
+			OfflineContextStub.stalledDecodes -= 1;
+			return new Promise(() => {});
+		}
 		if (OfflineContextStub.rejectDecode) throw new Error('This offline context cannot decode audio.');
 		return { sampleRate: this.sampleRate, length: 8 };
 	}
@@ -56,6 +63,7 @@ function createStubbedEngine({ offline = true } = {}) {
 	OfflineContextStub.constructedRates.length = 0;
 	OfflineContextStub.instances = [];
 	OfflineContextStub.rejectDecode = false;
+	OfflineContextStub.stalledDecodes = 0;
 	OfflineContextStub.refusedRates = new Set();
 	const realtime = new RealtimeContextStub();
 	const engine = createAudioEditorEngine({
@@ -97,6 +105,71 @@ test('a native decode skips the offline hop when it would change nothing', async
 	}
 	assert.deepEqual(OfflineContextStub.constructedRates, [], 'an implausible rate is not pinned');
 	await engine.dispose();
+});
+
+test('a stalled small native decode opens a fresh context at the same sample rate', async context => {
+	context.mock.timers.enable({ apis: ['setTimeout'] });
+	const { engine, realtime } = createStubbedEngine();
+	context.after(async () => { await engine.dispose(); });
+	OfflineContextStub.stalledDecodes = 1;
+	const encoded = encodedBytes();
+	const decoding = engine.decodeAudioData(encoded, { sampleRate: 44_100 });
+	await new Promise<void>(resolve => setImmediate(resolve));
+	assert.equal(OfflineContextStub.instances[0]?.decoded.length, 1);
+	context.mock.timers.tick(10_000);
+	const decoded = await Promise.race([decoding, new Promise<null>(resolve => setImmediate(() => resolve(null)))]);
+	assert.ok(decoded, 'the second context can finish while the first decoder remains pending');
+	assert.equal(decoded.sampleRate, 44_100);
+	assert.deepEqual(OfflineContextStub.constructedRates, [44_100, 44_100]);
+	assert.equal(realtime.decoded.length, 0);
+	assert.equal(OfflineContextStub.instances[1]?.decoded[0]?.byteLength, encoded.byteLength);
+});
+
+test('a stalled realtime decode can retry offline at the same source clock', async context => {
+	context.mock.timers.enable({ apis: ['setTimeout'] });
+	const { engine, realtime } = createStubbedEngine();
+	context.after(async () => { await engine.dispose(); });
+	realtime.stalls = true;
+	const encoded = encodedBytes();
+	const decoding = engine.decodeAudioData(encoded, { sampleRate: 48_000 });
+	await new Promise<void>(resolve => setImmediate(resolve));
+	assert.equal(realtime.decoded.length, 1);
+	context.mock.timers.tick(10_000);
+	const decoded = await Promise.race([decoding, new Promise<null>(resolve => setImmediate(() => resolve(null)))]);
+	assert.ok(decoded, 'an offline context can finish while the same-rate realtime decoder remains pending');
+	assert.equal(decoded.sampleRate, 48_000);
+	assert.deepEqual(OfflineContextStub.constructedRates, [48_000]);
+	assert.equal(OfflineContextStub.instances[0]?.decoded[0]?.byteLength, encoded.byteLength);
+});
+
+test('a second native stall rejects without resampling the input', async context => {
+	context.mock.timers.enable({ apis: ['setTimeout'] });
+	const { engine, realtime } = createStubbedEngine();
+	context.after(async () => { await engine.dispose(); });
+	OfflineContextStub.stalledDecodes = 2;
+	const decoding = engine.decodeAudioData(encodedBytes(), { sampleRate: 44_100 });
+	const rejected = assert.rejects(decoding, { name: 'TimeoutError' });
+	await new Promise<void>(resolve => setImmediate(resolve));
+	context.mock.timers.tick(10_000);
+	await new Promise<void>(resolve => setImmediate(resolve));
+	assert.equal(OfflineContextStub.instances[1]?.decoded.length, 1);
+	context.mock.timers.tick(10_000);
+	await rejected;
+	assert.equal(realtime.decoded.length, 0);
+});
+
+test('canceling an import prevents a retry of its pending native decode', async context => {
+	const { engine, realtime } = createStubbedEngine();
+	context.after(async () => { await engine.dispose(); });
+	OfflineContextStub.stalledDecodes = 1;
+	const controller = new AbortController();
+	const decoding = engine.decodeAudioData(encodedBytes(), { sampleRate: 44_100, signal: controller.signal });
+	await new Promise<void>(resolve => setImmediate(resolve));
+	assert.equal(OfflineContextStub.instances[0]?.decoded.length, 1);
+	controller.abort();
+	await assert.rejects(decoding, { name: 'AbortError' });
+	assert.deepEqual(OfflineContextStub.constructedRates, [44_100]);
+	assert.equal(realtime.decoded.length, 0);
 });
 
 test('a browser that cannot decode at the source rate still imports the file', async () => {

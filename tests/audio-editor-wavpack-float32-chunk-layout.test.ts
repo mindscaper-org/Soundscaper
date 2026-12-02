@@ -62,6 +62,45 @@ test('WavPack Float32 layout delegates invalid planar geometry without mutating 
 	assert.deepEqual(output, before);
 });
 
+test('mono WavPack copies an unaligned frame range without per-word conversion', (context) => {
+	const input = new Uint8Array(17).subarray(1);
+	writeWords(input, [0x8000_0000, 0x7fc0_0001, 0x3f80_0000, 0xffc0_0001]);
+	const reads = context.mock.method(DataView.prototype, 'getUint32');
+	const writes = context.mock.method(DataView.prototype, 'setUint32');
+	const planar = planarFloat32Chunk(input, 1, 2, 1);
+	interleavePlanarFloat32Chunk(input.subarray(4, 12), input, 2, 2, 1, () => new Error('invalid geometry'));
+	assert.equal(reads.mock.callCount(), 0);
+	assert.equal(writes.mock.callCount(), 0);
+	reads.mock.restore();
+	writes.mock.restore();
+	assert.deepEqual(readWords(planar), [0x7fc0_0001, 0x3f80_0000]);
+	assert.deepEqual(readWords(input), [0x8000_0000, 0x7fc0_0001, 0x7fc0_0001, 0x3f80_0000]);
+});
+
+test('aligned stereo WavPack permutes words without DataView reads or writes', (context) => {
+	if (new Uint8Array(Uint32Array.of(1).buffer)[0] !== 1) return context.skip('Requires native little-endian words.');
+	const input = words([0, 0, 0x7fa0_0001, 0x8000_0000, 0xffc0_0001, 0x3f80_0000]);
+	const output = words([11, 12, 21, 22, 31, 32]);
+	const reads = context.mock.method(DataView.prototype, 'getUint32');
+	const writes = context.mock.method(DataView.prototype, 'setUint32');
+	const planar = planarFloat32Chunk(input, 1, 2, 2);
+	interleavePlanarFloat32Chunk(planar, output, 0, 2, 2, () => new Error('invalid geometry'));
+	assert.equal(reads.mock.callCount(), 0);
+	assert.equal(writes.mock.callCount(), 0);
+	reads.mock.restore();
+	writes.mock.restore();
+	assert.deepEqual(readWords(planar), [0x7fa0_0001, 0xffc0_0001, 0x8000_0000, 0x3f80_0000]);
+	assert.deepEqual(readWords(output), [0x7fa0_0001, 0x8000_0000, 0xffc0_0001, 0x3f80_0000, 31, 32]);
+});
+
+test('unaligned WavPack word layout preserves overlapping stereo views', () => {
+	const storage = new Uint8Array(25).subarray(1);
+	writeWords(storage, [1, 2, 10, 20, 77, 88]);
+	interleavePlanarFloat32Chunk(storage.subarray(0, 16), storage, 1, 2, 2, () => new Error('invalid geometry'));
+	assert.deepEqual(readWords(storage), [1, 2, 1, 10, 2, 20]);
+	assert.deepEqual(readWords(planarFloat32Chunk(storage, 1, 2, 2)), [1, 2, 10, 20]);
+});
+
 function words(values: readonly number[]): Uint8Array<ArrayBuffer> {
 	const output = new Uint8Array(values.length * Uint32Array.BYTES_PER_ELEMENT);
 	writeWords(output, values);

@@ -3,7 +3,9 @@ import { strFromU8, unzipSync } from 'fflate';
 import { libsndfileWave64Fixture } from '../helpers/libsndfile-wave64-fixture.ts';
 import { nativeWave64Fixture } from '../helpers/native-wave64-fixture.ts';
 import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
+import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { probeNativeAudio } from './helpers/native-audio-decode-probe.js';
 import { bootEditor, chooseCommandAction, chooseDropdown, chooseExportProjectFileAction, disableNativeSavePicker, downloadBytes,
 	openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
 
@@ -15,15 +17,10 @@ test('libsndfile Wave64 imports its exact 44.1 kHz source through Save Project',
 	});
 	const { file, frameCount, sampleRate, sampleAt } = libsndfileWave64Fixture();
 	const bytes = Buffer.from(await file.arrayBuffer());
-	const native = await page.evaluate(async bytes => {
-		try {
-			const buffer = await new OfflineAudioContext(2, 1, 44_100).decodeAudioData(Uint8Array.from(bytes).buffer);
-			return { frames: buffer.length, channels: buffer.numberOfChannels };
-		} catch { return null; }
-	}, [...bytes]);
+	const native = await probeNativeAudio(page, bytes, { sampleRate, channelCount: 2 });
 	test.skip(native === null, 'This native browser does not decode Wave64.');
-	expect(native?.channels).toBe(2);
-	expect(native?.frames).toBeGreaterThanOrEqual(frameCount);
+	expect(native?.channelCount).toBe(2);
+	expect(native?.frameCount).toBeGreaterThanOrEqual(frameCount);
 	await disableNativeSavePicker(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	const selecting = page.waitForEvent('filechooser');
@@ -58,13 +55,10 @@ for (const format of ['w64']) test(`native ${format} retains authored48k PCM and
 			if (buffer) globalThis.__wave64NativeBuffers.push({ native: buffer instanceof AudioBuffer, frames: buffer.length, channels: buffer.numberOfChannels });
 		} });
 	});
-	const { file: original, channels } = nativeWave64Fixture();
-	const file = original;
-	await disableNativeSavePicker(page); const editor = await bootEditor(page, '/embed/en/');
-	const native = await page.evaluate(async bytes => {
-		try { const buffer = await new OfflineAudioContext(2, 1, 48_000).decodeAudioData(Uint8Array.from(bytes).buffer);
-			return [0, 1].map(channel => [...buffer.getChannelData(channel)]); } catch { return null; }
-	}, [...new Uint8Array(await file.arrayBuffer())]);
+	const { file, channels } = nativeWave64Fixture();
+	const bytes = Buffer.from(await file.arrayBuffer());
+	// Retire the probe document and its decoder before starting the editor.
+	const native = (await probeNativeAudio(page, bytes, { sampleRate: 48_000, channelCount: 2, readSamples: true }))?.samples ?? null;
 	test.skip(native === null, 'This native platform does not decode Wave64; no decoder is added.');
 	expect(native[0].length).toBeGreaterThanOrEqual(4800); expect(native[0].length).toBeLessThan(5824);
 	let error = 0;
@@ -73,7 +67,10 @@ for (const format of ['w64']) test(`native ${format} retains authored48k PCM and
 		expect(native[channel].slice(4800).every(value => value === 0)).toBe(true);
 	}
 	expect(error).toBeLessThan(1e-7);
-	await editor.locator('[data-import-input]').setInputFiles({ name: file.name, mimeType: file.type, buffer: Buffer.from(await file.arrayBuffer()) });
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	const [chooser] = await Promise.all([page.waitForEvent('filechooser'), chooseCommandAction(page, editor, 'File', 'Import')]);
+	await chooser.setFiles({ name: file.name, mimeType: file.type, buffer: bytes });
 	// Native WebKit decoding can outlast the ordinary UI assertion window in CI.
 	await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 60_000 });
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
@@ -93,10 +90,7 @@ for (const format of ['w64']) test(`native ${format} retains authored48k PCM and
 	const wave = await readDownloadBytes(page, link);
 	expect(await inspectWavBlobPcm(new Blob([wave]))).toMatchObject({ sampleRate: 48_000, frameCount: 4800, channelCount: 2 });
 	expect(await page.evaluate(() => globalThis.__wave64NativeBuffers)).toContainEqual({ native: true, frames: 4800, channels: 2 });
-	const rendered = await page.evaluate(async bytes => {
-		const buffer = await new OfflineAudioContext(2, 1, 48_000).decodeAudioData(Uint8Array.from(bytes).buffer);
-		return [0, 1].map(channel => [...buffer.getChannelData(channel)]);
-	}, [...wave]);
+	const { channels: rendered } = readWavePcm(wave);
 	error = 0;
 	for (let channel = 0; channel < 2; channel++) for (let frame = 1000; frame < 3800; frame++) error = Math.max(error, Math.abs(rendered[channel][frame] - channels[channel][frame]));
 	expect(error).toBeLessThan(1e-6);

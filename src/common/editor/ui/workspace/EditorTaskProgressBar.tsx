@@ -12,12 +12,12 @@ export default function EditorTaskProgressBar({
 	cancelLabel: string;
 }>) {
 	const determinate = progress.value != null;
-	const percentage = determinate
-		? Math.round(Math.max(0, Math.min(1, Number(progress.value) || 0)) * 100)
-		: null;
+	const width = Math.max(0, Math.min(1, Number(progress.value) || 0)) * 100;
+	const percentage = width === 100 ? 100 : Math.min(99, Math.round(width));
 	const label = progress.label;
 
-	return (
+	return <>
+		{progress.detail && <p className="kw-audio-editor__task-progress-detail" role="status">{progress.detail}</p>}
 		<div
 			className="kw-audio-editor__task-progress"
 			data-editor-task-progress={progress.kind}
@@ -29,17 +29,17 @@ export default function EditorTaskProgressBar({
 				aria-label={label}
 				aria-valuemin={determinate ? 0 : undefined}
 				aria-valuemax={determinate ? 100 : undefined}
-				aria-valuenow={percentage ?? undefined}
+				aria-valuenow={determinate ? percentage : undefined}
 			>
 				<span
 					className="kw-audio-editor__task-progress-fill"
-					style={determinate ? { width: `${percentage}%` } : undefined}
+					style={determinate ? { width: `${width}%` } : undefined}
 				/>
 			</div>
-			{percentage != null && <output aria-label={`${label}: ${percentage}%`}>{percentage}%</output>}
+			{determinate && <span className="kw-audio-editor__task-progress-percent" aria-hidden="true">{percentage}%</span>}
 			{progress.cancellable && onCancel && (
 				<button type="button" className="kw-audio-editor__task-progress-cancel" onClick={onCancel}>{cancelLabel}</button>
 			)}
 		</div>
-	);
+	</>;
 }

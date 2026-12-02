@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
 
 for (const waitForPublication of [true, false]) test(`a note preview uses the requested pitch after PCM publication (wait:${waitForPublication})`, async ({ page }) => {
@@ -23,7 +24,7 @@ const observedMidiFactory=(dependencies)=>{const service=${factory[1]}({...depen
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const selected = panel.getByRole('combobox', { name: 'Selected note', exact: true });
-	await selected.selectOption({ index: 1 });
+	await selectMidiOption(page, selected, 1);
 	const pitch = panel.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
 	await expect(pitch).toHaveValue('60');
 	await page.evaluate(() => {
@@ -46,21 +47,20 @@ const observedMidiFactory=(dependencies)=>{const service=${factory[1]}({...depen
 	});
 	try {
 		await pitch.focus(); await pitch.press('ControlOrMeta+a'); await pitch.pressSequentially('67');
+		await pitch.press('Enter');
 		if (waitForPublication) {
-			await pitch.press('Tab');
 			await expect.poll(() => page.evaluate(() => globalThis.__midiWriteEntered)).toBe(true);
 			await page.evaluate(() => globalThis.__releaseMidiWrite());
 			await expect.poll(() => page.evaluate(() => globalThis.__midiEditPublished)).toBe(true);
-			await expect(selected.locator('option').nth(1)).toContainText('67');
+			await expect(selected).toContainText('67');
 		}
-		await panel.getByRole('button', { name: 'Preview selected note', exact: true }).click();
 		if (!waitForPublication) {
 			await expect.poll(() => page.evaluate(() => globalThis.__midiWriteEntered)).toBe(true);
 			await expect.poll(() => page.evaluate(() => globalThis.__previewVoices.length)).toBe(1);
 			expect(await page.evaluate(() => globalThis.__midiEditPublished)).toBe(false);
 			await page.evaluate(() => globalThis.__releaseMidiWrite());
 			await expect.poll(() => page.evaluate(() => globalThis.__midiEditPublished)).toBe(true);
-			await expect(selected.locator('option').nth(1)).toContainText('67');
+			await expect(selected).toContainText('67');
 		}
 		await expect.poll(() => page.evaluate(() => globalThis.__previewVoices.length)).toBe(1);
 		const voice = await page.evaluate(() => globalThis.__previewVoices[0]);

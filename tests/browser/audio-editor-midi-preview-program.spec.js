@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { midiInstrument, pianoRollGrid, selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipByName, importFiles } from './audio-editor-test-helpers.js';
 import { writeMidiFile } from '../../src/common/editor/midi-file.ts';
 import { openMidiAudioRenderer } from '../../src/common/editor/engine/midi-audio-renderer.ts';
@@ -14,8 +15,8 @@ test('selected-note audition retains the imported channel program', async ({ pag
 	await clipByName(editor, 'Saved patch').click();
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-	await panel.getByRole('combobox', { name: 'Instrument', exact: true }).selectOption('fluidsynth');
-	await panel.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, midiInstrument(editor), 'fluidsynth');
+	await selectMidiOption(page, panel.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	await page.evaluate(() => {
 		const start = AudioBufferSourceNode.prototype.start;
 		AudioBufferSourceNode.prototype.start = function (...args) {
@@ -25,7 +26,9 @@ test('selected-note audition retains the imported channel program', async ({ pag
 			return Reflect.apply(start, this, args);
 		};
 	});
-	await panel.getByRole('button', { name: 'Preview selected note', exact: true }).click();
+	await pianoRollGrid(panel).hover();
+	await page.mouse.wheel(0, -128);
+	await panel.locator('.note-rect[data-note-id="1"]').click();
 	await expect.poll(() => page.evaluate(() => Boolean(globalThis.__selectedNotePreview))).toBe(true);
 	const voice = await page.evaluate(() => globalThis.__selectedNotePreview);
 	const frames = Math.round(voice.rate * .35);

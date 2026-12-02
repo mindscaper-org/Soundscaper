@@ -120,6 +120,8 @@ const packagedTest = base.extend({
 				await coverageCollector.start();
 			}
 			const productPage = await waitForRuntimePage(context, false);
+		await productPage.locator('[data-audio-editor][data-editor-ready="true"]')
+			.waitFor({ state: 'visible', timeout: 30_000 });
 			await preparePackagedRuntimeSavingPreferences(productPage);
 			await use(Object.freeze({ baseURL, browser, executablePath, output: () => output }));
 		} finally {

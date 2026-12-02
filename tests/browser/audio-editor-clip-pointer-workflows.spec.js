@@ -94,6 +94,8 @@ test.describe('clip pointer edit workflows', () => {
 		expect(secondBeforeTrim).not.toBeNull();
 		expect(trimBox).not.toBeNull();
 		const trimWaveform = secondClip.locator('canvas.clip-body__waveform');
+		await expect.poll(() => trimWaveform.evaluate(canvas => canvas.__kwWaveformPlan
+			? canvas.getBoundingClientRect().width / canvas.__kwWaveformPlan.pixelWidth : 0)).toBeCloseTo(1, 2);
 		const waveformBeforeTrim = await trimWaveform.evaluate((canvas) => {
 			globalThis.__trimPreviewWaveformPlan = canvas.__kwWaveformPlan;
 			return {
@@ -106,14 +108,15 @@ test.describe('clip pointer edit workflows', () => {
 		await page.mouse.down();
 		await page.mouse.move(trimX - 24, trimBox.y + trimBox.height / 2, { steps: 4 });
 		await expect.poll(async () => (await secondClip.boundingBox())?.width || 0).toBeLessThan(secondBeforeTrim.width - 10);
-		const waveformDuringTrim = await trimWaveform.evaluate((canvas) => ({
+		await expect.poll(() => trimWaveform.evaluate((canvas) => canvas.__kwWaveformPlan && ({
 			reusedPlan: canvas.__kwWaveformPlan === globalThis.__trimPreviewWaveformPlan,
 			pixelsPerSample: canvas.__kwWaveformPlan.pixelsPerSample,
 			drawScale: canvas.getBoundingClientRect().width / canvas.__kwWaveformPlan.pixelWidth,
-		}));
-		expect(waveformDuringTrim.reusedPlan).toBe(false);
-		expect(waveformDuringTrim.pixelsPerSample).toBeCloseTo(waveformBeforeTrim.pixelsPerSample, 4);
-		expect(waveformDuringTrim.drawScale).toBeCloseTo(waveformBeforeTrim.drawScale, 2);
+		}))).toEqual({
+			reusedPlan: false,
+			pixelsPerSample: expect.closeTo(waveformBeforeTrim.pixelsPerSample, 4),
+			drawScale: expect.closeTo(waveformBeforeTrim.drawScale, 2),
+		});
 		await page.mouse.up();
 		await expect.poll(async () => (await firstClip.boundingBox())?.width || 0).toBeLessThan(firstBeforeTrim.width - 10);
 		await expect.poll(async () => (await secondClip.boundingBox())?.width || 0).toBeLessThan(secondBeforeTrim.width - 10);

@@ -3,7 +3,7 @@ title: "MIDI über ein Instrument wiedergeben"
 description: "Wählen Sie einen Synthesizer für MIDI-Noten und behalten Sie die bearbeitbare Darbietung."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","targetLocale":"de"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","targetLocale":"de"} -->
 
 Wählen Sie einen Synthesizer für MIDI-Noten und behalten Sie die bearbeitbare Darbietung.
 
@@ -14,13 +14,17 @@ Wählen Sie einen Synthesizer für MIDI-Noten und behalten Sie die bearbeitbare 
 ## Schritte
 
 1. Wählen Sie **Spuren > Neue Spur hinzufügen > MIDI-Spur (Beta)**, wenn Sie eine Spur benötigen.
-2. Öffnen Sie **Fenster > Piano-Roll (Beta)**. Fügen Sie Noten hinzu oder wählen Sie vorhandenes MIDI-Material aus.
-3. Wählen Sie **Instrument**. Öffnen Sie bei einem nativen Instrument **Instrument settings**, um den Klang anzupassen und eine Voreinstellung zu speichern.
+2. Öffnen Sie **Fenster > Piano-Roll (Beta)**. Klicken Sie auf eine freie Stelle im Raster, um eine Note hinzuzufügen. Um eine Note zu entfernen, klicken Sie mit der rechten Maustaste darauf oder wählen Sie sie aus und drücken Sie **Delete** (Entf). Ziehen Sie einen Balken in der Anschlagstärke-Spur, um die Anschlagstärke der Note zu ändern.
+3. Wählen Sie **Instrument** unter **Effekte** im Kopf der MIDI-Spur. Öffnen Sie bei einem nativen Instrument **Instrument settings**, um den Klang anzupassen und eine Voreinstellung zu speichern.
 4. Starten Sie die Wiedergabe, prüfen Sie Noten und Ausklang und speichern Sie das Projekt. Öffnen Sie es erneut.
 
 ## Ergebnis prüfen
 
 Das gewählte Instrument sollte zu hören sein, während die Noten in der Klavierrolle bearbeitbar bleiben. Einstellungen und Voreinstellungen des Instruments sollten beim erneuten Öffnen wiederhergestellt werden, sofern das benötigte Plug-in installiert ist.
+
+## Beim Export andere MIDI-Kanäle zuweisen
+
+Wählen Sie **Datei > Weitere Exporte > Export MIDI with channel mapping**, um den Ausgabekanal für jede Spur in der MIDI-Datei festzulegen. Bei der Wiedergabe im Projekt gelten weiterhin die bisherigen Kanalzuordnungen.
 
 ## Grenzen und Wiederherstellung
 

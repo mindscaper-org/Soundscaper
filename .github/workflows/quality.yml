@@ -51,7 +51,7 @@ jobs:
         uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
 
       - name: Pin npm
         run: npm install --global npm@12.0.1
@@ -349,6 +349,11 @@ jobs:
         timeout-minutes: 5
         run: node --import tsx --test --test-concurrency=1 tests/desktop-assistance-gpu-cmake.test.ts tests/desktop-assistance-sherpa-cmake.test.ts tests/desktop-assistance-vulkan-cmake.test.ts tests/desktop-assistance-build-process.test.ts
 
+      - name: Verify concurrent Windows policy reads from packaged Electron
+        if: runner.os == 'Windows'
+        timeout-minutes: 2
+        run: node --test --test-name-pattern="Packaged Electron completes concurrent Windows policy reads" tests/desktop-windows-managed-policy.test.ts
+
       - name: Verify durable native manifest staging
         run: node --import tsx --test tests/soundscaper-professional-native-manifest-sync.test.ts
 
@@ -416,7 +421,7 @@ jobs:
         uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
 
       - name: Pin npm
         run: npm install --global npm@12.0.1
@@ -910,8 +915,10 @@ jobs:
     env:
       SCAPE_MODULE_PLAN: .wrangler/module-plan.json
       SCAPE_BROWSER_PRODUCTS_PREPARED: '1'
-      SCAPE_FIREFOX_HEADED: '1'
+      # A private X11 display gives each worker WebGL2 and independent keyboard focus.
+      SCAPE_FIREFOX_XVFB: '1'
       LIBGL_ALWAYS_SOFTWARE: '1'
+      GALLIUM_DRIVER: llvmpipe
     steps:
       - name: Check out source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -962,7 +969,7 @@ jobs:
         run: bash scripts/ci-firefox-pulseaudio.sh
 
       - name: Require a live Firefox AudioContext clock and WebGL2
-        run: xvfb-run --auto-servernum node scripts/ci-firefox-audio-clock.mjs
+        run: node scripts/ci-firefox-audio-clock.mjs
 
       # Playwright --list evaluates spec imports that read production assets.
       - name: Download the verified website build
@@ -1025,7 +1032,7 @@ jobs:
         # A second Firefox content process can starve the live AudioContext even
         # after the PulseAudio clock probe passes. The four shard runners still
         # keep the suite parallel without competing for one runner's audio clock.
-        run: xvfb-run --auto-servernum npm run test:browser:built -- --project=firefox --suite-shard=${{ matrix.shard }}/4 --workers=${{ steps.browser-run-shape.outputs.workers }} --retries=${{ steps.browser-run-shape.outputs.retries }}
+        run: npm run test:browser:built -- --project=firefox --suite-shard=${{ matrix.shard }}/4 --workers=${{ steps.browser-run-shape.outputs.workers }} --retries=${{ steps.browser-run-shape.outputs.retries }}
 
       - name: Upload Firefox diagnostics
         if: always()

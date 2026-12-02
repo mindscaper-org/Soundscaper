@@ -76,7 +76,7 @@ export const PROCESSING_DIALOG_COPY_BY_LOCALE = Object.freeze({
 		"pluginOfflineDetails": "Processing diagnostics",
 		"manageLocalModels": "Model Manager",
 		"localAssistanceGuidedPreparing": "Preparing selected media",
-		"localAssistanceGuidedRunning": "Processing selected media locally",
+		"localAssistanceGuidedRunning": "Processing selected media",
 		"localAssistanceGuidedCompleted": "Processing finished. Review the result before applying it.",
 		"localAssistanceGuidedReviewing": "Preparing the result for review.",
 		"localAssistanceGuidedReviewReady": "Choose the results to apply.",

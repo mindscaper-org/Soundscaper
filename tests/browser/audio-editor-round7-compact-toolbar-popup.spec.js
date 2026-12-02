@@ -11,8 +11,8 @@ test('a compact toolbar popup returns keyboard focus to its reachable opener', a
 	const popup = page.getByRole('dialog', { name: 'Musical timeline', exact: true });
 	const anchoring = popup.getByRole('combobox', { name: 'Tempo anchoring', exact: true });
 	// The same published toolbar has a complete ordinary desktop keyboard control.
-	await trigger.focus();
-	await page.keyboard.press('Enter');
+	await expect(trigger).toBeVisible();
+	await trigger.press('Enter');
 	await expect(popup).toBeVisible();
 	await expect(anchoring).toBeFocused();
 	await page.keyboard.press('Escape');
@@ -25,8 +25,8 @@ test('a compact toolbar popup returns keyboard focus to its reachable opener', a
 	const menu = editor.locator('[data-chrome-drawer-toggle]');
 	await menu.click();
 	await expect(menu).toHaveAttribute('aria-expanded', 'true');
-	await trigger.focus();
-	await page.keyboard.press('Enter');
+	await expect(trigger).toBeVisible();
+	await trigger.press('Enter');
 	await expect(popup).toBeVisible();
 	await expect(anchoring).toBeFocused();
 	await page.keyboard.press('Escape');
@@ -49,8 +49,8 @@ test('a compact workspace popup keeps its expanded native toolbar opener reachab
 	await chooseNestedCommandAction(page, editor, 'View', ['Workspace', 'Audacity']);
 	const trigger = editor.locator('[data-workspace-switcher] button');
 	const popup = page.locator('.kw-audio-editor__workspace-switcher-menu');
-	await trigger.focus();
-	await page.keyboard.press('Enter');
+	await expect(trigger).toBeVisible();
+	await trigger.press('Enter');
 	await expect(popup.getByRole('menuitem', { name: 'Soundscaper', exact: true })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(popup).toHaveCount(0);
@@ -60,8 +60,8 @@ test('a compact workspace popup keeps its expanded native toolbar opener reachab
 	await waitForResponsiveEditorLayout(editor);
 	const menu = editor.locator('[data-chrome-drawer-toggle]');
 	await menu.click();
-	await trigger.focus();
-	await page.keyboard.press('Enter');
+	await expect(trigger).toBeVisible();
+	await trigger.press('Enter');
 	await expect(popup.getByRole('menuitem', { name: 'Soundscaper', exact: true })).toBeFocused();
 	await expect(menu).toHaveAttribute('aria-expanded', 'true');
 	await page.keyboard.press('Escape');

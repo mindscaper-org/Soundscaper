@@ -2,7 +2,7 @@
 
 /** Keep portable rack state, remapping copied guides and bypassing unavailable ones. */
 export function pastedAudioEffectRack(value: unknown, trackMap: Readonly<Record<string, string>>,
-	trackIds: ReadonlySet<string>): Readonly<{ effects?: readonly unknown[] }> {
+	trackIds: Pick<ReadonlySet<string>, 'has'>): Readonly<{ effects?: readonly unknown[] }> {
 	if (!Array.isArray(value)) return {};
 	return { effects: value.map((candidate: unknown) => {
 		const effect = record(candidate);

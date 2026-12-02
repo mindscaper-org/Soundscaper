@@ -21,8 +21,8 @@ export function assistanceOperationConsentOptions(request: ConsentRequest) {
 	return {
 		type: 'question',
 		title: 'Local Assistance consent',
-		message: speech ? 'Generate speech from this text locally?'
-			: 'Process this exact media selection locally?',
+		message: speech ? 'Generate speech from this text?'
+			: 'Process this exact media selection?',
 		detail: [
 			`Operation: ${request.operation}`,
 			...(selection === null ? ['Input: typed text'] : [
@@ -31,7 +31,7 @@ export function assistanceOperationConsentOptions(request: ConsentRequest) {
 			]),
 			`Model: ${request.models.map(({ modelId, version }) => `${modelId} ${version}`).join(', ') || 'none'}`,
 		].join('\n'),
-		buttons: ['Run locally', 'Cancel'],
+		buttons: ['Run', 'Cancel'],
 		defaultId: 1,
 		cancelId: 1,
 		noLink: true,

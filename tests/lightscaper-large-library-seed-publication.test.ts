@@ -198,7 +198,7 @@ test('the actual seed helper closure has exact nightly staging and package admis
 	const result = await build({ entryPoints: [fileURLToPath(new URL('./helpers/lightscaper-large-library-native-fixture.ts', import.meta.url))],
 		bundle: true, write: false, metafile: true, platform: 'browser', format: 'esm', external: ['module'], logLevel: 'silent' });
 	assert.ok(Object.keys(result.metafile.inputs).includes(entry)); assert.ok(Object.keys(result.metafile.inputs).includes(leaf));
-	const { default: config } = await import('../electron-builder.nightly-tests.config.cjs');
+	const { default: config } = await import('../config/electron/electron-builder.nightly-tests.config.cjs');
 	const resources = config.extraResources; assert.ok(Array.isArray(resources));
 	const payload = resources.find(resource => typeof resource === 'object' && resource.to === 'nightly-tests');
 	assert.ok(payload && typeof payload === 'object'); assert.ok(Array.isArray(payload.filter)); const filter = payload.filter;

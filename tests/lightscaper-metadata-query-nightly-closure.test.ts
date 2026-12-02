@@ -111,7 +111,7 @@ function closureOf(metafile: Metafile): Closure {
 }
 
 async function assertAdmitted(closure: Closure, inputs: readonly PayloadInput[]): Promise<void> {
-	const { default: config } = await import('../electron-builder.nightly-tests.config.cjs');
+	const { default: config } = await import('../config/electron/electron-builder.nightly-tests.config.cjs');
 	const resources = config.extraResources;
 	assert.ok(Array.isArray(resources));
 	const payload = resources.find(resource => typeof resource === 'object' && resource.to === 'nightly-tests');

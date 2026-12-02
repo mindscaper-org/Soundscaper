@@ -89,7 +89,7 @@ export function useAudioEditorThemeVariables() {
 
 	return useMemo(() => ({
 		'--accent': theme.accent.primary,
-		'--accent-strong': theme.background.control.button.primary.active,
+		'--accent-strong': skin === 'retro' ? theme.accent.primary : theme.background.control.button.primary.active,
 		'--accent-soft': theme.semantic.info.backgroundSubtle,
 		'--bg': theme.background.surface.default,
 		'--panel': theme.background.surface.elevated,

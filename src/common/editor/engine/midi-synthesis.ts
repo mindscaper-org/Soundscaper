@@ -65,6 +65,7 @@ export function createMidiPlaneRenderer(
 		const right = channelCount === 2 ? new Float32Array(frameCount) : undefined;
 		const visible: PreparedNote[] = [];
 		const endFrame = startFrame + frameCount;
+		let firstMixed = frameCount, endMixed = 0;
 		const visit = (node: number, left: number, right: number): void => {
 			if (left >= prepared.length || prepared[left]!.startFrame >= endFrame || ends[node]! <= startFrame) return;
 			if (right - left === 1) { visible.push(prepared[left]!); return; }
@@ -94,6 +95,8 @@ export function createMidiPlaneRenderer(
 					const winner = state.mono ? mono.winner(timeline, rangeStart) : undefined;
 					rangeEnd = winner ? Math.min(stateEnd, winner.end) : stateEnd;
 					if (winner && winner.index !== note.index) continue;
+					firstMixed = Math.min(firstMixed, rangeStart - startFrame);
+					endMixed = Math.max(endMixed, rangeEnd - startFrame);
 					for (let frame = rangeStart; frame < rangeEnd; frame += 1) {
 						const age = frame - note.startFrame;
 						const phase = (midiExpressionPhaseArea(state, frame) - onsetPhaseArea) * frequency / sampleRate;
@@ -107,8 +110,9 @@ export function createMidiPlaneRenderer(
 			}
 		}
 		const output = right ? [left, right] : [left];
-		for (const plane of output) for (let frame = 0; frame < frameCount; frame += 1) {
-			if (plane[frame] !== 0) plane[frame] = Math.tanh(plane[frame]!);
+		for (const plane of output) for (let frame = firstMixed; frame < endMixed; frame += 1) {
+			const sample = plane[frame]!;
+			if (sample !== 0) plane[frame] = Math.tanh(sample);
 		}
 		return output;
 	};

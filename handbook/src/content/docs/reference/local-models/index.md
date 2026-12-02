@@ -12,6 +12,8 @@ All published models have a downloadable native engine on supported desktop targ
 
 | Model guide | Purpose | Runtime availability | Desktop execution case |
 | --- | --- | --- | --- |
+| [VoiceFixer Speech Declipping and Restoration](/reference/local-models/voicefixer/) | speech enhancement | Downloadable; see supported platforms | `voicefixer-speech-declipping` |
+| [Basic Pitch audio to MIDI](/reference/local-models/basic-pitch/) | music transcription | Downloadable; see supported platforms | `basic-pitch-melody-chords` |
 | [Silero VAD v6](/reference/local-models/silero-vad-v6/) | voice activity detection | Downloadable; see supported platforms | `silero-voice-activity` |
 | [Parakeet TDT 0.6B v2](/reference/local-models/parakeet-tdt-0.6b-v2/) | speech recognition | Downloadable; see supported platforms | `parakeet-v2-transcript` |
 | [Parakeet TDT 0.6B v3](/reference/local-models/parakeet-tdt-0.6b-v3/) | speech recognition | Downloadable; see supported platforms | `parakeet-v3-transcript` |
@@ -42,11 +44,11 @@ On Windows, install the latest supported [Microsoft Visual C++ v14 Redistributab
 
 ## Test scope {#test-scope}
 
-The required suite covers 25 model identities in 23 execution cases: 25 published models and 0 publication candidates. Speaker diarization uses a segmentation model and an embedding model together. Subject detection uses face and object models together. SigLIP2 testing exercises its image and text networks. Each Beat This variant has a separate case.
+The required suite covers 27 model identities in 25 execution cases: 27 published models and 0 publication candidates. Speaker diarization uses a segmentation model and an embedding model together. Subject detection uses face and object models together. SigLIP2 testing exercises its image and text networks. Each Beat This variant has a separate case.
 
 The ordinary browser tests check the interface with a simulated desktop backend. The nightly-with-tests Electron package downloads verified model and runtime files before requesting real inference. Missing required runtime components are reported as failures on catalog-supported platforms. Expensive model runs are excluded from the normal browser suite. Read the report from a particular package run for its actual results; these pages describe the required checks, not a claim that every build or machine has passed.
 
-The published model artifacts total approximately **5.73 GiB** before runtime files, fixtures, temporary space, and test output. Qwen alone adds about **2.33 GiB** and requires at least **16 GiB total system memory**. Allow at least **12 GiB free memory** for the full planned run; individual operations enforce their own reservations. Models run sequentially.
+The published model artifacts total approximately **6.12 GiB** before runtime files, fixtures, temporary space, and test output. Qwen alone adds about **2.33 GiB** and requires at least **16 GiB total system memory**. Allow at least **12 GiB free memory** for the full planned run; individual operations enforce their own reservations. Models run sequentially.
 
 Audio checks reject silence, non-finite samples, and output identical to the input. Text checks require meaningful nonempty result fields. Embedding, detection, and timing checks validate their appropriate numerical structure. Exact sample values, spelling, and rankings are not used as golden outputs.
 

@@ -276,6 +276,14 @@ export function createProjectLockService(runtime: ProjectLockServiceRuntime) {
 			await discardLock(nextLock);
 			return;
 		}
+		// During an explicit claim's document check, an unsuccessful background
+		// attempt must leave the current lock identity available for the claim.
+		if (nextLock.readOnly && claimingLock === previousLock) {
+			if (availableLock) previousLock.available = null;
+			if (nextLock !== previousLock) await discardLock(nextLock);
+			if (ownsLock(projectId, previousLock)) scheduleProjectLockRecovery(projectId, previousLock);
+			return;
+		}
 		if (previousLock !== nextLock && nextLock.handoffFrom !== previousLock) previousLock.release();
 		runtime.state.projectLock = nextLock;
 		if (nextLock.readOnly) {

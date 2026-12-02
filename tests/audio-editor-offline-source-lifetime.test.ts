@@ -49,7 +49,7 @@ test('live source ended still promptly disconnects all transient signal nodes', 
 	const activeSources = new Set<AudioScheduledSourceNode>();
 	const allNodes: AudioNode[] = [];
 	await scheduleProjectClips({ context: fixture.context as unknown as BaseAudioContext,
-		project: project(), sources: new Map([['source', fixture.buffer as unknown as AudioBuffer]]),
+		project: project(.5), sources: new Map([['source', fixture.buffer as unknown as AudioBuffer]]),
 		trackInputs: new Map([['track', fixture.context.destination as unknown as AudioNode]]),
 		fromFrame: 0, toFrame: 128, contextStartTime: 0, sampleRate: 48_000,
 		reversedBuffers: new WeakMap(), sourceResolver: null, activeSources, allNodes, mode: 'live' });
@@ -63,11 +63,11 @@ test('live source ended still promptly disconnects all transient signal nodes', 
 	assert.equal(fixture.nodes.every(node => node.disconnectCount === 1), true);
 });
 
-function project(): EngineProject {
+function project(gain = 1): EngineProject {
 	return { sampleRate: 48_000, masterChannels: 2, master: { effects: [] },
 		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
 		clips: [{ id: 'clip', sourceId: 'source', timelineStartFrame: 0, sourceStartFrame: 0,
-			durationFrames: 128, sourceDurationFrames: 128 }] };
+			durationFrames: 128, sourceDurationFrames: 128, gain }] };
 }
 
 function deferred<T>() {

@@ -4,10 +4,13 @@
  */
 
 import { createBitcrusherProcessor } from './first-party-effects/bitcrusher/dsp.js';
+import { EffectPlaybackRun, effectPlaybackRunParameter } from './effect-playback-run.ts';
 
 const PROCESSOR_NAME = 'kw-audio-bitcrusher';
 
 export class BitcrusherProcessor extends (globalThis.AudioWorkletProcessor || class {}) {
+	static get parameterDescriptors() { return [effectPlaybackRunParameter]; }
+
 	constructor(options = {}) {
 		super();
 		const settings = options.processorOptions || {};
@@ -17,6 +20,8 @@ export class BitcrusherProcessor extends (globalThis.AudioWorkletProcessor || cl
 			params: settings.params || {},
 			seed: settings.seed,
 		});
+		this.playback = new EffectPlaybackRun(() => this.processor.reset(),
+			(inputs, output, frames) => this.processor.processBlock(inputs[0] || [], output, frames));
 		if (this.port) {
 			this.port.onmessage = (event) => {
 				const message = event?.data;
@@ -26,11 +31,8 @@ export class BitcrusherProcessor extends (globalThis.AudioWorkletProcessor || cl
 		}
 	}
 
-	process(inputs, outputs) {
-		const input = inputs[0] || [];
-		const output = outputs[0] || [];
-		const frames = output[0]?.length || 0;
-		if (frames > 0) this.processor.processBlock(input, output, frames);
+	process(inputs, outputs, parameters) {
+		this.playback.process(inputs, outputs[0] || [], parameters?.playbackRun);
 		return true;
 	}
 }

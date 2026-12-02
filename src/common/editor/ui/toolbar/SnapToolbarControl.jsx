@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { useCallback, useRef, useState } from 'react';
+import { Button } from '@soundscaper/design-system/Button';
 import { ContextMenu } from '@soundscaper/design-system/ContextMenu';
 import { ContextMenuItem } from '@soundscaper/design-system/ContextMenuItem';
 import { Icon } from '@soundscaper/design-system/Icon';
@@ -59,20 +60,20 @@ export default function SnapToolbarControl({ controller, snapshot, copy, run }) 
 					disabled={disabled}
 					onChange={(enabled) => setSnap({ enabled })}
 				/>
-				<button
+				<Button
 					ref={triggerRef}
-					type="button"
+					size="small"
 					className="kw-audio-editor__snap-interval"
 					data-snap-interval
 					aria-haspopup="menu"
 					aria-expanded={Boolean(position)}
 					aria-label={`${copy.snapInterval}: ${currentLabel}`}
 					disabled={disabled || !snapEnabled}
-						onClick={toggle}
+					onClick={toggle}
 				>
-					<span className="kw-audio-editor__snap-interval-label">{currentLabel}</span>
+					{currentLabel}
 					<Icon name="caret-down" size={10} />
-				</button>
+				</Button>
 				<ContextMenu
 					isOpen={Boolean(position)}
 					onClose={close}

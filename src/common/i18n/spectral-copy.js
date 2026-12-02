@@ -30,7 +30,7 @@ export const SPECTRAL_COPY_BY_LOCALE = Object.freeze({
 			selectFrequencyRange: 'Select range',
 			spectralDelete: 'Spectral Delete',
 			spectralAmplify: 'Spectral Amplify',
-			spectralProcessing: 'Processing spectral selection locally',
+			spectralProcessing: 'Processing spectral selection',
 			spectralApplied: 'Spectral edit applied.',
 	}),
 });

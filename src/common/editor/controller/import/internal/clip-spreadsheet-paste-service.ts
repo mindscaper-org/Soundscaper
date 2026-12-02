@@ -12,6 +12,7 @@ import type { ImportBusyClaim } from '../../shared/import-busy-state.ts';
 import { peakCacheKey } from '../../../source-analysis-cache.ts';
 import { isAudioEditorVideoFile } from '../../../video-media.js';
 import { resolveMediaImportVideoRoute } from './media-import-video-route.ts';
+import { setImportFileProgress } from './import-file-progress.ts';
 import {
 	EDITOR_PROJECT_TASK_SCOPE, isCurrentAssertion,
 	type EditorControllerLifetime, type EditorProjectToken,
@@ -96,7 +97,8 @@ export function createClipSpreadsheetPasteService(dependencies: ClipSpreadsheetP
 		const projectToken = dependencies.captureProject();
 		const lifetimeToken = dependencies.lifetime.capture();
 		const task = dependencies.lifetime.startTask('clip-spreadsheet-paste', { scope: EDITOR_PROJECT_TASK_SCOPE });
-		const progress = dependencies.taskProgress.begin('import', dependencies.importingLabel, null, { key: 'importing' });
+		const totalFiles = new Set(missing.map(reference => fileByReference.get(reference))).size;
+		const progress = dependencies.taskProgress.begin('import', dependencies.importingLabel, 0, { key: 'importing' });
 		progress.setCancellation(() => task.abort(new DOMException('The spreadsheet paste was cancelled.', 'AbortError')));
 		const sources: ClipSpreadsheetInsertSource[] = [];
 		const stagedSourceIds = new Set<string>();
@@ -121,6 +123,7 @@ export function createClipSpreadsheetPasteService(dependencies: ClipSpreadsheetP
 				const file = fileByReference.get(reference)!;
 				const reused = importedFiles.get(file);
 				if (reused) { resolvedSourceIds.set(reference, reused); continue; }
+				setImportFileProgress(progress, dependencies.importingLabel, importedFiles.size, totalFiles);
 				const source = await dependencies.prepareAudioSource(file, {
 					signal: task.signal,
 					onSourcePrepared: sourceId => {
@@ -137,7 +140,7 @@ export function createClipSpreadsheetPasteService(dependencies: ClipSpreadsheetP
 				sources.push(source);
 				resolvedSourceIds.set(reference, source.id);
 				importedFiles.set(file, source.id);
-				progress.update(importedFiles.size / missing.length);
+				progress.update(1);
 			}
 			assertCurrent();
 			const resolved = Object.fromEntries(resolvedSourceIds);

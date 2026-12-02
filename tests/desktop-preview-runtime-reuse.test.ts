@@ -119,11 +119,12 @@ test('publication waits for quality and tests and publishes the existing authent
 		'${{ secrets.R2_MODELS_ACCESS_KEY_ID }}');
 });
 
-test('professional harnesses use the same-run handoff or a committed snapshot without rebuilding engines', async () => {
+test('preview professional harnesses use committed snapshots independently of fresh AI runtime builds', async () => {
 	const preview = await readWorkflow('desktop-preview');
 	const caller = getJob(preview, 'professional-native-build');
-	assert.ok(dependencies(caller).includes('prepare-assistance-runtime-handoff'));
-	assert.equal(caller.with?.['assistance-runtime-handoff-artifact-prefix'], 'assistance-runtime-handoff');
+	assert.deepEqual(dependencies(caller), ['professional-native-source']);
+	assert.equal(caller.with?.['source-cache-artifact'], 'desktop-professional-native-source-cache');
+	assert.equal(caller.with?.['assistance-runtime-handoff-artifact-prefix'], undefined);
 	const reusable = await readWorkflow('soundscaper-professional-native-build');
 	const input = reusable.on.workflow_call?.inputs?.['assistance-runtime-handoff-artifact-prefix'];
 	assert.ok(input);

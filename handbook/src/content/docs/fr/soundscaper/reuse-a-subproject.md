@@ -3,18 +3,18 @@ title: "Réutiliser un projet enregistré comme audio lié"
 description: "Insérez un projet enregistré dans un autre arrangement et suivez ses modifications ultérieures."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"ff1eb7c442461290d4b0b61fc89870619cc8872f4ee2143e65283db0dc1defa9","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"ff1eb7c442461290d4b0b61fc89870619cc8872f4ee2143e65283db0dc1defa9","targetLocale":"fr"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"9f5647bcb9f4fb49517255d8aa1cde239dbb6f4f7cae1a76941c1c157d41f6ac","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"9f5647bcb9f4fb49517255d8aa1cde239dbb6f4f7cae1a76941c1c157d41f6ac","targetLocale":"fr"} -->
 
 Insérez un projet enregistré dans un autre arrangement et suivez ses modifications ultérieures.
 
 ## Avant de commencer
 
-Enregistrez le projet Soundscaper enfant dans la même bibliothèque de projets locale. Terminez d’abord son mixage. Effectuez le rendu et validez dans l’audio tout traitement actif de plug-in natif avant d’utiliser le moteur de rendu de sous-projet en arrière-plan.
+Dans l’application de bureau, enregistrez le projet enfant dans un fichier `.sscape`. Dans le navigateur, enregistrez-le dans la même bibliothèque locale de projets. Terminez d’abord son mixage. Rendez et appliquez les traitements des plug-ins natifs actifs à l’audio avant de lancer le rendu du sous-projet en arrière-plan.
 
 ## Étapes
 
-1. Ouvrez le projet parent et choisissez **Fichier > Subprojects**.
-2. Sélectionnez le projet enfant dans **Project to insert or relink**, puis choisissez **Insert subproject**. Son mix publié apparaît sur une nouvelle piste.
+1. Ouvrez le projet parent. Sur ordinateur, choisissez **Fichier > Insert subproject** et sélectionnez le fichier du projet enfant. Dans le navigateur, choisissez **Fichier > Subprojects**, sélectionnez l'enfant sous **Project to insert or relink**, puis choisissez **Insert subproject**.
+2. Le mix publié apparaît sur une nouvelle piste. Ouvrez **Fichier > Subprojects** pour gérer le lien.
 3. Sélectionnez le lien dans **Linked subprojects**, puis choisissez **Open subproject** pour modifier l’enfant. Enregistrez-le, puis revenez au parent pour écouter l’audio actualisé.
 4. Choisissez **Pin current audio** pour conserver cette version ou **Make independent audio** pour cesser de suivre le projet enfant.
 
@@ -24,4 +24,4 @@ La position du parent reste fixe lorsque l’enfant est actualisé. Après l’a
 
 ## Limites et récupération
 
-La durée publiée et la disposition des canaux restent fixes ; insérez une autre occurrence pour utiliser une autre plage. Un fichier parent portable inclut l’audio installé, mais pas le projet enfant modifiable. Transférez ce dernier séparément et utilisez **Relink to selected project**. Les liens circulaires sont refusés.
+La durée publiée et la configuration des canaux restent fixes. Ajoutez un autre placement pour utiliser une plage différente. Le fichier portable du projet parent contient l’audio intégré. Transférez le projet enfant modifiable séparément. Choisissez **Relink to project file** dans l’application de bureau ou **Relink to selected project** dans le navigateur. Les liens cycliques sont refusés.

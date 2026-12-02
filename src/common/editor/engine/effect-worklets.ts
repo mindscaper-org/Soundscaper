@@ -6,7 +6,7 @@ import { BITCRUSHER_EFFECT_TYPE } from '../first-party-effects/bitcrusher/defini
 import { isBandDynamicsEffect } from '../first-party-effects/dynamics/definition.ts';
 import { ensureBandDynamicsWorklet, isBandDynamicsWorkletLoaded } from './band-dynamics-node.ts';
 import { isStandardEffect } from '../first-party-effects/standard/definition.ts';
-import { ensureStandardEffectWorklet, isStandardEffectWorkletLoaded, ensureStandardDelayRuntime } from './standard-effect-node.ts';
+import { ensureStandardEffectWorklet, isStandardEffectWorkletLoaded, ensureStandardDelayRuntime, standardDelayNeedsRuntime } from './standard-effect-node.ts';
 import { loadParametricEqWasmModule } from '../parametric-eq/wasm-loader.js';
 import { loadPffftWasmModule } from '../pffft-wasm-loader.js';
 import { isParametricEqType, projectEffectRacks } from './project-effects.ts';
@@ -14,7 +14,7 @@ import type { EngineEffect, EngineProject } from './types.ts';
 import { ensureNativePluginRealtimeWorklet } from '../native-plugin-realtime-node.js';
 import { createAudioWorkletLoadOnce, type AudioWorkletLoadOnce } from '../audio-worklet-load-once.ts';
 import { ensureAutoTuneWorklet } from './auto-tune-node.ts';
-import { prepareAiDenoise } from './ai-denoise-node.ts';
+import { prepareAiDenoise, preloadAiDenoiseWorklet, projectUsesAiDenoise } from './ai-denoise-node.ts';
 
 const dynamicsWorklet = workletModuleLoadOnce(dynamicsWorkletModuleUrl);
 const delayWorklet = workletModuleLoadOnce(delayWorkletModuleUrl);
@@ -59,17 +59,20 @@ export function getParametricEqWasmModule(context: BaseAudioContext): WebAssembl
 export async function ensureProjectWorklets(
 	context: BaseAudioContext,
 	project: EngineProject,
-	options: Readonly<{ trackId?: unknown; includeMaster?: boolean }> = {},
+	options: Readonly<{ trackId?: unknown; includeMaster?: boolean; modulesOnly?: boolean }> = {},
 ): Promise<void> {
-	await ensureCpuProfileWorklet(context);
-	await prepareAiDenoise(context, project, options);
+	const { modulesOnly = false } = options;
+	if (!modulesOnly) {
+		await ensureCpuProfileWorklet(context);
+		await prepareAiDenoise(context, project, options);
+	}
+	const preloadAiDenoise = modulesOnly && projectUsesAiDenoise(project, options);
 	const needsDynamics = projectUsesDynamicsWorklet(project) && !dynamicsWorklet.isLoaded(context);
 	const needsDelay = projectUsesDelayWorklet(project) && !delayWorklet.isLoaded(context);
 	const needsBitcrusher = projectUsesBitcrusherWorklet(project) && !bitcrusherWorklet.isLoaded(context);
 	const needsBandDynamics = projectUsesEffect(project, isBandDynamicsEffect) && !isBandDynamicsWorkletLoaded(context);
 	const needsStandard = projectUsesEffect(project, isStandardEffect) && !isStandardEffectWorkletLoaded(context);
-	const usesStandardDelay = projectUsesEffect(project, (type, effect) => type === 'multi-tap-delay'
-		&& Number(effect.params?.pitchShift ?? 0) !== 0 && Number(effect.params?.mix ?? 1) !== 0);
+	const needsStandardDelayRuntime = !modulesOnly && projectUsesEffect(project, (type, effect) => standardDelayNeedsRuntime(type, effect.params));
 	const usesAudacity = projectUsesAudacityWorklet(project);
 	const needsAudacity = usesAudacity && !audacityReadyContexts.has(context);
 	const usesParametricEq = projectUsesParametricEqWorklet(project);
@@ -78,7 +81,7 @@ export async function ensureProjectWorklets(
 	const usesNativePlugin = projectUsesNativePluginWorklet(project);
 	const usesAutoTune = projectUsesEffect(project, type => type === 'auto-tune');
 	if (!needsDynamics && !needsDelay && !needsBitcrusher && !needsBandDynamics && !needsAudacity && !needsParametricEq
-		&& !needsParametricEqWasm && !usesNativePlugin && !needsStandard && !usesStandardDelay && !usesAutoTune) return;
+		&& !needsParametricEqWasm && !usesNativePlugin && !needsStandard && !needsStandardDelayRuntime && !usesAutoTune && !preloadAiDenoise) return;
 	if (!context.audioWorklet?.addModule || typeof globalThis.AudioWorkletNode !== 'function') {
 		if (usesAutoTune) throw new Error('This browser cannot run Automatic pitch correction in realtime.');
 		if (needsStandard) throw new Error('This browser cannot run the selected real-time effect without bypassing it.');
@@ -90,9 +93,10 @@ export async function ensureProjectWorklets(
 		return;
 	}
 	const loads: Promise<unknown>[] = [];
+	if (preloadAiDenoise) loads.push(preloadAiDenoiseWorklet(context));
 	if (usesAutoTune) loads.push(ensureAutoTuneWorklet(context));
 	if (needsStandard) loads.push(ensureStandardEffectWorklet(context));
-	if (usesStandardDelay) loads.push(ensureStandardDelayRuntime(context));
+	if (needsStandardDelayRuntime) loads.push(ensureStandardDelayRuntime(context));
 	if (needsBandDynamics) loads.push(ensureBandDynamicsWorklet(context));
 	if (usesNativePlugin) loads.push(ensureNativePluginRealtimeWorklet(context));
 	if (usesParametricEq) loads.push(ensureParametricEqWorklet(context));
@@ -107,7 +111,9 @@ export async function ensureProjectWorklets(
 		loads.push(bitcrusherWorklet.ensure(context));
 	}
 	if (needsAudacity) {
-		loads.push(ensureAudacityWorkletReady(context));
+		loads.push(modulesOnly
+			? Promise.all([loadAudacityPffftWasmModule(context), audacityWorklet.ensure(context)])
+			: ensureAudacityWorkletReady(context));
 	}
 	await Promise.all(loads);
 }

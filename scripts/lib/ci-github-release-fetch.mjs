@@ -44,7 +44,9 @@ export async function fetchGithubReleaseAsset(input, init, {
 	catch (error) {
 		if (!canFallback || init?.signal?.aborted || !isTransientCiDownloadFailure(error)) throw error;
 	}
-	if (response && (!canFallback || !TRANSIENT_STATUSES.has(response.status))) return response;
+	const expiredAssetRedirect = response?.status === 618 && response.statusText === 'jwt:expired'
+		&& response.url.startsWith('https://release-assets.githubusercontent.com/');
+	if (response && (!canFallback || (!TRANSIENT_STATUSES.has(response.status) && !expiredAssetRedirect))) return response;
 	await response?.body?.cancel().catch(() => undefined);
 	const headers = new Headers({ Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' });
 	if (token) headers.set('Authorization', `Bearer ${token}`);
@@ -60,8 +62,11 @@ export async function fetchGithubReleaseAsset(input, init, {
 		chunks.push(chunk);
 	}
 	const document = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-	const assets = Array.isArray(document?.assets) ? document.assets.filter(asset => asset?.name === release.filename
-		&& asset.browser_download_url === release.url && Number.isSafeInteger(asset.id) && asset.id > 0) : [];
+	const assets = Array.isArray(document?.assets) ? document.assets.filter(asset => {
+		if (asset?.name !== release.filename || !Number.isSafeInteger(asset.id) || asset.id <= 0) return false;
+		const published = githubReleaseDownload(asset.browser_download_url);
+		return published?.repository === release.repository && published.tag === release.tag && published.filename === release.filename;
+	}) : [];
 	if (document?.tag_name !== release.tag || assets.length !== 1) throw new Error('GitHub metadata does not identify the exact release asset.');
 	const assetHeaders = new Headers(init?.headers);
 	assetHeaders.delete('Authorization');
@@ -69,6 +74,6 @@ export async function fetchGithubReleaseAsset(input, init, {
 	assetHeaders.set('X-GitHub-Api-Version', '2022-11-28');
 	if (token) assetHeaders.set('Authorization', `Bearer ${token}`);
 	return fetchImpl(`https://api.github.com/repos/${release.repository}/releases/assets/${assets[0].id}`, {
-		...init, headers: assetHeaders, redirect: 'follow',
+		...init, headers: assetHeaders, redirect: 'follow', cache: 'no-store',
 	});
 }

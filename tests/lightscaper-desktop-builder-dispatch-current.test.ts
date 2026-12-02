@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const PUBLIC_CONFIG = './electron-builder.config.cjs';
+const PUBLIC_CONFIG = './config/electron/electron-builder.config.cjs';
 const PHOTO_CONFIG = './electron-builder.lightscaper.config.cjs';
 
 interface Configuration {

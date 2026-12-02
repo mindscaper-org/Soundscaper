@@ -12,6 +12,7 @@ export class ComplementaryCrossover {
 	private target: number;
 	private readonly smoothing: number;
 	private frequency: number;
+	private smoothingActive = true;
 
 	constructor(private readonly rate: number, channels: number, frequency: number) {
 		validateSampleRate(rate);
@@ -37,10 +38,17 @@ export class ComplementaryCrossover {
 		if (Object.is(frequency, this.frequency)) return;
 		this.target = this.design(frequency);
 		this.frequency = frequency;
+		this.smoothingActive = true;
 	}
 	tick(): void {
-		this.coefficient += this.smoothing * (this.target - this.coefficient);
-		this.feedback = 1 - 2 * this.coefficient;
+		if (!this.smoothingActive) return;
+		const next = this.coefficient + this.smoothing * (this.target - this.coefficient);
+		// The recurrence can stop changing before it reaches its exact target.
+		if (Object.is(next, this.coefficient)) this.smoothingActive = false;
+		else {
+			this.coefficient = next;
+			this.feedback = 1 - 2 * next;
+		}
 	}
 	low(input: number, channel: number): number {
 		const result = this.coefficient * (input + this.previous[channel]!)
@@ -54,6 +62,7 @@ export class ComplementaryCrossover {
 		this.state.fill(0);
 		this.coefficient = this.target;
 		this.feedback = 1 - 2 * this.coefficient;
+		this.smoothingActive = true;
 	}
 }
 

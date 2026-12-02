@@ -4,7 +4,7 @@ export const LOCAL_MODEL_MANAGER_COPY_BY_LOCALE = Object.freeze({
 	en: Object.freeze({
 		localModels: 'Local Models',
 		manageLocalModels: 'Manage Models',
-		localModelsDescription: 'Models and required engines download when you install a model. Processing runs locally on this device.',
+		localModelsDescription: 'Models and required engines download when you install a model. Processing runs on this device.',
 		localModelsLoading: 'Loading local models',
 		localModelsLoadError: 'Local models could not be loaded.',
 		localModelsOperationError: 'The local-model operation failed.',

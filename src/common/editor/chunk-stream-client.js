@@ -12,6 +12,10 @@ import { provideChunkStreamStorageChunk } from './chunk-stream-source-read.ts';
 let nextStreamId = 1;
 
 export class ChunkStreamClient {
+	// Cancel and reconfigure travel in order on one control port. Packet traffic
+	// is fenced by stream ID and uses a fresh channel for each open.
+	reusableOutputNodes = true;
+
 	constructor(options = {}) {
 		this.workerFactory = options.workerFactory || defaultWorkerFactory;
 		this.messageChannelFactory = options.messageChannelFactory || (() => new MessageChannel());

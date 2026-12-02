@@ -173,6 +173,24 @@ action. Cache identities bind the runner image, architecture, Node/npm versions,
 lockfile, package patches, and installation policy. A restored tree is checked
 before use; Windows admits absolute workspace junctions only to the exact
 checkout workspace. Missing or damaged trees fall back to `npm ci`.
+Only the fresh-install path restores the npm download cache. A cold install
+saves that cache for subsequent runs.
+
+Native source jobs provision and authenticate the pinned archives before
+uploading them. Each receiving runner reconstructs and verifies the extracted
+trees locally. Framescaper package audits add the six media source archives to
+the shared professional-native sources.
+Untagged Framescaper nightlies require the authenticated professional audio
+plug-in peer. The legacy helper addon, media host, and OpenFX host may be absent
+when the source-bound manifests still declare them `ci-generated` and the
+installed package contains no corresponding payload. Tagged package audits
+require the full built payload closure.
+
+In **Desktop preview and nightly**, the professional-native self-test harness
+uses committed authenticated AI runtime snapshots. This lets the native matrix
+start as soon as its verified source cache is available. Packaging waits for
+the native test results and the published AI runtime handoffs from the current
+run.
 
 Pinned GitHub release downloads can recover from a failing public download URL
 through the official release-asset API. The fallback selects the exact tag,
@@ -198,10 +216,16 @@ that gate except the Node suite.
 
 Desktop preview and nightly split that static gate into four independent jobs:
 lint, type checks, architecture/audits, and product site builds. The `quality`
-aggregate requires every job to succeed before Node tests and distribution
-consumers proceed, and forwards the build's product release scope. The build
-job also checks its emitted transfer documents and prepares the single shared
-desktop test runtime. Browser testing and combined coverage remain in Quality.
+aggregate requires every job to succeed and forwards the build's product
+release scope. The build job checks its emitted transfer documents and prepares
+the shared desktop test runtime. Once that job succeeds, the Node shards can
+run alongside the other static checks. Distribution consumers require both
+the aggregate and the Node tests to pass. Flatpak can start after the audited
+Linux packages are ready, and release inventory waits for both package matrices
+and Flatpak. Browser testing and combined coverage remain in Quality.
+
+CI shares a pool of 20 runners. A single Desktop preview and nightly run can
+request up to 18 concurrently, including the reusable native and AI jobs.
 
 Handbook checks, builds, browser workflows and publication run separately in
 the **Handbook** workflow, weekly on Monday at 04:43 UTC or manually on `main`.
@@ -221,6 +245,10 @@ Playwright stays pinned to 1.64.1 while its Firefox file-chooser interception
 [reports cancellation before selection](https://github.com/microsoft/playwright/issues/43994).
 Verify both selection and cancellation through Generate > Add Images before
 updating the pin; application cancellation handlers must still honor real cancellation.
+
+Quality runs Firefox with a private Xvfb display for each worker's browser.
+The preflight uses the same launcher to verify WebGL2, PulseAudio clock progress,
+and independent keyboard focus across two browsers.
 
 `check-all` schedules up to four checks or test shards at once. It splits lint
 using the existing eight lint shards, Node suites across five execution slots,

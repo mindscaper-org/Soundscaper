@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
 
 const note = 'T1 V0 P60 U0.5 L100\n';
@@ -14,7 +15,7 @@ for (const clock of [anchor]) test(`a later Allegro ${clock.trim()} refuses prio
 	await importFiles(editor, [{ name: 'Anchored Piano.gro', mimeType: 'text/plain', buffer: Buffer.from('#track 0 Piano\n' + clock + note) }]);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const group = editor.getByRole('group', { name: 'Note editor', exact: true });
-	await group.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, group.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	await expect(group.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true })).toHaveValue('1');
 	await expect(group.getByRole('spinbutton', { name: 'Note duration (seconds)', exact: true })).toHaveValue('0.5');
 });

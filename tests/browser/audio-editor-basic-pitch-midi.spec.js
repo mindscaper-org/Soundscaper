@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test, createWavFixture } from './audio-editor-test-fixtures.js';
+import { selectMidiOption, expectMidiOptionCount } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseCommandAction, clipByName, collectClientErrors, importFiles } from './audio-editor-test-helpers.js';
 import { completeMilestone7Run, installMilestone7LocalAssistanceFixture, milestone7FixtureSnapshot } from './helpers/milestone-7-local-assistance.js';
 
@@ -28,8 +29,8 @@ test('Basic Pitch advanced processing reviews notes and creates an undoable MIDI
 	await expect(clipByName(editor, 'Basic Pitch')).toBeVisible();
 	await chooseCommandAction(page, editor, 'Window', 'Piano roll (beta)');
 	const notes = editor.getByRole('combobox', { name: 'Selected note', exact: true });
-	await expect(notes.getByRole('option')).toHaveCount(4);
-	await notes.selectOption({ index: 2 });
+	await expectMidiOptionCount(page, notes, 4);
+	await selectMidiOption(page, notes, 2);
 	await expect(editor.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true })).toHaveValue('64');
 	await chooseCommandAction(page, editor, 'Edit', 'Undo');
 	await expect(clipByName(editor, 'Basic Pitch')).toHaveCount(0);

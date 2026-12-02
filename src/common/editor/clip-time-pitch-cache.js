@@ -23,10 +23,9 @@ import {
 	CLIP_TIME_PITCH_CACHE_SCHEMA_VERSION,
 	cacheSourceIdForKey,
 	clipNeedsTimePitchRender,
-	deriveClipTimePitchCachePlan,
 	describeClipTimePitchRender,
 } from './clip-time-pitch-cache-plan.js';
-import { linkedSourceContentDigest } from './linked-source-cache-content.ts';
+import { prepareClipTimePitchPlan } from './clip-time-pitch-plan-cache.ts';
 import { ClipTimePitchCacheSessionFence } from './clip-time-pitch-cache-session.ts';
 import { createClipTimePitchPlaybackResolver } from './clip-time-pitch-playback-resolver.ts';
 import { prepareClipTimePitchWorkingInput } from './clip-time-pitch-working-clock.ts';
@@ -94,6 +93,7 @@ export class ClipTimePitchRenderCacheCoordinator {
 		this.onWarning = typeof options.onWarning === 'function' ? options.onWarning : null;
 		this.committedByKey = new Map();
 		this.lastCommittedByClip = new Map();
+		this.playbackResolver = createClipTimePitchPlaybackResolver(this.lastCommittedByClip, clipNeedsTimePitchRender);
 		this.desiredByClip = new Map();
 		this.requestSequence = 0;
 		this.inFlight = new Map();
@@ -113,12 +113,8 @@ export class ClipTimePitchRenderCacheCoordinator {
 		});
 	}
 
-	async plan(clip, source, options = {}) {
-		return deriveClipTimePitchCachePlan(clip, source, {
-			...options,
-			sourceContentSha256: await linkedSourceContentDigest(this.store, source, options.signal),
-			maximumOutputBytes: options.maximumOutputBytes ?? this.maximumOutputBytes,
-		});
+	plan(clip, source, options = {}) {
+		return prepareClipTimePitchPlan(this.store, clip, source, options, this.maximumOutputBytes);
 	}
 
 	/**
@@ -211,7 +207,7 @@ export class ClipTimePitchRenderCacheCoordinator {
 	retainClipIds(clipIds) {
 		const retained = new Set(Array.from(clipIds || [], String));
 		for (const clipId of this.lastCommittedByClip.keys()) {
-			if (!retained.has(clipId)) this.lastCommittedByClip.delete(clipId);
+			if (!retained.has(clipId) && this.lastCommittedByClip.delete(clipId)) this.playbackResolver.invalidate();
 		}
 		for (const clipId of this.desiredByClip.keys()) {
 			if (!retained.has(clipId)) this.desiredByClip.delete(clipId);
@@ -235,6 +231,7 @@ export class ClipTimePitchRenderCacheCoordinator {
 		this.inFlight.clear();
 		this.committedByKey.clear();
 		this.lastCommittedByClip.clear();
+		this.playbackResolver.invalidate();
 		this.desiredByClip.clear();
 		this.residentChannelsByKey.clear();
 		this.residentChannelBytes = 0;
@@ -270,6 +267,7 @@ export class ClipTimePitchRenderCacheCoordinator {
 		// The committed source on disk is canonical. Keeping planar output beside
 		// an AudioBuffer doubles the cache's resident PCM without helping playback.
 		this.#releaseResidentChannels(entry);
+		if (entry.audioBuffer !== buffer) this.playbackResolver.invalidate();
 		entry.audioBuffer = buffer;
 		return entry;
 	}
@@ -279,7 +277,7 @@ export class ClipTimePitchRenderCacheCoordinator {
 	 * substituted; unresolved clips continue through the engine's normal Map.
 	 */
 	createEngineSourceResolver() {
-		return createClipTimePitchPlaybackResolver(this.lastCommittedByClip, clipNeedsTimePitchRender);
+		return this.playbackResolver.resolver;
 	}
 
 	dispose() {
@@ -383,6 +381,7 @@ export class ClipTimePitchRenderCacheCoordinator {
 	#publishForClip(clipId, sequence, entry) {
 		const previous = this.lastCommittedByClip.get(clipId);
 		if (previous && previous.sequence > sequence) return;
+		if (previous?.entry !== entry) this.playbackResolver.invalidate();
 		this.lastCommittedByClip.set(clipId, { sequence, entry });
 		this.#discardUnreferencedEntries();
 	}

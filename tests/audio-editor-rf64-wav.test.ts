@@ -9,6 +9,21 @@ import {
 
 const UINT32_MAX = 0xffff_ffff;
 
+test('undithered WAV16 writes signed little-endian PCM without per-sample DataView calls', (context) => {
+	if (new Uint8Array(Uint16Array.of(1).buffer)[0] !== 1) return context.skip('Requires native little-endian words.');
+	const encoder = createWavStreamEncoder({ channelCount: 2, totalFrames: 4, bitDepth: 16, dither: false,
+		random: () => { throw new Error('dither must not consume randomness'); } });
+	const writes = context.mock.method(DataView.prototype, 'setInt16');
+	const first = encoder.write([Float32Array.of(-2, -0.5), Float32Array.of(2, 0.5)]);
+	const second = encoder.write([Float32Array.of(Number.NaN, Number.POSITIVE_INFINITY), Float32Array.of(-0, -1.5 / 32768)]);
+	assert.equal(writes.mock.callCount(), 0);
+	assert.deepEqual(first, Uint8Array.of(0, 128, 255, 127, 0, 192, 0, 64));
+	assert.deepEqual(second, Uint8Array.of(0, 0, 0, 0, 0, 0, 255, 255));
+	const encoded: unknown = encoder.finalize();
+	assert.ok(encoded instanceof Uint8Array);
+	assert.deepEqual(encoded.subarray(44), Uint8Array.of(...first, ...second));
+});
+
 test('WAV layout switches from RIFF to RF64 immediately after the exact RIFF size boundary', () => {
 	const exactFrames = Math.floor((UINT32_MAX - 36) / 2);
 	assert.equal(Number.isInteger(exactFrames), true);

@@ -101,7 +101,7 @@ async function confirmWorkflow(dialog, window, request, stages) {
 				`${stageId}: ${modelId} ${version}`).join(', ') || 'none'}`,
 			`Outputs: ${request.outputs.map(({ stageId, slotId }) => `${stageId}: ${slotId}`).join(', ')}`,
 		].join('\n'),
-		buttons: ['Run workflow locally', 'Cancel'],
+		buttons: ['Run workflow', 'Cancel'],
 		defaultId: 1,
 		cancelId: 1,
 		noLink: true,

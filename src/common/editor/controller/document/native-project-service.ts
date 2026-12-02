@@ -97,7 +97,7 @@ export function createNativeProjectService(runtime: NativeProjectServiceRuntime)
 		nativeProjectProgressMessage,
 		openAudacityProject,
 		openAup4, openDawproject: dawproject.openDawproject, saveDawproject: dawproject.saveDawproject, openSesx: sesx.openSesx,
-		openScape,
+		openScape, readSubprojectScape,
 		retireClosedScapeArchives,
 		openInterchange: interchange.openInterchange,
 		rememberAup4CompatibilityReport,
@@ -155,6 +155,19 @@ export function createNativeProjectService(runtime: NativeProjectServiceRuntime)
 			if (archive.cleanup) releases.push(archive.cleanup());
 		}
 		await Promise.all(releases);
+	}
+
+	async function readSubprojectScape(file: NativeScapeProjectFile, readDocumentOnly: boolean, externalSignal?: AbortSignal) {
+		runtime.lifetime.assertActive();
+		const owner = runtime.lifetime.signal;
+		const signal = owner && externalSignal ? AbortSignal.any([owner, externalSignal]) : owner ?? externalSignal ?? new AbortController().signal;
+		return await runtime.importScapeProject(file, runtime.store, {
+			readDocumentOnly, stageForRead: !readDocumentOnly, recover: false,
+			collision: 'copy', signal,
+			resolveExternalMedia: runtime.fileService.externalMediaResolver?.(file), decodeExternalAudio: runtime.decodeExternalAudio,
+			confirmFileSizeWarning: runtime.confirmFileSizeWarning,
+			estimateStorageForPreflight: (bytes, operation) => runtime.estimateStorageForPreflight(bytes, operation, signal),
+		});
 	}
 
 	async function openScape(
@@ -342,9 +355,13 @@ export function createNativeProjectService(runtime: NativeProjectServiceRuntime)
 				},
 			});
 			assertOwnership(operation.task, operation.projectToken);
-			importedProject = runtime.adaptAudacityProject
+			const adapted = runtime.adaptAudacityProject
 				? await runtime.adaptAudacityProject(decoded.project)
 				: runtime.loadProject(decoded.project).project;
+			const { fitAudacityOpaqueBinary } = await import('./internal/native-project/audacity-import-opaque-budget.ts');
+			const { project, omission } = opened.readOnly ? { project: adapted, omission: null } : fitAudacityOpaqueBinary(adapted);
+			importedProject = project;
+			assertOwnership(operation.task, operation.projectToken);
 			const decodedBytes = decoded.sampleBlockStorage?.pcmBytes ?? (streaming
 				? importedProject.sources.filter((source) => isAudioMediaKind(source.kind)).reduce(
 					(total, source) => total + runtime.sourcePcmBytes(source as NativeProjectAudioSource), 0)
@@ -395,14 +412,15 @@ export function createNativeProjectService(runtime: NativeProjectServiceRuntime)
 				? rawCompatibilityValue as Readonly<Record<string, unknown>>
 				: {};
 			const compatibilityReport = rememberAup4CompatibilityReport(
-				{ ...rawCompatibilityReport, format: 'audacity-project', sourceGeneration },
+				{ ...rawCompatibilityReport, format: 'audacity-project', sourceGeneration,
+					...(omission ? { counts: null, items: [...(Array.isArray(rawCompatibilityReport.items) ? rawCompatibilityReport.items : []), omission] } : {}) },
 				'open',
 				importedProject.id,
 			);
 			const validationWarnings = compatibilityIssues
 				.filter((issue) => issue.level === 'warning')
 				.map((issue) => issue.message || '');
-			const allWarnings = [...validationWarnings, ...(decoded.warnings || [])].filter(Boolean);
+			const allWarnings = [...validationWarnings, ...(decoded.warnings || []), ...(omission ? [omission.message] : [])].filter(Boolean);
 			publishAup4OpenStatus(runtime, opened.readOnly, readOnlyIssue, allWarnings);
 			return Object.freeze({
 				project: importedProject,

@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { addNode, connect, getTransientNodes, releaseTransientNodes, type AudioNodeArray } from './audio-node-utils.ts';
+import { addNode, getTransientNodes, releaseTransientNodes, type AudioNodeArray } from './audio-node-utils.ts';
 import { longSourceError, throwIfAborted } from './async-utils.ts';
-import { createClipGainChain, createReversedChunkSource, type ClipGainChain } from './clip-scheduler-chunk-sources.ts';
+import { connectLiveClipGainChain, createReversedChunkSource } from './clip-scheduler-chunk-sources.ts';
+import { acquireClipStreamWorklet, releaseClipStreamWorklet } from './clip-stream-worklet-pool.ts';
 import { clipStart } from './buffer-math.ts';
 import { scheduleClipGain } from './clip-gain.ts';
 import type { ClipSchedulePlan } from './clip-schedule-plan.ts';
@@ -234,20 +235,21 @@ export async function prepareLiveChunkPlan({
 		};
 	}
 	let node: AudioWorkletNode | null = null;
-	let chain: ClipGainChain | null = null;
 	let handle: ChunkStreamHandle | null = null;
 	let sourceControl: AudioScheduledSourceNode | null = null;
+	const reuseWorklet = chunkStreamClient.reusableOutputNodes === true
+		&& streamQueuePackets === null && streamPrebufferPackets === null;
 	try {
 		throwIfAborted(signal);
-		node = await chunkAudioNodeFactory(context, {
+		node = reuseWorklet ? await acquireClipStreamWorklet(context, chunkAudioNodeFactory, provider.channelCount)
+			: await chunkAudioNodeFactory(context, {
 			channelCount: provider.channelCount,
 			...(streamQueuePackets === null ? {} : { maxQueuePackets: streamQueuePackets }),
 			...(streamPrebufferPackets === null ? {} : { prebufferPackets: streamPrebufferPackets }),
 		});
-		throwIfAborted(signal);
 		addNode(transientNodes, node);
-		chain = createClipGainChain(context, plan.trackInput, transientNodes);
-		connect(node, chain.input);
+		throwIfAborted(signal);
+		const chain = connectLiveClipGainChain(context, node, plan.trackInput, transientNodes);
 		handle = chunkStreamClient.open({
 			source: provider,
 			...streamRange,
@@ -262,18 +264,22 @@ export async function prepareLiveChunkPlan({
 		});
 		void handle.ready.catch(() => undefined);
 		void handle.primed.catch(() => undefined);
-		void handle.done.catch(() => undefined);
+		const activeNode = node;
+		const release = (reusable: boolean): void => {
+			if (sourceControl) activeSources.delete(sourceControl);
+			releaseTransientNodes(transientNodes, [activeNode]);
+			if (reuseWorklet) releaseClipStreamWorklet(context, chunkAudioNodeFactory, provider.channelCount, activeNode, reusable);
+		};
+		void handle.done.then(() => release(true), (error: unknown) => release(error instanceof Error && error.name === 'AbortError'));
 		await handle.primed;
 		throwIfAborted(signal);
 		const activeHandle = handle;
-		const activeNode = node;
 		const activeChain = chain;
 		sourceControl = {
 			stop(): void { activeHandle.cancel(); },
 			disconnect(): void { activeNode.disconnect(); },
 		};
 		activeSources.add(sourceControl);
-		const scheduledNodes = [node, chain.fadeInGain, chain.fadeOutGain, chain.clipGain];
 		let preparedStartTime: number | null = null;
 		const prepareStart = (contextStartTime: number, fromFrame: number, sampleRate: number, activeTransportRate: number): void => {
 			const timelineRate = sampleRate * activeTransportRate;
@@ -281,11 +287,6 @@ export async function prepareLiveChunkPlan({
 			scheduleClipGain(activeChain.fadeInGain.gain, activeChain.fadeOutGain.gain, activeChain.clipGain.gain,
 				plan.clip, plan.relativeStart, plan.segmentEnd - clipStart(plan.clip), plan.duration, preparedStartTime, timelineRate, plan);
 		};
-		const release = (): void => {
-			if (sourceControl) activeSources.delete(sourceControl);
-			releaseTransientNodes(transientNodes, scheduledNodes);
-		};
-		handle.done.then(release, release);
 		return {
 			done: activeHandle.done,
 			cancel(): void { activeHandle.cancel(); },
@@ -307,12 +308,8 @@ export async function prepareLiveChunkPlan({
 	} catch (error) {
 		if (sourceControl) activeSources.delete(sourceControl);
 		try { handle?.cancel(); } catch { /* The stream may already be cancelled. */ }
-		releaseTransientNodes(transientNodes, [
-			node,
-			chain?.fadeInGain,
-			chain?.fadeOutGain,
-			chain?.clipGain,
-		]);
+		releaseTransientNodes(transientNodes, [node]);
+		if (node && reuseWorklet && !handle) releaseClipStreamWorklet(context, chunkAudioNodeFactory, provider.channelCount, node, false);
 		throw error;
 	}
 }

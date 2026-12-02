@@ -31,8 +31,10 @@ export function packagedRuntimeChromiumArguments(platform) {
 
 export async function seedDesktopNightlyPackagedLocale(profile) {
 	assertAbsolute(profile, 'Packaged runtime profile');
-	// This disposable profile has no interactive owner to answer native update dialogs.
-	await writeFile(join(profile, 'desktop-settings.json'), JSON.stringify({ schemaVersion: 1, locale: 'en', updatesEnabled: false }));
+	// Keep unrelated update dialogs and machine-specific third-party plug-ins out of the fixture.
+	await writeFile(join(profile, 'desktop-settings.json'), JSON.stringify({
+		schemaVersion: 1, locale: 'en', updatesEnabled: false, nativePluginDiscoveryEnabled: false,
+	}));
 }
 
 export function createDesktopNightlyTestsPackagedMetricsPlan({
@@ -60,7 +62,7 @@ export function createDesktopNightlyTestsPackagedMetricsPlan({
 			join(payloadRoot, 'node_modules/@playwright/test/cli.js'),
 			'test',
 			'--config',
-			join(payloadRoot, 'playwright.nightly-packaged-metrics.config.mjs'),
+			join(payloadRoot, 'config/playwright/playwright.nightly-packaged-metrics.config.mjs'),
 		]),
 		cwd: payloadRoot,
 		env: Object.freeze({

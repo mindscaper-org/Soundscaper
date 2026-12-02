@@ -35,7 +35,7 @@ test('blocking imports and exports use a modal dialog independently of optional 
 		assert.match(markup, /role="progressbar"/u);
 		assert.match(markup, /aria-label="Reading audio"/u);
 		assert.match(markup, /aria-valuenow="38"/u);
-		assert.match(markup, /width:38%/u);
+		assert.match(markup, /width:37.5%/u);
 		assert.match(markup, />Cancel<\/button>/u);
 		assert.doesNotMatch(markup, /data-editor-toast/u);
 	}
@@ -54,6 +54,23 @@ test('non-blocking tasks use persistent progress toasts for known and unknown am
 			assert.match(markup, new RegExp(`aria-valuenow="${Math.round(value * 100)}"`, 'u'));
 		}
 	}
+});
+
+test('file import keeps the operation title and displays the current file in the body', () => {
+	const markup = renderProgress({ importing: true }, {
+		id: 'batch', kind: 'import', label: 'Importing audio', detail: 'Importing file 2 of 3', value: 1 / 3,
+	});
+	assert.match(markup, />Importing audio</u);
+	assert.match(markup, /role="status"[^>]*>Importing file 2 of 3</u);
+	assert.match(markup, /role="progressbar" aria-label="Importing audio"[^>]*aria-valuenow="33"/u);
+});
+
+test('a large batch does not display 100 percent before the final file finishes', () => {
+	const markup = renderProgress({ importing: true }, {
+		id: 'batch', kind: 'import', label: 'Importing audio', value: 999 / 1000,
+	});
+	assert.match(markup, /aria-valuenow="99"/u);
+	assert.match(markup, /width:99\.9%/u);
 });
 
 test('preflight uses indeterminate progress and completion removes the entire surface', () => {

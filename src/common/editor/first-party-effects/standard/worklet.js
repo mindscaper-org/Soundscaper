@@ -5,11 +5,23 @@ import { createStandardEffectProcessor } from './dsp.ts';
 import { instantiateStaffPadWasm } from '../../staffpad/wasm-instance.ts';
 import { IdleEffectGate } from '../../idle-effect-processing.ts';
 import { idleEffectHoldFrames } from '../../idle-effect-policy.ts';
+import { EffectPlaybackRun, effectPlaybackRunParameter } from '../../effect-playback-run.ts';
 
 export class StandardEffectProcessor extends (globalThis.AudioWorkletProcessor || class {}) {
+	static get parameterDescriptors() {
+		return [effectPlaybackRunParameter];
+	}
+
 	constructor(options = {}) {
 		super();
 		this.disposed = false;
+		this.playback = new EffectPlaybackRun(() => { this.processor.reset(); this.idle.wake(); },
+			(inputs, output, frames) => {
+				if (this.idle.before(inputs, output, frames)) {
+					this.processor.processBlock(inputs[0] || [], output, frames);
+					this.idle.after(output, frames);
+				}
+			});
 		const settings = options.processorOptions || {};
 		this.params = settings.params || {};
 		this.effectType = settings.type;
@@ -39,17 +51,13 @@ export class StandardEffectProcessor extends (globalThis.AudioWorkletProcessor |
 			}
 		};
 	}
-	process(inputs, outputs) {
+	process(inputs, outputs, parameters) {
 		const output = outputs[0] || [];
 		if (this.disposed) {
 			for (const channel of output) channel.fill(0);
 			return false;
 		}
-		const frames = output[0]?.length || 0;
-		if (frames && this.idle.before(inputs, output, frames)) {
-			this.processor.processBlock(inputs[0] || [], output, frames);
-			this.idle.after(output, frames);
-		}
+		this.playback.process(inputs, output, parameters?.playbackRun);
 		return true;
 	}
 }

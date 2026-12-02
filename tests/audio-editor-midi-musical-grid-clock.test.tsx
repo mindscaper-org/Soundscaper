@@ -10,7 +10,8 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { createCurrentAudioEditorProject } from '../src/common/editor/project-current.ts';
 import { projectForRuntimeConsumers } from '../src/common/editor/project-current-runtime.ts';
 import { secondsToSampleFrame } from '../src/common/editor/timeline-time.ts';
-import { installReactTestDom, ReactTestElement, reactProps } from './helpers/react-test-dom.ts';
+import { clickMidiGrid } from './helpers/midi-panel-controls.ts';
+import { installReactTestDom, ReactTestElement } from './helpers/react-test-dom.ts';
 
 for (const mode of ['constant', 'musical', 'sampleLocked'] as const) for (const placement of ['origin', 'moved', 'reversed', 'stretched', 'cross rate', 'imported carrier'] as const) {
 	test(`${placement} MIDI source grid follows ${mode} project clock`, async () => {
@@ -21,13 +22,16 @@ for (const mode of ['constant', 'musical', 'sampleLocked'] as const) for (const 
 		const canvas = Object.getOwnPropertyDescriptor(ReactTestElement.prototype, 'getContext');
 		Object.defineProperty(ReactTestElement.prototype, 'getContext', { configurable: true, value: () => null });
 		const listeners = new Map<string, Set<EventListener>>();
-		const originalAdd = Object.getOwnPropertyDescriptor(ReactTestElement.prototype, 'addEventListener');
-		Object.defineProperty(ReactTestElement.prototype, 'addEventListener', { configurable: true, value: (type: string, listener: EventListenerOrEventListenerObject | null) => {
-			if (type === 'wheel' && typeof listener === 'function') {
+		const document = dom.container.ownerDocument as unknown as Document;
+		const listen = (type: string, listener: EventListenerOrEventListenerObject | null) => {
+			if ((type === 'wheel' || type === 'mouseup') && typeof listener === 'function') {
 				const callbacks = listeners.get(type) ?? new Set<EventListener>();
-				callbacks.add(listener as EventListener); listeners.set(type, callbacks);
+				callbacks.add(listener); listeners.set(type, callbacks);
 			}
-		} });
+		};
+		document.addEventListener = listen;
+		const originalAdd = Object.getOwnPropertyDescriptor(ReactTestElement.prototype, 'addEventListener');
+		Object.defineProperty(ReactTestElement.prototype, 'addEventListener', { configurable: true, value: listen });
 		const rate = placement === 'cross rate' ? 16_000 : 48_000;
 		const source = createAudioSource({ id: 'source', name: 'Native notes', storageKey: 'pcm', frameCount: rate * 12, sampleRate: rate, channelCount: 1 });
 		const clip = withMidiClipData(createAudioClip({ id: 'clip', sourceId: source.id,
@@ -62,8 +66,9 @@ for (const mode of ['constant', 'musical', 'sampleLocked'] as const) for (const 
 				for (const listener of listeners.get('wheel') ?? []) listener({ deltaX: 0, deltaY: 400, deltaMode: 0, shiftKey: true,
 					preventDefault() {}, clientX: 0 } as unknown as WheelEvent);
 			});
-			const button = dom.container.querySelectorAll('button').find(node => node.textContent === 'Add note'); assert.ok(button);
-			await act(async () => { reactProps(button).onClick({}); });
+			await clickMidiGrid(dom.one('.kw-audio-editor__piano-roll-notes').querySelector('[tabindex="0"]')!, async () => {
+				await act(async () => { for (const listener of listeners.get('mouseup') ?? []) listener({ button: 0 } as MouseEvent); });
+			});
 			assert.equal(added.length, 1);
 			assert.equal(added[0]!.startFrame, rate * 4, 'placement and playback transforms do not change source-time editing');
 			assert.equal(added[0]!.durationFrames, rate * (changing ? .25 : .125), '1/16 follows the authored source-time quarter note');
