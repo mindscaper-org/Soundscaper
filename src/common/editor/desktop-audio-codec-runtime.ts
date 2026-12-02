@@ -53,6 +53,8 @@ export interface DesktopAudioCodecRuntimeSettings extends FileSizeWarningOptions
 	readonly metadata?: Readonly<Record<string, unknown>>;
 	readonly embeddedChapters?: readonly EmbeddedExportChapter[];
 	readonly compressionLevel?: number; readonly quality?: number; readonly bitRate?: number;
+	readonly bitRateMode?: string; readonly bitRatePreset?: number; readonly vbrQuality?: number;
+	readonly averageBitRate?: number; readonly vbrMode?: string;
 	readonly applyDither?: boolean;
 	readonly requireBundledAac?: boolean;
 	readonly maximumOutputBytes?: number; readonly maximumOutputChunkBytes?: number;
@@ -113,6 +115,7 @@ const FORMATS = new Set<string>(DESKTOP_AUDIO_CODEC_FORMATS);
 const ENCODE_SETTING_FIELDS = new Set<string>([
 	'format', 'backend', 'extension', 'mimeType', 'capabilities', 'sampleRate',
 	'inputChannelCount', 'channelCount', 'channelMapping',
+	'bitRateMode', 'bitRatePreset', 'vbrQuality', 'averageBitRate', 'vbrMode',
 	'sampleFormat', 'bitDepth', 'floatingPoint', 'dither', 'metadata', 'embeddedChapters',
 	'compressionLevel', 'quality', 'bitRate', 'applyDither', 'requireBundledAac', 'maximumOutputBytes',
 	'maximumOutputChunkBytes', 'signal', 'assertCurrent', 'onProgress', 'confirmFileSizeWarning',
@@ -292,7 +295,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 		await assertCapability({
 			operation: 'audio-encode', format,
 			sampleRate: staged.media.sampleRate, channelCount: staged.media.channelCount,
-			settings: codecSettings as DesktopAudioCodecCapabilityTuple['settings'],
+			settings: codecSettings,
 		}, settings.signal);
 		const request = normalizeDesktopAudioCodecRequest({
 			operation: 'audio-encode', format, input: staged.input,

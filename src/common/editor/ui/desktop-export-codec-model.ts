@@ -14,7 +14,8 @@ import {
 	desktopAudioCodecEncodeSampleRates,
 	type DesktopAudioCodecFormat,
 } from '../../../../desktop/desktop-audio-codec-operation-contract.ts';
-import { mediaExportDefaultBitRate, mp3CodecRateSettings, opusCodecRateSettings } from '../media-export.js';
+import { encodeDesktopAudioSettings } from '../desktop-audio-encode-settings.ts';
+import { mediaExportDefaultBitRate } from '../media-export.js';
 import {
 	createDesktopAudioCodecCapabilityQuery,
 	desktopAudioCodecCapabilityReason,
@@ -152,19 +153,9 @@ function selectedEncodeSettings(
 ): Readonly<Partial<Record<DesktopAudioCodecFormat, unknown>>> {
 	const format = String(settings.format ?? '');
 	if (!COMPRESSED.has(format) || format === 'ac3') return Object.freeze({});
-	let value: Readonly<Record<string, unknown>>;
-	if (format === 'flac') value = Object.freeze({
-		compressionLevel: Number(settings.compressionLevel),
-		bitDepth: settings.sampleFormat === 'int16' ? 16 : settings.sampleFormat === 'int24' ? 24 : null,
-	});
-	else if (format === 'wavpack') value = Object.freeze({
-		compressionLevel: Number(settings.compressionLevel),
-	});
-	else if (format === 'ogg-vorbis') value = Object.freeze({ quality: Number(settings.quality) });
-	else if (format === 'mp3') value = mp3CodecRateSettings(settings);
-	else if (format === 'opus') value = opusCodecRateSettings(settings);
-	else value = Object.freeze({ bitrateKbps: Number(settings.bitRate) });
-	return Object.freeze({ [format]: value });
+	const media = format === 'flac'
+		? { ...settings, bitDepth: settings.sampleFormat === 'int16' ? 16 : 24 } : settings;
+	return Object.freeze({ [format]: encodeDesktopAudioSettings(format as DesktopAudioCodecFormat, media) });
 }
 
 function outputChannelCount(settings: DesktopExportCodecSettings, projectChannelCount: unknown): number {

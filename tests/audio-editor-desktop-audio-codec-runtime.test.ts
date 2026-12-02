@@ -27,14 +27,16 @@ import type { DesktopAudioDecodeFormat } from '../desktop/desktop-audio-decode-f
 const FORMAT_CASES = Object.freeze([
 	Object.freeze({ format: 'flac', settings: Object.freeze({ compressionLevel: 5 }), expected: Object.freeze({ compressionLevel: 5, bitDepth: 24 }) }),
 	Object.freeze({ format: 'mp3', settings: Object.freeze({ bitRate: 192 }), expected: Object.freeze({ bitrateKbps: 192 }) }),
+	Object.freeze({ format: 'mp3', settings: Object.freeze({ bitRateMode: 'variable', vbrQuality: 3 }), expected: Object.freeze({ vbrQuality: 3 }) }),
 	Object.freeze({ format: 'ogg-vorbis', settings: Object.freeze({ quality: 6 }), expected: Object.freeze({ quality: 6 }) }),
+	Object.freeze({ format: 'opus', settings: Object.freeze({ bitRate: 128 }), expected: Object.freeze({ bitrateKbps: 128, vbrMode: 1 }) }),
 	Object.freeze({
-		format: 'opus', settings: Object.freeze({ bitRate: 128 }),
-		expected: Object.freeze({ bitrateKbps: 128, vbrMode: 1 }),
+		format: 'opus', settings: Object.freeze({ bitRate: 128, vbrMode: 'constrained' }),
+		expected: Object.freeze({ bitrateKbps: 128, vbrMode: 2 }),
 	}),
 	Object.freeze({ format: 'wavpack', settings: Object.freeze({ compressionLevel: 2 }), expected: Object.freeze({ compressionLevel: 2 }) }),
 	Object.freeze({ format: 'mp2', settings: Object.freeze({ bitRate: 192 }), expected: Object.freeze({ bitrateKbps: 192 }) }),
-	Object.freeze({ format: 'aac-m4a', settings: Object.freeze({ bitRate: 192 }), expected: Object.freeze({ bitrateKbps: 192 }) }),
+	Object.freeze({ format: 'aac-m4a', settings: Object.freeze({ bitRate: 64 }), expected: Object.freeze({ bitrateKbps: 64 }) }),
 ] as const);
 
 test('load is fail-closed until main admits exact desktop audio tuples', async () => {
@@ -53,7 +55,7 @@ test('load is fail-closed until main admits exact desktop audio tuples', async (
 	await assert.rejects(() => runtime.load(), /disposed/iu);
 });
 
-test('all seven legacy encode calls stage interleaved f32le and map normalized settings', async () => {
+test('desktop encode calls stage interleaved f32le and map normalized settings', async () => {
 	const requests: DesktopAudioCodecRequest[] = [];
 	const capabilitySettings: unknown[] = [];
 	const executionBridge = successBridge((request) => {

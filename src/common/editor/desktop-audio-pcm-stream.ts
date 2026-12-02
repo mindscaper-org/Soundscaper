@@ -1,12 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { isAmrFormat } from './amr/amr-profile.ts';
 import { normalizeDesktopAudioStreamPlan } from '../../../desktop/desktop-audio-stream-contract.ts';
 import type { DesktopAudioCodecFormat } from '../../../desktop/desktop-audio-codec-operation-contract.ts';
 import type { DesktopAudioCodecCapabilityTuple } from '../../../desktop/desktop-audio-codec-capability-contract.ts';
-import { createMediaExportCapabilities, normalizeMediaExportSettings } from './media-export.js';
-import { encodeDesktopAudioSettings } from './desktop-audio-encode-settings.ts';
+import { encodeDesktopAudioSettings, normalizeDesktopAudioEncoding } from './desktop-audio-encode-settings.ts';
 import { queryDesktopAudioCodecCapability } from './desktop-audio-codec-capabilities.ts';
-import type { DesktopAudioCodecRuntimeSettings, NormalizedMediaSettings } from './desktop-audio-codec-runtime.ts';
+import type { DesktopAudioCodecRuntimeSettings } from './desktop-audio-codec-runtime.ts';
 import { encodeDesktopAudioStreamFile, encodeDesktopAudioStreamToSink, withDesktopAudioStreamOwnership,
 	type DesktopAudioStreamCommandBridge, type DesktopAudioStreamFileResult } from './desktop-audio-stream-encoder.ts';
 import { assertFfmpegOutputReady, type FfmpegOutputSink } from './ffmpeg-output-stream.ts';
@@ -41,8 +39,7 @@ export async function prepareDesktopPcmStream(geometry: DesktopPcmStreamGeometry
 		|| !Number.isSafeInteger(geometry.sampleRate) || geometry.sampleRate < 1) {
 		throw new RangeError('Desktop PCM stream geometry is invalid.');
 	}
-	const media = normalizeMediaExportSettings(format, { ...settings, capabilities: isAmrFormat(format) ? undefined : createMediaExportCapabilities(),
-		inputChannelCount: geometry.channelCount, sampleRate: settings.sampleRate ?? geometry.sampleRate }) as NormalizedMediaSettings;
+	const media = normalizeDesktopAudioEncoding(format, settings, geometry);
 	if (media.sampleRate !== geometry.sampleRate || media.channelCount !== geometry.channelCount
 		|| (media.channelMapping as { mode?: unknown }).mode !== 'preserve'
 		|| (settings.inputChannelCount !== undefined && settings.inputChannelCount !== geometry.channelCount)) {
@@ -50,7 +47,7 @@ export async function prepareDesktopPcmStream(geometry: DesktopPcmStreamGeometry
 	}
 	const tuple: DesktopAudioCodecCapabilityTuple = { operation: 'audio-encode', format,
 		sampleRate: media.sampleRate, channelCount: media.channelCount,
-		settings: encodeDesktopAudioSettings(format, media) as DesktopAudioCodecCapabilityTuple['settings'] };
+		settings: encodeDesktopAudioSettings(format, media) };
 	const capability = await queryDesktopAudioCodecCapability(ports.queryCapability, tuple);
 	assertFfmpegOutputReady(settings); ports.assertActive();
 	if (!capability.available || (capability.provider !== 'bundled' && !(bundledAac && capability.provider === 'operating-system'))) return null;

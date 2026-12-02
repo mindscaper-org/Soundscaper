@@ -31,7 +31,7 @@ import {
 } from './desktop-audio-ffmpeg-wave-output.ts';
 import {
 	buildDesktopAudioFfmpegPlan,
-	deriveDesktopAudioFfmpegCapabilityTuple,
+	deriveDesktopAudioFfmpegCapabilityTuple, hasDesktopAudioFfmpegRoute,
 	isDesktopAudioFfmpegCapabilityTupleSatisfied,
 	type DesktopAudioFfmpegCapabilitySets,
 	type DesktopAudioFfmpegCapabilityTuple,
@@ -244,7 +244,7 @@ async function inspectCapability(
 		}
 		if (preflight.disposition === 'rejected') break;
 	}
-	if (tuple.format === 'he-aac-m4a') return unavailableCapability(tuple, 'unsupported-settings');
+	if (!hasDesktopAudioFfmpegRoute(request)) return unavailableCapability(tuple, 'unsupported-settings');
 	return unavailableCapability(tuple, admission === null
 		? 'configure-external-ffmpeg' : 'unsupported-by-configured-ffmpeg', request, admission?.capabilities);
 }

@@ -18,8 +18,7 @@ import type {
 	ExternalFfmpegPreferenceService,
 	ExternalFfmpegRuntimeAdmission,
 } from '../desktop/external-ffmpeg-preference-service.ts';
-import { externalFfmpegExecutablePairClosureSha256 } from
-	'../desktop/external-ffmpeg-node-runtime.ts';
+import { opusAdmission } from './helpers/opus-ffmpeg-admission.ts';
 import {
 	DesktopCodecOperationError,
 	type DesktopCodecPreflightResult,
@@ -45,6 +44,30 @@ test('capability status is fail-closed, sanitized, and uses one admission snapsh
 	assert.deepEqual(Reflect.ownKeys(result.capabilities[0] ?? {}), [
 		'operation', 'format', 'sampleRate', 'channelCount', 'settings', 'available', 'provider', 'reason',
 	]);
+});
+
+test('bundled-only operations report unavailable alongside external codecs in the same query', async () => {
+	const operations: DesktopAudioCodecCapabilityQuery['operations'] = [
+		{ operation: 'audio-encode', format: 'amr-nb', sampleRate: 8_000, channelCount: 1, settings: { bitrateKbps: 4.75 } },
+		{ operation: 'audio-encode', format: 'amr-wb', sampleRate: 16_000, channelCount: 1, settings: { bitrateKbps: 23.85 } },
+		{ operation: 'audio-encode', format: 'ac3', sampleRate: 48_000, channelCount: 2, settings: { bitrateKbps: 192 } },
+		{ operation: 'audio-encode', format: 'he-aac-m4a', sampleRate: 48_000, channelCount: 2, settings: { bitrateKbps: 48 } },
+		{ operation: 'audio-encode', format: 'wma', sampleRate: 48_000, channelCount: 2, settings: { bitrateKbps: 128 } },
+		{ operation: 'audio-decode', format: 'ac3', sampleRate: 48_000, channelCount: 2, settings: { sampleFormat: 'f32le' } },
+		{ operation: 'audio-decode', format: 'wma', sampleRate: 48_000, channelCount: 2, settings: { sampleFormat: 'f32le' } },
+	];
+	for (const admission of [opusAdmission('/tools/ffmpeg'), null]) {
+		const service = createDesktopAudioCodecRuntimeComposition({
+			target: 'linux-x64', scratchRoot: SCRATCH, externalFfmpegPreferences: preferences(() => admission),
+		});
+		const result = await service.capabilities({ schemaVersion: 2, operations });
+		for (const entry of result.capabilities.slice(0, -1)) {
+			assert.equal(entry.available, false);
+			assert.equal(entry.reason, 'unsupported-settings', entry.format);
+			assert.equal(entry.missingCapabilities, undefined);
+		}
+		assert.equal(result.capabilities.at(-1)?.reason, admission ? 'unsupported-by-configured-ffmpeg' : 'configure-external-ffmpeg');
+	}
 });
 
 test('capability status exposes only exact tuples admitted by the probed FFmpeg snapshot', async () => {
@@ -444,31 +467,6 @@ function provider(
 			return Promise.resolve(disposition === 'supported'
 				? { disposition, reason: null }
 				: { disposition, reason: `${kind}-${disposition}` });
-		},
-	};
-}
-
-function opusAdmission(
-	executablePath: string,
-	version = '9.0.1',
-	generationCharacter = '4',
-	ffmpegSha256 = '1'.repeat(64),
-): ExternalFfmpegRuntimeAdmission {
-	const ffprobeSha256 = '2'.repeat(64);
-	const ffprobePath = executablePath.endsWith('.exe')
-		? executablePath.replace(/ffmpeg\.exe$/iu, 'ffprobe.exe')
-		: executablePath.replace(/ffmpeg$/u, 'ffprobe');
-	return {
-		executablePath, version, capabilityGeneration: generationCharacter.repeat(64),
-		identity: {
-			version, ffmpegSha256, ffprobeSha256, ffprobePath,
-			executablePairClosureSha256: externalFfmpegExecutablePairClosureSha256({
-				ffmpegPath: executablePath, ffmpegSha256, ffprobePath, ffprobeSha256,
-			}),
-		},
-		capabilities: {
-			encoders: ['libopus', 'pcm_f32le'], decoders: ['pcm_f32le', 'opus'],
-			muxers: ['opus', 'wav'], demuxers: ['f32le', 'ogg'], filters: ['aresample'],
 		},
 	};
 }

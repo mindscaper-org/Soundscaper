@@ -2,7 +2,6 @@
 
 import { isWmvExportFormat } from '../wmv/wmv-profile.ts';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { isAmrFormat } from '../amr/amr-profile.ts';
 import { ac3EncodeBitrate } from '../ac3/ac3-syncframes.ts';
 import { createDesktopAudioCodecSingleCapabilityQuery } from '../desktop-audio-codec-capabilities.ts';
 import { normalizeDesktopAudioCodecCapabilityResult } from '../../../../desktop/desktop-audio-codec-capability-contract.ts';
@@ -45,7 +44,8 @@ export function useDesktopExportAvailability(
 		if (!desktop || !COMPRESSED.has(format)) return null;
 		try {
 			const batch = createDesktopExportCodecQuery(settings, projectChannelCount);
-			return { ...batch, operations: batch.operations.filter(tuple => tuple.format === format) };
+			const selected = batch.operations.find(tuple => tuple.format === format);
+			return selected ? createDesktopAudioCodecSingleCapabilityQuery(selected) : new RangeError('Unsupported export geometry.');
 		} catch (error) { return error instanceof Error ? error : new Error(String(error)); }
 	}, [desktop, format, projectChannelCount, settings.sampleRate, settings.channelMapping, settings.channelMatrix,
 		settings.binaural, settings.earLayout, settings.sampleFormat, settings.compressionLevel, settings.quality, settings.bitRate,
@@ -75,7 +75,7 @@ export function useDesktopExportAvailability(
 			const raw = await fileService.getDesktopAudioCodecCapabilities(query);
 			const entry = normalizeDesktopAudioCodecCapabilityResult(raw, query).capabilities[0]!;
 			return { available: entry.available, reasonCode: entry.reason,
-				requiresFfmpeg: !['ac3', 'he-aac-m4a'].includes(format) && !isAmrFormat(format) && entry.reason !== 'unsupported-settings', missingCapabilities: entry.missingCapabilities };
+				requiresFfmpeg: entry.reason === 'configure-external-ffmpeg' || entry.reason === 'unsupported-by-configured-ffmpeg', missingCapabilities: entry.missingCapabilities };
 		});
 		return () => { store.reset(); };
 	}, [bundledVideoAudio, fileService, format, isOpen, needsCheck, query, selection, store]);
