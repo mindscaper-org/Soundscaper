@@ -32,7 +32,8 @@ function dependencies(path: string): readonly string[] {
 	const code = transformSync(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), {
 		loader: 'ts', format: 'esm',
 	}).code;
-	assert.deepEqual(dynamicRelativeImports(code), [], path);
+	assert.deepEqual(dynamicRelativeImports(code), path === 'src/framescaper/editor-scape-native.ts'
+		? ['./editor-scape-image-reopen.ts'] : [], path);
 	return staticRelativeDependencies(code).map(specifier => posix.normalize(posix.join(dirname(path), specifier)));
 }
 
@@ -55,6 +56,7 @@ test('the complete Frame archive and identity rebind cluster has one exact image
 	for (const leaf of [
 		'editor-project-runtime-selection',
 		'editor-selected-finishing-authoring-controller',
+		'editor-scape-image-reopen',
 	]) assert.equal(chunkGroupForModulePath(`src/framescaper/${leaf}.ts`), null, leaf);
 	const renderAuthority = 'src/framescaper/editor-native-render-plan-authority.ts';
 	for (const separator of ['/', '\\']) {

@@ -23,7 +23,7 @@ test('extracted image kernels retain their semantic chunk owner across source pa
 test('extracted byte and scalar modules retain their existing nonrecursive chunk owners', () => {
 	const owners = [
 		['foundation/abort-error.ts', 'editor-neutral-foundations'],
-		['foundation/abort-race.ts', 'editor-neutral-foundations'],
+		['foundation/abort-race.ts', 'project-interchange-foundations'],
 		['foundation/closed-domain-value.ts', 'editor-neutral-foundations'],
 		['media/content-digest.ts', 'editor-media-custody-storage'],
 		['media/indexeddb.ts', 'editor-media-custody-storage'],

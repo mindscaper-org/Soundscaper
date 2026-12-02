@@ -202,7 +202,8 @@ test('shared scalar admission and archive JSON leaves keep exact owners and fini
 		'project-validation-primitives.ts': ['editor-neutral-foundations', []],
 		'video-preview-capture-admission.ts': ['editor-neutral-foundations', []],
 		'scape-literal-json-keys.ts': ['editor-neutral-foundations', []],
-		'scape-project-document-encode.ts': ['editor-scape-archive-bytes', ['./scape-literal-json-keys.ts']],
+		'published-project-binary.ts': ['editor-neutral-foundations', []],
+		'scape-project-document-encode.ts': ['editor-scape-archive-bytes', ['./published-project-binary.ts', './scape-literal-json-keys.ts']],
 	} as const;
 	for (const [leaf, [owner, dependencies]] of Object.entries(contracts)) {
 		const path = `src/common/editor/${leaf}`;

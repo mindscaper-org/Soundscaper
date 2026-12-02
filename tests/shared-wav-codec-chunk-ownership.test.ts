@@ -26,7 +26,7 @@ const CODEC_LEAVES = [
 ] as const;
 // Main's BEXT/ID3 validation and sink settlement have no UI or timeline imports.
 const SUPPORT_MODULES: ReadonlyMap<string, string> = new Map([
-	['../foundation/abort-race.ts', 'editor-neutral-foundations'],
+	['../foundation/abort-race.ts', 'project-interchange-foundations'],
 	['file-validation-failure.ts', 'editor-neutral-foundations'],
 	['format-file-failure.ts', 'editor-neutral-foundations'],
 	['pcm-stream-settlement.ts', 'editor-neutral-foundations'],
@@ -90,6 +90,7 @@ test('paid neutral and presentation co-owners cannot turn codec failure support 
 	]);
 	// These existing neutral co-owners consume only inert suffix and image admission contracts.
 	const protocols = new Map([
+		['src/common/foundation/abort-race.ts', 'project-interchange-foundations'],
 		['src/common/project-file-extensions.ts', 'product-profiles'],
 		['src/common/editor/import-file-extensions.ts', 'project-interchange-foundations'],
 		['src/common/imaging/image-import-admission.ts', 'editor-imaging'],

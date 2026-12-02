@@ -73,7 +73,7 @@ export const imagingChunkGroups = [{
 	// File/container parsing is shared by import and selected graphic delivery,
 	// independently of the scalar metadata facts validated by catalog startup.
 	name: 'editor-image-file-admission',
-	test: new RegExp([/src[\\/]common[\\/]editor[\\/](?:imaging[\\/](?:static-image-(?:source-admission|native-port)-v1|image-metadata-reader-v1|exif-(?:metadata-reader|entry-traversal|color-admission)-v1|iptc-metadata-reader-v1)|timeline-image-(?:browser-native-port|native-decode-v1)|browser-image-(?:precision|resource)-admission|image-animation-topology)\.ts$/.source, /src[\\/]common[\\/]imaging[\\/]image-animation-topology\.ts$/.source].join('|')),
+	test: new RegExp([/src[\\/]common[\\/]editor[\\/](?:imaging[\\/](?:static-image-(?:source-admission|native-port)-v1|image-metadata-reader-v1|exif-(?:metadata-reader|entry-traversal|color-admission)-v1|iptc-metadata-reader-v1)|timeline-image-(?:browser-native-port|native-decode-v1)|browser-image-(?:metadata|precision|resource)-admission|image-animation-topology)\.ts$/.source, /src[\\/]common[\\/]imaging[\\/]image-animation-topology\.ts$/.source].join('|')),
 	priority: 99,
 	minSize: 0,
 	maxSize: 400_000,

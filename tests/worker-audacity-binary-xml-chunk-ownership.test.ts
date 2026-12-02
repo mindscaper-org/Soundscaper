@@ -11,6 +11,7 @@ import { workerChunkGroups } from '../scripts/lib/build-chunk-workers.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CODEC = 'src/common/editor/audacity-binary-xml.js';
+const VALUES = 'src/common/editor/audacity-binary-xml-values.ts';
 const OWNER = 'audacity-binary-xml-worker';
 
 function matchingOwners(path: string): readonly string[] {
@@ -23,8 +24,8 @@ function sourceTree(path: string): ts.SourceFile {
 }
 
 test('the typed Audacity XML codec has its own exact worker owner on native paths', () => {
-	for (const prefix of ['', '/checkout/', 'C:\\checkout\\']) {
-		const path = prefix + CODEC;
+	for (const prefix of ['', '/checkout/', 'C:\\checkout\\']) for (const leaf of [CODEC, VALUES]) {
+		const path = prefix + leaf;
 		assert.deepEqual(matchingOwners(path), [OWNER], path);
 		assert.deepEqual(matchingOwners(path.replaceAll('/', '\\')), [OWNER], path);
 	}
@@ -44,19 +45,23 @@ test('the XML codec owner refuses database, protocol, text parser and filename n
 });
 
 test('the codec has no runtime imports that could initialize an importing worker entry', () => {
-	const dependencies: string[] = [];
+	const dependencies = new Set<string>();
 	function visit(node: ts.Node): void {
-		if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) {
-			dependencies.push(node.getText());
+		if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+			assert.ok(ts.isStringLiteral(node.moduleSpecifier));
+			dependencies.add(node.moduleSpecifier.text);
 		}
 		if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
 			|| (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
-			dependencies.push(node.getText());
+			dependencies.add(node.getText());
 		}
 		ts.forEachChild(node, visit);
 	}
 	visit(sourceTree(CODEC));
-	assert.deepEqual(dependencies, [], 'The separate codec must remain a dependency-closed leaf.');
+	assert.deepEqual([...dependencies], ['./audacity-binary-xml-values.ts']);
+	dependencies.clear();
+	visit(sourceTree(VALUES));
+	assert.equal(dependencies.size, 0, 'The codec and its values must remain dependency-closed.');
 });
 
 test('both database generations and import/save consumers use the actual typed XML codec', () => {
@@ -81,16 +86,16 @@ test('the nonrecursive codec split preserves earlier semantic owners and bounded
 	assert.equal(group.minSize, 0);
 	assert.equal(group.maxSize, 400_000);
 	assert.equal(group.priority, 96);
-	assert.deepEqual(workerChunkGroups.slice(0, 4).map(candidate => candidate.name), [
-		'vendor-sqlite-worker', 'vendor-xml-worker', 'editor-effect-contracts-worker', 'editor-video-contracts-worker',
+	assert.deepEqual(workerChunkGroups.slice(0, 5).map(candidate => candidate.name), [
+		'vendor-midi-synth-worker', 'vendor-sqlite-worker', 'vendor-xml-worker', 'editor-effect-contracts-worker', 'editor-video-contracts-worker',
 	]);
-	for (const earlier of workerChunkGroups.slice(0, 4)) assert.equal(earlier.maxSize, 400_000);
+	for (const earlier of workerChunkGroups.slice(0, 5)) assert.equal(earlier.maxSize, 400_000);
 });
 
 test('database vocabulary stays outside the worker dispatcher alongside its inert codec', () => {
 	const core = workerChunkGroups.find(candidate => candidate.name === 'editor-audacity-project-core-worker');
 	assert.ok(core);
-	for (const name of ['aup3-database.ts', 'aup4-database.js', 'aup4-profile.ts', 'aup4-conversion.js']) {
+	for (const name of ['aup3-database.ts', 'aup4-database.js', 'aup4-profile.ts', 'aup4-conversion.js', 'wavpack/pcm.js']) {
 		const path = `src/common/editor/${name}`;
 		assert.deepEqual(matchingOwners(path), ['editor-audacity-project-core-worker']);
 		assert.deepEqual(matchingOwners(path.replaceAll('/', '\\')), ['editor-audacity-project-core-worker']);

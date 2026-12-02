@@ -8,9 +8,9 @@ import { transformSync } from 'esbuild';
 import { chunkGroupForModulePath, chunkGroups, workerChunkGroups } from '../scripts/lib/build-chunk-groups.mjs';
 import { dynamicRelativeImports, staticRelativeDependencies } from './helpers/eager-chunk-group-crossings.ts';
 
-test('session snapshot model and archive inventory stay with eager owners', () => {
+test('session snapshot model and archive inventory keep their semantic owners', () => {
 	for (const [path, owner] of [
-		['src/common/editor/session-snapshots.ts', 'editor-domain'],
+		['src/common/editor/session-snapshots.ts', 'editor-media-storage-contracts'],
 		['src/common/editor/session-snapshot-media.ts', 'editor-domain'],
 		['src/common/editor/project-source-reference-remap.ts', 'editor-domain'],
 		['src/common/editor/assistance/session-snapshot-asset-inventory.ts', 'editor-domain'],
@@ -57,9 +57,9 @@ test('container decode and metadata preparation retain their exact deferred owne
 		['video-webm-decoder-source.ts', 'editor-optional-execution'],
 		['browser-container-opus-decoder.ts', 'editor-optional-execution'],
 		['opaque-iso-audio-import-identity.ts', 'editor-import-admission'],
-		['ogg-flac-metadata-read-view.ts', 'editor-import-admission'],
-		['iso-audio-presentation-edit.ts', 'editor-import-admission'],
-		['aiff-imported-metadata.ts', 'editor-import-admission'],
+		['ogg-flac-metadata-read-view.ts', 'editor-embedded-metadata'],
+		['iso-audio-presentation-edit.ts', 'editor-import-codec-inspection'],
+		['aiff-imported-metadata.ts', 'editor-embedded-metadata'],
 	] as const) {
 		const path = `src/common/editor/${leaf}`;
 		for (const separator of ['/', '\\']) {
@@ -142,9 +142,9 @@ test('workers give effect definitions and the complete canonical copy registry a
 	assert.ok(group);
 	assert.ok(group.test instanceof RegExp);
 	for (const path of [
-		'src/common/editor/audacity-effects/manifest.js',
-		'src/common/editor/first-party-effects/parametric-eq/definition.js',
-		'src/common/editor/first-party-effects/bitcrusher/definition.js',
+		'src/common/editor/audacity-effects/audacity-filter-release.ts',
+		'src/common/editor/first-party-effects/parametric-eq/coefficients.ts',
+		'src/common/editor/staffpad/parameters.js',
 		'src/common/editor/first-party-effects/standard/definition.ts',
 		'src/common/editor/first-party-effects/standard/filters-definition.ts',
 		'src/common/editor/first-party-effects/standard/filters-coefficients.ts',

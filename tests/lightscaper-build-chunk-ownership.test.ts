@@ -232,9 +232,10 @@ test('shared cancellation, ordering, IDs and worker lifetimes have an exact neut
 	for (const module of ['../foundation/abort-error.ts', '../foundation/abort-race.ts', 'code-unit-order.ts', 'error-diagnostic-message.ts', 'stable-id.js',
 		'worker-error-transport.ts', 'worker-protocol.ts', 'worker-request-broker.ts']) {
 		const path = modulePath(module);
-		assert.equal(chunkGroupForModulePath(path), owner);
-		assert.equal(chunkGroupForModulePath(path.replaceAll('/', '\\')), owner);
-		assert.notEqual(chunkGroupForModulePath(path + '.foreign'), owner);
+		const expected = module === '../foundation/abort-race.ts' ? 'project-interchange-foundations' : owner;
+		assert.equal(chunkGroupForModulePath(path), expected);
+		assert.equal(chunkGroupForModulePath(path.replaceAll('/', '\\')), expected);
+		assert.notEqual(chunkGroupForModulePath(path + '.foreign'), expected);
 		assert.deepEqual(staticRelativeDependencies(readFileSync(path, 'utf8')),
 			module === 'worker-request-broker.ts' ? ['./worker-protocol.ts'] : []);
 	}
@@ -279,10 +280,12 @@ test('shared still admission, effect and mask contracts retain only imaging and 
 		'browser-image-resource-admission.ts', 'browser-image-precision-admission.ts', '../imaging/image-animation-topology.ts'];
 	const nativePorts = new Map<string, readonly (readonly [string, string])[]>([
 		['timeline-image-native-decode-v1.ts', [
-			['../imaging/image-format-signature.ts', 'editor-imaging'], ['../imaging/image-import-admission.ts', 'editor-imaging'],
+			['../imaging/image-format-signature.ts', 'editor-imaging'],
+			['../imaging/image-animation-topology.ts', 'editor-image-file-admission'], ['../imaging/image-import-admission.ts', 'editor-imaging'],
 			['./controller/shared/file-size-warning.ts', 'project-interchange-foundations'], ['./image-decoder-routing.ts', 'editor-imaging'],
 			['./imaging/pixel-frame-canonical-rgba8-v1.ts', 'editor-imaging'],
 			['./browser-image-resource-admission.ts', 'editor-image-file-admission'],
+			['./browser-image-metadata-admission.ts', 'editor-image-file-admission'],
 			['./browser-image-precision-admission.ts', 'editor-image-file-admission'], ['./timeline-image-frame-pack-v1.ts', 'editor-imaging'],
 		]],
 		['timeline-image-browser-native-port.ts', [
@@ -347,10 +350,10 @@ test('shared media storage pins exact source-reference and custody dependencies 
 	const owner = 'editor-media-storage-contracts';
 	const modules = [
 		['retention.js', [
-			['./project-schema-version.ts', owner], ['./take-group-source-references.ts', owner],
+			['./project-schema-version.ts', owner], ['./take-group-source-references.ts', owner], ['./alternative-source-references.ts', owner],
 			['./video-visual-preset-v24.ts', 'editor-imaging'], ['./video-source-characteristics.ts', owner],
 			['./video-cube-lut-project-references-current-v1.ts', owner],
-			['./scape-literal-json-keys.ts', 'editor-neutral-foundations'],
+			['./scape-literal-json-keys.ts', 'editor-neutral-foundations'], ['./session-snapshots.ts', owner],
 		]],
 		['project-schema-version.ts', [
 			['./project-schema-identity.ts', 'project-interchange-foundations'],
@@ -453,7 +456,7 @@ test('the actual photo session borrows shared media repositories without linked 
 	const root = fileURLToPath(new URL('../src/lightscaper/photo-library-session-runtime.ts', import.meta.url));
 	const pending = [root], seen = new Set<string>(), storage = new Set<string>();
 	const fileAdmission = new Set(['timeline-image-browser-native-port.ts', 'timeline-image-native-decode-v1.ts',
-		'browser-image-resource-admission.ts', 'browser-image-precision-admission.ts', '../imaging/image-animation-topology.ts'].map(leaf => modulePath(leaf)));
+		'browser-image-metadata-admission.ts', 'browser-image-resource-admission.ts', 'browser-image-precision-admission.ts', '../imaging/image-animation-topology.ts'].map(leaf => modulePath(leaf)));
 	const unexpectedOwners: string[] = [];
 	while (pending.length) {
 		const path = pending.pop()!;

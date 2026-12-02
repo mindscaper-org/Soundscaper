@@ -23,19 +23,6 @@ export const workerChunkGroups = [
 		includeDependenciesRecursively: false,
 	},
 	{
-		// Recovery and streaming chunks share the database vocabulary. If that
-		// vocabulary stays in the entry, importing it can execute the entry again
-		// in WebKit and install a second dispatcher with its own empty project map.
-		// Page recovery also shares CRC32 with snapshot writes. Keep that checksum
-		// leaf here so the lazy recovery chunk cannot import the dispatcher entry.
-		name: 'editor-audacity-project-core-worker',
-		test: /src[\\/]common[\\/]editor[\\/](?:(?:audacity-binary-xml|aup[34]-(?:database|profile|conversion)(?:-[\w-]+)?)\.[jt]s|wavpack[\\/]pcm\.js)$/,
-		priority: 97,
-		minSize: 0,
-		maxSize: 400_000,
-		includeDependenciesRecursively: true,
-	},
-	{
 		name: 'vendor-sqlite-worker',
 		test: /node_modules[\\/]@sqlite\.org[\\/]sqlite-wasm[\\/]/,
 		priority: 100,
@@ -78,7 +65,7 @@ export const workerChunkGroups = [
 		// Both Audacity database generations encode and decode typed XML records.
 		// This dependency-closed codec has no imports back into the worker protocol.
 		name: 'audacity-binary-xml-worker',
-		test: /(?:^|[\\/])src[\\/]common[\\/]editor[\\/]audacity-binary-xml\.js$/,
+		test: /(?:^|[\\/])src[\\/]common[\\/]editor[\\/]audacity-binary-xml(?:\.js|-values\.ts)$/,
 		priority: 96,
 		minSize: 0,
 		maxSize: 400_000,
@@ -88,9 +75,10 @@ export const workerChunkGroups = [
 		// Recovery and streaming chunks share the database vocabulary. If that
 		// vocabulary stays in the entry, importing it can execute the entry again
 		// in WebKit and install a second dispatcher with its own empty project map.
-		// Higher-priority inert XML and effect contracts keep their exact owners.
+		// Page recovery also shares CRC32 with snapshot writes. Keep that checksum
+		// leaf here so the lazy recovery chunk cannot import the dispatcher entry.
 		name: 'editor-audacity-project-core-worker',
-		test: /src[\\/]common[\\/]editor[\\/](?:aup[34]-(?:database|profile|conversion)(?:-[\w-]+)?)\.[jt]s$/,
+		test: /src[\\/]common[\\/]editor[\\/](?:(?:aup[34]-(?:database|profile|conversion)(?:-[\w-]+)?)\.[jt]s|wavpack[\\/]pcm\.js)$/,
 		priority: 95,
 		minSize: 0,
 		maxSize: 400_000,
