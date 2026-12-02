@@ -22,6 +22,9 @@ import {
 	type ReviewedAssistanceFramePackV1,
 } from '../src/common/editor/assistance/binary-formats-v1.ts';
 import {
+	isLocalAssistanceMediaType, LOCAL_ASSISTANCE_OUTPUT_MEDIA_TYPES,
+} from '../src/common/editor/assistance/local-assistance-media-contract.ts';
+import {
 	ASSISTANCE_TRANSNET_V2_FRAME_BYTES,
 	ASSISTANCE_TRANSNET_V2_HEIGHT,
 	ASSISTANCE_TRANSNET_V2_WIDTH,
@@ -119,7 +122,6 @@ export interface AssistanceOnnxRuntimeWorkerAdapterOptionsV1 {
 const TRANSNET_INPUT_NAMES = Object.freeze(['frames']);
 const TRANSNET_OUTPUT_NAMES = Object.freeze(['single_frame_logits', 'all_frame_logits']);
 const TRANSNET_FRAME_PACK_MEDIA_TYPE = 'application/vnd.soundscaper.frame-pack';
-const TRANSNET_RESULT_MEDIA_TYPE = 'application/vnd.soundscaper.shot-boundaries+json';
 const RUNTIME_MODULE_ERRORS = Object.freeze({
 	value: 'The ONNX Runtime module is invalid.',
 	surface: 'The ONNX Runtime module surface is invalid.',
@@ -236,7 +238,7 @@ async function executeTransNetV2(
 		|| grant.models.length !== 1 || grant.models[0]!.modelId !== 'transnetv2'
 		|| grant.models[0]!.artifactRole !== 'network'
 		|| grant.outputs.length !== 1 || grant.outputs[0]!.role !== 'shot-boundaries'
-		|| grant.outputs[0]!.mediaType !== TRANSNET_RESULT_MEDIA_TYPE) {
+		|| !isLocalAssistanceMediaType(LOCAL_ASSISTANCE_OUTPUT_MEDIA_TYPES['shot-boundaries'], grant.outputs[0]!.mediaType)) {
 		throw new TypeError('The TransNetV2 adapter requires one exact frame pack, network, and shot output.');
 	}
 	context.onProgress(0);

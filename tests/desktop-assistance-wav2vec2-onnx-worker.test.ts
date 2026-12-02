@@ -52,6 +52,7 @@ async function fixture(
 	context: TestContext,
 	options: Readonly<{
 		modelId?: string;
+		outputMediaType?: string;
 		transcript?: unknown;
 		samples?: Float32Array;
 	}> = {},
@@ -91,7 +92,7 @@ async function fixture(
 			sha256: digest(modelBytes) }],
 		outputs: [{ reservation: { claimVersion: 1, claimId: OUTPUT_ID, jobId: JOB_ID,
 			role: 'word-alignment',
-			mediaType: 'application/vnd.soundscaper.word-alignment+json',
+			mediaType: options.outputMediaType ?? 'application/vnd.soundscaper.word-alignment+json',
 			maximumByteLength: 64 * 1024 }, path: paths.output }],
 	});
 	return Object.freeze({
@@ -186,7 +187,9 @@ test('Advanced stored-transcript projection reaches the strict wav2vec2 runtime 
 			linkMembershipSha256: 'b'.repeat(64), timingAuthoritySha256: 'c'.repeat(64) },
 	}, 48_000);
 	assert.ok(projected);
-	const value = await fixture(context, { transcript: JSON.parse(await projected.bytes.text()) as unknown });
+	const value = await fixture(context, {
+		transcript: JSON.parse(await projected.bytes.text()) as unknown, outputMediaType: 'application/json',
+	});
 	let calls = 0;
 	const runtime = fakeRuntime(['input_values'], ['logits'], async (feeds) => {
 		calls += 1;
@@ -197,9 +200,10 @@ test('Advanced stored-transcript projection reaches the strict wav2vec2 runtime 
 		}
 		return { logits: tensor(logits, [1, 4, 32]) };
 	});
-	await runAssistanceRuntimeFamilyWorkerJobV1({ job: value.job,
+	const result = await runAssistanceRuntimeFamilyWorkerJobV1({ job: value.job,
 		execute: createAssistanceOnnxRuntimeWorkerAdapterV1({ loadRuntime: async () => runtime }),
 	});
+	assert.equal(result.outputs[0]!.mediaType, 'application/json');
 	assert.equal(calls, 1);
 	const output = JSON.parse(await readFile(value.paths.output, 'utf8')) as {
 		words: Array<{ text: string; startSample: number; endSample: number }>;

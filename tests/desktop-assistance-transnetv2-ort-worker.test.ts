@@ -45,7 +45,8 @@ function framePack(frameCount = 51, width = 48, sourceStart = 0): Uint8Array {
 	}));
 }
 
-async function fixture(context: TestContext, inputValue: Uint8Array | readonly Uint8Array[] = framePack()) {
+async function fixture(context: TestContext, inputValue: Uint8Array | readonly Uint8Array[] = framePack(),
+	outputMediaType = 'application/vnd.soundscaper.shot-boundaries+json') {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-transnet-ort-'));
 	context.after(() => rm(root, { recursive: true, force: true }));
 	const inputBytes = inputValue instanceof Uint8Array ? [inputValue] : inputValue;
@@ -71,7 +72,7 @@ async function fixture(context: TestContext, inputValue: Uint8Array | readonly U
 			path: model, byteLength: modelBytes.byteLength, sha256: digest(modelBytes) }],
 		outputs: [{ reservation: { claimVersion: 1, claimId: OUTPUT_ID, jobId: JOB_ID,
 			role: 'shot-boundaries',
-			mediaType: 'application/vnd.soundscaper.shot-boundaries+json',
+			mediaType: outputMediaType,
 			maximumByteLength: 64 * 1024 }, path: output }],
 	});
 	return {
@@ -93,7 +94,7 @@ async function fixture(context: TestContext, inputValue: Uint8Array | readonly U
 }
 
 test('the TransNetV2 worker accepts runtime Tensor instances and publishes canonical VFR shots', async (context) => {
-	const value = await fixture(context);
+	const value = await fixture(context, framePack(), 'application/json');
 	const seen: Array<Readonly<{ type: string; dims: readonly number[]; firstPixel: readonly number[] }>> = [];
 	let released = 0;
 	const runtime = fakeRuntime(async (feeds) => {
@@ -135,6 +136,7 @@ test('the TransNetV2 worker accepts runtime Tensor instances and publishes canon
 		],
 	});
 	assert.equal(result.outputs[0]!.sha256, digest(await readFile(value.paths.output)));
+	assert.equal(result.outputs[0]!.mediaType, 'application/json');
 });
 
 test('the TransNetV2 worker spans bounded packs and retains absolute source ordinals', async (context) => {

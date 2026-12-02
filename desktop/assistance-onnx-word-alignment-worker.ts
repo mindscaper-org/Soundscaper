@@ -9,6 +9,9 @@ import {
 	type AssistanceCtcWordV1,
 } from '../src/common/editor/assistance/ctc-forced-alignment-v1.ts';
 import {
+	isLocalAssistanceMediaType, LOCAL_ASSISTANCE_OUTPUT_MEDIA_TYPES,
+} from '../src/common/editor/assistance/local-assistance-media-contract.ts';
+import {
 	ASSISTANCE_ALIGNMENT_SAMPLE_RATE,
 	reviewAssistanceWordAlignmentV1,
 	type AssistanceAlignedWordV1,
@@ -46,7 +49,6 @@ const AUDIO_MEDIA_TYPE = 'audio/wav';
 const TRANSCRIPT_MEDIA_TYPES = new Set([
 	'application/json', 'application/vnd.soundscaper.transcript+json',
 ]);
-const OUTPUT_MEDIA_TYPE = 'application/vnd.soundscaper.word-alignment+json';
 const MAXIMUM_AUDIO_BYTES = 512 * 1024 ** 2;
 const MAXIMUM_TRANSCRIPT_BYTES = 16 * 1024 ** 2;
 const MAXIMUM_SEGMENTS = 10_000;
@@ -94,7 +96,8 @@ async function executeWav2Vec2Alignment(
 		|| transcript.byteLength < 2 || transcript.byteLength > MAXIMUM_TRANSCRIPT_BYTES
 		|| grant.models.length !== 1 || model?.modelId !== MODEL_ID
 		|| model.artifactRole !== 'model' || grant.outputs.length !== 1
-		|| output?.role !== 'word-alignment' || output.mediaType !== OUTPUT_MEDIA_TYPE) {
+		|| output?.role !== 'word-alignment'
+		|| !isLocalAssistanceMediaType(LOCAL_ASSISTANCE_OUTPUT_MEDIA_TYPES['word-alignment'], output.mediaType)) {
 		throw new TypeError('wav2vec2 alignment requires exact audio, English transcript, model, and output grants.');
 	}
 	context.signal?.throwIfAborted();
