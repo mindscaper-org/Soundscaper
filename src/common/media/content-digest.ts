@@ -23,6 +23,8 @@ const NATIVE_DIGEST_MAX_BYTES = 1024 * 1024;
 export interface MediaContentDigestOptions {
 	readonly chunkBytes?: number;
 	readonly signal?: AbortSignal;
+	/** Let an in-flight read or hash finish before returning cancellation. */
+	readonly joinOnAbort?: boolean;
 }
 
 export interface MediaContentDigestBlobSlice {
@@ -61,7 +63,8 @@ export async function digestMediaContent(
 	blob: MediaContentDigestBlob,
 	options: MediaContentDigestOptions = {},
 ): Promise<string> {
-	const signal = options.signal;
+	const { signal, joinOnAbort } = options;
+	const raceSignal = joinOnAbort ? undefined : signal;
 	throwIfAborted(signal);
 	const blobSize = nonNegativeSafeInteger(blob?.size, 'Blob size');
 	const chunkBytes = positiveSafeInteger(
@@ -78,9 +81,9 @@ export async function digestMediaContent(
 	const subtle = blobSize >= NATIVE_DIGEST_MIN_BYTES && blobSize <= Math.min(chunkBytes, NATIVE_DIGEST_MAX_BYTES)
 		? globalThis.crypto?.subtle : undefined;
 	if (typeof subtle?.digest === 'function') {
-		const bytes = await readDigestChunk(blob, 0, blobSize, signal);
+		const bytes = await readDigestChunk(blob, 0, blobSize, signal, raceSignal);
 		try {
-			const digest = await raceAbortableRead(() => subtle.digest('SHA-256', bytes), signal, 'immediate');
+			const digest = await raceAbortableRead(() => subtle.digest('SHA-256', bytes), raceSignal, 'immediate');
 			throwIfAborted(signal);
 			return bytesToHex(new Uint8Array(digest));
 		} catch {
@@ -92,7 +95,7 @@ export async function digestMediaContent(
 	const digest = sha256.create();
 	for (let start = 0; start < blobSize;) {
 		const end = start + Math.min(chunkBytes, blobSize - start);
-		const buffer = await readDigestChunk(blob, start, end, signal);
+		const buffer = await readDigestChunk(blob, start, end, signal, raceSignal);
 		throwIfAborted(signal);
 		digest.update(new Uint8Array(buffer));
 		start = end;
@@ -100,7 +103,7 @@ export async function digestMediaContent(
 	return bytesToHex(digest.digest());
 }
 
-async function readDigestChunk(blob: MediaContentDigestBlob, start: number, end: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+async function readDigestChunk(blob: MediaContentDigestBlob, start: number, end: number, signal?: AbortSignal, raceSignal?: AbortSignal): Promise<ArrayBuffer> {
 	throwIfAborted(signal);
 	const part = blob.slice(start, end);
 	if (!part || typeof part.arrayBuffer !== 'function') {
@@ -108,7 +111,7 @@ async function readDigestChunk(blob: MediaContentDigestBlob, start: number, end:
 	}
 	let buffer: ArrayBuffer;
 	try {
-		buffer = await raceAbortableRead(() => part.arrayBuffer(), signal, 'immediate');
+		buffer = await raceAbortableRead(() => part.arrayBuffer(), raceSignal, 'immediate');
 	} catch (error) {
 		throwIfAborted(signal);
 		throw error;

@@ -49,7 +49,7 @@ export class MediaCatalogOriginalRepairRepositoryV1 {
 			const database = await this.#port.database(); admission.throwIfCancelled();
 			if (!database) throw new Error('Original body repair requires durable IndexedDB custody.');
 			const captured = await readCatalogOriginalRepairCapture(database, binding, admission.signal);
-			if (await digestMediaContent(blob, { signal: admission.signal }) !== binding.sha256) throw new Error('Selected original SHA-256 digest differs from its retained binding.');
+			if (await digestMediaContent(blob, { signal: admission.signal, joinOnAbort: true }) !== binding.sha256) throw new Error('Selected original SHA-256 digest differs from its retained binding.');
 			admission.throwIfCancelled();
 			prepared = await prepareMediaAssetStaging({ sourceId: binding.assetId, expectedBytes: binding.size,
 				maximumMemoryBytes: 0, database, chunks: this.#chunks, staging: this.#staging, opfs: this.#opfs, signal: admission.signal,
