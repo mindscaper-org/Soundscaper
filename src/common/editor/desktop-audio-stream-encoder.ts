@@ -108,7 +108,7 @@ export async function encodeDesktopAudioStreamFile(requestValue: DesktopAudioStr
 		const output = await finalizeDesktopAudioBlob(blob, request.plan.tuple.format, request.plan.tuple.sampleRate, request.settings);
 		const { validateStreamedAudioOutput } = await import('./browser-streamed-audio-output-validation.ts');
 		await validateStreamedAudioOutput(blob, { format: request.plan.tuple.format,
-			frameCount: request.plan.frameCount, channelCount: request.plan.tuple.channelCount,
+			frameCount: request.plan.frameCount, channelCount: request.plan.tuple.channelCount, settings: request.plan.tuple.settings,
 			sampleRate: request.plan.tuple.sampleRate, signal: request.settings.signal });
 		assertFfmpegOutputReady(request.settings);
 		return Object.freeze({ blob: output, bytes: null, extension: request.extension, mimeType: request.mimeType, cleanup });

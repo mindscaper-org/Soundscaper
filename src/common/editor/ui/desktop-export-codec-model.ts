@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { isAmrFormat } from '../amr/amr-profile.ts';
 import { earOutputChannelCount } from '../ear/layouts.ts';
 
 /** Pure desktop export-dialog model for exact main-process codec status. */
@@ -111,7 +112,7 @@ export function desktopExportBitRates(
 	channelCount?: unknown,
 ): readonly number[] {
 	const canonical = String(format);
-	if (!['mp3', 'opus', 'mp2', 'aac-m4a'].includes(canonical)) return Object.freeze([]);
+	if (!isAmrFormat(canonical) && !['mp3', 'opus', 'mp2', 'aac-m4a'].includes(canonical)) return Object.freeze([]);
 	return desktopAudioCodecEncodeBitRates(
 		canonical as DesktopAudioCodecFormat,
 		sampleRate === undefined ? undefined : Number(sampleRate),

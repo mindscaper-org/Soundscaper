@@ -82,7 +82,7 @@ The matrix treats these as separate distributions:
   FFmpeg wrapper and core;
 - separately admitted runtime assets staged beside that renderer, including
   exact reviewed libFLAC, libopus/libogg, libvorbis/libogg, WavPack, mpg123,
-  LAME, and TwoLAME WebAssembly audio providers but excluding
+  LAME, TwoLAME, and OpenCORE AMR with VisualOn AMR-WB WebAssembly audio providers but excluding
   application-supplied FFmpeg/libav, FFmpeg WebAssembly, and unqualified
   WebM/AV1 payloads;
 - versioned, target-specific local-assistance runtime archives downloaded from
@@ -106,7 +106,7 @@ runs `scripts/lib/electron-alternate-ffmpeg.mjs` to verify its exact target,
 file type, byte length, and SHA-256 against
 `config/electron-alternate-ffmpeg-manifest.json` before package finalization.
 Packaging also validates the aggregate notice.
-In addition, desktop assembly copies and audits the 28 exact codec component
+In addition, desktop assembly copies and audits the 33 exact codec component
 NOTICE, license, source-manifest, and shared toolchain-license files under the
 codec license resource tree; the aggregate notice is not the only notice
 artifact shipped for these payloads.
@@ -135,9 +135,10 @@ the work:
   one exact five-target manifest covering Electron version, release archive,
   archive digest, installed library name, byte length, and library digest.
 
-Seven desktop compressed-audio runtimes meet the generated-WebAssembly rule:
+Nine desktop compressed-audio runtimes meet the generated-WebAssembly rule:
 libFLAC 1.5.0; libopus 1.6.1 with libogg 1.3.6; libvorbis 1.3.7 with libogg
-1.3.6; WavPack 5.9.0; mpg123 1.33.7; LAME 4.0; and TwoLAME 0.4.0. Each has a
+1.3.6; WavPack 5.9.0; mpg123 1.33.7; LAME 4.0; TwoLAME 0.4.0; baseline AC-3
+from FFmpeg 9.0.3; and AMR from OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3. Each has a
 pinned source archive or revision, license and notice closure, Emscripten
 3.1.64 build recipe, exact artifact byte length and SHA-256, a fail-fast audit,
 and exact-identity desktop staging and startup checks. The matrix records the
@@ -180,20 +181,21 @@ produces, especially when its build downloads additional libraries.
 
 Each desktop release therefore emits and checksums
 `Soundscaper-<version>-bundled-codecs-corresponding-source.zip` as the preferred
-source delivery for its seven exact reviewed audio codec WebAssembly modules.
+source delivery for its nine exact reviewed audio codec WebAssembly modules.
 Before any upstream request, release assembly binds each source manifest and
 build script by SHA-256, verifies its local wrappers, WavPack source snapshot,
 licenses, build helpers, and exact shipped WebAssembly identity, and rejects
 unknown, missing, symbolic, stale, or oversized inputs. It then fetches the
-manifest-pinned FLAC, LAME, mpg123, Ogg, Opus, TwoLAME, and Vorbis source inputs
-over HTTPS, verifies their exact digests and bounds (including mpg123's detached
-signature and signing key), and emits a deterministic ZIP receipt covering
+manifest-pinned FFmpeg, OpenCORE AMR, VisualOn AMR-WB, FLAC, LAME, mpg123, Ogg,
+Opus, TwoLAME, and Vorbis source inputs over HTTPS. It verifies their exact
+digests and bounds, retains the FFmpeg and mpg123 detached signatures and
+signing keys, and emits a deterministic ZIP receipt covering
 every included byte. The bundled scripts prefer those archived inputs and pin
 Node.js 26.5.0 and the digest-qualified Emscripten 3.1.64 toolchain. The rebuild
 and replacement instructions explain that each upstream library and
 Soundscaper wrapper is statically linked only inside a separately replaceable
 WebAssembly module, not Electron itself. This closes source delivery only for
-those seven desktop modules; it does not close the Web FFmpeg enabled-library
+those nine desktop modules; it does not close the Web FFmpeg enabled-library
 gate, any OS or external provider, or any patent review.
 
 The Web `@ffmpeg/core` configuration enables FFmpeg plus x264, x265,
@@ -300,7 +302,7 @@ libsndfile is not bundled because those owners plus the direct libFLAC provider
 cover the admitted matrix without adding a redundant general-purpose file
 parser and its broader format surface.
 
-Eight exact compressed-audio WebAssembly providers are supported on Linux x64,
+Nine exact compressed-audio WebAssembly providers are supported on Linux x64,
 Linux ARM64, macOS ARM64, Windows x64, and Windows ARM64, never macOS x64:
 libFLAC 1.5.0 for signed-24-bit FLAC encode/decode; libopus 1.6.1 plus libogg
 1.3.6 for 48 kHz mono/stereo Ogg Opus encode/decode; libvorbis 1.3.7 plus
@@ -310,8 +312,9 @@ MPEG-1 Layer II/III decode at 32, 44.1, or 48 kHz, mono or stereo; LAME 4.0 for
 the admitted MPEG-1 Layer III constant, average, variable, and preset
 encode combinations at those rates; and
 TwoLAME 0.4.0 for the supported MPEG-1 Layer II CBR encode combinations at
-those rates. The eighth provider is the AC-3-only FFmpeg 9.0.3 WebAssembly
-module under LGPL-2.1-or-later. The matrix pins every payload's exact byte length and SHA-256.
+those rates. FFmpeg 9.0.3 supplies the AC-3 module under LGPL-2.1-or-later.
+OpenCORE AMR and VisualOn AMR-WB supply single-channel AMR-NB and AMR-WB under
+Apache-2.0. The matrix pins every payload's exact byte length and SHA-256.
 Valid but unreviewed settings fall through; malformed input, validation failure,
 security failure, execution failure, cancellation, or partial output is
 terminal. WavPack retains its independent stock `wvunpack` 5.9.0 witness; that

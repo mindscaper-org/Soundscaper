@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { AmrFormat } from '../../../../amr/amr-profile.ts';
 import { compareCodeUnits } from '../../../../code-unit-order.ts';
 import { getMediaExportFormat, normalizeMediaExportSettings } from '../../../../media-export.js';
 import { FAST_RENDER_THRESHOLDS } from '../../../../export.js';
@@ -12,7 +13,7 @@ import {
 import { directAudioRenderStrategy, type DirectAudioRenderStrategy } from './direct-audio-render-plan.ts';
 
 const DIRECT_COMPRESSED_FORMAT_IDS = new Set<DirectCompressedFormat>([
-	'mp3', 'flac', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3',
+	'mp3', 'flac', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3', 'amr-nb', 'amr-wb',
 ]);
 const REALTIME_REASONS = new Set(['output-memory', 'total-memory', 'offline-render-output-memory']);
 const STANDARD_MAPPING_MODES = new Set(['preserve', 'mono', 'stereo']);
@@ -34,13 +35,7 @@ const OFFLINE_GEOMETRY_FIELDS = Object.freeze([
 ]);
 
 export type DirectCompressedFormat =
-	| 'mp3'
-	| 'flac'
-	| 'ogg-vorbis'
-	| 'opus'
-	| 'wavpack'
-	| 'mp2'
-	| 'aac-m4a' | 'ac3';
+	| 'mp3' | 'flac' | 'ogg-vorbis' | 'opus' | 'wavpack' | 'mp2' | 'aac-m4a' | 'ac3' | AmrFormat;
 
 interface DirectCompressedOutputPlan {
 	readonly fileName?: unknown;

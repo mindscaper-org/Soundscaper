@@ -31,7 +31,7 @@
 		},
 		{
 			"id": "electron-runtime-assets",
-			"description": "Separately admitted runtime assets staged beside the Electron renderer, including exact reviewed libFLAC, libopus/libogg, libvorbis/libogg, WavPack, mpg123, LAME, and TwoLAME WebAssembly audio providers. Their runtime manifest authenticates each WASM file and its complete transitive JavaScript module closure before fresh supervised utility-process execution. Desktop targets whose assistance manifest row is built also stage the exact manifest-authenticated sherpa-onnx 2.0.1 local-assistance Node and native runtime. Application-supplied FFmpeg/libav, FFmpeg WebAssembly, and unqualified bundled WebM/AV1 payloads are excluded. Electron's separately inventoried alternate framework libffmpeg remains part of the Electron shell.",
+			"description": "Separately admitted runtime assets staged beside the Electron renderer, including exact reviewed libFLAC, libopus/libogg, libvorbis/libogg, WavPack, mpg123, LAME, TwoLAME, AC-3, and OpenCORE AMR with VisualOn AMR-WB WebAssembly audio providers. Their runtime manifest authenticates each WASM file and its complete transitive JavaScript module closure before fresh supervised utility-process execution. Desktop targets whose assistance manifest row is built also stage the exact manifest-authenticated sherpa-onnx 2.0.1 local-assistance Node and native runtime. Application-supplied FFmpeg/libav, FFmpeg WebAssembly, and unqualified bundled WebM/AV1 payloads are excluded. Electron's separately inventoried alternate framework libffmpeg remains part of the Electron shell.",
 			"artifactStatus": "distributed",
 			"noticeDeliveryStatus": "implemented",
 			"evidence": ["config/assistance-native-runtime-manifest.json", "desktop/assistance-native-runtime-payload.mjs", "scripts/lib/desktop-codec-policy.mjs", "scripts/lib/desktop-bundled-audio-runtime.mjs", "scripts/lib/desktop-bundled-audio-codec-runtime-closure.mjs", "scripts/lib/desktop-bundled-codec-notices.mjs", "desktop/bundled-audio-codec-runtime-payload.mjs", "scripts/desktop-prepare.mjs", "scripts/desktop-before-pack.mjs", "scripts/desktop-after-pack.mjs", "tests/assistance-native-runtime-payload.test.js", "tests/desktop-audio-codec-runtime-staging.test.js", "tests/desktop-bundled-audio-codec-runtime-payload.test.js", "tests/desktop-bundled-codec-notices.test.js", "config/electron/electron-builder.config.cjs"]
@@ -45,7 +45,7 @@
 		},
 		{
 			"id": "desktop-release-assets",
-			"description": "Public desktop packages, notices, checksums, and source archives required for content actually redistributed. Each package contains the eight exact reviewed compressed-audio WebAssembly providers, the exact verified Electron alternate framework libffmpeg for its target, and the target-supported manifest-authenticated sherpa-onnx 2.0.1 local-assistance Node and native runtime. Release assembly emits one preferred corresponding-source ZIP for those seven providers before SHA256SUMS: it fail-closed validates their exact shipped WASM identities, source manifests, upstream archives, Soundscaper wrappers, in-tree WavPack snapshot, build scripts and transitive helpers, configuration, relink instructions, and license texts, and records every included source byte in a deterministic internal receipt. This desktop source delivery does not enable any future reactivation of the retained legacy FFmpeg WebAssembly publication tooling. macOS ARM64 and Windows x64/ARM64 Soundscaper packages additionally require a target-native, canary-tested repository-owned operating-system codec addon whose exact manifest, payload, target, byte length, and SHA-256 are authenticated through staging and packaging; Linux has no OS codec payload and macOS x64 is unsupported. User-installed external FFmpeg remains outside this artifact closure and is not copied into the release set.",
+			"description": "Public desktop packages, notices, checksums, and source archives required for content actually redistributed. Each package contains the nine exact reviewed compressed-audio WebAssembly providers, the exact verified Electron alternate framework libffmpeg for its target, and the target-supported manifest-authenticated sherpa-onnx 2.0.1 local-assistance Node and native runtime. Release assembly emits one preferred corresponding-source ZIP for those nine providers before SHA256SUMS: it fail-closed validates their exact shipped WASM identities, source manifests, upstream archives, Soundscaper wrappers, in-tree WavPack snapshot, build scripts and transitive helpers, configuration, relink instructions, and license texts, and records every included source byte in a deterministic internal receipt. This desktop source delivery does not enable any future reactivation of the retained legacy FFmpeg WebAssembly publication tooling. macOS ARM64 and Windows x64/ARM64 Soundscaper packages additionally require a target-native, canary-tested repository-owned operating-system codec addon whose exact manifest, payload, target, byte length, and SHA-256 are authenticated through staging and packaging; Linux has no OS codec payload and macOS x64 is unsupported. User-installed external FFmpeg remains outside this artifact closure and is not copied into the release set.",
 			"artifactStatus": "build-only",
 			"noticeDeliveryStatus": "implemented",
 			"evidence": ["config/assistance-native-runtime-manifest.json", "desktop/assistance-native-runtime-payload.mjs", "config/electron-alternate-ffmpeg-manifest.json", "config/desktop-bundled-codec-corresponding-source.json", "docs/reference/bundled-codec-corresponding-source.md", "src/common/editor/flac/source-manifest.json", "src/common/editor/opus/source-manifest.json", "src/common/editor/vorbis/source-manifest.json", "src/common/editor/wavpack/source-manifest.json", "src/common/editor/mpg123/source-manifest.json", "src/common/editor/lame/source-manifest.json", "src/common/editor/twolame/source-manifest.json", "scripts/lib/desktop-codec-policy.mjs", "scripts/lib/desktop-bundled-audio-runtime.mjs", "scripts/lib/desktop-bundled-codec-notices.mjs", "scripts/lib/desktop-bundled-codec-corresponding-source.mjs", "scripts/lib/bundled-codec-source-input.mjs", "scripts/lib/electron-alternate-ffmpeg.mjs", "scripts/desktop-release-assets.mjs", "tests/assistance-native-runtime-payload.test.js", "tests/desktop-release-package-inventory.test.js", "tests/desktop-audio-codec-runtime-staging.test.js", "tests/desktop-bundled-codec-notices.test.js", "tests/desktop-bundled-codec-corresponding-source.test.js", "THIRD_PARTY_LICENSES.md"]
@@ -569,6 +569,20 @@
 			"evidence": ["src/common/editor/ac3/source-manifest.json", "src/common/editor/ac3/NOTICE.md", "scripts/audit-ac3-wasm.mjs", "desktop/bundled-ac3-audio-codec-runtime.ts", "tests/desktop-bundled-ac3-audio-codec-runtime.test.ts", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
+			"id": "amr-opencore-visualon-desktop-wasm",
+			"status": "documented",
+			"artifactSurfaces": ["electron-runtime-assets", "desktop-release-assets"],
+			"provenanceKind": "pinned-in-tree-wasm-and-desktop-bundled-codec-provider",
+			"upstream": "OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3",
+			"license": "Apache-2.0",
+			"byteLength": 368992,
+			"sha256": "fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78",
+			"providerRole": "soundscaper-bundled-amr-nb-amr-wb-encode-decode",
+			"targets": ["linux-x64", "linux-arm64", "mac-arm64", "win-x64", "win-arm64"],
+			"verification": "Exact pinned RFC 4867 mono AMR-NB and AMR-WB build with encode/decode canaries.",
+			"evidence": ["src/common/editor/amr/source-manifest.json", "src/common/editor/amr/NOTICE.md", "scripts/audit-amr-wasm.mjs", "desktop/bundled-amr-audio-codec-runtime.ts", "tests/desktop-bundled-amr-audio-codec-runtime.test.ts", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
 			"id": "twolame-0-4-0-desktop-wasm",
 			"status": "documented",
 			"artifactSurfaces": ["web-pages-bundle", "electron-renderer", "electron-runtime-assets", "desktop-release-assets"],
@@ -806,6 +820,20 @@
 				"profile": "a52-bsid8-32-44.1-48khz-f32",
 				"byteLength": 573184,
 				"sha256": "0d6ec8008c0b59a09fa75226562713e707950ec60cda16bf78055ec0d5b8adb1",
+				"targets": ["linux-x64", "linux-arm64", "mac-arm64", "win-x64", "win-arm64"],
+				"startupAdmission": ["exact-byte-length", "sha256", "encode-decode-canary"],
+				"verification": "exact-reviewed-slice-no-patent-clearance"
+			},
+			"amr": {
+				"status": "admitted",
+				"version": "opencore-amr-0.1.6+vo-amrwbenc-0.1.3",
+				"license": "Apache-2.0",
+				"directions": ["decode", "encode"],
+				"container": "amr",
+				"codec": "amr-nb-and-amr-wb",
+				"profile": "rfc4867-single-channel-8000-16000hz",
+				"byteLength": 368992,
+				"sha256": "fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78",
 				"targets": ["linux-x64", "linux-arm64", "mac-arm64", "win-x64", "win-arm64"],
 				"startupAdmission": ["exact-byte-length", "sha256", "encode-decode-canary"],
 				"verification": "exact-reviewed-slice-no-patent-clearance"
@@ -1076,8 +1104,8 @@
 		{
 			"id": "desktop-bundled-codec-corresponding-source",
 			"status": "implemented",
-			"scope": "eight-exact-reviewed-bundled-desktop-audio-codec-wasm-modules",
-			"verification": "A preferred deterministic corresponding-source ZIP is emitted and checksummed with every desktop release. It contains exact verified upstream source archives, the complete in-tree WavPack snapshot, Soundscaper wrappers, build scripts and transitive helpers, source configuration, relink/replacement instructions, and licenses for the eight exact shipped module identities. It does not authorize any future reactivation of the retained legacy FFmpeg WebAssembly publication tooling, Electron framework internals, OS providers, external FFmpeg, patent clearance, or non-infringement.",
+			"scope": "nine-exact-reviewed-bundled-desktop-audio-codec-wasm-modules",
+			"verification": "A preferred deterministic corresponding-source ZIP is emitted and checksummed with every desktop release. It contains exact verified upstream source archives, the complete in-tree WavPack snapshot, Soundscaper wrappers, build scripts and transitive helpers, source configuration, relink/replacement instructions, and licenses for the nine exact shipped module identities. It does not authorize any future reactivation of the retained legacy FFmpeg WebAssembly publication tooling, Electron framework internals, OS providers, external FFmpeg, patent clearance, or non-infringement.",
 			"evidence": ["config/desktop-bundled-codec-corresponding-source.json", "docs/reference/bundled-codec-corresponding-source.md", "scripts/lib/desktop-bundled-codec-corresponding-source.mjs", "scripts/lib/bundled-codec-source-input.mjs", "scripts/desktop-release-assets.mjs", "tests/desktop-bundled-codec-corresponding-source.test.js"]
 		},
 		{

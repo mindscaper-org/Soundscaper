@@ -10,7 +10,7 @@ import { EXPECTED_ARCHIVE_KEYS, EXPECTED_SUPPORT_FILES } from './desktop-bundled
 import closureAdmission from '../../config/desktop-bundled-codec-corresponding-source.json' with { type: 'json' };
 import { validateDesktopBundledCodecBuildImports } from './desktop-bundled-codec-build-dependencies.mjs';
 import {
-	DESKTOP_BUNDLED_AC3_WASM,
+	DESKTOP_BUNDLED_AC3_WASM, DESKTOP_BUNDLED_AMR_WASM,
 	DESKTOP_BUNDLED_FLAC_WASM,
 	DESKTOP_BUNDLED_LAME_WASM,
 	DESKTOP_BUNDLED_MPG123_WASM,
@@ -21,11 +21,9 @@ import {
 } from './desktop-external-ffmpeg-runtime-files.mjs';
 
 const CONFIG_PATH = 'config/desktop-bundled-codec-corresponding-source.json';
-const EXPECTED_CODEC_IDS = Object.freeze([
-	'ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack',
-]);
 const RUNTIME_BY_CODEC = Object.freeze({
 	ac3: DESKTOP_BUNDLED_AC3_WASM,
+	amr: DESKTOP_BUNDLED_AMR_WASM,
 	flac: DESKTOP_BUNDLED_FLAC_WASM,
 	lame: DESKTOP_BUNDLED_LAME_WASM,
 	mpg123: DESKTOP_BUNDLED_MPG123_WASM,
@@ -34,6 +32,7 @@ const RUNTIME_BY_CODEC = Object.freeze({
 	vorbis: DESKTOP_BUNDLED_VORBIS_WASM,
 	wavpack: DESKTOP_BUNDLED_WAVPACK_WASM,
 });
+const EXPECTED_CODEC_IDS = Object.freeze(Object.keys(RUNTIME_BY_CODEC));
 const ARCHIVE_FIELDS = Object.freeze({
 	archive: Object.freeze({ url: 'archiveUrl', redirect: 'archiveRedirectUrl', sha256: 'archiveSha256' }),
 	'detached-signature': Object.freeze({

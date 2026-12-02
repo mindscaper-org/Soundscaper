@@ -2,12 +2,13 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { assertBundledAudioCodecRuntimeClosure } from '../scripts/lib/desktop-bundled-audio-codec-runtime-closure.mjs';
 import { compileDesktopRuntimeTestFixture } from '../scripts/lib/node-test-desktop-runtime-fixture.ts';
 import { stageDesktopBundledFlacRuntime } from '../scripts/lib/desktop-bundled-flac-runtime.mjs';
 import { stageDesktopBundledLameRuntime } from '../scripts/lib/desktop-bundled-lame-runtime.mjs';
@@ -18,7 +19,7 @@ import { stageDesktopBundledVorbisRuntime } from '../scripts/lib/desktop-bundled
 import { stageDesktopBundledWavPackRuntime } from '../scripts/lib/desktop-bundled-wavpack-runtime.mjs';
 import {
 	DESKTOP_AUDIO_CODEC_RUNTIME_FILES,
-	DESKTOP_BUNDLED_AC3_WASM,
+	DESKTOP_BUNDLED_AC3_WASM, DESKTOP_BUNDLED_AMR_WASM,
 	DESKTOP_BUNDLED_FLAC_WASM,
 	DESKTOP_BUNDLED_LAME_WASM,
 	DESKTOP_BUNDLED_MPG123_WASM,
@@ -49,6 +50,11 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/bundled-ac3-audio-codec-runtime.js',
 	'desktop/bundled-ac3-wasm.js',
 	'src/common/editor/ac3/ac3-syncframes.js',
+	'desktop/bundled-amr-audio-codec-runtime.js',
+	'desktop/bundled-amr-wasm.js',
+	'desktop/desktop-audio-codec-encode-rates.js',
+	'src/common/editor/amr/amr-profile.js',
+	'src/common/editor/amr/amr-storage.js',
 	'desktop/bundled-flac-audio-codec-runtime.js',
 	'desktop/bundled-flac-stream.js',
 	'desktop/bundled-lame-audio-codec-runtime.js',
@@ -96,6 +102,7 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/desktop-wavpack-codec-profile.js',
 	'src/common/editor/wavpack-float32-chunk-layout.js',
 	'src/common/editor/ac3/ac3.wasm',
+	'src/common/editor/amr/amr.wasm',
 	'src/common/editor/flac/flac.wasm',
 	'src/common/editor/lame/lame.wasm',
 	'src/common/editor/mpg123/mpg123.wasm',
@@ -168,7 +175,7 @@ test('desktop codec runtime inventory contains only exact reviewed audio payload
 	assert.deepEqual(
 		DESKTOP_CODEC_RUNTIME_FILES.filter((file) => file.endsWith('.wasm')),
 		[
-			DESKTOP_BUNDLED_AC3_WASM.file, DESKTOP_BUNDLED_FLAC_WASM.file, DESKTOP_BUNDLED_LAME_WASM.file,
+			DESKTOP_BUNDLED_AC3_WASM.file, DESKTOP_BUNDLED_AMR_WASM.file, DESKTOP_BUNDLED_FLAC_WASM.file, DESKTOP_BUNDLED_LAME_WASM.file,
 			DESKTOP_BUNDLED_MPG123_WASM.file,
 			DESKTOP_BUNDLED_OPUS_WASM.file, DESKTOP_BUNDLED_TWOLAME_WASM.file,
 			DESKTOP_BUNDLED_VORBIS_WASM.file, DESKTOP_BUNDLED_WAVPACK_WASM.file,
@@ -204,19 +211,26 @@ test('desktop codec runtime inventory contains only exact reviewed audio payload
 test('compiled desktop audio main entry points are importable from the staged runtime graph', async (context) => {
 	const temporaryRoot = await mkdtemp(join(tmpdir(), 'soundscaper-audio-codec-runtime-'));
 	context.after(() => rm(temporaryRoot, { recursive: true, force: true }));
-	const outputRoot = join(temporaryRoot, 'runtime');
+	const outputRoot = join(temporaryRoot, 'project-library-runtime');
 	const result = await compileDesktopRuntimeTestFixture({ repositoryRoot: ROOT, outputRoot });
 	for (const file of AUDIO_CODEC_RUNTIME_FILES) assert.equal(result.files.includes(file), true, file);
 	assert.equal(result.files.includes('src/common/editor/wavpack/runtime.js'), true);
 	assert.deepEqual(
 		result.files.filter((file) => file.endsWith('.wasm')),
 		[
-			DESKTOP_BUNDLED_AC3_WASM.file, DESKTOP_BUNDLED_FLAC_WASM.file, DESKTOP_BUNDLED_LAME_WASM.file,
+			DESKTOP_BUNDLED_AC3_WASM.file, DESKTOP_BUNDLED_AMR_WASM.file, DESKTOP_BUNDLED_FLAC_WASM.file, DESKTOP_BUNDLED_LAME_WASM.file,
 			DESKTOP_BUNDLED_MPG123_WASM.file,
 			DESKTOP_BUNDLED_OPUS_WASM.file, DESKTOP_BUNDLED_TWOLAME_WASM.file,
 			DESKTOP_BUNDLED_VORBIS_WASM.file, DESKTOP_BUNDLED_WAVPACK_WASM.file,
 		],
 	);
+	for (const file of ['bundled-audio-codec-electron-spawn.mjs', 'bundled-audio-codec-runtime-payload.mjs']) {
+		await copyFile(join(ROOT, 'desktop', file), join(temporaryRoot, file));
+	}
+	await assertBundledAudioCodecRuntimeClosure({ desktopRoot: temporaryRoot });
+	const stagedAmr = await readFile(join(outputRoot, DESKTOP_BUNDLED_AMR_WASM.file));
+	assert.equal(stagedAmr.byteLength, DESKTOP_BUNDLED_AMR_WASM.byteLength);
+	assert.equal(createHash('sha256').update(stagedAmr).digest('hex'), DESKTOP_BUNDLED_AMR_WASM.sha256);
 	const stagedFlac = await readFile(join(outputRoot, DESKTOP_BUNDLED_FLAC_WASM.file));
 	assert.equal(stagedFlac.byteLength, DESKTOP_BUNDLED_FLAC_WASM.byteLength);
 	assert.equal(createHash('sha256').update(stagedFlac).digest('hex'), DESKTOP_BUNDLED_FLAC_WASM.sha256);

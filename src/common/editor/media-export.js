@@ -1,4 +1,6 @@
 import { normalizeCustomFfmpegArguments } from './media-export-custom-arguments.js';
+import { AMR_EXPORT_FORMATS, normalizeAmrExportBitrate } from './amr/amr-export.ts';
+import { amrProfile, isAmrFormat } from './amr/amr-profile.ts';
 import { AC3_SAMPLE_RATES, ac3EncodeBitrate } from './ac3/ac3-syncframes.ts';
 import { normalizeMediaMetadata } from './media-metadata.ts';
 export { normalizeMediaMetadata } from './media-metadata.ts';
@@ -27,7 +29,7 @@ export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
 });
 
 /**
- * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'ac3'|'custom-ffmpeg'} MediaExportFormatId
+ * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'ac3'|'amr-nb'|'amr-wb'|'custom-ffmpeg'} MediaExportFormatId
  * @typedef {'native-wav'|'native-aiff'|'ffmpeg'|'custom-ffmpeg'} MediaExportBackend
  * @typedef {'int16'|'int20'|'int24'|'int32'|'float32'} MediaExportSampleFormat
  * @typedef {'none'|'triangular'|'triangular-highpass'} MediaExportDither
@@ -98,6 +100,7 @@ export const MEDIA_EXPORT_FORMATS = deepFreeze({
 		sampleFormats: [], defaults: { bitRate: 256 },
 		requiredEncoders: ['mp2'], requiredMuxers: [['mp2']],
 	},
+	...AMR_EXPORT_FORMATS,
 	ac3: {
 		id: 'ac3', label: 'AC-3', backend: 'ffmpeg', extension: 'ac3', mimeType: 'audio/ac3',
 		container: 'AC-3', codec: 'ac3', lossless: false, maximumChannels: 6,
@@ -149,11 +152,7 @@ export function getMediaExportFormat(format) {
 /**
  * Whether a delivery in this format can carry cues at all.
  *
- * The answer is read off the writer that would emit them rather than kept as a
- * second list that could drift: the `native-wav` backend writes a `cue ` chunk
- * and the `native-aiff` backend writes a `MARK` chunk. Every FFmpeg format is
- * handed a staging WAV with none, so a delivery in any of those loses its
- * cues — which is a thing to report, not a thing to assume nobody wanted.
+ * The native WAV and AIFF writers emit cue and MARK chunks, respectively.
  *
  * @param {string} format
  * @returns {boolean}
@@ -245,7 +244,8 @@ export function listMediaExportFormats(capabilities = createMediaExportCapabilit
 export function normalizeMediaExportSettings(format, options = {}) {
 	const descriptor = getMediaExportFormat(format);
 	if (options.capabilities) assertMediaExportAvailable(descriptor.id, options.capabilities);
-	const sampleRate = integerInRange(options.sampleRate ?? 48_000, 8_000, 384_000, 'Export sample rate');
+	const amr = isAmrFormat(descriptor.id) ? amrProfile(descriptor.id) : null;
+	const sampleRate = integerInRange(options.sampleRate ?? amr?.sampleRates[0] ?? 48_000, 8_000, 384_000, 'Export sample rate');
 	const inputChannelCount = integerInRange(options.inputChannelCount ?? 2, 1, MAX_EXPORT_CHANNELS, 'Input channel count');
 	let requestedMapping = options.channelMapping;
 	if (requestedMapping == null && options.channelCount != null && Number(options.channelCount) !== inputChannelCount) {
@@ -295,6 +295,8 @@ export function normalizeMediaExportSettings(format, options = {}) {
 			throw new RangeError(`Opus VBR mode ${vbrMode} is unsupported.`);
 		}
 		settings.vbrMode = vbrMode;
+	} else if (isAmrFormat(descriptor.id)) {
+		settings.bitRate = normalizeAmrExportBitrate(descriptor.id, sampleRate, options.bitRate);
 	} else if (descriptor.id === 'ac3') {
 		const bitrate = ac3EncodeBitrate(settings.channelCount);
 		if (!bitrate || !AC3_SAMPLE_RATES.includes(sampleRate)) throw new RangeError('AC-3 export requires mono, stereo, or 5.1 and a 32, 44.1, or 48 kHz sample rate.');
@@ -448,6 +450,7 @@ export function buildMediaFfmpegEncoderArgs(input, output, format, options = {})
 	else if (descriptor.id === 'wavpack') args.push('-c:a', 'wavpack', '-sample_fmt', ffmpegSampleFormat(settings.sampleFormat), '-compression_level', String(settings.compressionLevel), '-f', 'wv');
 	else if (descriptor.id === 'mp2') args.push('-c:a', 'mp2', '-b:a', `${settings.bitRate}k`, '-f', 'mp2');
 	else if (descriptor.id === 'aac-m4a') args.push('-c:a', 'aac', '-b:a', `${settings.bitRate}k`, '-movflags', '+faststart', '-f', 'ipod');
+	else if (isAmrFormat(descriptor.id)) args.push('-c:a', descriptor.codec, '-b:a', `${settings.bitRate}k`, '-f', 'amr');
 	else args.push(...settings.customArguments);
 
 	args.push(...mediaMetadataToFfmpegArgs(settings.metadata));

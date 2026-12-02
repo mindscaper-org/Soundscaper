@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { desktopAudioDecodeFormat, hasAdtsAudioSync, inspectDesktopCompandedWaveFormat, type DesktopAudioDecodeFormat } from '../../../desktop/desktop-audio-decode-formats.ts';
 import { canonicalMediaExportFormat } from './media-export.js';
+import { amrStorageFormat } from './amr/amr-storage.ts';
 import { readAc3Syncframe } from './ac3/ac3-syncframes.ts';
 
 const MIME_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
+	'audio/amr': 'amr-nb', 'audio/amr-wb': 'amr-wb',
 	'audio/ac3': 'ac3', 'audio/x-ac3': 'ac3',
 	'audio/flac': 'flac', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg-vorbis',
 	'audio/opus': 'opus', 'audio/wavpack': 'wavpack', 'audio/x-wavpack': 'wavpack',
@@ -13,7 +15,7 @@ const MIME_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.
 const EXTENSION_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
 	flac: 'flac', mp3: 'mp3', ogg: 'ogg-vorbis', oga: 'ogg-vorbis', opus: 'opus',
 	wv: 'wavpack', wavpack: 'wavpack', mp2: 'mp2', aac: 'aac-m4a', m4a: 'aac-m4a', mp4: 'aac-m4a',
-	ac3: 'ac3', mka: 'matroska', wma: 'wma',
+	amr: 'amr-nb', awb: 'amr-wb', ac3: 'ac3', mka: 'matroska', wma: 'wma',
 });
 
 export function identifyDesktopAudioInput(file: Blob | ArrayBuffer | ArrayBufferView, bytes: Uint8Array,
@@ -22,6 +24,8 @@ export function identifyDesktopAudioInput(file: Blob | ArrayBuffer | ArrayBuffer
 	if (explicit !== undefined) return desktopAudioDecodeFormat(canonicalMediaExportFormat(explicit));
 	const fileName = file instanceof Blob && 'name' in file && typeof file.name === 'string' ? file.name : '';
 	const extension = /\.([A-Za-z0-9]+)$/u.exec(fileName)?.[1]?.toLowerCase();
+	const amr = amrStorageFormat(bytes);
+	if (amr) return amr;
 	const signature = signatureFormat(bytes);
 	if ((extension === 'ogg' || extension === 'oga') && signature === 'opus') return signature;
 	if (extension && EXTENSION_FORMATS[extension]) return EXTENSION_FORMATS[extension];

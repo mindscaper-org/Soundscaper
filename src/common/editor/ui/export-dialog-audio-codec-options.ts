@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { amrProfile, isAmrFormat } from '../amr/amr-profile.ts';
 import { earOutputChannelCount } from '../ear/layouts.ts';
 
 /** Pure option projection shared by the browser and desktop export dialog. */
@@ -159,7 +160,7 @@ export function exportDialogBitRateSelectionReason(
 	options: readonly DialogOption[],
 	desktop: boolean, copy?: DesktopCodecCopy,
 ): string | null {
-	if (!desktop || !['mp3', 'opus', 'mp2', 'aac-m4a'].includes(String(format))
+	if (!desktop || !isAmrFormat(String(format)) && !['mp3', 'opus', 'mp2', 'aac-m4a'].includes(String(format))
 		|| options.some(({ value }) => value === String(bitRate))) return null;
 	return copy ? desktopCodecMessage('codecBitrate', copy) : 'The selected bitrate would be changed by this codec at the current sample rate and channel count.';
 }
@@ -288,6 +289,13 @@ export function normalizeExportDialogAudioSettings(
 	// choices before they can quantize or dither the PCM for a float container.
 	if (format === 'wavpack' && (settings.sampleFormat !== 'float32' || settings.dither !== 'none')) {
 		settings = Object.freeze({ ...settings, sampleFormat: 'float32', dither: 'none' });
+	}
+	if (desktop && isAmrFormat(format)) {
+		const profile = amrProfile(format);
+		const bitRate = Number(settings.bitRate);
+		return Object.freeze({ ...settings, sampleRate: String(profile.sampleRates[0]),
+			channelMapping: 'mono', binaural: false, earLayout: '',
+			bitRate: String(profile.bitrates.includes(bitRate) ? bitRate : profile.defaultBitrate) });
 	}
 	if (desktop) return settings;
 	if (!BROWSER_CODEC_FORMATS.has(format)) return settings;

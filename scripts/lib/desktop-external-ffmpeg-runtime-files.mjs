@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { DESKTOP_BUNDLED_AC3_WASM } from './desktop-bundled-ac3-runtime.mjs';
+import { DESKTOP_BUNDLED_AMR_WASM } from './desktop-bundled-amr-runtime.mjs';
 import { DESKTOP_BUNDLED_FLAC_WASM } from './desktop-bundled-flac-runtime.mjs';
 import { DESKTOP_BUNDLED_LAME_WASM } from './desktop-bundled-lame-runtime.mjs';
 import { DESKTOP_BUNDLED_MPG123_WASM } from './desktop-bundled-mpg123-runtime.mjs';
@@ -10,7 +11,7 @@ import { DESKTOP_BUNDLED_VORBIS_WASM } from './desktop-bundled-vorbis-runtime.mj
 import { DESKTOP_BUNDLED_WAVPACK_WASM } from './desktop-bundled-wavpack-runtime.mjs';
 
 export {
-	DESKTOP_BUNDLED_AC3_WASM,
+	DESKTOP_BUNDLED_AC3_WASM, DESKTOP_BUNDLED_AMR_WASM,
 	DESKTOP_BUNDLED_FLAC_WASM, DESKTOP_BUNDLED_LAME_WASM, DESKTOP_BUNDLED_MPG123_WASM,
 	DESKTOP_BUNDLED_OPUS_WASM,
 	DESKTOP_BUNDLED_TWOLAME_WASM,
@@ -35,6 +36,11 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/bundled-ac3-audio-codec-runtime.js',
 	'desktop/bundled-ac3-wasm.js',
 	'src/common/editor/ac3/ac3-syncframes.js',
+	'desktop/bundled-amr-audio-codec-runtime.js',
+	'desktop/bundled-amr-wasm.js',
+	'desktop/desktop-audio-codec-encode-rates.js',
+	'src/common/editor/amr/amr-profile.js',
+	'src/common/editor/amr/amr-storage.js',
 	'desktop/bundled-flac-audio-codec-runtime.js',
 	'desktop/bundled-flac-stream.js',
 	'desktop/bundled-lame-audio-codec-runtime.js',
@@ -82,6 +88,7 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/desktop-wavpack-codec-profile.js',
 	'src/common/editor/wavpack-float32-chunk-layout.js',
 	DESKTOP_BUNDLED_AC3_WASM.file,
+	DESKTOP_BUNDLED_AMR_WASM.file,
 	DESKTOP_BUNDLED_FLAC_WASM.file,
 	DESKTOP_BUNDLED_LAME_WASM.file,
 	DESKTOP_BUNDLED_MPG123_WASM.file,

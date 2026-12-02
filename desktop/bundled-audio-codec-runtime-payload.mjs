@@ -10,7 +10,7 @@ export const BUNDLED_AUDIO_CODEC_RUNTIME_MANIFEST_NAME = 'bundled-audio-codec-ru
 export const BUNDLED_AUDIO_CODEC_RUNTIME_MANIFEST_ID = 'soundscaper-isolated-bundled-audio-codecs-v1';
 
 const TARGETS = new Set(['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']);
-const CODECS = Object.freeze(['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack']);
+const CODECS = Object.freeze(['ac3', 'amr', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack']);
 const SHA256 = /^[a-f0-9]{64}$/u;
 const MAXIMUM_FILE_BYTES = 2 * 1024 * 1024;
 const MAXIMUM_MANIFEST_BYTES = 32 * 1024;
@@ -27,6 +27,12 @@ const CODEC_FILES = Object.freeze({
 		wasm: 'project-library-runtime/src/common/editor/ac3/ac3.wasm',
 		wasmBytes: 573_184,
 		wasmSha256: '0d6ec8008c0b59a09fa75226562713e707950ec60cda16bf78055ec0d5b8adb1',
+	}),
+	amr: Object.freeze({
+		module: 'project-library-runtime/desktop/bundled-amr-audio-codec-runtime.js',
+		wasm: 'project-library-runtime/src/common/editor/amr/amr.wasm',
+		wasmBytes: 368_992,
+		wasmSha256: 'fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78',
 	}),
 	flac: Object.freeze({
 		module: 'project-library-runtime/desktop/bundled-flac-audio-codec-runtime.js',
@@ -103,6 +109,10 @@ const COMMON_DEPENDENCIES = Object.freeze([
 	'project-library-runtime/desktop/direct-bundled-audio-codec-wasm.js',
 	'project-library-runtime/desktop/finite-float32-pcm.js',
 	'project-library-runtime/src/common/editor/ac3/ac3-syncframes.js',
+	'project-library-runtime/src/common/editor/amr/amr-profile.js',
+	'project-library-runtime/src/common/editor/amr/amr-storage.js',
+	'project-library-runtime/desktop/bundled-amr-wasm.js',
+	'project-library-runtime/desktop/desktop-audio-codec-encode-rates.js',
 	'project-library-runtime/desktop/desktop-audio-stream-contract.js',
 	'project-library-runtime/desktop/bundled-flac-stream.js',
 	'project-library-runtime/desktop/bundled-mpeg-audio-stream.js',
@@ -124,6 +134,9 @@ const AUTHENTICATED_RUNTIME_DEPENDENCIES = Object.freeze([
 const CONTROL_FILES = Object.freeze([...new Set([...CONTROL_ENTRY_FILES, ...COMMON_DEPENDENCIES])].sort());
 const CODEC_DEPENDENCIES = Object.freeze({
 	ac3: Object.freeze([...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
+		'project-library-runtime/desktop/bundled-audio-codec-provider-catalog.js',
+	].sort()),
+	amr: Object.freeze([...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
 		'project-library-runtime/desktop/bundled-audio-codec-provider-catalog.js',
 	].sort()),
 	flac: Object.freeze([

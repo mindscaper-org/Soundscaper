@@ -47,12 +47,12 @@ async function stagedFixture(context) {
 	return { root, desktopRoot, manifest };
 }
 
-test('staged manifest closes over control, helper, runner, eight modules, and eight pinned wasm files', async (context) => {
+test('staged manifest closes over control, helper, runner, nine modules, and nine pinned wasm files', async (context) => {
 	const fixture = await stagedFixture(context);
 	assert.equal(fixture.manifest.files.length, DESKTOP_BUNDLED_AUDIO_CODEC_ISOLATION_FILES.length);
 	assert.deepEqual(
 		fixture.manifest.files.filter(({ role }) => role === 'wasm').map(({ codec }) => codec).sort(),
-		['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack'],
+		['ac3', 'amr', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack'],
 	);
 	for (const required of [
 		'project-library-runtime/desktop/authenticated-bundled-audio-codec-runtime-loader.js',
@@ -84,6 +84,7 @@ test('staged manifest closes over control, helper, runner, eight modules, and ei
 			'desktop/audio-codec-stream-helper.js',
 			'desktop/authenticated-bundled-audio-codec-runtime-loader.js',
 			'desktop/bundled-ac3-wasm.js',
+			'desktop/bundled-amr-wasm.js',
 			'desktop/bundled-audio-codec-helper-configuration.js',
 			'desktop/bundled-audio-codec-identity.js',
 			'desktop/bundled-audio-codec-runtime-support.js',
@@ -93,12 +94,15 @@ test('staged manifest closes over control, helper, runner, eight modules, and ei
 			'desktop/bundled-vorbis-stream.js',
 			'desktop/bundled-wavpack-stream.js',
 			'desktop/desktop-audio-codec-capability-contract.js',
+			'desktop/desktop-audio-codec-encode-rates.js',
 			'desktop/desktop-audio-codec-operation-contract.js',
 			'desktop/desktop-audio-decode-formats.js',
 			'desktop/desktop-audio-stream-contract.js',
 			'desktop/direct-bundled-audio-codec-wasm.js',
 			'desktop/finite-float32-pcm.js',
 			'src/common/editor/ac3/ac3-syncframes.js',
+			'src/common/editor/amr/amr-profile.js',
+			'src/common/editor/amr/amr-storage.js',
 			'src/common/editor/browser-dedicated-audio-codec.js',
 			'src/common/editor/browser-dedicated-audio-output-validation.js',
 			'src/common/editor/browser-dedicated-audio-profiles.js',

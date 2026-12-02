@@ -8,7 +8,7 @@ import { bundledAudioCodecProviderIdentity } from './bundled-audio-codec-identit
 import type { DesktopCodecTarget } from '../src/common/editor/desktop-codec-provider-catalog.js';
 
 export const BUNDLED_AUDIO_CODEC_IDS = Object.freeze([
-	'ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack',
+	'ac3', 'amr', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack',
 ] as const);
 export type BundledAudioCodecId = typeof BUNDLED_AUDIO_CODEC_IDS[number];
 
@@ -61,6 +61,10 @@ const COMMON_DEPENDENCIES = Object.freeze([
 	'desktop/direct-bundled-audio-codec-wasm.js',
 	'desktop/finite-float32-pcm.js',
 	'src/common/editor/ac3/ac3-syncframes.js',
+	'src/common/editor/amr/amr-profile.js',
+	'src/common/editor/amr/amr-storage.js',
+	'desktop/bundled-amr-wasm.js',
+	'desktop/desktop-audio-codec-encode-rates.js',
 	'desktop/desktop-audio-stream-contract.js',
 	'desktop/bundled-flac-stream.js',
 	'desktop/bundled-mpeg-audio-stream.js',
@@ -84,6 +88,13 @@ const CODECS: Readonly<Record<BundledAudioCodecId, Readonly<BundledAudioCodecSpe
 		dependencies: Object.freeze([...COMMON_DEPENDENCIES, 'desktop/bundled-audio-codec-provider-catalog.js'].sort()),
 		loaderName: 'loadBundledAc3AudioCodecRuntime',
 		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('ac3', target).id,
+	}),
+	amr: Object.freeze({
+		moduleFile: 'desktop/bundled-amr-audio-codec-runtime.js',
+		wasmFile: 'src/common/editor/amr/amr.wasm',
+		dependencies: Object.freeze([...COMMON_DEPENDENCIES, 'desktop/bundled-audio-codec-provider-catalog.js'].sort()),
+		loaderName: 'loadBundledAmrAudioCodecRuntime',
+		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('amr', target).id,
 	}),
 	flac: Object.freeze({
 		moduleFile: 'desktop/bundled-flac-audio-codec-runtime.js',

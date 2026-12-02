@@ -2,6 +2,7 @@
 
 import type { DesktopAudioCodecFormat } from '../../../desktop/desktop-audio-codec-operation-contract.ts';
 import type { NormalizedMediaSettings } from './desktop-audio-codec-runtime.ts';
+import { isAmrFormat } from './amr/amr-profile.ts';
 import { ac3EncodeBitrate } from './ac3/ac3-syncframes.ts';
 import { mp3CodecRateSettings, opusCodecRateSettings } from './media-export.js';
 
@@ -21,6 +22,7 @@ export function encodeDesktopAudioSettings(format: DesktopAudioCodecFormat, medi
 	}
 	if (format === 'mp3') return mp3CodecRateSettings(media);
 	if (format === 'opus') return opusCodecRateSettings(media);
+	if (isAmrFormat(format)) return Object.freeze({ bitrateKbps: Number(media.bitRate) });
 	if (format === 'ac3') return Object.freeze({ bitrateKbps: requiredInteger(ac3EncodeBitrate(media.channelCount), 'AC-3 layout') });
 	return Object.freeze({ bitrateKbps: requiredInteger(media.bitRate, `${format} bitrate`) });
 }

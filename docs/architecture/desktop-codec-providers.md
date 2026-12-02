@@ -36,8 +36,8 @@ ARM64, and Linux x64/ARM64. The retired macOS x64 target remains unsupported.
 
 ## Current implementation
 
-The desktop audio broker, exact provider order, main-owned settings, and eight
-reviewed compressed-audio WebAssembly payloads are implemented. All eight are
+The desktop audio broker, exact provider order, main-owned settings, and nine
+reviewed compressed-audio WebAssembly payloads are implemented. All nine are
 registered for linux-x64, linux-arm64, mac-arm64, win-x64, and win-arm64;
 mac-x64 is rejected rather than treated as a compatibility alias:
 
@@ -75,6 +75,20 @@ and 48 kHz. Standalone encode supports mono, stereo, and 5.1 at 96, 192, and
 encoder priming and final padding. The decode path uses the bounded desktop
 audio operation, and export can use the continuous file encoder.
 
+The AMR provider imports and exports RFC 4867 single-channel storage in File
+Import and Export Audio. AMR-NB exports `.amr` at 8 kHz and AMR-WB exports
+`.awb` at 16 kHz. Import uses the file header to distinguish the two codecs,
+including AMR-WB files named `.amr`. Export resamples and mixes to mono and
+offers all speech bitrates for the selected codec. The final 20 ms frame is
+zero-padded when necessary. Large and realtime exports use the continuous
+file encoder. Import uses the bounded PCM result path. The shared 368,992-byte
+WASM uses OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3, SHA-256
+`fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78`.
+
+The [local AMR-WB+ build](../../native/amr-wbplus/README.md) produces a
+standalone raw-file encoder and decoder from a separately obtained reference
+archive.
+
 Soundscaper desktop MP4 and MOV offer bundled AAC-LC by default and AC-3 as a
 second audio option. The picture path produces H.264 with WebCodecs or with a
 verified picture-only external FFmpeg operation. Mediabunny muxes the picture
@@ -108,7 +122,7 @@ independent stock decoder witness described below.
 
 The existing canary and small-buffer operations retain their 32 MiB request-input
 and 128 MiB response-output contract. Bundled MP3, MP2, Opus, Vorbis, 24-bit FLAC,
-and float32 lossless WavPack file exports also have a separate
+float32 lossless WavPack, and AMR file exports also have a separate
 continuous-session route: the renderer stages bounded PCM packets through the
 main process, and a fresh authenticated utility process reads at most 16,384
 frames per invocation. The same codec instance persists through the entire file.

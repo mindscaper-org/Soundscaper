@@ -4,7 +4,7 @@ This archive is the preferred corresponding-source delivery for the standalone
 WebAssembly codec modules shipped by the same Soundscaper desktop release. It
 contains the exact reviewed upstream source archives, Soundscaper C wrappers,
 the in-tree WavPack source snapshot, build configuration and scripts, and the
-applicable license and notice files for AC-3, FLAC, LAME, mpg123, Ogg Opus, TwoLAME,
+applicable license and notice files for AC-3, AMR, FLAC, LAME, mpg123, Ogg Opus, TwoLAME,
 Ogg Vorbis, and WavPack. It contains no compiled codec module.
 
 `BUNDLE-MANIFEST.json` binds every file in this ZIP by byte length and SHA-256
@@ -37,6 +37,7 @@ checked against the bundled key. From the extracted archive root, run:
 mkdir -p rebuilt
 export SOUNDSCAPER_CODEC_SOURCE_DIRECTORY="$PWD/upstream"
 node scripts/build-ac3-wasm.mjs --output rebuilt/ac3.wasm
+node scripts/build-amr-wasm.mjs --output rebuilt/amr.wasm
 node scripts/build-flac-wasm.mjs --output rebuilt/flac.wasm
 node scripts/build-lame-wasm.mjs --output rebuilt/lame.wasm
 node scripts/build-mpg123-wasm.mjs --output rebuilt/mpg123.wasm
@@ -46,7 +47,7 @@ node scripts/build-vorbis-wasm.mjs --output rebuilt/vorbis.wasm
 node scripts/build-wavpack-wasm.mjs --output rebuilt/wavpack.wasm
 ```
 
-The first seven scripts prefer the bundled `upstream/` files selected by
+The first eight scripts prefer the bundled `upstream/` files selected by
 `SOUNDSCAPER_CODEC_SOURCE_DIRECTORY`; every input is still checked against the
 source manifest's exact size/signature/digest policy. With the variable unset,
 the scripts retain their reviewed HTTPS acquisition path. WavPack is rebuilt

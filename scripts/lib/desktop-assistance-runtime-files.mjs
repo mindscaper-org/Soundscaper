@@ -240,6 +240,7 @@ export const DESKTOP_ASSISTANCE_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/id3-frame-values.js',
 	'src/common/editor/media-metadata.js',
 	'src/common/editor/media-export.js',
+	'src/common/editor/amr/amr-export.js',
 	'src/common/editor/media-export-codec-rate.js',
 	'src/common/editor/media-export-values.js',
 	'src/common/editor/riff-info.js',

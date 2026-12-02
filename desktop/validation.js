@@ -171,6 +171,8 @@ const MIME_TYPES = Object.freeze({
 	'.mka': 'audio/x-matroska',
 	'.mov': 'video/quicktime',
 	'.ac3': 'audio/ac3',
+	'.amr': 'audio/amr',
+	'.awb': 'audio/amr-wb',
 	'.mp2': 'audio/mpeg',
 	'.mp3': 'audio/mpeg',
 	'.mp4': 'video/mp4',

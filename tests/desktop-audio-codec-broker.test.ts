@@ -11,10 +11,12 @@ import {
 	type DesktopAudioCodecProviderFailureReason,
 	type DesktopAudioCodecProviderRuntime,
 } from '../desktop/desktop-audio-codec-broker.ts';
-import type {
-	DesktopAudioCodecFormat,
-	DesktopAudioCodecRequest,
+import {
+	DESKTOP_AUDIO_CODEC_FORMATS,
+	type DesktopAudioCodecFormat,
+	type DesktopAudioCodecRequest,
 } from '../desktop/desktop-audio-codec-operation-contract.ts';
+import { amrProfile, isAmrFormat } from '../src/common/editor/amr/amr-profile.ts';
 import {
 	DesktopCodecOperationError,
 	type DesktopCodecOperation,
@@ -23,11 +25,7 @@ import {
 	type DesktopCodecProviderKind,
 } from '../src/common/editor/desktop-codec-coordinator.ts';
 
-const FORMATS: readonly DesktopAudioCodecFormat[] = Object.freeze([
-	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a',
-]);
-
-test('all seven closed audio formats derive exact encode and decode operation tuples', () => {
+test('all closed audio formats derive exact encode and decode operation tuples', () => {
 	const expected: Readonly<Record<DesktopAudioCodecFormat, Readonly<{
 		readonly container: string;
 		readonly codec: string;
@@ -35,6 +33,8 @@ test('all seven closed audio formats derive exact encode and decode operation tu
 		readonly decodeSampleFormat: string;
 		readonly encodeSampleFormat: string;
 	}>>> = {
+		'amr-nb': { container: 'amr', codec: 'amr-nb', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' },
+		'amr-wb': { container: 'amr', codec: 'amr-wb', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' },
 		ac3: { container: 'ac3', codec: 'ac3', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' },
 		flac: { container: 'flac', codec: 'flac', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 's24' },
 		mp3: { container: 'mp3', codec: 'mp3', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32p' },
@@ -44,7 +44,8 @@ test('all seven closed audio formats derive exact encode and decode operation tu
 		mp2: { container: 'mp2', codec: 'mp2', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32p' },
 		'aac-m4a': { container: 'm4a', codec: 'aac', profile: 'lc', decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p' },
 	};
-	for (const format of FORMATS) {
+	for (const format of DESKTOP_AUDIO_CODEC_FORMATS) {
+		const amrRate = format === 'amr-nb' ? 8_000 : format === 'amr-wb' ? 16_000 : null;
 		for (const direction of ['decode', 'encode'] as const) {
 			const operation = deriveDesktopAudioCodecOperation(direction === 'decode'
 				? decodeRequest(format)
@@ -55,8 +56,8 @@ test('all seven closed audio formats derive exact encode and decode operation tu
 				sampleFormat: direction === 'decode'
 					? expected[format].decodeSampleFormat
 					: expected[format].encodeSampleFormat,
-				pixelFormat: null, sampleRate: direction === 'decode' ? null : 48_000,
-				channelCount: direction === 'decode' ? null : 2,
+				pixelFormat: null, sampleRate: direction === 'decode' ? null : amrRate ?? 48_000,
+				channelCount: direction === 'decode' ? null : amrRate ? 1 : 2,
 				width: null, height: null,
 			});
 			assert.equal(Object.isFrozen(operation), true);
@@ -399,14 +400,15 @@ function decodeRequest(format: DesktopAudioCodecFormat): DesktopAudioCodecReques
 }
 
 function encodeRequest(format: DesktopAudioCodecFormat): DesktopAudioCodecRequest {
-	const settings = format === 'flac' ? { compressionLevel: 5, bitDepth: 24 as const }
+	const amr = isAmrFormat(format) ? amrProfile(format) : null;
+	const settings = amr ? { bitrateKbps: amr.defaultBitrate } : format === 'flac' ? { compressionLevel: 5, bitDepth: 24 as const }
 		: format === 'wavpack' ? { compressionLevel: 5 }
 		: format === 'ogg-vorbis' ? { quality: 7 }
 			: format === 'opus' ? { bitrateKbps: 128, vbrMode: 1 }
-				: { bitrateKbps: format === 'mp2' ? 192 : 128 };
+				: { bitrateKbps: format === 'mp2' || format === 'ac3' ? 192 : 128 };
 	return {
 		operation: 'audio-encode', format, input: new Uint8Array(new Float32Array([0.25, -0.25]).buffer),
-		sampleRate: 48_000, channelCount: 2, settings, maximumOutputBytes: 1_024,
+		sampleRate: amr?.sampleRates[0] ?? 48_000, channelCount: amr ? 1 : 2, settings, maximumOutputBytes: 1_024,
 	} as DesktopAudioCodecRequest;
 }
 
