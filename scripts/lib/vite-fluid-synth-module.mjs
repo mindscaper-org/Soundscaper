@@ -10,8 +10,22 @@ export function fluidSynthModulePlugin() {
 			const embedded = upstream.match(/"data:application\/octet-stream;base64,([A-Za-z0-9+/=]+)"/u);
 			if (!embedded) throw new Error('The pinned FluidSynth runtime has no embedded WASM payload.');
 			const reference = this.emitFile({ type: 'asset', name: 'libfluidsynth-2.4.6.wasm', source: Buffer.from(embedded[1], 'base64') });
-			const module = upstream.replace(embedded[0], `import.meta.ROLLUP_FILE_URL_${reference}`);
-			return `${module}\nexport default Module;\n`;
+			// This SINGLE_FILE build has no asynchronous URL-fetch path. Supply
+			// the bytes before it runs, and only initialize when MIDI asks for it.
+			const module = upstream.replace(embedded[0], '""');
+			return `
+let pending;
+export default function loadFluidSynth() {
+	return pending ??= initialize().catch(error => { pending = undefined; throw error; });
+}
+async function initialize() {
+	const response = await fetch(import.meta.ROLLUP_FILE_URL_${reference});
+	if (!response.ok) throw new Error('FluidSynth WebAssembly could not be loaded: ' + response.status);
+	var Module = { wasmBinary: new Uint8Array(await response.arrayBuffer()) };
+	${module}
+	return Module;
+}
+`;
 		},
 	};
 }
