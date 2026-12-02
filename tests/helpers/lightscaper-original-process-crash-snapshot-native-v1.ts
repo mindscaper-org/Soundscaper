@@ -52,9 +52,9 @@ const exceptionName = Object.getOwnPropertyDescriptor(DOMException.prototype, 'n
 export async function readOriginalProcessCrashSnapshotNativeV1(identity: OriginalProcessCrashIdentityV1): Promise<Readonly<OriginalProcessCrashSnapshotV1>> {
 	const inventory = await indexedDB.databases();
 	check(inventory.length === 2 && inventory.some(row => row.name === CATALOG && row.version === 5)
-		&& inventory.some(row => row.name === MEDIA.databaseName && row.version === 2), 'Crash fixture requires exactly its two existing default databases.');
+		&& inventory.some(row => row.name === MEDIA.databaseName && row.version === 3), 'Crash fixture requires exactly its two existing default databases.');
 	const catalog = await readRows(CATALOG, 5, PHOTO_CATALOG_STORES);
-	const raw = await readRows(MEDIA.databaseName, 2, MEDIA_STORES);
+	const raw = await readRows(MEDIA.databaseName, 3, MEDIA_STORES);
 	const documents = catalog.photos!; check(documents.length === 1, 'Crash fixture must retain exactly its acknowledged donor Photo.');
 	const donor = normalizePhotoDocumentV1OrV2(readStoredPhotoV1OrV2(documents[0]));
 	check(donor.id === identity.donorPhotoId && donor.catalogId === identity.catalogId && donor.schemaVersion === 1

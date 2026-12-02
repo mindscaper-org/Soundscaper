@@ -144,7 +144,7 @@ async function toggle(page, control) { await expect(control).not.toBeChecked(); 
 function canvasPixels(canvas) { return canvas.evaluate(canvas => canvas.width && canvas.height ? Array.from(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data) : []); }
 function active(photo) { const version = photo.versions.find(version => version.id === photo.activeVersionId); expect(version).toBeTruthy(); return version; }
 async function nativeBody(page) { return page.evaluate(async ({ name, key }) => {
-	const opening = indexedDB.open(name, 2), database = await new Promise((resolve, reject) => {
+	const opening = indexedDB.open(name), database = await new Promise((resolve, reject) => {
 		opening.onsuccess = () => resolve(opening.result); opening.onerror = () => reject(opening.error);
 		opening.onupgradeneeded = () => { opening.transaction.abort(); reject(new Error('The readonly observer cannot create storage.')); };
 	});

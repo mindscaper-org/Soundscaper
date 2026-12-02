@@ -186,7 +186,7 @@ function body(alpha) { const bytes = Buffer.from([83, 67, 77, 65, 83, 75, 48, 49
 	return { bytes, key: `brush-mask-v1:4:4:${createHash('sha256').update(bytes).digest('hex')}` }; }
 async function nativeBody(page, key) {
 	return page.evaluate(async ({ name, key }) => {
-		const opening = indexedDB.open(name, 2), database = await new Promise((resolve, reject) => { opening.onsuccess = () => resolve(opening.result); opening.onerror = () => reject(opening.error);
+		const opening = indexedDB.open(name), database = await new Promise((resolve, reject) => { opening.onsuccess = () => resolve(opening.result); opening.onerror = () => reject(opening.error);
 			opening.onupgradeneeded = () => { opening.transaction.abort(); reject(new Error('Read-only body observer cannot create storage.')); }; });
 		try { const transaction = database.transaction('analysis', 'readonly'), terminal = new Promise((resolve, reject) => { transaction.oncomplete = resolve; transaction.onabort = () => reject(transaction.error); });
 			const reading = transaction.objectStore('analysis').get(key), row = await new Promise((resolve, reject) => { reading.onsuccess = () => resolve(reading.result); reading.onerror = () => reject(reading.error); });

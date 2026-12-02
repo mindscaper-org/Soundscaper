@@ -165,7 +165,7 @@ async function readPhoto(page, catalogId, photoId) { return page.evaluate(async 
 	} finally { database.close(); }
 }, { name: PHOTO_LIBRARY_DEFAULT_CATALOG_DATABASE_NAME_V2, version: PHOTO_CATALOG_DATABASE_VERSION, catalogId, photoId }); }
 async function nativeBodies(page) { return page.evaluate(async name => {
-	const opening = indexedDB.open(name, 2), database = await new Promise((resolve, reject) => {
+	const opening = indexedDB.open(name), database = await new Promise((resolve, reject) => {
 		opening.onsuccess = () => resolve(opening.result); opening.onerror = () => reject(opening.error);
 		opening.onupgradeneeded = () => { opening.transaction.abort(); reject(new Error('The readonly observer cannot create storage.')); };
 	});
