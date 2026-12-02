@@ -19,6 +19,8 @@ import {
 } from '../desktop/helper-contract.ts';
 import { waitFor } from './helpers/async-test-control.ts';
 import { normalizeHelperResourcePolicy } from '../desktop/helper-resource-policy.ts';
+import { DPDFNET2_WEBGPU_MODEL_BYTES, SHERPA_ENHANCEMENT_ARTIFACTS } from '../desktop/assistance-sherpa-enhancement-contract.ts';
+import { speechEnhancementModel, type SherpaEnhancementModelId } from '../src/common/editor/assistance/speech-enhancement-models.ts';
 
 const JOB_ID = 'ab'.repeat(20);
 const REQUEST = Object.freeze({
@@ -135,6 +137,56 @@ test('speech RSS admission stays lower-only and other helper ceilings remain one
 	assert.equal(normalizeHelperResourcePolicy(undefined, 'media-decode').maximumRssBytes, 1024 ** 3);
 	assert.throws(() => normalizeHelperResourcePolicy({ maximumRssBytes: 2 * 1024 ** 3 },
 		'plugin-host'), /lower-only/u);
+});
+
+const ENHANCEMENT_WAV_BYTES = 48_044;
+function enhancementGrant(modelId: SherpaEnhancementModelId) {
+	const claim = (id: string, role: string, ino: string) => ({
+		claimId: id.repeat(40), role, path: `/fixture/${role}.wav`, mediaType: 'audio/wav',
+		identity: { dev: '1', ino },
+	});
+	return { operation: 'enhance-speech', moduleId: SPEECH_RUNTIME_MODULE_ID, jobId: JOB_ID, modelId,
+		input: { ...claim('a', 'audio', '2'), byteLength: ENHANCEMENT_WAV_BYTES, sha256: 'a'.repeat(64) },
+		models: SHERPA_ENHANCEMENT_ARTIFACTS[modelId].map((pin, index) => ({ modelId,
+			version: speechEnhancementModel(modelId)!.version, artifactRole: pin.role, path: `/fixture/${pin.role}.onnx`,
+			byteLength: 1, sha256: pin.sha256, identity: { dev: '1', ino: String(3 + index) } })),
+		output: { ...claim('b', 'enhanced-audio', '5'), maximumByteLength: ENHANCEMENT_WAV_BYTES,
+			initialByteLength: 0, initialSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' },
+	};
+}
+
+test('DPDFNet2 dispatch reserves the reviewed WebGPU model alongside its temporary WAV files', async () => {
+	const { channel, host } = harness();
+	const run = host.start({ ...REQUEST, grant: enhancementGrant('dpdfnet2-48khz') });
+	await Promise.race([run.completed, ready(channel)]);
+	const envelope = channel.sent[0] as { resourcePolicy: { maximumScratchBytes: number } };
+	const result = { byteLength: ENHANCEMENT_WAV_BYTES, sha256: 'f'.repeat(64) };
+	channel.emit({ contractVersion: 1, type: 'result', jobId: JOB_ID, result });
+	assert.deepEqual(await run.completed, result);
+	assert.equal(envelope.resourcePolicy.maximumScratchBytes, 2 * ENHANCEMENT_WAV_BYTES + 2 * 1024 ** 2 + DPDFNET2_WEBGPU_MODEL_BYTES);
+	host.dispose();
+});
+
+test('profiled streaming enhancement can exceed one GiB with a bounded RSS policy', async (context) => {
+	for (const [key, value] of Object.entries({ SOUNDSCAPER_LOCAL_ASSISTANCE_REAL_MODELS: '1',
+		SOUNDSCAPER_ASSISTANCE_GPU_VALIDATION: '1', SOUNDSCAPER_ASSISTANCE_GPU_EVIDENCE_ROOT: '/fixture/profiles' })) {
+		const previous = process.env[key];
+		process.env[key] = value;
+		context.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+	}
+	for (const [modelId, rss] of [['voxlock', 1_108_496_384], ['dpdfnet2-48khz', 1_506_197_504]] as const) {
+		const { channel, host } = harness({ sampleRss: () => rss });
+		const run = host.start({ ...REQUEST, grant: enhancementGrant(modelId) });
+		const completed = run.completed.catch((error: unknown) => error);
+		await ready(channel);
+		const envelope = channel.sent[0] as { resourcePolicy: { maximumRssBytes: number } };
+		channel.emit({ contractVersion: 1, type: 'heartbeat', jobId: JOB_ID });
+		const result = { byteLength: ENHANCEMENT_WAV_BYTES, sha256: 'f'.repeat(64) };
+		channel.emit({ contractVersion: 1, type: 'result', jobId: JOB_ID, result });
+		assert.deepEqual(await completed, result);
+		assert.equal(envelope.resourcePolicy.maximumRssBytes, 2 * 1024 ** 3);
+		host.dispose();
+	}
 });
 
 test('assistance shutdown asks an idle helper to exit and awaits it without killing', async () => {
