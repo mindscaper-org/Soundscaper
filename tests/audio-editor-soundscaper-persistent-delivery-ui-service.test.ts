@@ -74,11 +74,15 @@ test('dirty, unnamed, stale, and unavailable projects refuse without saving', as
 test('cancelled destination pickers are no-ops that preserve the prior opaque grant', async () => {
 	const initial = persistentFixture({ selectCancelled: true });
 	assert.equal(await initial.service.selectDestination(), null);
+	assert.equal(initial.service.hasDestination(), false);
 	const fixture = persistentFixture({ cancelSecondSelection: true, reauthorizeCancelled: true });
-	const selected = await fixture.service.selectDestination();
+	const selecting = fixture.service.selectDestination();
+	assert.equal(fixture.service.hasDestination(), false);
+	const selected = await selecting;
 	assert.deepEqual(selected, { grantId: 'cd'.repeat(24) });
 	assert.deepEqual(await fixture.service.selectDestination(), selected);
 	assert.deepEqual(await fixture.service.reauthorizeDestination('aa'.repeat(24)), selected);
+	assert.equal(fixture.service.hasDestination(), true);
 });
 
 test('the restart mirror exposes persistent states, reports, control, order, and same-root reauthorization', async () => {

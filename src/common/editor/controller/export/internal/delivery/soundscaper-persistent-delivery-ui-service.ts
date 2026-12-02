@@ -93,7 +93,7 @@ export interface SoundscaperPersistentDeliveryUiRuntime {
 		settings: Readonly<Record<string, unknown>>;
 		exportPlan: Readonly<Record<string, unknown>>;
 	}>>;
-	readonly publishDocumentSnapshot?: () => void;
+	readonly publishDocumentSnapshot?: (options?: Readonly<{ force: boolean }>) => void;
 }
 
 /**
@@ -188,6 +188,7 @@ export function createSoundscaperPersistentDeliveryUiService(
 	return Object.freeze({
 		persistent: true as const,
 		list: () => view,
+		hasDestination: () => destinationGrantId !== null,
 		refresh,
 		async events(): Promise<readonly unknown[]> {
 			const collected: unknown[] = [];
@@ -206,7 +207,7 @@ export function createSoundscaperPersistentDeliveryUiService(
 			const selected = await runtime.bridge.selectDestination();
 			if (selected === null) return destinationGrantId === null
 				? null : Object.freeze({ grantId: destinationGrantId });
-			destinationGrantId = grantId(selected?.grantId);
+			rememberDestination(grantId(selected?.grantId));
 			return Object.freeze({ grantId: destinationGrantId });
 		},
 		async reauthorizeDestination(value: unknown) {
@@ -217,7 +218,7 @@ export function createSoundscaperPersistentDeliveryUiService(
 			if (grantId(authorized?.grantId) !== grant) {
 				throw new Error('The reauthorized delivery destination changed identity.');
 			}
-			destinationGrantId = grant;
+			rememberDestination(grant);
 			await refreshAfterMutation();
 			return Object.freeze({ grantId: grant });
 		},
@@ -297,6 +298,12 @@ export function createSoundscaperPersistentDeliveryUiService(
 			return mutate(() => runtime.bridge.reorder({ jobId: queueId(jobId), position }));
 		},
 	});
+
+	function rememberDestination(grant: string): void {
+		if (destinationGrantId === grant) return;
+		destinationGrantId = grant;
+		runtime.publishDocumentSnapshot?.({ force: true });
+	}
 }
 
 async function savedProjectIdentity(

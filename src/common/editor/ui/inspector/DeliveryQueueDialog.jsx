@@ -147,7 +147,8 @@ export function DeliveryQueueDialog({ isOpen, controller, snapshot, copy, onClos
 							<Button variant="secondary" onClick={onClose}>{copy.close}</Button>
 							<Button
 								variant="primary"
-								disabled={!chosenTargets.length || !chosenPresets.length}
+							disabled={!chosenTargets.length || !chosenPresets.length
+								|| (queueActions.persistent && !queueActions.hasDestination())}
 								onClick={() => { void queueBatch(); }}
 							>
 								{copy.deliveryBatchQueue}
