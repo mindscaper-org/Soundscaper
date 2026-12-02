@@ -1,7 +1,26 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { Page } from '@playwright/test';
+import catalog from '../../config/local-model-catalog.json' with { type: 'json' };
+
+const kokoro = catalog.entries.find(({ modelId }) => modelId === 'kokoro-82m-v1.0');
+if (!kokoro) throw new Error('The speech preview fixture requires the published Kokoro model.');
+const installedModel = Object.freeze({ modelId: kokoro.modelId, version: kokoro.version, task: kokoro.task,
+	artifactSha256s: Object.freeze(kokoro.artifacts.map(({ sha256 }) => sha256).sort()) });
+
 /** A normal installed Kokoro response with authenticated, playable mono speech bytes. */
-export function createRound7SpeechPreviewBridge(installDesktop = false): Readonly<Record<string, unknown>> {
+export function createRound7SpeechPreviewBridge(): Readonly<Record<string, unknown>> {
+	return speechPreviewBridge({ model: installedModel, installDesktop: false });
+}
+
+export async function installRound7SpeechPreviewBridge(page: Pick<Page, 'addInitScript'>): Promise<void> {
+	await page.addInitScript(speechPreviewBridge, { model: installedModel, installDesktop: true });
+}
+
+function speechPreviewBridge({ model, installDesktop }: Readonly<{
+	model: typeof installedModel;
+	installDesktop: boolean;
+}>): Readonly<Record<string, unknown>> {
 	const sampleRate = 24_000;
 	const frameCount = sampleRate * 2;
 	const bytes = new Uint8Array(44 + frameCount * 2);
@@ -21,8 +40,6 @@ export function createRound7SpeechPreviewBridge(installDesktop = false): Readonl
 	const hash = async (): Promise<string> => Array.from(new Uint8Array(
 		await crypto.subtle.digest('SHA-256', await wave.arrayBuffer()),
 	)).map(value => value.toString(16).padStart(2, '0')).join('');
-	const model = Object.freeze({ modelId: 'kokoro-82m', version: '1.0.0', task: 'text-to-speech',
-		artifactSha256s: Object.freeze(['a'.repeat(64)]) });
 	let nextJob = 100;
 	const localAssistance = Object.freeze({
 		models: async () => [model],

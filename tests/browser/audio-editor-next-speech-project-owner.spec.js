@@ -3,7 +3,7 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, clipByName } from './audio-editor-test-helpers.js';
 import { installMilestone7LocalAssistanceFixture } from './helpers/milestone-7-local-assistance.js';
-import { createRound7SpeechPreviewBridge } from '../helpers/round7-speech-preview-bridge.ts';
+import { installRound7SpeechPreviewBridge } from '../helpers/round7-speech-preview-bridge.ts';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime } from '../../src/soundscaper/editor-scape-native.ts';
@@ -16,7 +16,7 @@ test('Text to Speech can add narration after the desktop opens another native pr
 	});
 	const incoming = Buffer.from(await archive.blob.arrayBuffer()).toString('base64');
 	await installMilestone7LocalAssistanceFixture(page);
-	await page.addInitScript(createRound7SpeechPreviewBridge, true);
+	await installRound7SpeechPreviewBridge(page);
 	await page.addInitScript(base64 => {
 		const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
 		const descriptor = { id: 'd'.repeat(40), readProfile: 'scape-range-v1', name: 'Incoming.sscape',
@@ -58,7 +58,7 @@ test('Text to Speech can add narration after the desktop opens another native pr
 
 test('regenerating speech retains its original script for a Project Bin peer', async ({ page }) => {
 	await installMilestone7LocalAssistanceFixture(page);
-	await page.addInitScript(createRound7SpeechPreviewBridge, true);
+	await installRound7SpeechPreviewBridge(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	await chooseCommandAction(page, editor, 'Generate', 'Text to Speech');
 	const speech = page.getByRole('dialog',{name:'Text to Speech', exact: true });
@@ -91,7 +91,7 @@ test('regenerating speech retains its original script for a Project Bin peer', a
 
 test('locked speech replacement waits for an unlocked target while its preview remains available', async ({ page }) => {
 	await installMilestone7LocalAssistanceFixture(page);
-	await page.addInitScript(createRound7SpeechPreviewBridge, true);
+	await installRound7SpeechPreviewBridge(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	await chooseCommandAction(page, editor, 'Generate', 'Text to Speech');
 	const speech = page.getByRole('dialog', { name: 'Text to Speech', exact: true });
