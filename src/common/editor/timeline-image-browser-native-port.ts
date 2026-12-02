@@ -27,6 +27,7 @@ interface BrowserDecodedImageLike {
 interface BrowserImageDecoderLike {
 	readonly tracks: BrowserImageTracksLike;
 	readonly complete?: boolean;
+	readonly completed?: PromiseLike<undefined>;
 	decode(options: Readonly<{ frameIndex: number; completeFramesOnly: boolean }>): PromiseLike<Readonly<{
 		readonly image: BrowserDecodedImageLike;
 		readonly complete: boolean;
@@ -75,6 +76,9 @@ async function openImageDecoder(
 	const decoder = new Decoder({
 		data: bytes.slice(), type: mimeType, preferAnimation: true, colorSpaceConversion: 'default',
 	});
+	// Some engines reject the stream completion promise on early close.
+	// Individual track and frame failures are handled by their awaits below.
+	void decoder.completed?.then(undefined, () => undefined);
 	let decoderClosed = false;
 	const closeDecoder = (): void => {
 		if (decoderClosed) return;
@@ -148,10 +152,17 @@ async function openStaticBitmap(
 	if (typeof globalThis.createImageBitmap !== 'function') {
 		throw new Error('This browser has no supported native image decoder.');
 	}
-	const bitmap = await nativeImageOperation(() => globalThis.createImageBitmap(
-		new Blob([bytes.slice()], { type: mimeType }), {
+	// ImageBitmap has no cancellation method. Join the native decode so callers
+	// can release owned resources only after its result has been retired.
+	let bitmap: ImageBitmap;
+	try {
+		bitmap = await globalThis.createImageBitmap(new Blob([bytes.slice()], { type: mimeType }), {
 			imageOrientation: 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'default',
-		}), signal, () => undefined, value => value.close());
+		});
+	} catch (error) {
+		cancelled(signal);
+		throw error;
+	}
 	// The bitmap exists before anything can reject, and only the returned session
 	// can close it, so a cancellation landing in this window would orphan a raster
 	// of up to the admitted maximum with no deterministic release. The decoder
