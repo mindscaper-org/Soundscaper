@@ -78,8 +78,7 @@ export function registerFileCapabilityIpc({
 		const descriptors = [];
 		try {
 			for (const filePath of result.filePaths) {
-				if (!acceptsFile(choice.purpose, filePath, wbPlusImportEnabled)) throw new TypeError('The selected file type is not allowed');
-				const descriptor = await registerSelectedReadCapability(readCapabilities, filePath, { owner, purpose: choice.purpose, originalFiles });
+				const descriptor = await registerSelectedReadCapability(readCapabilities, filePath, { owner, purpose: choice.purpose, originalFiles, wbPlusImportEnabled });
 				descriptors.push(descriptor);
 				if (['project', 'media'].includes(choice.purpose) && /\.(?:sesx?|edl|otio|fcpxml|omfi?|aaf|adl|ardour|scraftz?|pt[fxs]|nhsx|rpp)$/iu.test(filePath)) await sesxMediaSessions?.registerSelection(descriptor.id, filePath, { owner });
 			}

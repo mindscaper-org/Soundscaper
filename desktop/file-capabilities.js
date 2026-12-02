@@ -98,9 +98,9 @@ export class ReadCapabilityStore {
 		return this.#admitPath(filePath, { owner, mimeType, displayName }, READ_PROFILE_MATERIALIZED_V1);
 	}
 
-	registerSelectedRangePath(filePath, { owner, expectedIdentity } = {}) {
+	registerSelectedRangePath(filePath, { owner, expectedIdentity } = {}, wbPlusImportEnabled = false) {
 		try {
-			if (!['project', 'audio', 'video', 'media', 'image', 'labels', 'lut'].some((purpose) => acceptsFile(purpose, filePath))
+			if (!['project', 'audio', 'video', 'media', 'image', 'labels', 'lut'].some((purpose) => acceptsFile(purpose, filePath, wbPlusImportEnabled))
 				|| mimeTypeForPath(filePath) === SCAPE_PROJECT_MIME_TYPE) throw new TypeError('Selected range requires an accepted non-Scape path');
 			return this.#admitPath(filePath, { owner, ...(expectedIdentity ? { expectedIdentity: normalizeReadCapabilityFileIdentity(expectedIdentity) } : {}) }, READ_PROFILE_SELECTED_RANGE_V1);
 		} catch (error) { return Promise.reject(error); }

@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createDesktopAudioCodecRuntimeComposition } from '../desktop/desktop-audio-codec-runtime-composition.ts';
+import { ReadCapabilityStore } from '../desktop/file-capabilities.js';
+import { registerSelectedReadCapability } from '../desktop/read-selection-service.js';
 import { acceptsFile, mimeTypeForPath, validateFileChoice } from '../desktop/validation.js';
 import { loadWbPlusCoreRuntime } from '../desktop/wbplus-core-runtime.ts';
 import { createDesktopAudioCodecRuntime } from '../src/common/editor/desktop-audio-codec-runtime.ts';
@@ -44,6 +46,21 @@ test('native media pickers admit AMR-WB+ only with main-process opt-in', () => {
 	}
 	assert.equal(acceptsFile('video', '/tmp/clip.wb+', true), false);
 	assert.equal(mimeTypeForPath('/tmp/clip.WB+'), 'audio/amr-wb+');
+});
+
+test('grants a selected AMR-WB+ source the normal owner-bound range capability', async context => {
+	const directory = await mkdtemp(join(tmpdir(), 'scape-wbplus-selection-'));
+	const store = new ReadCapabilityStore();
+	context.after(async () => { await store.dispose(); await rm(directory, { force: true, recursive: true }); });
+	const path = join(directory, 'clip.wb+');
+	await writeFile(path, rawCore());
+	const owner = {};
+	assert.throws(() => registerSelectedReadCapability(store, path, { owner, purpose: 'media' }), /selected file type is not allowed/u);
+	await assert.rejects(store.registerSelectedRangePath(path, { owner }), /requires an accepted non-Scape path/u);
+	const descriptor = await registerSelectedReadCapability(store, path, { owner, purpose: 'media', wbPlusImportEnabled: true });
+	assert.equal(descriptor.readProfile, 'selected-range-v1');
+	assert.equal(descriptor.mimeType, 'audio/amr-wb+');
+	assert.equal(await store.release(descriptor.id, { owner }), true);
 });
 
 test('decodes AMR-WB+ through the desktop broker, bounds output, and cleans scratch files', { skip: !executable }, async () => {
