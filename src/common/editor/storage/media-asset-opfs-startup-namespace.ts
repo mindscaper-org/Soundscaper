@@ -154,7 +154,7 @@ async function openExisting(open: (name: string) => IDBOpenDBRequest, name: stri
 
 async function isMediaDatabase(database: IDBDatabase): Promise<boolean> {
 	const names = Object.keys(MEDIA_PROFILE);
-	if (database.version !== EDITOR_STORAGE_DATABASE_VERSION || !sameStores(database, names)) return false;
+	if ((database.version !== 2 && database.version !== EDITOR_STORAGE_DATABASE_VERSION) || !sameStores(database, names)) return false;
 	return transact(database, names, 'readonly', stores => {
 		for (const [name, [keyPath, indexes]] of Object.entries(MEDIA_PROFILE)) {
 			const store = stores[name]!;

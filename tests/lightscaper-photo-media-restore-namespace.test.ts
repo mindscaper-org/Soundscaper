@@ -5,7 +5,8 @@ import test from 'node:test';
 import { createPhotoMediaRestoreNamespaceV1, inspectPhotoMediaRestoreNamespaceV1 } from '../src/lightscaper/storage/photo-media-restore-namespace-v1.ts';
 import { PHOTO_LIBRARY_RESTORE_OWNER_KEY_V1, photoLibraryRestoreNamespacesV1,
 	photoLibraryRestoreOwnerMarkerV1 } from '../src/lightscaper/storage/photo-library-restore-ownership-v1.ts';
-import { openDatabase } from '../src/common/editor/storage/indexeddb-backend.ts';
+import { EDITOR_STORAGE_DATABASE_VERSION, openDatabase } from '../src/common/editor/storage/indexeddb-backend.ts';
+import { applyEditorStorageMigrations } from '../src/common/editor/storage/indexeddb-schema.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { deferred, remainsPending } from './helpers/async-test-control.ts';
 
@@ -87,7 +88,7 @@ function holdOpen(factory: IDBFactory) {
 		const prior = Object.getOwnPropertyDescriptor(opening, 'onsuccess')!; let success: IDBOpenDBRequest['onsuccess'] = null;
 		Object.defineProperty(opening, 'onsuccess', { configurable: true, set(value: IDBOpenDBRequest['onsuccess']) { success = value; },
 			get() { return (event: Event) => {
-				opening.onblocked?.call(opening, Object.assign(new Event('blocked'), { oldVersion: 0, newVersion: 2 })); entered.resolve();
+				opening.onblocked?.call(opening, Object.assign(new Event('blocked'), { oldVersion: 0, newVersion: EDITOR_STORAGE_DATABASE_VERSION })); entered.resolve();
 				void release.promise.then(() => { prior.set!.call(opening, success); (prior.get!.call(opening) as (event: Event) => void)(event); });
 			}; } }); return opening;
 	}) as IDBFactory['open'];
@@ -102,12 +103,27 @@ test('fresh schema and exact media marker commit in the same versionchange trans
 		assert.deepEqual(f.get(name()).records(name(), 'settings'), [{ key: PHOTO_LIBRARY_RESTORE_OWNER_KEY_V1,
 			value: photoLibraryRestoreOwnerMarkerV1(raw, 'media') }]);
 		assert.deepEqual(f.upgradeModes, ['versionchange']); const database = await open(f.factory);
-		assert.equal(database.version, 2); assert.deepEqual([...database.objectStoreNames].sort(), STORES);
+		assert.equal(database.version, EDITOR_STORAGE_DATABASE_VERSION); assert.deepEqual([...database.objectStoreNames].sort(), STORES);
 		assert.equal(database.transaction('mediaAssets').objectStore('mediaAssets').index('sha256').keyPath, 'sha256');
 		database.close(); assert.equal(await inspectPhotoMediaRestoreNamespaceV1({ indexedDB: f.factory, allocation: raw }), 'owned');
 		assert.equal(f.get(name()).stats.getAllRequests.length, 0); assert.equal(f.get(name()).stats.cursorRequests.length, 0);
 	} finally { await owner.rollback(); }
 	assert.deepEqual(f.deletes, [name()]); assert.equal(await inspectPhotoMediaRestoreNamespaceV1({ indexedDB: f.factory, allocation: raw }), 'absent');
+});
+
+test('inspection recognizes an existing catalog v2 restore without migrating it', async () => {
+	const f = fixture(), raw = allocation();
+	const current = await open(f.factory, 2, opening => {
+		const transaction = opening.transaction!;
+		applyEditorStorageMigrations(opening.result, 0, 2, transaction, error => { throw error; });
+		transaction.objectStore('settings').add({ key: PHOTO_LIBRARY_RESTORE_OWNER_KEY_V1,
+			value: photoLibraryRestoreOwnerMarkerV1(raw, 'media') });
+	});
+	current.close();
+	assert.equal(await inspectPhotoMediaRestoreNamespaceV1({ indexedDB: f.factory, allocation: raw }), 'owned');
+	assert.equal(current.version, 2);
+	assert.deepEqual(f.opens.map(({ version }) => version), [2, undefined]);
+	assert.deepEqual(f.deletes, []);
 });
 
 test('inspection aborts absent creation, makes no schema or row writes and omits a version', async () => {
@@ -224,7 +240,7 @@ test('ordinary shared opener still creates and migrates exactly its original sch
 	const old = fixture(), legacy = await open(old.factory, 1, opening => {
 		opening.result.createObjectStore('mediaAssets', { keyPath: 'sourceId' }).add({ sourceId: 'keep', name: 'Original' });
 	}); legacy.close(); const migrated = await openDatabase(old.factory, name());
-	assert.equal(migrated.version, 2); assert.deepEqual(old.get(name()).records(name(), 'mediaAssets'), [{ sourceId: 'keep', name: 'Original' }]);
+	assert.equal(migrated.version, EDITOR_STORAGE_DATABASE_VERSION); assert.deepEqual(old.get(name()).records(name(), 'mediaAssets'), [{ sourceId: 'keep', name: 'Original' }]);
 	assert.equal(migrated.objectStoreNames.contains('catalogOriginalRoots'), true); migrated.close();
 });
 

@@ -244,7 +244,7 @@ const PROFILE: Readonly<Record<string, readonly [string, Readonly<Record<string,
 };
 async function inspectDatabase(database: IDBDatabase, allocation: PhotoLibraryRestoreAllocationV1, signal?: AbortSignal): Promise<'owned' | 'foreign'> {
 	check(signal); const names = Object.keys(PROFILE);
-	if (database.version !== EDITOR_STORAGE_DATABASE_VERSION || database.name !== photoLibraryRestoreNamespacesV1(allocation).mediaDatabaseName
+	if ((database.version !== 2 && database.version !== EDITOR_STORAGE_DATABASE_VERSION) || database.name !== photoLibraryRestoreNamespacesV1(allocation).mediaDatabaseName
 		|| database.objectStoreNames.length !== names.length
 		|| names.some(name => !database.objectStoreNames.contains(name))) return 'foreign';
 	const result = await transact(database, names, 'readonly', async stores => {
