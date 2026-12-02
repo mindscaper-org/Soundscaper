@@ -100,6 +100,7 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	DESKTOP_BUNDLED_VORBIS_WASM.file,
 	DESKTOP_BUNDLED_WAVPACK_WASM.file,
 	DESKTOP_BUNDLED_WMA_WASM.file,
+	'src/common/editor/asf-header.js',
 	'src/common/editor/wma/wma-asf.js',
 	'src/common/editor/wma/wma-browser-payload.js',
 	'src/common/editor/wma/wma-codec.js',

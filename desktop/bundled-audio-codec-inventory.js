@@ -30,6 +30,7 @@ export const COMMON_CODEC_CONTROL_DEPENDENCIES = Object.freeze([
 	'src/common/editor/browser-dedicated-audio-profiles.js',
 	'src/common/editor/browser-dedicated-audio-output-validation.js',
 	'src/common/editor/dedicated-audio-encode-session.js',
+	'src/common/editor/asf-header.js',
 	'src/common/editor/wma/wma-asf.js',
 	'src/common/editor/wma/wma-browser-payload.js',
 	'src/common/editor/wma/wma-codec.js',

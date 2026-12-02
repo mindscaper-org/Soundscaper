@@ -106,6 +106,7 @@ test('staged manifest closes over control, helper, runner, ten modules, and ten 
 			'src/common/editor/ac3/ac3-syncframes.js',
 			'src/common/editor/amr/amr-profile.js',
 			'src/common/editor/amr/amr-storage.js',
+			'src/common/editor/asf-header.js',
 			'src/common/editor/browser-dedicated-audio-codec.js',
 			'src/common/editor/browser-dedicated-audio-output-validation.js',
 			'src/common/editor/browser-dedicated-audio-profiles.js',

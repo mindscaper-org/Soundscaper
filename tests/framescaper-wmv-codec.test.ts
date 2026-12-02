@@ -38,8 +38,18 @@ for (const format of ['wmv7', 'wmv8'] as const) {
 			const output = Buffer.concat([...chunks, final.bytes]);
 			output.set(final.prefix);
 			assert.ok(output.byteLength > 3_000);
-			validateWmvAsf(output, output.byteLength, { ...profile, channelCount, sampleRate: channelCount ? sampleRate : 0 });
+			const expected = { ...profile, channelCount, sampleRate: channelCount ? sampleRate : 0 };
+			validateWmvAsf(output, output.byteLength, expected);
 			assert.throws(() => validateWmvAsf(output.subarray(0, 100), output.byteLength, profile), /ASF/);
+			const streamGuid = Buffer.from('9107dcb7b7a9cf118ee600c00c205365', 'hex');
+			const stream = output.indexOf(streamGuid);
+			assert.ok(stream >= 0);
+			if (channelCount) {
+				const second = output.indexOf(streamGuid, stream + 16);
+				assert.ok(second > stream);
+				output.writeUInt16LE(output.readUInt16LE(stream + 72), second + 72);
+			} else output.writeUInt16LE(0, stream + 72);
+			assert.throws(() => validateWmvAsf(output, output.byteLength, expected), /ASF/);
 		} finally { encode.close(); }
 	});
 }

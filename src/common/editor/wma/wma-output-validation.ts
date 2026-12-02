@@ -18,7 +18,7 @@ export async function validateWmaOutput(file: Blob, expected: WmaOutputGeometry)
 }
 
 export function validateWmaOutputBytes(bytes: Uint8Array, size: number, expected: WmaOutputGeometry): void {
-	const header = inspectWmaAsfHeader(bytes, size);
+	const header = inspectWmaAsfHeader(bytes, size, { finalizedOutput: true });
 	const durationErrorFrames = Math.abs(header.durationSeconds * expected.sampleRate - 4096 - expected.frameCount);
 	// ASF timestamps include a priming block and a final overlap block. The tail rounds up to 2,048 samples.
 	if (header.tag !== 0x161 || header.streamCount !== 1 || header.sampleRate !== expected.sampleRate

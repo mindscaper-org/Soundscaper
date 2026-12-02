@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { openWmaDecodeSession, openWmaEncodeSession } from '../src/common/editor/wma/wma-codec.ts';
 import { inspectWmaAsfHeader } from '../src/common/editor/wma/wma-asf.ts';
+import { validateWmaOutputBytes } from '../src/common/editor/wma/wma-output-validation.ts';
 import { validateWmaExportProfile } from '../src/common/editor/wma/wma-export-profile.ts';
 
 const payload = () => readFile(new URL('../src/common/editor/wma/wma.wasm', import.meta.url));
@@ -41,6 +42,10 @@ test('WMA session writes a seekable ASF file with a final header and decodes fin
 		assert.equal(header.tag, 0x161);
 		assert.equal(header.channelCount, 2);
 		assert.equal(header.sampleRate, sampleRate);
+		const inconsistentPackets = Buffer.from(data);
+		const dataOffset = Number(data.readBigUInt64LE(16));
+		inconsistentPackets.writeBigUInt64LE(0n, dataOffset + 40);
+		assert.throws(() => validateWmaOutputBytes(inconsistentPackets, data.length, { frameCount, sampleRate, channelCount: 2 }), /ASF/i);
 		const decoder = await openWmaDecodeSession(data.byteLength, (offset, length) => data.subarray(offset, offset + length), payload);
 		try {
 			assert.equal(decoder.sampleRate, sampleRate);

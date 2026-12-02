@@ -112,6 +112,7 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/vorbis/vorbis.wasm',
 	'src/common/editor/wavpack/wavpack.wasm',
 	'src/common/editor/wma/wma.wasm',
+	'src/common/editor/asf-header.js',
 	'src/common/editor/wma/wma-asf.js',
 	'src/common/editor/wma/wma-browser-payload.js',
 	'src/common/editor/wma/wma-codec.js',
