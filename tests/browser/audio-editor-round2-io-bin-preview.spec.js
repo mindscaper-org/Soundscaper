@@ -10,7 +10,12 @@ test('a rate-stretched video keeps its authored speed in Project Bin preview', a
 	await importFiles(editor, [createDeterministicSilentVideoFixture('rate-preview.webm')]);
 	const clip = editor.getByRole('group', { name: /^Video clip:/u }).first();
 	await clip.press('Enter');
-	await seekFramescaperTimecode(page, editor, '00:00:02:00');
+	const timecode = editor.getByRole('group', { name: 'Playhead', exact: true });
+	await timecode.locator('.timecode__display').dblclick();
+	const entry = timecode.getByRole('textbox', { name: 'Playhead', exact: true });
+	await entry.fill('00:00:02:00');
+	await entry.press('Enter');
+	await expect(editor.locator('[data-sequence-timecode]')).toHaveAttribute('data-sequence-timecode', '00:00:02:00');
 	await chooseNestedCommandAction(page, editor, 'Edit', ['Audio clips', 'Rate stretch right edge to playhead']);
 	const badge = clip.locator('[data-video-rate-badge]');
 	const rate = Number(await badge.getAttribute('data-video-playback-rate'));
