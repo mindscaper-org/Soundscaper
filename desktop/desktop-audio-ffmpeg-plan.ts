@@ -11,6 +11,7 @@ import {
 	type DesktopAudioMp3EncodeSettings,
 } from './desktop-audio-codec-operation-contract.ts';
 import { hasAdtsAudioSync, type DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
+import { desktopMatroskaAudioCapabilityDecoders, desktopMatroskaAudioProfile } from './desktop-matroska-audio-profile.ts';
 
 export const DESKTOP_AUDIO_FFMPEG_INPUT_NAME = 'soundscaper-codec-input.media';
 export const DESKTOP_AUDIO_FFMPEG_OUTPUT_BASENAME = 'soundscaper-codec-output';
@@ -59,6 +60,7 @@ const DECODE_FORMATS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<DecodeF
 	wavpack: decodeFormat(['wv'], ['wavpack']),
 	mp2: decodeFormat(['mp3'], ['mp2float']),
 	'aac-m4a': decodeFormat(['mov', 'm4a', 'mp4'], ['aac']),
+	matroska: decodeFormat(['matroska'], []),
 	'matroska-mp3': decodeFormat(['matroska'], ['mp3float']),
 	wma: decodeFormat(['asf'], ['wmav2']),
 	'wav-mulaw': decodeFormat(['wav'], ['pcm_mulaw']),
@@ -101,7 +103,8 @@ export function deriveDesktopAudioFfmpegCapabilityTuple(
 		const format = compressedInputFormat(request);
 		return Object.freeze({
 			direction: 'decode', demuxerAnyOf: format.demuxerAnyOf,
-			decoderAnyOf: format.decoderAnyOf, encoderAnyOf: PCM_ENCODERS,
+			decoderAnyOf: request.format === 'matroska' ? desktopMatroskaAudioCapabilityDecoders(request.input) : format.decoderAnyOf,
+			encoderAnyOf: PCM_ENCODERS,
 			muxerAnyOf: PCM_WAVE_MUXERS, filterAllOf: Object.freeze([]),
 		});
 	}
@@ -141,10 +144,13 @@ export function buildDesktopAudioFfmpegPlan(
 		? compressedInputFormat(request).demuxerAnyOf[0]
 		: 'f32le';
 	if (inputFormat === undefined) throw new TypeError('The desktop audio FFmpeg input format is unavailable.');
+	const matroska = request.operation === 'audio-decode' && request.format === 'matroska';
+	const track = matroska ? desktopMatroskaAudioProfile(request.input) : null;
+	if (matroska && !track) throw new TypeError('The Matroska file has no supported default audio track.');
 	const inputDecoder = request.operation === 'audio-decode'
 		? compressedInputFormat(request).decoderAnyOf[0]
 		: null;
-	if (request.operation === 'audio-decode' && inputDecoder === undefined) {
+	if (request.operation === 'audio-decode' && !matroska && inputDecoder === undefined) {
 		throw new TypeError('The desktop audio FFmpeg input decoder is unavailable.');
 	}
 	const outputFormat = request.operation === 'audio-decode'
@@ -161,10 +167,10 @@ export function buildDesktopAudioFfmpegPlan(
 		'-protocol_whitelist', 'file',
 		'-f', inputFormat,
 		...(request.operation === 'audio-decode'
-			? ['-c:a', inputDecoder!]
+			? (matroska ? [] : ['-c:a', inputDecoder!])
 			: ['-ar', String(request.sampleRate), '-ac', String(request.channelCount)]),
 		'-i', DESKTOP_AUDIO_FFMPEG_INPUT_NAME,
-		...AUDIO_MAP_ARGUMENTS,
+		...(track ? ['-map', `0:a:${track.stream}`, ...AUDIO_MAP_ARGUMENTS.slice(2)] : AUDIO_MAP_ARGUMENTS),
 		...(request.operation === 'audio-encode'
 			? ['-af', 'aresample', '-ar', String(request.sampleRate), '-ac', String(request.channelCount)]
 			: []),

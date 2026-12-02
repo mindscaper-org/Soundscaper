@@ -2,7 +2,7 @@ import { inspectApeAudioSampleRate } from './ape-audio-sample-rate.ts';
 import { inspectSbcAudioSampleRate } from './sbc-audio-sample-rate.ts';
 import { inspectSdsPcmSourceGeometry } from './sds-pcm-source-geometry.ts';
 import { inspectTtaAudioSampleRate } from './tta-audio-sample-rate.ts';
-import { inspectMatroskaOpusSampleRate } from './matroska-audio-sample-rate.ts';
+import { inspectMatroskaOpusSampleRate } from './matroska-audio-tracks.ts';
 import { readAlacSampleDescription } from './alac-sample-description.ts';
 import { inspectAuAudioSampleRate } from './au-audio-sample-rate.ts';
 import { inspectDolbyAudioSampleRate } from './dolby-audio-sample-rate.ts';

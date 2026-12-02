@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { raceAbortableRead } from '../foundation/abort-race.ts';
 import { isStreamedAudioImportFile } from './streamed-audio-import-file.ts';
+import { isMatroskaAudioImportCandidate } from './matroska-audio-tracks.ts';
 import { hasNativeOggSpeexIdentity } from './ogg-speex-source-identity.ts';
 
 const OTHER_MEDIA_SUFFIX = /\.(?:wav|wave|rf64|bw64|bwf|aif|aiff|aifc|au|snd|caf|mka|webm|mov|m4v|wma)$/iu;
@@ -11,6 +12,7 @@ interface Frame { readonly byteLength: number; readonly sampleRate: number; read
 /** Generic downloads retain the same qualified decoder ownership as named recordings. */
 export async function inspectStreamedAudioImportFile(value: unknown, signal?: AbortSignal): Promise<boolean> {
 	signal?.throwIfAborted();
+	if (isMatroskaAudioImportCandidate(value)) return false;
 	if (isStreamedAudioImportFile(value)) {
 		const name = 'name' in value ? String(value.name) : '', type = value.type.split(';', 1)[0]!.trim();
 		const ogg = /\.(?:ogg|oga|opus|spx)$/iu.test(name) || /^(?:audio\/(?:ogg|opus)|application\/(?:x-)?ogg)$/iu.test(type);

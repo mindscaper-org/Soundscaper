@@ -186,6 +186,11 @@ constrain cooperative execution; they are not an operating-system filesystem,
 network, RSS, or CPU sandbox. A malicious selected executable retains its
 ordinary account and network authority.
 
+Standalone Matroska audio (`.mka`) uses the external FFmpeg tier. The broker
+reads the track table to admit the selected codec and maps the first enabled
+default audio track, or the first enabled track if none is marked default.
+The decoder's PCM determines the source sample rate and channel count.
+
 Desktop external FFmpeg audio imports and exports and keyed video exports have
 no fixed file-size cap. Audio selections use bounded file ranges; audio
 operations still retain whole input/output buffers and therefore require enough

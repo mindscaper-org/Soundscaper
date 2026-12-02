@@ -146,6 +146,8 @@ const AUDIO_OPERATIONS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<Audio
 		container: 'm4a', codec: 'aac', profile: 'lc',
 		decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p',
 	}),
+	matroska: Object.freeze({ container: 'matroska', codec: 'audio', profile: null,
+		decodeSampleFormat: 'f32', encodeSampleFormat: 'f32p' }),
 	'matroska-mp3': Object.freeze({ container: 'matroska', codec: 'mp3', profile: null,
 		decodeSampleFormat: 'f32', encodeSampleFormat: 'f32p' }),
 	wma: Object.freeze({ container: 'asf', codec: 'wmav2', profile: null,

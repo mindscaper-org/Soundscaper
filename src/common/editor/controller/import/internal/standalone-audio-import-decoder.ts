@@ -2,6 +2,7 @@
 
 import { isDesktopMainAudioCodecRuntime } from '../../../desktop-main-audio-codec-runtime-marker.ts';
 import { raceAbortableRead } from '../../../../foundation/abort-race.ts';
+import { isMatroskaAudioImportCandidate } from '../../../matroska-audio-tracks.ts';
 import { prepareNativeRiffAudioDecode } from '../../../native-riff-audio-padding.ts';
 
 interface StandaloneAudioFile {
@@ -80,6 +81,15 @@ export async function decodeStandaloneAudioForImport<
 	}
 
 	const context = await raceAbortableRead(() => options.getAudioContext(), options.signal);
+	if (isMatroskaAudioImportCandidate(options.file)) {
+		const { decodeBrowserMatroskaAudio } = await raceAbortableRead(() => import('../../../browser-matroska-audio.ts'), options.signal);
+		const result = await decodeBrowserMatroskaAudio(options.file, { signal: options.signal, decodeNative: options.decodeWithWebAudio });
+		if (result) {
+			const decoded = 'native' in result ? result.native
+				: await raceAbortableRead(() => options.bufferFromChannels(result.pcm.channels, result.pcm.sampleRate, context), options.signal);
+			return Object.freeze({ context, decoded, originalSampleRate: decoded.sampleRate });
+		}
+	}
 	let originalSampleRate: number | null = null;
 	try {
 		const encoded = await raceAbortableRead(() => options.file.arrayBuffer(), options.signal);

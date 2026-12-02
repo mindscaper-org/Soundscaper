@@ -3,6 +3,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseExportProjectFileAction, chooseFileAction, disableNativeSavePicker, downloadBytes, exportProjectFileAction, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { matroskaAudioImportFixtures } from '../helpers/matroska-audio-import-fixture.ts';
 import { ordinaryWebmOpusFixture, surroundWebmOpusFixture, taggedWebmOpusFixture } from '../helpers/ordinary-ogg-opus-fixture.ts';
 
 for (const extension of ['webm', 'mka']) test(`File Import preserves the native 48 kHz Opus clock in audio-only ${extension}`, async ({ page }) => {
@@ -22,6 +23,38 @@ for (const extension of ['webm', 'mka']) test(`File Import preserves the native 
 	expect(document.sources[0].sampleRate).toBe(48_000);
 	expect(document.sources[0].channelCount).toBe(1);
 	expect(document.sources[0].frameCount).toBeGreaterThan(24_000);
+});
+
+test('File Import decodes genuine Matroska audio at the source rate and selects the default track', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/');
+	const { opus, mp3, flac, defaultPcm, aac, vorbis } = await matroskaAudioImportFixtures();
+	const choosing = page.waitForEvent('filechooser');
+	await chooseFileAction(page, editor, 'Import');
+	await (await choosing).setFiles(await Promise.all([opus, mp3, flac, defaultPcm, aac, vorbis].map(async file => ({
+		name: file.name, mimeType: file.type, buffer: Buffer.from(await file.arrayBuffer()),
+	}))));
+	await expect(editor).toHaveAttribute('data-clip-count', '6', { timeout: 20_000 });
+	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
+	const downloading = page.waitForEvent('download');
+	await chooseExportProjectFileAction(page, editor);
+	const download = await downloading;
+	try {
+		const entries = unzipSync(await downloadBytes(download));
+		const document = JSON.parse(strFromU8(entries['project.json']));
+		expect(document.sources).toHaveLength(6);
+		for (const [file, sampleRate, channels, frames] of [[opus, 48_000, 1, 12_000], [mp3, 44_100, 1, null],
+			[flac, 96_000, 1, 24_000], [defaultPcm, 96_000, 1, 24_000], [aac, 44_100, 1, null], [vorbis, 44_100, 2, null]]) {
+			const source = document.sources.find(item => item.name === file.name);
+			expect(source).toMatchObject({ sampleRate, originalSampleRate: sampleRate, channelCount: channels });
+			if (frames !== null) expect(source.frameCount).toBe(frames);
+			expect(source.provenance.contributions[0].metadata.normalized.artist).toBe('Matroska fixture');
+			const pcm = Buffer.from(entries[`audio/${source.id}.f32c`]);
+			let peak = 0;
+			for (let frame = 0; frame < source.frameCount; frame++) peak = Math.max(peak, Math.abs(pcm.readFloatLE(4 + 4 * frame)));
+			expect(peak).toBeGreaterThan(.05);
+		}
+	} finally { await download.delete(); }
 });
 
 for (const target of ['global', 'all-tracks']) test(`File Import retains WebM ${target} title and artist metadata`, async ({ page }) => {

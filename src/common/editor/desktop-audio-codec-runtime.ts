@@ -119,12 +119,12 @@ const MIME_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.
 	'audio/flac': 'flac', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg-vorbis',
 	'audio/opus': 'opus', 'audio/wavpack': 'wavpack', 'audio/x-wavpack': 'wavpack',
 	'audio/mp4': 'aac-m4a', 'audio/aac': 'aac-m4a',
-	'audio/x-ms-wma': 'wma', 'audio/x-matroska': 'matroska-mp3',
+	'audio/x-ms-wma': 'wma', 'audio/x-matroska': 'matroska', 'audio/matroska': 'matroska',
 });
 const EXTENSION_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
 	flac: 'flac', mp3: 'mp3', ogg: 'ogg-vorbis', oga: 'ogg-vorbis', opus: 'opus',
 	wv: 'wavpack', wavpack: 'wavpack', mp2: 'mp2', aac: 'aac-m4a', m4a: 'aac-m4a', mp4: 'aac-m4a',
-	mka: 'matroska-mp3', wma: 'wma',
+	mka: 'matroska', wma: 'wma',
 });
 const DEFAULT_CAPABILITY_QUERY = createDesktopAudioCodecCapabilityQuery({ sampleRate: 48_000, channelCount: 2 });
 const CAPABILITIES = desktopAudioCodecMediaExportCapabilities(null, DEFAULT_CAPABILITY_QUERY);
@@ -221,7 +221,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			throwIfAborted(settings.signal);
 			const input = await boundedInputBytes(file, settings.signal);
 			const format = decodeFormat(file, input, settings.format);
-			const originalSampleRate = inspectEncodedAudioSampleRate(input);
+			const originalSampleRate = format === 'matroska' ? null : inspectEncodedAudioSampleRate(input);
 			const maximumOutputBytes = settings.maximumOutputBytes ?? Number.MAX_SAFE_INTEGER;
 			const request = normalizeDesktopAudioCodecRequest({
 				operation: 'audio-decode', format, input, sampleRate: null, channelCount: null,

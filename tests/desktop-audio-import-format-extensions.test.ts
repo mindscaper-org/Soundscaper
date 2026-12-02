@@ -93,7 +93,7 @@ test('desktop renderer infers Audacity MKA, WMA, and proven companded WAV import
 	});
 	for (const fixture of FORMATS) {
 		const decoded = await runtime.decode(new File([fixture.input], fixture.name));
-		assert.equal(seen.at(-1), fixture.format);
+		assert.equal(seen.at(-1), fixture.format === 'matroska-mp3' ? 'matroska' : fixture.format);
 		assert.equal(decoded.sampleRate, 44_100);
 		assert.equal(decoded.channels.length, 2);
 		await runtime.decode(new File([fixture.input], fixture.name), { format: fixture.format });
@@ -101,7 +101,8 @@ test('desktop renderer infers Audacity MKA, WMA, and proven companded WAV import
 		const selected = new Blob([fixture.input], { type: 'application/octet-stream' });
 		Object.defineProperty(selected, 'name', { value: fixture.name });
 		await runtime.decode(selected);
-		assert.equal(seen.at(-1), fixture.format, 'desktop range selections retain the selected filename');
+		assert.equal(seen.at(-1), fixture.format === 'matroska-mp3' ? 'matroska' : fixture.format,
+			'desktop range selections retain the selected filename');
 	}
 	for (const [alias, format] of [[' m4a ', 'aac-m4a'], ['ogg', 'ogg-vorbis']] as const) {
 		await runtime.decode(new Blob([Uint8Array.of(0)]), { format: alias });
