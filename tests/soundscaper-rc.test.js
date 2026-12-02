@@ -139,7 +139,8 @@ test('a tag failure retains the release commit and reports how to tag it', async
 test('the CLI offers read-only help, rejects arguments, and creates an RC without a remote', async context => {
 	const fixture = await repositoryFixture(context);
 	await mkdir(join(fixture.root, 'scripts', 'lib'), { recursive: true });
-	for (const path of ['scripts/create-soundscaper-rc.mjs', 'scripts/prepare-soundscaper-release.mjs', 'scripts/lib/product-release-lines.mjs', 'src/common/release/release-version.ts', 'src/common/release/release-packaging.ts']) {
+	for (const path of ['scripts/create-soundscaper-rc.mjs', 'scripts/prepare-soundscaper-release.mjs', 'scripts/lib/product-release-lines.mjs',
+		'src/common/product-identities.js', 'src/common/release/release-version.ts', 'src/common/release/release-packaging.ts']) {
 		await mkdir(dirname(join(fixture.root, path)), { recursive: true });
 		await writeFile(join(fixture.root, path), await readFile(new URL(`../${path}`, import.meta.url)));
 	}

@@ -79,14 +79,14 @@ function fixture({ holdSuccess = false } = {}) {
 	return { backing, factory, databaseName, opened, names, create, started, resume: () => resume(), closed: () => closed };
 }
 
-test('Photo media storage opens lazily in independent Light namespaces with shared v2 custody', async () => {
+test('Photo media storage opens lazily in independent Light namespaces with shared original custody', async () => {
 	const setup = fixture();
 	const store = new PhotoMediaStoreV1({ indexedDB: setup.factory, locks: null, preferOpfs: false });
 	assert.deepEqual(setup.names, []);
 	try {
 		assert.equal(await store.ready(), store);
 		assert.deepEqual(setup.names, [PHOTO_MEDIA_NAMESPACES_V1.databaseName]);
-		assert.equal(setup.opened[0]?.version, 2);
+		assert.equal(setup.opened[0]?.version, 3);
 		assert.ok(setup.opened[0]?.objectStoreNames.contains('catalogOriginalRoots'));
 		for (const value of Object.values(PHOTO_MEDIA_NAMESPACES_V1)) assert.match(value, /^lightscaper-/u);
 	} finally { await store.close(); }

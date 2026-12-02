@@ -164,12 +164,15 @@ test('cancelled held saved consumer and rollback are joined before failure escap
 	cleanup.resolve(); await assert.rejects(operation, { name: 'AbortError' }); assert.equal(target.events.at(-1), 'rollback');
 });
 
-test('ZIP extraction remains joined after the last saved callback before publication', async () => {
-	const target = destination(), extracted = deferred(), release = deferred(); let settled = false;
-	const operation = importPhotoCatalogArchiveV3(await archive(), async () => target.stage, { readerFactories: {
+test('ZIP extraction remains joined after the last saved callback before publication', { timeout: 5000 }, async () => {
+	const target = destination(), extracted = deferred(), saved = deferred(), release = deferred(); let settled = false;
+	const operation = importPhotoCatalogArchiveV3(await archive(), async () => ({ ...target.stage,
+		async writeSavedCollection(value) { await target.stage.writeSavedCollection(value); saved.resolve(); },
+	}), { readerFactories: {
 		blob: reader(async () => {}, async name => { if (name.includes('saved-collection-pack')) { extracted.resolve(); await release.promise; } }),
 	} });
-	void operation.then(() => { settled = true; }, () => { settled = true; }); await extracted.promise;
+	void operation.then(() => { settled = true; }, () => { settled = true; });
+	await Promise.all([extracted.promise, saved.promise]);
 	assert.ok(target.events.includes('saved:saved-1')); assert.equal(settled, false); assert.equal(target.events.includes('publish'), false);
 	release.resolve(); await operation; assert.equal(target.events.at(-1), 'publish');
 });
