@@ -40,6 +40,8 @@ export function createTextToSpeechPort(
 			if (signal.aborted) throw signal.reason;
 			const model = (await bridge.models()).find(({ task }) => task === 'text-to-speech');
 			if (!model) throw new Error('Install the Kokoro speech model before generating audio.');
+			const { kokoroSpeechArtifactDigests } = await import('../../assistance/kokoro-speech-artifact-provenance.ts');
+			const artifactSha256s = kokoroSpeechArtifactDigests(model, request.voiceId);
 			const { jobId } = await bridge.createJob();
 			const abort = (): void => { void bridge.cancel(jobId).catch(() => undefined); };
 			signal.addEventListener('abort', abort, { once: true });
@@ -79,7 +81,7 @@ export function createTextToSpeechPort(
 				if (signal.aborted) throw signal.reason;
 				const reviewed = Object.freeze({ audio, request: Object.freeze({ ...request }),
 					modelId: model.modelId, modelVersion: model.version,
-					artifactSha256s: Object.freeze([...model.artifactSha256s].sort()) });
+					artifactSha256s });
 				pending.add(reviewed);
 				return reviewed;
 			} finally {
