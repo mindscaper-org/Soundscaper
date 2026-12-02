@@ -6,7 +6,8 @@ import { DialogFooter } from '@soundscaper/design-system/Footer';
 import { ProgressBar } from '@soundscaper/design-system/ProgressBar';
 import { Separator } from '@soundscaper/design-system/Separator';
 import { TextInput } from '@soundscaper/design-system/TextInput';
-import { MEDIA_EXPORT_FORMATS } from '../../media-export.js';
+import { isBrowserAudioExportFormat } from '../../browser-audio-export-capabilities.ts';
+import { MEDIA_EXPORT_FORMATS, mediaExportDefaultBitRate } from '../../media-export.js';
 import { resolveSelectionRange } from '../../selection-range.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { useAudioEditorTelemetrySelector } from '../DesignSystemRuntime.jsx';
@@ -291,10 +292,10 @@ export function ExportDialog({
 				settings.format, settings[mp3Format ? mp3QualityKey : 'bitRate'], formatQualityOptions, desktop, copy,
 			) : null)
 		: null;
-	const audioFormatDescriptors = Object.values(MEDIA_EXPORT_FORMATS).filter(descriptor => descriptor.id !== 'custom-ffmpeg' && (desktop || !['ac3', 'he-aac-m4a'].includes(descriptor.id) && !isAmrFormat(descriptor.id)));
+	const audioFormatDescriptors = Object.values(MEDIA_EXPORT_FORMATS).filter(descriptor => descriptor.id !== 'custom-ffmpeg' && (desktop || isBrowserAudioExportFormat(descriptor)));
 	const pcmFormat = Boolean(formatDescriptor?.sampleFormats?.length);
 	const amrFormat = isAmrFormat(settings.format);
-	const bitrateFormat = amrFormat || ['mp3', 'opus', 'mp2', 'aac-m4a', 'he-aac-m4a', 'wma'].includes(settings.format);
+	const bitrateFormat = mediaExportDefaultBitRate(settings.format) !== undefined;
 	const requestClose = () => {
 		if (metadataOpen) {
 			setMetadataOpen(false);

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { AmrFormat } from '../../../../amr/amr-profile.ts';
+import type { MediaExportFormatId } from '../../../../media-export.js';
 import { compareCodeUnits } from '../../../../code-unit-order.ts';
 import { getMediaExportFormat, normalizeMediaExportSettings } from '../../../../media-export.js';
 import { FAST_RENDER_THRESHOLDS } from '../../../../export.js';
@@ -12,9 +12,6 @@ import {
 } from '../../../../engine/offline-render-admission.ts';
 import { directAudioRenderStrategy, type DirectAudioRenderStrategy } from './direct-audio-render-plan.ts';
 
-const DIRECT_COMPRESSED_FORMAT_IDS = new Set<DirectCompressedFormat>([
-	'mp3', 'flac', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'he-aac-m4a', 'ac3', 'amr-nb', 'amr-wb',
-]);
 const REALTIME_REASONS = new Set(['output-memory', 'total-memory', 'offline-render-output-memory']);
 const STANDARD_MAPPING_MODES = new Set(['preserve', 'mono', 'stereo']);
 const COMPRESSED_PLAN_FIELDS = Object.freeze([
@@ -34,8 +31,7 @@ const OFFLINE_GEOMETRY_FIELDS = Object.freeze([
 	'channelCount', 'sampleRate', 'contextFrames', 'captureOffsetFrames', 'requestedFrames',
 ]);
 
-export type DirectCompressedFormat =
-	| 'mp3' | 'flac' | 'ogg-vorbis' | 'opus' | 'wavpack' | 'mp2' | 'aac-m4a' | 'he-aac-m4a' | 'ac3' | AmrFormat;
+export type DirectCompressedFormat = Exclude<MediaExportFormatId, 'wav' | 'bwf' | 'bw64' | 'aiff' | 'custom-ffmpeg'>;
 
 interface DirectCompressedOutputPlan {
 	readonly fileName?: unknown;
@@ -187,7 +183,7 @@ export function captureDirectCompressedContract(
 }
 
 function canonicalDescriptor(value: unknown): DirectCompressedDescriptor | null {
-	if (typeof value !== 'string' || !DIRECT_COMPRESSED_FORMAT_IDS.has(value as DirectCompressedFormat)) return null;
+	if (typeof value !== 'string') return null;
 	const descriptor = getMediaExportFormat(value) as Readonly<Record<string, unknown>>;
 	if (descriptor.id !== value || descriptor.backend !== 'ffmpeg'
 		|| typeof descriptor.extension !== 'string' || !descriptor.extension

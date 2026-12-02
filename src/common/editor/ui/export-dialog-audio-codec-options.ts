@@ -14,7 +14,8 @@ import {
 	desktopExportVorbisQualities,
 	desktopExportWavPackCompressionLevels,
 } from './desktop-export-codec-model.ts';
-import { getMediaExportFormat } from '../media-export.js';
+import { isBrowserAudioFileFormat } from '../browser-audio-export-capabilities.ts';
+import { getMediaExportFormat, mediaExportDefaultBitRate } from '../media-export.js';
 import { browserDedicatedAudioEncodeBitRates } from '../browser-dedicated-audio-profiles.ts';
 import { exportDialogSupportsLoudnessNormalization } from './export-dialog-loudness.ts';
 
@@ -53,10 +54,6 @@ const BROWSER_BIT_RATES: Readonly<Record<string, readonly number[]>> = Object.fr
 	wma: WMA_EXPORT_BITRATES,
 	'aac-m4a': Object.freeze([96, 128, 160, 192, 256, 320]),
 });
-const BROWSER_DEDICATED_FORMATS = new Set([
-	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'wma',
-]);
-const BROWSER_CODEC_FORMATS = new Set([...BROWSER_DEDICATED_FORMATS, 'aac-m4a']);
 const BROWSER_STEREO_FORMATS = new Set(['mp3', 'ogg-vorbis', 'opus', 'mp2', 'wma']);
 const COMMON_SAMPLE_RATES = Object.freeze([
 	8_000, 16_000, 22_050, 32_000, 44_100, 48_000, 88_200, 96_000, 192_000, 384_000,
@@ -164,7 +161,7 @@ export function exportDialogBitRateSelectionReason(
 	options: readonly DialogOption[],
 	desktop: boolean, copy?: DesktopCodecCopy,
 ): string | null {
-	if (!desktop || !isAmrFormat(String(format)) && !['mp3', 'opus', 'mp2', 'aac-m4a', 'he-aac-m4a', 'wma'].includes(String(format))
+	if (!desktop || mediaExportDefaultBitRate(String(format)) === undefined
 		|| options.some(({ value }) => value === String(bitRate))) return null;
 	return copy ? desktopCodecMessage('codecBitrate', copy) : 'The selected bitrate would be changed by this codec at the current sample rate and channel count.';
 }
@@ -302,7 +299,7 @@ export function normalizeExportDialogAudioSettings(
 			bitRate: String(profile.bitrates.includes(bitRate) ? bitRate : profile.defaultBitrate) });
 	}
 	if (desktop) return settings;
-	if (!BROWSER_CODEC_FORMATS.has(format)) return settings;
+	if (!isBrowserAudioFileFormat(format)) return settings;
 	const patch: Record<string, unknown> = {};
 	setChanged(patch, settings, 'sampleRate', constrainExportDialogSampleRate(settings.sampleRate, format, false));
 	let projected = settings;

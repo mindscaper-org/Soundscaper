@@ -1,6 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { createMediaExportCapabilities } from './media-export.js';
+import type { BrowserDedicatedAudioFormat } from './browser-dedicated-audio-codec.ts';
+import { MEDIA_EXPORT_FORMATS } from './media-export.js';
+
+export type BrowserAudioFileFormat = BrowserDedicatedAudioFormat | 'aac-m4a' | 'wma';
+const FILE_ENCODERS = Object.freeze({
+	flac: true, mp3: true, 'ogg-vorbis': true, opus: true, wavpack: true, mp2: true, 'aac-m4a': true, wma: true,
+} satisfies Record<BrowserAudioFileFormat, true>);
+
+export function isBrowserAudioFileFormat(format: string): format is BrowserAudioFileFormat {
+	return Object.hasOwn(FILE_ENCODERS, format);
+}
+
+export function isBrowserAudioExportFormat(descriptor: Readonly<{ id: string; backend: string }>): boolean {
+	return descriptor.backend === 'native-wav' || descriptor.backend === 'native-aiff' || isBrowserAudioFileFormat(descriptor.id);
+}
 
 export interface BrowserAudioCapabilities {
 	readonly profileId: string;
@@ -16,21 +30,21 @@ export interface BrowserAudioCapabilities {
 }
 
 export function browserAudioCapabilities(webCodecsAac: boolean): BrowserAudioCapabilities {
-	const baseline = createMediaExportCapabilities();
 	const formats: Record<string, Readonly<{
 		available: boolean;
 		reason: string | null;
 		missingEncoders: readonly string[];
 		missingMuxers: readonly string[];
 	}>> = {};
-	for (const id of Object.keys(baseline.formats)) {
-		const available = !['custom-ffmpeg', 'aac-m4a', 'he-aac-m4a'].includes(id) || id === 'aac-m4a' && webCodecsAac;
+	for (const descriptor of Object.values(MEDIA_EXPORT_FORMATS)) {
+		const { id, label } = descriptor;
+		const available = isBrowserAudioExportFormat(descriptor) && (id !== 'aac-m4a' || webCodecsAac);
 		formats[id] = Object.freeze({
 			available,
 			reason: available ? null : id === 'aac-m4a'
 				? 'This browser does not provide WebCodecs AAC encoding.'
-				: id === 'he-aac-m4a' ? 'HE-AAC v1 export requires the desktop app.'
-				: 'Custom FFmpeg commands are intentionally unavailable in browsers.',
+				: id === 'custom-ffmpeg' ? 'Custom FFmpeg commands are intentionally unavailable in browsers.'
+					: `${label} export requires the desktop app.`,
 			missingEncoders: Object.freeze([]),
 			missingMuxers: Object.freeze([]),
 		});
@@ -38,8 +52,8 @@ export function browserAudioCapabilities(webCodecsAac: boolean): BrowserAudioCap
 	return Object.freeze({
 		profileId: 'browser-dedicated-codecs-v1',
 		ffmpegAvailable: false as const,
-		encoders: Object.freeze(['flac', 'lame', 'libopus', 'libvorbis', 'twolame', 'wavpack']),
-		muxers: Object.freeze(['flac', 'mp2', 'mp3', 'ogg', 'opus', 'wv', ...(webCodecsAac ? ['mp4'] : [])]),
+		encoders: Object.freeze(['flac', 'lame', 'libopus', 'libvorbis', 'twolame', 'wavpack', 'wmav2']),
+		muxers: Object.freeze(['flac', 'mp2', 'mp3', 'ogg', 'opus', 'wv', 'asf', ...(webCodecsAac ? ['mp4'] : [])]),
 		formats: Object.freeze(formats),
 	});
 }

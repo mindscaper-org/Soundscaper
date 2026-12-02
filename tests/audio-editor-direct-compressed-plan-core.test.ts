@@ -30,6 +30,7 @@ const FORMAT_CASES: readonly FormatCase[] = Object.freeze([
 	{ format: 'wavpack', options: { sampleFormat: 'int32', compressionLevel: 5, dither: 'triangular-highpass' } },
 	{ format: 'mp2', options: { bitRate: 384, channelMapping: 'mono' } },
 	{ format: 'aac-m4a', options: { bitRate: 320 } },
+	{ format: 'wma', options: { bitRate: 128 } },
 ]);
 
 test('actual realtime compressed ZIP stem plans satisfy only the shared canonical core', () => {

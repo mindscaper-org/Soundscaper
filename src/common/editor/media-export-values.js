@@ -10,7 +10,13 @@
 
 import { WMA_DEFAULT_BITRATE, WMA_EXPORT_BITRATES, WMA_MIME_TYPE } from './wma/wma-export-profile.ts';
 
-import { HE_AAC_BITRATES, HE_AAC_DEFAULT_BITRATE } from './aac-export-profile.ts';
+import { aacLcEncodeBitrates, HE_AAC_BITRATES, HE_AAC_DEFAULT_BITRATE } from './aac-export-profile.ts';
+
+export const AC3_EXPORT_DESCRIPTOR = {
+	id: 'ac3', label: 'AC-3', backend: 'ffmpeg', extension: 'ac3', mimeType: 'audio/ac3',
+	container: 'AC-3', codec: 'ac3', lossless: false, maximumChannels: 6,
+	sampleFormats: [], defaults: {}, requiredEncoders: ['ac3'], requiredMuxers: [['ac3']],
+};
 
 export const AAC_LC_EXPORT_DESCRIPTOR = {
 	id: 'aac-m4a', label: 'AAC / M4A', backend: 'ffmpeg', extension: 'm4a', mimeType: 'audio/mp4',
@@ -39,7 +45,7 @@ export const BIT_RATES = Object.freeze({
 	opus: [16, 24, 32, 48, 64, 80, 96, 112, 128, 160, 192, 256, 320],
 	mp2: [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
 	wma: WMA_EXPORT_BITRATES,
-	'aac-m4a': [96, 128, 160, 192, 256, 320],
+	'aac-m4a': aacLcEncodeBitrates(),
 	'he-aac-m4a': HE_AAC_BITRATES,
 });
 

@@ -6,7 +6,7 @@ import type { BrowserDedicatedAudioFormat, DedicatedAudioDecodeRequest,
 	DedicatedAudioDecodeResult, DedicatedAudioEncodeRequest } from './browser-dedicated-audio-codec.ts';
 import { createLazyBrowserTrimMediaRuntime } from './browser-trim-media-codec-runtime.ts';
 import type { BrowserAacEncodeRequest } from './browser-webcodecs-aac.ts';
-import { browserAudioCapabilities, type BrowserAudioCapabilities } from './browser-audio-export-capabilities.ts';
+import { browserAudioCapabilities, isBrowserAudioFileFormat, type BrowserAudioCapabilities, type BrowserAudioFileFormat } from './browser-audio-export-capabilities.ts';
 import { browserAacMetadataTags } from './browser-aac-metadata.ts';
 import {
 	probeBrowserWebCodecsAudioEncoding,
@@ -57,10 +57,6 @@ interface NormalizedMediaSettings {
 	readonly bitRate?: number;
 }
 
-const DEDICATED_FORMATS = new Set<string>([
-	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'wma',
-]);
-type BrowserAudioFileFormat = BrowserDedicatedAudioFormat | 'aac-m4a' | 'wma';
 const DEFAULT_MAXIMUM_OUTPUT_BYTES = 128 * 1024 * 1024;
 
 export class BrowserCodecRuntimeUnsupportedError extends Error {
@@ -109,8 +105,7 @@ export function createBrowserAudioCodecRuntime(options: BrowserAudioCodecRuntime
 			assertActive();
 			const signal = operationSignal(settingsValue.signal, lifetimeAbort.signal);
 			const canonicalFormat = canonicalMediaExportFormat(formatValue) as string;
-			if (!DEDICATED_FORMATS.has(canonicalFormat)
-				&& canonicalFormat !== 'aac-m4a' && canonicalFormat !== 'custom-ffmpeg') return;
+			if (!isBrowserAudioFileFormat(canonicalFormat) && capabilities.formats[canonicalFormat]?.available !== false) return;
 			const format = admittedFormat(formatValue, capabilities);
 			throwIfAborted(signal);
 			const media = normalizeMediaExportSettings(format, {
@@ -189,7 +184,7 @@ export function createBrowserAudioCodecRuntime(options: BrowserAudioCodecRuntime
 		if (format === 'wma' || (options.codecClient === undefined && options.encodeAac === undefined)) {
 			return (await import('./browser-audio-streamed-encode.ts')).encodeBrowserAudioFileStreamed(file, format, operationSettings, capabilities);
 		}
-		const staged = await stagedPcm(file, format as BrowserAudioFileFormat, operationSettings, capabilities);
+		const staged = await stagedPcm(file, format, operationSettings, capabilities);
 		throwIfAborted(signal);
 		settingsValue.assertCurrent?.();
 		const outputBound = maximumOutputBytes(settingsValue.maximumOutputBytes);
@@ -322,14 +317,12 @@ function admittedFormat(formatValue: string, capabilities: BrowserAudioCapabilit
 	if (format === 'custom-ffmpeg') throw new BrowserCodecRuntimeUnsupportedError(
 		'Custom FFmpeg export is not available in the browser-native codec runtime.',
 	);
-	if (format === 'aac-m4a' && !capabilities.formats[format]?.available) {
-		throw new BrowserCodecRuntimeUnsupportedError(capabilities.formats[format]?.reason
-			?? 'This browser cannot encode AAC/M4A with WebCodecs.');
-	}
-	if (!DEDICATED_FORMATS.has(format) && format !== 'aac-m4a') {
+	const capability = capabilities.formats[format];
+	if (capability?.reason) throw new BrowserCodecRuntimeUnsupportedError(capability.reason);
+	if (!isBrowserAudioFileFormat(format)) {
 		throw new BrowserCodecRuntimeUnsupportedError(`No dedicated browser codec owns ${format} export.`);
 	}
-	return format as BrowserAudioFileFormat;
+	return format;
 }
 
 function assertBrowserCodecInput(

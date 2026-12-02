@@ -7,7 +7,7 @@ export { normalizeMediaMetadata } from './media-metadata.ts';
 import { normalizeBextMetadata } from './broadcast-wave.ts';
 import { embeddedChapterEncodingFields } from './export-embedded-chapter-encoding.ts';
 import {
-	AAC_LC_EXPORT_DESCRIPTOR, BIT_RATES, HE_AAC_EXPORT_DESCRIPTOR, WMA_EXPORT_DESCRIPTOR,
+	AAC_LC_EXPORT_DESCRIPTOR, AC3_EXPORT_DESCRIPTOR, BIT_RATES, HE_AAC_EXPORT_DESCRIPTOR, WMA_EXPORT_DESCRIPTOR,
 	allowedNumber, integerInRange, numberInRange,
 } from './media-export-values.js';
 import {
@@ -42,7 +42,7 @@ export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
  * @typedef {{available: boolean, reason: string|null, missingEncoders: string[], missingMuxers: string[]}} MediaExportFormatCapability
  */
 
-/** @type {Readonly<Record<MediaExportFormatId, Object>>} */
+/** @type {Readonly<Record<MediaExportFormatId, {id: string, label: string, backend: MediaExportBackend, defaults: {bitRate?: number}}>>} */
 export const MEDIA_EXPORT_FORMATS = deepFreeze({
 	wav: {
 		id: 'wav', label: 'WAV', backend: 'native-wav', extension: 'wav', mimeType: 'audio/wav',
@@ -104,11 +104,7 @@ export const MEDIA_EXPORT_FORMATS = deepFreeze({
 		requiredEncoders: ['mp2'], requiredMuxers: [['mp2']],
 	},
 	...AMR_EXPORT_FORMATS,
-	ac3: {
-		id: 'ac3', label: 'AC-3', backend: 'ffmpeg', extension: 'ac3', mimeType: 'audio/ac3',
-		container: 'AC-3', codec: 'ac3', lossless: false, maximumChannels: 6,
-		sampleFormats: [], defaults: {}, requiredEncoders: ['ac3'], requiredMuxers: [['ac3']],
-	},
+	ac3: AC3_EXPORT_DESCRIPTOR,
 	'aac-m4a': AAC_LC_EXPORT_DESCRIPTOR,
 	'he-aac-m4a': HE_AAC_EXPORT_DESCRIPTOR,
 	wma: WMA_EXPORT_DESCRIPTOR,
@@ -139,6 +135,11 @@ export class MediaExportUnavailableError extends Error {
 		this.format = descriptor.id;
 		this.reason = reason || 'unavailable';
 	}
+}
+
+/** Formats with a user-selectable bitrate carry a default in the export registry. */
+export function mediaExportDefaultBitRate(format) {
+	return MEDIA_EXPORT_FORMATS[format]?.defaults?.bitRate;
 }
 
 /** @returns {Readonly<Object>} */
@@ -450,7 +451,7 @@ export function buildMediaFfmpegEncoderArgs(input, output, format, options = {})
 	else if (descriptor.id === 'wavpack') args.push('-c:a', 'wavpack', '-sample_fmt', ffmpegSampleFormat(settings.sampleFormat), '-compression_level', String(settings.compressionLevel), '-f', 'wv');
 	else if (descriptor.id === 'mp2') args.push('-c:a', 'mp2', '-b:a', `${settings.bitRate}k`, '-f', 'mp2');
 	else if (descriptor.id === 'aac-m4a') args.push('-c:a', 'aac', '-b:a', `${settings.bitRate}k`, '-movflags', '+faststart', '-f', 'ipod');
-	else if (isAmrFormat(descriptor.id)) args.push('-c:a', descriptor.codec, '-b:a', `${settings.bitRate}k`, '-f', 'amr');
+	else if (isAmrFormat(descriptor.id) || descriptor.id === 'ac3') args.push('-c:a', descriptor.codec, '-b:a', `${settings.bitRate}k`, '-f', descriptor.id === 'ac3' ? 'ac3' : 'amr');
 	else args.push(...settings.customArguments);
 
 	args.push(...mediaMetadataToFfmpegArgs(settings.metadata));

@@ -160,7 +160,8 @@ test('pure FFmpeg command builder covers all pinned codec paths and rejects unsa
 		['opus', { bitRate: 160 }, 'libopus'],
 		['wavpack', { sampleFormat: 'float32' }, 'wavpack'],
 		['mp2', { bitRate: 256 }, 'mp2'],
-		['aac-m4a', { bitRate: 192 }, 'aac'],
+		['aac-m4a', { bitRate: 64 }, 'aac'],
+		['ac3', {}, 'ac3'],
 	];
 	for (const [format, settings, codec] of cases) {
 		const args = buildMediaFfmpegEncoderArgs('stage.wav', `output.${MEDIA_EXPORT_FORMATS[format].extension}`, format, {

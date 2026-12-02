@@ -90,6 +90,18 @@ test('browser audio preflight accepts metadata for streamed encoding', async () 
 	await runtime.preflightEncodeFile('wav', { frameCount: 100 });
 });
 
+test('browser codec availability and preflight agree for desktop-only audio exports', async () => {
+	const runtime = createBrowserAudioCodecRuntime({ webCodecsAac: true });
+	try {
+		for (const format of ['ac3', 'amr-nb', 'amr-wb', 'he-aac-m4a']) {
+			assert.equal(runtime.capabilities().formats[format]?.available, false, format);
+			await assert.rejects(runtime.preflightEncodeFile(format, { frameCount: 1 }), BrowserCodecRuntimeUnsupportedError);
+		}
+		assert.equal(runtime.capabilities().formats.wma?.available, true);
+		assert.equal(runtime.capabilities().formats['aac-m4a']?.available, true);
+	} finally { runtime.dispose(); }
+});
+
 test('browser audio runtime refuses custom FFmpeg but retains the lazy trim-media lease', async () => {
 	const events: string[] = [];
 	const runtime = createBrowserAudioCodecRuntime({

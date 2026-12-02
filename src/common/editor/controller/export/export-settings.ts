@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { HE_AAC_DEFAULT_BITRATE } from '../../aac-export-profile.ts';
-import { WMA_DEFAULT_BITRATE } from '../../wma/wma-export-profile.ts';
+import { mediaExportDefaultBitRate } from '../../media-export.js';
 import type { BextMetadataInput } from '../../broadcast-wave.ts';
 import { readEmbedChapters, readEmbeddedChapterTrack, type EmbeddedChapterTrack } from '../../export-chapter-track.ts';
 import { isEarLayout, type EarLayout } from '../../ear/layouts.ts';
@@ -93,7 +92,7 @@ export function normalizeEditorExportSettings(
 ): Readonly<EditorExportSettings> {
 	const format = isExportFormat(value.format) ? value.format : 'wav';
 	const amr = isAmrFormat(format) ? amrProfile(format) : null;
-	const defaultBitRate = amr?.defaultBitrate ?? BIT_RATE_DEFAULTS[format];
+	const defaultBitRate = mediaExportDefaultBitRate(format);
 	const requestedBitDepth = Number(value.bitDepth);
 	const bitDepth = requestedBitDepth === 16 || requestedBitDepth === 20 || requestedBitDepth === 32
 		? requestedBitDepth
@@ -156,10 +155,6 @@ export function normalizeEditorExportSettings(
 function isExportFormat(value: unknown): value is EditorExportFormat {
 	return typeof value === 'string' && (EDITOR_EXPORT_FORMATS as readonly string[]).includes(value);
 }
-
-const BIT_RATE_DEFAULTS: Readonly<Partial<Record<EditorExportFormat, number>>> = Object.freeze({
-	mp3: 192, opus: 160, mp2: 256, 'aac-m4a': 192, 'he-aac-m4a': HE_AAC_DEFAULT_BITRATE, wma: WMA_DEFAULT_BITRATE,
-});
 
 function numberOrDefault(value: unknown, fallback: number): number {
 	const number = Number(value);
