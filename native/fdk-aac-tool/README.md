@@ -14,14 +14,18 @@ On November 19, 2026, Soundscaper added the standalone frontend for AAC-LC.
 On December 2, 2026, Soundscaper switched to the full upstream source for
 spectral band replication and extended the frontend to handle the expanded
 sample clock.
+On December 2, 2026, Soundscaper also restricted the library build to this
+frontend's AAC-LC and HE-AAC v1 profiles. The patch excludes the Parametric
+Stereo and USAC core implementations from the executable and rejects their
+bitstreams in the decoder.
 
 Extract the source archive, then configure and build the frontend in this
-directory with CMake and a target-native C++ compiler:
+directory with Git, CMake and a target-native C++ compiler.
 
 ```sh
 cmake -S . -B build -DFDK_AAC_SOURCE=/absolute/path/to/fdk-aac-2.0.3
 cmake --build build --config Release
 ```
 
-CMake links FDK AAC statically into the command-line executable and leaves the
-extracted sources intact.
+CMake applies `aac-lc-he-v1.patch` to a build-local source copy and links the
+result statically into the command-line executable.

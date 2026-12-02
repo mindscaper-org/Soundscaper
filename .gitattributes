@@ -26,6 +26,7 @@ patches/**/*.patch text eol=lf
 /docs/policies/licensing.md text eol=lf
 /native/assistance-sherpa-node-api/** text eol=lf
 /native/common/** text eol=lf
+/native/fdk-aac-tool/aac-lc-he-v1.patch text eol=lf
 /native/framescaper-media-host/** text eol=lf
 /native/framescaper-openfx-host/** text eol=lf
 /native/os-audio-codec-host/** text eol=lf

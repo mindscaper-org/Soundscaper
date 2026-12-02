@@ -5,6 +5,7 @@ import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { smokeDesktopFdkAac } from './desktop-fdk-aac-canary.mjs';
 import { fetchVerifiedDesktopBundledCodecSource } from './desktop-bundled-codec-corresponding-source.mjs';
 import { FDK_AAC_VERSION, FDK_RUNTIME_DIR, readFdkAacIdentity, verifyFdkAacExecutable } from '../../desktop/fdk-aac-process.ts';
 
@@ -13,7 +14,7 @@ const FDK_AAC_ARCHIVE = `fdk-aac-${FDK_AAC_VERSION}.tar.gz`;
 const SOURCE_SHA256 = 'e25671cd96b10bad896aa42ab91a695a9e573395262baed4e4a2ff178d6a3a78';
 const SOURCE_URL = `https://codeload.github.com/mstorsjo/fdk-aac/tar.gz/refs/tags/v${FDK_AAC_VERSION}`;
 const FDK_AAC_CORRESPONDING_SOURCE = Object.freeze([
-	FDK_AAC_ARCHIVE, 'NOTICE', 'CMakeLists.txt', 'LICENSE', 'README.md', 'main.cpp',
+	FDK_AAC_ARCHIVE, 'NOTICE', 'CMakeLists.txt', 'LICENSE', 'README.md', 'aac-lc-he-v1.patch', 'main.cpp',
 ]);
 const describe = (bytes) => ({ byteLength: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') });
 
@@ -57,7 +58,7 @@ export async function stageDesktopFdkAac({ repositoryRoot, runtimeRoot, desktopR
 		const executableName = platform === 'win' ? 'fdk-aac-tool.exe' : 'fdk-aac-tool';
 		const executable = join(payload, executableName);
 		if (platform === 'mac') await run('codesign', ['--force', '--sign', '-', executable]);
-		await smoke(executable, temporary);
+		await smokeDesktopFdkAac(executable, temporary);
 		const binary = describe(await readFile(executable));
 		const manifest = Buffer.from(`${JSON.stringify({ version: FDK_AAC_VERSION, target, ...binary })}\n`);
 		await writeFile(join(desktopRoot, 'fdk-aac-manifest.json'), manifest, { flag: 'wx' });
@@ -97,22 +98,5 @@ export async function assertDesktopFdkAacFiles({ receipt, runtimeRoot, manifestB
 		const actual = describe(await readFile(join(licenses, name)));
 		const expected = receipt.sources[name];
 		if (actual.sha256 !== expected.sha256 || actual.byteLength !== expected.byteLength) throw new Error('The packaged FDK AAC source changed.');
-	}
-}
-
-async function smoke(executable, cwd) {
-	const timeout = 10_000;
-	await writeFile(join(cwd, 'canary.pcm'), Buffer.alloc(4096 * 2 * 4));
-	for (const [command, coreRate, bitrate, delay, ratio] of [
-		['encode', '48000', '160000', 2048, '1'],
-		['encode-he', '24000', '48000', 5058, '2'],
-	]) {
-		const encoded = await run(executable, [command, '48000', '2', bitrate, '32768', 'canary.pcm', 'canary.aac'], { cwd, timeout });
-		if (encoded.stdout.trim() !== String(delay)) throw new Error('FDK AAC encoder priming canary failed.');
-		const decoded = await run(executable, ['decode', coreRate, '2', '81920', 'canary.aac', 'decoded.pcm'], { cwd, timeout });
-		const pcm = await readFile(join(cwd, 'decoded.pcm'));
-		const packetFrames = 1024 * Number(ratio);
-		if (decoded.stdout.trim() !== ratio || pcm.length !== Math.ceil((4096 + delay) / packetFrames) * packetFrames * 8
-			|| !pcm.every(byte => byte === 0)) throw new Error('FDK AAC decoder canary failed.');
 	}
 }
