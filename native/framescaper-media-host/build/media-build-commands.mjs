@@ -64,7 +64,7 @@ export function framescaperMediaHostBuildPaths(outputRoot) {
 	return Object.freeze(Object.fromEntries([
 		'x264-build', 'x264-install', 'x265-build', 'x265-install',
 		'libvpx-build', 'libvpx-install', 'svt-av1-build', 'svt-av1-install', 'libopus-build', 'libopus-install',
-		'zlib-source', 'zlib-build', 'zlib-install', 'ffmpeg-build', 'ffmpeg-install',
+		'zlib-source', 'zlib-build', 'zlib-install', 'ffmpeg-source', 'ffmpeg-build', 'ffmpeg-install',
 		'host-build', 'host-install',
 	].map((name) => [camel(name), join(outputRoot, name)])));
 }
@@ -264,6 +264,10 @@ export function createFramescaperMediaHostBuildCommands(input) {
 		command('libopus-configure', tools.executables.cmake.path, opusArgs, paths.libopusBuild, nativeEnvironment),
 		command('libopus-build', tools.executables.cmake.path, ['--build', paths.libopusBuild, '--config', 'Release', '--target', 'opus', '--parallel', '1'], paths.libopusBuild, nativeEnvironment),
 		command('libopus-install', tools.executables.cmake.path, ['--install', paths.libopusBuild, '--config', 'Release', '--prefix', paths.libopusInstall], paths.libopusBuild, nativeEnvironment),
+		command('ffmpeg-restrict-aac', tools.executables.cmake.path, [
+			'-E', 'env', `GIT_CEILING_DIRECTORIES=${dirname(ffmpegSourceRoot).replaceAll('\\', '/')}`,
+			'git', 'apply', join(hostRoot, 'build', 'ffmpeg-aac-lc-he-v1.patch'),
+		], ffmpegSourceRoot, nativeEnvironment),
 		command('ffmpeg-configure', tools.executables.shell.path, ffmpegArgs, paths.ffmpegBuild, dependencyEnvironment),
 		command('ffmpeg-build', tools.executables.make.path, ['-C', paths.ffmpegBuild, '-j1', ...ffmpegMake], paths.ffmpegBuild, ffmpegBuildEnvironment),
 		command('ffmpeg-install', tools.executables.make.path, ['-C', paths.ffmpegBuild, 'install', ...ffmpegMake], paths.ffmpegBuild, ffmpegBuildEnvironment),

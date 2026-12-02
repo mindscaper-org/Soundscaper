@@ -367,8 +367,9 @@ clearance, or non-infringement.
 Desktop packages also include the standalone FDK AAC 2.0.3 executable for
 AAC-LC and HE-AAC v1 file import and export. The codec is distributed under the
 Fraunhofer FDK AAC software license with the complete pinned upstream source,
-frontend, and notices in `licenses/fdk-aac`. The application and the
-command-line program exchange ordinary ADTS and PCM files.
+profile-restriction patch, frontend, and notices in `licenses/fdk-aac`.
+The helper admits these two profiles and rejects Parametric Stereo carried in
+ADTS. The application and helper exchange ordinary ADTS and PCM files.
 
 Stable bundled and separately shipped operating-system video providers remain
 disabled. The stable Soundscaper package contains no libwebm, libvpx, dav1d,
@@ -379,7 +380,9 @@ may use the installed program's canary-qualified operating-system H.264 adapters
 without copying those programs or codec libraries into the package.
 Separately, the repository-owned Framescaper test media host
 now builds authenticated FFmpeg 9.0.1 with static x264, x265 Main10, libvpx,
-libopus, and zlib, including the internal AV1 decoder. Its five target-native CI
+libopus, and zlib, including the internal AV1 decoder. The build excludes
+USAC and Parametric Stereo and limits AAC decoding to AAC-LC and HE-AAC v1.
+Its five target-native CI
 jobs inspect the binaries, run the closed component canary and a real x265
 Main10 encode, authenticate the result, and stage it into matching test
 packages. That test-only producer does not silently enable a stable provider.

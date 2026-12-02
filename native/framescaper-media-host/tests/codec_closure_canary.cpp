@@ -7,13 +7,44 @@ extern "C" {
 #include <libavutil/dict.h>
 #include <libavutil/frame.h>
 #include <libavutil/pixfmt.h>
+#include <libavutil/mem.h>
 }
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <iostream>
 
 namespace {
+
+[[nodiscard]] bool aac_decoder_admits_config(const std::array<std::uint8_t, 4>& config) {
+	const auto* codec = avcodec_find_decoder_by_name("aac");
+	auto* context = codec ? avcodec_alloc_context3(codec) : nullptr;
+	if (context == nullptr) return false;
+	context->extradata = static_cast<std::uint8_t*>(
+		av_mallocz(config.size() + AV_INPUT_BUFFER_PADDING_SIZE));
+	if (context->extradata == nullptr) {
+		avcodec_free_context(&context);
+		return false;
+	}
+	std::copy(config.begin(), config.end(), context->extradata);
+	context->extradata_size = static_cast<int>(config.size());
+	const bool opened = avcodec_open2(context, codec, nullptr) == 0;
+	avcodec_free_context(&context);
+	return opened;
+}
+
+[[nodiscard]] bool aac_profiles_are_restricted() {
+	// AudioSpecificConfig object types 2, 5, 1, 4, 29 and 42.
+	const bool restricted = aac_decoder_admits_config({0x11, 0x90})
+		&& aac_decoder_admits_config({0x2b, 0x11, 0x88})
+		&& !aac_decoder_admits_config({0x09, 0x90})
+		&& !aac_decoder_admits_config({0x21, 0x90})
+		&& !aac_decoder_admits_config({0xeb, 0x09, 0x88})
+		&& !aac_decoder_admits_config({0xf9, 0x46, 0x40});
+	if (!restricted) std::cerr << "unexpected AAC decoder profile admission\n";
+	return restricted;
+}
 
 [[nodiscard]] bool closed_component_set_is_present() {
 	bool present = true;
@@ -122,7 +153,7 @@ namespace {
 } // namespace
 
 int main() {
-	const bool components = closed_component_set_is_present();
+	const bool components = closed_component_set_is_present() && aac_profiles_are_restricted();
 	const bool main10 = encode_one_main10_frame();
 	std::cout << "{\"components\":" << (components ? "true" : "false")
 		<< ",\"x265Main10\":" << (main10 ? "true" : "false") << "}\n";

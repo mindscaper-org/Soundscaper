@@ -116,7 +116,7 @@ export function createFramescaperMediaHostBuildRecipe(value) {
 	const paths = framescaperMediaHostBuildPaths(outputRoot);
 	const environment = exactEnvironment(tools.environment, manifest.sourceDateEpoch, configure.environment);
 	const commands = createFramescaperMediaHostBuildCommands({
-		target, hostRoot, ffmpegSourceRoot, boostSourceRoot, externalSourceRoots,
+		target, hostRoot, ffmpegSourceRoot: paths.ffmpegSource, boostSourceRoot, externalSourceRoots,
 		paths, tools, environment,
 		configureFlags: configure.configureFlags,
 	});
@@ -133,6 +133,8 @@ export function createFramescaperMediaHostBuildRecipe(value) {
 		hostRuntime: target.hostRuntime,
 		outputRoot,
 		paths,
+		ffmpegSourceRoot,
+		ffmpegTree: manifest.ffmpeg.extractedTree,
 		zlibSourceRoot: externalSourceRoots.zlib,
 		externalManifest,
 		witnesses: Object.freeze(witnesses),
@@ -177,6 +179,10 @@ export function executeFramescaperMediaHostBuildRecipe(
 	authenticateFramescaperMediaHostExternalSourceRoot(
 		state.externalManifest, 'zlib', state.paths.zlibSource,
 	);
+	cpSync(state.ffmpegSourceRoot, state.paths.ffmpegSource, {
+		recursive: true, force: false, errorOnExist: true, preserveTimestamps: true,
+	});
+	addSourceTreeWitness(state.paths.ffmpegSource, state.ffmpegTree, [], 'FFmpeg build source tree');
 	for (const command of recipe.commands) {
 		verifyWitnesses(state.witnesses);
 		const result = run(command.executable, [...command.args], {
@@ -323,6 +329,7 @@ function verifyPinnedSourceClosure(repositoryRoot, root, manifest, witnesses) {
 	for (const required of [
 		'CMakeLists.txt', 'CMakePresets.json', 'build/ffmpeg-9.0.1-configure.json',
 		'build/external-source-authentication.mjs', 'build/ffmpeg-9.0.1-external-sources.json',
+		'build/ffmpeg-aac-lc-he-v1.patch',
 		'build/media-build-commands.mjs', 'build/recipe-driver.mjs',
 		'build/source-authentication.mjs', 'build/targets.json', 'build/windows-vpx.pc', 'build/windows-vpx-project.sh',
 		...TARGETS.map(({ toolchainFile }) => toolchainFile),

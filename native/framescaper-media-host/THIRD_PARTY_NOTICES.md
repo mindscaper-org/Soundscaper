@@ -9,6 +9,11 @@ Public License version 2 or later. The pinned build recipe enables the GPL
 configuration. FFmpeg copyright and licence texts are included in its source
 archive.
 
+The build applies `build/ffmpeg-aac-lc-he-v1.patch` to a verified copy of
+FFmpeg to restrict AAC decoding to AAC-LC and HE-AAC v1. The patch excludes
+the USAC and Parametric Stereo decoder objects. The FFmpeg encoder supplies
+AAC-LC.
+
 The closed configuration includes FFmpeg's H.261, H.263, H.264 and MPEG-2
 video decoders, MPEG elementary, program and transport stream demuxers and
 muxers, and the corresponding built-in H.261, H.263, MPEG-2 and MPEG Layer II

@@ -67,8 +67,8 @@
 		},
 		{
 			"path": "THIRD_PARTY_NOTICES.md",
-			"byteLength": 14768,
-			"sha256": "3b9c0b4253e19dd2c8c4744a805199b261243afba552b67e7fafad9e578e63d8"
+			"byteLength": 15003,
+			"sha256": "d5d674e7417bb49b2077c98f0cc7f92a0ef4a3f6192c6bc563b7e330bc6a2911"
 		},
 		{
 			"path": "build/external-source-authentication.mjs",
@@ -86,9 +86,14 @@
 			"sha256": "2ea98c720c3cb8946bc5102ecd1d808cfe1de43f5c3ff1d3122a1bbbb9fba825"
 		},
 		{
+			"path": "build/ffmpeg-aac-lc-he-v1.patch",
+			"byteLength": 44411,
+			"sha256": "af81813140ce9ce8d964d5576afa238c62df2421f6999d2c0d0bee85ae824712"
+		},
+		{
 			"path": "build/media-build-commands.mjs",
-			"byteLength": 21024,
-			"sha256": "a249ac822efa227b66876b6ee759da73c12dc68309b86e31fd10ff7960589051"
+			"byteLength": 21316,
+			"sha256": "d665f5646fd3f9266b1b66af6fd3bdaf3419e805a41fe943501d4ed447f433b0"
 		},
 		{
 			"path": "build/recipe-cli.mjs",
@@ -97,8 +102,8 @@
 		},
 		{
 			"path": "build/recipe-driver.mjs",
-			"byteLength": 22204,
-			"sha256": "85d22a909b79f342c96299ccf836c75c84c29a7360bab6a9bd5ea03b8aeefe05"
+			"byteLength": 22569,
+			"sha256": "edd765fb0d79a82e4170cb1026e1b2068489409bdc5b0a2dda1e9e030755979f"
 		},
 		{
 			"path": "build/source-authentication.mjs",
@@ -487,8 +492,8 @@
 		},
 		{
 			"path": "tests/codec_closure_canary.cpp",
-			"byteLength": 4847,
-			"sha256": "6b6f3e51011992d51f5039a67781bc8625a3a19cf4f6e0661d24deb79409504a"
+			"byteLength": 6147,
+			"sha256": "d9f0d587a97d96dff8eacb7829edc50859f13d5729b233dc7782196c50610bbd"
 		},
 		{
 			"path": "tests/decoded_frame_alpha_fixture.cpp",
