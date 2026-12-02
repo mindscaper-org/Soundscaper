@@ -30,13 +30,19 @@ test.describe('3B-3b source monitor qualification', () => {
 		await editor.getByRole('button', { name: `Open in source monitor: ${name}`, exact: true }).click();
 		const monitor = editor.locator('[data-source-monitor]');
 		const video = monitor.locator('video');
+		const readPicture = () => sourceMonitorPicture(video);
+		await expect.poll(readPicture).not.toBeNull();
+		const initialPicture = await readPicture();
 		// The fifth decoded picture starts at 15,000 ticks on the 90 kHz source clock.
 		await scrubTo(page, 4);
 		const seekTime = (5 * .75 + 7 * .25) / 30;
 		await expect.poll(() => video.evaluate((element, target) => !element.seeking && element.readyState >= 2
 			&& Math.abs(element.currentTime - target) < .00001, seekTime)).toBe(true);
+		await expect.poll(async () => {
+			const picture = await readPicture();
+			return picture !== null && picture !== initialPicture;
+		}).toBe(true);
 		const sourceTimecode = await monitor.locator('[data-source-monitor-timecode]').textContent();
-		const readPicture = () => sourceMonitorPicture(video);
 		const expectedPicture = await readPicture();
 		expect(expectedPicture).not.toBeNull();
 		await scrubTo(page, 0);
