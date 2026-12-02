@@ -80,11 +80,22 @@ export function createSoundscaperPersistentDeliveryWorker(
 	let activeCapability: SoundscaperPersistentDeliveryClaimCapability | null = null;
 	let disposed = false;
 	let generation = 0;
+	let wakeRequested = false;
 	let pumping: Promise<void> | null = null;
 
 	const wake = (): Promise<void> => {
 		if (disposed) return Promise.resolve();
-		pumping ??= pump(generation).finally(() => { pumping = null; });
+		wakeRequested = true;
+		pumping ??= Promise.resolve().then(async () => {
+			try {
+				while (wakeRequested && !disposed) {
+					wakeRequested = false;
+					await pump(generation);
+				}
+			} finally {
+				pumping = null;
+			}
+		});
 		return pumping;
 	};
 
