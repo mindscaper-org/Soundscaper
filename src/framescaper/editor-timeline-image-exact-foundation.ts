@@ -66,7 +66,7 @@ export function framescaperTimelineImageExactFoundation(project: Readonly<Record
 		.map((track) => [String(track.id), track] as const));
 	foundation.tracks = records(foundation.tracks, 'timelineImage inherited exact tracks').map((track) => {
 		const canonical = canonicalTracks.get(String(track.id));
-		return canonical ? { ...track, clipIds: [...array(canonical.clipIds, 'timelineImage exact track clip IDs')] } : track;
+		return canonical && canonical.type !== 'label' ? { ...track, clipIds: [...array(canonical.clipIds, 'timelineImage exact track clip IDs')] } : track;
 	});
 	foundation.sources = [
 		...records(foundation.sources, 'timelineImage inherited exact sources'),
