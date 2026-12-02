@@ -19,14 +19,15 @@ import {
 } from '../scripts/lib/desktop-bundled-codec-build-dependencies.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const CODECS = Object.freeze(['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack']);
+const CODECS = Object.freeze(['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack', 'wma']);
 
-test('the desktop corresponding-source checkout binds all eight shipped codec modules', async () => {
+test('the desktop corresponding-source checkout binds all shipped codec modules', async () => {
 	const result = await validateDesktopBundledCodecSourceCheckout({ repositoryRoot: ROOT });
 	assert.deepEqual(result.codecs.map(({ id }) => id), CODECS);
 	assert.deepEqual(result.archives.map(({ fileName }) => fileName), [
 		'ffmpeg-9.0.3.tar.xz',
 		'ffmpeg-9.0.3.tar.xz.asc',
+		'ffmpeg-devel.asc',
 		'ffmpeg-release-key.asc',
 		'flac-1.5.0.tar.xz',
 		'lame-4.0.tar.gz',
@@ -48,7 +49,7 @@ test('the desktop corresponding-source checkout binds all eight shipped codec mo
 		assert.equal(sourcePaths.has(`src/common/editor/${codec.id}/source-manifest.json`), true);
 		assert.equal(sourcePaths.has(`scripts/build-${codec.id}-wasm.mjs`), true);
 		assert.equal(sourcePaths.has(
-			codec.id === 'ac3' ? 'src/common/editor/ac3/ac3-wasm.c' : `src/common/editor/${codec.id}/native/soundscaper_${codec.id}.c`,
+			codec.id === 'ac3' ? 'src/common/editor/ac3/ac3-wasm.c' : codec.id === 'wma' ? 'src/common/editor/wma/native/wma_decode.c' : `src/common/editor/${codec.id}/native/soundscaper_${codec.id}.c`,
 		), true);
 	}
 	for (const path of [

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { WMA_EXPORT_BITRATES, WMA_EXPORT_SAMPLE_RATES } from '../wma/wma-export-profile.ts';
 import { earOutputChannelCount } from '../ear/layouts.ts';
 
 /** Pure option projection shared by the browser and desktop export dialog. */
@@ -48,13 +49,14 @@ const BROWSER_BIT_RATES: Readonly<Record<string, readonly number[]>> = Object.fr
 	mp3: browserDedicatedAudioEncodeBitRates('mp3'),
 	opus: browserDedicatedAudioEncodeBitRates('opus'),
 	mp2: browserDedicatedAudioEncodeBitRates('mp2'),
+	wma: WMA_EXPORT_BITRATES,
 	'aac-m4a': Object.freeze([96, 128, 160, 192, 256, 320]),
 });
 const BROWSER_DEDICATED_FORMATS = new Set([
-	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2',
+	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'wma',
 ]);
 const BROWSER_CODEC_FORMATS = new Set([...BROWSER_DEDICATED_FORMATS, 'aac-m4a']);
-const BROWSER_STEREO_FORMATS = new Set(['mp3', 'ogg-vorbis', 'opus', 'mp2']);
+const BROWSER_STEREO_FORMATS = new Set(['mp3', 'ogg-vorbis', 'opus', 'mp2', 'wma']);
 const COMMON_SAMPLE_RATES = Object.freeze([
 	8_000, 16_000, 22_050, 32_000, 44_100, 48_000, 88_200, 96_000, 192_000, 384_000,
 ]);
@@ -62,6 +64,7 @@ const BROWSER_EXACT_SAMPLE_RATES: Readonly<Record<string, readonly number[]>> = 
 	mp3: Object.freeze([32_000, 44_100, 48_000]),
 	mp2: Object.freeze([32_000, 44_100, 48_000]),
 	opus: Object.freeze([48_000]),
+	wma: WMA_EXPORT_SAMPLE_RATES,
 });
 const BROWSER_MAXIMUM_SAMPLE_RATES: Readonly<Record<string, number>> = Object.freeze({
 	flac: 192_000,
@@ -70,6 +73,7 @@ const BROWSER_MAXIMUM_SAMPLE_RATES: Readonly<Record<string, number>> = Object.fr
 	wavpack: 192_000,
 	mp3: 48_000,
 	mp2: 48_000,
+	wma: 48_000,
 	'aac-m4a': 96_000,
 });
 
@@ -159,7 +163,7 @@ export function exportDialogBitRateSelectionReason(
 	options: readonly DialogOption[],
 	desktop: boolean, copy?: DesktopCodecCopy,
 ): string | null {
-	if (!desktop || !['mp3', 'opus', 'mp2', 'aac-m4a'].includes(String(format))
+	if (!desktop || !['mp3', 'opus', 'mp2', 'aac-m4a', 'wma'].includes(String(format))
 		|| options.some(({ value }) => value === String(bitRate))) return null;
 	return copy ? desktopCodecMessage('codecBitrate', copy) : 'The selected bitrate would be changed by this codec at the current sample rate and channel count.';
 }
@@ -348,9 +352,9 @@ export function normalizeExportDialogAudioSettings(
 	return Object.keys(patch).length > 0 ? Object.freeze({ ...settings, ...patch }) : settings;
 }
 
-/** All offered audio containers have a metadata writer. */
+/** Expose only formats with an admitted metadata writer. */
 export function exportDialogMetadataAvailable(format: unknown, desktop: boolean): boolean {
-	return desktop || String(format) !== 'custom-ffmpeg';
+	return format !== 'wma' && (desktop || String(format) !== 'custom-ffmpeg');
 }
 
 export function exportDialogMetadata(

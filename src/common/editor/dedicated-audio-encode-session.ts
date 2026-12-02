@@ -12,7 +12,7 @@ export const DEDICATED_AUDIO_STREAM_CHUNK_FRAMES = LARGE_AUDIO_PCM_CHUNK_FRAMES;
 export const DEDICATED_AUDIO_STREAM_OUTPUT_BYTES = 1024 * 1024;
 
 export interface DedicatedAudioEncodeSessionRequest {
-	readonly format: BrowserDedicatedAudioFormat;
+	readonly format: BrowserDedicatedAudioFormat | 'wma';
 	readonly frameCount: number;
 	readonly channelCount: number;
 	readonly sampleRate: number;
@@ -28,9 +28,14 @@ export interface DedicatedAudioEncodeSession {
 /** One persistent codec instance; neither PCM nor encoded bytes accumulate in this owner. */
 export async function openDedicatedAudioEncodeSession(
 	request: DedicatedAudioEncodeSessionRequest,
-	dependencies: DedicatedAudioCodecDependencies = {},
+	dependencies: DedicatedAudioCodecDependencies & { readonly loadWmaPayload?: () => Promise<Uint8Array> } = {},
 ): Promise<DedicatedAudioEncodeSession> {
 	const { format, settings, frameCount, channelCount, sampleRate } = request;
+	if (format === 'wma') {
+		const { openWmaEncodeSession } = await import('./wma/wma-codec.ts');
+		const loadPayload = dependencies.loadWmaPayload ?? (await import('./wma/wma-browser-payload.ts')).fetchWmaPayload;
+		return openWmaEncodeSession({ frameCount, channelCount, sampleRate, bitrateKbps: settings.bitrateKbps! }, loadPayload);
+	}
 	if (!Number.isSafeInteger(frameCount) || frameCount < 1
 		|| !Number.isSafeInteger(sampleRate) || frameCount > sampleRate * LARGE_AUDIO_DURATION_SECONDS || !Number.isSafeInteger(channelCount) || channelCount < 1) {
 		throw new RangeError('The streaming encoder frame count or channel geometry is invalid.');
@@ -49,7 +54,7 @@ export async function openDedicatedAudioEncodeSession(
 	const allocate = fn('allocate');
 	const release = fn('free');
 	const args = format === 'wavpack' ? [] : encodeArguments({
-		...request, input: new Uint8Array(), maximumOutputBytes: DEDICATED_AUDIO_STREAM_OUTPUT_BYTES,
+		...request, format, input: new Uint8Array(), maximumOutputBytes: DEDICATED_AUDIO_STREAM_OUTPUT_BYTES,
 	}).slice(format === 'opus' ? 2 : 3);
 	const handle = fn('stream_open')(frameCount, channelCount, sampleRate, args[0] ?? 0, args[1] ?? 0);
 	if (!Number.isSafeInteger(handle) || handle <= 0) throw new Error('The codec streaming session could not be opened.');

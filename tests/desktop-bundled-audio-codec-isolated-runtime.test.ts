@@ -24,7 +24,7 @@ import type { DesktopAudioCodecFormat, DesktopAudioCodecRequest } from '../deskt
 import type { DesktopCodecOperation } from '../src/common/editor/desktop-codec-coordinator.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const IDS = Object.freeze(['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack'] as const);
+const IDS = Object.freeze(['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack', 'wma'] as const);
 
 const configurations = Object.freeze(Object.fromEntries(IDS.map((codec) => [codec, Object.freeze({
 	contractVersion: 1 as const, target: 'linux-x64' as const, codec,
@@ -62,6 +62,7 @@ function operation(format: DesktopAudioCodecFormat, direction: 'decode' | 'encod
 		opus: ['ogg', 'opus', 'f32p'],
 		wavpack: ['wavpack', 'wavpack', 'f32'],
 		mp2: ['mp2', 'mp2', direction === 'encode' ? 'f32p' : 'f32'],
+		wma: ['asf', 'wma', 'f32p'],
 		'aac-m4a': ['m4a', 'aac', 'f32p'],
 	} as const;
 	const tuple = tuples[format];
@@ -104,7 +105,7 @@ test('in-process and isolated composites share identity until admitted children 
 	assert.notDeepEqual(providerIdentity(missing.provider), providerIdentity(direct.provider));
 });
 
-test('isolated runtime verifies all eight identities and routes every exact tuple to its proxy', async () => {
+test('isolated runtime verifies all reviewed identities and routes every exact tuple to its proxy', async () => {
 	const verified: BundledAudioCodecId[] = [];
 	const canaries: BundledAudioCodecId[] = [];
 	const preflights: BundledAudioCodecId[] = [];
@@ -141,6 +142,7 @@ test('isolated runtime verifies all eight identities and routes every exact tupl
 		['ogg-vorbis', 'decode', 'vorbis'], ['ogg-vorbis', 'encode', 'vorbis'],
 		['opus', 'decode', 'opus'], ['opus', 'encode', 'opus'],
 		['wavpack', 'decode', 'wavpack'], ['wavpack', 'encode', 'wavpack'],
+		['wma', 'decode', 'wma'], ['wma', 'encode', 'wma'],
 	] as const);
 	for (const [format, direction, expected] of cases) {
 		const codecRequest = request(format, direction === 'decode' ? 'audio-decode' : 'audio-encode');
@@ -167,7 +169,7 @@ function providerIdentity(provider: DesktopAudioCodecProviderRuntime['provider']
 		capabilityGeneration: provider.capabilityGeneration });
 }
 
-test('startup canaries use max-four batches without busy-dropping the second batch', async () => {
+test('startup canaries admit every codec in batches of at most four', async () => {
 	const started: BundledAudioCodecId[] = [];
 	const releases = new Map<BundledAudioCodecId, (available: boolean) => void>();
 	let active = 0;
@@ -190,12 +192,11 @@ test('startup canaries use max-four batches without busy-dropping the second bat
 		target: 'linux-x64', scratchRoot: '/scratch', verifyPayload: async (codec) => configuration(codec),
 		spawn: () => assert.fail('injected runner owns canaries'), createRunner: () => runner,
 	});
-	await new Promise((resolvePromise) => setImmediate(resolvePromise));
-	assert.deepEqual(started, IDS.slice(0, 4));
-	for (const codec of started) releases.get(codec)?.(true);
-	await new Promise((resolvePromise) => setImmediate(resolvePromise));
-	assert.deepEqual(started, [...IDS]);
-	for (const codec of started.slice(4)) releases.get(codec)?.(true);
+	for (let offset = 0; offset < IDS.length; offset += 4) {
+		await new Promise((resolvePromise) => setImmediate(resolvePromise));
+		assert.deepEqual(started, IDS.slice(0, offset + 4));
+		for (const codec of IDS.slice(offset, offset + 4)) releases.get(codec)?.(true);
+	}
 	assert.ok(await loading);
 	assert.equal(maximumActive, 4);
 });

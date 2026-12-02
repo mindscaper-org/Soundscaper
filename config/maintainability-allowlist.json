@@ -36,7 +36,7 @@
 		"native/framescaper-openfx-host/src/gpu_runtime.cpp": 567,
 		"native/framescaper-openfx-host/src/host_runtime.cpp": 584,
 		"native/soundscaper-helper-addon/src/addon.c": 551,
-		"scripts/lib/desktop-bundled-codec-corresponding-source.mjs": 577,
+		"scripts/lib/desktop-bundled-codec-corresponding-source.mjs": 554,
 		"scripts/lib/m7-local-assistance-privacy-metrics.mjs": 552,
 		"scripts/lib/milestone-5-native-source-acquisitions.mjs": 553,
 		"src/common/editor/adm-project-metadata.ts": 574,

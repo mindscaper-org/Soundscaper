@@ -10,6 +10,7 @@ import {
 	type DesktopAudioDecodeRequest,
 	type DesktopAudioMp3EncodeSettings,
 } from './desktop-audio-codec-operation-contract.ts';
+import { inspectWmaAsfHeader } from '../src/common/editor/wma/wma-asf.ts';
 import { hasAdtsAudioSync, type DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
 import { desktopMatroskaAudioCapabilityDecoders, desktopMatroskaAudioProfile } from './desktop-matroska-audio-profile.ts';
 
@@ -68,7 +69,7 @@ const DECODE_FORMATS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<DecodeF
 	'wav-alaw': decodeFormat(['wav'], ['pcm_alaw']),
 });
 
-const ENCODE_FORMATS: Readonly<Record<Exclude<DesktopAudioCodecFormat, 'ac3'>, Readonly<EncodeFormatPlan>>> = Object.freeze({
+const ENCODE_FORMATS: Readonly<Record<Exclude<DesktopAudioCodecFormat, 'ac3' | 'wma'>, Readonly<EncodeFormatPlan>>> = Object.freeze({
 	flac: Object.freeze({ encoder: 'flac', muxer: 'flac' }),
 	mp3: Object.freeze({ encoder: 'libmp3lame', muxer: 'mp3' }),
 	'ogg-vorbis': Object.freeze({ encoder: 'libvorbis', muxer: 'ogg' }),
@@ -97,23 +98,25 @@ function compressedInputFormat(request: DesktopAudioDecodeRequest) {
 }
 
 export function deriveDesktopAudioFfmpegCapabilityTuple(
-	request: unknown,
+	request: unknown, inspectWmaSource = false,
 ): Readonly<DesktopAudioFfmpegCapabilityTuple> {
 	assertDesktopAudioCodecRequest(request);
 	if (request.operation === 'audio-decode') {
 		const format = compressedInputFormat(request);
 		return Object.freeze({
 			direction: 'decode', demuxerAnyOf: format.demuxerAnyOf,
-			decoderAnyOf: request.format === 'matroska' ? desktopMatroskaAudioCapabilityDecoders(request.input) : format.decoderAnyOf,
+			decoderAnyOf: request.format === 'matroska' ? desktopMatroskaAudioCapabilityDecoders(request.input)
+				: request.format === 'wma' && inspectWmaSource && inspectWmaAsfHeader(request.input, request.input.byteLength).tag !== 0x161
+					? Object.freeze([]) : format.decoderAnyOf,
 			encoderAnyOf: PCM_ENCODERS,
 			muxerAnyOf: PCM_WAVE_MUXERS, filterAllOf: Object.freeze([]),
 		});
 	}
 	if (request.format === 'ac3') throw new TypeError('AC-3 requires the bundled codec.');
-	const format = ENCODE_FORMATS[request.format];
+	const format = request.format === 'wma' ? undefined : ENCODE_FORMATS[request.format];
 	return Object.freeze({
 		direction: 'encode', demuxerAnyOf: PCM_DEMUXERS, decoderAnyOf: PCM_DECODERS,
-		encoderAnyOf: Object.freeze([format.encoder]), muxerAnyOf: Object.freeze([format.muxer]),
+		encoderAnyOf: Object.freeze(format ? [format.encoder] : []), muxerAnyOf: Object.freeze(format ? [format.muxer] : []),
 		filterAllOf: REQUIRED_ENCODE_FILTERS,
 	});
 }
@@ -139,6 +142,7 @@ export function buildDesktopAudioFfmpegPlan(
 ): Readonly<DesktopAudioFfmpegPlan> {
 	assertDesktopAudioCodecRequest(request);
 	if (request.format === 'ac3') throw new TypeError('AC-3 requires the bundled codec.');
+	if (request.operation === 'audio-encode' && request.format === 'wma') throw new TypeError('WMA export requires the built-in encoder.');
 	const outputExtension = request.operation === 'audio-decode'
 		? '.wav'
 		: getDesktopAudioFormatDescriptor(request.format).fileExtension;
@@ -158,10 +162,10 @@ export function buildDesktopAudioFfmpegPlan(
 	}
 	const outputFormat = request.operation === 'audio-decode'
 		? 'wav'
-		: ENCODE_FORMATS[request.format].muxer;
+		: ENCODE_FORMATS[request.format]!.muxer;
 	const encoder = request.operation === 'audio-decode'
 		? 'pcm_f32le'
-		: ENCODE_FORMATS[request.format].encoder;
+		: ENCODE_FORMATS[request.format]!.encoder;
 	const codecArguments = request.operation === 'audio-decode'
 		? []
 		: encodeSettingsArguments(request);
@@ -212,6 +216,8 @@ function encodeSettingsArguments(request: DesktopAudioEncodeRequest): readonly s
 		case 'mp2':
 		case 'aac-m4a':
 			return Object.freeze(['-b:a', `${String(request.settings.bitrateKbps)}k`]);
+		case 'wma':
+			throw new TypeError('WMA export requires the built-in encoder.');
 		default:
 			return assertNever(request);
 	}

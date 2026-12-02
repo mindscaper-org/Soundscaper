@@ -4,7 +4,7 @@ import { getEventListeners } from 'node:events';
 import test from 'node:test';
 import { InitialAacSbrError, initialAacSbrError } from '../src/common/editor/aac-initial-profile-error.ts';
 import { createNativeStreamedAacImport } from '../src/common/editor/browser-native-streamed-aac-import.ts';
-import { importStreamedAudioFile, NATIVE_AAC_IMPORT_FALLBACK } from '../src/common/editor/controller/import/internal/streamed-audio-import-service.ts';
+import { importStreamedAudioFile, STANDALONE_AUDIO_IMPORT_FALLBACK } from '../src/common/editor/controller/import/internal/streamed-audio-import-service.ts';
 import { aacLcM4a44_100Fixture } from './helpers/os-audio-codec-fixtures.ts';
 
 const config: AudioDecoderConfig = { codec: 'mp4a.40.2', sampleRate: 24_000, numberOfChannels: 2, description: Uint8Array.of(19, 16) };
@@ -47,7 +47,7 @@ for (const failure of ['initial', 'named', 'storage', 'abort', 'stale'] as const
 	const file = new File([Uint8Array.from(aacLcM4a44_100Fixture())], failure === 'named' ? 'Recording.m4a' : 'Recording.bin');
 	try {
 		const pending = importStreamedAudioFile(file, { signal: abort.signal }, { async decode() { throw new Error('No native decode is owned by the stream attempt.'); } }, {}, importer, () => { if (rolledBack && failure === 'stale') throw stale; });
-		if (failure === 'initial') assert.equal(await pending, NATIVE_AAC_IMPORT_FALLBACK);
+		if (failure === 'initial') assert.equal(await pending, STANDALONE_AUDIO_IMPORT_FALLBACK);
 		else await assert.rejects(pending, error => error === (failure === 'abort' ? cancelled : failure === 'stale' ? stale : reason));
 		assert.equal(rolledBack, true); assert.equal(getEventListeners(abort.signal, 'abort').length, 0);
 	} finally { globalThis.AudioDecoder = originalDecoder; }

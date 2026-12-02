@@ -8,7 +8,7 @@ import { bundledAudioCodecProviderIdentity } from './bundled-audio-codec-identit
 import type { DesktopCodecTarget } from '../src/common/editor/desktop-codec-provider-catalog.js';
 
 export const BUNDLED_AUDIO_CODEC_IDS = Object.freeze([
-	'ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack',
+	'ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack', 'wma',
 ] as const);
 export type BundledAudioCodecId = typeof BUNDLED_AUDIO_CODEC_IDS[number];
 
@@ -72,6 +72,14 @@ const COMMON_DEPENDENCIES = Object.freeze([
 	'src/common/editor/browser-dedicated-audio-profiles.js',
 	'src/common/editor/browser-dedicated-audio-output-validation.js',
 	'src/common/editor/dedicated-audio-encode-session.js',
+	'src/common/editor/wma/wma-asf.js',
+	'src/common/editor/wma/wma-browser-payload.js',
+	'src/common/editor/wma/wma-codec.js',
+	'src/common/editor/wma/wma-export-profile.js',
+	'src/common/editor/wma/wma-output-validation.js',
+	'src/common/editor/wma/wma-payload-evidence.js',
+	'src/common/editor/wma/wma-pcm-layout.js',
+	'desktop/desktop-wma-stream-decode.js',
 	'src/common/editor/large-audio-policy.js',
 	'src/common/editor/wavpack-float32-chunk-layout.js',
 	'desktop/authenticated-bundled-audio-codec-runtime-loader.js',
@@ -126,6 +134,13 @@ const CODECS: Readonly<Record<BundledAudioCodecId, Readonly<BundledAudioCodecSpe
 		dependencies: Object.freeze([...COMMON_DEPENDENCIES].sort()),
 		loaderName: 'loadBundledVorbisAudioCodecRuntime',
 		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('vorbis', target).id,
+	}),
+	wma: Object.freeze({
+		moduleFile: 'desktop/bundled-wma-audio-codec-runtime.js',
+		wasmFile: 'src/common/editor/wma/wma.wasm',
+		dependencies: Object.freeze([...COMMON_DEPENDENCIES, 'desktop/bundled-audio-codec-provider-catalog.js'].sort()),
+		loaderName: 'loadBundledWmaAudioCodecRuntime',
+		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('wma', target).id,
 	}),
 	wavpack: Object.freeze({
 		moduleFile: 'desktop/bundled-wavpack-audio-codec-runtime.js',

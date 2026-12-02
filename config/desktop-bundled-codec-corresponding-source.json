@@ -4,7 +4,7 @@
 	"archiveTimestamp": "1980-01-01T00:00:00.000Z",
 	"instructions": {
 		"path": "docs/reference/bundled-codec-corresponding-source.md",
-		"sha256": "f4a98933bcbd0cfaa380b5ff837a6614b46978b887823bbce9a03d81f80c6515"
+		"sha256": "d5c06c57993b947d207ceb55400051964431379a337f0a900bfaad6654ae9699"
 	},
 	"soundscaperLicense": {
 		"path": "LICENSE",
@@ -205,6 +205,37 @@
 				"sha256": "318423246b38d3d31492a53c754b1966ad09c6ef0594b4b1c0367c66bf95d9e1"
 			},
 			"archives": []
+		},
+		{
+			"id": "wma",
+			"sourceManifest": {
+				"path": "src/common/editor/wma/source-manifest.json",
+				"sha256": "11704fc1f1842d59dafec763f483b155e73688c46b9fd0059ff1b75ccad1810a"
+			},
+			"buildScript": {
+				"path": "scripts/build-wma-wasm.mjs",
+				"sha256": "903be28d787d9f64c50c4b24360e7d3faab840e030ae216eaa228b15da0832f4"
+			},
+			"archives": [
+				{
+					"manifestKey": "ffmpeg",
+					"kind": "archive",
+					"fileName": "ffmpeg-9.0.3.tar.xz",
+					"byteLength": 12088292
+				},
+				{
+					"manifestKey": "ffmpeg",
+					"kind": "detached-signature",
+					"fileName": "ffmpeg-9.0.3.tar.xz.asc",
+					"byteLength": 520
+				},
+				{
+					"manifestKey": "ffmpeg",
+					"kind": "signing-key",
+					"fileName": "ffmpeg-devel.asc",
+					"byteLength": 1709
+				}
+			]
 		}
 	]
 }

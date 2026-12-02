@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-/** Closed renderer/main contract for bounded desktop audio codec operations. */
 import { desktopAudioDecodeFormat, maximumDesktopAudioChannelCount as maximumChannelCount, type DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
 import { AC3_SAMPLE_RATES, ac3EncodeBitrates } from '../src/common/editor/ac3/ac3-syncframes.ts';
+import { WMA_EXPORT_BITRATES, WMA_EXPORT_SAMPLE_RATES, WMA_MIME_TYPE } from '../src/common/editor/wma/wma-export-profile.ts';
 export const DESKTOP_AUDIO_CODEC_FORMATS = Object.freeze([
-	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3',
+	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3', 'wma',
 ] as const);
 export type DesktopAudioCodecFormat = typeof DESKTOP_AUDIO_CODEC_FORMATS[number];
 export const DESKTOP_AUDIO_CODEC_IPC_MAXIMUM_ACTIVE_INPUT_BYTES = 64 * 1024 * 1024;
@@ -20,7 +20,6 @@ export type DesktopAudioFlacEncodeSettings = Readonly<{
 	/** Explicit integer PCM representation written into the lossless FLAC stream. */
 	readonly bitDepth: 16 | 24;
 }>;
-/** One of Audacity's four MP3 bit-rate strategies, each named by its own key. */
 export type DesktopAudioMp3EncodeSettings =
 	| Readonly<{ readonly bitrateKbps: number }>
 	| Readonly<{ readonly averageBitrateKbps: number }>
@@ -34,7 +33,6 @@ export type DesktopAudioOpusEncodeSettings = Readonly<{
 }>;
 export type DesktopAudioWavpackEncodeSettings = Readonly<{ readonly compressionLevel: number }>;
 type DesktopAudioCbrEncodeSettings = Readonly<{ readonly bitrateKbps: number }>;
-
 interface DesktopAudioCodecRequestBase {
 	readonly input: Uint8Array;
 	readonly maximumOutputBytes: number;
@@ -62,6 +60,7 @@ export type DesktopAudioEncodeRequest = DesktopAudioCodecRequestBase & Readonly<
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'mp2'; readonly settings: DesktopAudioCbrEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'aac-m4a'; readonly settings: DesktopAudioCbrEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'ac3'; readonly settings: DesktopAudioCbrEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'wma'; readonly settings: DesktopAudioCbrEncodeSettings }>
 );
 
 export type DesktopAudioCodecRequest = DesktopAudioDecodeRequest | DesktopAudioEncodeRequest;
@@ -76,7 +75,6 @@ export interface DesktopDecodedAudioMetadata {
 	readonly frameCount: number;
 }
 
-/** Geometry measured by the selected decoder from the admitted source stream. */
 export interface DesktopDecodedAudioGeometry {
 	readonly sampleRate: number;
 	readonly channelCount: number;
@@ -101,7 +99,6 @@ interface DesktopAudioCodecResultBase {
 	readonly bytes: Uint8Array;
 	readonly requestId?: string;
 }
-
 export interface DesktopAudioDecodeResult extends DesktopAudioCodecResultBase {
 	readonly operation: 'audio-decode';
 	readonly metadata: Readonly<DesktopDecodedAudioMetadata>;
@@ -148,7 +145,6 @@ export const MP3_RATE_MODE_VARIABLE = 2;
 export const MP3_RATE_MODE_PRESET = 3;
 export const MP3_MAXIMUM_VBR_QUALITY = 9;
 export const MP3_MAXIMUM_PRESET = 3;
-/** Audacity's Opus VBR Mode indices: 0 Off, 1 On, 2 Constrained. */
 export const OPUS_MAXIMUM_VBR_MODE = 2;
 export const OPUS_VBR_MODE_OFF = 0;
 export const OPUS_VBR_MODE_ON = 1;
@@ -166,6 +162,7 @@ const FORMAT_DESCRIPTORS: Readonly<Record<DesktopAudioCodecFormat, Readonly<Form
 	ac3: Object.freeze({ mimeType: 'audio/ac3', fileExtension: '.ac3' }),
 	mp2: Object.freeze({ mimeType: 'audio/mpeg', fileExtension: '.mp2' }),
 	'aac-m4a': Object.freeze({ mimeType: 'audio/mp4', fileExtension: '.m4a' }),
+	wma: Object.freeze({ mimeType: WMA_MIME_TYPE, fileExtension: '.wma' }),
 });
 
 export function assertDesktopAudioCodecRequest(value: unknown): asserts value is DesktopAudioCodecRequest {
@@ -333,6 +330,7 @@ export function desktopAudioCodecEncodeSampleRates(
 	if (format === 'mp2') return MP2_SAMPLE_RATE_VALUES;
 	if (format === 'mp3') return MPEG_AUDIO_SAMPLE_RATE_VALUES;
 	if (format === 'aac-m4a') return AAC_SAMPLE_RATE_VALUES;
+	if (format === 'wma') return WMA_EXPORT_SAMPLE_RATES;
 	return COMMON_SAMPLE_RATE_VALUES;
 }
 
@@ -342,6 +340,8 @@ export function desktopAudioCodecEncodeBitRates(
 	channelCount?: number,
 ): readonly number[] {
 	if (format === 'ac3') return ac3EncodeBitrates(sampleRate, channelCount);
+	if (format === 'wma') return sampleRate === undefined || (WMA_EXPORT_SAMPLE_RATES.includes(sampleRate)
+		&& (channelCount === 1 || channelCount === 2)) ? WMA_EXPORT_BITRATES : EMPTY_NUMBER_VALUES;
 	const values = format === 'mp3' ? MP3_BITRATE_VALUES
 		: format === 'opus' ? OPUS_BITRATE_VALUES
 			: format === 'mp2' ? MP2_BITRATE_VALUES

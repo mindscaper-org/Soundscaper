@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-/** Fail-closed authenticated loading sequence shared by the seven reviewed codecs. */
+/** Fail-closed authenticated loading sequence shared by the reviewed codecs. */
 
 import {
 	bundledAudioCodecSha256,
@@ -23,7 +23,7 @@ export async function loadAuthenticatedBundledAudioCodecRuntime<Target, Loaded, 
 		readonly readPayload: () => Promise<Uint8Array>;
 		readonly instantiate: (source: Uint8Array) => Promise<Loaded>;
 		readonly createCodec: (loaded: Loaded) => Codec;
-		readonly verifyCanary: (codec: Codec) => void;
+		readonly verifyCanary: (codec: Codec) => void | Promise<void>;
 		readonly createRuntime: (
 			target: Target, codec: Codec, yieldControl: () => Promise<void>,
 		) => Runtime;
@@ -42,7 +42,7 @@ export async function loadAuthenticatedBundledAudioCodecRuntime<Target, Loaded, 
 			|| bundledAudioCodecSha256(source) !== authority.expectedSha256) return null;
 		const loaded = await authority.instantiate(source);
 		const codec = authority.createCodec(loaded);
-		authority.verifyCanary(codec);
+		await authority.verifyCanary(codec);
 		return authority.createRuntime(
 			target, codec, options.yieldControl ?? yieldBundledAudioCodecMainLoop,
 		);

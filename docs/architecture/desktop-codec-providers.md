@@ -28,16 +28,18 @@ errors remain check failures and never imply that FFmpeg is absent. The sandbox
 preload and main process share the canonical codec capability and settings
 validators, including MP3 bitrate strategies and Opus VBR mode.
 
-Desktop packages contain no general-purpose application-provider FFmpeg or loose
-libav payload. The standalone AC-3-only WASM is authenticated separately. Electron's separately verified alternate
-framework libffmpeg remains Chromium infrastructure rather than a Soundscaper
-provider tier. The supported desktop targets remain Windows x64/ARM64, macOS
+Desktop packages exclude general-purpose application FFmpeg executables, loose
+libav libraries, and the general-purpose FFmpeg WASM core. The separately
+reviewed WASM modules admit only the pinned AC-3 operations and the ASF and
+WMA operations.
+Electron's separately verified alternate framework libffmpeg remains Chromium
+infrastructure. The supported desktop targets remain Windows x64/ARM64, macOS
 ARM64, and Linux x64/ARM64. The retired macOS x64 target remains unsupported.
 
 ## Current implementation
 
-The desktop audio broker, exact provider order, main-owned settings, and eight
-reviewed compressed-audio WebAssembly payloads are implemented. All eight are
+The desktop audio broker, exact provider order, main-owned settings, and nine
+reviewed compressed-audio WebAssembly payloads are implemented. All nine are
 registered for linux-x64, linux-arm64, mac-arm64, win-x64, and win-arm64;
 mac-x64 is rejected rather than treated as a compatibility alias:
 
@@ -63,11 +65,17 @@ mac-x64 is rejected rather than treated as a compatibility alias:
   `e8ca1786d95a56ead1fc2294be98ea68d31eed5837abd79d2a3322a0af946c6f`,
   for bounded MPEG-1 Layer III encode at 32, 44.1, or 48 kHz, mono or stereo,
   in Audacity's constant, average, variable, and preset bit-rate modes, with
-  only the encoder's reviewed bitrate combinations admitted; and
+  only the encoder's reviewed bitrate combinations admitted;
 - TwoLAME 0.4.0, 148,312 bytes, SHA-256
   `8b89b6a12eab302c92960865c6b1c7d33df86d6d8760c8549a8ee38a99ef2b30`,
   for bounded CBR MPEG-1 Layer II encode at 32, 44.1, or 48 kHz, mono or
-  stereo, with invalid layer/channel/bitrate combinations rejected.
+  stereo, with invalid layer/channel/bitrate combinations rejected; and
+- FFmpeg 9.0.3 restricted to the WMA and ASF operations, for unprotected,
+  single-stream ASF with WMA Standard, Lossless, or Voice audio. WMA Standard
+  v2 exports support mono and stereo at 44.1 or 48 kHz, with constant bitrates
+  of 64, 96, 128, 160, or 192 kb/s. The encoder pads the last block and supplies
+  the final overlap, so a player can report a slightly longer duration. The
+  WMA writer emits audio without tags or chapters.
 
 The AC-3 provider decodes baseline A/52 `bsid=8` raw syncframes at 32, 44.1,
 and 48 kHz. Standalone encode supports mono, stereo, and 5.1 at 96, 192, and
@@ -108,7 +116,7 @@ independent stock decoder witness described below.
 
 The existing canary and small-buffer operations retain their 32 MiB request-input
 and 128 MiB response-output contract. Bundled MP3, MP2, Opus, Vorbis, 24-bit FLAC,
-and float32 lossless WavPack file exports also have a separate
+float32 lossless WavPack, AC-3, and WMA Standard file exports also have a separate
 continuous-session route: the renderer stages bounded PCM packets through the
 main process, and a fresh authenticated utility process reads at most 16,384
 frames per invocation. The same codec instance persists through the entire file.

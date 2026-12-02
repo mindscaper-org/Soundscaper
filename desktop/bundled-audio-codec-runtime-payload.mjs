@@ -10,7 +10,7 @@ export const BUNDLED_AUDIO_CODEC_RUNTIME_MANIFEST_NAME = 'bundled-audio-codec-ru
 export const BUNDLED_AUDIO_CODEC_RUNTIME_MANIFEST_ID = 'soundscaper-isolated-bundled-audio-codecs-v1';
 
 const TARGETS = new Set(['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']);
-const CODECS = Object.freeze(['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack']);
+const CODECS = Object.freeze(['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack', 'wma']);
 const SHA256 = /^[a-f0-9]{64}$/u;
 const MAXIMUM_FILE_BYTES = 2 * 1024 * 1024;
 const MAXIMUM_MANIFEST_BYTES = 32 * 1024;
@@ -64,6 +64,12 @@ const CODEC_FILES = Object.freeze({
 		wasmBytes: 526_926,
 		wasmSha256: 'cfa42717394ce29f8af676fb0ad7bff632306f75e536211eb85b7cc5aaf09aa0',
 	}),
+	wma: Object.freeze({
+		module: 'project-library-runtime/desktop/bundled-wma-audio-codec-runtime.js',
+		wasm: 'project-library-runtime/src/common/editor/wma/wma.wasm',
+		wasmBytes: 784_956,
+		wasmSha256: '130164aaff5da4bbc064d9795daee4b808b9c0cfe07896d3fd3e56a225181b1c',
+	}),
 	wavpack: Object.freeze({
 		module: 'project-library-runtime/desktop/bundled-wavpack-audio-codec-runtime.js',
 		wasm: 'project-library-runtime/src/common/editor/wavpack/wavpack.wasm',
@@ -87,6 +93,7 @@ const CONTROL_ENTRY_FILES = Object.freeze([
 	'project-library-runtime/desktop/private-scratch-directory.js',
 	'project-library-runtime/desktop/desktop-audio-codec-operation-contract.js',
 	'project-library-runtime/desktop/desktop-audio-decode-formats.js',
+	'project-library-runtime/src/common/editor/wma/wma-export-profile.js',
 	'project-library-runtime/src/common/editor/desktop-codec-provider-catalog.js',
 	'project-library-runtime/desktop/desktop-audio-stream-service.js',
 	'project-library-runtime/desktop/desktop-audio-stream-job-runner.js',
@@ -114,6 +121,14 @@ const COMMON_DEPENDENCIES = Object.freeze([
 	'project-library-runtime/src/common/editor/browser-dedicated-audio-profiles.js',
 	'project-library-runtime/src/common/editor/browser-dedicated-audio-output-validation.js',
 	'project-library-runtime/src/common/editor/dedicated-audio-encode-session.js',
+	'project-library-runtime/src/common/editor/wma/wma-asf.js',
+	'project-library-runtime/src/common/editor/wma/wma-browser-payload.js',
+	'project-library-runtime/src/common/editor/wma/wma-codec.js',
+	'project-library-runtime/src/common/editor/wma/wma-export-profile.js',
+	'project-library-runtime/src/common/editor/wma/wma-output-validation.js',
+	'project-library-runtime/src/common/editor/wma/wma-payload-evidence.js',
+	'project-library-runtime/src/common/editor/wma/wma-pcm-layout.js',
+	'project-library-runtime/desktop/desktop-wma-stream-decode.js',
 	'project-library-runtime/src/common/editor/large-audio-policy.js',
 	'project-library-runtime/src/common/editor/wavpack-float32-chunk-layout.js',
 ]);
@@ -143,6 +158,10 @@ const CODEC_DEPENDENCIES = Object.freeze({
 	].sort()),
 	vorbis: Object.freeze([
 		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
+	].sort()),
+	wma: Object.freeze([
+		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
+		'project-library-runtime/desktop/bundled-audio-codec-provider-catalog.js',
 	].sort()),
 	wavpack: Object.freeze([
 		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,

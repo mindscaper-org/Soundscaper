@@ -7,6 +7,7 @@ import { DESKTOP_BUNDLED_MPG123_WASM } from './desktop-bundled-mpg123-runtime.mj
 import { DESKTOP_BUNDLED_OPUS_WASM } from './desktop-bundled-opus-runtime.mjs';
 import { DESKTOP_BUNDLED_TWOLAME_WASM } from './desktop-bundled-twolame-runtime.mjs';
 import { DESKTOP_BUNDLED_VORBIS_WASM } from './desktop-bundled-vorbis-runtime.mjs';
+import { DESKTOP_BUNDLED_WMA_WASM } from './desktop-bundled-wma-runtime.mjs';
 import { DESKTOP_BUNDLED_WAVPACK_WASM } from './desktop-bundled-wavpack-runtime.mjs';
 
 export {
@@ -14,7 +15,7 @@ export {
 	DESKTOP_BUNDLED_FLAC_WASM, DESKTOP_BUNDLED_LAME_WASM, DESKTOP_BUNDLED_MPG123_WASM,
 	DESKTOP_BUNDLED_OPUS_WASM,
 	DESKTOP_BUNDLED_TWOLAME_WASM,
-	DESKTOP_BUNDLED_VORBIS_WASM, DESKTOP_BUNDLED_WAVPACK_WASM,
+	DESKTOP_BUNDLED_VORBIS_WASM, DESKTOP_BUNDLED_WAVPACK_WASM, DESKTOP_BUNDLED_WMA_WASM,
 };
 
 /** Exact compiled transitive modules required by desktop main audio codec entry points. */
@@ -40,6 +41,7 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/bundled-lame-audio-codec-runtime.js',
 	'desktop/bundled-mpeg-audio-stream.js',
 	'desktop/bundled-mpg123-audio-codec-runtime.js',
+	'desktop/bundled-wma-audio-codec-runtime.js',
 	'desktop/bundled-opus-audio-codec-runtime.js',
 	'desktop/bundled-opus-stream.js',
 	'desktop/bundled-twolame-audio-codec-runtime.js',
@@ -89,6 +91,15 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	DESKTOP_BUNDLED_TWOLAME_WASM.file,
 	DESKTOP_BUNDLED_VORBIS_WASM.file,
 	DESKTOP_BUNDLED_WAVPACK_WASM.file,
+	DESKTOP_BUNDLED_WMA_WASM.file,
+	'src/common/editor/wma/wma-asf.js',
+	'src/common/editor/wma/wma-browser-payload.js',
+	'src/common/editor/wma/wma-codec.js',
+	'src/common/editor/wma/wma-export-profile.js',
+	'src/common/editor/wma/wma-output-validation.js',
+	'src/common/editor/wma/wma-payload-evidence.js',
+	'src/common/editor/wma/wma-pcm-layout.js',
+	'desktop/desktop-wma-stream-decode.js',
 	'desktop/audio-codec-stream-helper.js',
 	'desktop/desktop-audio-stream-contract.js',
 	'src/common/editor/browser-dedicated-audio-codec.js',

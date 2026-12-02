@@ -4,10 +4,11 @@ import { inspectXing, parseHeader } from '../../../desktop/bundled-mpeg-audio-st
 import { oggPageCrc } from './ogg-page-crc.ts';
 import { parseBlock } from '../../../desktop/bundled-wavpack-stream.ts';
 import { readAacSourceMetadata, validateAacSourceGeometry } from './aac-source-geometry.ts';
+import { validateWmaOutput } from './wma/wma-output-validation.ts';
 import type { BrowserDedicatedAudioFormat } from './browser-dedicated-audio-codec.ts';
 
 interface OutputExpectation {
-	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a' | 'ac3';
+	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a' | 'ac3' | 'wma';
 	readonly frameCount: number;
 	readonly sampleRate: number;
 	readonly channelCount: number;
@@ -23,6 +24,7 @@ export async function validateStreamedAudioOutput(blob: Blob, expected: OutputEx
 	else if (expected.format === 'opus' || expected.format === 'ogg-vorbis') await validateOgg(reader, expected);
 	else if (expected.format === 'ac3') await validateAc3(reader, expected);
 	else if (expected.format === 'wavpack') await validateWavPack(reader, expected);
+	else if (expected.format === 'wma') await validateWmaOutput(blob, expected);
 	else await validateDemuxedFile(blob, expected);
 	reader.assertCurrent();
 }

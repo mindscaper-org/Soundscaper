@@ -62,7 +62,10 @@ export function createDesktopAudioCodecCapabilityQuery(
 	const operations = options.operations ?? ['audio-encode', 'audio-decode'];
 	return normalizeDesktopAudioCodecCapabilityQuery({
 		schemaVersion: DESKTOP_AUDIO_CODEC_CAPABILITY_SCHEMA_VERSION,
-		operations: DESKTOP_AUDIO_CODEC_FORMATS.flatMap((format) => operations.map((operation) => ({
+		operations: DESKTOP_AUDIO_CODEC_FORMATS.flatMap((format) => operations.filter(operation => (
+			format !== 'wma' || operation === 'audio-decode'
+			|| desktopAudioCodecEncodeBitRates(format, options.sampleRate, options.channelCount).length > 0
+		)).map((operation) => ({
 			operation, format, sampleRate: options.sampleRate, channelCount: options.channelCount,
 			settings: operation === 'audio-decode'
 				? { sampleFormat: 'f32le' }
@@ -161,6 +164,7 @@ function defaultEncodeSettings(
 	/* Opus states Audacity's default VBR Mode alongside its bitrate. */
 	if (format === 'opus') return Object.freeze({ bitrateKbps: 160, vbrMode: OPUS_VBR_MODE_ON });
 	if (format === 'mp2') return Object.freeze({ bitrateKbps: 256 });
+	if (format === 'wma') return Object.freeze({ bitrateKbps: 128 });
 	return Object.freeze({
 		bitrateKbps: desktopAudioCodecEncodeBitRates(format, sampleRate, channelCount)[0]
 			?? desktopAudioCodecEncodeBitRates(format)[0] ?? 32,

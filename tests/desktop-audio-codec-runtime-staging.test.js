@@ -25,7 +25,7 @@ import {
 	DESKTOP_BUNDLED_OPUS_WASM,
 	DESKTOP_BUNDLED_TWOLAME_WASM,
 	DESKTOP_BUNDLED_VORBIS_WASM,
-	DESKTOP_BUNDLED_WAVPACK_WASM,
+	DESKTOP_BUNDLED_WAVPACK_WASM, DESKTOP_BUNDLED_WMA_WASM,
 	DESKTOP_CODEC_RUNTIME_FILES,
 	DESKTOP_EXTERNAL_FFMPEG_RUNTIME_FILES,
 } from '../scripts/lib/desktop-external-ffmpeg-runtime-files.mjs';
@@ -54,6 +54,7 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/bundled-lame-audio-codec-runtime.js',
 	'desktop/bundled-mpeg-audio-stream.js',
 	'desktop/bundled-mpg123-audio-codec-runtime.js',
+	'desktop/bundled-wma-audio-codec-runtime.js',
 	'desktop/bundled-opus-audio-codec-runtime.js',
 	'desktop/bundled-opus-stream.js',
 	'desktop/bundled-twolame-audio-codec-runtime.js',
@@ -103,6 +104,15 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/twolame/twolame.wasm',
 	'src/common/editor/vorbis/vorbis.wasm',
 	'src/common/editor/wavpack/wavpack.wasm',
+	'src/common/editor/wma/wma.wasm',
+	'src/common/editor/wma/wma-asf.js',
+	'src/common/editor/wma/wma-browser-payload.js',
+	'src/common/editor/wma/wma-codec.js',
+	'src/common/editor/wma/wma-export-profile.js',
+	'src/common/editor/wma/wma-output-validation.js',
+	'src/common/editor/wma/wma-payload-evidence.js',
+	'src/common/editor/wma/wma-pcm-layout.js',
+	'desktop/desktop-wma-stream-decode.js',
 	'desktop/audio-codec-stream-helper.js',
 	'desktop/desktop-audio-stream-contract.js',
 	'src/common/editor/browser-dedicated-audio-codec.js',
@@ -171,7 +181,7 @@ test('desktop codec runtime inventory contains only exact reviewed audio payload
 			DESKTOP_BUNDLED_AC3_WASM.file, DESKTOP_BUNDLED_FLAC_WASM.file, DESKTOP_BUNDLED_LAME_WASM.file,
 			DESKTOP_BUNDLED_MPG123_WASM.file,
 			DESKTOP_BUNDLED_OPUS_WASM.file, DESKTOP_BUNDLED_TWOLAME_WASM.file,
-			DESKTOP_BUNDLED_VORBIS_WASM.file, DESKTOP_BUNDLED_WAVPACK_WASM.file,
+			DESKTOP_BUNDLED_VORBIS_WASM.file, DESKTOP_BUNDLED_WAVPACK_WASM.file, DESKTOP_BUNDLED_WMA_WASM.file,
 		],
 	);
 	const flacProvider = await import('../desktop/bundled-flac-audio-codec-runtime.ts');
@@ -214,7 +224,7 @@ test('compiled desktop audio main entry points are importable from the staged ru
 			DESKTOP_BUNDLED_AC3_WASM.file, DESKTOP_BUNDLED_FLAC_WASM.file, DESKTOP_BUNDLED_LAME_WASM.file,
 			DESKTOP_BUNDLED_MPG123_WASM.file,
 			DESKTOP_BUNDLED_OPUS_WASM.file, DESKTOP_BUNDLED_TWOLAME_WASM.file,
-			DESKTOP_BUNDLED_VORBIS_WASM.file, DESKTOP_BUNDLED_WAVPACK_WASM.file,
+			DESKTOP_BUNDLED_VORBIS_WASM.file, DESKTOP_BUNDLED_WAVPACK_WASM.file, DESKTOP_BUNDLED_WMA_WASM.file,
 		],
 	);
 	const stagedFlac = await readFile(join(outputRoot, DESKTOP_BUNDLED_FLAC_WASM.file));

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { isDesktopMainAudioCodecRuntime } from '../../../desktop-main-audio-codec-runtime-marker.ts';
 import { publishedCopyFor } from '../../shared/presentation-localization.ts'; import { inspectWavContainerSignature, inspectWavForImport } from './wav-import-routing.ts'; import { createLocalizedError, setLocalizedStatus } from '../../../../i18n/presentation-message.ts'; import { publishImportCompletionStatus, publishImportFailureStatus, type LocalizedImportFailure, type LocalizedImportNotice } from './import-status-localization.ts';
 import { loadImportAdmissionExecution } from './import-admission-loader.ts'; import { attachExternalMedia } from '../../../desktop-external-media.ts'; import { createDesktopOriginalImportRecorder } from '../../../desktop-overwrite-original.ts';
 import { claimImportBusyState } from '../../shared/import-busy-state.ts';
@@ -395,14 +396,16 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 				{ requireChunkStream }, importOwnership);
 		}
 		const { inspectStreamedAudioImportFile, scanEncodedAudioMarkers, decodeStandaloneAudioForImport } = await loadImportAdmissionExecution();
-		const streamedAudio = await inspectStreamedAudioImportFile(file, attributedImportOptions.signal); assertImportProjectCurrent();
+		const legacyDesktopImport = isDesktopMainAudioCodecRuntime(ffmpeg)
+			&& !('openWmaImport' in ffmpeg && typeof ffmpeg.openWmaImport === 'function');
+		const streamedAudio = await inspectStreamedAudioImportFile(file, attributedImportOptions.signal, legacyDesktopImport); assertImportProjectCurrent();
 		const nativeAdmission = streamedAudio ? await nativeSurroundOpusAdmission(file, { signal: attributedImportOptions.signal, codecRuntime: ffmpeg }) : null; assertImportProjectCurrent();
 		const nativeContainer = streamedAudio ? await nativeContainerAudioAdmission(file, { signal: attributedImportOptions.signal, codecRuntime: ffmpeg, nativeSampleRate: async () => Number((await engine.getAudioContext({ resume: false })).sampleRate) }) : null; assertImportProjectCurrent();
 		if (wavSignature === 'RIFX' || streamedAudio && !nativeAdmission && !nativeContainer) {
-			const { importStreamedAudioFile, NATIVE_AAC_IMPORT_FALLBACK } = await import('./streamed-audio-import-service.ts');
+			const { importStreamedAudioFile, STANDALONE_AUDIO_IMPORT_FALLBACK } = await import('./streamed-audio-import-service.ts');
 			const imported = await importStreamedAudioFile(file, { ...attributedImportOptions, confirmFileSizeWarning: runtime.confirmFileSizeWarning, rescueMarkers: wavSignature === 'RIFX' }, ffmpeg, wavMetadata,
 				importIncrementalPcm, assertImportProjectCurrent, importOwnership.projectToken, reportProgress);
-			if (imported !== NATIVE_AAC_IMPORT_FALLBACK) return imported;
+			if (imported !== STANDALONE_AUDIO_IMPORT_FALLBACK) return imported;
 		}
 		await preflightStorage(Math.max(file.size * 8, 8 * 1024 * 1024), 'import');
 		assertImportProjectCurrent();

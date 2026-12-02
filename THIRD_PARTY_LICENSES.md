@@ -515,6 +515,18 @@ explicitly not legal advice; the LGPL terms, technical review, and
 interoperability results do not establish patent clearance or non-infringement
 for any use or territory.
 
+## Built-in WMA codec
+
+Soundscaper includes a dedicated WebAssembly module built using the ASF and
+WMA components of FFmpeg 9.0.3. FFmpeg is copyright its developers and
+contributors. These components are licensed under LGPL-2.1-or-later.
+[Notice and license](src/common/editor/wma/NOTICE.md).
+
+Desktop releases include the pinned source under the bundled-codec
+corresponding-source archive. The web deployment provides the [WMA source
+archive](https://soundscaper.org/source/wma/130164aaff5da4bbc064d9795daee4b808b9c0cfe07896d3fd3e56a225181b1c.zip).
+Both contain the source, wrapper, build recipe, and replacement instructions.
+
 ## TwoLAME 0.4.0 WebAssembly
 
 Soundscaper distributes one exact Emscripten build of the TwoLAME 0.4.0

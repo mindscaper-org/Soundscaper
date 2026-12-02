@@ -33,6 +33,7 @@ import type { DesktopPcmStreamGeometry, PreparedDesktopPcmStream } from './deskt
 import type { DesktopAudioStreamCommandBridge } from './desktop-audio-stream-encoder.ts';
 import { DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER } from './desktop-main-audio-codec-runtime-marker.ts';
 import type { FileSizeWarningOptions } from './controller/shared/file-size-warning.ts';
+import type { StreamedAudioImportSession } from './browser-streamed-audio-import.ts';
 import type { EmbeddedExportChapter } from './export-embedded-chapters.ts';
 export interface DesktopAudioCodecRendererBridge {
 	capabilities(query: DesktopAudioCodecCapabilityQuery): unknown | Promise<unknown>;
@@ -80,6 +81,7 @@ export interface DesktopAudioCodecRuntime {
 		file: Blob, format: string, sink: FfmpegOutputSink<Output>, settings?: DesktopAudioCodecRuntimeSettings,
 	): Promise<DesktopAudioCodecStreamResult<Output>>;
 	preparePcmStream(geometry: DesktopPcmStreamGeometry, format: string, settings?: DesktopAudioCodecRuntimeSettings): Promise<PreparedDesktopPcmStream | null>;
+	openWmaImport?(file: Blob, signal?: AbortSignal): Promise<StreamedAudioImportSession>;
 	decode(file: Blob | ArrayBuffer | ArrayBufferView,
 		settings?: DesktopAudioCodecRuntimeSettings): Promise<DesktopAudioCodecDecodedResult>;
 	encodeVideo(...arguments_: unknown[]): Promise<never>;
@@ -205,6 +207,28 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 				mintRequestId: () => mintRequestId(active),
 			});
 		},
+		...(bridge.stream ? {
+			async openWmaImport(file: Blob, signal?: AbortSignal): Promise<StreamedAudioImportSession> {
+				assertActive();
+				const { openDesktopWmaImport } = await import('./wma/wma-desktop-import.ts');
+				assertActive();
+				const controller = new AbortController();
+				const id = mintRequestId(active);
+				active.set(id, { cancel: reason => controller.abort(reason) });
+				try {
+					const operationSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+					const session = await openDesktopWmaImport(file, bridge.stream!, async () => {
+						const capability = await queryDesktopAudioCodecCapability(bridge.capabilities, {
+							operation: 'audio-decode', format: 'wma', sampleRate: 48_000, channelCount: 2,
+							settings: { sampleFormat: 'f32le' },
+						});
+						assertActive();
+						return capability.available && capability.provider === 'bundled';
+					}, operationSignal);
+					return Object.freeze({ ...session, dispose() { active.delete(id); session.dispose(); } });
+				} catch (error) { active.delete(id); throw error; }
+			},
+		} : {}),
 		async decode(file: Blob | ArrayBuffer | ArrayBufferView,
 			settingsValue: DesktopAudioCodecRuntimeSettings = {}): Promise<DesktopAudioCodecDecodedResult> {
 			assertActive();
@@ -212,7 +236,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			throwIfAborted(settings.signal);
 			const input = await boundedInputBytes(file, settings.signal);
 			const format = identifyDesktopAudioInput(file, input, settings.format);
-			const originalSampleRate = format === 'matroska' ? null : inspectEncodedAudioSampleRate(input);
+			const originalSampleRate = (format === 'matroska' || format === 'wma') ? null : inspectEncodedAudioSampleRate(input);
 			const maximumOutputBytes = desktopAudioOutputBound(format, settings.maximumOutputBytes);
 			const request = normalizeDesktopAudioCodecRequest({
 				operation: 'audio-decode', format, input, sampleRate: null, channelCount: null,

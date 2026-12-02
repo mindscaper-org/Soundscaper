@@ -5,6 +5,7 @@ import type { BrowserContainerAudioSample } from './browser-container-audio-deco
 import type { WavPackImportGroupDecoder } from './browser-streamed-wavpack-import.ts';
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from './controller/shared/file-size-warning.ts';
 import { correctRifxAudioImportCodec } from './rifx-audio-import-codec.ts';
+import { isWmaImportCandidate } from './streamed-audio-import-file.ts';
 import { ChainedOpusAudioError } from './chained-opus-audio-error.ts';
 
 const MAXIMUM_CHANNELS = 32;
@@ -57,7 +58,7 @@ export async function prepareStreamedAudioImport(
 		openSession?: (file: Blob, signal?: AbortSignal) => Promise<StreamedAudioImportSession>;
 		reviewedFallback?: boolean;
 		desktop?: boolean;
-		desktopCodec?: WavPackImportGroupDecoder;
+		desktopCodec?: WavPackImportGroupDecoder & { openWmaImport?(file: Blob, signal?: AbortSignal): Promise<StreamedAudioImportSession> };
 	}> = {},
 ): Promise<PreparedStreamedAudioImport> {
 	options.signal?.throwIfAborted();
@@ -67,6 +68,11 @@ export async function prepareStreamedAudioImport(
 	}
 	if (!options.desktop) await confirmFileSizeWarning(file.size, LARGE_AUDIO_FILE_BYTES, 'Compressed audio import', options);
 	const open = options.openSession ?? (async (blob: Blob, signal?: AbortSignal) => {
+		if (isWmaImportCandidate(blob)) {
+			if (options.desktopCodec?.openWmaImport) return options.desktopCodec.openWmaImport(blob, signal);
+			const { openBrowserWmaImport } = await import('./wma/wma-browser-import.ts');
+			return openBrowserWmaImport(blob, signal);
+		}
 		let header = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
 		if (new TextDecoder().decode(header) === 'APETAGEX') {
 			const { leadingApeTagEnd } = await import('./ape-tag-location.ts');

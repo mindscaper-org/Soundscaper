@@ -20,6 +20,7 @@ const IMPLEMENTATION_LABELS = Object.freeze([
 	Object.freeze({ fragment: 'twolame', label: 'twolame' }),
 	Object.freeze({ fragment: 'libvorbis', label: 'libvorbis-libogg' }),
 	Object.freeze({ fragment: 'wavpack', label: 'wavpack' }),
+	Object.freeze({ fragment: 'wma-wasm', label: 'wma' }),
 ]);
 
 export function createBundledAudioCodecCompositeProvider(options: Readonly<{

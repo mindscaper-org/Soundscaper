@@ -24,10 +24,10 @@ import {
 } from '../src/common/editor/desktop-codec-coordinator.ts';
 
 const FORMATS: readonly DesktopAudioCodecFormat[] = Object.freeze([
-	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a',
+	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'wma',
 ]);
 
-test('all seven closed audio formats derive exact encode and decode operation tuples', () => {
+test('all closed audio formats derive exact encode and decode operation tuples', () => {
 	const expected: Readonly<Record<DesktopAudioCodecFormat, Readonly<{
 		readonly container: string;
 		readonly codec: string;
@@ -42,6 +42,7 @@ test('all seven closed audio formats derive exact encode and decode operation tu
 		opus: { container: 'ogg', codec: 'opus', profile: null, decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p' },
 		wavpack: { container: 'wavpack', codec: 'wavpack', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' },
 		mp2: { container: 'mp2', codec: 'mp2', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32p' },
+		wma: { container: 'asf', codec: 'wma', profile: null, decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p' },
 		'aac-m4a': { container: 'm4a', codec: 'aac', profile: 'lc', decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p' },
 	};
 	for (const format of FORMATS) {

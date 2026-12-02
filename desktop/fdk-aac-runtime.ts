@@ -114,6 +114,7 @@ export async function loadFdkAacRuntime(options: Readonly<{ desktopRoot: string;
 
 	return Object.freeze({ runtime, supportsEncode: supportsFdkAacGeometry,
 		async encodeStream(job: DesktopAudioStreamJob, signal: AbortSignal) {
+			if (!('tuple' in job.plan)) throw new Error('Invalid FDK AAC stream request.');
 			const { tuple, maximumOutputBytes, frameCount } = job.plan;
 			if (tuple.format !== 'aac-m4a' || !tuple.settings || !('bitrateKbps' in tuple.settings)
 				|| !supportsFdkAacGeometry(tuple.sampleRate, tuple.channelCount)

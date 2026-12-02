@@ -19,6 +19,7 @@ Project files and label files are listed separately in [Project and label files]
 | Format | Extension | Codec / container | Fidelity | Maximum channels | Runtime requirement | Products |
 | --- | --- | --- | --- | --- | --- | --- |
 | AAC / M4A | .m4a | aac / M4A | Lossy | 8 | FFmpeg runtime required (encoders: aac; muxers: ipod or mp4) | Soundscaper, Framescaper |
+| AC-3 | .ac3 | ac3 / AC-3 | Lossy | 6 | FFmpeg runtime required (encoders: ac3; muxers: ac3) | Soundscaper, Framescaper |
 | AIFF | .aiff | PCM / AIFF/AIFF-C | Lossless | 32 | Built in | Soundscaper, Framescaper |
 | BW64 / ADM | .wav | PCM / BW64 | Lossless | 32 | Built in | Soundscaper, Framescaper |
 | Broadcast WAV (BWF) | .wav | PCM / BWF | Lossless | 32 | Built in | Soundscaper, Framescaper |
@@ -29,6 +30,7 @@ Project files and label files are listed separately in [Project and label files]
 | Ogg Vorbis | .ogg | libvorbis / Ogg | Lossy | 8 | FFmpeg runtime required (encoders: libvorbis; muxers: ogg) | Soundscaper, Framescaper |
 | Opus | .opus | libopus / Ogg Opus | Lossy | 8 | FFmpeg runtime required (encoders: libopus; muxers: opus or ogg) | Soundscaper, Framescaper |
 | WAV | .wav | PCM / WAV | Lossless | 32 | Built in | Soundscaper, Framescaper |
+| WMA Standard | .wma | wmav2 / ASF | Lossy | 2 | Built in (WMA Standard codec) | Soundscaper, Framescaper |
 | WavPack | .wv | wavpack / WavPack | Lossless | 8 | FFmpeg runtime required (encoders: wavpack; muxers: wv) | Soundscaper, Framescaper |
 
 ## Video

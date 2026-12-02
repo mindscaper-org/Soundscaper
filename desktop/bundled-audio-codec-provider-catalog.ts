@@ -16,6 +16,7 @@ import type { DesktopCodecTarget } from '../src/common/editor/desktop-codec-prov
 
 const UNSUPPORTED_REASONS: Readonly<Record<BundledAudioCodecId, string>> = Object.freeze({
 	ac3: 'The bundled AC-3 codec requires baseline AC-3 and a supported channel layout.',
+	wma: 'The bundled WMA payload supports ASF input and WMA Standard output.',
 	flac: 'The bundled libFLAC payload supports bounded f32 decode and signed-24 encode only.',
 	lame: 'The bundled LAME payload supports bounded MP3 encoding only.',
 	mpg123: 'The bundled mpg123 payload supports bounded MPEG Layer II/III decoding only.',
@@ -60,6 +61,8 @@ function operationMatches(codec: BundledAudioCodecId, operation: DesktopCodecOpe
 	if (!geometry) return false;
 	if (codec === 'ac3') return operation.container === 'ac3' && operation.codec === 'ac3' && operation.sampleFormat === 'f32'
 		&& (direction === 'decode' || (AC3_SAMPLE_RATES.includes(operation.sampleRate!) && ac3EncodeBitrate(operation.channelCount!) !== undefined));
+	if (codec === 'wma') return operation.container === 'asf' && operation.codec === 'wma'
+		&& operation.sampleFormat === 'f32p';
 	if (codec === 'flac') return operation.container === 'flac' && operation.codec === 'flac'
 		&& operation.sampleFormat === (direction === 'encode' ? 's24' : 'f32');
 	if (codec === 'lame') return direction === 'encode' && operation.container === 'mp3'

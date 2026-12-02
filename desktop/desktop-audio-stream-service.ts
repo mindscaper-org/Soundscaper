@@ -5,15 +5,15 @@ import { mkdtemp, open, rm, statfs, type FileHandle } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { normalizeDesktopAudioCodecCapabilityResult,
 	type DesktopAudioCodecCapabilityQuery } from './desktop-audio-codec-capability-contract.ts';
-import { normalizeDesktopAudioStreamCommand, DESKTOP_AUDIO_STREAM_MAXIMUM_BYTES,
-	type DesktopAudioStreamPlan } from './desktop-audio-stream-contract.ts';
+import { normalizeDesktopAudioStreamCommand, DESKTOP_AUDIO_STREAM_MAXIMUM_BYTES, desktopAudioStreamInputBytes,
+	type DesktopAudioTransferPlan, type DesktopAudioStreamPlan } from './desktop-audio-stream-contract.ts';
 
 export interface DesktopAudioStreamJob {
-	readonly schemaVersion: 1; readonly type: 'audio-stream-job'; readonly plan: DesktopAudioStreamPlan;
+	readonly schemaVersion: 1; readonly type: 'audio-stream-job'; readonly plan: DesktopAudioTransferPlan;
 	readonly inputPath: string; readonly outputPath: string; readonly inputSha256: string;
 }
 interface Session<Owner extends object> {
-	readonly owner: Owner; readonly plan: DesktopAudioStreamPlan; readonly directory: string;
+	readonly owner: Owner; readonly plan: DesktopAudioTransferPlan; readonly directory: string;
 	readonly inputPath: string; readonly outputPath: string; readonly controller: AbortController;
 	readonly hash: ReturnType<typeof createHash>;
 	input: FileHandle | null; output: FileHandle | null; offset: number; outputBytes: number | null;
@@ -73,7 +73,7 @@ export function createDesktopAudioStreamService<Owner extends object>(options: R
 			if (!owner || typeof owner !== 'object') throw new TypeError('Desktop audio stream requires an owner.');
 			if (disposed || revokedOwners.has(owner)) throw new Error('The desktop audio stream service or owner stopped.');
 			const command = normalizeDesktopAudioStreamCommand(value);
-			if (command.type === 'begin') {
+			if (command.type === 'begin' || command.type === 'begin-wma-decode') {
 				if (sessions.size + reserved >= 2) throw new Error('The desktop audio stream session limit was reached.');
 				reserved += 1;
 				const scratchBytes = streamScratchBytes(command.plan);
@@ -84,13 +84,15 @@ export function createDesktopAudioStreamService<Owner extends object>(options: R
 					const available = options.availableScratchBytes ? await options.availableScratchBytes()
 						: await statfs(options.scratchRoot, { bigint: true }).then((volume) => volume.bavail * volume.bsize);
 					if (typeof available !== 'bigint' || available < BigInt(chargedScratchBytes)) throw new RangeError('Desktop streaming audio requires more free scratch storage.');
-					const query: DesktopAudioCodecCapabilityQuery = { schemaVersion: 2, operations: [command.plan.tuple] };
+					const tuple = 'tuple' in command.plan ? command.plan.tuple : WMA_DECODE_CAPABILITY;
+					const query: DesktopAudioCodecCapabilityQuery = { schemaVersion: 2, operations: [tuple] };
 					const capability = normalizeDesktopAudioCodecCapabilityResult(await options.capabilities(query), query).capabilities[0]!;
-					const authorized = command.plan.tuple.format === 'aac-m4a'
-						? await options.authorizeAac?.(command.plan.tuple) === true
+					const authorized = tuple.operation === 'audio-encode' && tuple.format === 'aac-m4a'
+						? await options.authorizeAac?.(tuple) === true
 						: capability.available && capability.provider === 'bundled';
 					if (!authorized) {
-						throw new Error('Large desktop audio export requires its execution-verified bundled encoder.');
+						throw new Error(command.type === 'begin-wma-decode' ? 'The built-in WMA decoder is unavailable.'
+							: 'Large desktop audio export requires its execution-verified bundled encoder.');
 					}
 					if (disposed || revokedOwners.has(owner)) throw new Error('The desktop audio stream service or owner stopped.');
 					directory = await mkdtemp(join(options.scratchRoot, 'stream-'));
@@ -116,14 +118,14 @@ export function createDesktopAudioStreamService<Owner extends object>(options: R
 			if (!session || session.owner !== owner) throw new Error('Desktop audio stream owner or identity does not match.');
 			if (command.type === 'delete') { await cleanup(command.operationId, session); return true; }
 			if (session.controller.signal.aborted) throw new Error('The desktop audio stream session stopped.');
-			if (command.type === 'status') return Object.freeze({ frames: session.encodedFrames, frameCount: session.plan.frameCount });
+			if (command.type === 'status') return Object.freeze({ frames: session.encodedFrames, frameCount: streamFrames(session.plan) });
 			if (session.busy) throw new Error('A desktop audio stream command is already in progress.');
 			session.busy = true;
 			const operation = (async () => {
 				if (command.type === 'write') {
 					if (!session.input || session.outputBytes !== null) throw new Error('Desktop audio stream input is closed.');
 					if (command.offset !== session.offset) throw new Error('Desktop audio stream input offset drifted.');
-					const total = session.plan.frameCount * session.plan.tuple.channelCount * 4;
+					const total = desktopAudioStreamInputBytes(session.plan);
 					if (command.bytes.byteLength > total - session.offset) throw new RangeError('Desktop audio stream input exceeds its exact byte bound.');
 					let written = 0;
 					while (written < command.bytes.byteLength) {
@@ -135,20 +137,20 @@ export function createDesktopAudioStreamService<Owner extends object>(options: R
 					return Object.freeze({ offset: session.offset });
 				}
 				if (command.type === 'execute') {
-					if (!session.input || session.offset !== session.plan.frameCount * session.plan.tuple.channelCount * 4) {
+					if (!session.input || session.offset !== desktopAudioStreamInputBytes(session.plan)) {
 						throw new Error('Desktop audio stream input must be complete before execution.');
 					}
 					await session.input.close(); session.input = null;
 					const outputBytes = await options.execute({ schemaVersion: 1, type: 'audio-stream-job', plan: session.plan,
 						inputPath: session.inputPath, outputPath: session.outputPath, inputSha256: session.hash.digest('hex') }, session.controller.signal, (frames) => {
-						if (Number.isSafeInteger(frames) && frames >= session.encodedFrames && frames <= session.plan.frameCount) session.encodedFrames = frames;
+						if (Number.isSafeInteger(frames) && frames >= session.encodedFrames && frames <= streamFrames(session.plan)) session.encodedFrames = frames;
 					});
 					if (!Number.isSafeInteger(outputBytes) || outputBytes < 1 || outputBytes > session.plan.maximumOutputBytes
 						|| outputBytes > DESKTOP_AUDIO_STREAM_MAXIMUM_BYTES) throw new Error('Desktop audio stream output exceeded its bound.');
 					session.output = await open(session.outputPath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
 					const metadata = await session.output.stat();
 					if (!metadata.isFile() || metadata.size !== outputBytes) throw new Error('Desktop audio stream output changed after execution.');
-					session.outputBytes = outputBytes; session.encodedFrames = session.plan.frameCount;
+					session.outputBytes = outputBytes; session.encodedFrames = streamFrames(session.plan);
 					return Object.freeze({ byteLength: outputBytes });
 				}
 				if (session.outputBytes === null || !session.output) throw new Error('Desktop audio stream output is unavailable.');
@@ -182,8 +184,17 @@ export function createDesktopAudioStreamService<Owner extends object>(options: R
 	});
 }
 
-function streamScratchBytes(plan: DesktopAudioStreamPlan): number {
+const WMA_DECODE_CAPABILITY = Object.freeze({
+	operation: 'audio-decode' as const, format: 'wma' as const, sampleRate: 48_000, channelCount: 2,
+	settings: Object.freeze({ sampleFormat: 'f32le' as const }),
+});
+
+function streamFrames(plan: DesktopAudioTransferPlan): number {
+	return 'tuple' in plan ? plan.frameCount : 0;
+}
+
+function streamScratchBytes(plan: DesktopAudioTransferPlan): number {
 	// The native AAC helper first writes an elementary stream, then muxes it.
-	const codecBytes = plan.tuple.format === 'aac-m4a' ? Math.min(plan.maximumOutputBytes, 1_000_000_000) * 2 : plan.maximumOutputBytes;
-	return plan.frameCount * plan.tuple.channelCount * 4 + codecBytes;
+	const codecBytes = 'tuple' in plan && plan.tuple.format === 'aac-m4a' ? Math.min(plan.maximumOutputBytes, 1_000_000_000) * 2 : plan.maximumOutputBytes;
+	return desktopAudioStreamInputBytes(plan) + codecBytes;
 }
