@@ -127,7 +127,8 @@ export function installFirefoxHostDependencies({
 	for (let pass = 0; missing.length > 0 && pass < 2; pass++) {
 		const packages = pass === 0 ? missing : [...new Set([...missing, ...pulsePackages])].sort();
 		for (const name of packages) requestedPackages.add(name);
-		const result = invoke('bash', [join(root, 'scripts/ci-apt-install.sh'), ...packages], 660_000, {
+		// Match Playwright's simulation and avoid fetching unrelated recommended packages.
+		const result = invoke('bash', [join(root, 'scripts/ci-apt-install.sh'), '--no-install-recommends', ...packages], 660_000, {
 			CI_APT_REQUIRE_ALL: '1', CI_APT_TIMEOUT_SECONDS: '120', CI_APT_ATTEMPTS: '2', CI_APT_RETRY_DELAY_SECONDS: '5',
 		});
 		requireCompleted(result, 'Firefox dependency installation');

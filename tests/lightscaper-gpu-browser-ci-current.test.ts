@@ -47,7 +47,6 @@ const OPTICAL = 'lightscaper-optical-vignette-current.spec.js';
 const BYTE_SPECS = new Set([OPTICAL, 'lightscaper-chromatic-aberration-current.spec.js', 'lightscaper-defringe-current.spec.js',
 	'lightscaper-lens-distortion-current.spec.js', ...['dehaze', 'grain', 'noise', 'texture'].map(name => `lightscaper-develop-${name}.spec.js`)]);
 const NATIVE_UI_SPECS = new Set(['lightscaper-develop-gpu-mask-current.spec.js', 'lightscaper-develop-gpu-repair-current.spec.js']);
-const IMAGE = 'mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e';
 const ACTIONS = new Map([
 	['actions/checkout', 'de0fac2e4500dabe0009e67214ff5f5447ce83dd'],
 	['actions/setup-node', '395ad3262231945c25e8478fd5baf05154b1d79f'],
@@ -105,7 +104,13 @@ for (const [workflowName, buildJob] of [['quality.yml', 'build']] as const) {
 		const job: string = extractJob(workflow, JOB);
 		assert.match(job, new RegExp(`^ {4}needs: ${buildJob}$`, 'mu'));
 		assert.match(job, /^ {4}runs-on: ubuntu-24\.04$/mu);
-		assert.ok(job.includes(`image: ${IMAGE}`));
+		const lock: { packages: Record<string, { version: string }> } = JSON.parse(await text('package-lock.json'));
+		const version = lock.packages['node_modules/playwright-core']?.version;
+		assert.ok(version, 'the Playwright engine package must be locked');
+		const image = /^ {6}image: (mcr\.microsoft\.com\/playwright:v[^\s]+)$/mu.exec(job)?.[1];
+		assert.match(image ?? '', /@sha256:[a-f0-9]{64}$/u);
+		assert.equal(image?.split('@')[0], `mcr.microsoft.com/playwright:v${version}-noble`);
+		assert.ok(extractJob(workflow, 'browser').includes(`image: ${image}`));
 		assert.match(job, /^ {6}options: --user 1001$/mu);
 		assert.doesNotMatch(job, /^ {4}(?:if|continue-on-error|strategy):/mu,
 			'the finite conformance job must not be optional or expand across the ordinary suite');
@@ -177,7 +182,7 @@ test('desktop preview delegates browser GPU and combined coverage qualification 
 	assert.match(quality, /^ {4}needs: \[lint, typecheck, audits, build\]$/mu);
 	assert.match(quality, /name: Require every static shard to succeed/u);
 	assert.match(quality, /run: test "\$STATIC_JOB_RESULTS" = 'success,success,success,success'/u);
-	assert.match(tests, /^ {4}needs: quality$/mu);
+	assert.match(tests, /^ {4}needs: build$/mu);
 	assert.match(tests, /run: xvfb-run --auto-servernum npm run test -- --module-shard=\$\{\{ matrix\.shard \}\}/u);
 	assert.doesNotMatch(workflow, /^ {2}(?:browser(?:-[a-z-]+)?|firefox|coverage):$/mu,
 		'the deliberate desktop nightly policy does not duplicate browser or combined coverage jobs');

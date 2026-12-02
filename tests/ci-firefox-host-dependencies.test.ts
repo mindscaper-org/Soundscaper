@@ -136,13 +136,14 @@ test('fresh Firefox dependencies and Pulse packages use one bounded structured i
 	assert.ok(install);
 	assert.equal(install.executable, 'bash');
 	assert.match(install.args[0] ?? '', /scripts\/ci-apt-install\.sh$/u);
-	assert.deepEqual(install.args.slice(1), [...parseFirefoxDependencyInventory(result(actualPinnedInventory, 1)), 'pulseaudio', 'pulseaudio-utils'].sort());
+	assert.equal(install.args[1], '--no-install-recommends');
+	assert.deepEqual(install.args.slice(2), [...parseFirefoxDependencyInventory(result(actualPinnedInventory, 1)), 'pulseaudio', 'pulseaudio-utils'].sort());
 	assert.equal(install.env.CI_APT_REQUIRE_ALL, '1');
 	assert.equal(install.env.CI_APT_TIMEOUT_SECONDS, '120');
 	assert.equal(install.env.CI_APT_ATTEMPTS, '2');
 	assert.equal(install.env.PATH, '/verified/bin');
 	assert.ok(install.timeoutMs > 0 && install.timeoutMs <= 660_000);
-	assert.deepEqual(receipt.requestedPackages, install.args.slice(1));
+	assert.deepEqual(receipt.requestedPackages, install.args.slice(2));
 	assert.ok(h.calls.every(call => call.env.LC_ALL === 'C'));
 });
 
@@ -186,11 +187,11 @@ test('a stale apt catalog reconciles all six newly exposed upgrades in one final
 	} });
 	const installs = h.calls.filter(call => call.executable === 'bash');
 	assert.equal(installs.length, 2);
-	assert.deepEqual(installs[0]?.args.slice(1), ['fonts-freefont-ttf', 'pulseaudio', 'pulseaudio-utils']);
-	assert.deepEqual(installs[1]?.args.slice(1), [...parseFirefoxDependencyInventory(result(postRefreshUpgradeInventory, 1)), 'pulseaudio', 'pulseaudio-utils'].sort());
+	assert.deepEqual(installs[0]?.args.slice(2), ['fonts-freefont-ttf', 'pulseaudio', 'pulseaudio-utils']);
+	assert.deepEqual(installs[1]?.args.slice(2), [...parseFirefoxDependencyInventory(result(postRefreshUpgradeInventory, 1)), 'pulseaudio', 'pulseaudio-utils'].sort());
 	assert.ok(installs.every(call => call.env.CI_APT_REQUIRE_ALL === '1'));
 	assert.deepEqual(installs.map(call => call.timeoutMs), [660_000, 560_000]);
-	assert.deepEqual(receipt.requestedPackages, [...new Set(installs.flatMap(call => call.args.slice(1)))].sort());
+	assert.deepEqual(receipt.requestedPackages, [...new Set(installs.flatMap(call => call.args.slice(2)))].sort());
 	assert.equal(h.calls.length, 9);
 });
 
