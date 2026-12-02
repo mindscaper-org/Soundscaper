@@ -7,6 +7,7 @@ function ffmpegRuntimeRequirement(encoders, muxers) {
 }
 
 function audioRuntimeRequirement(descriptor) {
+	if (descriptor.id === 'wma') return 'Built in (WMA Standard codec)';
 	if (descriptor.backend === 'native-wav' || descriptor.backend === 'native-aiff') return 'Built in';
 	if (descriptor.backend === 'custom-ffmpeg') {
 		return 'FFmpeg runtime required; settings determine the encoder and container';

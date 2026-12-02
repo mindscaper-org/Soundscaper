@@ -4,13 +4,13 @@ import type { DesktopAudioCodecFormat } from './desktop-audio-codec-operation-co
 
 /** Import-only profiles never enter the encode/export format register. */
 export const DESKTOP_AUDIO_DECODE_ONLY_FORMATS = Object.freeze([
-	'matroska', 'matroska-mp3', 'wma', 'wav-mulaw', 'wav-alaw',
+	'matroska', 'matroska-mp3', 'wav-mulaw', 'wav-alaw',
 ] as const);
 export type DesktopAudioDecodeOnlyFormat = typeof DESKTOP_AUDIO_DECODE_ONLY_FORMATS[number];
 export type DesktopAudioDecodeFormat = DesktopAudioCodecFormat | DesktopAudioDecodeOnlyFormat;
 
 const DECODE_ONLY_FORMATS = new Set<string>(DESKTOP_AUDIO_DECODE_ONLY_FORMATS);
-const ENCODE_FORMATS = new Set(['flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a']);
+const ENCODE_FORMATS = new Set(['flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'wma']);
 
 export function desktopAudioDecodeFormat(value: unknown): DesktopAudioDecodeFormat {
 	if (typeof value !== 'string' || !(DECODE_ONLY_FORMATS.has(value) || ENCODE_FORMATS.has(value))) {

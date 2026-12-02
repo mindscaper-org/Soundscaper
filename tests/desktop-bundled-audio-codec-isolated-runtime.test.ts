@@ -24,7 +24,7 @@ import type { DesktopAudioCodecFormat, DesktopAudioCodecRequest } from '../deskt
 import type { DesktopCodecOperation } from '../src/common/editor/desktop-codec-coordinator.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const IDS = Object.freeze(['flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack'] as const);
+const IDS = Object.freeze(['flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack', 'wma'] as const);
 
 const configurations = Object.freeze(Object.fromEntries(IDS.map((codec) => [codec, Object.freeze({
 	contractVersion: 1 as const, target: 'linux-x64' as const, codec,
@@ -61,6 +61,7 @@ function operation(format: DesktopAudioCodecFormat, direction: 'decode' | 'encod
 		opus: ['ogg', 'opus', 'f32p'],
 		wavpack: ['wavpack', 'wavpack', 'f32'],
 		mp2: ['mp2', 'mp2', direction === 'encode' ? 'f32p' : 'f32'],
+		wma: ['asf', 'wma', 'f32p'],
 		'aac-m4a': ['m4a', 'aac', 'f32p'],
 	} as const;
 	const tuple = tuples[format];
@@ -103,7 +104,7 @@ test('in-process and isolated composites share identity until admitted children 
 	assert.notDeepEqual(providerIdentity(missing.provider), providerIdentity(direct.provider));
 });
 
-test('isolated runtime verifies all seven identities and routes every exact tuple to its proxy', async () => {
+test('isolated runtime verifies all reviewed identities and routes every exact tuple to its proxy', async () => {
 	const verified: BundledAudioCodecId[] = [];
 	const canaries: BundledAudioCodecId[] = [];
 	const preflights: BundledAudioCodecId[] = [];
@@ -139,6 +140,7 @@ test('isolated runtime verifies all seven identities and routes every exact tupl
 		['ogg-vorbis', 'decode', 'vorbis'], ['ogg-vorbis', 'encode', 'vorbis'],
 		['opus', 'decode', 'opus'], ['opus', 'encode', 'opus'],
 		['wavpack', 'decode', 'wavpack'], ['wavpack', 'encode', 'wavpack'],
+		['wma', 'decode', 'wma'], ['wma', 'encode', 'wma'],
 	] as const);
 	for (const [format, direction, expected] of cases) {
 		const codecRequest = request(format, direction === 'decode' ? 'audio-decode' : 'audio-encode');

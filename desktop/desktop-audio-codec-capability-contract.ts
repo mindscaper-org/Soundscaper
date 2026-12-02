@@ -14,7 +14,7 @@ import {
 import { DESKTOP_AUDIO_DECODE_ONLY_FORMATS, type DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
 
 export const DESKTOP_AUDIO_CODEC_CAPABILITY_SCHEMA_VERSION = 2 as const;
-export const DESKTOP_AUDIO_CODEC_CAPABILITY_QUERY_LIMIT = 14;
+export const DESKTOP_AUDIO_CODEC_CAPABILITY_QUERY_LIMIT = DESKTOP_AUDIO_CODEC_FORMATS.length * 2;
 
 export type DesktopAudioCodecCapabilityProvider =
 	| 'bundled'

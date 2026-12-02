@@ -51,5 +51,5 @@ test('every authenticated packaged codec closure is admitted unchanged by its he
 			}), /configuration is invalid/u);
 		}
 	}
-	assert.equal(forks, 35);
+	assert.equal(forks, 40);
 });

@@ -11,7 +11,7 @@ export async function embedBrowserAudioChapters(
 	sampleRate: number,
 	maximumOutputBytes: number,
 ): Promise<Blob> {
-	if (!settings.embeddedChapters?.length && !Object.keys(settings.metadata ?? {}).length) return blob;
+	if (format === 'wma' || (!settings.embeddedChapters?.length && !Object.keys(settings.metadata ?? {}).length)) return blob;
 	const assertCurrent = (): void => {
 		settings.signal?.throwIfAborted();
 		settings.assertCurrent?.();

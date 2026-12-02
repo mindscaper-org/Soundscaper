@@ -2,7 +2,7 @@ import { normalizeMediaMetadata } from './media-metadata.ts';
 export { normalizeMediaMetadata } from './media-metadata.ts';
 import { normalizeBextMetadata } from './broadcast-wave.ts';
 import { embeddedChapterEncodingFields } from './export-embedded-chapter-encoding.ts';
-import { BIT_RATES, allowedNumber, integerInRange, numberInRange } from './media-export-values.js';
+import { BIT_RATES, WMA_EXPORT_DESCRIPTOR, allowedNumber, integerInRange, numberInRange } from './media-export-values.js';
 import {
 	OPUS_VBR_MODES, mp3FfmpegRateArguments, normalizeMp3RateSettings,
 } from './media-export-codec-rate.js';
@@ -13,8 +13,7 @@ export {
 } from './media-export-codec-rate.js';
 
 const MAX_EXPORT_CHANNELS = 32;
-const MAX_CUSTOM_ARGUMENTS = 64;
-const MAX_CUSTOM_ARGUMENT_LENGTH = 256;
+const MAX_CUSTOM_ARGUMENTS = 64, MAX_CUSTOM_ARGUMENT_LENGTH = 256;
 /**
  * Legacy capability vocabulary used by provider-neutral export plans. Browser
  * and desktop compositions replace this with their exact provider report.
@@ -27,7 +26,7 @@ export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
 });
 
 /**
- * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'custom-ffmpeg'} MediaExportFormatId
+ * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'wma'|'custom-ffmpeg'} MediaExportFormatId
  * @typedef {'native-wav'|'native-aiff'|'ffmpeg'|'custom-ffmpeg'} MediaExportBackend
  * @typedef {'int16'|'int20'|'int24'|'int32'|'float32'} MediaExportSampleFormat
  * @typedef {'none'|'triangular'|'triangular-highpass'} MediaExportDither
@@ -104,6 +103,7 @@ export const MEDIA_EXPORT_FORMATS = deepFreeze({
 		sampleFormats: [], defaults: { bitRate: 192 },
 		requiredEncoders: ['aac'], requiredMuxers: [['ipod', 'mp4']],
 	},
+	wma: WMA_EXPORT_DESCRIPTOR,
 	'custom-ffmpeg': {
 		id: 'custom-ffmpeg', label: 'Custom FFmpeg', backend: 'custom-ffmpeg', extension: null, mimeType: 'application/octet-stream',
 		container: 'Custom', codec: 'Custom', lossless: null, maximumChannels: 32,
@@ -419,7 +419,7 @@ export function buildMediaFfmpegDecoderArgs(input, output, options = {}) {
 export function buildMediaFfmpegEncoderArgs(input, output, format, options = {}) {
 	const settings = normalizeMediaExportSettings(format, options);
 	const descriptor = getMediaExportFormat(settings.format);
-	if (descriptor.backend !== 'ffmpeg' && descriptor.backend !== 'custom-ffmpeg') {
+	if (descriptor.id === 'wma' || (descriptor.backend !== 'ffmpeg' && descriptor.backend !== 'custom-ffmpeg')) {
 		throw new RangeError(`${descriptor.label} uses a native encoder, not FFmpeg.`);
 	}
 	const args = ['-i', String(input), '-vn', '-map_metadata', '-1', '-ar', String(settings.sampleRate)];

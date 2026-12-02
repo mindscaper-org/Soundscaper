@@ -165,7 +165,7 @@ function assertNativeExecution(
 test('image-sequence companion audio is a closed built-in non-ADM choice with BWF int24 default', () => {
 	assert.deepEqual(
 		PLATFORM_IMAGE_SEQUENCE_COMPANION_AUDIO_FORMATS_V1,
-		Object.keys(MEDIA_EXPORT_FORMATS).filter((id) => id !== 'bw64' && id !== 'custom-ffmpeg'),
+		Object.keys(MEDIA_EXPORT_FORMATS).filter((id) => !['bw64', 'custom-ffmpeg', 'wma'].includes(id)),
 	);
 	assert.deepEqual(DEFAULT_PLATFORM_IMAGE_SEQUENCE_COMPANION_AUDIO_V1, {
 		formatId: 'bwf', sampleFormat: 'int24',

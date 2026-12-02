@@ -71,9 +71,9 @@ interface BrowserAudioCapabilities {
 }
 
 const DEDICATED_FORMATS = new Set<string>([
-	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2',
+	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'wma',
 ]);
-type BrowserAudioFileFormat = BrowserDedicatedAudioFormat | 'aac-m4a';
+type BrowserAudioFileFormat = BrowserDedicatedAudioFormat | 'aac-m4a' | 'wma';
 const DEFAULT_MAXIMUM_OUTPUT_BYTES = 128 * 1024 * 1024;
 
 export class BrowserCodecRuntimeUnsupportedError extends Error {
@@ -131,8 +131,8 @@ export function createBrowserAudioCodecRuntime(options: BrowserAudioCodecRuntime
 				capabilities,
 			}) as NormalizedMediaSettings;
 			const frameCount = requiredPositiveInteger(settingsValue.frameCount, 'frame count');
-			if (options.codecClient === undefined && options.encodeAac === undefined) {
-				if (format !== 'aac-m4a') assertDedicatedProfile(format, media);
+			if (format === 'wma' || (options.codecClient === undefined && options.encodeAac === undefined)) {
+				if (format !== 'aac-m4a' && format !== 'wma') assertDedicatedProfile(format, media);
 				(await import('./browser-audio-streamed-encode.ts')).assertStreamedBrowserCodecInput(format, media, frameCount);
 			} else assertBrowserCodecInput(format, media, frameCount);
 			if (format === 'aac-m4a') {
@@ -199,7 +199,7 @@ export function createBrowserAudioCodecRuntime(options: BrowserAudioCodecRuntime
 		const signal = operationSignal(settingsValue.signal, lifetimeAbort.signal);
 		const operationSettings = { ...settingsValue, signal, confirmFileSizeWarning: settingsValue.confirmFileSizeWarning ?? options.confirmFileSizeWarning };
 		throwIfAborted(signal);
-		if (options.codecClient === undefined && options.encodeAac === undefined) {
+		if (format === 'wma' || (options.codecClient === undefined && options.encodeAac === undefined)) {
 			return (await import('./browser-audio-streamed-encode.ts')).encodeBrowserAudioFileStreamed(file, format, operationSettings, capabilities);
 		}
 		const staged = await stagedPcm(file, format as BrowserAudioFileFormat, operationSettings, capabilities);
@@ -350,7 +350,7 @@ function assertBrowserCodecInput(
 	media: NormalizedMediaSettings,
 	frameCount: number,
 ): void {
-	if (format !== 'aac-m4a') {
+	if (format !== 'aac-m4a' && format !== 'wma') {
 		assertDedicatedProfile(format, media);
 	}
 	const maximumFrames = format === 'mp3' || format === 'mp2' ? 8_388_608 : 33_554_432;

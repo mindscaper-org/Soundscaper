@@ -102,7 +102,7 @@ export async function registerDesktopAudioCodecs(options) {
 			return aac?.supportsEncode(tuple.sampleRate, tuple.channelCount) === true;
 		},
 		async execute(job, signal, onProgress) {
-			if (job.plan.tuple.format !== 'aac-m4a') return runBundledStream(job, signal, onProgress);
+			if (job.plan.tuple?.format !== 'aac-m4a') return runBundledStream(job, signal, onProgress);
 			const aac = await fdk();
 			if (!aac) throw new Error('The bundled AAC encoder is unavailable.');
 			return aac.encodeStream(job, signal);

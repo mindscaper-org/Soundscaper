@@ -5,7 +5,7 @@ WebAssembly codec modules shipped by the same Soundscaper desktop release. It
 contains the exact reviewed upstream source archives, Soundscaper C wrappers,
 the in-tree WavPack source snapshot, build configuration and scripts, and the
 applicable license and notice files for FLAC, LAME, mpg123, Ogg Opus, TwoLAME,
-Ogg Vorbis, and WavPack. It contains no compiled codec module.
+Ogg Vorbis, WavPack, and WMA (FFmpeg 9.0.3 ASF and WMA components). It contains no compiled codec module.
 
 `BUNDLE-MANIFEST.json` binds every file in this ZIP by byte length and SHA-256
 and records the exact shipped WebAssembly identity to which each codec's source
@@ -43,7 +43,12 @@ node scripts/build-opus-wasm.mjs --output rebuilt/opus.wasm
 node scripts/build-twolame-wasm.mjs --output rebuilt/twolame.wasm
 node scripts/build-vorbis-wasm.mjs --output rebuilt/vorbis.wasm
 node scripts/build-wavpack-wasm.mjs --output rebuilt/wavpack.wasm
+node scripts/build-wma-wasm.mjs --output rebuilt/wma.wasm
 ```
+
+The WMA recipe runs the pinned Docker image and uses GnuPG to verify the
+FFmpeg signature. It accepts the signed upstream inputs from the archive
+through `SOUNDSCAPER_CODEC_SOURCE_DIRECTORY`.
 
 The first six scripts prefer the bundled `upstream/` files selected by
 `SOUNDSCAPER_CODEC_SOURCE_DIRECTORY`; every input is still checked against the

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { closeDesktopAudioStreamHelperResources, runDesktopAudioStreamHelperJob } from '../desktop/audio-codec-stream-helper.ts';
@@ -10,6 +10,7 @@ import { bundledAudioCodecSpec, type BundledAudioCodecHelperConfiguration } from
 import { validateStreamedAudioOutput } from '../src/common/editor/browser-streamed-audio-output-validation.ts';
 import { createDesktopAudioStreamService } from '../desktop/desktop-audio-stream-service.ts';
 import { encodeDesktopAudioStreamFile } from '../src/common/editor/desktop-audio-stream-encoder.ts';
+import { openDesktopWmaImport } from '../src/common/editor/wma/wma-desktop-import.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
 
 const digest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -75,4 +76,56 @@ test('reviewed utility FLAC reaches renderer as a validated ranged native file t
 	assert.equal(result.bytes, null); assert.ok(result.blob.size > 0);
 	assert.deepEqual(new Uint8Array(await result.blob.slice(0, 4).arrayBuffer()), new Uint8Array([102, 76, 97, 67]));
 	await result.cleanup(); await assert.rejects(() => result.blob.slice(0, 4).arrayBuffer(), /released/u);
+});
+
+test('WMA desktop exports and reimports through authenticated scratch and bounded PCM reads', async (context) => {
+	const root = await mkdtemp(join(tmpdir(), 'desktop-wma-stream-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	const runtimeRoot = resolve('.');
+	const spec = bundledAudioCodecSpec('wma');
+	const payload = await readFile(join(runtimeRoot, spec.wasmFile));
+	const configuration: BundledAudioCodecHelperConfiguration = {
+		contractVersion: 1, target: 'linux-x64', codec: 'wma', runtimeRoot,
+		moduleBytes: 1000, moduleSha256: 'a'.repeat(64),
+		dependencies: spec.dependencies.map(path => ({ path, byteLength: 1000, sha256: 'b'.repeat(64) })),
+		wasmBytes: payload.byteLength, wasmSha256: digest(payload),
+	};
+	const service = createDesktopAudioStreamService({ scratchRoot: root,
+		capabilities: async query => ({ schemaVersion: 2, capabilities: query.operations.map(tuple => ({
+			...tuple, available: true, provider: 'bundled', reason: null,
+		})) }),
+		execute: async (job, _signal, progress) => (await runDesktopAudioStreamHelperJob(configuration, job, progress)).outputBytes,
+	});
+	context.after(() => service.dispose());
+	const owner = {};
+	const bridge = (command: unknown) => service.command(owner, command);
+	const channels = [Float32Array.from({ length: frameCount }, (_, index) => Math.sin(index / 31) * .25),
+		Float32Array.from({ length: frameCount }, (_, index) => Math.sin(index / 43) * .125)];
+	const wav = new Blob([Uint8Array.from(encodeWav(channels, { sampleRate: 48_000, bitDepth: 32, float: true }))], { type: 'audio/wav' });
+	const encoded = await encodeDesktopAudioStreamFile({
+		file: wav, plan: { schemaVersion: 1, frameCount, maximumOutputBytes: 1_000_000,
+			tuple: { operation: 'audio-encode', format: 'wma', sampleRate: 48_000, channelCount: 2, settings: { bitrateKbps: 128 } } },
+		channelMapping: 'preserve', extension: '.wma', mimeType: 'audio/x-ms-wma', settings: {},
+	}, bridge);
+	try {
+		const source = new Blob([await encoded.blob.arrayBuffer()], { type: 'audio/x-ms-wma' });
+		const decoded = await openDesktopWmaImport(source, bridge, async () => true);
+		try {
+			assert.equal(decoded.sampleRate, 48_000);
+			assert.equal(decoded.channelCount, 2);
+			let frames = 0;
+			let peak = 0;
+			for await (const packet of decoded.samples()) {
+				assert.ok(packet.numberOfFrames <= 16_384);
+				const channel = new Float32Array(packet.numberOfFrames);
+				packet.copyTo(channel, { planeIndex: 0, format: 'f32-planar' });
+				for (const sample of channel) peak = Math.max(peak, Math.abs(sample));
+				frames += packet.numberOfFrames;
+			}
+			assert.equal(frames, (Math.ceil(frameCount / 2048) + 1) * 2048);
+			assert.ok(peak > .2 && peak < .4);
+		} finally { decoded.dispose(); }
+	} finally { await encoded.cleanup(); }
+	await service.dispose();
+	assert.deepEqual(await readdir(root), []);
 });

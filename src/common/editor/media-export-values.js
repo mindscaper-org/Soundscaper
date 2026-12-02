@@ -8,11 +8,21 @@
  * of the registry would make the registry depend on its own consumers.
  */
 
+import { WMA_DEFAULT_BITRATE, WMA_EXPORT_BITRATES, WMA_MIME_TYPE } from './wma/wma-export-profile.ts';
+
+export const WMA_EXPORT_DESCRIPTOR = {
+	id: 'wma', label: 'WMA Standard', backend: 'ffmpeg', extension: 'wma', mimeType: WMA_MIME_TYPE,
+	container: 'ASF', codec: 'wmav2', lossless: false, maximumChannels: 2,
+	sampleFormats: [], defaults: { bitRate: WMA_DEFAULT_BITRATE },
+	requiredEncoders: [], requiredMuxers: [],
+};
+
 /** The bit rates each compressed format offers, in kbps. */
 export const BIT_RATES = Object.freeze({
 	mp3: [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
 	opus: [16, 24, 32, 48, 64, 80, 96, 112, 128, 160, 192, 256, 320],
 	mp2: [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+	wma: WMA_EXPORT_BITRATES,
 	'aac-m4a': [96, 128, 160, 192, 256, 320],
 });
 

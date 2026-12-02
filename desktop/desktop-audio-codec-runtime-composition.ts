@@ -227,7 +227,7 @@ async function inspectCapability(
 		let provider: DesktopCodecProvider;
 		try {
 			provider = runtime === null
-				? externalProvider(target, request, admission)
+				? externalProvider(target, request, admission, false)
 				: tuple.operation === 'audio-encode'
 					? (await bindDesktopAudioCodecRuntimeToRequest(
 						runtime, request, operation, undefined,
@@ -326,11 +326,12 @@ function externalProvider(
 	target: DesktopCodecTarget,
 	request: DesktopAudioCodecRequest,
 	admission: AdmissionSnapshot | null,
+	inspectWmaSource = true,
 ): DesktopCodecProvider {
 	if (admission === null) return unavailableProvider('external-ffmpeg', target);
 	try {
 		const operation = deriveDesktopAudioCodecOperation(request);
-		const tuple = deriveDesktopAudioFfmpegCapabilityTuple(request);
+		const tuple = deriveDesktopAudioFfmpegCapabilityTuple(request, inspectWmaSource);
 		const requirements = satisfiedRequirements(tuple, admission.capabilities);
 		const capability = externalCapability(operation, request);
 		const verifiedCapabilities = requirements === null ? [] : [Object.freeze({

@@ -47,12 +47,12 @@ async function stagedFixture(context) {
 	return { root, desktopRoot, manifest };
 }
 
-test('staged manifest closes over control, helper, runner, seven modules, and seven pinned wasm files', async (context) => {
+test('staged manifest closes over control, helper, runner, eight modules, and eight pinned wasm files', async (context) => {
 	const fixture = await stagedFixture(context);
 	assert.equal(fixture.manifest.files.length, DESKTOP_BUNDLED_AUDIO_CODEC_ISOLATION_FILES.length);
 	assert.deepEqual(
 		fixture.manifest.files.filter(({ role }) => role === 'wasm').map(({ codec }) => codec).sort(),
-		['flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack'],
+		['flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack', 'wma'],
 	);
 	for (const required of [
 		'project-library-runtime/desktop/authenticated-bundled-audio-codec-runtime-loader.js',
@@ -95,6 +95,7 @@ test('staged manifest closes over control, helper, runner, seven modules, and se
 			'desktop/desktop-audio-codec-operation-contract.js',
 			'desktop/desktop-audio-decode-formats.js',
 			'desktop/desktop-audio-stream-contract.js',
+			'desktop/desktop-wma-stream-decode.js',
 			'desktop/direct-bundled-audio-codec-wasm.js',
 			'desktop/finite-float32-pcm.js',
 			'src/common/editor/browser-dedicated-audio-codec.js',
@@ -105,6 +106,13 @@ test('staged manifest closes over control, helper, runner, seven modules, and se
 			'src/common/editor/large-audio-policy.js',
 			'src/common/editor/ogg-page-crc.js',
 			'src/common/editor/wavpack-float32-chunk-layout.js',
+			'src/common/editor/wma/wma-asf.js',
+			'src/common/editor/wma/wma-browser-payload.js',
+			'src/common/editor/wma/wma-codec.js',
+			'src/common/editor/wma/wma-export-profile.js',
+			'src/common/editor/wma/wma-output-validation.js',
+			'src/common/editor/wma/wma-payload-evidence.js',
+			'src/common/editor/wma/wma-pcm-layout.js',
 		].map((path) => {
 			const staged = fixture.manifest.files.find((file) => (
 				file.path === `project-library-runtime/${path}`

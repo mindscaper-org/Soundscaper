@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { WMA_DEFAULT_BITRATE } from '../../wma/wma-export-profile.ts';
 import type { BextMetadataInput } from '../../broadcast-wave.ts';
 import { readEmbedChapters, readEmbeddedChapterTrack, type EmbeddedChapterTrack } from '../../export-chapter-track.ts';
 import { isEarLayout, type EarLayout } from '../../ear/layouts.ts';
@@ -20,6 +21,7 @@ export const EDITOR_EXPORT_FORMATS = Object.freeze([
 	'wavpack',
 	'mp2',
 	'aac-m4a',
+	'wma',
 	'custom-ffmpeg',
 ] as const);
 
@@ -83,7 +85,7 @@ export function normalizeEditorExportSettings(
 	projectMetadata: unknown = {},
 ): Readonly<EditorExportSettings> {
 	const format = isExportFormat(value.format) ? value.format : 'wav';
-	const defaultBitRate = format === 'opus' ? 160 : format === 'mp2' ? 256 : 192;
+	const defaultBitRate = BIT_RATE_DEFAULTS[format];
 	const requestedBitDepth = Number(value.bitDepth);
 	const bitDepth = requestedBitDepth === 16 || requestedBitDepth === 20 || requestedBitDepth === 32
 		? requestedBitDepth
@@ -102,7 +104,7 @@ export function normalizeEditorExportSettings(
 		bitDepth,
 		sampleFormat: value.sampleFormat || (bitDepth === 32 ? 'float32' : `int${bitDepth}`),
 		dither: value.dither ?? 'none',
-		bitRate: isBitRateFormat(format) ? Number(value.bitRate) || defaultBitRate : undefined,
+		bitRate: defaultBitRate ? Number(value.bitRate) || defaultBitRate : undefined,
 		...(format === 'mp3' ? {
 			bitRateMode: typeof value.bitRateMode === 'string' && value.bitRateMode
 				? value.bitRateMode
@@ -147,9 +149,9 @@ function isExportFormat(value: unknown): value is EditorExportFormat {
 	return typeof value === 'string' && (EDITOR_EXPORT_FORMATS as readonly string[]).includes(value);
 }
 
-function isBitRateFormat(format: EditorExportFormat): boolean {
-	return format === 'mp3' || format === 'opus' || format === 'mp2' || format === 'aac-m4a';
-}
+const BIT_RATE_DEFAULTS: Readonly<Partial<Record<EditorExportFormat, number>>> = Object.freeze({
+	mp3: 192, opus: 160, mp2: 256, 'aac-m4a': 192, wma: WMA_DEFAULT_BITRATE,
+});
 
 function numberOrDefault(value: unknown, fallback: number): number {
 	const number = Number(value);

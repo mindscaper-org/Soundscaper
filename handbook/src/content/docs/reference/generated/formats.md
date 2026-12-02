@@ -29,6 +29,7 @@ Project files and label files are listed separately in [Project and label files]
 | Ogg Vorbis | .ogg | libvorbis / Ogg | Lossy | 8 | FFmpeg runtime required (encoders: libvorbis; muxers: ogg) | Soundscaper, Framescaper |
 | Opus | .opus | libopus / Ogg Opus | Lossy | 8 | FFmpeg runtime required (encoders: libopus; muxers: opus or ogg) | Soundscaper, Framescaper |
 | WAV | .wav | PCM / WAV | Lossless | 32 | Built in | Soundscaper, Framescaper |
+| WMA Standard | .wma | wmav2 / ASF | Lossy | 2 | Built in (WMA Standard codec) | Soundscaper, Framescaper |
 | WavPack | .wv | wavpack / WavPack | Lossless | 8 | FFmpeg runtime required (encoders: wavpack; muxers: wv) | Soundscaper, Framescaper |
 
 ## Video

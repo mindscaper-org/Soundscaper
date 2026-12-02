@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { raceAbortableRead } from '../foundation/abort-race.ts';
-import { isStreamedAudioImportFile } from './streamed-audio-import-file.ts';
+import { isStreamedAudioImportFile, isWmaImportCandidate } from './streamed-audio-import-file.ts';
 import { isMatroskaAudioImportCandidate } from './matroska-audio-tracks.ts';
 import { hasNativeOggSpeexIdentity } from './ogg-speex-source-identity.ts';
 
@@ -10,8 +10,9 @@ const MPEG2_BITRATES = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144,
 interface Frame { readonly byteLength: number; readonly sampleRate: number; readonly version: number; readonly channels: number }
 
 /** Generic downloads retain the same qualified decoder ownership as named recordings. */
-export async function inspectStreamedAudioImportFile(value: unknown, signal?: AbortSignal): Promise<boolean> {
+export async function inspectStreamedAudioImportFile(value: unknown, signal?: AbortSignal, desktopWithLegacyImportsOnly = false): Promise<boolean> {
 	signal?.throwIfAborted();
+	if (!desktopWithLegacyImportsOnly && isWmaImportCandidate(value)) return true;
 	if (isMatroskaAudioImportCandidate(value)) return false;
 	if (isStreamedAudioImportFile(value)) {
 		const name = 'name' in value ? String(value.name) : '', type = value.type.split(';', 1)[0]!.trim();

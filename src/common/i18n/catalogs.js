@@ -233,6 +233,7 @@ export const COPY_BY_LOCALE = deepFreeze({
 		metadataTagColumn: 'Tag',
 		metadataValueColumn: 'Value',
 		exportSection: 'Export',
+		wmaStandard: 'WMA Standard',
 		audioOptionsSection: 'Audio options',
 		videoOptionsSection: 'Video options',
 		renderingSection: 'Rendering',

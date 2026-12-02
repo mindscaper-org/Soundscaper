@@ -5,9 +5,10 @@
 import { isAbsolute } from 'node:path';
 
 const TARGETS = new Set(['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']);
-const CODECS = new Set(['flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack']);
-// Exact reviewed closure sizes: the WavPack adapter adds its three PCM/runtime leaves.
-const DEPENDENCY_COUNTS = new Map([...CODECS].map((codec) => [codec, codec === 'wavpack' ? 25 : 24]));
+// The closure admission test checks these counts against every packaged provider.
+const DEPENDENCY_COUNTS = new Map(Object.entries({
+	flac: 32, lame: 32, mpg123: 32, opus: 32, twolame: 32, vorbis: 32, wavpack: 33, wma: 31,
+}));
 const SHA256 = /^[a-f0-9]{64}$/u;
 const FIELDS = Object.freeze([
 	'contractVersion', 'target', 'codec', 'runtimeRoot', 'moduleBytes', 'moduleSha256',
@@ -43,7 +44,7 @@ export function createBundledAudioCodecElectronSpawn(options) {
 function codecConfiguration(value) {
 	const record = exactRecord(value, FIELDS, 'bundled audio codec child configuration');
 	if (record.contractVersion !== 1 || typeof record.target !== 'string' || !TARGETS.has(record.target)
-		|| typeof record.codec !== 'string' || !CODECS.has(record.codec)
+		|| typeof record.codec !== 'string' || !DEPENDENCY_COUNTS.has(record.codec)
 		|| typeof record.runtimeRoot !== 'string' || !isAbsolute(record.runtimeRoot)
 		|| record.runtimeRoot.includes('\0') || Buffer.byteLength(record.runtimeRoot) > 4_096
 		|| !Number.isSafeInteger(record.moduleBytes) || record.moduleBytes < 1

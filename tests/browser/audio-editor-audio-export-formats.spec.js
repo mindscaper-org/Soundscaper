@@ -13,7 +13,7 @@ const FORMATS = [
 	['WAV', 'wav', 'RIFF'], ['Broadcast WAV (BWF)', 'wav', 'RIFF'], ['BW64 / ADM', 'wav', 'BW64'],
 	['AIFF', 'aiff', 'FORM'], ['FLAC', 'flac', 'fLaC'],
 	['MP3', 'mp3', null], ['Ogg Vorbis', 'ogg', 'OggS'],
-	['Opus', 'opus', 'OggS'], ['WavPack', 'wv', 'wvpk'], ['MP2', 'mp2', null],
+	['Opus', 'opus', 'OggS'], ['WavPack', 'wv', 'wvpk'], ['MP2', 'mp2', null], ['WMA Standard', 'wma', null],
 ];
 
 test.describe('audio exporter round trips', () => {
@@ -66,6 +66,7 @@ test.describe('audio exporter round trips', () => {
 			const bytes = await readDownloadBytes(page, link);
 			expect(bytes.length).toBeGreaterThan(256);
 			if (signature) expect(Buffer.from(bytes.subarray(0, 4)).toString('ascii')).toBe(signature);
+			else if (extension === 'wma') expect(Buffer.from(bytes.subarray(0, 16)).toString('hex')).toBe('3026b2758e66cf11a6d900aa0062ce6c');
 			else expect(Buffer.from(bytes).subarray(0, 3).toString('ascii') === 'ID3'
 				|| (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)).toBe(true);
 			if (label === 'Broadcast WAV (BWF)') expect(Buffer.from(bytes).includes(Buffer.from('bext'))).toBe(true);
@@ -73,7 +74,7 @@ test.describe('audio exporter round trips', () => {
 			await dialog.getByRole('button', { name: 'Close', exact: true }).first().click();
 			await expect(dialog).toBeHidden();
 			const name = `delivered.${extension}`;
-			await importFiles(editor, [{ name, mimeType: ({ wav: 'audio/wav', aiff: 'audio/aiff', mp3: 'audio/mpeg', mp2: 'audio/mpeg', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', wv: 'audio/x-wavpack' })[extension], buffer: Buffer.from(bytes) }]);
+			await importFiles(editor, [{ name, mimeType: ({ wav: 'audio/wav', aiff: 'audio/aiff', mp3: 'audio/mpeg', mp2: 'audio/mpeg', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', wv: 'audio/x-wavpack', wma: 'audio/x-ms-wma' })[extension], buffer: Buffer.from(bytes) }]);
 			await expect(clipByName(editor, name)).toBeVisible();
 			await expect(editor).toHaveAttribute('data-clip-count', '2');
 			const peaks = await sourcePeakChannels(page, name);

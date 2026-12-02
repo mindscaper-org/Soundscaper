@@ -2026,17 +2026,18 @@ unqualified.
 ### Dependency and release integrity
 
 `runtime-supply-chain` remains **partial**. In-tree StaffPad, Nyquist,
-Parametric EQ, and seven reviewed compressed-audio WebAssembly providers retain
+Parametric EQ, and eight reviewed compressed-audio WebAssembly providers retain
 pinned source and binary audits. The production browser authenticates the exact
-lazy-loaded payload length and SHA-256 before compilation. Six payloads produce
-complete FLAC, MP3/LAME, Ogg Vorbis, Opus, WavPack, and MP2/TwoLAME files;
-mpg123 owns MP3/MP2 decode. Closed imports, tuple and geometry bounds, output
+lazy-loaded payload length and SHA-256 before compilation. Seven payloads produce
+complete FLAC, MP3/LAME, Ogg Vorbis, Opus, WavPack, MP2/TwoLAME, and WMA Standard
+files. The WMA module also decodes admitted ASF streams. mpg123 owns MP3/MP2
+decode. Closed imports, tuple and geometry bounds, output
 validators, and dedicated-worker termination fence this browser surface.
 WebCodecs supplies admitted AAC/H.264/VP9 primitives and Mediabunny supplies
 complete M4A, MP4, and WebM container generation.
 
-The production browser contains no FFmpeg WebAssembly import, fetch, cache, or
-runtime. Its emitted-bundle audit rejects `@ffmpeg/ffmpeg`, `@ffmpeg/core`,
+The production browser admits FFmpeg code through a pinned WMA and ASF
+module built for WebAssembly. Its emitted-bundle audit rejects `@ffmpeg/ffmpeg`, `@ffmpeg/core`,
 `ffmpeg-core` JavaScript/WASM assets, the old browser loader and public runtime
 URL, and the legacy CacheStorage namespace. The generated service worker has no
 FFmpeg runtime branch, browser preferences have no runtime installer, and
