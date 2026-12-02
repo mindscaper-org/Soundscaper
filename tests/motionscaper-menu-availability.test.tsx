@@ -27,13 +27,13 @@ for (const keyboard of [false, true]) test(`Motionscaper ${keyboard ? 'keyboard'
 	try {
 		await menu.render(motionMenus(true, command => commands.push(`busy:${command}`)), 'busy');
 		await menu.open('File', keyboard);
-		const bridge = menu.item('After Effects Bridge');
+		const bridge = menu.item(copy.motionscaperAepImport);
 		assert.equal(bridge.getAttribute('aria-disabled'), 'true');
 		bridge.focus();
 		const popup = menu.popup(); const left = Reflect.get(popup.style, 'left'); const top = Reflect.get(popup.style, 'top');
 		await menu.render(motionMenus(false, command => commands.push(`idle:${command}`)), 'idle');
 		await menu.flushFrames();
-		assert.equal(menu.item('After Effects Bridge'), bridge, 'refresh keeps the existing keyed menu item');
+		assert.equal(menu.item(copy.motionscaperAepImport), bridge, 'refresh keeps the existing keyed menu item');
 		assert.equal(bridge.getAttribute('aria-disabled'), 'false', 'the open busy snapshot must yield to idle availability');
 		assert.equal(menu.popup(), popup, 'refresh does not close or remount the popup');
 		assert.equal(Reflect.get(popup.style, 'left'), left); assert.equal(Reflect.get(popup.style, 'top'), top);
@@ -55,7 +55,7 @@ test('Motionscaper availability changes before the first keyboard paint retain i
 		await menu.render(motionMenus(false, () => undefined), 'idle');
 		await menu.flushFrames();
 		assert.equal(document.activeElement, menu.item('New Composition'));
-		const bridge = menu.item('After Effects Bridge'); bridge.focus();
+		const bridge = menu.item(copy.motionscaperAepImport); bridge.focus();
 		await menu.key('ArrowRight', bridge); await menu.flushFrames();
 		assert.equal(menu.trigger('File').getAttribute('aria-expanded'), 'false');
 		assert.equal(menu.trigger('Edit').getAttribute('aria-expanded'), 'true');
@@ -67,7 +67,7 @@ test('Motionscaper open File menu disables an old action on busy entry and retai
 	try {
 		await menu.render(motionMenus(false, command => commands.push(command)), 'idle');
 		await menu.open('File', true);
-		const bridge = menu.item('After Effects Bridge'); bridge.focus();
+		const bridge = menu.item(copy.motionscaperAepImport); bridge.focus();
 		await menu.render(motionMenus(true, command => commands.push(command)), 'busy');
 		await menu.flushFrames();
 		assert.equal(bridge.getAttribute('aria-disabled'), 'true');

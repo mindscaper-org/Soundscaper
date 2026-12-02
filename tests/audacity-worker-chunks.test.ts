@@ -44,10 +44,22 @@ test('Audacity lazy recovery and import chunks cannot execute the worker registr
 		assert.equal(registrations.length, 1, 'the production registration module must be emitted exactly once');
 		const registration = registrations[0]!;
 		if (registration !== entry) assert.ok(entry.imports.includes(registration.fileName), 'the root facade directly initializes its isolated registration owner');
-		for (const module of ['audacity-project-recovery.ts', 'aup4-worker-import-session.ts']) {
+		const byFile = new Map(chunks.map(chunk => [chunk.fileName, chunk]));
+		const initial = new Set([entry.fileName]);
+		for (const file of initial) {
+			const chunk = byFile.get(file);
+			assert.ok(chunk, `worker dependency ${file} must be emitted`);
+			for (const dependency of chunk.imports) initial.add(dependency);
+		}
+		const reachable = new Set(initial);
+		for (const file of reachable) {
+			const chunk = byFile.get(file);
+			assert.ok(chunk, `worker dependency ${file} must be emitted`);
+			for (const dependency of [...chunk.imports, ...chunk.dynamicImports]) reachable.add(dependency);
+		}
+		for (const module of ['audacity-project-recovery.ts', 'audacity-project-page-recovery.ts', 'audacity-recovery-inspection.ts', 'aup4-worker-import-session.ts']) {
 			const lazy = chunks.find(chunk => Object.keys(chunk.modules).some(id => id.endsWith(`/${module}`)));
-			assert.ok(lazy?.isDynamicEntry, `${module} must remain lazy`);
-			assert.notEqual(lazy.fileName, entry.fileName);
+			assert.ok(lazy && reachable.has(lazy.fileName) && !initial.has(lazy.fileName), `${module} must remain reachable through a dynamic import`);
 		}
 		const visited = new Set<string>();
 		const visit = (chunk: OutputChunk): void => {

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { extractJob } from './helpers/workflow-jobs.js';
 
-test('Motion stable reuses the complete quality workflow including all browser engines, links, handbook and union', async () => {
+test('Motion stable reuses the complete quality workflow and builds its own production site', async () => {
 	const workflow = await readFile(new URL('../.github/workflows/motionscaper-stable.yml', import.meta.url), 'utf8');
 	const quality = await readFile(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8');
 	assert.match(workflow, /'motionscaper-v\*'/u); assert.match(workflow, /'!motionscaper-v\*-\*'/u);
@@ -18,8 +18,7 @@ test('Motion stable reuses the complete quality workflow including all browser e
 	assert.match(extractJob(quality, 'browser'), /project: \[chromium, webkit\]/u);
 	assert.match(extractJob(quality, 'browser'), /test:browser:motion-links/u);
 	assert.match(extractJob(quality, 'browser'), /test:browser:dual-origin/u);
-	assert.match(extractJob(quality, 'browser'), /ci-handbook-build\.mjs verify/u);
-	assert.match(extractJob(quality, 'browser'), /playwright test --config playwright\.docs\.config\.mjs/u);
+	assert.match(extractJob(workflow, 'web'), /needs: \[admit, quality\][\s\S]*motionscaper-release-web\.ts --operation=build/u);
 	assert.match(extractJob(quality, 'firefox'), /--project=firefox/u);
 	assert.match(extractJob(quality, 'coverage'), /coverage:check/u);
 	const deploy = extractJob(quality, 'deploy');
