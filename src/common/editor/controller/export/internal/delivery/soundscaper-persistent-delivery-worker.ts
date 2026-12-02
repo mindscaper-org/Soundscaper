@@ -309,6 +309,7 @@ export function createSoundscaperPersistentDeliveryWorker(
 
 	async function invalidate(): Promise<void> {
 		generation += 1;
+		wakeRequested = false;
 		if (!activeClaimId) return;
 		let cancellationError: unknown;
 		try { await runtime.cancelExport?.(); } catch (error) { cancellationError = error; }

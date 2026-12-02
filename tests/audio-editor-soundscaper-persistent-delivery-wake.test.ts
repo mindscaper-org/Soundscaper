@@ -5,7 +5,10 @@ import test from 'node:test';
 
 import { createSoundscaperPersistentDeliveryWorker } from '../src/common/editor/controller/export/internal/delivery/soundscaper-persistent-delivery-worker.ts';
 
-test('a wake during an old queue snapshot asks for a fresh snapshot', async () => {
+test('a wake during an old queue snapshot asks for a fresh snapshot', () => checkWakeDuringSnapshot(false));
+test('project invalidation discards pending wakes tied to the old project', () => checkWakeDuringSnapshot(true));
+
+async function checkWakeDuringSnapshot(invalidate: boolean): Promise<void> {
 	let signalListing!: () => void;
 	let releaseSnapshot!: () => void;
 	const listing = new Promise<void>(resolve => { signalListing = resolve; });
@@ -35,8 +38,9 @@ test('a wake during an old queue snapshot asks for a fresh snapshot', async () =
 	const checking = worker.wake();
 	await listing;
 	const enqueued = worker.wake();
+	if (invalidate) await worker.projectChanged();
 	releaseSnapshot();
 	await Promise.all([checking, enqueued]);
-	assert.equal(listings, 2);
+	assert.equal(listings, invalidate ? 1 : 2);
 	await worker.dispose();
-});
+}
