@@ -10,6 +10,7 @@ import { bundledAudioCodecSpec, type BundledAudioCodecHelperConfiguration } from
 import { validateStreamedAudioOutput } from '../src/common/editor/browser-streamed-audio-output-validation.ts';
 import { createDesktopAudioStreamService } from '../desktop/desktop-audio-stream-service.ts';
 import { encodeDesktopAudioStreamFile } from '../src/common/editor/desktop-audio-stream-encoder.ts';
+import { openWmaDecodeSession } from '../src/common/editor/wma/wma-codec.ts';
 import { openDesktopWmaImport } from '../src/common/editor/wma/wma-desktop-import.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
 
@@ -108,22 +109,39 @@ test('WMA desktop exports and reimports through authenticated scratch and bounde
 		channelMapping: 'preserve', extension: '.wma', mimeType: 'audio/x-ms-wma', settings: {},
 	}, bridge);
 	try {
-		const source = new Blob([await encoded.blob.arrayBuffer()], { type: 'audio/x-ms-wma' });
+		const bytes = new Uint8Array(await encoded.blob.arrayBuffer());
+		const direct = await openWmaDecodeSession(bytes.length, (offset, length) => bytes.subarray(offset, offset + length),
+			() => Promise.resolve(payload));
+		const directHash = createHash('sha256');
+		try {
+			for (let block = direct.read(); block; block = direct.read()) directHash.update(new Uint8Array(block.buffer));
+		} finally { direct.close(); }
+		const source = new Blob([bytes], { type: 'audio/x-ms-wma' });
 		const decoded = await openDesktopWmaImport(source, bridge, async () => true);
 		try {
 			assert.equal(decoded.sampleRate, 48_000);
 			assert.equal(decoded.channelCount, 2);
 			let frames = 0;
 			let peak = 0;
+			const stagedHash = createHash('sha256');
 			for await (const packet of decoded.samples()) {
 				assert.ok(packet.numberOfFrames <= 16_384);
-				const channel = new Float32Array(packet.numberOfFrames);
-				packet.copyTo(channel, { planeIndex: 0, format: 'f32-planar' });
-				for (const sample of channel) peak = Math.max(peak, Math.abs(sample));
+				const left = new Float32Array(packet.numberOfFrames);
+				const right = new Float32Array(packet.numberOfFrames);
+				packet.copyTo(left, { planeIndex: 0, format: 'f32-planar' });
+				packet.copyTo(right, { planeIndex: 1, format: 'f32-planar' });
+				const interleaved = new Float32Array(packet.numberOfFrames * 2);
+				for (let frame = 0; frame < packet.numberOfFrames; frame++) {
+					peak = Math.max(peak, Math.abs(left[frame]!));
+					interleaved[frame * 2] = left[frame]!;
+					interleaved[frame * 2 + 1] = right[frame]!;
+				}
+				stagedHash.update(new Uint8Array(interleaved.buffer));
 				frames += packet.numberOfFrames;
 			}
 			assert.equal(frames, (Math.ceil(frameCount / 2048) + 1) * 2048);
 			assert.ok(peak > .2 && peak < .4);
+			assert.equal(stagedHash.digest('hex'), directHash.digest('hex'));
 		} finally { decoded.dispose(); }
 	} finally { await encoded.cleanup(); }
 	await service.dispose();

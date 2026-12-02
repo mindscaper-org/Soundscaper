@@ -6,6 +6,8 @@ import { openWmaDecodeSession } from '../src/common/editor/wma/wma-codec.ts';
 import { WMA_PCM_HEADER_BYTES, writeWmaPcmHeader } from '../src/common/editor/wma/wma-pcm-layout.ts';
 import type { DesktopWmaDecodePlan } from './desktop-audio-stream-contract.ts';
 
+const PCM_STAGING_BYTES = 256 * 1024;
+
 export async function decodeDesktopWmaFile(input: FileHandle, output: FileHandle, payload: Uint8Array, plan: DesktopWmaDecodePlan): Promise<number> {
 	const decoder = await openWmaDecodeSession(plan.inputBytes, (offset, length) => {
 		const bytes = new Uint8Array(length);
@@ -19,10 +21,27 @@ export async function decodeDesktopWmaFile(input: FileHandle, output: FileHandle
 	}, () => Promise.resolve(payload));
 	try {
 		let position = WMA_PCM_HEADER_BYTES;
+		const staging = new Uint8Array(PCM_STAGING_BYTES);
+		let staged = 0;
 		for (let pcm = decoder.read(); pcm; pcm = decoder.read()) {
-			if (pcm.byteLength > plan.maximumOutputBytes - position) throw new RangeError('The WMA PCM exceeds its output bound.');
-			await writeAt(output, new Uint8Array(pcm.buffer), position);
-			position += pcm.byteLength;
+			const bytes = new Uint8Array(pcm.buffer);
+			if (bytes.byteLength > plan.maximumOutputBytes - position - staged) throw new RangeError('The WMA PCM exceeds its output bound.');
+			if (staged && bytes.byteLength > staging.byteLength - staged) {
+				await writeAt(output, staging.subarray(0, staged), position);
+				position += staged;
+				staged = 0;
+			}
+			if (bytes.byteLength >= staging.byteLength) {
+				await writeAt(output, bytes, position);
+				position += bytes.byteLength;
+			} else {
+				staging.set(bytes, staged);
+				staged += bytes.byteLength;
+			}
+		}
+		if (staged) {
+			await writeAt(output, staging.subarray(0, staged), position);
+			position += staged;
 		}
 		const { sampleRate, channelCount } = decoder;
 		const frameCount = (position - WMA_PCM_HEADER_BYTES) / (channelCount * 4);

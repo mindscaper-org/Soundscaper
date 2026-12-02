@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { openWmaDecodeSession, openWmaEncodeSession } from '../src/common/editor/wma/wma-codec.ts';
 import { inspectWmaAsfHeader } from '../src/common/editor/wma/wma-asf.ts';
 import { validateWmaOutputBytes } from '../src/common/editor/wma/wma-output-validation.ts';
 import { validateWmaExportProfile } from '../src/common/editor/wma/wma-export-profile.ts';
+import { prepareWmaImportDecoder } from '../src/common/editor/wma/wma-import-decoder.ts';
 
 const payload = () => readFile(new URL('../src/common/editor/wma/wma.wasm', import.meta.url));
 
@@ -89,4 +91,49 @@ test('WMA exports retain audio even when the selection is shorter than one codec
 		const pcm = decoder.read();
 		assert.ok(pcm && pcm.length >= frameCount && pcm.some(sample => Math.abs(sample) > .1));
 	} finally { decoder.close(); }
+});
+
+test('browser WMA import reuses decoded blocks within its cache bound and reopens larger streams', async () => {
+	const sampleRate = 48_000;
+	const channelCount = 2;
+	const pcm = Float32Array.from({ length: 16_384 * channelCount }, (_, index) => 0.2 * Math.sin(index / 15));
+	for (const { seconds, expectedOpens } of [{ seconds: 2, expectedOpens: 1 }, { seconds: 90, expectedOpens: 2 }]) {
+		const frameCount = seconds * sampleRate;
+		const encoder = await openWmaEncodeSession({ frameCount, sampleRate, channelCount, bitrateKbps: 128 }, payload);
+		let file: Buffer;
+		try {
+			const parts: Uint8Array[] = [];
+			for (let offset = 0; offset < frameCount; offset += 16_384) {
+				const frames = Math.min(16_384, frameCount - offset);
+				parts.push(encoder.write(new Uint8Array(pcm.buffer, 0, frames * channelCount * 4), frames));
+			}
+			const final = encoder.finish();
+			file = Buffer.concat([...parts, final.bytes]);
+			file.set(final.prefixPatch);
+		} finally { encoder.close(); }
+		let opens = 0;
+		const open = async () => {
+			opens++;
+			return openWmaDecodeSession(file.length, (offset, length) => file.subarray(offset, offset + length), payload);
+		};
+		const expected = readPcm(await open());
+		opens = 0;
+		const decoder = await prepareWmaImportDecoder(open);
+		assert.equal(decoder.durationSeconds, expected.frames / sampleRate);
+		assert.deepEqual(readPcm(decoder), expected);
+		assert.equal(opens, expectedOpens);
+	}
+
+	function readPcm(decoder: Awaited<ReturnType<typeof openWmaDecodeSession>>) {
+		const hash = createHash('sha256');
+		let frames = 0;
+		try {
+			for (let block = decoder.read(); block; block = decoder.read()) {
+				frames += block.length / decoder.channelCount;
+				hash.update(new Uint8Array(block.buffer, block.byteOffset, block.byteLength));
+				structuredClone(block, { transfer: [block.buffer] });
+			}
+			return { frames, hash: hash.digest('hex') };
+		} finally { decoder.close(); }
+	}
 });

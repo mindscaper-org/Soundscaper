@@ -2,6 +2,7 @@
 
 import { openWmaDecodeSession, type WmaDecodeSession } from './wma-codec.ts';
 import { fetchWmaPayload } from './wma-browser-payload.ts';
+import { prepareWmaImportDecoder } from './wma-import-decoder.ts';
 
 export type WmaImportRequest = { type: 'open'; file: Blob } | { type: 'read' };
 export type WmaImportResponse =
@@ -32,15 +33,9 @@ async function execute(request: WmaImportRequest): Promise<void> {
 				new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + length)));
 			const payload = await fetchWmaPayload();
 			const load = () => Promise.resolve(payload);
-			const probe = await openWmaDecodeSession(file.size, read, load);
-			let frameCount = 0;
-			try {
-				for (let block = probe.read(); block; block = probe.read()) frameCount += block.length / probe.channelCount;
-			} finally { probe.close(); }
-			if (frameCount === 0) throw new Error('The WMA file has no decoded samples.');
-			decoder = await openWmaDecodeSession(file.size, read, load);
+			decoder = await prepareWmaImportDecoder(() => openWmaDecodeSession(file.size, read, load));
 			scope.postMessage({ type: 'opened', sampleRate: decoder.sampleRate, channelCount: decoder.channelCount,
-				durationSeconds: frameCount / decoder.sampleRate }, []);
+				durationSeconds: decoder.durationSeconds }, []);
 		} else if (request.type === 'read' && decoder) {
 			const pcm = decoder.read();
 			if (pcm) scope.postMessage({ type: 'pcm', pcm }, [pcm.buffer]);

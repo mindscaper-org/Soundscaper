@@ -54,9 +54,11 @@ export async function openWmaDecodeSession(
 			framesRead += frames;
 			if (frames < 0 || frames > PACKET_BYTES / 4 / channelCount
 				|| framesRead > Math.ceil((durationSeconds + 1) * sampleRate)) throw new Error('The WMA stream returned invalid PCM.');
-			const pcm = new Float32Array(runtime.memory.buffer, output, frames * channelCount).slice();
-			if (!pcm.every(Number.isFinite)) throw new Error('The WMA stream returned non-finite PCM.');
-			return pcm;
+			const pcm = new Float32Array(runtime.memory.buffer, output, frames * channelCount);
+			for (let index = 0; index < pcm.length; index++) {
+				if (!Number.isFinite(pcm[index])) throw new Error('The WMA stream returned non-finite PCM.');
+			}
+			return pcm.slice();
 		},
 		close() {
 			if (closed) return;
