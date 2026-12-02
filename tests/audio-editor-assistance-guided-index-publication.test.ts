@@ -7,6 +7,9 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 
 import { createAssistanceEmbeddingMatrixV1 } from
 	'../src/common/editor/assistance/binary-formats-v1.ts';
+import { ASSISTANCE_VISUAL_TAG_PROMPTS_V1 } from '../src/common/editor/assistance/visual-tag-classification-v1.ts';
+import { createAssistanceVisualSearchRowsV1, type AssistanceVisualSearchSampleAuthorityV1 } from
+	'../src/common/editor/assistance/visual-search-records-v1.ts';
 import { reviewAssistanceSemanticDerivativeBundleV1 } from
 	'../src/common/editor/assistance/semantic-derivative-bundle-v1.ts';
 import { publishLocalAssistanceGuidedIndex } from
@@ -106,6 +109,29 @@ test('accepting a video index publishes its exact visual matrix and normalized O
 	assert.deepEqual(bundle.ocr, []);
 	assert.deepEqual((await repository.listProject('project-a')).map(({ kind }) => kind),
 		['visual-index', 'shot-table']);
+});
+
+test('video index acceptance publishes only the reviewed image rows from SigLIP2 output', async () => {
+	const workflow = videoWorkflow();
+	const sample = { resultId: 'visual-sample:0', shotId: 'shot:000000', anchor: 'midpoint',
+		sourceFrame: 100, timelineFrame: 200 } as const;
+	const prototypes = ASSISTANCE_VISUAL_TAG_PROMPTS_V1.map(() => [0, 1]);
+	const repository = derivativeRepository();
+	const publish = (image: readonly number[]) => publishLocalAssistanceGuidedIndex({
+		workflow, review: videoReview(workflow, MATRIX, [sample]), selectedChoiceIds: ['video-index'],
+		readOutput: async ({ claim }) => claim.slotId === 'visual-embeddings'
+			? new Blob([createAssistanceEmbeddingMatrixV1({ dimensions: 2, vectors: [image, ...prototypes] })],
+				{ type: 'application/vnd.soundscaper.embedding-matrix-v1' })
+			: new Blob([JSON.stringify(SHOTS)], { type: 'application/vnd.soundscaper.shot-boundaries+json' }),
+		repository, resolveCurrentFence: () => workflow.fence,
+	});
+	await assert.rejects(publish([0, 1]), /embedding matrix disagrees/iu);
+	const result = await publish([1, 0]);
+	assert.equal(result.outcome, 'published');
+	const { matrix, rows } = reviewAssistanceSemanticDerivativeBundleV1(result.record.bytes);
+	assert.equal(matrix.rowCount, 1);
+	assert.deepEqual(matrix.vector(0), new Float32Array([1, 0]));
+	assert.deepEqual(rows.map(({ resultId }) => resultId), [sample.resultId]);
 });
 
 test('index publication revalidates every aggregate-fence field immediately before saving', async () => {
@@ -252,14 +278,18 @@ function videoWorkflow(): AssistanceWorkflowV1 {
 function videoReview(
 	workflow: AssistanceWorkflowV1,
 	matrix: Uint8Array,
+	sampleAuthority: readonly AssistanceVisualSearchSampleAuthorityV1[] = [],
 ): LocalAssistanceGuidedReviewedResult {
+	const records = { schemaVersion: 1, tagTaxonomyVersion: 1, ocr: [],
+		visual: sampleAuthority.map((sample, embeddingRow) => ({
+			recordVersion: 1, ...sample, embeddingRow, tags: [],
+		})) };
 	const semantic = {
 		schemaVersion: 1, kind: 'video-index', sourceId: 'source-a', timescale: 1_000,
-		sampleAuthority: [],
+		sampleAuthority,
 		embedding: { schemaVersion: 1, byteLength: matrix.byteLength,
-			sha256: bytesToHex(sha256(matrix)), rowCount: 0, dimensions: 2 },
-		records: { schemaVersion: 1, tagTaxonomyVersion: 1, visual: [], ocr: [] },
-		rows: { visual: [], ocr: [] },
+			sha256: bytesToHex(sha256(matrix)), rowCount: sampleAuthority.length, dimensions: 2 },
+		records, rows: createAssistanceVisualSearchRowsV1(records, sampleAuthority),
 	};
 	const claimValue = workflow.outputs.find(({ slotId }) => slotId === 'video-index')!;
 	const body = new Blob([JSON.stringify(semantic)], {

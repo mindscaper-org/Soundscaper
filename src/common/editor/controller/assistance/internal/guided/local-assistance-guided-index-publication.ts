@@ -22,6 +22,7 @@ import {
 	ASSISTANCE_SHOT_TABLE_DERIVATIVE_MEDIA_TYPE,
 	createAssistanceShotTableDerivativeV1,
 } from '../../../../assistance/reusable-derivatives-v1.ts';
+import { createAssistanceVisualImageEmbeddingMatrixV1 } from '../../../../assistance/visual-tag-classification-v1.ts';
 import {
 	validateAssistanceWorkflow,
 	validateAssistanceWorkflowFenceV1,
@@ -98,13 +99,17 @@ export async function publishLocalAssistanceGuidedIndex(
 		|| body.size > MAXIMUM_MATRIX_BYTES) {
 		throw new TypeError('The Guided index embedding body disagrees with its reserved binary slot.');
 	}
-	const matrixBytes = new Uint8Array(await body.arrayBuffer());
-	const matrix = reviewAssistanceEmbeddingMatrixV1(matrixBytes);
+	const stagedBytes = new Uint8Array(await body.arrayBuffer());
+	const matrix = reviewAssistanceEmbeddingMatrixV1(stagedBytes);
 	const semantic = terminalSemantic(workflow.workflowId, request.review, selectionId);
 	const embedding = record(semantic.embedding, 'Guided index embedding descriptor');
+	const containsPrototypes = workflow.workflowId === 'index-video' && matrix.rowCount !== embedding.rowCount;
+	const matrixBytes = containsPrototypes
+		? createAssistanceVisualImageEmbeddingMatrixV1(matrix, Number(embedding.rowCount)) : stagedBytes;
 	if (embedding.byteLength !== matrixBytes.byteLength
 		|| embedding.sha256 !== bytesToHex(sha256(matrixBytes))
-		|| embedding.rowCount !== matrix.rowCount || embedding.dimensions !== matrix.dimensions) {
+		|| (!containsPrototypes && embedding.rowCount !== matrix.rowCount)
+		|| embedding.dimensions !== matrix.dimensions) {
 		throw new Error('The Guided index embedding matrix disagrees with its reviewed descriptor.');
 	}
 	const sourceId = String(semantic.sourceId);
