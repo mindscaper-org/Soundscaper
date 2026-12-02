@@ -306,8 +306,14 @@ async function validateLocalEntry(
 	}
 	const fields = parseExtraFields(variable.subarray(nameBytes), `${label} local record`);
 	const localSizes = resolveLocalZip64(fields, rawUncompressed, rawCompressed);
-	if (localSizes.zip64 !== entry.zip64Sizes) throw new Error(`The Scape ${label} Zip64 size profile is inconsistent.`);
 	const hasDescriptor = (flags & DATA_DESCRIPTOR_FLAG) !== 0;
+	// An unknown-length STORE stream uses Zip64 locally before the final size is known.
+	// The writer can record small final sizes in classic central-directory fields.
+	const streamedZip64 = hasDescriptor && localSizes.zip64 && !entry.zip64Sizes
+		&& localSizes.compressedSize === 0 && localSizes.uncompressedSize === 0;
+	if (localSizes.zip64 !== entry.zip64Sizes && !streamedZip64) {
+		throw new Error(`The Scape ${label} Zip64 size profile is inconsistent.`);
+	}
 	if (!hasDescriptor) {
 		if (crc32 !== entry.crc32
 			|| localSizes.compressedSize !== entry.compressedSize
@@ -322,7 +328,7 @@ async function validateLocalEntry(
 	if (entry.compressedSize > centralOffset - dataOffset) throw new Error(`The Scape ${label} data crosses the central directory.`);
 	let end = dataOffset + entry.compressedSize;
 	if (hasDescriptor) {
-		const maximumDescriptorBytes = entry.zip64Sizes ? 24 : 16;
+		const maximumDescriptorBytes = localSizes.zip64 ? 24 : 16;
 		const minimumDescriptorBytes = maximumDescriptorBytes - 4;
 		const available = centralOffset - end;
 		if (available < minimumDescriptorBytes) throw new Error(`The Scape ${label} data descriptor crosses the central directory.`);
@@ -331,7 +337,7 @@ async function validateLocalEntry(
 			compressedSize: entry.compressedSize,
 			crc32: entry.crc32,
 			uncompressedSize: entry.uncompressedSize,
-			zip64: entry.zip64Sizes,
+			zip64: localSizes.zip64,
 		});
 	}
 	return { start: entry.localOffset, end };
