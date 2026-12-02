@@ -61,7 +61,7 @@ export const FOUNDATION_TIME_CONVERSION_SOURCE_EDITOR_SITES: readonly Foundation
 	},
 	{
 		id: 'timed-id3-delivery-milliseconds',
-		file: 'src/common/editor/media-metadata.ts',
+		file: 'src/common/editor/media-metadata-delivery.ts',
 		behavior: 'Timed ID3 lyric onsets retain exact source-millisecond coordinates through selected source windows and declared mastering segments, then round once to the nearest physical-file millisecond after subtracting the source origin and adding the delivered segment origin.',
 		conversions: [{ helper: 'roundRational', policies: ['point'] }],
 	},
