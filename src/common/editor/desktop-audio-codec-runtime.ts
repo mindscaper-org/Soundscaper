@@ -237,7 +237,8 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			throwIfAborted(settings.signal);
 			const input = await boundedInputBytes(file, settings.signal);
 			const format = identifyDesktopAudioInput(file, input, settings.format);
-			const originalSampleRate = (format === 'matroska' || format === 'wma') ? null : inspectEncodedAudioSampleRate(input);
+			const originalSampleRate = format === 'matroska' || format === 'wma' || format === 'dts' || format === 'dtshd'
+				? null : inspectEncodedAudioSampleRate(input);
 			const maximumOutputBytes = desktopAudioOutputBound(format, settings.maximumOutputBytes);
 			const request = normalizeDesktopAudioCodecRequest({
 				operation: 'audio-decode', format, input, sampleRate: null, channelCount: null,
@@ -414,7 +415,8 @@ function ownedBytes(value: ArrayBuffer | ArrayBufferView): Uint8Array<ArrayBuffe
 
 function desktopAudioOutputBound(format: string, requested?: number): number {
 	const maximum = requested ?? Number.MAX_SAFE_INTEGER;
-	return format === 'ac3' || isAmrFormat(format) ? Math.min(maximum, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES) : maximum;
+	return format === 'ac3' || isAmrFormat(format) || format === 'dts' || format === 'dtshd'
+		? Math.min(maximum, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES) : maximum;
 }
 
 function desktopFormat(value: unknown): DesktopAudioCodecFormat {

@@ -39,14 +39,14 @@ function encodeRequest(format, sampleRate, channelCount, bitrateKbps) {
 
 test('preload admits audio import-only formats and refuses them for encoding', async () => {
 	const fixture = await preload();
-	for (const format of ['matroska', 'matroska-mp3', 'wav-mulaw', 'wav-alaw']) {
+	for (const format of ['dts', 'dtshd', 'matroska', 'matroska-mp3', 'wav-mulaw', 'wav-alaw']) {
 		const request = { ...encodeRequest(format, 44_100, 2, 192), operation: 'audio-decode',
 			sampleRate: null, channelCount: null, settings: { sampleFormat: 'f32le' } };
 		await assert.rejects(() => fixture.bridge.runDesktopAudioCodecOperation(request),
 			(error) => error === fixture.mainFailure);
 		await assert.rejects(() => fixture.bridge.runDesktopAudioCodecOperation(encodeRequest(format, 44_100, 2, 192)), /codec/iu);
 	}
-	assert.equal(fixture.invocations.length, 4);
+	assert.equal(fixture.invocations.length, 6);
 	await assert.rejects(() => fixture.bridge.runDesktopAudioCodecOperation(encodeRequest('wma', 44_100, 2, 128)),
 		(error) => error === fixture.mainFailure);
 	await assert.rejects(() => fixture.bridge.runDesktopAudioCodecOperation(encodeRequest('wma', 32_000, 2, 128)), /sample rate/iu);
