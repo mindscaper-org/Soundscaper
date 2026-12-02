@@ -3,6 +3,7 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { build } from 'esbuild';
+import { BUNDLED_AUDIO_CODEC_FILES } from '../../desktop/bundled-audio-codec-inventory.js';
 import {
 	desktopProductRuntimeFiles,
 	soundscaperAssistanceRegistrationSource,
@@ -109,6 +110,13 @@ export async function collectApplicationDesktopRuntimeReferences({
 }) {
 	const complete = new Set(completeFiles);
 	const references = new Set();
+	// The authenticated loader opens codec entry points by their inventory paths.
+	if (applicationFiles.includes('bundled-audio-codec-runtime-payload.mjs')) {
+		for (const { moduleFile, wasmFile } of Object.values(BUNDLED_AUDIO_CODEC_FILES)) {
+			references.add(moduleFile);
+			references.add(wasmFile);
+		}
+	}
 	const pattern = /['"](?:\.\/)?project-library-runtime\/([^'"?#]+)['"]/gu;
 	const packageImport = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](#desktop-runtime\/[^'"]+)['"]/gu;
 	for (const name of applicationFiles) {

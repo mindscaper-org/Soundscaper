@@ -34,6 +34,9 @@ test('Electron adapter forks only the fixed bundled helper with exact configurat
 			return child;
 		},
 	});
+	const substituted = configuration.dependencies.map((entry, index) => index ? entry : { ...entry, path: 'desktop/unlisted.js' });
+	assert.throws(() => spawn({ ...configuration, dependencies: substituted }), /dependency/u);
+	assert.deepEqual(calls, []);
 	const wrapped = spawn(configuration);
 	assert.deepEqual(calls[0], [
 		'fork', '/app/desktop/project-library-runtime/desktop/bundled-audio-codec-helper-process.js',

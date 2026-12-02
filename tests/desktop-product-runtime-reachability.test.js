@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { BUNDLED_AUDIO_CODEC_FILES } from '../desktop/bundled-audio-codec-inventory.js';
 
 import {
 	collectApplicationDesktopRuntimeReferences,
@@ -52,6 +53,15 @@ export const worker = new URL('./worker.js', import.meta.url);
 		rootFiles: roots,
 		productId: 'framescaper',
 	}), completeFiles);
+});
+
+test('product staging retains each module and WASM file opened by the authenticated codec loader', async () => {
+	const dynamicFiles = Object.values(BUNDLED_AUDIO_CODEC_FILES).flatMap(({ moduleFile, wasmFile }) => [moduleFile, wasmFile]);
+	const roots = await collectApplicationDesktopRuntimeReferences({
+		applicationRoot: join(import.meta.dirname, '../desktop'),
+		applicationFiles: ['bundled-audio-codec-runtime-payload.mjs'], completeFiles: dynamicFiles,
+	});
+	assert.deepEqual(roots, dynamicFiles.sort());
 });
 
 test('desktop runtime reachability rejects nonliteral loader authority', async (context) => {

@@ -234,7 +234,7 @@ test('compiled desktop audio main entry points are importable from the staged ru
 			DESKTOP_BUNDLED_VORBIS_WASM.file, DESKTOP_BUNDLED_WAVPACK_WASM.file, DESKTOP_BUNDLED_WMA_WASM.file,
 		],
 	);
-	for (const file of ['bundled-audio-codec-electron-spawn.mjs', 'bundled-audio-codec-runtime-payload.mjs']) {
+	for (const file of ['bundled-audio-codec-inventory.js', 'bundled-audio-codec-electron-spawn.mjs', 'bundled-audio-codec-runtime-payload.mjs']) {
 		await copyFile(join(ROOT, 'desktop', file), join(temporaryRoot, file));
 	}
 	await assertBundledAudioCodecRuntimeClosure({ desktopRoot: temporaryRoot });

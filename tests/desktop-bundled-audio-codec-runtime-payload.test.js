@@ -87,6 +87,7 @@ test('staged manifest closes over control, helper, runner, ten modules, and ten 
 			'desktop/bundled-amr-wasm.js',
 			'desktop/bundled-audio-codec-helper-configuration.js',
 			'desktop/bundled-audio-codec-identity.js',
+			'desktop/bundled-audio-codec-inventory.js',
 			'desktop/bundled-audio-codec-runtime-support.js',
 			'desktop/bundled-flac-stream.js',
 			'desktop/bundled-mpeg-audio-stream.js',
@@ -196,13 +197,14 @@ test('build audit rejects any transitive module outside the authenticated per-co
 	const controlEntry = 'project-library-runtime/desktop/bundled-audio-codec-isolated-runtime.js';
 	const controlRoots = new Set([
 		'bundled-audio-codec-electron-spawn.mjs',
-		'bundled-audio-codec-runtime-payload.mjs',
+		'bundled-audio-codec-runtime-payload.mjs', 'bundled-audio-codec-inventory.js',
 		'project-library-runtime/desktop/bundled-audio-codec-helper-process.js', controlEntry,
 	]);
 	await writeFile(join(
 		fixture.desktopRoot,
 		'project-library-runtime/desktop/bundled-audio-codec-helper-process.js',
 	), 'await import(pathToFileURL(path).href);\n');
+	await writeFile(join(fixture.desktopRoot, 'bundled-audio-codec-runtime-payload.mjs'), "import './bundled-audio-codec-inventory.js';\n");
 	const controlImports = DESKTOP_BUNDLED_AUDIO_CODEC_CONTROL_FILES
 		.filter((path) => !controlRoots.has(path))
 		.map((path) => {

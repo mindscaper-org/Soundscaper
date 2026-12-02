@@ -87,7 +87,9 @@ async function visitModule({ desktopRoot, codec, path, expected, visited }) {
 			throw new Error(`Bundled codec ${codec} imports unsupported module authority: ${specifier}.`);
 		}
 		const dependency = posix.normalize(posix.join(posix.dirname(path), specifier));
-		if (!dependency.startsWith('project-library-runtime/') || !dependency.endsWith('.js')) {
+		const inventory = (path === 'bundled-audio-codec-electron-spawn.mjs' || path === 'bundled-audio-codec-runtime-payload.mjs')
+			&& specifier === './bundled-audio-codec-inventory.js';
+		if (!inventory && (!dependency.startsWith('project-library-runtime/') || !dependency.endsWith('.js'))) {
 			throw new Error(`Bundled codec ${codec} imports an invalid staged module: ${dependency}.`);
 		}
 		await visitModule({ desktopRoot, codec, path: dependency, expected, visited });

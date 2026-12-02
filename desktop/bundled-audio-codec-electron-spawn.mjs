@@ -3,12 +3,9 @@
 /** Electron transport for authenticated one-shot bundled-codec utility processes. */
 
 import { isAbsolute } from 'node:path';
+import { BUNDLED_AUDIO_CODEC_FILES } from './bundled-audio-codec-inventory.js';
 
 const TARGETS = new Set(['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']);
-// The closure admission test checks these counts against every packaged provider.
-const DEPENDENCY_COUNTS = new Map(Object.entries({
-	ac3: 40, amr: 40, flac: 39, lame: 39, mpg123: 39, opus: 39, twolame: 39, vorbis: 39, wavpack: 42, wma: 40,
-}));
 const SHA256 = /^[a-f0-9]{64}$/u;
 const FIELDS = Object.freeze([
 	'contractVersion', 'target', 'codec', 'runtimeRoot', 'moduleBytes', 'moduleSha256',
@@ -44,22 +41,20 @@ export function createBundledAudioCodecElectronSpawn(options) {
 function codecConfiguration(value) {
 	const record = exactRecord(value, FIELDS, 'bundled audio codec child configuration');
 	if (record.contractVersion !== 1 || typeof record.target !== 'string' || !TARGETS.has(record.target)
-		|| typeof record.codec !== 'string' || !DEPENDENCY_COUNTS.has(record.codec)
+		|| typeof record.codec !== 'string' || !Object.hasOwn(BUNDLED_AUDIO_CODEC_FILES, record.codec)
 		|| typeof record.runtimeRoot !== 'string' || !isAbsolute(record.runtimeRoot)
 		|| record.runtimeRoot.includes('\0') || Buffer.byteLength(record.runtimeRoot) > 4_096
 		|| !Number.isSafeInteger(record.moduleBytes) || record.moduleBytes < 1
 		|| record.moduleBytes > 2 * 1024 * 1024
 		|| typeof record.moduleSha256 !== 'string' || !SHA256.test(record.moduleSha256)
-		|| !Array.isArray(record.dependencies) || record.dependencies.length !== DEPENDENCY_COUNTS.get(record.codec)
+		|| !Array.isArray(record.dependencies) || record.dependencies.length !== BUNDLED_AUDIO_CODEC_FILES[record.codec].dependencies.length
 		|| !Number.isSafeInteger(record.wasmBytes) || record.wasmBytes < 8
 		|| record.wasmBytes > 2 * 1024 * 1024
 		|| typeof record.wasmSha256 !== 'string' || !SHA256.test(record.wasmSha256)) {
 		throw new TypeError('The bundled audio codec child configuration is invalid.');
 	}
-	const dependencies = record.dependencies.map((value) => dependency(value));
-	if (new Set(dependencies.map(({ path }) => path)).size !== dependencies.length) {
-		throw new TypeError('The bundled audio codec child dependency inventory is invalid.');
-	}
+	const paths = BUNDLED_AUDIO_CODEC_FILES[record.codec].dependencies;
+	const dependencies = paths.map((path, index) => dependency(record.dependencies[index], path));
 	return Object.freeze({
 		contractVersion: 1, target: record.target, codec: record.codec,
 		runtimeRoot: record.runtimeRoot, moduleBytes: record.moduleBytes,
@@ -69,10 +64,9 @@ function codecConfiguration(value) {
 	});
 }
 
-function dependency(value) {
+function dependency(value, expectedPath) {
 	const record = exactRecord(value, ['path', 'byteLength', 'sha256'], 'bundled codec dependency');
-	if (typeof record.path !== 'string' || record.path.startsWith('/') || record.path.includes('\\')
-		|| record.path.split('/').includes('..') || Buffer.byteLength(record.path) > 4_096
+	if (record.path !== expectedPath
 		|| !Number.isSafeInteger(record.byteLength) || record.byteLength < 1
 		|| record.byteLength > 2 * 1024 * 1024
 		|| typeof record.sha256 !== 'string' || !SHA256.test(record.sha256)) {
