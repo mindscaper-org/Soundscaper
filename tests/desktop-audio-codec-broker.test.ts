@@ -23,12 +23,13 @@ import {
 	type DesktopCodecProviderKind,
 } from '../src/common/editor/desktop-codec-coordinator.ts';
 
-const FORMATS: readonly DesktopAudioCodecFormat[] = Object.freeze([
+type RoundTripFormat = Exclude<DesktopAudioCodecFormat, 'he-aac-m4a'>;
+const FORMATS: readonly RoundTripFormat[] = Object.freeze([
 	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'wma',
 ]);
 
 test('all closed audio formats derive exact encode and decode operation tuples', () => {
-	const expected: Readonly<Record<DesktopAudioCodecFormat, Readonly<{
+	const expected: Readonly<Record<RoundTripFormat, Readonly<{
 		readonly container: string;
 		readonly codec: string;
 		readonly profile: string | null;
@@ -391,7 +392,7 @@ function executed(
 	});
 }
 
-function decodeRequest(format: DesktopAudioCodecFormat): DesktopAudioCodecRequest {
+function decodeRequest(format: RoundTripFormat): DesktopAudioCodecRequest {
 	return {
 		operation: 'audio-decode', format, input: Uint8Array.of(1, 2, 3),
 		sampleRate: null, channelCount: null, settings: { sampleFormat: 'f32le' },

@@ -6,6 +6,7 @@ import type { BrowserDedicatedAudioFormat, DedicatedAudioDecodeRequest,
 	DedicatedAudioDecodeResult, DedicatedAudioEncodeRequest } from './browser-dedicated-audio-codec.ts';
 import { createLazyBrowserTrimMediaRuntime } from './browser-trim-media-codec-runtime.ts';
 import type { BrowserAacEncodeRequest } from './browser-webcodecs-aac.ts';
+import { browserAudioCapabilities, type BrowserAudioCapabilities } from './browser-audio-export-capabilities.ts';
 import { browserAacMetadataTags } from './browser-aac-metadata.ts';
 import {
 	probeBrowserWebCodecsAudioEncoding,
@@ -15,7 +16,6 @@ import { type FfmpegOutputSink } from './ffmpeg-output-stream.ts';
 import {
 	applyMediaChannelMapping,
 	canonicalMediaExportFormat,
-	createMediaExportCapabilities,
 	mp3CodecRateSettings,
 	normalizeMediaExportSettings,
 	opusCodecRateSettings,
@@ -55,19 +55,6 @@ interface NormalizedMediaSettings {
 	readonly compressionLevel?: number;
 	readonly quality?: number;
 	readonly bitRate?: number;
-}
-
-interface BrowserAudioCapabilities {
-	readonly profileId: string;
-	readonly ffmpegAvailable: false;
-	readonly encoders: readonly string[];
-	readonly muxers: readonly string[];
-	readonly formats: Readonly<Record<string, Readonly<{
-		readonly available: boolean;
-		readonly reason: string | null;
-		readonly missingEncoders: readonly string[];
-		readonly missingMuxers: readonly string[];
-	}>>>;
 }
 
 const DEDICATED_FORMATS = new Set<string>([
@@ -393,34 +380,6 @@ function codecSettings(
 	if (format === 'mp3') return mp3CodecRateSettings(media);
 	if (format === 'opus') return opusCodecRateSettings(media);
 	return Object.freeze({ bitrateKbps: requiredInteger(media.bitRate, 'bitrate') });
-}
-
-function browserAudioCapabilities(webCodecsAac: boolean): BrowserAudioCapabilities {
-	const baseline = createMediaExportCapabilities();
-	const formats: Record<string, Readonly<{
-		available: boolean;
-		reason: string | null;
-		missingEncoders: readonly string[];
-		missingMuxers: readonly string[];
-	}>> = {};
-	for (const id of Object.keys(baseline.formats)) {
-		const available = !['custom-ffmpeg', 'aac-m4a'].includes(id) || id === 'aac-m4a' && webCodecsAac;
-		formats[id] = Object.freeze({
-			available,
-			reason: available ? null : id === 'aac-m4a'
-				? 'This browser does not provide WebCodecs AAC encoding.'
-				: 'Custom FFmpeg commands are intentionally unavailable in browsers.',
-			missingEncoders: Object.freeze([]),
-			missingMuxers: Object.freeze([]),
-		});
-	}
-	return Object.freeze({
-		profileId: 'browser-dedicated-codecs-v1',
-		ffmpegAvailable: false as const,
-		encoders: Object.freeze(['flac', 'lame', 'libopus', 'libvorbis', 'twolame', 'wavpack']),
-		muxers: Object.freeze(['flac', 'mp2', 'mp3', 'ogg', 'opus', 'wv', ...(webCodecsAac ? ['mp4'] : [])]),
-		formats: Object.freeze(formats),
-	});
 }
 
 function hasWebCodecsAac(): boolean {

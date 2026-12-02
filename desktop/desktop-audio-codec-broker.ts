@@ -14,7 +14,6 @@ import {
 	type DesktopAudioCodecResult,
 	type DesktopDecodedAudioGeometry,
 } from './desktop-audio-codec-operation-contract.ts';
-import type { DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
 import {
 	createDesktopCodecCoordinator,
 	type DesktopCodecExecutionResult,
@@ -117,7 +116,7 @@ interface AudioOperationDescriptor {
 	readonly encodeSampleFormat: string;
 }
 
-const AUDIO_OPERATIONS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<AudioOperationDescriptor>>> = Object.freeze({
+const AUDIO_OPERATIONS: Readonly<Record<DesktopAudioCodecRequest['format'], Readonly<AudioOperationDescriptor>>> = Object.freeze({
 	flac: Object.freeze({
 		container: 'flac', codec: 'flac', profile: null,
 		decodeSampleFormat: 'f32', encodeSampleFormat: 's24',
@@ -145,6 +144,10 @@ const AUDIO_OPERATIONS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<Audio
 	ac3: Object.freeze({ container: 'ac3', codec: 'ac3', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
 	'aac-m4a': Object.freeze({
 		container: 'm4a', codec: 'aac', profile: 'lc',
+		decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p',
+	}),
+	'he-aac-m4a': Object.freeze({
+		container: 'm4a', codec: 'aac', profile: 'he-aac-v1',
 		decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p',
 	}),
 	matroska: Object.freeze({ container: 'matroska', codec: 'audio', profile: null,

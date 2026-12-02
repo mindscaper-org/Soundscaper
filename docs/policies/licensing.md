@@ -363,9 +363,9 @@ build has passed; they do not establish general OS availability, patent
 clearance, or non-infringement.
 
 Desktop packages also include the standalone FDK AAC 2.0.3 executable for
-AAC-LC file import and export. The codec is distributed under the Fraunhofer
-FDK AAC software license with the complete pinned source, frontend, decoder
-modification, and notices in `licenses/fdk-aac`. The application and the
+AAC-LC and HE-AAC v1 file import and export. The codec is distributed under the
+Fraunhofer FDK AAC software license with the complete pinned upstream source,
+frontend, and notices in `licenses/fdk-aac`. The application and the
 command-line program exchange ordinary ADTS and PCM files.
 
 Stable bundled and separately shipped operating-system video providers remain

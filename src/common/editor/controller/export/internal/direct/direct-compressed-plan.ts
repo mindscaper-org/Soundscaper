@@ -12,7 +12,7 @@ import {
 import { directAudioRenderStrategy, type DirectAudioRenderStrategy } from './direct-audio-render-plan.ts';
 
 const DIRECT_COMPRESSED_FORMAT_IDS = new Set<DirectCompressedFormat>([
-	'mp3', 'flac', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3',
+	'mp3', 'flac', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'he-aac-m4a', 'ac3',
 ]);
 const REALTIME_REASONS = new Set(['output-memory', 'total-memory', 'offline-render-output-memory']);
 const STANDARD_MAPPING_MODES = new Set(['preserve', 'mono', 'stereo']);
@@ -40,7 +40,7 @@ export type DirectCompressedFormat =
 	| 'opus'
 	| 'wavpack'
 	| 'mp2'
-	| 'aac-m4a' | 'ac3';
+	| 'aac-m4a' | 'he-aac-m4a' | 'ac3';
 
 interface DirectCompressedOutputPlan {
 	readonly fileName?: unknown;

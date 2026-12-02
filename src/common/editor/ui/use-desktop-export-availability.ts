@@ -74,7 +74,7 @@ export function useDesktopExportAvailability(
 			const raw = await fileService.getDesktopAudioCodecCapabilities(query);
 			const entry = normalizeDesktopAudioCodecCapabilityResult(raw, query).capabilities[0]!;
 			return { available: entry.available, reasonCode: entry.reason,
-				requiresFfmpeg: format !== 'ac3' && entry.reason !== 'unsupported-settings', missingCapabilities: entry.missingCapabilities };
+				requiresFfmpeg: !['ac3', 'he-aac-m4a'].includes(format) && entry.reason !== 'unsupported-settings', missingCapabilities: entry.missingCapabilities };
 		});
 		return () => { store.reset(); };
 	}, [bundledVideoAudio, fileService, format, isOpen, needsCheck, query, selection, store]);

@@ -1,4 +1,3 @@
-import { WMA_DEFAULT_BITRATE } from '../../wma/wma-export-profile.ts';
 import { changeSpatialExportSetting } from '../ear-export-settings.ts';
 import { useEffect, useMemo, useRef, useState } from 'react'; import { feedbackFailure, usePresentationFeedback } from '../presentation-feedback.ts';
 import { Button } from '@soundscaper/design-system/Button';
@@ -232,7 +231,7 @@ export function ExportDialog({
 			sampleRate: passthrough
 				? String(current.adm.geometry.sampleRate)
 				: format === 'ac3' ? '48000' : constrainExportDialogSampleRate(current.sampleRate, format, desktop),
-			bitRate: format === 'opus' ? '160' : format === 'mp2' ? '256' : format === 'wma' ? String(WMA_DEFAULT_BITRATE) : ['mp3', 'aac-m4a'].includes(format) ? '192' : current.bitRate,
+			bitRate: String(MEDIA_EXPORT_FORMATS[format]?.defaults.bitRate ?? current.bitRate),
 			compressionLevel: format === 'flac' ? '5' : format === 'wavpack' ? '2' : current.compressionLevel,
 			channelMapping: format === 'bw64'
 				? 'preserve'
@@ -291,9 +290,9 @@ export function ExportDialog({
 				settings.format, settings[mp3Format ? mp3QualityKey : 'bitRate'], formatQualityOptions, desktop, copy,
 			) : null)
 		: null;
-	const audioFormatDescriptors = Object.values(MEDIA_EXPORT_FORMATS).filter(descriptor => descriptor.id !== 'custom-ffmpeg' && (descriptor.id !== 'ac3' || desktop));
+	const audioFormatDescriptors = Object.values(MEDIA_EXPORT_FORMATS).filter(descriptor => descriptor.id !== 'custom-ffmpeg' && (desktop || !['ac3', 'he-aac-m4a'].includes(descriptor.id)));
 	const pcmFormat = Boolean(formatDescriptor?.sampleFormats?.length);
-	const bitrateFormat = ['mp3', 'opus', 'mp2', 'aac-m4a', 'wma'].includes(settings.format);
+	const bitrateFormat = ['mp3', 'opus', 'mp2', 'aac-m4a', 'he-aac-m4a', 'wma'].includes(settings.format);
 	const requestClose = () => {
 		if (metadataOpen) {
 			setMetadataOpen(false);
@@ -377,7 +376,7 @@ export function ExportDialog({
 							value: descriptor.id,
 							label: descriptor.id === 'custom-ffmpeg'
 								? copy.customFfmpeg
-								: descriptor.id === 'bwf' ? copy.broadcastWav : descriptor.id === 'wma' ? copy.wmaStandard : descriptor.label,
+								: descriptor.id === 'bwf' ? copy.broadcastWav : descriptor.id === 'wma' ? copy.wmaStandard : descriptor.id === 'he-aac-m4a' ? copy.heAacM4a : descriptor.label,
 						})),
 						...(hasTimelineVideo ? VIDEO_EXPORT_DIALOG_FORMATS.filter((descriptor) => (!descriptor.desktopOnly || desktop) && (!descriptor.productId || descriptor.productId === (productId || 'soundscaper'))).map((descriptor) => ({
 							value: descriptor.id,

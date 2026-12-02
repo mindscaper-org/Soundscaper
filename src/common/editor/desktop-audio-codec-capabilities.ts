@@ -63,8 +63,9 @@ export function createDesktopAudioCodecCapabilityQuery(
 	return normalizeDesktopAudioCodecCapabilityQuery({
 		schemaVersion: DESKTOP_AUDIO_CODEC_CAPABILITY_SCHEMA_VERSION,
 		operations: DESKTOP_AUDIO_CODEC_FORMATS.flatMap((format) => operations.filter(operation => (
-			format !== 'wma' || operation === 'audio-decode'
-			|| desktopAudioCodecEncodeBitRates(format, options.sampleRate, options.channelCount).length > 0
+			operation === 'audio-decode' ? format !== 'he-aac-m4a'
+				: (format !== 'wma' && format !== 'he-aac-m4a')
+					|| desktopAudioCodecEncodeBitRates(format, options.sampleRate, options.channelCount).length > 0
 		)).map((operation) => ({
 			operation, format, sampleRate: options.sampleRate, channelCount: options.channelCount,
 			settings: operation === 'audio-decode'

@@ -111,7 +111,7 @@ export function desktopExportBitRates(
 	channelCount?: unknown,
 ): readonly number[] {
 	const canonical = String(format);
-	if (!['mp3', 'opus', 'mp2', 'aac-m4a', 'wma'].includes(canonical)) return Object.freeze([]);
+	if (!['mp3', 'opus', 'mp2', 'aac-m4a', 'he-aac-m4a', 'wma'].includes(canonical)) return Object.freeze([]);
 	return desktopAudioCodecEncodeBitRates(
 		canonical as DesktopAudioCodecFormat,
 		sampleRate === undefined ? undefined : Number(sampleRate),

@@ -7,20 +7,20 @@ export const DESKTOP_AUDIO_DECODE_ONLY_FORMATS = Object.freeze([
 	'matroska', 'matroska-mp3', 'wav-mulaw', 'wav-alaw',
 ] as const);
 export type DesktopAudioDecodeOnlyFormat = typeof DESKTOP_AUDIO_DECODE_ONLY_FORMATS[number];
-export type DesktopAudioDecodeFormat = DesktopAudioCodecFormat | DesktopAudioDecodeOnlyFormat;
+export type DesktopAudioDecodeFormat = Exclude<DesktopAudioCodecFormat, 'he-aac-m4a'> | DesktopAudioDecodeOnlyFormat;
 
 const DECODE_ONLY_FORMATS = new Set<string>(DESKTOP_AUDIO_DECODE_ONLY_FORMATS);
-const ENCODE_FORMATS = new Set(['flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3', 'wma']);
+const IMPORT_FORMATS = new Set(['flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3', 'wma']);
 
 export function desktopAudioDecodeFormat(value: unknown): DesktopAudioDecodeFormat {
-	if (typeof value !== 'string' || !(DECODE_ONLY_FORMATS.has(value) || ENCODE_FORMATS.has(value))) {
+	if (typeof value !== 'string' || !(DECODE_ONLY_FORMATS.has(value) || IMPORT_FORMATS.has(value))) {
 		throw new TypeError('The desktop audio decode format is unsupported.');
 	}
 	return value as DesktopAudioDecodeFormat;
 }
 
-export function maximumDesktopAudioChannelCount(format: DesktopAudioDecodeFormat): number {
-	return format === 'mp3' || format === 'mp2' || format === 'matroska-mp3' ? 2 : format === 'ac3' ? 6 : 8;
+export function maximumDesktopAudioChannelCount(format: DesktopAudioDecodeFormat | DesktopAudioCodecFormat): number {
+	return format === 'mp3' || format === 'mp2' || format === 'matroska-mp3' || format === 'he-aac-m4a' ? 2 : format === 'ac3' ? 6 : 8;
 }
 
 /** A WAV extension alone cannot select a companded decoder. Prove the fmt tag. */

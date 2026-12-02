@@ -31,6 +31,9 @@ test('desktop export choices stay inside the closed operation contract', () => {
 	assert.equal(desktopExportMaximumSampleRate('opus'), 48_000);
 	assert.equal(desktopExportMaximumSampleRate('mp3'), 48_000);
 	assert.equal(desktopExportMaximumSampleRate('aac-m4a'), 96_000);
+	assert.equal(desktopExportMaximumSampleRate('he-aac-m4a'), 48_000);
+	assert.deepEqual(desktopExportBitRates('he-aac-m4a', 44_100, 1), [32, 48, 64]);
+	assert.deepEqual(desktopExportBitRates('he-aac-m4a', 48_000, 6), []);
 	assert.equal(desktopExportMaximumSampleRate('flac'), 192_000);
 	assert.equal(desktopExportMaximumSampleRate('wav'), 384_000);
 });
@@ -40,7 +43,9 @@ test('desktop export codec query follows current planned sample and channel geom
 		format: 'flac', sampleFormat: 'int16', compressionLevel: '7',
 		sampleRate: '96000', channelMapping: 'preserve', binaural: false,
 	}, 6);
-	assert.equal(preserved.operations.length, 7);
+	assert.deepEqual(preserved.operations.map(({ format }) => format), [
+		'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3',
+	]);
 	assert.equal(preserved.operations.every(({ operation }) => operation === 'audio-encode'), true);
 	assert.equal(preserved.operations.every(({ sampleRate, channelCount }) => sampleRate === 96_000 && channelCount === 6), true);
 	assert.deepEqual(preserved.operations.find(({ format }) => format === 'flac')?.settings, {

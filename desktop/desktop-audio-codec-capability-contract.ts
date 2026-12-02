@@ -135,14 +135,14 @@ function normalizeTuple(value: unknown): DesktopAudioCodecCapabilityTuple {
 	let settings: DesktopAudioCodecCapabilitySettings;
 	try {
 		settings = normalizeCapabilitySettings(
-			record.operation, record.format as DesktopAudioDecodeFormat, record.settings,
+			record.operation, record.format as DesktopAudioCodecFormat | DesktopAudioDecodeFormat, record.settings,
 		);
 	} catch {
 		throw new TypeError('The desktop audio codec capability tuple settings are unsupported.');
 	}
 	return Object.freeze({
 		operation: record.operation,
-		format: record.format as DesktopAudioDecodeFormat,
+		format: record.format as DesktopAudioCodecFormat | DesktopAudioDecodeFormat,
 		sampleRate,
 		channelCount,
 		settings,
@@ -184,7 +184,7 @@ function tupleIdentity(tuple: DesktopAudioCodecCapabilityTuple): string {
 
 function normalizeCapabilitySettings(
 	operation: DesktopAudioCodecCapabilityTuple['operation'],
-	format: DesktopAudioDecodeFormat,
+	format: DesktopAudioCodecFormat | DesktopAudioDecodeFormat,
 	settings: unknown,
 ): DesktopAudioCodecCapabilitySettings {
 	const decode = operation === 'audio-decode';

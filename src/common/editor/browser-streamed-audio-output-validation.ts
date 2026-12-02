@@ -5,10 +5,11 @@ import { oggPageCrc } from './ogg-page-crc.ts';
 import { parseBlock } from '../../../desktop/bundled-wavpack-stream.ts';
 import { readAacSourceMetadata, validateAacSourceGeometry } from './aac-source-geometry.ts';
 import { validateWmaOutput } from './wma/wma-output-validation.ts';
+import { HE_AAC_ENCODER_DELAY, HE_AAC_PACKET_FRAMES, exactHeAacAudioSpecificConfig } from './aac-export-profile.ts';
 import type { BrowserDedicatedAudioFormat } from './browser-dedicated-audio-codec.ts';
 
 interface OutputExpectation {
-	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a' | 'ac3' | 'wma';
+	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a' | 'he-aac-m4a' | 'ac3' | 'wma';
 	readonly frameCount: number;
 	readonly sampleRate: number;
 	readonly channelCount: number;
@@ -179,6 +180,24 @@ async function validateDemuxedFile(blob: Blob, expected: OutputExpectation): Pro
 			}
 			const source = validateAacSourceGeometry(aacMetadata, { sampleRate: rate, channelCount: channels, encodedFrames });
 			if (source.sourceFrames !== expected.frameCount || Math.abs(duration * rate - encodedFrames) > 1e-5) fail('The AAC output source duration does not match its requested PCM geometry.');
+		} else if (expected.format === 'he-aac-m4a') {
+			const config = await audio.getDecoderConfig();
+			const { readIsoAudioPresentationEnd } = await import('./iso-audio-presentation-edit.ts');
+			const end = await readIsoAudioPresentationEnd(blob, audio.id, expected.signal);
+			const mediaFrames = Math.ceil(expected.frameCount / 2) * 2;
+			if (!exactHeAacAudioSpecificConfig(config?.description, rate, channels) || end === null
+				|| Math.round(end * rate) !== expected.frameCount
+				|| Math.abs(duration * rate - mediaFrames) > 1e-5) fail('The HE-AAC v1 output has an invalid profile or duration.');
+			let frame = -HE_AAC_ENCODER_DELAY;
+			for await (const packet of new EncodedPacketSink(audio).packets(undefined, undefined, { metadataOnly: true })) {
+				assertCurrent();
+				const frames = Math.min(HE_AAC_PACKET_FRAMES, mediaFrames - frame);
+				if (!packet.byteLength || packet.byteLength > 8184 || frames < 1
+					|| Math.abs(packet.timestamp * rate - frame) > 1e-5
+					|| Math.abs(packet.duration * rate - frames) > 1e-5) fail('The HE-AAC v1 output packet sequence is invalid.');
+				frame += frames;
+			}
+			if (frame !== mediaFrames) fail('The HE-AAC v1 output does not cover the PCM source.');
 		} else {
 			if (duration < (expected.frameCount - 1) / rate || duration > expected.frameCount / rate + 1e-9) fail('The encoded audio duration does not match its requested PCM geometry.');
 			let frames = 0;

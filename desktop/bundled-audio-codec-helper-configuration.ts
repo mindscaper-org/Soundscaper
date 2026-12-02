@@ -76,6 +76,7 @@ const COMMON_DEPENDENCIES = Object.freeze([
 	'src/common/editor/wma/wma-browser-payload.js',
 	'src/common/editor/wma/wma-codec.js',
 	'src/common/editor/wma/wma-export-profile.js',
+	'src/common/editor/aac-export-profile.js',
 	'src/common/editor/wma/wma-output-validation.js',
 	'src/common/editor/wma/wma-payload-evidence.js',
 	'src/common/editor/wma/wma-pcm-layout.js',

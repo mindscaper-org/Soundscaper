@@ -195,6 +195,6 @@ function streamFrames(plan: DesktopAudioTransferPlan): number {
 
 function streamScratchBytes(plan: DesktopAudioTransferPlan): number {
 	// The native AAC helper first writes an elementary stream, then muxes it.
-	const codecBytes = 'tuple' in plan && plan.tuple.format === 'aac-m4a' ? Math.min(plan.maximumOutputBytes, 1_000_000_000) * 2 : plan.maximumOutputBytes;
+	const codecBytes = 'tuple' in plan && (plan.tuple.format === 'aac-m4a' || plan.tuple.format === 'he-aac-m4a') ? Math.min(plan.maximumOutputBytes, 1_000_000_000) * 2 : plan.maximumOutputBytes;
 	return desktopAudioStreamInputBytes(plan) + codecBytes;
 }

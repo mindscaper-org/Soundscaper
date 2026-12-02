@@ -99,6 +99,7 @@ test('staged manifest closes over control, helper, runner, nine modules, and nin
 			'desktop/desktop-wma-stream-decode.js',
 			'desktop/direct-bundled-audio-codec-wasm.js',
 			'desktop/finite-float32-pcm.js',
+			'src/common/editor/aac-export-profile.js',
 			'src/common/editor/ac3/ac3-syncframes.js',
 			'src/common/editor/browser-dedicated-audio-codec.js',
 			'src/common/editor/browser-dedicated-audio-output-validation.js',
