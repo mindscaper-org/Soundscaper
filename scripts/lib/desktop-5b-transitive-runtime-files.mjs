@@ -184,7 +184,6 @@ export const DESKTOP_RUNTIME_BUNDLED_LEAF_FILES = Object.freeze([
 	'src/common/editor/video-freeze-v24.js',
 	'src/common/imaging/cube-lut-v1.js',
 	'src/common/editor/video-motion-analysis-body-v1.js',
-	'src/common/media/bytes.js',
 	'src/common/editor/video-color-management-v27.js',
 	'src/common/editor/video-timing-asset.js',
 	'src/framescaper/desktop-project-library-core-body-transfer.js',

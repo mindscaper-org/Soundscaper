@@ -13,6 +13,14 @@ import { physicalEsbuildInputPaths } from './helpers/esbuild-metafile-inputs.ts'
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SPEC = 'tests/browser/audio-editor-media-native-publication.spec.js';
 const HELPERS = ['tests/helpers/video-storage-native-publication-fixture.ts', 'tests/helpers/video-storage-opfs-model-fixture.ts'] as const;
+// This is the staged repository closure. Vite owns the pinned synth package
+// transforms and emits their JS/WASM assets in the separately verified site.
+const BROWSER_EXTERNALS = [
+	'module', 'js-synthesizer', 'js-synthesizer/externals/libfluidsynth-2.4.6.js',
+	'libadlmidi-js/core', 'libadlmidi-js/structs',
+	'libadlmidi-js/dist/libadlmidi.nuked.slim.core.js?url',
+	'libadlmidi-js/dist/libadlmidi.nuked.slim.core.wasm?url',
+];
 const closure = readClosure();
 
 void test('the actual native media spec URL and complete browser program retain exactly their two helper files', async () => {
@@ -57,8 +65,8 @@ async function readClosure(): Promise<string[]> {
 	}
 	visit(spec); assert.deepEqual(entries, ['../helpers/video-storage-native-publication-fixture.ts']);
 	const bundle = await build({ absWorkingDir: ROOT, entryPoints: [resolve(ROOT, 'tests/browser', entries[0]!)],
-		bundle: true, write: false, platform: 'browser', format: 'esm', metafile: true, external: ['module'], logLevel: 'silent' });
-	for (const output of Object.values(bundle.metafile.outputs)) assert.ok(output.imports.every(value => value.external && value.path === 'module'));
+		bundle: true, write: false, platform: 'browser', format: 'esm', metafile: true, external: BROWSER_EXTERNALS, logLevel: 'silent' });
+	for (const output of Object.values(bundle.metafile.outputs)) assert.ok(output.imports.every(value => value.external && BROWSER_EXTERNALS.includes(value.path)));
 	return physicalEsbuildInputPaths(bundle.metafile);
 }
 function assertAdmitted(paths: readonly string[], inputs: typeof NIGHTLY_TEST_PAYLOAD_INPUTS): void {

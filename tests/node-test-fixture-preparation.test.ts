@@ -123,7 +123,9 @@ async function fixture(context: test.TestContext, mode: 'success' | 'failure' | 
 			'export const QUALIFIED_NODE_MANIFEST_ENV = "SCAPE_QUALIFIED_NODE_MANIFEST";',
 			'export const QUALIFIED_NODE_OUTPUT_ENV = "SCAPE_QUALIFIED_NODE_OUTPUT";',
 			'export const QUALIFIED_NODE_TESTS_ENV = "SCAPE_QUALIFIED_NODE_TESTS";',
-			'export const prepareQualifiedNodeArtifacts = () => { throw new Error("A non-coverage run must not prepare qualified artifacts."); };',
+			privateCoverage
+				? 'export const prepareQualifiedNodeArtifacts = () => null;'
+				: 'export const prepareQualifiedNodeArtifacts = () => { throw new Error("A non-coverage run must not prepare qualified artifacts."); };',
 		].join('\n')),
 		writeFile(join(root, 'scripts/lib/node-test-bootstrap.mjs'),
 			`export const partitionNodeTestBootstrapBatches = (_root, files) => [{ files, useLoaders: ${String(useLoaders)} }];`),
