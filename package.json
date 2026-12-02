@@ -155,6 +155,8 @@
 		"audit:amr": "node scripts/audit-amr-wasm.mjs",
 		"build:amr": "node scripts/build-amr-wasm.mjs",
 		"build:amr-wbplus": "bash scripts/build-amr-wbplus.sh",
+		"amr-wbplus:rust": "cargo run --manifest-path native/amr-wbplus/rust/Cargo.toml --offline --locked --",
+		"test:amr-wbplus:rust": "cargo test --manifest-path native/amr-wbplus/rust/Cargo.toml --offline --locked",
 		"audit:flac": "node scripts/audit-flac-wasm.mjs",
 		"build:opus": "node scripts/build-opus-wasm.mjs",
 		"audit:opus": "node scripts/audit-opus-wasm.mjs",

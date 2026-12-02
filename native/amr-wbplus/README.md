@@ -1,4 +1,32 @@
-# Local AMR-WB+ encoder and decoder
+# AMR-WB+ development
+
+## Rust implementation
+
+The [Rust crate](rust/) implements raw AMR-WB+ framing, ACELP and TCX core
+parameter parsing, ACELP innovation decoding for the five lowest core rates,
+TCX spectrum transforms and RE8 lattice rounding, and low-band linear
+prediction from supplied spectral pairs. It follows
+[TS 26.290](https://www.etsi.org/deliver/etsi_ts/126200_126299/126290/18.00.00_60/ts_126290v180000p.pdf)
+and [TS 26.190](https://www.etsi.org/deliver/etsi_ts/126100_126199/126190/18.00.00_60/ts_126190v180000p.pdf).
+The crate is AGPL-3.0-only and builds offline with Rust 1.85 or newer.
+
+`transport` is the framing used by the local reference tools' `-ff raw`
+option. `storage` is the raw storage framing in TS 26.290 §8.3. Repacking
+preserves the payload of each packet and expects complete, ordered extension
+superframes. `inspect` reports stream duration and the parsed core block types.
+
+```sh
+npm run amr-wbplus:rust -- inspect transport stereo.wb+
+npm run amr-wbplus:rust -- repack transport storage stereo.wb+ stereo-storage.wb+
+npm run test:amr-wbplus:rust
+```
+
+PCM decoding and encoding are incomplete. They still need the codec's numeric
+codebooks, the remaining ACELP and TCX excitation processing, bandwidth
+extension, stereo synthesis, and conformance testing. The Rust executable is
+a local development tool outside the desktop codec registry and release build.
+
+## Local reference encoder and decoder
 
 The build uses the 3GPP TS 26.304 floating-point reference codec to produce
 standalone command-line tools for raw AMR-WB+ files. It uses the official
