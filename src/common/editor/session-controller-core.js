@@ -5,6 +5,7 @@ import { AUDIO_EDITOR_PROJECT_CURRENT_SCHEMA_VERSION } from './project-schema-ve
 import { collectSessionRetentionRoots, collectSessionLinkedOriginalSourceReferences, collectSessionStorageKeys } from './session-retention-index.ts';
 import { createProjectActivationReservations, projectHistoryChangedError } from './session-activation.js';
 import { adoptImmutableHistory, clone, createHistory, nonEmptyString, normalizeProject, positiveInteger, validateProject } from './session-history.js';
+import { deferSessionClipboardSnapshot } from './session-clipboard-codec.ts';
 import { normalizeTab, countsFor, countsObject, releasedBetween } from './session-controller-support.js';
 
 /**
@@ -365,7 +366,7 @@ export function createAudioEditorSessionControllerCore(options = {}, owner) {
 
 	function getSnapshot(fresh = false) {
 		if (!fresh && snapshotCache) return snapshotCache;
-		const snapshot = {
+		const snapshot = deferSessionClipboardSnapshot({
 			schemaVersion: owner.schemaVersion,
 			activeProjectId,
 			tabs: tabs.map((tab) => {
@@ -383,10 +384,10 @@ export function createAudioEditorSessionControllerCore(options = {}, owner) {
 					metadata: freezeProjectFeatureReportMetadata(clone(tab.metadata)),
 				};
 			}),
-			clipboard: clone(clipboard),
+			clipboard,
 			sourceReferenceCounts: countsObject(countsFor(tabs, clipboard, owner.collectSources)),
 			disposed,
-		};
+		});
 		if (!fresh) snapshotCache = snapshot;
 		return snapshot;
 	}
