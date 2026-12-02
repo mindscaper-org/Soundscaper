@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { build } from 'esbuild';
+import { editorFixtureMidiAssets } from './helpers/editor-fixture-midi-assets.js';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { bundledLightscaperEditorCopyForLocale } from '../../src/common/i18n/lightscaper-editor-copy.ts';
@@ -138,7 +139,7 @@ export async function observe(ids) {
 }
 `;
 	const program = await build({ stdin: { contents, resolveDir: fileURLToPath(new URL('../../', import.meta.url)), sourcefile: 'repair-batch-rename-current-native.js' },
-		bundle: true, write: false, format: 'esm', platform: 'browser', external: ['module'] });
+		bundle: true, write: false, format: 'esm', platform: 'browser', external: ['module', ...editorFixtureMidiAssets] });
 	expect(program.outputFiles).toHaveLength(1);
 	await page.route(`**${PROGRAM}`, route => route.fulfill({ contentType: 'text/javascript', body: program.outputFiles[0].text }));
 }

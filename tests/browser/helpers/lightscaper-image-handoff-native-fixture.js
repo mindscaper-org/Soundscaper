@@ -2,6 +2,7 @@
 
 import { test as base } from './browser-context-fixture.ts';
 import { build } from 'esbuild';
+import { editorFixtureMidiAssets } from './editor-fixture-midi-assets.js';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -359,7 +360,7 @@ export async function compileNativeImageHandoffScript(name, entry) {
 	const preludeUrl = Object.freeze({ kind: 'macro-prelude-url' });
 	const result = await build({ entryPoints: [entry], outfile, bundle: true, write: false,
 		format: 'esm', platform: 'browser', sourcemap: 'external', loader: { '.woff': 'dataurl', '.woff2': 'dataurl' },
-		assetNames: '[name]-[hash]', publicPath: assetPrefix,
+		assetNames: '[name]-[hash]', publicPath: assetPrefix, external: [...editorFixtureMidiAssets],
 		plugins: [{ name: 'native-fixture-pffft-node-import', setup(bundle) {
 			// Reuse the maintained exact-vendor boundary. Retain its unreachable
 			// Node-only import without manufacturing a mapped runtime module.

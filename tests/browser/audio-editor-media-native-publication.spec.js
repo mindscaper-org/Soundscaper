@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './helpers/browser-coverage-fixture.js';
 import { build } from 'esbuild';
+import { editorFixtureMidiAssets } from './helpers/editor-fixture-midi-assets.js';
 import { fileURLToPath } from 'node:url';
 import { authoredWildcardResponseHeaders } from '../../scripts/lib/static-response-headers.mjs';
 import { installNativeOpfsWorkerCompanion, assertNativeOpfsWorkerExecution } from './helpers/native-opfs-worker-companion.ts';
@@ -20,7 +21,7 @@ for (const [mode, expected] of Object.entries(CASES)) test(`native whole-Blob me
 	test.skip(browserName === 'webkit', 'Native OPFS/sync-worker qualification is maintained for Chromium and Firefox; WebKit has separate IndexedDB fallback coverage.');
 	await installNativeOpfsWorkerCompanion(page);
 	const bundle = await build({ entryPoints: [fileURLToPath(new URL('../helpers/video-storage-native-publication-fixture.ts', import.meta.url))],
-		bundle: true, write: false, format: 'esm', platform: 'browser', external: ['module'] });
+		bundle: true, write: false, format: 'esm', platform: 'browser', external: ['module', ...editorFixtureMidiAssets] });
 	const headers = authoredWildcardResponseHeaders();
 	await page.route(new RegExp(`${ROOT}/(?:index\\.html|entry\\.js)$`, 'u'), async route => {
 		const html = route.request().url().endsWith('/index.html');
