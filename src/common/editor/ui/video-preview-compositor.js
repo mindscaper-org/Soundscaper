@@ -513,7 +513,7 @@ export class VideoPreviewCompositor {
 		return Object.freeze({ width, height, rgba });
 	}
 
-	dispose() {
+	dispose({ loseContext = true } = {}) {
 		if (this.disposed) return;
 		this.disposed = true;
 		this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
@@ -527,7 +527,7 @@ export class VideoPreviewCompositor {
 		disposeVideoPreviewCompositionBlendRuntime(this.gl, this.compositionBlend);
 		disposeVideoGlobalDevelopGpu(this.gl);
 		this.gl.deleteShader(this.vertexShader);
-		this.gl.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+		if (loseContext && !this.gl.isContextLost()) this.gl.getExtension?.('WEBGL_lose_context')?.loseContext?.();
 	}
 }
 

@@ -6,6 +6,7 @@ import { aggregateScapeErrors } from '../../scape/abort.ts';
 const CHECK_ABORT = AbortSignal.prototype.throwIfAborted;
 const ABORTED = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted')!.get!;
 const REASON = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'reason')!.get!;
+const effectCanvases = new WeakMap<Document, { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext }>();
 
 /** Frame's admitted, privately copied bytes enter the maintained effect target,
  * without passing through canvas image upload or premultiplied composition. */
@@ -13,13 +14,21 @@ export async function renderVideoPreviewStraightRgba(
 	frame: UnifiedExactRenderRgbaFrameV13, effects: readonly unknown[], signal: AbortSignal,
 ): Promise<UnifiedExactRenderRgbaFrameV13> {
 	Reflect.apply(CHECK_ABORT, signal, []);
-	if (!globalThis.document?.createElement) throw new Error('Selected finishing browser effects are unavailable outside a WebGL2 document.');
+	const owner = globalThis.document;
+	if (!owner?.createElement) throw new Error('Selected finishing browser effects are unavailable outside a WebGL2 document.');
 	const [backend, entry] = await Promise.all([
 		import('./video-preview-compositor.js'), import('./video-preview-entry-effects.js'),
 	]);
 	Reflect.apply(CHECK_ABORT, signal, []);
-	const canvas = document.createElement('canvas'); canvas.width = frame.width; canvas.height = frame.height;
-	const compositor = backend.createVideoPreviewCompositor(canvas), gl = compositor.gl as WebGL2RenderingContext;
+	// This draw and its cleanup are synchronous. Reuse the detached context to
+	// keep a stream of slider updates within the browser's WebGL context limit.
+	const existing = effectCanvases.get(owner);
+	const canvas = existing && !existing.gl.isContextLost() ? existing.canvas : owner.createElement('canvas');
+	canvas.width = frame.width;
+	canvas.height = frame.height;
+	const compositor = backend.createVideoPreviewCompositor(canvas);
+	const gl = compositor.gl as WebGL2RenderingContext;
+	effectCanvases.set(owner, { canvas, gl });
 	let texture: WebGLTexture | null = null;
 	let pixels: Uint8Array<ArrayBuffer> | null = null, failed = false, failure: unknown;
 	try {
@@ -46,7 +55,11 @@ export async function renderVideoPreviewStraightRgba(
 	} catch (error) { failed = true; failure = error; }
 	finally {
 		const cleanup: unknown[] = [];
-		for (const release of [() => { if (texture) gl.deleteTexture(texture); }, () => { compositor.dispose(); }, () => { canvas.remove(); }]) {
+		for (const release of [
+			() => { if (texture) gl.deleteTexture(texture); },
+			() => { gl.useProgram(null); compositor.dispose({ loseContext: false }); },
+			() => { canvas.width = 1; canvas.height = 1; },
+		]) {
 			try { release(); } catch (error) { cleanup.push(error); }
 		}
 		if (cleanup.length) {
