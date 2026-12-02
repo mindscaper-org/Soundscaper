@@ -17,6 +17,10 @@ const prepared = new WeakMap<BaseAudioContext, Map<string, Entry>>();
 const nodes = new WeakMap<AudioNode, Entry>();
 const preparing = new WeakMap<BaseAudioContext, Promise<void>>();
 
+export function ensureAiDenoiseWorklet(context: BaseAudioContext): Promise<void> {
+	return worklet.ensure(context);
+}
+
 /** Open, authenticate and measure inference before the transport schedules audio. */
 export async function prepareAiDenoise(context: BaseAudioContext, project: EngineProject,
 	options: Readonly<{ trackId?: unknown; includeMaster?: boolean }> = {},
@@ -40,7 +44,7 @@ async function prepareOwned(context: BaseAudioContext, project: EngineProject,
 	if (!('scapeDesktop' in globalThis) && !('soundscaperDesktop' in globalThis)) {
 		throw new Error('Real-time AI denoising requires the desktop app and DPDFNet2 installed in Model Manager.');
 	}
-	await worklet.ensure(context);
+	await ensureAiDenoiseWorklet(context);
 	const selected = new Set<string>();
 	try {
 		for (const { rack, effect } of effects) {

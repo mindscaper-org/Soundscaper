@@ -15,35 +15,38 @@ test.describe('audio editor task progress', () => {
 	registerAudioEditorHooks();
 
 	test('announces blocking work in a dialog and removes it after completion', async ({ page }) => {
-		const editor = await bootEditor(page, '/embed/en/');
-		await editor.evaluate((root) => {
-			globalThis.__taskProgressEvents = [];
-			new MutationObserver(() => {
-				const progress = root.querySelector('[data-editor-task-progress]');
-				if (!progress) return;
-				const bar = progress.querySelector('[role="progressbar"]');
-				globalThis.__taskProgressEvents.push({
-					modal: Boolean(progress.closest('[role="dialog"][aria-modal="true"]')),
-					kind: progress.getAttribute('data-editor-task-progress'),
-					indeterminate: progress.hasAttribute('data-indeterminate'),
-					role: bar?.getAttribute('role'),
-					value: bar?.getAttribute('aria-valuenow'),
-				});
-			}).observe(root, { attributes: true, childList: true, subtree: true });
+		await page.addInitScript(() => {
+			globalThis.__releaseImportFile = {};
+			const gates = new Map(['first.wav', 'second.wav'].map(name => [
+				name, new Promise(resolve => { globalThis.__releaseImportFile[name] = resolve; }),
+			]));
+			const slice = File.prototype.slice;
+			File.prototype.slice = function (...args) {
+				const part = slice.apply(this, args);
+				const gate = gates.get(this.name);
+				if (gate && part.size > 4096) {
+					const read = part.arrayBuffer.bind(part);
+					part.arrayBuffer = async () => { await gate; return read(); };
+				}
+				return part;
+			};
 		});
+		const editor = await bootEditor(page, '/embed/en/');
+		await editor.locator('[data-import-input]').setInputFiles([
+			{ ...longTone, name: 'first.wav' }, { ...longTone, name: 'second.wav' },
+		]);
+		const dialog = editor.getByRole('dialog', { name: 'Importing audio', exact: true });
+		const progress = dialog.getByRole('progressbar', { name: 'Importing audio' });
+		await expect(dialog).toHaveAttribute('aria-modal', 'true');
+		await expect(dialog.getByRole('status')).toHaveText('Importing file 1 of 2');
+		await expect(progress).toHaveAttribute('aria-valuenow', '0');
+		await page.evaluate(() => { globalThis.__releaseImportFile['first.wav'](); });
+		await expect(dialog.getByRole('status')).toHaveText('Importing file 2 of 2');
+		await expect(progress).toHaveAttribute('aria-valuenow', '50');
+		await page.evaluate(() => { globalThis.__releaseImportFile['second.wav'](); });
 
-		await editor.locator('[data-import-input]').setInputFiles([longTone]);
 		await expect(editor.locator('[data-status]')).toHaveAttribute('data-state', 'success', { timeout: 20_000 });
-		const events = await page.evaluate(() => globalThis.__taskProgressEvents);
-		expect(events.some((event) => (
-			event.kind === 'import'
-			&& event.modal
-			&& event.indeterminate
-			&& event.role === 'progressbar'
-			&& event.value === null
-		))).toBe(true);
-		await expect(editor.locator('[data-editor-task-progress]')).toHaveCount(0);
-		await expect(editor.locator('[data-task-progress-dialog]')).toHaveCount(0);
+		await expect(dialog).toHaveCount(0);
 	});
 
 	test('keeps a non-blocking project save in a toast while the status bar is hidden', async ({ page }) => {

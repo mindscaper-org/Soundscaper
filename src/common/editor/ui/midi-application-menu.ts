@@ -17,12 +17,13 @@ export function createMidiTrackMenuItems(context: MidiMenuContext, add: () => un
 
 export function createMidiExportMenuItems(
 	context: MidiMenuContext & { readonly midiAvailable: boolean },
-	actions: Readonly<{ midi: () => unknown; allegro: () => unknown }>,
+	actions: Readonly<{ midi: () => unknown; mappedMidi: () => unknown; allegro: () => unknown }>,
 ) {
 	if (context.productId !== 'soundscaper') return [];
 	const copy = resolveMidiCopy(context.copy);
 	return [
 		{ id: 'midi-export-file', label: copy.exportMidi, preserveLabel: true, disabled: context.blocked || !context.midiAvailable, onClick: actions.midi },
+		{ id: 'midi-export-channel-map', label: copy.exportMappedMidi, preserveLabel: true, disabled: context.blocked || !context.midiAvailable, onClick: actions.mappedMidi },
 		{ id: 'allegro-export-file', label: copy.exportAllegro, preserveLabel: true, disabled: context.blocked || !context.midiAvailable, onClick: actions.allegro },
 	];
 }

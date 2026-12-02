@@ -7,6 +7,7 @@ import {
 	BUNDLED_ORBITAMP_FACTORY_PATH, BUNDLED_ORBITAMP_PATH, ORBITAMP_FETCHCONTENT,
 	bundledNativePlugins, isOrbitAmpFactoryFile,
 } from '../../desktop/bundled-native-plugins.ts';
+import { stageBundledVst3 } from './bundled-vst3-staging.ts';
 
 interface Options {
 	readonly target: string;
@@ -29,11 +30,12 @@ export function createBundledOrbitAmpBuildPlan(options: Options) {
 		? ['-A', options.target === 'win-arm64' ? 'ARM64' : 'x64', '-DCMAKE_SYSTEM_VERSION=10.0.26100',
 			'-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded']
 		: [];
-	const sdk = options.target === 'mac-arm64'
+	const macArm64 = options.target === 'mac-arm64';
+	const sdk = macArm64
 		? ['-DCMAKE_OSX_ARCHITECTURES=arm64', `-DCMAKE_OSX_SYSROOT=${absolute(options.macosSdkPath)}`]
 		: [];
 	return Object.freeze({
-		source, build,
+		target: options.target, source, build,
 		upstream: absolute(options.sourceRoots['orbit-amp']),
 		clapSources: Object.freeze([
 			Object.freeze([absolute(options.sourceRoots['orbit-clap-extensions']), clap] as const),
@@ -44,7 +46,8 @@ export function createBundledOrbitAmpBuildPlan(options: Options) {
 			`-DFETCHCONTENT_SOURCE_DIR_CLAP-JUCE-EXTENSIONS=${clap}`, '-DFETCHCONTENT_FULLY_DISCONNECTED=ON',
 			'-DCMAKE_BUILD_TYPE=Release', '-DORBITAMP_COPY_PLUGIN=OFF', '-DORBITAMP_DEV_FACTORY=OFF',
 			'-DORBITAMP_NAM_CORE_SRC=', '-DORBITAMP_NAMZ_SRC=']),
-		buildArguments: Object.freeze(['--build', build, '--config', 'Release', '--target', 'OrbitAmp_VST3', '--parallel', '2']),
+		buildArguments: Object.freeze(['--build', build, '--config', 'Release', '--target', 'OrbitAmp_VST3',
+			'--parallel', macArm64 ? '1' : '2']),
 		output: join(build, 'OrbitAmp_artefacts', 'Release', 'VST3', 'OrbitAmp.vst3'),
 		factory: join(build, 'Factory'),
 		binary: join(install, 'runtime', plugin.binaryPath),
@@ -111,7 +114,11 @@ export function executeBundledOrbitAmpBuild(plan: ReturnType<typeof createBundle
 		if (result.error) throw result.error;
 		if (result.status !== 0) throw new Error(`OrbitAmp VST3 build failed (${result.status}).`);
 	}
-	cpSync(plan.output, plan.destination, { recursive: true });
+	stageBundledOrbitAmp(plan);
+}
+
+export function stageBundledOrbitAmp(plan: ReturnType<typeof createBundledOrbitAmpBuildPlan>): void {
+	stageBundledVst3(plan.output, plan.destination, plan.target);
 	if (!lstatSync(plan.binary).isFile()) throw new Error('OrbitAmp built without the target VST3 binary.');
 	stageOrbitAmpFactory(plan.factory, plan.factoryDestination);
 }

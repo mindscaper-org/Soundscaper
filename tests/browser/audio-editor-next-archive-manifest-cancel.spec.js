@@ -39,7 +39,7 @@ test('native checksum export cancellation preserves its report for a successful 
 	// An exact retained-archive copy has readable bytes even on the native
 	// streaming save route, so its checksums remain available for later work.
 	await chooseExportProjectFileAction(page, editor);
-	await expect(editor.locator('[data-status]')).toContainText('All changes saved locally');
+	await expect(editor.locator('[data-status]')).toContainText('All changes saved');
 	await chooseNestedCommandAction(page, editor, 'File', ['Project management', 'Save archive checksums']);
 	await expect.poll(() => page.evaluate(() => globalThis.__manifestRequests.filter(request => request.purpose === 'report').length)).toBe(1);
 	await expect(editor.locator('[data-status]')).not.toContainText('Archive checksums saved');

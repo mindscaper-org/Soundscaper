@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { addMidiNote } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction } from './audio-editor-test-helpers.js';
 
 test('finishing an earlier MIDI note publication keeps the newer held drag preview',async({page})=>{
@@ -15,7 +16,7 @@ test('finishing an earlier MIDI note publication keeps the newer held drag previ
 	await chooseNestedCommandAction(page,editor,'Tracks',['Add new track','MIDI track (beta)']);
 	await chooseNestedCommandAction(page,editor,'Window',['Piano roll (beta)']);
 	const panel=editor.getByLabel('Piano roll (beta)',{exact:true});
-	await panel.getByRole('button',{name:'Add note',exact:true}).click();
+	await addMidiNote(panel);
 	const note=panel.locator('.note-rect[data-note-id="1"]');await expect(note).toBeVisible();
 	let box=await note.boundingBox();expect(box).not.toBeNull();
 	let x,y;

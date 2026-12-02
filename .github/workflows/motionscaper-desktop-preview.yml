@@ -88,7 +88,7 @@ jobs:
           MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
       - name: Build own installer formats without publishing
         run: >-
-          bash scripts/ci-electron-builder.sh --config electron-builder.config.cjs
+          bash scripts/ci-electron-builder.sh --config config/electron/electron-builder.config.cjs
           --config.directories.output=release/motionscaper-preview/motionscaper
           --${{ matrix.target.platform }} --${{ matrix.target.arch }} --publish never
         env:

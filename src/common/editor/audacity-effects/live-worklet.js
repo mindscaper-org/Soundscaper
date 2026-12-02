@@ -7,6 +7,7 @@ import { createAudacityLiveProcessor } from './live.js';
 import { initializePffft, isPffftReady } from '../pffft.js';
 import { IdleEffectGate } from '../idle-effect-processing.ts';
 import { idleEffectHoldFrames } from '../idle-effect-policy.ts';
+import { EffectPlaybackRun, effectPlaybackRunParameter } from '../effect-playback-run.ts';
 
 export const AUDACITY_LIVE_WORKLET_NAME = 'kw-audacity-live-effect';
 
@@ -25,6 +26,8 @@ const ProcessorBase = globalThis.AudioWorkletProcessor || class {
 };
 
 export class AudacityLiveEffectProcessor extends ProcessorBase {
+	static get parameterDescriptors() { return [effectPlaybackRunParameter]; }
+
 	constructor(options = {}) {
 		super();
 		const settings = options.processorOptions || {};
@@ -35,6 +38,12 @@ export class AudacityLiveEffectProcessor extends ProcessorBase {
 		this.idle = new IdleEffectGate(sampleRate,
 			idleEffectHoldFrames(this.effectType, this.params, sampleRate), () => this.processor.reset());
 		this.processor = null;
+		this.playback = new EffectPlaybackRun(() => this.#reset(), (inputs, output, frames) => {
+			if (!this.idle.before(inputs, output, frames)) return;
+			this.processor.process(inputs[0] || [], output, inputs[1] || []);
+			this.idle.after(output, frames);
+			this.#reportAnalysis();
+		});
 		this.analysisWindow = null;
 		this.analysisSequence = 0;
 		this.analysisFramesPerReport = Math.max(1, Math.round(
@@ -69,18 +78,15 @@ export class AudacityLiveEffectProcessor extends ProcessorBase {
 		}
 	}
 
-	process(inputs, outputs) {
+	process(inputs, outputs, parameters) {
 		const output = outputs[0] || [];
 		if (!this.processor) {
 			for (const channel of output) channel.fill(0);
 			return true;
 		}
 		try {
-			if (!this.idle.before(inputs, output, output[0]?.length || 0)) return true;
-			this.processor.process(inputs[0] || [], output, inputs[1] || []);
-			this.idle.after(output, output[0]?.length || 0);
+			this.playback.process(inputs, output, parameters?.playbackRun);
 			this.lastError = null;
-			this.#reportAnalysis();
 			return true;
 		} catch (error) {
 			for (const channel of output) channel.fill(0);
@@ -106,7 +112,7 @@ export class AudacityLiveEffectProcessor extends ProcessorBase {
 				this.idle.wake(idleEffectHoldFrames(this.effectType, this.params, this.sampleRate));
 			}
 			else if (message.type === 'noise-profile') this.processor.setNoiseProfile(message.profile);
-			else if (message.type === 'reset') { this.processor.reset(); this.analysisWindow = null; }
+			else if (message.type === 'reset') this.#reset();
 			else return;
 			this.idle.wake();
 			this.lastError = null;
@@ -118,6 +124,11 @@ export class AudacityLiveEffectProcessor extends ProcessorBase {
 				message: error instanceof Error ? error.message : String(error),
 			});
 		}
+	}
+	#reset() {
+		this.processor.reset();
+		this.idle.wake();
+		this.analysisWindow = null;
 	}
 
 	#reportAnalysis() {

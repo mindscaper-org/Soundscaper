@@ -109,7 +109,7 @@ export const DESKTOP_SMOKE_EXPECTED_BRIDGE = Object.freeze([
 	'runDesktopAudioCodecOperation', 'runDesktopAudioCodecStreamCommand',
 	'runNativePluginOffline',
 	'runWindowAction',
-	'scanNativePlugins',
+	'scanNativePlugins', 'scapeFiles',
 	'selectNativePluginInstallation',
 	'setLocale',
 	'setNativeAudioHelperEnabled',

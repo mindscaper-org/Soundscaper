@@ -146,6 +146,24 @@ test('replacement edits and inserted rows sharing a disk reference import and ad
 	assert.equal(f.history.undoStack.length, 1);
 });
 
+test('spreadsheet progress counts distinct source files across references', async () => {
+	const f = fixture();
+	const voice = new File(['audio'], 'voice.wav', { type: 'audio/wav' });
+	const music = new File(['audio'], 'music.wav', { type: 'audio/wav' });
+	const progress: unknown[] = [];
+	f.setImportHook(() => {
+		const snapshot = f.taskProgress.getSnapshot();
+		progress.push([snapshot?.detail, snapshot?.value]);
+	});
+	await f.paste('sheet', [], [
+		{ source: 'first', position: '1', duration: '1' },
+		{ source: 'alias', position: '2', duration: '1' },
+		{ source: 'second', position: '3', duration: '1' },
+	], [{ reference: 'first', file: voice }, { reference: 'alias', file: voice }, { reference: 'second', file: music }]);
+	assert.deepEqual(progress, [['Importing file 1 of 2', 0], ['Importing file 2 of 2', 0.5]]);
+	assert.equal(f.taskProgress.getSnapshot(), null);
+});
+
 test('invalid replacement edits fail before importing and invalid final bounds discard staged media', async () => {
 	const f = fixture();
 	const file = new File(['audio'], 'Replacement.wav', { type: 'audio/wav' });

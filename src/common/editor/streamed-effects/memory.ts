@@ -16,7 +16,7 @@ export function streamedEffectPeakBytes(effects: readonly StreamedEffectStep[], 
 		}
 		if (effect.type === 'audacity-compressor' || effect.type === 'audacity-limiter') bytes += Math.ceil(sampleRate * Number(params.lookaheadMs) / 1000) * (channels * 4 + 24);
 		if (effect.type === 'audacity-limiter' && params.limitTruePeaks) bytes += STREAMED_EFFECT_CHUNK_FRAMES * TRUE_PEAK_FACTOR * (channels * 12 + 24);
-		if (effect.type === 'audacity-loudness-normalization') bytes += channels * (Math.ceil(sampleRate * .4) * 8 + 65536 * 4);
+		if (effect.type === 'audacity-loudness-normalization') bytes += channels * (Math.ceil(sampleRate * .4) * 8 + (65_536 + 2_048) * 4);
 		if (effect.type === 'audacity-auto-duck') bytes += Math.ceil(sampleRate * (Number(params.maximumPause) + Number(params.outerFadeDown) + Number(params.outerFadeUp) + Number(params.innerFadeUp))) * (channels * 4 + 32);
 		if (effect.type === 'audacity-reverb') bytes += channels * sampleRate * 8;
 		if (effect.type === 'audacity-distortion' && params.dcBlock) bytes += channels * Math.ceil(sampleRate / 20) * 8;

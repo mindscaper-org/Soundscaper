@@ -36,7 +36,27 @@ export function writeInterleavedFloat32Pcm(
 		const samples = new Float32Array(destination.buffer, destination.byteOffset,
 			Math.floor(destination.byteLength / Float32Array.BYTES_PER_ELEMENT));
 		let offset = destinationFrameOffset * channelCount;
-		if (options.nonFinite === 'preserve') {
+		const preserve = options.nonFinite === 'preserve';
+		if (channelCount === 1) {
+			const mono = channels[0]!;
+			for (let frame = 0; frame < frameCount; frame += 1) {
+				const sample = mono[frame]!;
+				samples[offset++] = preserve || Number.isFinite(sample) ? sample : 0;
+			}
+			return;
+		}
+		if (channelCount === 2) {
+			const left = channels[0]!;
+			const right = channels[1]!;
+			for (let frame = 0; frame < frameCount; frame += 1) {
+				const leftSample = left[frame]!;
+				samples[offset++] = preserve || Number.isFinite(leftSample) ? leftSample : 0;
+				const rightSample = right[frame]!;
+				samples[offset++] = preserve || Number.isFinite(rightSample) ? rightSample : 0;
+			}
+			return;
+		}
+		if (preserve) {
 			for (let frame = 0; frame < frameCount; frame += 1) {
 				for (let channel = 0; channel < channelCount; channel += 1) {
 					samples[offset++] = channels[channel]![frame]!;

@@ -9,6 +9,7 @@ import { createRiffCartChunk } from './cart-metadata.ts';
 
 const UINT32_MAX = 0xffff_ffff;
 const MAX_SAFE_INTEGER_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+const LITTLE_ENDIAN = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1;
 
 /**
  * Encode channel-aligned PCM samples as a complete WAV file.
@@ -132,13 +133,17 @@ export function createWavStreamEncoder(options) {
 		}
 
 		const encoded = new Uint8Array(frameLength * channelCount * bytesPerSample);
-		const view = new DataView(encoded.buffer);
-		let byteOffset = 0;
-		for (let frame = 0; frame < frameLength; frame += 1) {
-			for (let channel = 0; channel < channelCount; channel += 1) {
-				const original = sourceChannels[channel][frame];
-				const sample = float ? finiteSample(original) : clampSample(original);
-				byteOffset = writeSample(view, byteOffset, sample, bitDepth, quantizerScale, float, dither, random, channel, ditherState);
+		if (LITTLE_ENDIAN && bitDepth === 16 && dither === 'none') {
+			writeUnditheredInt16(new Int16Array(encoded.buffer), sourceChannels, frameLength);
+		} else {
+			const view = new DataView(encoded.buffer);
+			let byteOffset = 0;
+			for (let frame = 0; frame < frameLength; frame += 1) {
+				for (let channel = 0; channel < channelCount; channel += 1) {
+					const original = sourceChannels[channel][frame];
+					const sample = float ? finiteSample(original) : clampSample(original);
+					byteOffset = writeSample(view, byteOffset, sample, bitDepth, quantizerScale, float, dither, random, channel, ditherState);
+				}
 			}
 		}
 
@@ -414,6 +419,16 @@ function getChannels(input) {
 	}
 	if (!input || typeof input.length !== 'number') return [];
 	return Array.from(input);
+}
+
+function writeUnditheredInt16(target, channels, frameLength) {
+	let offset = 0;
+	for (let frame = 0; frame < frameLength; frame += 1) {
+		for (let channel = 0; channel < channels.length; channel += 1) {
+			const sample = clampSample(channels[channel][frame]);
+			target[offset++] = Math.min(0x7fff, Math.round(sample * 0x8000));
+		}
+	}
 }
 
 function writeSample(view, byteOffset, original, bitDepth, scale, float, dither, random, channel, ditherState) {

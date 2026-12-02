@@ -129,12 +129,13 @@ jobs:
           umask 077
           node scripts/provision-milestone-5-native-sources.mjs --soundscaper-professional \
             --root "$RUNNER_TEMP/soundscaper-professional-native-source-cache"
-          node scripts/provision-milestone-5-native-sources.mjs --check --soundscaper-professional \
-            --root "$RUNNER_TEMP/soundscaper-professional-native-source-cache"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: nightly-professional-native-source-cache
-          path: ${{ runner.temp }}/soundscaper-professional-native-source-cache
+          path: |
+            ${{ runner.temp }}/soundscaper-professional-native-source-cache/*/*.tar.gz
+            ${{ runner.temp }}/soundscaper-professional-native-source-cache/*/*.zip
+          compression-level: 0
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -153,8 +154,9 @@ jobs:
       && needs.nightly-test-targets.result == 'success'
       && needs.motionscaper-native-build.result == 'success'
       && needs.browser-sites.result == 'success'
+      && needs.professional-native-source.result == 'success'
       && needs.professional-native-build.result == 'success'
-    needs: [nightly-test-targets, browser-sites, professional-native-build, motionscaper-native-build]
+    needs: [nightly-test-targets, browser-sites, professional-native-source, professional-native-build, motionscaper-native-build]
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -175,7 +177,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           architecture: ${{ matrix.target.node_arch }}
-          cache: npm
+          package-manager-cache: false
           cache-dependency-path: package-lock.json
 
       - name: Set up native tooling
@@ -200,6 +202,18 @@ jobs:
         env:
           SOUNDSCAPER_DESKTOP_TARGET_PLATFORM: ${{ matrix.target.platform }}
           SOUNDSCAPER_DESKTOP_TARGET_ARCH: ${{ matrix.target.arch }}
+
+      - name: Download the verified professional-native source cache
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: nightly-professional-native-source-cache
+          path: ${{ runner.temp }}/nightly-professional-native-source-cache
+
+      - name: Restore and authenticate transferred native sources
+        shell: bash
+        run: >-
+          node scripts/provision-milestone-5-native-sources.mjs --restore-archives --soundscaper-professional
+          --root "$RUNNER_TEMP/nightly-professional-native-source-cache"
 
       - name: Download the same-revision authenticated native build result
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -248,6 +262,7 @@ jobs:
           SOUNDSCAPER_DESKTOP_TARGET_PLATFORM: ${{ matrix.target.platform }}
           SOUNDSCAPER_DESKTOP_TARGET_ARCH: ${{ matrix.target.arch }}
           SOUNDSCAPER_SOURCE_REVISION: ${{ github.sha }}
+          SOUNDSCAPER_M5_NATIVE_SOURCE_ROOT: ${{ runner.temp }}/nightly-professional-native-source-cache
           SOUNDSCAPER_VERIFY_ASSISTANCE_RUNTIMES: 'true'
           SOUNDSCAPER_ASSISTANCE_RUNTIME_HANDOFF_ROOT: ${{ github.workspace }}/.native-build/assistance-runtime-handoff
 
@@ -318,7 +333,7 @@ jobs:
           if [ "$hard" = "unlimited" ]; then ulimit -n 65536; else ulimit -n "$hard"; fi
           echo "File-descriptor limit for packaging: $(ulimit -n)"
           bash scripts/ci-electron-builder.sh \
-            --config electron-builder.nightly-tests.config.cjs \
+            --config config/electron/electron-builder.nightly-tests.config.cjs \
             --mac --${{ matrix.target.arch }} --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -327,11 +342,10 @@ jobs:
         if: runner.os != 'macOS'
         run: >-
           bash scripts/ci-electron-builder.sh
-          --config electron-builder.nightly-tests.config.cjs
+          --config config/electron/electron-builder.nightly-tests.config.cjs
           --${{ matrix.target.platform }} --${{ matrix.target.arch }} --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          SOUNDSCAPER_NIGHTLY_TESTS_PACKAGE_ARCH: ${{ matrix.target.arch }}
 
       - name: Upload nightly-with-tests package
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

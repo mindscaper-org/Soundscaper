@@ -33,7 +33,7 @@ test('revealing an audio clip through Search does not steal focus from later key
 	for (const decrement of [1, 2]) {
 		await page.keyboard.press('ArrowDown');
 		await expect(volume).toHaveValue(String(initial - decrement));
-		await expect(editor.getByText('All changes saved locally', { exact: true })).toBeVisible();
+		await expect(editor.getByText('All changes saved', { exact: true })).toBeVisible();
 		await expect(volume).toBeFocused();
 	}
 });

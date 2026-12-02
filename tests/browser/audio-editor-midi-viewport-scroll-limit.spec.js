@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
 
 test('piano-roll growth preserves the lower pitch scroll limit', async ({ page }) => {
@@ -9,7 +10,7 @@ test('piano-roll growth preserves the lower pitch scroll limit', async ({ page }
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const editorFields = panel.getByRole('group', { name: 'Note editor', exact: true });
-	await editorFields.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, editorFields.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const pitch = editorFields.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
 	await pitch.fill('0'); await pitch.press('Enter');
 	const grid = panel.locator('.kw-audio-editor__piano-roll-notes > [tabindex="0"]');

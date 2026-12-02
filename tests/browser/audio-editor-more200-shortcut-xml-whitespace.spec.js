@@ -8,6 +8,8 @@ test('a formatted full shortcut file reviews skips and applies its supported com
 	await chooseCommandAction(page, editor, 'Edit', 'Preferences');
 	const preferences = page.getByRole('dialog', { name: 'Editor preferences', exact: true });
 	await preferences.getByRole('tab', { name: /Keyboard shortcuts$/u }).click();
+	// Keep the imported command in view without rendering the entire keymap on save.
+	await preferences.getByRole('searchbox', { name: 'Search commands', exact: true }).pressSequentially('mono track');
 	const choosing = page.waitForEvent('filechooser');
 	await preferences.getByRole('button', { name: 'Import Audacity shortcuts', exact: true }).click();
 	await (await choosing).setFiles({ name: 'Full-shortcuts.xml', mimeType: 'application/xml', buffer: Buffer.from(largeAudacityShortcutXml(true)) });
@@ -15,7 +17,8 @@ test('a formatted full shortcut file reviews skips and applies its supported com
 	await expect(preferences.getByRole('button', { name: 'Import Audacity shortcuts', exact: true })).toBeEnabled({ timeout: 15_000 });
 	await expect(review.getByRole('status')).toHaveText('1 command ready to import; 900 skipped.');
 	await review.getByRole('button', { name: 'Apply shortcuts', exact: true }).click();
-	await expect(preferences.getByRole('status').filter({ hasText: 'Imported 1 command.' })).toBeVisible();
+	await expect(preferences.getByRole('status').filter({ hasText: 'Imported 1 command.' })).toBeVisible({ timeout: 15_000 });
+	await expect(review).toBeHidden();
 	await preferences.getByRole('button', { name: 'Close', exact: true }).last().click();
 	const tracks = editor.getByRole('group', { name: /, audio track$/u }); const before = await tracks.count();
 	await editor.getByRole('group', { name: 'Playhead', exact: true }).focus(); await page.keyboard.press('Alt+F10');

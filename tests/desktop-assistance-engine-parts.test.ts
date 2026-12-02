@@ -19,6 +19,7 @@ import { stageDesktopAssistanceRuntimeFamilies } from '../scripts/lib/desktop-as
 
 const sourceRevision = 'a'.repeat(40);
 const targetId = 'win-arm64';
+const buildKey = '1'.repeat(64);
 
 async function fixture(context: { after: (cleanup: () => Promise<void>) => void }) {
 	const root = await mkdtemp(join(tmpdir(), 'assistance-engine-parts-'));
@@ -113,6 +114,49 @@ test('engine assembly authenticates exact payloads before accepting an artifact'
 		if (damage === 'missing' || damage === 'symlink') await rm(binary);
 		if (damage === 'symlink') await symlink(join(dirname(dirname(binary)), 'whisper-cli.exe'), binary);
 		await assert.rejects(f.stage('whisper-cpp'), /authentication/u);
+	}
+});
+
+test('a verified engine cache hit binds the artifact to the current revision without building', async context => {
+	const f = await fixture(context);
+	const familyId = 'whisper-cpp';
+	const options = { familyId, targetId, sourceRevision, buildKey,
+		partRoot: join(f.partsRoot, familyId), cacheRoot: join(f.root, 'cache') };
+	const nextRevision = 'b'.repeat(40);
+	assert.equal(await buildDesktopAssistanceEnginePart(options, {
+		build: ({ runtimeRoot }) => f.payload(familyId, runtimeRoot),
+	}), false);
+	assert.equal(await buildDesktopAssistanceEnginePart({ ...options, sourceRevision: nextRevision }, {
+		build: async () => { throw new Error('A valid engine cache hit must skip compilation'); },
+	}), true);
+	const receipt = JSON.parse(await readFile(join(options.partRoot, 'result.json'), 'utf8')) as Record<string, unknown>;
+	assert.equal(receipt.sourceRevision, nextRevision);
+	assert.equal(receipt.builtFromRevision, sourceRevision);
+	await assert.rejects(f.stage(familyId, sourceRevision), /identity/u);
+	await f.stage(familyId, nextRevision);
+});
+
+test('an engine cache with changed inputs, damaged bytes, or an extra artifact rebuilds', async context => {
+	const familyId = 'llama-cpp';
+	for (const invalidation of ['inputs', 'bytes', 'extra'] as const) {
+		const f = await fixture(context);
+		const options = { familyId, targetId, sourceRevision, buildKey,
+			partRoot: join(f.partsRoot, familyId), cacheRoot: join(f.root, 'cache') };
+		let builds = 0;
+		const dependencies = { build: async ({ runtimeRoot }: { runtimeRoot: string }) => {
+			builds += 1;
+			return f.payload(familyId, runtimeRoot);
+		} };
+		await buildDesktopAssistanceEnginePart(options, dependencies);
+		if (invalidation === 'bytes') {
+			const binary = 'runtime/assistance/llama-cpp/b10509/win-arm64/gpu/llama-completion.exe';
+			await writeFile(join(options.partRoot, binary), 'damaged');
+		}
+		if (invalidation === 'extra') await writeFile(join(options.partRoot, 'unexpected.exe'), 'extra');
+		const currentKey = invalidation === 'inputs' ? '2'.repeat(64) : buildKey;
+		assert.equal(await buildDesktopAssistanceEnginePart({ ...options, buildKey: currentKey }, dependencies), false);
+		assert.equal(builds, 2, invalidation);
+		await f.stage(familyId);
 	}
 });
 

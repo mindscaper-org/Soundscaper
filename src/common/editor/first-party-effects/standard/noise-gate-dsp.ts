@@ -99,10 +99,13 @@ function createNoiseGateState({ sampleRate, channelCount, params = {} }: Options
 		get latencyFrames() { return latencyFrames; },
 		processBlock(input: readonly Float32Array[], output: readonly Float32Array[], frames: number) {
 			for (let frame = 0; frame < frames; frame += 1) {
-				let peak = 0;
+				let aboveThreshold = false;
 				if (linked) for (const channel of input) {
 					const sample = channel[frame];
-					if (Number.isFinite(sample)) peak = Math.max(peak, Math.abs(sample));
+					if (Number.isFinite(sample) && Math.abs(sample) >= threshold) {
+						aboveThreshold = true;
+						break;
+					}
 				}
 				if (!fixed || frequency > 0) for (const crossover of crossovers) crossover.tick();
 				for (let channel = 0; channel < channelCount; channel += 1) {
@@ -110,12 +113,12 @@ function createNoiseGateState({ sampleRate, channelCount, params = {} }: Options
 					const sanitized = Number.isFinite(sample) ? sample : 0;
 					const dry = latencyFrames > 0 ? history[channel][cursor] : sanitized;
 					if (latencyFrames > 0) history[channel][cursor] = sanitized;
-					const detector = linked ? peak : Math.abs(sanitized);
 					if (!linked || channel === 0) {
+						const open = linked ? aboveThreshold : Math.abs(sanitized) >= threshold;
 						// Keep hold relative to delayed audio, rather than ending it early by the preview window.
-						if (detector >= threshold) held[channel] = hold + latencyFrames;
-						const target = detector >= threshold || held[channel] > 0 ? 1 : floor;
-						if (detector < threshold && held[channel] > 0) held[channel] -= 1;
+						if (open) held[channel] = hold + latencyFrames;
+						const target = open || held[channel] > 0 ? 1 : floor;
+						if (!open && held[channel] > 0) held[channel] -= 1;
 						if (target > gains[channel]) {
 							if (opening[channel] === 0) openingGain[channel] = gains[channel];
 							opening[channel] += 1;

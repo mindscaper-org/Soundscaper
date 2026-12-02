@@ -24,7 +24,10 @@ export async function openMidiLibraryRenderer(data: MidiClipData, open: () => Pr
 			const next = Math.min(end, events[cursor]?.frame ?? end);
 			if (next > position) {
 				const start = frames - (end - position);
-				synth.render(output.map(plane => plane.subarray(start, start + next - position)));
+				const count = next - position;
+				synth.render(start === 0 && count === output[0]!.length
+					? [output[0]!, output[1]!]
+					: output.map(plane => plane.subarray(start, start + count)));
 				position = next;
 			}
 		}

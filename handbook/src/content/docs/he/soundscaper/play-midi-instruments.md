@@ -3,7 +3,7 @@ title: "השמעת MIDI דרך כלי נגינה"
 description: "בחרו סינתיסייזר לתווי MIDI והשאירו את הביצוע ניתן לעריכה."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","targetLocale":"he"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","targetLocale":"he"} -->
 
 בחרו סינתיסייזר לתווי MIDI והשאירו את הביצוע ניתן לעריכה.
 
@@ -14,13 +14,17 @@ diataxis: how-to
 ## שלבים
 
 1. בחרו **רצועות > הוספת רצועה חדשה > MIDI track (beta)** אם דרושה רצועה.
-2. פתחו **חלון > Piano roll (beta)**. הוסיפו תווים או בחרו חומר MIDI קיים.
-3. בחרו **Instrument**. עבור כלי מקורי, פתחו **Instrument settings** כדי לכוונן את הצליל ולשמור preset.
+2. פתח **חלון > Piano roll (beta)**. לחץ על מקום ריק ברשת כדי להוסיף תו. לחץ לחיצה ימנית על תו כדי להסיר אותו, או בחר אותו ולחץ **Delete**. גרור סרגל בשביל המהירות כדי לשנות את עוצמת הנגינה של תו.
+3. בחר **Instrument** מתחת ל-**אפקטים** בכותרת ערוץ ה-MIDI. עבור כלי נגינה מקורי, פתח **Instrument settings** כדי להתאים את הצליל ולשמור על הגדרה מראש.
 4. התחילו לנגן, בדקו את התווים ואת ההחזקה, ואז שמרו את הפרויקט ופתחו אותו מחדש.
 
 ## בדיקת התוצאה
 
 אתם אמורים לשמוע את הכלי שנבחר בעוד התווים נשארים ניתנים לעריכה ב-piano roll. הגדרות הכלי וה-presets אמורים לחזור בפתיחה מחדש כשהתוסף הנדרש מותקן.
+
+## ייצא עם ערוצי MIDI שונים
+
+בחר **קובץ > ייצוא אחר > Export MIDI with channel mapping** כדי להקצות את ערוץ הפלט עבור כל ערוץ בקובץ ה-MIDI. הניגון בפרויקט שומר על הקצאות הערוצים הקיימות.
 
 ## מגבלות ושחזור
 

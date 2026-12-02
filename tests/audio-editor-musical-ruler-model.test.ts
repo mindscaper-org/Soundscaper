@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { secondsToSampleFrame } from '../src/common/editor/timeline-time.ts';
 import {
 	createMusicalRulerTicks,
 	usesMusicalMapRuler,
@@ -142,4 +143,31 @@ test('large tempo and signature maps render together without cross-product scans
 	assert.ok(ticks.length > 1);
 	assert.ok(ticks.every((tick, index) => index === 0 || (tick.frame - ticks[index - 1]!.frame) / 48_000 >= 4));
 	assert.ok(elapsed < 750, `combined musical ruler generation took ${String(Math.round(elapsed))} ms`);
+});
+
+test('the musical ruler reads each sample-locked tempo boundary only once for both viewport endpoints', () => {
+	let positionReads = 0;
+	const events = Array.from({ length: 1_000 }, (_, index) => {
+		const position = secondsToSampleFrame(index * 2, 48_000);
+		return {
+			beat: { num: index * 4, den: 1 }, bpm: { num: 120, den: 1 },
+			get samplePosition() { positionReads++; return position; },
+		};
+	});
+	const tempoMap = { mode: 'sampleLocked' as const, events };
+	const ticks = createMusicalRulerTicks({ tempoMap, signatureMap: SIGNATURE_MAP,
+		sampleRate: 48_000, startFrame: 0, endFrame: 96_000 });
+	assert.deepEqual(ticks.map(({ frame }) => frame), [0, 24_000, 48_000, 72_000, 96_000]);
+	assert.ok(positionReads < 6_100, `read ${String(positionReads)} tempo positions`);
+});
+
+test('the musical ruler reuses meter lengths over runs of many bars', () => {
+	let meterReads = 0;
+	const signatureMap = { events: [{ bar: 0, numerator: 6, get denominator() { meterReads++; return 8; } },
+		{ bar: 500, numerator: 3, get denominator() { meterReads++; return 4; } }] };
+	const ticks = createMusicalRulerTicks({ tempoMap: { ...TEMPO_MAP, events: [TEMPO_MAP.events[0]!] },
+		signatureMap, sampleRate: 48_000, startFrame: 0, endFrame: 72_000 * 1_000 });
+	assert.equal(ticks.length, 4_501);
+	assert.equal(ticks.find(({ bar }) => bar === 500)?.frame, 36_000_000);
+	assert.ok(meterReads < 40, `read ${String(meterReads)} meter denominators`);
 });

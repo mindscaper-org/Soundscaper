@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { access, writeFile } from 'node:fs/promises';
+import { access, open, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import test from 'node:test';
 
@@ -120,5 +120,31 @@ test('a native multi-session model aggregates only its own bounded kernel profil
 		assert.deepEqual(await readAssistanceOnnxGpuProfileDirectoryV1(
 			dirname(profile.settings.profileFilePrefix), profile.settings.profileFilePrefix, 'WebGpuExecutionProvider',
 		), { gpuKernelCount: 2, cpuKernelCount: 1, processIds: [12345] });
+	} finally { await profile.dispose(); }
+});
+
+test('GPU proof reads long native traces and still requires the complete event array', async () => {
+	const profile = await createAssistanceOnnxGpuProfileV1();
+	const path = `${profile.settings.profileFilePrefix}_trace.json`;
+	const event = JSON.stringify({ ...kernel('WebGpuExecutionProvider'), pid: 12345 });
+	const session = JSON.stringify({ cat: 'Session', args: { detail: 'x'.repeat(8192) } });
+	const contents = Buffer.from(`${session},\r\n`.repeat(128));
+	try {
+		const file = await open(path, 'w');
+		try {
+			await file.writeFile(`[\r\n${event},\r\n`);
+			for (let block = 0; block < 65; block += 1) await file.writeFile(contents);
+			await file.writeFile(`${JSON.stringify(kernel('CPUExecutionProvider'))}\r\n]\r\n`);
+		} finally { await file.close(); }
+		assert.deepEqual(await profile.review('webgpu'), {
+			gpuKernelCount: 1, cpuKernelCount: 1, processIds: [12345],
+		});
+		const large = session.concat(',\n').repeat(130);
+		for (const suffix of [`${event},\n]\n`, `${event}\n`, `${event}\n]\n[\n`]) {
+			await writeFile(path, `[\n${large}${suffix}`);
+			await assert.rejects(profile.review('webgpu'), /profile/u);
+		}
+		await writeFile(path, `[\n${session.repeat(130)}\n]\n`);
+		await assert.rejects(profile.review('webgpu'), /record size bound/u);
 	} finally { await profile.dispose(); }
 });

@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { addNode, connect, getTransientNodes, releaseTransientNodes, setParam, type AudioNodeArray } from './audio-node-utils.ts';
-import { clipStart, getReversedBuffer } from './buffer-math.ts';
+import { clampFrame, clipStart, finite, getReversedBuffer } from './buffer-math.ts';
 import { scheduleClipGain } from './clip-gain.ts';
 import type { ClipSchedulePlan } from './clip-schedule-plan.ts';
-import { createClipGainChain } from './clip-scheduler-chunk-sources.ts';
+import { connectLiveClipGainChain, createClipGainChain } from './clip-scheduler-chunk-sources.ts';
 import type { AudioScheduledSourceNode } from './project-graph.ts';
 
 export interface PreparedBufferedClip {
@@ -31,8 +31,15 @@ export function prepareBufferedClip({
 	if (!plan.originalBuffer) throw new Error('A buffered clip requires its resident source.');
 	const transientNodes = getTransientNodes(allNodes);
 	const source = addNode(transientNodes, context.createBufferSource());
-	const chain = createClipGainChain(context, plan.trackInput, transientNodes);
-	const scheduledNodes = [source, chain.fadeInGain, chain.fadeOutGain, chain.clipGain];
+	const { clip, duration } = plan;
+	const needsGainChain = mode === 'offline' || finite(clip.gain, 1) !== 1 || clip.inverted
+		|| (Array.isArray(clip.envelope) && clip.envelope.length > 0)
+		|| clampFrame(clip.fadeInFrames, 0, duration) > 0 || clampFrame(clip.fadeOutFrames, 0, duration) > 0
+		|| plan.crossfadeInRanges.length > 0 || plan.crossfadeOutRanges.length > 0;
+	const chain = !needsGainChain ? null : mode === 'live'
+		? connectLiveClipGainChain(context, source, plan.trackInput, transientNodes)
+		: createClipGainChain(context, plan.trackInput, transientNodes);
+	const scheduledNodes = chain && mode === 'offline' ? [source, chain.fadeInGain, chain.fadeOutGain, chain.clipGain] : [source];
 	const buffer = plan.reversed ? getReversedBuffer(context, plan.originalBuffer, reversedBuffers) : plan.originalBuffer;
 	source.buffer = buffer;
 	if (plan.loopSourceStartFrame !== undefined && plan.loopSourceEndFrame !== undefined) {
@@ -40,7 +47,7 @@ export function prepareBufferedClip({
 		source.loopStart = plan.loopSourceStartFrame / buffer.sampleRate;
 		source.loopEnd = plan.loopSourceEndFrame / buffer.sampleRate;
 	}
-	connect(source, chain.input);
+	if (mode === 'offline' || !chain) connect(source, chain?.input ?? plan.trackInput);
 	const timelineRate = sampleRate * transportRate;
 	let startTime = 0;
 	let started = false;
@@ -48,8 +55,8 @@ export function prepareBufferedClip({
 		prepareStart(contextStartTime): void {
 			startTime = contextStartTime + (plan.segmentStart - fromFrame) / timelineRate;
 			setParam(source.playbackRate, plan.playbackRate * transportRate, startTime);
-			scheduleClipGain(chain.fadeInGain.gain, chain.fadeOutGain.gain, chain.clipGain.gain,
-				plan.clip, plan.relativeStart, plan.segmentEnd - clipStart(plan.clip), plan.duration, startTime, timelineRate, plan);
+			if (chain) scheduleClipGain(chain.fadeInGain.gain, chain.fadeOutGain.gain, chain.clipGain.gain,
+				clip, plan.relativeStart, plan.segmentEnd - clipStart(clip), duration, startTime, timelineRate, plan);
 		},
 		start(beforeStart): void {
 			beforeStart?.(startTime);
@@ -67,7 +74,8 @@ export function prepareBufferedClip({
 			}
 		},
 		cancelStartSchedule(time): void {
-			for (const param of [source.playbackRate, chain.fadeInGain.gain, chain.fadeOutGain.gain, chain.clipGain.gain]) param.cancelScheduledValues?.(time);
+			source.playbackRate.cancelScheduledValues?.(time);
+			if (chain) for (const node of [chain.fadeInGain, chain.fadeOutGain, chain.clipGain]) node.gain.cancelScheduledValues?.(time);
 		},
 		cancel(): void {
 			if (started) { try { source.stop(); } catch { /* Preserve the scheduling error. */ } }

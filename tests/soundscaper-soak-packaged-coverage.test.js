@@ -48,14 +48,13 @@ test('packaged soak seeds its locale before launching the product', async () => 
 	assert.ok(cleanup > runtime, 'a failed locale seed or launch must remove its isolated profile');
 });
 
-test('packaged soak follows the Project management submenu for project lifecycle commands', async () => {
+test('packaged soak follows the Project management submenu to rename a project', async () => {
 	const source = await readFile(new URL(
 		'../scripts/lib/soundscaper-soak-workflows.mjs',
 		import.meta.url,
 	), 'utf8');
 	assert.match(source, /chooseNestedMenu\(page, editor, 'File', \['Project management', 'Rename project'\]\)/u);
-	assert.match(source, /chooseNestedMenu\(page, editor, 'File', \['Project management', 'Local projects'\]\)/u);
-	assert.doesNotMatch(source, /chooseMenu\(page, editor, 'File', '(?:Rename project|Local projects)'\)/u);
+	assert.doesNotMatch(source, /chooseMenu\(page, editor, 'File', 'Rename project'\)/u);
 });
 
 test('packaged soak waits for desktop export completion before closing its dialog', async () => {

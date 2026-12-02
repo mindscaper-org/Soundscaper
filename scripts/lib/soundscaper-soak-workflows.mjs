@@ -10,6 +10,14 @@ import {
 } from './soundscaper-soak-media.mjs';
 import { createForeignScapeCustodyFixture } from './soundscaper-soak-scape-custody.mjs';
 
+/**
+ * @param {{
+ *   page: import('@playwright/test').Page,
+ *   target: 'browser' | 'desktop',
+ *   outputDirectory?: string,
+ *   restartRuntime?: ((options: { abrupt?: boolean }) => Promise<import('@playwright/test').Page>) | null,
+ * }} options
+ */
 export function createSoundscaperSoakWorkflowDriver({ page, target, outputDirectory, restartRuntime = null }) {
 	if (!page || typeof page.locator !== 'function' || !['browser', 'desktop'].includes(target)) {
 		throw new TypeError('Soak-debug workflows require a Playwright page and runtime target.');
@@ -25,7 +33,7 @@ export function createSoundscaperSoakWorkflowDriver({ page, target, outputDirect
 			'media-import': () => importTone(activePage, variant),
 			'edit-history': () => editUndoRedo(activePage),
 			'simulated-record-playback': () => recordAndPlay(activePage),
-			'autosave-reload': () => autosaveAndReload(activePage, target, restartPage),
+			'autosave-reload': () => autosaveAndReload(activePage, restartPage),
 			'interrupted-take-recovery': () => interruptedTakeRecovery(activePage, restartPage),
 			'wav-render': () => renderWav(activePage, target, outputRoot),
 			'foreign-project-custody': () => foreignProjectCustody(
@@ -36,7 +44,7 @@ export function createSoundscaperSoakWorkflowDriver({ page, target, outputDirect
 				activePage, variant, restartPage,
 			),
 			'desktop-persistent-delivery-recovery': () => persistentDeliveryRecovery(
-				activePage, target, variant, restartPage,
+				activePage, target, outputRoot, variant, restartPage,
 			),
 		};
 		const operation = operations[operationId];
@@ -137,31 +145,17 @@ async function recordAndPlay(page) {
 	return {};
 }
 
-async function autosaveAndReload(page, target, restartPage) {
-	let editor = await waitForEditor(page);
+async function autosaveAndReload(page, restartPage) {
+	const editor = await waitForEditor(page);
 	const projectId = await editor.getAttribute('data-project-id');
 	const trackCount = await editor.getAttribute('data-track-count');
 	const clipCount = await editor.getAttribute('data-clip-count');
 	await waitForSaved(editor);
-	if (target === 'browser') page = await restartPage({ abrupt: false });
-	else {
-		if (!projectId) throw new Error('Desktop project reopen requires its persisted identity.');
-		const projectName = `Soak autosave ${projectId.slice(-8)}`;
-		await renameProject(page, editor, projectName);
-		await waitForSaved(editor);
-		await chooseMenu(page, editor, 'File', 'Close project');
-		await waitForAttributeChange(editor, 'data-project-id', projectId, 30_000);
-		editor = await waitForEditor(page);
-		await chooseNestedMenu(page, editor, 'File', ['Project management', 'Local projects']);
-		const projects = page.getByRole('dialog', { name: 'Local projects', exact: true });
-		await projects.getByRole('button', {
-			name: new RegExp(`^${escapeRegExp(projectName)}(?:\\s|$)`, 'u'),
-		}).click();
-		await waitForAttribute(editor, 'data-project-id', projectId, 30_000);
-	}
-	editor = await waitForEditor(page);
-	const reopenedTrackCount = await editor.getAttribute('data-track-count');
-	const reopenedClipCount = await editor.getAttribute('data-clip-count');
+	const reopened = await waitForEditor(await restartPage({ abrupt: false }));
+	const reopenedId = await reopened.getAttribute('data-project-id');
+	if (reopenedId !== projectId) throw new Error('The saved project did not reopen as the active project.');
+	const reopenedTrackCount = await reopened.getAttribute('data-track-count');
+	const reopenedClipCount = await reopened.getAttribute('data-clip-count');
 	if (reopenedTrackCount !== trackCount || reopenedClipCount !== clipCount) {
 		throw new Error(`The autosaved project changed across reload (tracks ${String(trackCount)} to ${String(reopenedTrackCount)}, clips ${String(clipCount)} to ${String(reopenedClipCount)}).`);
 	}
@@ -295,12 +289,16 @@ async function streamedPlaybackDiagnostics(page, variant, restartPage) {
 	return { streamUnderrunFrames, streamedPlaybackObserved };
 }
 
-async function persistentDeliveryRecovery(page, target, variant, restartPage) {
+async function persistentDeliveryRecovery(page, target, outputDirectory, variant, restartPage) {
 	if (target !== 'desktop') throw new Error('Persistent delivery is a packaged-desktop workflow.');
 	let editor = await waitForEditor(page);
 	const projectId = await editor.getAttribute('data-project-id');
 	if (!projectId) throw new Error('Persistent delivery requires its persisted project identity.');
 	await renameProject(page, editor, `Soak delivery ${projectId.slice(-8)}`);
+	await waitForSaved(editor);
+	const previousOutputs = await outputNames(outputDirectory);
+	await chooseMenu(page, editor, 'File', 'Save project');
+	await waitForOutput(outputDirectory, previousOutputs, '.sscape', 60_000);
 	await waitForSaved(editor);
 	const presetName = `Soak WAV ${String(variant >>> 0)}`;
 	await chooseMenu(page, editor, 'File', 'Export audio');
@@ -401,7 +399,7 @@ async function outputNames(directory) {
 async function waitForOutput(directory, before, extension, timeout) {
 	const deadline = Date.now() + timeout;
 	while (Date.now() < deadline) {
-		for (const name of await readdir(directory)) {
+		for (const name of await outputNames(directory)) {
 			if (!before.has(name) && name.toLowerCase().endsWith(extension)) {
 				const path = resolve(directory, name);
 				if ((await stat(path)).size > 0) return path;

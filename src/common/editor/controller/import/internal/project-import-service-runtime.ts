@@ -38,9 +38,9 @@ import {
 } from '../../../timeline-annotation-riff-interchange.ts';
 import { scaleSampleFrame } from '../../../timeline-time.ts';
 import { createImportFileLimitFailures } from './import-file-limit-failures.ts';
+import { setImportFileProgress } from './import-file-progress.ts';
 import type { AudioEditorCommand } from '../../../commands/protocol.ts';
 import type { ProjectImportRuntime } from './project-import-runtime.ts';
-import type { EditorTaskProgressHandle } from '../../shared/task-progress.ts';
 export type { ProjectImportRuntime } from './project-import-runtime.ts';
 
 // Internal payloads are narrowed independently from the dependency contract.
@@ -63,14 +63,12 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		streamWavBlobPcm, stripExtension, switchProject, warnEnvelope,
 		taskProgress,
 	} = runtime;
-	let activeImportProgress: EditorTaskProgressHandle | null = null;
 	const importResultWithWarnings = createImportResultWithWarnings(copy);
 	const importIncrementalPcm = createIncrementalPcmImporter({
 		scheduleAudioDerivatives: runtime.scheduleAudioDerivatives,
 		SOURCE_CHUNK_FRAMES, activateStoredSource, commit, copy, createStableId,
 		getProject: requireProject, importResultWithWarnings, preflightStorage,
 		prepareImportedMediaCommand, projectSampleRate,
-		reportProgress: (value) => { activeImportProgress?.update?.(value); },
 		retireSourceChunkProvider, sourceBuffers, sourcePcmBytes, sourcePeaks, store,
 		streamAiffBlobPcm, streamWavBlobPcm, stripExtension, warnEnvelope,
 	});
@@ -84,7 +82,6 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		assertProject, captureProject, convertLegacyAupToProject, copy, createStableId,
 		decodeLegacyAupProject, formatLegacyAupWarning, generateWaveformPeaks, getProject,
 		peakCacheKey, persistDecodedLegacyAupProject, preflightStorage,
-		reportProgress: (value: number) => { activeImportProgress?.update?.(value); },
 		setStatus, sourceChunkFrames: SOURCE_CHUNK_FRAMES, store, stripExtension, switchProject,
 	});
 	const importLinkedAudio = createLinkedAudioImportAdmission({
@@ -114,27 +111,28 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 			return;
 		}
 		assertSingleLegacyAupProject(files, isLegacyAupFile, copy);
-		const progressTask = taskProgress?.begin?.('import', copy.importing, undefined, { key: 'importing' }) || null;
+		const legacyProject = files.find(isLegacyAupFile);
+		const progressKey = legacyProject ? 'aupImporting' : 'importing';
+		const progressTask = taskProgress?.begin?.('import', copy[progressKey], 0, { key: progressKey }) ?? null;
 		progressTask?.setCancellation?.(cancellation.abort);
-		activeImportProgress = progressTask;
 		const importing = claimImportBusyState(state);
 		publishDocumentSnapshot();
 		setLocalizedStatus(setStatus, copy, "importing");
 		let failures = 0; let successes = 0; const failureDetails: LocalizedImportFailure[] = [];
 		const webFileLimitFailures = createImportFileLimitFailures(cancellation.signal);
 		const notices: LocalizedImportNotice[] = []; let importQueue = files;
-		const progressFiles = files.filter((file: RuntimeValue) => !isLegacyBlockFile(file));
-		const totalBytes = Math.max(1, progressFiles.reduce((sum: number, file: RuntimeValue) => (
-			sum + Math.max(1, Number(file?.size) || 0)
-		), 0));
-		let completedBytes = 0; const legacyProject = files.find(isLegacyAupFile); let consumedLegacyFiles: Set<unknown> | null = null;
+		let legacyEnd = 0;
 		if (legacyProject) {
-			setImportFileProgress(legacyProject, completedBytes, totalBytes);
+			// Companion discovery happens during project import, before the loose-file queue is known.
+			legacyEnd = importOptions.legacyCompanionsOnly ? 1 : 1 / files.filter(file => !isLegacyBlockFile(file)).length;
+			progressTask?.setPhase(copy.aupImporting, { start: 0, end: legacyEnd, value: 0 }, { key: 'aupImporting' });
+			let consumedLegacyFiles: Set<unknown> | null = null;
 			try {
 				assertRequestedProjectCurrent?.();
 				const result = await importLegacyAudacityProject(
 					legacyProject,
-					files.filter((file: RuntimeValue) => file !== legacyProject && !isLegacyAupFile(file)), { signal: cancellation.signal, assertCurrent: assertRequestedProjectCurrent },
+					files.filter((file: RuntimeValue) => file !== legacyProject && !isLegacyAupFile(file)),
+					{ signal: cancellation.signal, assertCurrent: assertRequestedProjectCurrent, reportProgress: progressTask?.update },
 				);
 				if (getProject()?.id !== result.project?.id) throw new Error('The project changed during audio import.');
 				importOptions = legacyAupImportPlacement(importOptions, importSampleRate, projectSampleRate());
@@ -150,17 +148,17 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 				failures += 1; if (failureDetails.length < 3) failureDetails.push({ fileName: String(legacyProject.name), error });
 				handleError(error); webFileLimitFailures.collect(error);
 			}
-			activeImportProgress?.update?.(1);
-			completedBytes += Math.max(1, Number(legacyProject.size) || 0);
-			importQueue = files.filter((file: RuntimeValue) => file !== legacyProject && !isLegacyAupFile(file)
+			importQueue = importOptions.legacyCompanionsOnly ? [] : files.filter((file: RuntimeValue) => file !== legacyProject && !isLegacyAupFile(file)
 				&& !(consumedLegacyFiles ? consumedLegacyFiles.has(file) : isLegacyBlockFile(file)));
+			if (!importQueue.length) progressTask?.setPhase(copy.aupImporting, { value: 1 }, { key: 'aupImporting' });
 		}
 		let audioFileIndex = importOptions.fileIndexOffset ?? 0;
-		for (const file of importQueue) {
+		for (const [index, file] of importQueue.entries()) {
 			if (cancellation.signal.aborted) break;
-			setImportFileProgress(file, completedBytes, totalBytes);
+			setImportFileProgress(progressTask, copy.importing, index, importQueue.length, legacyEnd);
 			try {
-				const result = await importFile(file, importFilePlacement(requireProject(), importOptions, audioFileIndex), assertRequestedProjectCurrent);
+				const result = await importFile(file, importFilePlacement(requireProject(), importOptions, audioFileIndex),
+					assertRequestedProjectCurrent, progressTask?.update);
 				if (result?.notice) notices.push({ text: result.notice, localization: result.noticeLocalization });
 				successes += 1;
 				audioFileIndex += 1;
@@ -169,8 +167,7 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 				failures += 1; if (failureDetails.length < 3) failureDetails.push({ fileName: String(file.name), error });
 				handleError(error); webFileLimitFailures.collect(error);
 			}
-			activeImportProgress?.update?.(1);
-			completedBytes += Math.max(1, Number(file?.size) || 0);
+			progressTask?.update(1);
 		}
 		try {
 			if (!importing.isCurrent()) return;
@@ -180,20 +177,10 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		} finally {
 			if (importing.finish()) publishDocumentSnapshot();
 			progressTask?.finish?.();
-			if (activeImportProgress === progressTask) activeImportProgress = null;
 		}
 		webFileLimitFailures.throwIfAny();
 		if (cancellation.signal.aborted) return Object.freeze({ cancelled: true as const });
 		if (importOptions.fileIndexOffset !== undefined) return Object.freeze({ importedFileCount: successes });
-	}
-
-	function setImportFileProgress(file: RuntimeValue, completedBytes: number, totalBytes: number) {
-		const fileBytes = Math.max(1, Number(file?.size) || 0);
-		activeImportProgress?.setPhase?.(copy.importing, {
-			start: completedBytes / totalBytes,
-			end: Math.min(1, (completedBytes + fileBytes) / totalBytes),
-			value: null,
-		}, { key: 'importing' });
 	}
 
 	function normalizeImportOptions(value: RuntimeValue = {}) {
@@ -342,7 +329,8 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		if (!track || track.type !== 'audio') throw createLocalizedError(Error, copy, 'audioTrackNotFound');
 		return track;
 	}
-	async function importMediaFile(file: RuntimeValue, importOptions: RuntimeValue = normalizeImportOptions(), assertRequestedProjectCurrent?: () => void) {
+	async function importMediaFile(file: RuntimeValue, importOptions: RuntimeValue = normalizeImportOptions(),
+		assertRequestedProjectCurrent?: () => void, reportProgress?: (value: number) => void) {
 		assertRequestedProjectCurrent?.(); const normalizedImportOptions = await normalizedImportOptionsForUse(importOptions); assertRequestedProjectCurrent?.();
 		const linkedOriginalLocator = linkedOriginalLocatorReferenceFromImportOptions(normalizedImportOptions);
 		const legacyFile = isLegacyAupFile(file);
@@ -373,7 +361,7 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 			catch (error) { throw new Error('The project changed during audio import.', { cause: error }); }
 			if ((getProject()?.id ?? null) !== startingProjectId) throw new Error('The project changed during audio import.');
 		};
-		const importOwnership = { assertCurrent: assertImportProjectCurrent, projectToken: startingProjectToken ?? undefined };
+		const importOwnership = { assertCurrent: assertImportProjectCurrent, projectToken: startingProjectToken ?? undefined, reportProgress };
 		assertImportProjectCurrent(); validateImportTimelineTrack(attributedImportOptions);
 		const wavSignature = await inspectWavContainerSignature(file, isWavFile);
 		assertImportProjectCurrent();
@@ -413,7 +401,7 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		if (wavSignature === 'RIFX' || streamedAudio && !nativeAdmission && !nativeContainer) {
 			const { importStreamedAudioFile, NATIVE_AAC_IMPORT_FALLBACK } = await import('./streamed-audio-import-service.ts');
 			const imported = await importStreamedAudioFile(file, { ...attributedImportOptions, confirmFileSizeWarning: runtime.confirmFileSizeWarning, rescueMarkers: wavSignature === 'RIFX' }, ffmpeg, wavMetadata,
-				importIncrementalPcm, assertImportProjectCurrent, importOwnership.projectToken);
+				importIncrementalPcm, assertImportProjectCurrent, importOwnership.projectToken, reportProgress);
 			if (imported !== NATIVE_AAC_IMPORT_FALLBACK) return imported;
 		}
 		await preflightStorage(Math.max(file.size * 8, 8 * 1024 * 1024), 'import');
@@ -429,7 +417,7 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 			// Pinning native decoding keeps the file's own rate, like PCM streaming,
 			// instead of inheriting the output device's rate.
 			decodeWithWebAudio: async (encoded: ArrayBuffer, decodedSampleRate: number | null) => (
-				normalizeNativeContainerAudio(await engine.decodeAudioData(encoded.slice(0), { sampleRate: decodedSampleRate }), nativeContainer, encoded)
+				normalizeNativeContainerAudio(await engine.decodeAudioData(encoded.slice(0), { sampleRate: decodedSampleRate, signal: attributedImportOptions.signal }), nativeContainer, encoded)
 			),
 			decodeWithCodec: async (input, settings) => ffmpeg.decode(input, settings),
 			bufferFromChannels: (channels, sampleRate, audioContext) => (

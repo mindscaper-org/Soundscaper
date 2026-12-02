@@ -20,8 +20,10 @@ export function startNightlyEditorHost({ app, dialog }, dependencies = {}) {
 	fileSystem.accessSync(plan.preload);
 	fileSystem.accessSync(plan.icon);
 	const metadata = JSON.parse(fileSystem.readFileSync(join(plan.productApp, 'desktop/product.json'), 'utf8'));
-	if (metadata.schemaVersion !== 1 || metadata.id !== plan.productId
-		|| typeof metadata.applicationVersion !== 'string' || !metadata.applicationVersion) {
+	const packageVersion = metadata?.schemaVersion === 2 ? metadata.packageVersion : metadata?.applicationVersion;
+	if (![1, 2].includes(metadata?.schemaVersion) || metadata.id !== plan.productId
+		|| typeof metadata.applicationVersion !== 'string' || !metadata.applicationVersion
+		|| typeof packageVersion !== 'string' || !packageVersion) {
 		throw new Error('The nightly editor package metadata is invalid.');
 	}
 	fileSystem.mkdirSync(plan.profile, { recursive: true, mode: 0o700 });
@@ -39,7 +41,7 @@ export function startNightlyEditorHost({ app, dialog }, dependencies = {}) {
 	if (!app.isPackaged) Object.defineProperty(app, 'isPackaged', { value: true });
 	// The launcher supplies Electron; all editor code, resources and helpers come
 	// from the authenticated product archive/resources identified by the fixture.
-	app.getVersion = () => metadata.applicationVersion;
+	app.getVersion = () => packageVersion;
 	(dependencies.setResourcesPath ?? (value => { Object.defineProperty(process, 'resourcesPath', { value }); }))(
 		resolve(dirname(plan.icon), '../..'),
 	);

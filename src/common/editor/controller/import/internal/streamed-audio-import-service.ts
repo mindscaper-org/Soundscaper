@@ -20,6 +20,7 @@ export async function importStreamedAudioFile(
 	importPcm: ReturnType<typeof createIncrementalPcmImporter>,
 	assertCurrent: () => void,
 	projectToken?: EditorProjectToken,
+	reportProgress?: (value: number) => void,
 ): Promise<unknown> {
 	const { prepareStreamedAudioImport } = await import('../../../browser-streamed-audio-import.ts');
 	const markerScan = options.rescueMarkers ? await scanEncodedAudioMarkers(file, options.signal) : null;
@@ -33,7 +34,7 @@ export async function importStreamedAudioFile(
 		const sourceMetadata = markerScan?.metadataWarnings?.length && metadata && typeof metadata === 'object'
 			? { ...metadata, warnings: [...metadataWarnings(metadata), ...markerScan.metadataWarnings] } : metadata;
 		return await importPcm(file, { ...prepared.descriptor, stream: prepared.stream, ...(markerScan ? { markers: markerScan.markers } : {}) }, options,
-			sourceMetadata, { requireChunkStream: true }, { assertCurrent, projectToken });
+			sourceMetadata, { requireChunkStream: true }, { assertCurrent, projectToken, reportProgress });
 	} catch (error) {
 		options.signal?.throwIfAborted(); assertCurrent();
 		// importPcm has already rolled back its writer. Only a first-frame

@@ -197,6 +197,7 @@ Product availability follows each product profile’s command filters and each l
 | Export DAWproject | `export-dawproject` | — | File > Export other | Soundscaper, Framescaper | Soundscaper local |
 | Export FCPXML | `export-fcpxml` | — | File > Export other | Soundscaper, Framescaper | Soundscaper local |
 | Export MIDI (beta) | `midi-export-file` | — | File > Export other | Soundscaper | Soundscaper local |
+| Export MIDI with channel mapping | `midi-export-channel-map` | — | File > Export other | Soundscaper | Soundscaper local |
 | Export OMF | `export-omf` | — | File > Export other | Soundscaper, Framescaper | Soundscaper local |
 | Export OpenTimelineIO | `export-otio` | — | File > Export other | Soundscaper, Framescaper | Soundscaper local |
 | Export audio | `export-audio` | Ctrl+Shift+E | File | Soundscaper, Framescaper | Audacity |
@@ -260,6 +261,7 @@ Product availability follows each product profile’s command filters and each l
 | Insert | `insert` | Shift+V | Edit > Paste; Command inventory | Soundscaper, Framescaper | Audacity |
 | Insert and preserve synchronisation | `action://trackedit/paste-insert-all-tracks-ripple` | Ctrl+Alt+Shift+V | Edit > Paste | Soundscaper, Framescaper | Audacity |
 | Insert clipboard into folder | `folder-ripple-insert` | — | Edit > Edit folder contents; Folder context | Soundscaper | Soundscaper local |
+| Insert subproject | `insert-subproject` | — | File | Soundscaper | Soundscaper local |
 | Install Framescaper | `install-framescaper` | — | Help | Framescaper | Soundscaper local |
 | Install Soundscaper | `install-soundscaper` | — | Help | Soundscaper | Soundscaper local |
 | Invert | `audacity-invert` | — | Effect > Special | Soundscaper | Soundscaper local |

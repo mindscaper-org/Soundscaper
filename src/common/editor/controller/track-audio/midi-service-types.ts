@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import type { MidiClipData, MidiInstrument, MidiNote, MidiPreviewTarget } from '../../midi-model.ts';
+import type { MidiExportChannels } from '../../midi-export-channels.ts';
 import type { MidiFileDocument } from '../../midi-file-types.ts';
 import type { ProjectChangedOptions } from '../document/project-mutation-service.ts';
 import type { AudioEditorCommand } from '../../commands/protocol.ts';
@@ -66,5 +67,5 @@ export interface MidiService {
 	setInstrument(trackId: string, instrument: MidiInstrument): Promise<void>;
 	previewNote(pitch: number, instrument?: MidiInstrument, signal?: AbortSignal, target?: MidiPreviewTarget): Promise<void>;
 	importDocument(document: MidiFileDocument, options?: Readonly<{ timelineStartFrame?: number; destination?: 'timeline' | 'project-bin'; signal?: AbortSignal }>): Promise<readonly MidiImportedClip[]>;
-	exportFile(format: 'midi' | 'allegro', isOriginCurrent?: () => boolean): Promise<unknown>;
+	exportFile(format: 'midi' | 'allegro', isOriginCurrent?: () => boolean, channels?: MidiExportChannels): Promise<unknown>;
 }

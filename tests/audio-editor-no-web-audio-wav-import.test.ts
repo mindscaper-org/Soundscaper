@@ -11,6 +11,7 @@ import {
 	createSourceLifecycleService,
 	type SourceLifecycleServiceRuntime,
 } from '../src/common/editor/controller/source/source-lifecycle-service.ts';
+import { createEditorTaskProgressCoordinator } from '../src/common/editor/controller/shared/task-progress.ts';
 import { inspectWavBlobPcm, streamWavBlobPcm } from '../src/common/editor/wav-import.js';
 
 test('short inspectable PCM WAVs stream without Web Audio', async () => {
@@ -41,38 +42,37 @@ test('malformed WAVs and unsupported media do not enter the PCM-only fallback', 
 
 test('foreground import cancellation finishes quietly before allocating a source', async () => {
 	const fixture = createImportFixture();
-	let cancel: (() => void) | undefined;
-	let finished = 0;
+	const taskProgress = createEditorTaskProgressCoordinator();
 	const errors: unknown[] = [];
 	const statuses: unknown[] = [];
 	const state = { importing: false };
 	Object.assign(fixture.runtime, {
 		state,
-		taskProgress: { begin: () => ({ setCancellation(callback: () => void) { cancel = callback; }, finish() { finished++; } }) },
+		taskProgress,
 		handleError(error: unknown) { errors.push(error); },
 		setStatus(status: unknown) { statuses.push(status); },
-		preflightStorage: async () => { assert.ok(cancel); cancel(); },
+		preflightStorage: async () => { assert.ok(taskProgress.cancelActive()); },
 	});
 	await createProjectImportService(fixture.runtime).importFiles([tinyPcmWav()]);
 	assert.equal(fixture.writerCommits(), 0);
 	assert.equal(fixture.audioContextRequests(), 0);
 	assert.equal(state.importing, false);
-	assert.equal(finished, 1);
+	assert.equal(taskProgress.getSnapshot(), null);
 	assert.deepEqual(errors, []);
 	assert.equal(statuses.at(-1), '');
 });
 
 test('foreground cancellation reports a failed rollback and preserves the error status', async () => {
 	const fixture = createImportFixture();
-	let cancel: (() => void) | undefined;
+	const taskProgress = createEditorTaskProgressCoordinator();
 	const errors: unknown[] = [];
 	const statuses: unknown[] = [];
 	Object.assign(fixture.runtime, {
 		state: { importing: false },
-		taskProgress: { begin: () => ({ setCancellation(callback: () => void) { cancel = callback; }, finish() {} }) },
+		taskProgress,
 		handleError(error: unknown) { errors.push(error); },
 		setStatus(status: unknown) { statuses.push(status); },
-		activateStoredSource: async () => { assert.ok(cancel); cancel(); },
+		activateStoredSource: async () => { assert.ok(taskProgress.cancelActive()); },
 		retireSourceChunkProvider: async () => { throw new Error('rollback failed'); },
 	});
 	await createProjectImportService(fixture.runtime).importFiles([tinyPcmWav()]);

@@ -1,32 +1,33 @@
 # Publishing the additional local models
 
-## Basic Pitch identity mirror
+## Basic Pitch and VoiceFixer identity mirrors
 
-`config/basic-pitch-model-source.json` pins the upstream ONNX graph and complete
-notices. The licensing row remains blocked on publication, and the model stays
-out of Model Manager until the verified catalog update is committed.
+`config/basic-pitch-model-source.json` and `config/voicefixer-model-source.json`
+pin the upstream ONNX graphs, model files, and notices. Model Manager offers
+each model after its verified catalog update is committed and shipped.
 
-From `main`, dispatch **Update AI assets** with **Publish Basic Pitch** enabled.
-The separate model job uses the existing `R2_MODELS_*` secrets, uploads the exact
+From `main`, dispatch **Update AI assets** with **Publish Basic Pitch**,
+**Publish VoiceFixer**, or both enabled. Select `models-only` to skip runtime
+builds. The model job uses the existing `R2_MODELS_*` secrets, uploads the exact
 upstream bytes, and requires public HEAD, byte-range, CORS and full SHA-256
-readback. It prepares an artifact named `basic-pitch-model-catalog-update`
-containing the catalog, licensing matrix, publication receipt, real-model case
-and generated handbook instructions. Review and commit those files together;
-the workflow does not write to the repository automatically.
+readback. Download `local-model-catalog-update` when VoiceFixer is selected or
+`basic-pitch-model-catalog-update` for Basic Pitch alone. The artifact contains
+the updated catalog, licensing matrix, publication receipts, real-model cases,
+and generated handbook instructions. Review and commit those files together.
 
-Local preparation is read-only outside ignored staging and does not publish or
-activate the model:
+Verify the pinned files locally in ignored staging.
 
 ```sh
 node scripts/models/basic-pitch-model-assets.mjs
+node scripts/models/voicefixer-model-assets.mjs
 ```
 
-The release job runs the same tool with `--publish --write-catalog`, then
-`node scripts/docs-local-models.mjs`. The packaged real-model case uses the
-original synthesized melody/chord fixture and requires the expected pitches,
-valid timing and velocities. Existing GPU evidence checks remain required on
-each maintained target; successful publication or a local CPU probe does not
-establish packaged GPU execution.
+The release job runs the selected publishers with `--publish --write-catalog`,
+then runs `node scripts/docs-local-models.mjs`. The packaged Basic Pitch case
+requires the expected pitches, valid timing, and velocities from the synthesized
+melody and chord fixture. The packaged VoiceFixer case requires finite, changed
+audio with the original duration and channel count from the clipped-speech
+fixture. Packaged GPU execution requires target-specific real-model results.
 
 ## Existing conversion-backed models
 

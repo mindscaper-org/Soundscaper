@@ -3,7 +3,7 @@ title: "پخش MIDI با یک ساز"
 description: "برای نت‌های MIDI سینتی‌سایزر انتخاب و اجرای قابل‌ویرایش را حفظ کنید."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","targetLocale":"fa"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","targetLocale":"fa"} -->
 
 برای نت‌های MIDI سینتی‌سایزر انتخاب و اجرای قابل‌ویرایش را حفظ کنید.
 
@@ -14,13 +14,17 @@ MIDI را باز یا وارد کنید، یا در Soundscaper ترک تازه�
 ## مراحل
 
 1. اگر ترک لازم دارید **ترک‌ها > افزودن ترک جدید > MIDI track (beta)** را انتخاب کنید.
-2. **پنجره > Piano roll (beta)** را باز کنید. نت اضافه کنید یا محتوای MIDI موجود را برگزینید.
-3. **Instrument** را انتخاب کنید. برای ساز بومی، **Instrument settings** را باز کنید تا صدا را تنظیم و preset ذخیره کنید.
+2. **پنجره > Piano roll (beta)** را باز کنید. برای اضافه کردن یک نت، روی یک نقطه خالی در شبکه کلیک کنید. برای حذف یک نت، روی آن راست‌کلیک کنید یا آن را انتخاب کرده و **Delete** را فشار دهید. برای تغییر میزان شدت نواختن یک نت، یک نوار را در مسیر سرعت بکشید.
+3. **Instrument** را زیر **جلوه‌ها** در هدر ترک MIDI انتخاب کنید. برای یک ساز بومی، **Instrument settings** را برای تنظیم صدا و ذخیره یک مجموعه از پیش تنظیم شده باز کنید.
 4. پخش را آغاز کنید، نت‌ها و sustain را بررسی کنید، سپس پروژه را ذخیره و دوباره باز کنید.
 
 ## بررسی نتیجه
 
 باید ساز انتخاب‌شده را بشنوید، درحالی‌که نت‌ها در پیانورول قابل‌ویرایش می‌مانند. اگر افزونه لازم نصب باشد، تنظیمات ساز و presetها پس از بازگشایی باید برگردند.
+
+## صادر کردن با کانال‌های MIDI مختلف
+
+برای اختصاص کانال خروجی برای هر ترک در فایل MIDI، **پرونده > صدور موارد دیگر > Export MIDI with channel mapping** را انتخاب کنید. پخش در پروژه، اختصاصات کانال موجود خود را حفظ می‌کند.
 
 ## محدودیت‌ها و بازیابی
 

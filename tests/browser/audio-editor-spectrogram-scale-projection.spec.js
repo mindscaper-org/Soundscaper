@@ -17,9 +17,11 @@ test('Preferences reports every scale offered by the spectrogram ruler', async (
 	};
 	for (const [label, value] of [['Bark', 'bark'], ['ERB', 'erb'], ['Period', 'period'], ['Linear', 'linear'], ['Logarithmic', 'log'], ['Mel', 'mel']]) {
 		let flyout = await openRuler();
-		await flyout.getByRole('radio', { name: label, exact: true }).click();
-		await expect(flyout.getByRole('radio', { name: label, exact: true })).toBeChecked();
-		await page.keyboard.press('Escape');
+		const choice = flyout.getByRole('radio', { name: label, exact: true });
+		await choice.press('Space');
+		await expect(choice).toBeChecked();
+		await choice.press('Escape');
+		await expect(flyout).toBeHidden();
 		await chooseCommandAction(page, editor, 'Edit', 'Preferences');
 		const preferences = page.getByRole('dialog', { name: 'Editor preferences', exact: true });
 		await preferences.getByRole('tab', { name: /Track display$/u }).click();
@@ -30,9 +32,11 @@ test('Preferences reports every scale offered by the spectrogram ruler', async (
 		await preferences.getByRole('combobox', { name: 'Window size', exact: true }).selectOption('4096');
 		await expect(scale).toHaveValue(value);
 		await preferences.getByRole('button', { name: 'Close', exact: true }).last().click();
+		await expect(preferences).toBeHidden();
 		flyout = await openRuler();
 		await expect(flyout.getByRole('radio', { name: label, exact: true })).toBeChecked();
 		await page.keyboard.press('Escape');
+		await expect(flyout).toBeHidden();
 	}
 });
 

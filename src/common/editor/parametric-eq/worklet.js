@@ -5,6 +5,7 @@ import {
 import { PARAMETRIC_EQ_WORKLET_NAME } from './protocol.js';
 import { IdleEffectGate } from '../idle-effect-processing.ts';
 import { idleEffectHoldFrames } from '../idle-effect-policy.ts';
+import { EffectPlaybackRun, effectPlaybackRunParameter } from '../effect-playback-run.ts';
 
 const ProcessorBase = globalThis.AudioWorkletProcessor || class {
 	constructor() {
@@ -15,6 +16,8 @@ const ProcessorBase = globalThis.AudioWorkletProcessor || class {
 export { PARAMETRIC_EQ_WORKLET_NAME };
 
 export class ParametricEqWorkletProcessor extends ProcessorBase {
+	static get parameterDescriptors() { return [effectPlaybackRunParameter]; }
+
 	constructor(options = {}) {
 		super();
 		const settings = options.processorOptions || {};
@@ -46,12 +49,20 @@ export class ParametricEqWorkletProcessor extends ProcessorBase {
 		this.queuedConfiguration = null;
 		this.fatalError = null;
 		this.lastError = null;
+		this.playback = new EffectPlaybackRun(() => this.#reset(true), (inputs, output, frames) => {
+			this.#drainQueuedConfiguration();
+			if (this.runtime.transitioning || this.queuedConfiguration || this.auditionBandId !== null) this.idle.wake();
+			if (this.idle.before(inputs, output, frames)) {
+				this.runtime.process(inputs[0] || [], output);
+				this.idle.after(output, frames);
+			}
+		});
 		this.port.onmessage = (event) => this.#handleMessage(event.data || {});
 		this.port.start?.();
 		this.#postStatus('ready');
 	}
 
-	process(inputs, outputs) {
+	process(inputs, outputs, parameters) {
 		const input = inputs[0] || [];
 		const output = outputs[0] || [];
 		if (output.length === 0) return true;
@@ -63,12 +74,7 @@ export class ParametricEqWorkletProcessor extends ProcessorBase {
 				);
 				throw this.fatalError;
 			}
-			this.#drainQueuedConfiguration();
-			if (this.runtime.transitioning || this.queuedConfiguration || this.auditionBandId !== null) this.idle.wake();
-			if (this.idle.before(inputs, output, output[0].length)) {
-				this.runtime.process(input, output);
-				this.idle.after(output, output[0].length);
-			}
+			this.playback.process(inputs, output, parameters?.playbackRun);
 			this.lastError = null;
 			return true;
 		} catch (error) {
@@ -119,15 +125,7 @@ export class ParametricEqWorkletProcessor extends ProcessorBase {
 				this.revision = incomingRevision;
 				this.#postStatus('audition');
 			} else if (message.type === 'reset') {
-				this.idle.wake();
-				this.queuedConfiguration = null;
-				if (this.runtime) {
-					this.runtime.reset();
-					this.runtime.configureDesigned(this.configuration, {
-						mode: 'immediate',
-						transitionFrames: 0,
-					});
-				}
+				this.#reset();
 				this.revision = incomingRevision;
 				this.#postStatus('reset');
 			}
@@ -140,6 +138,16 @@ export class ParametricEqWorkletProcessor extends ProcessorBase {
 				sequence: incomingRevision,
 			});
 		}
+	}
+	#reset(endAudition = false) {
+		this.idle.wake();
+		this.queuedConfiguration = null;
+		if (endAudition && this.auditionBandId !== null) {
+			this.auditionBandId = null;
+			this.configuration = designParametricEqWasmConfiguration(this.params, this.sampleRate, { effectId: this.effectId });
+		}
+		this.runtime.reset();
+		this.runtime.configureDesigned(this.configuration, { mode: 'immediate', transitionFrames: 0 });
 	}
 
 	#applyOrQueueConfiguration(configuration, options) {

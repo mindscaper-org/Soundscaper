@@ -2,6 +2,7 @@
 
 import { hasNativePluginRealtimeContext } from '../native-plugin-realtime-node.js';
 import { disposePlaybackFrequencyOutput } from './playback-frequency-range.ts';
+import { discardWarmPlaybackMixer } from './warm-playback-mixer.ts';
 import { ENGINE_ASSERT_ACTIVE } from './runtime-symbols.ts';
 import { acquireLeasedRealtimeContext, assertLeasedRealtimeSampleRate, hasRealtimeContextBorrowers,
 	isBorrowedRealtimeContext, realtimeContextLeaseChanged, releaseEngineRealtimeContext } from './realtime-context-custody.ts';
@@ -85,6 +86,7 @@ export async function prepareRealtimeSampleRate(engine: EngineRuntimeHost, sampl
 }
 
 async function retireRealtimeContext(engine: EngineRuntimeHost, previous: EngineAudioContext): Promise<void> {
+	discardWarmPlaybackMixer(engine);
 	engine.masterLoudnessMeter?.dispose();
 	engine.masterLoudnessMeter = null;
 	engine.masterLoudnessMeterChannelCount = null;

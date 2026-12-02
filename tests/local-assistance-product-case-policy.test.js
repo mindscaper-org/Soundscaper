@@ -9,6 +9,7 @@ import {
 } from './electron/local-assistance-models/product-case-policy.js';
 
 const SOUNDSCAPER_CASES = Object.freeze([
+	'basic-pitch-melody-chords',
 	'beat-this-final-beats',
 	'beat-this-small-beats',
 	'deepfilter-enhancement',
@@ -20,16 +21,16 @@ const SOUNDSCAPER_CASES = Object.freeze([
 	'panns-audio-tags',
 	'parakeet-v2-transcript',
 	'parakeet-v3-transcript',
-	'qwen-editorial-proposals',
 	'silero-voice-activity',
 	'speaker-diarization',
 	'tiger-dialogue-music-effects',
+	'voicefixer-speech-declipping',
 	'voxlock-speech-enhancement',
 	'wav2vec2-word-alignment',
 	'whisper-turbo-transcript',
 ]);
 
-test('real-model product policy keeps Framescaper complete and Soundscaper audio/text-only', () => {
+test('real-model tests exercise the adapters packaged for each product', () => {
 	const cases = manifest.cases ?? manifest;
 	assert.deepEqual(cases.filter((modelCase) => localAssistanceCaseRunsInProduct(
 		'framescaper', modelCase.operation,
@@ -39,4 +40,5 @@ test('real-model product policy keeps Framescaper complete and Soundscaper audio
 	)).map(({ id }) => id).sort(), SOUNDSCAPER_CASES);
 	assert.throws(() => localAssistanceCaseRunsInProduct('launcher', 'speech-recognition'), /product/iu);
 	assert.equal(localAssistanceCaseRunsInProduct('soundscaper', 'optical-character-recognition'), false);
+	assert.equal(localAssistanceCaseRunsInProduct('soundscaper', 'editorial-generation'), false);
 });

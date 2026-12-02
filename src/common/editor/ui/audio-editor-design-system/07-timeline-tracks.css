@@ -206,6 +206,11 @@
 	border-right: 1px solid var(--stage-line);
 }
 
+.audio-editor-midi-track-controls .track-control-panel__main {
+	gap: 4px;
+	padding-block: 4px;
+}
+
 .audio-editor-label-track-controls {
 	position: sticky;
 	z-index: 45;

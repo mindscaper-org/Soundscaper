@@ -2,29 +2,29 @@
 	"schemaVersion": 1,
 	"targets": {
 		"linux-x64": {
-			"sourceRevision": "6c02de619e999491daeac90dc920cd4f267f865a",
-			"byteLength": 846091,
-			"sha256": "ee1111dbb7310bff3b416c9cea00dfd9f4a42facbd3169b8d900d5c81329063e"
+			"sourceRevision": "2868d24645a0e8f448505cdf0c6c5f4cbb14e4ae",
+			"byteLength": 843635,
+			"sha256": "6e8f31225f1353da96c3e43a6275d1e76f832ebf19e4398e13392d35cbad24ec"
 		},
 		"linux-arm64": {
-			"sourceRevision": "6c02de619e999491daeac90dc920cd4f267f865a",
-			"byteLength": 832219,
-			"sha256": "c24ea18243a36b987bf578e2a2bdf4e4d49345009b3aed6d45f6681a3e748bc2"
+			"sourceRevision": "2868d24645a0e8f448505cdf0c6c5f4cbb14e4ae",
+			"byteLength": 829747,
+			"sha256": "52fc7f7a94fed6b3188400fd09a470a6193709eb28aa887f47a22cdd4a261956"
 		},
 		"mac-arm64": {
-			"sourceRevision": "6c02de619e999491daeac90dc920cd4f267f865a",
-			"byteLength": 846767,
-			"sha256": "436dc3fd746bd1935ed26c36eb241dc0c5cd0e085081efabb26f42b30251b684"
+			"sourceRevision": "2868d24645a0e8f448505cdf0c6c5f4cbb14e4ae",
+			"byteLength": 844274,
+			"sha256": "640f55b4128086740874b347980a62682fb1e58601c2150feadfd78124725054"
 		},
 		"win-x64": {
-			"sourceRevision": "6c02de619e999491daeac90dc920cd4f267f865a",
-			"byteLength": 915454,
-			"sha256": "6d332f2871bd93443c2a0ccf22eea3f4adaa00cf506a72bd376f1940116b2689"
+			"sourceRevision": "2868d24645a0e8f448505cdf0c6c5f4cbb14e4ae",
+			"byteLength": 913320,
+			"sha256": "e80c47765de650391e51fcc17d0a6f86ef7f42f724fe1b66545da8755ca6d9ce"
 		},
 		"win-arm64": {
-			"sourceRevision": "6c02de619e999491daeac90dc920cd4f267f865a",
-			"byteLength": 911992,
-			"sha256": "ece3f510a9a15bfe2f1dd1984f984a061a06ed1a2177c3ed75311c78473753f1"
+			"sourceRevision": "2868d24645a0e8f448505cdf0c6c5f4cbb14e4ae",
+			"byteLength": 909005,
+			"sha256": "0a723d501e0489069a6a157689418952d3f42b14f3f3d5f8dd183a9842b22bc8"
 		}
 	}
 }

@@ -44,7 +44,7 @@ test('Linux dependency inspection reads both GNU readelf RPATH labels', () => {
 
 test('Windows dependency closure admits the exact JUCE system libraries', async () => {
 	const imports = [
-		'api-ms-win-shcore-scaling-l1-1-1.DLL', 'COMCTL32.dll', 'D2D1.dll', 'D3D11.dll', 'DCOMP.dll',
+		'api-ms-win-shcore-scaling-l1-1-1.DLL', 'COMCTL32.dll', 'D2D1.dll', 'D3D11.dll', 'DbgHelp.dll', 'DCOMP.dll',
 		'DWRITE.dll', 'DXGI.dll', 'SHCORE.dll', 'VFW32.dll', 'WININET.dll',
 	];
 	const inspections = await validateSoundscaperProfessionalNativeDependencyClosure({
@@ -68,6 +68,14 @@ test('Windows dependency closure admits the exact JUCE system libraries', async 
 	}), /undeclared runtime dependency foreign\.dll/iu);
 });
 
+test('Windows dependency inspection identifies every missing DLL in the build result', async () => {
+	const artifacts = ['first', 'second'].map(name => ({ path: `payload/${name}.vst3`, absolutePath: name }));
+	await assert.rejects(validateSoundscaperProfessionalNativeDependencyClosure({
+		target: 'win-x64', artifacts, runtimeArtifacts: [], root: '/candidate',
+		inspectDependencies: async ({ path }) => ({ architecture: WINDOWS_ARCHITECTURE, imports: [`${path}.dll`], rpaths: [] }),
+	}), /first\.vst3 has undeclared runtime dependency first\.dll\.[\s\S]+second\.vst3 has undeclared runtime dependency second\.dll\./u);
+});
+
 test('Windows dependency closure admits only the exact registry capability API set', async () => {
 	const artifacts = [{
 		path: 'payload/milestone5-native-isolation-launcher.exe', absolutePath: '/unused',
@@ -82,6 +90,21 @@ test('Windows dependency closure admits only the exact registry capability API s
 	assert.deepEqual(admitted[0].imports, ['api-ms-win-security-base-l1-2-2.DLL']);
 	await assert.rejects(validate(['api-ms-win-security-base-l1-2-1.dll']),
 		/undeclared runtime dependency api-ms-win-security-base-l1-2-1\.dll/iu);
+});
+
+test('Windows dependency closure admits OrbitAmp’s exact synchronization API set on both architectures', async () => {
+	const arm64 = { ...WINDOWS_ARCHITECTURE, target: 'win-arm64', architecture: 'arm64', machine: 'IMAGE_FILE_MACHINE_ARM64' };
+	for (const architecture of [WINDOWS_ARCHITECTURE, arm64]) {
+		const binaryDirectory = architecture.architecture === 'arm64' ? 'arm64-win' : 'x86_64-win';
+		const artifact = { path: `payload/runtime/effects/OrbitAmp.vst3/Contents/${binaryDirectory}/OrbitAmp.vst3` };
+		const validate = (imports) => validateSoundscaperProfessionalNativeDependencyClosure({
+			target: architecture.target, artifacts: [artifact], runtimeArtifacts: [], root: '/candidate',
+			inspectDependencies: async () => ({ architecture, imports, rpaths: [] }),
+		});
+		const admitted = await validate(['API-MS-Win-Core-Synch-l1-2-0.dll']);
+		assert.deepEqual(admitted[0].imports, ['API-MS-Win-Core-Synch-l1-2-0.dll']);
+		await assert.rejects(validate(['api-ms-win-core-synch-l1-2-9.dll']), /undeclared runtime dependency/u);
+	}
 });
 
 test('Linux dependency closure admits only slash-free case-sensitive system SONAMEs', async () => {

@@ -23,9 +23,16 @@ test('every three-eighths piano-roll bar matches the ruler measure line', async 
 	const columns = await canvas.evaluate(element => {
 		const context = element.getContext('2d');
 		const ratio = element.width / element.getBoundingClientRect().width;
-		return [.75, 1.5].map(time => Array.from(context.getImageData(Math.round(time * 100 * ratio), Math.round(9 * ratio), 1, 1).data));
+		const y = Math.round(9 * ratio);
+		const pixel = x => Array.from(context.getImageData(Math.round(x * ratio), y, 1, 1).data);
+		return [75, 150].map(x => ({ line: pixel(x), background: pixel(x + 4) }));
 	});
-	expect(columns[0][3]).toBe(255);
-	expect(columns[1][3]).toBe(255);
-	expect(columns[0], 'bar2 at0.75s has the same measure line as bar3 at1.5s').toEqual(columns[1]);
+	for (const { line, background } of columns) {
+		expect(line[3]).toBe(255);
+		expect(line[0] - background[0], 'a measure line contrasts with its lane').toBeGreaterThan(10);
+	}
+	for (let channel = 0; channel < 3; channel++) {
+		expect(Math.abs(columns[0].line[channel] - columns[1].line[channel]),
+			'bar 2 and bar 3 have the same emphasis within canvas rounding').toBeLessThanOrEqual(1);
+	}
 });

@@ -7,6 +7,8 @@ import { createProjectStore } from '../../src/common/editor/storage.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import {
 	bootEditor,
+	chooseCommandAction,
+	chooseDropdown,
 	collectClientErrors,
 	registerAudioEditorHooks,
 	waitForProjectActivation,
@@ -114,7 +116,52 @@ test('large timelines cull distant tracks, preserve scroll geometry and reveal k
 	expect(errors).toEqual([]);
 });
 
-async function createTrackViewportArchive() {
+test('Speed retains visited track canvases until Memory is selected', async ({ page }) => {
+	await page.setViewportSize({ width: 1_200, height: 800 });
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await editor.locator('[data-aup4-input]').setInputFiles({
+		name: 'track-viewport.scape',
+		mimeType: SCAPE_MIME_TYPE,
+		buffer: await createTrackViewportArchive(30),
+	});
+	await expect(editor).toHaveAttribute('data-project-id', PROJECT_ID);
+	await waitForProjectActivation(editor);
+	await setOptimization('Speed');
+
+	const timeline = editor.locator('[data-timeline]');
+	const slots = timeline.locator('[data-track-viewport-row]');
+	const canvas = timeline.locator('canvas[data-waveform-renderer="audacity"]');
+	await expect(canvas).toHaveCount(1);
+	await expect(slots.last()).toHaveAttribute('data-track-mounted', 'false');
+	const original = await canvas.elementHandle();
+	await timeline.evaluate(element => { element.scrollTop = element.scrollHeight; });
+	await expect(slots.last()).toHaveAttribute('data-track-mounted', 'true');
+	await expect(slots.nth(1)).toHaveAttribute('data-track-mounted', 'true');
+	expect(await original.evaluate(element => element.isConnected)).toBe(true);
+
+	await timeline.evaluate(element => { element.scrollTop = 0; });
+	await expect(canvas).toBeInViewport();
+	expect(await canvas.evaluate((current, previous) => current === previous, original)).toBe(true);
+	await timeline.evaluate(element => { element.scrollTop = element.scrollHeight; });
+	await setOptimization('Memory');
+	await expect(slots.nth(1)).toHaveAttribute('data-track-mounted', 'false');
+	expect(await original.evaluate(element => element.isConnected)).toBe(false);
+	await expect(slots.last()).toHaveAttribute('data-track-mounted', 'true');
+	await setOptimization('Speed');
+	await expect(slots.nth(1)).toHaveAttribute('data-track-mounted', 'false');
+
+	async function setOptimization(mode) {
+		await chooseCommandAction(page, editor, 'Edit', 'Preferences');
+		const preferences = page.getByRole('dialog', { name: 'Editor preferences', exact: true });
+		await preferences.getByRole('tab', { name: /Advanced$/u }).click();
+		const optimization = preferences.getByRole('group', { name: 'Optimize for', exact: true });
+		await chooseDropdown(page, optimization, mode);
+		await preferences.getByRole('button', { name: 'Close', exact: true }).last().click();
+		await expect(preferences).toBeHidden();
+	}
+});
+
+async function createTrackViewportArchive(trackCount = TRACK_COUNT) {
 	const sampleRate = toneA.buffer.readUInt32LE(24);
 	const channelCount = toneA.buffer.readUInt16LE(22);
 	const frameCount = toneA.buffer.readUInt32LE(40) / (channelCount * 2);
@@ -127,7 +174,7 @@ async function createTrackViewportArchive() {
 		timelineStartFrame: 0, sourceStartFrame: 0,
 		sourceDurationFrames: frameCount, durationFrames: frameCount,
 	});
-	const tracks = Array.from({ length: TRACK_COUNT }, (_, index) => createAudioTrack({
+	const tracks = Array.from({ length: trackCount }, (_, index) => createAudioTrack({
 		id: `viewport-track-${index + 1}`,
 		name: index === 1 ? 'browser-tone-a' : `Track ${index + 1}`,
 		clipIds: index === 1 ? [clip.id] : [],
@@ -138,7 +185,7 @@ async function createTrackViewportArchive() {
 		sampleRate, tracks, sources: [source], clips: [clip],
 	});
 	const store = createProjectStore({
-		indexedDB: null, databaseName: 'browser-track-viewport-fixture', preferOpfs: false,
+		indexedDB: null, databaseName: `browser-track-viewport-fixture-${crypto.randomUUID()}`, preferOpfs: false,
 	});
 	try {
 		const writer = await store.beginSourceWrite(source.storageKey, {

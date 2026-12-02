@@ -22,7 +22,7 @@ import {
 const REPOSITORY_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BROWSER_TESTS = join(REPOSITORY_ROOT, 'tests/browser');
 const FRAMESCAPER_LIFECYCLE_SPEC = join(BROWSER_TESTS, 'audio-editor-framescaper-product-lifecycle.spec.js');
-// The `testMatch` of playwright.nightly-tests.config.mjs.
+// The `testMatch` of config/playwright/playwright.nightly-tests.config.mjs.
 const TEST_FILE = /\.(?:spec|test)\.[cm]?[jt]sx?$/u;
 const BUILTIN_MODULES = new Set([
 	...builtinModules.flatMap((name) => [name, `node:${name}`]),
@@ -45,7 +45,10 @@ test('the nightly generated-thumbnail fixture carries its real React design-syst
 		external: ['react', 'react-dom', '*?worker&url', '*?url'],
 		loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file' },
 	});
-	const reached = Object.keys(result.metafile.inputs).map(path => relative(REPOSITORY_ROOT, resolve(path)));
+	// Browser replacements for Node-only modules can be synthetic esbuild inputs.
+	const reached = Object.keys(result.metafile.inputs)
+		.filter(path => !path.startsWith('(disabled):'))
+		.map(path => relative(REPOSITORY_ROOT, resolve(path)));
 	const packages = new Set((await resolveNightlyTestRuntimePackages(REPOSITORY_ROOT)).map(({ name }) => name));
 	const filter = await readPackagedPayloadFilter();
 	for (const input of reached) {
@@ -261,9 +264,12 @@ test('the nightly payload runs the Framescaper baseline lifecycle against the sh
 		'the selected lifecycle must exercise the real product route without generating source');
 });
 
-test('the nightly launcher ASAR satisfies every local import it reaches', async () => {
+test('the nightly launcher ASAR satisfies its local imports and synchronous editor-host entry', async () => {
 	const result = await build({
-		entryPoints: [join(REPOSITORY_ROOT, 'desktop/nightly-tests-main.mjs')],
+		entryPoints: [
+			join(REPOSITORY_ROOT, 'desktop/nightly-tests-main.mjs'),
+			join(REPOSITORY_ROOT, 'desktop/nightly-tests-editor-host.mjs'),
+		],
 		bundle: true,
 		write: false,
 		metafile: true,
@@ -271,7 +277,7 @@ test('the nightly launcher ASAR satisfies every local import it reaches', async 
 		logLimit: 0,
 		platform: 'node',
 		format: 'esm',
-		outfile: join(REPOSITORY_ROOT, '.nightly-test-launcher-imports.mjs'),
+		outdir: join(REPOSITORY_ROOT, '.nightly-test-launcher-imports'),
 		plugins: [{
 			name: 'nightly-test-launcher-imports',
 			setup(api) {
@@ -282,7 +288,7 @@ test('the nightly launcher ASAR satisfies every local import it reaches', async 
 			},
 		}],
 	});
-	const { default: config } = await import('../electron-builder.nightly-tests.config.cjs');
+	const { default: config } = await import('../config/electron/electron-builder.nightly-tests.config.cjs');
 	const included = config.files.filter((pattern) => !pattern.startsWith('!'));
 	const failures = Object.keys(result.metafile.inputs)
 		.map((input) => relative(REPOSITORY_ROOT, resolve(REPOSITORY_ROOT, input)))
@@ -315,7 +321,7 @@ function isStagedInput(input) {
 }
 
 async function readPackagedPayloadFilter() {
-	const { default: config } = await import('../electron-builder.nightly-tests.config.cjs');
+	const { default: config } = await import('../config/electron/electron-builder.nightly-tests.config.cjs');
 	const payload = config.extraResources.find(({ to }) => to === 'nightly-tests');
 	assert.ok(payload?.filter, 'the nightly-tests payload must be packaged through a filtered resource');
 	return payload.filter;

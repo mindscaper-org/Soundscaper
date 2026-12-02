@@ -70,7 +70,9 @@ test('the shipping controller loop toggle preserves the playhead after a complet
 		ffmpeg: createMemoryFfmpeg() as unknown as Options['ffmpeg'], engine });
 	context.after(async () => { await controller.dispose(); });
 	await controller.ready; await store.saveProject(document()); await controller.actions.project.open(document());
-	await controller.actions.transport.playPause(); device.currentTime = 1.25;
+	await controller.actions.transport.playPause();
+	const start = device.bufferSources[0]?.started?.[0]; assert.ok(typeof start === 'number');
+	device.currentTime = start + 1.25;
 	assert.equal(engine.getPositionFrames(), 12_000);
 	await controller.actions.transport.toggleLoop();
 	assert.equal(controller.project!.loop!.enabled, false);

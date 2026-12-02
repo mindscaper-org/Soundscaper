@@ -100,10 +100,15 @@ export async function startPackagedRuntimeTargetCoverage({
 				recorder.coverageHookScriptIds.add(String(scriptId));
 			}
 			if (!keepUrl(url)) return;
-			pending.push(readCdpScriptSourceUntilTeardown({
+			const work = readCdpScriptSourceUntilTeardown({
 				isActive: () => recorder.active && recorder.page?.isClosed?.() !== true,
 				scriptId,
 				session,
+			}).catch((error) => {
+				// Chromium can retire a script between scriptParsed and the source request.
+				// The final collector still requires bytes for every retained coverage entry.
+				if (error instanceof Error && error.message.endsWith(`No script for id: ${scriptId}`)) return null;
+				throw error;
 			}).then((response) => {
 				if (response === null) return;
 				const { scriptSource } = response;
@@ -115,7 +120,9 @@ export async function startPackagedRuntimeTargetCoverage({
 					throw new Error(`Packaged coverage captured conflicting source bytes for ${url}.`);
 				}
 				recorder.sources.set(url, scriptSource);
-			}));
+			});
+			void work.catch(() => undefined);
+			pending.push(work);
 		});
 		session.on('Profiler.preciseCoverageDeltaUpdate', ({ result }) => {
 			if (Array.isArray(result)) {

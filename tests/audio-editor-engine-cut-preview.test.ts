@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createAudioEditorEngine } from '../src/common/editor/engine/runtime-class.ts';
 import type { EngineAudioContext, EngineRenderMixOptions } from '../src/common/editor/engine/public-api.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
+import { resolveRuntimeProjectProjection } from '../src/common/editor/runtime-clip-projection.ts';
 import { createProject } from './helpers/audio-editor-runtime-harness.js';
 import { MockAudioBuffer, MockAudioContext } from './helpers/mock-audio-context.js';
 
@@ -74,6 +75,28 @@ test('cut preview clamps at project edges and stopping during preparation cancel
 	await pending;
 	assert.equal(engine.getState().state, 'stopped');
 	await engine.dispose();
+});
+
+test('repeating a cut preview reuses PCM until the source generation changes', async () => {
+	const { context, engine, project, renders } = fixture();
+	const selection = { startFrame: 144_000, endFrame: 240_000 };
+	const snapshot = resolveRuntimeProjectProjection(project) as unknown as EngineProject;
+	const sources = () => new Map([['source-1', new MockAudioBuffer(1, 480_000, 48_000) as unknown as AudioBuffer]]);
+	try {
+		engine.loadProject(snapshot, sources());
+		await engine.playCutPreview(selection);
+		const first = context.bufferSources.at(-1)!;
+		engine.stop();
+		await engine.playCutPreview(selection);
+		assert.equal(renders.length, 1);
+		assert.ok(context.bufferSources.at(-1)?.buffer === first.buffer);
+		engine.loadProject(snapshot, sources());
+		await engine.playCutPreview(selection);
+		assert.equal(renders.length, 2);
+		assert.ok(context.bufferSources.at(-1)?.buffer !== first.buffer);
+	} finally {
+		await engine.dispose();
+	}
 });
 
 test('cut preview auditions only the uppermost selected track regardless of selection ID order', async () => {

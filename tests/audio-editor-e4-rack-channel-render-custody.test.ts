@@ -49,7 +49,8 @@ function rms(pcm: Float32Array): number {
 }
 
 for (const effectName of ['Tremolo', 'Invert'] as const) for (const topology of ['mixed-stereo', 'mono', 'stereo', 'surround', 'mixed-surround'] as const) {
-	test(`shipping ${effectName} retains original ${topology} rack channels, PCM, history and source custody`, { timeout: 30_000 }, async context => {
+	// CI coverage and other native tests can contend with the two full-length renders.
+	test(`shipping ${effectName} retains original ${topology} rack channels, PCM, history and source custody`, { timeout: 60_000 }, async context => {
 		const native = createNodeWebAudioEngineFactory(context);
 		const engine = native.createEngine();
 		const { controller, store } = await controllerSession(context, { engine, engineFactory: native.createEngine });

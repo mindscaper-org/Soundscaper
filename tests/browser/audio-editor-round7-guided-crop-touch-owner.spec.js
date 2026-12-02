@@ -20,7 +20,7 @@ test('Guided Reframe retains its first native crop contact', async ({ page, brow
 	const dialog = page.locator('[data-local-assistance]');
 	page.on('dialog', async nativeDialog => { await nativeDialog.accept(); });
 	await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
-	await expect(dialog.getByRole('status', { name: 'Processing status' })).toHaveText('Processing selected media locally');
+	await expect(dialog.getByRole('status', { name: 'Processing status' })).toHaveText('Processing selected media');
 	await completeMilestone7Run(page);
 	await expect(dialog.getByRole('status', { name: 'Processing status' })).toContainText('Processing finished.');
 	await dialog.getByRole('button', { name: 'Review result', exact: true }).click();

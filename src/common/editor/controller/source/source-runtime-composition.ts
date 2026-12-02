@@ -243,6 +243,7 @@ export function createSourceRuntimeComposition<RenderEngine extends ClipTimePitc
 		sourceResolver: dependencies.sourceResolver,
 		sourceChunkProviders,
 		getProject: requireProject,
+		readImmutableProject: dependencies.getProject,
 		captureProject,
 		assertProject,
 		createBufferFromChannels: async (channels, sampleRate) => {

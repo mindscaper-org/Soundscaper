@@ -35,7 +35,7 @@ test.describe('menu-owned text to speech', () => {
 		await expect(generateMenu).toBeHidden();
 		const dialog = page.locator('[data-text-to-speech="true"]');
 		await expect(dialog).toBeVisible();
-		await expect(dialog.getByText('Install a speech model to generate audio locally.')).toBeVisible();
+		await expect(dialog.getByText('Install a speech model to generate audio.')).toBeVisible();
 		await expect(dialog.getByRole('button', { name: 'Generate preview' })).toBeDisabled();
 		const language = dialog.getByLabel('Language');
 		await expect(language.locator('option')).toHaveCount(9);

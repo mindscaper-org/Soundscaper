@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
+import { createProjectLockService, type ProjectLockState } from '../src/common/editor/controller/document/project-lock-service.ts';
 import type { ProjectLifecycleLock } from '../src/common/editor/controller/document/project-lifecycle-types.ts';
 import { COPY, createAudioEditorController, createMemoryEngine, createProjectStore } from './helpers/audio-editor-controller-harness.js';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
+import { deferred } from './helpers/async-test-control.ts';
 
 type Options = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 
@@ -64,3 +66,41 @@ for (const failure of ['acquisition', 'write-fence'] as const) {
 		assert.equal(saved.title, 'Recovered editing');
 	});
 }
+
+for (const recovery of ['timer', 'handoff'] as const) test(`a read-only ${recovery} recovery cannot displace an explicit lock claim`, async () => {
+	const projectId = 'contested';
+	const previous: ProjectLifecycleLock = { projectId, method: 'test-lock', readOnly: true, release() {} };
+	const state: ProjectLockState = { disposed: false, readOnly: true, projectLock: previous, projectLockRetryTimer: 0 };
+	const preflight = deferred<boolean>();
+	let checks = 0;
+	let released = false;
+	let forcedClaims = 0;
+	const unavailable: ProjectLifecycleLock = {
+		projectId, method: 'test-lock', readOnly: true, release() { released = true; },
+	};
+	if (recovery === 'handoff') previous.available = Promise.resolve(unavailable);
+	const service = createProjectLockService({
+		state, getProjectId: () => projectId, getProjectMetadata: () => ({}),
+		isPersistedSnapshotCurrent: () => ++checks === 1 ? preflight.promise : Promise.resolve(true),
+		async acquireProjectLock(id, options) {
+			if (options?.force) {
+				forcedClaims += 1;
+				return { projectId: id, method: 'test-lock', readOnly: false, release() {} };
+			}
+			return unavailable;
+		},
+		setProjectReadOnly() {}, publishProjectState() {}, cancelTask() {}, setStatus() {},
+		handleError(error) { throw error; },
+		scheduleTimer: () => 1, clearTimer() {},
+		copy: { ready: 'Ready', projectReadOnly: 'Read only', projectOpenOtherTab: 'Project already open' },
+	});
+
+	const claim = service.claimProjectLock();
+	await service.recoverProjectLock(projectId, previous, recovery === 'handoff' ? unavailable : null);
+	preflight.resolve(true);
+	assert.equal(await claim, true);
+	assert.equal(released, true);
+	assert.equal(Boolean(previous.available), false);
+	assert.equal(forcedClaims, 1);
+	assert.equal(state.readOnly, false);
+});

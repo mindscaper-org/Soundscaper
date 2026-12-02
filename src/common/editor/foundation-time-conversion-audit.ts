@@ -22,6 +22,7 @@ export const FOUNDATION_TIME_CONVERSION_HELPERS: readonly string[] = Object.free
 	'beatToSampleFrame',
 	'countInSampleFrames',
 	'sampleFrameToBeat',
+	'sampleFrameRangeToBeats',
 	'createSampleFrameBeatProjector',
 ]);
 
@@ -334,8 +335,8 @@ const FOUNDATION_TIME_CONVERSION_EDITOR_SITES: readonly FoundationTimeConversion
 	{
 		id: 'musical-timeline-ruler',
 		file: 'src/common/editor/ui/timeline/musical-ruler-model.ts',
-		behavior: 'The viewport ruler exactly inverts sample bounds to beats and delegates its monotonic tick projection to the owned origin-exact projector.',
-		conversions: [{ helper: 'sampleFrameToBeat', policies: ['exact'] }],
+		behavior: 'The viewport ruler converts both sample bounds to exact beats using shared tempo-event frame positions and delegates tick projection to the monotonic projector.',
+		conversions: [{ helper: 'sampleFrameRangeToBeats', policies: ['exact'] }],
 	},
 	{
 		id: 'rendered-fallback-video-extent',

@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EDITOR_EFFECT_CONTRACT_CHUNK_TEST, EDITOR_PRESENTATION_CHUNK_TEST, EDITOR_PRODUCTION_METER_CHUNK_TEST } from './build-chunk-tests.mjs';
+
 /** Scene values and CPU raster assets have distinct owners so lazy CanvasKit never initializes from the shell. */
 const sharedFramescaperRuntimeModules = [
 	'editor-project-history',
@@ -10,6 +12,7 @@ const sharedFramescaperRuntimeModules = [
 	'editor-project-store',
 	'editor-project-runtime-selection',
 	'editor-session-clipboard-image-attachments',
+	'editor-session-video-proxy-detach',
 	'editor-project-playback-projection',
 	'editor-project-playback-retime',
 	'editor-project-playback-admission',
@@ -83,7 +86,36 @@ export const motionChunkGroups = [
 		test: /src[\\/]common[\\/]editor[\\/](?:motion-link-(?:wire|connection-urls)\.ts|controller[\\/]composition[\\/](?:motion-link-(?:window-bridge|connection|port)\.ts|internal[\\/]motion-link-(?:rpc|broadcast(?:-relay)?)\.ts))$/ },
 	{ name: 'motion-raster', priority: 101, minSize: 0, maxSize: 400_000, includeDependenciesRecursively: false,
 		test: /(?:src[\\/]common[\\/]editor[\\/](?:motion-(?:canvaskit-[^\\/]+|effect-decoration)\.ts|controller[\\/]composition[\\/]motion-(?:raster-runtime|preview-(?:backend|render-session|worker-backend))\.ts)|config[\\/]motionscaper-raster-runtime\.json|node_modules[\\/](?:canvaskit-wasm|@fontsource[\\/]inter)[\\/])/ },
+	{ name: 'motion-aep-import', priority: 101, minSize: 0, maxSize: 400_000, includeDependenciesRecursively: false,
+		test: /src[\\/]common[\\/]editor[\\/](?:aepx?-[^\\/]+\.ts|controller[\\/]import[\\/]native-aep-import\.ts|ui[\\/]motionscaper[\\/]MotionAepImportDialog\.tsx)$/ },
 	{ name: 'motion-domain', priority: 100, minSize: 0, maxSize: 400_000, includeDependenciesRecursively: false,
 		// The preview client's private request lifecycle helpers share its lazy protocol owner.
 		test: /src[\\/]common[\\/]editor[\\/](?:motion-(?!canvaskit-)[^\\/]+|storage[\\/]motion-asset-(?:repository|staging)|controller[\\/](?:composition[\\/](?:motion-preview-client|internal[\\/]motion-preview-worker-(?:watchdog|drain))|track-audio[\\/]motion-audio-preview|export[\\/](?:internal[\\/])?motion-[^\\/]+))\.ts$/ },
 ];
+
+/**
+ * A separate bridge entry needs its own copy owner. Single-entry editors read
+ * only the shared inventory, so its table stays in the existing editor-copy owner.
+ * @param {import('rolldown').CodeSplittingGroup[]} chunkGroups
+ * @param {{ compositionLinkEntry: boolean, productId?: string }} composition
+ * @returns {import('rolldown').CodeSplittingGroup[]}
+ */
+export function motionChunkGroupsForBuild(chunkGroups, { compositionLinkEntry, productId }) {
+	if (compositionLinkEntry) return chunkGroups;
+	if (productId !== 'framescaper') return chunkGroups.filter(group => group.name !== 'motion-link-copy');
+	const companionGroups = new Set(['motion-link-copy', 'motion-raster', 'framescaper-shared-runtime', 'framescaper-source-rebind', 'editor-presentation', 'editor-production-meter']);
+	return chunkGroups.filter(group => !companionGroups.has(group.name)).map(group => {
+		if (group.name === 'site-entry') return { ...group, test: undefined, priority: 110 };
+		// The baseline preview already uses both sets of presentation contracts.
+		if (group.name === 'editor-effect-contracts') return {
+			...group,
+			test: new RegExp(`${EDITOR_EFFECT_CONTRACT_CHUNK_TEST.source}|${EDITOR_PRESENTATION_CHUNK_TEST.source}`),
+		};
+		// Baseline engine disposal eagerly uses the production meter session.
+		if (group.name === 'editor-engine' && group.test instanceof RegExp) return {
+			...group,
+			test: new RegExp(`${group.test.source}|${EDITOR_PRODUCTION_METER_CHUNK_TEST.source}`),
+		};
+		return group;
+	});
+}

@@ -15,6 +15,7 @@ import { extract as extractTar, list as listTar } from 'tar';
 
 import { collectExtractedSourceTree } from '../../native/framescaper-media-host/build/source-authentication.mjs';
 import { claimPathExclusively } from './exclusive-rename.mjs';
+import { verifyMilestone5SourceArchive } from './milestone-5-source-filesystem-authority.mjs';
 
 const MAXIMUM_ENTRIES = 100_000;
 const MAXIMUM_FILE_BYTES = 512 * 1024 * 1024;
@@ -82,23 +83,22 @@ export async function materializeMilestone5SourceArchive(
  * exact bytes the audit path verified.
  */
 function extractAuthenticatedSourceArchive({
-	archiveBytes: archiveBytesValue,
+	archiveBytes,
 	archiveName,
 	expectedTree,
 }, staging) {
 	validateExpectedTree(expectedTree);
-	if (!Buffer.isBuffer(archiveBytesValue) || archiveBytesValue.byteLength < 1
-		|| archiveBytesValue.byteLength > MAXIMUM_ZIP_BYTES) {
+	if (!Buffer.isBuffer(archiveBytes) || archiveBytes.byteLength < 1
+		|| archiveBytes.byteLength > MAXIMUM_ZIP_BYTES) {
 		throw new TypeError('Milestone 5 source extraction requires bounded authenticated archive bytes.');
 	}
 	if (typeof archiveName !== 'string' || basename(archiveName) !== archiveName
 		|| (!archiveName.endsWith('.tar.gz') && extname(archiveName).toLowerCase() !== '.zip')) {
 		throw new TypeError('Milestone 5 source extraction requires one safe .tar.gz or .zip archive name.');
 	}
-	// Copy caller-owned storage once. Every parser below consumes the same
-	// auditor-owned snapshot, so a mutable source pathname cannot swap the bytes
-	// between archive hashing, inventory, and extraction.
-	const archiveBytes = Buffer.from(archiveBytesValue);
+	// Both parsers read the same private staging file. Verify its exact bytes
+	// after extraction using bounded reads.
+	const archiveByteLength = archiveBytes.byteLength;
 	const archiveSha256 = createHash('sha256').update(archiveBytes).digest('hex');
 	const archivePath = resolve(staging, archiveName);
 	writeFileSync(archivePath, archiveBytes, { flag: 'wx', mode: 0o400 });
@@ -117,18 +117,17 @@ function extractAuthenticatedSourceArchive({
 		|| tree.sha256 !== expectedTree.sha256) {
 		throw new Error('The source archive extraction drifted from its pinned portable tree identity.');
 	}
-	const snapshotMetadata = lstatSync(archivePath);
-	const snapshotBytes = readFileSync(archivePath);
-	if (!snapshotMetadata.isFile() || snapshotMetadata.isSymbolicLink()
-		|| realpathSync(archivePath) !== archivePath
-		|| snapshotBytes.byteLength !== archiveBytes.byteLength
-		|| createHash('sha256').update(snapshotBytes).digest('hex') !== archiveSha256) {
-		throw new Error('The authenticated source archive snapshot changed during extraction.');
+	try {
+		verifyMilestone5SourceArchive({
+			path: archivePath, byteLength: archiveByteLength, sha256: archiveSha256,
+		}, archiveName);
+	} catch (error) {
+		throw new Error('The authenticated source archive snapshot changed during extraction.', { cause: error });
 	}
 	return {
 		extractionRoot,
 		evidence: Object.freeze({
-			archiveByteLength: archiveBytes.byteLength,
+			archiveByteLength,
 			archiveSha256,
 			algorithm: tree.algorithm,
 			fileCount: tree.fileCount,

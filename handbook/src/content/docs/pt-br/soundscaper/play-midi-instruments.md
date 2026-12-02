@@ -3,7 +3,7 @@ title: "Reproduzir MIDI por um instrumento"
 description: "Escolha um sintetizador para as notas MIDI e mantenha a execução editável."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","targetLocale":"pt-BR"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","targetLocale":"pt-BR"} -->
 
 Escolha um sintetizador para as notas MIDI e mantenha a execução editável.
 
@@ -14,13 +14,17 @@ Abra ou importe MIDI, ou crie uma nova faixa no Soundscaper. As opções de repr
 ## Etapas
 
 1. Escolha **Faixas > Adicionar nova faixa > MIDI track (beta)** se precisar de uma faixa.
-2. Abra **Janela > Piano roll (beta)**. Adicione notas ou selecione material MIDI existente.
-3. Escolha **Instrument**. Para um instrumento nativo, abra **Instrument settings** para ajustar o som e salvar um preset.
+2. Abra **Janela > Piano roll (beta)**. Clique em um local vazio na grade para adicionar uma nota. Clique com o botão direito em uma nota para removê-la, ou selecione-a e pressione **Delete**. Arraste uma barra na faixa de velocidade para alterar a intensidade com que uma nota é tocada.
+3. Escolha **Instrument** abaixo de **Efeitos** no cabeçalho da faixa MIDI. Para um instrumento nativo, abra **Instrument settings** para ajustar seu som e salvar um preset.
 4. Inicie a reprodução, confira as notas e a sustentação; em seguida, salve o projeto e abra-o novamente.
 
 ## Verifique o resultado
 
 Você deve ouvir o instrumento selecionado enquanto as notas permanecem editáveis no piano roll. As configurações do instrumento e os presets devem retornar ao reabrir o projeto quando o plug-in necessário estiver instalado.
+
+## Exportar com diferentes canais MIDI
+
+Escolha **Arquivo > Outras exportações > Export MIDI with channel mapping** para atribuir o canal de saída para cada faixa no arquivo MIDI. A reprodução no projeto mantém suas atribuições de canal existentes.
 
 ## Limites e recuperação
 

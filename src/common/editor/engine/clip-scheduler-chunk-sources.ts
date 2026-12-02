@@ -3,6 +3,8 @@
 import {
 	addNode,
 	connect,
+	onTransientNodeRelease,
+	setParam,
 	type AudioNodeArray,
 } from './audio-node-utils.ts';
 import { throwIfAborted } from './async-utils.ts';
@@ -19,19 +21,60 @@ export interface ClipGainChain {
 	readonly clipGain: GainNode;
 }
 
+const idleGainChains = new WeakMap<BaseAudioContext, ClipGainChain[]>();
+const MAXIMUM_IDLE_GAIN_CHAINS = 16;
+
+/** One chain can be leased to a source at a time, including when loop iterations overlap. */
+export function connectLiveClipGainChain(context: BaseAudioContext, source: AudioNode, destination: AudioNode,
+	transientNodes: Set<AudioNode>): ClipGainChain {
+	let idle = idleGainChains.get(context);
+	if (!idle) { idle = []; idleGainChains.set(context, idle); }
+	const chain = idle.pop() ?? buildClipGainChain(context);
+	const gains = [chain.fadeInGain, chain.fadeOutGain, chain.clipGain];
+	// Retire the source before its leased gains when disposing in reverse order.
+	transientNodes.delete(source);
+	for (const node of gains) transientNodes.add(node);
+	transientNodes.add(source);
+	onTransientNodeRelease(source, () => {
+		for (const node of gains) {
+			transientNodes.delete(node);
+			node.disconnect();
+		}
+		if (context.state === 'closed' || idle.length >= MAXIMUM_IDLE_GAIN_CHAINS) return;
+		for (const node of gains) {
+			node.gain.cancelScheduledValues?.(0);
+			setParam(node.gain, 1, context.currentTime);
+		}
+		idle.push(chain);
+	});
+	connectClipGainChain(chain, destination);
+	connect(source, chain.input);
+	return chain;
+}
+
 /** The per-clip fade and gain chain both the streamed and offline routes hang a clip on. */
 export function createClipGainChain(
 	context: BaseAudioContext,
 	trackInput: AudioNode,
 	allNodes: AudioNodeArray | Set<AudioNode>,
 ): ClipGainChain {
-	const fadeInGain = addNode(allNodes, context.createGain());
-	const fadeOutGain = addNode(allNodes, context.createGain());
-	const clipGain = addNode(allNodes, context.createGain());
-	connect(fadeInGain, fadeOutGain);
-	connect(fadeOutGain, clipGain);
-	connect(clipGain, trackInput);
+	const chain = buildClipGainChain(context);
+	for (const node of [chain.fadeInGain, chain.fadeOutGain, chain.clipGain]) addNode(allNodes, node);
+	connectClipGainChain(chain, trackInput);
+	return chain;
+}
+
+function buildClipGainChain(context: BaseAudioContext): ClipGainChain {
+	const fadeInGain = context.createGain();
+	const fadeOutGain = context.createGain();
+	const clipGain = context.createGain();
 	return { input: fadeInGain, fadeInGain, fadeOutGain, clipGain };
+}
+
+function connectClipGainChain(chain: ClipGainChain, destination: AudioNode): void {
+	connect(chain.fadeInGain, chain.fadeOutGain);
+	connect(chain.fadeOutGain, chain.clipGain);
+	connect(chain.clipGain, destination);
 }
 
 /** Present a long source back-to-front without materializing the whole reversal. */

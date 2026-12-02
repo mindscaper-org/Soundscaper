@@ -20,7 +20,7 @@ test('Default and high contrast skins use the original theme objects without mut
 });
 
 test('every decorative skin has readable text, button states and distinct clip identities', () => {
-	for (const skin of ['sakura', 'lilac', 'techno'] as const) {
+	for (const skin of ['sakura', 'lilac', 'techno', 'retro'] as const) {
 		for (const mode of ['light', 'dark'] as const) {
 			const theme = resolveSkinTheme(skin, mode);
 			for (const surface of Object.values(theme.background.surface)) {
@@ -43,6 +43,16 @@ test('every decorative skin has readable text, button states and distinct clip i
 			}
 			assert.equal(headers.size, 9);
 		}
+	}
+});
+
+for (const mode of ['light', 'dark'] as const) test(`Retro/${mode} uses the gray canvas and clip bodies`, () => {
+	const theme = resolveSkinTheme('retro', mode);
+	assert.equal(theme.background.canvas.default, '#a0a0a0');
+	for (const clip of Object.values(theme.audio.clip)) {
+		if (!('body' in clip)) continue;
+		assert.equal(clip.body, '#c0c0c0');
+		assert.notEqual(clip.timeSelectionBody, clip.body);
 	}
 });
 

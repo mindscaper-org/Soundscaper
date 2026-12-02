@@ -27,7 +27,7 @@ export const COMMUNITY_TRANSLATIONS_COPY_BY_LOCALE = Object.freeze({
 		issue: 'Open a translation issue',
 		storageFailed: 'The browser could not save this draft. Export your changes before closing the page.',
 		loading: 'Loading translation messages', error: 'Translation editor failed: {message}',
-		saved: 'Draft saved locally.', imported: 'Translation file imported.',
+		saved: 'Draft saved on this device.', imported: 'Translation file imported.',
 		status: '{count} changes; {reviewCount} need review.',
 		empty: 'No messages match this search.', select: 'Choose a message to translate.',
 		poInstructions: 'Edit messages.po with a translation editor. Keep manifest.json unchanged and return both files in the ZIP. GPL notices must accompany Audacity-derived translations.',

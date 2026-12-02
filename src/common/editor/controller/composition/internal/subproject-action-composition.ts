@@ -5,6 +5,7 @@ import type { createSubprojectActions, SubprojectDocument } from '../../document
 import type { EnginePublicApi } from '../../../engine/public-api.ts';
 import { selectAudioEditorEditBlock } from '../../../edit-blocking.ts';
 import { EditorProjectChangedError } from '../../shared/lifecycle.ts';
+import { createDesktopSubprojectFileRuntime } from './desktop-subproject-file-runtime.ts';
 import { SUBPROJECT_LIBRARY_SETTING } from '../../../subproject-library-setting.ts';
 
 type SubprojectActions = ReturnType<typeof createSubprojectActions>;
@@ -56,6 +57,7 @@ export function createSubprojectActionComposition(runtime: EditorActionRuntime, 
 					const timer = setTimeout(() => { signal.removeEventListener('abort', cancel); resolve(); }, 1500);
 					if (signal.aborted) cancel(); else signal.addEventListener('abort', cancel, { once: true });
 				}),
+				fileRuntime: createDesktopSubprojectFileRuntime(runtime.fileService, bindings.readSubprojectScape),
 				renderer: { store: runtime.store, createId: runtime.createStableId,
 					createEngine: () => bindings.createCacheAwareRenderEngine() as EnginePublicApi,
 					projectForRuntimeConsumers: project => runtime.projectForRuntimeConsumers?.(project) ?? project,
@@ -72,7 +74,7 @@ export function createSubprojectActionComposition(runtime: EditorActionRuntime, 
 		const operation = owner[key] as (...values: Parameters<SubprojectActions[Key]>) => ReturnType<SubprojectActions[Key]>;
 		return await operation(...args) as Awaited<ReturnType<SubprojectActions[Key]>>;
 	};
-	const subprojects = Object.freeze({ libraryId: invoke('libraryId'), candidates: invoke('candidates'), add: invoke('add'), refresh: invoke('refresh'), relink: invoke('relink'),
+	const subprojects = Object.freeze({ insertFile: invoke('insertFile'), relinkFile: invoke('relinkFile'), fileAvailable: invoke('fileAvailable'), libraryId: invoke('libraryId'), candidates: invoke('candidates'), add: invoke('add'), refresh: invoke('refresh'), relink: invoke('relink'),
 		follow: invoke('follow'), detach: invoke('detach'), open: invoke('open'), watch: invoke('watch') });
 	const refreshForDelivery = async (signal?: AbortSignal): Promise<void> => {
 		// A read-only copy carries the installed proxy without authority to publish child updates.

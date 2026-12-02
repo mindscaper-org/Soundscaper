@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,6 +10,7 @@ import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-serv
 import {
 	inspectDeliveryFile,
 	observeSoundscaperDeliveryRoot,
+	syncSoundscaperRecoveredDelivery,
 	syncSoundscaperDeliveryRootDirectory,
 } from '../desktop/soundscaper-delivery-root.ts';
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
@@ -18,6 +19,27 @@ import { description, result } from './helpers/soundscaper-delivery-adapter-fixt
 import {
 	createSoundscaperDeliveryFilesystemFixture,
 } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+
+test('Windows recovery flushes only the authenticated published file', { skip: process.platform !== 'win32' }, async (context) => {
+	const rootPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-recovery-sync-'));
+	context.after(() => rm(rootPath, { recursive: true, force: true }));
+	const observed = await observeSoundscaperDeliveryRoot(rootPath);
+	const root = {
+		grantId: '1'.repeat(48), rootPath: observed.canonicalPath,
+		volumeIdentity: observed.volumeIdentity, directoryIdentity: observed.directoryIdentity,
+		authorizedAtMs: 1, revokedAtMs: null,
+	};
+	const file = join(rootPath, 'master.wav');
+	await writeFile(file, 'original bytes');
+	const inspection = await inspectDeliveryFile(root, 'master.wav');
+	assert.ok(inspection);
+	const fences: string[] = [];
+	await syncSoundscaperRecoveredDelivery(root, 'master.wav', inspection, (operation) => { fences.push(operation); });
+	assert.ok(fences.includes('directory-sync'));
+	await rename(file, join(rootPath, 'original.wav'));
+	await copyFile(join(rootPath, 'original.wav'), file);
+	await assert.rejects(syncSoundscaperRecoveredDelivery(root, 'master.wav', inspection), /changed before its durability barrier/u);
+});
 
 test('publication durably syncs the destination directory before advancing its journal', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-durability-'));

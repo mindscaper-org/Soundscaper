@@ -237,7 +237,13 @@ export function createPackagedRuntimeCoverageCollector(options) {
 				delete sources[url];
 			}
 			const result = entries.filter((entry) => {
-				if (!entry.url.startsWith('soundscaper-coverage:')) return keepUrl(entry.url);
+				if (!entry.url.startsWith('soundscaper-coverage:')) {
+					if (!keepUrl(entry.url)) return false;
+					if (!(entry.url in sources)) {
+						throw new Error(`Packaged coverage captured no source bytes for ${entry.url}.`);
+					}
+					return true;
+				}
 				if (!excludedInstrumentation.has(entry.url)) {
 					throw new Error(`Packaged coverage captured no instrumentation source for ${entry.url}.`);
 				}

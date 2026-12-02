@@ -12,21 +12,21 @@ import { hasSequenceGeometryProjectAuthority } from '../project-schema-version.t
 import { CONFORMED_SEQUENCE_PLACEMENT } from './command-projection-transients.ts';
 import { requireTrack } from './shared-runtime.js';
 
-export function conformedPasteAnchors(project, clipboard, command, atFrame, pastedDurationFrames) {
+export function conformedPasteAnchors(project, clipboard, command, atFrame, pastedDurationFrames, sequenceAt = (id) => sequenceForTrack(project, id)) {
 	const anchors = new Map();
 	if (!hasSequenceGeometryProjectAuthority(project)) return anchors;
 	for (const clipboardTrack of clipboard.tracks || []) {
 		if ((clipboardTrack.sourceTrackType || clipboardTrack.clips?.[0]?.kind || 'audio') !== 'video') continue;
 		const targetTrackId = command.trackMap?.[clipboardTrack.sourceTrackId] || clipboardTrack.sourceTrackId;
-		const sequence = sequenceForTrack(project, targetTrackId);
+		const sequence = sequenceAt(targetTrackId);
 		if (anchors.has(sequence.id)) continue;
 		anchors.set(sequence.id, pasteSpanForSequence(project, sequence, atFrame, pastedDurationFrames));
 	}
 	return anchors;
 }
 
-export function pasteSpanForTrack(project, trackId, atFrame, durationFrames, conformToVideoGrid) {
-	const sequence = conformToVideoGrid ? sequenceForTrack(project, trackId) : null;
+export function pasteSpanForTrack(project, trackId, atFrame, durationFrames, conformToVideoGrid, sequenceAt = (id) => sequenceForTrack(project, id)) {
+	const sequence = conformToVideoGrid ? sequenceAt(trackId) : null;
 	return pasteSpanForSequence(project, sequence, atFrame, durationFrames);
 }
 
@@ -55,11 +55,11 @@ export function pasteSpanForSequence(project, sequence, atFrame, durationFrames)
 	};
 }
 
-export function pasteTrackGroups(project, trackIds, conformToVideoGrid) {
+export function pasteTrackGroups(project, trackIds, conformToVideoGrid, sequenceAt = (id) => sequenceForTrack(project, id)) {
 	if (!conformToVideoGrid) return [{ sequence: null, trackIds }];
 	const groups = new Map();
 	for (const trackId of trackIds) {
-		const sequence = sequenceForTrack(project, trackId);
+		const sequence = sequenceAt(trackId);
 		const group = groups.get(sequence.id) || { sequence, trackIds: [] };
 		group.trackIds.push(trackId);
 		groups.set(sequence.id, group);

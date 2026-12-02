@@ -13,6 +13,7 @@ import {
 export interface MidiTrackOptions extends MediaFactoryInput {
 	readonly instrument?: MidiInstrument;
 	readonly program?: number;
+	readonly channel?: number;
 }
 
 export interface MidiClipOptions extends MediaFactoryInput {
@@ -25,10 +26,10 @@ export interface MidiClipOptions extends MediaFactoryInput {
 
 /** MIDI tracks share the existing mixer, history and PCM fallback contracts. */
 export function createMidiTrack(options: MidiTrackOptions = {}, projectSampleRate = 48_000): AudioTrackLeaf {
-	const { instrument = 'triangle', program, ...audioOptions } = options;
-	return withMidiTrackData(createAudioTrack(audioOptions, projectSampleRate), {
+	const { instrument = 'triangle', program, channel = 0, ...audioOptions } = options;
+	return withMidiTrackData(createAudioTrack({ height: 142, ...audioOptions }, projectSampleRate), {
 		version: 1,
-		instrument,
+		instrument, channel,
 		...(program === undefined ? {} : { program }),
 	});
 }

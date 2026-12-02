@@ -1,11 +1,13 @@
 # Nested audio subprojects
 
-Soundscaper's **File > Subprojects** dialog inserts another saved project from
-its local library as audio on a new track. **Open subproject** edits that project
-independently. Saving the child updates following placements when their parent
-is active; reopening a parent reconciles saves made while it was closed.
-Subprojects can themselves contain linked subprojects. Framescaper's nested
-sequences remain a separate feature.
+On desktop, **File > Insert subproject** selects a saved Soundscaper project
+file and inserts its mix as audio on a new track. **File > Subprojects** manages
+existing links. In the browser, **File > Subprojects** also selects a child from
+the local project library. **Open subproject** opens the editable child.
+Saving the child to its file on desktop, or to the library in the browser,
+updates following placements while their parent is active. Reopening the parent
+reconciles saves made while it was closed. Subprojects can themselves contain
+linked subprojects. Framescaper's nested sequences are a separate feature.
 
 ## Publication and timing
 
@@ -43,8 +45,14 @@ cleanup use the existing media repository.
 `metadata.subprojects` is a closed, validated optional list, limited to 64 links.
 The link owns its child project ID, local library ID, output source ID, follow
 mode, accepted child revision, recursive content digest, title, and output
-geometry. The library identity is created atomically in the settings repository.
-It is not a path or an archive-owned authority.
+geometry. The browser library identity is created atomically in the settings repository.
+Desktop links store an opaque file reference in the same scope field so older
+readers can still play the published mix. Its user-selected path stays
+in the desktop profile, outside temporary project storage, and the saved
+archive's project ID is checked before following it. Refresh inspects the
+current archive and stages audio for rendering without creating an editable
+library project. A desktop link created before file references were available
+can be reconnected with **Relink to project file**.
 
 Only committed child documents enter rendering. Dependency admission rejects
 cycles, including through pinned links, and bounds nesting to eight levels and
@@ -75,8 +83,8 @@ source-retention collector, and Scape remapper all recognize the relationship.
 A portable `.sscape` carries the installed proxy and link provenance, including
 link state in named session snapshots. It does not bundle the independently
 editable child project. Transfer that project separately and use **Relink to
-selected project** to reconnect a recipient-owned copy. A foreign library ID
-never grants permission to open or automatically follow a coincidentally equal
+selected project** to reconnect a recipient-owned copy. On desktop, choose **Relink to project file**.
+A foreign library ID never grants permission to open or automatically follow a coincidentally equal
 project ID. Copying a parent within the same library intentionally keeps its
 links to the shared child.
 

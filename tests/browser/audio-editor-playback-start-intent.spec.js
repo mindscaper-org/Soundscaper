@@ -11,7 +11,7 @@ for (const edit of [false, true]) test(`Stop survives cold worklet readiness and
 	test.skip(browserName === 'webkit', NATIVE_OUTPUT_PEER_WEBKIT_REASON);
 	await installNativeOutputPeer(page);
 	await page.addInitScript(() => {
-		window.__stoppedWarmup = { armed: false, entered: [], finished: 0 };
+		window.__stoppedWarmup = { armed: false, loaded: [], finished: 0 };
 		const Native = AudioContext;
 		window.AudioContext = new Proxy(Native, { construct(target, args) {
 			const context = Reflect.construct(target, args), add = context.audioWorklet.addModule.bind(context.audioWorklet);
@@ -19,8 +19,9 @@ for (const edit of [false, true]) test(`Stop survives cold worklet readiness and
 			context.audioWorklet.addModule = async (...values) => {
 				const actual = add(...values), state = window.__stoppedWarmup;
 				if (state.armed) {
-					state.entered.push(String(values[0]));
-					await Promise.all([actual, state.gate]);
+					await actual;
+					state.loaded.push(String(values[0]));
+					await state.gate;
 					state.finished++;
 				} else await actual;
 			};
@@ -45,21 +46,21 @@ for (const edit of [false, true]) test(`Stop survives cold worklet readiness and
 		bytes = Buffer.from(await (await exportScapeProject(project, store)).blob.arrayBuffer());
 	} finally { await store.close(); }
 	const editor = await bootEditor(page, '/embed/en/');
-	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Warmup.sscape', mimeType: 'application/zip', buffer: bytes });
-	await expect(editor).toHaveAttribute('data-project-id', project.id); await waitForProjectActivation(editor);
 	await editor.getByRole('button', { name: 'Audio setup', exact: true }).click();
 	const setup = editor.getByRole('dialog', { name: 'Audio setup', exact: true });
 	await setup.getByRole('combobox', { name: 'Host', exact: true }).selectOption('alsa');
 	await expect(setup.getByRole('combobox', { name: 'Speakers', exact: true })).toBeEnabled();
 	await page.keyboard.press('Escape');
-	await chooseNestedCommandAction(page, editor, 'Window', ['Mixer']);
 	await page.evaluate(() => {
 		const state = window.__stoppedWarmup;
 		state.gate = new Promise(resolve => { state.release = resolve; });
 		state.armed = true;
 	});
+	await editor.locator('[data-aup4-input]').setInputFiles({ name: 'Warmup.sscape', mimeType: 'application/zip', buffer: bytes });
+	await expect(editor).toHaveAttribute('data-project-id', project.id); await waitForProjectActivation(editor);
+	await expect.poll(() => page.evaluate(() => new Set(window.__stoppedWarmup.loaded).size)).toBeGreaterThanOrEqual(2);
+	await chooseNestedCommandAction(page, editor, 'Window', ['Mixer']);
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => window.__stoppedWarmup.entered.length)).toBeGreaterThan(0);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	await expect(editor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 	if (edit) {
@@ -95,6 +96,88 @@ for (const canceled of [false, true]) test(`late startup resource failure belong
 		await ready;
 		await route.fulfill({ status: 503, contentType: 'application/wasm', body: 'Temporary failure' });
 	});
+	await installPlaybackPeak(page);
+	const old = await startupProgramme('compressor', [
+		{ id: 'compressor', type: 'audacity-compressor', enabled: true, params: { lookaheadMs: 100 } },
+	]);
+	const plain = await startupProgramme('plain');
+	const editor = await bootEditor(page, '/embed/en/');
+	try {
+		armed = true;
+		await editor.locator('[data-aup4-input]').setInputFiles(old.file);
+		await expect(editor).toHaveAttribute('data-project-id', old.id); await waitForProjectActivation(editor);
+		await expect.poll(() => requests.length).toBeGreaterThan(0);
+		await editor.getByRole('button', { name: 'Play', exact: true }).click();
+		if (canceled) {
+			await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+			await editor.locator('[data-aup4-input]').setInputFiles(plain.file);
+			await expect(editor).toHaveAttribute('data-project-id', plain.id); await waitForProjectActivation(editor);
+			await editor.getByRole('button', { name: 'Play', exact: true }).click();
+			await expect.poll(() => page.evaluate(() => window.__playbackPeak())).toBeGreaterThan(.03);
+		}
+		// If Play is still resuming its context, its retry can arrive after this failure.
+		armed = !canceled;
+		const failure = page.waitForResponse(response => requests.includes(response.url()) && response.status() === 503);
+		release(); await (await failure).finished();
+		await page.evaluate(() => new Promise(resolve => { requestAnimationFrame(() => { requestAnimationFrame(resolve); }); }));
+		if (canceled) {
+			await expect(editor.getByRole('alert')).toHaveCount(0);
+			await expect.poll(() => page.evaluate(() => window.__playbackPeak())).toBeGreaterThan(.03);
+			await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+		} else await expect(editor.getByRole('alert')).toContainText('Could not load PFFFT WASM');
+	} finally { release(); }
+});
+
+test('a stopped filter and tremolo mixer is shared by Play, replay, and timeline scrub', async ({ page }) => {
+	await installPlaybackPeak(page);
+	await page.addInitScript(() => {
+		const counts = window.__warmMixerCounts = { effects: 0, sources: 0 };
+		const Worklet = AudioWorkletNode;
+		window.AudioWorkletNode = class extends Worklet {
+			constructor(context, name, options) {
+				super(context, name, options);
+				if (name === 'kw-standard-effect') counts.effects++;
+			}
+		};
+		const start = AudioBufferSourceNode.prototype.start;
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			if (this.buffer?.length === 240_000) counts.sources++;
+			return Reflect.apply(start, this, args);
+		};
+	});
+	const project = await startupProgramme('warm', [
+		{ id: 'filter', type: 'highpass-filter', enabled: true, params: { frequency: 80 } },
+		{ id: 'tremolo', type: 'tremolo', enabled: true, params: { depth: 40 } },
+	]);
+	const editor = await bootEditor(page, '/embed/en/');
+	await editor.locator('[data-aup4-input]').setInputFiles(project.file);
+	await expect(editor).toHaveAttribute('data-project-id', project.id);
+	await waitForProjectActivation(editor);
+	const readCounts = () => page.evaluate(() => window.__warmMixerCounts);
+	await expect.poll(readCounts).toEqual({ effects: 2, sources: 0 });
+	const play = editor.getByRole('button', { name: 'Play', exact: true });
+	const stop = editor.getByRole('button', { name: 'Stop', exact: true });
+	for (const sources of [1, 2]) {
+		await expect.poll(() => page.evaluate(() => window.__playbackPeak())).toBeLessThan(.001);
+		await play.click();
+		await expect.poll(readCounts).toEqual({ effects: 2, sources });
+		await expect.poll(() => page.evaluate(() => window.__playbackPeak())).toBeGreaterThan(.03);
+		await stop.click();
+		await expect(play).toBeVisible();
+	}
+	const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+	await playhead.press('Home');
+	const handle = await playhead.locator('.playhead-cursor__icon').boundingBox();
+	expect(handle).not.toBeNull();
+	await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+	for (const sources of [3, 4]) {
+		await page.mouse.down();
+		try { await expect.poll(readCounts).toEqual({ effects: 2, sources }); }
+		finally { await page.mouse.up(); }
+	}
+});
+
+async function installPlaybackPeak(page) {
 	await page.addInitScript(() => {
 		const outputs = [], connect = AudioNode.prototype.connect;
 		AudioNode.prototype.connect = function (destination, ...ports) {
@@ -107,7 +190,7 @@ for (const canceled of [false, true]) test(`late startup resource failure belong
 			}
 			return result;
 		};
-		window.__latePlayPeak = () => {
+		window.__playbackPeak = () => {
 			let peak = 0;
 			for (const analyser of outputs) {
 				if (analyser.context.state === 'closed') continue;
@@ -118,41 +201,14 @@ for (const canceled of [false, true]) test(`late startup resource failure belong
 			return peak;
 		};
 	});
-	const old = await startupFailureProgramme(true), plain = await startupFailureProgramme(false);
-	const editor = await bootEditor(page, '/embed/en/');
-	try {
-		await editor.locator('[data-aup4-input]').setInputFiles(old.file);
-		await expect(editor).toHaveAttribute('data-project-id', old.id); await waitForProjectActivation(editor);
-		armed = true;
-		await editor.getByRole('button', { name: 'Play', exact: true }).click();
-		await expect.poll(() => requests.length).toBeGreaterThan(0);
-		if (canceled) {
-			await editor.getByRole('button', { name: 'Stop', exact: true }).click();
-			await editor.locator('[data-aup4-input]').setInputFiles(plain.file);
-			await expect(editor).toHaveAttribute('data-project-id', plain.id); await waitForProjectActivation(editor);
-			await editor.getByRole('button', { name: 'Play', exact: true }).click();
-			await expect.poll(() => page.evaluate(() => window.__latePlayPeak())).toBeGreaterThan(.03);
-		}
-		armed = false;
-		const failure = page.waitForResponse(response => requests.includes(response.url()) && response.status() === 503);
-		release(); await (await failure).finished();
-		await page.evaluate(() => new Promise(resolve => { requestAnimationFrame(() => { requestAnimationFrame(resolve); }); }));
-		if (canceled) {
-			await expect(editor.getByRole('alert')).toHaveCount(0);
-			await expect.poll(() => page.evaluate(() => window.__latePlayPeak())).toBeGreaterThan(.03);
-			await editor.getByRole('button', { name: 'Stop', exact: true }).click();
-		} else await expect(editor.getByRole('alert')).toContainText('Could not load PFFFT WASM');
-	} finally { release(); }
-});
+}
 
-async function startupFailureProgramme(compressor) {
-	const id = `late-play-${compressor}`;
+async function startupProgramme(variant, effects = []) {
+	const id = `late-play-${variant}`;
 	const source = createAudioSource({ id: `source-${id}`, sampleRate: 48_000, frameCount: 240_000, channelCount: 1 });
 	const project = createSoundscaperProject({ id, sources: [source],
 		clips: [createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: source.frameCount })],
-		tracks: [createAudioTrack({ id: 'track', clipIds: ['clip'], effects: compressor ? [
-			{ id: 'compressor', type: 'audacity-compressor', enabled: true, params: { lookaheadMs: 100 } },
-		] : [] })] });
+		tracks: [createAudioTrack({ id: 'track', clipIds: ['clip'], effects })] });
 	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: crypto.randomUUID() });
 	try {
 		const writer = await store.beginSourceWrite(source.storageKey, source);

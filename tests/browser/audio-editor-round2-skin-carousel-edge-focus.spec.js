@@ -18,5 +18,5 @@ test('reaching a skin carousel edge preserves keyboard focus on its navigation a
 	await expect(next).toBeFocused();
 	await expect(editor).toHaveAttribute('data-editor-skin', 'default');
 	await next.press('Shift+Tab');
-	await expect(dialog.getByRole('button', { name: 'Techno', exact: true })).toBeFocused();
+	await expect(dialog.getByRole('button', { name: 'Retro', exact: true })).toBeFocused();
 });

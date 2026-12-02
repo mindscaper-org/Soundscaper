@@ -3,38 +3,38 @@
 	"description": "Exact published Sherpa GPU builds retained by the desktop test snapshots. Recipe edits authenticate new builds without revoking these immutable packages or their receipts.",
 	"targets": {
 		"linux-x64": {
-			"sourceRevision": "6c02de619e999491daeac90dc920cd4f267f865a",
-			"receiptSha256": "022aa70b27a0965c4be1b7c5570ba19cbfd968e80aec26b122895d324625327a",
+			"sourceRevision": "2868d24645a0e8f448505cdf0c6c5f4cbb14e4ae",
+			"receiptSha256": "0788e8d43a1ccaded884243bd15fa44470e5417df80900f90bde0f3261a5ef2b",
 			"packageSha256": [
-				"048404013144498fd55c2ef5dc7abb1e54e7fbfdfcc04f60a66020d9a831c3fb"
+				"84432b5e4ffb0c28e839f157731ada3eabfc6b3d96b158221aef110dda472477"
 			]
 		},
 		"linux-arm64": {
-			"sourceRevision": "6c02de619e999491daeac90dc920cd4f267f865a",
-			"receiptSha256": "5b2a2dd1ae950295ad548c829f81fdfd6ca5028020339944146563cc3776a0e0",
+			"sourceRevision": "2868d24645a0e8f448505cdf0c6c5f4cbb14e4ae",
+			"receiptSha256": "4c2b842a19adbfb82187e8ac691edf4fb81a27436d2595be749c1b1936744d4d",
 			"packageSha256": [
-				"905396e681bd07b64e2d298044d7beebce1322c1f5ea7708d190c2217b76dcba"
+				"7445ba79b0038c6d96fb7ffe8269ba708d919b0af93f4ad3f3679ebbf282e55f"
 			]
 		},
 		"mac-arm64": {
-			"sourceRevision": "6c02de619e999491daeac90dc920cd4f267f865a",
-			"receiptSha256": "896518ddf0c4c82c83189981b85fcd131285ef277c8514615da1ba3120283aa4",
+			"sourceRevision": "2868d24645a0e8f448505cdf0c6c5f4cbb14e4ae",
+			"receiptSha256": "918e0a586f7141c5b79fd21f78930a0e96eb58fe1e9e9a21d85fbb7c546566b8",
 			"packageSha256": [
-				"54f9a3562e7483f1e7adbe56998f0a6e18f219459f1c6f9a10e3d74632eb1cfb"
+				"3f70170eb42ca22b04cd0b4074445046b9204d3b6e7e83b96a7eebec97ee4b03"
 			]
 		},
 		"win-x64": {
-			"sourceRevision": "6c02de619e999491daeac90dc920cd4f267f865a",
-			"receiptSha256": "97b50d478a72af174a44bbb75d26afc143e35d9b053da7b4979f2292726eba05",
+			"sourceRevision": "2868d24645a0e8f448505cdf0c6c5f4cbb14e4ae",
+			"receiptSha256": "e889c631f3f3452eb8cc1da276a2592aa2fd5793c65d2193820c43c5990785f1",
 			"packageSha256": [
-				"427b8f6d9099969c1091216b27186a6da8107acde5a7487f56a0e86d72ae4d59"
+				"0ec045bc4cec05f0fd07abbf5773949cb30c71f43a1cce26807d81d221f35cfc"
 			]
 		},
 		"win-arm64": {
-			"sourceRevision": "6c02de619e999491daeac90dc920cd4f267f865a",
-			"receiptSha256": "5a11004712c520c9d3081b2fc3c3f5e8dbd6c6c9188d14f7280ee631f7f4479a",
+			"sourceRevision": "2868d24645a0e8f448505cdf0c6c5f4cbb14e4ae",
+			"receiptSha256": "1c91b83e257603f0a7f7bbcfa81a116da93687bfcc4407fab96f4ee3f8c12b6b",
 			"packageSha256": [
-				"60cab295fc9dc96c70f00f116383d6e1ed8f0775726f642092f32c200498b0cd"
+				"7e8b661fd699a94905285b695dab79230cfcb7ce7043432c9196c3a5e2955a9d"
 			]
 		}
 	}

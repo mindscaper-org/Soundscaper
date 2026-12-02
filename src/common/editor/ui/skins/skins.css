@@ -1,4 +1,5 @@
 @import './sakura-buttons.css';
+@import './retro.css';
 
 /* Skin decoration never owns spacing, track geometry, or workspace placement. */
 @font-face {
@@ -101,8 +102,8 @@ body[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high
 	font-family: var(--editor-skin-font);
 }
 
-.audio-editor-effect-preset-menu-layer[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high-contrast']) .context-menu,
-#kw-audio-editor-design-system[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high-contrast']) :is(
+.audio-editor-effect-preset-menu-layer[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high-contrast'], [data-editor-skin='retro']) .context-menu,
+#kw-audio-editor-design-system[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high-contrast'], [data-editor-skin='retro']) :is(
 	.button, .dropdown__trigger, .audio-editor-dialog, .context-menu
 ) {
 	border-radius: var(--editor-skin-radius);
@@ -205,8 +206,7 @@ body[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high
 }
 
 .editor-skin-carousel__step:focus-visible,
-.editor-skin-choice:focus-visible,
-.editor-skin-preview-actions button:focus-visible {
+.editor-skin-choice:focus-visible {
 	outline: 2px solid var(--focus-color, var(--accent));
 	outline-offset: 3px;
 }
@@ -218,15 +218,10 @@ body[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='high
 	object-fit: contain;
 }
 
-.editor-skin-preview-actions button {
-	margin-inline-end: 8px;
-	padding: 6px 10px;
-	border: 1px solid var(--line);
-	border-radius: 3px;
-	background: var(--control);
-	color: var(--text);
-	font: inherit;
-	cursor: pointer;
+.editor-skin-preview-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 }
 
 @media (forced-colors: active) {
@@ -265,13 +260,9 @@ html[data-theme='light'] #kw-audio-editor-design-system[data-editor-skin='defaul
 }
 
 /* Decoration must never replace the keyboard focus indicator. */
-#kw-audio-editor-design-system[data-editor-skin]:not([data-editor-skin='default']) :is(.button, .transport-button, .checkbox):focus-visible {
+#kw-audio-editor-design-system[data-editor-skin]:not([data-editor-skin='default'], [data-editor-skin='retro']) :is(.button, .transport-button, .checkbox):focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
-}
-
-.editor-skin-button-label {
-	display: inline-block;
 }
 
 /* Time digits and their format arrow remain one flat, pink control. Set these

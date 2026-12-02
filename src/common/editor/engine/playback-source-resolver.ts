@@ -15,6 +15,10 @@ export function setPlaybackSourceResolver(engine: EngineRuntimeHost, resolver: E
 	capturePlaybackSourceResolver(engine);
 }
 
+export function hasStablePlaybackSourceResolver(engine: EngineRuntimeHost): boolean {
+	return engine.sourceResolver === null || typeof factories.get(engine)?.snapshot === 'function';
+}
+
 export function inheritPlaybackSourceResolver(engine: EngineRuntimeHost, candidate: EngineRuntimeHost): void {
 	factories.set(candidate, factories.has(engine) ? factories.get(engine)! : engine.sourceResolver);
 }

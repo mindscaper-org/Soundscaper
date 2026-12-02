@@ -59,6 +59,7 @@ interface MenuSighting {
 
 interface ApplicationMenuState {
 	readonly project: unknown;
+	readonly desktopProjectFiles?: boolean;
 	readonly selectedTrackId: string;
 	readonly selectedClipId: string;
 	readonly freezeStatus?: 'none' | 'fresh';
@@ -247,7 +248,7 @@ function richApplicationMenuMatrix(product: ProductId): readonly (readonly MenuI
 				selectedTrackId: 'voice-track', selectedClipId: 'voice-clip',
 			}),
 			applicationMenusForState(product, {
-				project: editable, selectedTrackId: 'voice-track', selectedClipId: 'voice-clip', freezeStatus: 'none',
+				project: editable, selectedTrackId: 'voice-track', selectedClipId: 'voice-clip', freezeStatus: 'none', desktopProjectFiles: true,
 			}),
 			applicationMenusForState(product, {
 				project: frozenSoundscaperProject(editable),
@@ -297,6 +298,7 @@ function applicationMenusForState(product: ProductId, state: ApplicationMenuStat
 	});
 	const actions = richActions(state.freezeStatus ?? 'none');
 	const original = Object.freeze({ name: 'Voice.wav' });
+	actions.insertSubprojectFile = state.desktopProjectFiles ? () => undefined : undefined;
 	actions.parallelStackProcessing = {
 		productId: product, desktop: true, blocked: false,
 		preferences: { enabled: false, workerLimit: 'auto', pipelineFrames: 768 },
@@ -336,6 +338,7 @@ function applicationMenusForState(product: ProductId, state: ApplicationMenuStat
 		capabilities: profile.capabilities,
 		locale: 'en',
 		copy: APPLICATION_MENU_COPY,
+		desktop: state.desktopProjectFiles,
 		desktopHost: richDesktopHost(product, profile.name) as never,
 		desktopOriginalOverwrite: { originalFile: () => original, overwrite: () => undefined },
 		project,

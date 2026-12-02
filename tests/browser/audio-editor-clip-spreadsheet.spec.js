@@ -309,9 +309,14 @@ test.describe('clip spreadsheet', () => {
 		const title = 'Interview with "Station B"';
 		await pasteText(page, title);
 		await expect(name).toHaveText(title);
+		await expect(grid).toHaveAttribute('aria-busy', 'false');
+		await expect(name).toBeFocused();
 		const copied = await copiedText(page);
+		expect(copied).toBe('"Interview with ""Station B"""');
 		await pasteText(page, 'Different title');
 		await expect(name).toHaveText('Different title');
+		await expect(grid).toHaveAttribute('aria-busy', 'false');
+		await expect(name).toBeFocused();
 		await pasteText(page, copied);
 		await expect(name).toHaveText(title);
 	});

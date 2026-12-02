@@ -5,6 +5,7 @@ import test from 'node:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MidiNoteNumberField } from '../src/common/editor/ui/workspace/MidiNoteNumberField.tsx';
+import { blurMidiNumber, changeMidiNumber, focusMidiNumber, midiNumberOwner } from './helpers/midi-panel-controls.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
 
 test('MIDI note numbers keep partial typing local and commit a complete valid value once', async () => {
@@ -15,26 +16,26 @@ test('MIDI note numbers keep partial typing local and commit a complete valid va
 	const root = createRoot(dom.container as unknown as Element);
 	const commits: number[] = [];
 	try {
-		await act(async () => root.render(<MidiNoteNumberField value={60} min={0} max={127} step={1} disabled={false} onCommit={value => { commits.push(value); }} />));
+		await act(async () => root.render(<MidiNoteNumberField label="Pitch" value={60} min={0} max={127} step={1} disabled={false} onCommit={value => { commits.push(value); }} />));
 		const input = dom.one('input');
-		await act(async () => { reactProps(input).onFocus?.({}); });
-		for (const value of ['', '6', '67']) await act(async () => { reactProps(input).onChange?.({ currentTarget: { value } }); });
+		await act(async () => { focusMidiNumber(input); });
+		for (const value of ['', '6', '67']) await act(async () => { changeMidiNumber(input, value); });
 		assert.equal(input.value, '67');
 		assert.deepEqual(commits, []);
 		input.focus();
 		for (const key of ['Enter', 'Escape']) {
 			let prevented = false;
-			await act(async () => { reactProps(input).onKeyDown?.({ key, nativeEvent: { isComposing: true }, currentTarget: { blur() { dom.container.ownerDocument.body.focus(); } },
+			await act(async () => { reactProps(midiNumberOwner(input)).onKeyDownCapture?.({ key, target: input, nativeEvent: { isComposing: true },
 				preventDefault() { prevented = true; }, stopPropagation() {} }); });
 			assert.equal(prevented, false, 'the input method owns its confirmation and cancellation keys');
 			assert.strictEqual(dom.container.ownerDocument.activeElement, input);
 			assert.equal(input.value, '67');
 		}
-		await act(async () => { reactProps(input).onBlur?.({}); });
+		await act(async () => { blurMidiNumber(input); });
 		assert.deepEqual(commits, [67]);
-		await act(async () => { reactProps(input).onFocus?.({}); reactProps(input).onChange?.({ currentTarget: { value: '128' } }); });
-		await act(async () => { reactProps(input).onBlur?.({}); });
-		assert.equal(input.value, '60');
+		await act(async () => { focusMidiNumber(input); changeMidiNumber(input, '128'); });
+		await act(async () => { blurMidiNumber(input); });
+		assert.equal(input.value, '67');
 		assert.deepEqual(commits, [67]);
 	} finally {
 		await act(async () => root.unmount());

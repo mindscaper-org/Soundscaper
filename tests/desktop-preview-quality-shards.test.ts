@@ -17,8 +17,10 @@ interface Step {
 interface Job {
 	needs?: string | string[];
 	if?: string;
+	env?: Record<string, string>;
 	outputs?: Record<string, string>;
 	steps?: Step[];
+	strategy?: { matrix?: { product?: string; target?: Record<string, string>[] } };
 	'timeout-minutes'?: number;
 }
 
@@ -61,10 +63,29 @@ test('nightly quality aggregates every static shard and preserves release scope 
 		assert.equal(quality.outputs?.[output], `\${{ needs.build.outputs.${output} }}`);
 		assert.ok(job(workflow, 'build').outputs?.[output]);
 	}
-	assert.equal(job(workflow, 'tests').needs, 'quality');
-	for (const id of ['package', 'publish-assistance-runtime-handoff', 'soundscaper-project-library-lease-matrix']) {
+	assert.equal(job(workflow, 'tests').needs, 'build', 'Node shards need the build fixture and can overlap other static jobs');
+	for (const id of ['package', 'package-linux', 'publish-assistance-runtime-handoff', 'soundscaper-project-library-lease-matrix']) {
 		const needs = job(workflow, id).needs;
 		assert.ok(Array.isArray(needs) && needs.includes('quality') && needs.includes('tests'));
+	}
+});
+
+test('the Linux and other desktop packaging matrices share one audited pipeline across five targets', async () => {
+	const workflow = await readWorkflow();
+	const desktop = job(workflow, 'package');
+	const linux = job(workflow, 'package-linux');
+	assert.deepEqual(linux.needs, desktop.needs);
+	assert.deepEqual(linux.env, desktop.env);
+	assert.ok(desktop.steps?.length);
+	assert.deepEqual(linux.steps, desktop.steps);
+	assert.equal(linux['timeout-minutes'], desktop['timeout-minutes']);
+	for (const [packager, expectedTargets] of [
+		[desktop, ['win-x64', 'win-arm64', 'mac-arm64']],
+		[linux, ['linux-x64', 'linux-arm64']],
+	] as const) {
+		const matrix = packager.strategy?.matrix;
+		assert.equal(matrix?.product, '${{ fromJSON(needs.quality.outputs.release-products) }}');
+		assert.deepEqual(matrix?.target?.map(target => `${target.platform}-${target.arch}`), expectedTargets);
 	}
 });
 

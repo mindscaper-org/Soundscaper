@@ -8,7 +8,7 @@ import { readScapeArchiveEnvelope } from '../common/editor/scape-archive-envelop
 import type { ScapeArchiveLimits } from '../common/scape/archive-limits.ts';
 import type { ScapeArchiveReaderFactory, ScapeArchiveByteSourceReaderFactory } from '../common/editor/scape-archive-reader.ts';
 import { isDesktopScapeArchiveByteSource } from '../common/editor/desktop-scape-archive-byte-source.ts';
-import { parseScapeProjectDocument, serializeScapeProjectDocument } from '../common/editor/scape-project-document.ts';
+import { decodeParsedScapeProjectDocument, serializeScapeProjectDocument } from '../common/editor/scape-project-document.ts';
 import { withScapeProjectInput, type ScapeProjectInput } from '../common/editor/scape-project-input.ts';
 import { classifyProjectSchemaIdentity } from '../common/editor/project-schema-identity.ts';
 import { createProjectCopyDocument } from '../common/editor/storage/project-copy-document.ts';
@@ -43,7 +43,7 @@ export async function recoverSoundscaperScape<Result>(
 		const envelope = await readScapeArchiveEnvelope(entries, options.archiveLimits, signal,
 			options.projectAssetExtension?.assetKinds, isDesktopScapeArchiveByteSource(input), options, undefined, { missingAssetKinds: [...mediaKinds] });
 		verifyScapeAssetBytes(encoder.encode(envelope.projectText), envelope.manifest.project, 'project document');
-		const original = parseScapeProjectDocument(envelope.projectText, { currentProjectSchemaFamily: 'soundscaper' });
+		const original = decodeParsedScapeProjectDocument(envelope.projectDocument, 'soundscaper');
 		if (classifyProjectSchemaIdentity(original, 'soundscaper').disposition !== 'current') return null;
 		const sources: readonly unknown[] = original && typeof original === 'object'
 			&& 'sources' in original && Array.isArray(original.sources) ? original.sources : [];

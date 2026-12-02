@@ -16,7 +16,7 @@ interface BuilderConfiguration {
 }
 
 test('Motionscaper packaging selects an independent shell, native policy, and project association', () => {
-	const config = JSON.parse(execFileSync(process.execPath, ['-e', 'console.log(JSON.stringify(require("./electron-builder.config.cjs")))'], {
+	const config = JSON.parse(execFileSync(process.execPath, ['-e', 'console.log(JSON.stringify(require("./config/electron/electron-builder.config.cjs")))'], {
 		cwd: new URL('../', import.meta.url), env: { ...process.env, SCAPE_PRODUCT: 'motionscaper' }, encoding: 'utf8',
 	})) as BuilderConfiguration;
 	assert.equal(config.appId, 'org.motionscaper.desktop');

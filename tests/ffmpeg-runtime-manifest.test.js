@@ -375,7 +375,7 @@ test('desktop entry points enforce absence without consuming the browser FFmpeg 
 		readFile(join(ROOT, 'scripts/desktop-before-pack.mjs'), 'utf8'),
 		readFile(join(ROOT, 'scripts/desktop-after-pack.mjs'), 'utf8'),
 		readFile(join(ROOT, 'scripts/desktop-release-assets.mjs'), 'utf8'),
-		readFile(join(ROOT, 'electron-builder.config.cjs'), 'utf8'),
+		readFile(join(ROOT, 'config/electron/electron-builder.config.cjs'), 'utf8'),
 		readFile(join(ROOT, 'package.json'), 'utf8').then(JSON.parse),
 	]);
 	const platformValidation = releaseAssets.indexOf('validateDesktopRuntimeManifests(manifests');
@@ -399,7 +399,7 @@ test('desktop entry points enforce absence without consuming the browser FFmpeg 
 		if (product === undefined) delete environment.SCAPE_PRODUCT;
 		else environment.SCAPE_PRODUCT = product;
 		const selected = JSON.parse(execFileSync(process.execPath, [
-			'-e', 'process.stdout.write(JSON.stringify(require("./electron-builder.config.cjs")))',
+			'-e', 'process.stdout.write(JSON.stringify(require("./config/electron/electron-builder.config.cjs")))',
 		], { cwd: ROOT, env: environment, encoding: 'utf8' }));
 		const prefix = product === 'motionscaper' ? 'motionscaper-desktop' : 'desktop';
 		assert.equal(selected.appId, `org.${product ?? 'soundscaper'}.desktop`);

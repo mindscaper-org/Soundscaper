@@ -410,6 +410,9 @@ A later seamless swap must prepare and align both complete generations and
 publish routing, DSP state, PDC, and automation together at a future boundary.
 Fresh shared slabs prevent retired writers from corrupting the replacement.
 Release old slabs only after every worker acknowledges exit or is terminated.
+After a worker acknowledges a clean stop, its thread may stay idle for the next
+run. Reused workers prepare fresh DSP state and generation buffers, and pending
+or idle workers are terminated on timeout or engine disposal.
 
 ## Current limitations
 

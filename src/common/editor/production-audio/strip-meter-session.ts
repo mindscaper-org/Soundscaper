@@ -146,21 +146,13 @@ function normalizeUpdate(value: unknown, maximumFrames: number): StripMeterUpdat
 }
 
 function calculateSnapshot(strip: StripRef, input: StripMeterUpdate, sequence: number): StripMeterSnapshot {
+	const [left, right] = input.channels;
+	const stereo = input.channels.length === 2 && ordinaryFixedPcm(left) && ordinaryFixedPcm(right) ? measureStereo(left, right) : null;
 	const channels = input.channels.map((channel, channelIndex) => {
-		let peak = 0;
-		let squareSum = 0;
-		for (let frame = 0; frame < channel.length; frame += 1) {
-			const sample = channel[frame]!;
-			peak = Math.max(peak, Math.abs(sample));
-			squareSum += sample * sample;
-		}
-		return Object.freeze({
-			label: input.channelLabels[channelIndex]!,
-			peak,
-			rms: Math.sqrt(squareSum / channel.length),
-		});
+		const levels = stereo?.levels[channelIndex] ?? measureChannel(channel);
+		return Object.freeze({ label: input.channelLabels[channelIndex]!, ...levels });
 	});
-	const correlation = stereoCorrelation(input.channels);
+	const correlation = stereo ? stereo.correlation : stereoCorrelation(input.channels);
 	return deepFreeze({
 		strip,
 		sequence,
@@ -169,6 +161,41 @@ function calculateSnapshot(strip: StripRef, input: StripMeterUpdate, sequence: n
 		correlation,
 		phaseDegrees: correlation === null ? null : normalizedPhaseDegrees(correlation),
 	});
+}
+
+function ordinaryFixedPcm(channel: Float32Array | undefined): channel is Float32Array {
+	if (!channel || !ArrayBuffer.isView(channel) || Object.getPrototypeOf(channel) !== Float32Array.prototype
+		|| Object.hasOwn(channel, 'buffer') || Object.hasOwn(channel, 'length')) return false;
+	const buffer = channel.buffer;
+	return buffer instanceof ArrayBuffer && Object.getPrototypeOf(buffer) === ArrayBuffer.prototype
+		&& !Object.hasOwn(buffer, 'resizable') && !(buffer as ArrayBuffer & { readonly resizable?: boolean }).resizable;
+}
+
+function measureChannel(channel: Float32Array): Pick<StripChannelMeterSnapshot, 'peak' | 'rms'> {
+	let peak = 0, squares = 0;
+	for (let frame = 0; frame < channel.length; frame += 1) {
+		const sample = channel[frame]!;
+		peak = Math.max(peak, Math.abs(sample));
+		squares += sample * sample;
+	}
+	return { peak, rms: Math.sqrt(squares / channel.length) };
+}
+
+function measureStereo(left: Float32Array, right: Float32Array) {
+	const frames = left.length;
+	let leftPeak = 0, rightPeak = 0, leftSquares = 0, rightSquares = 0, cross = 0;
+	for (let frame = 0; frame < frames; frame += 1) {
+		const l = left[frame]!, r = right[frame]!;
+		leftPeak = Math.max(leftPeak, Math.abs(l));
+		rightPeak = Math.max(rightPeak, Math.abs(r));
+		leftSquares += l * l;
+		rightSquares += r * r;
+		cross += l * r;
+	}
+	return {
+		levels: [{ peak: leftPeak, rms: Math.sqrt(leftSquares / frames) }, { peak: rightPeak, rms: Math.sqrt(rightSquares / frames) }],
+		correlation: correlationOf(cross, leftSquares, rightSquares),
+	};
 }
 
 export function stereoCorrelation(channels: readonly Float32Array[]): number | null {
@@ -185,6 +212,10 @@ export function stereoCorrelation(channels: readonly Float32Array[]): number | n
 		leftSquares += leftSample * leftSample;
 		rightSquares += rightSample * rightSample;
 	}
+	return correlationOf(cross, leftSquares, rightSquares);
+}
+
+function correlationOf(cross: number, leftSquares: number, rightSquares: number): number | null {
 	const denominator = Math.sqrt(leftSquares * rightSquares);
 	if (denominator === 0) return null;
 	return Math.max(-1, Math.min(1, cross / denominator));

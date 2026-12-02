@@ -199,6 +199,8 @@ function authenticatedBuildPlan({
 		definitions.push('-DCMAKE_OSX_ARCHITECTURES=arm64');
 	}
 	if (target === 'linux-arm64') definitions.push('-DCMAKE_SYSTEM_PROCESSOR=arm64');
+	// Leave memory for the macOS ARM64 runner while compiling JUCE.
+	const parallel = target === 'mac-arm64' ? ['--parallel', '1'] : ['--parallel'];
 	const plan = Object.freeze({
 		schemaVersion: 1,
 		target,
@@ -227,7 +229,7 @@ function authenticatedBuildPlan({
 			command: 'cmake',
 			argv: Object.freeze(['-S', sourceRoot, '-B', buildRoot, ...targetSelection, ...definitions]),
 		}),
-		build: Object.freeze({ command: 'cmake', argv: Object.freeze(['--build', buildRoot, '--config', 'Release', '--parallel']) }),
+		build: Object.freeze({ command: 'cmake', argv: Object.freeze(['--build', buildRoot, '--config', 'Release', ...parallel]) }),
 		test: Object.freeze({ command: 'ctest', argv: Object.freeze([
 			'--test-dir', buildRoot, '-C', 'Release', '--output-on-failure', '--no-tests=error',
 		]) }),
@@ -245,13 +247,16 @@ export function executeSoundscaperProfessionalNativeBuild(plan, options = {}) {
 	assert(plan !== null && typeof plan === 'object' && AUTHENTICATED_BUILD_PLANS.has(plan),
 		'Professional native execution requires an authenticated build plan.');
 	try {
+		options.onPhase?.('Verify professional sources before compilation');
 		for (const witness of plan.sourceAuthentication) verifyMilestone5NativeSourceInput(witness);
+		options.onPhase?.('Build and test the professional host');
 		const run = options.run ?? spawnSync;
 		for (const step of [plan.configure, plan.build, plan.test, plan.install,
 			...Object.values(plan.windowsX86Vst2Bridge ?? {})]) {
+			const liveBuild = plan.target === 'mac-arm64' && (step === plan.configure || step === plan.build);
 			const result = run(step.command, step.argv, {
 				encoding: 'utf8', maxBuffer: MAXIMUM_BUILD_STEP_OUTPUT_BYTES,
-				stdio: options.stdio ?? 'pipe',
+				stdio: options.stdio ?? (liveBuild ? 'inherit' : 'pipe'),
 			});
 			if (result.status !== 0) {
 				throw new Error(soundscaperProfessionalNativeProcessFailureMessage(
@@ -259,8 +264,10 @@ export function executeSoundscaperProfessionalNativeBuild(plan, options = {}) {
 				));
 			}
 		}
+		options.onPhase?.('Build and stage bundled plug-ins');
 		(options.executeOrbitAmp ?? executeBundledOrbitAmpBuild)(plan.orbitAmp);
 		(options.executeBundledInstruments ?? executeBundledMidiInstrumentBuild)(plan.bundledInstruments);
+		options.onPhase?.('Verify professional sources after compilation');
 		for (const witness of plan.sourceAuthentication) verifyMilestone5NativeSourceInput(witness);
 		return Object.freeze({
 			target: plan.target, buildRoot: plan.buildRoot, installRoot: plan.installRoot, status: 'built',

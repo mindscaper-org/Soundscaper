@@ -3,18 +3,18 @@ title: "שימוש חוזר בפרויקט שמור בתור אודיו מקוש
 description: "הוסיפו פרויקט שמור לסידור אחר ועקבו אחר עריכות מאוחרות שלו."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"ff1eb7c442461290d4b0b61fc89870619cc8872f4ee2143e65283db0dc1defa9","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"ff1eb7c442461290d4b0b61fc89870619cc8872f4ee2143e65283db0dc1defa9","targetLocale":"he"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"9f5647bcb9f4fb49517255d8aa1cde239dbb6f4f7cae1a76941c1c157d41f6ac","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"9f5647bcb9f4fb49517255d8aa1cde239dbb6f4f7cae1a76941c1c157d41f6ac","targetLocale":"he"} -->
 
 הוסיפו פרויקט שמור לסידור אחר ועקבו אחר עריכות מאוחרות שלו.
 
 ## לפני שמתחילים
 
-שמרו את פרויקט Soundscaper הצאצא באותה ספריית פרויקטים מקומית. השלימו תחילה את המיקס שלו. רנדרו וקבעו את עיבוד התוספים המקוריים הפעילים לאודיו לפני השימוש במרנדר תתי-הפרויקטים שברקע.
+בדסקטופ, שמור את הילד כקובץ `.sscape`. בדפדפן, שמור אותו בספריית הפרויקטים המקומית. סיים את המיקס שלו קודם. צור ואישר עיבוד מקורי של תוסף לפני השימוש בתוכנן המשנה.
 
 ## שלבים
 
-1. פתחו את פרויקט האב ובחרו **קובץ > Subprojects**.
-2. בחרו את הצאצא תחת **Project to insert or relink**, ואז בחרו **Insert subproject**. המיקס שפורסם יופיע ברצועה חדשה.
+1. פתח את ההורה. בדסקטופ, בחר **קובץ > Insert subproject** ובחר את קובץ הפרויקט הילד. בדפדפן, בחר **קובץ > Subprojects**, בחר את הילד תחת **Project to insert or relink**, ואז בחר **Insert subproject**.
+2. המיקס המפורסם מופיע במסלול חדש. פתח **קובץ > Subprojects** כדי לנהל את הקישור.
 3. בחרו את הקישור תחת **Linked subprojects** ובחרו **Open subproject** כדי לערוך את הצאצא. שמרו אותו וחזרו לאב כדי לשמוע את האודיו המעודכן.
 4. בחרו **Pin current audio** כדי להשאיר את הגרסה הזו, או **Make independent audio** כדי להפסיק לעקוב אחר הצאצא.
 
@@ -24,4 +24,4 @@ diataxis: how-to
 
 ## מגבלות ושחזור
 
-משך הפרסום ופריסת הערוצים קבועים; הוסיפו מופע נוסף לטווח אחר. קובץ האב הנייד כולל את האודיו שהותקן אך לא את פרויקט הצאצא שניתן לעריכה. העבירו את הצאצא בנפרד והשתמשו ב-**Relink to selected project**. קישורים מעגליים נדחים.
+משך הזמן ופריסת הערוצים המפורסמים נשארים קבועים; הכנס מיקום נוסף עבור טווח שונה. קובץ הורה נייד כולל את האודיו המותקן, אך לא את פרויקט הילד הניתן לעריכה. העבר את הילד בנפרד. בחר **Relink to project file** בדסקטופ או **Relink to selected project** בדפדפן. קישורים מעגליים נדחים.

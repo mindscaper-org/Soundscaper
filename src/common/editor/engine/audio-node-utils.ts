@@ -2,6 +2,7 @@
 
 export type AudioNodeArray = AudioNode[] & { transientNodes?: Set<AudioNode> };
 export type AudioNodeCollection = AudioNodeArray | Set<AudioNode>;
+const transientCleanup = new WeakMap<AudioNode, () => void>();
 
 export function addNode<Node extends AudioNode>(nodes: AudioNodeCollection, node: Node): Node {
 	if (nodes instanceof Set) nodes.add(node);
@@ -24,10 +25,16 @@ export function releaseTransientNodes(
 	nodes: readonly (AudioNode | null | undefined)[],
 ): void {
 	for (const node of nodes) {
-		if (!node) continue;
-		transientNodes.delete(node);
+		if (!node || !transientNodes.delete(node)) continue;
 		try { node.disconnect(); } catch { /* It may already be disconnected. */ }
+		const cleanup = transientCleanup.get(node);
+		transientCleanup.delete(node);
+		cleanup?.();
 	}
+}
+
+export function onTransientNodeRelease(node: AudioNode, cleanup: () => void): void {
+	transientCleanup.set(node, cleanup);
 }
 
 export function connect(

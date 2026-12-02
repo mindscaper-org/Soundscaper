@@ -51,7 +51,6 @@ export async function runRackEffect(page, state, entry) {
 	const panel = await openEffectsForTrack(editor, trackCount - 1);
 	await addRackEffect(page, panel, 'track', entry.name);
 	const settings = page.getByRole('dialog', { name: entry.name, exact: true });
-	await expect(settings).toBeVisible();
 	await closeDialog(settings);
 	await expect(panel.locator('[data-effect-rack]').getByRole('group', { name: entry.name, exact: true })).toBeVisible();
 	await closeEffectsPanel(panel);

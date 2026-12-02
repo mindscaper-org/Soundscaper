@@ -4,6 +4,7 @@ export interface TaskProgressViewModel {
 	readonly id: string;
 	readonly kind: string;
 	readonly label: string;
+	readonly detail?: string;
 	readonly value: number | null;
 	readonly cancellable?: boolean;
 }

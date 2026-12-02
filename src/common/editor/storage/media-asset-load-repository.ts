@@ -93,7 +93,8 @@ export class MediaAssetLoadRepository {
 		if (!current) return null;
 		if (current.sourceId !== sourceId) throw new Error(MISSING_MEDIA_MESSAGE);
 		if (hasMalformedMediaContentProvenance(current)) throw new Error(MISSING_MEDIA_MESSAGE);
-		return clone(current);
+		// IndexedDB already returned a detached structured clone of the row.
+		return database ? current : clone(current);
 	}
 }
 

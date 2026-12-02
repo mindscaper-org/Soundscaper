@@ -15,7 +15,8 @@ import {
 	readMilestone5NativeSourceAcquisitions,
 } from './lib/milestone-5-native-source-acquisitions.mjs';
 import { materializeMilestone5SourceArchive } from './lib/milestone-5-source-archive-extraction.mjs';
-import { SOUNDSCAPER_MILESTONE_5_SOURCE_IDS } from './lib/milestone-5-product-scope.mjs';
+import { authenticateMilestone5SourceArchive, canonicalMilestone5SourceDirectory } from './lib/milestone-5-source-filesystem-authority.mjs';
+import { milestone5EngineeringScope, SOUNDSCAPER_MILESTONE_5_SOURCE_IDS } from './lib/milestone-5-product-scope.mjs';
 import { downloadCiBytes } from './lib/ci-download-retry.mjs';
 import { githubReleaseDownload } from './lib/ci-github-release-fetch.mjs';
 
@@ -29,9 +30,8 @@ import { githubReleaseDownload } from './lib/ci-github-release-fetch.mjs';
  * cache must contain but nothing assembled one, so the audit reported zero authenticated inputs on
  * every machine and native builds could not use the pinned source set.
  *
- * The cache is deliberately outside the repository and outside the product's
- * dependency graph. Nothing provisioned here is committed, bundled, linked, or
- * redistributed. Authenticating a source enables that exact source for build
+ * The cache is untracked and outside the product's dependency graph.
+ * Authenticating a source enables that exact source for build
  * and test use, but grants no redistribution, trademark, or patent permission.
  * Package source, notice, architecture, payload, and runtime checks remain
  * independent.
@@ -41,16 +41,19 @@ import { githubReleaseDownload } from './lib/ci-github-release-fetch.mjs';
  *   node scripts/provision-milestone-5-native-sources.mjs --check
  *   node scripts/provision-milestone-5-native-sources.mjs --source juce --source lv2
  *   node scripts/provision-milestone-5-native-sources.mjs --soundscaper-professional
+ *   node scripts/provision-milestone-5-native-sources.mjs --framescaper-audit-extra
+ *   node scripts/provision-milestone-5-native-sources.mjs --restore-archives --soundscaper-professional
  *   node scripts/provision-milestone-5-native-sources.mjs --archive-directory ~/m5-archives
  *
  * `--archive-directory` is the offline/repeatable path for any pinned archive.
- * The ordinary path, including the Steinberg ASIO SDK used by target-native CI,
- * downloads the registered HTTPS URL and verifies the exact archive and
- * extracted-tree identities before admitting it to the cache.
+ * Without that option, use a retained archive from the repository when present
+ * and download the registered HTTPS URL otherwise. Both paths verify the exact
+ * archive and extracted-tree identities before admitting it to the cache.
  */
 
 const repositoryRoot = resolve(import.meta.dirname, '..');
 const DEFAULT_CACHE_DIRECTORY = 'vendor/milestone-5-native-sources';
+const repositoryArchiveDirectory = resolve(repositoryRoot, 'vendor/milestone-5-source-archives');
 const DOWNLOAD_TIMEOUT_MS = 300_000;
 // Declared before the provisioning run below, which would otherwise reach this
 // binding's temporal dead zone on its first download.
@@ -63,7 +66,8 @@ const cacheRoot = prepareCacheRoot(options.root, options.check);
 
 const results = [];
 for (const source of sources) {
-	results.push(options.check ? inspect(source) : await provision(source));
+	if (options.restoreArchives) results.push(await restoreTransferredArchive(source));
+	else results.push(options.check ? inspect(source) : await provision(source));
 }
 report();
 
@@ -113,7 +117,7 @@ async function provision(source) {
 	try {
 		const archiveBytes = options.archiveDirectory
 			? readLocalArchive(source)
-			: await downloadArchive(source, staging);
+			: await acquireArchive(source, staging);
 		authenticateArchiveBytes(source, archiveBytes);
 		const evidence = await materializeMilestone5SourceArchive({
 			archiveBytes,
@@ -146,16 +150,42 @@ async function provision(source) {
 	}
 }
 
+/** Restore a same-run artifact without consulting the network or local mirrors. */
+async function restoreTransferredArchive(source) {
+	const directory = resolve(cacheRoot, source.id);
+	try {
+		canonicalMilestone5SourceDirectory(directory, `${source.id} transferred cache entry`);
+		const names = readdirSync(directory).sort();
+		if (names.length === 2 && names.includes('source')) return inspect(source);
+		if (names.length !== 1 || names[0] !== source.archive.fileName) {
+			throw new Error('the transferred entry does not contain its exact pinned archive');
+		}
+		const archivePath = resolve(directory, source.archive.fileName);
+		const { bytes } = authenticateMilestone5SourceArchive(archivePath, source.archive, source.id);
+		const evidence = await materializeMilestone5SourceArchive({
+			archiveBytes: bytes,
+			archiveName: source.archive.fileName,
+			expectedTree: source.extractedTree,
+			destinationRoot: resolve(directory, 'source'),
+		});
+		return { id: source.id, status: 'provisioned', detail: `${evidence.fileCount} verified files` };
+	} catch (error) {
+		return { id: source.id, status: 'failed', detail: error.message };
+	}
+}
+
 /**
- * Fetch one pinned archive, bounded by its own pinned byte length so a server
- * answering a pinned URL with an endless body is refused while it streams.
+ * Read a retained archive or fetch it from its registered URL. Limit downloads
+ * to the pinned byte length so an endless response is refused while it streams.
  *
  * `curl` is preferred over `fetch` because two of the ten upstreams are behind
  * bot protection that answers Node's TLS client with HTTP 406 while serving the
  * identical request from curl, and because curl honours the proxy environment a
  * build host may require. `fetch` remains the fallback where curl is absent.
  */
-async function downloadArchive(source, staging) {
+async function acquireArchive(source, staging) {
+	const retained = resolve(repositoryArchiveDirectory, source.archive.fileName);
+	if (existsSync(retained)) return readFileSync(retained);
 	// GitHub's public release route may fail while its exact asset API works.
 	if (githubReleaseDownload(source.archive.url)) return downloadArchiveWithFetch(source);
 	if (curlExecutable()) return downloadArchiveWithCurl(source, staging);
@@ -237,6 +267,7 @@ function parseArguments(argv) {
 	const parsed = {
 		check: false,
 		force: false,
+		restoreArchives: false,
 		sources: new Set(),
 		archiveDirectory: null,
 		root: null,
@@ -245,13 +276,21 @@ function parseArguments(argv) {
 		const argument = argv[index];
 		if (argument === '--check') parsed.check = true;
 		else if (argument === '--force') parsed.force = true;
+		else if (argument === '--restore-archives') parsed.restoreArchives = true;
 		else if (argument === '--source') parsed.sources.add(requireValue(argv, (index += 1), '--source'));
 		else if (argument === '--soundscaper-professional') {
 			for (const id of SOUNDSCAPER_MILESTONE_5_SOURCE_IDS) parsed.sources.add(id);
+		} else if (argument === '--framescaper-audit-extra') {
+			for (const id of milestone5EngineeringScope(['framescaper']).sourceIds) {
+				if (!SOUNDSCAPER_MILESTONE_5_SOURCE_IDS.includes(id)) parsed.sources.add(id);
+			}
 		} else if (argument === '--root') parsed.root = requireValue(argv, (index += 1), '--root');
 		else if (argument === '--archive-directory') {
 			parsed.archiveDirectory = requireValue(argv, (index += 1), '--archive-directory');
 		} else throw new Error(`Unknown argument ${argument}.`);
+	}
+	if (parsed.restoreArchives && (parsed.check || parsed.force || parsed.archiveDirectory)) {
+		throw new Error('--restore-archives cannot be combined with --check, --force or --archive-directory.');
 	}
 	for (const id of parsed.sources) {
 		if (!MILESTONE_5_NATIVE_SOURCE_IDS.includes(id)) throw new Error(`Unknown Milestone 5 source ${id}.`);

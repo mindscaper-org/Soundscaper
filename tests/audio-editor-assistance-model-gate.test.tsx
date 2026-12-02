@@ -105,6 +105,35 @@ test('missing models prompt lists related names and sizes before processing moun
 	});
 });
 
+test('model downloads show the byte progress bar as soon as the transfer reports its size', async () => {
+	await mounted(async (dom, root) => {
+		let report: ((value: unknown) => void) | undefined;
+		let finishInstall: () => void = () => undefined;
+		const value = fixture();
+		const bridge: LocalModelManagerBridge = {
+			...value.bridge,
+			installAssistanceModel: () => new Promise(resolve => {
+				finishInstall = () => resolve({ ...MODEL, availability: 'installed', installedBytes: 4096 });
+			}),
+			onAssistanceInstallProgress: listener => { report = listener; return () => { report = undefined; }; },
+		};
+		await act(async () => root.render(<AssistanceModelGate title="Enhance Dialogue"
+			copy={{}} locale="en" bridge={bridge} modelFilter={filter} requiresModel
+			onClose={() => undefined}><p data-processing>Processing runtime</p></AssistanceModelGate>));
+		await act(async () => value.complete([MODEL]));
+		const download = dom.one('[data-assistance-model-prerequisites]').querySelectorAll('button')
+			.find(button => button.textContent === 'Download all');
+		assert.ok(download);
+		await act(async () => { void reactProps(download).onClick(); });
+		assert.ok(dom.find('[aria-label="Installing"]'));
+		assert.ok(report);
+		await act(async () => report?.({ modelId: MODEL.modelId, fileName: 'model.bin', completedBytes: 512, totalBytes: 4096 }));
+		assert.equal(dom.one('[aria-label="DeepFilterNet 3"]').getAttribute('value'), '512');
+		assert.equal(dom.find('[aria-label="Installing"]'), null);
+		await act(async () => finishInstall());
+	});
+});
+
 test('an installed related model admits processing after a fresh catalog check', async () => {
 	await mounted(async (dom, root) => {
 		const value = fixture();

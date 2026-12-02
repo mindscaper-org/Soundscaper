@@ -240,7 +240,7 @@ export function writeAllegroFile(document: MidiFileDocument): string {
 			for (const signature of document.signatures) lines.push(`T${seconds(signature.frame)} V- -timesig_numr:${signature.numerator} -timesig_denr:${signature.denominator}`);
 		}
 		const events: { frame: number; fields: string }[] = [];
-		if (track.program !== undefined && !track.events?.some(event => (event.status & 240) === 192)) events.push({ frame: 0, fields: `V0 -programi:${track.program}` });
+		if (track.program !== undefined && !track.events?.some(event => (event.status & 240) === 192)) events.push({ frame: 0, fields: `V${track.channel ?? 0} -programi:${track.program}` });
 		for (const event of track.events ?? []) events.push({ frame: event.frame, fields: allegroEventFields(event) });
 		for (const note of track.notes) events.push({ frame: note.startFrame, fields: `V${note.channel} K${note.pitch} P${note.pitch} U${seconds(note.durationFrames)} L${note.velocity}` });
 		for (const event of events.sort((a, b) => a.frame - b.frame)) lines.push(`T${seconds(event.frame)} ${event.fields}`);

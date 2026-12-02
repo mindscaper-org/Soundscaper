@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { midiInstrument, selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipByName, closeClipProperties, disableNativeSavePicker, downloadBytes, importFiles, openClipProperties } from './audio-editor-test-helpers.js';
 import { setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
@@ -20,7 +21,7 @@ test('independent imported instruments retain their own sound after sharing a la
 	for (const name of ['First patch', 'Second default']) {
 		await clipByName(editor, name).click();
 		if (name === 'First patch') await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
-		await editor.getByRole('combobox', { name: 'Instrument', exact: true }).selectOption('fluidsynth');
+		await selectMidiOption(page, midiInstrument(editor), 'fluidsynth');
 	}
 	const second = clipByName(editor, 'Second default');
 	const properties = await openClipProperties(page, editor, second, { additional: false });

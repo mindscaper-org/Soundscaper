@@ -9,7 +9,7 @@ function contrast(foreground: string, background: string, minimum: number, label
 	assert.ok(ratio >= minimum, `${label}: ${foreground} on ${background} = ${ratio.toFixed(2)} (needs ${minimum})`);
 }
 
-for (const skin of ['sakura', 'lilac', 'techno'] as const) {
+for (const skin of ['sakura', 'lilac', 'techno', 'retro'] as const) {
 	for (const mode of ['light', 'dark'] as const) {
 		const theme = resolveSkinTheme(skin, mode);
 		const surfaces = {

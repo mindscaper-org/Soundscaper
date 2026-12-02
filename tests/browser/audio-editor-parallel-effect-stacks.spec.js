@@ -18,11 +18,13 @@ const tones = [330, 660].map((frequency, index) => createWavFixture({
 async function installParallelStackProbe(page) {
 	await page.addInitScript(() => {
 		const probe = { workers: [], generations: [], errors: [] };
+		let nextThreadId = 0;
 		Object.defineProperty(globalThis, '__parallelStackProbe', { configurable: true, value: probe });
 		const NativeWorker = globalThis.Worker;
 		globalThis.Worker = class extends NativeWorker {
 			constructor(url, options) {
 				super(url, options);
+				this.threadId = nextThreadId++;
 				this.parallelStackRecord = null;
 				this.addEventListener('message', ({ data }) => {
 					const record = this.parallelStackRecord;
@@ -40,7 +42,7 @@ async function installParallelStackProbe(page) {
 				if (message?.type === 'prepare' && message.shared?.control instanceof SharedArrayBuffer
 					&& message.plan?.tasks && Number.isInteger(message.workerIndex)) {
 					this.parallelStackRecord = {
-						generation: message.shared.geometry.generation, workerIndex: message.workerIndex,
+						generation: message.shared.geometry.generation, workerIndex: message.workerIndex, threadId: this.threadId,
 						ready: false, started: false, stopped: false, terminated: false,
 					};
 					probe.workers.push(this.parallelStackRecord);
@@ -282,14 +284,21 @@ test('browser effect stacks process in parallel through a main-thread stall and 
 	expect(stall.before).toHaveLength(2);
 	for (let worker = 0; worker < 2; worker += 1) expect(stall.after[worker] - stall.before[worker]).toBeGreaterThan(10);
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => globalThis.__parallelStackProbe.workers.every((worker) => worker.terminated))).toBe(true);
+	await expect.poll(() => page.evaluate(() => globalThis.__parallelStackProbe.workers.every((worker) => worker.stopped || worker.terminated))).toBe(true);
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => {
 		const probe = globalThis.__parallelStackProbe;
 		return probe.generations.length === 2 && probe.workers.slice(2).filter((worker) => worker.ready && worker.started).length === 2
 			&& probe.signal().peak > 0.05;
 	}), { timeout: 20_000 }).toBe(true);
+	const workers = await page.evaluate(() => globalThis.__parallelStackProbe.workers);
+	for (const worker of workers.slice(0, 2)) {
+		const replacement = workers.slice(2).find(candidate => candidate.workerIndex === worker.workerIndex);
+		expect(replacement?.threadId === worker.threadId).toBe(!worker.terminated);
+	}
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__parallelStackProbe.workers.slice(2).every(worker => worker.terminated)),
+		{ timeout: 15_000 }).toBe(true);
 	expect(await page.evaluate(() => globalThis.__parallelStackProbe.errors)).toEqual([]);
 	expect(errors).toEqual([]);
 });
@@ -378,19 +387,31 @@ test('parallel effect controls preview and cancel on workers without rebuilding 
 		.getByRole('button', { name: 'Select effect', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Tremolo', exact: true });
 	const depth = dialog.locator('[data-effect-param="depth"]').getByRole('slider');
+	await expect(depth).toHaveValue('100');
 	const bounds = await depth.boundingBox();
 	expect(bounds).not.toBeNull();
-	await page.mouse.move(bounds.x + bounds.width - 8, bounds.y + bounds.height / 2);
+	await depth.evaluate(input => {
+		input.addEventListener('input', () => { globalThis.__parallelStackProbe.depthInput = Number(input.value); });
+	});
+	// A press at the minimum updates the native range while the gesture is held.
+	await depth.hover({ position: { x: 2, y: bounds.height / 2 } });
 	await page.mouse.down();
-	await page.mouse.move(bounds.x + 8, bounds.y + bounds.height / 2, { steps: 5 });
 	await expect.poll(() => page.evaluate((revision) => {
 		const probe = globalThis.__parallelStackProbe;
 		const mailbox = probe.generations[0].effectMailbox;
 		const current = Atomics.load(new Int32Array(mailbox.control), 0);
 		const differences = probe.effectDifferences('tremolo')?.differences;
-		return probe.generations.length === 1 && probe.workers.filter((worker) => worker.started && !worker.stopped).length === 2
-			&& current > revision && differences?.[0] < 0.00001 && differences?.[1] > 0.1;
-	}, initialRevision), { timeout: 20_000, message: 'the held Depth gesture must change only the owning worker output' }).toBe(true);
+		return {
+			depthInput: probe.depthInput,
+			generations: probe.generations.length,
+			runningWorkers: probe.workers.filter((worker) => worker.started && !worker.stopped).length,
+			previewPublished: current > revision,
+			ownerBypassed: differences?.[0] != null && differences[0] < 0.00001,
+			peerStillAffected: differences?.[1] > 0.1,
+		};
+	}, initialRevision), { timeout: 20_000, message: 'the held Depth gesture must change only the owning worker output' }).toEqual({
+		depthInput: 0, generations: 1, runningWorkers: 2, previewPublished: true, ownerBypassed: true, peerStillAffected: true,
+	});
 	const previewRevision = await page.evaluate(() => {
 		const mailbox = globalThis.__parallelStackProbe.generations[0].effectMailbox;
 		return Atomics.load(new Int32Array(mailbox.control), 0);
@@ -405,9 +426,11 @@ test('parallel effect controls preview and cancel on workers without rebuilding 
 		return probe.generations.length === 1 && current > revision
 			&& differences?.[0] > 0.1 && differences?.[1] > 0.1;
 	}, previewRevision), { timeout: 20_000, message: 'Escape must restore the original audible effect without replacing workers' }).toBe(true);
+	// The audible checks are complete. Stop playback before checking the reopened dialog.
+	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	await expect(dialog).toBeVisible();
 	await expect(dialog.locator('[data-effect-param="depth"]').getByRole('spinbutton')).toHaveValue('100');
-	await page.keyboard.press('Escape');
+	await depth.press('Escape');
 	await expect(dialog).toBeHidden();
 	await panel.locator('[data-effect-rack]').getByRole('group', { name: 'Tremolo', exact: true })
 		.getByRole('button', { name: 'Select effect', exact: true }).click();
@@ -415,7 +438,6 @@ test('parallel effect controls preview and cancel on workers without rebuilding 
 	await expect(dialog.locator('[data-effect-param="depth"]').getByRole('spinbutton')).toHaveValue('100');
 	await closeDialog(dialog);
 	await closeEffectsPanel(panel);
-	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	expect(await page.evaluate(() => globalThis.__parallelStackProbe.errors)).toEqual([]);
 	expect(errors).toEqual([]);
 });

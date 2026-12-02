@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 
-interface Step { name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> }
+interface Step { id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> }
 interface Job { uses?: string; needs?: string | string[]; if?: string; 'runs-on'?: string; steps?: Step[];
 	strategy?: { matrix: Record<string, unknown> }; with?: Record<string, string> }
 const { load } = createRequire(import.meta.url)('js-yaml') as { load: (source: string) => { jobs: Record<string, Job> } };
@@ -27,7 +27,7 @@ test('Windows ARM Whisper and llama compile on independent native runners before
 	assert.ok(steps.findIndex(step => step.uses === './.github/actions/setup-native-tooling')
 		< steps.findIndex(step => step.uses === './.github/actions/verified-node-dependencies'));
 	assert.equal(steps.find(step => step.uses?.startsWith('actions/setup-node@'))?.with?.architecture, 'arm64');
-	const build = steps.find(step => step.run?.includes('scripts/build-assistance-engine-part.ts'));
+	const build = steps.find(step => step.run === 'node scripts/build-assistance-engine-part.ts');
 	assert.ok(build);
 	assert.equal(build.env?.SOUNDSCAPER_SOURCE_REVISION, '${{ github.sha }}');
 	const upload = steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
@@ -48,6 +48,27 @@ test('Windows ARM Whisper and llama compile on independent native runners before
 		assert.match(download.if ?? '', /platform.*win.*arch.*arm64/u);
 		assert.ok(String(download.with?.path).endsWith(`/assistance-engine-parts/${family}`));
 	}
+});
+
+test('Windows ARM engine cache restores exact recipe inputs and saves only freshly verified output', async () => {
+	const { jobs } = await workflow('desktop-assistance-runtimes');
+	const steps = jobs['arm64-engines']?.steps ?? [];
+	const key = steps.find(step => step.id === 'engine-cache-key');
+	const restore = steps.find(step => step.uses?.startsWith('actions/cache/restore@'));
+	const build = steps.find(step => step.run === 'node scripts/build-assistance-engine-part.ts');
+	const upload = steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+	const save = steps.find(step => step.uses?.startsWith('actions/cache/save@'));
+	assert.ok(key && restore && build && upload && save);
+	const indices = [key, restore, build, upload, save].map(step => steps.indexOf(step));
+	assert.deepEqual(indices, [...indices].sort((left, right) => left - right));
+	assert.match(key.env?.ENGINE_BUILD_INPUTS ?? '', /hashFiles\(.*desktop-assistance-vulkan-sources\.json.*desktop-assistance-(?:llama|whisper)-\*/su);
+	assert.doesNotMatch(key.env?.ENGINE_BUILD_INPUTS ?? '', /github\.sha/u);
+	assert.equal(build.env?.SOUNDSCAPER_ASSISTANCE_ENGINE_BUILD_KEY, '${{ steps.engine-cache-key.outputs.key }}');
+	assert.equal(restore.with?.key, save.with?.key);
+	assert.ok(String(restore.with?.key).endsWith('${{ github.run_id }}-${{ github.run_attempt }}'));
+	assert.ok(String(restore.with?.['restore-keys']).endsWith('${{ steps.engine-cache-key.outputs.key }}-'));
+	assert.equal(restore.with?.path, save.with?.path);
+	assert.match(save.if ?? '', /steps\.engine\.outputs\.reused == 'false'/u);
 });
 
 test('preview and manual AI updates use the same parallel-capable runtime producer', async () => {

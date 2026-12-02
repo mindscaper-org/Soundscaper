@@ -13,6 +13,7 @@ import {
 	createStripAnalysisScheduler,
 } from '../src/common/editor/production-audio/strip-analysis-scheduler.ts';
 import {
+	disposeParallelProductionMeterSessionV21,
 	enableParallelProductionMeterSessionV21,
 	resetProductionMeterSessionV21,
 	sampleProductionMeterSessionV21,
@@ -243,16 +244,17 @@ test('desktop metering computes on a worker without blocking the renderer tick o
 		assert.equal(reads, 2);
 
 		suspendParallelProductionMeterSessionV21(owner);
-		assert.equal(workers[0]?.terminated, true);
+		assert.equal(workers[0]?.terminated, false);
 		workers[0]!.reply();
 		const restarted = sampleProductionMeterSessionV21(owner, project, banks, null);
-		assert.deepEqual(restarted.productionMeters, [], 'the old graph cannot publish after its worker stops');
-		assert.equal(workers.length, 2);
-		workers[1]!.reply();
+		assert.deepEqual(restarted.productionMeters, [], 'the old graph cannot publish after playback stops');
+		assert.equal(workers.length, 1);
+		workers[0]!.reply();
 		assert.equal(sampleProductionMeterSessionV21(owner, project, banks, null).productionMeters[0]?.sequence, 1);
 	} finally {
-		suspendParallelProductionMeterSessionV21(owner);
+		disposeParallelProductionMeterSessionV21(owner);
 	}
+	assert.equal(workers[0]?.terminated, true);
 });
 
 class MeterWorker implements ProductionStripMeterWorkerPort {

@@ -11,6 +11,28 @@ import {
 } from '../src/common/editor/storage/media-asset-write-repository.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 
+test('IndexedDB retained-media loads reuse the database snapshot', async (context) => {
+	const indexedDB = createInstrumentedIndexedDB();
+	const databaseName = uniqueDatabaseName('media-database-snapshot');
+	const store = createProjectStore({ indexedDB, memoryFallback: false, preferOpfs: false, databaseName });
+	context.after(() => store.close());
+	await store.ready();
+	const sourceId = 'single-retained-media-snapshot';
+	const blob = new Blob(['media']);
+	indexedDB.seedRecord(databaseName, 'mediaAssets', { sourceId, storage: 'indexeddb-blob', size: blob.size, blob });
+	const nativeClone = globalThis.structuredClone;
+	let copies = 0;
+	context.mock.method(globalThis, 'structuredClone', (value: unknown) => {
+		if (value && typeof value === 'object' && 'sourceId' in value && value.sourceId === sourceId) copies += 1;
+		return nativeClone(value);
+	});
+
+	const loaded = await store.loadMediaAsset(sourceId);
+	assert.ok(loaded);
+	assert.equal(new TextDecoder().decode(await loaded.arrayBuffer()), 'media');
+	assert.equal(copies, 1);
+});
+
 test('markerless media rows load intact and never gain digest provenance', async () => {
 	const store = memoryStore('media-read-markerless');
 	const sourceId = 'legacy-video';

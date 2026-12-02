@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { clearPreparedAudioWarpPlayback } from './audio-warp-fallback.ts';
+import { discardCachedCutPreview } from './cut-preview.ts';
 import { clearPlaybackMeterDemand } from './playback-meter-demand.ts';
+import { disposeParallelProductionMeterSessionV21 } from './production-meter-runtime-session-v21.ts';
 import { disposePlaybackFrequencyOutput } from './playback-frequency-range.ts';
+import { disposeParallelStackPlayback } from './parallel-stack-playback.ts';
+import { discardWarmPlaybackMixer } from './warm-playback-mixer.ts';
 import { releaseEngineRealtimeContext } from './realtime-context-custody.ts';
 import { ENGINE_CANCEL_SCRUB, ENGINE_DISPOSE_RESOURCES, ENGINE_HALT_GRAPH } from './runtime-symbols.ts';
 import type { EngineRuntimeHost } from './runtime-types.ts';
@@ -19,7 +23,12 @@ export function disposeEngine(engine: EngineRuntimeHost): Promise<void> {
 
 export async function disposeEngineResources(this: EngineRuntimeHost): Promise<void> {
 	clearPlaybackMeterDemand(this);
-	this[ENGINE_CANCEL_SCRUB](); this[ENGINE_HALT_GRAPH]();
+	disposeParallelProductionMeterSessionV21(this);
+	this[ENGINE_CANCEL_SCRUB]();
+	this[ENGINE_HALT_GRAPH]();
+	disposeParallelStackPlayback(this);
+	discardCachedCutPreview(this);
+	discardWarmPlaybackMixer(this);
 	this.project = null; this.projectGraphSelection = null;
 	this.sources.clear(); this.chunkSources.clear();
 	this.positionListeners.clear(); this.meterListeners.clear(); this.stateListeners.clear(); this.playbackErrorListeners.clear(); this.parametricEqErrorListeners.clear();

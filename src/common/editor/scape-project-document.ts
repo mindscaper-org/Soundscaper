@@ -172,6 +172,17 @@ export function parseScapeProjectDocument(
 	return parsed;
 }
 
+/** Restore binary values in archive JSON that already passed structural admission. */
+export function decodeParsedScapeProjectDocument(
+	parsed: unknown,
+	currentProjectSchemaFamily: ProjectSchemaFamily,
+): unknown {
+	if (hasBaselineProjectIdentity(parsed, currentProjectSchemaFamily)) {
+		decodeCurrentProject(parsed, SCAPE_PROJECT_BINARY_HARD_LIMITS);
+	}
+	return parsed;
+}
+
 /** Parse bounded inert JSON without activating any family-owned binary extension. */
 export function parseOpaqueScapeProjectDocument(
 	text: string,
@@ -375,6 +386,8 @@ function validateCanonicalBase64(value: string, expectedBytes: number): void {
 }
 
 function decodeBase64(value: string, byteLength: number): Uint8Array {
+	const native = (Uint8Array as typeof Uint8Array & { fromBase64?: (value: string) => Uint8Array }).fromBase64;
+	if (typeof native === 'function') return native.call(Uint8Array, value);
 	const output = new Uint8Array(byteLength);
 	let offset = 0;
 	for (let index = 0; index < value.length; index += 4) {

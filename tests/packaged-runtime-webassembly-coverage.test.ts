@@ -65,6 +65,25 @@ test('packaged collection never admits another product site origin', async (cont
 	await assert.rejects(collector.start(), /rejected unapproved WebAssembly URL/u);
 });
 
+for (const hasCoverage of [false, true]) {
+	test(`packaged source loss requires matching V8 ranges to have source (ranges: ${hasCoverage})`, async (context) => {
+		const fixture = await coverageFixture(context);
+		const vanished = { ...script('vanished', 'soundscaper-app://bundle/assets/vanished.js'),
+			missingSource: true, noCoverage: !hasCoverage };
+		const page = new WasmPage([script('root-js', 'soundscaper-app://bundle/'), vanished]);
+		const collector = createPackagedRuntimeCoverageCollector({
+			...fixture.options, context: new WasmContext(page), environment: fixture.environment,
+		});
+		await collector.start();
+		if (hasCoverage) {
+			await assert.rejects(collector.collect(), /no source bytes for .*vanished\.js/u);
+		} else {
+			const profile = JSON.parse(await readFile(await collector.collect(), 'utf8'));
+			assert.deepEqual(Object.keys(profile['script-source-cache']), ['soundscaper-app://bundle/']);
+		}
+	});
+}
+
 test('packaged target final checkpoint awaits late WebAssembly authentication failure', async () => {
 	const page = new WasmPage([script('root-js', 'soundscaper-app://bundle/')]);
 	const late = wasm('late-wasm', 'soundscaper-app://bundle/assets/late.wasm', WASM);
@@ -198,6 +217,8 @@ function fileRecord(bytes: Buffer) {
 interface ParsedScript {
 	readonly bytes?: Buffer;
 	readonly hasSourceURL?: boolean;
+	readonly missingSource?: boolean;
+	readonly noCoverage?: boolean;
 	readonly scriptId: string;
 	readonly url: string;
 }
@@ -230,7 +251,7 @@ class WasmPage {
 	async waitForFunction() {}
 	takeCoverage() {
 		this.#coverageTakes += 1;
-		return this.#coverageTakes === 1 ? [] : this.rootScripts.filter(({ bytes }) => bytes === undefined)
+		return this.#coverageTakes === 1 ? [] : this.rootScripts.filter(({ bytes, noCoverage }) => bytes === undefined && !noCoverage)
 			.map((entry) => coverageEntry(entry));
 	}
 }
@@ -265,6 +286,9 @@ function rootSession(page: WasmPage, options: {
 				queueMicrotask(() => emitParsed(emitter, page.rootScripts));
 			}
 			if (method === 'Debugger.getScriptSource') {
+				if (page.rootScripts.some(({ scriptId, missingSource }) => scriptId === parameters.scriptId && missingSource)) {
+					throw new Error(`Protocol error (Debugger.getScriptSource): No script for id: ${String(parameters.scriptId)}`);
+				}
 				return sourceReply([
 					...page.rootScripts,
 					...(options.finalScript === undefined ? [] : [options.finalScript]),

@@ -70,7 +70,6 @@ export function MenuTooltipProvider({ children, resolve, resolveShortcut }: {
 		};
 		const out = (event: PointerEvent) => {
 			if (pending && !pending.contains(event.relatedTarget as Node)) cancelPending();
-			if (active && !event.relatedTarget) dismiss();
 		};
 		const move = (event: PointerEvent) => {
 			if (!active || keyboard) return;
@@ -88,6 +87,12 @@ export function MenuTooltipProvider({ children, resolve, resolveShortcut }: {
 		const blur = (event: FocusEvent) => { if (active?.target === event.target) dismiss(); };
 		const changed = () => { if (active && !active.target.isConnected) dismiss(); };
 		const observer = new MutationObserver(changed);
+		const viewport = document.documentElement;
+		const leave = (event: PointerEvent) => {
+			// Firefox can dispatch a root pointerleave while the pointer still hits the page.
+			if (!document.elementFromPoint(event.clientX, event.clientY)) dismiss();
+		};
+		viewport.addEventListener('pointerleave', leave);
 		document.addEventListener('pointerover', over);
 		document.addEventListener('pointerout', out);
 		document.addEventListener('pointermove', move);
@@ -99,6 +104,7 @@ export function MenuTooltipProvider({ children, resolve, resolveShortcut }: {
 		return () => {
 			cancelPending();
 			observer.disconnect();
+			viewport.removeEventListener('pointerleave', leave);
 			document.removeEventListener('pointerover', over);
 			document.removeEventListener('pointerout', out);
 			document.removeEventListener('pointermove', move);

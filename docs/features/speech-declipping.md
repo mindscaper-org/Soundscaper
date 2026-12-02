@@ -38,22 +38,9 @@ Apache-2.0. The ONNX model card's MIT declaration does not remove the original
 checkpoint attribution obligation. Complete grants and conversion credit are
 retained under `LICENSES/local-models/` and `THIRD_PARTY_LICENSES.md`.
 
-The model remains outside the offered catalog until immutable product assets
-pass public HEAD, byte-range, CORS and complete SHA-256 readback. Prepare and
-verify the exact candidate locally with:
-
-```sh
-node scripts/models/voicefixer-model-assets.mjs
-```
-
-The explicit publication operation uses the existing EU model-store credentials:
-
-```sh
-node scripts/models/voicefixer-model-assets.mjs --publish --write-catalog
-node scripts/docs-local-models.mjs
-```
-
-Review and commit the resulting catalog, licensing row, readback receipt,
-real-model case and generated model instructions together. Publication does not
-prove packaged execution on every target. The packaged clipped-speech case
-requires actual GPU work under the existing real-model test policy.
+The offered catalog pins all three verified product artifacts. The
+[publication receipt](../../evidence/local-model-publication/voicefixer.json)
+records public HEAD, byte-range, CORS and complete SHA-256 readback. Follow the
+[model publication workflow](../operations/local-models/publish.md) for future
+updates. The packaged clipped-speech case requires actual GPU work under the
+existing real-model test policy.

@@ -15,6 +15,7 @@ import { getParametricEqWasmModule } from '../../../engine/effect-worklets.ts';
 import { createParallelStackEffectMailbox } from '../../../engine/parallel-stack-effect-mailbox.ts';
 import { registerParallelStackLiveControls } from '../../../engine/parallel-stack-live-controls.ts';
 import { sharedIdleEffectControl, sharedIdleEffectControls } from '../../../engine/idle-effect-host.ts';
+import { parallelStackWorkerPool } from './parallel-stack-worker-pool.ts';
 
 export interface ParallelStackSessionResources {
 	readonly loadWorklet: (context: AudioContext) => Promise<void>;
@@ -37,17 +38,20 @@ const browserResources: ParallelStackSessionResources = {
 };
 let generation = 0;
 
-/** Own one fresh generation. Workers and the collector never share slabs with its replacement. */
+/** Own fresh generation buffers and DSP. Reusable workers must acknowledge retirement first. */
 export async function createParallelStackSession(
 	request: ParallelStackPlaybackRequest,
 	plan: ParallelStackPlan,
 	latencyFrames: number,
 	signal: AbortSignal,
 	resources: ParallelStackSessionResources = browserResources,
+	workerOwner?: AbortSignal,
 ): Promise<ProjectGraph> {
 	throwIfAborted(signal);
 	await resources.loadWorklet(request.context);
 	throwIfAborted(signal);
+	throwIfAborted(workerOwner);
+	const pool = workerOwner && parallelStackWorkerPool(workerOwner);
 	const shared = createParallelStackBuffers({
 		generation: ++generation, planeCount: plan.planeCount, taskCount: plan.tasks.length,
 		workerCount: plan.workerCount, blockFrames: plan.blockFrames, bankCount: plan.bankCount, latencyFrames,
@@ -56,6 +60,7 @@ export async function createParallelStackSession(
 	const views = createParallelStackViews(shared);
 	const effectMailbox = createParallelStackEffectMailbox(plan.tasks.reduce((count, task) => count + task.effects.length, 0));
 	const workers: Worker[] = [];
+	const stoppedWorkers = new Set<number>();
 	const abortController = new AbortController();
 	let collector: AudioWorkletNode | null = null;
 	let graph: ProjectGraph | null = null;
@@ -65,10 +70,18 @@ export async function createParallelStackSession(
 	const dispose = (): void => {
 		if (disposed) return;
 		disposed = true;
+		const status = views.status();
+		const reuse = installed && !failure && (status === ParallelStackStatus.Running || status === ParallelStackStatus.Stopped);
 		stopParallelStackBuffers(shared);
 		abortController.abort();
 		signal.removeEventListener('abort', dispose);
-		for (const worker of workers) worker.terminate();
+		for (const [index, worker] of workers.entries()) {
+			worker.removeEventListener('error', observeFailure);
+			worker.removeEventListener('messageerror', observeFailure);
+			worker.removeEventListener('message', observeFailure);
+			if (pool && reuse) pool.retire(worker, index, sessionGeneration, stoppedWorkers.has(index));
+			else worker.terminate();
+		}
 		collector?.port.close();
 		collector?.disconnect();
 		for (const node of graph?.nodes ?? []) node.disconnect();
@@ -84,6 +97,10 @@ export async function createParallelStackSession(
 		if (event.type !== 'message') { fail(new Error('A parallel effect worker stopped unexpectedly.')); return; }
 		const data: unknown = (event as MessageEvent<unknown>).data;
 		if (!data || typeof data !== 'object' || !('type' in data)) return;
+		if (data.type === 'stopped' && 'generation' in data && data.generation === sessionGeneration
+			&& 'workerIndex' in data && typeof data.workerIndex === 'number' && workers[data.workerIndex] === event.currentTarget) {
+			stoppedWorkers.add(data.workerIndex);
+		}
 		if (data.type === 'fault' || data.type === 'error') {
 			fail(new Error('Parallel effect processing missed its deadline or failed. Playback stopped; the next Play uses the standard engine.'));
 		}
@@ -92,7 +109,7 @@ export async function createParallelStackSession(
 	abortController.signal.addEventListener('abort', dispose, { once: true });
 	try {
 		for (let index = 0; index < plan.workerCount; index += 1) {
-			const worker = resources.createWorker(index);
+			const worker = pool?.take(index) ?? resources.createWorker(index);
 			workers.push(worker);
 			worker.addEventListener('error', observeFailure);
 			worker.addEventListener('messageerror', observeFailure);

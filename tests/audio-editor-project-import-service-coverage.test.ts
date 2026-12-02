@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createEditorTaskProgressCoordinator, type EditorTaskProgress } from '../src/common/editor/controller/shared/task-progress.ts';
 
 import {
 	createProjectImportService,
@@ -28,6 +29,27 @@ test('an import replaces the previous completion status before loading its admis
 	assert.equal(fixture.statuses.at(-1)?.[0], fixture.runtime.copy.importing);
 	await operation;
 	assert.equal(fixture.statuses.at(-1)?.[1], 'success');
+});
+
+test('batch import displays the current file and advances past failed files', async () => {
+	const fixture = createFixture();
+	const updates: EditorTaskProgress[] = [];
+	const taskProgress = createEditorTaskProgressCoordinator({
+		onChange: progress => { if (progress) updates.push(progress); },
+	});
+	fixture.options.videoFailureName = 'broken.mp4';
+	const service = createProjectImportService({ ...fixture.runtime, taskProgress });
+	await service.importFiles([file('voice.mp3', 'audio/mpeg'), file('broken.mp4', 'video/mp4'), file('music.mp3', 'audio/mpeg')]);
+	assert.deepEqual(updates.filter((progress, index) => progress.detail !== updates[index - 1]?.detail)
+		.map(({ detail, value }) => [detail, value]), [
+		['Importing file 1 of 3', 0],
+		['Importing file 2 of 3', 1 / 3],
+		['Importing file 3 of 3', 2 / 3],
+	]);
+	assert.ok(updates.every(({ value }, index) => value !== null && value >= (updates[index - 1]?.value ?? 0)));
+	assert.equal(updates.at(-1)?.value, 1);
+	assert.equal(fixture.commands.length, 2);
+	assert.equal(taskProgress.getSnapshot(), null);
 });
 
 test('first-use file and batch imports keep their invocation project across lazy loading', async () => {
@@ -453,7 +475,11 @@ test('legacy AUP imports reject malformed descriptors and clean completed source
 test('multi-file imports skip legacy blocks, summarize failures, and offset target tracks', async () => {
 	const legacy = createFixture();
 	legacy.options.videoFailureName = 'bad.mp4';
-	const legacyService = createProjectImportService(legacy.runtime);
+	const details = new Set<string>();
+	const taskProgress = createEditorTaskProgressCoordinator({
+		onChange: progress => { if (progress?.detail) details.add(progress.detail); },
+	});
+	const legacyService = createProjectImportService({ ...legacy.runtime, taskProgress });
 	await legacyService.importFiles([
 		file('project.aup'),
 		file('e000.au'),
@@ -463,6 +489,8 @@ test('multi-file imports skip legacy blocks, summarize failures, and offset targ
 	assert.equal(legacy.statuses.at(-1)?.[0], '2 succeeded, 1 failed\nbad.mp4: video failed');
 	assert.equal(legacy.calls.includes('error:video failed'), true);
 	assert.equal((legacy.runtime.state as { importing: boolean }).importing, false);
+	assert.deepEqual([...details], ['Importing file 1 of 2', 'Importing file 2 of 2']);
+	assert.equal(taskProgress.getSnapshot(), null);
 
 	const placement = createFixture();
 	await createProjectImportService(placement.runtime).importFiles([

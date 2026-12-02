@@ -117,7 +117,7 @@ function statusMessage(copy: Copy, snapshot: LocalAssistanceGuidedSnapshot): str
 	if (snapshot.phase === 'preparing') return text(copy, 'localAssistanceGuidedPreparing',
 		'Preparing selected media…');
 	if (snapshot.phase === 'running') return text(copy, 'localAssistanceGuidedRunning',
-		'Processing selected media locally');
+		'Processing selected media');
 	if (snapshot.phase === 'completed') return text(copy, 'localAssistanceGuidedCompleted',
 		'Processing finished. Review the result before applying it.');
 	if (snapshot.phase === 'reviewing') return text(copy, 'localAssistanceGuidedReviewing',

@@ -51,6 +51,22 @@ function clip(fields: Partial<EngineClip> = {}): EngineClip {
 	return { id: 'clip', sourceId: 'source', durationFrames: 30, ...fields };
 }
 
+test('a repeated fade window retimes its ramps and an edited overlap recompiles them', () => {
+	const item = clip();
+	const overlap: [number, number] = [5, 15];
+	const schedule = (time: number, rate: number) => {
+		const fade = new MockParam();
+		scheduleClipGain(new MockParam().param, fade.param, new MockParam().param, item, 0, 30, 30, time, rate,
+			{ crossfadeOutRanges: [overlap] });
+		return fade.calls;
+	};
+	const first = schedule(0, 1);
+	assert.deepEqual(schedule(50, 2), first.map(([kind, gain, frame]) => [kind, gain, 50 + frame / 2]));
+	overlap[1] = 20;
+	assert.equal(scheduledValueAt(schedule(0, 1), 20), 0);
+	assert.equal(scheduledValueAt(first, 20), 1);
+});
+
 test('a crossfade-out contained in a clip returns to unity right after the overlap', () => {
 	const fadeIn = new MockParam();
 	const fadeOut = new MockParam();

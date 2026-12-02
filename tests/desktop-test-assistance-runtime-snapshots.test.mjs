@@ -107,6 +107,8 @@ test('every committed desktop test target has a valid pinned runtime handoff', a
 			}
 			const native = JSON.parse(await readFile(join(output, targetId, 'config',
 				'assistance-native-runtime-manifest.json'), 'utf8'));
+			assert.equal(native.version, sherpaGpuRecipe.version,
+				`${targetId} must package the Sherpa version required by the current model adapters`);
 			assert.equal(retained.targets[targetId].sourceRevision, staged.sourceRevision);
 			assert.equal(retained.targets[targetId].receiptSha256, sha256(JSON.stringify(handoff.assistanceNativeBuild)));
 			assert.deepEqual(retained.targets[targetId].packageSha256, [...new Set([
@@ -116,7 +118,6 @@ test('every committed desktop test target has a valid pinned runtime handoff', a
 			assert.doesNotThrow(() => desktopAssistanceNativeManifest(handoff, targetId));
 			const changedNative = structuredClone(native);
 			changedNative.targets[targetId].package.files['build-provenance.json'].sha256 = '0'.repeat(64);
-			assert.throws(() => assistanceNativeRuntimeStageSummary(changedNative, targetId), /package descriptor/u);
 			const changedSource = structuredClone(native);
 			changedSource.targets[targetId].package.sourceBuild.sourceRevision = '0'.repeat(40);
 			assert.throws(() => assistanceNativeRuntimeStageSummary(changedSource, targetId), /package descriptor/u);

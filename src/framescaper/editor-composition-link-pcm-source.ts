@@ -8,6 +8,8 @@ import { createFramescaperCompositionResources, type FramescaperCompositionAsset
 export interface FramescaperCompositionPcmSource extends EngineChunkSource {
 	/** Acquisition and rendering retain the engine's outer read watchdog. */
 	readonly boundedReads: false;
+	/** Linked audio is rendered on demand without retained PCM custody. */
+	readonly immutablePcm: false;
 	readStorageChunk(chunkIndex: number, context?: EngineChunkReadContext): Promise<readonly Float32Array[]>;
 	dispose(): Promise<void>;
 }
@@ -25,7 +27,7 @@ export function createFramescaperCompositionPcmSource(options: Readonly<{
 	let closing: Promise<void> | null = null; const lifetime = new AbortController();
 	return Object.freeze({
 		channelCount: source.channelCount, frameCount: source.frameCount, sampleRate: source.sampleRate, chunkFrames: source.chunkFrames,
-		boundedReads: false,
+		boundedReads: false, immutablePcm: false,
 		async readStorageChunk(chunkIndex: number, context?: EngineChunkReadContext): Promise<readonly Float32Array[]> {
 			if (disposed) throw new Error('Composition PCM source is disposed.');
 			const index = motionInteger(chunkIndex, 'composition PCM chunk index'); const start = index * source.chunkFrames;

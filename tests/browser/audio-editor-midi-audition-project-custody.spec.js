@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
 
 for (const changeProject of [false, true]) test(`a staged piano audition respects project replacement=${changeProject}`, async ({ page }) => {
@@ -8,7 +9,7 @@ for (const changeProject of [false, true]) test(`a staged piano audition respect
 		'4d546864000000060000000101e04d54726b0000001400ff510307a12000903c648360803c0000ff2f00', 'hex') }]);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-	await panel.getByRole('combobox', { name: 'Selected note', exact: true }).selectOption({ index: 1 });
+	await selectMidiOption(page, panel.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const before = await editor.getAttribute('data-project-id');
 	await page.evaluate(() => {
 		globalThis.__midiVoices = [];
@@ -40,7 +41,7 @@ for (const changeProject of [false, true]) test(`a staged piano audition respect
 			return Reflect.apply(start, this, args);
 		};
 	});
-	await panel.getByRole('button', { name: 'Preview selected note', exact: true }).click();
+	await panel.locator('.note-rect[data-note-id="1"]').click();
 	await expect.poll(() => page.evaluate(() => Boolean(globalThis.__midiContextEntered && globalThis.__releaseMidiContext))).toBe(true);
 	expect(await page.evaluate(() => globalThis.__midiVoices)).toEqual([]);
 	if (changeProject) {

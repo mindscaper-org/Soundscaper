@@ -16,6 +16,7 @@ export class LimiterLiveProcessor {
 	private converter: TruePeakOversampler | null = null;
 	private incoming: Float32Array[] = [];
 	private limited: Float32Array[] = [];
+	private partial: { extent: number; incoming: Float32Array[]; limited: Float32Array[] } | null = null;
 	private capacity = 0;
 	private channelCount = 0;
 	private analysisFrames = 0;
@@ -56,13 +57,23 @@ export class LimiterLiveProcessor {
 		if (extent > this.capacity) {
 			this.incoming = output.map(() => new Float32Array(extent));
 			this.limited = output.map(() => new Float32Array(extent)); this.capacity = extent;
+			this.partial = null;
 		}
-		const incoming = this.incoming.map(channel => channel.subarray(0, extent));
-		const limited = this.limited.map(channel => channel.subarray(0, extent));
+		const partial = extent === this.capacity ? null : this.partialBlock(extent);
+		const incoming = partial?.incoming ?? this.incoming;
+		const limited = partial?.limited ?? this.limited;
 		this.converter!.upsample(input, incoming, frames);
 		this.inner.process(incoming, limited);
 		this.converter!.downsample(limited, output, (this.inner.lookaheadFrames ?? 0) % TRUE_PEAK_FACTOR);
 		return true;
+	}
+	private partialBlock(extent: number) {
+		if (this.partial?.extent !== extent) this.partial = {
+			extent,
+			incoming: this.incoming.map(channel => channel.subarray(0, extent)),
+			limited: this.limited.map(channel => channel.subarray(0, extent)),
+		};
+		return this.partial;
 	}
 	private createInner(): DynamicsLiveProcessor {
 		return new DynamicsLiveProcessor(this.type, this.sampleRate * (this.params.limitTruePeaks ? TRUE_PEAK_FACTOR : 1),

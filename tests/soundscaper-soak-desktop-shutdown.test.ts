@@ -13,6 +13,7 @@ test('packaged soak opts its disposable profile out of native save prompts befor
 	const locator = (name: string) => ({
 		getByRole: (_role: string, options: { name?: string | RegExp } = {}) => locator(String(options.name ?? 'button')),
 		last: () => locator(name),
+		async dispatchEvent(type: string) { calls.push(`${name} ${type}`); },
 		async click() {
 			calls.push(name);
 			if (name === 'Off') prompting = false;
@@ -29,5 +30,7 @@ test('packaged soak opts its disposable profile out of native save prompts befor
 	};
 	await prepareSoundscaperDesktopSoakPreferences(page);
 	await quitDesktopRuntime({ page, child });
-	assert.deepEqual(calls, ['Edit', '/^Preferences(?:\\s|$)/u', '/General$/u', 'button', 'Off', 'Close', '[data-window-control="quit"]']);
+	assert.equal(calls[0], 'Edit click');
+	assert.match(calls[1] ?? '', /Preferences.* click$/u);
+	assert.deepEqual(calls.slice(2), ['/General$/u', 'button', 'Off', 'Close', '[data-window-control="quit"]']);
 });

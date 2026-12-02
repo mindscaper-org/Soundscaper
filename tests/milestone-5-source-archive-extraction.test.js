@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -32,11 +33,16 @@ test('ZIP source authentication safely extracts UTF-8 vendor paths into the pinn
 		[`ASIOSDK/${path}`, bytes]
 	))));
 	await writeFile(archivePath, archive);
+	const from = context.mock.method(Buffer, 'from');
 	const audit = authenticateMilestone5SourceArchiveExtraction({
 		archiveBytes: archive,
 		archiveName: 'ASIO-SDK-fixture.zip',
 		expectedTree,
 	});
+	from.mock.restore();
+	assert.equal(from.mock.calls.some(({ arguments: [input] }) => input === archive), false,
+		'staging writes directly from the supplied archive buffer');
+	assert.equal(audit.archiveSha256, createHash('sha256').update(archive).digest('hex'));
 	assert.equal(audit.fileCount, 2);
 	assert.equal(audit.sha256, expectedTree.sha256);
 

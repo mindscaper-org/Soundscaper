@@ -64,6 +64,27 @@ test('worklet acknowledges audio packets delivered after the stream was cancelle
 	assert.equal(port.messages.some((message) => message.type === 'stream-error'), false);
 });
 
+test('a reconfigured worklet fences old packets and stops processing when retired', () => {
+	const port = new FakePort();
+	const processor = new ChunkStreamPlaybackProcessor({
+		processorOptions: { messagePort: port, channelCount: 2, prebufferPackets: 1 },
+	});
+	const configure = (streamId) => port.dispatch({ type: 'configure-stream', streamId,
+		channelCount: 2, startFrame: 0, endFrame: 1_024, packetFrames: AUDIO_EDITOR_TRANSFER_CHUNK_FRAMES });
+	configure('old');
+	port.dispatch({ type: 'cancel-stream', streamId: 'old', reason: 'scrub' });
+	configure('new');
+	port.dispatch({ type: 'audio-packet', streamId: 'old', ...packet('stale', 0, -0.5) });
+	port.dispatch({ type: 'audio-packet', streamId: 'new', ...packet('current', 0, 0.5) });
+	port.dispatch({ type: 'play-stream', streamId: 'new' });
+	const output = [new Float32Array(128), new Float32Array(128)];
+	assert.equal(processor.process([], [output]), true);
+	assert.ok(output[0].every(sample => sample === 0.5));
+	port.dispatch({ type: 'dispose-output' });
+	assert.equal(processor.process([], [output]), false);
+	assert.ok(output[0].every(sample => sample === 0));
+});
+
 test('a late play message skips source frames while preserving packet order and acknowledgments', () => {
 	const previousCurrentFrame = globalThis.currentFrame;
 	const port = new FakePort();

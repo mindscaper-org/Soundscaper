@@ -59,6 +59,7 @@ export interface ScapeArchiveEnvelope<Family extends string = string> {
 	entryByName: Map<string, ScapeArchiveEntry>;
 	expandedByteBudget: ScapeExpandedByteBudget;
 	manifest: ScapeManifest<Family>;
+	projectDocument: unknown;
 	projectText: string;
 }
 
@@ -152,19 +153,19 @@ export async function readScapeArchiveEnvelope<Family extends string>(
 		signal,
 	);
 	throwIfScapeAborted(signal);
-	assertManifestProjectIdentity(manifest, projectText, codec);
+	const projectDocument = codec.parseProjectDocument(projectText);
+	assertManifestProjectIdentity(manifest, projectDocument, codec);
 	await validateEntryLayouts(
 		[...entryByName.values()].filter(({ filename }) => (
 			filename !== SCAPE_MANIFEST_ENTRY && filename !== SCAPE_PROJECT_ENTRY
 		)),
 		signal,
 	);
-	return { entryByName, expandedByteBudget, manifest, projectText };
+	return { entryByName, expandedByteBudget, manifest, projectDocument, projectText };
 }
 
-function assertManifestProjectIdentity<Family extends string>(manifest: ScapeManifest<Family>, projectText: string, codec: ScapeFamilyCodec<Family>): void {
-	const project = codec.parseProjectDocument(projectText);
-	const identity = codec.readIdentity(project);
+function assertManifestProjectIdentity<Family extends string>(manifest: ScapeManifest<Family>, projectDocument: unknown, codec: ScapeFamilyCodec<Family>): void {
+	const identity = codec.readIdentity(projectDocument);
 	if (manifest.project.schemaFamily !== identity.schemaFamily
 		|| manifest.project.schemaVersion !== identity.schemaVersion) {
 		throw new Error('The Scape manifest project identity does not match its project document.');

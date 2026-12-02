@@ -35,9 +35,7 @@ import { resetPlaybackSession, setPendingPlaybackClocked } from './playback-sess
 import { isPlaybackLoopEnabled, resetPlaybackFrequencyRange } from './playback-frequency-range.ts';
 import { isCutPreviewActive, isCutPreviewPaused, pauseCutPreview, readCutPreviewPosition, resumeCutPreview } from './cut-preview.ts';
 import { resetProductionMeterSessionV21 } from './production-meter-runtime-session-v21.ts';
-import {
-	disposeGraph,
-} from './transport-scheduler.ts';
+import { takeWarmPlaybackMixer, warmPlaybackMixerStart } from './warm-playback-mixer.ts';
 import { soundscaperNativeAudioDestination } from '../soundscaper-native-audio-renderer.ts';
 import { clockedPlaybackStartLeadSeconds } from '../recording-start-lead.ts';
 import {
@@ -345,9 +343,10 @@ async scrub(frame, { durationMs = DEFAULT_SCRUB_FRAME_MS } = {}) {
 		const frameCount = Math.max(1, Math.round(frameMs / 1000 * this.sampleRate));
 		const toFrame = Math.min(this.playbackDurationFrames, fromFrame + frameCount);
 		if (toFrame <= fromFrame) return this.positionFrame;
-		const graph = buildProjectGraph(context, playbackOutputDestination(
+		const destination = playbackOutputDestination(
 			this, context, soundscaperNativeAudioDestination(context, context.destination),
-		), this.project, {
+		);
+		const graph = takeWarmPlaybackMixer(this, destination) ?? buildProjectGraph(context, destination, this.project, {
 			metering: false,
 			respectMuteSolo: true,
 			monitoring: true,
@@ -380,6 +379,7 @@ async scrub(frame, { durationMs = DEFAULT_SCRUB_FRAME_MS } = {}) {
 				signal: graph.abortController.signal,
 				onStreamUnderrun: recordWebCoreStreamUnderrun,
 				deferStartUntilPrimed: true,
+				onSourceStart: warmPlaybackMixerStart(graph),
 			});
 			if (this.graph !== graph || !this.scrubbing || generation !== this.scrubGeneration) return this.positionFrame;
 			recordWebCoreStreamPlayback(schedule.streamedClips);
@@ -387,9 +387,7 @@ async scrub(frame, { durationMs = DEFAULT_SCRUB_FRAME_MS } = {}) {
 			const scheduledDelayMs = Math.max(0, (schedule.contextStartTime - context.currentTime) * 1000);
 			this.scrubTimer = globalThis.setTimeout(() => {
 				if (this.graph !== graph || generation !== this.scrubGeneration) return;
-				disposeGraph(graph, true);
-				this.graph = null;
-				this.scrubTimer = null;
+				this[ENGINE_HALT_GRAPH]();
 			}, scheduledDelayMs + latencyMs + (toFrame - fromFrame) / this.sampleRate * 1000);
 		} catch (error) {
 			if (this.graph === graph) this[ENGINE_HALT_GRAPH]();
@@ -402,7 +400,6 @@ endScrub() {
 		this[ENGINE_ASSERT_ACTIVE]();
 		if (!this.scrubbing) return this.positionFrame;
 		this[ENGINE_CANCEL_SCRUB]();
-		this[ENGINE_HALT_GRAPH]();
 		this[ENGINE_SET_STATE](this.project ? 'paused' : 'empty');
 		this[ENGINE_EMIT_POSITION]();
 		return this.positionFrame;

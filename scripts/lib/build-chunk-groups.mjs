@@ -65,7 +65,7 @@ import {
 	editorOptionalSurfaceModule,
 	editorPath,
 } from './build-chunk-tests.mjs';
-import { motionChunkGroups } from './build-motion-chunks.mjs';
+import { motionChunkGroups, motionChunkGroupsForBuild } from './build-motion-chunks.mjs';
 import { withUiPreparationChunkTest } from './build-chunk-ui-preparation.mjs';
 
 // The membership patterns keep their long-standing import site.
@@ -214,7 +214,7 @@ export const chunkGroups = [
 	},
 	{
 		name: 'vendor-design-system',
-		test: /(?:^|[\\/])vendor[\\/]audacity-design-system[\\/](?:core[\\/]src|tokens[\\/]src|components[\\/]src[\\/](?:ThemeProvider|contexts|hooks|utils|component-copy\.ts|constants\.ts|assets[\\/]fonts))/,
+		test: /(?:^|[\\/])vendor[\\/]audacity-design-system[\\/](?:core[\\/]src|tokens[\\/]src|components[\\/]src[\\/](?:ThemeProvider|contexts|hooks|utils|Dropdown[\\/]dropdown-option-navigation\.ts|component-copy\.ts|constants\.ts|assets[\\/]fonts))/,
 		priority: 95,
 		maxSize: 400_000,
 		includeDependenciesRecursively: false,
@@ -519,26 +519,7 @@ export const chunkGroups = [
 export { workerChunkGroups, WORKER_EFFECT_CONTRACT_CHUNK_TEST, WORKER_XML_VENDOR_CHUNK_TEST }
 	from './build-worker-chunk-groups.mjs';
 
-/**
- * A separate bridge entry needs its own copy owner. Single-entry editors read
- * only the shared inventory, so its table stays in the existing editor-copy owner.
- * @param {{ compositionLinkEntry: boolean, productId?: string }} composition
- * @returns {import('rolldown').CodeSplittingGroup[]}
- */
-export function chunkGroupsForBuild({ compositionLinkEntry, productId }) {
-	if (compositionLinkEntry) return chunkGroups;
-	if (productId !== 'framescaper') return chunkGroups.filter(group => group.name !== 'motion-link-copy');
-	const companionGroups = new Set(['motion-link-copy', 'motion-raster', 'framescaper-shared-runtime', 'framescaper-source-rebind', 'editor-presentation']);
-	return chunkGroups.filter(group => !companionGroups.has(group.name)).map(group => {
-		if (group.name === 'site-entry') return { ...group, test: undefined, priority: 110 };
-		// The baseline preview already uses both sets of presentation contracts.
-		if (group.name === 'editor-effect-contracts') return {
-			...group,
-			test: new RegExp(`${EDITOR_EFFECT_CONTRACT_CHUNK_TEST.source}|${EDITOR_PRESENTATION_CHUNK_TEST.source}`),
-		};
-		return group;
-	});
-}
+export const chunkGroupsForBuild = motionChunkGroupsForBuild.bind(null, chunkGroups);
 
 /**
  * The group that claims one repository-relative module path, or null.

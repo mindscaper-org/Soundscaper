@@ -13,6 +13,11 @@ export function projectUsesAiDenoise(project: EngineProject | null | undefined,
 		&& rack.effects.some(effect => effect.type === 'ai-denoise' && effect.enabled !== false && effect.bypassed !== true));
 }
 
+export async function preloadAiDenoiseWorklet(context: BaseAudioContext): Promise<void> {
+	runtime ??= await import('./ai-denoise-runtime.ts');
+	await runtime.ensureAiDenoiseWorklet(context);
+}
+
 /** Native/model setup and the worklet URL remain outside the editor startup graph. */
 export async function prepareAiDenoise(context: BaseAudioContext, project: EngineProject,
 	options: Readonly<{ trackId?: unknown; includeMaster?: boolean }> = {},

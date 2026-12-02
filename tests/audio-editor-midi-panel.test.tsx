@@ -5,12 +5,13 @@ import test from 'node:test';
 import React, { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import PianoRollWorkspacePanel from '../src/common/editor/ui/workspace/PianoRollWorkspacePanel.tsx';
-import { MidiInstrumentSelect } from '../src/common/editor/ui/workspace/MidiInstrumentSelect.tsx';
+import MidiInstrumentSelect from '../src/common/editor/ui/workspace/MidiInstrumentSelect.tsx';
 import { bindNativePluginPresetBridge } from '../src/common/editor/controller/effects/native-plugin-preset-runtime.ts';
 import type { SoundscaperNativePluginHostBridgeV1 } from '../src/common/editor/native-plugin-host-contract.ts';
 import { withMidiClipData, withMidiTrackData } from '../src/common/editor/midi-model.ts';
 import type { EditorProject } from '../src/common/editor/types.ts';
-import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
+import { installReactTestDom } from './helpers/react-test-dom.ts';
+import { chooseMidiDropdown } from './helpers/midi-panel-controls.ts';
 import { deferred } from './helpers/async-test-control.ts';
 
 const telemetry = { positionFrame: 0 };
@@ -34,12 +35,12 @@ test('piano roll exposes a keyboard-accessible note editor and audition controls
 	const markup = renderToStaticMarkup(<PianoRollWorkspacePanel controller={controller}
 		snapshot={{ project, selectedTrackId: 'track', selectedClipId: 'clip' }} copy={{}} blocked={false} run={operation => operation()} />);
 	assert.match(markup, /role="group" aria-label="Note editor"/u);
-	for (const label of ['Pitch (MIDI number)', 'Note start (seconds)', 'Note duration (seconds)', 'Velocity', 'MIDI channel']) {
+	for (const label of ['Pitch (MIDI number)', 'Note start (seconds)', 'Note duration (seconds)', 'Velocity', 'Velocity lane', 'Piano keyboard']) {
 		assert.ok(markup.includes(label), label);
 	}
-	assert.match(markup, /<option value="triangle" selected="">Triangle<\/option>/u);
+	assert.doesNotMatch(markup, /MIDI channel|Add note|Delete selected notes|Preview selected note|<select/u);
 	assert.match(markup, /Computer keyboard/u);
-	assert.match(markup, /<option value="note">60/u);
+	assert.match(markup, /role="combobox" aria-label="Selected note"/u);
 	assert.match(markup, /<canvas/u);
 });
 
@@ -68,7 +69,10 @@ for (const action of ['commit on the same track', 'select another track', 'choos
 		const pending: Promise<unknown>[] = [];
 		let selectedTrackId = 'first';
 		let preflightCount = 0;
-		const owner = { getSnapshot: () => ({ selectedTrackId }) };
+		const owner = { getSnapshot: () => ({ selectedTrackId }), actions: {
+			timeline: { selectTrack: (id: string) => { selectedTrackId = id; } },
+			midi: { setInstrument: (_trackId: string, instrument: unknown) => { if (typeof instrument === 'string') builtIns.push(instrument); } },
+		} };
 		const detach = bindNativePluginPresetBridge(owner, {
 			selectNativePluginInstallation: () => { preflightCount += 1; return preflight.promise; },
 			instantiateNativePlugin: async () => { instantiated.push(selectedTrackId); return { instanceId: 'instance' }; },
@@ -80,14 +84,13 @@ for (const action of ['commit on the same track', 'select another track', 'choos
 			const track = withMidiTrackData({ type: 'audio', id: 'first', clipIds: ['clip'] }, { version: 1, instrument: 'triangle' });
 			await act(async () => root.render(<MidiInstrumentSelect controller={owner} track={track} instrument="triangle"
 				sampleRate={48_000} disabled={false} copy={{ instrument: 'Instrument', triangle: 'Triangle', sine: 'Sine' }}
-				setInstrument={instrument => { if (typeof instrument === 'string') builtIns.push(instrument); }}
+				tabIndex={0}
 				run={operation => pending.push(Promise.resolve(operation()))} />));
-			const selector = dom.one('select');
-			assert.ok(selector.querySelector('[value="native:native-synth"]'));
-			await act(async () => reactProps(selector).onChange?.({ currentTarget: { value: 'native:native-synth' } }));
+			const selector = dom.one('[role="combobox"]');
+			await chooseMidiDropdown(selector, 'Native synth');
 			assert.equal(preflightCount, 1);
 			if (action === 'select another track') selectedTrackId = 'second';
-			if (action === 'choose another instrument') await act(async () => reactProps(selector).onChange?.({ currentTarget: { value: 'sine' } }));
+			if (action === 'choose another instrument') await chooseMidiDropdown(selector, 'Sine');
 			await act(async () => { preflight.resolve(); await Promise.all(pending); });
 			assert.deepEqual(instantiated, action === 'commit on the same track' ? ['first'] : []);
 			assert.deepEqual(builtIns, action === 'choose another instrument' ? ['sine'] : []);

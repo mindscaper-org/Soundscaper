@@ -23,7 +23,7 @@ export function createLegacyAudacityProjectImport(runtime: LegacyAudacityImportR
 	const {
 		assertProject, captureProject, convertLegacyAupToProject, copy, createStableId,
 		decodeLegacyAupProject, formatLegacyAupWarning, generateWaveformPeaks, getProject,
-		peakCacheKey, persistDecodedLegacyAupProject, preflightStorage, reportProgress,
+		peakCacheKey, persistDecodedLegacyAupProject, preflightStorage,
 		setStatus, sourceChunkFrames, store, stripExtension, switchProject,
 	} = runtime;
 
@@ -39,19 +39,9 @@ export function createLegacyAudacityProjectImport(runtime: LegacyAudacityImportR
 		};
 	}
 
-	function updateProgress(progress: RuntimeValue) {
-		const rawValue = typeof progress === 'number'
-			? progress
-			: Number(progress?.progress ?? progress?.value);
-		if (!Number.isFinite(rawValue)) return;
-		const percentage = rawValue <= 1 ? rawValue * 100 : rawValue;
-		reportProgress(percentage / 100);
-		setStatus(`${copy.aupImporting} ${Math.max(0, Math.min(100, Math.round(percentage)))}%`, undefined, percentagePresentationMessage(percentage / 100, { key: 'aupImporting', fallback: copy.aupImporting }));
-	}
-
 	return async function importLegacyAudacityProject(
 		file: RuntimeValue, legacyDataFiles: RuntimeValue = [],
-		options: Readonly<{ signal?: AbortSignal; assertCurrent?: () => void }> = {},
+		options: Readonly<{ signal?: AbortSignal; assertCurrent?: () => void; reportProgress?: (value: number) => void }> = {},
 	) {
 		const assertProjectCurrent = captureImportProjectCurrentAssertion(
 			'The project changed during Audacity project import.',
@@ -61,6 +51,14 @@ export function createLegacyAudacityProjectImport(runtime: LegacyAudacityImportR
 			options.assertCurrent?.();
 			assertProjectCurrent();
 		};
+		function updateProgress(progress: RuntimeValue): void {
+			const rawValue = typeof progress === 'number' ? progress : Number(progress?.progress ?? progress?.value);
+			if (!Number.isFinite(rawValue)) return;
+			const ratio = rawValue <= 1 ? rawValue : rawValue / 100;
+			options.reportProgress?.(ratio);
+			setStatus(`${copy.aupImporting} ${Math.max(0, Math.min(100, Math.round(ratio * 100)))}%`, undefined,
+				percentagePresentationMessage(ratio, { key: 'aupImporting', fallback: copy.aupImporting }));
+		}
 		assertImportProjectCurrent();
 		await preflightStorage(Math.max(file.size * 8, 8 * 1024 * 1024), 'import');
 		assertImportProjectCurrent();

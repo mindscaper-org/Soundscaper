@@ -16,6 +16,7 @@ export const SUBPROJECT_COPY_BY_LOCALE = Object.freeze({ en: Object.freeze({
 	pin: 'Pin current audio',
 	detach: 'Make independent audio',
 	relink: 'Relink to selected project',
+	relinkFile: 'Relink to project file',
 	automatic: 'Automatic updates',
 	relinkRequired: 'Relink required',
 	pinned: 'Pinned audio',

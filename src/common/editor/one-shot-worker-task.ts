@@ -15,21 +15,26 @@ let sequence = 0;
 export function runOneShotWorkerTask<Result>(
 	request: Readonly<Record<string, unknown>>,
 	workerFactory: () => OneShotWorkerPort,
-	client: Readonly<{ signal?: AbortSignal; transfer?: readonly Transferable[] }> = {},
+	client: Readonly<{
+		signal?: AbortSignal;
+		transfer?: readonly Transferable[];
+		releaseWorker?: (worker: OneShotWorkerPort, completed: boolean) => void;
+	}> = {},
 ): Promise<Result> {
 	if (client.signal?.aborted) return Promise.reject(client.signal.reason);
 	const worker = workerFactory();
 	const requestId = `worker-task-${++sequence}`;
 	return new Promise((resolve, reject) => {
 		let settled = false;
-		const settle = (action: () => void): void => {
+		const settle = (action: () => void, completed = false): void => {
 			if (settled) return;
 			settled = true;
 			client.signal?.removeEventListener('abort', abort);
 			worker.removeEventListener('message', message);
 			worker.removeEventListener('messageerror', unreadable);
 			worker.removeEventListener('error', failure);
-			worker.terminate();
+			if (client.releaseWorker) client.releaseWorker(worker, completed);
+			else worker.terminate();
 			action();
 		};
 		const abort = (): void => settle(() => reject(client.signal?.reason));
@@ -41,7 +46,7 @@ export function runOneShotWorkerTask<Result>(
 			const response = event.data as Readonly<{ requestId?: string; type?: string; result?: unknown; error?: unknown }> | null;
 			if (!response || response.requestId !== requestId) return;
 			if (response.type === 'result' && 'result' in response) {
-				settle(() => resolve(response.result as Result));
+				settle(() => resolve(response.result as Result), true);
 			} else if (response.type === 'error' && 'error' in response) {
 				const detail = response.error as Readonly<{ name: string; message: string }>;
 				const error = new Error(detail.message);

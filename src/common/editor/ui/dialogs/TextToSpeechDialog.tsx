@@ -223,11 +223,11 @@ export function TextToSpeechDialogView({
 			? text(copy, 'regenerateDescription',
 				'Edit the selected generated speech, listen to a preview, then replace that clip’s audio without moving it.')
 			: text(copy, 'description',
-				'Create speech locally, listen to it, then add it on a new track at the playhead.')}</p>
+				'Create speech, listen to it, then add it on a new track at the playhead.')}</p>
 		{state.phase === 'loading' && <p role="status">{text(copy,
 			'loading', 'Loading speech voices.')}</p>}
 		{(!state.installed || state.voices.length === 0) && state.phase !== 'loading' && <p role="status">{text(copy,
-			'install', 'Install a speech model to generate audio locally.')}</p>}
+			'install', 'Install a speech model to generate audio.')}</p>}
 		{(!state.installed || state.voices.length === 0) && <Button variant="secondary" disabled={locked} onClick={onManageModels}>
 			{text(copy, 'assistanceManageModels', 'Manage Models')}
 		</Button>}
@@ -258,7 +258,7 @@ export function TextToSpeechDialogView({
 		{state.error && <p role="alert">{state.error}</p>}
 		{state.diagnostic && <details><summary>{copy.reportItemDiagnostic || 'Original diagnostic'}</summary>{state.diagnostic}</details>}
 		{state.phase === 'generating' && <p role="status" aria-live="polite">{text(copy,
-			'generating', 'Generating speech locally.')}</p>}
+			'generating', 'Generating speech.')}</p>}
 		{previewReady && <section className="kw-text-to-speech__preview"
 			aria-label={text(copy, 'preview', 'Speech preview')}>
 			<p>{state.placement === 'regenerate-selected'

@@ -76,10 +76,12 @@ export function createPlaybackSpectrumSession(owner: {
 }
 
 function releaseTap(graph: ProjectGraph, source: AudioNode, nodes: Set<AudioNode>): void {
+	const transientNodes = getTransientNodes(graph.nodes);
 	for (const node of nodes) {
 		try { source.disconnect(node); } catch { /* Only the tap's first node connects to the source. */ }
+		transientNodes.delete(node);
 	}
-	releaseTransientNodes(getTransientNodes(graph.nodes), [...nodes]);
+	releaseTransientNodes(nodes, [...nodes]);
 }
 
 export const enginePlaybackSpectrumMethods = {

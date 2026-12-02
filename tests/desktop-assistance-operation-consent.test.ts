@@ -10,9 +10,9 @@ test('source-free speech requests produce a native consent prompt without a time
 		operation: 'text-to-speech', selectionFence: null,
 		models: [{ modelId: 'kokoro-82m-v1.0', version: '1.0.0' }],
 	});
-	assert.equal(options.message, 'Generate speech from this text locally?');
+	assert.equal(options.message, 'Generate speech from this text?');
 	assert.equal(options.detail, 'Operation: text-to-speech\nInput: typed text\nModel: kokoro-82m-v1.0 1.0.0');
-	assert.deepEqual(options.buttons, ['Run locally', 'Cancel']);
+	assert.deepEqual(options.buttons, ['Run', 'Cancel']);
 });
 
 test('media operations retain their exact selection in the native consent prompt', () => {
@@ -22,6 +22,6 @@ test('media operations retain their exact selection in the native consent prompt
 			occurrenceIds: ['clip-1', 'clip-2'] },
 		models: [{ modelId: 'whisper-large-v3-turbo-ggml', version: '1.0.0' }],
 	});
-	assert.equal(options.message, 'Process this exact media selection locally?');
+	assert.equal(options.message, 'Process this exact media selection?');
 	assert.match(options.detail, /Selected range: 10–20 frames\nTimeline items: 2/u);
 });

@@ -2,8 +2,12 @@
 import { resolveSubprojectCopy } from '../../i18n/editor-subproject-copy.ts';
 
 export function createSubprojectMenuItems(productId: string, copy: Readonly<Record<string, string>>,
-	blocked: boolean, open: () => unknown) {
+	blocked: boolean, open: () => unknown, insertFile?: () => unknown, hasLinks = false) {
 	if (productId !== 'soundscaper') return [];
-	return [{ id: 'subprojects', label: resolveSubprojectCopy(copy).title, preserveLabel: true,
-		tooltipKey: 'subprojects', disabled: blocked, onClick: open }];
+	const text = resolveSubprojectCopy(copy);
+	const manage = { id: 'subprojects', label: text.title, preserveLabel: true,
+		tooltipKey: 'subprojects', disabled: blocked, onClick: open };
+	if (!insertFile) return [manage];
+	return [{ ...manage, id: 'insert-subproject', tooltipKey: 'insert-subproject',
+		label: text.insert, onClick: insertFile }, ...(hasLinks ? [manage] : [])];
 }

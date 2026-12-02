@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { addMidiNote, midiInstrument, midiInstrumentLabel, selectMidiOption, expectMidiOptionCount } from './audio-editor-midi-controls.js';
 import { bootEditor, clickClipInterior, clipByName, chooseCommandAction, chooseNestedCommandAction, waitForEditor } from './audio-editor-test-helpers.js';
 import { installNativePluginParameterHost } from './helpers/native-plugin-parameter-host.js';
 
@@ -9,20 +10,21 @@ test('offers native instruments only on MIDI tracks, edits their presets and ret
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
-	await panel.getByRole('button', { name: 'Add note', exact: true }).click();
+	await addMidiNote(panel);
 	await chooseCommandAction(page, editor, 'Effect', 'Plugin Manager');
 	const effects = page.getByRole('dialog', { name: 'Plugin Manager', exact: true });
 	await expect(effects.getByRole('button', { name: 'Test Gain', exact: true })).toHaveCount(0);
-	await page.keyboard.press('Escape');
-	const instrument = panel.getByRole('combobox', { name: 'Instrument', exact: true });
-	await expect(instrument.getByRole('option', { name: 'Test Gain', exact: true })).toHaveCount(1);
-	await instrument.selectOption('native:gain-install');
-	await expect(instrument).toHaveValue(/^native:/u);
-	await instrument.selectOption('native:settings');
+	await effects.getByRole('button', { name: 'Close', exact: true }).last().click();
+	await expect(effects).toBeHidden();
+	const instrument = midiInstrument(editor);
+	await expectMidiOptionCount(page, instrument, 1, 'Test Gain');
+	await selectMidiOption(page, instrument, 'native:gain-install');
+	await expect(instrument).toContainText('Test Gain');
+	await selectMidiOption(page, instrument, 'native:settings');
 	const dialog = page.getByRole('dialog', { name: 'Instrument settings', exact: true });
 	await dialog.getByRole('button', { name: 'Test Gain', exact: true }).click();
 	await dialog.locator('[data-native-plugin-instantiate="gain-install"]').click();
-	await expect(instrument).toHaveValue(/^native:/u);
+	await expect(instrument).toContainText('Test Gain');
 	await expect(dialog.getByRole('alert')).toHaveCount(0);
 	const gain = dialog.locator('[data-native-plugin-parameter="gain"]');
 	await expect(gain).toHaveValue('0.25');
@@ -43,18 +45,15 @@ test('offers native instruments only on MIDI tracks, edits their presets and ret
 	await expect(gain).toBeEnabled();
 	await dialog.locator('[data-native-plugin-close]').click();
 	await page.keyboard.press('Escape');
-	await panel.getByRole('button', { name: 'Add note', exact: true }).click();
+	await addMidiNote(panel, 70);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	await page.reload({ waitUntil: 'domcontentloaded' });
 	const restored = await waitForEditor(page);
 	await clickClipInterior(page, clipByName(restored, 'MIDI track (beta)'));
-	if (!await restored.getByRole('combobox', { name: 'Instrument', exact: true }).isVisible()) {
-		await chooseNestedCommandAction(page, restored, 'Window', ['Piano roll (beta)']);
-	}
-	await expect(restored.getByRole('combobox', { name: 'Instrument', exact: true })).toHaveValue(/^native:/u);
+	await expect(midiInstrument(restored)).toContainText('Test Gain');
 	await restored.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect(restored.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 	await restored.getByRole('button', { name: 'Stop', exact: true }).click();
-	await restored.getByRole('combobox', { name: 'Instrument', exact: true }).selectOption('triangle');
-	await expect(restored.getByRole('combobox', { name: 'Instrument', exact: true })).toHaveValue('triangle');
+	await selectMidiOption(page, midiInstrument(restored), 'triangle');
+	await expect(midiInstrument(restored)).toContainText(midiInstrumentLabel('triangle'));
 });

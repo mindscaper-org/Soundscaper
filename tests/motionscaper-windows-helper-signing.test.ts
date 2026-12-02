@@ -19,7 +19,7 @@ interface ControlledOwner {
 const helperName = 'motionscaper-media-host.exe';
 function configuration(product: 'soundscaper' | 'framescaper' | 'motionscaper'): Configuration {
 	// Execute only the real configuration, with inert credential-shaped values.
-	return JSON.parse(execFileSync(process.execPath, ['-e', `Object.defineProperty(process, 'platform', { value: 'win32' }); console.log(JSON.stringify(require('./electron-builder.config.cjs')));`], {
+	return JSON.parse(execFileSync(process.execPath, ['-e', `Object.defineProperty(process, 'platform', { value: 'win32' }); console.log(JSON.stringify(require('./config/electron/electron-builder.config.cjs')));`], {
 		cwd: new URL('../', import.meta.url), encoding: 'utf8', timeout: 10_000, maxBuffer: 1024 * 1024,
 		env: { ...process.env, SCAPE_PRODUCT: product, SCAPE_MAC_SIGNING: 'false', SCAPE_WIN_SIGNING: 'azure',
 			AZURE_TENANT_ID: 'controlled', AZURE_CLIENT_ID: 'controlled', AZURE_CLIENT_SECRET: 'controlled',

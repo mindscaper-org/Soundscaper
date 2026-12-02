@@ -22,6 +22,7 @@ const MANIFEST_FIELDS = Object.freeze([
 export const LOCAL_ASSISTANCE_HARNESS_SCRIPTS = Object.freeze([
 	'desktop/coverage-checkpoint-exit.mjs',
 	'desktop/nightly-tests-assistance-host.mjs',
+	'desktop/nightly-tests-editor-host.mjs',
 	'desktop/nightly-tests-main.mjs',
 	'scripts/lib/desktop-packaged-product-executable.mjs',
 ]);

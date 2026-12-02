@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import PianoRollWorkspacePanel from '../src/common/editor/ui/workspace/PianoRollWorkspacePanel.tsx';
 import { withMidiClipData, withMidiTrackData } from '../src/common/editor/midi-model.ts';
 import type { EditorProject } from '../src/common/editor/types.ts';
+import { blurMidiNumber, changeMidiNumber, focusMidiNumber } from './helpers/midi-panel-controls.ts';
 import { installReactTestDom, ReactTestElement, reactProps } from './helpers/react-test-dom.ts';
 
 test('enabling the computer keyboard immediately admits note/octave keys while text fields keep editing keys', async () => {
@@ -29,23 +30,19 @@ test('enabling the computer keyboard immediately admits note/octave keys while t
 	const project = { id: 'project', sampleRate: 48_000, tracks: [track], clips: [clip] } as unknown as EditorProject;
 	try {
 		await act(async () => root.render(<PianoRollWorkspacePanel controller={controller} snapshot={{ project, selectedTrackId: 'track', selectedClipId: 'clip' }} copy={{}} blocked={false} run={operation => operation()} />));
-		const keyboard = dom.container.querySelectorAll('input').filter(input => input.type === 'checkbox')[1];
-		assert.ok(keyboard);
-		keyboard.setAttribute('type', 'checkbox'); // Match native type-property reflection in the test DOM.
-		await act(async () => { reactProps(keyboard).onChange?.({ currentTarget: { checked: true } }); });
+		const keyboard = dom.one('[aria-label="Computer keyboard"]');
+		await act(async () => { reactProps(keyboard).onClick?.({ stopPropagation() {} }); });
 		const panel = dom.one('.kw-audio-editor__piano-roll');
 		for (const key of ['x', 'a']) await act(async () => { reactProps(panel).onKeyDown?.({ key, target: keyboard, preventDefault() {}, stopPropagation() {} }); });
 		assert.deepEqual(previews, [60]);
-		const octave = dom.container.querySelectorAll('input').find(input => input.getAttribute('title')?.includes('A–K'));
-		assert.equal(octave?.value, '4');
+		const octave = dom.one('[aria-label="Keyboard octave"]');
+		assert.equal(octave.value, '4');
 		await act(async () => { reactProps(panel).onKeyDown?.({ key: 'a', target: octave, preventDefault() {}, stopPropagation() {} }); });
 		assert.deepEqual(previews, [60]);
-		assert.ok(octave);
-		await act(async () => { reactProps(octave).onFocus?.(); });
-		await act(async () => { reactProps(octave).onChange?.({ currentTarget: { value: '' } }); });
+		await act(async () => { focusMidiNumber(octave); changeMidiNumber(octave, ''); });
 		assert.equal(octave.value, '', 'an incomplete signed octave must stay editable');
-		await act(async () => { reactProps(octave).onChange?.({ currentTarget: { value: '-1' } }); });
-		await act(async () => { reactProps(octave).onBlur?.(); });
+		await act(async () => { changeMidiNumber(octave, '-1'); });
+		await act(async () => { blurMidiNumber(octave); });
 		await act(async () => { reactProps(panel).onKeyDown?.({ key: 'a', target: keyboard, preventDefault() {}, stopPropagation() {} }); });
 		assert.deepEqual(previews, [60, 0]);
 	} finally {

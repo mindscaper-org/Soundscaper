@@ -102,6 +102,20 @@ test('AIFF PCM reads preserve 24-bit and 32-bit integer sample geometry', async 
 	}
 });
 
+test('packed 24-bit AIFF decoding reads bytes directly and sign-extends each channel', async (context) => {
+	const scale = 0x80_0000;
+	const channels = [Float32Array.of(-1, -0x01_2345 / scale, 0x7f_ffff / scale),
+		Float32Array.of(0x01_2345 / scale, -1 / scale, 1 / scale)];
+	const encoded = encodedAiff(channels, { sampleRate: 48_000, sampleFormat: 'int24', dither: 'none' });
+	const { source } = trackedSource(encoded);
+	const descriptor = await inspectAiffBlobPcm(source);
+	const reader = createAiffBlobPcmChunkReader(source, { descriptor });
+	const byteReads = context.mock.method(DataView.prototype, 'getUint8');
+	const result = await reader.readChunk(0);
+	assert.deepEqual(result.channels, channels);
+	assert.equal(byteReads.mock.callCount(), 0);
+});
+
 test('libsndfile mono AIFF and AIFF-C retain their authored PCM when SSND includes the alignment byte', async () => {
 	const { files, frameCount, sampleRate, samples } = libsndfileAiffAlignmentFixture();
 	for (const file of files) {

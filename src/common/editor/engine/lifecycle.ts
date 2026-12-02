@@ -9,11 +9,13 @@ import { ChunkStreamClient } from '../chunk-stream-client.js';
 import { createChunkStreamAudioNode } from '../chunk-stream-worklet-node.js';
 import { createAudioWarpRenderPathStatus } from '../audio-warp-runtime.ts';
 import { clearPreparedAudioWarpPlayback } from './audio-warp-fallback.ts';
+import { discardCachedCutPreview } from './cut-preview.ts';
 import {
 	normalizeChunkSource,
 	normalizeSourceResolver,
 } from './clip-schedule-plan.ts';
 import {
+	decodeAtMatchingSampleRate,
 	decodeAtSourceSampleRate,
 	normalizeDecodeSampleRate,
 } from './pinned-decode.ts';
@@ -64,6 +66,7 @@ export interface EngineRuntimeOptions {
 }
 
 const DEFAULT_METER_INTERVAL = 50;
+const openingOutputDevices = new WeakMap<EngineAudioContext, Promise<void>>();
 
 export function initializeEngineRuntime(
 	engine: EngineRuntimeHost,
@@ -219,6 +222,37 @@ async function reconcilePhysicalOutputDevice(
 	}
 }
 
+async function initializePreferredOutputDevice(
+	engine: EngineRuntimeHost,
+	context: EngineAudioContext,
+	deviceId: string,
+): Promise<void> {
+	const lifecycleGeneration = engine.lifecycleGeneration;
+	const outputDeviceGeneration = engine.outputDeviceGeneration;
+	try {
+		if (typeof context.setSinkId !== 'function') {
+			throw outputDeviceError('NotSupportedError', 'Audio output selection is not supported by this browser.');
+		}
+		await context.setSinkId(deviceId);
+		engine[ENGINE_ASSERT_ACTIVE]();
+		if (context === engine.context && outputDeviceGeneration === engine.outputDeviceGeneration) {
+			engine.activeOutputDeviceId = deviceId;
+		} else {
+			await reconcilePhysicalOutputDevice(engine, context, deviceId);
+		}
+	} catch (error) {
+		if (engine.disposed || lifecycleGeneration !== engine.lifecycleGeneration) {
+			await releaseEngineRealtimeContext(engine, context);
+			throw new AudioEditorEngineDisposedError();
+		}
+		if (context === engine.context && outputDeviceGeneration === engine.outputDeviceGeneration) {
+			engine.outputDeviceError = error;
+			engine.activeOutputDeviceId = '';
+			await reconcilePhysicalOutputDevice(engine, context, null);
+		}
+	}
+}
+
 function getOfflineAudioContextConstructor(): EngineOfflineContextFactory | null {
 	const browser = globalThis as unknown as EngineAudioGlobal;
 	return browser.OfflineAudioContext || browser.webkitOfflineAudioContext
@@ -264,6 +298,7 @@ export const engineLifecycleMethods = {
 setSourceResolver(sourceResolver = null) {
 		this[ENGINE_ASSERT_ACTIVE]();
 		setPlaybackSourceResolver(this, normalizeSourceResolver(sourceResolver));
+		discardCachedCutPreview(this);
 		clearPreparedAudioWarpPlayback(this);
 		return this;
 	},
@@ -272,6 +307,7 @@ setChunkSources(chunkSources = new Map()) {
 		this[ENGINE_ASSERT_ACTIVE]();
 		const entries = chunkSources instanceof Map ? chunkSources : new Map(Object.entries(chunkSources || {}));
 		this.chunkSources = new Map([...entries].map(([sourceId, source]) => [String(sourceId), normalizeChunkSource(source)]));
+		discardCachedCutPreview(this);
 		clearPreparedAudioWarpPlayback(this);
 		return this;
 	},
@@ -285,20 +321,21 @@ getAudioWarpRenderStatus() {
 		});
 	},
 
-async decodeAudioData(data, { sampleRate = null } = {}) {
+async decodeAudioData(data, { sampleRate = null, signal } = {}) {
 		const context = await this.getAudioContext({ resume: false });
 		if (!context?.decodeAudioData) throw new Error('This AudioContext cannot decode audio.');
 		const arrayBuffer = data instanceof ArrayBuffer ? data : await data.arrayBuffer();
 		const sourceSampleRate = normalizeDecodeSampleRate(sampleRate);
 		const offlineAudioContextFactory = this.offlineAudioContextFactory;
-		if (offlineAudioContextFactory && sourceSampleRate !== null && sourceSampleRate !== context.sampleRate) {
-			const decoded = await decodeAtSourceSampleRate(
-				(rate) => createOfflineContext(offlineAudioContextFactory, 1, 1, rate),
-				arrayBuffer,
-				sourceSampleRate,
-			);
+		if (offlineAudioContextFactory && sourceSampleRate !== null) {
+			const createOffline = (rate: number) => createOfflineContext(offlineAudioContextFactory, 1, 1, rate);
+			if (sourceSampleRate === context.sampleRate) {
+				return decodeAtMatchingSampleRate(context.decodeAudioData.bind(context), createOffline, arrayBuffer, sourceSampleRate, signal);
+			}
+			const decoded = await decodeAtSourceSampleRate(createOffline, arrayBuffer, sourceSampleRate, signal);
 			if (decoded) return decoded;
 		}
+		signal?.throwIfAborted();
 		return context.decodeAudioData(arrayBuffer);
 	},
 
@@ -372,7 +409,14 @@ async [ENGINE_GET_CONTEXT]() {
 		this[ENGINE_ASSERT_ACTIVE]();
 		if (this.context) await prepareAutomaticRealtimeSampleRate(this);
 		this[ENGINE_ASSERT_ACTIVE]();
-		if (this.context) return this.context;
+		if (this.context) {
+			const context = this.context;
+			const opening = openingOutputDevices.get(context);
+			if (!opening) return context;
+			await opening;
+			this[ENGINE_ASSERT_ACTIVE]();
+			return context === this.context ? context : this[ENGINE_GET_CONTEXT]();
+		}
 		const generation = this.lifecycleGeneration;
 		const context = createEngineRealtimeContext(this, this.audioContextFactory);
 		if (this.disposed || generation !== this.lifecycleGeneration) {
@@ -386,28 +430,13 @@ async [ENGINE_GET_CONTEXT]() {
 		}
 		const preferredOutputDeviceId = this.preferredOutputDeviceId;
 		if (preferredOutputDeviceId && !isBorrowedRealtimeContext(this, context)) {
-			const outputDeviceGeneration = this.outputDeviceGeneration;
+			// A simultaneous Play may share the context created by background work.
+			const opening = initializePreferredOutputDevice(this, context, preferredOutputDeviceId);
+			openingOutputDevices.set(context, opening);
 			try {
-				if (typeof context.setSinkId !== 'function') {
-					throw outputDeviceError('NotSupportedError', 'Audio output selection is not supported by this browser.');
-				}
-				await context.setSinkId(preferredOutputDeviceId);
-				this[ENGINE_ASSERT_ACTIVE]();
-				if (context === this.context && outputDeviceGeneration === this.outputDeviceGeneration) {
-					this.activeOutputDeviceId = preferredOutputDeviceId;
-				} else {
-					await reconcilePhysicalOutputDevice(this, context, preferredOutputDeviceId);
-				}
-			} catch (error) {
-				if (this.disposed || generation !== this.lifecycleGeneration) {
-					await releaseEngineRealtimeContext(this, context);
-					throw new AudioEditorEngineDisposedError();
-				}
-				if (context === this.context && outputDeviceGeneration === this.outputDeviceGeneration) {
-					this.outputDeviceError = error;
-					this.activeOutputDeviceId = '';
-					await reconcilePhysicalOutputDevice(this, context, null);
-				}
+				await opening;
+			} finally {
+				openingOutputDevices.delete(context);
 			}
 		}
 		this[ENGINE_ASSERT_ACTIVE]();

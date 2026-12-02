@@ -10,6 +10,7 @@ import {
 
 interface TrackViewportRowProps {
 	enabled: boolean;
+	retainOffscreen?: boolean;
 	trackId: string;
 	trackIndex: number;
 	trackName: string;
@@ -23,18 +24,24 @@ interface TrackViewportRowProps {
 
 /** Keep layout, tab order and pointer ownership while offscreen content sleeps. */
 export function TrackViewportRow({
-	enabled, trackId, trackIndex, trackName, height, panelWidth, headerWidth, tabIndex, children, trackType,
+	enabled, retainOffscreen = false, trackId, trackIndex, trackName, height, panelWidth, headerWidth, tabIndex, children, trackType,
 }: TrackViewportRowProps) {
 	const slotRef = useRef<HTMLDivElement>(null);
 	const nativeDragRef = useRef(false);
-	const [visible, setVisible] = useState(false);
+	const [visibility, setVisibility] = useState({ visible: false, retained: false });
 	const [focused, setFocused] = useState(false);
 	const [interacting, setInteracting] = useState(false);
-	const mounted = !enabled || visible || focused || interacting;
+	const mounted = !enabled || visibility.visible || focused || interacting || (retainOffscreen && visibility.retained);
+	const setVisible = useCallback((visible: boolean) => {
+		setVisibility((previous) => {
+			const retained = retainOffscreen && (visible || previous.retained);
+			return previous.visible === visible && previous.retained === retained ? previous : { visible, retained };
+		});
+	}, [retainOffscreen]);
 	const reveal = useCallback(() => {
 		flushSync(() => { setVisible(true); });
 		slotRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-	}, []);
+	}, [setVisible]);
 	useLayoutEffect(() => {
 		if (!enabled) return undefined;
 		const slot = slotRef.current;
@@ -45,7 +52,7 @@ export function TrackViewportRow({
 		});
 		const stopRevealing = registerTrackViewportReveal(slot, reveal);
 		return () => { stopObserving(); stopRevealing(); };
-	}, [enabled, reveal]);
+	}, [enabled, reveal, setVisible]);
 	useEffect(() => {
 		if (!interacting) return undefined;
 		const finish = (event: Event) => {

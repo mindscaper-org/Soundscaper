@@ -8,12 +8,14 @@ import {
 } from '../src/common/editor/controller/transport/internal/parallel-stack-session.ts';
 import type { ParallelStackPlaybackRequest } from '../src/common/editor/engine/parallel-stack-playback.ts';
 import { compileParallelStackPlan } from '../src/common/editor/engine/parallel-stack-plan.ts';
+import { stopParallelStackBuffers, type SharedParallelStackBuffers } from '../src/common/editor/engine/parallel-stack-protocol.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
 
 class Port extends EventTarget {
 	closed = false;
 	generation = 0;
 	workerIndex = 0;
+	shared?: SharedParallelStackBuffers;
 	postMessage(message: { type: string; startFrame?: number; shared?: { geometry: { generation: number } }; workerIndex?: number }): void {
 		if (message.shared) this.generation = message.shared.geometry.generation;
 		if (message.workerIndex !== undefined) this.workerIndex = message.workerIndex;
@@ -69,7 +71,8 @@ function fixture() {
 			return worker as unknown as Worker;
 		},
 		createNode: (_context, options) => {
-			port.generation = (options.processorOptions as { shared: { geometry: { generation: number } } }).shared.geometry.generation;
+			port.shared = (options.processorOptions as { shared: SharedParallelStackBuffers }).shared;
+			port.generation = port.shared.geometry.generation;
 			queueMicrotask(() => port.dispatchEvent(new MessageEvent('message', { data: { type: 'ready', generation: port.generation } })));
 			return node;
 		},
@@ -88,6 +91,30 @@ test('session starts every worker before arming and owns disposal through graph 
 	graph.abortController.abort();
 	assert.ok(workers.every((worker) => worker.terminated));
 	assert.equal(port.closed, true);
+});
+
+test('a stopped worker can prepare fresh shared buffers for the next playback generation', async () => {
+	const { workers, port, request, resources, plan } = fixture();
+	const owner = new AbortController();
+	try {
+		const first = await createParallelStackSession(request, plan, 768, new AbortController().signal, resources, owner.signal);
+		const generation = workers[0]!.generation;
+		const acknowledge = (worker: WorkerPort) => worker.dispatchEvent(new MessageEvent('message', {
+			data: { type: 'stopped', generation, workerIndex: worker.workerIndex },
+		}));
+		stopParallelStackBuffers(port.shared!);
+		acknowledge(workers[0]!);
+		first.abortController.abort();
+		assert.ok(workers.every(worker => !worker.terminated));
+		for (const worker of workers.slice(1)) acknowledge(worker);
+		const second = await createParallelStackSession(request, plan, 768, new AbortController().signal, resources, owner.signal);
+		assert.equal(workers.length, plan.workerCount);
+		assert.ok(workers.every(worker => worker.generation > generation));
+		second.abortController.abort();
+	} finally {
+		owner.abort();
+	}
+	assert.ok(workers.every(worker => worker.terminated));
 });
 
 test('cancel during worker preparation terminates every created worker', async () => {

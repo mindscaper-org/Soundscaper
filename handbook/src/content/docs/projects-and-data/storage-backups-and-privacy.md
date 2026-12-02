@@ -62,10 +62,11 @@ earlier in the recording requires further repair rather than silently shifting
 the later audio. Loop recordings have the equivalent **Interrupted take recording**
 choice for their persisted takes.
 
-If a saved Soundscaper project cannot open, the editor offers **Project recovery**. You can
-also choose **File → Project management → Recover a project**. Select a saved
-version and review its proposed repairs. Recovery creates a new project copy;
-it preserves the damaged original. A repair can remove unreadable media,
+If a saved Soundscaper project cannot open, the editor offers **Project recovery**.
+On desktop, **File → Project management → Recover a project** lets you select an
+`.sscape` file and review the proposed repairs. In the browser, choose a working
+copy and a retained version. Recovery creates a new project copy and preserves
+the damaged original. A repair can remove unreadable media,
 invalid clips or effects, and references to items that no longer exist. A
 retained older version may preserve more work than repairing the latest one.
 On desktop, recovery can also use up to 32 retained SQLite document snapshots

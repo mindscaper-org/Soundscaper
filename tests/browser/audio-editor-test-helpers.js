@@ -276,7 +276,7 @@ export async function closeClipProperties(panel) {
 }
 
 export async function closeDialog(dialog) {
-	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Close', exact: true }).press('Enter');
 	await expect(dialog).toBeHidden();
 }
 

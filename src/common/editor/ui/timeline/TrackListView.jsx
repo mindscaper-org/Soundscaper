@@ -347,12 +347,12 @@ function TrackListViewSession({
 				const trackIndex = trackIndexById.get(entry.trackId);
 				const track = trackIndex === undefined ? undefined : project.tracks[trackIndex];
 				if (track === undefined) return null;
-				// Small sessions keep their stable row instances; deep sessions only
-				// mount heavy waveform/spectrogram content near the scroll viewport.
+				// Deep sessions mount rows on demand. Speed keeps visited rows warm.
 				return (
 					<TrackViewportRow
 						key={track.id}
 						enabled={project.tracks.length > 24}
+						retainOffscreen={snapshot.preferences?.performance?.optimizeFor === 'speed'}
 						trackId={track.id}
 						trackType={track.type}
 						trackIndex={trackIndex}

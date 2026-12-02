@@ -14,6 +14,11 @@ const staffPadModules = new WeakMap<BaseAudioContext, WebAssembly.Module>();
 const staffPadLoads = new WeakMap<BaseAudioContext, Promise<void>>();
 const standardNodes = new WeakSet<AudioWorkletNode>();
 export const isStandardEffectWorkletLoaded = (context: BaseAudioContext): boolean => standardEffectWorklet.isLoaded(context);
+export const isStandardDelayRuntimeLoaded = (context: BaseAudioContext): boolean => staffPadModules.has(context);
+
+export function standardDelayNeedsRuntime(type: string, params?: Readonly<Record<string, unknown>>): boolean {
+	return type === 'multi-tap-delay' && Number(params?.pitchShift ?? 0) !== 0 && Number(params?.mix ?? 1) !== 0;
+}
 
 /** Release native echo sessions before a stopped rack becomes unreachable. */
 export function disposeStandardEffectNode(node: AudioNode): void {

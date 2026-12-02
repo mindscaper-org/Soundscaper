@@ -3,7 +3,7 @@ title: "Redă MIDI printr-un instrument"
 description: "Alege un sintetizator pentru notele MIDI și păstrează interpretarea editabilă."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","targetLocale":"ro"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","targetLocale":"ro"} -->
 
 Alege un sintetizator pentru notele MIDI și păstrează interpretarea editabilă.
 
@@ -14,13 +14,17 @@ Deschide sau importă MIDI ori creează o pistă nouă în Soundscaper. Opțiuni
 ## Pași
 
 1. Dacă ai nevoie de o pistă, alege **Meniu Piste > Adaugă pistă nouă > MIDI track (beta)**.
-2. Deschide **Fereastră > Piano roll (beta)**. Adaugă note sau selectează material MIDI existent.
-3. Alege **Instrument**. Pentru un instrument nativ, deschide **Instrument settings** ca să-i reglezi sunetul și să salvezi un preset.
+2. Deschideți **Fereastră > Piano roll (beta)**. Faceți clic într-un spațiu gol din grilă pentru a adăuga o notă. Faceți clic dreapta pe o notă pentru a o elimina, sau selectați-o și apăsați **Delete**. Trageți o bară în pista de viteză pentru a modifica cât de tare este cântată o notă.
+3. Selectați **Instrument** sub **Efecte** în antetul pistei MIDI. Pentru un instrument nativ, deschideți **Instrument settings** pentru a ajusta sunetul și a salva un preset.
 4. Pornește redarea, verifică notele și sustainul, apoi salvează și redeschide proiectul.
 
 ## Verifică rezultatul
 
 Ar trebui să auzi instrumentul selectat, în timp ce notele rămân editabile în piano roll. Setările instrumentului și presetările ar trebui să reapară la redeschidere dacă pluginul necesar este instalat.
+
+## Exportați cu canale MIDI diferite
+
+Selectați **Fișier > Export alte formate > Export MIDI with channel mapping** pentru a atribui canalul de ieșire pentru fiecare pistă din fișierul MIDI. Redarea în proiect își păstrează atribuirile de canal existente.
 
 ## Limite și recuperare
 

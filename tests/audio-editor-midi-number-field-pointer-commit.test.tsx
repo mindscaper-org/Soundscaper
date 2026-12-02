@@ -4,6 +4,7 @@ import test from 'node:test';
 import React, { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MidiNoteNumberField } from '../src/common/editor/ui/workspace/MidiNoteNumberField.tsx';
+import { blurMidiNumber, changeMidiNumber, focusMidiNumber, midiNumberOwner } from './helpers/midi-panel-controls.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
 
 for (const scenario of ['outside', 'inside', 'secondary', 'invalid', 'cancelled'] as const) {
@@ -22,26 +23,25 @@ for (const scenario of ['outside', 'inside', 'secondary', 'invalid', 'cancelled'
 		const commits: { owner: string; value: number }[] = [];
 		function Editor() {
 			const [selected, select] = useState('first');
-			return <><MidiNoteNumberField key={selected} value={selected === 'first' ? 60 : 64} min={0} max={127} step={1}
+			return <><MidiNoteNumberField label="Pitch" key={selected} value={selected === 'first' ? 60 : 64} min={0} max={127} step={1}
 				disabled={false} onCommit={value => { commits.push({ owner: selected, value }); }} />
 				<button type="button" onMouseDown={() => select('second')}>Other clip</button></>;
 		}
 		const root = createRoot(dom.container as unknown as Element);
 		try {
 			await act(async () => root.render(<Editor />));
-			const input = dom.one('input'), other = dom.one('button');
+			const input = dom.one('input'), other = dom.container.querySelectorAll('button').at(-1)!;
 			const blur = () => {
 				if (document.activeElement !== input) return;
 				// A removed native input's blur cannot reach React's delegated root.
-				if (dom.container.querySelectorAll('input').includes(input)) reactProps(input).onBlur?.({});
+				if (dom.container.querySelectorAll('input').includes(input)) blurMidiNumber(input);
 				document.body.focus();
 			};
 			Object.defineProperty(input, 'blur', { configurable: true, value: blur });
 			input.focus();
-			await act(async () => { reactProps(input).onFocus?.({}); });
-			await act(async () => { reactProps(input).onChange?.({ currentTarget: { value: scenario === 'invalid' ? '128' : '67' } }); });
-			if (scenario === 'cancelled') await act(async () => { reactProps(input).onKeyDown?.({ key: 'Escape',
-				currentTarget: { blur }, preventDefault() {}, stopPropagation() {} }); });
+			await act(async () => { focusMidiNumber(input); });
+			await act(async () => { changeMidiNumber(input, scenario === 'invalid' ? '128' : '67'); });
+			if (scenario === 'cancelled') await act(async () => { reactProps(midiNumberOwner(input)).onKeyDownCapture?.({ key: 'Escape', target: input, nativeEvent: {}, preventDefault() {}, stopPropagation() {} }); });
 			await act(async () => {
 				const target = scenario === 'inside' ? input : other;
 				for (const listener of [...listeners]) listener({ button: scenario === 'secondary' ? 2 : 0, isPrimary: true, target } as unknown as PointerEvent);

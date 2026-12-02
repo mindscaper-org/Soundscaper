@@ -8,9 +8,8 @@ import {
 import {
 	hasSequenceGeometryProjectAuthority,
 } from '../project-schema-version.ts';
-import {
-	requireClip,
-} from './shared-runtime.js';
+import { createClipEditIndex } from './clip-edit-index.ts';
+import { createOverwriteCutCatalog, remainingRangesAfterCuts } from './overwrite-intervals.ts';
 import {
 	sampleFrameToVideoFrame,
 	videoFrameToSampleFrame,
@@ -41,38 +40,11 @@ export function assertNonOverlappingClips(trackId, clips) {
 	}
 }
 
-export function remainingClipRanges(clip, activeClips) {
-	let ranges = [[clip.timelineStartFrame, clipEndFrame(clip)]];
-	for (const activeClip of [...activeClips].sort((left, right) => left.timelineStartFrame - right.timelineStartFrame)) {
-		const activeStart = activeClip.timelineStartFrame;
-		const activeEnd = clipEndFrame(activeClip);
-		ranges = ranges.flatMap(([startFrame, endFrame]) => {
-			if (activeEnd <= startFrame || activeStart >= endFrame) return [[startFrame, endFrame]];
-			const result = [];
-			if (startFrame < activeStart) result.push([startFrame, activeStart]);
-			if (endFrame > activeEnd) result.push([activeEnd, endFrame]);
-			return result;
-		});
-		if (!ranges.length) break;
-	}
-	return ranges;
-}
-
 export function overwriteClipRanges(project, state) {
 	const tracks = project.tracks.filter((track) => Array.isArray(track.clipIds));
 	const movingIds = new Set(state.map((item) => item.clip.id));
-	const trackIdByClipId = new Map();
-	for (const track of tracks) {
-		for (const clipId of track.clipIds) trackIdByClipId.set(clipId, track.id);
-	}
-	const clipsByAvLinkId = new Map();
-	for (const clip of project.clips) {
-		if (!clip.avLinkId) continue;
-		const linked = clipsByAvLinkId.get(clip.avLinkId) || [];
-		linked.push(clip);
-		clipsByAvLinkId.set(clip.avLinkId, linked);
-	}
-	const cutsByTrackId = new Map();
+	const clipIndex = createClipEditIndex(project.clips);
+	const cutsByTrack = createOverwriteCutCatalog();
 	const conformedCutByAvLinkId = new Map();
 	const conformedCutByClipId = new Map();
 	for (const item of state) {
@@ -85,50 +57,61 @@ export function overwriteClipRanges(project, state) {
 		const cut = conformedCutByClipId.get(item.clip.id)
 			?? (item.updated.avLinkId ? conformedCutByAvLinkId.get(item.updated.avLinkId) : null)
 			?? item.updated;
-		appendOverwriteCut(cutsByTrackId, item.track.id, cut);
+		cutsByTrack.append(item.track.id, [cut.timelineStartFrame, clipEndFrame(cut)]);
 	}
-
-	let changed = true;
-	while (changed) {
-		changed = false;
-		for (const track of tracks) {
-			const cuts = cutsByTrackId.get(track.id);
-			if (!cuts?.length) continue;
-			for (const clipId of track.clipIds) {
-				if (movingIds.has(clipId)) continue;
-				const clip = requireClip(project, clipId);
-				if (!clip.avLinkId) continue;
-				const overlappingCuts = cuts.filter((cut) => clipsOverlap(clip, cut));
-				if (!overlappingCuts.length) continue;
-				for (const linkedClip of clipsByAvLinkId.get(clip.avLinkId) || []) {
-					if (linkedClip.id === clip.id || movingIds.has(linkedClip.id)) continue;
-					const linkedTrackId = trackIdByClipId.get(linkedClip.id);
-					if (!linkedTrackId) continue;
-					for (const cut of overlappingCuts) {
-						if (appendOverwriteCut(cutsByTrackId, linkedTrackId, cut)) changed = true;
-					}
-				}
-			}
-		}
-	}
+	propagateLinkedCuts(project.clips, tracks, movingIds, clipIndex, cutsByTrack);
 
 	const rangesByClipId = new Map();
 	for (const track of tracks) {
-		const cuts = cutsByTrackId.get(track.id);
-		if (!cuts?.length) continue;
+		const cuts = cutsByTrack.prepare(track.id);
+		if (!cuts) continue;
 		for (const clipId of track.clipIds) {
 			if (movingIds.has(clipId)) continue;
-			const clip = requireClip(project, clipId);
-			const ranges = remainingClipRanges(clip, cuts);
-			if (
-				ranges.length === 1
-				&& ranges[0][0] === clip.timelineStartFrame
-				&& ranges[0][1] === clipEndFrame(clip)
-			) continue;
-			rangesByClipId.set(clip.id, ranges);
+			const clip = clipIndex.require(clipId);
+			const ranges = remainingRangesAfterCuts(clip.timelineStartFrame, clipEndFrame(clip), cuts);
+			if (ranges) rangesByClipId.set(clip.id, ranges);
 		}
 	}
 	return rangesByClipId;
+}
+
+function propagateLinkedCuts(clips, tracks, movingIds, clipIndex, cutsByTrack) {
+	const clipsByAvLinkId = new Map();
+	for (const clip of clips) {
+		const linkId = clip.avLinkId;
+		if (!linkId || movingIds.has(clip.id)) continue;
+		const linked = clipsByAvLinkId.get(linkId) || [];
+		linked.push(clip);
+		clipsByAvLinkId.set(linkId, linked);
+	}
+	if (!clipsByAvLinkId.size) return;
+	const tracksById = new Map();
+	const trackIdByClipId = new Map();
+	for (const track of tracks) {
+		tracksById.set(track.id, track);
+		for (const clipId of track.clipIds) trackIdByClipId.set(clipId, track.id);
+	}
+	const linkedClipsByTrack = new Map();
+	// Appending to the catalog queues new cuts while the iterator drains existing work.
+	for (const { trackId, cut } of cutsByTrack.pending) {
+		let linkedClips = linkedClipsByTrack.get(trackId);
+		if (!linkedClips) {
+			linkedClips = [];
+			for (const id of tracksById.get(trackId)?.clipIds ?? []) {
+				if (movingIds.has(id)) continue;
+				const clip = clipIndex.require(id);
+				if (clip.avLinkId) linkedClips.push(clip);
+			}
+			linkedClipsByTrack.set(trackId, linkedClips);
+		}
+		for (const clip of linkedClips) {
+			if (!(clip.timelineStartFrame < cut[1] && cut[0] < clipEndFrame(clip))) continue;
+			for (const linked of clipsByAvLinkId.get(clip.avLinkId) ?? []) {
+				const destination = trackIdByClipId.get(linked.id);
+				if (linked.id !== clip.id && destination && destination !== trackId) cutsByTrack.append(destination, cut);
+			}
+		}
+	}
 }
 
 export function conformedOverwriteCut(project, item) {
@@ -178,21 +161,4 @@ export function conformedOverwriteCut(project, item) {
 		'point',
 	);
 	return { timelineStartFrame, durationFrames: timelineEndFrame - timelineStartFrame };
-}
-
-export function appendOverwriteCut(cutsByTrackId, trackId, clip) {
-	const startFrame = clip.timelineStartFrame;
-	const endFrame = clipEndFrame(clip);
-	const cuts = cutsByTrackId.get(trackId) || [];
-	if (cuts.some((cut) => (
-		cut.timelineStartFrame === startFrame
-		&& clipEndFrame(cut) === endFrame
-	))) return false;
-	cuts.push({ timelineStartFrame: startFrame, durationFrames: endFrame - startFrame });
-	cuts.sort((left, right) => (
-		left.timelineStartFrame - right.timelineStartFrame
-		|| clipEndFrame(left) - clipEndFrame(right)
-	));
-	cutsByTrackId.set(trackId, cuts);
-	return true;
 }

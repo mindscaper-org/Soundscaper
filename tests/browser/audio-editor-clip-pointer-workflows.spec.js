@@ -95,6 +95,8 @@ test.describe('clip pointer edit workflows', () => {
 		expect(secondBeforeTrim).not.toBeNull();
 		expect(trimBox).not.toBeNull();
 		const trimWaveform = secondClip.locator('canvas.clip-body__waveform');
+		await expect.poll(() => trimWaveform.evaluate(canvas => canvas.__kwWaveformPlan
+			? canvas.getBoundingClientRect().width / canvas.__kwWaveformPlan.pixelWidth : 0)).toBeCloseTo(1, 2);
 		const waveformBeforeTrim = await trimWaveform.evaluate((canvas) => {
 			globalThis.__trimPreviewWaveformPlan = canvas.__kwWaveformPlan;
 			return {

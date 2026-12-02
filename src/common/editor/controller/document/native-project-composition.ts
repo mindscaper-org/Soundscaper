@@ -93,7 +93,7 @@ export function createNativeProjectComposition(dependencies: NativeProjectCompos
 		saveDawproject: (...args: Parameters<typeof service.saveDawproject>) => (
 			taskProgress.run('project-io', copy.dawprojectSaving ?? copy.projectSaving, () => service.saveDawproject(...args), undefined, { key: 'dawprojectSaving' })
 		),
-		saveProjectFile: saving.service.save, prepareFileClose: saving.service.prepareClose,
+		saveProjectFile: saving.service.save, hasCurrentScapeFile: saving.service.hasCurrentScapeFile, prepareFileClose: saving.service.prepareClose,
 		openScape: (...args: Parameters<typeof service.openScape>) => (
 			taskProgress.run('project-io', copy.importing, () => service.openScape(...args), undefined, { key: "importing" })
 		),

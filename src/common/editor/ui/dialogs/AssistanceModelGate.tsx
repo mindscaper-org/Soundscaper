@@ -95,6 +95,7 @@ export default function AssistanceModelGate({
 	}
 	const available = models.filter(({ availability }) => availability === 'installable'
 		|| recovering && availability === 'installed');
+	const downloadProgress = new Map(snapshot.progress.map(item => [item.modelId, item]));
 	const downloadAll = async (): Promise<void> => {
 		if (downloading) return;
 		const controller = new AbortController();
@@ -130,7 +131,7 @@ export default function AssistanceModelGate({
 					.replaceAll('{effect}', title)}</p>
 			{configuration?.(downloading)}
 			<ul>{available.map((model) => {
-				const progress = snapshot.progress.find(({ modelId }) => modelId === model.modelId);
+				const progress = downloadProgress.get(model.modelId);
 				const name = localModelDisplayName(model.modelId, copy);
 				return <li key={model.modelId}>
 					{name} · {formatLocalModelBytes(model.downloadBytes, locale) || copy.localModelsSizeUnavailable || 'Unavailable'}
@@ -143,7 +144,8 @@ export default function AssistanceModelGate({
 			})}</ul>
 			{available.length === 0 && !snapshot.error && <p role="status">
 				{copy.assistanceNoDownloadableModels || 'No compatible models are available to download on this device.'}</p>}
-			{downloading && <progress aria-label={copy.localModelsInstalling || 'Installing'} />}
+			{downloading && !available.some(({ modelId }) => downloadProgress.has(modelId))
+				&& <progress aria-label={copy.localModelsInstalling || 'Installing'} />}
 			{snapshot.error && <div role="alert">
 				<p>{snapshot.error.modelId ? copy.localModelsOperationError || 'The local-model operation failed.'
 					: copy.localModelsLoadError || 'Local models could not be loaded.'}</p>

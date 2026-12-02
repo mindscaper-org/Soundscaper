@@ -60,8 +60,8 @@ test('preview reads only recognized IDs, observes history, and cleans up idempot
 	let changes = 0;
 	const unsubscribe = preview.subscribe(() => { changes += 1; });
 	assert.equal(preview.getSnapshot(), 'sakura');
-	env.navigate('?useskin=techno');
-	assert.equal(preview.getSnapshot(), 'techno');
+	env.navigate('?useskin=retro');
+	assert.equal(preview.getSnapshot(), 'retro');
 	env.navigate('?useskin=https://example.com/evil.css');
 	assert.equal(preview.getSnapshot(), null);
 	assert.equal(changes, 2);

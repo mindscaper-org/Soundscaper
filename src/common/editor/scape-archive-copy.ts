@@ -15,7 +15,6 @@ import {
 	type ProjectSchemaIdentity,
 	type ProjectSchemaReleaseLine,
 } from './project-schema-identity.ts';
-import { parseOpaqueScapeProjectDocument } from './scape-project-document.ts';
 import type { ScapeProjectAssetExtension } from './scape-project-asset-extension.ts';
 import { withScapeProjectInput, type ScapeProjectInput } from './scape-project-input.ts';
 import { isDesktopScapeArchiveByteSource } from './desktop-scape-archive-byte-source.ts';
@@ -56,7 +55,7 @@ export async function copyFutureScapeArchive(
 	}
 	const signal = options.signal;
 	const identity = await withScapeProjectInput(input, signal, async (entries) => {
-		const { manifest, projectText } = await readScapeArchiveEnvelope(
+		const { manifest, projectDocument, projectText } = await readScapeArchiveEnvelope(
 			entries,
 			options.archiveLimits || {},
 			signal,
@@ -66,7 +65,7 @@ export async function copyFutureScapeArchive(
 			options.allowOpaqueAssetKinds ? { family: options.currentProjectSchemaFamily, line: options.releaseLine ?? 'baseline' } : undefined,
 		);
 		verifyScapeAssetBytes(TEXT_ENCODER.encode(projectText), manifest.project, 'project document');
-		return opaqueProjectIdentity(manifest.project, projectText, options.currentProjectSchemaFamily, options.releaseLine);
+		return opaqueProjectIdentity(projectDocument, options.currentProjectSchemaFamily, options.releaseLine);
 	});
 	throwIfScapeAborted(signal);
 	const source = archiveByteSource(input);
@@ -96,19 +95,11 @@ function archiveByteSource(input: ScapeProjectInput): ScapeArchiveByteSource {
 }
 
 function opaqueProjectIdentity(
-	declared: ProjectSchemaIdentity,
-	projectText: string,
+	projectDocument: unknown,
 	currentFamily: ProjectSchemaFamily,
 	releaseLine: ProjectSchemaReleaseLine = 'baseline',
 ): Readonly<ProjectSchemaIdentity> {
-	const document = parseOpaqueScapeProjectDocument(projectText, {
-		currentProjectSchemaFamily: currentFamily,
-	});
-	const classification = classifyProjectSchemaIdentity(document, currentFamily, releaseLine);
-	if (declared.schemaFamily !== classification.identity.schemaFamily
-		|| declared.schemaVersion !== classification.identity.schemaVersion) {
-		throw new Error('The Scape manifest project identity does not match its project document.');
-	}
+	const classification = classifyProjectSchemaIdentity(projectDocument, currentFamily, releaseLine);
 	if (classification.disposition !== 'future' && classification.disposition !== 'foreign') {
 		throw new Error('Only an opaque foreign-family or future-schema Scape archive can be saved as an unchanged copy.');
 	}

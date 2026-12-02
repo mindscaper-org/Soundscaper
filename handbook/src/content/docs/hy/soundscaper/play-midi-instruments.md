@@ -3,7 +3,7 @@ title: "Նվագարկել MIDI-ն գործիքով"
 description: "Ընտրեք սինթեզատոր MIDI նոտաների համար և պահպանեք խմբագրվող կատարումը։"
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","targetLocale":"hy"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","targetLocale":"hy"} -->
 
 Ընտրեք սինթեզատոր MIDI նոտաների համար և պահպանեք խմբագրվող կատարումը։
 
@@ -14,13 +14,17 @@ diataxis: how-to
 ## Քայլեր
 
 1. Եթե ուղի է պետք, ընտրեք **Թրեքեր > Ավելացնել նոր թրեք > MIDI track (beta)**։
-2. Բացեք **Պատուհան > Piano roll (beta)**։ Ավելացրեք նոտաներ կամ ընտրեք գոյություն ունեցող MIDI նյութը։
-3. Ընտրեք **Instrument**։ Native գործիքի համար բացեք **Instrument settings**՝ ձայնը կարգավորելու և preset պահպանելու համար։
+2. Բացեք **Պատուհան > Piano roll (beta)**։ Ուղիղ գծի վրա դատարկ վայրում դիպչեք նոտ դառնալու համար։ Աջ սեղմեք նոտայի վրա՝ ջնջելու համար, կամ ընտրեք այն և սեղմեք **Delete**։ Շարժեք դիմագծի վրայի դաշնամուրային գլանը՝ փոփոխելու համար, թե որքան ծժգալով է նոտաներն նվագվում։
+3. Ընտրեք **Instrument**՝ **Էֆեկտներ** տակի MIDI թրեքի վերնագլխում։ Նախապես տեղադրված սարքի համար բացեք **Instrument settings**՝ ձայնը փոփոխելու և նախադրյալը պահպանելու համար։
 4. Սկսեք նվագարկումը, ստուգեք նոտաներն ու sustain-ը, ապա պահպանեք և կրկին բացեք նախագիծը։
 
 ## Ստուգեք արդյունքը
 
 Պետք է լսեք ընտրված գործիքը, մինչ piano roll-ի նոտաները մնում են խմբագրվող։ Անհրաժեշտ plug-in-ը տեղադրված լինելու դեպքում գործիքի կարգավորումներն ու preset-ները պետք է վերադառնան վերաբացման ժամանակ։
+
+## Էքսպորտ տարբեր MIDI ալիքներով
+
+Ընտրեք **Ֆայլ > Այլ արտածում > Export MIDI with channel mapping**՝ յուրաքանչյուր թրեքի համար ելքային ալիքը նշանակելու համար MIDI ֆայլում։ Նախագծում նվագելը պահպանում է իր գոյություն ունեցող ալիքի նշանակումները։
 
 ## Սահմանափակումներ և վերականգնում
 

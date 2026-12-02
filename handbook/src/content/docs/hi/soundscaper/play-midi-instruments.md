@@ -3,7 +3,7 @@ title: "MIDI को वाद्य से चलाएँ"
 description: "MIDI नोटों के लिए सिंथेसाइज़र चुनें और संपादन योग्य प्रदर्शन सुरक्षित रखें।"
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"a602eb1b31f25ec991fc89a9dcdeefe620afcc71915c03f0a6860b87c9efc542","targetLocale":"hi"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gemma3:12b","modelDigest":"f4031aab637d1ffa37b42570452ae0e4fad0314754d17ded67322e4b95836f8a"},"factPacketSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"878f7ce68487fd6386c4b2268fe42db2fe6901e1c38d3ea755ff248eda3a95a8","targetLocale":"hi"} -->
 
 MIDI नोटों के लिए सिंथेसाइज़र चुनें और संपादन योग्य प्रदर्शन सुरक्षित रखें।
 
@@ -14,13 +14,17 @@ MIDI खोलें या आयात करें, अथवा Soundscaper 
 ## चरण
 
 1. ट्रैक चाहिए तो **ट्रैक > नया ट्रैक जोड़ें > MIDI track (beta)** चुनें।
-2. **विंडो > Piano roll (beta)** खोलें। नोट जोड़ें या मौजूदा MIDI सामग्री चुनें।
-3. **Instrument** चुनें। Native वाद्य के लिए **Instrument settings** खोलकर ध्वनि समायोजित करें और प्रीसेट सहेजें।
+2. **विंडो > Piano roll (beta)** खोलें। ग्रिड पर एक खाली जगह पर क्लिक करके एक नोट जोड़ें। एक नोट पर राइट-क्लिक करके उसे हटाएं, या उसे चुनें और **Delete** दबाएं। नोट की गति बदलने के लिए वेलोसिटी लेन में एक बार को खींचें।
+3. MIDI ट्रैक हेडर में **प्रभाव** के नीचे **Instrument** चुनें। एक देशी उपकरण के लिए, ध्वनि को समायोजित करने और एक प्रीसेट सहेजने के लिए **Instrument settings** खोलें।
 4. प्लेबैक शुरू करके नोट और sustain जाँचें, फिर प्रोजेक्ट सहेजकर दोबारा खोलें।
 
 ## परिणाम जाँचें
 
 पियानो रोल में नोट संपादन योग्य रहते हुए चुने वाद्य की आवाज़ सुनाई देनी चाहिए। ज़रूरी प्लग-इन इंस्टॉल हो तो दोबारा खोलने पर वाद्य सेटिंग और प्रीसेट लौट आते हैं।
+
+## विभिन्न MIDI चैनलों के साथ निर्यात करें
+
+प्रत्येक ट्रैक के लिए आउटपुट चैनल असाइन करने के लिए **फ़ाइल > अन्य निर्यात > Export MIDI with channel mapping** चुनें। प्रोजेक्ट में प्लेबैक अपने मौजूदा चैनल असाइनमेंट रखता है।
 
 ## सीमाएँ और पुनर्प्राप्ति
 

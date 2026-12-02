@@ -35,7 +35,7 @@ voicing of the estimated harmony, which need not reproduce the original performa
 | [pYIN](https://github.com/c4dm/pyin) | YIN pitch candidates and HMM note segmentation for monophonic sources; GPL-2.0-or-later. | Convert the installed Vamp plugin's duration-bearing `notes` output. |
 | [Chordino](https://github.com/c4dm/nnls-chroma) | NNLS chroma, chord templates and HMM smoothing; estimated chord notes; GPL-2.0-or-later. | Convert its explicit `chordnotes` output, preserving simultaneous notes. |
 | [aubio](https://github.com/aubio/aubio) | DSP pitch/onset analysis; `aubionotes` emits pitch, onset and duration; GPL-3.0-or-later. | A possible monophonic alternative, requiring another native adapter. |
-| [Basic Pitch](https://github.com/spotify/basic-pitch) | Neural polyphonic note/onset/contour estimation, best with one instrument; Apache-2.0 repository and checkpoint. | Use the pinned ONNX graph with an owned discrete-note decoder through Advanced Local Processing, after verified model publication. |
+| [Basic Pitch](https://github.com/spotify/basic-pitch) | Neural polyphonic note/onset/contour estimation, best with one instrument; Apache-2.0 repository and checkpoint. | Use the pinned ONNX graph with an owned discrete-note decoder through Advanced Local Processing. |
 | [CREPE](https://github.com/marl/crepe) | Neural monophonic frequency and voicing confidence tracks. | Requires note segmentation in addition to a new model adapter; does not cover chords. |
 | [Onsets and Frames](https://github.com/magenta/magenta/tree/main/magenta/models/onsets_frames_transcription) | Neural piano/drum transcription with velocity; upstream implementation is inactive. | A specialist option requiring a separately reviewed model and runtime. |
 | [MT3](https://github.com/magenta/mt3) | Multi-instrument transcription through T5X. | Requires a new inference/export path and checkpoint review beyond the current ONNX adapter. |
@@ -99,15 +99,24 @@ new recipe with noncentral channel pan publishes stereo PCM; recipes without it
 retain mono PCM. Persisted recipes retain their declared channel count when read,
 including older mono recipes, until a MIDI edit republishes their source.
 
-Imported MIDI ports retain separate channel/controller namespaces for every
-instrument engine. Library and native instruments use one isolated synth per
-note-bearing destination and sum their output. Native event preparation stays
-on the worker, including destination separation and seek state.
+New MIDI tracks own one channel. Standalone and session imports split
+multichannel material and carry each lane's channel events and device setup.
+Moving a single-channel clip to another MIDI track updates its channel and
+publishes the corresponding source in the same edit. Older multichannel
+projects retain their authored events and playback.
+
+Imported MIDI ports retain separate controller namespaces for every instrument
+engine. Library and native instruments use one isolated synth per note-bearing
+destination and sum their output. Native event preparation stays on the worker,
+including destination separation and seek state. The MIDI export channel map
+rewrites the projected note and channel messages in the file. The project and
+its sources keep their authored routing.
 
 ## Engines and opt-in routes
 
-Open **Window → Piano roll (beta)**. Its existing Instrument menu offers the four
-basic oscillators plus libADLMIDI and FluidSynth. The two libraries use small
+The Instrument menu below **Effects** on MIDI tracks offers four basic
+oscillators plus libADLMIDI and FluidSynth. Open **Window → Piano roll (beta)**
+to edit notes and their velocities. The two libraries use small
 original reference banks: FM operator patches and a generated harmonic SoundFont.
 They are useful for comparing synthesis cost; they are not sampled acoustic GM
 libraries. libADLMIDI uses its Nuked slim build without embedded game banks.

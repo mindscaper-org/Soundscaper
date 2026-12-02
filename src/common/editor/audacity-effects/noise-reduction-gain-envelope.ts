@@ -15,6 +15,7 @@ export function createNoiseReductionGainEnvelope(windowCount: number, binCount: 
 	const floor = Math.fround(attenuation);
 	const release = decaySteps(floor, releaseFactor, windowCount);
 	const attack = decaySteps(floor, attackFactor, windowCount);
+	const attackReach = attack.at(-1) === floor ? Math.max(0, attack.length - 2) : Infinity;
 	const gains = new Float32Array(binCount);
 
 	return {
@@ -25,43 +26,47 @@ export function createNoiseReductionGainEnvelope(windowCount: number, binCount: 
 		},
 		/** Read consecutive windows starting at firstWindow, after all decisions are published. */
 		read(window: number): Float32Array {
-			const bit = 1 << (window % 32);
-			const blockOffset = Math.floor(window / 32) * binCount;
+			const block = Math.floor(window / 32);
+			const blockOffset = block * binCount;
+			const bitOffset = window % 32;
+			const bit = 1 << bitOffset;
+			const lastAttackBlock = Math.floor((window + attackReach) / 32);
 			for (let bin = 0; bin < binCount; bin += 1) {
-				if ((openWindows[blockOffset + bin]! & bit) !== 0) {
+				const word = openWindows[blockOffset + bin]!;
+				if ((word & bit) !== 0) {
 					gains[bin] = 1;
 					previousOpen[bin] = window;
 					continue;
 				}
 				let next = nextOpen[bin]!;
-				if (next < window) {
-					next = findNextOpen(openWindows, binCount, bin, window);
+				if (next < window && window >= -next - 1) {
+					next = findNextOpen(word & (-1 << bitOffset), bin, block, lastAttackBlock);
 					nextOpen[bin] = next;
 				}
 				const previous = previousOpen[bin]!;
 				const fromPrevious = previous < 0 ? floor : release[Math.min(window - previous, release.length - 1)]!;
-				const fromNext = next === NO_OPEN_WINDOW ? floor : attack[Math.min(next - window, attack.length - 1)]!;
+				const fromNext = next < 0 || next === NO_OPEN_WINDOW ? floor : attack[Math.min(next - window, attack.length - 1)]!;
 				gains[bin] = Math.max(fromPrevious, fromNext);
 			}
 			return gains;
 		},
 	};
+
+	function findNextOpen(word: number, bin: number, block: number, lastAttackBlock: number): number {
+		let index = block * binCount + bin;
+		while (word === 0) {
+			index += binCount;
+			block += 1;
+			if (index >= openWindows.length) return NO_OPEN_WINDOW;
+			// A negative value schedules the next search when this block can affect the gain.
+			if (block > lastAttackBlock) return -(block * 32 - attackReach) - 1;
+			word = openWindows[index]!;
+		}
+		return block * 32 + 31 - Math.clz32(word & -word);
+	}
 }
 
 const NO_OPEN_WINDOW = 0x7fff_ffff;
-
-function findNextOpen(windows: Uint32Array, bins: number, bin: number, frame: number): number {
-	let block = Math.floor(frame / 32);
-	let index = block * bins + bin;
-	let word = windows[index]! & (-1 << (frame % 32));
-	while (word === 0) {
-		index += bins;
-		block += 1;
-		if (index >= windows.length) return NO_OPEN_WINDOW;
-		word = windows[index]!;
-	}
-	return block * 32 + 31 - Math.clz32(word & -word);
-}
 
 function decaySteps(floor: number, factor: number, frames: number): readonly number[] {
 	const steps = [1];
