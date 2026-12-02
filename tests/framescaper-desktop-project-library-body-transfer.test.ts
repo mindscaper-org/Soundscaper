@@ -132,9 +132,9 @@ function projectOf(input: ProjectInput = {}): FramescaperProject {
 	} as unknown as FramescaperProject;
 }
 
-function assetOf(sourceId: string, mimeType: string, bytes: Uint8Array, kind?: string): [string, StoredAsset] {
+function assetOf(sourceId: string, mimeType: string, bytes: Uint8Array, kind?: string, encoding?: string): [string, StoredAsset] {
 	return [sourceId, { bytes, metadata: { sourceId, mimeType, size: bytes.byteLength,
-		sha256: digestOf(bytes), ...(kind === undefined ? {} : { kind }) } }];
+		sha256: digestOf(bytes), ...(kind === undefined ? {} : { kind }), ...(encoding === undefined ? {} : { encoding }) } }];
 }
 
 function retainedAssets(): Map<string, StoredAsset> {
@@ -143,7 +143,7 @@ function retainedAssets(): Map<string, StoredAsset> {
 		assetOf(SOURCE_TIMING_KEY, VIDEO_TIMING_ASSET_MIME_TYPE, SOURCE_TIMING.bytes),
 		assetOf(PROXY_TIMING_KEY, VIDEO_TIMING_ASSET_MIME_TYPE, PROXY_TIMING.bytes),
 		assetOf(STILL_KEY, 'image/png', STILL_BYTES, 'still'), assetOf(LUT_KEY, 'text/plain', LUT_BYTES),
-		assetOf(TRANSCRIPT_KEY, TRANSCRIPT_MIME, TRANSCRIPT_BYTES),
+		assetOf(TRANSCRIPT_KEY, TRANSCRIPT_MIME, TRANSCRIPT_BYTES, 'assistance-transcript', 'canonical-json-v1'),
 	]);
 }
 

@@ -27,6 +27,7 @@ import {
 } from './desktop-project-library-core-body-transfer.ts';
 import {
 	collectFramescaperDesktopExtensionBodyReferences,
+	FRAMESCAPER_DESKTOP_ASSISTANCE_BODY_KIND,
 	FRAMESCAPER_DESKTOP_TIMELINE_IMAGE_BODY_KIND,
 	framescaperDesktopCoreBodyProject,
 	validateFramescaperDesktopBodies,
@@ -203,7 +204,7 @@ export async function acquireFramescaperDesktopBodies(
 			const reference = references.get(bodyKey(body))!;
 			activeWriter = await store.beginMediaAssetWrite(
 				body.storageKey,
-				{ kind: storageKind(body.kind), encoding: body.encoding, mimeType: body.mimeType, name: reference.name },
+				{ kind: storageKind(body.kind), encoding: storageEncoding(body), mimeType: body.mimeType, name: reference.name },
 				{ expectedBytes: body.byteLength, expectedSha256: body.sha256, signal },
 			);
 			const digest = sha256.create();
@@ -351,7 +352,8 @@ function trustedMetadata(
 	if (metadata.sourceId !== descriptor.storageKey || metadata.mimeType !== descriptor.mimeType
 		|| metadata.size !== descriptor.byteLength || metadata.sha256 !== descriptor.sha256
 		|| (metadata.kind !== null && metadata.kind !== storageKind(descriptor.kind))
-		|| (metadata.encoding !== null && metadata.encoding !== descriptor.encoding)) {
+		|| (metadata.encoding !== null && metadata.encoding !== storageEncoding(descriptor)
+			&& metadata.encoding !== descriptor.encoding)) {
 		throw new Error(`Managed baseline ${descriptor.kind} metadata conflicts with its project binding.`);
 	}
 	return metadata;
@@ -391,6 +393,12 @@ function storageKind(kind: FramescaperDesktopBodyDescriptor['kind']): string {
 	if (kind === 'framescaper-cube-lut') return 'cube-lut';
 	if (kind === 'framescaper-motion-analysis') return 'motion-analysis';
 	return kind;
+}
+
+function storageEncoding(descriptor: Readonly<FramescaperDesktopBodyDescriptor>): string {
+	// Retained transcripts use the canonical JSON storage encoding. The desktop
+	// transfer descriptor keeps its existing transcript wire encoding.
+	return descriptor.kind === FRAMESCAPER_DESKTOP_ASSISTANCE_BODY_KIND ? 'canonical-json-v1' : descriptor.encoding;
 }
 
 function metadataIdentity(value: TrustedMetadata): string { return JSON.stringify(value); }
