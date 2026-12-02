@@ -33,9 +33,11 @@ Refused models and future-only rows remain blocked only where their concrete
 license, source, notice, provenance, or delivery material is missing.
 
 The current distribution choice is provider-conditional: WebCodecs,
-operating-system providers, and user-installed FFmpeg are allowed, while FFmpeg
-or a bundled native FFmpeg media host is not redistributed. Consequently every
-native FFmpeg tuple stays blocked despite the broader codec and patent-risk notes.
+operating-system providers, user-installed FFmpeg, and reviewed standalone
+codec modules are allowed. The desktop AC-3 module is the scoped exception for
+FFmpeg-derived application code. It contains only the admitted baseline A/52
+encoder and decoder from FFmpeg 9.0.3. Redistribution of the general-purpose
+FFmpeg runtime and native FFmpeg media host remains blocked.
 The Spleeter, Demucs, TransNetV2, PANNs, and other model records preserve their
 documented upstream licence ambiguities as factual limitations. No missing
 converted artifact, parity result, mirror read-back, catalog publication, notice,
@@ -298,7 +300,7 @@ libsndfile is not bundled because those owners plus the direct libFLAC provider
 cover the admitted matrix without adding a redundant general-purpose file
 parser and its broader format surface.
 
-Seven exact compressed-audio WebAssembly providers are supported on Linux x64,
+Eight exact compressed-audio WebAssembly providers are supported on Linux x64,
 Linux ARM64, macOS ARM64, Windows x64, and Windows ARM64, never macOS x64:
 libFLAC 1.5.0 for signed-24-bit FLAC encode/decode; libopus 1.6.1 plus libogg
 1.3.6 for 48 kHz mono/stereo Ogg Opus encode/decode; libvorbis 1.3.7 plus
@@ -308,7 +310,8 @@ MPEG-1 Layer II/III decode at 32, 44.1, or 48 kHz, mono or stereo; LAME 4.0 for
 the admitted MPEG-1 Layer III constant, average, variable, and preset
 encode combinations at those rates; and
 TwoLAME 0.4.0 for the supported MPEG-1 Layer II CBR encode combinations at
-those rates. The matrix pins every payload's exact byte length and SHA-256.
+those rates. The eighth provider is the AC-3-only FFmpeg 9.0.3 WebAssembly
+module under LGPL-2.1-or-later. The matrix pins every payload's exact byte length and SHA-256.
 Valid but unreviewed settings fall through; malformed input, validation failure,
 security failure, execution failure, cancellation, or partial output is
 terminal. WavPack retains its independent stock `wvunpack` 5.9.0 witness; that

@@ -13,6 +13,7 @@ export interface DesktopVideoExportFormatCapability {
 }
 
 export interface DesktopVideoExportCapabilities {
+	readonly pictureOnlyMp4?: true;
 	readonly schemaVersion: 1;
 	readonly formats: Readonly<Record<DesktopVideoExportFormat, DesktopVideoExportFormatCapability>>;
 	readonly notice: string | null;
@@ -83,7 +84,8 @@ export function desktopVideoExportCapabilities(value: unknown): DesktopVideoExpo
 		webm: normalizeFormatCapability('webm', formatsValue?.webm),
 		mov: normalizeFormatCapability('mov', formatsValue?.mov),
 	});
-	return Object.freeze({ schemaVersion: 1, formats, notice: desktopVideoExportCapabilityNotice(formats) });
+	return Object.freeze({ schemaVersion: 1, formats,
+		...(isRecord(value) && value.pictureOnlyMp4 === true ? { pictureOnlyMp4: true as const } : {}), notice: desktopVideoExportCapabilityNotice(formats) });
 }
 
 function normalizeFormat(value: unknown): DesktopVideoExportFormat | null {

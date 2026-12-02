@@ -18,6 +18,9 @@ const ROOT = resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 
 const EXPECTED_DESTINATIONS = Object.freeze([
+	'codecs/ac3/NOTICE.md',
+	'codecs/ac3/licenses/LGPL-2.1.txt',
+	'codecs/ac3/source-manifest.json',
 	'codecs/flac/NOTICE.md',
 	'codecs/flac/licenses/FLAC.txt',
 	'codecs/flac/source-manifest.json',

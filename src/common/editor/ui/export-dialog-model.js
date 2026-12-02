@@ -83,6 +83,8 @@ export function createExportDialogRequest(settings, options = {}) {
 			...(Object.keys(mergedCanvas).length > 0 ? { canvas: mergedCanvas } : {}),
 			...(quality ? { quality } : {}),
 			...(audioLayout ? { audioLayout } : {}),
+			...(settings.videoAudioCodec === 'ac3' && ['video-mp4', 'video-mov'].includes(settings.format) && settings.includeAudio !== false
+				? { audioCodec: 'ac3' } : {}),
 			...(settings.includeAudio === false ? { includeAudio: false } : {}),
 			...(captions ? { captions } : {}),
 		};

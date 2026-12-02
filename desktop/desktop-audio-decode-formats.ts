@@ -10,7 +10,7 @@ export type DesktopAudioDecodeOnlyFormat = typeof DESKTOP_AUDIO_DECODE_ONLY_FORM
 export type DesktopAudioDecodeFormat = DesktopAudioCodecFormat | DesktopAudioDecodeOnlyFormat;
 
 const DECODE_ONLY_FORMATS = new Set<string>(DESKTOP_AUDIO_DECODE_ONLY_FORMATS);
-const ENCODE_FORMATS = new Set(['flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a']);
+const ENCODE_FORMATS = new Set(['flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3']);
 
 export function desktopAudioDecodeFormat(value: unknown): DesktopAudioDecodeFormat {
 	if (typeof value !== 'string' || !(DECODE_ONLY_FORMATS.has(value) || ENCODE_FORMATS.has(value))) {
@@ -20,7 +20,7 @@ export function desktopAudioDecodeFormat(value: unknown): DesktopAudioDecodeForm
 }
 
 export function maximumDesktopAudioChannelCount(format: DesktopAudioDecodeFormat): number {
-	return format === 'mp3' || format === 'mp2' || format === 'matroska-mp3' ? 2 : 8;
+	return format === 'mp3' || format === 'mp2' || format === 'matroska-mp3' ? 2 : format === 'ac3' ? 6 : 8;
 }
 
 /** A WAV extension alone cannot select a companded decoder. Prove the fmt tag. */

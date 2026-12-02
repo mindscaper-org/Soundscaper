@@ -12,11 +12,12 @@ import {
 	type DesktopAudioCodecRendererBridge,
 } from '../src/common/editor/desktop-audio-codec-runtime.ts';
 import { createDesktopAudioCodecCapabilityQuery } from '../src/common/editor/desktop-audio-codec-capabilities.ts';
+import { nativeDolbyFixture } from './helpers/dolby-native-audio-fixture.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
 import { inspectEncodedAudioSampleRate } from '../src/common/editor/audio-file-metadata.js';
 import { decodeStandaloneAudioForImport } from '../src/common/editor/controller/import/internal/standalone-audio-import-decoder.ts';
 import {
-	createDesktopAudioCodecResult,
+	createDesktopAudioCodecResult, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES,
 	type DesktopAudioCodecFormat,
 	type DesktopAudioCodecRequest,
 } from '../desktop/desktop-audio-codec-operation-contract.ts';
@@ -92,6 +93,22 @@ test('all seven legacy encode calls stage interleaved f32le and map normalized s
 		assert.deepEqual(readF32(request.input), [0.25, -0.25, 0.5, -0.5]);
 	}
 	assert.deepEqual(capabilitySettings, FORMAT_CASES.map(({ expected }) => expected));
+});
+
+test('desktop standalone AC-3 open and export use the bounded codec bridge by default', async () => {
+	const requests: DesktopAudioCodecRequest[] = [];
+	const runtime = createDesktopAudioCodecRuntime(successBridge(request => {
+		requests.push(request);
+		return request.operation === 'audio-decode' ? new Uint8Array(8) : Uint8Array.of(1);
+	}));
+	const decoded = await runtime.decode(nativeDolbyFixture('ac3'));
+	assert.equal(decoded.originalSampleRate, 48_000);
+	const wav = encodeWav([Float32Array.of(0), Float32Array.of(0)], { sampleRate: 48_000, bitDepth: 32, float: true });
+	const encoded = await runtime.encode(wav, 'ac3');
+	assert.equal(encoded.extension, '.ac3');
+	assert.deepEqual(requests.map(({ format, maximumOutputBytes }) => [format, maximumOutputBytes]),
+		[['ac3', DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES], ['ac3', DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES]]);
+	runtime.dispose();
 });
 
 test('an unavailable exact tuple refuses before the operation bridge executes', async () => {

@@ -580,6 +580,16 @@ other WavPack versions, profiles, platforms, or producers. The BSD-3-Clause
 license, exact review, and interoperability result do not establish absence of
 patent exposure or patent clearance.
 
+## FFmpeg 9.0.3 standalone AC-3 WebAssembly
+
+Soundscaper desktop distributes one audited FFmpeg 9.0.3 AC-3-only WebAssembly
+module under LGPL-2.1-or-later. The source and notices are under
+`src/common/editor/ac3/`. The desktop corresponding-source archive contains
+upstream source, the signed release evidence, the wrapper, and the rebuild
+instructions. The module handles baseline A/52 syncframes through a bounded PCM
+interface. It has no application FFmpeg command line, container parser, or
+E-AC-3 codec capability.
+
 ## Retained legacy FFmpeg WebAssembly publication and audit tooling
 
 The upstream single-thread `@ffmpeg/core` 0.12.10 package, the MIT-licensed
@@ -643,8 +653,8 @@ The desktop build has a separate application codec composition. Its renderer
 audit, staging gate, application-resource gate, and release-inventory gate
 reject application-supplied FFmpeg and libav executables or libraries, the
 `@ffmpeg/core` JavaScript and WebAssembly payload, and the historical static
-FFmpeg media host. The desktop application therefore does not redistribute an
-FFmpeg/libav application codec provider or FFmpeg WebAssembly runtime.
+FFmpeg media host. Desktop distribution includes the separately authenticated AC-3-only module
+described above. The general-purpose FFmpeg runtime stays outside the package.
 
 Electron itself is a distinct framework dependency. Stock Electron 45.2.3
 includes a Chromium `libffmpeg` media library with proprietary codec support.

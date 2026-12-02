@@ -37,7 +37,8 @@ test('every authenticated packaged codec closure is admitted unchanged by its he
 		forks++;
 		return { on() {}, off() {}, postMessage() {}, kill() {} };
 	} });
-	for (const target of ['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']) {
+	const targets = ['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64'];
+	for (const target of targets) {
 		const verify = createBundledAudioCodecRuntimeVerifier({ desktopRoot: root, target });
 		for (const codec of BUNDLED_AUDIO_CODEC_IDS) {
 			const configuration = await verify(codec);
@@ -51,5 +52,5 @@ test('every authenticated packaged codec closure is admitted unchanged by its he
 			}), /configuration is invalid/u);
 		}
 	}
-	assert.equal(forks, 35);
+	assert.equal(forks, targets.length * BUNDLED_AUDIO_CODEC_IDS.length);
 });

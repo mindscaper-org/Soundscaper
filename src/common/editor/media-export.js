@@ -1,3 +1,5 @@
+import { normalizeCustomFfmpegArguments } from './media-export-custom-arguments.js';
+import { AC3_SAMPLE_RATES, ac3EncodeBitrate } from './ac3/ac3-syncframes.ts';
 import { normalizeMediaMetadata } from './media-metadata.ts';
 export { normalizeMediaMetadata } from './media-metadata.ts';
 import { normalizeBextMetadata } from './broadcast-wave.ts';
@@ -13,8 +15,6 @@ export {
 } from './media-export-codec-rate.js';
 
 const MAX_EXPORT_CHANNELS = 32;
-const MAX_CUSTOM_ARGUMENTS = 64;
-const MAX_CUSTOM_ARGUMENT_LENGTH = 256;
 /**
  * Legacy capability vocabulary used by provider-neutral export plans. Browser
  * and desktop compositions replace this with their exact provider report.
@@ -22,12 +22,12 @@ const MAX_CUSTOM_ARGUMENT_LENGTH = 256;
 export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
 	id: 'legacy-bundled-codec-profile-v1',
 	singleThreaded: true,
-	encoders: ['aac', 'flac', 'libmp3lame', 'libopus', 'libvorbis', 'mp2', 'wavpack'],
-	muxers: ['flac', 'ipod', 'mp2', 'mp3', 'ogg', 'opus', 'wv'],
+	encoders: ['ac3', 'aac', 'flac', 'libmp3lame', 'libopus', 'libvorbis', 'mp2', 'wavpack'],
+	muxers: ['ac3', 'flac', 'ipod', 'mp2', 'mp3', 'ogg', 'opus', 'wv'],
 });
 
 /**
- * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'custom-ffmpeg'} MediaExportFormatId
+ * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'ac3'|'custom-ffmpeg'} MediaExportFormatId
  * @typedef {'native-wav'|'native-aiff'|'ffmpeg'|'custom-ffmpeg'} MediaExportBackend
  * @typedef {'int16'|'int20'|'int24'|'int32'|'float32'} MediaExportSampleFormat
  * @typedef {'none'|'triangular'|'triangular-highpass'} MediaExportDither
@@ -97,6 +97,11 @@ export const MEDIA_EXPORT_FORMATS = deepFreeze({
 		container: 'MPEG audio', codec: 'mp2', lossless: false, maximumChannels: 2,
 		sampleFormats: [], defaults: { bitRate: 256 },
 		requiredEncoders: ['mp2'], requiredMuxers: [['mp2']],
+	},
+	ac3: {
+		id: 'ac3', label: 'AC-3', backend: 'ffmpeg', extension: 'ac3', mimeType: 'audio/ac3',
+		container: 'AC-3', codec: 'ac3', lossless: false, maximumChannels: 6,
+		sampleFormats: [], defaults: {}, requiredEncoders: ['ac3'], requiredMuxers: [['ac3']],
 	},
 	'aac-m4a': {
 		id: 'aac-m4a', label: 'AAC / M4A', backend: 'ffmpeg', extension: 'm4a', mimeType: 'audio/mp4',
@@ -290,6 +295,10 @@ export function normalizeMediaExportSettings(format, options = {}) {
 			throw new RangeError(`Opus VBR mode ${vbrMode} is unsupported.`);
 		}
 		settings.vbrMode = vbrMode;
+	} else if (descriptor.id === 'ac3') {
+		const bitrate = ac3EncodeBitrate(settings.channelCount);
+		if (!bitrate || !AC3_SAMPLE_RATES.includes(sampleRate)) throw new RangeError('AC-3 export requires mono, stereo, or 5.1 and a 32, 44.1, or 48 kHz sample rate.');
+		settings.bitRate = bitrate;
 	} else if (BIT_RATES[descriptor.id]) {
 		settings.bitRate = allowedNumber(options.bitRate ?? descriptor.defaults.bitRate, BIT_RATES[descriptor.id], `${descriptor.label} bitrate`);
 	}
@@ -509,22 +518,6 @@ function gainInRange(value, outputIndex) {
 function formatGain(value) {
 	if (Object.is(value, -0)) return '0';
 	return Number(value.toFixed(8)).toString();
-}
-
-function normalizeCustomFfmpegArguments(value) {
-	if (!Array.isArray(value)) throw new TypeError('Custom FFmpeg arguments must be an array.');
-	if (value.length > MAX_CUSTOM_ARGUMENTS) throw new RangeError(`Custom FFmpeg export supports at most ${MAX_CUSTOM_ARGUMENTS} arguments.`);
-	const forbidden = new Set(['-i', '-y', '-n', '-progress', '-report']);
-	return Object.freeze(value.map((item, index) => {
-		const argument = String(item);
-		if (!argument || argument.length > MAX_CUSTOM_ARGUMENT_LENGTH || /[\u0000\r\n]/.test(argument)) {
-			throw new RangeError(`Custom FFmpeg argument ${index} is invalid.`);
-		}
-		if (forbidden.has(argument) || /^(?:https?|ftp|file|concat|crypto|data):/i.test(argument)) {
-			throw new RangeError(`Custom FFmpeg argument ${argument} is not allowed.`);
-		}
-		return argument;
-	}));
 }
 
 function normalizeExtension(value) {

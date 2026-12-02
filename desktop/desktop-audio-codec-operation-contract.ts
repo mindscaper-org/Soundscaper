@@ -2,8 +2,9 @@
 
 /** Closed renderer/main contract for bounded desktop audio codec operations. */
 import { desktopAudioDecodeFormat, maximumDesktopAudioChannelCount as maximumChannelCount, type DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
+import { AC3_SAMPLE_RATES, ac3EncodeBitrates } from '../src/common/editor/ac3/ac3-syncframes.ts';
 export const DESKTOP_AUDIO_CODEC_FORMATS = Object.freeze([
-	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a',
+	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3',
 ] as const);
 export type DesktopAudioCodecFormat = typeof DESKTOP_AUDIO_CODEC_FORMATS[number];
 export const DESKTOP_AUDIO_CODEC_IPC_MAXIMUM_ACTIVE_INPUT_BYTES = 64 * 1024 * 1024;
@@ -32,8 +33,7 @@ export type DesktopAudioOpusEncodeSettings = Readonly<{
 	readonly vbrMode: number;
 }>;
 export type DesktopAudioWavpackEncodeSettings = Readonly<{ readonly compressionLevel: number }>;
-export type DesktopAudioMp2EncodeSettings = Readonly<{ readonly bitrateKbps: number }>;
-export type DesktopAudioAacEncodeSettings = Readonly<{ readonly bitrateKbps: number }>;
+type DesktopAudioCbrEncodeSettings = Readonly<{ readonly bitrateKbps: number }>;
 
 interface DesktopAudioCodecRequestBase {
 	readonly input: Uint8Array;
@@ -59,8 +59,9 @@ export type DesktopAudioEncodeRequest = DesktopAudioCodecRequestBase & Readonly<
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'ogg-vorbis'; readonly settings: DesktopAudioVorbisEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'opus'; readonly settings: DesktopAudioOpusEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'wavpack'; readonly settings: DesktopAudioWavpackEncodeSettings }>
-	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'mp2'; readonly settings: DesktopAudioMp2EncodeSettings }>
-	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'aac-m4a'; readonly settings: DesktopAudioAacEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'mp2'; readonly settings: DesktopAudioCbrEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'aac-m4a'; readonly settings: DesktopAudioCbrEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'ac3'; readonly settings: DesktopAudioCbrEncodeSettings }>
 );
 
 export type DesktopAudioCodecRequest = DesktopAudioDecodeRequest | DesktopAudioEncodeRequest;
@@ -113,10 +114,7 @@ export interface DesktopAudioEncodeResult extends DesktopAudioCodecResultBase {
 
 export type DesktopAudioCodecResult = DesktopAudioDecodeResult | DesktopAudioEncodeResult;
 
-interface FormatDescriptor {
-	readonly mimeType: string;
-	readonly fileExtension: string;
-}
+type FormatDescriptor = Readonly<{ mimeType: string; fileExtension: string }>;
 
 const FORMATS = new Set<string>(DESKTOP_AUDIO_CODEC_FORMATS);
 const REQUEST_FIELDS = Object.freeze([
@@ -165,6 +163,7 @@ const FORMAT_DESCRIPTORS: Readonly<Record<DesktopAudioCodecFormat, Readonly<Form
 	'ogg-vorbis': Object.freeze({ mimeType: 'audio/ogg', fileExtension: '.ogg' }),
 	opus: Object.freeze({ mimeType: 'audio/ogg', fileExtension: '.opus' }),
 	wavpack: Object.freeze({ mimeType: 'audio/wavpack', fileExtension: '.wv' }),
+	ac3: Object.freeze({ mimeType: 'audio/ac3', fileExtension: '.ac3' }),
 	mp2: Object.freeze({ mimeType: 'audio/mpeg', fileExtension: '.mp2' }),
 	'aac-m4a': Object.freeze({ mimeType: 'audio/mp4', fileExtension: '.m4a' }),
 });
@@ -326,10 +325,10 @@ export function desktopAudioMp3ConstantBitrateKbps(
 	return record.preset === 0 ? 320 : null;
 }
 
-/** Exact sample-rate choices admitted by the main-process encode contract. */
 export function desktopAudioCodecEncodeSampleRates(
 	format: DesktopAudioCodecFormat,
 ): readonly number[] {
+	if (format === 'ac3') return AC3_SAMPLE_RATES;
 	if (format === 'opus') return OPUS_SAMPLE_RATE_VALUES;
 	if (format === 'mp2') return MP2_SAMPLE_RATE_VALUES;
 	if (format === 'mp3') return MPEG_AUDIO_SAMPLE_RATE_VALUES;
@@ -337,12 +336,12 @@ export function desktopAudioCodecEncodeSampleRates(
 	return COMMON_SAMPLE_RATE_VALUES;
 }
 
-/** Exact bitrate choices, including FFmpeg encoders' tuple-dependent clamp bounds. */
 export function desktopAudioCodecEncodeBitRates(
 	format: DesktopAudioCodecFormat,
 	sampleRate?: number,
 	channelCount?: number,
 ): readonly number[] {
+	if (format === 'ac3') return ac3EncodeBitrates(sampleRate, channelCount);
 	const values = format === 'mp3' ? MP3_BITRATE_VALUES
 		: format === 'opus' ? OPUS_BITRATE_VALUES
 			: format === 'mp2' ? MP2_BITRATE_VALUES

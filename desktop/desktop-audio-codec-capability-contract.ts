@@ -14,7 +14,7 @@ import {
 import { DESKTOP_AUDIO_DECODE_ONLY_FORMATS, type DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
 
 export const DESKTOP_AUDIO_CODEC_CAPABILITY_SCHEMA_VERSION = 2 as const;
-export const DESKTOP_AUDIO_CODEC_CAPABILITY_QUERY_LIMIT = 14;
+export const DESKTOP_AUDIO_CODEC_CAPABILITY_QUERY_LIMIT = 2 * DESKTOP_AUDIO_CODEC_FORMATS.length;
 
 export type DesktopAudioCodecCapabilityProvider =
 	| 'bundled'
@@ -188,7 +188,8 @@ function normalizeCapabilitySettings(
 	settings: unknown,
 ): DesktopAudioCodecCapabilitySettings {
 	const decode = operation === 'audio-decode';
-	const channelCount = 2;
+	const rate = format === 'ac3' && !decode ? Object.getOwnPropertyDescriptor(settings as object, 'bitrateKbps')?.value : undefined;
+	const channelCount = rate === 96 ? 1 : rate === 448 ? 6 : 2;
 	const request = normalizeDesktopAudioCodecRequest({
 		operation, format, input: decode
 			? Uint8Array.of(0)

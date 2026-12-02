@@ -526,11 +526,6 @@
       "count": 1
     }
   },
-  "src/common/editor/media-export.js": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
   "src/common/editor/native-media-atomic-publication.ts": {
     "no-control-regex": {
       "count": 1

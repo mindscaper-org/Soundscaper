@@ -393,6 +393,7 @@ function settings(value: unknown, operation: string, format: string): Readonly<R
 function codecMatches(codec: BundledAudioCodecId, operation: string, format: string): boolean {
 	if (codec === 'lame') return operation === 'audio-encode' && format === 'mp3';
 	if (codec === 'mpg123') return operation === 'audio-decode' && (format === 'mp3' || format === 'mp2');
+	if (codec === 'ac3') return format === 'ac3';
 	if (codec === 'twolame') return operation === 'audio-encode' && format === 'mp2';
 	if (codec === 'vorbis') return format === 'ogg-vorbis';
 	return format === codec;

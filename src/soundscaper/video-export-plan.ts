@@ -21,6 +21,7 @@ export interface SoundscaperVideoKeyframeExportPlanRequest {
 	readonly canvas?: unknown;
 	readonly quality?: unknown;
 	readonly audioLayout?: unknown;
+	readonly bundledAudioCodec?: 'aac' | 'ac3';
 	readonly captions?: unknown;
 }
 
@@ -68,6 +69,7 @@ export function createSoundscaperVideoKeyframeExportPlan(
 		activeSourceIds: inventory.activeSourceIds,
 		sources: inventory.project.sources,
 		includeAudio: request.includeAudio,
+		...(request.bundledAudioCodec ? { bundledAudioCodec: request.bundledAudioCodec } : {}),
 		...(request.quality === undefined ? {} : { quality: request.quality as VideoDeliveryQuality }),
 		...(request.audioLayout === undefined ? {} : {
 			audioLayout: request.audioLayout as VideoDeliveryAudioLayout,

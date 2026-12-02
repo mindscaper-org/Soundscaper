@@ -24,6 +24,12 @@ function toolchainFile(path, byteLength, sha256) {
 
 /** Exact notices, license texts, and source manifests shipped beside bundled desktop codecs. */
 export const DESKTOP_BUNDLED_CODEC_NOTICE_FILES = Object.freeze([
+	codecFile('ac3', 'NOTICE.md', 764,
+		'aeb850dba0e352d57241f4bb92f366dafc4fb71b9a53cb18b18a350d35abcad6'),
+	codecFile('ac3', 'licenses/LGPL-2.1.txt', 26517,
+		'246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30'),
+	codecFile('ac3', 'source-manifest.json', 1578,
+		'8cbc294fe93b49beae89828d1e20a6f98c372c634ba7677bf011a7dc3ac3fb45'),
 	codecFile('flac', 'NOTICE.md', 935,
 		'7ce903d4511e2b277773303415ba44c98144b8429f3219d5d1ae632ad4aeeef4'),
 	codecFile('flac', 'licenses/FLAC.txt', 1_509,

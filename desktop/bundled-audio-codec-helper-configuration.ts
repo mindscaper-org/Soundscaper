@@ -8,7 +8,7 @@ import { bundledAudioCodecProviderIdentity } from './bundled-audio-codec-identit
 import type { DesktopCodecTarget } from '../src/common/editor/desktop-codec-provider-catalog.js';
 
 export const BUNDLED_AUDIO_CODEC_IDS = Object.freeze([
-	'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack',
+	'ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack',
 ] as const);
 export type BundledAudioCodecId = typeof BUNDLED_AUDIO_CODEC_IDS[number];
 
@@ -57,6 +57,10 @@ const COMMON_DEPENDENCIES = Object.freeze([
 	'desktop/desktop-audio-decode-formats.js',
 	'src/common/editor/desktop-codec-provider-catalog.js',
 	'desktop/audio-codec-stream-helper.js',
+	'desktop/bundled-ac3-wasm.js',
+	'desktop/direct-bundled-audio-codec-wasm.js',
+	'desktop/finite-float32-pcm.js',
+	'src/common/editor/ac3/ac3-syncframes.js',
 	'desktop/desktop-audio-stream-contract.js',
 	'desktop/bundled-flac-stream.js',
 	'desktop/bundled-mpeg-audio-stream.js',
@@ -73,50 +77,53 @@ const COMMON_DEPENDENCIES = Object.freeze([
 	'desktop/authenticated-bundled-audio-codec-runtime-loader.js',
 	'desktop/bundled-audio-codec-runtime-support.js',
 ]);
-const DIRECT_WASM_DEPENDENCIES = Object.freeze([
-	'desktop/direct-bundled-audio-codec-wasm.js',
-	'desktop/finite-float32-pcm.js',
-]);
 const CODECS: Readonly<Record<BundledAudioCodecId, Readonly<BundledAudioCodecSpec>>> = Object.freeze({
+	ac3: Object.freeze({
+		moduleFile: 'desktop/bundled-ac3-audio-codec-runtime.js',
+		wasmFile: 'src/common/editor/ac3/ac3.wasm',
+		dependencies: Object.freeze([...COMMON_DEPENDENCIES, 'desktop/bundled-audio-codec-provider-catalog.js'].sort()),
+		loaderName: 'loadBundledAc3AudioCodecRuntime',
+		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('ac3', target).id,
+	}),
 	flac: Object.freeze({
 		moduleFile: 'desktop/bundled-flac-audio-codec-runtime.js',
 		wasmFile: 'src/common/editor/flac/flac.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
+		dependencies: Object.freeze([...COMMON_DEPENDENCIES].sort()),
 		loaderName: 'loadBundledFlacAudioCodecRuntime',
 		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('flac', target).id,
 	}),
 	lame: Object.freeze({
 		moduleFile: 'desktop/bundled-lame-audio-codec-runtime.js',
 		wasmFile: 'src/common/editor/lame/lame.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
+		dependencies: Object.freeze([...COMMON_DEPENDENCIES].sort()),
 		loaderName: 'loadBundledLameAudioCodecRuntime',
 		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('lame', target).id,
 	}),
 	mpg123: Object.freeze({
 		moduleFile: 'desktop/bundled-mpg123-audio-codec-runtime.js',
 		wasmFile: 'src/common/editor/mpg123/mpg123.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
+		dependencies: Object.freeze([...COMMON_DEPENDENCIES].sort()),
 		loaderName: 'loadBundledMpg123AudioCodecRuntime',
 		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('mpg123', target).id,
 	}),
 	opus: Object.freeze({
 		moduleFile: 'desktop/bundled-opus-audio-codec-runtime.js',
 		wasmFile: 'src/common/editor/opus/opus.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
+		dependencies: Object.freeze([...COMMON_DEPENDENCIES].sort()),
 		loaderName: 'loadBundledOpusAudioCodecRuntime',
 		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('opus', target).id,
 	}),
 	twolame: Object.freeze({
 		moduleFile: 'desktop/bundled-twolame-audio-codec-runtime.js',
 		wasmFile: 'src/common/editor/twolame/twolame.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
+		dependencies: Object.freeze([...COMMON_DEPENDENCIES].sort()),
 		loaderName: 'loadBundledTwolameAudioCodecRuntime',
 		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('twolame', target).id,
 	}),
 	vorbis: Object.freeze({
 		moduleFile: 'desktop/bundled-vorbis-audio-codec-runtime.js',
 		wasmFile: 'src/common/editor/vorbis/vorbis.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
+		dependencies: Object.freeze([...COMMON_DEPENDENCIES].sort()),
 		loaderName: 'loadBundledVorbisAudioCodecRuntime',
 		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('vorbis', target).id,
 	}),

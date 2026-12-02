@@ -53,6 +53,7 @@ interface EncodeFormatPlan {
 }
 
 const DECODE_FORMATS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<DecodeFormatPlan>>> = Object.freeze({
+	ac3: decodeFormat([], []),
 	flac: decodeFormat(['flac'], ['flac']),
 	mp3: decodeFormat(['mp3'], ['mp3float']),
 	'ogg-vorbis': decodeFormat(['ogg'], ['vorbis']),
@@ -67,7 +68,7 @@ const DECODE_FORMATS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<DecodeF
 	'wav-alaw': decodeFormat(['wav'], ['pcm_alaw']),
 });
 
-const ENCODE_FORMATS: Readonly<Record<DesktopAudioCodecFormat, Readonly<EncodeFormatPlan>>> = Object.freeze({
+const ENCODE_FORMATS: Readonly<Record<Exclude<DesktopAudioCodecFormat, 'ac3'>, Readonly<EncodeFormatPlan>>> = Object.freeze({
 	flac: Object.freeze({ encoder: 'flac', muxer: 'flac' }),
 	mp3: Object.freeze({ encoder: 'libmp3lame', muxer: 'mp3' }),
 	'ogg-vorbis': Object.freeze({ encoder: 'libvorbis', muxer: 'ogg' }),
@@ -108,6 +109,7 @@ export function deriveDesktopAudioFfmpegCapabilityTuple(
 			muxerAnyOf: PCM_WAVE_MUXERS, filterAllOf: Object.freeze([]),
 		});
 	}
+	if (request.format === 'ac3') throw new TypeError('AC-3 requires the bundled codec.');
 	const format = ENCODE_FORMATS[request.format];
 	return Object.freeze({
 		direction: 'encode', demuxerAnyOf: PCM_DEMUXERS, decoderAnyOf: PCM_DECODERS,
@@ -136,6 +138,7 @@ export function buildDesktopAudioFfmpegPlan(
 	request: unknown,
 ): Readonly<DesktopAudioFfmpegPlan> {
 	assertDesktopAudioCodecRequest(request);
+	if (request.format === 'ac3') throw new TypeError('AC-3 requires the bundled codec.');
 	const outputExtension = request.operation === 'audio-decode'
 		? '.wav'
 		: getDesktopAudioFormatDescriptor(request.format).fileExtension;
@@ -205,6 +208,7 @@ function encodeSettingsArguments(request: DesktopAudioEncodeRequest): readonly s
 			]);
 		case 'wavpack':
 			return Object.freeze(['-compression_level', String(request.settings.compressionLevel)]);
+		case 'ac3':
 		case 'mp2':
 		case 'aac-m4a':
 			return Object.freeze(['-b:a', `${String(request.settings.bitrateKbps)}k`]);

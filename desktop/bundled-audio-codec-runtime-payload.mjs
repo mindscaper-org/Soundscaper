@@ -10,7 +10,7 @@ export const BUNDLED_AUDIO_CODEC_RUNTIME_MANIFEST_NAME = 'bundled-audio-codec-ru
 export const BUNDLED_AUDIO_CODEC_RUNTIME_MANIFEST_ID = 'soundscaper-isolated-bundled-audio-codecs-v1';
 
 const TARGETS = new Set(['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']);
-const CODECS = Object.freeze(['flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack']);
+const CODECS = Object.freeze(['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack']);
 const SHA256 = /^[a-f0-9]{64}$/u;
 const MAXIMUM_FILE_BYTES = 2 * 1024 * 1024;
 const MAXIMUM_MANIFEST_BYTES = 32 * 1024;
@@ -22,6 +22,12 @@ const CONFIGURATION_FIELDS = Object.freeze([
 ]);
 
 const CODEC_FILES = Object.freeze({
+	ac3: Object.freeze({
+		module: 'project-library-runtime/desktop/bundled-ac3-audio-codec-runtime.js',
+		wasm: 'project-library-runtime/src/common/editor/ac3/ac3.wasm',
+		wasmBytes: 573_184,
+		wasmSha256: '0d6ec8008c0b59a09fa75226562713e707950ec60cda16bf78055ec0d5b8adb1',
+	}),
 	flac: Object.freeze({
 		module: 'project-library-runtime/desktop/bundled-flac-audio-codec-runtime.js',
 		wasm: 'project-library-runtime/src/common/editor/flac/flac.wasm',
@@ -93,6 +99,10 @@ const COMMON_DEPENDENCIES = Object.freeze([
 	'project-library-runtime/desktop/desktop-audio-decode-formats.js',
 	'project-library-runtime/src/common/editor/desktop-codec-provider-catalog.js',
 	'project-library-runtime/desktop/audio-codec-stream-helper.js',
+	'project-library-runtime/desktop/bundled-ac3-wasm.js',
+	'project-library-runtime/desktop/direct-bundled-audio-codec-wasm.js',
+	'project-library-runtime/desktop/finite-float32-pcm.js',
+	'project-library-runtime/src/common/editor/ac3/ac3-syncframes.js',
 	'project-library-runtime/desktop/desktop-audio-stream-contract.js',
 	'project-library-runtime/desktop/bundled-flac-stream.js',
 	'project-library-runtime/desktop/bundled-mpeg-audio-stream.js',
@@ -107,41 +117,32 @@ const COMMON_DEPENDENCIES = Object.freeze([
 	'project-library-runtime/src/common/editor/large-audio-policy.js',
 	'project-library-runtime/src/common/editor/wavpack-float32-chunk-layout.js',
 ]);
-const FINITE_FLOAT32_PCM_DEPENDENCIES = Object.freeze([
-	'project-library-runtime/desktop/finite-float32-pcm.js',
-]);
 const AUTHENTICATED_RUNTIME_DEPENDENCIES = Object.freeze([
 	'project-library-runtime/desktop/authenticated-bundled-audio-codec-runtime-loader.js',
 	'project-library-runtime/desktop/bundled-audio-codec-runtime-support.js',
 ]);
-const DIRECT_WASM_RUNTIME_DEPENDENCIES = Object.freeze([
-	'project-library-runtime/desktop/direct-bundled-audio-codec-wasm.js',
-]);
 const CONTROL_FILES = Object.freeze([...new Set([...CONTROL_ENTRY_FILES, ...COMMON_DEPENDENCIES])].sort());
 const CODEC_DEPENDENCIES = Object.freeze({
+	ac3: Object.freeze([...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
+		'project-library-runtime/desktop/bundled-audio-codec-provider-catalog.js',
+	].sort()),
 	flac: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
+		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
 	].sort()),
 	lame: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
+		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
 	].sort()),
 	mpg123: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
+		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
 	].sort()),
 	opus: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
+		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
 	].sort()),
 	twolame: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
+		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
 	].sort()),
 	vorbis: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
+		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
 	].sort()),
 	wavpack: Object.freeze([
 		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,

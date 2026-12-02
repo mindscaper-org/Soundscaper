@@ -74,8 +74,8 @@ export interface VideoKeyframeExportPlanV7 extends Readonly<Record<string, unkno
 	readonly codecs: Readonly<{
 		readonly video: 'h264' | 'vp9';
 		readonly videoEncoder: 'libx264' | 'libvpx-vp9';
-		readonly audio: 'aac' | 'opus' | null;
-		readonly audioEncoder: 'aac' | 'libopus' | null;
+		readonly audio: 'aac' | 'ac3' | 'opus' | null;
+		readonly audioEncoder: 'aac' | 'bundled-fdk-aac' | 'bundled-ac3' | 'libopus' | null;
 		readonly pixelFormat: 'yuv420p';
 	}>;
 	readonly quality: VideoDeliveryQuality;
@@ -115,6 +115,7 @@ export interface VideoKeyframeExportPlanV7Request {
 	readonly activeSourceIds: readonly string[];
 	readonly sources: readonly Readonly<Record<string, unknown>>[];
 	readonly includeAudio: boolean;
+	readonly bundledAudioCodec?: 'aac' | 'ac3';
 	readonly quality?: VideoDeliveryQuality;
 	readonly audioLayout?: VideoDeliveryAudioLayout;
 	readonly audioFileName?: string;
@@ -136,7 +137,7 @@ const PLAN_FIELDS = [
 ] as const;
 const REQUEST_FIELDS = [
 	'format', 'sampleRate', 'range', 'canvas', 'activeClipIds', 'activeSourceIds',
-	'sources', 'includeAudio', 'quality', 'audioLayout', 'audioFileName',
+	'sources', 'includeAudio', 'quality', 'audioLayout', 'audioFileName', 'bundledAudioCodec',
 ] as const;
 const RANGE_FIELDS = ['startFrame', 'endFrame', 'durationFrames'] as const;
 const RATIONAL_FIELDS = ['num', 'den'] as const;
@@ -156,7 +157,7 @@ const AUDIO_INPUT_FIELDS = [
  * without audio, and an unstated quality is the tier every keyed export already
  * encoded at — the plan still states it outright once built.
  */
-const OPTIONAL_REQUEST_FIELDS: ReadonlySet<string> = new Set(['quality', 'audioLayout', 'audioFileName']);
+const OPTIONAL_REQUEST_FIELDS: ReadonlySet<string> = new Set(['quality', 'audioLayout', 'audioFileName', 'bundledAudioCodec']);
 const SOURCE_MAXIMUM = 4_096;
 const CLIP_MAXIMUM = 100_000;
 const FORMATS: Readonly<Record<VideoKeyframeExportPlanFormatV7, FormatDescriptor>> = Object.freeze({
@@ -201,6 +202,10 @@ export function createVideoKeyframeExportPlanV7(
 		data(request, 'sources', 'video keyframe export plan request'), activeSourceIds,
 	);
 	const includeAudio = boolean(data(request, 'includeAudio', 'video keyframe export plan request'), 'includeAudio');
+	const bundledAudio = optionalData(request, 'bundledAudioCodec', undefined, 'video keyframe export plan request');
+	if (bundledAudio !== undefined && (!includeAudio || format === 'webm' || (bundledAudio !== 'aac' && bundledAudio !== 'ac3'))) {
+		throw new TypeError('Bundled video audio requires an MP4 or MOV audio track.');
+	}
 	const audioLayout = normalizeVideoDeliveryAudioLayout(
 		optionalData(request, 'audioLayout', undefined, 'video keyframe export plan request'),
 		'video keyframe export plan audioLayout',
@@ -249,8 +254,9 @@ export function createVideoKeyframeExportPlanV7(
 		codecs: {
 			video: descriptor.video,
 			videoEncoder: descriptor.videoEncoder,
-			audio: includeAudio ? descriptor.audio : null,
-			audioEncoder: includeAudio ? descriptor.audioEncoder : null,
+			audio: includeAudio ? bundledAudio ?? descriptor.audio : null,
+			audioEncoder: bundledAudio === 'aac' ? 'bundled-fdk-aac' as const
+				: bundledAudio === 'ac3' ? 'bundled-ac3' as const : includeAudio ? descriptor.audioEncoder : null,
 			pixelFormat: 'yuv420p' as const,
 		},
 		quality,
@@ -352,11 +358,14 @@ function captureInputs(
 
 function validateCodecs(value: unknown, descriptor: FormatDescriptor, hasAudio: boolean): void {
 	const codecs = closedRecord(value, CODEC_FIELDS, 'video keyframe export plan V7 codecs', true);
+	const encoder = data(codecs, 'audioEncoder', 'codecs');
+	const bundled = hasAudio && descriptor.format !== 'webm'
+		? encoder === 'bundled-ac3' ? 'ac3' : encoder === 'bundled-fdk-aac' ? 'aac' : null : null;
 	if (data(codecs, 'video', 'codecs') !== descriptor.video
 		|| data(codecs, 'videoEncoder', 'codecs') !== descriptor.videoEncoder
 		|| data(codecs, 'pixelFormat', 'codecs') !== 'yuv420p'
-		|| data(codecs, 'audio', 'codecs') !== (hasAudio ? descriptor.audio : null)
-		|| data(codecs, 'audioEncoder', 'codecs') !== (hasAudio ? descriptor.audioEncoder : null)) {
+		|| data(codecs, 'audio', 'codecs') !== (hasAudio ? bundled ?? descriptor.audio : null)
+		|| (!bundled && encoder !== (hasAudio ? descriptor.audioEncoder : null))) {
 		throw new TypeError('Video keyframe export plan V7 codec metadata is not canonical.');
 	}
 }

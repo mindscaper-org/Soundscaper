@@ -74,10 +74,10 @@ const CAPTION_DELIVERIES = Object.freeze([
  * @param {{ copy: Readonly<Record<string, string>>, disabled: boolean,
  * labelTracks?: readonly { id: string, name?: string }[], settings: Readonly<Record<string, unknown>>,
  * onChange: (name: string, value: unknown) => void, captionDeliveryUnavailable?: boolean,
- * captionBurnInOnly?: boolean }} props
+ * captionBurnInOnly?: boolean, bundledAudio?: boolean }} props
  */
 export default function VideoDeliveryFields({
-	copy, disabled, labelTracks = [], settings, onChange, captionDeliveryUnavailable = false, captionBurnInOnly = false,
+	copy, disabled, labelTracks = [], settings, onChange, captionDeliveryUnavailable = false, captionBurnInOnly = false, bundledAudio = false,
 }) {
 	const target = findPlatformDeliveryPreset(settings.deliveryTarget);
 	// The fallback named here has to be the one the delivery actually reaches,
@@ -202,6 +202,16 @@ export default function VideoDeliveryFields({
 					label: copy[QUALITY_LABEL_KEYS[tier]],
 				}))}
 			/>
+			{bundledAudio && (
+				<LabeledDropdown
+					label={copy.videoAudioCodec}
+					hook="videoAudioCodec"
+					value={settings.videoAudioCodec ?? 'aac'}
+					onChange={(value) => onChange('videoAudioCodec', value)}
+					disabled={disabled || settings.includeAudio === false}
+					options={[{ value: 'aac', label: 'AAC-LC' }, { value: 'ac3', label: 'AC-3' }]}
+				/>
+			)}
 			<LabeledDropdown
 				label={copy.channelMapping}
 				hook="videoAudioLayout"

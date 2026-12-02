@@ -18,6 +18,7 @@ import { stageDesktopBundledVorbisRuntime } from '../scripts/lib/desktop-bundled
 import { stageDesktopBundledWavPackRuntime } from '../scripts/lib/desktop-bundled-wavpack-runtime.mjs';
 import {
 	DESKTOP_AUDIO_CODEC_RUNTIME_FILES,
+	DESKTOP_BUNDLED_AC3_WASM,
 	DESKTOP_BUNDLED_FLAC_WASM,
 	DESKTOP_BUNDLED_LAME_WASM,
 	DESKTOP_BUNDLED_MPG123_WASM,
@@ -45,6 +46,9 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/authenticated-bundled-audio-codec-runtime-loader.js',
 	'desktop/bundled-audio-codec-runtime-support.js',
 	'desktop/direct-bundled-audio-codec-wasm.js',
+	'desktop/bundled-ac3-audio-codec-runtime.js',
+	'desktop/bundled-ac3-wasm.js',
+	'src/common/editor/ac3/ac3-syncframes.js',
 	'desktop/bundled-flac-audio-codec-runtime.js',
 	'desktop/bundled-flac-stream.js',
 	'desktop/bundled-lame-audio-codec-runtime.js',
@@ -70,6 +74,9 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/desktop-audio-decode-formats.js',
 	'desktop/desktop-audio-codec-runtime-composition.js',
 	'desktop/desktop-audio-ffmpeg-plan.js',
+	'desktop/desktop-matroska-audio-profile.js',
+	'src/common/editor/matroska-audio-tracks.js',
+	'src/common/editor/media-export-custom-arguments.js',
 	'desktop/desktop-audio-ffmpeg-wave-output.js',
 	'desktop/desktop-audio-os-codec-candidates.js',
 	'desktop/external-ffmpeg-audio-operation-runner.js',
@@ -88,6 +95,7 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/desktop-codec-provider-catalog.js',
 	'src/common/editor/desktop-wavpack-codec-profile.js',
 	'src/common/editor/wavpack-float32-chunk-layout.js',
+	'src/common/editor/ac3/ac3.wasm',
 	'src/common/editor/flac/flac.wasm',
 	'src/common/editor/lame/lame.wasm',
 	'src/common/editor/mpg123/mpg123.wasm',
@@ -160,7 +168,7 @@ test('desktop codec runtime inventory contains only exact reviewed audio payload
 	assert.deepEqual(
 		DESKTOP_CODEC_RUNTIME_FILES.filter((file) => file.endsWith('.wasm')),
 		[
-			DESKTOP_BUNDLED_FLAC_WASM.file, DESKTOP_BUNDLED_LAME_WASM.file,
+			DESKTOP_BUNDLED_AC3_WASM.file, DESKTOP_BUNDLED_FLAC_WASM.file, DESKTOP_BUNDLED_LAME_WASM.file,
 			DESKTOP_BUNDLED_MPG123_WASM.file,
 			DESKTOP_BUNDLED_OPUS_WASM.file, DESKTOP_BUNDLED_TWOLAME_WASM.file,
 			DESKTOP_BUNDLED_VORBIS_WASM.file, DESKTOP_BUNDLED_WAVPACK_WASM.file,
@@ -203,7 +211,7 @@ test('compiled desktop audio main entry points are importable from the staged ru
 	assert.deepEqual(
 		result.files.filter((file) => file.endsWith('.wasm')),
 		[
-			DESKTOP_BUNDLED_FLAC_WASM.file, DESKTOP_BUNDLED_LAME_WASM.file,
+			DESKTOP_BUNDLED_AC3_WASM.file, DESKTOP_BUNDLED_FLAC_WASM.file, DESKTOP_BUNDLED_LAME_WASM.file,
 			DESKTOP_BUNDLED_MPG123_WASM.file,
 			DESKTOP_BUNDLED_OPUS_WASM.file, DESKTOP_BUNDLED_TWOLAME_WASM.file,
 			DESKTOP_BUNDLED_VORBIS_WASM.file, DESKTOP_BUNDLED_WAVPACK_WASM.file,

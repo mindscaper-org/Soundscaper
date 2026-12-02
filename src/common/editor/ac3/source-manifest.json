@@ -1,0 +1,48 @@
+{
+	"schemaVersion": 1,
+	"ffmpeg": {
+		"version": "9.0.3",
+		"fingerprint": "FCF986EA15E6E293A5644F10B4322F04D67658D8",
+		"archiveUrl": "https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz",
+		"archiveBytes": 12088292,
+		"archiveSha256": "ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da",
+		"signatureUrl": "https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz.asc",
+		"signatureBytes": 520,
+		"signatureSha256": "f3bf04dd2abbc2c2ae6b679eac26164ed44e410da2c6406671003a1b41b19c33",
+		"signingKeyUrl": "https://ffmpeg.org/ffmpeg-devel.asc",
+		"signingKeyBytes": 1709,
+		"signingKeySha256": "397b3becedcd5a98769967ff1ff8501ddc89f8368b8f766e4701377d7dbaabe5"
+	},
+	"toolchain": {
+		"emscriptenVersion": "3.1.64",
+		"dockerImage": "emscripten/emsdk:3.1.64",
+		"dockerImageDigest": "sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5b2e68834c14dc1ba2b2962e125cc",
+		"sourceDateEpoch": "1795847760"
+	},
+	"localFiles": [
+		{
+			"path": "ac3-wasm.c",
+			"sha256": "06d08fea436ce4a15036ba14adaccdcca6848cf0e9981847b923e848df4cccf8"
+		},
+		{
+			"path": "NOTICE.md",
+			"sha256": "aeb850dba0e352d57241f4bb92f366dafc4fb71b9a53cb18b18a350d35abcad6"
+		},
+		{
+			"path": "ac3-syncframes.ts",
+			"sha256": "4e0100458f4c1b41cfbab8f39a4243d63fdb3155d74793ab20406a281c1432ff"
+		}
+	],
+	"licenseFiles": [
+		{
+			"path": "licenses/LGPL-2.1.txt",
+			"sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+		}
+	],
+	"wasm": {
+		"path": "ac3.wasm",
+		"sha256": "0d6ec8008c0b59a09fa75226562713e707950ec60cda16bf78055ec0d5b8adb1",
+		"byteLength": 573184,
+		"maximumBytes": 1048576
+	}
+}

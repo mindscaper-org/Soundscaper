@@ -193,7 +193,7 @@ export function createExternalFfmpegVideoOperationService<Owner extends object =
 			const plan = normalizeDesktopVideoCodecOperationPlan(planValue);
 			const reservation = beginGate.reserve(owner);
 			try {
-				const { admission, h264Encoder } = await verifiedCapabilities.admission(plan.format);
+				const { admission, h264Encoder } = await verifiedCapabilities.admission(plan.format, plan.audioInputBytes === null);
 				beginGate.assertCurrent(reservation, disposed);
 				const pair = executablePair(admission);
 				const operationId = operationIdValue(mint());

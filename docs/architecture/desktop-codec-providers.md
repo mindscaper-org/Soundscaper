@@ -28,16 +28,16 @@ errors remain check failures and never imply that FFmpeg is absent. The sandbox
 preload and main process share the canonical codec capability and settings
 validators, including MP3 bitrate strategies and Opus VBR mode.
 
-Desktop packages contain no Soundscaper application-provider FFmpeg executable, libav
-library, or FFmpeg WASM payload. Electron's separately verified alternate
+Desktop packages contain no general-purpose application-provider FFmpeg or loose
+libav payload. The standalone AC-3-only WASM is authenticated separately. Electron's separately verified alternate
 framework libffmpeg remains Chromium infrastructure rather than a Soundscaper
 provider tier. The supported desktop targets remain Windows x64/ARM64, macOS
 ARM64, and Linux x64/ARM64. The retired macOS x64 target remains unsupported.
 
 ## Current implementation
 
-The desktop audio broker, exact provider order, main-owned settings, and seven
-reviewed compressed-audio WebAssembly payloads are implemented. All seven are
+The desktop audio broker, exact provider order, main-owned settings, and eight
+reviewed compressed-audio WebAssembly payloads are implemented. All eight are
 registered for linux-x64, linux-arm64, mac-arm64, win-x64, and win-arm64;
 mac-x64 is rejected rather than treated as a compatibility alias:
 
@@ -68,6 +68,17 @@ mac-x64 is rejected rather than treated as a compatibility alias:
   `8b89b6a12eab302c92960865c6b1c7d33df86d6d8760c8549a8ee38a99ef2b30`,
   for bounded CBR MPEG-1 Layer II encode at 32, 44.1, or 48 kHz, mono or
   stereo, with invalid layer/channel/bitrate combinations rejected.
+
+The AC-3 provider decodes baseline A/52 `bsid=8` raw syncframes at 32, 44.1,
+and 48 kHz. Standalone encode supports mono, stereo, and 5.1 at 96, 192, and
+448 kb/s respectively. Raw `.ac3` files carry full 1,536-sample packets with
+encoder priming and final padding. The decode path uses the bounded desktop
+audio operation, and export can use the continuous file encoder.
+
+Soundscaper desktop MP4 and MOV offer bundled AAC-LC by default and AC-3 as a
+second audio option. The picture path produces H.264 with WebCodecs or with a
+verified picture-only external FFmpeg operation. Mediabunny muxes the picture
+and exact audio packets and records the presented audio interval in an edit list.
 
 The specialized first-party WAV/BWF/BW64 and AIFF PCM implementations remain
 the first choice for those containers. libsndfile is intentionally not added:

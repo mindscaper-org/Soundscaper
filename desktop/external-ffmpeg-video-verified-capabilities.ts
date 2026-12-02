@@ -41,7 +41,7 @@ export interface ExternalFfmpegVideoVerifiedCapabilitiesOptions {
 
 export interface ExternalFfmpegVideoVerifiedCapabilities {
 	capabilities(): Promise<DesktopExternalFfmpegVideoCapabilities>;
-	admission(format: DesktopVideoCodecFormat): Promise<Readonly<{
+	admission(format: DesktopVideoCodecFormat, pictureOnly?: boolean): Promise<Readonly<{
 		readonly admission: ExternalFfmpegRuntimeAdmission;
 		readonly h264Encoder: DesktopVideoH264Encoder;
 	}>>;
@@ -100,9 +100,10 @@ export function createExternalFfmpegVideoVerifiedCapabilities(
 			if (options.preferences.admission() !== admission) {
 				return createDesktopExternalFfmpegVideoCapabilities(null);
 			}
-			return Object.freeze({ schemaVersion: capabilities.schemaVersion, formats: capabilities.formats });
+			return Object.freeze({ schemaVersion: capabilities.schemaVersion, formats: capabilities.formats,
+				...(capabilities.pictureOnlyMp4 ? { pictureOnlyMp4: true as const } : {}) });
 		},
-		async admission(format: DesktopVideoCodecFormat) {
+		async admission(format: DesktopVideoCodecFormat, pictureOnly = false) {
 			assertOpen(disposal);
 			assertProduct(options.productId);
 			const admission = options.preferences.admission();
@@ -113,9 +114,10 @@ export function createExternalFfmpegVideoVerifiedCapabilities(
 					'stale-admission', 'The external FFmpeg admission changed during video verification.',
 				);
 			}
-			if (!capabilities.formats[format].available) throw unavailable(format, capabilities);
+			const pictureEncoder = pictureOnly && format === 'mp4' ? capabilities.pictureOnlyH264Encoder : undefined;
+			if (!pictureEncoder && !capabilities.formats[format].available) throw unavailable(format, capabilities);
 			return Object.freeze({
-				admission, h264Encoder: format === 'mp4' ? capabilities.h264Encoder ?? 'libx264' : 'libx264',
+				admission, h264Encoder: format === 'mp4' ? pictureEncoder ?? capabilities.h264Encoder ?? 'libx264' : 'libx264',
 			});
 		},
 		dispose() {

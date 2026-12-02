@@ -35,6 +35,7 @@ test('all seven closed audio formats derive exact encode and decode operation tu
 		readonly decodeSampleFormat: string;
 		readonly encodeSampleFormat: string;
 	}>>> = {
+		ac3: { container: 'ac3', codec: 'ac3', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' },
 		flac: { container: 'flac', codec: 'flac', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 's24' },
 		mp3: { container: 'mp3', codec: 'mp3', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32p' },
 		'ogg-vorbis': { container: 'ogg', codec: 'vorbis', profile: null, decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p' },

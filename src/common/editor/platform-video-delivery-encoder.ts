@@ -18,7 +18,7 @@ import {
 /** Probe the requested delivery before choosing a desktop host fallback. */
 export async function resolvePlatformVideoDeliveryEncoder(
 	fileService: DesktopVideoExportFileService | null | undefined,
-	request: VideoDeliveryEncoderTierRequest,
+	request: VideoDeliveryEncoderTierRequest & { readonly pictureOnlyMp4?: true },
 ): Promise<VideoDeliveryEncoderDecision> {
 	if (fileService?.isDesktop !== true) return resolveVideoDeliveryEncoderTier(request);
 	if (request.format === 'mov') {
@@ -34,7 +34,10 @@ export async function resolvePlatformVideoDeliveryEncoder(
 		return await resolveVideoDeliveryEncoderTier(request);
 	} catch (error) {
 		if (!(error instanceof BrowserVideoEncoderUnavailableError)) throw error;
-		await assertDesktopVideoExportAvailable(fileService, request.format);
+		if (request.pictureOnlyMp4 && request.format === 'mp4') {
+			const host = await resolveDesktopVideoExportCapabilities(fileService);
+			if (!host.pictureOnlyMp4 && !host.formats.mp4.available) throw new Error(host.formats.mp4.reason ?? error.message, { cause: error });
+		} else await assertDesktopVideoExportAvailable(fileService, request.format);
 		return Object.freeze({ ...VIDEO_DELIVERY_FFMPEG_ENCODER, reason: error.message });
 	}
 }
@@ -58,6 +61,7 @@ export async function resolveDesktopRendererVideoExportCapabilities(
 	}
 	return Object.freeze({
 		schemaVersion: 1, formats: Object.freeze(formats),
+		...(host.pictureOnlyMp4 || formats.mp4.available ? { pictureOnlyMp4: true as const } : {}),
 		notice: desktopVideoExportCapabilityNotice(formats),
 	});
 }

@@ -66,6 +66,7 @@ export function createExportDialogInitialSettings(projectValue: unknown, range: 
 		canvasBackgroundColor: '',
 		videoQuality: 'balanced',
 		videoAudioLayout: 'preserve',
+		videoAudioCodec: 'aac',
 		captionTrackId: '',
 		captionDelivery: 'mux',
 		captionBurnIn: false,

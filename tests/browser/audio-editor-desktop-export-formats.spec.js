@@ -46,13 +46,14 @@ async function setCodecFixtureMode(page, mode) {
 	await page.evaluate(mode => { globalThis.__exportCodecFixture.mode = mode; }, mode);
 }
 
-test("MOV video requires FFmpeg and rechecks the selected format after explicit installation", async ({ page }) => {
+test("MP4 picture fallback enables MOV with bundled audio after explicit installation", async ({ page }) => {
 	const caseTimeout = test.info().timeout;
 	await installCodecBridge(page, 'missing');
+	await page.addInitScript(() => Object.defineProperty(globalThis, 'VideoEncoder', { value: undefined, configurable: true }));
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
-	await importFiles(editor, [videoRetimePreviewMedia.file]);
+	await importFiles(editor, [videoRetimePreviewMedia.file, toneA]);
 	const dialog = await openExportDialog(page, editor);
-	await test.step("MOV video requires FFmpeg and rechecks the selected format after explicit installation", async () => {
+	await test.step("MP4 picture fallback enables MOV with bundled audio after explicit installation", async () => {
 		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'MOV video');
 		const dependency = page.getByRole('alertdialog', { name: 'FFmpeg is not installed', exact: true });
 		await expect(dependency).toContainText('MOV video export requires FFmpeg');
@@ -62,19 +63,33 @@ test("MOV video requires FFmpeg and rechecks the selected format after explicit 
 		await expect(dialog.locator('[data-export-field="format"]').getByRole('button')).toContainText('MOV video');
 		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 	}, { timeout: caseTimeout });
-	await test.step("MP4 support does not admit MOV when the configured FFmpeg lacks the MOV muxer", async () => {
+	await test.step("MOV uses MP4 picture encoding when the configured FFmpeg lacks the MOV muxer", async () => {
 		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'MP4 video');
 		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 		await setCodecFixtureMode(page, 'unsupported');
 		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'MOV video');
-		const problem = page.getByRole('alertdialog', { name: 'MOV video export unavailable', exact: true });
-		await expect(problem).toContainText('MOV muxer');
-		await expect(problem.getByRole('button', { name: 'Install FFmpeg' })).toHaveCount(0);
-		await problem.getByRole('button', { name: 'Close', exact: true }).last().click();
-		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeDisabled();
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'MP4 video');
 		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 	}, { timeout: caseTimeout });
+});
+
+test('desktop MP4 and MOV choose bundled AAC-LC by default and can select AC-3', async ({ page }) => {
+	await installCodecBridge(page, 'ready');
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await importFiles(editor, [videoRetimePreviewMedia.file, toneA]);
+	const dialog = await openExportDialog(page, editor);
+	const format = dialog.locator('[data-export-field="format"]');
+	const codec = dialog.getByRole('group', { name: 'Audio codec', exact: true });
+	await chooseDropdown(page, format, 'MP4 video');
+	await expect(codec.getByRole('button')).toContainText('AAC-LC');
+	await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.queries.at(-1)?.operations[0]?.format)).toBe('aac-m4a');
+	await chooseDropdown(page, codec, 'AC-3');
+	await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.queries.at(-1)?.operations[0]?.format)).toBe('ac3');
+	await chooseDropdown(page, format, 'MOV video');
+	await expect(codec.getByRole('button')).toContainText('AC-3');
+	await chooseDropdown(page, codec, 'AAC-LC');
+	await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.queries.at(-1)?.operations[0]?.format)).toBe('aac-m4a');
+	await chooseDropdown(page, format, 'WebM video');
+	await expect(codec).toHaveCount(0);
 });
 
 test('the browser export dialog keeps MOV out of its supported video choices', async ({ page }) => {

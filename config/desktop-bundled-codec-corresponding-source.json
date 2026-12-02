@@ -4,13 +4,17 @@
 	"archiveTimestamp": "1980-01-01T00:00:00.000Z",
 	"instructions": {
 		"path": "docs/reference/bundled-codec-corresponding-source.md",
-		"sha256": "d3203fb73522f5680a0e77020240b14b0a4aa168409646e50336763e7057c65f"
+		"sha256": "f4a98933bcbd0cfaa380b5ff837a6614b46978b887823bbce9a03d81f80c6515"
 	},
 	"soundscaperLicense": {
 		"path": "LICENSE",
 		"sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef"
 	},
 	"supportFiles": [
+		{
+			"path": "scripts/build-ac3-wasm.sh",
+			"sha256": "5be21b2af5fa8aaab4d5025b8a689adea099c7e04a9617ecf6fbbcc32748ae5c"
+		},
 		{
 			"path": "scripts/lib/bundled-codec-source-input.mjs",
 			"sha256": "596aeb64c7eed21f83c83ece36721d23d4ec3331bf9c4795d3b9e0523f1bd655"
@@ -21,6 +25,37 @@
 		}
 	],
 	"codecs": [
+		{
+			"id": "ac3",
+			"sourceManifest": {
+				"path": "src/common/editor/ac3/source-manifest.json",
+				"sha256": "8cbc294fe93b49beae89828d1e20a6f98c372c634ba7677bf011a7dc3ac3fb45"
+			},
+			"buildScript": {
+				"path": "scripts/build-ac3-wasm.mjs",
+				"sha256": "12f217d26890a2107df9dc3a1245a13fb1894a456b3cc77b1c17345ba4e9b444"
+			},
+			"archives": [
+				{
+					"manifestKey": "ffmpeg",
+					"kind": "archive",
+					"fileName": "ffmpeg-9.0.3.tar.xz",
+					"byteLength": 12088292
+				},
+				{
+					"manifestKey": "ffmpeg",
+					"kind": "detached-signature",
+					"fileName": "ffmpeg-9.0.3.tar.xz.asc",
+					"byteLength": 520
+				},
+				{
+					"manifestKey": "ffmpeg",
+					"kind": "signing-key",
+					"fileName": "ffmpeg-release-key.asc",
+					"byteLength": 1709
+				}
+			]
+		},
 		{
 			"id": "flac",
 			"sourceManifest": {

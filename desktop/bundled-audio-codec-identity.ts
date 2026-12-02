@@ -19,6 +19,8 @@ interface BundledAudioCodecIdentityDescriptor {
 export const BUNDLED_AUDIO_CODEC_IDENTITIES: Readonly<Record<
 	BundledAudioCodecId, Readonly<BundledAudioCodecIdentityDescriptor>
 >> = Object.freeze({
+	ac3: Object.freeze({ stem: 'ac3-ffmpeg', implementation: 'ac3-wasm-f32',
+		version: '9.0.3', wasmSha256: '0d6ec8008c0b59a09fa75226562713e707950ec60cda16bf78055ec0d5b8adb1' }),
 	flac: Object.freeze({ stem: 'libflac', implementation: 'libflac-wasm-f32-to-s24',
 		version: '1.5.0', wasmSha256: '6246c5d6979f25b733e399383004a6a861478802c376d59885a7b2c7130a1584' }),
 	lame: Object.freeze({ stem: 'lame', implementation: 'lame-wasm-f32-mp3',

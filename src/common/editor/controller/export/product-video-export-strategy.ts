@@ -50,6 +50,7 @@ export interface ProductVideoExportStrategyPlanRequest {
 	readonly quality?: unknown;
 	/** Optional: a request that states no layout delivers the project's channels. */
 	readonly audioLayout?: unknown;
+	readonly bundledAudioCodec?: 'aac' | 'ac3';
 	/** Optional: a request that states no captions delivers none, as every export did. */
 	readonly captions?: unknown;
 }
@@ -99,6 +100,7 @@ export interface ProductVideoExportSinkOutput<Output> {
 }
 
 export interface ProductVideoExportStrategy {
+	readonly bundledIsoAudio?: true;
 	createExportProject(request: ProductVideoExportProjectRequest): Readonly<Record<string, unknown>>;
 	/** Product-owned picture kinds such as stills and generators on visible tracks. */
 	hasPicture?(exportProject: Readonly<Record<string, unknown>>): boolean;

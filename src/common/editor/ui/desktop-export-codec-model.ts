@@ -151,7 +151,7 @@ function selectedEncodeSettings(
 	settings: DesktopExportCodecSettings,
 ): Readonly<Partial<Record<DesktopAudioCodecFormat, unknown>>> {
 	const format = String(settings.format ?? '');
-	if (!COMPRESSED.has(format)) return Object.freeze({});
+	if (!COMPRESSED.has(format) || format === 'ac3') return Object.freeze({});
 	let value: Readonly<Record<string, unknown>>;
 	if (format === 'flac') value = Object.freeze({
 		compressionLevel: Number(settings.compressionLevel),

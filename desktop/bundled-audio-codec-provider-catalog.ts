@@ -2,6 +2,7 @@
 
 /** Static main-safe provider identities for bundled codecs executed only in utility processes. */
 
+import { AC3_SAMPLE_RATES, ac3EncodeBitrate } from '../src/common/editor/ac3/ac3-syncframes.ts';
 import type { BundledAudioCodecId } from './bundled-audio-codec-helper-configuration.js';
 import {
 	BUNDLED_AUDIO_CODEC_IDENTITIES,
@@ -14,6 +15,7 @@ import type {
 import type { DesktopCodecTarget } from '../src/common/editor/desktop-codec-provider-catalog.js';
 
 const UNSUPPORTED_REASONS: Readonly<Record<BundledAudioCodecId, string>> = Object.freeze({
+	ac3: 'The bundled AC-3 codec requires baseline AC-3 and a supported channel layout.',
 	flac: 'The bundled libFLAC payload supports bounded f32 decode and signed-24 encode only.',
 	lame: 'The bundled LAME payload supports bounded MP3 encoding only.',
 	mpg123: 'The bundled mpg123 payload supports bounded MPEG Layer II/III decoding only.',
@@ -56,6 +58,8 @@ function operationMatches(codec: BundledAudioCodecId, operation: DesktopCodecOpe
 			&& operation.sampleRate! <= 192_000 && Number.isSafeInteger(operation.channelCount)
 			&& operation.channelCount! >= 1 && operation.channelCount! <= 8;
 	if (!geometry) return false;
+	if (codec === 'ac3') return operation.container === 'ac3' && operation.codec === 'ac3' && operation.sampleFormat === 'f32'
+		&& (direction === 'decode' || (AC3_SAMPLE_RATES.includes(operation.sampleRate!) && ac3EncodeBitrate(operation.channelCount!) !== undefined));
 	if (codec === 'flac') return operation.container === 'flac' && operation.codec === 'flac'
 		&& operation.sampleFormat === (direction === 'encode' ? 's24' : 'f32');
 	if (codec === 'lame') return direction === 'encode' && operation.container === 'mp3'

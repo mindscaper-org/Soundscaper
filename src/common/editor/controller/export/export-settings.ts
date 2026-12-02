@@ -20,6 +20,7 @@ export const EDITOR_EXPORT_FORMATS = Object.freeze([
 	'wavpack',
 	'mp2',
 	'aac-m4a',
+	'ac3',
 	'custom-ffmpeg',
 ] as const);
 

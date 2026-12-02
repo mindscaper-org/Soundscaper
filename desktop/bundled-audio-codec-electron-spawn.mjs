@@ -5,9 +5,9 @@
 import { isAbsolute } from 'node:path';
 
 const TARGETS = new Set(['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']);
-const CODECS = new Set(['flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack']);
-// Exact reviewed closure sizes: the WavPack adapter adds its three PCM/runtime leaves.
-const DEPENDENCY_COUNTS = new Map([...CODECS].map((codec) => [codec, codec === 'wavpack' ? 25 : 24]));
+const CODECS = new Set(['ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack']);
+// Exact reviewed closure sizes, including the AC-3 and WavPack runtime-specific leaves.
+const DEPENDENCY_COUNTS = new Map([...CODECS].map((codec) => [codec, codec === 'wavpack' ? 29 : codec === 'ac3' ? 27 : 26]));
 const SHA256 = /^[a-f0-9]{64}$/u;
 const FIELDS = Object.freeze([
 	'contractVersion', 'target', 'codec', 'runtimeRoot', 'moduleBytes', 'moduleSha256',

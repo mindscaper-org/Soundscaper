@@ -87,8 +87,11 @@ export function ExportDialog({
 	const startedDownloadUrl = useRef(snapshot.export?.output?.url || null);
 	currentOperationOwner.current = operationOwner;
 	const desktop = fileService?.isDesktop === true;
+	const bundledVideoAudio = desktop && (productId ?? 'soundscaper') === 'soundscaper'
+		&& (settings.format === 'video-mp4' || settings.format === 'video-mov');
 	const projectChannelCount = snapshot.project?.masterChannels || 2;
-	const availability = useDesktopExportAvailability(fileService, isOpen, operationOwner, settings, projectChannelCount);
+	const availability = useDesktopExportAvailability(fileService, isOpen, operationOwner, settings, projectChannelCount,
+		bundledVideoAudio && settings.includeAudio !== false && snapshot.project?.clips?.some((clip) => clip.kind === 'audio'));
 	const presetKind = isVideoExportDialogFormat(settings.format) ? 'video' : 'audio';
 	const presets = controller.actions.export.presets.list(presetKind);
 	useEffect(() => {
@@ -227,7 +230,7 @@ export function ExportDialog({
 				: exportDialogDefaultSampleFormat(format, desktop, current.sampleFormat),
 			sampleRate: passthrough
 				? String(current.adm.geometry.sampleRate)
-				: constrainExportDialogSampleRate(current.sampleRate, format, desktop),
+				: format === 'ac3' ? '48000' : constrainExportDialogSampleRate(current.sampleRate, format, desktop),
 			bitRate: format === 'opus' ? '160' : format === 'mp2' ? '256' : ['mp3', 'aac-m4a'].includes(format) ? '192' : current.bitRate,
 			compressionLevel: format === 'flac' ? '5' : format === 'wavpack' ? '2' : current.compressionLevel,
 			channelMapping: format === 'bw64'
@@ -287,7 +290,7 @@ export function ExportDialog({
 				settings.format, settings[mp3Format ? mp3QualityKey : 'bitRate'], formatQualityOptions, desktop, copy,
 			) : null)
 		: null;
-	const audioFormatDescriptors = Object.values(MEDIA_EXPORT_FORMATS).filter(descriptor => descriptor.id !== 'custom-ffmpeg');
+	const audioFormatDescriptors = Object.values(MEDIA_EXPORT_FORMATS).filter(descriptor => descriptor.id !== 'custom-ffmpeg' && (descriptor.id !== 'ac3' || desktop));
 	const pcmFormat = Boolean(formatDescriptor?.sampleFormats?.length);
 	const bitrateFormat = ['mp3', 'opus', 'mp2', 'aac-m4a'].includes(settings.format);
 	const requestClose = () => {
@@ -427,6 +430,7 @@ export function ExportDialog({
 							labelTracks={captionTracks}
 							settings={settings}
 							onChange={setVideoDeliverySetting}
+							bundledAudio={bundledVideoAudio}
 							captionDeliveryUnavailable={captionDeliveryUnavailable} captionBurnInOnly={captionBurnInOnly}
 						/>
 					)}

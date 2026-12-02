@@ -47,6 +47,7 @@ export interface DesktopExternalFfmpegVideoExecutionPlan {
 }
 
 export interface DesktopExternalFfmpegVideoCapabilities {
+	readonly pictureOnlyMp4?: true;
 	readonly schemaVersion: 1;
 	readonly formats: Readonly<Record<DesktopVideoCodecFormat, Readonly<{
 		readonly available: boolean;

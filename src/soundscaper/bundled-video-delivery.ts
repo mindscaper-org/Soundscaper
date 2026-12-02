@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+import { ac3EncodeBitrate } from '../common/editor/ac3/ac3-syncframes.ts';
+import { isDesktopMainAudioCodecRuntime } from '../common/editor/desktop-main-audio-codec-runtime-marker.ts';
+import type { DesktopAudioCodecRuntime } from '../common/editor/desktop-audio-codec-runtime.ts';
+import type { DesktopAudioStreamFileResult } from '../common/editor/desktop-audio-stream-encoder.ts';
+import type { ProductVideoExportStrategyEncodeRequest } from '../common/editor/controller/export/product-video-export-strategy.ts';
+import { createStreamingWindowedSincResampler } from '../common/editor/resample.js';
+import { inspectWavBlobPcm, streamWavBlobPcm } from '../common/editor/wav-import.js';
+import type { WavPcmDescriptor } from '../common/editor/wav-pcm-chunk-reader.ts';
+import { VIDEO_KEYFRAME_VIDEO_MAXIMUM_OUTPUT_BYTES } from '../common/editor/video-keyframe-video-output.ts';
+import type { VideoKeyframeExportPlanV7 } from '../common/editor/video-keyframe-export-plan-v7.ts';
+import type { VideoKeyframeVideoEncoderResult } from '../common/editor/video-keyframe-video-encoder.ts';
+import { muxSoundscaperVideoAudio, VIDEO_BUNDLED_AUDIO_SAMPLE_RATE } from './bundled-video-audio-mux.ts';
+
+export async function encodeBundledVideoDelivery(
+	request: ProductVideoExportStrategyEncodeRequest,
+	plan: VideoKeyframeExportPlanV7,
+	encodePicture: () => Promise<VideoKeyframeVideoEncoderResult>,
+) {
+	const { signal, assertCurrent } = request;
+	const format = plan.format;
+	const codec = plan.codecs.audio;
+	if (!isDesktopMainAudioCodecRuntime(request.editorFfmpeg) || (format !== 'mp4' && format !== 'mov')
+		|| (codec !== 'aac' && codec !== 'ac3') || !(request.audioMix instanceof Blob)) {
+		throw new TypeError('Bundled video audio requires a desktop MP4 or MOV delivery with an admitted mix.');
+	}
+	const runtime = request.editorFfmpeg as DesktopAudioCodecRuntime;
+	const audioMix = request.audioMix;
+	const descriptor = await inspectWavBlobPcm(audioMix, { signal }) as WavPcmDescriptor;
+	const { channelCount } = descriptor;
+	const bitrate = codec === 'ac3' ? ac3EncodeBitrate(channelCount) : bundledAacVideoBitrate(channelCount);
+	if (bitrate === undefined) throw new RangeError('The selected video audio codec does not support this channel layout. Choose mono or stereo.');
+	const rate = VIDEO_BUNDLED_AUDIO_SAMPLE_RATE;
+	const frameCount = Math.max(
+		ceilRatio(BigInt(descriptor.frameCount) * BigInt(rate), BigInt(descriptor.sampleRate)),
+		ceilRatio(BigInt(plan.outputFrameCount) * BigInt(rate) * BigInt(plan.canvas.frameRate.den), BigInt(plan.canvas.frameRate.num)),
+	);
+	const prepared = await runtime.preparePcmStream({ frameCount, channelCount, sampleRate: rate }, codec === 'ac3' ? 'ac3' : 'aac-m4a', {
+		bitRate: bitrate, requireBundledAac: codec === 'aac', signal, assertCurrent,
+		confirmFileSizeWarning: request.confirmFileSizeWarning,
+	});
+	if (!prepared) throw new Error('The selected bundled video audio encoder is unavailable.');
+	assertCurrent();
+	const picture = await encodePicture();
+	if (picture.format !== 'mp4') throw new Error('The picture encoder did not produce the admitted AVC delivery.');
+	let audio: DesktopAudioStreamFileResult | null = null;
+	try {
+		audio = await prepared.encode(async (write) => {
+			const resampler = createStreamingWindowedSincResampler(descriptor.sampleRate, rate, channelCount);
+			await streamWavBlobPcm(audioMix, {
+				descriptor, signal, chunkFrames: 8_192,
+				async onChunk(channels: readonly Float32Array[]) {
+					assertCurrent();
+					const converted = resampler.push(channels);
+					if (converted[0]?.length) await write(converted);
+				},
+			});
+			const tail = resampler.finish(frameCount);
+			if (tail[0]?.length) await write(tail);
+		});
+		assertCurrent();
+		const bytes = await muxSoundscaperVideoAudio({
+			format, codec, width: plan.canvas.width, height: plan.canvas.height, frameRate: plan.canvas.frameRate,
+			videoFrameCount: plan.outputFrameCount, picture: new Blob([picture.bytes]), audio: audio.blob,
+			channelCount, frameCount, signal, assertCurrent, confirmFileSizeWarning: request.confirmFileSizeWarning,
+			maximumOutputBytes: typeof request.maximumOutputBytes === 'number' ? request.maximumOutputBytes : VIDEO_KEYFRAME_VIDEO_MAXIMUM_OUTPUT_BYTES,
+		});
+		return Object.freeze({ ...picture, format, bytes, byteLength: bytes.byteLength,
+			extension: format === 'mp4' ? '.mp4' as const : '.mov' as const, mimeType: plan.mimeType });
+	} finally { await audio?.cleanup(); }
+}
+
+function bundledAacVideoBitrate(channelCount: number): number | undefined {
+	if (channelCount === 1) return 96;
+	if (channelCount === 2) return 192;
+	return channelCount >= 3 && channelCount <= 6 ? 320 : undefined;
+}
+
+function ceilRatio(numerator: bigint, denominator: bigint): number {
+	const value = Number((numerator + denominator - 1n) / denominator);
+	if (!Number.isSafeInteger(value) || value <= 0) throw new RangeError('Video audio duration exceeds the sample clock.');
+	return value;
+}

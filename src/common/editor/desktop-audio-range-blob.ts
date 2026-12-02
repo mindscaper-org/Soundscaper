@@ -85,7 +85,7 @@ function relative(value: number, size: number): number {
 /** Ordinary selected compressed audio shares bounded range transport, without a linked locator. */
 function assertDesktopSelectedAudioReadProfile(descriptor: AudioRangeDescriptor): void {
 	const extensions: Readonly<Record<string, string>> = { wav: 'audio/wav', rf64: 'audio/rf64', aif: 'audio/aiff', aiff: 'audio/aiff',
-		aac: 'audio/aac', flac: 'audio/flac', m4a: 'audio/mp4', mp2: 'audio/mpeg', mp3: 'audio/mpeg',
+		aac: 'audio/aac', ac3: 'audio/ac3', flac: 'audio/flac', m4a: 'audio/mp4', mp2: 'audio/mpeg', mp3: 'audio/mpeg',
 		oga: 'audio/ogg', ogg: 'audio/ogg', opus: 'audio/ogg; codecs=opus', wv: 'audio/x-wavpack' };
 	const name = descriptor.name;
 	const extension = typeof name === 'string' ? /\.([^.]+)$/u.exec(name)?.[1]?.toLowerCase() : null;

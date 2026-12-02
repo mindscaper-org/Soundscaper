@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { AC3_ENCODER_DELAY, AC3_FRAME_SAMPLES, ac3EncodeBitrate, readAc3Syncframe } from './ac3/ac3-syncframes.ts';
 import { inspectXing, parseHeader } from '../../../desktop/bundled-mpeg-audio-stream.ts';
 import { oggPageCrc } from './ogg-page-crc.ts';
 import { parseBlock } from '../../../desktop/bundled-wavpack-stream.ts';
@@ -6,7 +7,7 @@ import { readAacSourceMetadata, validateAacSourceGeometry } from './aac-source-g
 import type { BrowserDedicatedAudioFormat } from './browser-dedicated-audio-codec.ts';
 
 interface OutputExpectation {
-	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a';
+	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a' | 'ac3';
 	readonly frameCount: number;
 	readonly sampleRate: number;
 	readonly channelCount: number;
@@ -20,9 +21,24 @@ export async function validateStreamedAudioOutput(blob: Blob, expected: OutputEx
 	const reader = new BoundedReader(blob, expected.signal);
 	if (expected.format === 'mp3' || expected.format === 'mp2') await validateMpeg(reader, expected);
 	else if (expected.format === 'opus' || expected.format === 'ogg-vorbis') await validateOgg(reader, expected);
+	else if (expected.format === 'ac3') await validateAc3(reader, expected);
 	else if (expected.format === 'wavpack') await validateWavPack(reader, expected);
 	else await validateDemuxedFile(blob, expected);
 	reader.assertCurrent();
+}
+
+async function validateAc3(reader: BoundedReader, expected: OutputExpectation): Promise<void> {
+	let count = 0;
+	for (let offset = 0; offset < reader.blob.size;) {
+		const frame = readAc3Syncframe(await reader.read(offset, 7));
+		if (!frame || frame.sampleRate !== expected.sampleRate || frame.channelCount !== expected.channelCount
+			|| frame.bitrateKbps !== ac3EncodeBitrate(expected.channelCount) || frame.byteLength > reader.blob.size - offset) {
+			fail('The encoded AC-3 stream does not match the admitted format.');
+		}
+		offset += frame.byteLength;
+		count++;
+	}
+	if (count !== Math.ceil((expected.frameCount + AC3_ENCODER_DELAY) / AC3_FRAME_SAMPLES)) fail('The encoded AC-3 duration is invalid.');
 }
 
 class BoundedReader {

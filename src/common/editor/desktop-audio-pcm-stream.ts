@@ -33,7 +33,8 @@ export async function prepareDesktopPcmStream(geometry: DesktopPcmStreamGeometry
 	settings: DesktopAudioCodecRuntimeSettings, ports: PreparationPorts,
 ): Promise<PreparedDesktopPcmStream | null> {
 	assertFfmpegOutputReady(settings); ports.assertActive();
-	if (format === 'flac' || format === 'aac-m4a') return null;
+	const bundledAac = format === 'aac-m4a' && settings.requireBundledAac === true;
+	if (format === 'flac' || (format === 'aac-m4a' && !bundledAac)) return null;
 	if (!Number.isSafeInteger(geometry.frameCount) || geometry.frameCount < 1
 		|| !Number.isSafeInteger(geometry.channelCount) || geometry.channelCount < 1
 		|| !Number.isSafeInteger(geometry.sampleRate) || geometry.sampleRate < 1) {
@@ -51,7 +52,7 @@ export async function prepareDesktopPcmStream(geometry: DesktopPcmStreamGeometry
 		settings: encodeDesktopAudioSettings(format, media) as DesktopAudioCodecCapabilityTuple['settings'] };
 	const capability = await queryDesktopAudioCodecCapability(ports.queryCapability, tuple);
 	assertFfmpegOutputReady(settings); ports.assertActive();
-	if (!capability.available || capability.provider !== 'bundled') return null;
+	if (!capability.available || (capability.provider !== 'bundled' && !(bundledAac && capability.provider === 'operating-system'))) return null;
 	const threshold = settings.maximumOutputBytes ?? LARGE_AUDIO_FILE_BYTES;
 	if (!Number.isSafeInteger(threshold) || threshold < 1) throw new RangeError('Desktop audio output warning threshold is invalid.');
 	const plan = normalizeDesktopAudioStreamPlan({ schemaVersion: 1, frameCount: geometry.frameCount, tuple,

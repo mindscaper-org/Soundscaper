@@ -53,6 +53,7 @@ export interface ExternalFfmpegVideoVerificationOptions {
 export interface ExternalFfmpegVideoVerificationResult extends DesktopExternalFfmpegVideoCapabilities {
 	/** Kept inside main; not accepted through renderer IPC. */
 	readonly h264Encoder?: DesktopVideoH264Encoder;
+	readonly pictureOnlyH264Encoder?: DesktopVideoH264Encoder;
 }
 
 const FORMATS = Object.freeze(['mp4', 'webm', 'mov'] as const);
@@ -112,8 +113,24 @@ export async function verifyExternalFfmpegVideoAdmission(
 			});
 		}
 	}
+	let pictureOnlyH264Encoder = h264Encoder;
+	const caps = options.admission.capabilities;
+	if (!pictureOnlyH264Encoder && caps.demuxers.includes('rawvideo') && caps.decoders.includes('rawvideo') && caps.muxers.includes('mp4')) {
+		for (const encoder of desktopVideoH264EncoderCandidates(options.admission, options.platform)) {
+			await assertIdentity(pair, options.digestExecutable);
+			try {
+				await verifyFormat('mp4', pair, options, inspectOutput, encoder, false);
+				pictureOnlyH264Encoder = encoder;
+			} catch (error) {
+				if (error instanceof ExternalFfmpegVideoVerificationIdentityError) throw error;
+				throwIfAborted(options.signal);
+			}
+			await assertIdentity(pair, options.digestExecutable);
+			if (pictureOnlyH264Encoder) break;
+		}
+	}
 	throwIfAborted(options.signal);
-	return Object.freeze({ schemaVersion: 1, formats: Object.freeze(formats), ...(h264Encoder ? { h264Encoder } : {}) });
+	return Object.freeze({ schemaVersion: 1, ...(pictureOnlyH264Encoder ? { pictureOnlyMp4: true as const, pictureOnlyH264Encoder } : {}), formats: Object.freeze(formats), ...(h264Encoder ? { h264Encoder } : {}) });
 }
 
 async function verifyFormat(
@@ -122,6 +139,7 @@ async function verifyFormat(
 	options: ExternalFfmpegVideoVerificationOptions,
 	inspectOutput: ExternalFfmpegVideoCanaryInspector,
 	h264Encoder: DesktopVideoH264Encoder,
+	hasAudio = true,
 ): Promise<void> {
 	await mkdir(options.scratchRoot, { recursive: true, mode: 0o700 });
 	const scratchDirectory = await mkdtemp(join(options.scratchRoot, `video-${format}-verification-`));
@@ -132,13 +150,13 @@ async function verifyFormat(
 		await chmod(scratchDirectory, 0o700);
 		throwIfAborted(options.signal);
 		const outputPath = join(scratchDirectory, `canary.${format}`);
-		const plan = canaryPlan(format);
+		const plan = canaryPlan(format, hasAudio);
 		const execution = createDesktopExternalFfmpegVideoWorkload(plan, { outputPath }, h264Encoder);
 		const process = launchExternalFfmpegVideoProcess({
 			executablePath: pair.executablePath,
 			arguments: guardExternalFfmpegVideoArguments(execution.ffmpegArguments, OUTPUT_LIMIT),
 			scratchDirectory,
-			hasAudio: true,
+			hasAudio,
 			signal: controller.signal,
 			environment: curatedExternalFfmpegVideoEnvironment(options.environment ?? processEnvironment()),
 			limits: Object.freeze({
@@ -153,7 +171,7 @@ async function verifyFormat(
 		try {
 			await Promise.all([
 				writeAndClose(process.videoInput, VIDEO_BYTES, controller.signal),
-				writeAndClose(process.audioInput!, AUDIO_BYTES, controller.signal),
+				...(hasAudio ? [writeAndClose(process.audioInput!, AUDIO_BYTES, controller.signal)] : []),
 				process.completion,
 			]);
 		} catch (error) {
@@ -173,6 +191,7 @@ async function verifyFormat(
 		throwIfAborted(options.signal);
 		await inspectOutput(Object.freeze({
 			format,
+			...(hasAudio ? {} : { pictureOnly: true as const }),
 			ffprobePath: pair.ffprobePath,
 			outputPath,
 			workingDirectory: scratchDirectory,
@@ -198,13 +217,13 @@ async function writeAndClose(
 	await closeExternalFfmpegVideoInput(stream, signal);
 }
 
-function canaryPlan(format: DesktopVideoCodecFormat): DesktopVideoCodecOperationPlan {
+function canaryPlan(format: DesktopVideoCodecFormat, hasAudio: boolean): DesktopVideoCodecOperationPlan {
 	return Object.freeze({
 		schemaVersion: 1, format, quality: 'balanced', width: 16, height: 16,
 		frameRate: Object.freeze({ num: 1, den: 1 }), frameCount: 1,
 		sampleRate: 48_000, durationFrames: 48_000,
-		videoInputBytes: VIDEO_BYTES.byteLength, audioInputBytes: AUDIO_BYTES.byteLength,
-		ringCapacityBytes: 4_096, audioRingCapacityBytes: 4_096,
+		videoInputBytes: VIDEO_BYTES.byteLength, audioInputBytes: hasAudio ? AUDIO_BYTES.byteLength : null,
+		ringCapacityBytes: 4_096, audioRingCapacityBytes: hasAudio ? 4_096 : null,
 		maximumOutputBytes: OUTPUT_LIMIT,
 	});
 }

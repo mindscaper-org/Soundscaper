@@ -235,6 +235,7 @@ export const COPY_BY_LOCALE = deepFreeze({
 		exportSection: 'Export',
 		audioOptionsSection: 'Audio options',
 		videoOptionsSection: 'Video options',
+		videoAudioCodec: 'Audio codec',
 		renderingSection: 'Rendering',
 		advancedOptions: 'Advanced options',
 		preferencesEditing: 'Editing',

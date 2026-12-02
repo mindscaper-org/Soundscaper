@@ -5,10 +5,12 @@ import { lstat, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, sep } from 'node:path';
 
 import { zipSync } from 'fflate';
+import { EXPECTED_ARCHIVE_KEYS, EXPECTED_SUPPORT_FILES } from './desktop-bundled-codec-source-inventory.mjs';
 
 import closureAdmission from '../../config/desktop-bundled-codec-corresponding-source.json' with { type: 'json' };
 import { validateDesktopBundledCodecBuildImports } from './desktop-bundled-codec-build-dependencies.mjs';
 import {
+	DESKTOP_BUNDLED_AC3_WASM,
 	DESKTOP_BUNDLED_FLAC_WASM,
 	DESKTOP_BUNDLED_LAME_WASM,
 	DESKTOP_BUNDLED_MPG123_WASM,
@@ -20,22 +22,10 @@ import {
 
 const CONFIG_PATH = 'config/desktop-bundled-codec-corresponding-source.json';
 const EXPECTED_CODEC_IDS = Object.freeze([
-	'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack',
-]);
-const EXPECTED_ARCHIVE_KEYS = Object.freeze({
-	flac: ['flac:archive:flac-1.5.0.tar.xz'],
-	lame: ['lame:archive:lame-4.0.tar.gz'],
-	mpg123: ['mpg123:archive:mpg123-1.33.7.tar.bz2', 'mpg123:detached-signature:mpg123-1.33.7.tar.bz2.sig', 'mpg123:signing-key:mpg123-1.33.7-signing-key.asc'],
-	opus: ['ogg:archive:libogg-1.3.6.tar.xz', 'opus:archive:opus-1.6.1.tar.gz'],
-	twolame: ['twolame:archive:twolame-0.4.0.tar.gz'],
-	vorbis: ['ogg:archive:libogg-1.3.6.tar.xz', 'vorbis:archive:libvorbis-1.3.7.tar.xz'],
-	wavpack: [],
-});
-const EXPECTED_SUPPORT_FILES = Object.freeze([
-	'scripts/lib/bundled-codec-source-input.mjs',
-	'scripts/lib/wavpack-wasm-toolchain.mjs',
+	'ac3', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack',
 ]);
 const RUNTIME_BY_CODEC = Object.freeze({
+	ac3: DESKTOP_BUNDLED_AC3_WASM,
 	flac: DESKTOP_BUNDLED_FLAC_WASM,
 	lame: DESKTOP_BUNDLED_LAME_WASM,
 	mpg123: DESKTOP_BUNDLED_MPG123_WASM,
