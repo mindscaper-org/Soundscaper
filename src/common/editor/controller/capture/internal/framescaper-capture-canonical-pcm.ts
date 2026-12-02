@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { FramescaperCaptureStreamManifestV1 } from '../../../framescaper-capture-session-manifest.ts';
+import { createPlanarPcmChunkCoalescer } from '../../../pcm-chunks.js';
 import type { OwnedAudioSourceWriter } from '../../../storage/source-write-repository.ts';
 import {
 	FRAMESCAPER_CAPTURE_PCM_MAXIMUM_GAP_FRAMES,
@@ -75,6 +76,12 @@ export async function writeFramescaperCapturePcmTimeline(
 	expected: Readonly<FramescaperCapturePcmTimeline>,
 	signal: AbortSignal | null,
 ): Promise<void> {
+	const writeOptions = signal ? { signal } : {};
+	const coalescer = createPlanarPcmChunkCoalescer({
+		chunkFrames: spool.chunkFrames,
+		signal: signal ?? undefined,
+		onChunk: (channels: Float32Array[]) => writer.write(channels, writeOptions),
+	});
 	let chunkCount = 0;
 	let capturedFrameCount = 0;
 	let insertedSilenceFrames = 0;
@@ -84,10 +91,10 @@ export async function writeFramescaperCapturePcmTimeline(
 		assertChunkTiming(chunk, chunkCount, spool.sampleRate, previousEndMicroseconds);
 		const timing = chunk.timing!;
 		if (chunkCount > 0 && timing.droppedFramesBefore > 0) {
-			await writeSilence(writer, spool, timing.droppedFramesBefore, signal);
 			insertedSilenceFrames = boundedGapSum(insertedSilenceFrames, timing.droppedFramesBefore);
+			await writeSilence(coalescer.writeOwned, spool, timing.droppedFramesBefore, signal);
 		}
-		await writer.write(chunk.channels, signal ? { signal } : {});
+		await coalescer.writeOwned(chunk.channels);
 		chunkCount += 1;
 		capturedFrameCount = exactSum(capturedFrameCount, chunk.frames, 'Capture PCM copied frame count');
 		previousEndMicroseconds = exactSum(
@@ -96,6 +103,7 @@ export async function writeFramescaperCapturePcmTimeline(
 			'Capture PCM copied presentation end',
 		);
 	}
+	await coalescer.finalize();
 	const outputFrameCount = exactSum(capturedFrameCount, insertedSilenceFrames, 'Capture PCM copied output frames');
 	if (chunkCount !== expected.chunkCount || capturedFrameCount !== expected.capturedFrameCount
 		|| insertedSilenceFrames !== expected.insertedSilenceFrames
@@ -132,7 +140,7 @@ function assertChunkTiming(
 }
 
 async function writeSilence(
-	writer: OwnedAudioSourceWriter,
+	write: (channels: Float32Array[]) => Promise<void>,
 	spool: RawPcmSpoolRecord,
 	frames: number,
 	signal: AbortSignal | null,
@@ -142,7 +150,7 @@ async function writeSilence(
 		throwIfAborted(signal);
 		const size = Math.min(remaining, spool.chunkFrames);
 		const channels = Array.from({ length: spool.channelCount }, () => new Float32Array(size));
-		await writer.write(channels, signal ? { signal } : {});
+		await write(channels);
 		remaining -= size;
 	}
 }

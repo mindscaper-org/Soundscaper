@@ -38,7 +38,7 @@ test('canonical PCM publication materializes an exact internal hole without shif
 		streams: [{
 			kind: 'raw-pcm', role: 'microphone', required: true,
 			streamId: 'microphone-stream', spoolId: 'microphone-spool', sourceId: 'microphone-source',
-			sampleRate: 8_000, channelCount: 2, chunkFrames: 8_000,
+			sampleRate: 8_000, channelCount: 2, chunkFrames: 4,
 		}],
 	});
 	await session.append({
@@ -75,11 +75,14 @@ test('canonical PCM publication materializes an exact internal hole without shif
 	assert.equal(publication.source.frameCount, 7);
 	assert.equal((await store.getSourceMetadata('microphone-source'))?.frameCount, 7);
 	const channels: number[][] = [[], []];
+	const chunkFrames: number[] = [];
 	for await (const chunk of store.readSourceChunks('microphone-source')) {
+		chunkFrames.push(chunk.channels[0]!.length);
 		for (let channel = 0; channel < channels.length; channel += 1) {
 			channels[channel]!.push(...chunk.channels[channel]!);
 		}
 	}
+	assert.deepEqual(chunkFrames, [4, 3], 'only the last stored PCM chunk may be short');
 	assert.deepEqual(channels, [
 		[0.25, 0.5, 0, 0, 0, 0.75, 1],
 		[-0.25, -0.5, 0, 0, 0, -0.75, -1],
