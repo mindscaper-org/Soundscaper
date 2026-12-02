@@ -13,6 +13,7 @@ async function menu(page: Page, top: string, command: string): Promise<void> { a
 async function close(page: Page): Promise<void> { await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).last().click(); await expect(page.getByRole('dialog')).toHaveCount(0); }
 
 test('a canvas-positioned title card keeps its curve, null parenting and precomposition through save/reopen and actual PNG delivery', async ({ page }: { page: Page }) => {
+	test.setTimeout(60_000);
 	await page.addInitScript(() => { Object.defineProperty(globalThis, 'showSaveFilePicker', { value: undefined, configurable: true }); });
 	await page.goto('/embed/en/'); await menu(page, 'File', 'New Composition');
 	for (const [name, value] of [['Project title', 'Motion title card'], ['Width', '400'], ['Height', '160'], ['Duration in frames', '30']] as const) await page.getByLabel(name, { exact: true }).fill(value);

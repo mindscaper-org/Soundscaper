@@ -17,7 +17,7 @@ function metadata(bytes: Uint8Array): { identity: { projectId: string; revisionD
 	}
 	throw new Error('Sequence metadata is missing.');
 }
-test('queue keeps pinned jobs across dialog close and project switches, then downloads and releases results', async ({ page }) => {
+test('queue keeps pinned jobs across dialog close and project switches, then downloads and releases results', async ({ page, browserName }) => {
 	test.setTimeout(60_000);
 	await page.addInitScript(() => { Object.defineProperty(globalThis, 'showSaveFilePicker', { value: undefined, configurable: true }); });
 	const downloads: Download[] = []; page.on('download', download => { downloads.push(download); });
@@ -30,12 +30,13 @@ test('queue keeps pinned jobs across dialog close and project switches, then dow
 	await render.getByRole('button', { name: 'Render', exact: true }).click(); await render.getByRole('button', { name: 'Close', exact: true }).last().click();
 	await menu(page, 'File', 'Render Queue'); const queue = page.getByRole('dialog', { name: 'Render Queue', exact: true });
 	await expect(queue.locator('[data-motion-render-job]')).toHaveCount(2); await expect(queue.getByRole('status')).toHaveText(['Completed', 'Completed'], { timeout: 30_000 });
-	await expect.poll(() => downloads.length).toBe(2); expect(downloads.map(download => download.suggestedFilename())).toEqual(['First pinned scene.tar', 'Second pinned scene.tar']);
+	const filenames = browserName === 'webkit' ? ['First_pinned_scene.tar', 'Second_pinned_scene.tar'] : ['First pinned scene.tar', 'Second pinned scene.tar'];
+	await expect.poll(() => downloads.length).toBe(2); expect(downloads.map(download => download.suggestedFilename())).toEqual(filenames);
 	const records = await Promise.all(downloads.map(async download => { const path = await download.path(); if (!path) throw new Error('Missing output.'); return metadata(await readFile(path)); }));
 	expect(records.map(record => record.frameCount)).toEqual([300, 2]); expect(records[0]!.identity.projectId).not.toBe(records[1]!.identity.projectId);
 	const first = queue.locator('[data-motion-render-job]').first(); await first.getByText('Submitted revision', { exact: true }).click();
 	await expect(first.locator('code')).toHaveText(records[0]!.identity.revisionDigest);
-	const again = page.waitForEvent('download'); await first.getByRole('button', { name: 'Download Again', exact: true }).click(); expect((await again).suggestedFilename()).toBe('First pinned scene.tar');
+	const again = page.waitForEvent('download'); await first.getByRole('button', { name: 'Download Again', exact: true }).click(); expect((await again).suggestedFilename()).toBe(filenames[0]);
 	await first.getByRole('button', { name: 'Remove Job', exact: true }).click(); await expect(queue.locator('[data-motion-render-job]')).toHaveCount(1);
 });
 

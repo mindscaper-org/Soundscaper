@@ -52,7 +52,7 @@ test('Motionscaper creates, edits, saves and reopens a composition through its m
 	await expect(page.locator('[data-motion-save-status]')).toHaveText('Unsaved changes');
 });
 
-test('Motionscaper imports and saves a portable .mscape copy without changing its composition', async ({ page }) => {
+test('Motionscaper imports and saves a portable .mscape copy without changing its composition', async ({ page, browserName }) => {
 	const project = createMotionscaperProject({ id: 'portable-project', compositionId: 'portable-comp', title: 'Portable animation',
 		width: 960, height: 540, frameRate: { num: 24000, den: 1001 }, durationFrames: 144 });
 	const archive = await exportMotionscaperArchive(project, () => null);
@@ -65,7 +65,7 @@ test('Motionscaper imports and saves a portable .mscape copy without changing it
 	const downloadPromise = page.waitForEvent('download');
 	await menu(page, 'File', 'Save Copy');
 	const download = await downloadPromise;
-	expect(download.suggestedFilename()).toBe('Portable animation.mscape');
+	expect(download.suggestedFilename()).toBe(browserName === 'webkit' ? 'Portable_animation.mscape' : 'Portable animation.mscape');
 	const bytes = await readFile(await download.path());
 	const copy = await importMotionscaperArchive(new Blob([bytes]), () => ({
 		writeAssetChunk: () => undefined, finishAsset: () => undefined,

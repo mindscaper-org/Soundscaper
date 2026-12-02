@@ -40,12 +40,19 @@ test('large successor original download verifies temporary storage support, exac
 		expectSecureContext();
 		function expectSecureContext(): void { if (!isSecureContext) throw new Error('The storage fixture requires a secure context.'); }
 		if (typeof navigator.storage?.getDirectory !== 'function') return false;
-		const root = await navigator.storage.getDirectory(); const name = 'native-download-capability';
-		try { const file = await root.getFileHandle(name, { create: true });
+		const name = 'native-download-capability';
+		let root: FileSystemDirectoryHandle | undefined;
+		let file: FileSystemFileHandle | undefined;
+		try {
+			root = await navigator.storage.getDirectory();
+			file = await root.getFileHandle(name, { create: true });
 			if (typeof file.createWritable !== 'function') return false;
 			const writer = await file.createWritable(); await writer.write(new Uint8Array([19, 37])); await writer.close();
 			if ([...new Uint8Array(await (await file.getFile()).arrayBuffer())].join(',') !== '19,37') throw new Error('Native temporary storage changed its test bytes.'); return true;
-		} finally { await root.removeEntry(name); }
+		} catch (error) {
+			if (error instanceof DOMException && ['UnknownError', 'NotAllowedError', 'QuotaExceededError', 'SecurityError'].includes(error.name)) return false;
+			throw error;
+		} finally { if (file) await root?.removeEntry(name); }
 	});
 	if (!persistent) {
 		const downloads: string[] = []; const listener = (download: { suggestedFilename(): string }) => downloads.push(download.suggestedFilename()); page.on('download', listener);

@@ -20,7 +20,7 @@ function tarEntries(bytes: Uint8Array): Map<string, Uint8Array> {
 	return entries;
 }
 
-test('File Render exports a pinned transparent PNG sequence with exact frame metadata and pixels', async ({ page }: { page: Page }) => {
+test('File Render exports a pinned transparent PNG sequence with exact frame metadata and pixels', async ({ page, browserName }) => {
 	await page.addInitScript(() => { Object.defineProperty(globalThis, 'showSaveFilePicker', { value: undefined, configurable: true }); });
 	await page.goto('/embed/en/');
 	await menu(page, 'File', 'New Composition');
@@ -38,7 +38,7 @@ test('File Render exports a pinned transparent PNG sequence with exact frame met
 	await expect(dialog.getByLabel('Output format', { exact: true })).toHaveValue('png');
 	const pending = page.waitForEvent('download');
 	await dialog.getByRole('button', { name: 'Render', exact: true }).click();
-	const download = await pending; expect(download.suggestedFilename()).toBe('Alpha render.tar');
+	const download = await pending; expect(download.suggestedFilename()).toBe(browserName === 'webkit' ? 'Alpha_render.tar' : 'Alpha render.tar');
 	const path = await download.path(); if (!path) throw new Error('Rendered download is unavailable.');
 	const entries = tarEntries(await readFile(path));
 	expect([...entries.keys()]).toEqual(['frames/frame000000000001.png', 'frames/frame000000000002.png', 'sequence.json']);

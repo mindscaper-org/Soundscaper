@@ -6,7 +6,7 @@ import { expect, test } from './audio-editor-test-fixtures.js';
 
 const routeRoot = '/__motionscaper-successor-migration__';
 
-test('successor menu upgrades an archive durably and downloads the retained original after reopen', async ({ page }) => {
+test('successor menu upgrades an archive durably and downloads the retained original after reopen', async ({ page, browserName }) => {
 	const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 	const bundled = await build({ stdin: { resolveDir: repositoryRoot, contents: `
 		import { createFramescaperSuccessorMigrationMenuItems } from './src/common/editor/ui/framescaper-successor-migration-menu.ts';
@@ -53,5 +53,5 @@ test('successor menu upgrades an archive durably and downloads the retained orig
 	expect(await readFile(path)).toEqual(original);
 	const upgraded = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download upgraded v2 archive' }).click();
-	expect((await upgraded).suggestedFilename()).toBe('Browser migration-v2.fscape');
+	expect((await upgraded).suggestedFilename()).toBe(browserName === 'webkit' ? 'Browser_migration-v2.fscape' : 'Browser migration-v2.fscape');
 });
