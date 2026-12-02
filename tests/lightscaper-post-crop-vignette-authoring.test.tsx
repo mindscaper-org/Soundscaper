@@ -90,9 +90,9 @@ for (const locale of ['en','de'] as const) {
 			controller={{actions:{video:{effects:actions}}}} copy={{...copy,chooseEffect:'Choose effect',addEffect:'Add effect'}} disabled={false} onError={(value:string)=>{error=value;}} />);
 		try {
 			const picker=mounted.dom.one('.dropdown');
-			await act(async()=>{reactProps(picker).onKeyDown?.({key:'Enter',preventDefault(){}});});
-			for(let n=0;n<VIDEO_EFFECT_TYPES.indexOf('post-crop-vignette-v1');n++) await act(async()=>{reactProps(picker).onKeyDown?.({key:'ArrowDown',preventDefault(){}});});
-			await act(async()=>{reactProps(picker).onKeyDown?.({key:'Enter',preventDefault(){}});});
+			await act(async()=>{reactProps(picker).onKeyDown?.({key:'Enter', nativeEvent: { isComposing: false }, preventDefault(){}});});
+			for(let n=0;n<VIDEO_EFFECT_TYPES.indexOf('post-crop-vignette-v1');n++) await act(async()=>{reactProps(picker).onKeyDown?.({key:'ArrowDown', nativeEvent: { isComposing: false }, preventDefault(){}});});
+			await act(async()=>{reactProps(picker).onKeyDown?.({key:'Enter', nativeEvent: { isComposing: false }, preventDefault(){}});});
 			const add=mounted.dom.container.querySelectorAll('button').find(row=>row.textContent==='Add effect');assert.ok(add);
 			await act(async()=>{reactProps(add).onClick?.({});await settle();});await mounted.render();
 			const input=mounted.dom.container.querySelectorAll('input').find(row=>row.getAttribute('aria-label')===`${copy.videoEffectExactValue}: ${copy.videoEffectPostCropVignetteAmount}`);assert.ok(input);

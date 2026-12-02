@@ -52,6 +52,7 @@ function originalPng(): Uint8Array<ArrayBuffer> {
  * its decoder routing, timing, FramePack bytes and native HDR source borrow all
  * execute unchanged. This Node fixture does not claim browser codec pixels. */
 function bitmapBoundary(beforeReturn?: () => Promise<void>) {
+	const retired = deferred<void>();
 	const keys = ['ImageDecoder', 'createImageBitmap', 'OffscreenCanvas'] as const;
 	const saved = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
 	const planes = new WeakMap<object, Uint8Array<ArrayBuffer>>(), bodies: Uint8Array<ArrayBuffer>[] = [];
@@ -73,11 +74,11 @@ function bitmapBoundary(beforeReturn?: () => Promise<void>) {
 		for (let at = 8; at < bytes.length;) { const length = view.getUint32(at), type = new TextDecoder().decode(bytes.subarray(at + 4, at + 8));
 			if (type === 'IDAT') chunks.push(bytes.subarray(at + 8, at + 8 + length)); at += length + 12; }
 		const row = inflateSync(Buffer.concat(chunks)); assert.equal(row[0], 0); assert.equal(row.length, 9);
-		const plane = new Uint8Array(row.subarray(1)), bitmap = { width: 2, height: 1, close() { closed++; plane.fill(0); } };
+		const plane = new Uint8Array(row.subarray(1)), bitmap = { width: 2, height: 1, close() { closed++; plane.fill(0); retired.resolve(); } };
 		planes.set(bitmap, plane); opened++; await beforeReturn?.(); return bitmap;
 	};
 	for (const [index, value] of [undefined, open, Canvas].entries()) Object.defineProperty(globalThis, keys[index]!, { configurable: true, value });
-	return { bodies, get opened() { return opened; }, get closed() { return closed; }, restore() {
+	return { bodies, retired: retired.promise, get opened() { return opened; }, get closed() { return closed; }, restore() {
 		for (const [index, key] of keys.entries()) { const descriptor = saved[index];
 			if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key); }
 	} };
@@ -127,15 +128,17 @@ test('pre-aborted default image import performs no Original read, browser decode
 	assert.deepEqual(bytes, before);
 });
 
-test('cancellation joins a held native bitmap result and closes it before refusing publication', async t => {
+test('cancellation refuses publication promptly and closes a late native bitmap result', async t => {
 	const entered = deferred<void>(), release = deferred<void>(), boundary = bitmapBoundary(async () => { entered.resolve(); await release.promise; });
 	t.after(() => boundary.restore());
 	const bytes = originalPng(), before = bytes.slice(), stop = new AbortController(), f = request(bytes, stop.signal), work = importImages(f.options);
 	try {
 		await entered.promise; stop.abort(Object.freeze({ cancelled: 'held browser result' }));
-		assert.equal(await remainsPending(work), true); assert.equal(boundary.closed, 0); assert.equal(f.publications.length, 0);
-		release.resolve(); const result = await work;
-		assert.equal(result.files[0]?.status, 'cancelled'); assert.equal(boundary.closed, 1); assert.equal(f.publications.length, 0);
+		assert.equal(await remainsPending(work), false);
+		const result = await work;
+		assert.equal(result.files[0]?.status, 'cancelled'); assert.equal(boundary.closed, 0); assert.equal(f.publications.length, 0);
+		release.resolve(); await boundary.retired;
+		assert.equal(boundary.closed, 1); assert.equal(f.publications.length, 0);
 		assert.deepEqual(bytes, before);
 	} finally { release.resolve(); await Promise.allSettled([work]); }
 });

@@ -94,9 +94,9 @@ test('actual Frames opted-in effect rack edits three polar wheels through the ow
 		disabled={false} onError={(value: string) => { error = value; }} />);
 	try {
 		const picker = mounted.dom.one('.dropdown');
-		await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', preventDefault() {} }); });
-		for (let n = 0; n < 20; n++) await act(async () => { reactProps(picker).onKeyDown?.({ key: 'ArrowDown', preventDefault() {} }); });
-		await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', preventDefault() {} }); });
+		await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} }); });
+		for (let n = 0; n < 20; n++) await act(async () => { reactProps(picker).onKeyDown?.({ key: 'ArrowDown', nativeEvent: { isComposing: false }, preventDefault() {} }); });
+		await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} }); });
 		const add = mounted.dom.container.querySelectorAll('button').find(value => value.textContent === 'Add effect'); assert.ok(add);
 		await act(async () => { reactProps(add).onClick?.({}); await settle(); }); await mounted.render();
 		assert.equal(error, ''); assert.equal(view(project).clips.find(row => row.id === 'video-clip')?.videoEffects?.[0]?.type, 'color-wheels-v1');

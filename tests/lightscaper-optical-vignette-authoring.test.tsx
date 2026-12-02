@@ -103,9 +103,9 @@ for (const locale of ['en', 'de'] as const) {
 		const control = () => { const input = mounted.dom.container.querySelectorAll('input').find(node => node.getAttribute('aria-label') === `${copy.videoEffectExactValue}: ${amount}`); assert.ok(input); return input; };
 		try {
 			const position = VIDEO_EFFECT_TYPES.indexOf(TYPE); assert.ok(position >= 0, 'The actual shared Frame rack must expose optical vignette.');
-			const picker = mounted.dom.one('.dropdown'); await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', preventDefault() {} }); });
-			for (let index = 0; index < position; index++) await act(async () => { reactProps(picker).onKeyDown?.({ key: 'ArrowDown', preventDefault() {} }); });
-			await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', preventDefault() {} }); });
+			const picker = mounted.dom.one('.dropdown'); await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} }); });
+			for (let index = 0; index < position; index++) await act(async () => { reactProps(picker).onKeyDown?.({ key: 'ArrowDown', nativeEvent: { isComposing: false }, preventDefault() {} }); });
+			await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} }); });
 			const add = mounted.dom.container.querySelectorAll('button').find(node => node.textContent === 'Add effect'); assert.ok(add);
 			await act(async () => { reactProps(add).onClick?.({}); await settle(); }); await mounted.render();
 			assert.equal(mounted.dom.one('[data-video-effect-type="optical-vignette-v1"]').querySelector('[role="checkbox"]')?.getAttribute('aria-label'), title);

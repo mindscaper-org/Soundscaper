@@ -40,8 +40,10 @@ test('mixed Source4 and legacy image previews charge all resident images under t
 test('native preview policy refuses aggregate output beyond 1 GiB and preserves the exact legacy 512 MiB ceiling', { timeout: 20_000 }, async () => {
 	const f = await createRawFrameFixtureCurrentV1(), legacy = editableImageFixture({ crop: false });
 	try {
-		assert.throws(() => bin(f.source, 12_000, 12_000), /1 GiB/u);
-		assert.throws(() => bin(legacy.source, 12_000, 12_000), /512 MiB/u);
+		const contexts = (source: Parameters<typeof bin>[0], count: number) =>
+			Array.from({ length: count }, () => ({ source, width: 4096, height: 4096 }));
+		assert.throws(() => filmstrip(contexts(f.source, 8)), /1 GiB/u);
+		assert.throws(() => filmstrip(contexts(legacy.source, 5)), /512 MiB/u);
 		const old = bin(legacy.source, 2, 2); assert.ok(old.totalBytes < 512n * 1024n * 1024n);
 	} finally { await f.close(); }
 });

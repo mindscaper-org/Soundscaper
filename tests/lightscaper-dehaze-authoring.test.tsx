@@ -89,9 +89,9 @@ for (const locale of ['en','de'] as const) {
 			controller={{actions:{video:{effects:actions}}}} copy={{...copy,chooseEffect:'Choose effect',addEffect:'Add effect'}} disabled={false} onError={(message:string)=>{error=message;}} />);
 		try {
 			const position = VIDEO_EFFECT_TYPES.indexOf('dehaze-v1'); assert.ok(position>=0);
-			const picker = mounted.dom.one('.dropdown'); await act(async()=>{reactProps(picker).onKeyDown?.({key:'Enter',preventDefault(){}});});
-			for(let n=0;n<position;n++) await act(async()=>{reactProps(picker).onKeyDown?.({key:'ArrowDown',preventDefault(){}});});
-			await act(async()=>{reactProps(picker).onKeyDown?.({key:'Enter',preventDefault(){}});});
+			const picker = mounted.dom.one('.dropdown'); await act(async()=>{reactProps(picker).onKeyDown?.({key:'Enter', nativeEvent: { isComposing: false }, preventDefault(){}});});
+			for(let n=0;n<position;n++) await act(async()=>{reactProps(picker).onKeyDown?.({key:'ArrowDown', nativeEvent: { isComposing: false }, preventDefault(){}});});
+			await act(async()=>{reactProps(picker).onKeyDown?.({key:'Enter', nativeEvent: { isComposing: false }, preventDefault(){}});});
 			const add = mounted.dom.container.querySelectorAll('button').find(row=>row.textContent==='Add effect'); assert.ok(add);
 			await act(async()=>{reactProps(add).onClick?.({});await settle();}); await mounted.render();
 			for(const [copyKey,value] of controls) { const row=mounted.dom.container.querySelectorAll('input').find(candidate=>candidate.getAttribute('aria-label')===`${copy.videoEffectExactValue}: ${copy[copyKey]}`); assert.ok(row,copyKey); await key(row,value); await mounted.render(); }

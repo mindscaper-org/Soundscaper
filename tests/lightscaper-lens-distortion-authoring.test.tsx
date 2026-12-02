@@ -106,9 +106,9 @@ for (const locale of ['en', 'de'] as const) {
 		try {
 			const position = VIDEO_EFFECT_TYPES.indexOf(TYPE); assert.ok(position >= 0, 'The real shared Frame rack must expose manual lens distortion.');
 			const picker = mounted.dom.one('.dropdown');
-			await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', preventDefault() {} }); });
-			for (let index = 0; index < position; index++) await act(async () => { reactProps(picker).onKeyDown?.({ key: 'ArrowDown', preventDefault() {} }); });
-			await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', preventDefault() {} }); });
+			await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} }); });
+			for (let index = 0; index < position; index++) await act(async () => { reactProps(picker).onKeyDown?.({ key: 'ArrowDown', nativeEvent: { isComposing: false }, preventDefault() {} }); });
+			await act(async () => { reactProps(picker).onKeyDown?.({ key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} }); });
 			const add = mounted.dom.container.querySelectorAll('button').find(node => node.textContent === 'Add effect'); assert.ok(add);
 			await act(async () => { reactProps(add).onClick?.({}); await settle(); }); await mounted.render();
 			assert.equal(mounted.dom.one('[data-video-effect-type="lens-distortion-v1"]').querySelector('[role="checkbox"]')?.getAttribute('aria-label'), title);

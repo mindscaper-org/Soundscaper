@@ -45,7 +45,7 @@ for (const locale of ['en', 'de'] as const) test(`${locale}: the existing opted-
 	assert.ok(copy.videoEffectCubeLutProfile);
 	const mounted = await mountPhotoImportUi(() => <VideoEffectRack clip={view(project).clips.find(row => row.id === 'video-clip')}
 		controller={controller} copy={copy} disabled={false} onError={(value: string) => { error = value; }} />);
-	const key = async (name: string) => { await act(async () => { reactProps(mounted.dom.one('.dropdown')).onKeyDown?.({ key: name, preventDefault() {} }); }); };
+	const key = async (name: string) => { await act(async () => { reactProps(mounted.dom.one('.dropdown')).onKeyDown?.({ key: name, nativeEvent: { isComposing: false }, preventDefault() {} }); }); };
 	try {
 		await key('Enter');
 		for (let index = 0; index < VIDEO_EFFECT_TYPES_V2.indexOf('cube-lut-profile-v1'); index++) await key('ArrowDown');
