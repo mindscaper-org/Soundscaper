@@ -17,6 +17,7 @@ import { getMemoryDatabase } from '../src/common/editor/storage/memory-backend.t
 import type { StorageRepositoryPort } from '../src/common/editor/storage/repository-port.ts';
 import { assistanceWorkflowFixture } from './helpers/assistance-workflow-fixture.ts';
 import { createAssistanceSemanticSearchMenuSourceV1 } from '../src/common/editor/assistance/semantic-search-runtime-v1.ts';
+import { semanticIndexProjectSha256 } from '../src/common/editor/assistance/semantic-index-project-sha256.ts';
 
 const PROJECT_IDENTITY = Object.freeze({ schemaFamily: 'framescaper' as const, schemaVersion: 1 as const });
 
@@ -80,17 +81,39 @@ test('semantic custody treats stale, deleted, or semantically corrupt records as
 	}, new AbortController().signal), null);
 });
 
+test('a project content digest reopens an index across desktop revision renumbering', async () => {
+	const repository = derivativeRepository();
+	const project = { ...PROJECT_IDENTITY, id: 'project-a', revision: 8, tracks: [{ id: 'track-a' }] };
+	const projectSha256 = semanticIndexProjectSha256(project);
+	const reopenedSha256 = semanticIndexProjectSha256({ ...project, revision: 2,
+		view: { scrollFrame: 10 }, selection: { playheadFrame: 200 }, updatedAt: '2026-12-02T00:00:00Z' });
+	assert.equal(reopenedSha256, projectSha256);
+	const changedSha256 = semanticIndexProjectSha256({ ...project, tracks: [{ id: 'track-b' }] });
+	const workflow = assistanceWorkflowFixture();
+	await repository.save(workflow, 'embeddings', payload('transcript', [[1, 0]], [{
+		resultId: 'chunk:0', timelineFrame: 10, label: 'hello',
+	}], [], 'source-a', projectSha256));
+	const custody = createLocalAssistanceSemanticIndexCustodyV1(repository);
+	const authority = { ...PROJECT_IDENTITY, projectId: 'project-a', projectRevision: 2 };
+	const signal = new AbortController().signal;
+	assert.ok(await custody.loadAuthenticated(authority, signal, reopenedSha256));
+	assert.equal(await custody.loadAuthenticated({ ...authority, projectRevision: 8 }, signal, changedSha256), null);
+});
+
 function payload(
 	provider: 'transcript' | 'visual',
 	vectors: readonly (readonly number[])[],
 	rows: readonly Readonly<{ resultId: string; timelineFrame: number; label: string }>[],
 	ocr: readonly Readonly<{ resultId: string; timelineFrame: number; label: string }>[],
 	sourceId = 'source-a',
+	projectSha256?: string,
 ) {
 	return { mediaType: ASSISTANCE_SEMANTIC_DERIVATIVE_MEDIA_TYPE,
+		...(projectSha256 === undefined ? {} : { projectSha256 }),
 		bytes: createAssistanceSemanticDerivativeBundleV1({
 			provider, ...PROJECT_IDENTITY,
 			projectId: 'project-a', projectRevision: 8, sequenceId: 'sequence-a',
+			...(projectSha256 === undefined ? {} : { projectSha256 }),
 			sourceId, matrix: createAssistanceEmbeddingMatrixV1({ dimensions: 2, vectors }),
 			rows, ocr,
 		}) };

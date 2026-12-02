@@ -12,6 +12,7 @@ import { createLocalAssistanceSemanticIndexCustodyV1 } from
 import type { AssistanceDerivativeRepositoryPort } from
 	'../storage/deferred-assistance-derivative-repository.ts';
 import { resolveLocalAssistanceBridge } from '../assistance/local-assistance-bridge.ts';
+import { semanticIndexProjectSha256 } from '../assistance/semantic-index-project-sha256.ts';
 
 export function createLocalAssistanceSemanticSearchSourceV1(options: Readonly<{
 	readonly bridgeScope: unknown;
@@ -25,6 +26,7 @@ export function createLocalAssistanceSemanticSearchSourceV1(options: Readonly<{
 	return createAssistanceSemanticSearchMenuSourceV1({
 		sessions: bridge.semanticSearch,
 		custody: createLocalAssistanceSemanticIndexCustodyV1(options.repository),
+		projectSha256: semanticIndexProjectSha256,
 	});
 }
 

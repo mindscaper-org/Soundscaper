@@ -174,7 +174,7 @@ export class AssistanceDerivativeRepository {
 			throw new TypeError('An assistance derivative batch guard must be callable.');
 		}
 		const records = entries.map(({ kind, payload }) => createAssistanceDerivativeRecord(
-			createAssistanceDerivativeIdentityV1(workflow, kind), payload, this.#timestamp(),
+			createAssistanceDerivativeIdentityV1(workflow, kind, payload?.projectSha256), payload, this.#timestamp(),
 		));
 		for (const record of records) assertFits(record.payloadByteLength, this.#limits);
 		const protectedKeys = new Set(records.map(({ key }) => key));

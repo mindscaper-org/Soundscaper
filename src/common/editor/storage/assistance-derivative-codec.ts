@@ -49,6 +49,7 @@ export interface AssistanceDerivativeIdentityV1 {
 export interface AssistanceDerivativePayloadV1 {
 	readonly mediaType: string;
 	readonly bytes: Uint8Array;
+	readonly projectSha256?: string;
 }
 
 export interface AssistanceDerivativeBatchEntryV1 {
@@ -98,15 +99,22 @@ const UTF8 = new TextEncoder();
  * excluded; exact source/timing/settings/recipe/model authority remains bound.
  * Accepted Reframe paths additionally bind their publication-base revision so
  * distinct reviewed user crop edits never collide under one immutable key.
+ * Content-bound semantic indexes include their project digest and the revision
+ * recorded in their bundle to keep older cache records independently readable.
  */
 export function createAssistanceDerivativeIdentityV1(
 	workflowValue: unknown,
 	kindValue: unknown,
+	projectSha256?: string,
 ): AssistanceDerivativeIdentityV1 {
 	const workflow = validateAssistanceWorkflow(workflowValue);
 	const kind = assistanceDerivativeKind(kindValue);
 	const projectScopeSha256 = projectScope(workflow.fence.projectId);
-	const descriptor = identityDescriptor(workflow, kind);
+	if (projectSha256 !== undefined && ((kind !== 'embeddings' && kind !== 'visual-index')
+		|| typeof projectSha256 !== 'string' || !SHA256.test(projectSha256))) {
+		throw new TypeError('An assistance derivative project digest requires a semantic index.');
+	}
+	const descriptor = identityDescriptor(workflow, kind, projectSha256);
 	const identitySha256 = digestBytes(UTF8.encode(JSON.stringify(descriptor)));
 	return Object.freeze({
 		derivativeVersion: ASSISTANCE_DERIVATIVE_SCHEMA_VERSION,
@@ -142,7 +150,7 @@ export function createAssistanceDerivativeRecord(
 	now: number,
 ): AssistanceDerivativeRecordV1 {
 	if (!payloadValue || typeof payloadValue !== 'object' || Array.isArray(payloadValue)
-		|| Object.keys(payloadValue).length !== 2
+		|| Object.keys(payloadValue).length !== (Object.hasOwn(payloadValue, 'projectSha256') ? 3 : 2)
 		|| !Object.hasOwn(payloadValue, 'mediaType') || !Object.hasOwn(payloadValue, 'bytes')) {
 		throw new TypeError('An assistance derivative payload must use its exact schema.');
 	}
@@ -358,7 +366,7 @@ export function assistanceDerivativeTimestamp(value: unknown): number {
 	return timestamp;
 }
 
-function identityDescriptor(workflow: AssistanceWorkflowV1, kind: AssistanceDerivativeKind): unknown {
+function identityDescriptor(workflow: AssistanceWorkflowV1, kind: AssistanceDerivativeKind, projectSha256?: string): unknown {
 	const fence = workflow.fence;
 	return {
 		derivativeVersion: ASSISTANCE_DERIVATIVE_SCHEMA_VERSION,
@@ -366,6 +374,7 @@ function identityDescriptor(workflow: AssistanceWorkflowV1, kind: AssistanceDeri
 		schemaVersion: fence.schemaVersion,
 		projectId: fence.projectId,
 		...(kind === 'reframe-path' ? { projectRevision: fence.revision } : {}),
+		...(projectSha256 === undefined ? {} : { projectSha256, indexRevision: fence.revision }),
 		sequenceId: fence.sequenceId,
 		workflowId: workflow.workflowId,
 		kind,

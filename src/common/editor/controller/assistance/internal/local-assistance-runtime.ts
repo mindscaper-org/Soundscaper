@@ -285,7 +285,7 @@ export function createLocalAssistancePreparationRuntime(
 					outcome: 'unsupported' as const, workflowId: workflow.workflowId,
 					reason: 'workflow-publication-unavailable' as const,
 				});
-				const outcome = await publishLocalAssistanceGuidedIndex({ workflow,
+				const outcome = await publishLocalAssistanceGuidedIndex({ workflow, project: dependencies.getProject(),
 					review: request.reviewedResult, selectedChoiceIds: request.selectedChoiceIds,
 					readOutput: request.readOutput, repository: dependencies.assistanceDerivativeRepository,
 					resolveCurrentFence: publicationFenceResolver.resolveCurrentFence,

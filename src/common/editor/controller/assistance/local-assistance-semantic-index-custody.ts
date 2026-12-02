@@ -41,6 +41,7 @@ export function createLocalAssistanceSemanticIndexCustodyV1(
 	return Object.freeze({ async loadAuthenticated(
 		authorityValue: AssistanceSemanticSearchProjectAuthorityV1,
 		signal: AbortSignal,
+		projectSha256?: string,
 	) {
 		const authority = projectAuthority(authorityValue);
 		if (!signal || typeof signal.throwIfAborted !== 'function') {
@@ -49,7 +50,7 @@ export function createLocalAssistanceSemanticIndexCustodyV1(
 		signal.throwIfAborted();
 		const records = await repository.listProject(authority.projectId, KINDS);
 		signal.throwIfAborted();
-		const candidates = records.flatMap((record) => candidate(record, authority));
+		const candidates = records.flatMap((record) => candidate(record, authority, projectSha256));
 		if (candidates.length === 0) return null;
 		candidates.sort(newestFirst);
 		const sequenceId = candidates[0]!.bundle.sequenceId;
@@ -93,16 +94,19 @@ export function createLocalAssistanceSemanticIndexCustodyV1(
 function candidate(
 	record: AssistanceDerivativeRecordV1,
 	authority: AssistanceSemanticSearchProjectAuthorityV1,
+	projectSha256?: string,
 ): readonly Candidate[] {
 	try {
 		if (record.schemaFamily !== authority.schemaFamily
 			|| record.schemaVersion !== authority.schemaVersion
 			|| record.mediaType !== ASSISTANCE_SEMANTIC_DERIVATIVE_MEDIA_TYPE) return [];
 		const bundle = reviewAssistanceSemanticDerivativeBundleV1(record.bytes);
+		const currentProject = bundle.projectSha256 === undefined
+			? bundle.projectRevision === authority.projectRevision : bundle.projectSha256 === projectSha256;
 		if (bundle.schemaFamily !== authority.schemaFamily
 			|| bundle.schemaVersion !== authority.schemaVersion
 			|| bundle.projectId !== authority.projectId
-			|| bundle.projectRevision !== authority.projectRevision
+			|| !currentProject
 			|| record.kind === 'embeddings' && bundle.provider !== 'transcript'
 			|| record.kind === 'visual-index' && bundle.provider !== 'visual') return [];
 		return [Object.freeze({ record, bundle })];

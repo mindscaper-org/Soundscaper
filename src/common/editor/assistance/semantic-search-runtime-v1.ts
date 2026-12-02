@@ -65,6 +65,7 @@ export interface AssistanceAuthenticatedSemanticIndexCustodyPortV1 {
 	loadAuthenticated(
 		authority: AssistanceSemanticSearchProjectAuthorityV1,
 		signal: AbortSignal,
+		projectSha256?: string,
 	): Promise<unknown>;
 }
 
@@ -76,6 +77,7 @@ export interface AssistanceSemanticSearchMenuSessionV1 {
 export interface AssistanceSemanticSearchMenuSourceV1 {
 	open(
 		authority: AssistanceSemanticSearchProjectAuthorityV1,
+		project?: unknown,
 	): Promise<AssistanceSemanticSearchMenuSessionV1>;
 }
 
@@ -95,6 +97,7 @@ export class AssistanceSemanticSearchUnavailableError extends Error {
 export function createAssistanceSemanticSearchMenuSourceV1(options: Readonly<{
 	readonly sessions: AssistanceSemanticSearchSessionPortV1;
 	readonly custody: AssistanceAuthenticatedSemanticIndexCustodyPortV1;
+	readonly projectSha256?: (project: unknown) => string;
 	readonly now?: () => number;
 }>): AssistanceSemanticSearchMenuSourceV1 {
 	if (!options || typeof options !== 'object' || !options.sessions
@@ -103,14 +106,16 @@ export function createAssistanceSemanticSearchMenuSourceV1(options: Readonly<{
 		|| typeof options.sessions.revoke !== 'function'
 		|| typeof options.sessions.embedInstalledQuery !== 'function' || !options.custody
 		|| typeof options.custody.loadAuthenticated !== 'function'
+		|| options.projectSha256 !== undefined && typeof options.projectSha256 !== 'function'
 		|| options.now !== undefined && typeof options.now !== 'function') {
 		throw new TypeError('Semantic-search menu activation requires exact session, custody, and model ports.');
 	}
 	const now = options.now ?? Date.now;
-	return Object.freeze({ async open(authorityValue: AssistanceSemanticSearchProjectAuthorityV1) {
+	return Object.freeze({ async open(authorityValue: AssistanceSemanticSearchProjectAuthorityV1, project?: unknown) {
 		const authority = projectAuthority(authorityValue);
 		const opening = new AbortController();
-		const custodyValue = await options.custody.loadAuthenticated(authority, opening.signal);
+		const projectSha256 = project === undefined ? undefined : options.projectSha256?.(project);
+		const custodyValue = await options.custody.loadAuthenticated(authority, opening.signal, projectSha256);
 		if (custodyValue === null) {
 			throw new AssistanceSemanticSearchUnavailableError(
 				'index-unavailable',

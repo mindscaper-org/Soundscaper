@@ -46,7 +46,7 @@ export function useWorkspaceAssistanceSearchRuntime({ project, source }) {
 		void Promise.resolve().then(() => source.open({
 			schemaFamily: project.schemaFamily, schemaVersion: project.schemaVersion,
 			projectId: project.id, projectRevision: project.revision,
-		})).then((session) => {
+		}, project)).then((session) => {
 			if (openingRef.current !== ownedOpening) {
 				void session.dispose().catch(() => undefined);
 				return undefined;
