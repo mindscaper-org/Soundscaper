@@ -163,7 +163,10 @@ export async function runAdvancedWorkflow(page: Page, editor: Locator, workflowI
 	await dialog.getByRole('combobox', { name: 'Operation', exact: true }).selectOption(operation);
 	if (operation === 'shot-detection') await dialog.getByRole('radio', { name: 'Accurate · TransNetV2', exact: true }).check();
 	await dialog.getByRole('button', { name: /^(Analyze|Apply|Generate)$/u }).click();
-	await expect(dialog.getByText('A validated local result is available.', { exact: true })).toBeVisible({ timeout: INFERENCE_TIMEOUT });
+	const result = dialog.getByText('A validated local result is available.', { exact: true });
+	const failure = dialog.getByRole('alert');
+	await expect(result.or(failure)).toBeVisible({ timeout: INFERENCE_TIMEOUT });
+	if (await failure.isVisible()) throw new Error(`${workflowId} failed: ${await failure.innerText()}`);
 	await dialog.getByRole('button', { name: 'Review result', exact: true }).click();
 	await expect(dialog.getByText(/\d+ validated outputs/u)).toBeVisible();
 	await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
