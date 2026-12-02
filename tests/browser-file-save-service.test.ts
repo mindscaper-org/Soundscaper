@@ -79,3 +79,10 @@ test('invalid purpose and already cancelled saves never invoke a picker or initi
 	await assert.rejects(service.saveFile({ purpose: 'project', useFileSystemAccess: true, blob: new Blob(), signal }), { name: 'AbortError' });
 	assert.equal(picks, 0);
 });
+
+test('a repaired Audacity copy can reserve a browser download target', async () => {
+	const service = createBrowserFileSaveService({ scope: {} });
+	assert.deepEqual(await service.chooseSaveTarget({ purpose: 'audacity-recovery', suggestedName: 'Session (Recovered).aup3' }), {
+		browserDownload: true, name: 'Session (Recovered).aup3',
+	});
+});
