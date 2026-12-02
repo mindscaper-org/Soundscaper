@@ -75,7 +75,7 @@ export async function withPhotoFramescaperHandoffReadForProfileV1<Result>(profil
 			const extension = createFramescaperScapeProjectAssetExtension(PROFILE);
 			const envelope = await readScapeArchiveEnvelope(entries, { maximumExpandedBytes: maximumArchive }, signal, extension.assetKinds);
 			check(signal); verifyScapeAssetBytes(new TextEncoder().encode(envelope.projectText), envelope.manifest.project, 'Frame project document');
-			const admitted = loadScapeProjectDocument(envelope.projectText, envelope.manifest.project, {
+			const admitted = loadScapeProjectDocument(envelope.projectDocument, envelope.manifest.project, {
 				currentProjectSchemaFamily: 'framescaper', currentProjectSchemaVersion: 1, loadProject: value => loadFramescaperProject(PROFILE, value),
 			});
 			if (admitted.readOnly) throw new RangeError('Photo editable archive requires a current Frame project.');
@@ -264,7 +264,7 @@ export async function inspectPhotoFramescaperHandoffSourcesForProfileV1(profile:
 			const extension = createFramescaperScapeProjectAssetExtension(PROFILE);
 			const envelope = await readScapeArchiveEnvelope(entries, { maximumExpandedBytes: maximumArchive }, signal, extension.assetKinds);
 			check(signal); verifyScapeAssetBytes(new TextEncoder().encode(envelope.projectText), envelope.manifest.project, 'Frame project document');
-			const admitted = loadScapeProjectDocument(envelope.projectText, envelope.manifest.project, {
+			const admitted = loadScapeProjectDocument(envelope.projectDocument, envelope.manifest.project, {
 				currentProjectSchemaFamily: 'framescaper', currentProjectSchemaVersion: 1, loadProject: project => loadFramescaperProject(PROFILE, project),
 			});
 			if (admitted.readOnly) throw new RangeError('Photo editable archive requires a current Frame project.');
