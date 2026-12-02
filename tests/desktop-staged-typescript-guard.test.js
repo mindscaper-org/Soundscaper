@@ -16,6 +16,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { createBundledAudioCodecRuntimeManifest } from '../desktop/bundled-audio-codec-runtime-payload.mjs';
 import {
 	DESKTOP_RUNTIME_PACKAGE_IMPORTS,
 	stageDesktopApplicationSources,
@@ -137,6 +138,7 @@ test('the staged desktop tree carries no TypeScript specifier and resolves every
 async function assertRuntimeReachability({
 	productId, applicationDesktopRoot, runtimeRoot, stagedRuntime,
 }) {
+	await createBundledAudioCodecRuntimeManifest({ desktopRoot: applicationDesktopRoot });
 	const [completeRuntimeFiles, stagedFiles] = await Promise.all([
 		listFilesRecursively(runtimeRoot), listFilesRecursively(applicationDesktopRoot),
 	]);

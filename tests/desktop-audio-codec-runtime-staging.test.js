@@ -37,6 +37,7 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/bounded-regular-file.js',
 	'desktop/bundled-audio-codec-composite-provider.js',
 	'desktop/bundled-audio-codec-helper-configuration.js',
+	'desktop/bundled-audio-codec-inventory.js',
 	'desktop/bundled-audio-codec-helper-process.js',
 	'desktop/bundled-audio-codec-identity.js',
 	'desktop/bundled-audio-codec-isolated-runtime.js',
@@ -116,6 +117,9 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/wma/wma-asf.js',
 	'src/common/editor/wma/wma-browser-payload.js',
 	'src/common/editor/wma/wma-codec.js',
+	'src/common/editor/aac-export-profile.js',
+	'src/common/editor/iso-audio-presentation-edit.js',
+	'src/common/editor/iso-box-reader.js',
 	'src/common/editor/wma/wma-export-profile.js',
 	'src/common/editor/wma/wma-output-validation.js',
 	'src/common/editor/wma/wma-payload-evidence.js',
@@ -143,7 +147,7 @@ test('desktop codec runtime inventory closes over both main audio entry points',
 	const configuration = JSON.parse(await readFile(resolve(ROOT, 'config/typescript/tsconfig.desktop-runtime.json'), 'utf8'));
 	const included = new Set(configuration.include);
 	for (const file of AUDIO_CODEC_RUNTIME_FILES.filter((name) => name.startsWith('desktop/'))) {
-		assert.equal(included.has(`../../${file.replace(/\.js$/u, '.ts')}`), true, file);
+		assert.ok(included.has(`../../${file}`) || included.has(`../../${file.replace(/\.js$/u, '.ts')}`), file);
 	}
 });
 

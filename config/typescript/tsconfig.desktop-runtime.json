@@ -76,6 +76,7 @@
 		"../../desktop/audio-codec-stream-helper.ts",
 		"../../desktop/desktop-audio-stream-contract.ts",
 		"../../desktop/bundled-audio-codec-helper-configuration.ts",
+		"../../desktop/bundled-audio-codec-inventory.js",
 		"../../desktop/bundled-audio-codec-helper-process.ts",
 		"../../desktop/bundled-audio-codec-identity.ts",
 		"../../desktop/bundled-audio-codec-isolated-runtime.ts",
