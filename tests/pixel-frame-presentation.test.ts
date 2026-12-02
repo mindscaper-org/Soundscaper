@@ -223,7 +223,20 @@ test('omitted native attributes require a cleared transparent alpha probe and an
 	}
 });
 
-function canvasFixture(options: Readonly<{ copyImageData?: boolean; alpha?: boolean; colorSpace?: string; failPaint?: boolean; cancelPaint?: boolean; cancel?: AbortController; legacy?: boolean; readsColorSpace?: boolean; lazyOpaque?: boolean }> = {}) {
+test('a context that reports sRGB but omits alpha qualifies only with a transparent readback', () => {
+	for (const alpha of [false, true]) {
+		const fixture = canvasFixture({ legacy: true, reportsColorSpace: true, readsColorSpace: true, alpha });
+		try {
+			const paint = () => paintPixelFrameCanvasV1(fixture.canvas, { descriptor: descriptor(), pixels: Uint8Array.from(PIXELS) }, { limits: LIMITS });
+			if (alpha) assert.deepEqual(paint(), { byteLength: 24, width: 2, height: 3 });
+			else assert.throws(paint, /alpha/iu);
+			assert.ok(fixture.events().includes('read-alpha'));
+			assert.deepEqual(fixture.scratch(), []);
+		} finally { fixture.restore(); }
+	}
+});
+
+function canvasFixture(options: Readonly<{ copyImageData?: boolean; alpha?: boolean; colorSpace?: string; failPaint?: boolean; cancelPaint?: boolean; cancel?: AbortController; legacy?: boolean; reportsColorSpace?: boolean; readsColorSpace?: boolean; lazyOpaque?: boolean }> = {}) {
 	const prior = new Map<string, PropertyDescriptor | undefined>();
 	const events: string[] = []; let painted: number[] = [], image: { readonly data: Uint8ClampedArray } | undefined, view: Uint8ClampedArray | undefined;
 	const scratch: FakeCanvas[] = [];
@@ -236,7 +249,10 @@ function canvasFixture(options: Readonly<{ copyImageData?: boolean; alpha?: bool
 	}
 	class FakeContext {
 		#cleared = false;
-		getContextAttributes() { return options.legacy ? { desynchronized: false, willReadFrequently: false } : { alpha: options.alpha ?? true, colorSpace: options.colorSpace ?? 'srgb' }; }
+		getContextAttributes() {
+			if (!options.legacy) return { alpha: options.alpha ?? true, colorSpace: options.colorSpace ?? 'srgb' };
+			return { desynchronized: false, willReadFrequently: false, ...(options.reportsColorSpace ? { colorSpace: 'srgb' } : {}) };
+		}
 		clearRect(x: number, y: number, width: number, height: number) {
 			assert.deepEqual([x, y, width, height], [0, 0, 1, 1]); events.push('clear-alpha'); this.#cleared = true;
 		}

@@ -25,10 +25,10 @@ export function paintPixelFrameCanvasV1(canvas: HTMLCanvasElement, frameValue: P
 		const context = Reflect.apply(HTMLCanvasElement.prototype.getContext, canvas, ['2d', { alpha: true, colorSpace: 'srgb' }]) as CanvasRenderingContext2D | null;
 		if (!context || typeof CanvasRenderingContext2D.prototype.getContextAttributes !== 'function') throw new RangeError('A qualified native RGBA canvas context is unavailable.');
 		const attributes = Reflect.apply(CanvasRenderingContext2D.prototype.getContextAttributes, context, []) as CanvasRenderingContext2DSettings;
-		if (attributes.alpha !== true || attributes.colorSpace !== 'srgb') {
-			if (Object.hasOwn(attributes, 'alpha') || Object.hasOwn(attributes, 'colorSpace')) throw new RangeError('Pixel canvas requires straight-alpha encoded sRGB presentation.');
-			qualifyLegacyContext(canvas, context, geometry, check);
-		}
+		if ((Object.hasOwn(attributes, 'alpha') && attributes.alpha !== true)
+			|| (Object.hasOwn(attributes, 'colorSpace') && attributes.colorSpace !== 'srgb')) throw new RangeError('Pixel canvas requires straight-alpha encoded sRGB presentation.');
+		if (attributes.colorSpace !== 'srgb') qualifyLegacyColorSpace(canvas, check);
+		if (attributes.alpha !== true) qualifyNativeAlpha(context, geometry, check);
 		const view = new Uint8ClampedArray(frame.pixels.buffer, frame.pixels.byteOffset, frame.pixels.byteLength);
 		const image = new ImageData(view, plan.descriptor.width, plan.descriptor.height, { colorSpace: 'srgb' });
 		if (image.data.buffer !== view.buffer || image.data.byteOffset !== view.byteOffset || image.data.byteLength !== view.byteLength) throw new RangeError('Native ImageData must alias the admitted pixel backing.');
@@ -49,15 +49,13 @@ export function paintPixelFrameCanvasV1(canvas: HTMLCanvasElement, frameValue: P
 export function clearPixelFrameCanvasV1(canvas: HTMLCanvasElement): void { canvasGeometry(canvas).clear(); }
 
 /** Missing declarations qualify only when native creation ignores the newer color-space member. */
-function qualifyLegacyContext(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D, target: ReturnType<typeof canvasGeometry>, check: () => void): void {
-	const clearRect = CanvasRenderingContext2D.prototype.clearRect;
-	if (typeof Node === 'undefined' || typeof Document === 'undefined' || typeof clearRect !== 'function' || typeof CanvasRenderingContext2D.prototype.getImageData !== 'function') throw new RangeError('Legacy default-sRGB canvas qualification is unavailable.');
+function qualifyLegacyColorSpace(canvas: HTMLCanvasElement, check: () => void): void {
+	if (typeof Node === 'undefined' || typeof Document === 'undefined') throw new RangeError('Legacy default-sRGB canvas qualification is unavailable.');
 	const owner = Object.getOwnPropertyDescriptor(Node.prototype, 'ownerDocument')?.get;
 	if (!owner) throw new RangeError('Legacy default-sRGB canvas ownership is unavailable.');
 	const document = Reflect.apply(owner, canvas, []) as Document;
 	const probe = Reflect.apply(Document.prototype.createElement, document, ['canvas']) as HTMLCanvasElement;
 	const scratch = canvasGeometry(probe);
-	let pixels: Uint8ClampedArray | undefined;
 	try {
 		scratch.clear(); check();
 		let observed = false;
@@ -65,16 +63,24 @@ function qualifyLegacyContext(canvas: HTMLCanvasElement, context: CanvasRenderin
 		const fresh = Reflect.apply(HTMLCanvasElement.prototype.getContext, probe, ['2d', settings]) as CanvasRenderingContext2D | null;
 		if (!fresh || observed) throw new RangeError('Missing native canvas color-space declarations are ambiguous.');
 		check();
-		// Force backing initialization before observing alpha on a legacy context.
+	} finally { scratch.clear(); }
+}
+
+function qualifyNativeAlpha(context: CanvasRenderingContext2D, target: ReturnType<typeof canvasGeometry>, check: () => void): void {
+	const { clearRect, getImageData } = CanvasRenderingContext2D.prototype;
+	if (typeof clearRect !== 'function' || typeof getImageData !== 'function') throw new RangeError('Native canvas alpha qualification is unavailable.');
+	let pixels: Uint8ClampedArray | undefined;
+	try {
+		// Force backing initialization before observing alpha on the context.
 		// The sole nonzero probe backing and its read buffer are four bytes each.
 		target.resize(1, 1);
 		Reflect.apply(clearRect, context, [0, 0, 1, 1]);
-		pixels = (Reflect.apply(CanvasRenderingContext2D.prototype.getImageData, context, [0, 0, 1, 1]) as ImageData).data;
-		if (!(pixels instanceof Uint8ClampedArray) || pixels.byteLength !== 4 || pixels[3] !== 0) throw new RangeError('Legacy pixel canvas requires qualified transparent alpha.');
+		pixels = (Reflect.apply(getImageData, context, [0, 0, 1, 1]) as ImageData).data;
+		if (!(pixels instanceof Uint8ClampedArray) || pixels.byteLength !== 4 || pixels[3] !== 0) throw new RangeError('Pixel canvas requires qualified transparent alpha.');
 		check();
 	} finally {
 		if (pixels) new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength).fill(0);
-		try { scratch.clear(); } finally { target.clear(); }
+		target.clear();
 	}
 }
 

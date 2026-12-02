@@ -71,19 +71,18 @@ packed, top-left RGBA with straight alpha. Presentation performs no original
 decode, EXIF transformation, resize, device-pixel-ratio backing expansion,
 encoded image URL creation or catalog mutation.
 
-The pinned WebKit context omits both alpha and color-space attributes. Missing
-attributes alone do not qualify it: a fresh zero-size scratch context must ignore
-an internally owned colorSpace option getter, identifying the legacy dictionary
-route. This classification is an inference checked by native pixel goldens. The
-[HTML Canvas standard](https://html.spec.whatwg.org/multipage/canvas.html#canvasrenderingcontext2dsettings)
-defines the default color space as sRGB. A real 1×1 native clear and transparent-alpha readback on
-the target additionally rejects an already opaque context. Pinned WebKit also
-ignores alpha:false, so native qualification checks actual opacity rather than
-assuming that requesting this option created an opaque context. Both probe surfaces
-return to zero in finally; its four-byte backing and four-byte read buffer are
-fixed overhead separate from the payload phase budget. Explicit unsupported
-attributes, or a context that consumes colorSpace while omitting its declaration,
-are refused. No probe converts the authenticated pixels.
+Some WebKit versions omit the alpha declaration and report the color space.
+The canvas accepts an explicit sRGB declaration. When the color-space
+declaration is absent, a fresh zero-size scratch context must ignore an
+internally owned colorSpace option getter, identifying the legacy dictionary
+route. The [HTML Canvas standard](https://html.spec.whatwg.org/multipage/canvas.html#canvasrenderingcontext2dsettings)
+defines the default color space as sRGB. When the alpha declaration is absent,
+a real 1×1 clear and transparent-alpha readback on the target rejects an
+already opaque context. Explicit unsupported attributes, or a context that
+consumes colorSpace while omitting its declaration, are refused. Both probe
+surfaces return to zero. The four-byte probe backing and four-byte read buffer
+are fixed overhead separate from the payload phase budget. No probe converts
+the authenticated pixels.
 
 Canvas dimensions begin at zero. Replacement clears the previous backing before
 allocating its successor; detaching a target, changing page/factory/view and
