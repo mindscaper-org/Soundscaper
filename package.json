@@ -154,6 +154,7 @@
 		"build:ac3": "node scripts/build-ac3-wasm.mjs",
 		"audit:amr": "node scripts/audit-amr-wasm.mjs",
 		"build:amr": "node scripts/build-amr-wasm.mjs",
+		"fetch:amr-wbplus": "node scripts/fetch-wbplusrust.mjs",
 		"build:amr-wbplus": "cargo build --manifest-path node_modules/wbplusrust/Cargo.toml --target-dir .native-build/wbplusrust --release --offline --locked",
 		"amr-wbplus:rust": "cargo run --manifest-path node_modules/wbplusrust/Cargo.toml --target-dir .native-build/wbplusrust --offline --locked --",
 		"test:amr-wbplus:rust": "cargo test --manifest-path node_modules/wbplusrust/Cargo.toml --target-dir .native-build/wbplusrust --offline --locked",

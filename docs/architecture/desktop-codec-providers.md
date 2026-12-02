@@ -93,20 +93,28 @@ file encoder. Import uses the bounded PCM result path. The shared 368,992-byte
 WASM uses OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3, SHA-256
 `fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78`.
 
-AMR-WB+ development uses the separate `wbplusrust` repository. The optional
-local npm dependency resolves a sibling checkout, such as `~/git/wbplusrust`.
-After `npm ci`, `npm run build:amr-wbplus` builds the Rust command-line tool in
-`.native-build/wbplusrust/`. `npm run test:amr-wbplus:rust` runs its focused
-codec tests. The standalone repository owns the optional local reference build
-and its pinned source archive. Neither is included in desktop packages.
+AMR-WB+ development uses the separate `wbplusrust` repository. After `npm ci`,
+`npm run --silent fetch:amr-wbplus` prints the absolute path to the executable
+for a supported platform. The initial CI release targets Linux x64. The command
+downloads the exact GitHub release pinned in
+`config/wbplusrust-release.json` and verifies the archive and executable sizes
+and SHA-256 digests. It verifies the executable again when reusing a local
+copy. CI uses this command when a Node shard selects the AMR-WB+ integration
+test.
 
-For local import, build the binary and start the development desktop app with
-its absolute path. Use File > Import to open a raw `.wb+` file.
+For local import, start the development desktop app with that path. Use
+File > Import to open a raw `.wb+` file.
 
 ```sh
-npm run build:amr-wbplus
-SCAPE_DEV_WBPLUS_RUST="$PWD/.native-build/wbplusrust/release/wbplusrust" npm run desktop:dev
+decoder="$(npm run --silent fetch:amr-wbplus)"
+SCAPE_DEV_WBPLUS_RUST="$decoder" npm run desktop:dev
 ```
+
+The optional npm dependency resolves a sibling checkout such as
+`~/git/wbplusrust` for source development. `npm run build:amr-wbplus` builds
+that checkout locally, and `npm run test:amr-wbplus:rust` runs its codec
+tests. The standalone repository owns the optional reference build and
+the pinned source archive.
 
 This path imports the 12.8 kHz low-band core of mono files using the nominal
 clock. The main process enforces the audio broker's input and output limits
