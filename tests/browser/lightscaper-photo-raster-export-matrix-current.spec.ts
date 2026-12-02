@@ -19,6 +19,7 @@ import type { PhotoRasterExportCopy } from '../../src/common/editor/ui/lightscap
 import { resolveBrowserProductTestUrl } from './helpers/browser-product-test-url.js';
 import { editLightscaperDevelopNumberCurrentV1 } from './helpers/lightscaper-develop-numeric-keyboard-current.ts';
 import { expect, test, installNativeImageHandoffRuntime, compileNativeImageHandoffScript } from './helpers/lightscaper-image-handoff-native-fixture.js';
+import { withoutBrowserOpfs } from './helpers/without-browser-opfs.ts';
 import type { readRepairExportCustodyNativeV1 } from './helpers/lightscaper-repair-export-reference.ts';
 import type { readManagedFallbackUiPhotoCurrentV1 } from './helpers/lightscaper-managed-fallback-ui-current.ts';
 import { MATRIX_NAME, MATRIX_CAMERA, MATRIX_DEVELOPED, MATRIX_FORMATS, MATRIX_SIZES, MATRIX_SCOPES, MATRIX_SIDECARS,
@@ -34,6 +35,9 @@ test('Current menu export matrix delivers all 40 PNG/JPEG sizing, EXIF and sidec
 	test.setTimeout(180_000);
 	expect(test.info().config.workers).toBe(1); expect(test.info().retry).toBe(0); expect(test.info().project.retries).toBe(0);
 	expect(MATRIX_ROLES).toHaveLength(40); expect(new Set(MATRIX_ROLES).size).toBe(40);
+	// Exercise durable IndexedDB on WebKit, whose native worker does not provide
+	// the isolation required by the OPFS companion witness.
+	if (browserName === 'webkit') await withoutBrowserOpfs(page);
 	const f = await fixture(page), rows: Record<string, unknown>[] = [], payloads = new Map<string, string>();
 	let totalDownloads = 0;
 	const countDownload = () => { totalDownloads++; }; page.on('download', countDownload);
@@ -58,6 +62,7 @@ test('Current menu export matrix delivers all 40 PNG/JPEG sizing, EXIF and sidec
 					await test.step(role, async () => {
 						const prefix = `${format}-${size.kind}-${scope}-${sidecar ? 'on' : 'off'}`;
 						const name = `${prefix}-Matrix original.${format === 'png' ? 'png' : 'jpg'}`;
+						const suggestedName = browserName === 'webkit' ? name.replaceAll(' ', '_') : name;
 						await configure(dialog, words, size, scope, sidecar, `${prefix}-{name}`);
 						const downloads: Download[] = [], popups: string[] = [];
 						const receive = (download: Download) => { downloads.push(download); };
@@ -71,7 +76,7 @@ test('Current menu export matrix delivers all 40 PNG/JPEG sizing, EXIF and sidec
 							await expect(dialog.getByRole('button', { name: words.save, exact: true })).toBeEnabled();
 							await expect(dialog.getByRole('alert')).toHaveCount(0);
 							await expect.poll(() => downloads.length).toBe(sidecar ? 2 : 1);
-							const image = downloads.find(download => download.suggestedFilename() === name);
+							const image = downloads.find(download => download.suggestedFilename() === suggestedName);
 							if (!image) throw new Error(`The actual ${role} raster download is missing.`);
 							const bytes = await delivered(image), hashes = inspectMatrixArtifact(format, bytes, size, scope === 'capture');
 							const pixels = await decodeMatrixArtifact(page, bytes, format, size), expected = matrixPixels(size);
@@ -87,7 +92,7 @@ test('Current menu export matrix delivers all 40 PNG/JPEG sizing, EXIF and sidec
 							else expect(hashes.payloadSha256).toBe(prior);
 							let sidecarSha256: string | null = null;
 							if (sidecar) {
-								const json = downloads.find(download => download.suggestedFilename() === `${name}.lightscaper.json`);
+								const json = downloads.find(download => download.suggestedFilename() === `${suggestedName}.lightscaper.json`);
 								if (!json) throw new Error(`The actual ${role} sidecar download is missing.`);
 								const jsonBytes = await delivered(json); expect(jsonBytes.length).toBeLessThanOrEqual(16_384);
 								expect(JSON.parse(jsonBytes.toString('utf8')) as unknown).toEqual(expectedSidecar(photo));

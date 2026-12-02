@@ -249,7 +249,9 @@ async function backup(page, app, copy) {
 	const dialog = named(page, 'dialog', copy.photoBackupTitle), pending = page.waitForEvent('download');
 	await keyboard(page, named(dialog, 'button', copy.photoBackupSave)); const download = await pending;
 	const source = { name: download.suggestedFilename(), mimeType: 'application/vnd.soundscaper.scape+zip', buffer: await readFile(await download.path()) };
-	await expect(dialog.locator('[data-photo-backup-receipt]')).toContainText(copy.photoBackupDownloadStarted.replace('{name}', source.name));
+	// WebKit can replace spaces in the suggested filename after delivery.
+	expect(source.name).toMatch(/^Photo[ _]library\.liscape$/u);
+	await expect(dialog.locator('[data-photo-backup-receipt]')).toContainText(copy.photoBackupDownloadStarted.replace('{name}', 'Photo library.liscape'));
 	await keyboard(page, bodyClose(dialog, copy.photoBackupClose)); return source;
 }
 async function restore(page, app, copy, restoreCopy, source) {

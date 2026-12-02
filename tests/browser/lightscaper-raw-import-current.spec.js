@@ -11,6 +11,7 @@ import { rawDngFixtureV1 } from '../helpers/lightscaper-raw-dng-current-fixture.
 import { expect, test } from './helpers/browser-coverage-fixture.js';
 import { resolveBrowserProductTestUrl } from './helpers/browser-product-test-url.js';
 import { compileNativeImageHandoffScript } from './helpers/lightscaper-image-handoff-native-fixture.js';
+import { withoutBrowserOpfs } from './helpers/without-browser-opfs.ts';
 
 test.use({ browserCoverage: false });
 const PROGRAM = '/__lightscaper_raw_import_custody.js', NAME = 'Native precision.dng', locale = 'en';
@@ -26,6 +27,7 @@ test.beforeAll(async () => {
 test('WebKit RAW menu import retains native IndexedDB Original custody and deep words after reload', async ({ page, browserName }) => {
 	test.skip(browserName !== 'webkit', 'This case positively qualifies the native WebKit IndexedDB RAW fallback.');
 	test.setTimeout(90_000);
+	await withoutBrowserOpfs(page);
 	const copy = bundledLightscaperEditorCopyForLocale(locale), original = Buffer.from(rawDngFixtureV1().bytes), errors = [];
 	const sha256 = createHash('sha256').update(original).digest('hex');
 	page.on('pageerror', error => { errors.push(error.message); });

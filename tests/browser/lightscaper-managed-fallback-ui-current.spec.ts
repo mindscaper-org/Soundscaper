@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import type { Locator } from '@playwright/test';
 import { expect, test } from './helpers/browser-coverage-fixture.js';
 import { resolveBrowserProductTestUrl } from './helpers/browser-product-test-url.js';
+import { withoutBrowserOpfs } from './helpers/without-browser-opfs.ts';
 import { CURVE_PNG_BASE64, CURVE_SOURCE } from './helpers/lightscaper-curve-reference.ts';
 import { editLightscaperDevelopNumberCurrentV1 } from './helpers/lightscaper-develop-numeric-keyboard-current.ts';
 import { bundledLightscaperEditorCopyForLocale } from '../../src/common/i18n/lightscaper-editor-copy.ts';
@@ -21,6 +22,7 @@ test.use(coverageOptions);
 test('WebKit real menu import, Develop Save and reload retain exact native IndexedDB fallback bytes, metadata and painted pixels', async ({ page, browserName }) => {
 	test.skip(browserName !== 'webkit', 'This case positively qualifies the installed WebKit IndexedDB byte-chunk fallback.');
 	test.setTimeout(45_000);
+	await withoutBrowserOpfs(page);
 	const copy = bundledLightscaperEditorCopyForLocale('en'), words = photoDevelopCopy('en'), errors: string[] = [];
 	page.on('pageerror', error => { errors.push(error.message); });
 	const bundle = await build({ entryPoints: [fileURLToPath(new URL('./helpers/lightscaper-managed-fallback-ui-current.ts', import.meta.url))],
@@ -33,8 +35,6 @@ test('WebKit real menu import, Develop Save and reload retain exact native Index
 	});
 	await page.goto(resolveBrowserProductTestUrl('/lightscaper/en/'));
 	const app = page.locator('[data-lightscaper-bound="true"]'); await expect(app).toBeVisible();
-	const opfsExposed = await page.evaluate(() => typeof navigator.storage?.getDirectory === 'function');
-	test.skip(opfsExposed, 'This positive fallback regression requires genuinely unavailable OPFS; this WebKit exposes native getDirectory.');
 	await fileAction(copy.photoImportPhotos);
 	const importer = page.getByRole('dialog', { name: copy.photoImportPhotos, exact: true });
 	await importer.getByLabel(copy.photoChooseFiles, { exact: true }).setInputFiles({ name: NAME, mimeType: 'image/png', buffer: PNG });
