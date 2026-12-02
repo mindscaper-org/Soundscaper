@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isWmvExportFormat } from './wmv/wmv-profile.ts';
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from './controller/shared/file-size-warning.ts';
 import {
 	BROWSER_EXPORT_BLOB_MAXIMUM_BYTES,
@@ -10,7 +11,7 @@ import {
 	type FfmpegOutputFileSource,
 	type FfmpegOutputSink,
 } from './ffmpeg-output-stream.ts';
-import type { VideoKeyframeEncoderFormat } from './video-keyframe-encoder-admission.ts';
+import type { VideoExportFormatId } from './video-export-formats.ts';
 import { assertFiniteVideoKeyframeContainer } from './video-keyframe-video-container.ts';
 import {
 	assertFiniteVideoKeyframeContainerFile,
@@ -24,7 +25,7 @@ export const VIDEO_KEYFRAME_VIDEO_MAXIMUM_OUTPUT_BYTES = BROWSER_EXPORT_BLOB_MAX
 export interface VideoKeyframeVideoOutputRequest extends FileSizeWarningOptions {
 	readonly source: FfmpegOutputFileSource;
 	readonly path: string;
-	readonly format: VideoKeyframeEncoderFormat;
+	readonly format: VideoExportFormatId;
 	readonly maximumBytes?: number;
 	readonly maximumChunkBytes?: number;
 	readonly signal?: AbortSignal;
@@ -114,7 +115,7 @@ function normalizeRequest(value: VideoKeyframeVideoOutputRequest): VideoKeyframe
 		}
 		admitted[key] = descriptor.value;
 	}
-	if (admitted.format !== 'mp4' && admitted.format !== 'webm' && admitted.format !== 'mov') {
+	if (admitted.format !== 'mp4' && admitted.format !== 'webm' && admitted.format !== 'mov' && !isWmvExportFormat(admitted.format)) {
 		throw new TypeError('Video keyframe output request format must be mp4, webm, or mov.');
 	}
 	if (typeof admitted.path !== 'string') {
@@ -132,7 +133,7 @@ function normalizeRequest(value: VideoKeyframeVideoOutputRequest): VideoKeyframe
 }
 
 function createOutputSink(
-	format: VideoKeyframeEncoderFormat,
+	format: VideoExportFormatId,
 	maximumBytes: number,
 ): FfmpegOutputSink<Uint8Array<ArrayBuffer>> {
 	let allocation: Uint8Array<ArrayBuffer> | null = null;

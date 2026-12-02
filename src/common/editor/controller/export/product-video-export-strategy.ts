@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { VideoExportFormatId, VideoExportExtension, VideoExportMimeType } from '../../video-export-formats.ts';
 import type { FileSizeWarningConfirmation } from '../shared/file-size-warning.ts';
 import type { FfmpegOutputSink } from '../../ffmpeg-output-stream.ts';
 import type {
@@ -13,9 +14,9 @@ import type {
 
 export interface ProductVideoExportPlan extends Readonly<Record<string, unknown>> {
 	readonly version: number;
-	readonly format: 'mp4' | 'webm' | 'mov';
-	readonly extension: 'mp4' | 'webm' | 'mov';
-	readonly mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
+	readonly format: VideoExportFormatId;
+	readonly extension: VideoExportExtension;
+	readonly mimeType: VideoExportMimeType;
 	readonly range: Readonly<{
 		readonly startFrame: number;
 		readonly endFrame: number;
@@ -42,7 +43,7 @@ export interface ProductVideoExportProjectRequest {
 export interface ProductVideoExportStrategyPlanRequest {
 	readonly canonicalProject: Readonly<Record<string, unknown>>;
 	readonly exportProject: Readonly<Record<string, unknown>>;
-	readonly format: 'mp4' | 'webm' | 'mov';
+	readonly format: VideoExportFormatId;
 	readonly range: unknown;
 	readonly includeAudio: boolean;
 	readonly canvas: unknown;
@@ -82,20 +83,20 @@ export interface ProductVideoExportEncodedOutput {
 	readonly bytes: Uint8Array<ArrayBuffer>;
 	readonly byteLength: number;
 	/** Which encoder produced these bytes, so the report states a fact. */
-	readonly videoEncoder?: 'ffmpeg' | 'webcodecs';
+	readonly videoEncoder?: 'ffmpeg' | 'webcodecs' | 'bundled-wmv';
 	readonly codec?: string;
-	readonly extension: '.mp4' | '.webm' | '.mov';
-	readonly mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
+	readonly extension: `.${VideoExportExtension}`;
+	readonly mimeType: VideoExportMimeType;
 }
 
 export interface ProductVideoExportSinkOutput<Output> {
 	readonly output: Output;
 	readonly byteLength: number;
 	readonly chunkCount: number;
-	readonly videoEncoder?: 'ffmpeg' | 'webcodecs';
+	readonly videoEncoder?: 'ffmpeg' | 'webcodecs' | 'bundled-wmv';
 	readonly codec?: string;
-	readonly extension: '.mp4' | '.webm' | '.mov';
-	readonly mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
+	readonly extension: `.${VideoExportExtension}`;
+	readonly mimeType: VideoExportMimeType;
 }
 
 export interface ProductVideoExportStrategy {

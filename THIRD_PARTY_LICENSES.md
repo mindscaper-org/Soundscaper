@@ -580,6 +580,19 @@ other WavPack versions, profiles, platforms, or producers. The BSD-3-Clause
 license, exact review, and interoperability result do not establish absence of
 patent exposure or patent clearance.
 
+## Framescaper WMV encoder WebAssembly
+
+Framescaper browser and desktop renderer builds include FFmpeg 9.0.3 under
+LGPL-2.1-or-later in a payload restricted to the WMV 7, WMV 8, and WMA v2
+encoders and ASF muxer. The modified build, source hashes and license are
+recorded in the [WMV notice](src/common/editor/wmv/NOTICE.md) and
+[source manifest](src/common/editor/wmv/source-manifest.json).
+
+The [corresponding-source archive](https://framescaper.org/source/wmv/b8889ca3bb5f000fff3af2ef36412ce5b66c2e1ce90f6cebbb2bcc315a67c9c2.zip)
+is staged with the browser and desktop renderer at the same relative path.
+It includes the signed FFmpeg release, wrapper, license, build recipe, and
+rebuild and replacement instructions.
+
 ## Retained legacy FFmpeg WebAssembly publication and audit tooling
 
 The upstream single-thread `@ffmpeg/core` 0.12.10 package, the MIT-licensed

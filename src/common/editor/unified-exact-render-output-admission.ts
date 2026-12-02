@@ -15,10 +15,13 @@ import {
 	type NativeMediaV14EncodeProfileId,
 } from './native-media-v14-native-dispatch.ts';
 
+import type { UnifiedExactRenderFormat } from './unified-exact-render-plan-format.ts';
+import { assertWmvGeometry } from './wmv/wmv-profile.ts';
+
 interface UnifiedOutputAdmission {
 	readonly version: 9 | 10 | 11 | 12 | 13 | 14 | 15;
 	readonly deliveryProfile?: NativeMediaV14EncodeProfileId;
-	readonly format: Readonly<{ readonly container: 'mp4' | 'webm' | 'mov' | 'mxf' | 'matroska' | 'image2' }>;
+	readonly format: Pick<UnifiedExactRenderFormat, 'container'>;
 	readonly codecs: Readonly<{
 		readonly video: string;
 		readonly videoEncoder: string;
@@ -39,11 +42,16 @@ const LEGACY_TUPLES = Object.freeze({
 	webm: Object.freeze({ container: 'webm', video: 'vp9', videoEncoder: 'libvpx-vp9', pixelFormat: 'yuv420p', audioEncoder: null, imageSequence: false }),
 });
 
+const WMV_TUPLES = Object.freeze({
+	wmv1: Object.freeze({ container: 'asf', video: 'wmv1', videoEncoder: 'wmv1', pixelFormat: 'yuv420p', audioEncoder: null, imageSequence: false }),
+	wmv2: Object.freeze({ container: 'asf', video: 'wmv2', videoEncoder: 'wmv2', pixelFormat: 'yuv420p', audioEncoder: null, imageSequence: false }),
+});
+
 /** Close every generation over one reproducible delivery tuple and work domain. */
 export function assertUnifiedExactRenderOutputAdmission(value: UnifiedOutputAdmission): void {
 	const descriptor = value.version === 14 || value.version === 15
 		? professionalDescriptor(value.deliveryProfile)
-		: LEGACY_TUPLES[value.format.container as keyof typeof LEGACY_TUPLES];
+		: legacyDescriptor(value);
 	if (!descriptor || descriptor.container !== value.format.container) {
 		throw new RangeError(`Unified V${String(value.version)} container ${value.format.container} is unavailable.`);
 	}
@@ -58,6 +66,7 @@ export function assertUnifiedExactRenderOutputAdmission(value: UnifiedOutputAdmi
 		throw new RangeError(`Unified V${String(value.version)} codec tuple does not match its exact ${value.format.container} format.`);
 	}
 	const { width, height } = value.output.canvas;
+	if (descriptor.container === 'asf') assertWmvGeometry({ width, height, frameRate: value.output.frameRate });
 	if (width % 2 !== 0 || height % 2 !== 0
 		|| width > VIDEO_KEYFRAME_ENCODER_MAXIMUM_WIDTH
 		|| height > VIDEO_KEYFRAME_ENCODER_MAXIMUM_HEIGHT) {
@@ -91,6 +100,14 @@ export function assertUnifiedExactRenderOutputAdmission(value: UnifiedOutputAdmi
 			? 'Unified image-sequence output rate escapes its exact rational-term domain.'
 			: 'Unified render output rate escapes its exact 1 through 30 fps domain.');
 	}
+}
+
+function legacyDescriptor(value: UnifiedOutputAdmission) {
+	const { container } = value.format;
+	if (container === 'mp4' || container === 'webm') return LEGACY_TUPLES[container];
+	const { video } = value.codecs;
+	if (value.version === 13 && container === 'asf' && (video === 'wmv1' || video === 'wmv2')) return WMV_TUPLES[video];
+	return null;
 }
 
 function professionalDescriptor(profileId: NativeMediaV14EncodeProfileId | undefined) {

@@ -72,11 +72,16 @@ test('desktop preparation regenerates its window icon after Vite clears the rend
 				phases.push('smoke');
 				return { entryPoint: '', outputPath: '', sourceMapPath: null };
 			},
+			stageCodecSource: async (options: { repositoryRoot: string; rendererRoot: string }) => {
+				assert.deepEqual(options, { repositoryRoot, rendererRoot });
+				phases.push('wmv-source');
+				return '';
+			},
 			audit: async () => {
 				await readFile(icon); phases.push('audit');
 				return { status: 'desktop-codec-composition' as const, inspectedFileCount: 1 };
 			},
 		});
-		assert.deepEqual(phases, ['vite', 'smoke', 'audit']);
+		assert.deepEqual(phases, productId === 'framescaper' ? ['vite', 'smoke', 'wmv-source', 'audit'] : ['vite', 'smoke', 'audit']);
 	}
 });

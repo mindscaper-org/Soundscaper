@@ -13,6 +13,7 @@ import {
 	ordinaryBrowserProductSitePlan,
 } from './browser-product-site-plan.mjs';
 import { checkBuildChunks } from '../check-build-chunks.mjs';
+import { stageWmvCorrespondingSource } from './wmv-corresponding-source.mjs';
 
 // Re-exported so the builder stays the one import a caller needs for a whole
 // browser-site workflow, plan included.
@@ -55,6 +56,7 @@ export async function buildBrowserProductSite(site) {
 		offlineShellGenerator,
 		outputDirectory,
 	], environment, `generate the ${site.productId} offline shell`);
+	if (site.productId === 'framescaper') await stageWmvCorrespondingSource({ repositoryRoot, rendererRoot: outputDirectory });
 	checkBuildChunks(outputDirectory);
 	await recordBrowserProductSiteEvidence(site);
 	await verifyBrowserProductSite(site, { sourceMaps: true });

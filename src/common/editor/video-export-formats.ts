@@ -1,6 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { WMV_MIME_TYPE, type WmvExportFormat } from './wmv/wmv-profile.ts';
+
+function wmvFormat<Id extends WmvExportFormat, Codec extends 'wmv1' | 'wmv2'>(id: Id, videoCodec: Codec, label: string) {
+	return Object.freeze({
+		id, label, extension: 'wmv' as const, mimeType: WMV_MIME_TYPE, container: 'asf' as const,
+		productIds: Object.freeze(['framescaper']), bundled: true,
+		videoCodec, videoEncoder: videoCodec, audioCodec: 'wmav2' as const, audioEncoder: 'wmav2' as const,
+		subtitleCodec: null, pixelFormat: 'yuv420p' as const,
+		requiredEncoders: Object.freeze([videoCodec, 'wmav2']), requiredMuxers: Object.freeze(['asf']),
+	});
+}
 export const VIDEO_EXPORT_FORMATS = Object.freeze({
+	wmv7: wmvFormat('wmv7', 'wmv1', 'WMV 7'),
+	wmv8: wmvFormat('wmv8', 'wmv2', 'WMV 8'),
 	mp4: Object.freeze({
 		id: 'mp4',
 		label: 'MP4',
@@ -51,6 +64,10 @@ export const VIDEO_EXPORT_FORMATS = Object.freeze({
 		requiredMuxers: Object.freeze(['webm']),
 	}),
 });
+
+export type VideoExportFormatId = keyof typeof VIDEO_EXPORT_FORMATS;
+export type VideoExportExtension = (typeof VIDEO_EXPORT_FORMATS)[VideoExportFormatId]['extension'];
+export type VideoExportMimeType = (typeof VIDEO_EXPORT_FORMATS)[VideoExportFormatId]['mimeType'];
 
 export function canonicalVideoExportFormat(format: unknown) {
 	const value = String(format || 'mp4').trim().toLowerCase();

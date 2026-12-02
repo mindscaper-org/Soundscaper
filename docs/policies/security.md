@@ -2035,8 +2035,10 @@ validators, and dedicated-worker termination fence this browser surface.
 WebCodecs supplies admitted AAC/H.264/VP9 primitives and Mediabunny supplies
 complete M4A, MP4, and WebM container generation.
 
-The production browser contains no FFmpeg WebAssembly import, fetch, cache, or
-runtime. Its emitted-bundle audit rejects `@ffmpeg/ffmpeg`, `@ffmpeg/core`,
+Framescaper authenticates a dedicated encode-only WMV payload in a cancellable
+worker. It accepts bounded RGBA and PCM and verifies the finalized ASF headers.
+Its release stages deliver matching corresponding source. The production
+browser audit for the general-purpose FFmpeg runtime rejects `@ffmpeg/ffmpeg`, `@ffmpeg/core`,
 `ffmpeg-core` JavaScript/WASM assets, the old browser loader and public runtime
 URL, and the legacy CacheStorage namespace. The generated service worker has no
 FFmpeg runtime branch, browser preferences have no runtime installer, and

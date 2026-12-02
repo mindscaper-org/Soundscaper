@@ -438,6 +438,7 @@ export const EDITOR_DOMAIN_CHUNK_TEST = new RegExp([
 	`${editorPath}streamed-effects[\\/]admission\\.ts$`,
 	`${editorPath}first-party-effects[\\\\/](?:phase-correction[\\\\/]contract|match-eq[\\\\/](?:contract|preview-contract)|auto-tune[\\\\/](?:contract|control-notes|project-control))\\.ts$`,
 	`${editorPath}(?!${editorOptionalArchiveModule}\\.(?:[cm]?[jt]s)$)(?!${editorOptionalExecutionModule}\\.(?:[cm]?[jt]s)$)(?!${editorOptionalCaptureFlatModule}\\.ts$)(?:[^\\\\/]+|assistance[\\\\/](?:internal[\\\\/]radix-two-fft-v1|[^\\\\/]+)|(?:design-system-adapters|platform)[\\\\/][^\\\\/]+)\\.(?:[cm]?[jt]s)$`,
+	String.raw`${editorPath}wmv[\\/]wmv-profile\.ts$`,
 	String.raw`${editorPath}ear[\\/]layouts\.ts$`,
 	String.raw`${editorPath}macro-script[\\/]protocol\.ts$`,
 	String.raw`src[\\/]common[\\/](?:(?:imaging|foundation|scape)[\\/][^\\/]+|media[\\/]bytes)\.(?:[cm]?[jt]s)$`,

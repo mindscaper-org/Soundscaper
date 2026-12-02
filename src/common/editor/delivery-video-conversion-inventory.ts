@@ -41,7 +41,7 @@ export interface VideoDeliverySourceCharacteristics {
 	/** The target it stood in for, when that one could not be delivered. */
 	readonly degradedFrom?: string | null;
 	/** Which encoder produced the picture. */
-	readonly videoEncoder?: 'ffmpeg' | 'webcodecs';
+	readonly videoEncoder?: 'ffmpeg' | 'webcodecs' | 'bundled-wmv';
 	/** The codec string the browser's encoder was configured with. */
 	readonly videoEncoderCodec?: string | null;
 	/** Why the browser's encoder was not used, when it was not. */

@@ -144,7 +144,8 @@ export function normalizePlan(
 		field(input, 'output', 'unified exact render plan'), codecs, version,
 	);
 	assertUnifiedExactRenderOutputAdmission({ version, format, codecs, output, deliveryProfile });
-	const delivery = version === 15
+	if (format.container === 'asf' && version !== 13) throw new RangeError('ASF delivery requires the renderer V13 plan.');
+	const delivery = version === 15 && format.container !== 'asf'
 		? normalizeUnifiedExactRenderDeliveryV15(
 			field(input, 'captionDelivery', 'unified exact render plan'),
 			field(input, 'companionAudio', 'unified exact render plan'),
@@ -176,7 +177,7 @@ export function normalizePlan(
 		field(input, 'nodes', 'unified exact render plan'), version, project.id,
 		context, sourceResult.index, trackResult.index, timingIndex,
 	);
-	if (delivery !== null) {
+	if (delivery !== null && format.container !== 'asf') {
 		assertUnifiedExactRenderDeliveryReferencesV15(
 			delivery,
 			new Set(nodes.flatMap((node) => node.kind === 'finishing'

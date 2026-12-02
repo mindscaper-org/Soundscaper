@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isWmvExportFormat } from '../wmv/wmv-profile.ts';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { normalizeDesktopAudioCodecCapabilityResult } from '../../../../desktop/desktop-audio-codec-capability-contract.ts';
 import { DESKTOP_AUDIO_CODEC_FORMATS } from '../../../../desktop/desktop-audio-codec-operation-contract.ts';
@@ -39,7 +40,7 @@ export function useDesktopExportAvailability(
 		settings.binaural, settings.earLayout, settings.sampleFormat, settings.compressionLevel, settings.quality, settings.bitRate,
 		settings.bitRateMode, settings.averageBitRate, settings.vbrQuality, settings.bitRatePreset, settings.vbrMode]);
 	const selection = useMemo(() => ({ owner, query, format }), [owner, query, format]);
-	const needsCheck = desktop && (COMPRESSED.has(format) || format.startsWith('video-') || format === 'custom-ffmpeg');
+	const needsCheck = desktop && (COMPRESSED.has(format) || (format.startsWith('video-') && !isWmvExportFormat(videoExportPlanFormat(format))) || format === 'custom-ffmpeg');
 	useEffect(() => {
 		if (!isOpen || !needsCheck) { store.reset(); return undefined; }
 		void store.check(selection, async () => {

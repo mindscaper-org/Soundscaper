@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { VideoExportMimeType } from '../../../../video-export-formats.ts';
 import { isVideoKeyframeExportPlanV7 } from '../../../../video-keyframe-export-plan-v7.ts';
 import { getVideoExportFormat } from '../../../../video-export.js';
 import { isVideoCanvasFit } from '../../../../video-canvas-fit.ts';
@@ -15,7 +16,7 @@ export interface VideoFormatDescriptor {
 	readonly container: string;
 	readonly extension: string;
 	readonly id: 'mp4' | 'webm' | 'mov';
-	readonly mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
+	readonly mimeType: VideoExportMimeType;
 	readonly pixelFormat: string;
 	readonly videoCodec: string;
 	readonly videoEncoder: string;

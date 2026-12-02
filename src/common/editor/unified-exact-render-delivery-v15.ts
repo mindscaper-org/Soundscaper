@@ -2,6 +2,7 @@
 
 /** Closed caption and image-sequence companion delivery authority for exact V15 plans. */
 
+import type { UnifiedExactRenderFormat } from './unified-exact-render-plan-format.ts';
 import {
 	readClosedDomainArray,
 	readClosedDomainField,
@@ -59,7 +60,7 @@ export interface UnifiedExactRenderDeliveryV15 {
 }
 
 interface DeliveryContext {
-	readonly container: 'mp4' | 'webm' | 'mov' | 'mxf' | 'matroska' | 'image2';
+	readonly container: Exclude<UnifiedExactRenderFormat['container'], 'asf'>;
 	readonly deliveryProfile: NativeMediaV14EncodeProfileId;
 	readonly includeAudio: boolean;
 }

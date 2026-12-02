@@ -20,6 +20,7 @@ function audioRuntimeRequirement(descriptor) {
 }
 
 function videoRuntimeRequirement(descriptor) {
+	if (descriptor.bundled === true) return 'Built in (WMV codec)';
 	const encoders = (descriptor.requiredEncoders ?? []).join(', ') || 'runtime-selected';
 	const muxers = (descriptor.requiredMuxers ?? []).join(', ') || 'runtime-selected';
 	return `${descriptor.desktopOnly ? 'Desktop only; external ' : ''}${ffmpegRuntimeRequirement(encoders, muxers)}`;

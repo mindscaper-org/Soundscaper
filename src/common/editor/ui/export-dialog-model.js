@@ -20,6 +20,8 @@ export const VIDEO_EXPORT_DIALOG_FORMATS = Object.freeze([
 		id: 'video-webm',
 		labelKey: 'videoExportWebm',
 	}),
+	Object.freeze({ id: 'video-wmv7', labelKey: 'videoExportWmv7', productId: 'framescaper' }),
+	Object.freeze({ id: 'video-wmv8', labelKey: 'videoExportWmv8', productId: 'framescaper' }),
 	Object.freeze({ id: 'video-mov', labelKey: 'videoExportMov', desktopOnly: true, productId: 'soundscaper' }),
 ]);
 
