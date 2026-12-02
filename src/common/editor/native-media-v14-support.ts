@@ -17,12 +17,14 @@ import {
 export const NATIVE_MEDIA_V14_LOCAL_PROTOCOLS = Object.freeze(['file'] as const);
 
 export const NATIVE_MEDIA_V14_VIDEO_DECODE_PROFILE_IDS = Object.freeze([
-	'decode-h264', 'decode-hevc', 'decode-vp9', 'decode-av1',
+	'decode-h261', 'decode-h262', 'decode-h263', 'decode-h264', 'decode-hevc', 'decode-vp9', 'decode-av1',
 	'decode-prores', 'decode-dnxhr', 'decode-png-sequence',
 	'decode-tiff-sequence', 'decode-openexr-sequence',
 ] as const);
 
 export const NATIVE_MEDIA_V14_VIDEO_ENCODE_PROFILE_IDS = Object.freeze([
+	'encode-h261', 'encode-h263', 'encode-h264',
+	'encode-mpeg2-video', 'encode-mpeg2-program', 'encode-mpeg2-transport',
 	'encode-mp4-h264', 'encode-hevc-main10-hdr10', 'encode-hevc-main10-sdr',
 	'encode-webm-vp8', 'encode-webm-vp9', 'encode-webm-vp9-alpha', 'encode-webm-av1',
 	'encode-mov-prores-proxy', 'encode-mov-prores-422-hq',
@@ -33,6 +35,7 @@ export const NATIVE_MEDIA_V14_VIDEO_ENCODE_PROFILE_IDS = Object.freeze([
 export const NATIVE_MEDIA_V14_AUDIO_PROFILES = Object.freeze([
 	Object.freeze({ id: 'encode-aac', codec: 'aac', containers: Object.freeze(['mp4', 'mov']) }),
 	Object.freeze({ id: 'encode-opus', codec: 'libopus', containers: Object.freeze(['webm', 'matroska']) }),
+	Object.freeze({ id: 'encode-mp2', codec: 'mp2', containers: Object.freeze(['vob', 'mpegts']) }),
 	Object.freeze({ id: 'encode-pcm', codec: 'pcm_s16le', containers: Object.freeze(['wav', 'mov']) }),
 ] as const);
 

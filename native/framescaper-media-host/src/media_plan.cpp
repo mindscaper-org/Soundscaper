@@ -102,9 +102,16 @@ struct professional_output_tuple final {
 	std::string_view video_encoder;
 	std::string_view pixel_format;
 	std::string_view audio_encoder;
+	int width{}, height{}, rate_num{}, rate_den{};
 };
 
 constexpr std::array professional_outputs{
+	professional_output_tuple{"encode-h261", "h261", "h261", "video/h261", "h261", "h261", "yuv420p", "", 352, 288, 30'000, 1'001},
+	professional_output_tuple{"encode-h263", "h263", "h263", "video/h263", "h263", "h263", "yuv420p", "", 352, 288, 30'000, 1'001},
+	professional_output_tuple{"encode-h264", "h264", "h264", "video/h264", "h264", "libx264", "yuv420p", ""},
+	professional_output_tuple{"encode-mpeg2-video", "mpeg2video", "m2v", "video/mpeg", "mpeg2video", "mpeg2video", "yuv420p", "", 1'920, 1'080, 25, 1},
+	professional_output_tuple{"encode-mpeg2-program", "vob", "mpg", "video/mpeg", "mpeg2video", "mpeg2video", "yuv420p", "mp2", 1'920, 1'080, 25, 1},
+	professional_output_tuple{"encode-mpeg2-transport", "mpegts", "ts", "video/mp2t", "mpeg2video", "mpeg2video", "yuv420p", "mp2", 1'920, 1'080, 25, 1},
 	professional_output_tuple{"encode-mp4-h264", "mp4", "mp4", "video/mp4", "h264", "libx264", "yuv420p", "aac"},
 	professional_output_tuple{"encode-hevc-main10-hdr10", "mp4", "mp4", "video/mp4", "hevc", "libx265", "yuv420p10le", "aac"},
 	professional_output_tuple{"encode-hevc-main10-sdr", "mp4", "mp4", "video/mp4", "hevc", "libx265", "yuv420p10le", "aac"},
@@ -246,6 +253,11 @@ void validate_unified_header(const json::value& root, admitted_media_plan& resul
 		|| static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) * 4 > 8U * 1024U * 1024U) {
 		throw json::parse_error("The unified canvas exceeds its even, extent, or RGBA frame work bound.");
 	}
+	if (output_tuple != nullptr && output_tuple->width != 0
+		&& (width != output_tuple->width || height != output_tuple->height
+			|| rate_num != output_tuple->rate_num || rate_den != output_tuple->rate_den)) {
+		throw json::parse_error("The legacy delivery profile requires its fixed geometry and cadence.");
+	}
 	const auto frame_bytes = static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) * 4U;
 	const auto total_rgba_bytes = frame_bytes * static_cast<std::uint64_t>(frame_count);
 	const auto maximum_work_bytes = result.version == 14
@@ -280,6 +292,9 @@ void validate_unified_header(const json::value& root, admitted_media_plan& resul
 	}
 	if (include_audio) {
 		result.audio_layout = bounded_string(audio_layout, "audio layout");
+		if (result.audio_encoder == "mp2" && result.audio_layout == "preserve") {
+			throw json::parse_error("MPEG Layer II delivery requires a mono or stereo mix.");
+		}
 		if (result.audio_layout != "preserve" && result.audio_layout != "mono"
 			&& result.audio_layout != "stereo") {
 			throw json::parse_error("The unified audio layout is unsupported.");

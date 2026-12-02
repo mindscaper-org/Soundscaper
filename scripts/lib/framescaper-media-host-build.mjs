@@ -206,6 +206,10 @@ function auditClosedAdapters(hostRoot) {
 			'FSISPK01', 'source-pack frame index', 'sha256_file_ranges_match',
 			'image_sequence_maximum_frames', 'inventory_reader',
 		]],
+		['src/ffmpeg_legacy_ingest.cpp', [
+			'avformat_alloc_output_context2', 'libvpx-vp9', 'libopus', 'ingest_deinterlace',
+			'drain_encoded_packets', 'sha256_file',
+		]],
 		['src/ffmpeg_image_sequence_decode.cpp', [
 			'AV_CODEC_ID_PNG', 'AV_CODEC_ID_TIFF', 'AV_CODEC_ID_EXR',
 			'avcodec_send_packet', 'avcodec_receive_frame',
@@ -294,6 +298,7 @@ function auditClosedAdapters(hostRoot) {
 	const cmake = readFileSync(join(hostRoot, 'CMakeLists.txt'), 'utf8');
 	for (const path of [
 		'src/ffmpeg_media_engine.cpp', 'src/ffmpeg_image_sequence_decode.cpp',
+		'src/ffmpeg_legacy_ingest.cpp',
 		'src/ffmpeg_selected_v20_adapter.cpp', 'src/ffmpeg_selected_v20_render.cpp',
 		'src/ffmpeg_simple_render.cpp', 'src/image_sequence_pack.cpp',
 		'src/legacy_plan_semantics.cpp', 'src/legacy_plan_v8_filter_semantics.cpp',

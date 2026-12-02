@@ -24,6 +24,8 @@ import {
 	type VideoSourceCharacteristicsV25,
 } from './video-source-professional-characteristics-v25.ts';
 
+import { NATIVE_LEGACY_VIDEO_FORMATS } from './native-legacy-video-formats.ts';
+
 export type NativeMediaProfileOperation = 'decode' | 'encode';
 
 export interface NativeMediaProfileV1 {
@@ -68,6 +70,9 @@ const UPTO_420: readonly string[] = Object.freeze(['4:0:0', '4:2:0']);
  * policy; it is not runtime authority.
  */
 export const NATIVE_MEDIA_PROFESSIONAL_PROFILES: readonly NativeMediaProfileV1[] = Object.freeze([
+	decode('decode-h261', 'h261', 'any', rows(), 8, UPTO_420, false, true),
+	decode('decode-h262', 'mpeg2video', 'any', rows(), 8, UPTO_422, false, true),
+	decode('decode-h263', 'h263', 'any', rows(), 8, UPTO_420, false, true),
 	decode('decode-h264', 'h264', 'any', rows(...H264_DECODE), 10, UPTO_422, false, true),
 	decode('decode-hevc', 'hevc', 'any', rows(...HEVC_DECODE), 12, ALL_CHROMA, true, true),
 	decode('decode-vp9', 'vp9', 'any', rows(...VP9_DECODE), 12, ALL_CHROMA, true, true),
@@ -77,6 +82,10 @@ export const NATIVE_MEDIA_PROFESSIONAL_PROFILES: readonly NativeMediaProfileV1[]
 	sequenceDecode('decode-png-sequence', 'png', rows('codec-decode-png-image-sequence')),
 	sequenceDecode('decode-tiff-sequence', 'tiff', rows('codec-decode-tiff-image-sequence')),
 	sequenceDecode('decode-openexr-sequence', 'exr', rows('codec-decode-openexr-image-sequence')),
+	...NATIVE_LEGACY_VIDEO_FORMATS.filter(({ id }) => id !== 'h264-mp4').map((row) => encode({
+		id: row.profile, codec: row.encoder, container: row.format.container,
+		policyRowIds: rows(), maximumBitDepth: 8, chromaFormats: UPTO_420, longGop: true,
+	})),
 	encode({
 		id: 'encode-mp4-h264', codec: 'libx264', container: 'mp4',
 		policyRowIds: rows('codec-encode-h264-mp4'),

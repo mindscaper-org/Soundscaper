@@ -155,7 +155,7 @@ export function createAudioEditorFileService(options = {}) {
 	async function chooseFiles(request = {}) {
 		if (!bridge?.chooseFiles) return [];
 		const descriptors = await bridge.chooseFiles({
-			purpose: normalizePurpose(request.purpose, ['project', 'scape', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut']),
+			purpose: normalizePurpose(request.purpose, ['project', 'scape', 'audio', 'video', 'audio-video', 'media', 'image', 'labels', 'lut', 'legacy-video']),
 			...(request.multiple ? { multiple: true } : {}),
 		});
 		return Array.isArray(descriptors) ? descriptors.filter(isReadDescriptor) : [];

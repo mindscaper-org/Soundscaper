@@ -84,7 +84,7 @@ export interface NativeMediaHostVideoTimingInvocation {
 
 export interface NativeMediaHostInvocation {
 	readonly executablePath: string;
-	readonly operation: NativeMediaHelperPoolJobKind;
+	readonly operation: NativeMediaHelperPoolJobKind | 'media-ingest';
 	readonly plan: Readonly<{ path: string; sha256: string }> | null;
 	readonly sources: readonly NativeMediaHostSourceInvocation[];
 	readonly videoTimingAssets: readonly NativeMediaHostVideoTimingInvocation[];

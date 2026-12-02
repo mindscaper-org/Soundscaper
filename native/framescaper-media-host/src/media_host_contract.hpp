@@ -18,14 +18,16 @@ enum class operation {
 	media_encode,
 	media_render,
 	media_proxy,
+	media_ingest,
 };
 
-inline constexpr std::array<std::string_view, 5> operation_names = {
+inline constexpr std::array<std::string_view, 6> operation_names = {
 	"probe-video-source",
 	"media-decode",
 	"media-encode",
 	"media-render",
 	"media-proxy",
+	"media-ingest",
 };
 
 [[nodiscard]] constexpr std::optional<operation> parse_operation(

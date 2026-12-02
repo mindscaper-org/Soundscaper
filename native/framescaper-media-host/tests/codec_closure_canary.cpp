@@ -19,31 +19,33 @@ namespace {
 	bool present = true;
 	for (const auto* name : {
 		"h264", "hevc", "vp8", "vp9", "libvpx", "libvpx-vp9", "av1", "prores", "dnxhd", "png", "tiff", "exr",
+		"h261", "h263", "h263i", "h263p", "mpeg2video", "mp2", "mp3", "ac3", "eac3", "aac", "pcm_s16le", "pcm_dvd", "pcm_bluray",
 	}) if (avcodec_find_decoder_by_name(name) == nullptr) {
 		std::cerr << "missing decoder " << name << '\n'; present = false;
 	}
 	for (const auto* name : {
 		"libx264", "libx265", "libvpx", "libvpx-vp9", "libsvtav1", "prores_ks", "dnxhd", "ffv1", "png",
-		"tiff", "exr", "aac", "libopus", "pcm_s16le", "flac",
+		"tiff", "exr", "aac", "libopus", "pcm_s16le", "flac", "h261", "h263", "mpeg2video", "mp2",
 	}) if (avcodec_find_encoder_by_name(name) == nullptr) {
 		std::cerr << "missing encoder " << name << '\n'; present = false;
 	}
-	for (const auto* name : {"mov", "matroska", "mxf", "image2"}) {
+	for (const auto* name : {"mov", "matroska", "mxf", "image2", "h261", "h263", "h264", "mpegvideo", "mpeg", "mpegts", "avi"}) {
 		if (av_find_input_format(name) == nullptr) {
 			std::cerr << "missing demuxer " << name << '\n'; present = false;
 		}
 	}
-	for (const auto* name : {"mp4", "webm", "mov", "mxf", "matroska", "image2"}) {
+	for (const auto* name : {"mp4", "webm", "mov", "mxf", "matroska", "image2", "h261", "h263", "h264", "mpeg2video", "vob", "mpegts"}) {
 		if (av_guess_format(name, nullptr, nullptr) == nullptr) {
 			std::cerr << "missing muxer " << name << '\n'; present = false;
 		}
 	}
-	for (const auto* name : {"scale", "format", "aresample"}) {
+	for (const auto* name : {"scale", "format", "aresample", "buffer", "buffersink", "yadif"}) {
 		if (avfilter_get_by_name(name) == nullptr) {
 			std::cerr << "missing filter " << name << '\n'; present = false;
 		}
 	}
 	for (const auto codec : {
+		AV_CODEC_ID_H261, AV_CODEC_ID_H263, AV_CODEC_ID_MPEG2VIDEO, AV_CODEC_ID_MP2, AV_CODEC_ID_AC3, AV_CODEC_ID_AAC,
 		AV_CODEC_ID_H264, AV_CODEC_ID_HEVC, AV_CODEC_ID_VP8, AV_CODEC_ID_VP9, AV_CODEC_ID_AV1, AV_CODEC_ID_PNG,
 	}) {
 		auto* parser = av_parser_init(codec);

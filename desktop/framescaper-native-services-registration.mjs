@@ -44,6 +44,11 @@ export async function startFramescaperNativeServicesRegistration(value, dependen
 			createMessageChannel: options.createMessageChannel,
 		}),
 	});
+	const legacyVideoImport = modules.createLegacyVideoImport?.(
+		resolve(cacheDataPath, 'framescaper-native-ingest'),
+		() => mediaRuntime.available() && options.settings.snapshot().nativeMediaEnabled === true
+			&& mediaRuntime.payloadAvailability?.status === 'available' ? mediaRuntime.payloadAvailability.descriptor : null,
+	);
 	let openFxRuntime;
 	try { openFxRuntime = await modules.startOpenFxRuntime(); }
 	catch (error) {
@@ -180,6 +185,7 @@ export async function startFramescaperNativeServicesRegistration(value, dependen
 				if (preference === 'native-media') {
 					if (result === true) await mediaRuntime.activate();
 					else {
+						await legacyVideoImport?.cancel();
 						mediaRuntime.deactivate();
 						externalDisplay.stop();
 					}
@@ -248,6 +254,7 @@ export async function startFramescaperNativeServicesRegistration(value, dependen
 	return Object.freeze({
 		controller: runtime.controller,
 		renderInputs: renderInputStaging,
+		importLegacyVideo: legacyVideoImport?.ingest.bind(legacyVideoImport) ?? null,
 		registerRendererBridge(bridge) {
 			if (disposed) throw new Error('Framescaper native services are disposed.');
 			if (ipc !== null) throw new Error('Framescaper native-services IPC is already registered.');
@@ -295,7 +302,7 @@ export async function startFramescaperNativeServicesRegistration(value, dependen
 			const revoked = await Promise.all([
 				renderInputStaging.abandonOwner(owner),
 				Promise.resolve().then(() => imageSequenceSelectionBroker.disposeOwner(owner)),
-				proxyOutputBroker.disposeOwner(owner),
+				proxyOutputBroker.disposeOwner(owner), legacyVideoImport?.revokeOwner(owner),
 				imageSequenceImport?.revokeOwner(owner),
 				openFxFrames.disposeOwner(owner),
 			]);
@@ -318,7 +325,7 @@ export async function startFramescaperNativeServicesRegistration(value, dependen
 					() => openFxFrames.dispose(),
 				() => openFxService.dispose(),
 				() => openFxRuntime.dispose(),
-				() => mediaRuntime.dispose(),
+				() => legacyVideoImport?.dispose(), () => mediaRuntime.dispose(),
 			];
 			const results = await Promise.allSettled(
 				cleanups.map((cleanup) => Promise.resolve().then(cleanup)),
@@ -349,7 +356,7 @@ async function loadRuntimeModules() {
 		capabilityReport, displayController,
 		projectContextAuthority, projectMediaAuthority, watchImportBroker,
 		imageSequenceSelection, imageSequenceImport, proxyOutputs, queueCapacity, renderInputs,
-		backendAuthority] = await Promise.all([
+		backendAuthority, legacyVideoImport] = await Promise.all([
 		import('./project-library-runtime/desktop/native-services-runtime-v3.js'),
 		import('./project-library-runtime/desktop/native-services-main-ipc.js'),
 		import('./project-library-runtime/desktop/native-services-node-ports.js'),
@@ -368,6 +375,7 @@ async function loadRuntimeModules() {
 		import('./project-library-runtime/desktop/native-queue-capacity-provider-v3.js'),
 		import('./project-library-runtime/desktop/native-services-render-input-router.js'),
 		import('./project-library-runtime/desktop/native-services-v14-backend-authority.js'),
+		import('./project-library-runtime/desktop/framescaper-legacy-video-import.js'),
 	]);
 	return Object.freeze({
 		startRuntime: runtime.startFramescaperNativeServicesRuntimeV3,
@@ -380,6 +388,7 @@ async function loadRuntimeModules() {
 			new renderInputs.FramescaperNativeRenderInputRouter(options)
 		),
 		startMediaRuntime: nativeMedia.startFramescaperNativeMediaElectronRuntime,
+		createLegacyVideoImport: (root, descriptor) => new legacyVideoImport.FramescaperLegacyVideoImport(root, descriptor),
 		startOpenFxRuntime: openFx.startFramescaperOpenFxElectronRuntime,
 		createOpenFxService: (options) => new openFxService.FramescaperOpenFxMainService(options),
 		createCapabilityReport: capabilityReport.createFramescaperNativeCapabilityReportV1,

@@ -2,6 +2,7 @@
 
 /** Menu-only selected-baseline admission of one exact V14 render queue job. */
 
+import { findNativeLegacyVideoFormat, NATIVE_LEGACY_VIDEO_FORMATS } from '../common/editor/native-legacy-video-formats.ts';
 import { canonicalizeNativeMediaPlan } from '../common/editor/native-media-plan-canonical-form.ts';
 import { createNativeMediaPlanEnvelopeV2, createNativeMediaPlanEnvelopeWithDeferredTimingReferencesV2 } from '../common/editor/native-media-plan-envelope-v2.ts';
 import { nativeMediaV14RequiresEvaluatedCarrier } from '../common/editor/native-media-v14-render-family.ts';
@@ -426,7 +427,11 @@ async function recoverableDelivery(
 	if (!row) throw new Error('The selected nativeMedia carrier regeneration no longer matches its exact paused queue job.');
 	let delivery: FramescaperNativeRenderDeliveryRequestNativeMedia;
 	if (row.taskKind === 'encoded-export') {
-		delivery = snapshotFramescaperNativeRenderDeliveryRequestNativeMedia(undefined);
+		const legacy = NATIVE_LEGACY_VIDEO_FORMATS.find(({ id, format }) =>
+			row.relativeDestination === `renders/framescaper-${project.id}-r${String(project.revision)}-${id}.${format.extension}`);
+		delivery = snapshotFramescaperNativeRenderDeliveryRequestNativeMedia(legacy
+			? { kind: 'encoded-legacy-video', format: legacy.id }
+			: undefined);
 	} else if (row.taskKind === 'image-sequence-export') {
 		const prefix = `renders/framescaper-${project.id}-r${String(project.revision)}-`;
 		const suffix = row.relativeDestination.startsWith(prefix)
@@ -455,6 +460,10 @@ function renderDestination(
 	snapshot: Pick<QueueSnapshotNativeMedia, 'projectId' | 'projectRevision' | 'delivery'>,
 ): string {
 	const prefix = `renders/framescaper-${snapshot.projectId}-r${String(snapshot.projectRevision)}`;
+	if (snapshot.delivery.kind === 'encoded-legacy-video') {
+		const { id, format } = findNativeLegacyVideoFormat(snapshot.delivery.format)!;
+		return `${prefix}-${id}.${format.extension}`;
+	}
 	return snapshot.delivery.kind === 'encoded-mov' ? `${prefix}.mov`
 		: snapshot.delivery.kind === 'encoded-webm' ? `${prefix}-${snapshot.delivery.codec}.webm`
 		: `${prefix}-${String(snapshot.delivery.frameRate.num)}-${String(

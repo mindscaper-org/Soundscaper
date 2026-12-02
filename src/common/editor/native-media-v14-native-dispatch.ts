@@ -19,6 +19,8 @@ import {
 	NATIVE_MEDIA_V14_VIDEO_ENCODE_PROFILE_IDS,
 } from './native-media-v14-support.ts';
 
+import { NATIVE_LEGACY_VIDEO_FORMATS } from './native-legacy-video-formats.ts';
+
 export type NativeMediaV14DecodeProfileId =
 	(typeof NATIVE_MEDIA_V14_VIDEO_DECODE_PROFILE_IDS)[number];
 export type NativeMediaV14EncodeProfileId =
@@ -41,7 +43,7 @@ export interface NativeMediaV14EncodeDispatchV1 {
 	readonly encoder: string;
 	readonly pixelFormat: string;
 	readonly codecProfile: string | null;
-	readonly audioEncoder: 'aac' | 'libopus' | 'pcm_s16le' | 'flac' | null;
+	readonly audioEncoder: 'aac' | 'libopus' | 'pcm_s16le' | 'flac' | 'mp2' | null;
 	readonly preservesHdrMetadata: boolean;
 	readonly supportsAlpha: boolean;
 	readonly imageSequence: boolean;
@@ -83,7 +85,10 @@ const encode = (
 });
 
 const DECODERS: readonly NativeMediaV14DecodeDispatchV1[] = Object.freeze([
-	decode('decode-h264', 'h264', ['h264'], ['mov', 'matroska', 'mpegts']),
+	decode('decode-h261', 'h261', ['h261'], ['h261', 'avi']),
+	decode('decode-h262', 'mpeg2video', ['mpegvideo'], ['mpegvideo', 'mpeg', 'mpegts', 'mov', 'matroska', 'avi']),
+	decode('decode-h263', 'h263', ['h263'], ['h263', 'mov', 'avi', 'matroska']),
+	decode('decode-h264', 'h264', ['h264'], ['h264', 'mov', 'matroska', 'mpegts', 'avi']),
 	decode('decode-hevc', 'hevc', ['hevc'], ['mov', 'matroska', 'mpegts']),
 	decode('decode-vp9', 'vp9', ['vp9'], ['matroska']),
 	decode('decode-av1', 'av1', ['av1'], ['mov', 'matroska']),
@@ -95,6 +100,10 @@ const DECODERS: readonly NativeMediaV14DecodeDispatchV1[] = Object.freeze([
 ]);
 
 const ENCODERS: readonly NativeMediaV14EncodeDispatchV1[] = Object.freeze([
+	...NATIVE_LEGACY_VIDEO_FORMATS.filter(({ id }) => id !== 'h264-mp4').map((row) => encode(row.profile, {
+		muxer: row.format.container, encoder: row.encoder, pixelFormat: 'yuv420p', codecProfile: null,
+		audioEncoder: row.audioEncoder, preservesHdrMetadata: false, supportsAlpha: false, imageSequence: false,
+	})),
 	encode('encode-mp4-h264', {
 		muxer: 'mp4', encoder: 'libx264', pixelFormat: 'yuv420p', codecProfile: null,
 		audioEncoder: 'aac', preservesHdrMetadata: false, supportsAlpha: false, imageSequence: false,

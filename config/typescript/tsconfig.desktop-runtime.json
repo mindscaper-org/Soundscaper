@@ -319,6 +319,7 @@
 		"../../desktop/native-tier-controls.ts",
 		"../../desktop/native-services-controller-v3.ts",
 		"../../desktop/native-image-sequence-selection.ts",
+		"../../desktop/framescaper-legacy-video-import.ts",
 		"../../desktop/native-services-database.ts",
 		"../../desktop/native-services-database-v3.ts",
 		"../../desktop/native-services-external-display-port.ts",

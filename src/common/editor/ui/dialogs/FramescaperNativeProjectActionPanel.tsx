@@ -8,6 +8,7 @@ import type {
 	FramescaperNativeProjectActionRuntime,
 	FramescaperNativeProjectActionSurface,
 } from '../framescaper-native-project-actions.ts';
+import { findNativeLegacyVideoFormat, NATIVE_LEGACY_VIDEO_FORMATS } from '../../native-legacy-video-formats.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
 
 export default function FramescaperNativeProjectActionPanel({
@@ -80,19 +81,21 @@ function RenderQueueDeliveryPanel({
 	copy, title, status, statusLine, run,
 }: SpecializedPanelProps) {
 	const [delivery, setDelivery] = useState<'encoded-mov' | 'png' | 'tiff' | 'openexr'
-		| 'webm-vp8' | 'webm-vp9' | 'webm-vp9-alpha' | 'webm-av1'>('encoded-mov');
+		| 'webm-vp8' | 'webm-vp9' | 'webm-vp9-alpha' | 'webm-av1'
+		| (typeof NATIVE_LEGACY_VIDEO_FORMATS)[number]['id']>('encoded-mov');
 	const [quality, setQuality] = useState<'draft' | 'balanced' | 'high'>('draft');
 	const [num, setNum] = useState('24');
 	const [den, setDen] = useState('1');
 	const [preserveAlpha, setPreserveAlpha] = useState(true);
 	const sequence = delivery === 'png' || delivery === 'tiff' || delivery === 'openexr';
 	const webm = delivery.startsWith('webm-');
+	const legacy = findNativeLegacyVideoFormat(delivery);
 	const submit = (event: FormEvent<HTMLFormElement>): void => {
 		event.preventDefault();
 		run(sequence ? {
 			kind: 'image-sequence', format: delivery,
 			frameRate: frameRateFromInputs(num, den), preserveAlpha,
-		} : webm ? { kind: 'encoded-webm', codec: delivery.slice(5), quality } : { kind: 'encoded-mov' });
+		} : legacy ? { kind: 'encoded-legacy-video', format: legacy.id } : webm ? { kind: 'encoded-webm', codec: delivery.slice(5), quality } : { kind: 'encoded-mov' });
 	};
 	return <section aria-label={title}>
 		{statusLine}
@@ -106,6 +109,8 @@ function RenderQueueDeliveryPanel({
 					<option value="webm-vp9">{copy.renderDeliveryVp9}</option>
 					<option value="webm-vp9-alpha">{copy.renderDeliveryVp9Alpha}</option>
 					<option value="webm-av1">{copy.renderDeliveryAv1}</option>
+					{NATIVE_LEGACY_VIDEO_FORMATS.map(({ id }) =>
+						<option key={id} value={id}>{copy[LEGACY_VIDEO_LABELS[id]]}</option>)}
 					<option value="png">{copy.renderDeliveryPng}</option>
 					<option value="tiff">{copy.renderDeliveryTiff}</option>
 					<option value="openexr">{copy.renderDeliveryOpenExr}</option>
@@ -131,6 +136,12 @@ function RenderQueueDeliveryPanel({
 		</form>
 	</section>;
 }
+
+const LEGACY_VIDEO_LABELS = {
+	h261: 'renderDeliveryH261', h263: 'renderDeliveryH263', h264: 'renderDeliveryH264',
+	'h264-mp4': 'renderDeliveryH264Mp4', 'mpeg2-video': 'renderDeliveryMpeg2Video',
+	'mpeg2-program': 'renderDeliveryMpeg2Program', 'mpeg2-transport': 'renderDeliveryMpeg2Transport',
+} as const;
 
 function RationalRateFields({
 	copy, prefix, num, den, setNum, setDen,

@@ -28,6 +28,11 @@ const PROJECT_OPEN_EXTENSIONS = Object.freeze([
 	...new Set([...PROJECT_EXTENSIONS, 'aup', 'aup3', 'aup4', 'aup4unsaved', 'dawproject', 'ses', 'sesx', ...MEDIA_IMPORT_EXTENSIONS]),
 ]);
 
+const NATIVE_LEGACY_VIDEO_EXTENSIONS = Object.freeze([
+	'h261', 'h262', 'h263', 'h264', '264', 'avc', 'm2v', 'mpv', 'mpeg', 'mpg', 'm2p', 'vob',
+	'ts', 'm2t', 'mts', 'm2ts', 'avi', '3gp', '3g2', 'mkv', 'mov', 'mp4',
+]);
+
 const FILE_PURPOSES = Object.freeze({
 	scape: Object.freeze({
 		extensions: PROJECT_EXTENSIONS,
@@ -44,6 +49,10 @@ const FILE_PURPOSES = Object.freeze({
 	audio: Object.freeze({
 		extensions: Object.freeze(['aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv']),
 		filters: Object.freeze([{ name: 'Audio', extensions: ['aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv'] }]),
+	}),
+	'legacy-video': Object.freeze({
+		extensions: NATIVE_LEGACY_VIDEO_EXTENSIONS,
+		filters: Object.freeze([{ name: 'H.26x and MPEG-2 video', extensions: NATIVE_LEGACY_VIDEO_EXTENSIONS }]),
 	}),
 	video: Object.freeze({
 		extensions: Object.freeze(['m4v', 'mov', 'mp4', 'webm']),
