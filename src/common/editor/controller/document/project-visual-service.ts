@@ -82,7 +82,7 @@ export function createProjectVisualService(
 			...(frequencyAnalysis ? { frequencyAnalysis } : {}),
 			...(frequencyWindow ? { frequencyWindow } : {}),
 			available: Boolean(source && (!dependencies.missingSourceIds.has(source.id)
-				|| video?.mediaKind === 'proxy')),
+				|| video?.mediaKind === 'proxy' || video?.mediaKind === 'composition')),
 			mediaUrl: record?.picturePlaybackUrl ?? video?.mediaUrl ?? null,
 			posterUrl: video?.posterUrl ?? null,
 			thumbnails: video?.thumbnails ?? Object.freeze([]),
@@ -139,7 +139,7 @@ export function createProjectVisualService(
 		return Object.freeze({
 			source,
 			...(options?.sourceMonitor && record?.sourceMonitorBlob ? { sourceMonitorBlob: record.sourceMonitorBlob } : {}),
-			available: !dependencies.missingSourceIds.has(source.id) || visual?.mediaKind === 'proxy',
+			available: !dependencies.missingSourceIds.has(source.id) || visual?.mediaKind === 'proxy' || visual?.mediaKind === 'composition',
 			mediaUrl: record?.picturePlaybackUrl ?? visual?.mediaUrl ?? null,
 			posterUrl: visual?.posterUrl ?? null,
 			thumbnails: visual?.thumbnails ?? Object.freeze([]),
