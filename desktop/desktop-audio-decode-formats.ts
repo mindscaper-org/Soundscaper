@@ -5,7 +5,7 @@ import type { DesktopAudioCodecFormat } from './desktop-audio-codec-operation-co
 
 /** Import-only profiles never enter the encode/export format register. */
 export const DESKTOP_AUDIO_DECODE_ONLY_FORMATS = Object.freeze([
-	'matroska', 'matroska-mp3', 'wav-mulaw', 'wav-alaw',
+	'dts', 'dtshd', 'matroska', 'matroska-mp3', 'wav-mulaw', 'wav-alaw',
 ] as const);
 export type DesktopAudioDecodeOnlyFormat = typeof DESKTOP_AUDIO_DECODE_ONLY_FORMATS[number];
 export type DesktopAudioDecodeFormat = Exclude<DesktopAudioCodecFormat, 'he-aac-m4a'> | DesktopAudioDecodeOnlyFormat;

@@ -3,6 +3,7 @@ import { desktopAudioDecodeFormat, hasAdtsAudioSync, inspectDesktopCompandedWave
 import { canonicalMediaExportFormat } from './media-export.js';
 import { amrStorageFormat } from './amr/amr-storage.ts';
 import { readAc3Syncframe } from './ac3/ac3-syncframes.ts';
+import { inspectDtsStorageFormat } from './dts-audio-sample-rate.ts';
 
 const MIME_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
 	'audio/amr': 'amr-nb', 'audio/amr-wb': 'amr-wb',
@@ -36,6 +37,8 @@ export function identifyDesktopAudioInput(file: Blob | ArrayBuffer | ArrayBuffer
 }
 
 function signatureFormat(bytes: Uint8Array): DesktopAudioDecodeFormat | null {
+	const dts = inspectDtsStorageFormat(bytes);
+	if (dts) return dts;
 	if (readAc3Syncframe(bytes)) return 'ac3';
 	const wave = inspectDesktopCompandedWaveFormat(bytes);
 	if (wave) return wave;

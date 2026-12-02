@@ -227,6 +227,14 @@ reads the track table to admit the selected codec and maps the first enabled
 default audio track, or the first enabled track if none is marked default.
 The decoder's PCM determines the source sample rate and channel count.
 
+On desktop, **File > Open** and **File > Import** accept raw Coherent Acoustics
+streams (`.dts`) and chunked `DTSHDHDR` files (`.dtshd`). The external provider
+requires the matching demuxer and the `dca` decoder. It retains the decoder's
+PCM rate and channels for Core, XCh, X96, XBR, and XLL, including XLL streams
+without a core. The bounded import bridge accepts up to 32 MiB of compressed
+input and 128 MiB of decoded PCM. DTS-ES Matrix retains its matrix-encoded
+5.1 channels. Cinema CD-ROM APT-X100 requires a separate decoder.
+
 Desktop external FFmpeg audio imports and exports and keyed video exports have
 no fixed file-size cap. Audio selections use bounded file ranges; audio
 operations still retain whole input/output buffers and therefore require enough

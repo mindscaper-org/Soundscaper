@@ -204,6 +204,18 @@ export function normalizeDesktopAudioCodecRequest(value: unknown): DesktopAudioC
 	}) as DesktopAudioCodecRequest;
 }
 
+/** Normalize the sandbox bridge's binary view and enforce its in-memory bounds before copying. */
+export function normalizeBoundedDesktopAudioCodecRequest(value: unknown): DesktopAudioCodecRequest {
+	const record = exactRecord(value, 'request');
+	const binary = record.input;
+	const input = binary instanceof ArrayBuffer ? new Uint8Array(binary)
+		: ArrayBuffer.isView(binary) ? new Uint8Array(binary.buffer, binary.byteOffset, binary.byteLength)
+			: binary;
+	bytes(input, DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES, 'input');
+	integer(record.maximumOutputBytes, 1, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES, 'output bound');
+	return normalizeDesktopAudioCodecRequest({ ...record, input });
+}
+
 export function createDesktopAudioCodecResult(
 	request: DesktopAudioCodecRequest,
 	outputBytes: Uint8Array,

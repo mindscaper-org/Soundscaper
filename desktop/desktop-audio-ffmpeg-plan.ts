@@ -56,6 +56,8 @@ interface EncodeFormatPlan {
 
 const DECODE_FORMATS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<DecodeFormatPlan>>> = Object.freeze({
 	ac3: decodeFormat([], []),
+	dts: decodeFormat(['dts'], ['dca']),
+	dtshd: decodeFormat(['dtshd'], ['dca']),
 	'amr-nb': decodeFormat([], []),
 	'amr-wb': decodeFormat([], []),
 	flac: decodeFormat(['flac'], ['flac']),
@@ -93,7 +95,7 @@ const PCM_DEMUXERS = Object.freeze(['f32le']);
 const PCM_DECODERS = Object.freeze(['pcm_f32le']);
 const PCM_ENCODERS = Object.freeze(['pcm_f32le']);
 const PCM_WAVE_MUXERS = Object.freeze(['wav']);
-const REQUIRED_ENCODE_FILTERS = Object.freeze(['aresample']);
+const PCM_CONVERSION_FILTERS = Object.freeze(['aresample']);
 
 function compressedInputFormat(request: DesktopAudioDecodeRequest) {
 	return request.format === 'aac-m4a' && hasAdtsAudioSync(request.input)
@@ -112,7 +114,8 @@ export function deriveDesktopAudioFfmpegCapabilityTuple(
 				: request.format === 'wma' && inspectWmaSource && inspectWmaAsfHeader(request.input, request.input.byteLength).tag !== 0x161
 					? Object.freeze([]) : format.decoderAnyOf,
 			encoderAnyOf: PCM_ENCODERS,
-			muxerAnyOf: PCM_WAVE_MUXERS, filterAllOf: Object.freeze([]),
+			muxerAnyOf: PCM_WAVE_MUXERS,
+			filterAllOf: format.decoderAnyOf[0] === 'dca' ? PCM_CONVERSION_FILTERS : Object.freeze([]),
 		});
 	}
 	if (isAmrFormat(request.format)) throw new TypeError('AMR requires the bundled codec.');
@@ -122,7 +125,7 @@ export function deriveDesktopAudioFfmpegCapabilityTuple(
 	return Object.freeze({
 		direction: 'encode', demuxerAnyOf: PCM_DEMUXERS, decoderAnyOf: PCM_DECODERS,
 		encoderAnyOf: Object.freeze(format ? [format.encoder] : []), muxerAnyOf: Object.freeze(format ? [format.muxer] : []),
-		filterAllOf: REQUIRED_ENCODE_FILTERS,
+		filterAllOf: PCM_CONVERSION_FILTERS,
 	});
 }
 
@@ -150,6 +153,7 @@ export function buildDesktopAudioFfmpegPlan(
 	if (request.format === 'he-aac-m4a') throw new TypeError('HE-AAC v1 requires the bundled codec.');
 	if (request.operation === 'audio-encode' && request.format === 'wma') throw new TypeError('WMA export requires the built-in encoder.');
 	if (isAmrFormat(request.format)) throw new TypeError('AMR requires the bundled codec.');
+	if (request.format === 'dtshd') assertCompleteDtsHdContainer(request.input);
 	const outputExtension = request.operation === 'audio-decode'
 		? '.wav'
 		: getDesktopAudioFormatDescriptor(request.format).fileExtension;
@@ -183,6 +187,7 @@ export function buildDesktopAudioFfmpegPlan(
 		...(request.operation === 'audio-decode'
 			? (matroska ? [] : ['-c:a', inputDecoder!])
 			: ['-ar', String(request.sampleRate), '-ac', String(request.channelCount)]),
+		...(inputDecoder === 'dca' ? ['-err_detect', 'explode'] : []),
 		'-i', DESKTOP_AUDIO_FFMPEG_INPUT_NAME,
 		...(track ? ['-map', `0:a:${track.stream}`, ...AUDIO_MAP_ARGUMENTS.slice(2)] : AUDIO_MAP_ARGUMENTS),
 		...(request.operation === 'audio-encode'
@@ -198,6 +203,23 @@ export function buildDesktopAudioFfmpegPlan(
 	return Object.freeze({
 		inputName: DESKTOP_AUDIO_FFMPEG_INPUT_NAME, outputName, arguments: arguments_,
 	});
+}
+
+function assertCompleteDtsHdContainer(input: Uint8Array): void {
+	const view = new DataView(input.buffer, input.byteOffset, input.byteLength);
+	if (input.byteLength < 16 || view.getBigUint64(0) !== 0x4454534844484452n) {
+		throw new TypeError('The DTS-HD file is missing its DTSHDHDR chunk.');
+	}
+	let streamCount = 0;
+	for (let offset = 0; offset < input.byteLength;) {
+		const remaining = input.byteLength - offset - 16;
+		if (remaining < 4) throw new RangeError('The DTS-HD file has an incomplete chunk.');
+		const size = view.getBigUint64(offset + 8);
+		if (size < 4n || size > BigInt(remaining)) throw new RangeError('The DTS-HD chunk size is invalid.');
+		if (view.getBigUint64(offset) === 0x5354524d44415441n) streamCount += 1; // STRMDATA
+		offset += 16 + Number(size);
+	}
+	if (streamCount !== 1) throw new TypeError('The DTS-HD file must contain one STRMDATA chunk.');
 }
 
 function encodeSettingsArguments(request: DesktopAudioEncodeRequest): readonly string[] {
