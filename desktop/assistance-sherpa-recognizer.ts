@@ -64,8 +64,8 @@ function assertAligned(result: SherpaTransducerResult): {
 
 /**
  * Groups sub-word tokens into words. A word starts at its first token and ends
- * at the last token's timestamp plus that token's duration, so punctuation
- * attached to a word keeps the word's span rather than extending it.
+ * at the last token's timestamp plus its duration, bounded by the next word's
+ * start. Sherpa reports timestamps and durations as independent float32s.
  */
 export function assembleWordsFromTokens(
 	result: SherpaTransducerResult,
@@ -76,13 +76,13 @@ export function assembleWordsFromTokens(
 	let startSeconds = 0;
 	let endSeconds = 0;
 
-	const flush = () => {
+	const flush = (nextWordStart = Infinity) => {
 		const trimmed = text.trim();
 		if (trimmed !== '') {
 			words.push(Object.freeze({
 				text: trimmed,
 				startSeconds,
-				endSeconds: Math.max(endSeconds, startSeconds),
+				endSeconds: Math.max(startSeconds, Math.min(endSeconds, nextWordStart)),
 				confidence: null,
 			}));
 		}
@@ -92,7 +92,7 @@ export function assembleWordsFromTokens(
 	for (const [index, token] of tokens.entries()) {
 		const at = timestamps[index] as number;
 		const through = at + (durations[index] ?? 0);
-		if (token.startsWith(' ') && text !== '') flush();
+		if (token.startsWith(' ') && text !== '') flush(at);
 		if (text === '') startSeconds = at;
 		text += token;
 		endSeconds = through;
