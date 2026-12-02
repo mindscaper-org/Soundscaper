@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { localeLanguage } from './locale.js';
 import { resolveEditorCopyScope } from './editor-copy-scope.ts';
-import { loadTranslationCatalog } from './translation-catalog.js';
 
 export const MOTION_LINK_BRIDGE_COPY_BY_LOCALE = Object.freeze({
 	en: Object.freeze({ title: 'Composition Link', send: 'Connect to Framescaper', hint: 'Keep both editors and these bridge windows open while the composition transfers.', receiving: 'Connecting to the Framescaper project.', sending: 'Connecting to Motionscaper.', connected: 'Connected. Saved composition updates pass between the editors.', closed: 'The connection closed. Return to the editors to check the transfer result.', cancel: 'Cancel Connection', failed: 'The composition bridge could not connect.' }),
@@ -21,6 +20,7 @@ export function resolveMotionLinkBridgeCopy(locale: string, overrides: Readonly<
 export async function loadMotionLinkBridgeCopy(locale: string, options: Readonly<{
 	loaders?: Readonly<Record<string, () => Promise<unknown>>>;
 }> = {}): Promise<MotionLinkBridgeCopy> {
+	const { loadTranslationCatalog } = await import('./translation-catalog.js');
 	const entries = await loadTranslationCatalog(locale, { ...options, englishCopy: MOTION_LINK_BRIDGE_CANONICAL_ENGLISH_COPY });
 	return resolveMotionLinkBridgeCopy(locale, entries ?? {});
 }

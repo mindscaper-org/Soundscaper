@@ -101,17 +101,28 @@ export const motionChunkGroups = [
  * @returns {import('rolldown').CodeSplittingGroup[]}
  */
 export function motionChunkGroupsForBuild(chunkGroups, { compositionLinkEntry, productId }) {
-	if (compositionLinkEntry) return chunkGroups;
-	if (productId !== 'framescaper') return chunkGroups.filter(group => group.name !== 'motion-link-copy');
-	const companionGroups = new Set(['motion-link-copy', 'motion-raster', 'framescaper-shared-runtime', 'framescaper-source-rebind', 'editor-presentation', 'editor-production-meter']);
-	return chunkGroups.filter(group => !companionGroups.has(group.name)).map(group => {
-		if (group.name === 'site-entry') return { ...group, test: undefined, priority: 110 };
-		// The baseline preview already uses both sets of presentation contracts.
+	if (productId !== 'framescaper' && productId !== 'soundscaper') {
+		return compositionLinkEntry ? chunkGroups : chunkGroups.filter(group => group.name !== 'motion-link-copy');
+	}
+	const baselineFramescaper = productId === 'framescaper' && !compositionLinkEntry;
+	const sharedGroups = new Set(['editor-presentation', 'editor-production-meter']);
+	const baselineExcludedGroups = new Set(['motion-raster', 'framescaper-shared-runtime']);
+	return chunkGroups.filter(group => !sharedGroups.has(group.name)
+		&& (compositionLinkEntry || group.name !== 'motion-link-copy')
+		&& (!baselineFramescaper || !baselineExcludedGroups.has(group.name))).map(group => {
+		if (baselineFramescaper && group.name === 'site-entry') return { ...group, test: undefined, priority: 110 };
+		if (baselineFramescaper && group.name === 'framescaper-source-rebind' && group.test instanceof RegExp) return {
+			...group,
+			name: 'framescaper-native-scape',
+			// The baseline Scape runtime rebinds sources and validates their shared asset plans.
+			test: new RegExp(`${group.test.source}|${/src[\\/]framescaper[\\/]editor-scape-(?:native|assets(?:-finishing)?|asset-(?:plan|import)-finishing|durable-asset-plan-core)\.ts$/.source}`),
+		};
+		// Audio and video previews both use the presentation contracts.
 		if (group.name === 'editor-effect-contracts') return {
 			...group,
 			test: new RegExp(`${EDITOR_EFFECT_CONTRACT_CHUNK_TEST.source}|${EDITOR_PRESENTATION_CHUNK_TEST.source}`),
 		};
-		// Baseline engine disposal eagerly uses the production meter session.
+		// Engine disposal eagerly uses the production meter session.
 		if (group.name === 'editor-engine' && group.test instanceof RegExp) return {
 			...group,
 			test: new RegExp(`${group.test.source}|${EDITOR_PRODUCTION_METER_CHUNK_TEST.source}`),
