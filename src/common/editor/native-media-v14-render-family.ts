@@ -2,6 +2,7 @@
 
 /** Closed renderer/helper agreement for the carrier-free V14 CPU subset. */
 
+import { nativeLegacyVideoFormatForProfile } from './native-legacy-video-formats.ts';
 import { videoSourceCharacteristicsV25AreReported } from './video-source-professional-characteristics-v25.ts';
 import type {
 	UnifiedExactRenderClipNode,
@@ -33,7 +34,8 @@ export function nativeMediaV14RequiresEvaluatedCarrier(
 }
 
 function isSingleFullFrameClip(plan: UnifiedExactRenderPlan): boolean {
-	if (plan.version !== 14 || plan.output.includeAudio || plan.timebase.sampleStart !== 0
+	if (plan.version !== 14 || nativeLegacyVideoFormatForProfile(plan.deliveryProfile)?.geometry
+		|| plan.output.includeAudio || plan.timebase.sampleStart !== 0
 		|| plan.sources.length !== 1 || plan.tracks.length !== 1
 		|| !sameRate(plan.timebase.sequenceRate, plan.output.frameRate)) return false;
 	const clips = plan.nodes.filter((node): node is UnifiedExactRenderClipNode => node.kind === 'clip');

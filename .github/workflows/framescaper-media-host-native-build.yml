@@ -106,6 +106,13 @@ jobs:
             --external-source-root="$FRAMESCAPER_MEDIA_EXTERNAL_SOURCE_ROOT" \
             --work-root="$RUNNER_TEMP/framescaper-media-work" \
             --output="$RUNNER_TEMP/framescaper-media-build-result"
+      - name: Round-trip Framescaper legacy video
+        shell: bash
+        run: |
+          set -euo pipefail
+          host="$RUNNER_TEMP/framescaper-media-work/media-build/host-install/bin/framescaper-media-host"
+          if [[ "$RUNNER_OS" == 'Windows' ]]; then host="$host.exe"; fi
+          FRAMESCAPER_MEDIA_HOST_TEST_BINARY="$host" node --import tsx --test tests/framescaper-legacy-video-roundtrip.test.ts
       - name: Retain configure failure diagnostics
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

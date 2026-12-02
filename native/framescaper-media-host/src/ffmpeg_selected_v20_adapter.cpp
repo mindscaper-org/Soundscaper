@@ -17,6 +17,7 @@ extern "C" {
 #include <libswresample/swresample.h>
 }
 #include "ffmpeg_encoded_packet_drain.hpp"
+#include "ffmpeg_media_output.hpp"
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -36,16 +37,6 @@ extern "C" {
 #include <vector>
 namespace framescaper::media {
 namespace {
-class adapter_failure final : public std::runtime_error {
-public:
-	adapter_failure(std::string code, std::string message, const int status = 70)
-		: std::runtime_error(std::move(message)), code_{std::move(code)}, status_{status} {}
-	[[nodiscard]] const std::string& code() const noexcept { return code_; }
-	[[nodiscard]] int status() const noexcept { return status_; }
-private:
-	std::string code_;
-	int status_;
-};
 [[nodiscard]] std::string escaped(const std::string_view value) {
 	std::string result;
 	for (const char character : value) {
@@ -63,92 +54,25 @@ private:
 }
 
 void require(const int status, const std::string_view action) {
-	if (status < 0) throw adapter_failure(
+	if (status < 0) throw media_failure(
 		"ffmpeg-operation-failed", std::string{action} + ": " + ffmpeg_error(status)
 	);
 }
 
 void not_cancelled() {
 	if (media_cancellation_requested()) {
-		throw adapter_failure("cancelled", "The selected-V20 render was cancelled.", 75);
+		throw media_failure("cancelled", "The selected-V20 render was cancelled.", 75);
 	}
 }
 
-class bounded_output final {
-public:
-	bounded_output(std::filesystem::path path, const std::uint64_t maximum_bytes)
-		: path_{std::move(path)}, maximum_bytes_{maximum_bytes} {
-#if defined(_WIN32)
-		if (_wfopen_s(&file_, path_.c_str(), L"wbxN") != 0 || file_ == nullptr) {
-#else
-		file_ = std::fopen(path_.c_str(), "wbx");
-		if (file_ == nullptr) {
-#endif
-			throw adapter_failure("output-create", "The selected-V20 output cannot be created exclusively.", 74);
-		}
-	}
-	~bounded_output() {
-		if (file_ != nullptr) std::fclose(file_);
-		if (!committed_) { std::error_code ignored; std::filesystem::remove(path_, ignored); }
-	}
-	[[nodiscard]] int write(const std::uint8_t* bytes, const int count) noexcept {
-		const auto current = tell();
-		if (count < 0 || failed_ || current < 0
-			|| static_cast<std::uint64_t>(current) > maximum_bytes_
-			|| static_cast<std::uint64_t>(count) > maximum_bytes_ - static_cast<std::uint64_t>(current)) {
-			failed_ = true; return AVERROR(ENOSPC);
-		}
-		if (count > 0 && std::fwrite(bytes, 1, static_cast<std::size_t>(count), file_)
-			!= static_cast<std::size_t>(count)) { failed_ = true; return AVERROR(EIO); }
-		const auto after = tell();
-		if (after < 0) { failed_ = true; return AVERROR(EIO); }
-		high_water_ = std::max(high_water_, static_cast<std::uint64_t>(after));
-		return count;
-	}
-	[[nodiscard]] std::int64_t seek(const std::int64_t offset, const int whence) noexcept {
-		if (whence == AVSEEK_SIZE) return static_cast<std::int64_t>(high_water_);
-#if defined(_WIN32)
-		if (_fseeki64(file_, offset, whence) != 0) return AVERROR(errno);
-#else
-		if (fseeko(file_, static_cast<off_t>(offset), whence) != 0) return AVERROR(errno);
-#endif
-		return tell();
-	}
-	void close_for_verification() {
-		if (failed_ || std::fflush(file_) != 0) {
-			throw adapter_failure("output-flush", "The selected-V20 output cannot be flushed.", 74);
-		}
-		if (std::fclose(file_) != 0) {
-			file_ = nullptr;
-			throw adapter_failure("output-flush", "The selected-V20 output cannot be closed.", 74);
-		}
-		file_ = nullptr;
-	}
-	void commit() noexcept { committed_ = true; }
-	[[nodiscard]] const std::filesystem::path& path() const noexcept { return path_; }
-	[[nodiscard]] std::uint64_t byte_length() const noexcept { return high_water_; }
-private:
-	[[nodiscard]] std::int64_t tell() const noexcept {
-#if defined(_WIN32)
-		return _ftelli64(file_);
-#else
-		return static_cast<std::int64_t>(ftello(file_));
-#endif
-	}
-	std::filesystem::path path_;
-	std::uint64_t maximum_bytes_{};
-	std::uint64_t high_water_{};
-	std::FILE* file_{};
-	bool failed_{};
-	bool committed_{};
-};
-
 [[nodiscard]] int mux_write(void* opaque, const std::uint8_t* bytes, const int count) {
-	return static_cast<bounded_output*>(opaque)->write(bytes, count);
+	if (count < 0) return AVERROR(EINVAL);
+	const auto status = static_cast<exclusive_output*>(opaque)->append(bytes, static_cast<std::size_t>(count));
+	return status < 0 ? status : count;
 }
 
 [[nodiscard]] std::int64_t mux_seek(void* opaque, const std::int64_t offset, const int whence) {
-	return static_cast<bounded_output*>(opaque)->seek(offset, whence);
+	return static_cast<exclusive_output*>(opaque)->seek(offset, whence);
 }
 
 struct audio_input final {
@@ -187,19 +111,19 @@ struct audio_input final {
 	const AVCodec* codec = nullptr;
 	input.stream_index = av_find_best_stream(input.format, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
 	if (input.stream_index < 0 || codec == nullptr)
-		throw adapter_failure("audio-stream-missing", "The staged WAV has no supported audio stream.", 65);
+		throw media_failure("audio-stream-missing", "The staged WAV has no supported audio stream.", 65);
 	input.decoder = avcodec_alloc_context3(codec);
-	if (input.decoder == nullptr) throw adapter_failure("audio-allocation", "The audio decoder cannot be allocated.");
+	if (input.decoder == nullptr) throw media_failure("audio-allocation", "The audio decoder cannot be allocated.");
 	require(avcodec_parameters_to_context(
 		input.decoder, input.format->streams[input.stream_index]->codecpar
 	), "Copy staged audio parameters");
 	if (input.decoder->sample_rate != static_cast<int>(sample_rate))
-		throw adapter_failure("audio-rate-mismatch", "The staged WAV rate disagrees with the canonical plan.", 65);
+		throw media_failure("audio-rate-mismatch", "The staged WAV rate disagrees with the canonical plan.", 65);
 	input.decoder->thread_count = 1;
 	require(avcodec_open2(input.decoder, codec, nullptr), "Open the staged audio decoder");
 	input.packet = av_packet_alloc(); input.frame = av_frame_alloc();
 	if (input.packet == nullptr || input.frame == nullptr)
-		throw adapter_failure("audio-allocation", "Staged audio decode storage cannot be allocated.");
+		throw media_failure("audio-allocation", "Staged audio decode storage cannot be allocated.");
 	return input;
 }
 
@@ -245,7 +169,7 @@ struct mux_session final {
 	if (quality == "draft") return {"36", "good", "6", "96000"};
 	if (quality == "balanced") return {"31", "good", "4", "160000"};
 	if (quality == "high") return {"24", "good", "2", "192000"};
-	throw adapter_failure("quality-policy", "The selected-V20 quality tier is unsupported.", 65);
+	throw media_failure("quality-policy", "The selected-V20 quality tier is unsupported.", 65);
 }
 
 void copy_audio_layout(AVChannelLayout& target, const audio_input& source, const selected_v20_audio_layout layout) {
@@ -253,7 +177,7 @@ void copy_audio_layout(AVChannelLayout& target, const audio_input& source, const
 	else if (layout == selected_v20_audio_layout::stereo) av_channel_layout_default(&target, 2);
 	else require(av_channel_layout_copy(&target, &source.decoder->ch_layout), "Copy staged audio channel layout");
 	if (target.nb_channels < 1 || target.nb_channels > 8)
-		throw adapter_failure("audio-layout", "The staged audio channel count exceeds the closed layout domain.", 78);
+		throw media_failure("audio-layout", "The staged audio channel count exceeds the closed layout domain.", 78);
 }
 
 [[nodiscard]] AVSampleFormat audio_sample_format(AVCodecContext* context, const AVCodec* codec) {
@@ -263,7 +187,7 @@ void copy_audio_layout(AVChannelLayout& target, const audio_input& source, const
 		context, codec, AV_CODEC_CONFIG_SAMPLE_FORMAT, 0, &configurations, &count
 	), "Read the selected-V20 audio sample-format set");
 	if (configurations == nullptr) return AV_SAMPLE_FMT_FLTP;
-	if (count < 1) throw adapter_failure(
+	if (count < 1) throw media_failure(
 		"codec-policy-unavailable", "The planned audio encoder has no supported sample format.", 78);
 	return static_cast<const AVSampleFormat*>(configurations)[0];
 }
@@ -283,7 +207,7 @@ void configure_video(
 	});
 	output.video = output.video_binding->context();
 	output.video_stream = avformat_new_stream(output.format, nullptr);
-	if (output.video_stream == nullptr) throw adapter_failure("video-allocation", "The video stream cannot be allocated.");
+	if (output.video_stream == nullptr) throw media_failure("video-allocation", "The video stream cannot be allocated.");
 	output.video_stream->time_base = output.video->time_base;
 	output.video_stream->avg_frame_rate = output.video->framerate;
 	output.video_stream->r_frame_rate = output.video->framerate;
@@ -296,18 +220,18 @@ void configure_audio(
 	const auto encoder_name = job.admitted_plan.audio_encoder.empty() ?
 		(job.admitted_plan.container == "mp4" ? "aac" : "libopus") : job.admitted_plan.audio_encoder;
 	const AVCodec* codec = avcodec_find_encoder_by_name(encoder_name.c_str());
-	if (codec == nullptr) throw adapter_failure("codec-policy-unavailable", "The planned audio encoder is absent.", 78);
+	if (codec == nullptr) throw media_failure("codec-policy-unavailable", "The planned audio encoder is absent.", 78);
 	output.audio = avcodec_alloc_context3(codec);
-	if (output.audio == nullptr) throw adapter_failure("audio-allocation", "The audio encoder cannot be allocated.");
-	output.audio->sample_rate = static_cast<int>(plan.sample_rate);
+	if (output.audio == nullptr) throw media_failure("audio-allocation", "The audio encoder cannot be allocated.");
+	output.audio->sample_rate = encoder_name == "mp2" ? 48'000 : static_cast<int>(plan.sample_rate);
 	output.audio->sample_fmt = audio_sample_format(output.audio, codec);
 	output.audio->time_base = {1, output.audio->sample_rate};
-	if (!quality[3].empty()) output.audio->bit_rate = std::stoll(std::string{quality[3]});
+	output.audio->bit_rate = encoder_name == "mp2" ? 256'000 : quality[3].empty() ? 0 : std::stoll(std::string{quality[3]});
 	copy_audio_layout(output.audio->ch_layout, input, plan.audio_layout);
 	if ((output.format->oformat->flags & AVFMT_GLOBALHEADER) != 0) output.audio->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
 	require(avcodec_open2(output.audio, codec, nullptr), "Open the selected-V20 audio encoder");
 	output.audio_stream = avformat_new_stream(output.format, nullptr);
-	if (output.audio_stream == nullptr) throw adapter_failure("audio-allocation", "The audio stream cannot be allocated.");
+	if (output.audio_stream == nullptr) throw media_failure("audio-allocation", "The audio stream cannot be allocated.");
 	output.audio_stream->time_base = output.audio->time_base;
 	require(avcodec_parameters_from_context(output.audio_stream->codecpar, output.audio), "Copy audio stream parameters");
 	require(swr_alloc_set_opts2(
@@ -319,12 +243,12 @@ void configure_audio(
 	output.audio_fifo = av_audio_fifo_alloc(output.audio->sample_fmt,
 		output.audio->ch_layout.nb_channels, std::max(1, output.audio->frame_size * 2));
 	if (output.audio_fifo == nullptr)
-		throw adapter_failure("audio-allocation", "The audio FIFO cannot be allocated.");
+		throw media_failure("audio-allocation", "The audio FIFO cannot be allocated.");
 }
 
 [[nodiscard]] mux_session open_mux(
 	const invocation& job, const selected_v20_execution_plan& plan,
-	bounded_output& bytes, audio_input* audio
+	exclusive_output& bytes, audio_input* audio
 ) {
 	mux_session output;
 	require(avformat_alloc_output_context2(&output.format, nullptr, job.admitted_plan.container.c_str(), nullptr),
@@ -333,9 +257,9 @@ void configure_audio(
 	configure_video(output, job, plan, quality);
 	if (audio != nullptr) configure_audio(output, job, plan, quality, *audio);
 	auto* buffer = static_cast<unsigned char*>(av_malloc(64U * 1024U));
-	if (buffer == nullptr) throw adapter_failure("output-allocation", "The mux output buffer cannot be allocated.");
+	if (buffer == nullptr) throw media_failure("output-allocation", "The mux output buffer cannot be allocated.");
 	output.io = avio_alloc_context(buffer, 64U * 1024U, 1, &bytes, nullptr, mux_write, mux_seek);
-	if (output.io == nullptr) { av_free(buffer); throw adapter_failure("output-allocation", "The mux IO cannot be allocated."); }
+	if (output.io == nullptr) { av_free(buffer); throw media_failure("output-allocation", "The mux IO cannot be allocated."); }
 	output.format->pb = output.io; output.format->flags |= AVFMT_FLAG_CUSTOM_IO;
 	require(avformat_write_header(output.format, nullptr), "Write the selected-V20 container header");
 	return output;
@@ -343,7 +267,7 @@ void configure_audio(
 
 void drain_encoder(AVCodecContext* encoder, AVStream* stream, AVFormatContext* format) {
 	drain_encoded_packets(*encoder, *stream, *format, not_cancelled, require,
-		[] { throw adapter_failure("encode-allocation", "An encoded packet cannot be allocated."); },
+		[] { throw media_failure("encode-allocation", "An encoded packet cannot be allocated."); },
 		"Receive an encoded selected-V20 packet", "Write an encoded selected-V20 packet");
 }
 
@@ -371,14 +295,14 @@ void encode_audio_fifo(mux_session& output, std::int64_t& pts, const bool final)
 		|| (final && av_audio_fifo_size(output.audio_fifo) > 0)) {
 		const int count = std::min(configured, av_audio_fifo_size(output.audio_fifo));
 		AVFrame* frame = av_frame_alloc();
-		if (frame == nullptr) throw adapter_failure("audio-allocation", "An audio frame cannot be allocated.");
+		if (frame == nullptr) throw media_failure("audio-allocation", "An audio frame cannot be allocated.");
 		try {
 			frame->format = output.audio->sample_fmt; frame->sample_rate = output.audio->sample_rate;
 			frame->nb_samples = count; frame->pts = pts;
 			require(av_channel_layout_copy(&frame->ch_layout, &output.audio->ch_layout), "Copy encoded audio layout");
 			require(av_frame_get_buffer(frame, 0), "Allocate an encoded audio frame");
 			if (av_audio_fifo_read(output.audio_fifo, reinterpret_cast<void**>(frame->data), count) != count) {
-				throw adapter_failure("audio-fifo", "The staged audio FIFO was short.");
+				throw media_failure("audio-fifo", "The staged audio FIFO was short.");
 			}
 			pts += count;
 			require(avcodec_send_frame(output.audio, frame), "Send selected-V20 audio samples");
@@ -411,7 +335,7 @@ void append_converted_audio(
 		if (count > 0) {
 			if (av_audio_fifo_realloc(output.audio_fifo, av_audio_fifo_size(output.audio_fifo) + count) < 0
 				|| av_audio_fifo_write(output.audio_fifo, reinterpret_cast<void**>(converted), count) != count) {
-				throw adapter_failure("audio-fifo", "Converted staged audio cannot be queued.");
+				throw media_failure("audio-fifo", "Converted staged audio cannot be queued.");
 			}
 			accepted_samples += static_cast<std::uint64_t>(count);
 			encode_audio_fifo(output, pts, false);
@@ -420,9 +344,15 @@ void append_converted_audio(
 	av_freep(&converted[0]); av_freep(&converted);
 }
 
-void write_staged_audio(mux_session& output, audio_input& input, const std::uint64_t target_samples) {
-	std::uint64_t accepted = 0;
-	std::int64_t pts = 0;
+struct staged_audio_progress final {
+	std::uint64_t accepted{};
+	std::int64_t pts{};
+	bool exhausted{};
+};
+
+void write_staged_audio(mux_session& output, audio_input& input, staged_audio_progress& progress,
+	const std::uint64_t required_samples, const std::uint64_t target_samples, const bool final) {
+	auto& [accepted, pts, exhausted] = progress;
 	auto drain = [&]() {
 		while (true) {
 			not_cancelled();
@@ -434,16 +364,17 @@ void write_staged_audio(mux_session& output, audio_input& input, const std::uint
 			av_frame_unref(input.frame);
 		}
 	};
-	while (accepted < target_samples) {
+	while (!exhausted && accepted < required_samples) {
 		not_cancelled();
 		const auto status = av_read_frame(input.format, input.packet);
-		if (status == AVERROR_EOF) break;
+		if (status == AVERROR_EOF) { exhausted = true; break; }
 		require(status, "Read staged audio packet");
 		if (input.packet->stream_index == input.stream_index) {
 			const auto sent = avcodec_send_packet(input.decoder, input.packet);
 			av_packet_unref(input.packet); require(sent, "Send staged audio packet"); drain();
 		} else av_packet_unref(input.packet);
 	}
+	if (!final) return;
 	if (accepted < target_samples) {
 		require(avcodec_send_packet(input.decoder, nullptr), "Flush staged audio decoder"); drain();
 	}
@@ -465,7 +396,7 @@ void write_staged_audio(mux_session& output, audio_input& input, const std::uint
 		if (av_audio_fifo_realloc(output.audio_fifo, av_audio_fifo_size(output.audio_fifo) + count) < 0
 			|| av_audio_fifo_write(output.audio_fifo, reinterpret_cast<void**>(silence), count) != count) {
 			av_freep(&silence[0]); av_freep(&silence);
-			throw adapter_failure("audio-fifo", "Staged audio padding cannot be queued.");
+			throw media_failure("audio-fifo", "Staged audio padding cannot be queued.");
 		}
 		av_freep(&silence[0]); av_freep(&silence);
 		accepted += static_cast<std::uint64_t>(count); encode_audio_fifo(output, pts, false);
@@ -481,7 +412,7 @@ void reauthenticate_sources(const invocation& job) {
 		if (job.source_stream_fds.at(index) >= 0) continue;
 		if (std::filesystem::file_size(job.sources[index]) != job.source_byte_lengths[index]
 			|| sha256_file(job.sources[index]) != job.source_sha256[index]) {
-			throw adapter_failure("source-changed", "A selected-V20 source changed during execution.", 65);
+			throw media_failure("source-changed", "A selected-V20 source changed during execution.", 65);
 		}
 	}
 }
@@ -496,7 +427,7 @@ engine_result execute_selected_v20_keyed_adapter(
 ) {
 	try {
 		if (plan.family != selected_v20_family::keyed_evaluated_rgba_v7) {
-			throw adapter_failure(
+			throw media_failure(
 				"plan-family", "The keyed selected-V20 adapter admits only a V7 evaluated RGBA carrier.", 65
 			);
 		}
@@ -515,7 +446,7 @@ engine_result execute_selected_v20_keyed_adapter(
 		if (audio_index) audio.emplace(open_audio(
 			job.sources.at(*audio_index), job.source_stream_fds.at(*audio_index), plan.sample_rate
 		));
-		bounded_output bytes{job.temporary_output, job.maximum_output_bytes};
+		exclusive_output bytes{job.temporary_output, job.maximum_output_bytes};
 		auto output = open_mux(job, plan, bytes, audio ? &*audio : nullptr);
 		keyed_webm_verifier alpha{job.admitted_plan, job.scratch_root};
 		selected_v20_executor_ports ports;
@@ -523,16 +454,30 @@ engine_result execute_selected_v20_keyed_adapter(
 		ports.keyed_frame = [&](const selected_v20_keyed_frame_request& request) {
 			return carrier->frame(request.output_ordinal);
 		};
-		ports.write_frame = [&](const selected_v20_output_frame& frame) { alpha.capture(frame); write_video_frame(output, frame); };
+		staged_audio_progress audio_progress;
+		const auto audio_target = audio ? static_cast<std::uint64_t>(av_rescale(
+			static_cast<std::int64_t>(plan.audio_sample_count), output.audio->sample_rate, audio->decoder->sample_rate
+		)) : 0;
+		ports.write_frame = [&](const selected_v20_output_frame& frame) {
+			alpha.capture(frame);
+			write_video_frame(output, frame);
+			if (audio && job.admitted_plan.audio_encoder == "mp2") {
+				const auto picture_position = static_cast<std::uint64_t>(av_rescale(
+					static_cast<std::int64_t>(frame.output_sample - plan.sample_start),
+					output.audio->sample_rate, audio->decoder->sample_rate));
+				write_staged_audio(output, *audio, audio_progress, std::min(picture_position, audio_target),
+					audio_target, false);
+			}
+		};
 		static_cast<void>(execute_selected_v20_frames(plan, ports));
 		require(avcodec_send_frame(output.video, nullptr), "Flush the selected-V20 video encoder");
 		drain_encoder(output.video, output.video_stream, output.format);
-		if (audio) write_staged_audio(output, *audio, plan.audio_sample_count);
+		if (audio) write_staged_audio(output, *audio, audio_progress, audio_target, audio_target, true);
 		require(av_write_trailer(output.format), "Finalize the selected-V20 container");
 		reauthenticate_sources(job);
 		bytes.close_for_verification();
 		if (std::filesystem::file_size(bytes.path()) != bytes.byte_length()) {
-			throw adapter_failure("output-length", "The selected-V20 output length changed before verification.", 74);
+			throw media_failure("output-length", "The selected-V20 output length changed before verification.", 74);
 		}
 		const auto sha256 = sha256_file(bytes.path());
 		alpha.verify(bytes.path(), sha256);
@@ -547,14 +492,14 @@ engine_result execute_selected_v20_keyed_adapter(
 			+ std::string{operation_name(job.kind)} + "\",\"requestedBackend\":\""
 			+ job.backend + "\",\"fallbackBackend\":\"native-cpu\",\"detail\":\""
 			+ escaped(error.what()) + "\"}"};
-	} catch (const adapter_failure& error) {
-		if (job.backend != "native-cpu" && error.status() != 75) {
+	} catch (const media_failure& error) {
+		if (job.backend != "native-cpu" && error.exit_code() != 75) {
 			return {78, "{\"error\":\"hardware-encoder-failed\",\"operation\":\""
 				+ std::string{operation_name(job.kind)} + "\",\"requestedBackend\":\""
 				+ job.backend + "\",\"fallbackBackend\":\"native-cpu\",\"detail\":\""
 				+ escaped(error.what()) + "\"}"};
 		}
-		return {error.status(), "{\"error\":\"" + error.code() + "\",\"operation\":\""
+		return {error.exit_code(), "{\"error\":\"" + error.code() + "\",\"operation\":\""
 			+ std::string{operation_name(job.kind)} + "\",\"detail\":\"" + escaped(error.what()) + "\"}"};
 	} catch (const selected_v20_execution_error& error) {
 		return {error.code() == selected_v20_execution_error_code::cancelled ? 75 : 65,

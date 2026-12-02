@@ -92,9 +92,7 @@ export class ReadCapabilityStore {
 		});
 	}
 
-	registerPath(filePath, { owner, mimeType, displayName } = {}) {
-		return this.registerMaterializedPath(filePath, { owner, mimeType, displayName });
-	}
+	registerPath(filePath, options) { return this.registerMaterializedPath(filePath, options); }
 
 	registerMaterializedPath(filePath, { owner, mimeType, displayName } = {}) {
 		return this.#admitPath(filePath, { owner, mimeType, displayName }, READ_PROFILE_MATERIALIZED_V1);
@@ -108,6 +106,9 @@ export class ReadCapabilityStore {
 		} catch (error) { return Promise.reject(error); }
 	}
 
+	registerOwnedVideoRange({ path, displayName, dispose }, { owner }) {
+		return this.#admitPath(path, { owner, displayName, mimeType: 'video/webm', ownedSnapshot: { path, dispose } }, READ_PROFILE_SELECTED_RANGE_V1);
+	}
 	registerSelectedAudioRangePath(filePath, { owner, expectedIdentity } = {}) {
 		try {
 			const mimeType = mimeTypeForPath(filePath);
@@ -156,7 +157,7 @@ export class ReadCapabilityStore {
 		}
 	}
 
-	#admitPath(filePath, { owner, mimeType, displayName, expectedIdentity = null }, readProfile) {
+	#admitPath(filePath, { owner, mimeType, displayName, expectedIdentity = null, ownedSnapshot = null }, readProfile) {
 		let state;
 		const rangeAdmission = this.#rangeAdmission(readProfile);
 		let rangeTicket = null;
@@ -179,7 +180,7 @@ export class ReadCapabilityStore {
 			return Promise.reject(error);
 		}
 		return this.#trackOperation(() => this.#registerPath(filePath, {
-			owner, mimeType, displayName, expectedIdentity, readProfile, rangeAdmission, rangeTicket,
+			owner, mimeType, displayName, expectedIdentity, ownedSnapshot, readProfile, rangeAdmission, rangeTicket,
 		}, state), state);
 	}
 
@@ -189,9 +190,9 @@ export class ReadCapabilityStore {
 	}
 	assertRecoveryOutputPath(path, { owner }) { return assertRecoveryOutputPath(path, owner, this.#entries.values()); }
 
-	async resolveHelperGrant(id, { owner = /** @type {object | undefined} */ (undefined), fullIdentity = false } = {}) {
-		requireReadCapabilityOwner(owner);
-		return resolveReadCapabilityHelperGrant(this.#liveEntry(String(id || '')), owner, fullIdentity,
+	async resolveHelperGrant(id, { owner = /** @type {object | undefined} */ (undefined), fullIdentity = false, originalOnly = false } = {}) {
+		const entry = this.#liveEntry(String(id || ''));
+		return resolveReadCapabilityHelperGrant(originalOnly && entry?.sourcePath === null ? null : entry, owner, fullIdentity,
 			(entry) => this.#confirmGrantEntry(entry));
 	}
 
@@ -257,14 +258,14 @@ export class ReadCapabilityStore {
 		return this.#disposePromise;
 	}
 
-	async #registerPath(filePath, { owner, mimeType, displayName, expectedIdentity,
+	async #registerPath(filePath, { owner, mimeType, displayName, expectedIdentity, ownedSnapshot,
 		readProfile, rangeAdmission, rangeTicket }, state) {
 		let handle = null;
-		let snapshot = null;
-		const sourcePath = filePath;
+		let snapshot = ownedSnapshot;
+		const sourcePath = ownedSnapshot ? null : filePath;
 		let accountedBytes = 0;
 		try {
-			if (readProfile === READ_PROFILE_SELECTED_RANGE_V1 && /\.aup(?:3|4|4unsaved)$/iu.test(filePath)) {
+			if (!snapshot && readProfile === READ_PROFILE_SELECTED_RANGE_V1 && /\.aup(?:3|4|4unsaved)$/iu.test(filePath)) {
 				snapshot = await (await import('./audacity-wal-snapshot.ts')).prepareAudacityWalSnapshot(filePath);
 				if (snapshot) filePath = snapshot.path;
 			}

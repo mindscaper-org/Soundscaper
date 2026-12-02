@@ -29,6 +29,7 @@ add_executable(framescaper-media-host
 	src/ffmpeg_hardware_encode.cpp
 	src/ffmpeg_media_engine.cpp
 	src/ffmpeg_image_sequence_decode.cpp
+	src/ffmpeg_legacy_ingest.cpp
 	src/ffmpeg_professional_sequence_encode.cpp
 	src/ffmpeg_selected_v20_adapter.cpp
 	src/ffmpeg_selected_v20_render.cpp

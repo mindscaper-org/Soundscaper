@@ -47,7 +47,10 @@ public:
 		const std::string& backend,
 		int (*interrupt)(void*) = nullptr
 	);
-	void decode_all(const std::function<void(AVFrame*)>& consume);
+	void decode_all(
+		const std::function<void(AVFrame*)>& consume,
+		const std::function<void(const AVPacket*)>& other_packet = {}
+	);
 
 	AVFormatContext* format{};
 	AVCodecContext* codec{};

@@ -21,7 +21,7 @@ import type {
 	NativeMediaHostProcessResult,
 } from './native-media-helper-job.ts';
 import { nativeMediaHostArguments } from './native-media-host-process.ts';
-import { prepareNativeWebmOutputVerification } from './native-media-webm-output-verification.ts';
+import { prepareNativeVideoOutputVerification } from './native-media-video-output-verification.ts';
 
 const MAXIMUM_DURATION_MS = 3 * 60 * 60_000;
 const MAXIMUM_RSS_BYTES = 1024 ** 3;
@@ -103,8 +103,8 @@ function isolatedInvocation(
 	if (live.length > 2) throw new TypeError('The isolated media host admits at most two live inputs.');
 	let active: NativeChildIsolationLaunch | null = null;
 	let cancelled = false;
-	let verification: Awaited<ReturnType<typeof prepareNativeWebmOutputVerification>> | null = null;
-	const launched = prepareNativeWebmOutputVerification(invocation).then(async (prepared) => {
+	let verification: Awaited<ReturnType<typeof prepareNativeVideoOutputVerification>> | null = null;
+	const launched = prepareNativeVideoOutputVerification(invocation).then(async (prepared) => {
 		verification = prepared;
 		const effectiveInvocation = prepared.invocation;
 		const { readOnly, writeOnly } = await prepareLaunchAuthority(effectiveInvocation, prepared.directory, invocation.destinationRoot);

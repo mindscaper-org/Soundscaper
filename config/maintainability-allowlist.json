@@ -30,7 +30,6 @@
 		"desktop/soundscaper-delivery-service.ts": 594,
 		"desktop/soundscaper-project-library-catalog.ts": 558,
 		"desktop/soundscaper-project-library-publication-persistence.ts": 591,
-		"native/framescaper-media-host/src/ffmpeg_selected_v20_adapter.cpp": 577,
 		"native/framescaper-media-host/src/unified_plan_v9_semantics.hpp": 564,
 		"native/framescaper-openfx-host/src/gpu_runtime.cpp": 567,
 		"native/framescaper-openfx-host/src/host_runtime.cpp": 584,

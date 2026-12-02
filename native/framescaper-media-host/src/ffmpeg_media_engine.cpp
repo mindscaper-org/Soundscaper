@@ -6,6 +6,8 @@
 #include "ffmpeg_decoded_frame_scaler.hpp"
 #include "ffmpeg_hardware_encode.hpp"
 #include "ffmpeg_image_sequence_decode.hpp"
+#include "ffmpeg_legacy_ingest.hpp"
+#include "ffmpeg_media_output.hpp"
 #include "ffmpeg_professional_sequence_encode.hpp"
 #include "ffmpeg_selected_v20_render.hpp"
 #include "ffmpeg_simple_render.hpp"
@@ -78,17 +80,6 @@ extern "C" void request_cancellation(const int) { cancellation_requested = 1; }
 	return std::string{buffer.data()};
 }
 
-class media_failure final : public std::runtime_error {
-public:
-	media_failure(std::string code, std::string message, const int exit_code = 70)
-		: std::runtime_error(std::move(message)), code_{std::move(code)}, exit_code_{exit_code} {}
-	[[nodiscard]] const std::string& code() const noexcept { return code_; }
-	[[nodiscard]] int exit_code() const noexcept { return exit_code_; }
-private:
-	std::string code_;
-	int exit_code_;
-};
-
 void require_ffmpeg(const int status, const std::string_view action) {
 	if (status < 0) throw media_failure(
 		"ffmpeg-operation-failed", std::string{action} + ": " + ffmpeg_error(status)
@@ -98,90 +89,6 @@ void require_ffmpeg(const int status, const std::string_view action) {
 void check_cancellation() {
 	if (cancellation_requested != 0) throw media_failure("cancelled", "The media job was cancelled.", 75);
 }
-
-class exclusive_output final {
-public:
-	exclusive_output(std::filesystem::path path, const std::uint64_t maximum_bytes)
-		: path_{std::move(path)}, maximum_bytes_{maximum_bytes} {
-#if defined(_WIN32)
-		if (_wfopen_s(&file_, path_.c_str(), L"wbxN") != 0 || file_ == nullptr) {
-#else
-		file_ = std::fopen(path_.c_str(), "wbx");
-		if (file_ == nullptr) {
-#endif
-			throw media_failure("output-create", "The authenticated output could not be created exclusively.", 74);
-		}
-	}
-	exclusive_output(const exclusive_output&) = delete;
-	exclusive_output& operator=(const exclusive_output&) = delete;
-	~exclusive_output() {
-		if (file_ != nullptr) std::fclose(file_);
-		if (!committed_) { std::error_code ignored; std::filesystem::remove(path_, ignored); }
-	}
-
-	void write(const void* bytes, const std::size_t count) {
-		if (!try_write(bytes, count)) throw media_failure("output-limit", "The media output exceeded its exact byte grant.", 74);
-	}
-	[[nodiscard]] bool try_write(const void* bytes, const std::size_t count) noexcept {
-		if (failed_ || count > maximum_bytes_ - high_water_) { failed_ = true; return false; }
-		if (count > 0 && std::fwrite(bytes, 1, count, file_) != count) { failed_ = true; return false; }
-		const auto position = tell();
-		if (position < 0) { failed_ = true; return false; }
-		high_water_ = std::max(high_water_, static_cast<std::uint64_t>(position));
-		return true;
-	}
-	[[nodiscard]] std::int64_t seek(const std::int64_t offset, const int whence) noexcept {
-		if (whence == AVSEEK_SIZE) return static_cast<std::int64_t>(high_water_);
-#if defined(_WIN32)
-		if (_fseeki64(file_, offset, whence) != 0) return AVERROR(errno);
-#else
-		if (fseeko(file_, static_cast<off_t>(offset), whence) != 0) return AVERROR(errno);
-#endif
-		return tell();
-	}
-	[[nodiscard]] std::uint64_t position() const {
-		const auto result = tell();
-		if (result < 0) throw media_failure("output-position", "The media output position is unavailable.", 74);
-		return static_cast<std::uint64_t>(result);
-	}
-	void patch_u64(const std::uint64_t offset, const std::uint64_t value) {
-		const auto restore = position();
-		if (seek(static_cast<std::int64_t>(offset), SEEK_SET) < 0) throw media_failure("output-seek", "The frame pack cannot be finalized.", 74);
-		write_u64(value);
-		if (seek(static_cast<std::int64_t>(restore), SEEK_SET) < 0) throw media_failure("output-seek", "The frame pack cannot restore its end position.", 74);
-	}
-	void write_u32(const std::uint32_t value) { write_integer(value); }
-	void write_u64(const std::uint64_t value) { write_integer(value); }
-	void write_i64(const std::int64_t value) { write_integer(static_cast<std::uint64_t>(value)); }
-	void commit() {
-		if (failed_ || std::fflush(file_) != 0) throw media_failure("output-flush", "The media output could not be flushed.", 74);
-		committed_ = true;
-	}
-	[[nodiscard]] std::uint64_t byte_length() const noexcept { return high_water_; }
-	[[nodiscard]] const std::filesystem::path& path() const noexcept { return path_; }
-
-private:
-	template<typename Integer> void write_integer(const Integer value) {
-		std::array<std::uint8_t, sizeof(Integer)> bytes{};
-		for (std::size_t index = 0; index < bytes.size(); ++index) {
-			bytes[index] = static_cast<std::uint8_t>(value >> (index * 8U));
-		}
-		write(bytes.data(), bytes.size());
-	}
-	[[nodiscard]] std::int64_t tell() const noexcept {
-#if defined(_WIN32)
-		return _ftelli64(file_);
-#else
-		return static_cast<std::int64_t>(ftello(file_));
-#endif
-	}
-	std::filesystem::path path_;
-	std::uint64_t maximum_bytes_{};
-	std::uint64_t high_water_{};
-	std::FILE* file_{};
-	bool failed_{};
-	bool committed_{};
-};
 
 [[nodiscard]] engine_result probe_source(const invocation& job) {
 	const auto& source = job.sources.front();
@@ -496,6 +403,7 @@ engine_result execute_ffmpeg_job(const invocation& job) {
 	std::signal(SIGINT, request_cancellation);
 	try {
 		if (job.kind == operation::probe_video_source) return probe_source(job);
+		if (job.kind == operation::media_ingest) return execute_legacy_ingest(job);
 		if (job.image_sequence) {
 			if (job.backend != "native-cpu") return unsupported_graph(job, "hardware-image-sequence-unavailable");
 			return execute_image_sequence_decode(job);

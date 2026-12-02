@@ -15,6 +15,7 @@ import {
 	type NativeMediaV14EncodeProfileId,
 } from './native-media-v14-native-dispatch.ts';
 
+import { nativeLegacyVideoFormatForProfile } from './native-legacy-video-formats.ts';
 import type { UnifiedExactRenderFormat } from './unified-exact-render-plan-format.ts';
 import { assertWmvGeometry } from './wmv/wmv-profile.ts';
 
@@ -34,6 +35,7 @@ interface UnifiedOutputAdmission {
 		readonly frameCount: number;
 		readonly canvas: Readonly<{ readonly width: number; readonly height: number; readonly pixelFormat: string }>;
 		readonly includeAudio: boolean;
+		readonly audioLayout?: string | null;
 	}>;
 }
 
@@ -65,6 +67,10 @@ export function assertUnifiedExactRenderOutputAdmission(value: UnifiedOutputAdmi
 		|| value.output.canvas.pixelFormat !== descriptor.pixelFormat) {
 		throw new RangeError(`Unified V${String(value.version)} codec tuple does not match its exact ${value.format.container} format.`);
 	}
+	if (value.output.includeAudio && descriptor.audioEncoder === 'mp2'
+		&& value.output.audioLayout !== 'mono' && value.output.audioLayout !== 'stereo') {
+		throw new RangeError('MPEG Layer II delivery requires a mono or stereo mix.');
+	}
 	const { width, height } = value.output.canvas;
 	if (descriptor.container === 'asf') assertWmvGeometry({ width, height, frameRate: value.output.frameRate });
 	if (width % 2 !== 0 || height % 2 !== 0
@@ -89,6 +95,11 @@ export function assertUnifiedExactRenderOutputAdmission(value: UnifiedOutputAdmi
 		throw new RangeError('Unified render output exceeds the bounded encoder work domain.');
 	}
 	const rate = value.output.frameRate;
+	const fixed = nativeLegacyVideoFormatForProfile(value.deliveryProfile)?.geometry;
+	if (fixed && (width !== fixed.width || height !== fixed.height
+		|| rate.num !== fixed.frameRate.num || rate.den !== fixed.frameRate.den)) {
+		throw new RangeError('The selected legacy video profile requires its fixed output geometry and cadence.');
+	}
 	const rateInvalid = descriptor.imageSequence === true
 		? rate.num > NATIVE_MEDIA_IMAGE_SEQUENCE_MAXIMUM_RATE_TERM
 			|| rate.den > NATIVE_MEDIA_IMAGE_SEQUENCE_MAXIMUM_RATE_TERM
@@ -115,15 +126,14 @@ function professionalDescriptor(profileId: NativeMediaV14EncodeProfileId | undef
 	const row = nativeMediaV14EncodeDispatch(profileId);
 	return Object.freeze({
 		container: row.muxer,
-		video: profileId === 'encode-mp4-h264' ? 'h264'
-			: profileId.startsWith('encode-hevc-') ? 'hevc'
+		video: nativeLegacyVideoFormatForProfile(profileId)?.videoCodec ?? (profileId.startsWith('encode-hevc-') ? 'hevc'
 				: profileId === 'encode-webm-vp8' ? 'vp8'
 					: profileId.startsWith('encode-webm-vp9') ? 'vp9'
 						: profileId === 'encode-webm-av1' ? 'av1'
 					: profileId.startsWith('encode-mov-prores-') ? 'prores'
 						: profileId === 'encode-mxf-dnxhr-hqx' ? 'dnxhr'
 							: profileId === 'encode-matroska-ffv1' ? 'ffv1'
-								: row.encoder,
+								: row.encoder),
 		videoEncoder: row.encoder, pixelFormat: row.pixelFormat, audioEncoder: row.audioEncoder,
 		imageSequence: row.imageSequence,
 	});

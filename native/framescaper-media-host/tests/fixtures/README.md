@@ -24,3 +24,10 @@ four frames about 60 ms apart. The fixture checks all three alpha levels.
 
 The ProRes fixture beside it is likewise synthetic and contains four 64 × 36
 frames at 24 fps; it is stored as base64 for portable source fixtures.
+
+`interlaced-64x64-25fps-12frames.m2v.b64` is a synthetic MPEG-2 elementary
+stream generated using the pinned FFmpeg 9.0.1 `mpeg2video` encoder. It uses
+64 × 64 8-bit 4:2:0 frames at 25 fps, a target of 800 kbit/s, interlaced DCT
+and motion estimation, and top-field-first picture flags. Even luma rows are
+50 plus the frame ordinal, odd rows are 200 minus the ordinal, and both
+chroma planes are 128.

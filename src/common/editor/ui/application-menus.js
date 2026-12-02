@@ -215,6 +215,10 @@ export default function createApplicationMenus({
 					readOnly: Boolean(snapshot.readOnly), hasSubprojectLinks: Boolean(project?.metadata?.subprojects?.length), crossProductHandoffAvailable, actions }),
 				divider(),
 				{ id: 'import-audio', label: copy.importFile, preserveLabel: true, shortcut: 'Ctrl+I', disabled: blocked, onClick: actions.importFiles },
+				...(actions.importLegacyVideo ? [{
+					id: 'framescaper-import-legacy-video', label: copy['ui.framescaperNative.importLegacyVideo']
+						?? 'Import H.26x or MPEG-2 video', disabled: editBlocked, onClick: actions.importLegacyVideo,
+				}] : []),
 				...productItems.fileImport,
 				{
 					id: 'export-audio', label: exportSurfaceMenuLabel(copy, productId),

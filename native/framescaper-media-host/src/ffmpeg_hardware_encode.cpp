@@ -222,6 +222,12 @@ void configure_cpu_options(
 		exact_option(context, false, "level", "3");
 		exact_option(context, false, "coder", "1");
 		exact_option(context, false, "context", "1");
+	} else if (plan.video_encoder == "h261" || plan.video_encoder == "h263") {
+		context->bit_rate = 384'000;
+	} else if (plan.video_encoder == "mpeg2video") {
+		context->bit_rate = 12'000'000;
+		context->rc_buffer_size = 1'835'008;
+		context->rc_max_rate = 15'000'000;
 	} else if (plan.video_encoder != "png" && plan.video_encoder != "tiff"
 		&& plan.video_encoder != "exr") {
 		fail(false, "The CPU encoder is outside the closed professional registry", AVERROR(ENOSYS),
@@ -453,7 +459,7 @@ AVFrame* ffmpeg_video_encode_session::prepare(
 
 bool ffmpeg_professional_cpu_encoder_set_available() noexcept {
 	for (const auto name : {
-		"libx264", "libx265", "libvpx", "libvpx-vp9", "libsvtav1", "prores_ks", "dnxhd", "ffv1", "png", "tiff", "exr",
+		"libx264", "libx265", "libvpx", "libvpx-vp9", "libsvtav1", "prores_ks", "dnxhd", "ffv1", "png", "tiff", "exr", "h261", "h263", "mpeg2video", "mp2",
 	}) if (avcodec_find_encoder_by_name(name) == nullptr) return false;
 	return true;
 }

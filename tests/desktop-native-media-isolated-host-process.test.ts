@@ -20,8 +20,10 @@ import {
 } from '../desktop/native-media-isolated-host-process.ts';
 import type { HelperDataPlaneByteSink } from '../desktop/helper-data-plane-io.ts';
 import type { NativeMediaHostInvocation } from '../desktop/native-media-helper-job.ts';
+import { ReadCapabilityStore } from '../desktop/file-capabilities.js';
+import { FramescaperLegacyVideoImport } from '../desktop/framescaper-legacy-video-import.ts';
 import { assistanceNativeKeyedPlan } from '../desktop/assistance-native-keyed-video-plan.ts';
-import { prepareNativeWebmOutputVerification } from '../desktop/native-media-webm-output-verification.ts';
+import { prepareNativeVideoOutputVerification } from '../desktop/native-media-video-output-verification.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const LAUNCHER_ROOT = join(ROOT, 'native/milestone-5-native-isolation-launcher');
@@ -111,7 +113,7 @@ test('WebM publication refuses links and oversized files before copying output b
 	await writeFile(fixture.planPath, plan);
 	const output = join(fixture.outputRoot, 'invalid.webm');
 	for (const link of [true, false]) {
-		const prepared = await prepareNativeWebmOutputVerification({
+		const prepared = await prepareNativeVideoOutputVerification({
 			...mediaInvocation(fixture.descriptor, fixture, output), maximumOutputBytes: 1,
 			plan: { path: fixture.planPath, sha256: digest(plan) },
 		});
@@ -176,6 +178,31 @@ test('the linked WebM encoders verify their output under machine isolation', {
 		}
 	}
 	assert.deepEqual((await readdir(fixture.outputRoot)).sort(), ['av1.webm', 'vp8.webm', 'vp9-alpha.webm', 'vp9.webm']);
+});
+
+test('native legacy ingest publishes one temporary range and releases the private copy', {
+	skip: process.platform !== 'linux' || process.arch !== 'x64' || !process.env.FRAMESCAPER_MEDIA_HOST_TEST_BINARY,
+}, async (context) => {
+	const fixture = await isolatedMediaFixture(context, process.env.FRAMESCAPER_MEDIA_HOST_TEST_BINARY);
+	const input = join(fixture.root, 'interlaced.m2v');
+	const encoded = await readFile(join(ROOT,
+		'native/framescaper-media-host/tests/fixtures/interlaced-64x64-25fps-12frames.m2v.b64'), 'utf8');
+	await writeFile(input, Buffer.from(encoded, 'base64'));
+	const importer = new FramescaperLegacyVideoImport(fixture.scratchPath, () => fixture.descriptor);
+	const reads = new ReadCapabilityStore();
+	context.after(async () => { await importer.dispose(); await reads.dispose(); });
+	const owner = {};
+	const selected = await importer.ingest(input, owner, (media) => reads.registerOwnedVideoRange(media, { owner }));
+	assert.equal(selected.name, 'interlaced.webm');
+	assert.equal(selected.mimeType, 'video/webm');
+	assert.equal(selected.readProfile, 'selected-range-v1');
+	assert.equal(await reads.resolveHelperGrant(selected.id, { owner, originalOnly: true }), null);
+	const grant = await reads.resolveHelperGrant(selected.id, { owner });
+	assert.ok(grant);
+	assert.deepEqual((await readFile(grant.path)).subarray(0, 4), Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+	assert.equal(await reads.release(selected.id, { owner }), true);
+	assert.deepEqual(await readdir(fixture.scratchPath), []);
+	assert.equal(await readFile(input, 'base64'), Buffer.from(encoded, 'base64').toString('base64'));
 });
 
 async function isolatedMediaFixture(context: test.TestContext, hostBinary?: string) {
