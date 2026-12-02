@@ -35,3 +35,8 @@ test('the packaged editor visual fixture retains its licensed, authenticated byt
 	const bytes = await readFile(new URL('./electron/local-assistance-models/fixtures/editor-workflows.webm', import.meta.url));
 	assert.equal(createHash('sha256').update(bytes).digest('hex'), 'bed8440f0e32c8cdfdc8fca6dc8c6433b8ef318c3e2740ec9c7593b5e6beb29e');
 });
+
+test('nightly exercises the Qwen editorial menus in the product that ships the model', () => {
+	assert.equal(EDITOR_WORKFLOW_CASES['generate-editorial-text'].productId, 'framescaper');
+	assert.equal(EDITOR_WORKFLOW_CASES['advanced:editorial-generation'].productId, 'framescaper');
+});

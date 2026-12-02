@@ -104,7 +104,14 @@ export async function runGuidedWorkflow(page: Page, editor: Locator, workflowId:
 	const dialog = page.getByRole('dialog', { name: task.label, exact: true });
 	await expect(dialog).toBeVisible();
 	if (['enhance-dialogue', 'reduce-reverb', 'separate-dialogue-music-effects'].includes(workflowId)) {
-		await expect(dialog).toBeHidden({ timeout: INFERENCE_TIMEOUT });
+		const apply = dialog.getByRole('button', { name: 'Apply', exact: true });
+		const running = dialog.getByRole('progressbar', { name: 'Processing status' });
+		const failed = dialog.getByRole('alert').first();
+		await expect(apply.or(running).or(failed).first()).toBeVisible();
+		if (await apply.isVisible()) await apply.click();
+		await expect.poll(async () => await dialog.isHidden() || await failed.isVisible(),
+			{ timeout: INFERENCE_TIMEOUT }).toBe(true);
+		await expect(failed, 'The audio effect must complete without a processing error').toHaveCount(0);
 		return;
 	}
 	if (workflowId === 'mark-cuts' || workflowId === 'index-video') {
@@ -121,7 +128,13 @@ export async function runGuidedWorkflow(page: Page, editor: Locator, workflowId:
 		await dialog.getByRole('checkbox', { name: 'Update the project tempo map', exact: true }).check();
 	}
 	await dialog.getByRole('button', { name: /^(Analyze|Apply|Generate)$/u }).click();
-	await dialog.getByRole('button', { name: 'Review result', exact: true }).click({ timeout: INFERENCE_TIMEOUT });
+	const reviewAction = dialog.getByRole('button', { name: 'Review result', exact: true });
+	const failed = dialog.getByRole('alert', { name: 'Processing status' }).or(
+		dialog.getByRole('status', { name: 'Processing status' }).filter({ hasText: /unavailable|does not support/u }),
+	);
+	await expect(reviewAction.or(failed).first()).toBeVisible({ timeout: INFERENCE_TIMEOUT });
+	await expect(failed, `${workflowId} must produce a reviewable result`).toHaveCount(0);
+	await reviewAction.click();
 	const review = dialog.getByRole('region', { name: 'Guided workflow review', exact: true });
 	await expect(review).toBeVisible({ timeout: INFERENCE_TIMEOUT });
 	if (workflowId === 'reframe') {

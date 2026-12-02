@@ -8,7 +8,7 @@ export interface EditorWorkflowCase {
 	readonly transcript?: boolean;
 	readonly fixture?: 'rhythm' | 'mixed-speech' | 'short-mono' | 'short-stereo' | 'melody-chords';
 	readonly pendingPublication?: boolean;
-	readonly productId?: 'soundscaper';
+	readonly productId?: 'soundscaper' | 'framescaper';
 	readonly externalFfmpeg?: boolean;
 	readonly visualIndex?: boolean;
 }
@@ -34,7 +34,7 @@ export const EDITOR_WORKFLOW_CASES = {
 	'index-video': { modelIds: ['transnetv2', 'siglip2-base-patch16-224', 'ppocr-v4-mobile'], video: true },
 	'reframe': { modelIds: [...SUBJECTS, 'u2netp-saliency'], video: true },
 	'make-highlights': { modelIds: [QWEN], video: true, externalFfmpeg: true, visualIndex: true },
-	'generate-editorial-text': { modelIds: [QWEN], transcript: true },
+	'generate-editorial-text': { modelIds: [QWEN], transcript: true, productId: 'framescaper' },
 	'advanced:voice-activity-detection': { modelIds: [VAD] },
 	'advanced:speech-recognition': { modelIds: [ASR] },
 	'advanced:word-alignment': { modelIds: ['wav2vec2-base-960h'], transcript: true },
@@ -51,7 +51,7 @@ export const EDITOR_WORKFLOW_CASES = {
 	'advanced:shot-detection': { modelIds: ['transnetv2'], video: true },
 	'advanced:subject-detection': { modelIds: SUBJECTS, video: true },
 	'advanced:saliency-detection': { modelIds: ['u2netp-saliency'], video: true },
-	'advanced:editorial-generation': { modelIds: [QWEN], transcript: true },
+	'advanced:editorial-generation': { modelIds: [QWEN], transcript: true, productId: 'framescaper' },
 } as const satisfies Readonly<Record<AssistanceWorkflowId, EditorWorkflowCase>>;
 
 export const EDITOR_TRANSCRIPT_MODEL_IDS = [VAD, ASR] as const;
