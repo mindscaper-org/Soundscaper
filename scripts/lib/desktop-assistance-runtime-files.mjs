@@ -9,6 +9,8 @@ export const DESKTOP_ASSISTANCE_RUNTIME_FILES = Object.freeze([
 	'desktop/ai-denoise-model.js',
 	'desktop/ai-denoise-preload.js',
 	'desktop/ai-denoise-sessions.js',
+	'desktop/assistance-dpdfnet2-webgpu-model.js',
+	'desktop/assistance-onnx-model-wire.js',
 	'desktop/assistance-native-runtime-payload.mjs',
 	'src/common/editor/first-party-effects/ai-denoise/contract.js',
 	'src/common/editor/resample-geometry.js',

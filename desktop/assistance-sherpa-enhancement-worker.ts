@@ -12,6 +12,7 @@ import { validateSherpaEnhancementGrant, type SherpaEnhancementGrant,
 import { callSherpaNativeV1, createSherpaNativeExecutorV1,
 	type SherpaAccelerationOptions } from './assistance-sherpa-acceleration.ts';
 import { nativeChildFileIdentityFromStat } from './native-child-file-identity.ts';
+import { materializeDpdfNet2WebGpuModel } from './assistance-dpdfnet2-webgpu-model.ts';
 import { createNodeAssistanceFloat32WaveStorageV1, type AssistanceFloat32WaveSourceV1,
 	type AssistanceFloat32WaveSinkV1 } from './assistance-streaming-float32-wave.ts';
 import type { AssistanceRuntimeFamilyOutputGrantV1 } from './assistance-runtime-family-job-contract.ts';
@@ -26,6 +27,7 @@ interface Denoiser {
 interface Module { readonly OnlineSpeechDenoiser: new (config: unknown) => Denoiser; }
 interface Options extends SherpaAccelerationOptions {
 	readonly authenticateGrant?: typeof authenticateSherpaEnhancementGrant;
+	readonly materializeWebGpuModel?: typeof materializeDpdfNet2WebGpuModel;
 	readonly disposeNativeResources?: () => void;
 	readonly onProgress?: (value: number) => void;
 }
@@ -47,6 +49,7 @@ export async function executeSherpaEnhancement(value: unknown, runtime: unknown,
 	const directory = await mkdtemp(join(dirname(grant.output.path), '.enhancement-'));
 	const channelSources: AssistanceFloat32WaveSourceV1[] = [];
 	let output: AssistanceFloat32WaveSinkV1 | undefined;
+	let webGpuModelPath: string | undefined;
 	try {
 		const voiceSample = grant.modelId === 'voxlock' ? await voiceReference(source, directory, expectedRate) : undefined;
 		for (let channel = 0; channel < source.geometry.channelCount; channel += 1) {
@@ -55,7 +58,13 @@ export async function executeSherpaEnhancement(value: unknown, runtime: unknown,
 			const sealed = await executor.run(undefined, async (provider) => {
 				const sink = await storage.openSink(channelOutput, geometry);
 				try {
-					const model = modelConfig(grant, options.providerForModel?.(grant.modelId, provider) ?? provider, voiceSample);
+					if (grant.modelId === 'dpdfnet2-48khz' && provider === 'webgpu' && webGpuModelPath === undefined) {
+						const modelPath = join(directory, 'dpdfnet2-webgpu.onnx');
+						await (options.materializeWebGpuModel ?? materializeDpdfNet2WebGpuModel)(grant.models[0]!.path, modelPath);
+						webGpuModelPath = modelPath;
+					}
+					const model = modelConfig(grant, options.providerForModel?.(grant.modelId, provider) ?? provider,
+						voiceSample, provider === 'webgpu' ? webGpuModelPath : undefined);
 					const denoiser = callSherpaNativeV1(() => new module.OnlineSpeechDenoiser!({ model }));
 					if (denoiser.sampleRate !== expectedRate) throw new RangeError('The denoiser sample rate differs from its reviewed model.');
 					const inputResampler = createStreamingWindowedSincResampler(RATE, expectedRate, 1);
@@ -116,11 +125,11 @@ async function temporaryOutput(base: AssistanceRuntimeFamilyOutputGrantV1, path:
 	return { ...base, path, identity: nativeChildFileIdentityFromStat(await lstat(path, { bigint: true })) };
 }
 
-function modelConfig(grant: SherpaEnhancementGrant, provider: string, voiceSample?: string) {
+function modelConfig(grant: SherpaEnhancementGrant, provider: string, voiceSample?: string, webGpuModelPath?: string) {
 	const paths = Object.fromEntries(grant.models.map((model) => [model.artifactRole, model.path]));
 	return { numThreads: 2, debug: 0, provider,
 		...(grant.modelId === 'gtcrn' ? { gtcrn: { model: paths.gtcrn_simple } }
-			: grant.modelId === 'dpdfnet2-48khz' ? { dpdfnet: { model: paths.dpdfnet2_48khz_hr } }
+			: grant.modelId === 'dpdfnet2-48khz' ? { dpdfnet: { model: webGpuModelPath ?? paths.dpdfnet2_48khz_hr } }
 				: { voxlock: { enrollModel: paths.voxlock_enroll, chunkModel: paths.voxlock_chunk_int8, voiceSample } }) };
 }
 

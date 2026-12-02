@@ -14,6 +14,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 
 import { powerMonitor, utilityProcess } from 'electron/main';
 import { AiDenoiseSessions } from './project-library-runtime/desktop/ai-denoise-sessions.js';
+import { stageDpdfNet2WebGpuModel } from './project-library-runtime/desktop/assistance-dpdfnet2-webgpu-model.js';
 
 import assistanceCatalog from '../config/local-model-catalog.json' with { type: 'json' };
 import assistanceNativeRuntimeManifest from '../config/assistance-native-runtime-manifest.json' with { type: 'json' };
@@ -261,6 +262,7 @@ export function registerAssistance({
 			return { manifest: assistanceNativeRuntimeManifest, targetId, runtimeRoot, modelPath: paths.dpdfnet2_48khz_hr,
 				executionProviders: assistanceNativeRuntimeManifest.targets[targetId].executionProviders ?? ['cpu'] };
 		},
+		prepareWebGpuModel: stageDpdfNet2WebGpuModel,
 		spawn: () => utilityProcess.fork(join(import.meta.dirname, 'project-library-runtime', 'desktop', 'ai-denoise-helper-process.js'), [], {
 			serviceName: 'soundscaper-realtime-ai-denoising',
 		}),

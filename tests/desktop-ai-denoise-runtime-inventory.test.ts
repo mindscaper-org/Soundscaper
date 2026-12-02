@@ -14,6 +14,8 @@ test('desktop staging admits the complete real-time AI denoising compiler closur
 		'desktop/ai-denoise-model.js',
 		'desktop/ai-denoise-preload.js',
 		'desktop/ai-denoise-sessions.js',
+		'desktop/assistance-dpdfnet2-webgpu-model.js',
+		'desktop/assistance-onnx-model-wire.js',
 		'desktop/assistance-native-runtime-payload.mjs',
 		'src/common/editor/effect-parameter-validation.js',
 		'src/common/editor/first-party-effects/ai-denoise/contract.js',

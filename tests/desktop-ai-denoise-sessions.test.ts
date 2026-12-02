@@ -52,15 +52,22 @@ test('shutdown during authentication revokes the pending request without spawnin
 
 test('failed GPU preparation retires its process before CPU retry and never transfers the port twice', async () => {
 	const children: Child[] = [];
-	const sessions = new AiDenoiseSessions({ prepare: async () => ({ executionProviders: ['webgpu', 'cpu'] }),
+	let derivedCleanups = 0;
+	const sessions = new AiDenoiseSessions({ prepare: async () => ({ modelPath: '/private/pinned.onnx', executionProviders: ['webgpu', 'cpu'] }),
+		prepareWebGpuModel: async (path) => {
+			assert.equal(path, '/private/pinned.onnx');
+			return { path: '/private/derived.onnx', dispose: async () => { derivedCleanups += 1; } };
+		},
 		spawn: () => { const child = new Child(); children.push(child); return child; }, sampleRss: () => null, onError: () => undefined });
 	const owner = new Owner(), port = new Port();
 	await sessions.open(request(), port, owner);
 	assert.deepEqual(children[0]!.posts[0]!.ports, []);
 	assert.equal((children[0]!.posts[0]!.value as { provider: string }).provider, 'webgpu');
+	assert.equal((children[0]!.posts[0]!.value as { grant: { webGpuModelPath: string } }).grant.webGpuModelPath, '/private/derived.onnx');
 	children[0]!.emit('message', { type: 'error', recoverable: true, message: 'GPU unavailable' });
 	assert.equal(children[0]!.killed, true); assert.equal(children.length, 2); assert.equal(port.closed, false);
 	assert.equal((children[1]!.posts[0]!.value as { provider: string }).provider, 'cpu');
+	assert.equal((children[1]!.posts[0]!.value as { grant: { webGpuModelPath?: string } }).grant.webGpuModelPath, undefined);
 	children[0]!.emit('message', { type: 'ready' });
 	assert.equal(children[0]!.posts.length, 1);
 	children[1]!.emit('message', { type: 'ready' });
@@ -68,6 +75,7 @@ test('failed GPU preparation retires its process before CPU retry and never tran
 	children[1]!.emit('message', { type: 'error', recoverable: true, message: 'Live failure' });
 	assert.equal(children.length, 2); assert.equal(children[1]!.killed, true);
 	sessions.dispose();
+	assert.equal(derivedCleanups, 1);
 });
 
 test('failed fallback process creation closes its held port without throwing from a native callback', async () => {

@@ -19,6 +19,7 @@ import {
 	type AssistanceSpeechJobGrant,
 	type AssistanceSpeechJobResult,
 } from './assistance-speech-job-contract.ts';
+import { DPDFNET2_WEBGPU_MODEL_BYTES } from './assistance-sherpa-enhancement-contract.ts';
 import {
 	HELPER_JOB_KINDS,
 	type HelperJobKind,
@@ -303,10 +304,12 @@ export function helperJobGrantResourceUsage(
 	if (kind === 'assistance-speech') {
 		const speech = validateAssistanceSpeechJobGrant(grant);
 		const outputBytes = speech.operation === 'enhance-speech' ? speech.output.maximumByteLength : 0;
+		const graphBytes = speech.operation === 'enhance-speech' && speech.modelId === 'dpdfnet2-48khz'
+			? DPDFNET2_WEBGPU_MODEL_BYTES : 0;
 		return Object.freeze({
 			inputBytes: assistanceSpeechGrantInputBytes(grant),
 			outputBytes,
-			scratchBytes: outputBytes === 0 ? 0 : 2 * outputBytes + 2 * 1024 ** 2,
+			scratchBytes: outputBytes === 0 ? 0 : 2 * outputBytes + 2 * 1024 ** 2 + graphBytes,
 			dataPlaneBytes: 0,
 			maximumInFlightChunks: 0,
 		});

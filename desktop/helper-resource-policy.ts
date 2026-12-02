@@ -5,6 +5,7 @@
 import { admitLowerOnly } from '../src/common/editor/lower-only-seam.ts';
 import type { HelperJobKind } from './helper-job-subcontract.ts';
 import { HelperContractViolationError } from './helper-wire-admission.ts';
+import { DPDFNET2_WEBGPU_MODEL_BYTES } from './assistance-sherpa-enhancement-contract.ts';
 
 export const HELPER_RESOURCE_HARD_LIMITS = Object.freeze({
 	maximumInputBytes: 4 * 1024 ** 3,
@@ -66,7 +67,7 @@ export const HELPER_JOB_RESOURCE_HARD_LIMITS = Object.freeze({
 	'assistance-speech': Object.freeze({ ...legacyLimits('assistance-speech'),
 		maximumRssBytes: HELPER_SPEECH_RECOGNITION_MAXIMUM_RSS_BYTES,
 		maximumOutputBytes: 4 * 1024 ** 3,
-		maximumScratchBytes: 8 * 1024 ** 3 + 2 * 1024 ** 2,
+		maximumScratchBytes: 8 * 1024 ** 3 + 2 * 1024 ** 2 + DPDFNET2_WEBGPU_MODEL_BYTES,
 		maximumDataPlaneBytes: 0, maximumInFlightChunks: 0 }),
 } as const satisfies Readonly<Record<HelperJobKind, Readonly<{
 	maximumInputBytes: number;

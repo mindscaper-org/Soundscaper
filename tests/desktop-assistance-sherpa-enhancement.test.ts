@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -83,14 +83,17 @@ test('streaming enhancement preserves stereo planes, partial final chunks and ex
 		flush(external: boolean) { assert.equal(external, false); return { samples: new Float32Array(), sampleRate: this.sampleRate }; }
 	}
 	const result = await executeSherpaEnhancement(grant, { default: { OnlineSpeechDenoiser: Denoiser } }, {
-		authenticateGrant: authenticatedFixture, executionProviders: ['webgpu', 'cpu'],
+		authenticateGrant: authenticatedFixture, executionProviders: ['webgpu', 'cpu'], materializeWebGpuModel: copyFile,
 		disposeNativeResources: () => { released += 1; } });
 	const bytes = await readFile(grant.output.path);
 	assert.equal(result.byteLength, grant.input.byteLength); assert.equal(result.sha256, digest(bytes));
 	const output = new Float32Array(bytes.buffer.slice(bytes.byteOffset + 44, bytes.byteOffset + bytes.length));
 	assert.deepEqual(output, pcm.map((sample) => sample / 2));
 	assert.equal(released, 2); assert.equal(configurations.length, 2);
-	assert.ok(configurations.every(({ model }) => model.provider === 'webgpu' && model.dpdfnet.model === grant.models[0]!.path));
+	const derived = configurations[0]!.model.dpdfnet.model;
+	assert.ok(derived.endsWith('dpdfnet2-webgpu.onnx'));
+	assert.ok(configurations.every(({ model }) => model.provider === 'webgpu' && model.dpdfnet.model === derived));
+	await assert.rejects(access(derived), { code: 'ENOENT' });
 });
 
 test('native GPU construction failure cleans up before retrying the same channel on CPU', async (context) => {
@@ -98,12 +101,13 @@ test('native GPU construction failure cleans up before retrying the same channel
 	class Denoiser {
 		readonly sampleRate = 48_000;
 		constructor({ model }: Config) { providers.push(model.provider); if (model.provider === 'webgpu') throw new Error('GPU unavailable');
+			assert.equal(model.dpdfnet.model, grant.models[0]!.path);
 			assert.ok(released >= 1); }
 		run({ samples }: { samples: Float32Array }) { return { samples: samples.map((sample) => sample / 2), sampleRate: 48_000 }; }
 		flush() { return { samples: new Float32Array(), sampleRate: 48_000 }; }
 	}
 	await executeSherpaEnhancement(grant, { OnlineSpeechDenoiser: Denoiser }, {
-		authenticateGrant: authenticatedFixture, executionProviders: ['webgpu', 'cpu'],
+		authenticateGrant: authenticatedFixture, executionProviders: ['webgpu', 'cpu'], materializeWebGpuModel: copyFile,
 		disposeNativeResources: () => { released += 1; } });
 	assert.deepEqual(providers, ['webgpu', 'cpu', 'cpu']); assert.equal(released, 3);
 });
@@ -123,7 +127,7 @@ test('invalid audio cannot trigger CPU retries or publish an output', async (con
 		run() { return { samples: Float32Array.of(Number.NaN), sampleRate: 48_000 }; }
 	}
 	await assert.rejects(executeSherpaEnhancement(grant, { OnlineSpeechDenoiser: Denoiser }, {
-		authenticateGrant: authenticatedFixture, executionProviders: ['webgpu', 'cpu'] }), /invalid audio/iu);
+		authenticateGrant: authenticatedFixture, executionProviders: ['webgpu', 'cpu'], materializeWebGpuModel: copyFile }), /invalid audio/iu);
 	assert.equal(constructed, 1); assert.equal((await readFile(grant.output.path)).length, 0);
 });
 
@@ -137,7 +141,7 @@ test('grants reject foreign models, role swaps, aliases, and over-reservation re
 	assert.throws(() => validateSherpaEnhancementResult({ byteLength: grant.output.maximumByteLength + 1, sha256: 'a'.repeat(64) }, grant), /invalid/iu);
 	const usage = helperJobGrantResourceUsage('assistance-speech', grant);
 	assert.equal(usage.outputBytes, grant.output.maximumByteLength);
-	assert.equal(usage.scratchBytes, 2 * grant.output.maximumByteLength + 2 * 1024 ** 2);
+	assert.equal(usage.scratchBytes, 2 * grant.output.maximumByteLength + 2 * 1024 ** 2 + 10_502_169);
 });
 
 test('a mid-stream GPU failure replays the same audio without duplicate samples or decreasing progress', async (context) => {
@@ -154,7 +158,7 @@ test('a mid-stream GPU failure replays the same audio without duplicate samples 
 		flush() { return { samples: new Float32Array(), sampleRate: 48_000 }; }
 	}
 	await executeSherpaEnhancement(grant, { OnlineSpeechDenoiser: Denoiser }, {
-		authenticateGrant: authenticatedFixture, executionProviders: ['webgpu', 'cpu'],
+		authenticateGrant: authenticatedFixture, executionProviders: ['webgpu', 'cpu'], materializeWebGpuModel: copyFile,
 		onProgress: (value) => progress.push(value) });
 	const bytes = await readFile(grant.output.path);
 	assert.deepEqual(new Float32Array(bytes.buffer.slice(bytes.byteOffset + 44, bytes.byteOffset + bytes.length)), pcm.map((sample) => sample / 2));

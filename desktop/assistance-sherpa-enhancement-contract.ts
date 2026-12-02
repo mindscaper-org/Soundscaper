@@ -7,6 +7,8 @@ import { inputGrant, modelGrant, outputGrant,
 	type AssistanceRuntimeFamilyOutputGrantV1 } from './assistance-runtime-family-job-contract.ts';
 import { assertHelperWireEnvelope } from './helper-wire-admission.ts';
 
+export const DPDFNET2_WEBGPU_MODEL_BYTES = 10_502_169;
+
 export const SHERPA_ENHANCEMENT_ARTIFACTS = Object.freeze({
 	gtcrn: [{ role: 'gtcrn_simple', sha256: 'e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534' }],
 	'dpdfnet2-48khz': [{ role: 'dpdfnet2_48khz_hr', sha256: '0b399f8a58dc4d70d8cd97541f5c39869406145193b957d00a03b66070944928' }],

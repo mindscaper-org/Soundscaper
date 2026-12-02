@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { verifyAssistanceNativeRuntimePayload } from './assistance-native-runtime-payload.mjs';
 import { authenticateAiDenoiseModel } from './ai-denoise-model.ts';
+import { authenticateDpdfNet2WebGpuModel } from './assistance-dpdfnet2-webgpu-model.ts';
 import { createAiDenoiseKernelForProvider } from './ai-denoise-kernel.ts';
 import { aiDenoiseRequest } from '../src/common/editor/first-party-effects/ai-denoise/contract.ts';
 import { isSherpaNativeExecutionErrorV1, type SherpaExecutionProvider } from './assistance-sherpa-acceleration.ts';
@@ -12,7 +13,8 @@ interface Port {
 	start(): void;
 	close(): void;
 }
-interface Grant { readonly manifest: unknown; readonly targetId: string; readonly runtimeRoot: string; readonly modelPath: string; }
+interface Grant { readonly manifest: unknown; readonly targetId: string; readonly runtimeRoot: string;
+	readonly modelPath: string; readonly webGpuModelPath?: string; }
 interface Parent {
 	on(event: 'message', callback: (event: { data: { type: string; request: unknown; grant: Grant; provider: SherpaExecutionProvider }; ports: Port[] }) => void): unknown;
 	postMessage(value: unknown): void;
@@ -73,7 +75,10 @@ async function prepare(message: { request: unknown; grant: Grant; provider: Sher
 	if (verified.status !== 'built' || !verified.moduleSpecifier) throw new Error('The authenticated speech runtime is unavailable.');
 	const providers = (verified.executionProviders ?? ['cpu']) as readonly string[];
 	if (!providers.includes(message.provider)) throw new TypeError('The selected denoising provider is unauthenticated.');
+	const modelPath = message.provider === 'webgpu' ? grant.webGpuModelPath : grant.modelPath;
+	if (!modelPath) throw new TypeError('The derived WebGPU denoising model is missing.');
+	if (message.provider === 'webgpu') await authenticateDpdfNet2WebGpuModel(modelPath);
 	const runtime = await import(verified.moduleSpecifier);
-	kernel = createAiDenoiseKernelForProvider(runtime, grant.modelPath, request.channelCount, message.provider);
+	kernel = createAiDenoiseKernelForProvider(runtime, modelPath, request.channelCount, message.provider);
 	parent?.postMessage({ type: 'ready' });
 }
