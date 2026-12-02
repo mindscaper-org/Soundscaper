@@ -14,8 +14,8 @@
 	],
 	"dependencySource": {
 		"path": "native/framescaper-media-host/source-manifest.json",
-		"byteLength": 18338,
-		"sha256": "19a951e321ec8b0b918e693fbe0981f51666f4c9058dcd3b562e59469bd57d94"
+		"byteLength": 18966,
+		"sha256": "e52ada657f1a8d3f3b0330f562d9dd13ff22a75aa117d0d54d7cf61edf0450e0"
 	},
 	"sourceFiles": [
 		{
@@ -165,13 +165,13 @@
 		},
 		{
 			"path": "scripts/lib/soundscaper-professional-native-build-result-contract.mjs",
-			"byteLength": 22017,
-			"sha256": "a40a383e967c97a8c1608d9ac7fc006ad38a38231e83571c0cf0a19014f035e8"
+			"byteLength": 22632,
+			"sha256": "3fba14036a78df011e0db65f864bb555bc817012a64cb06d1ade1facb7c82c50"
 		},
 		{
 			"path": "scripts/lib/soundscaper-professional-native-dependency-inspection.mjs",
-			"byteLength": 11190,
-			"sha256": "0e2ce0fbf733b93e8c3b6fcf590bf4dd3fc7dbaaff66f09508e224c345bdcaf6"
+			"byteLength": 11815,
+			"sha256": "89481148db6ead1c5a7c25f614fa38f6524f5d4954289327781632c7b1a5affb"
 		},
 		{
 			"path": "scripts/refresh-motionscaper-native-sources.mjs",
