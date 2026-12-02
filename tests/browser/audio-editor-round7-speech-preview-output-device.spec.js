@@ -3,7 +3,7 @@
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, importFiles } from './audio-editor-test-helpers.js';
 import { installMilestone7LocalAssistanceFixture } from './helpers/milestone-7-local-assistance.js';
-import { createRound7SpeechPreviewBridge } from '../helpers/round7-speech-preview-bridge.ts';
+import { installRound7SpeechPreviewBridge } from '../helpers/round7-speech-preview-bridge.ts';
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium provides the native speaker-device fixture.');
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
@@ -11,7 +11,7 @@ test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-
 for (const selectedOutput of [false, true]) test(`ordinary speech preview follows native Speakers output=${String(selectedOutput)}`, async ({ page }) => {
 	await page.context().grantPermissions(['microphone']);
 	await installMilestone7LocalAssistanceFixture(page);
-	await page.addInitScript(createRound7SpeechPreviewBridge, true);
+	await installRound7SpeechPreviewBridge(page);
 	await page.addInitScript(() => {
 		globalThis.__round7SpeechMainOutput = null;
 		const setSinkId = AudioContext.prototype.setSinkId;

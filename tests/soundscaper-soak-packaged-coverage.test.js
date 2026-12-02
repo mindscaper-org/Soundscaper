@@ -40,12 +40,16 @@ test('packaged soak seeds its locale before launching the product', async () => 
 	const guard = launch.indexOf('try {', profile);
 	const locale = launch.indexOf('await seedDesktopNightlyPackagedLocale(profile)');
 	const runtime = launch.indexOf('await launchDesktopRuntime({');
-	const cleanup = launch.indexOf('await rm(profile, { recursive: true, force: true })', runtime);
+	const failure = launch.indexOf('\n\t} catch (error) {', runtime);
+	const cleanup = launch.indexOf(
+		'if (!options.keepProfileOnFailure) await rm(profile, { recursive: true, force: true, maxRetries: 5 })',
+		failure,
+	);
 	assert.ok(profile >= 0, 'the soak must create its isolated profile');
 	assert.ok(locale > profile, 'the soak must seed a deterministic locale into that profile');
 	assert.ok(guard > profile && guard < locale, 'locale seeding must run inside the profile cleanup guard');
 	assert.ok(runtime > locale, 'the packaged app must not launch before its locale is seeded');
-	assert.ok(cleanup > runtime, 'a failed locale seed or launch must remove its isolated profile');
+	assert.ok(failure > runtime && cleanup > failure, 'a failed locale seed or launch must remove its isolated profile');
 });
 
 test('packaged soak follows the Project management submenu to rename a project', async () => {
@@ -88,7 +92,10 @@ test('packaged delivery waits for its preset dialog to close before opening the 
 	const name = recovery.indexOf("presetDialog.getByRole('textbox', { name: 'Preset name', exact: true }).fill(presetName)");
 	const confirm = recovery.indexOf("presetDialog.getByRole('button', { name: 'Save preset', exact: true }).click()");
 	const promptHidden = recovery.indexOf("presetDialog.waitFor({ state: 'hidden' })");
-	const saved = recovery.indexOf("filter({ hasText: presetName }).waitFor({ state: 'visible' })");
+	const saved = recovery.indexOf(
+		"exportDialog.getByRole('button', { name: `Preset: ${presetName} (custom)`, exact: true })"
+		+ "\n\t\t.waitFor({ state: 'visible', timeout: 30_000 })",
+	);
 	const close = recovery.indexOf("exportDialog.getByRole('button', { name: 'Cancel', exact: true }).click()");
 	const hidden = recovery.indexOf("exportDialog.waitFor({ state: 'hidden' })", promptHidden);
 	const queue = recovery.indexOf("chooseMenu(page, editor, 'File', 'Delivery queue')");

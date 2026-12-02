@@ -29,6 +29,7 @@ const HEADER_FIELDS = Object.freeze([
 	'sequenceId', 'sourceId',
 	'matrixByteLength', 'matrixSha256', 'rows', 'ocr',
 ]);
+const CONTENT_BOUND_HEADER_FIELDS = Object.freeze([...HEADER_FIELDS, 'projectSha256']);
 const ROW_FIELDS = Object.freeze(['resultId', 'timelineFrame', 'label']);
 const ID = /^[A-Za-z\d][A-Za-z\d._:-]{0,255}$/u;
 const SHA256 = /^[a-f\d]{64}$/u;
@@ -47,6 +48,7 @@ export interface AssistanceSemanticDerivativeBundleDraftV1 {
 	readonly schemaVersion: typeof PROJECT_SCHEMA_VERSION;
 	readonly projectId: string;
 	readonly projectRevision: number;
+	readonly projectSha256?: string;
 	readonly sequenceId: string;
 	readonly sourceId: string;
 	readonly matrix: ArrayBuffer | ArrayBufferView;
@@ -61,6 +63,7 @@ export interface ReviewedAssistanceSemanticDerivativeBundleV1 {
 	readonly schemaVersion: typeof PROJECT_SCHEMA_VERSION;
 	readonly projectId: string;
 	readonly projectRevision: number;
+	readonly projectSha256?: string;
 	readonly sequenceId: string;
 	readonly sourceId: string;
 	readonly matrixBytes: Uint8Array;
@@ -118,13 +121,16 @@ export function reviewAssistanceSemanticDerivativeBundleV1(
 		throw new TypeError('The semantic derivative header is not valid UTF-8 JSON.');
 	}
 	const matrixBytes = Uint8Array.from(bytes.subarray(PREFIX_BYTES + headerLength));
-	const header = exactRecord(headerValue, HEADER_FIELDS, 'semantic derivative header');
+	const fields = headerValue && typeof headerValue === 'object' && Object.hasOwn(headerValue, 'projectSha256')
+		? CONTENT_BOUND_HEADER_FIELDS : HEADER_FIELDS;
+	const header = exactRecord(headerValue, fields, 'semantic derivative header');
 	const identity = currentIdentity(header, 'semantic derivative header');
 	const reviewed = reviewParts({
 		provider: header.provider,
 		...identity,
 		projectId: header.projectId,
 		projectRevision: header.projectRevision,
+		projectSha256: header.projectSha256,
 		sequenceId: header.sequenceId,
 		sourceId: header.sourceId,
 		matrixBytes,
@@ -169,6 +175,8 @@ function reviewParts(value: Readonly<Record<string, unknown>> & Readonly<{
 		...currentIdentity(value, 'semantic derivative authority'),
 		projectId: id(value.projectId, 'semantic derivative project ID'),
 		projectRevision: integer(value.projectRevision, 'semantic derivative project revision'),
+		...(value.projectSha256 === undefined ? {} : { projectSha256: stringValue(value.projectSha256, SHA256,
+			'semantic derivative project SHA-256') }),
 		sequenceId: id(value.sequenceId, 'semantic derivative sequence ID'),
 		sourceId: id(value.sourceId, 'semantic derivative source ID'),
 		matrixBytes: Uint8Array.from(value.matrixBytes), matrixSha256, matrix: value.matrix, rows, ocr,
@@ -180,6 +188,7 @@ function headerOf(value: ReviewedAssistanceSemanticDerivativeBundleV1): unknown 
 		bundleVersion: value.bundleVersion, provider: value.provider,
 		schemaFamily: value.schemaFamily, schemaVersion: value.schemaVersion, projectId: value.projectId,
 		projectRevision: value.projectRevision, sequenceId: value.sequenceId, sourceId: value.sourceId,
+		...(value.projectSha256 === undefined ? {} : { projectSha256: value.projectSha256 }),
 		matrixByteLength: value.matrixBytes.byteLength, matrixSha256: value.matrixSha256,
 		rows: value.rows, ocr: value.ocr,
 	};

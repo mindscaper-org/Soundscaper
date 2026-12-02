@@ -163,7 +163,10 @@ export async function runAdvancedWorkflow(page: Page, editor: Locator, workflowI
 	await dialog.getByRole('combobox', { name: 'Operation', exact: true }).selectOption(operation);
 	if (operation === 'shot-detection') await dialog.getByRole('radio', { name: 'Accurate · TransNetV2', exact: true }).check();
 	await dialog.getByRole('button', { name: /^(Analyze|Apply|Generate)$/u }).click();
-	await expect(dialog.getByText('A validated local result is available.', { exact: true })).toBeVisible({ timeout: INFERENCE_TIMEOUT });
+	const result = dialog.getByText('A validated local result is available.', { exact: true });
+	const failure = dialog.getByRole('alert');
+	await expect(result.or(failure)).toBeVisible({ timeout: INFERENCE_TIMEOUT });
+	if (await failure.isVisible()) throw new Error(`${workflowId} failed: ${await failure.innerText()}`);
 	await dialog.getByRole('button', { name: 'Review result', exact: true }).click();
 	await expect(dialog.getByText(/\d+ validated outputs/u)).toBeVisible();
 	await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
@@ -200,10 +203,10 @@ export async function verifyIndexedSearch(page: Page, editor: Locator, query = '
 	await chooseNestedCommandAction(page, editor, 'Tools', ['Search', 'Indexed Search']);
 	const search = editor.getByRole('combobox', { name: 'Search commands and media', exact: true });
 	await search.fill(query);
-	const result = editor.locator('[data-editor-search-option][data-editor-search-kind="assistance"]').first();
+	const result = editor.locator('[data-editor-search-option][data-editor-search-kind="assistance"][data-disabled="false"]').first();
 	await expect(result).toBeVisible({ timeout: INFERENCE_TIMEOUT });
 	await result.click();
-	await expect(search).toBeHidden();
+	await expect(search).toHaveAttribute('aria-expanded', 'false');
 	await expect(playhead).toHaveAttribute('aria-valuenow', /^\d+$/u);
 	await expect(playhead).not.toHaveAttribute('aria-valuenow', before!);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');

@@ -2,6 +2,7 @@
 
 /** Speech-specific façade over the shared M5 helper supervisor. */
 
+import { isAssistanceGpuValidationEnabled } from './assistance-gpu-validation.ts';
 import {
 	ASSISTANCE_CANCELLATION_BUDGET_MS,
 	validateAssistanceJobRequest,
@@ -12,7 +13,10 @@ import {
 	HelperSupervisor,
 	type HelperChannel,
 } from './helper-supervisor.ts';
+import { helperJobGrantResourceUsage } from './helper-job-grant.ts';
 import { HELPER_RESOURCE_HARD_LIMITS, HELPER_SPEECH_RECOGNITION_MAXIMUM_RSS_BYTES } from './helper-resource-policy.ts';
+
+const STREAMING_ENHANCEMENT_PROFILING_MAXIMUM_RSS_BYTES = 2 * 1024 ** 3;
 
 export type AssistanceHelperChannel = HelperChannel;
 
@@ -93,14 +97,12 @@ export function createAssistanceJobHost(options: AssistanceJobHostOptions) {
 		const execution = queue.then(async () => {
 			nextJobId = validated.jobId;
 			try {
+				const { outputBytes, scratchBytes } = helperJobGrantResourceUsage('assistance-speech', validated.grant);
 				return await supervisor.runJob({
 					kind: 'assistance-speech',
 					grant: validated.grant,
-					resourcePolicy: { maximumRssBytes: validated.grant.operation === 'recognize'
-						? HELPER_SPEECH_RECOGNITION_MAXIMUM_RSS_BYTES : HELPER_RESOURCE_HARD_LIMITS.maximumRssBytes,
-						maximumOutputBytes: validated.grant.operation === 'enhance-speech' ? validated.grant.output.maximumByteLength : 0,
-						maximumScratchBytes: validated.grant.operation === 'enhance-speech'
-							? 2 * validated.grant.output.maximumByteLength + 2 * 1024 ** 2 : 0 },
+					resourcePolicy: { maximumRssBytes: maximumSpeechJobRss(validated.grant),
+						maximumOutputBytes: outputBytes, maximumScratchBytes: scratchBytes },
 					signal: controller.signal,
 					onProgress: (value) => options.onProgress?.(Object.freeze({
 						completed: value ?? 0,
@@ -147,6 +149,16 @@ export function createAssistanceJobHost(options: AssistanceJobHostOptions) {
 			supervisor.dispose();
 		},
 	});
+}
+
+function maximumSpeechJobRss(grant: AssistanceJobRequest['grant']): number {
+	if (grant.operation === 'recognize') return HELPER_SPEECH_RECOGNITION_MAXIMUM_RSS_BYTES;
+	// ORT retains every profiling event until the native streaming sessions close.
+	if (grant.operation === 'enhance-speech' && (grant.modelId === 'voxlock' || grant.modelId === 'dpdfnet2-48khz')
+		&& isAssistanceGpuValidationEnabled()) {
+		return STREAMING_ENHANCEMENT_PROFILING_MAXIMUM_RSS_BYTES;
+	}
+	return HELPER_RESOURCE_HARD_LIMITS.maximumRssBytes;
 }
 
 function translateError(jobId: string, error: unknown, aborted = false): AssistanceJobError {

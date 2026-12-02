@@ -28,6 +28,7 @@ import {
 	reviewAssistanceOcrResultV1,
 	reviewAssistanceReframePathResultV1,
 	reviewAssistanceSaliencyResultV1,
+	reviewAssistanceStoredSubjectResultV1,
 	reviewAssistanceSubjectResultV1,
 	type AssistanceVisualFrameAuthorityV1,
 } from './visual-semantic-results-v1.ts';
@@ -190,15 +191,17 @@ export function trackOwnedSubjectsV1(
 	_settings: Settings<'reframe'>,
 ) {
 	const inputs = ownedExactRecord(inputsValue, TRACK_INPUT_FIELDS, 'track-subjects inputs');
-	const source = ownedExactRecord(inputs['subject-tracks'], SUBJECT_SOURCE_FIELDS,
-		'subject-detection source');
-	if (source.schemaVersion !== 1 || source.kind !== 'subject-detections') {
+	const value = inputs['subject-tracks'];
+	const source = value && typeof value === 'object' && Object.hasOwn(value, 'kind')
+		? ownedExactRecord(value, SUBJECT_SOURCE_FIELDS, 'subject-detection source') : null;
+	if (source && (source.schemaVersion !== 1 || source.kind !== 'subject-detections')) {
 		throw new TypeError('The subject-detection source identity is unsupported.');
 	}
-	const result = reviewAssistanceSubjectResultV1(source.result, source.authority);
+	const result = source ? reviewAssistanceSubjectResultV1(source.result, source.authority)
+		: reviewAssistanceStoredSubjectResultV1(value);
 	return reviewOwnedTrackedSubjectsV1(trackAssistanceSubjectsV1({ schemaVersion: 1,
 		width: result.width, height: result.height, timescale: result.timescale,
-		shotAnchorFrames: source.shotAnchorFrames, frames: result.frames }));
+		shotAnchorFrames: source ? source.shotAnchorFrames : [], frames: result.frames }));
 }
 
 export function planOwnedCropsV1(

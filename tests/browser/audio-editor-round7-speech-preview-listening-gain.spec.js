@@ -3,11 +3,11 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, collectClientErrors } from './audio-editor-test-helpers.js';
 import { installMilestone7LocalAssistanceFixture } from './helpers/milestone-7-local-assistance.js';
-import { createRound7SpeechPreviewBridge } from '../helpers/round7-speech-preview-bridge.ts';
+import { installRound7SpeechPreviewBridge } from '../helpers/round7-speech-preview-bridge.ts';
 
 test('ordinary generated speech previews retain Playback volume including mute', async ({ page, browserName }) => {
 	await installMilestone7LocalAssistanceFixture(page);
-	await page.addInitScript(createRound7SpeechPreviewBridge, true);
+	await installRound7SpeechPreviewBridge(page);
 	const errors = collectClientErrors(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	const volume = editor.getByRole('slider', { name: 'Playback volume', exact: true });

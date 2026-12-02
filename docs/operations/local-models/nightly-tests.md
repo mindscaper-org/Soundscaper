@@ -301,11 +301,11 @@ required models for the target platform. The report names that model and target.
 On a catalog-supported platform, unavailable runtimes, failed downloads,
 insufficient resources, adapter errors, empty results, and inference failures
 **fail the case**. They are not converted to skips or successful stub results.
-The video menu cases are Framescaper-only. Make Highlights additionally uses
-the optional external FFmpeg shot detector: that editor case reports an explicit
-skip when the production preference service has no admitted compatible FFmpeg.
-It never silently installs a system executable. Other required model or workflow
-failures remain failures.
+The video menu cases are Framescaper-only. Index Video uses external FFmpeg to
+extract sampled frames. Make Highlights uses it for shot detection and its
+Index Video prerequisite. Before either case runs, the disposable editor profile
+asks the production preference service to scan for an installed compatible pair.
+The runner reports an explicit skip if the pair is unavailable or unsupported.
 
 ## Reports and model documentation
 

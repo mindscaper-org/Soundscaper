@@ -88,11 +88,12 @@ export async function launchModelTestElectron({ testInfo, productId = 'framescap
 			}
 		} finally {
 			await closeBrowserConnection(browser).catch(() => undefined);
-			await rm(profile, { recursive: true, force: true });
-			if (testInfo && output) {
-				await testInfo.attach('local-model-electron.log', {
+			try {
+				if (testInfo && output) await testInfo.attach('local-model-electron.log', {
 					body: output, contentType: 'text/plain',
 				});
+			} finally {
+				await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 			}
 		}
 		if (failure !== null) throw failure;

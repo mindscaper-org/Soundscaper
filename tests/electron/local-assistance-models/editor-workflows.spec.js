@@ -33,8 +33,10 @@ for (const [workflowId, modelCase] of Object.entries(EDITOR_WORKFLOW_CASES)) {
 		const host = await launchModelHost();
 		const { page } = host;
 		if (modelCase.externalFfmpeg) {
-			const status = await page.evaluate(() => globalThis.soundscaperDesktop.v1.getExternalFfmpegStatus());
-			test.skip(status.state !== 'ready', `Optional model-free shot detector unavailable: ${status.state}: ${status.detail}`);
+			const status = await page.evaluate(() => globalThis.soundscaperDesktop.v1.rescanExternalFfmpeg());
+			test.skip(['unavailable', 'unsupported'].includes(status.state),
+				`Compatible external FFmpeg is unavailable (${status.detail})`);
+			expect(status.state, status.detail).toBe('ready');
 		}
 		for (const model of models) await test.step(`Authenticate and install ${model.modelId}`, () => host.installModel(model));
 		await observeEditorWorkflows(page);

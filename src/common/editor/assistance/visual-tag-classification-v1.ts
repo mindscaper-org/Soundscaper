@@ -5,6 +5,7 @@
 import {
 	createAssistanceEmbeddingMatrixV1,
 	reviewAssistanceEmbeddingMatrixV1,
+	type ReviewedAssistanceEmbeddingMatrixV1,
 } from './binary-formats-v1.ts';
 import {
 	type AssistanceNonBiometricVisualTagV1,
@@ -62,10 +63,7 @@ export function classifyAssistanceVisualTagEmbeddingsV1(
 	const frameCount = integer(frameCountValue, 1, MAXIMUM_FRAME_ROWS, 'visual frame row count');
 	const source = reviewAssistanceEmbeddingMatrixV1(value);
 	const prototypeCount = ASSISTANCE_VISUAL_TAG_PROMPTS_V1.length;
-	if (source.rowCount !== frameCount + prototypeCount) {
-		throw new RangeError('Visual tag prototype rows disagree with the versioned taxonomy.');
-	}
-	const imageVectors = Array.from({ length: frameCount }, (_, index) => source.vector(index));
+	const imageVectors = readImageVectors(source, frameCount);
 	const prototypes = Array.from({ length: prototypeCount }, (_, index) =>
 		source.vector(frameCount + index));
 	const tags = imageVectors.map((image) => classifyRow(image, prototypes));
@@ -74,6 +72,21 @@ export function classifyAssistanceVisualTagEmbeddingsV1(
 			vectors: imageVectors }),
 		tags: Object.freeze(tags),
 	});
+}
+
+export function createAssistanceVisualImageEmbeddingMatrixV1(
+	source: ReviewedAssistanceEmbeddingMatrixV1, frameCountValue: number,
+): Uint8Array<ArrayBuffer> {
+	const frameCount = integer(frameCountValue, 1, MAXIMUM_FRAME_ROWS, 'visual frame row count');
+	return createAssistanceEmbeddingMatrixV1({ dimensions: source.dimensions,
+		vectors: readImageVectors(source, frameCount) });
+}
+
+function readImageVectors(source: ReviewedAssistanceEmbeddingMatrixV1, frameCount: number): Float32Array[] {
+	if (source.rowCount !== frameCount + ASSISTANCE_VISUAL_TAG_PROMPTS_V1.length) {
+		throw new RangeError('Visual tag prototype rows disagree with the versioned taxonomy.');
+	}
+	return Array.from({ length: frameCount }, (_, index) => source.vector(index));
 }
 
 function prompt<Tag extends AssistanceNonBiometricVisualTagV1>(tag: Tag, text: string): Readonly<{

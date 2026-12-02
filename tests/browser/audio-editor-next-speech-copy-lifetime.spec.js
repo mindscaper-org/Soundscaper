@@ -3,7 +3,7 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, collectClientErrors } from './audio-editor-test-helpers.js';
 import { installMilestone7LocalAssistanceFixture } from './helpers/milestone-7-local-assistance.js';
-import { createRound7SpeechPreviewBridge } from '../helpers/round7-speech-preview-bridge.ts';
+import { installRound7SpeechPreviewBridge } from '../helpers/round7-speech-preview-bridge.ts';
 import { resolveEditorCopyScope } from '../../src/common/i18n/editor-copy-scope.ts';
 import { EDITOR_ENGLISH_COPY } from '../../src/common/i18n/editor-copy-inventory.ts';
 import { currentTranslations } from '../../src/common/i18n/translation-catalog.js';
@@ -13,7 +13,7 @@ import { COMMUNITY_TRANSLATIONS_COPY_BY_LOCALE } from '../../src/common/i18n/com
 test('translation preview preserves speech already generated for review', async ({ page }) => {
 	await page.setViewportSize({ width: 1600, height: 1100 });
 	await installMilestone7LocalAssistanceFixture(page);
-	await page.addInitScript(createRound7SpeechPreviewBridge, true);
+	await installRound7SpeechPreviewBridge(page);
 	const errors = collectClientErrors(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	const en = COMMUNITY_TRANSLATIONS_COPY_BY_LOCALE.en;

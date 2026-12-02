@@ -18,10 +18,12 @@ import {
 	ASSISTANCE_SEMANTIC_DERIVATIVE_MEDIA_TYPE,
 	createAssistanceSemanticDerivativeBundleV1,
 } from '../../../../assistance/semantic-derivative-bundle-v1.ts';
+import { semanticIndexProjectSha256 } from '../../../../assistance/semantic-index-project-sha256.ts';
 import {
 	ASSISTANCE_SHOT_TABLE_DERIVATIVE_MEDIA_TYPE,
 	createAssistanceShotTableDerivativeV1,
 } from '../../../../assistance/reusable-derivatives-v1.ts';
+import { createAssistanceVisualImageEmbeddingMatrixV1 } from '../../../../assistance/visual-tag-classification-v1.ts';
 import {
 	validateAssistanceWorkflow,
 	validateAssistanceWorkflowFenceV1,
@@ -44,6 +46,7 @@ const MAXIMUM_JSON_BYTES = 8 * 1024 * 1024;
 
 export interface LocalAssistanceGuidedIndexPublicationRequest {
 	readonly workflow: unknown;
+	readonly project?: unknown;
 	readonly review: LocalAssistanceGuidedReviewedResult;
 	readonly selectedChoiceIds: readonly string[];
 	readonly readOutput: (request: Readonly<{
@@ -98,13 +101,17 @@ export async function publishLocalAssistanceGuidedIndex(
 		|| body.size > MAXIMUM_MATRIX_BYTES) {
 		throw new TypeError('The Guided index embedding body disagrees with its reserved binary slot.');
 	}
-	const matrixBytes = new Uint8Array(await body.arrayBuffer());
-	const matrix = reviewAssistanceEmbeddingMatrixV1(matrixBytes);
+	const stagedBytes = new Uint8Array(await body.arrayBuffer());
+	const matrix = reviewAssistanceEmbeddingMatrixV1(stagedBytes);
 	const semantic = terminalSemantic(workflow.workflowId, request.review, selectionId);
 	const embedding = record(semantic.embedding, 'Guided index embedding descriptor');
+	const containsPrototypes = workflow.workflowId === 'index-video' && matrix.rowCount !== embedding.rowCount;
+	const matrixBytes = containsPrototypes
+		? createAssistanceVisualImageEmbeddingMatrixV1(matrix, Number(embedding.rowCount)) : stagedBytes;
 	if (embedding.byteLength !== matrixBytes.byteLength
 		|| embedding.sha256 !== bytesToHex(sha256(matrixBytes))
-		|| embedding.rowCount !== matrix.rowCount || embedding.dimensions !== matrix.dimensions) {
+		|| (!containsPrototypes && embedding.rowCount !== matrix.rowCount)
+		|| embedding.dimensions !== matrix.dimensions) {
 		throw new Error('The Guided index embedding matrix disagrees with its reviewed descriptor.');
 	}
 	const sourceId = String(semantic.sourceId);
@@ -117,11 +124,12 @@ export async function publishLocalAssistanceGuidedIndex(
 		: searchRows(record(semantic.rows, 'video index rows').visual, 'visual');
 	const ocr = workflow.workflowId === 'index-video'
 		? searchRows(record(semantic.rows, 'video index rows').ocr, 'OCR') : Object.freeze([]);
+	const projectScope = request.project === undefined ? {} : { projectSha256: semanticIndexProjectSha256(request.project) };
 	const bytes = createAssistanceSemanticDerivativeBundleV1({
 		provider: workflow.workflowId === 'index-transcript' ? 'transcript' : 'visual',
 		schemaFamily: workflow.fence.schemaFamily, schemaVersion: workflow.fence.schemaVersion,
 		projectId: workflow.fence.projectId, projectRevision: workflow.fence.revision,
-		sequenceId: workflow.fence.sequenceId, sourceId, matrix: matrixBytes, rows, ocr,
+		sequenceId: workflow.fence.sequenceId, sourceId, matrix: matrixBytes, rows, ocr, ...projectScope,
 	});
 	const shotTable = workflow.workflowId === 'index-video'
 		? await loadVideoShotTable(workflow, request.readOutput, signal) : null;
@@ -131,7 +139,7 @@ export async function publishLocalAssistanceGuidedIndex(
 		...(shotTable === null ? [] : [{ kind: 'shot-table' as const,
 			payload: { mediaType: ASSISTANCE_SHOT_TABLE_DERIVATIVE_MEDIA_TYPE, bytes: shotTable } }]),
 		{ kind: workflow.workflowId === 'index-transcript' ? 'embeddings' : 'visual-index',
-			payload: { mediaType: ASSISTANCE_SEMANTIC_DERIVATIVE_MEDIA_TYPE, bytes } },
+			payload: { mediaType: ASSISTANCE_SEMANTIC_DERIVATIVE_MEDIA_TYPE, bytes, ...projectScope } },
 	], () => assertCurrentFence(request.resolveCurrentFence, workflow, signal));
 	const recordValue = records.at(-1);
 	if (!recordValue) throw new Error('The Guided index batch omitted its terminal derivative.');
