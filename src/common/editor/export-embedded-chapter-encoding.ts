@@ -37,7 +37,7 @@ export function embeddedChapterEncodingFields(
 		throw new RangeError('Embedded chapters support MP3 and M4A export formats.');
 	}
 	const embeddedChapters = normalizeEmbeddedExportChapters(value, sampleRate);
-	if (format === 'aac-m4a' && (embeddedChapters.length > 255
+	if ((format === 'aac-m4a' || format === 'he-aac-m4a') && (embeddedChapters.length > 255
 		|| embeddedChapters.some(({ title }) => new TextEncoder().encode(title).length > 255))) {
 		throw new RangeError('M4A chapter metadata supports at most 255 chapters and 255 UTF-8 bytes per title.');
 	}
@@ -62,7 +62,7 @@ export function createEmbeddedChapterEncoding<Encoding extends DataRecord>(
 	const chapters = resolveEmbeddedExportChapters(project, range, sampleRate, { ...output, track });
 	if (chapters.length === 0) throw new RangeError(track === 'markers'
 		? 'No markers occur in the exported range.' : 'No labels occur in the exported range.');
-	if (encoding.format === 'aac-m4a') {
+	if (encoding.format === 'aac-m4a' || encoding.format === 'he-aac-m4a') {
 		const projectRate = Number(project && typeof project === 'object' && 'sampleRate' in project ? project.sampleRate : NaN);
 		const end = output?.deliveryOutputFrames ?? output?.rangeOutputFrames
 			?? scaleSampleFrame(range.endFrame - range.startFrame, projectRate, sampleRate, 'point');

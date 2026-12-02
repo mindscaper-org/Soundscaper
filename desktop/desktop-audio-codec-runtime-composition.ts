@@ -206,7 +206,7 @@ export function createDesktopAudioCodecRuntimeComposition(
 	});
 
 	function bundledRuntimeFor(format: DesktopAudioCodecRequest['format']): DesktopAudioCodecProviderRuntime {
-		return format === 'aac-m4a' ? options.bundledAacRuntime ?? bundled : bundled;
+		return format === 'aac-m4a' || format === 'he-aac-m4a' ? options.bundledAacRuntime ?? bundled : bundled;
 	}
 }
 
@@ -244,6 +244,7 @@ async function inspectCapability(
 		}
 		if (preflight.disposition === 'rejected') break;
 	}
+	if (tuple.format === 'he-aac-m4a') return unavailableCapability(tuple, 'unsupported-settings');
 	return unavailableCapability(tuple, admission === null
 		? 'configure-external-ffmpeg' : 'unsupported-by-configured-ffmpeg', request, admission?.capabilities);
 }

@@ -11,8 +11,8 @@ order:
 
 AAC-LC file export prefers the target's admitted operating-system encoder.
 The bundled FDK encoder handles other supported AAC-LC export tuples and
-long exports that need the desktop file-streaming path. The bundled decoder
-handles admitted AAC-LC files before the external FFmpeg tier. Other AAC
+long exports that need the desktop file-streaming path. The same provider
+encodes HE-AAC v1 and decodes admitted AAC-LC and HE-AAC v1 files. Other AAC
 profiles, unsupported packet layouts, and decodes beyond the bundled input or
 PCM-output bounds fall through to FFmpeg.
 
@@ -193,18 +193,21 @@ build, staging, packaging, and runtime. This Linux development session cannot
 execute the Windows/macOS native canaries; each target-native workflow records
 what it built and tested and does not check native binaries into Git.
 
-The desktop build compiles the hash-pinned Fedora FDK AAC 2.0.3 fork into a
-standalone, statically linked codec executable for each maintained target.
-Source acquisition checks the same byte length and SHA-256 on each Ubuntu
-mirror and falls back to the second mirror if the first fails. The
-frontend exposes AAC-LC encode and decode through ADTS and interleaved float32
-PCM files. A decoder patch refuses in-band SBR so implicit HE-AAC falls through
-to FFmpeg with its full audio spectrum intact. The desktop process owns the
-scratch files, PCM limits, M4A mux and demux, executable identity checks, process
-deadlines, and cancellation. The M4A writer records encoder priming in an edit
-list and sets the presentation end from the original PCM frame count. The build
-runs an encode/decode canary, pins the executable and app manifest, and ships
-the exact original archive, modifications, and notices under `licenses/fdk-aac`.
+The desktop build compiles the hash-pinned upstream FDK AAC 2.0.3 source into
+a standalone, statically linked codec executable for each maintained target.
+The frontend exchanges ADTS and interleaved float32 PCM. It decodes admitted
+AAC-LC and dual-rate HE-AAC v1 in ADTS and single-track M4A. For implicit SBR,
+the decoder reports the reconstructed sample rate before import publishes its
+geometry. Parametric stereo and geometry changes fall through to FFmpeg.
+The desktop process owns scratch files, PCM limits, M4A mux and demux,
+executable identity checks, process deadlines, and cancellation.
+
+Desktop Export Audio offers HE-AAC v1 / M4A for mono and stereo at 32, 44.1 or
+48 kHz and 32, 48 or 64 kb/s. The writer stores packet timing at
+the AAC core rate, signals dual-rate SBR and PS=0 in the AudioSpecificConfig,
+and records the original PCM presentation interval in an edit list. The build runs an encode/decode canary for
+each profile, pins the executable and app manifest, and ships the exact
+original archive, frontend and notices under `licenses/fdk-aac`.
 
 External FFmpeg CLI support is implemented for matching `ffmpeg`/`ffprobe`
 released versions from 4.4 through 9.x (`>=4.4.0`, `<10.0.0`). Main fingerprints

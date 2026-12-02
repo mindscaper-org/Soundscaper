@@ -31,8 +31,8 @@ async function installCodecBridge(page, mode) {
 					if (tuple.format === 'mp3' && ![8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000].includes(tuple.sampleRate)) {
 						return { ...tuple, available: false, provider: null, reason: 'unsupported-settings' };
 					}
-					const bundledAmr = ['amr-nb', 'amr-wb'].includes(tuple.format);
-					const unavailable = !bundledAmr && (!state.installed || (state.mode === 'unsupported' && tuple.format === 'flac'));
+					const bundled = ['amr-nb', 'amr-wb', 'he-aac-m4a'].includes(tuple.format);
+					const unavailable = !bundled && (!state.installed || (state.mode === 'unsupported' && tuple.format === 'flac'));
 					return { ...tuple, available: !unavailable, provider: unavailable ? null : 'bundled',
 						reason: !unavailable ? null : state.installed ? 'unsupported-by-configured-ffmpeg' : 'configure-external-ffmpeg',
 						...(state.mode === 'unsupported' && tuple.format === 'flac' ? { missingCapabilities: ['encoder:flac'] } : {}),
@@ -93,6 +93,20 @@ test('desktop MP4 and MOV choose bundled AAC-LC by default and can select AC-3',
 	await expect(codec).toHaveCount(0);
 });
 
+test('desktop HE-AAC v1 export offers the admitted M4A settings without FFmpeg', async ({ page }) => {
+	await installCodecBridge(page, 'missing');
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await importFiles(editor, [toneA]);
+	const dialog = await openExportDialog(page, editor);
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'HE-AAC v1 / M4A');
+	const bitrate = dialog.getByRole('group', { name: 'Quality', exact: true });
+	await expect(bitrate.getByRole('button')).toContainText('48 kbps');
+	await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+	await chooseDropdown(page, bitrate, '64 kbps');
+	await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.queries.at(-1)?.operations[0]?.settings)).toEqual({ bitrateKbps: 64 });
+	await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.installations)).toBe(0);
+});
+
 test('the browser export dialog keeps MOV out of its supported video choices', async ({ page }) => {
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await importFiles(editor, [videoRetimePreviewMedia.file]);
@@ -100,6 +114,7 @@ test('the browser export dialog keeps MOV out of its supported video choices', a
 	await dialog.locator('[data-export-field="format"]').getByRole('button').click();
 	await expect(page.getByRole('option', { name: 'MP4 video', exact: true })).toBeVisible();
 	await expect(page.getByRole('option', { name: 'MOV video', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('option', { name: 'HE-AAC v1 / M4A', exact: true })).toHaveCount(0);
 });
 
 test("all audio formats remain visible and missing FFmpeg can be installed from selection", async ({ page }) => {

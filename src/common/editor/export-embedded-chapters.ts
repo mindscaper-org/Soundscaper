@@ -25,7 +25,7 @@ interface EmbeddedExportRange {
 
 /** Containers for which the single-file audio export embeds chapter metadata. */
 export function supportsEmbeddedExportChapters(format: unknown): boolean {
-	return format === 'mp3' || format === 'aac-m4a';
+	return format === 'mp3' || format === 'aac-m4a' || format === 'he-aac-m4a';
 }
 
 /** Convert once on the ID3 clock so admission and chapter writers agree. */

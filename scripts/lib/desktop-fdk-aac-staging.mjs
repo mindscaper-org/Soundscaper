@@ -9,28 +9,29 @@ import { fetchVerifiedDesktopBundledCodecSource } from './desktop-bundled-codec-
 import { FDK_AAC_VERSION, FDK_RUNTIME_DIR, readFdkAacIdentity, verifyFdkAacExecutable } from '../../desktop/fdk-aac-process.ts';
 
 const run = promisify(execFile);
-const SOURCE_SHA256 = '2dc6952b70283888994ae6e551a79039781f0a64c67fb637bffd5a8f483c34c5';
-const SOURCE_MIRRORS = [
-	'https://mirrors.edge.kernel.org/ubuntu',
-	'https://mirror.math.princeton.edu/pub/ubuntu',
-];
-const SOURCE_FILES = ['CMakeLists.txt', 'LICENSE', 'README.md', 'main.cpp', 'reject-sbr.cmake'];
-const ARCHIVE = `fdk-aac-free-${FDK_AAC_VERSION}.tar.gz`;
+const FDK_AAC_ARCHIVE = `fdk-aac-${FDK_AAC_VERSION}.tar.gz`;
+const SOURCE_SHA256 = 'e25671cd96b10bad896aa42ab91a695a9e573395262baed4e4a2ff178d6a3a78';
+const SOURCE_URL = `https://codeload.github.com/mstorsjo/fdk-aac/tar.gz/refs/tags/v${FDK_AAC_VERSION}`;
+const FDK_AAC_CORRESPONDING_SOURCE = Object.freeze([
+	FDK_AAC_ARCHIVE, 'NOTICE', 'CMakeLists.txt', 'LICENSE', 'README.md', 'main.cpp',
+]);
 const describe = (bytes) => ({ byteLength: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') });
 
 export async function fetchDesktopFdkAacSource({ fetchImpl = fetch } = {}) {
+	const source = { fileName: FDK_AAC_ARCHIVE, sha256: SOURCE_SHA256, byteLength: 2_518_649 };
+	const routes = [
+		{ url: SOURCE_URL },
+		{ url: `https://github.com/mstorsjo/fdk-aac/archive/refs/tags/v${FDK_AAC_VERSION}.tar.gz`, redirectUrl: SOURCE_URL },
+	];
 	const errors = [];
-	for (const mirror of SOURCE_MIRRORS) {
-		const url = `${mirror}/pool/universe/f/fdk-aac-free/fdk-aac-free_${FDK_AAC_VERSION}.orig.tar.gz`;
+	for (const route of routes) {
 		try {
-			return await fetchVerifiedDesktopBundledCodecSource({
-				url, fileName: ARCHIVE, sha256: SOURCE_SHA256, byteLength: 2_205_011,
-			}, { fetchImpl });
+			return await fetchVerifiedDesktopBundledCodecSource({ ...source, ...route }, { fetchImpl });
 		} catch (error) {
-			errors.push(new Error(`FDK AAC source request failed at ${url}.`, { cause: error }));
+			errors.push(new Error(`FDK AAC source request failed at ${route.url}.`, { cause: error }));
 		}
 	}
-	throw new AggregateError(errors, `Could not download verified FDK AAC source (${ARCHIVE}).`);
+	throw new AggregateError(errors, `Could not download verified FDK AAC source (${FDK_AAC_ARCHIVE}).`);
 }
 
 export async function stageDesktopFdkAac({ repositoryRoot, runtimeRoot, desktopRoot, licenseRoot, target }) {
@@ -39,7 +40,7 @@ export async function stageDesktopFdkAac({ repositoryRoot, runtimeRoot, desktopR
 	const temporary = await mkdtemp(join(tmpdir(), 'desktop-fdk-build-'));
 	try {
 		const bytes = await fetchDesktopFdkAacSource();
-		const archive = join(temporary, ARCHIVE);
+		const archive = join(temporary, FDK_AAC_ARCHIVE);
 		await writeFile(archive, bytes);
 		const source = join(temporary, `fdk-aac-${FDK_AAC_VERSION}`);
 		const build = join(temporary, 'build');
@@ -61,11 +62,11 @@ export async function stageDesktopFdkAac({ repositoryRoot, runtimeRoot, desktopR
 		const manifest = Buffer.from(`${JSON.stringify({ version: FDK_AAC_VERSION, target, ...binary })}\n`);
 		await writeFile(join(desktopRoot, 'fdk-aac-manifest.json'), manifest, { flag: 'wx' });
 		await mkdir(licenses, { recursive: true });
-		await copyFile(archive, join(licenses, ARCHIVE));
+		await copyFile(archive, join(licenses, FDK_AAC_ARCHIVE));
 		await copyFile(join(source, 'NOTICE'), join(licenses, 'NOTICE'));
-		for (const name of SOURCE_FILES) await copyFile(join(frontend, name), join(licenses, name));
+		for (const name of FDK_AAC_CORRESPONDING_SOURCE.slice(2)) await copyFile(join(frontend, name), join(licenses, name));
 		const shippedSources = {};
-		for (const name of [ARCHIVE, 'NOTICE', ...SOURCE_FILES]) {
+		for (const name of FDK_AAC_CORRESPONDING_SOURCE) {
 			shippedSources[name] = describe(await readFile(join(licenses, name)));
 		}
 		return { target, executableName, binary, manifest: describe(manifest), sources: shippedSources };
@@ -89,7 +90,7 @@ export async function assertDesktopFdkAacFiles({ receipt, runtimeRoot, manifestB
 	await verifyFdkAacExecutable(identity);
 	if (identity.sha256 !== receipt.binary.sha256 || identity.byteLength !== receipt.binary.byteLength
 		|| (await readdir(root)).join() !== receipt.executableName) throw new Error('The packaged FDK AAC payload changed.');
-	const names = [ARCHIVE, 'NOTICE', ...SOURCE_FILES].sort();
+	const names = [...FDK_AAC_CORRESPONDING_SOURCE].sort();
 	const licenses = join(licenseRoot, FDK_RUNTIME_DIR);
 	if ((await readdir(licenses)).sort().join() !== names.join()) throw new Error('The packaged FDK AAC source set changed.');
 	for (const name of names) {
@@ -102,11 +103,16 @@ export async function assertDesktopFdkAacFiles({ receipt, runtimeRoot, manifestB
 async function smoke(executable, cwd) {
 	const timeout = 10_000;
 	await writeFile(join(cwd, 'canary.pcm'), Buffer.alloc(4096 * 2 * 4));
-	const result = await run(executable, ['encode', '48000', '2', '160000', '32768', 'canary.pcm', 'canary.aac'], { cwd, timeout });
-	if (result.stdout.trim() !== '2048') throw new Error('FDK AAC encoder priming canary failed.');
-	await run(executable, ['decode', '48000', '2', '65536', 'canary.aac', 'decoded.pcm'], { cwd, timeout });
-	const decoded = await readFile(join(cwd, 'decoded.pcm'));
-	if (decoded.length !== (4096 + 2048) * 2 * 4 || !decoded.every(byte => byte === 0)) {
-		throw new Error('FDK AAC decoder canary failed.');
+	for (const [command, coreRate, bitrate, delay, ratio] of [
+		['encode', '48000', '160000', 2048, '1'],
+		['encode-he', '24000', '48000', 5058, '2'],
+	]) {
+		const encoded = await run(executable, [command, '48000', '2', bitrate, '32768', 'canary.pcm', 'canary.aac'], { cwd, timeout });
+		if (encoded.stdout.trim() !== String(delay)) throw new Error('FDK AAC encoder priming canary failed.');
+		const decoded = await run(executable, ['decode', coreRate, '2', '81920', 'canary.aac', 'decoded.pcm'], { cwd, timeout });
+		const pcm = await readFile(join(cwd, 'decoded.pcm'));
+		const packetFrames = 1024 * Number(ratio);
+		if (decoded.stdout.trim() !== ratio || pcm.length !== Math.ceil((4096 + delay) / packetFrames) * packetFrames * 8
+			|| !pcm.every(byte => byte === 0)) throw new Error('FDK AAC decoder canary failed.');
 	}
 }

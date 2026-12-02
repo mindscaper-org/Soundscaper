@@ -236,6 +236,7 @@ test('desktop decode refuses a file beyond the IPC budget before reading its bod
 test('decode infers all seven file formats and converts exact interleaved results to planar channels', async () => {
 	const formats: DesktopAudioDecodeFormat[] = [];
 	const runtime = createDesktopAudioCodecRuntime(successBridge((request) => {
+		assert.ok(request.operation === 'audio-decode');
 		formats.push(request.format);
 		return interleavedBytes([1, 10, 2, 20]);
 	}));
@@ -261,6 +262,7 @@ test('decode infers all seven file formats and converts exact interleaved result
 test('decode recognizes Opus content in a generically named Ogg container', async () => {
 	const formats: DesktopAudioDecodeFormat[] = [];
 	const runtime = createDesktopAudioCodecRuntime(successBridge((request) => {
+		assert.ok(request.operation === 'audio-decode');
 		formats.push(request.format);
 		return interleavedBytes([0, 0]);
 	}));

@@ -13,7 +13,8 @@
 #include <limits>
 
 namespace {
-constexpr int packetFrames = 1024;
+constexpr int corePacketFrames = 1024;
+constexpr int maxPacketFrames = 2 * corePacketFrames;
 constexpr int maxChannels = 6;
 constexpr int maxAdtsBytes = 8191;
 constexpr int unsupported = 3;
@@ -45,7 +46,7 @@ bool writeBounded(FILE *file, const void *data, size_t size, uint64_t &remaining
     return true;
 }
 
-int encode(FILE *input, FILE *output, int rate, int channels, int bitrate, uint64_t remaining) {
+int encode(FILE *input, FILE *output, bool he, int rate, int channels, int bitrate, uint64_t remaining) {
     constexpr CHANNEL_MODE modes[] = { MODE_INVALID, MODE_1, MODE_2, MODE_1_2,
         MODE_1_2_1, MODE_1_2_2, MODE_1_2_2_1 };
     Encoder encoder;
@@ -53,16 +54,17 @@ int encode(FILE *input, FILE *output, int rate, int channels, int bitrate, uint6
     const auto configure = [&](AACENC_PARAM setting, UINT value) {
         return aacEncoder_SetParam(encoder.handle, setting, value) == AACENC_OK;
     };
-    if (!configure(AACENC_AOT, AOT_AAC_LC) || !configure(AACENC_SAMPLERATE, rate)
+    if (!configure(AACENC_AOT, he ? AOT_SBR : AOT_AAC_LC) || !configure(AACENC_SAMPLERATE, rate)
         || !configure(AACENC_CHANNELMODE, modes[channels]) || !configure(AACENC_CHANNELORDER, 1)
         || !configure(AACENC_BITRATE, bitrate) || !configure(AACENC_TRANSMUX, TT_MP4_ADTS)
         || !configure(AACENC_AFTERBURNER, 1)
         || aacEncEncode(encoder.handle, nullptr, nullptr, nullptr, nullptr) != AACENC_OK) return unsupported;
 
+    const int packetFrames = he ? maxPacketFrames : corePacketFrames;
     AACENC_InfoStruct info{};
     if (aacEncInfo(encoder.handle, &info) != AACENC_OK || info.frameLength != packetFrames) return failed;
-    std::array<float, packetFrames * maxChannels> samples{};
-    std::array<INT_PCM, packetFrames * maxChannels> pcm{};
+    std::array<float, maxPacketFrames * maxChannels> samples{};
+    std::array<INT_PCM, maxPacketFrames * maxChannels> pcm{};
     std::array<unsigned char, maxAdtsBytes> packet{};
     void *in = pcm.data();
     void *out = packet.data();
@@ -94,13 +96,15 @@ int encode(FILE *input, FILE *output, int rate, int channels, int bitrate, uint6
 int decode(FILE *input, FILE *output, int rate, int channels, uint64_t remaining) {
     Decoder decoder;
     if (!decoder.handle || aacDecoder_SetParam(decoder.handle, AAC_PCM_LIMITER_ENABLE, 0) != AAC_DEC_OK
+        || aacDecoder_SetParam(decoder.handle, AAC_CONCEAL_METHOD, 0) != AAC_DEC_OK
         || aacDecoder_SetParam(decoder.handle, AAC_PCM_OUTPUT_CHANNEL_MAPPING, 1) != AAC_DEC_OK) return failed;
     std::array<UCHAR, maxAdtsBytes> packet{};
-    std::array<INT_PCM, packetFrames * maxChannels> pcm{};
-    std::array<float, packetFrames * maxChannels> samples{};
+    std::array<INT_PCM, maxPacketFrames * maxChannels> pcm{};
+    std::array<float, maxPacketFrames * maxChannels> samples{};
+    int ratio = 0;
     for (;;) {
         auto count = std::fread(packet.data(), 1, 7, input);
-        if (count == 0 && std::feof(input)) return 0;
+        if (count == 0 && std::feof(input)) break;
         if (count != 7 || packet[0] != 0xff || (packet[1] & 0xf6) != 0xf0
             || (packet[2] >> 6) != 1 || (packet[6] & 3) != 0) return unsupported;
         UINT size = ((packet[3] & 3u) << 11) | (packet[4] << 3) | (packet[5] >> 5);
@@ -111,15 +115,26 @@ int decode(FILE *input, FILE *output, int rate, int channels, uint64_t remaining
             || remainingInput != 0
             || aacDecoder_DecodeFrame(decoder.handle, pcm.data(), pcm.size(), 0) != AAC_DEC_OK) return unsupported;
         const CStreamInfo *geometry = aacDecoder_GetStreamInfo(decoder.handle);
-        if (!geometry || geometry->aot != AOT_AAC_LC || geometry->sampleRate != rate
-            || geometry->numChannels != channels || geometry->frameSize != packetFrames
-            || geometry->outputDelay != 0 || geometry->extAot == AOT_SBR || geometry->extAot == AOT_PS) return unsupported;
-        const auto sampleCount = packetFrames * channels;
+        if (!geometry || geometry->aot != AOT_AAC_LC || geometry->aacSampleRate != rate
+            || geometry->aacSamplesPerFrame != corePacketFrames || geometry->channelConfig != channels
+            || geometry->numChannels != channels || geometry->extAot == AOT_PS) return unsupported;
+        const int frameRatio = geometry->sampleRate == rate ? 1 : geometry->sampleRate == 2 * rate ? 2 : 0;
+        if (frameRatio == 0 || geometry->frameSize != frameRatio * corePacketFrames
+            || geometry->outputDelay >= static_cast<unsigned>(geometry->frameSize)
+            || (frameRatio == 1 && geometry->outputDelay != 0)
+            || (frameRatio == 2 && (channels > 2 || geometry->outputDelay == 0))) return unsupported;
+        if (ratio == 0) ratio = frameRatio;
+        if (frameRatio != ratio) return unsupported;
+        const auto sampleCount = geometry->frameSize * channels;
+        if (sampleCount * sizeof(float) > remaining) return unsupported;
         std::transform(pcm.begin(), pcm.begin() + sampleCount, samples.begin(), [](INT_PCM sample) {
             return sample / 32768.0f;
         });
         if (!writeBounded(output, samples.data(), sampleCount * sizeof(float), remaining)) return failed;
     }
+    if (ratio == 0) return unsupported;
+    std::printf("%d\n", ratio);
+    return 0;
 }
 
 uint64_t positive(const char *text, uint64_t maximum) {
@@ -132,10 +147,11 @@ uint64_t positive(const char *text, uint64_t maximum) {
 int main(int argc, char **argv) {
     static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
     static_assert(sizeof(INT_PCM) == 2);
-    const bool encoding = argc == 8 && std::strcmp(argv[1], "encode") == 0;
+    const bool he = argc == 8 && std::strcmp(argv[1], "encode-he") == 0;
+    const bool encoding = he || (argc == 8 && std::strcmp(argv[1], "encode") == 0);
     const bool decoding = argc == 7 && std::strcmp(argv[1], "decode") == 0;
     if (!encoding && !decoding) {
-        std::fputs("Usage: fdk-aac-tool encode rate channels bitrate max-bytes pcm-f32le adts\n"
+        std::fputs("Usage: fdk-aac-tool encode|encode-he rate channels bitrate max-bytes pcm-f32le adts\n"
                    "       fdk-aac-tool decode rate channels max-bytes adts pcm-f32le\n", stderr);
         return failed;
     }
@@ -147,7 +163,7 @@ int main(int argc, char **argv) {
     if (!input.handle) return failed;
     File output{std::fopen(argv[argc - 1], "wb")};
     if (!output.handle) return failed;
-    const int result = encoding ? encode(input.handle, output.handle, rate, channels, bitrate, limit)
+    const int result = encoding ? encode(input.handle, output.handle, he, rate, channels, bitrate, limit)
                                 : decode(input.handle, output.handle, rate, channels, limit);
     return output.finish() ? result : failed;
 }

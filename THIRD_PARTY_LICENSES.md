@@ -674,12 +674,12 @@ browser bundle, desktop package, or desktop release set.
 ## Standalone FDK AAC 2.0.3 desktop codec
 
 Soundscaper and Framescaper desktop packages include a standalone executable
-built with Fedora's stripped FDK AAC source and an MIT-licensed frontend.
-The command-line interface exchanges standard AAC-LC ADTS and float32 PCM files.
-The frontend and modification notice are in
+built with the upstream FDK AAC v2.0.3 source and an MIT-licensed frontend.
+The command-line interface exchanges AAC-LC or HE-AAC v1 ADTS and float32 PCM.
+The frontend and its change history are in
 [`native/fdk-aac-tool`](native/fdk-aac-tool/README.md).
 Every package includes the complete hash-pinned FDK source archive, the
-modification, build files, and both licenses in `licenses/fdk-aac`.
+frontend, build files, and both licenses in `licenses/fdk-aac`.
 The FDK software license provides no patent grant.
 
 ## Desktop codec execution and external FFmpeg

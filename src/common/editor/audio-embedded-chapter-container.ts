@@ -20,7 +20,7 @@ export async function embedAudioChapters(
 	if (format === 'mp3') {
 		return prependAudioExportBytes(createEmbeddedMp3ChapterTag(chapters, sampleRate, metadata), encoded);
 	}
-	if (format === 'aac-m4a') {
+	if (format === 'aac-m4a' || format === 'he-aac-m4a') {
 		return (await import('./m4a-embedded-chapters.ts')).embedM4aChapters(encoded, chapters, sampleRate, signal);
 	}
 	throw new RangeError('Embedded chapters require an MP3 or M4A file.');

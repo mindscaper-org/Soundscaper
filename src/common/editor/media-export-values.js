@@ -10,6 +10,22 @@
 
 import { WMA_DEFAULT_BITRATE, WMA_EXPORT_BITRATES, WMA_MIME_TYPE } from './wma/wma-export-profile.ts';
 
+import { HE_AAC_BITRATES, HE_AAC_DEFAULT_BITRATE } from './aac-export-profile.ts';
+
+export const AAC_LC_EXPORT_DESCRIPTOR = {
+	id: 'aac-m4a', label: 'AAC / M4A', backend: 'ffmpeg', extension: 'm4a', mimeType: 'audio/mp4',
+	container: 'M4A', codec: 'aac', lossless: false, maximumChannels: 8,
+	sampleFormats: [], defaults: { bitRate: 192 },
+	requiredEncoders: ['aac'], requiredMuxers: [['ipod', 'mp4']],
+};
+
+export const HE_AAC_EXPORT_DESCRIPTOR = {
+	id: 'he-aac-m4a', label: 'HE-AAC v1 / M4A', backend: 'ffmpeg', extension: 'm4a', mimeType: 'audio/mp4',
+	container: 'M4A', codec: 'aac', lossless: false, maximumChannels: 2,
+	sampleFormats: [], defaults: { bitRate: HE_AAC_DEFAULT_BITRATE },
+	requiredEncoders: [], requiredMuxers: [],
+};
+
 export const WMA_EXPORT_DESCRIPTOR = {
 	id: 'wma', label: 'WMA Standard', backend: 'ffmpeg', extension: 'wma', mimeType: WMA_MIME_TYPE,
 	container: 'ASF', codec: 'wmav2', lossless: false, maximumChannels: 2,
@@ -24,6 +40,7 @@ export const BIT_RATES = Object.freeze({
 	mp2: [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
 	wma: WMA_EXPORT_BITRATES,
 	'aac-m4a': [96, 128, 160, 192, 256, 320],
+	'he-aac-m4a': HE_AAC_BITRATES,
 });
 
 export function integerInRange(value, minimum, maximum, name) {

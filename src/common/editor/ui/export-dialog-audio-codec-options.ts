@@ -164,7 +164,7 @@ export function exportDialogBitRateSelectionReason(
 	options: readonly DialogOption[],
 	desktop: boolean, copy?: DesktopCodecCopy,
 ): string | null {
-	if (!desktop || !isAmrFormat(String(format)) && !['mp3', 'opus', 'mp2', 'aac-m4a', 'wma'].includes(String(format))
+	if (!desktop || !isAmrFormat(String(format)) && !['mp3', 'opus', 'mp2', 'aac-m4a', 'he-aac-m4a', 'wma'].includes(String(format))
 		|| options.some(({ value }) => value === String(bitRate))) return null;
 	return copy ? desktopCodecMessage('codecBitrate', copy) : 'The selected bitrate would be changed by this codec at the current sample rate and channel count.';
 }

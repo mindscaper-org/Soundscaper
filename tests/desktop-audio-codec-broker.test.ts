@@ -25,8 +25,10 @@ import {
 	type DesktopCodecProviderKind,
 } from '../src/common/editor/desktop-codec-coordinator.ts';
 
+type RoundTripFormat = Exclude<DesktopAudioCodecFormat, 'he-aac-m4a'>;
+
 test('all closed audio formats derive exact encode and decode operation tuples', () => {
-	const expected: Readonly<Record<DesktopAudioCodecFormat, Readonly<{
+	const expected: Readonly<Record<RoundTripFormat, Readonly<{
 		readonly container: string;
 		readonly codec: string;
 		readonly profile: string | null;
@@ -46,6 +48,7 @@ test('all closed audio formats derive exact encode and decode operation tuples',
 		'aac-m4a': { container: 'm4a', codec: 'aac', profile: 'lc', decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p' },
 	};
 	for (const format of DESKTOP_AUDIO_CODEC_FORMATS) {
+		if (format === 'he-aac-m4a') continue;
 		const amrRate = format === 'amr-nb' ? 8_000 : format === 'amr-wb' ? 16_000 : null;
 		for (const direction of ['decode', 'encode'] as const) {
 			const operation = deriveDesktopAudioCodecOperation(direction === 'decode'
@@ -392,7 +395,7 @@ function executed(
 	});
 }
 
-function decodeRequest(format: DesktopAudioCodecFormat): DesktopAudioCodecRequest {
+function decodeRequest(format: RoundTripFormat): DesktopAudioCodecRequest {
 	return {
 		operation: 'audio-decode', format, input: Uint8Array.of(1, 2, 3),
 		sampleRate: null, channelCount: null, settings: { sampleFormat: 'f32le' },

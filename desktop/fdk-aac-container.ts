@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { open } from 'node:fs/promises';
+import { openAsBlob } from 'node:fs';
+import { open, type FileHandle } from 'node:fs/promises';
 import {
 	ADTS, MP4, QTFF, BufferSource, EncodedAudioPacketSource, EncodedPacket, EncodedPacketSink,
 	FilePathSource, Input, Mp4OutputFormat, Output, StreamTarget,
@@ -7,13 +8,19 @@ import {
 import { hasAdtsAudioSync } from './desktop-audio-decode-formats.ts';
 import { exactAudioSpecificConfig } from './os-audio-codec-source-inspection.ts';
 
-import { AAC_PACKET_FRAMES, AAC_RATES, supportsFdkAacGeometry } from './fdk-aac-geometry.ts';
+import { AAC_PACKET_FRAMES, supportsFdkAacGeometry } from './fdk-aac-geometry.ts';
+import { AAC_RATES, exactHeAacAudioSpecificConfig, heAacAudioSpecificConfig } from '../src/common/editor/aac-export-profile.ts';
+import { readIsoAudioPresentationEnd } from '../src/common/editor/iso-audio-presentation-edit.ts';
+import { createIsoBoxReader, type IsoBox } from '../src/common/editor/iso-box-reader.ts';
 
 type Geometry = Readonly<{ sampleRate: number; channelCount: number }>;
-type DecodePlan = Geometry & Readonly<{ leadingFrames: number; decodedFrames: number; frameCount: number }>;
+type DecodePlan = Geometry & Readonly<{
+	coreRate: number; declaredRatio: number; maximumRatio: number;
+	leadingFrames: number; decodedFrames: number; frameCount: number;
+}>;
 const MAXIMUM_TRIMMED_PREROLL = 8 * AAC_PACKET_FRAMES;
 
-/** Demux only a single contiguous AAC-LC track. FDK independently rejects in-band SBR. */
+/** Stage one contiguous AAC track using the core clock for ADTS framing. */
 export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, maximumPcmBytes: number,
 	signal?: AbortSignal): Promise<DecodePlan | null> {
 	const input = new Input({ formats: [MP4, QTFF, ADTS], source: new BufferSource(inputBytes) });
@@ -23,21 +30,31 @@ export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, max
 		const track = tracks.length === 1 ? tracks[0] : null;
 		if (!track || await track.getCodec() !== 'aac') return null;
 		const config = await track.getDecoderConfig();
-		if (!config || config.codec !== 'mp4a.40.2'
-			|| !supportsFdkAacGeometry(config.sampleRate, config.numberOfChannels)) return null;
-		const sampleRate = config.sampleRate, channelCount = config.numberOfChannels;
+		if (!config || !supportsFdkAacGeometry(config.sampleRate, config.numberOfChannels)) return null;
+		const { sampleRate, numberOfChannels: channelCount } = config;
 		const adts = await input.getFormat() === ADTS;
+		let declaredRatio = 1;
+		let mayExpand = adts;
 		if (adts) {
 			const rawChannels = (inputBytes[2]! & 1) << 2 | inputBytes[3]! >> 6;
-			if (!hasAdtsAudioSync(inputBytes) || rawChannels !== channelCount) return null;
+			if (config.codec !== 'mp4a.40.2' || !hasAdtsAudioSync(inputBytes) || rawChannels !== channelCount) return null;
 		} else {
 			const data = config.description;
 			if (!data) return null;
 			const description = ArrayBuffer.isView(data)
 				? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
-			if (!exactAudioSpecificConfig(description, sampleRate, channelCount)) return null;
+			if (exactHeAacAudioSpecificConfig(description, sampleRate, channelCount)) {
+				declaredRatio = 2;
+			} else {
+				if (config.codec !== 'mp4a.40.2' || !exactAudioSpecificConfig(description, sampleRate, channelCount)) return null;
+				mayExpand = description.byteLength === 2;
+			}
 		}
-		const frequency = AAC_RATES.findIndex(rate => rate === sampleRate);
+		const coreRate = sampleRate / declaredRatio;
+		const frequency = AAC_RATES.findIndex(rate => rate === coreRate);
+		const packetFrames = AAC_PACKET_FRAMES * declaredRatio;
+		const maximumRatio = mayExpand && channelCount <= 2 && AAC_RATES.some(rate => rate === sampleRate * 2)
+			? 2 : declaredRatio;
 		let decodedFrames = 0, endFrame = 0, firstFrame = 0;
 		for await (const packet of new EncodedPacketSink(track).packets()) {
 			signal?.throwIfAborted();
@@ -47,13 +64,13 @@ export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, max
 			if (decodedFrames === 0) firstFrame = start;
 			if (!Number.isSafeInteger(start) || Math.abs(timestamp - start) > 0.01
 				|| start !== firstFrame + decodedFrames || (decodedFrames !== 0 && start !== endFrame)
-				|| duration < 1 || duration > AAC_PACKET_FRAMES
+				|| duration < 1 || duration > packetFrames
 				|| packet.byteLength < 1 || packet.byteLength > (adts ? 8191 : 8184)) return null;
-			decodedFrames += AAC_PACKET_FRAMES;
+			decodedFrames += packetFrames;
 			endFrame = start + duration;
 			// The final PCM budget is for presented samples. Allow bounded
 			// preroll and a partial last AAC packet in scratch.
-			if (decodedFrames - MAXIMUM_TRIMMED_PREROLL - AAC_PACKET_FRAMES > maximumPcmBytes / (channelCount * 4)) return null;
+			if (decodedFrames - MAXIMUM_TRIMMED_PREROLL - packetFrames > maximumPcmBytes / (channelCount * 4)) return null;
 			if (adts) {
 				await file.writeFile(packet.data, { signal });
 				continue;
@@ -67,9 +84,13 @@ export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, max
 			await file.writeFile(data, { signal });
 		}
 		const leadingFrames = Math.max(0, -firstFrame);
+		if (declaredRatio === 2) {
+			const presentationEnd = await readIsoAudioPresentationEnd(new Blob([Uint8Array.from(inputBytes)]), track.id, signal);
+			if (presentationEnd !== null) endFrame = Math.min(endFrame, Math.round(presentationEnd * sampleRate));
+		}
 		const frameCount = endFrame - Math.max(0, firstFrame);
 		if (leadingFrames > MAXIMUM_TRIMMED_PREROLL || frameCount < 1 || frameCount * channelCount * 4 > maximumPcmBytes) return null;
-		return { sampleRate, channelCount, leadingFrames, decodedFrames, frameCount };
+		return { sampleRate, channelCount, coreRate, declaredRatio, maximumRatio, leadingFrames, decodedFrames, frameCount };
 	} catch (error) {
 		signal?.throwIfAborted();
 		// A demuxer refusal is an open-format fallback. A scratch I/O error is terminal.
@@ -83,8 +104,11 @@ export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, max
 
 /** Write AAC priming as an MP4 edit, and remove trailing padding from the presentation duration. */
 export async function muxFdkAac(adtsPath: string, outputPath: string, geometry: Geometry,
-	frameCount: number, delay: number, maximumBytes: number, signal?: AbortSignal): Promise<void> {
+	frameCount: number, delay: number, maximumBytes: number, he: boolean, signal?: AbortSignal): Promise<void> {
 	const { sampleRate, channelCount } = geometry;
+	const ratio = he ? 2 : 1;
+	const packetFrames = AAC_PACKET_FRAMES * ratio;
+	const mediaFrames = Math.ceil(frameCount / ratio) * ratio;
 	const input = new Input({ formats: [ADTS], source: new FilePathSource(adtsPath, { maxCacheSize: 256 * 1024 }) });
 	const file = await open(outputPath, 'wx', 0o600);
 	const writable = new WritableStream<import('mediabunny').StreamTargetChunk>({
@@ -101,30 +125,80 @@ export async function muxFdkAac(adtsPath: string, outputPath: string, geometry: 
 	try {
 		const track = await input.getPrimaryAudioTrack();
 		const config = await track?.getDecoderConfig();
-		if (!track || !config || config.codec !== 'mp4a.40.2' || config.sampleRate !== sampleRate
+		if (!track || !config || config.codec !== 'mp4a.40.2' || config.sampleRate !== sampleRate / ratio
 			|| config.numberOfChannels !== channelCount) throw new Error('The FDK AAC output geometry changed.');
+		// The AAC core clock is the media timescale. The explicit SBR extension
+		// carries the reconstructed sample rate for decoders.
+		const decoderConfig = he ? { ...config,
+			description: heAacAudioSpecificConfig(sampleRate, channelCount) } : config;
 		await output.start();
 		let encodedFrames = 0;
 		for await (const packet of new EncodedPacketSink(track).packets()) {
 			signal?.throwIfAborted();
 			const frame = encodedFrames - delay;
-			if (frame >= frameCount || Math.round(packet.duration * sampleRate) !== AAC_PACKET_FRAMES) {
+			if (frame >= frameCount || Math.round(packet.duration * sampleRate) !== packetFrames) {
 				throw new Error('The FDK AAC output has unexpected packets.');
 			}
-			const duration = Math.min(AAC_PACKET_FRAMES, frameCount - frame);
-			await source.add(new EncodedPacket(packet.data, 'key', frame / sampleRate, duration / sampleRate),
-				encodedFrames === 0 ? { decoderConfig: config } : undefined);
-			encodedFrames += AAC_PACKET_FRAMES;
+			const duration = Math.min(packetFrames, mediaFrames - frame);
+			// An explicit ASC makes the MP4 muxer expect raw access units.
+			const data = he ? packet.data.subarray(7) : packet.data;
+			await source.add(new EncodedPacket(data, 'key', frame / sampleRate, duration / sampleRate),
+				encodedFrames === 0 ? { decoderConfig } : undefined);
+			encodedFrames += packetFrames;
 		}
-		if (encodedFrames !== Math.ceil((delay + frameCount) / AAC_PACKET_FRAMES) * AAC_PACKET_FRAMES) {
+		if (encodedFrames !== Math.ceil((delay + frameCount) / packetFrames) * packetFrames) {
 			throw new Error('The FDK AAC output does not cover the PCM source.');
 		}
 		await output.finalize();
+		if (he) await writeHeAacPresentationDuration(file, outputPath, frameCount, sampleRate, signal);
 	} catch (error) {
 		if (output.state !== 'finalized') await output.cancel();
 		throw error;
 	} finally {
 		input.dispose();
 		await file.close();
+	}
+}
+
+/** Core-clock samples are pairs of PCM frames. Use the movie clock for an odd presentation end. */
+async function writeHeAacPresentationDuration(file: FileHandle, path: string, frames: number, rate: number,
+	signal?: AbortSignal): Promise<void> {
+	const movieFile = await openAsBlob(path);
+	const { boxes, read } = createIsoBoxReader(movieFile, signal);
+	const one = (fields: readonly IsoBox[], type: string): IsoBox => {
+		const matches = fields.filter(box => box.type === type);
+		if (matches.length !== 1) throw new Error(`The HE-AAC v1 output has an invalid ${type} box.`);
+		return matches[0]!;
+	};
+	const children = async (box: IsoBox) => await boxes(box.start, box.end);
+	const movie = await children(one(await boxes(0, movieFile.size), 'moov'));
+	const track = await children(one(movie, 'trak'));
+	const mvhd = one(movie, 'mvhd');
+	const elst = one(await children(one(track, 'edts')), 'elst');
+	const tkhd = one(track, 'tkhd');
+	const mvhdBytes = await read(mvhd.start, 32, mvhd.end);
+	const tkhdBytes = await read(tkhd.start, 29, tkhd.end);
+	const edit = await read(elst.start, 12, elst.end);
+	const movieVersion = mvhdBytes.getUint8(0), trackVersion = tkhdBytes.getUint8(0), editVersion = edit.getUint8(0);
+	if (movieVersion > 1 || trackVersion > 1 || editVersion > 1 || edit.getUint32(4) !== 1) {
+		throw new Error('The HE-AAC v1 output has an invalid presentation edit.');
+	}
+	const timescale = mvhdBytes.getUint32(movieVersion ? 20 : 12);
+	const duration = Math.round(frames * timescale / rate);
+	if (!Number.isSafeInteger(duration) || duration < 1 || duration > 0xffff_ffff
+		|| Math.round(duration * rate / timescale) !== frames) {
+		throw new RangeError('The HE-AAC v1 presentation duration is outside its movie clock.');
+	}
+	for (const [offset, version] of [
+		[mvhd.start + (movieVersion ? 24 : 16), movieVersion],
+		[tkhd.start + (trackVersion ? 28 : 20), trackVersion],
+		[elst.start + 8, editVersion],
+	] as const) {
+		signal?.throwIfAborted();
+		const data = new Uint8Array(version ? 8 : 4);
+		new DataView(data.buffer).setUint32(version ? 4 : 0, duration);
+		if ((await file.write(data, 0, data.length, offset)).bytesWritten !== data.length) {
+			throw new Error('The HE-AAC v1 presentation duration write was incomplete.');
+		}
 	}
 }

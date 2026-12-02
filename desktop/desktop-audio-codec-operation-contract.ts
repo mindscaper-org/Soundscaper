@@ -6,7 +6,7 @@ import type { AmrFormat } from '../src/common/editor/amr/amr-profile.ts';
 import { desktopAudioCodecEncodeBitRates, desktopAudioCodecEncodeSampleRates } from './desktop-audio-codec-encode-rates.ts';
 export { desktopAudioCodecEncodeBitRates, desktopAudioCodecEncodeSampleRates };
 export const DESKTOP_AUDIO_CODEC_FORMATS = Object.freeze([
-	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'ac3', 'amr-nb', 'amr-wb', 'wma',
+	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'he-aac-m4a', 'ac3', 'amr-nb', 'amr-wb', 'wma',
 ] as const);
 export type DesktopAudioCodecFormat = typeof DESKTOP_AUDIO_CODEC_FORMATS[number];
 export const DESKTOP_AUDIO_CODEC_IPC_MAXIMUM_ACTIVE_INPUT_BYTES = 64 * 1024 * 1024;
@@ -61,6 +61,7 @@ export type DesktopAudioEncodeRequest = DesktopAudioCodecRequestBase & Readonly<
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'wavpack'; readonly settings: DesktopAudioWavpackEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'mp2'; readonly settings: DesktopAudioCbrEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'aac-m4a'; readonly settings: DesktopAudioCbrEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'he-aac-m4a'; readonly settings: DesktopAudioCbrEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'ac3'; readonly settings: DesktopAudioCbrEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'wma'; readonly settings: DesktopAudioCbrEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: AmrFormat; readonly settings: DesktopAudioCbrEncodeSettings }>
@@ -150,6 +151,7 @@ const FORMAT_DESCRIPTORS: Readonly<Record<DesktopAudioCodecFormat, Readonly<Form
 	'amr-wb': Object.freeze({ mimeType: 'audio/amr-wb', fileExtension: '.awb' }),
 	mp2: Object.freeze({ mimeType: 'audio/mpeg', fileExtension: '.mp2' }),
 	'aac-m4a': Object.freeze({ mimeType: 'audio/mp4', fileExtension: '.m4a' }),
+	'he-aac-m4a': Object.freeze({ mimeType: 'audio/mp4', fileExtension: '.m4a' }),
 	wma: Object.freeze({ mimeType: WMA_MIME_TYPE, fileExtension: '.wma' }),
 });
 

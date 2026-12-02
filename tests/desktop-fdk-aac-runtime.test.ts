@@ -17,6 +17,9 @@ import { createDesktopAudioCodecRuntimeComposition } from '../desktop/desktop-au
 import type { ExternalFfmpegRuntimeAdmission } from '../desktop/external-ffmpeg-preference-service.ts';
 import { externalFfmpegExecutablePairClosureSha256 } from '../desktop/external-ffmpeg-node-runtime.ts';
 import type { DesktopCodecPreflightResult, DesktopCodecProviderKind } from '../src/common/editor/desktop-codec-coordinator.ts';
+import { exactHeAacAudioSpecificConfig } from '../src/common/editor/aac-export-profile.ts';
+import { prepareStreamedAudioImport } from '../src/common/editor/browser-streamed-audio-import.ts';
+import { validateStreamedAudioOutput } from '../src/common/editor/browser-streamed-audio-output-validation.ts';
 import { floatWave } from './helpers/float32-wave-fixture.ts';
 
 const SCRATCH = '/private/desktop-codecs';
@@ -85,7 +88,7 @@ test('the staged FDK binary encodes and decodes AAC-LC without priming or tail p
 	assert.deepEqual(await decode(codec.runtime, streamed, request.input.byteLength), outcome);
 });
 
-test('the staged FDK decoder declines non-LC and accepts external AAC-LC', { skip: !target }, async () => {
+test('the staged FDK decoder reconstructs implicit HE-AAC v1 and declines HE-AAC v2', { skip: !target }, async () => {
 	await using directory = await scratch();
 	const codec = await loadFdkAacRuntime({ runtimeRoot: join(target!, 'runtime'), desktopRoot: join(target!, 'desktop'),
 		scratchRoot: directory.path, target: 'linux-x64' });
@@ -101,8 +104,96 @@ test('the staged FDK decoder declines non-LC and accepts external AAC-LC', { ski
 		assert.equal(await track?.getCodecParameterString(), 'mp4a.40.2');
 		assert.equal(await track?.getSampleRate(), 24_000);
 	} finally { input.dispose(); }
-	assert.equal(await decode(codec.runtime, he), null);
-	assert.equal(await decode(codec.runtime, opaqueIsoHeAacFixture()), null);
+	for (const bytes of [he, opaqueIsoHeAacFixture()]) {
+		const decoded = await decode(codec.runtime, bytes);
+		assert.ok(decoded && typeof decoded === 'object' && 'decodedGeometry' in decoded);
+		assert.deepEqual(decoded.decodedGeometry, { sampleRate: 48_000, channelCount: 2, frameCount: 10_240 });
+	}
+	assert.equal(await decode(codec.runtime, new Uint8Array(await implicitAacFixture('ps').file.arrayBuffer())), null);
+});
+
+test('HE-AAC v1 export selects its own exact bundled operation', () => {
+	const request = {
+		operation: 'audio-encode', format: 'he-aac-m4a', settings: { bitrateKbps: 48 },
+		input: new Uint8Array(8), maximumOutputBytes: 256_000,
+		sampleRate: 48_000, channelCount: 2,
+	} as const;
+	const operation = deriveDesktopAudioCodecOperation(request);
+	assert.equal(operation.profile, 'he-aac-v1');
+	assert.equal(operation.codec, 'aac');
+	assert.throws(() => deriveDesktopAudioCodecOperation({ ...request, settings: { bitrateKbps: 160 } }));
+	assert.throws(() => deriveDesktopAudioCodecOperation({ ...request, channelCount: 6, input: new Uint8Array(24) }));
+});
+
+test('the staged FDK encoder writes explicit HE-AAC v1 M4A with sample-accurate playback', { skip: !target }, async () => {
+	await using directory = await scratch();
+	const codec = await loadFdkAacRuntime({ runtimeRoot: join(target!, 'runtime'), desktopRoot: join(target!, 'desktop'),
+		scratchRoot: directory.path, target: 'linux-x64' });
+	assert.ok(codec);
+	const geometry = { ...source, frameCount: 13_801 };
+	const pcm = new Float32Array(geometry.frameCount * source.channelCount);
+	for (let frame = 0; frame < geometry.frameCount; frame += 1) {
+		pcm[frame * 2] = Math.sin(2 * Math.PI * 440 * frame / source.sampleRate) * 0.5;
+	}
+	const request = {
+		operation: 'audio-encode', format: 'he-aac-m4a', settings: { bitrateKbps: 48 },
+		input: new Uint8Array(pcm.buffer), maximumOutputBytes: 256_000,
+		sampleRate: source.sampleRate, channelCount: source.channelCount,
+	} as const;
+	const outcome = await codec.runtime.execute(request, { operation: deriveDesktopAudioCodecOperation(request) });
+	assert.ok(outcome && typeof outcome === 'object' && 'status' in outcome && outcome.status === 'executed'
+		&& 'output' in outcome && outcome.output instanceof Uint8Array);
+	const input = new Input({ source: new BufferSource(outcome.output), formats: [MP4] });
+	try {
+		const track = await input.getPrimaryAudioTrack();
+		assert.ok(track);
+		const config = await track.getDecoderConfig();
+		assert.ok(exactHeAacAudioSpecificConfig(config?.description, geometry.sampleRate, geometry.channelCount));
+		assert.equal(await track.getSampleRate(), source.sampleRate);
+		assert.equal(await track.getNumberOfChannels(), source.channelCount);
+		assert.equal(Math.round((await track.computeDuration()) * source.sampleRate), geometry.frameCount + 1);
+	} finally { input.dispose(); }
+	const decoded = await decode(codec.runtime, outcome.output, request.input.byteLength);
+	assert.ok(decoded && typeof decoded === 'object' && 'decodedGeometry' in decoded && 'output' in decoded
+		&& decoded.output instanceof Uint8Array);
+	assert.deepEqual(decoded.decodedGeometry, geometry);
+	const samples = new Float32Array(Uint8Array.from(decoded.output).buffer);
+	let dot = 0, power = 0;
+	for (let frame = 0; frame < geometry.frameCount; frame += 1) {
+		dot += samples[frame * 2]! * pcm[frame * 2]!;
+		power += pcm[frame * 2]! ** 2;
+	}
+	assert.ok(dot / power > 0.85, 'the presented tone stays in phase after decoder and encoder delay compensation');
+
+	// Verify the file path used when the renderer stages PCM in bounded chunks.
+	const { input: bytes, maximumOutputBytes, ...tuple } = request;
+	const inputPath = join(directory.path, 'input.pcm');
+	const outputPath = join(directory.path, 'output.m4a');
+	await writeFile(inputPath, bytes);
+	const size = await codec.encodeStream({ schemaVersion: 1, type: 'audio-stream-job', inputPath, outputPath,
+		inputSha256: createHash('sha256').update(bytes).digest('hex'),
+		plan: { schemaVersion: 1, tuple, maximumOutputBytes, frameCount: geometry.frameCount },
+	}, new AbortController().signal);
+	const file = new File([await readFile(outputPath)], 'he-aac.m4a', { type: 'audio/mp4' });
+	assert.equal(file.size, size);
+	await validateStreamedAudioOutput(file, { ...geometry, format: request.format });
+	const prepared = await prepareStreamedAudioImport(file, { desktop: true, reviewedFallback: false,
+		desktopCodec: {
+			async decode(selected, { maximumOutputBytes }) {
+				assert.ok(typeof maximumOutputBytes === 'number');
+				const result = await decode(codec.runtime, new Uint8Array(await selected.arrayBuffer()), maximumOutputBytes);
+				assert.ok(result && typeof result === 'object' && 'decodedGeometry' in result && 'output' in result
+					&& result.output instanceof Uint8Array);
+				const interleaved = new Float32Array(Uint8Array.from(result.output).buffer);
+				return { sampleRate: geometry.sampleRate, channels: [0, 1].map(channel =>
+					Float32Array.from({ length: geometry.frameCount }, (_, frame) => interleaved[frame * 2 + channel]!)) };
+			},
+		},
+	});
+	assert.equal(prepared.descriptor.frameCount, geometry.frameCount);
+	let frames = 0;
+	await prepared.stream({ chunkFrames: 1024, onChunk(channels) { frames += channels[0]!.length; } });
+	assert.equal(frames, geometry.frameCount);
 });
 
 test('AAC export capability and execution prefer the platform only when its tuple is admitted', async () => {

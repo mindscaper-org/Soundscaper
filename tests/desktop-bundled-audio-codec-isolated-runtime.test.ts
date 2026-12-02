@@ -55,7 +55,7 @@ function request(format: DesktopAudioCodecFormat, operation: 'audio-decode' | 'a
 	}) as DesktopAudioCodecRequest;
 }
 
-function operation(format: DesktopAudioCodecFormat, direction: 'decode' | 'encode') {
+function operation(format: Exclude<DesktopAudioCodecFormat, 'he-aac-m4a'>, direction: 'decode' | 'encode') {
 	const tuples = {
 		ac3: ['ac3', 'ac3', 'f32'],
 		'amr-nb': ['amr', 'amr-nb', 'f32'],

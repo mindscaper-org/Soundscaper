@@ -101,6 +101,7 @@ test('staged manifest closes over control, helper, runner, ten modules, and ten 
 			'desktop/desktop-wma-stream-decode.js',
 			'desktop/direct-bundled-audio-codec-wasm.js',
 			'desktop/finite-float32-pcm.js',
+			'src/common/editor/aac-export-profile.js',
 			'src/common/editor/ac3/ac3-syncframes.js',
 			'src/common/editor/amr/amr-profile.js',
 			'src/common/editor/amr/amr-storage.js',

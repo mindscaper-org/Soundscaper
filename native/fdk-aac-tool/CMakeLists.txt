@@ -5,19 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 
-# Use the shipped portable translation units. The fork's upstream CMake list
-# still references several files removed by Fedora.
-set(libraries libAACdec libAACenc libArithCoding libDRCdec libFDK
-    libMpegTPDec libMpegTPEnc libPCMutils libSYS)
-include(reject-sbr.cmake)
-add_executable(fdk-aac-tool main.cpp "${patched_decoder}")
-foreach(library IN LISTS libraries)
-    file(GLOB units "${FDK_AAC_SOURCE}/${library}/src/*.cpp")
-    list(REMOVE_ITEM units "${FDK_AAC_SOURCE}/libAACdec/src/aacdecoder.cpp")
-    target_sources(fdk-aac-tool PRIVATE ${units})
-    target_include_directories(fdk-aac-tool PRIVATE "${FDK_AAC_SOURCE}/${library}/include")
-endforeach()
-target_include_directories(fdk-aac-tool PRIVATE "${FDK_AAC_SOURCE}/libAACdec/src")
+# Build the pinned upstream library statically and install only the frontend.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build the standalone codec with static FDK AAC" FORCE)
+add_subdirectory("${FDK_AAC_SOURCE}" fdk-aac EXCLUDE_FROM_ALL)
+add_executable(fdk-aac-tool main.cpp)
+target_link_libraries(fdk-aac-tool PRIVATE FDK-AAC::fdk-aac)
 if(MSVC)
     target_compile_definitions(fdk-aac-tool PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()

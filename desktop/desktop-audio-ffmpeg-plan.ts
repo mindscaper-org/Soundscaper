@@ -72,7 +72,7 @@ const DECODE_FORMATS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<DecodeF
 	'wav-alaw': decodeFormat(['wav'], ['pcm_alaw']),
 });
 
-const ENCODE_FORMATS: Readonly<Record<Exclude<DesktopAudioCodecFormat, 'ac3' | 'wma' | AmrFormat>, Readonly<EncodeFormatPlan>>> = Object.freeze({
+const ENCODE_FORMATS: Readonly<Record<Exclude<DesktopAudioCodecFormat, 'ac3' | 'wma' | 'he-aac-m4a' | AmrFormat>, Readonly<EncodeFormatPlan>>> = Object.freeze({
 	flac: Object.freeze({ encoder: 'flac', muxer: 'flac' }),
 	mp3: Object.freeze({ encoder: 'libmp3lame', muxer: 'mp3' }),
 	'ogg-vorbis': Object.freeze({ encoder: 'libvorbis', muxer: 'ogg' }),
@@ -117,6 +117,7 @@ export function deriveDesktopAudioFfmpegCapabilityTuple(
 	}
 	if (isAmrFormat(request.format)) throw new TypeError('AMR requires the bundled codec.');
 	if (request.format === 'ac3') throw new TypeError('AC-3 requires the bundled codec.');
+	if (request.format === 'he-aac-m4a') throw new TypeError('HE-AAC v1 requires the bundled codec.');
 	const format = request.format === 'wma' ? undefined : ENCODE_FORMATS[request.format];
 	return Object.freeze({
 		direction: 'encode', demuxerAnyOf: PCM_DEMUXERS, decoderAnyOf: PCM_DECODERS,
@@ -146,6 +147,7 @@ export function buildDesktopAudioFfmpegPlan(
 ): Readonly<DesktopAudioFfmpegPlan> {
 	assertDesktopAudioCodecRequest(request);
 	if (request.format === 'ac3') throw new TypeError('AC-3 requires the bundled codec.');
+	if (request.format === 'he-aac-m4a') throw new TypeError('HE-AAC v1 requires the bundled codec.');
 	if (request.operation === 'audio-encode' && request.format === 'wma') throw new TypeError('WMA export requires the built-in encoder.');
 	if (isAmrFormat(request.format)) throw new TypeError('AMR requires the bundled codec.');
 	const outputExtension = request.operation === 'audio-decode'
@@ -225,6 +227,8 @@ function encodeSettingsArguments(request: DesktopAudioEncodeRequest): readonly s
 			return Object.freeze(['-b:a', `${String(request.settings.bitrateKbps)}k`]);
 		case 'wma':
 			throw new TypeError('WMA export requires the built-in encoder.');
+		case 'he-aac-m4a':
+			throw new TypeError('HE-AAC v1 requires the bundled codec.');
 		default:
 			return assertNever(request);
 	}

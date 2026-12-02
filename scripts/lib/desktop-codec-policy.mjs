@@ -102,7 +102,7 @@ export function assertDesktopPackageCodecPayload(runtime, files, nativeTarget, r
 		const name = nativeTarget.startsWith('win-') ? 'fdk-aac-tool.exe' : 'fdk-aac-tool';
 		if (fdk.target !== nativeTarget || fdk.executableName !== name) throw new Error('The FDK AAC runtime target changed.');
 		requireFile(`${prefix}${name}`, fdk.binary, 'FDK AAC executable', prefix);
-		for (const name of ['fdk-aac-free-2.0.3.tar.gz', 'NOTICE', 'LICENSE', 'README.md', 'CMakeLists.txt', 'main.cpp', 'reject-sbr.cmake']) {
+		for (const name of ['fdk-aac-2.0.3.tar.gz', 'NOTICE', 'LICENSE', 'README.md', 'CMakeLists.txt', 'main.cpp']) {
 			requireFile(`licenses/fdk-aac/${name}`, fdk.sources?.[name], 'FDK AAC corresponding source', 'licenses/fdk-aac/');
 		}
 	}

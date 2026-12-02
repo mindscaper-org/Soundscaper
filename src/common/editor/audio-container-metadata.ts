@@ -12,7 +12,7 @@ export async function embedAudioFileMetadata(blob: Blob, format: unknown, value:
 	signal?.throwIfAborted();
 	if (value != null && (typeof value !== 'object' || Array.isArray(value))) throw new TypeError('Export metadata must be an object.');
 	const metadata = normalizeMediaMetadata(value ?? {}) as Readonly<Record<string, string>>;
-	if (!Object.keys(metadata).length || format === 'aac-m4a') return blob;
+	if (!Object.keys(metadata).length || format === 'aac-m4a' || format === 'he-aac-m4a') return blob;
 	let output: Blob;
 	if (format === 'mp3' || format === 'mp2') output = new Blob([Uint8Array.from(createAudioMetadataId3Tag(metadata)), blob], { type: blob.type });
 	else if (format === 'wavpack') output = new Blob([blob, createApeFileMetadata(metadata)], { type: blob.type });

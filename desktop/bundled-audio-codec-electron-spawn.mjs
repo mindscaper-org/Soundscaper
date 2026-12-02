@@ -7,7 +7,7 @@ import { isAbsolute } from 'node:path';
 const TARGETS = new Set(['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']);
 // The closure admission test checks these counts against every packaged provider.
 const DEPENDENCY_COUNTS = new Map(Object.entries({
-	ac3: 39, amr: 39, flac: 38, lame: 38, mpg123: 38, opus: 38, twolame: 38, vorbis: 38, wavpack: 41, wma: 39,
+	ac3: 40, amr: 40, flac: 39, lame: 39, mpg123: 39, opus: 39, twolame: 39, vorbis: 39, wavpack: 42, wma: 40,
 }));
 const SHA256 = /^[a-f0-9]{64}$/u;
 const FIELDS = Object.freeze([

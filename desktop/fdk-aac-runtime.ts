@@ -6,6 +6,7 @@ import {
 	FDK_AAC_VERSION, fdkAacOutputSize, loadFdkAacIdentity, readFdkAacResult, runFdkAac,
 	verifyFdkAacExecutable, verifyFdkPcmFile, withFdkAacScratch,
 } from './fdk-aac-process.ts';
+import { HE_AAC_ENCODER_DELAY, HE_AAC_SAMPLE_RATES } from '../src/common/editor/aac-export-profile.ts';
 import { DesktopCodecOperationQueue } from './desktop-codec-operation-queue.ts';
 import type { DesktopAudioStreamJob } from './desktop-audio-stream-service.ts';
 import type { DesktopAudioCodecProviderExecutionResult, DesktopAudioCodecProviderRuntime } from './desktop-audio-codec-broker.ts';
@@ -18,7 +19,7 @@ const MAXIMUM_FILE_BYTES = 1_000_000_000;
 const JOB_TIMEOUT = 300_000;
 type EncodedInput = Readonly<{ sampleRate: number; channelCount: number; bitrateKbps: number; frameCount: number }>;
 type Decoded = Extract<DesktopAudioCodecProviderExecutionResult, { status: 'executed' }>;
-type AacEncodeRequest = Extract<DesktopAudioEncodeRequest, { format: 'aac-m4a' }>;
+type AacEncodeRequest = Extract<DesktopAudioEncodeRequest, { format: 'aac-m4a' | 'he-aac-m4a' }>;
 
 export async function loadFdkAacRuntime(options: Readonly<{ desktopRoot: string; runtimeRoot: string; scratchRoot: string; target: string }>) {
 	const identity = await loadFdkAacIdentity(options.desktopRoot, options.runtimeRoot, options.target);
@@ -31,28 +32,30 @@ export async function loadFdkAacRuntime(options: Readonly<{ desktopRoot: string;
 		kind: 'bundled' as const, id: 'bundled-fdk-aac', implementation: 'fdk-aac',
 		version: FDK_AAC_VERSION, capabilityGeneration: identity.sha256,
 		preflight(operation: DesktopCodecOperation): Promise<DesktopCodecPreflightResult> {
-			const supported = operation.codec === 'aac' && operation.container === 'm4a' && operation.profile === 'lc'
-				&& (operation.direction === 'decode' && operation.sampleRate === null
-					|| (operation.direction === 'decode' || operation.direction === 'encode')
-						&& supportsFdkAacGeometry(operation.sampleRate ?? 0, operation.channelCount ?? 0));
+			const { direction, profile, sampleRate, channelCount } = operation;
+			const lc = profile === 'lc' && (direction === 'decode' && sampleRate === null
+				|| (direction === 'decode' || direction === 'encode') && supportsFdkAacGeometry(sampleRate ?? 0, channelCount ?? 0));
+			const he = profile === 'he-aac-v1' && direction === 'encode'
+				&& HE_AAC_SAMPLE_RATES.includes(sampleRate ?? 0) && (channelCount === 1 || channelCount === 2);
+			const supported = operation.codec === 'aac' && operation.container === 'm4a' && (lc || he);
 			return Promise.resolve(supported ? SUPPORTED : UNSUPPORTED);
 		},
 	});
 
 	async function encodeFile(directory: string, input: string, output: string, geometry: EncodedInput,
-		maximumBytes: number, timeout: number, signal?: AbortSignal): Promise<number> {
+		maximumBytes: number, timeout: number, he: boolean, signal?: AbortSignal): Promise<number> {
 		const adts = 'encoded.aac';
 		const limit = Math.min(maximumBytes, MAXIMUM_FILE_BYTES);
 		const delayText = await runFdkAac(admittedIdentity, [
-			'encode', String(geometry.sampleRate), String(geometry.channelCount), String(geometry.bitrateKbps * 1000),
+			he ? 'encode-he' : 'encode', String(geometry.sampleRate), String(geometry.channelCount), String(geometry.bitrateKbps * 1000),
 			String(limit), input, adts,
 		], directory, timeout, signal);
 		if (delayText === null || !/^[1-9]\d{0,4}$/u.test(delayText)) throw new Error('The bundled AAC encoder refused the configuration.');
 		const delay = Number(delayText);
-		if (delay !== 2 * AAC_PACKET_FRAMES) throw new Error('The bundled AAC encoder reported a different priming delay.');
+		if (delay !== (he ? HE_AAC_ENCODER_DELAY : 2 * AAC_PACKET_FRAMES)) throw new Error('The bundled AAC encoder reported a different priming delay.');
 		const path = join(directory, output);
 		const { muxFdkAac } = await import('./fdk-aac-container.ts');
-		await muxFdkAac(join(directory, adts), path, geometry, geometry.frameCount, delay, limit, signal);
+		await muxFdkAac(join(directory, adts), path, geometry, geometry.frameCount, delay, limit, he, signal);
 		return await fdkAacOutputSize(path, limit);
 	}
 
@@ -61,7 +64,7 @@ export async function loadFdkAacRuntime(options: Readonly<{ desktopRoot: string;
 			await writeFile(join(directory, 'input.pcm'), request.input, { flag: 'wx', mode: 0o600, signal });
 			await encodeFile(directory, 'input.pcm', 'output.m4a', {
 				...request, bitrateKbps: request.settings.bitrateKbps, frameCount: request.input.byteLength / (request.channelCount * 4),
-			}, request.maximumOutputBytes, JOB_TIMEOUT, signal);
+			}, request.maximumOutputBytes, JOB_TIMEOUT, request.format === 'he-aac-m4a', signal);
 			return { status: 'executed', output: await readFdkAacResult(join(directory, 'output.m4a'), request.maximumOutputBytes) };
 		});
 	}
@@ -72,16 +75,25 @@ export async function loadFdkAacRuntime(options: Readonly<{ desktopRoot: string;
 			const plan = await writeFdkAdts(request.input, join(directory, 'input.aac'), request.maximumOutputBytes, signal);
 			if (!plan) return null;
 			const stride = plan.channelCount * 4;
-			const expectedBytes = plan.decodedFrames * stride;
+			const maximumScale = plan.maximumRatio / plan.declaredRatio;
+			const maximumScratchBytes = Math.min(plan.decodedFrames * stride * maximumScale,
+				request.maximumOutputBytes + (plan.decodedFrames - plan.frameCount) * stride * maximumScale);
 			const result = await runFdkAac(admittedIdentity, [
-				'decode', String(plan.sampleRate), String(plan.channelCount), String(expectedBytes), 'input.aac', 'output.pcm',
+				'decode', String(plan.coreRate), String(plan.channelCount), String(maximumScratchBytes), 'input.aac', 'output.pcm',
 			], directory, JOB_TIMEOUT, signal);
 			if (result === null) return null;
+			if (result !== '1' && result !== '2') throw new Error('The bundled AAC decoder returned an invalid clock.');
+			const ratio = Number(result);
+			if (ratio < plan.declaredRatio || ratio > plan.maximumRatio) return null;
+			const scale = ratio / plan.declaredRatio;
+			const frameCount = plan.frameCount * scale;
+			if (frameCount * stride > request.maximumOutputBytes) return null;
+			const expectedBytes = plan.decodedFrames * scale * stride;
 			const bytes = await readFdkAacResult(join(directory, 'output.pcm'), expectedBytes);
 			if (bytes.byteLength !== expectedBytes) throw new Error('The bundled AAC decoder returned different PCM geometry.');
-			const start = plan.leadingFrames * stride;
-			return { status: 'executed', output: bytes.slice(start, start + plan.frameCount * stride),
-				decodedGeometry: { sampleRate: plan.sampleRate, channelCount: plan.channelCount, frameCount: plan.frameCount } };
+			const start = plan.leadingFrames * scale * stride;
+			return { status: 'executed', output: bytes.slice(start, start + frameCount * stride),
+				decodedGeometry: { sampleRate: plan.sampleRate * scale, channelCount: plan.channelCount, frameCount } };
 		});
 	}
 
@@ -105,7 +117,7 @@ export async function loadFdkAacRuntime(options: Readonly<{ desktopRoot: string;
 			return Promise.resolve(selected);
 		},
 		async execute(request, { signal }) {
-			if (request.operation !== 'audio-encode' || request.format !== 'aac-m4a') {
+			if (request.operation !== 'audio-encode' || (request.format !== 'aac-m4a' && request.format !== 'he-aac-m4a')) {
 				throw new Error('The bundled AAC encoder received an unsupported request.');
 			}
 			return await gate.run(() => encode(request, signal), { signal, refused: refusedJob });
@@ -116,7 +128,7 @@ export async function loadFdkAacRuntime(options: Readonly<{ desktopRoot: string;
 		async encodeStream(job: DesktopAudioStreamJob, signal: AbortSignal) {
 			if (!('tuple' in job.plan)) throw new Error('Invalid FDK AAC stream request.');
 			const { tuple, maximumOutputBytes, frameCount } = job.plan;
-			if (tuple.format !== 'aac-m4a' || !tuple.settings || !('bitrateKbps' in tuple.settings)
+			if ((tuple.format !== 'aac-m4a' && tuple.format !== 'he-aac-m4a') || !tuple.settings || !('bitrateKbps' in tuple.settings)
 				|| !supportsFdkAacGeometry(tuple.sampleRate, tuple.channelCount)
 				|| dirname(job.inputPath) !== dirname(job.outputPath)) throw new Error('Invalid FDK AAC stream request.');
 			const bitrateKbps = tuple.settings.bitrateKbps;
@@ -124,7 +136,7 @@ export async function loadFdkAacRuntime(options: Readonly<{ desktopRoot: string;
 				await verifyFdkPcmFile(job.inputPath, frameCount * tuple.channelCount * 4, job.inputSha256, signal);
 				return await encodeFile(dirname(job.inputPath), basename(job.inputPath), basename(job.outputPath),
 					{ sampleRate: tuple.sampleRate, channelCount: tuple.channelCount, bitrateKbps, frameCount },
-					maximumOutputBytes, 3600_000, signal);
+					maximumOutputBytes, 3600_000, tuple.format === 'he-aac-m4a', signal);
 			}, { signal, refused: refusedJob });
 		},
 	});
