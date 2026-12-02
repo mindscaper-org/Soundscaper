@@ -8,11 +8,11 @@ import {
 	lstat,
 	mkdir,
 	open,
-	readFile,
 	unlink,
 	type FileHandle,
 } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 
 import type { SoundscaperDesktopProjectLibraryPaths } from './soundscaper-project-library-contract.ts';
 import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from './soundscaper-project-library-media-binding.ts';
@@ -269,9 +269,8 @@ export async function readSoundscaperDesktopProjectLibraryFile(
 	signal?: AbortSignal,
 ): Promise<Uint8Array> {
 	const path = scopedPath(libraryRoot, relativeFile);
-	await verifySoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal);
-	throwIfAborted(signal);
-	return new Uint8Array(await readFile(path));
+	const { collected } = await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, true);
+	return collected!;
 }
 
 export async function verifySoundscaperDesktopProjectLibraryFile(
@@ -280,6 +279,13 @@ export async function verifySoundscaperDesktopProjectLibraryFile(
 	sha256: string,
 	signal?: AbortSignal,
 ): Promise<Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>> {
+	const { snapshot } = await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, false);
+	return snapshot;
+}
+
+async function inspectSoundscaperDesktopProjectLibraryFile(
+	path: string, byteLength: number, sha256: string, signal: AbortSignal | undefined, collect: boolean,
+) {
 	const handle = await openRegular(path);
 	try {
 		const before = await handle.stat();
@@ -288,6 +294,7 @@ export async function verifySoundscaperDesktopProjectLibraryFile(
 		}
 		const hash = createHash('sha256');
 		const bytes = new Uint8Array(Math.min(READ_CHUNK_BYTES, Math.max(1, byteLength)));
+		const collected = collect ? new Uint8Array(byteLength) : null;
 		let offset = 0;
 		while (offset < byteLength) {
 			throwIfAborted(signal);
@@ -297,6 +304,7 @@ export async function verifySoundscaperDesktopProjectLibraryFile(
 				throw new Error('Soundscaper desktop baseline immutable file ended during verification');
 			}
 			hash.update(view);
+			collected?.set(view, offset);
 			offset += view.byteLength;
 		}
 		const after = await handle.stat();
@@ -305,7 +313,8 @@ export async function verifySoundscaperDesktopProjectLibraryFile(
 			|| hash.digest('hex') !== sha256) {
 			throw new Error('Soundscaper desktop baseline immutable file failed SHA-256 snapshot verification');
 		}
-		return fileSnapshot(after, byteLength, sha256);
+		throwIfAborted(signal);
+		return { snapshot: fileSnapshot(after, byteLength, sha256), collected };
 	} finally {
 		await handle.close();
 	}
@@ -425,12 +434,28 @@ async function createStageHandle(libraryRoot: string, relativeFile: string): Pro
 }
 
 async function openRegular(path: string): Promise<FileHandle> {
-	const entry = await lstat(path);
-	if (!entry.isFile() || entry.isSymbolicLink()) {
-		throw new TypeError('Soundscaper desktop baseline publication body is not a regular file');
+	return retrySoundscaperProjectReadOpen(async () => {
+		const entry = await lstat(path);
+		if (!entry.isFile() || entry.isSymbolicLink()) {
+			throw new TypeError('Soundscaper desktop baseline publication body is not a regular file');
+		}
+		return open(path, fileConstants.O_RDONLY
+			| (process.platform === 'win32' ? 0 : fileConstants.O_NOFOLLOW));
+	});
+}
+
+/** Give short-lived descriptor pressure on Windows time to clear before an idempotent read. */
+export async function retrySoundscaperProjectReadOpen<T>(
+	operation: () => Promise<T>, platform: NodeJS.Platform = process.platform,
+): Promise<T> {
+	for (const delay of [10, 30, 90]) {
+		try { return await operation(); }
+		catch (error) {
+			if (platform !== 'win32' || (error as NodeJS.ErrnoException | undefined)?.code !== 'EMFILE') throw error;
+			await setTimeout(delay);
+		}
 	}
-	return open(path, fileConstants.O_RDONLY
-		| (process.platform === 'win32' ? 0 : fileConstants.O_NOFOLLOW));
+	return operation();
 }
 
 async function writeExactly(

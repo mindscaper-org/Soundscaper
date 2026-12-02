@@ -16,12 +16,27 @@ import { createSoundscaperDesktopLibraryFreezeMediaBinding } from '../desktop/so
 import type { SoundscaperDesktopProjectLibraryPublicationPlan } from '../desktop/soundscaper-project-library-publication-contract.ts';
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
 import {
+	retrySoundscaperProjectReadOpen,
 	stageSoundscaperDesktopProjectLibraryPublication,
 } from '../desktop/soundscaper-project-library-publication-files.ts';
 import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+
+test('Windows project reads retry descriptor exhaustion within a fixed bound', async () => {
+	const error = Object.assign(new Error('too many open files'), { code: 'EMFILE' });
+	let attempts = 0;
+	const probe = async () => { attempts += 1; if (attempts === 1) throw error; return 'opened'; };
+	assert.equal(await retrySoundscaperProjectReadOpen(probe, 'win32'), 'opened');
+	assert.equal(attempts, 2);
+	attempts = 0;
+	await assert.rejects(retrySoundscaperProjectReadOpen(probe, 'linux'), error);
+	assert.equal(attempts, 1);
+	attempts = 0;
+	await assert.rejects(retrySoundscaperProjectReadOpen(async () => { attempts += 1; throw error; }, 'win32'), error);
+	assert.equal(attempts, 4);
+});
 
 test('a rename publication reuses PCM and copies only its metadata when hard links are unsupported', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-no-hardlink-rename-'));
