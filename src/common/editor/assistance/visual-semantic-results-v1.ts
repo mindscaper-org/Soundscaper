@@ -169,6 +169,16 @@ export function reviewAssistanceSubjectResultV1(
 	return result(authority, frames);
 }
 
+/** Review a stored worker result that was already bound to its authenticated frame pack. */
+export function reviewAssistanceStoredSubjectResultV1(value: unknown): AssistanceSubjectResultV1 {
+	const { width, height, timescale, frames } = exactRecord(value, RESULT_FIELDS, 'subject result');
+	const timing = boundedArray(frames, MAXIMUM_FRAMES, 'subject frame inventory').map((frame, index) => {
+		const { sourceFrame, presentationTick } = exactRecord(frame, SUBJECT_FRAME_FIELDS, `subject frame ${index}`);
+		return { sourceFrame, presentationTick };
+	});
+	return reviewAssistanceSubjectResultV1(value, { width, height, timescale, frames: timing });
+}
+
 export function reviewAssistanceSaliencyResultV1(
 	value: unknown,
 	authorityValue: unknown,

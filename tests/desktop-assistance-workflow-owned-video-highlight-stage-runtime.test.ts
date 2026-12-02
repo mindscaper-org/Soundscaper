@@ -102,7 +102,7 @@ test('the main bridge executes all seven closed transforms through authenticated
 		assert.equal(videoIndex.embedding.rowCount, 1);
 
 		const reframe = await workflowHarness(directory, 'reframe', { bodies: {
-			'track-subjects:subject-tracks': subjectDetections(),
+			'track-subjects:subject-tracks': subjectDetections().result,
 			'plan-crops:saliency-map': saliencyMap(),
 		} });
 		const reframeHandlers = createAssistanceWorkflowOwnedVideoHighlightStageRuntime({
