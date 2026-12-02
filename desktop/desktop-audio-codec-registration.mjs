@@ -59,6 +59,8 @@ export async function registerDesktopAudioCodecs(options) {
 		}) ?? Promise.resolve(null);
 		return fdkLoad;
 	};
+	const executable = options.environment?.SCAPE_DEV_WBPLUS_RUST;
+	const wbPlusImportEnabled = !options.packaged && typeof executable === 'string' && isAbsolute(executable);
 	const lazy = modules.createLazyDesktopAudioCodecService(async () => {
 		const bundledRuntime = await modules.loadIsolatedBundledAudioCodecRuntime({
 			target, scratchRoot, verifyPayload: verifyBundledPayload, spawn: spawnBundled,
@@ -74,8 +76,7 @@ export async function registerDesktopAudioCodecs(options) {
 			target, osVersion: options.operatingSystemVersion, scratchRoot, verifyAddon, spawn,
 		});
 		const aac = await fdk();
-		const executable = options.environment?.SCAPE_DEV_WBPLUS_RUST;
-		const wbplus = !options.packaged && typeof executable === 'string' && isAbsolute(executable)
+		const wbplus = wbPlusImportEnabled
 			? await (await import('./project-library-runtime/desktop/wbplus-core-runtime.js')).loadWbPlusCoreRuntime({ executable, scratchRoot }) : null;
 		return modules.createDesktopAudioCodecRuntimeComposition({
 			target, scratchRoot, externalFfmpegPreferences: options.externalFfmpegPreferences,
@@ -115,6 +116,7 @@ export async function registerDesktopAudioCodecs(options) {
 	options.handle(options.channels.desktopAudioCodecStream, (event, command) => stream.command(options.ownerFor(event), command));
 	let disposal = null;
 	return Object.freeze({
+		wbPlusImportEnabled,
 		async revokeOwner(owner) {
 			const results = await completeAudioCodecTeardown([() => ipc.revokeOwner(owner), () => stream.revokeOwner(owner)]);
 			return results.some(Boolean);

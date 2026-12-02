@@ -15,6 +15,7 @@ const PROJECT_EXTENSIONS = Object.freeze(
 	ACCEPTED_PROJECT_FILE_EXTENSIONS.map((extension) => extension.slice(1)),
 );
 const NATIVE_PROJECT_EXTENSION = PROJECT_FILE_EXTENSION.slice(1);
+const WBPLUS_IMPORT_PURPOSES = new Set(['project', 'media', 'audio', 'audio-video']);
 const MEDIA_IMPORT_EXTENSIONS = Object.freeze([
 	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'cue', 'dts', 'dtshd', 'edl', 'otio', 'fcpxml', 'omf', 'omfi', 'aaf', 'adl', 'zip', 'flac', 'gro', 'm4a', 'm4v', 'mid', 'midi', 'mka', 'mov', 'mp2', 'mp3', 'mp4',
 	'oga', 'ogg', 'opus', 'rf64', 'snd', 'srt', 'txt', 'vtt', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
@@ -184,6 +185,7 @@ const MIME_TYPES = Object.freeze({
 	'.ac3': 'audio/ac3',
 	'.amr': 'audio/amr',
 	'.awb': 'audio/amr-wb',
+	'.wb+': 'audio/amr-wb+',
 	'.dts': 'audio/vnd.dts',
 	'.dtshd': 'audio/vnd.dts.hd',
 	'.mp2': 'audio/mpeg',
@@ -258,22 +260,24 @@ export function isEditorDocumentUrl(candidate) {
 	}
 }
 
-export function validateFileChoice(value) {
+export function validateFileChoice(value, wbPlusImportEnabled = false) {
 	const purpose = String(value?.purpose || '');
 	if (!Object.hasOwn(FILE_PURPOSES, purpose)) throw new TypeError('Unsupported file-open purpose');
 	const definition = FILE_PURPOSES[purpose];
+	const extraExtensions = wbPlusImportEnabled && WBPLUS_IMPORT_PURPOSES.has(purpose) ? ['wb+'] : [];
 	return {
 		purpose,
 		multiple: purpose !== 'cineform' && value?.multiple === true,
-		filters: definition.filters.map((filter) => ({ ...filter, extensions: [...filter.extensions] })),
-		extensions: definition.extensions,
+		filters: definition.filters.map((filter) => ({ ...filter, extensions: [...filter.extensions, ...extraExtensions] })),
+		extensions: extraExtensions.length ? [...definition.extensions, ...extraExtensions] : definition.extensions,
 	};
 }
 
-export function acceptsFile(purpose, filePath) {
+export function acceptsFile(purpose, filePath, wbPlusImportEnabled = false) {
 	if (!Object.hasOwn(FILE_PURPOSES, purpose)) return false;
 	const definition = FILE_PURPOSES[purpose];
 	const extension = extname(String(filePath || '')).slice(1).toLowerCase();
+	if (extension === 'wb+') return wbPlusImportEnabled && WBPLUS_IMPORT_PURPOSES.has(purpose);
 	if (extension === 'zip' && ['project', 'media'].includes(purpose)) return /\.adl\.zip$/iu.test(String(filePath));
 	return definition.extensions.includes(extension);
 }

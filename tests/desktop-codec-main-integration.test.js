@@ -23,6 +23,7 @@ test('desktop codec integration owns both providers behind one revoke and shutdo
 			return registrations[1];
 		},
 	});
+	assert.equal(codecs.wbPlusImportEnabled, true);
 	const owner = {};
 	assert.equal(await codecs.revokeOwner(owner), true);
 	assert.deepEqual(events.slice(0, 4), [
@@ -37,6 +38,7 @@ test('desktop codec integration owns both providers behind one revoke and shutdo
 
 	function provider(name) {
 		return Object.freeze({
+			wbPlusImportEnabled: name === 'audio',
 			async revokeOwner(value) {
 				assert.strictEqual(value, owner);
 				events.push(`revoke:${name}`);

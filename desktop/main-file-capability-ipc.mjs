@@ -47,7 +47,7 @@ export function registerFileCapabilityIpc({
 	channels, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor, pendingOpenProjects,
 	readCapabilities, saves, saveTargets, originalFiles = /** @type {OriginalFileCapabilityService | null} */ (null), sesxMediaSessions = null, windowFor,
 	legacyVideoImport = /** @type {OwnedVideoImport | null} */ (null), importCineForm = /** @type {OwnedVideoImport | null} */ (null),
-	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null),
+	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null), wbPlusImportEnabled = false,
 }) {
 	const macroBatchSave = createMacroBatchSaveRequestHandler({ targets: saveTargets, chooseDirectory: async () => {
 		const result = await dialog.showOpenDialog(windowFor(), { title: 'Macro output folder', properties: ['openDirectory', 'createDirectory'] });
@@ -55,7 +55,7 @@ export function registerFileCapabilityIpc({
 	} });
 	async function chooseFiles(event, value) {
 		const owner = ownerFor(event);
-		const choice = validateFileChoice(value);
+		const choice = validateFileChoice(value, wbPlusImportEnabled);
 		const videoTitle = choice.purpose === 'legacy-video' ? 'Import H.26x or MPEG-2 video'
 			: choice.purpose === 'cineform' ? 'Import CineForm as MP4' : null;
 		const importVideo = choice.purpose === 'legacy-video' ? legacyVideoImport : choice.purpose === 'cineform' ? importCineForm : null;
@@ -78,7 +78,7 @@ export function registerFileCapabilityIpc({
 		const descriptors = [];
 		try {
 			for (const filePath of result.filePaths) {
-				if (!acceptsFile(choice.purpose, filePath)) throw new TypeError('The selected file type is not allowed');
+				if (!acceptsFile(choice.purpose, filePath, wbPlusImportEnabled)) throw new TypeError('The selected file type is not allowed');
 				const descriptor = await registerSelectedReadCapability(readCapabilities, filePath, { owner, purpose: choice.purpose, originalFiles });
 				descriptors.push(descriptor);
 				if (['project', 'media'].includes(choice.purpose) && /\.(?:sesx?|edl|otio|fcpxml|omfi?|aaf|adl|ardour|scraftz?|pt[fxs]|nhsx|rpp)$/iu.test(filePath)) await sesxMediaSessions?.registerSelection(descriptor.id, filePath, { owner });

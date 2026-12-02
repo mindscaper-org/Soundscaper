@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createDesktopAudioCodecRuntimeComposition } from '../desktop/desktop-audio-codec-runtime-composition.ts';
+import { acceptsFile, mimeTypeForPath, validateFileChoice } from '../desktop/validation.js';
 import { loadWbPlusCoreRuntime } from '../desktop/wbplus-core-runtime.ts';
 import { createDesktopAudioCodecRuntime } from '../src/common/editor/desktop-audio-codec-runtime.ts';
 import { identifyDesktopAudioInput } from '../src/common/editor/desktop-audio-input-format.ts';
@@ -28,6 +29,21 @@ test('admits raw AMR-WB+ by name or MIME without overriding AMR-WB storage magic
 	assert.equal(identifyDesktopAudioInput(file, rawCore(), undefined), 'amr-wbplus-core');
 	assert.equal(identifyDesktopAudioInput(new Blob([], { type: 'audio/amr-wb+' }), rawCore(), undefined), 'amr-wbplus-core');
 	assert.equal(identifyDesktopAudioInput(file, new TextEncoder().encode('#!AMR-WB\n'), undefined), 'amr-wb');
+});
+
+test('native media pickers admit AMR-WB+ only with main-process opt-in', () => {
+	for (const purpose of ['media', 'audio', 'audio-video', 'project']) {
+		const choice = { purpose, wbPlusImportEnabled: true };
+		const path = '/tmp/clip.WB+';
+		assert.equal(acceptsFile(purpose, path), false);
+		assert.equal(validateFileChoice(choice).extensions.includes('wb+'), false);
+		assert.equal(acceptsFile(purpose, path, true), true);
+		const enabled = validateFileChoice(choice, true);
+		assert.ok(enabled.extensions.includes('wb+'));
+		assert.ok(enabled.filters.some((filter: { extensions: readonly string[] }) => filter.extensions.includes('wb+')));
+	}
+	assert.equal(acceptsFile('video', '/tmp/clip.wb+', true), false);
+	assert.equal(mimeTypeForPath('/tmp/clip.WB+'), 'audio/amr-wb+');
 });
 
 test('decodes AMR-WB+ through the desktop broker, bounds output, and cleans scratch files', { skip: !executable }, async () => {
