@@ -114,8 +114,28 @@ test('desktop HE-AAC v1 export offers the admitted M4A settings without FFmpeg',
 	await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.installations)).toBe(0);
 });
 
-test('the browser export dialog keeps MOV out of its supported video choices', async ({ page }) => {
+test('desktop CineForm menu imports the converted copy and exposes the MOV delivery', async ({ page }) => {
+	const copy = nativeVideoAudioTailFixture(2);
+	await page.route('**/__cineform-import.mp4', route => route.fulfill({ contentType: 'video/mp4', body: copy }));
+	await installCodecBridge(page, 'ready', copy.byteLength);
+	const editor = await bootEditor(page, '/framescaper/embed/en/', { showProjectBin: false });
+	await chooseCommandAction(page, editor, 'File', 'Import CineForm as MP4…');
+	await expect(editor).toHaveAttribute('data-clip-count', '2');
+	await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.reads)).toEqual(['f'.repeat(64)]);
+	const dialog = await openExportDialog(page, editor, { label: 'Export video' });
+	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'CineForm video (MOV)');
+	await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+});
+
+test('the browser export dialog keeps desktop MOV formats out of its supported video choices', async ({ page }) => {
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await importFiles(editor, [videoRetimePreviewMedia.file]);
+	const dialog = await openExportDialog(page, editor);
+	await dialog.locator('[data-export-field="format"]').getByRole('button').click();
+	await expect(page.getByRole('option', { name: 'MP4 video', exact: true })).toBeVisible();
+	await expect(page.getByRole('option', { name: 'MOV video', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('option', { name: 'CineForm video (MOV)', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('option', { name: 'HE-AAC v1 / M4A', exact: true })).toHaveCount(0);
 });
 
 test("all audio formats remain visible and missing FFmpeg can be installed from selection", async ({ page }) => {
