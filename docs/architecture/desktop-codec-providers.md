@@ -93,9 +93,12 @@ file encoder. Import uses the bounded PCM result path. The shared 368,992-byte
 WASM uses OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3, SHA-256
 `fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78`.
 
-The [local AMR-WB+ build](../../native/amr-wbplus/README.md) produces a
-standalone raw-file encoder and decoder from a separately obtained reference
-archive.
+AMR-WB+ development uses the separate `wbplusrust` repository. The optional
+local npm dependency resolves a sibling checkout, such as `~/git/wbplusrust`.
+After `npm ci`, `npm run build:amr-wbplus` builds the Rust command-line tool in
+`.native-build/wbplusrust/`. `npm run test:amr-wbplus:rust` runs its focused
+codec tests. The standalone repository owns the optional local reference build
+and its pinned source archive. Neither is included in desktop packages.
 
 Soundscaper desktop MP4 and MOV offer bundled AAC-LC by default and AC-3 as a
 second audio option. The picture path produces H.264 with WebCodecs or with a

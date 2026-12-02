@@ -154,9 +154,9 @@
 		"build:ac3": "node scripts/build-ac3-wasm.mjs",
 		"audit:amr": "node scripts/audit-amr-wasm.mjs",
 		"build:amr": "node scripts/build-amr-wasm.mjs",
-		"build:amr-wbplus": "bash scripts/build-amr-wbplus.sh",
-		"amr-wbplus:rust": "cargo run --manifest-path native/amr-wbplus/rust/Cargo.toml --offline --locked --",
-		"test:amr-wbplus:rust": "cargo test --manifest-path native/amr-wbplus/rust/Cargo.toml --offline --locked",
+		"build:amr-wbplus": "cargo build --manifest-path node_modules/wbplusrust/Cargo.toml --target-dir .native-build/wbplusrust --release --offline --locked",
+		"amr-wbplus:rust": "cargo run --manifest-path node_modules/wbplusrust/Cargo.toml --target-dir .native-build/wbplusrust --offline --locked --",
+		"test:amr-wbplus:rust": "cargo test --manifest-path node_modules/wbplusrust/Cargo.toml --target-dir .native-build/wbplusrust --offline --locked",
 		"audit:flac": "node scripts/audit-flac-wasm.mjs",
 		"build:opus": "node scripts/build-opus-wasm.mjs",
 		"audit:opus": "node scripts/audit-opus-wasm.mjs",
@@ -295,7 +295,8 @@
 		"workerd@1.20261110.1": true
 	},
 	"optionalDependencies": {
-		"sherpa-onnx-node": "2.0.1"
+		"sherpa-onnx-node": "2.0.1",
+		"wbplusrust": "file:../wbplusrust"
 	},
 	"releaseVersion": "Soundscaper-rc.2026.Nov.19.a"
 }
