@@ -52,7 +52,6 @@ export const NIGHTLY_MOTION_FIXTURE_INPUTS = Object.freeze([
 	'vendor/audacity-design-system/components/src/styles/focus.css',
 	'vendor/audacity-design-system/components/src/Icon/Icon.css',
 	'vendor/audacity-design-system/components/src/Icon/Icon.tsx',
-	'vendor/audacity-design-system/components/src/Icon/icon-codes.ts',
 	'vendor/audacity-design-system/components/src/Icon/index.ts',
 	'vendor/audacity-design-system/components/src/constants.ts',
 	'vendor/audacity-design-system/components/src/ClipHeader/ClipHeaderBadge.tsx',
