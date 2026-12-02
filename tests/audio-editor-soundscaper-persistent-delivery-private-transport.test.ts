@@ -21,10 +21,18 @@ const PLAN = createSoundscaperPersistentAudioDeliveryPlanV1({
 	settings: { format: 'wav' }, exportPlan: { format: 'wav', outputFrames: 4 }, batch: null,
 });
 
-test('renderer obtains one claim capability and serializes private port operations with transferred bytes', async () => {
+test('renderer serializes bounded private port writes without requesting an ArrayBuffer transfer', async (context) => {
 	const operations: Array<Readonly<{ sequence: number; operation: string; payload: unknown }>> = [];
+	const channel = new MessageChannel();
+	context.after(() => { channel.port1.close(); channel.port2.close(); });
+	const send = channel.port1.postMessage.bind(channel.port1);
+	channel.port1.postMessage = (value, options) => {
+		const transfers = Array.isArray(options) ? options : options?.transfer;
+		assert.equal(transfers?.length ?? 0, 0, 'Electron main receives only cloned buffers in port messages');
+		send(value);
+	};
 	const transport = createSoundscaperPersistentDeliveryPrivateTransport({
-		createMessageChannel: () => new MessageChannel() as never,
+		createMessageChannel: () => channel as never,
 		scope: {
 			postMessage(
 				message: { type: string; request: { jobId: string } },

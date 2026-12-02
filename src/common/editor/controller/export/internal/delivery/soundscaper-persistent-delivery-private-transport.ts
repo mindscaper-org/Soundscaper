@@ -10,7 +10,7 @@ const PROTOCOL_VERSION = 1;
 const HARD_MAXIMUM_CHUNK_BYTES = 4 * 1024 * 1024;
 
 interface RendererMessagePort {
-	postMessage(value: unknown, transfer?: readonly ArrayBuffer[]): void;
+	postMessage(value: unknown): void;
 	start(): void;
 	close(): void;
 	addEventListener?: (type: 'message' | 'close', listener: (event: unknown) => void) => void;
@@ -115,16 +115,18 @@ function createCapability(
 	let sequence = 0;
 	let closed = false;
 	let tail = Promise.resolve();
-	const request = (operation: string, payload: unknown, transfer: readonly ArrayBuffer[] = []): Promise<unknown> => {
+	const request = (operation: string, payload: unknown): Promise<unknown> => {
 		if (closed) return Promise.reject(new Error('Persistent delivery claim port is closed.'));
 		const selectedSequence = sequence;
 		sequence += 1;
 		const run = tail.then(async () => {
 			const response = await receiveAfter(port, () => {
+				// MessagePortMain can receive cloned ArrayBuffers. Transferring one
+				// from the renderer produces an empty message on the main side.
 				port.postMessage(Object.freeze({
 					protocolVersion: PROTOCOL_VERSION, type: 'request', sequence: selectedSequence,
 					operation, payload,
-				}), transfer);
+				}));
 			});
 			return responseValue(response, selectedSequence);
 		});
@@ -145,12 +147,11 @@ function createCapability(
 			const bytes = copiedChunk(value?.bytes, offer.maximumChunkBytes);
 			return request('write-chunk', Object.freeze({
 				writeId: opaqueId(value?.writeId, 'write'), offset: safeInteger(value?.offset, 'write offset'), bytes,
-			}), [bytes.buffer]);
+			}));
 		},
 		patchFinalPrefix: (value) => {
 			const bytes = copiedChunk(value?.bytes, offer.maximumChunkBytes);
-			return request('write-prefix', Object.freeze({ writeId: opaqueId(value?.writeId, 'write'), bytes }),
-				[bytes.buffer]);
+			return request('write-prefix', Object.freeze({ writeId: opaqueId(value?.writeId, 'write'), bytes }));
 		},
 		finishWrite: (writeId: string) => request('write-finish', Object.freeze({
 			writeId: opaqueId(writeId, 'write'),
