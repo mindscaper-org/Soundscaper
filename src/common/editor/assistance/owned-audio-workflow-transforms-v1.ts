@@ -117,9 +117,6 @@ export function proposeOwnedCleanupV1(
 		profile.speechPaddingSamples);
 	const transcript = inputs.transcript === null ? null
 		: reviewOwnedAssistanceTranscriptV1(inputs.transcript);
-	if (transcript && transcript.language !== 'en') {
-		throw new RangeError('Filler cleanup requires an English transcript.');
-	}
 	if (transcript && transcript.sampleRate !== vad.sourceSampleRate) {
 		throw new RangeError('Cleanup transcript and voice activity disagree on source sample rate.');
 	}
@@ -128,7 +125,7 @@ export function proposeOwnedCleanupV1(
 		throw new RangeError('Cleanup transcript timing exceeds the exact selected source range.');
 	}
 	const proposals = [
-		...(transcript ? findDisfluencyProposals(transcript, {
+		...(transcript?.language === 'en' ? findDisfluencyProposals(transcript, {
 			fillerLexicon: FIXED_ENGLISH_FILLER_LEXICON,
 			detectRepetitions: true,
 			minConfidence: profile.minimumWordConfidence,

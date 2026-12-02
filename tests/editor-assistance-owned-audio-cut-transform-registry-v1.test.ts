@@ -209,6 +209,15 @@ test('cleanup uses the exact authenticated preset while keeping every proposal u
 		'filler', 'silence',
 	]);
 	assert.ok(aggressive.outputs['cleanup-proposals'].proposals.every(({ selected }) => !selected));
+	for (const language of [null, 'fr']) {
+		const result = registry.run({
+			schemaVersion: 1, transformId: 'propose-cleanup',
+			settings: settings('clean-filler-silence', { preset: 'aggressive' }),
+			inputs: { 'voice-activity': voiceActivity, transcript: { ...transcript(), language } },
+		});
+		assert.deepEqual(result.outputs['cleanup-proposals'].proposals,
+			aggressive.outputs['cleanup-proposals'].proposals.filter(({ kind }) => kind === 'silence'));
+	}
 
 	const conservative = registry.run({
 		schemaVersion: 1, transformId: 'propose-cleanup',
