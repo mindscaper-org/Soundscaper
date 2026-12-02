@@ -40,6 +40,26 @@ test('creates a recursively frozen exact MP4 plan that survives detached JSON ad
 	assert.doesNotThrow(() => assertVideoKeyframeExportPlanV7(detached));
 });
 
+test('admits bundled AC-3 for MP4 and MOV while WMV retains its WMA audio', () => {
+	for (const format of ['mp4', 'mov'] as const) {
+		const plan = createVideoKeyframeExportPlanV7({ ...request(), format, bundledAudioCodec: 'ac3' });
+		assert.equal(plan.codecs.audio, 'ac3');
+		assert.equal(plan.codecs.audioEncoder, 'bundled-ac3');
+	}
+
+	for (const format of ['wmv7', 'wmv8'] as const) {
+		const plan = createVideoKeyframeExportPlanV7({ ...request(), format });
+		assert.equal(plan.codecs.audio, 'wmav2');
+		assert.throws(
+			() => createVideoKeyframeExportPlanV7({ ...request(), format, bundledAudioCodec: 'ac3' }),
+			/requires an MP4 or MOV audio track/u,
+		);
+		assert.equal(isVideoKeyframeExportPlanV7({
+			...plan, codecs: { ...plan.codecs, audio: 'ac3', audioEncoder: 'bundled-ac3' },
+		}), false);
+	}
+});
+
 test('orders canonical source inputs by first active encounter and represents silent WebM exactly', () => {
 	const plan = createVideoKeyframeExportPlanV7(request({
 		format: 'webm',

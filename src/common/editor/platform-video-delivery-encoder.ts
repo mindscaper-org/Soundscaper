@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isWmvExportFormat } from './wmv/wmv-profile.ts';
 import {
 	assertDesktopVideoExportAvailable,
 	desktopVideoExportCapabilityNotice,
@@ -20,7 +21,7 @@ export async function resolvePlatformVideoDeliveryEncoder(
 	fileService: DesktopVideoExportFileService | null | undefined,
 	request: VideoDeliveryEncoderTierRequest & { readonly pictureOnlyMp4?: true },
 ): Promise<VideoDeliveryEncoderDecision> {
-	if (fileService?.isDesktop !== true) return resolveVideoDeliveryEncoderTier(request);
+	if (fileService?.isDesktop !== true || isWmvExportFormat(request.format)) return resolveVideoDeliveryEncoderTier(request);
 	if (request.format === 'mov') {
 		await assertDesktopVideoExportAvailable(fileService, request.format);
 		return VIDEO_DELIVERY_FFMPEG_ENCODER;

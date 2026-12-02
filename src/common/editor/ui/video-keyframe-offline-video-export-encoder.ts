@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { VideoExportFormatId } from '../video-export-formats.ts';
+import { assertWmvGeometry, isWmvExportFormat } from '../wmv/wmv-profile.ts';
 import type { FileSizeWarningConfirmation } from '../controller/shared/file-size-warning.ts';
 import { FFMPEG_OUTPUT_STREAM_MAXIMUM_CHUNK_BYTES } from '../ffmpeg-output-stream.ts';
 import { admitVideoKeyframeAudioInput } from '../video-keyframe-audio-input.ts';
 import {
 	admitVideoKeyframeEncoderWorkload,
-	type VideoKeyframeEncoderFormat,
 	type VideoKeyframeEncoderWorkloadRequest,
 } from '../video-keyframe-encoder-stream.ts';
 import type { VideoKeyframeExportFrameSource } from '../video-keyframe-export-frame-source.ts';
@@ -29,7 +30,7 @@ export interface VideoKeyframeOfflineWebCodecsDecision {
 }
 
 export interface VideoKeyframeOfflineEncoderOptions {
-	readonly format: VideoKeyframeEncoderFormat;
+	readonly format: VideoExportFormatId;
 	readonly quality: VideoDeliveryQuality;
 	readonly webCodecs?: VideoKeyframeOfflineWebCodecsDecision;
 	readonly audioMix?: Blob;
@@ -77,7 +78,8 @@ export async function preflightVideoKeyframeOfflineEncoder(
 	] as const) {
 		if (request.encoderOptions[key] !== undefined) workload[key] = request.encoderOptions[key];
 	}
-	admitVideoKeyframeEncoderWorkload(workload as unknown as VideoKeyframeEncoderWorkloadRequest);
+	if (isWmvExportFormat(request.format)) assertWmvGeometry(frameSource.canvas);
+	else admitVideoKeyframeEncoderWorkload(workload as unknown as VideoKeyframeEncoderWorkloadRequest);
 	preflightOutputMaximum(
 		request.encoderOptions.maximumOutputBytes,
 		Number.MAX_SAFE_INTEGER,

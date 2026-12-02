@@ -653,6 +653,18 @@
 			"evidence": ["config/boost-multiprecision-source-manifest.json", "scripts/lib/boost-header-closure.mjs", "THIRD_PARTY_LICENSES.md", "tests/boost-multiprecision-source-manifest.test.js"]
 		},
 		{
+			"id": "framescaper-wmv-ffmpeg-9-0-3-wasm",
+			"status": "documented",
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer", "desktop-release-assets"],
+			"provenanceKind": "pinned-framescaper-renderer-wasm-and-exact-source-archive",
+			"upstream": "Signed FFmpeg 9.0.3 source",
+			"license": "LGPL-2.1-or-later",
+			"byteLength": 843881,
+			"sha256": "b8889ca3bb5f000fff3af2ef36412ce5b66c2e1ce90f6cebbb2bcc315a67c9c2",
+			"verification": "The encode-only renderer payload contains WMV 7 and 8, WMA v2, and ASF muxing. Framescaper renderer stages verify the shipped artifact and deliver its exact upstream source, local wrapper, license and rebuild recipe at the payload digest route.",
+			"evidence": ["src/common/editor/wmv/source-manifest.json", "src/common/editor/wmv/NOTICE.md", "scripts/audit-wmv-wasm.mjs", "scripts/lib/wmv-corresponding-source.mjs", "scripts/stage-web-codec-corresponding-source.mjs", "tests/framescaper-wmv-codec.test.ts", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
 			"id": "framescaper-media-host-ffmpeg-9-0-1-source-candidate",
 			"status": "documented",
 			"artifactSurfaces": [],
@@ -1113,7 +1125,7 @@
 			"status": "implemented",
 			"scope": "exact-ffmpeg-9.0.3-wma-only-webassembly-payload",
 			"verification": "The web deployment stages a corresponding-source ZIP at the exact WASM digest route with the signed FFmpeg source, WMA wrapper, source manifest, build recipe and license notices. The general-purpose FFmpeg Web runtime remains outside this admission.",
-			"evidence": ["src/common/editor/wma/source-manifest.json", "src/common/editor/wma/NOTICE.md", "scripts/audit-wma-wasm.mjs", "scripts/stage-web-wma-corresponding-source.mjs", "THIRD_PARTY_LICENSES.md"]
+			"evidence": ["src/common/editor/wma/source-manifest.json", "src/common/editor/wma/NOTICE.md", "scripts/audit-wma-wasm.mjs", "scripts/stage-web-codec-corresponding-source.mjs", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
 			"id": "web-bundled-codec-corresponding-source",

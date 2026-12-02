@@ -2,15 +2,20 @@
 
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
 	createDesktopBundledCodecCorrespondingSourceZip, fetchVerifiedDesktopBundledCodecSource,
 	validateDesktopBundledCodecSourceCheckout,
 } from './lib/desktop-bundled-codec-corresponding-source.mjs';
 import { readBundledCodecSourceInput } from './lib/bundled-codec-source-input.mjs';
+import { webBuildProductId } from './lib/product-web-routing.mjs';
+import { stageWmvCorrespondingSource } from './lib/wmv-corresponding-source.mjs';
 
 const root = new URL('../', import.meta.url);
-const source = await validateDesktopBundledCodecSourceCheckout({ repositoryRoot: import.meta.dirname + '/..' });
+const repositoryRoot = resolve(import.meta.dirname, '..');
+const rendererRoot = resolve(repositoryRoot, process.argv[2] ?? 'dist');
+const productId = webBuildProductId();
+const source = await validateDesktopBundledCodecSourceCheckout({ repositoryRoot });
 const codec = source.codecs.find(({ id }) => id === 'wma');
 const descriptors = source.archives.filter(({ codecs }) => codecs.includes('wma'));
 const upstream = await Promise.all(descriptors.map(async descriptor => {
@@ -34,7 +39,12 @@ const { version } = JSON.parse(await readFile(new URL('package.json', root), 'ut
 const archive = createDesktopBundledCodecCorrespondingSourceZip({
 	applicationVersion: version, codecs: [codec], files: [...local, ...upstream, { path: 'README.md', bytes: instructions }],
 });
-const output = new URL('./dist/source/wma/', root);
+const output = join(rendererRoot, 'source', 'wma');
 await mkdir(output, { recursive: true });
-await writeFile(new URL(`${codec.wasm.sha256}.zip`, output), archive.bytes);
-process.stdout.write(`Staged WMA corresponding source in ${join('dist/source/wma', `${codec.wasm.sha256}.zip`)}.\n`);
+const wmaOutput = join(output, `${codec.wasm.sha256}.zip`);
+await writeFile(wmaOutput, archive.bytes);
+process.stdout.write(`Staged WMA corresponding source in ${wmaOutput}.\n`);
+if (productId === 'framescaper') {
+	const wmvOutput = await stageWmvCorrespondingSource({ repositoryRoot, rendererRoot });
+	process.stdout.write(`Staged WMV corresponding source in ${wmvOutput}.\n`);
+}

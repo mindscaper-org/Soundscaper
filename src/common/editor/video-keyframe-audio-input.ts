@@ -29,7 +29,7 @@ export interface VideoKeyframeAudioInputWriteResult {
 	readonly chunkCount: number;
 }
 
-const AUDIO_INPUT_SOURCES = new WeakSet<object>();
+const AUDIO_INPUT_SOURCES = new WeakMap<object, number>();
 
 /** Snapshot and inspect one canonical float32 WAV without materializing its complete body. */
 export async function admitVideoKeyframeAudioInput(
@@ -74,14 +74,27 @@ export async function admitVideoKeyframeAudioInput(
 			return new Uint8Array(buffer);
 		},
 	});
-	AUDIO_INPUT_SOURCES.add(source);
+	AUDIO_INPUT_SOURCES.set(source, inspected.dataOffset);
 	return source;
+}
+
+/** Read only admitted PCM frames from the authenticated float32 WAV. */
+export async function readVideoKeyframeAudioPcm(
+	source: VideoKeyframeAudioInputSource, offset: number, frames: number, signal?: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
+	assertVideoKeyframeAudioInputSource(source);
+	if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(frames)
+		|| frames < 1 || frames > source.frameCount - offset) {
+		throw new RangeError('The video audio PCM range is invalid.');
+	}
+	const frameBytes = source.channelCount * 4;
+	return source.read(AUDIO_INPUT_SOURCES.get(source)! + offset * frameBytes, frames * frameBytes, { signal });
 }
 
 async function inspectCanonicalFloat32Wav(
 	blob: Blob,
 	signal: AbortSignal | undefined,
-): Promise<Readonly<{ sampleRate: number; channelCount: number; frameCount: number }>> {
+): Promise<Readonly<{ sampleRate: number; channelCount: number; frameCount: number; dataOffset: number }>> {
 	const header = await readBlobRange(blob, 0, 12, signal);
 	if (ascii(header, 0, 4) !== 'RIFF' || ascii(header, 8, 4) !== 'WAVE'
 		|| uint32(header, 4) !== blob.size - 8) {
@@ -95,6 +108,7 @@ async function inspectCanonicalFloat32Wav(
 		blockAlign: number;
 	}> | null = null;
 	let dataBytes: number | null = null;
+	let dataOffset = 0;
 	while (offset < blob.size) {
 		chunks += 1;
 		if (chunks > 64 || blob.size - offset < 8) invalidFloatWav();
@@ -112,6 +126,7 @@ async function inspectCanonicalFloat32Wav(
 		} else if (id === 'data') {
 			if (dataBytes !== null) invalidFloatWav();
 			dataBytes = byteLength;
+			dataOffset = payloadOffset;
 		}
 		offset = payloadOffset + paddedBytes;
 	}
@@ -122,7 +137,7 @@ async function inspectCanonicalFloat32Wav(
 	return Object.freeze({
 		sampleRate: format.sampleRate,
 		channelCount: format.channelCount,
-		frameCount,
+		frameCount, dataOffset,
 	});
 }
 

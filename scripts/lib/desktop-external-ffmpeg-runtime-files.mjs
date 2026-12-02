@@ -144,9 +144,11 @@ const DESKTOP_EXTERNAL_FFMPEG_CONTROL_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/video-keyframe-webcodecs-execution.js',
 	'src/common/editor/video-keyframe-video-container.js',
 	'src/common/editor/video-webcodecs-producer.js',
+	'src/common/editor/wmv/wmv-asf.js',
+	'src/common/editor/wmv/wmv-profile.js',
 ]);
 
-/** Exact desktop codec graph with reviewed FLAC, LAME, mpg123, Opus, TwoLAME, Vorbis, and WavPack payloads. */
+/** Exact desktop codec graph with the reviewed bundled audio payloads and video control dependencies. */
 export const DESKTOP_CODEC_RUNTIME_FILES = Object.freeze([
 	...DESKTOP_AUDIO_CODEC_RUNTIME_FILES,
 	...DESKTOP_EXTERNAL_FFMPEG_CONTROL_RUNTIME_FILES,

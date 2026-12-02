@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { openWmvEncodeSession } from '../src/common/editor/wmv/wmv-codec.ts';
+import { validateWmvAsf } from '../src/common/editor/wmv/wmv-asf.ts';
+
+const payload = () => readFile(new URL('../src/common/editor/wmv/wmv.wasm', import.meta.url));
+
+for (const format of ['wmv7', 'wmv8'] as const) {
+	test(`${format} encodes a finalized ASF file with the exact picture geometry and optional WMA track`, async () => {
+		const width = 64, height = 48, frameCount = 8;
+		const frameRate = { num: 30_000, den: 1001 };
+		const sampleRate = 48_000;
+		const channelCount = format === 'wmv8' ? 2 : 0;
+		const audioFrames = channelCount ? Math.round(frameCount * frameRate.den * sampleRate / frameRate.num) : 0;
+		const profile = { format, width, height, frameRate, frameCount, quality: 'balanced' as const };
+		const encode = await openWmvEncodeSession({ ...profile, sampleRate: channelCount ? sampleRate : 0, channelCount, audioFrames }, payload);
+		const chunks = [];
+		try {
+			let audioOffset = 0;
+			for (let index = 0; index < frameCount; index++) {
+				const bytes = new Uint8Array(width * height * 4);
+				for (let pixel = 0; pixel < bytes.length; pixel += 4) {
+					bytes.set([64 + index * 16, 200, pixel % 131, 255], pixel);
+				}
+				chunks.push(encode.video(bytes));
+				if (channelCount) {
+					const end = Math.round((index + 1) * audioFrames / frameCount);
+					const audio = Float32Array.from({ length: (end - audioOffset) * channelCount }, (_, at) =>
+						Math.sin((audioOffset + at / channelCount) / 18) * 0.25);
+					chunks.push(encode.audio(new Uint8Array(audio.buffer)));
+					audioOffset = end;
+				}
+			}
+			const final = encode.finish();
+			const output = Buffer.concat([...chunks, final.bytes]);
+			output.set(final.prefix);
+			assert.ok(output.byteLength > 3_000);
+			validateWmvAsf(output, output.byteLength, { ...profile, channelCount, sampleRate: channelCount ? sampleRate : 0 });
+			assert.throws(() => validateWmvAsf(output.subarray(0, 100), output.byteLength, profile), /ASF/);
+		} finally { encode.close(); }
+	});
+}
+
+test('WMV refuses unsupported audio, picture geometry and changed payload bytes', async () => {
+	const request = {
+		format: 'wmv8' as const, width: 96, height: 54, frameRate: { num: 30, den: 1 }, frameCount: 2,
+		quality: 'balanced' as const, channelCount: 0, sampleRate: 0, audioFrames: 0,
+	};
+	await assert.rejects(openWmvEncodeSession({ ...request, width: 1920 }, payload), /dimensions/);
+	await assert.rejects(openWmvEncodeSession({ ...request, channelCount: 6, sampleRate: 48000, audioFrames: 1 }, payload), /mono or stereo/);
+	await assert.rejects(openWmvEncodeSession(request, async () => {
+		const bytes = await payload();
+		bytes[32] = bytes[32]! ^ 1;
+		return bytes;
+	}), /authentication/);
+});

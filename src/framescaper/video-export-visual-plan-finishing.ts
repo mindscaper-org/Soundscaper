@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { assertWmvGeometry, isWmvExportFormat } from '../common/editor/wmv/wmv-profile.ts';
 import type {
 	ProductVideoExportPlan,
 	ProductVideoExportStrategyPlanRequest,
@@ -50,9 +51,8 @@ export function createFramescaperVideoVisualPlanFinishing(
 	const placements = activeVisualPlacements(project, sequence, range, sampleRate, sequenceRate);
 	if (placements.length < 1) throw new RangeError('finishing visual export range has no active still or generator.');
 	const canvas = visualCanvas(request.canvas, placements[0]!.source, sequenceRate);
-	const format = getVideoExportFormat(request.format) as Readonly<{
-		id: 'mp4' | 'webm'; extension: 'mp4' | 'webm'; mimeType: 'video/mp4' | 'video/webm';
-	}>;
+	const format = getVideoExportFormat(request.format);
+	if (isWmvExportFormat(format.id)) assertWmvGeometry(canvas);
 	const activeStillSources = unique(placements.flatMap(({ source }) => source.kind === 'still'
 		? [source] : []), (source) => String(source.id));
 	const inputs: Readonly<Record<string, unknown>>[] = activeStillSources.map((source, inputIndex) => (

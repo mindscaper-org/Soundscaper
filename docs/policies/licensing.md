@@ -173,6 +173,13 @@ separately inventoried alternate framework library.
 
 ## Copyleft and corresponding source
 
+Framescaper's browser and desktop renderer stages deliver the pinned, encode-only
+WMV payload and a corresponding-source ZIP at `source/wmv/<WASM SHA-256>.zip`.
+The ZIP contains the signed FFmpeg source, wrapper, build recipe, and license.
+The WMV build admits only the two legacy WMV encoders, WMA v2, and ASF muxing.
+The retained general-purpose FFmpeg publication tooling has a separate policy.
+
+
 The preferred source, build scripts, local modifications, configuration, and
 required notices for copyleft runtime artifacts must accompany the applicable
 distribution through a durable, versioned delivery path. A build-repository

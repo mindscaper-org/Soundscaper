@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isWmvExportFormat } from './wmv/wmv-profile.ts';
 /**
  * Admitting one keyed video encode request before a lease is taken.
  *
@@ -15,7 +16,7 @@ import type {
 	VideoKeyframeEncoderWorkloadRequest,
 	VideoKeyframeRgbaFrameProducer,
 } from './video-keyframe-encoder-stream.ts';
-import { normalizeVideoDeliveryQuality } from './video-delivery-quality.ts';
+import { normalizeVideoDeliveryQuality, type VideoDeliveryQuality } from './video-delivery-quality.ts';
 import {
 	assertVideoKeyframeExportFrameSource,
 	type VideoKeyframeExportFrame,
@@ -50,6 +51,7 @@ const WORKLOAD_OPTION_FIELDS = [
 
 export interface NormalizedRequest extends VideoKeyframeVideoEncoderRequest {
 	readonly desktopExternalFfmpeg: boolean;
+	readonly quality: VideoDeliveryQuality;
 	readonly maximumAudioBytes: number;
 	readonly maximumOutputBytes: number;
 	readonly maximumOutputChunkBytes: number;
@@ -57,14 +59,14 @@ export interface NormalizedRequest extends VideoKeyframeVideoEncoderRequest {
 
 export function normalizeRequest(value: VideoKeyframeVideoEncoderRequest, desktop = false): NormalizedRequest {
 	const record = closedRecord(value, REQUEST_FIELDS, 'video keyframe video encoder request');
-	const desktopExternalFfmpeg = desktop && optional(record, 'webCodecs', undefined) === undefined;
+	const format = data(record, 'format', 'video keyframe video encoder request');
+	const desktopExternalFfmpeg = desktop && !isWmvExportFormat(format) && optional(record, 'webCodecs', undefined) === undefined;
 	const outputLimit = desktopExternalFfmpeg ? VIDEO_KEYFRAME_DESKTOP_MAXIMUM_FILE_BYTES : VIDEO_KEYFRAME_VIDEO_MAXIMUM_OUTPUT_BYTES;
 	const audioLimit = desktopExternalFfmpeg ? VIDEO_KEYFRAME_DESKTOP_MAXIMUM_FILE_BYTES : VIDEO_KEYFRAME_AUDIO_MAXIMUM_BYTES;
 	const frameSource = data(record, 'frameSource', 'video keyframe video encoder request');
 	assertVideoKeyframeExportFrameSource(frameSource);
 	const producer = data(record, 'producer', 'video keyframe video encoder request');
-	const format = data(record, 'format', 'video keyframe video encoder request');
-	if (format !== 'mp4' && format !== 'webm' && format !== 'mov') {
+	if (format !== 'mp4' && format !== 'webm' && format !== 'mov' && !isWmvExportFormat(format)) {
 		throw new RangeError('Video keyframe video encoder format must be mp4, webm, or mov.');
 	}
 	if (format === 'mov' && !desktopExternalFfmpeg) {
@@ -105,6 +107,7 @@ export function normalizeRequest(value: VideoKeyframeVideoEncoderRequest, deskto
 	const webCodecs = Object.hasOwn(record, 'webCodecs')
 		? validateVideoKeyframeWebCodecsDecision(data(record, 'webCodecs', 'video keyframe video encoder request'))
 		: undefined;
+	if (webCodecs && isWmvExportFormat(format)) throw new TypeError('WMV requires the bundled encoder.');
 	const result: Record<string, unknown> = {
 		desktopExternalFfmpeg,
 		frameSource,

@@ -41,10 +41,7 @@ createRoot(applicationRoot).render(<App route={route} />);
 if (import.meta.env.PROD && !route.desktop) {
 	const scheduleOfflineShell = () => {
 		void import('./common/offline/application-shell.ts')
-			.then(({ scheduleOfflineApplicationShellRegistration }) => scheduleOfflineApplicationShellRegistration({
-				desktop: false,
-				productId: route.productId,
-			}))
+			.then((module) => module.scheduleBrowserApplicationShellRegistration(route.productId))
 			.catch(() => undefined);
 	};
 	if (applicationReady) scheduleOfflineShell();

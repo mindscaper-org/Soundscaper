@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { VideoExportMimeType } from '../../../../video-export-formats.ts';
 import type { FfmpegOutputSink } from '../../../../ffmpeg-output-stream.ts';
 import {
 	captureDirectVideoContract,
@@ -48,7 +49,7 @@ export type DirectVideoPreparation = Readonly<{
 export type DirectVideoOutput = Readonly<{
 	byteLength: number;
 	directDestination: DirectVideoDestination;
-	mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
+	mimeType: VideoExportMimeType;
 }>;
 
 const preparedContracts = new WeakMap<DirectVideoDestination, DirectVideoContract>();

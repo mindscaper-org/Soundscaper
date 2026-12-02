@@ -192,6 +192,16 @@ container, audio, mapping, and metadata plans. Elementary-stream timestamps are
 derived from the exact rational frame rate, never a decimal approximation.
 Encoder selection and fallback reason are report items.
 
+Framescaper's **File > Export Video** dialog offers WMV 7 and WMV 8 for
+legacy ASF delivery in the browser and on desktop. The bundled worker encodes
+the same evaluated RGBA frames used by ordinary exports. It writes opaque
+BT.601 YUV420 video at even dimensions up to 1280 × 720 and 1–30 fps, with
+optional WMA Standard v2 mono or stereo audio at 44.1 or 48 kHz. WMA audio
+can add terminal padding at its block boundary. The export accepts up to one
+hour and 512 MiB of encoded output. The report names the actual encoder and
+video codec. The renderer's V13 graph admits the two ASF tuples, and the
+native V14/V15 render queue retains its own format registry.
+
 Platform presets may describe 4K, HDR, 10-bit, hardware encode, mezzanine,
 alpha, or image sequences. A preset cannot add codec bytes or clear source,
 patent, notice, or provenance requirements. Required color, precision, HDR, or

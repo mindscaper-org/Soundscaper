@@ -43,7 +43,10 @@ test('video export formats apply when a maintained visual clip is assigned to a 
 		tracks: [],
 		projectBin: project.projectBin,
 	}), false);
-	assert.deepEqual(VIDEO_EXPORT_DIALOG_FORMATS.map(({ id }) => id), ['video-mp4', 'video-webm', 'video-mov']);
+	assert.deepEqual(VIDEO_EXPORT_DIALOG_FORMATS.map(({ id }) => id),
+		['video-mp4', 'video-webm', 'video-wmv7', 'video-wmv8', 'video-mov']);
+	assert.deepEqual(VIDEO_EXPORT_DIALOG_FORMATS.filter(({ productId }) => productId === 'framescaper').map(({ id }) => id),
+		['video-wmv7', 'video-wmv8']);
 	assert.equal(isVideoExportDialogFormat('video-mp4'), true);
 	assert.equal(isVideoExportDialogFormat('mp4'), false);
 });

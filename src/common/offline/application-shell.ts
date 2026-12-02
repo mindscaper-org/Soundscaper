@@ -87,6 +87,12 @@ export async function registerOfflineApplicationShell(
 	}
 }
 
+export function scheduleBrowserApplicationShellRegistration(
+	productId: RegisterOfflineApplicationShellOptions['productId'],
+): Promise<OfflineApplicationShellRegistrationResult> {
+	return scheduleOfflineApplicationShellRegistration({ desktop: false, productId });
+}
+
 /** Defers the non-critical shell download until the initial editor is usable and the browser is idle. */
 export async function scheduleOfflineApplicationShellRegistration(
 	options: ScheduleOfflineApplicationShellOptions,

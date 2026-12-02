@@ -35,6 +35,7 @@ import {
 } from './lib/desktop-project-library-runtime.mjs';
 import { DESKTOP_CODEC_POLICY } from './lib/desktop-codec-policy.mjs';
 import { auditDesktopRendererCodecComposition } from './lib/desktop-renderer-codec-audit.mjs';
+import { stageWmvCorrespondingSource } from './lib/wmv-corresponding-source.mjs';
 import {
 	buildDesktopRendererSmokeBundle,
 } from './lib/desktop-renderer-smoke-bundle.mjs';
@@ -361,7 +362,7 @@ async function describeCommittedTranslations() {
 export async function buildRenderer({
 	repositoryRoot = ROOT, rendererRoot = RENDERER_ROOT, productId = PRODUCT_ID,
 	environment: inheritedEnvironment = process.env, runBuild = run, buildSmoke = buildDesktopRendererSmokeBundle,
-	audit = auditDesktopRendererCodecComposition,
+	audit = auditDesktopRendererCodecComposition, stageCodecSource = stageWmvCorrespondingSource,
 } = {}) {
 	const vite = resolve(repositoryRoot, 'node_modules/vite/bin/vite.js');
 	const environment = { ...inheritedEnvironment };
@@ -380,6 +381,7 @@ export async function buildRenderer({
 		productId,
 		sourceMaps: buildSourceMapsRequested(inheritedEnvironment),
 	});
+	if (productId === 'framescaper') await stageCodecSource({ repositoryRoot, rendererRoot });
 	await audit({ root: rendererRoot });
 	await assertFile(resolve(rendererRoot, 'index.html'), 'desktop editor document');
 }

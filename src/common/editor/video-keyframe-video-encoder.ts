@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { getVideoExportFormat, type VideoExportExtension, type VideoExportFormatId, type VideoExportMimeType } from './video-export-formats.ts';
+import { isWmvExportFormat } from './wmv/wmv-profile.ts';
+import type { executeWmvExport } from './wmv/wmv-execution.ts';
 import type { FileSizeWarningConfirmation } from './controller/shared/file-size-warning.ts';
 import { admitVideoKeyframeAudioInput } from './video-keyframe-audio-input.ts';
 import {
 	admitVideoKeyframeEncoderWorkload,
-	type VideoKeyframeEncoderFormat,
 	type VideoKeyframeEncoderResult,
 	type VideoKeyframeVideoEncoderTier,
 } from './video-keyframe-encoder-stream.ts';
@@ -73,7 +75,7 @@ export interface VideoKeyframeVideoRgbaProducer {
 export interface VideoKeyframeVideoEncoderRequest {
 	readonly frameSource: VideoKeyframeExportFrameSource;
 	readonly producer: VideoKeyframeVideoRgbaProducer;
-	readonly format: VideoKeyframeEncoderFormat;
+	readonly format: VideoExportFormatId;
 	readonly quality?: VideoDeliveryQuality;
 	/** Present when the delivery's capability probe chose the browser's encoder. */
 	readonly webCodecs?: VideoKeyframeWebCodecsEncode;
@@ -96,11 +98,11 @@ export interface VideoKeyframeVideoEncoderResult {
 	readonly bytes: Uint8Array<ArrayBuffer>;
 	readonly byteLength: number;
 	/** Which encoder compressed the picture, reported rather than assumed. */
-	readonly videoEncoder: VideoKeyframeVideoEncoderTier;
+	readonly videoEncoder: VideoKeyframeVideoEncoderTier | 'bundled-wmv';
 	readonly codec?: string;
-	readonly format: VideoKeyframeEncoderFormat;
-	readonly extension: '.mp4' | '.webm' | '.mov';
-	readonly mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
+	readonly format: VideoExportFormatId;
+	readonly extension: `.${VideoExportExtension}`;
+	readonly mimeType: VideoExportMimeType;
 	readonly frameCount: number;
 	readonly rgbaChunkCount: number;
 	readonly audioByteLength?: number;
@@ -111,11 +113,11 @@ export interface VideoKeyframeVideoEncoderResult {
 export interface VideoKeyframeVideoSinkEncoderResult<Output> {
 	readonly output: Output;
 	readonly byteLength: number;
-	readonly videoEncoder: VideoKeyframeVideoEncoderTier;
+	readonly videoEncoder: VideoKeyframeVideoEncoderTier | 'bundled-wmv';
 	readonly codec?: string;
-	readonly format: VideoKeyframeEncoderFormat;
-	readonly extension: '.mp4' | '.webm' | '.mov';
-	readonly mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
+	readonly format: VideoExportFormatId;
+	readonly extension: `.${VideoExportExtension}`;
+	readonly mimeType: VideoExportMimeType;
 	readonly frameCount: number;
 	readonly rgbaChunkCount: number;
 	readonly audioByteLength?: number;
@@ -167,7 +169,7 @@ export async function encodeVideoKeyframeVideo(
 					chunkCount: output.chunkCount,
 				});
 			},
-			deliverNative(bytes: Uint8Array<ArrayBuffer>, path: string) {
+			deliverNative(bytes: Uint8Array<ArrayBuffer> | Blob, path: string) {
 				return collectVideoKeyframeVideoOutput({
 					source: nativeOutputSource(bytes),
 					path,
@@ -216,7 +218,7 @@ export async function encodeVideoKeyframeVideoToSink<Output>(
 						assertCurrent: request.assertCurrent,
 					}, managedSink.value, request.desktopExternalFfmpeg ? Number.MAX_SAFE_INTEGER : undefined);
 				},
-				deliverNative(bytes: Uint8Array<ArrayBuffer>, path: string) {
+				deliverNative(bytes: Uint8Array<ArrayBuffer> | Blob, path: string) {
 					return streamVideoKeyframeVideoOutput({
 						source: nativeOutputSource(bytes),
 						path,
@@ -244,7 +246,7 @@ interface DeliveryStrategy<Output> {
 		path: string,
 	): Promise<VideoKeyframeDeliveredOutput<Output>>;
 	deliverNative(
-		bytes: Uint8Array<ArrayBuffer>,
+		bytes: Uint8Array<ArrayBuffer> | Blob,
 		path: string,
 	): Promise<VideoKeyframeDeliveredOutput<Output>>;
 	discard?(output: Output): void;
@@ -258,11 +260,11 @@ async function encodeManaged<Output>(
 ) {
 	const request = normalizeRequest(requestValue, isDesktopMainAudioCodecRuntime(editorFfmpegValue));
 	const dependencies = normalizeDependencies(dependenciesValue);
-	const editorFfmpeg = request.webCodecs ? null : validateEditorFfmpeg(editorFfmpegValue);
+	const editorFfmpeg = request.webCodecs || isWmvExportFormat(request.format) ? null : validateEditorFfmpeg(editorFfmpegValue);
 	const delivery = createDelivery(request);
 	const managedProducer = manageProducer(request.producer, request.frameSource);
 	let result: Readonly<{
-		encoded: VideoKeyframeEncoderResult | VideoKeyframeMediabunnyExecutionResult;
+		encoded: VideoKeyframeEncoderResult | VideoKeyframeMediabunnyExecutionResult | Awaited<ReturnType<typeof executeWmvExport>>;
 		delivered: VideoKeyframeDeliveredOutput<Output>;
 	}> | null = null;
 	let primary: unknown;
@@ -296,55 +298,68 @@ async function encodeManaged<Output>(
 			// an elementary stream on the other.
 			input: `/framescaper-keyframes-${token}.${videoInputExtension(request)}`,
 			...(audioSource ? { audio: `/framescaper-keyframes-${token}.wav` } : {}),
-			output: `/framescaper-keyframes-${token}.${request.format}`,
+			output: `/framescaper-keyframes-${token}.${getVideoExportFormat(request.format).extension}`,
 		});
-		const workloadRequest = encoderWorkloadRequest(request, paths);
-		// Admitted here as the tier it will actually run as, so a workload the
-		// lower encoder would refuse is refused before a lease is taken.
-		const admittedWorkload = admitVideoKeyframeEncoderWorkload(request.webCodecs
-			? { ...workloadRequest, videoEncoder: 'webcodecs' }
-			: workloadRequest);
-		if (request.webCodecs) {
-			const execute = dependencies.executeBrowserWebCodecs ?? DEFAULT_DEPENDENCIES.executeBrowserWebCodecs!;
-			const audioBitrate = audioSource
-				? resolveVideoDeliveryFfmpegQuality(request.format, request.quality).audioBitRateKbps * 1_000
-				: undefined;
-			const encoded = await execute({
-				workload: admittedWorkload,
-				frameSource: request.frameSource,
-				producer: managedProducer.value,
-				webCodecs: request.webCodecs,
-				...(audioSource ? { audioSource, audioBitrate } : {}),
-				maximumOutputBytes: request.maximumOutputBytes, confirmFileSizeWarning: request.confirmFileSizeWarning,
-				...(request.signal ? { signal: request.signal } : {}),
-				...(request.assertCurrent ? { assertCurrent: request.assertCurrent } : {}),
-			});
-			let delivered: VideoKeyframeDeliveredOutput<Output>;
-			try {
-				delivered = await delivery.deliverNative(encoded.bytes, paths.output);
-			} finally {
-				encoded.bytes.fill(0);
+		if (isWmvExportFormat(request.format)) {
+			if (typeof __SCAPE_PRODUCT__ !== 'undefined' && __SCAPE_PRODUCT__ !== 'framescaper') {
+				throw new RangeError('WMV export is available in Framescaper.');
 			}
-			result = Object.freeze({ encoded, delivered });
+			const { executeWmvExport } = await import('./wmv/wmv-execution.ts');
+			const encoded = await executeWmvExport({
+				format: request.format, frameSource: request.frameSource, quality: request.quality, producer: managedProducer.value,
+				audioSource, signal: request.signal, assertCurrent: request.assertCurrent,
+			});
+			result = Object.freeze({ encoded, delivered: await delivery.deliverNative(encoded.blob, paths.output) });
 		} else {
-			result = await editorFfmpeg!.runVideoKeyframeEncoderOperation(
-				(leaseValue) => {
-					const lease = validateLease(leaseValue);
-					return runVideoKeyframeVideoOperation({
-						lease,
-						workload: workloadRequest,
-						producer: managedProducer.value,
-						...(audioSource ? { audioSource } : {}),
-						outputPath: paths.output,
-						format: request.format,
-						...(request.signal ? { signal: request.signal } : {}),
-						...(request.assertCurrent ? { assertCurrent: request.assertCurrent } : {}),
-						deliver: delivery.deliver,
-						...(delivery.discard ? { discard: delivery.discard } : {}),
-					});
-				},
-				operationOptions(request, admittedWorkload, audioSource?.byteLength ?? null),
-			);
+			const format = request.format;
+			const workloadRequest = encoderWorkloadRequest(request, paths);
+			// Admitted here as the tier it will actually run as, so a workload the
+			// lower encoder would refuse is refused before a lease is taken.
+			const admittedWorkload = admitVideoKeyframeEncoderWorkload(request.webCodecs
+				? { ...workloadRequest, videoEncoder: 'webcodecs' }
+				: workloadRequest);
+			if (request.webCodecs) {
+				const execute = dependencies.executeBrowserWebCodecs ?? DEFAULT_DEPENDENCIES.executeBrowserWebCodecs!;
+				const audioBitrate = audioSource
+					? resolveVideoDeliveryFfmpegQuality(request.format, request.quality).audioBitRateKbps * 1_000
+					: undefined;
+				const encoded = await execute({
+					workload: admittedWorkload,
+					frameSource: request.frameSource,
+					producer: managedProducer.value,
+					webCodecs: request.webCodecs,
+					...(audioSource ? { audioSource, audioBitrate } : {}),
+					maximumOutputBytes: request.maximumOutputBytes, confirmFileSizeWarning: request.confirmFileSizeWarning,
+					...(request.signal ? { signal: request.signal } : {}),
+					...(request.assertCurrent ? { assertCurrent: request.assertCurrent } : {}),
+				});
+				let delivered: VideoKeyframeDeliveredOutput<Output>;
+				try {
+					delivered = await delivery.deliverNative(encoded.bytes, paths.output);
+				} finally {
+					encoded.bytes.fill(0);
+				}
+				result = Object.freeze({ encoded, delivered });
+			} else {
+				result = await editorFfmpeg!.runVideoKeyframeEncoderOperation(
+					(leaseValue) => {
+						const lease = validateLease(leaseValue);
+						return runVideoKeyframeVideoOperation({
+							lease,
+							workload: workloadRequest,
+							producer: managedProducer.value,
+							...(audioSource ? { audioSource } : {}),
+							outputPath: paths.output,
+							format,
+							...(request.signal ? { signal: request.signal } : {}),
+							...(request.assertCurrent ? { assertCurrent: request.assertCurrent } : {}),
+							deliver: delivery.deliver,
+							...(delivery.discard ? { discard: delivery.discard } : {}),
+						});
+					},
+					operationOptions(request, admittedWorkload, audioSource?.byteLength ?? null),
+				);
+			}
 		}
 	} catch (error) {
 		primary = error;
@@ -371,17 +386,18 @@ async function encodeManaged<Output>(
 	return result;
 }
 
-function nativeOutputSource(bytes: Uint8Array<ArrayBuffer>): FfmpegOutputFileSource {
+function nativeOutputSource(bytes: Uint8Array<ArrayBuffer> | Blob): FfmpegOutputFileSource {
 	return Object.freeze({
-		async statFile() { return Object.freeze({ size: bytes.byteLength }); },
+		async statFile() { return Object.freeze({ size: bytes instanceof Blob ? bytes.size : bytes.byteLength }); },
 		async readFileRange(_path: string, offset: number, maximumBytes: number) {
-			return bytes.slice(offset, offset + maximumBytes);
+			const end = offset + maximumBytes;
+			return bytes instanceof Blob ? new Uint8Array(await bytes.slice(offset, end).arrayBuffer()) : bytes.slice(offset, end);
 		},
 	});
 }
 
 function resultMetadata<Output>(
-	encoded: VideoKeyframeEncoderResult | VideoKeyframeMediabunnyExecutionResult,
+	encoded: VideoKeyframeEncoderResult | VideoKeyframeMediabunnyExecutionResult | Awaited<ReturnType<typeof executeWmvExport>>,
 	delivered: VideoKeyframeDeliveredOutput<Output>,
 ) {
 	return Object.freeze({

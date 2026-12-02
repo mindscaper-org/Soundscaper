@@ -92,6 +92,9 @@ export function createSoundscaperVideoExportStrategy(
 			return exportProject;
 		},
 		createPlan(request: ProductVideoExportStrategyPlanRequest) {
+			if (request.format !== 'mp4' && request.format !== 'webm' && request.format !== 'mov') {
+				throw new RangeError('Soundscaper keyed video format must be mp4, webm, or mov.');
+			}
 			const authority = exportAuthorities.get(request.exportProject);
 			if (!authority || authority.canonicalProject !== request.canonicalProject) {
 				throw new TypeError('The Soundscaper baseline export projection is not owned by its exact canonical project.');

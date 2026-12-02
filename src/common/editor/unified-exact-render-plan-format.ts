@@ -9,12 +9,13 @@ import {
 } from '../foundation/closed-domain-value.ts';
 import type { NativeMediaV14EncodeProfileId } from './native-media-v14-native-dispatch.ts';
 import { NATIVE_MEDIA_V14_VIDEO_ENCODE_PROFILE_IDS } from './native-media-v14-support.ts';
+import { WMV_MIME_TYPE } from './wmv/wmv-profile.ts';
 
 export interface UnifiedExactRenderFormat {
-	readonly container: 'mp4' | 'webm' | 'mov' | 'mxf' | 'matroska' | 'image2';
-	readonly extension: 'mp4' | 'webm' | 'mov' | 'mxf' | 'mkv' | 'png' | 'tiff' | 'exr';
+	readonly container: 'mp4' | 'webm' | 'mov' | 'mxf' | 'matroska' | 'image2' | 'asf';
+	readonly extension: 'mp4' | 'webm' | 'mov' | 'mxf' | 'mkv' | 'png' | 'tiff' | 'exr' | 'wmv';
 	readonly mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime'
-		| 'application/mxf' | 'video/x-matroska' | 'image/png' | 'image/tiff' | 'image/x-exr';
+		| 'application/mxf' | 'video/x-matroska' | 'image/png' | 'image/tiff' | 'image/x-exr' | typeof WMV_MIME_TYPE;
 }
 
 const FORMAT_FIELDS = Object.freeze(['container', 'extension', 'mimeType']);
@@ -27,7 +28,7 @@ export function normalizeUnifiedExactRenderFormat(
 	const container = field(record, 'container');
 	const containers = version === 14 || version === 15
 		? ['mp4', 'webm', 'mov', 'mxf', 'matroska', 'image2'] as const
-		: ['mp4', 'webm'] as const;
+		: version === 13 ? ['mp4', 'webm', 'asf'] as const : ['mp4', 'webm'] as const;
 	if (!(containers as readonly unknown[]).includes(container)) {
 		throw new RangeError('Unified render container is unsupported.');
 	}
@@ -43,7 +44,8 @@ export function normalizeUnifiedExactRenderFormat(
 		|| (extension === 'tiff' && mimeType === 'image/tiff')
 		|| (extension === 'exr' && mimeType === 'image/x-exr')
 	);
-	if (!(image || (canonical !== null && extension === canonical[0] && mimeType === canonical[1]))) {
+	const wmv = container === 'asf' && extension === 'wmv' && mimeType === WMV_MIME_TYPE;
+	if (!(image || wmv || (canonical !== null && extension === canonical[0] && mimeType === canonical[1]))) {
 		throw new RangeError('Unified render format metadata is not canonical.');
 	}
 	return Object.freeze({ container, extension, mimeType }) as UnifiedExactRenderFormat;

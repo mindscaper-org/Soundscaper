@@ -1,0 +1,138 @@
+{
+	"schemaVersion": 1,
+	"ffmpeg": {
+		"version": "9.0.3",
+		"license": "LGPL-2.1-or-later",
+		"archiveUrl": "https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz",
+		"archiveSha256": "ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da",
+		"signatureUrl": "https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz.asc",
+		"signatureSha256": "f3bf04dd2abbc2c2ae6b679eac26164ed44e410da2c6406671003a1b41b19c33",
+		"signingKeyUrl": "https://ffmpeg.org/ffmpeg-devel.asc",
+		"signingKeySha256": "397b3becedcd5a98769967ff1ff8501ddc89f8368b8f766e4701377d7dbaabe5",
+		"signingFingerprint": "FCF986EA15E6E293A5644F10B4322F04D67658D8"
+	},
+	"toolchain": {
+		"emscriptenVersion": "3.1.64",
+		"dockerImage": "emscripten/emsdk:3.1.64",
+		"dockerImageDigest": "sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5b2e68834c14dc1ba2b2962e125cc",
+		"sourceDateEpoch": "1795843130"
+	},
+	"configureArguments": [
+		"--cc=emcc",
+		"--ar=emar",
+		"--ranlib=emranlib",
+		"--nm=emnm",
+		"--arch=wasm32",
+		"--target-os=none",
+		"--enable-cross-compile",
+		"--disable-autodetect",
+		"--disable-everything",
+		"--disable-programs",
+		"--disable-doc",
+		"--disable-network",
+		"--disable-pthreads",
+		"--disable-asm",
+		"--disable-debug",
+		"--disable-avdevice",
+		"--disable-avfilter",
+		"--disable-swscale",
+		"--disable-swresample",
+		"--disable-iconv",
+		"--enable-encoder=wmv1,wmv2,wmav2",
+		"--enable-muxer=asf",
+		"--extra-cflags=-O2 -flto",
+		"--extra-ldflags=-flto"
+	],
+	"localFiles": [
+		{
+			"path": "native/wmv_encode.c",
+			"sha256": "e1f21151552de81c2c478ea0e38602819440ebdadb2bb478710b8bd294e1d06a"
+		},
+		{
+			"path": "native/utc.c",
+			"sha256": "ebfa6df5f9dab1c186ccae5c1d06f229f4a689519df60e1ac062dfaf634de6a4"
+		},
+		{
+			"path": "NOTICE.md",
+			"sha256": "5b75711b2dc7d7a371fdb158811b16a5b7d4b93487703431acd274482b8cefb5"
+		},
+		{
+			"path": "licenses/FFMPEG-LGPL-2.1.txt",
+			"sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+		}
+	],
+	"wasm": {
+		"path": "wmv.wasm",
+		"byteLength": 843881,
+		"sha256": "b8889ca3bb5f000fff3af2ef36412ce5b66c2e1ce90f6cebbb2bcc315a67c9c2",
+		"exports": [
+			"_initialize",
+			"memory",
+			"scv_allocate",
+			"scv_free",
+			"scv_open",
+			"scv_video",
+			"scv_audio",
+			"scv_finish",
+			"scv_read",
+			"scv_prefix",
+			"scv_close",
+			"__indirect_function_table",
+			"_emscripten_stack_restore",
+			"emscripten_stack_get_current"
+		],
+		"imports": [
+			"function:env.emscripten_notify_memory_growth",
+			"function:wasi_snapshot_preview1.clock_time_get",
+			"function:wasi_snapshot_preview1.environ_get",
+			"function:wasi_snapshot_preview1.environ_sizes_get",
+			"function:wasi_snapshot_preview1.fd_close",
+			"function:wasi_snapshot_preview1.fd_fdstat_get",
+			"function:wasi_snapshot_preview1.fd_read",
+			"function:wasi_snapshot_preview1.fd_seek",
+			"function:wasi_snapshot_preview1.fd_write"
+		]
+	},
+	"buildFiles": [
+		{
+			"path": "LICENSE",
+			"sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef"
+		},
+		{
+			"path": "scripts/build-wmv-wasm.mjs",
+			"sha256": "879677ec08f016a24caa88aeae12d2609dde464286400b9da0a2132598cc0157"
+		},
+		{
+			"path": "scripts/lib/wmv-source.mjs",
+			"sha256": "48f8ad5404557406b0727577a110d0539a11099a36a6be679ee808c3eb7d2bb5"
+		},
+		{
+			"path": "scripts/lib/bundled-codec-source-input.mjs",
+			"sha256": "596aeb64c7eed21f83c83ece36721d23d4ec3331bf9c4795d3b9e0523f1bd655"
+		},
+		{
+			"path": "src/common/editor/wmv/wmv-payload-evidence.ts",
+			"sha256": "83dd9e25f610cc6b1364f81cd81a09e7e884c5a77fde715802ff22b8e2ef6e70"
+		},
+		{
+			"path": "src/common/editor/staffpad/licenses/EMSCRIPTEN.txt",
+			"sha256": "620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86"
+		},
+		{
+			"path": "src/common/editor/staffpad/licenses/COMPILER_RT.txt",
+			"sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+		},
+		{
+			"path": "src/common/editor/staffpad/licenses/MUSL.txt",
+			"sha256": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af"
+		},
+		{
+			"path": "src/common/editor/staffpad/licenses/LIBCXX.txt",
+			"sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b"
+		},
+		{
+			"path": "src/common/editor/staffpad/licenses/LIBCXXABI.txt",
+			"sha256": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c"
+		}
+	]
+}
