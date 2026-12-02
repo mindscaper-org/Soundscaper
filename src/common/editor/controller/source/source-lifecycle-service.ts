@@ -171,7 +171,7 @@ export function createSourceLifecycleService<
 				// service. Treating them as PCM made a valid visual-only project look
 				// like it had missing local audio and incorrectly fenced video export.
 				if (source.kind === 'still' || source.kind === 'generator' || source.kind === 'image') continue;
-				if (await activateProductAudioSource(project, source, options.signal)) continue;
+				if (runtime.resolveProductAudioSource && await activateProductAudioSource(project, source, options.signal)) continue;
 				const metadata = await raceAbortableRead(
 					() => store.getSourceMetadata(source.storageKey || source.id),
 					options.signal,
@@ -282,7 +282,7 @@ export function createSourceLifecycleService<
 		let context: unknown = null;
 		try {
 			for (const source of project.sources.filter((candidate) => requiredSourceIds.has(candidate.id))) {
-				const productProvider = await resolveProductAudioChunkProvider(runtime, project, source, options.signal);
+				const productProvider = runtime.resolveProductAudioSource ? await resolveProductAudioChunkProvider(runtime, project, source, options.signal) : null;
 				if (productProvider) { prepared.set(source.id, Object.freeze({ kind: 'provider', value: productProvider })); continue; }
 				const metadata = await raceAbortableRead(
 					() => store.getSourceMetadata(source.storageKey || source.id),
@@ -365,7 +365,7 @@ export function createSourceLifecycleService<
 			candidate.kind !== 'video' && usedSourceIds.has(candidate.id)
 		))) {
 			const required = requiredSourceIds.has(source.id);
-			if (await activateProductAudioSource(snapshot, source, options.signal)) continue;
+			if (runtime.resolveProductAudioSource && await activateProductAudioSource(snapshot, source, options.signal)) continue;
 			if (required) {
 				const metadata = await raceAbortableRead(
 					() => store.getSourceMetadata(source.storageKey || source.id),
