@@ -21,7 +21,7 @@ export function assertFiniteVideoKeyframeContainer(
 	format: VideoExportFormatId,
 ): void {
 	if (isWmvExportFormat(format)) validateWmvAsf(bytes.subarray(0, WMV_ASF_PREFIX_BYTES), bytes.byteLength, { format });
-	else if (format === 'mp4' || format === 'mov') assertFiniteMp4(bytes);
+	else if (format === 'mp4' || format === 'mov' || format === 'cineform') assertFiniteMp4(bytes);
 	else assertFiniteWebm(bytes);
 }
 

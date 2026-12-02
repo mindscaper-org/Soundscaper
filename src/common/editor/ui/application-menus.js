@@ -216,6 +216,7 @@ export default function createApplicationMenus({
 				divider(),
 				{ id: 'import-audio', label: copy.importFile, preserveLabel: true, shortcut: 'Ctrl+I', disabled: blocked, onClick: actions.importFiles },
 				...productItems.fileImport,
+				...(actions.importCineForm ? [{ id: 'import-cineform', label: copy.importCineForm, disabled: blocked, onClick: actions.importCineForm }] : []),
 				{
 					id: 'export-audio', label: exportSurfaceMenuLabel(copy, productId),
 					// Framescaper delivers picture here, so it keeps its own name instead of

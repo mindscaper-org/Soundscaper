@@ -55,6 +55,7 @@ const REFERENCE_SEEDS: readonly ReferenceSeed[] = Object.freeze([
 	['export-aaf', 'Export AAF', 'File > Export other', BOTH],
 	['export-omf', 'Export OMF', 'File > Export other', BOTH],
 	['export-dawproject', 'Export DAWproject', 'File > Export other', BOTH],
+	['import-cineform', 'Import CineForm as MP4…', 'File', FRAMESCAPER],
 	['framescaper-import-image-sequence', 'Image sequence', 'File', FRAMESCAPER],
 	['framescaper-add-to-render-queue', 'Add to render queue', 'File > Export other', FRAMESCAPER],
 	['local-projects', 'Local projects', 'File > Project management', BOTH],

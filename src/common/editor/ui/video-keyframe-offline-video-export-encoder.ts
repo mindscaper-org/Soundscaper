@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { VideoExportFormatId } from '../video-export-formats.ts';
+import { getVideoExportFormat, type VideoExportFormatId } from '../video-export-formats.ts';
 import { assertWmvGeometry, isWmvExportFormat } from '../wmv/wmv-profile.ts';
 import type { FileSizeWarningConfirmation } from '../controller/shared/file-size-warning.ts';
 import { FFMPEG_OUTPUT_STREAM_MAXIMUM_CHUNK_BYTES } from '../ffmpeg-output-stream.ts';
@@ -70,7 +70,7 @@ export async function preflightVideoKeyframeOfflineEncoder(
 		...(request.webCodecs ? { videoEncoder: 'webcodecs' as const } : {}),
 		inputPath: '/framescaper-keyframes-preflight.rgba',
 		...(request.audioMix ? { audioInputPath: '/framescaper-keyframes-preflight.wav' } : {}),
-		outputPath: `/framescaper-keyframes-preflight.${request.format}`,
+		outputPath: `/framescaper-keyframes-preflight.${getVideoExportFormat(request.format).extension}`,
 	};
 	for (const key of [
 		'ringCapacityBytes', 'audioRingCapacityBytes', 'maximumWidth', 'maximumHeight',

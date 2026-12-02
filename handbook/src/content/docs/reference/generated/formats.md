@@ -37,6 +37,7 @@ Project files and label files are listed separately in [Project and label files]
 
 | Format | Extension | Codecs / container | Runtime requirement | Products |
 | --- | --- | --- | --- | --- |
+| CineForm (MOV) | .mov | cfhd video; pcm_s24le audio / mov | Desktop only; external FFmpeg runtime required (encoders: cfhd, pcm_s24le; muxers: mov) | Framescaper |
 | MOV | .mov | h264 video; aac audio / mov | Desktop only; external FFmpeg runtime required (encoders: libx264, aac; muxers: mov) | Soundscaper |
 | MP4 | .mp4 | h264 video; aac audio / mp4 | FFmpeg runtime required (encoders: libx264, aac; muxers: mp4) | Soundscaper, Framescaper |
 | WMV 7 | .wmv | wmv1 video; wmav2 audio / asf | Built in (WMV codec) | Framescaper |

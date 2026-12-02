@@ -128,7 +128,7 @@ export function createFramescaperVideoKeyframeExportPlanRetime(
 			height: canvas.height,
 			frameRate: canvas.frameRate,
 			fit: canvas.fit,
-			pixelFormat: 'yuv420p',
+			pixelFormat: request.format === 'cineform' ? 'yuv422p10le' : 'yuv420p',
 			backgroundColor: canvas.backgroundColor,
 			referenceClipId: canvas.referenceClipId,
 			referenceSourceId: canvas.referenceSourceId,
@@ -148,7 +148,7 @@ function snapshotRequest(value: unknown): FramescaperVideoKeyframeExportPlanRequ
 	const result: Record<string, unknown> = {};
 	if (Object.hasOwn(request, 'format')) {
 		const format = data(request, 'format', 'Framescaper keyed export request');
-		if (format !== 'mp4' && format !== 'webm' && !isWmvExportFormat(format)) throw new RangeError('Framescaper keyed export format is unsupported.');
+		if (format !== 'mp4' && format !== 'webm' && format !== 'cineform' && !isWmvExportFormat(format)) throw new RangeError('Framescaper keyed export format is unsupported.');
 		result.format = format;
 	}
 	if (Object.hasOwn(request, 'range')) result.range = snapshotRange(data(request, 'range', 'Framescaper keyed export request'));

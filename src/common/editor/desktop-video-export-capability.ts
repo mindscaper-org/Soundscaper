@@ -3,7 +3,7 @@
 import { desktopCodecMessage, type DesktopCodecCopy } from './desktop-codec-presentation.ts';
 import { videoExportPlanFormat } from './video-export-request-format.ts';
 
-export type DesktopVideoExportFormat = 'mp4' | 'webm' | 'mov';
+export type DesktopVideoExportFormat = 'mp4' | 'webm' | 'mov' | 'cineform';
 export type DesktopVideoExportProvider = 'bundled' | 'operating-system' | 'external-ffmpeg' | 'webcodecs';
 
 export interface DesktopVideoExportFormatCapability {
@@ -24,7 +24,10 @@ export interface DesktopVideoExportFileService {
 	readonly getDesktopVideoExportCapabilities?: () => unknown | Promise<unknown>;
 }
 
-const FORMATS = Object.freeze(['mp4', 'webm', 'mov'] as const);
+export const DESKTOP_VIDEO_EXPORT_FORMATS = Object.freeze(['mp4', 'webm', 'mov', 'cineform'] as const);
+const FORMAT_LABELS: Readonly<Record<DesktopVideoExportFormat, string>> = Object.freeze({
+	mp4: 'MP4', webm: 'WebM', mov: 'MOV', cineform: 'CineForm',
+});
 const PROVIDERS = new Set<DesktopVideoExportProvider>([
 	'bundled', 'operating-system', 'external-ffmpeg',
 ]);
@@ -33,7 +36,7 @@ function unavailableCapability(format: DesktopVideoExportFormat): DesktopVideoEx
 	return Object.freeze({
 		available: false,
 		provider: null,
-		reason: `Desktop ${format === 'mov' ? 'MOV' : format === 'mp4' ? 'MP4' : 'WebM'} export needs an execution-verified external FFmpeg provider. Manage or rescan it in Edit > Preferences > General.`,
+		reason: `Desktop ${FORMAT_LABELS[format]} export needs an execution-verified external FFmpeg provider. Manage or rescan it in Edit > Preferences > General.`,
 	});
 }
 
@@ -51,7 +54,7 @@ function normalizeFormatCapability(
 	}
 	if (!isRecord(value) || value.available !== true || !PROVIDERS.has(
 		value.provider as DesktopVideoExportProvider,
-	) || (format === 'mov' && value.provider !== 'external-ffmpeg')) return unavailableCapability(format);
+	) || ((format === 'mov' || format === 'cineform') && value.provider !== 'external-ffmpeg')) return unavailableCapability(format);
 	return Object.freeze({
 		available: true,
 		provider: value.provider as DesktopVideoExportProvider,
@@ -62,8 +65,8 @@ function normalizeFormatCapability(
 export function desktopVideoExportCapabilityNotice(
 	formats: Readonly<Record<DesktopVideoExportFormat, DesktopVideoExportFormatCapability>>, copy?: DesktopCodecCopy,
 ): string | null {
-	const unavailable = FORMATS.filter((format) => !formats[format].available)
-		.map((format) => format === 'mov' ? 'MOV' : format === 'mp4' ? 'MP4' : 'WebM');
+	const unavailable = DESKTOP_VIDEO_EXPORT_FORMATS.filter((format) => !formats[format].available)
+		.map((format) => FORMAT_LABELS[format]);
 	if (unavailable.length === 0) return null;
 	if (copy) return desktopCodecMessage('codecVideoUnavailable', copy, { formats: unavailable.join(' / ') });
 	return `Desktop ${unavailable.join(' and ')} export ${unavailable.length === 1 ? 'is' : 'are'} unavailable. Manage or rescan external FFmpeg in Edit > Preferences > General.`;
@@ -83,6 +86,7 @@ export function desktopVideoExportCapabilities(value: unknown): DesktopVideoExpo
 		mp4: normalizeFormatCapability('mp4', formatsValue?.mp4),
 		webm: normalizeFormatCapability('webm', formatsValue?.webm),
 		mov: normalizeFormatCapability('mov', formatsValue?.mov),
+		cineform: normalizeFormatCapability('cineform', formatsValue?.cineform),
 	});
 	return Object.freeze({ schemaVersion: 1, formats,
 		...(isRecord(value) && value.pictureOnlyMp4 === true ? { pictureOnlyMp4: true as const } : {}), notice: desktopVideoExportCapabilityNotice(formats) });
@@ -90,7 +94,7 @@ export function desktopVideoExportCapabilities(value: unknown): DesktopVideoExpo
 
 function normalizeFormat(value: unknown): DesktopVideoExportFormat | null {
 	const format = videoExportPlanFormat(value);
-	return format === 'mp4' || format === 'webm' || format === 'mov' ? format : null;
+	return format === 'mp4' || format === 'webm' || format === 'mov' || format === 'cineform' ? format : null;
 }
 
 export function desktopVideoExportFormatAvailable(
@@ -108,7 +112,7 @@ export function desktopVideoExportFormatReason(
 	const format = normalizeFormat(formatValue);
 	if (format === null) return null;
 	const capability = capabilities?.formats[format] ?? unavailableCapability(format);
-	return capability.available ? null : copy ? desktopCodecMessage('codecVideoUnavailable', copy, { formats: format === 'mov' ? 'MOV' : format === 'mp4' ? 'MP4' : 'WebM' }) : capability.reason;
+	return capability.available ? null : copy ? desktopCodecMessage('codecVideoUnavailable', copy, { formats: FORMAT_LABELS[format] }) : capability.reason;
 }
 
 export async function resolveDesktopVideoExportCapabilities(

@@ -99,15 +99,15 @@ export class ReadCapabilityStore {
 	registerMaterializedPath(filePath, { owner, mimeType, displayName } = {}) {
 		return this.#admitPath(filePath, { owner, mimeType, displayName }, READ_PROFILE_MATERIALIZED_V1);
 	}
-
-	registerSelectedRangePath(filePath, { owner, expectedIdentity } = {}) {
+	/** @param {{ owner?: object, expectedIdentity?: unknown, temporary?: { displayName: string, dispose: () => Promise<void> } | null }} [options] */
+	registerSelectedRangePath(filePath, options = {}) {
+		const { owner, expectedIdentity, temporary = null } = options;
 		try {
 			if (!['project', 'audio', 'video', 'media', 'image', 'labels', 'lut'].some((purpose) => acceptsFile(purpose, filePath))
 				|| mimeTypeForPath(filePath) === SCAPE_PROJECT_MIME_TYPE) throw new TypeError('Selected range requires an accepted non-Scape path');
-			return this.#admitPath(filePath, { owner, ...(expectedIdentity ? { expectedIdentity: normalizeReadCapabilityFileIdentity(expectedIdentity) } : {}) }, READ_PROFILE_SELECTED_RANGE_V1);
+			return this.#admitPath(filePath, { owner, temporary, displayName: temporary?.displayName, expectedIdentity: expectedIdentity ? normalizeReadCapabilityFileIdentity(expectedIdentity) : null }, READ_PROFILE_SELECTED_RANGE_V1);
 		} catch (error) { return Promise.reject(error); }
 	}
-
 	registerSelectedAudioRangePath(filePath, { owner, expectedIdentity } = {}) {
 		try {
 			const mimeType = mimeTypeForPath(filePath);
@@ -156,7 +156,7 @@ export class ReadCapabilityStore {
 		}
 	}
 
-	#admitPath(filePath, { owner, mimeType, displayName, expectedIdentity = null }, readProfile) {
+	#admitPath(filePath, { owner, mimeType, displayName, expectedIdentity = null, temporary = null }, readProfile) {
 		let state;
 		const rangeAdmission = this.#rangeAdmission(readProfile);
 		let rangeTicket = null;
@@ -179,7 +179,7 @@ export class ReadCapabilityStore {
 			return Promise.reject(error);
 		}
 		return this.#trackOperation(() => this.#registerPath(filePath, {
-			owner, mimeType, displayName, expectedIdentity, readProfile, rangeAdmission, rangeTicket,
+			owner, mimeType, displayName, expectedIdentity, readProfile, rangeAdmission, rangeTicket, temporary,
 		}, state), state);
 	}
 
@@ -189,15 +189,15 @@ export class ReadCapabilityStore {
 	}
 	assertRecoveryOutputPath(path, { owner }) { return assertRecoveryOutputPath(path, owner, this.#entries.values()); }
 
-	async resolveHelperGrant(id, { owner = /** @type {object | undefined} */ (undefined), fullIdentity = false } = {}) {
-		requireReadCapabilityOwner(owner);
-		return resolveReadCapabilityHelperGrant(this.#liveEntry(String(id || '')), owner, fullIdentity,
+	async resolveHelperGrant(id, { owner = /** @type {object | undefined} */ (undefined), fullIdentity = false, persistent = false } = {}) {
+		const entry = this.#liveEntry(String(id || ''));
+		return resolveReadCapabilityHelperGrant(persistent && entry?.temporary ? null : entry, owner, fullIdentity,
 			(entry) => this.#confirmGrantEntry(entry));
 	}
 
 	async resolveOriginalFileGrant(id, { owner = /** @type {object | undefined} */ (undefined) } = {}) {
-		requireReadCapabilityOwner(owner);
-		return resolveReadCapabilityOriginalFileGrant(this.#liveEntry(String(id || '')), owner,
+		const entry = this.#liveEntry(String(id || ''));
+		return resolveReadCapabilityOriginalFileGrant(entry?.temporary ? null : entry, owner,
 			(entry) => this.#confirmGrantEntry(entry));
 	}
 
@@ -258,9 +258,9 @@ export class ReadCapabilityStore {
 	}
 
 	async #registerPath(filePath, { owner, mimeType, displayName, expectedIdentity,
-		readProfile, rangeAdmission, rangeTicket }, state) {
+		readProfile, rangeAdmission, rangeTicket, temporary }, state) {
 		let handle = null;
-		let snapshot = null;
+		let snapshot = temporary;
 		const sourcePath = filePath;
 		let accountedBytes = 0;
 		try {
@@ -301,7 +301,7 @@ export class ReadCapabilityStore {
 			const id = this.#newId();
 			const name = cleanReadCapabilityDisplayName(displayName || basename(filePath));
 			const entry = {
-				snapshot, sourcePath,
+				snapshot, sourcePath, temporary: temporary !== null,
 				id,
 				path: filePath,
 				handle,

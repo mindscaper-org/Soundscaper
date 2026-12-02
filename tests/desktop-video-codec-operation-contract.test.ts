@@ -109,18 +109,20 @@ test('desktop video capabilities require the full fixed A/V plan capability set'
 		},
 	});
 	const both = createDesktopExternalFfmpegVideoCapabilities(admission(
-		['libx264', 'aac', 'libvpx-vp9', 'libopus'], ['mp4', 'webm', 'mov'],
+		['libx264', 'aac', 'libvpx-vp9', 'libopus', 'cfhd', 'pcm_s24le'], ['mp4', 'webm', 'mov'],
 	));
 	assert.deepEqual(both.formats, {
 		mp4: { available: true, provider: 'external-ffmpeg', reason: null },
 		webm: { available: true, provider: 'external-ffmpeg', reason: null },
 		mov: { available: true, provider: 'external-ffmpeg', reason: null },
+		cineform: { available: true, provider: 'external-ffmpeg', reason: null },
 	});
 
 	const partial = createDesktopExternalFfmpegVideoCapabilities(admission(
 		['libx264', 'aac', 'libvpx-vp9'], ['mp4', 'webm'],
 	));
 	assert.equal(partial.formats.mp4.available, true);
+	assert.equal(partial.formats.cineform.available, false);
 	assert.equal(partial.formats.webm.available, false);
 	assert.equal(partial.formats.webm.provider, null);
 	assert.match(partial.formats.webm.reason ?? '', /VP9\/Opus WebM/u);
@@ -135,4 +137,18 @@ test('desktop video capabilities require the full fixed A/V plan capability set'
 	const absent = createDesktopExternalFfmpegVideoCapabilities(null);
 	assert.equal(absent.formats.mp4.available, false);
 	assert.match(absent.formats.mp4.reason ?? '', /Preferences > General/u);
+});
+
+test('CineForm delivery binds a CFHD 10-bit 4:2:2 MOV with PCM and private pipes', () => {
+	const plan = { ...PLAN, format: 'cineform', width: 64, height: 64, videoInputBytes: 64 * 64 * 4 * PLAN.frameCount };
+	const { workload, ffmpegArguments } = createDesktopExternalFfmpegVideoWorkload(plan, { outputPath: '/private/output.mov' });
+	assert.equal(workload.mimeType, 'video/quicktime');
+	assert.equal(workload.extension, '.mov');
+	assert.equal(ffmpegArguments[ffmpegArguments.indexOf('-c:v') + 1], 'cfhd');
+	assert.equal(ffmpegArguments[ffmpegArguments.indexOf('-pix_fmt') + 1], 'yuv422p10le');
+	assert.equal(ffmpegArguments[ffmpegArguments.indexOf('-c:a') + 1], 'pcm_s24le');
+	assert.equal(ffmpegArguments[ffmpegArguments.lastIndexOf('-f') + 1], 'mov');
+	assert.ok(ffmpegArguments.includes('pipe:3'));
+	assert.ok(ffmpegArguments.includes('pipe:4'));
+	assert.equal(ffmpegArguments.at(-1), '/private/output.mov');
 });

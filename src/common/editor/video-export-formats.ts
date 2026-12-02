@@ -48,6 +48,13 @@ export const VIDEO_EXPORT_FORMATS = Object.freeze({
 		requiredEncoders: Object.freeze(['libx264', 'aac']),
 		requiredMuxers: Object.freeze(['mov']),
 	}),
+	cineform: Object.freeze({
+		id: 'cineform', label: 'CineForm (MOV)', desktopOnly: true, productIds: Object.freeze(['framescaper']),
+		extension: 'mov', mimeType: 'video/quicktime', container: 'mov',
+		videoCodec: 'cfhd', videoEncoder: 'cfhd', audioCodec: 'pcm_s24le', audioEncoder: 'pcm_s24le',
+		subtitleCodec: null, pixelFormat: 'yuv422p10le',
+		requiredEncoders: Object.freeze(['cfhd', 'pcm_s24le']), requiredMuxers: Object.freeze(['mov']),
+	}),
 	webm: Object.freeze({
 		id: 'webm',
 		label: 'WebM',
@@ -69,6 +76,10 @@ export type VideoExportFormatId = keyof typeof VIDEO_EXPORT_FORMATS;
 export type VideoExportExtension = (typeof VIDEO_EXPORT_FORMATS)[VideoExportFormatId]['extension'];
 export type VideoExportMimeType = (typeof VIDEO_EXPORT_FORMATS)[VideoExportFormatId]['mimeType'];
 
+export function isVideoExportFormatId(value: unknown): value is VideoExportFormatId {
+	return typeof value === 'string' && Object.hasOwn(VIDEO_EXPORT_FORMATS, value);
+}
+
 export function canonicalVideoExportFormat(format: unknown) {
 	const value = String(format || 'mp4').trim().toLowerCase();
 	if (value === 'h264' || value === 'mpeg4') return 'mp4';
@@ -78,7 +89,7 @@ export function canonicalVideoExportFormat(format: unknown) {
 
 export function getVideoExportFormat(format: unknown = 'mp4') {
 	const id = canonicalVideoExportFormat(format);
-	const descriptor = Object.hasOwn(VIDEO_EXPORT_FORMATS, id) ? VIDEO_EXPORT_FORMATS[id as keyof typeof VIDEO_EXPORT_FORMATS] : undefined;
+	const descriptor = isVideoExportFormatId(id) ? VIDEO_EXPORT_FORMATS[id] : undefined;
 	if (!descriptor) throw new RangeError(`Unsupported video export format: ${format}.`);
 	return descriptor;
 }

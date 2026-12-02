@@ -115,7 +115,7 @@ function normalizeRequest(value: VideoKeyframeVideoOutputRequest): VideoKeyframe
 		}
 		admitted[key] = descriptor.value;
 	}
-	if (admitted.format !== 'mp4' && admitted.format !== 'webm' && admitted.format !== 'mov' && !isWmvExportFormat(admitted.format)) {
+	if (admitted.format !== 'mp4' && admitted.format !== 'webm' && admitted.format !== 'mov' && admitted.format !== 'cineform' && !isWmvExportFormat(admitted.format)) {
 		throw new TypeError('Video keyframe output request format must be mp4, webm, or mov.');
 	}
 	if (typeof admitted.path !== 'string') {

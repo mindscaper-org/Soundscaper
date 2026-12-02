@@ -38,6 +38,7 @@ interface UnifiedOutputAdmission {
 }
 
 const LEGACY_TUPLES = Object.freeze({
+	cineform: Object.freeze({ container: 'mov', video: 'cfhd', videoEncoder: 'cfhd', pixelFormat: 'yuv422p10le', audioEncoder: null, imageSequence: false }),
 	mp4: Object.freeze({ container: 'mp4', video: 'h264', videoEncoder: 'libx264', pixelFormat: 'yuv420p', audioEncoder: null, imageSequence: false }),
 	webm: Object.freeze({ container: 'webm', video: 'vp9', videoEncoder: 'libvpx-vp9', pixelFormat: 'yuv420p', audioEncoder: null, imageSequence: false }),
 });
@@ -106,6 +107,7 @@ function legacyDescriptor(value: UnifiedOutputAdmission) {
 	const { container } = value.format;
 	if (container === 'mp4' || container === 'webm') return LEGACY_TUPLES[container];
 	const { video } = value.codecs;
+	if (value.version === 13 && container === 'mov') return LEGACY_TUPLES.cineform;
 	if (value.version === 13 && container === 'asf' && (video === 'wmv1' || video === 'wmv2')) return WMV_TUPLES[video];
 	return null;
 }

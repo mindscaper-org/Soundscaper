@@ -22,7 +22,7 @@ export async function resolvePlatformVideoDeliveryEncoder(
 	request: VideoDeliveryEncoderTierRequest & { readonly pictureOnlyMp4?: true },
 ): Promise<VideoDeliveryEncoderDecision> {
 	if (fileService?.isDesktop !== true || isWmvExportFormat(request.format)) return resolveVideoDeliveryEncoderTier(request);
-	if (request.format === 'mov') {
+	if (request.format === 'mov' || request.format === 'cineform') {
 		await assertDesktopVideoExportAvailable(fileService, request.format);
 		return VIDEO_DELIVERY_FFMPEG_ENCODER;
 	}

@@ -248,6 +248,7 @@ Product availability follows each product profile’s command filters and each l
 | IIR Filter | `juce-effect-iir-filter` | — | Effect > JUCE | Soundscaper | Soundscaper local |
 | Identify Speakers | `assistance-task-identify-speakers` | — | Analyze > Speech | Soundscaper, Framescaper | Soundscaper local |
 | Image sequence | `framescaper-import-image-sequence` | — | File | Framescaper | Soundscaper local |
+| Import CineForm as MP4… | `import-cineform` | — | File | Framescaper | Soundscaper local |
 | Import audio | `project-import` | Ctrl+Shift+I | File | Soundscaper, Framescaper | Audacity |
 | Import preset | `action://effects/presets/import` | — | Effect dialog > Presets | Soundscaper | Audacity |
 | Import raw data | `raw-data-import` | — | Tools | Soundscaper, Framescaper | Audacity |

@@ -60,6 +60,23 @@ test('admits bundled AC-3 for MP4 and MOV while WMV retains its WMA audio', () =
 	}
 });
 
+test('CineForm plans keep CFHD MOV distinct from H.264 MOV and admit only the delivery geometry', () => {
+	const input = request();
+	const cineform = { ...input, format: 'cineform', canvas: { ...input.canvas, pixelFormat: 'yuv422p10le' } };
+	const plan = createVideoKeyframeExportPlanV7(cineform);
+	assert.equal(plan.container, 'mov');
+	assert.equal(plan.extension, 'mov');
+	assert.equal(plan.mimeType, 'video/quicktime');
+	assert.deepEqual(plan.codecs, {
+		video: 'cfhd', videoEncoder: 'cfhd', audio: 'pcm_s24le', audioEncoder: 'pcm_s24le', pixelFormat: 'yuv422p10le',
+	});
+	assert.equal(isVideoKeyframeExportPlanV7(JSON.parse(JSON.stringify(plan))), true);
+	assert.equal(isVideoKeyframeExportPlanV7({ ...plan, codecs: { ...plan.codecs, video: 'h264' } }), false);
+	assert.throws(() => createVideoKeyframeExportPlanV7({
+		...cineform, canvas: { ...cineform.canvas, width: 1282 },
+	}), /divisible by 16/u);
+});
+
 test('orders canonical source inputs by first active encounter and represents silent WebM exactly', () => {
 	const plan = createVideoKeyframeExportPlanV7(request({
 		format: 'webm',

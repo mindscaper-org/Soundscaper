@@ -125,11 +125,11 @@ function renderAuthority(request: CreateRequest) {
 		}),
 		codecs: Object.freeze({
 			video: format.videoCodec, videoEncoder: format.videoEncoder,
-			audio: null, audioEncoder: null, pixelFormat: 'yuv420p',
+			audio: null, audioEncoder: null, pixelFormat: format.pixelFormat,
 		}),
 		canvas: Object.freeze({
 			width: canvas.width, height: canvas.height, fit: canvas.fit,
-			pixelFormat: 'yuv420p', backgroundColor: canvas.backgroundColor,
+			pixelFormat: format.pixelFormat, backgroundColor: canvas.backgroundColor,
 		}),
 		quality: request.plan.quality ?? 'balanced',
 		includeAudio: false,

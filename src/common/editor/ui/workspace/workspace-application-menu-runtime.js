@@ -249,6 +249,7 @@ export function createWorkspaceApplicationMenus({
 				importFiles: () => fileService.isDesktop
 					? run(() => openDesktopFiles('media', true, { destination: 'timeline' }))
 					: importInputRef.current?.click(),
+				importCineForm: productId === 'framescaper' && fileService.isDesktop ? () => run(() => openDesktopFiles('cineform', false, { destination: 'timeline' })) : undefined,
 				exportAudio: () => openSurface('export'),
 				openDeliveryQueue: () => openSurface('delivery-queue'),
 				exportLabels: () => openSurface('label-export'),

@@ -44,7 +44,7 @@ function acceptedProjectSuffix(path) {
  */
 export function registerFileCapabilityIpc({
 	channels, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor, pendingOpenProjects,
-	readCapabilities, saves, saveTargets, originalFiles = /** @type {OriginalFileCapabilityService | null} */ (null), sesxMediaSessions = null, windowFor,
+	readCapabilities, saves, saveTargets, originalFiles = /** @type {OriginalFileCapabilityService | null} */ (null), sesxMediaSessions = null, importCineForm = null, windowFor,
 	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null),
 }) {
 	const macroBatchSave = createMacroBatchSaveRequestHandler({ targets: saveTargets, chooseDirectory: async () => {
@@ -54,6 +54,7 @@ export function registerFileCapabilityIpc({
 	async function chooseFiles(event, value) {
 		const owner = ownerFor(event);
 		const choice = validateFileChoice(value);
+		if (choice.purpose === 'cineform' && !importCineForm) throw new Error('Desktop CineForm import is unavailable.');
 		const smokeFilePaths = desktopSmokeProbe.resolveOpenPaths(choice);
 		const result = smokeFilePaths !== null ? { canceled: false, filePaths: smokeFilePaths }
 			: await dialog.showOpenDialog(windowFor(), {
@@ -61,6 +62,14 @@ export function registerFileCapabilityIpc({
 				properties: choice.multiple ? ['openFile', 'multiSelections'] : ['openFile'], filters: choice.filters,
 			});
 		if (result.canceled) return [];
+		if (choice.purpose === 'cineform') {
+			const [path] = result.filePaths;
+			if (!path) return [];
+			if (!acceptsFile('cineform', path)) throw new TypeError('Choose a CineForm MOV file.');
+			if (ownerFor(event) !== owner) return [];
+			const descriptor = await importCineForm(owner, path, media => readCapabilities.registerSelectedRangePath(media.path, { owner, temporary: media }));
+			return [descriptor];
+		}
 		const descriptors = [];
 		try {
 			for (const filePath of result.filePaths) {

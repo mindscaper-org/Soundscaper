@@ -44,6 +44,7 @@
 		"../../desktop/ara-plugin-peer.ts",
 		"../../src/common/editor/ara-contract.ts",
 		"../../desktop/external-media-ipc.ts",
+		"../../desktop/desktop-cineform-import.ts",
 		"../../desktop/application-lifecycle.ts",
 		"../../desktop/windows-store-distribution.ts",
 		"../../desktop/update-installation.ts",

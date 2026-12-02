@@ -9,7 +9,7 @@ import { normalizeExternalMedia } from '../src/common/editor/desktop-external-me
 import type { ScapeArchiveEntry } from '../src/common/scape/archive-envelope.ts';
 
 interface ReadCapabilities {
-	resolveHelperGrant(id: string, options: { owner: object }): Promise<{
+	resolveHelperGrant(id: string, options: { owner: object; persistent?: boolean }): Promise<{
 		path: string; size: number; identity: { dev: number; ino: number };
 	} | null>;
 	registerSelectedRangePath(path: string, options: { owner: object }): Promise<unknown>;
@@ -27,7 +27,7 @@ interface ExternalMediaIpcOptions {
 export function registerExternalMediaIpc(options: ExternalMediaIpcOptions): void {
 	const { readCapabilities, ownerFor, channels, handle, acceptsFile } = options;
 	handle(channels.captureExternalMedia, async (event, value) => {
-		const grant = await readCapabilities.resolveHelperGrant(readId(value), { owner: ownerFor(event) });
+		const grant = await readCapabilities.resolveHelperGrant(readId(value), { owner: ownerFor(event), persistent: true });
 		if (!grant || !acceptsFile('media', grant.path)) return null;
 		return Buffer.from(JSON.stringify({ version: 1, path: grant.path })).toString('base64');
 	});

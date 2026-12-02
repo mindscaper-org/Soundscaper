@@ -16,6 +16,10 @@ export async function registerDesktopVideoCodecs(options) {
 		preferences: options.externalFfmpegPreferences,
 		environment: options.environment, platform: options.platform ?? process.platform,
 	});
+	const cineform = modules.createDesktopCineFormImporter?.({
+		scratchRoot: resolve(options.userDataPath, 'desktop-video-codecs'),
+		preferences: options.externalFfmpegPreferences, environment: options.environment,
+	});
 	const ipc = modules.registerDesktopVideoCodecMainIpc({
 		channels: Object.freeze(Object.fromEntries(CHANNEL_FIELDS.map((field) => [
 			field, options.channels[field],
@@ -28,11 +32,15 @@ export async function registerDesktopVideoCodecs(options) {
 	let disposal = null;
 	return Object.freeze({
 		capabilities: () => service.capabilities(),
-		revokeOwner(owner) { return ipc.revokeOwner(owner); },
+		importCineForm: cineform?.import,
+		async revokeOwner(owner) {
+			await cineform?.revokeOwner(owner);
+			return ipc.revokeOwner(owner);
+		},
 		dispose() {
 			if (disposal !== null) return disposal;
 			ipc.dispose();
-			try { disposal = Promise.resolve(service.dispose()).then(() => undefined); }
+			try { disposal = Promise.all([service.dispose(), cineform?.dispose()]).then(() => undefined); }
 			catch (error) { disposal = Promise.reject(error); }
 			return disposal;
 		},
@@ -46,13 +54,15 @@ const CHANNEL_FIELDS = Object.freeze([
 ]);
 
 async function loadRuntimeModules() {
-	const [service, ipc] = await Promise.all([
+	const [service, ipc, cineform] = await Promise.all([
 		import('./project-library-runtime/desktop/external-ffmpeg-video-operation-service.js'),
 		import('./project-library-runtime/desktop/desktop-video-codec-main-ipc.js'),
+		import('./project-library-runtime/desktop/desktop-cineform-import.js'),
 	]);
 	return Object.freeze({
 		createExternalFfmpegVideoOperationService: service.createExternalFfmpegVideoOperationService,
 		registerDesktopVideoCodecMainIpc: ipc.registerDesktopVideoCodecMainIpc,
+		createDesktopCineFormImporter: cineform.createDesktopCineFormImporter,
 	});
 }
 
