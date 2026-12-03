@@ -871,11 +871,6 @@
       "count": 1
     }
   },
-  "src/common/site/App.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/common/transfer/cross-product-handoff-provenance.ts": {
     "no-control-regex": {
       "count": 1

@@ -8,6 +8,7 @@ import StaleBuildDialog from './StaleBuildDialog.jsx';
 import { applyDocumentTheme } from './document-theme.js';
 import { EditorStartupProgress } from './EditorStartupProgress.tsx';
 import { editorStartupProgress } from './editor-startup-progress.ts';
+import { INITIAL_LOAD_PROGRESS_SELECTOR } from './application-ready-scheduler.js';
 import { useSiteCopy } from './use-site-copy.js';
 import './site.css';
 
@@ -24,7 +25,7 @@ const EditorBootstrap = __SCAPE_PRODUCT__ === 'framescaper'
 const PrivacyPolicyRoute = lazyEditorModule(() => import('../editor/ui/PrivacyPolicyRoute.tsx'));
 
 export default function App({ route }) {
-	const { desktop, direction, embedded, locale, productId } = route;
+	const { desktop, embedded, locale, productId } = route;
 	const copy = useSiteCopy(locale);
 	if (route.privacyPolicy) {
 		return <>
@@ -67,7 +68,7 @@ export function applyDocumentRoute(route) {
 	// machine translation included; only a template served for another locale
 	// (the development server, the origin root) needs the bundled label.
 	if (root.lang !== route.locale) {
-		document.querySelector('[data-initial-load-progress]')?.setAttribute(
+		document.querySelector(INITIAL_LOAD_PROGRESS_SELECTOR)?.setAttribute(
 			'aria-label', bundledSiteCopyForLocale(route.locale).loading,
 		);
 	}

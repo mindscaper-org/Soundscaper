@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 export const APPLICATION_READY_EVENT = 'scape:application-ready';
+export const INITIAL_LOAD_PROGRESS_SELECTOR = '[data-initial-load-progress]';
 export const APPLICATION_READY_SELECTOR =
 	'[data-audio-editor-bound="true"], [data-privacy-policy-dialog="true"], '
 	+ '[data-stale-build-overlay], [role="alert"], [role="alertdialog"]';
