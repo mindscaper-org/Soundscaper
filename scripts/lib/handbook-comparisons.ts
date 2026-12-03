@@ -54,7 +54,9 @@ function comparisonTables(lines: string[]): ComparisonTable[] {
 }
 
 function productName(header: string): string {
-	return header.split(BREAK).join(' ').replace(/<[^>]+>/gu, '').replace(/\s+/gu, ' ').trim();
+	const name = header.split(BREAK).join(' ');
+	if (/[<>]/u.test(name)) throw new Error('Comparison product headers must be plain text with optional line breaks.');
+	return name.replace(/\s+/gu, ' ').trim();
 }
 
 function counterparts(headers: string[], desktop: number): Counterpart[] {

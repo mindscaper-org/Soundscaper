@@ -41,7 +41,7 @@ test('ordinary downloads and permanent release errors keep their original respon
 });
 
 test('a builder toolset tag with an unescaped at sign matches the encoded GitHub asset URL', async () => {
-	const builderUrl = url.replace('%40', '@');
+	const builderUrl = 'https://github.com/fixture/tools/releases/download/tool@1.0/archive.tar.gz';
 	const fetchImpl: typeof fetch = async input => {
 		const address = String(input);
 		if (address === builderUrl) return new Response(null, { status: 504 });

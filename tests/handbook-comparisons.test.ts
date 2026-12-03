@@ -72,6 +72,13 @@ test('source edits regenerate all affected pages and reviewed version changes ke
 	}
 });
 
+test('comparison product headers accept line breaks and reject other HTML markup', () => {
+	const alternateBreak = fixture.replaceAll('Other Editor<br>2.0', 'Other Editor<BR />2.0');
+	assert.match(renderComparisonDocuments(alternateBreak).get('soundscaper-vs-other-editor.md')!, /title: "Soundscaper vs Other Editor 2\.0"/u);
+	const formattedName = fixture.replaceAll('Other Editor<br>2.0', '<strong>Other Editor</strong><br>2.0');
+	assert.throws(() => renderComparisonDocuments(formattedName), /plain text with optional line breaks/u);
+});
+
 test('ambiguous or malformed source tables fail instead of publishing the wrong comparison', () => {
 	assert.throws(() => renderComparisonDocuments('No comparison tables.'), /comparison table/iu);
 	assert.throws(() => renderComparisonDocuments(fixture.replaceAll('Soundscaper<br>Desktop', 'Something else')), /Soundscaper Desktop/u);
