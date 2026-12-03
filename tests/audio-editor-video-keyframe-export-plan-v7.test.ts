@@ -7,6 +7,7 @@ import {
 	assertVideoKeyframeExportPlanV7,
 	createVideoKeyframeExportPlanV7,
 	isVideoKeyframeExportPlanV7,
+	type VideoKeyframeExportPlanFormatV7,
 } from '../src/common/editor/video-keyframe-export-plan-v7.ts';
 
 test('creates a recursively frozen exact MP4 plan that survives detached JSON admission', () => {
@@ -189,7 +190,7 @@ interface RequestOverrides {
 	readonly activeSourceIds?: string[];
 	readonly durationFrames?: number;
 	readonly fit?: 'contain' | 'cover' | 'stretch';
-	readonly format?: 'mp4' | 'webm';
+	readonly format?: VideoKeyframeExportPlanFormatV7;
 	readonly frameRate?: Readonly<{ num: number; den: number }>;
 	readonly includeAudio?: boolean;
 	readonly referenceClipId?: string | null;
