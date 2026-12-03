@@ -160,7 +160,12 @@ async function historyAvailable(page, editor, copy, expected) {
 	if (expected) await expect(undo).toBeEnabled(); else await expect(undo).toBeDisabled(); await page.keyboard.press('Escape'); await expect(menu).toBeHidden();
 }
 async function save(page, editor, copy, fixture, projectId, predicate, revision) {
-	await chooseCommandAction(page, editor, copy.fileMenu, copy.saveProject);
+	// The native recovery write precedes the browser's file download.
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		chooseCommandAction(page, editor, copy.fileMenu, copy.saveProject),
+	]);
+	expect(await download.failure()).toBeNull();
 	await expect.poll(async () => { const value = await fixture.scalar(page, projectId); return predicate(value) && value.revision > revision; }).toBe(true);
 	await resumed(editor);
 }

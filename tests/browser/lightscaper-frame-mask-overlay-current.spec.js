@@ -253,7 +253,12 @@ async function historyAvailable(f, expected) {
 	if (expected) await expect(undo).toBeEnabled(); else await expect(undo).toBeDisabled(); await f.framePage.keyboard.press('Escape'); await expect(menu).toBeHidden();
 }
 async function save(f, predicate, revision) {
-	await chooseCommandAction(f.framePage, f.editor, f.copy.fileMenu, f.copy.saveProject);
+	// The native recovery write precedes the browser's file download.
+	const [download] = await Promise.all([
+		f.framePage.waitForEvent('download'),
+		chooseCommandAction(f.framePage, f.editor, f.copy.fileMenu, f.copy.saveProject),
+	]);
+	expect(await download.failure()).toBeNull();
 	await expect.poll(async () => { const value = await f.scalar(); return predicate(value) && value.revision > revision; }).toBe(true); await resumed(f.editor);
 }
 function outputOperation(develop, maskId) { const graph = develop.masks.find(graph => graph.id === maskId); return graph.nodes.find(node => node.id === graph.outputNodeId).operation ?? null; }
