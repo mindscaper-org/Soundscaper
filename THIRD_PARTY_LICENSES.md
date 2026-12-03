@@ -1,5 +1,12 @@
 # Third-party browser runtime notices
 
+## ReCycle audio import
+
+The shared ReCycle import worker includes a read-only build of VelociLoops
+commit `f77609ec70b7bb6db362ba97030bd9703539fa01` under the
+[Unlicense](LICENSES/VelociLoops-Unlicense.txt). The [decoder notice](src/common/editor/rex/NOTICE.md)
+links the source pins, build recipe, and payload verification.
+
 ## Basic Pitch music transcription
 
 Spotify Basic Pitch supplies the optional instrument-agnostic polyphonic

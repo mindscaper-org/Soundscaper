@@ -4,6 +4,7 @@
 
 import { publishedCopyFor } from '../../shared/presentation-localization.ts'; import type { sourcePcmBytes } from '../../source/source-audio.ts';
 import { scaleSampleFrame } from '../../../timeline-time.ts';
+import { REX_LOOP_EXTENSION } from '../../../rex/rex-loop-metadata.ts';
 import { createWaveformPeakBuilder } from '../../../waveform-peak-builder.ts';
 import { admitAudioImportChannelCount } from './audio-import-channel-admission.ts';
 import type { EditorProjectToken } from '../../shared/lifecycle.ts';
@@ -151,7 +152,8 @@ export function createIncrementalPcmImporter(runtime: IncrementalPcmImportRuntim
 				originalSampleRate: descriptor.sampleRate,
 				contentSha256: contentIdentity.contentSha256,
 				byteLength: contentIdentity.byteLength,
-				...((wavMetadata.sourceBext || wavMetadata.sourceIxml || wavMetadata.sourceCart || wavMetadata.sourceAdm) ? { opaqueExtensions: {
+				...((wavMetadata.sourceBext || wavMetadata.sourceIxml || wavMetadata.sourceCart || wavMetadata.sourceAdm || descriptor.rexLoop) ? { opaqueExtensions: {
+					...(descriptor.rexLoop ? { [REX_LOOP_EXTENSION]: descriptor.rexLoop } : {}),
 					...(wavMetadata.sourceBext ? { bext: wavMetadata.sourceBext } : {}),
 					...(wavMetadata.sourceIxml ? { ixml: wavMetadata.sourceIxml } : {}),
 					...(wavMetadata.sourceCart ? { cart: wavMetadata.sourceCart } : {}),

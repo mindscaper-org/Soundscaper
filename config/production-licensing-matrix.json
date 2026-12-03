@@ -626,6 +626,15 @@
 			"evidence": ["src/common/editor/wavpack/source-manifest.json", "src/common/editor/wavpack/NOTICE.md", "src/common/editor/desktop-wavpack-codec-profile.ts", "src/common/editor/controller/export/internal/desktop-audio-export-capability.ts", "scripts/audit-wavpack-wasm.mjs", "scripts/lib/wasm-binary-inspection.mjs", "scripts/lib/desktop-bundled-wavpack-runtime.mjs", "desktop/bundled-wavpack-audio-codec-runtime.ts", "desktop/bundled-wavpack-stream.ts", "desktop/desktop-audio-codec-registration.mjs", "tests/audio-editor-wavpack.test.js", "tests/audio-editor-desktop-export-capability.test.ts", "tests/audio-editor-desktop-export-codec-model.test.ts", "tests/audio-editor-desktop-export-dialog-capability.test.js", "tests/desktop-bundled-wavpack-audio-codec-runtime.test.ts", "tests/desktop-audio-codec-runtime-staging.test.js", "docs/architecture/desktop-codec-providers.md", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
+			"id": "recycle-rex-import-wasm",
+			"status": "documented",
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
+			"provenanceKind": "pinned-in-tree-read-only-wasm-import-worker",
+			"upstream": "VelociLoops commit f77609ec70b7bb6db362ba97030bd9703539fa01",
+			"license": "Unlicense",
+			"evidence": ["src/common/editor/rex/source-manifest.json", "src/common/editor/rex/NOTICE.md", "LICENSES/VelociLoops-Unlicense.txt", "scripts/build-rex-wasm.mjs", "tests/audio-editor-rex-import.test.ts", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
 			"id": "reviewed-effect-utility-gain-wasm",
 			"status": "documented",
 			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],

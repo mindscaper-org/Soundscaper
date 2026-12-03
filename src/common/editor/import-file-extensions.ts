@@ -11,9 +11,17 @@ export const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
 	'.thd': 'audio/vnd.dolby.mlp', '.truehd': 'audio/vnd.dolby.mlp',
 });
 
+export const REX_AUDIO_IMPORT_FILE_EXTENSIONS = Object.freeze(['.rcy', '.rex', '.rex2', '.rx2']);
+const REX_SUFFIXES: ReadonlySet<string> = new Set(REX_AUDIO_IMPORT_FILE_EXTENSIONS);
+
+export function isRexImportFileName(value: unknown): boolean {
+	return typeof value === 'string' && REX_SUFFIXES.has(value.slice(value.lastIndexOf('.')).toLowerCase());
+}
+
 /** Workspace import identities shared by core admission and UI choosers. */
 export const IMPORT_FILE_EXTENSIONS = Object.freeze([
 	...Object.keys(LEGACY_AUDIO_IMPORT_FILE_TYPES),
+	...REX_AUDIO_IMPORT_FILE_EXTENSIONS,
 	'.aac', '.aif', '.aifc', '.aiff', '.ape', '.au', '.bw64', '.bwf', '.dts', '.dtshd', '.flac', '.iff',
 	'.m4a', '.m4v', '.mka', '.mov', '.mp2', '.mp3', '.mp4', '.oga', '.ogg', '.opus', '.paf', '.rf64',
 	'.sbc', '.sds', '.sf', '.snd', '.sph', '.spx', '.tta', '.voc', '.w64', '.wav', '.wave', '.wavpack', '.wb+', '.webm', '.wma', '.wv',
