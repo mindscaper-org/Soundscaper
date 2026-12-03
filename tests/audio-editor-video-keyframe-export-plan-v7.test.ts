@@ -85,6 +85,15 @@ test('the keyed plan rejects legacy pictures the H.263+ and RV20 bitstreams cann
 	}
 });
 
+test('RealVideo 1.0 refuses partial macroblock extents before rendering', () => {
+	const input = request({ format: 'rv10', includeAudio: false });
+	for (const dimensions of [{ width: 66, height: 48 }, { width: 64, height: 46 }]) {
+		assert.throws(() => createVideoKeyframeExportPlanV7({
+			...input, canvas: { ...input.canvas, ...dimensions },
+		}), /divisible by 16/u);
+	}
+});
+
 test('H.263+ delivery rejects a cadence its picture clock would silently quantize', () => {
 	assert.throws(() => createVideoKeyframeExportPlanV7(request({
 		format: 'h263plus', frameRate: { num: 23, den: 1 }, includeAudio: false,

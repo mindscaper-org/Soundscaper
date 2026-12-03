@@ -65,6 +65,9 @@ export function assertLegacyVideoDeliveryGeometry(format: LegacyVideoDelivery, {
 	if ((format === 'h263plus' || format === 'rv20') && (width % 4 !== 0 || height % 4 !== 0)) {
 		throw new RangeError('H.263+ and RealVideo G2 require dimensions divisible by four.');
 	}
+	if (format === 'rv10' && (width % 16 !== 0 || height % 16 !== 0)) {
+		throw new RangeError('RealVideo 1.0 requires dimensions divisible by 16.');
+	}
 	if (format === 'h263plus' && ![1000, 1001].some(base => {
 		const divisor = (1_800_000 * den) / (base * num);
 		return Number.isInteger(divisor) && divisor >= 1 && divisor <= 127;
