@@ -9,6 +9,7 @@ import { TextInput } from '@soundscaper/design-system/TextInput';
 import { isFloatingPointExportSampleFormat, MEDIA_EXPORT_FORMATS, mediaExportDefaultBitRate } from '../../media-export.js';
 import { resolveSelectionRange } from '../../selection-range.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
+import { EXPORT_CODEC_OPTION_COPY } from '../../../i18n/export-codec-option-copy.ts';
 import { EXPORT_FORMAT_TOOLTIP_COPY } from '../../../i18n/export-format-tooltip-copy.ts';
 import { useTranslationScope } from '../use-translation-scope.ts';
 import { useAudioEditorTelemetrySelector } from '../DesignSystemRuntime.jsx';
@@ -66,10 +67,12 @@ import {
 import { samePresetParams } from './effect-helpers.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
 export function ExportDialog({
-	isOpen, controller, snapshot, copy, productId, fileService, locale = snapshot.locale, onClose,
+	isOpen, controller, snapshot, copy: editorCopy, productId, fileService, locale = snapshot.locale, onClose,
 	clipExportRequest = /** @type {Readonly<{ projectSession: string, range: import('../../clip-content-range.ts').ClipContentRange }> | null} */ (null),
 }) {
-	const formatDescriptions = useTranslationScope('menuTooltips', EXPORT_FORMAT_TOOLTIP_COPY, locale, copy);
+	const formatDescriptions = useTranslationScope('menuTooltips', EXPORT_FORMAT_TOOLTIP_COPY, locale, editorCopy);
+	const codecCopy = useTranslationScope('exportCodecOptions', EXPORT_CODEC_OPTION_COPY, locale, editorCopy);
+	const copy = useMemo(() => ({ ...editorCopy, ...codecCopy }), [editorCopy, codecCopy]);
 	const exportProgress = useAudioEditorTelemetrySelector(controller, (telemetry) => telemetry.taskProgress?.kind === 'export' ? telemetry.taskProgress.value : telemetry.exportProgress);
 	const [metadataOpen, setMetadataOpen] = useState(false);
 	const [metadataTab, setMetadataTab] = useState('general');

@@ -18,13 +18,15 @@ export function loadCommunityTranslationInventory(): Promise<CommunityTranslatio
 		import('../dialogs/nyquist-bundled-control-copy.ts'),
 		import('../../../i18n/editor-acx-compliance-copy.ts'),
 		import('../../../i18n/export-format-tooltip-copy.ts'),
-	]).then(([freesound, audiocom, nyquist, acx, exportFormats]) => {
+		import('../../../i18n/export-codec-option-copy.ts'),
+	]).then(([freesound, audiocom, nyquist, acx, exportFormats, exportCodecs]) => {
 		const owners = [
 			{ owner: 'freesoundAttribution', en: freesound.FREESOUND_ATTRIBUTION_ENGLISH_COPY },
 			{ owner: 'audiocom', en: audiocom.AUDIOCOM_COPY_BY_LOCALE.en },
 			{ owner: 'nyquistBundled', en: nyquist.NYQUIST_BUNDLED_CONTROL_COPY },
 			{ owner: 'acxCompliance', en: acx.ACX_COMPLIANCE_COPY },
 			{ owner: 'menuTooltips', en: exportFormats.EXPORT_FORMAT_TOOLTIP_COPY },
+			{ owner: 'exportCodecOptions', en: exportCodecs.EXPORT_CODEC_OPTION_COPY },
 		];
 		const english: Record<string, string> = { ...EDITOR_ENGLISH_COPY };
 		const metadata: Record<string, EditorCopyMetadata> = { ...getEditorCopyMetadata() };

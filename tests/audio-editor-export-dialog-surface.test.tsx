@@ -61,6 +61,17 @@ test('MP2 and AAC mode selections build requests for the chosen encoding', async
 	}
 });
 
+test('the export dialog displays a scoped codec label from the translation preview', async () => {
+	const fixture = await mountedExportDialog({ copy: { 'ui.exportCodecOptions.exportAacMode': 'Mode AAC' } });
+	try {
+		await fixture.chooseFormat('AAC');
+		const field = elementByTag(fixture.dom.one('[data-export-field="codecMode"]'), 'button');
+		assert.equal(field.getAttribute('aria-label'), 'Mode AAC: AAC-LC / M4A');
+	} finally {
+		await fixture.unmount();
+	}
+});
+
 test('Telephony offers the G-series codecs and keeps G.711 reachable under WAV', async () => {
 	const fixture = await mountedExportDialog();
 	try {

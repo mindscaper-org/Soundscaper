@@ -234,7 +234,6 @@ export const COPY_BY_LOCALE = deepFreeze({
 		metadataValueColumn: 'Value',
 		exportSection: 'Export',
 		wmaStandard: 'WMA Standard',
-		heAacM4a: 'HE-AAC v1 / M4A',
 		audioOptionsSection: 'Audio options',
 		videoOptionsSection: 'Video options',
 		videoAudioCodec: 'Audio codec',

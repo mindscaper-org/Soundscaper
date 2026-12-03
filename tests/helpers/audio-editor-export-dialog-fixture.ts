@@ -13,6 +13,7 @@ import {
 const SAMPLE_RATE = 48_000;
 
 interface ExportDialogFixtureOptions {
+	readonly copy?: Readonly<Record<string, string>>;
 	readonly productId?: string;
 	readonly sampleRate?: number;
 	readonly metadata?: Readonly<Record<string, unknown>>;
@@ -53,7 +54,7 @@ export async function mountedExportDialog(options: ExportDialogFixtureOptions = 
 				masteringSequences: { sequences: options.masteringSequences ?? [] },
 				project,
 			},
-			copy: ENGLISH_COPY,
+			copy: { ...ENGLISH_COPY, ...options.copy },
 			productId: options.productId ?? 'soundscaper',
 			fileService: { isDesktop: false },
 			onClose: () => undefined,
