@@ -7,6 +7,8 @@ import { buildDesktopAudioFfmpegPlan, deriveDesktopAudioFfmpegCapabilityTuple } 
 import { parseDesktopAudioFfmpegWaveOutput } from '../desktop/desktop-audio-ffmpeg-wave-output.ts';
 import { decodeBrowserMatroskaAudio } from '../src/common/editor/browser-matroska-audio.ts';
 import { createDesktopAudioCodecRuntime } from '../src/common/editor/desktop-audio-codec-runtime.ts';
+import { identifyDesktopAudioInput } from '../src/common/editor/desktop-audio-input-format.ts';
+import { isMatroskaAudioImportCandidate } from '../src/common/editor/matroska-audio-tracks.ts';
 import { inspectStreamedAudioImportFile } from '../src/common/editor/streamed-audio-content-admission.ts';
 import { decodeMatroskaFixtureWithFfmpeg, matroskaAudioImportFixtures } from './helpers/matroska-audio-import-fixture.ts';
 
@@ -52,6 +54,31 @@ test('the desktop renderer sends genuine MKA to the generic import-only profile'
 test('a platform codec MIME type cannot bypass the Matroska import route', async () => {
 	const { mp3 } = await matroskaAudioImportFixtures();
 	assert.equal(await inspectStreamedAudioImportFile(new File([mp3], mp3.name, { type: 'audio/mpeg' })), false);
+});
+
+test('audio-only MKV reaches the same selected-track audio path as MKA', async () => {
+	const { defaultPcm } = await matroskaAudioImportFixtures();
+	const file = new File([defaultPcm], 'recording.mkv', { type: 'video/x-matroska' });
+	assert.equal(isMatroskaAudioImportCandidate(file), true);
+	assert.equal(identifyDesktopAudioInput(file, new Uint8Array(await file.arrayBuffer()), undefined), 'matroska');
+});
+
+test('the desktop compressed import identifies Matroska downloads without a format suffix', async () => {
+	const { defaultPcm } = await matroskaAudioImportFixtures();
+	const file = new File([defaultPcm], 'recording.bin', { type: 'application/octet-stream' });
+	assert.equal(identifyDesktopAudioInput(file, new Uint8Array(await file.arrayBuffer()), undefined), 'matroska');
+});
+
+test('a disabled alternative track prevents whole-file native decoding from bypassing the selected track', async () => {
+	const { alternateAc3 } = await matroskaAudioImportFixtures();
+	const bytes = Buffer.from(await alternateAc3.arrayBuffer());
+	const lacing = bytes.indexOf(Buffer.from([0x9c, 0x81, 0x00]));
+	assert.ok(lacing > 0 && lacing < bytes.indexOf('A_PCM'));
+	bytes[lacing] = 0xb9; // Replace FlagLacing=0 with FlagEnabled=0 on the first track.
+	const file = new File([bytes], alternateAc3.name);
+	await assert.rejects(decodeBrowserMatroskaAudio(file, {
+		decodeNative() { assert.fail('Native decoding cannot be pinned to the enabled AC-3 track.'); },
+	}), /cannot decode the selected Matroska audio codec/u);
 });
 
 test('a single Matroska track can fall back to the native decoder at the source rate', async () => {

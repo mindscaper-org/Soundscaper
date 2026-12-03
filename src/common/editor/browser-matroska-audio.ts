@@ -57,7 +57,7 @@ export async function decodeBrowserMatroskaAudio<Native = never>(file: Blob, opt
 			if (config && preferReviewedAudioImportDecoder(codec, config)) track.getDecoderConfig = () => Promise.resolve(config);
 		}
 		const canDecode = await track.canDecode();
-		if (decodeNative && tracks.length === 1 && (!canDecode || minimumBytes > MAXIMUM_PCM_BYTES)) {
+		if (decodeNative && headers?.length === 1 && (!canDecode || minimumBytes > MAXIMUM_PCM_BYTES)) {
 			const nativeRate = codec === 'aac' && await track.getCodecParameterString() !== 'mp4a.40.2' ? null : rate;
 			const encoded = await raceAbortableRead(() => file.arrayBuffer(), signal);
 			const native = await raceAbortableRead(() => decodeNative(encoded, nativeRate), signal);

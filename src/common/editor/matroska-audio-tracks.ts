@@ -14,8 +14,8 @@ interface MatroskaAudioTrack {
 }
 
 export function isMatroskaAudioImportCandidate(file: unknown): file is Blob {
-	return file instanceof Blob && (('name' in file && typeof file.name === 'string' && /\.mka$/iu.test(file.name))
-		|| /^audio\/(?:x-)?matroska(?:;|$)/iu.test(file.type));
+	return file instanceof Blob && (('name' in file && typeof file.name === 'string' && /\.mk[av]$/iu.test(file.name))
+		|| /^(?:audio|video)\/(?:x-)?matroska(?:;|$)/iu.test(file.type));
 }
 
 /** Opus presents 48 kHz PCM. Its optional input-rate field is not a decode clock. */

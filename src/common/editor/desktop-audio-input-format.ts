@@ -4,6 +4,7 @@ import { canonicalMediaExportFormat } from './media-export.js';
 import { amrStorageFormat } from './amr/amr-storage.ts';
 import { readAc3Syncframe } from './ac3/ac3-syncframes.ts';
 import { inspectDtsStorageFormat } from './dts-audio-sample-rate.ts';
+import { inspectMatroskaAudioTracks, MATROSKA_TRACK_HEADER_PREFIX_BYTES } from './matroska-audio-tracks.ts';
 
 const MIME_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
 	'audio/amr': 'amr-nb', 'audio/amr-wb': 'amr-wb', 'audio/amr-wb+': 'amr-wbplus-core',
@@ -12,11 +13,12 @@ const MIME_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.
 	'audio/opus': 'opus', 'audio/wavpack': 'wavpack', 'audio/x-wavpack': 'wavpack',
 	'audio/mp4': 'aac-m4a', 'audio/aac': 'aac-m4a',
 	'audio/x-ms-wma': 'wma', 'audio/x-matroska': 'matroska', 'audio/matroska': 'matroska',
+	'video/x-matroska': 'matroska', 'video/matroska': 'matroska',
 });
 const EXTENSION_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
 	flac: 'flac', mp3: 'mp3', ogg: 'ogg-vorbis', oga: 'ogg-vorbis', opus: 'opus',
 	wv: 'wavpack', wavpack: 'wavpack', mp2: 'mp2', aac: 'aac-m4a', m4a: 'aac-m4a', mp4: 'aac-m4a',
-	amr: 'amr-nb', awb: 'amr-wb', 'wb+': 'amr-wbplus-core', ac3: 'ac3', mka: 'matroska', wma: 'wma',
+	amr: 'amr-nb', awb: 'amr-wb', 'wb+': 'amr-wbplus-core', ac3: 'ac3', mka: 'matroska', mkv: 'matroska', wma: 'wma',
 });
 
 export function identifyDesktopAudioInput(file: Blob | ArrayBuffer | ArrayBufferView, bytes: Uint8Array,
@@ -29,6 +31,7 @@ export function identifyDesktopAudioInput(file: Blob | ArrayBuffer | ArrayBuffer
 	const amr = amrStorageFormat(bytes);
 	if (amr) return amr;
 	const signature = signatureFormat(bytes);
+	if (signature === 'matroska') return signature;
 	if ((extension === 'ogg' || extension === 'oga') && signature === 'opus') return signature;
 	if (extension && EXTENSION_FORMATS[extension]) return EXTENSION_FORMATS[extension];
 	if (signature !== null) return signature;
@@ -38,6 +41,7 @@ export function identifyDesktopAudioInput(file: Blob | ArrayBuffer | ArrayBuffer
 }
 
 function signatureFormat(bytes: Uint8Array): DesktopAudioDecodeFormat | null {
+	if (inspectMatroskaAudioTracks(bytes.subarray(0, MATROSKA_TRACK_HEADER_PREFIX_BYTES))?.length) return 'matroska';
 	const dts = inspectDtsStorageFormat(bytes);
 	if (dts) return dts;
 	if (readAc3Syncframe(bytes)) return 'ac3';

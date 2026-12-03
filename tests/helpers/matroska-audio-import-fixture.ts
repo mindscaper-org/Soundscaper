@@ -59,6 +59,9 @@ async function createFixtures() {
 		defaultPcm: generate('Default PCM.mka', [...sine(440, 44_100), ...sine(880, 96_000),
 			'-map', '0:a:0', '-map', '1:a:0', '-c:a:0', 'libmp3lame', '-c:a:1', 'pcm_s24le',
 			'-disposition:a:0', '0', '-disposition:a:1', 'default']),
+		alternateAc3: generate('Default AC3.mka', [...sine(440, 48_000), ...sine(880, 48_000),
+			'-map', '0:a:0', '-map', '1:a:0', '-c:a:0', 'pcm_s24le', '-c:a:1', 'ac3',
+			'-disposition:a:0', '0', '-disposition:a:1', 'default']),
 	};
 }
 
