@@ -14,6 +14,7 @@ import {
 	registerAudioEditorHooks,
 	waitForEditor,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test.describe('folder mute delivery', () => {
 	registerAudioEditorHooks();
@@ -64,7 +65,7 @@ test.describe('folder mute delivery', () => {
 
 async function exportWavRms(page, editor) {
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '24-bit PCM');
 	const link = dialog.locator('[data-export-download]');
 	const previousHref = await link.getAttribute('href') || '';

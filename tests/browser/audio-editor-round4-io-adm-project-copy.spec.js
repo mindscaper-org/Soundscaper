@@ -3,10 +3,11 @@
 import { expect, test, monoTone } from './audio-editor-test-fixtures.js';
 import { changeWorkingProjectAfterArchiveSave } from './helpers/scape-archive-collision.typecheck.ts';
 import {
-	bootEditor, chooseCommandAction, chooseDropdown, chooseExportProjectFileAction, chooseFileAction, chooseNestedCommandAction,
+	bootEditor, chooseCommandAction, chooseExportProjectFileAction, chooseFileAction, chooseNestedCommandAction,
 	closeDialog, closeWorkspacePanel, disableNativeSavePicker, downloadBytes, importFiles,
 	openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 for (const mode of ['duplicate', 'archive copy']) {
 	test(`an unchanged ${mode} of a pristine ADM project remains exportable`, async ({ page }) => {
@@ -26,7 +27,7 @@ for (const mode of ['duplicate', 'archive copy']) {
 		await metadata.getByRole('button', { name: 'Enable ADM', exact: true }).click();
 		await closeWorkspacePanel(editor, 'metadata');
 		let dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+		await chooseExportFormat(page, dialog, 'BW64 / ADM');
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const download = dialog.locator('[data-export-download]');
 		await expect(download).toBeVisible({ timeout: 20_000 });
@@ -37,7 +38,7 @@ for (const mode of ['duplicate', 'archive copy']) {
 		await importFiles(editor, [{ name: 'pristine-programme.wav', mimeType: 'audio/wav', buffer: Buffer.from(bytes) }]);
 		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 		dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+		await chooseExportFormat(page, dialog, 'BW64 / ADM');
 		await clearAdditionalTitle(page, dialog);
 		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
@@ -50,7 +51,7 @@ for (const mode of ['duplicate', 'archive copy']) {
 		await expect(editor.locator('[data-project-name]')).toContainText('copy');
 		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 		dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+		await chooseExportFormat(page, dialog, 'BW64 / ADM');
 		await clearAdditionalTitle(page, dialog);
 		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();

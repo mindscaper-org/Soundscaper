@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseFileAction, chooseNestedCommandAction, chooseDropdown, closeDialog, collectClientErrors, openExportDialog, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseFileAction, chooseNestedCommandAction, closeDialog, collectClientErrors, openExportDialog, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { installLinkedAudioBridge } from './helpers/linked-audio-relink-fixture.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 import { SOUNDSCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
@@ -65,7 +66,7 @@ test('Undo keeps the linked recording behind a deleted snapshot after twenty sav
 	expect(await page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.released)).toEqual([]);
 	const previousExports = await page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.exports.length);
 	const output = await openExportDialog(page, editor);
-	await chooseDropdown(page, output.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, output, 'WAV');
 	await output.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.exports.length)).toBe(previousExports + 1);
 	await closeDialog(output);

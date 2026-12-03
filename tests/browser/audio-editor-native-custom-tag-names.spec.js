@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseDropdown, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { bootEditor, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { legacyAupFiles } from '../helpers/more200-legacy-aup-file.ts';
 
 for (const key of ['SOURCE MEDIUM']) test(`native custom metadata name remains exportable: ${key}`, async ({ page }) => {
@@ -16,7 +17,7 @@ for (const key of ['SOURCE MEDIUM']) test(`native custom metadata name remains e
 	await expect(editor.locator('[data-track-row] .track-control-panel__track-name-text').filter({ hasText: /^Voix 日本語 🎙$/u })).toHaveCount(1);
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = dialog.locator('[data-export-download]'); await expect(link).toBeVisible();
 	const bytes = await readDownloadBytes(page, link);

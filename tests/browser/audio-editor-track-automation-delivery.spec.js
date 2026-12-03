@@ -3,7 +3,7 @@
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor,
-	chooseDropdown,
+
 	clipByName,
 	collectClientErrors,
 	disableNativeSavePicker,
@@ -13,6 +13,7 @@ import {
 	registerAudioEditorHooks,
 	waitForEditor,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 
 const TONE_AMPLITUDE = 0.25;
@@ -64,7 +65,7 @@ test.describe('Soundscaper track automation delivery', () => {
 		await expect(points.last()).toHaveAttribute('aria-valuenow', String(RAMP_END_GAIN));
 
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, dialog, 'WAV');
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const download = dialog.locator('[data-export-download]');
 		await expect(download).toBeVisible({ timeout: 20_000 });

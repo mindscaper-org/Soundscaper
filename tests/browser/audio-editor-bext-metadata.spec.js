@@ -2,7 +2,7 @@ import { expect, monoTone, test } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor,
 	chooseCommandAction,
-	chooseDropdown,
+
 	closeWorkspacePanel,
 	collectClientErrors,
 	commitInput,
@@ -14,6 +14,7 @@ import {
 	registerAudioEditorHooks,
 	waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test.describe('Broadcast WAV metadata UI', () => {
 	registerAudioEditorHooks();
@@ -58,7 +59,7 @@ test.describe('Broadcast WAV metadata UI', () => {
 		await test.step('keeps Broadcast WAV BEXT export overrides transient', async () => {
 			await importFiles(editor, [monoTone]);
 			let dialog = await openExportDialog(page, editor);
-			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+			await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 			await expect(dialog.locator('[data-export-channel-option="stereo"] input')).toBeChecked();
 			await dialog.getByRole('button', { name: 'Metadata', exact: true }).click();
 
@@ -124,7 +125,7 @@ test.describe('Broadcast WAV metadata UI', () => {
 			|| typeof globalThis.webkitOfflineAudioContext === 'function'), 'OfflineAudioContext is unavailable.');
 		await importFiles(editor, [monoTone]);
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+		await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 		await authorExportBext(page, dialog, 'Offline delivery', '9007199254740993');
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 
@@ -145,7 +146,7 @@ test.describe('Broadcast WAV metadata UI', () => {
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [monoTone]);
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+		await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 		await authorExportBext(page, dialog, 'Realtime delivery', '42');
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 

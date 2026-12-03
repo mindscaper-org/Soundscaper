@@ -160,7 +160,9 @@ recording. The native helper decodes headerless mono Dialogic ADPCM from the
 selected offset and passes signed 16-bit WAV to the ordinary importer with the
 original file attribution.
 
-Large offline stereo or mono 16- and 24-bit
+In the audio exporter, **Uncompressed audio** groups the WAV,
+Broadcast WAV (BWF), BW64 / ADM, and AIFF headers. **Encoding** shows the sample
+encodings for the chosen header. Large offline stereo or mono 16- and 24-bit
 WAV and AIFF exports can use the native helper for plain PCM. The application
 handles dither, container metadata, and the remaining PCM export profiles.
 Desktop authenticates the native helper and ships its rebuild inputs in

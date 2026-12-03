@@ -5,6 +5,7 @@ import {
 	bootEditor, chooseDropdown, chooseNestedCommandAction, closeDialog, closeWorkspacePanel, disableNativeSavePicker,
 	importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { createDeterministicAvFixture } from './fixtures/deterministic-av-media.js';
 
 test('a camera bin audition retains its normally silenced audio companion', async ({ page }, testInfo) => {
@@ -20,7 +21,7 @@ test('a camera bin audition retains its normally silenced audio companion', asyn
 	await expect(editor.locator('[data-editor-task-progress]')).toBeHidden();
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	const delivery = await openExportDialog(page, editor);
-	await chooseDropdown(page, delivery.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, delivery, 'WAV');
 	await chooseDropdown(page, delivery.locator('[data-export-field="dither"]'), 'None');
 	await delivery.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = delivery.locator('[data-export-download]');

@@ -3,8 +3,9 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { encodeWav } from '../../src/common/editor/wav.js';
 import {
-	bootEditor, chooseDropdown, collectClientErrors, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
+	bootEditor, collectClientErrors, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 // Node covers both source clocks through import, Scape reopen and encoded delivery.
 // Keep the source-to-project conversion in the real browser witness.
@@ -23,7 +24,7 @@ test(`an ordinary ${sourceRate} Hz broadcast source retains its CART cue time in
 		await test.info().attach('import-errors', { body: JSON.stringify(errors), contentType: 'application/json' });
 	}
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	await dialog.locator('[data-export-field="sampleRate"] input').fill('96000');
 	await dialog.locator('[data-export-field="sampleRate"] input').press('Tab');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();

@@ -5,11 +5,12 @@ import { expect, test } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor,
 	chooseCommandAction,
-	chooseDropdown,
+
 	collectClientErrors,
 	openExportDialog,
 	registerAudioEditorHooks,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { installDirectPcmTarget } from './helpers/direct-pcm-save-target.js';
 import { closeWorkspacePanel } from './helpers/workspace-panel-chrome.js';
 
@@ -60,7 +61,7 @@ test.describe('direct pristine BW64 passthrough publication', () => {
 		await importLazyBw64(page, editor, source);
 
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+		await chooseExportFormat(page, exportDialog, 'BW64 / ADM');
 		await expect(exportDialog.locator('[data-export-field="output"] button')).toBeDisabled();
 		await expect(exportDialog.locator('[data-export-field="output"] button')).toContainText('Entire project');
 		await expect(exportDialog.locator('[data-export-field="bitDepth"] button')).toBeDisabled();

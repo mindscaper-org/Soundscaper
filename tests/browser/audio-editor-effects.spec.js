@@ -30,6 +30,7 @@ import {
 	registerAudioEditorHooks,
 	waitForEditor,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { observeKnobWindowBlur } from './helpers/knob-window-blur-observer.js';
 
 	test.describe('audio editor React/design-system workflows', () => {
@@ -143,7 +144,7 @@ import { observeKnobWindowBlur } from './helpers/knob-window-blur-observer.js';
 		await closeEffectsPanel(effectsPanel);
 
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const downloadLink = exportDialog.locator('[data-export-download]');
 		await expect(downloadLink).toBeVisible({ timeout: 20_000 });
@@ -382,7 +383,7 @@ import { observeKnobWindowBlur } from './helpers/knob-window-blur-observer.js';
 
 		test.skip(!await page.evaluate(() => typeof globalThis.OfflineAudioContext === 'function' || typeof globalThis.webkitOfflineAudioContext === 'function'), 'OfflineAudioContext is unavailable in this browser.');
 		const exportDialog = await openExportDialog(page, restored);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const download = exportDialog.locator('[data-export-download]');
 		await expect(download).toBeVisible({ timeout: 15_000 });

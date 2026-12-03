@@ -5,6 +5,7 @@ import { expect, test, monoTone, createWavFixture } from './audio-editor-test-fi
 import { showClipTimingFields, bootEditor, clipByName, importFiles, openClipProperties, clipField, closeClipProperties,
 	chooseCommandAction, chooseNestedCommandAction, clickClipInterior, openExportDialog,
 	chooseDropdown, downloadBytes, disableNativeSavePicker, showToolbarButton } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { chooseClipMediaSetting, expectClipMediaSettingChecked } from './audio-editor-clip-settings-test-helpers.js';
 
 test('Reset pitch and speed clears the independent pitch while linkage is enabled', async ({ page }) => {
@@ -58,7 +59,7 @@ test('paste into an existing clip retains repeated pauses from copied looped aud
 	await closeClipProperties(properties);
 	await repeated.locator('xpath=ancestor::div[@data-track-row][1]').getByRole('button', { name: 'Mute', exact: true }).click();
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = dialog.locator('[data-export-download]');

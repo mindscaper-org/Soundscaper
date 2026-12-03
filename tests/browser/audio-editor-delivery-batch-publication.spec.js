@@ -3,7 +3,7 @@
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor,
-	chooseDropdown,
+
 	chooseFileAction,
 	closeDialog,
 	collectClientErrors,
@@ -11,6 +11,7 @@ import {
 	openExportDialog,
 	registerAudioEditorHooks,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test.describe('delivery batch publication', () => {
 	registerAudioEditorHooks();
@@ -23,7 +24,7 @@ test.describe('delivery batch publication', () => {
 
 		const exportDialog = await openExportDialog(page, editor);
 		await saveAudioPreset(page, exportDialog, 'WAV master');
-		await chooseDropdown(page, exportDialog.getByRole('group', { name: 'Format', exact: true }), 'AIFF');
+		await chooseExportFormat(page, exportDialog, 'AIFF');
 		await saveAudioPreset(page, exportDialog, 'AIFF master');
 		await closeDialog(exportDialog);
 

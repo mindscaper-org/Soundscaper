@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseDropdown, chooseFileAction, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 // Unmodified BWF MetaEdit --in-iXML over a Python48kHz stereo recording.
 const recording = Buffer.from(readFileSync(new URL('../fixtures/bwfmetaedit-mid-side.wav.base64', import.meta.url), 'utf8').trim(), 'base64');
@@ -17,7 +18,7 @@ test('BWF Stereo and Mono exports retain truthful recorder channel metadata', as
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	for (const layout of ['Stereo', 'Mono']) await test.step(`${layout} recorder delivery`, async () => {
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+		await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 		await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 		await dialog.getByRole('radio', { name: layout, exact: true }).check();
 		const previousDownload = await dialog.locator('[data-export-download]').count() ? await dialog.locator('[data-export-download]').getAttribute('href') : null;

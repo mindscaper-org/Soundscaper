@@ -4,7 +4,7 @@ import { expect, test, toneA } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor,
 	chooseCommandAction,
-	chooseDropdown,
+
 	chooseFileAction,
 	chooseNestedCommandAction,
 	clipByName,
@@ -14,6 +14,7 @@ import {
 	openExportDialog,
 	registerAudioEditorHooks,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test.describe('shared editor dialog workflows', () => {
 	registerAudioEditorHooks();
@@ -144,7 +145,7 @@ test.describe('shared editor dialog workflows', () => {
 		await importFiles(editor, [toneA]);
 
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		const exportDownload = page.waitForEvent('download');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 		expect((await exportDownload).suggestedFilename()).toMatch(/\.wav$/u);

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, chooseDropdown, closeWorkspacePanel, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, closeWorkspacePanel, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 for (const scope of ['project', 'export']) test(`${scope} BEXT editor preserves a formatted 64-byte UMID in the delivered BWF`, async ({ page }) => {
 	await disableNativeSavePicker(page);
@@ -26,7 +27,7 @@ for (const scope of ['project', 'export']) test(`${scope} BEXT editor preserves 
 		await closeWorkspacePanel(editor, 'metadata');
 	}
 	let dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	if (scope === 'export') {
 		await dialog.getByRole('button', { name: 'Metadata', exact: true }).click();
 		const metadata = page.getByRole('dialog', { name: 'Metadata', exact: true });

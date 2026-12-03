@@ -3,10 +3,11 @@
 import { expect, test, createWavFixture, readFile } from './audio-editor-test-fixtures.js';
 import {
 	addRackEffect, bootEditor, chooseCommandAction, chooseNestedCommandAction,
-	chooseDropdown, closeDialog, closeEffectsPanel, collectClientErrors,
+	closeDialog, closeEffectsPanel, collectClientErrors,
 	disableNativeSavePicker, importFiles, openEffectsForTrack, openExportDialog,
 	registerAudioEditorHooks, waitForEditor,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 // A quiet tone with two isolated impulses. Export assertions measure audible
 // repair rather than merely checking that a new source or download exists.
@@ -28,7 +29,7 @@ async function openClickRemoval(page, editor) {
 
 async function exportAudio(page, editor) {
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	const link = dialog.locator('[data-export-download]');
 	const previousUrl = await link.isVisible() ? await link.getAttribute('href') : null;
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();

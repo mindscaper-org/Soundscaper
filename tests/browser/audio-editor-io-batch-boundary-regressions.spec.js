@@ -5,6 +5,7 @@ import {
 	bootEditor, chooseCommandAction, chooseDropdown, chooseFileAction, chooseNestedCommandAction, closeWorkspacePanel,
 	disableNativeSavePicker, importFiles, openExportDialog,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 async function savePreset(page, dialog, name) {
 	await dialog.getByRole('button', { name: 'Save preset', exact: true }).click();
@@ -30,7 +31,7 @@ test('a mixed-programme BW64 preset is unavailable for a stems batch', async ({ 
 	await metadata.getByRole('button', { name: 'Enable ADM', exact: true }).click();
 	await closeWorkspacePanel(editor, 'metadata');
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'BW64 / ADM');
+	await chooseExportFormat(page, dialog, 'BW64 / ADM');
 	await savePreset(page, dialog, 'ADM programme');
 	const queue = await openQueue(page, editor);
 	const preset = queue.getByRole('checkbox', { name: 'ADM programme', exact: true });

@@ -2,6 +2,7 @@
 
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseDropdown, chooseFileAction, closeDialog, disableNativeSavePicker, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
 import { createProjectStore } from '../../src/common/editor/storage.js';
@@ -43,7 +44,7 @@ for (const emptyPrimary of [false, true]) test(`File Export delivers a secondary
 async function exportProgramme(page, editor, output) {
 	const dialog = await openExportDialog(page, editor);
 	if (output) await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), output);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	const link = dialog.locator('[data-export-download]');
 	const previous = await link.count() ? await link.getAttribute('href') : null;
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();

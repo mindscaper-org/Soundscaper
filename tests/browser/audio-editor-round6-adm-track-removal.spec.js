@@ -2,9 +2,10 @@
 
 import { expect, test, toneA, toneB } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseCommandAction, chooseDropdown, clipByName, closeDialog, closeWorkspacePanel,
+	bootEditor, chooseCommandAction, clipByName, closeDialog, closeWorkspacePanel,
 	disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 for (const remove of [false, true]) test(`authored ADM exports ${remove ? 'after removing one recording' : 'both ordinary recordings'}`, async ({ page }) => {
 	await disableNativeSavePicker(page);
@@ -26,7 +27,7 @@ for (const remove of [false, true]) test(`authored ADM exports ${remove ? 'after
 		await expect(editor).toHaveAttribute('data-clip-count', '1');
 	}
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+	await chooseExportFormat(page, dialog, 'BW64 / ADM');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect(dialog.locator('[data-export-download]')).toBeVisible({ timeout: 20_000 });
 	expect(new TextDecoder().decode((await readDownloadBytes(page, dialog.locator('[data-export-download]'))).subarray(0, 4))).toBe('BW64');

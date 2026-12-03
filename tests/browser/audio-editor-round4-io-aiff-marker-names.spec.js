@@ -4,9 +4,10 @@ import { encodeWav } from '../../src/common/editor/wav.js';
 import { parseAiffMarkChunk } from '../../src/common/editor/aiff-markers.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseCommandAction, chooseDropdown, chooseNestedCommandAction,
+	bootEditor, chooseCommandAction, chooseNestedCommandAction,
 	closeDialog, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test('AIFF delivery reports a normal marker name shortened to its Pascal-string limit', async ({ page }) => {
 	await disableNativeSavePicker(page);
@@ -22,7 +23,7 @@ test('AIFF delivery reports a normal marker name shortened to its Pascal-string 
 	await name.fill(fullName);
 	await name.press('Enter');
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'AIFF');
+	await chooseExportFormat(page, dialog, 'AIFF');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const download = dialog.locator('[data-export-download]');
 	await expect(download).toBeVisible({ timeout: 20_000 });

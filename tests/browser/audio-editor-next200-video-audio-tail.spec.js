@@ -3,7 +3,8 @@ import { enabledVideoAudioTrackFixture, isoOpusTailFixture, nativeVideoAudioTail
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, collectClientErrors, disableNativeSavePicker, importFiles, chooseExportProjectFileAction, chooseFileAction, downloadBytes, chooseNestedCommandAction, chooseCommandAction, chooseDropdown, openClipProperties, showClipTimingFields, clipField, closeClipProperties, openExportDialog, readDownloadBytes, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { bootEditor, collectClientErrors, disableNativeSavePicker, importFiles, chooseExportProjectFileAction, chooseFileAction, downloadBytes, chooseNestedCommandAction, chooseCommandAction, openClipProperties, showClipTimingFields, clipField, closeClipProperties, openExportDialog, readDownloadBytes, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { sourceMonitorFragmentedMedia } from './fixtures/video-timing-probe-media.js';
 
@@ -175,7 +176,7 @@ test('a saved QuickTime PCM tail remains editable after reopening the Framescape
 		await duration.press('Tab');
 		await closeClipProperties(properties);
 		const delivery = await openExportDialog(fresh, reopened, { label: 'Export video' });
-		await chooseDropdown(fresh, delivery.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(fresh, delivery, 'WAV');
 		await delivery.getByRole('button', { name: 'Export', exact: true }).click();
 		const { sampleRate, channels: [rendered] } = readWavePcm(
 			await readDownloadBytes(fresh, delivery.locator('[data-export-download]')),

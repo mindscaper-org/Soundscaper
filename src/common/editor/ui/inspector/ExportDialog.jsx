@@ -28,7 +28,8 @@ import {
 	isVideoExportDialogFormat,
 } from '../export-dialog-model.js';
 import {
-	changeExportDialogSampleFormat, exportDialogAudioFormatOptions, exportDialogCodecMode,
+	changeExportDialogSampleFormat, exportDialogAudioFormatOptions, exportDialogAudioHeader, exportDialogAudioHeaderOptions,
+	exportDialogCodecMode, UNCOMPRESSED_AUDIO_FORMAT,
 	exportDialogFormatTooltip, exportDialogFormatValue, exportDialogSampleFormatOptions,
 } from '../export-dialog-format-options.ts';
 import { exportDialogOutputSettings } from '../export-dialog-output-options.ts';
@@ -234,7 +235,7 @@ export function ExportDialog({
 		return normalizeExportDialogAudioSettings({
 			...current,
 			format,
-			telephonyG711: fromCodecMode && exportDialogFormatValue(format) === 'wav',
+			telephonyG711: fromCodecMode && exportDialogFormatValue(format) === UNCOMPRESSED_AUDIO_FORMAT,
 			deliveryTarget: '',
 			mode: format === 'bw64' ? 'mix' : current.mode,
 			range: passthrough ? 'project' : current.range,
@@ -298,14 +299,16 @@ export function ExportDialog({
 	const formatDescriptor = MEDIA_EXPORT_FORMATS[settings.format];
 	const formatValue = exportDialogFormatValue(settings.format, settings.telephonyG711);
 	const codecMode = exportDialogCodecMode(settings.format, desktop, copy, settings.telephonyG711);
-	const sampleFormatValue = formatValue === 'wav' && settings.format !== 'wav' ? settings.format : settings.sampleFormat;
+	const uncompressedAudio = formatValue === UNCOMPRESSED_AUDIO_FORMAT;
+	const audioHeader = exportDialogAudioHeader(settings.format);
+	const sampleFormatValue = uncompressedAudio && audioHeader !== settings.format ? settings.format : settings.sampleFormat;
 	const legacyAudioProfile = exportDialogLegacyAudioProfile(settings.format, desktop);
 	const legacyChannelOptions = legacyAudioProfile ? ['custom', ...[
 		['preserve', projectChannelCount], ['mono', 1], ['stereo', 2],
 	].filter(([, channels]) => legacyAudioProfile.channelCounts.includes(channels)).map(([mapping]) => mapping)] : null;
 	const invalidLegacyMapping = legacyAudioProfile && settings.channelMapping === 'custom'
 		&& !legacyAudioProfile.channelCounts.includes(exportDialogOutputChannelCount(settings, projectChannelCount));
-	const sampleFormatOptions = formatDescriptor ? exportDialogSampleFormatOptions(formatValue, desktop, copy) : [];
+	const sampleFormatOptions = formatDescriptor ? exportDialogSampleFormatOptions(uncompressedAudio ? audioHeader : formatValue, desktop, copy) : [];
 	const desktopFormatRefusal = desktop
 		? (!availability.available ? desktopCodecMessage('codecUnavailableTitle', copy, { format: settings.format })
 			: !videoFormat ? exportDialogBitRateSelectionReason(
@@ -392,7 +395,7 @@ export function ExportDialog({
 					<h3>{copy.exportSection}</h3>
 					<LabeledDropdown label={copy.format} hook="format" showSeparators value={formatValue} onChange={(format) => {
 						if (format === formatValue) void availability.retry();
-						else setFormat(format);
+						else setFormat(format === UNCOMPRESSED_AUDIO_FORMAT ? 'wav' : format);
 					}} disabled={settingsDisabled} options={[
 						...exportDialogAudioFormatOptions(copy, desktop, formatDescriptions),
 						...(hasTimelineVideo ? VIDEO_EXPORT_DIALOG_FORMATS.filter((descriptor) => (!descriptor.desktopOnly || desktop) && (!descriptor.productId || descriptor.productId === (productId || 'soundscaper'))).map((descriptor) => ({
@@ -407,6 +410,9 @@ export function ExportDialog({
 				<Separator />
 				<section className="audio-editor-export-section">
 					<h3>{videoFormat ? (copy.videoOptionsSection || copy.videoTrack) : copy.audioOptionsSection}</h3>
+					{uncompressedAudio && <LabeledDropdown label={copy.exportAudioHeader} hook="audioHeader" value={audioHeader}
+						onChange={(value) => { if (value !== audioHeader) setFormat(value); }} disabled={settingsDisabled}
+						options={exportDialogAudioHeaderOptions(copy, desktop, formatDescriptions)} />}
 					{codecMode && <LabeledDropdown label={codecMode.label} hook="codecMode" value={settings.format}
 						onChange={(value) => { if (value !== settings.format) setFormat(value, true); }}
 						disabled={settingsDisabled} options={codecMode.options} />}
@@ -421,7 +427,7 @@ export function ExportDialog({
 						/>
 					)}
 					{!videoFormat && (sampleFormatOptions.length ? (
-						<LabeledDropdown label={copy.sampleFormat || copy.bitDepth} hook="bitDepth" value={sampleFormatValue}
+						<LabeledDropdown label={uncompressedAudio ? copy.exportAudioEncoding : (copy.sampleFormat || copy.bitDepth)} hook="bitDepth" value={sampleFormatValue}
 							onChange={(value) => setSettings(current => changeExportDialogSampleFormat(current, value, desktop, projectChannelCount))}
 							disabled={settingsDisabled || admPassthrough} options={sampleFormatOptions} />
 					) : bitrateFormat ? (

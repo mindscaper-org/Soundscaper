@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, chooseDropdown, collectClientErrors, disableNativeSavePicker, importFiles, openExportDialog } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { createAdmChna, encodeChnaPayload, generateAdmAxml } from '../../src/common/editor/adm-metadata.ts';
 import { encodeWav } from '../../src/common/editor/wav.js';
 import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
@@ -30,7 +31,7 @@ for (const priorTarget of [false, true]) test(`BW64 passthrough retires an incom
 		await chooseDropdown(page, normalization, 'EBU R 128 (-23 LUFS)');
 		await expect(normalization).toContainText('EBU R 128 (-23 LUFS)');
 	}
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+	await chooseExportFormat(page, dialog, 'BW64 / ADM');
 	await expect(normalization.getByRole('button')).toBeDisabled();
 	await expect(normalization).toContainText('None');
 	await dialog.getByRole('button', { name: 'Metadata', exact: true }).click();

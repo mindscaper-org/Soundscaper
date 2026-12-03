@@ -3,9 +3,10 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseDropdown, chooseFileAction, chooseNestedCommandAction,
+	bootEditor, chooseFileAction, chooseNestedCommandAction,
 	commitInput, disableNativeSavePicker, importFiles, openExportDialog,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 async function renameProject(page, editor, title) {
 	await chooseNestedCommandAction(page, editor, 'File', ['Project management', 'Rename project']);
@@ -36,7 +37,7 @@ test('a saved delivery report retains the project that produced its export', asy
 	await renameProject(page, editor, 'Delivered programme');
 	await importFiles(editor, [toneA]);
 	const exportDialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, exportDialog, 'WAV');
 	const audioDownload = page.waitForEvent('download');
 	await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 	expect((await audioDownload).suggestedFilename()).toMatch(/\.wav$/u);

@@ -3,6 +3,7 @@
 const LOSSLESS_COMPRESSED_AUDIO = 'Lossless compressed format. Same quality as WAV, takes up less space.';
 
 export const EXPORT_FORMAT_TOOLTIP_COPY: Readonly<Record<string, string>> = Object.freeze({
+	'export-format-uncompressed-audio': 'Choose a file header and sample encoding for uncompressed audio.',
 	'export-format-wav': 'Standard uncompressed audio format. Works everywhere.',
 	'export-format-mp3': 'Standard lossy audio format. Works everywhere.',
 	'export-format-flac': LOSSLESS_COMPRESSED_AUDIO,

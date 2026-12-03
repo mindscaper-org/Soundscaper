@@ -2,10 +2,11 @@
 
 import { expect, test, toneA, captionLabels, readFile } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseDropdown, chooseFileAction, chooseNestedCommandAction,
+	bootEditor, chooseFileAction, chooseNestedCommandAction,
 	collectClientErrors, disableNativeSavePicker, importFiles, registerAudioEditorHooks,
 	trackNameText, waitForEditor, waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { createDeterministicAvFixture } from './fixtures/deterministic-av-media.js';
 import { readDawprojectArchive } from '../../src/common/editor/dawproject-archive.ts';
 
@@ -67,7 +68,7 @@ test.describe('label and interchange exporters', () => {
 		]) await test.step(label, async () => {
 			await chooseNestedCommandAction(page, editor, 'File', ['Export other', 'Export labels']);
 			const dialog = page.getByRole('dialog', { name: 'Export labels', exact: true });
-			await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), label);
+			await chooseExportFormat(page, dialog, label);
 			const downloadPromise = page.waitForEvent('download');
 			await dialog.getByRole('button', { name: 'Export labels', exact: true }).click();
 			const download = await downloadPromise;

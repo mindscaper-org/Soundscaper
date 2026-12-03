@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseDropdown, chooseFileAction, closeDialog, disableNativeSavePicker, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseFileAction, closeDialog, disableNativeSavePicker, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
 import { createProjectStore } from '../../src/common/editor/storage.js';
@@ -54,7 +55,7 @@ test('mono File Open and Export retain static and automated track and master pan
 			}, pan);
 			for (const sample of expected) expect(sample).toBeGreaterThan(.03);
 			const dialog = await openExportDialog(page, editor);
-			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+			await chooseExportFormat(page, dialog, 'WAV');
 			await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 			const link = dialog.locator('[data-export-download]'); await expect(link).toBeVisible();
 			const file = new Blob([await readDownloadBytes(page, link)]);

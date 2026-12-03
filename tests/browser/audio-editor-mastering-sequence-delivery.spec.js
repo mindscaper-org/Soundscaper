@@ -21,6 +21,7 @@ import {
 	readDownloadBytes,
 	registerAudioEditorHooks,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test.describe('Soundscaper mastering sequence delivery', () => {
 	registerAudioEditorHooks();
@@ -132,7 +133,7 @@ test.describe('Soundscaper mastering sequence delivery', () => {
 
 		const exportDialog = await openExportDialog(page, editor);
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="output"]'), 'Album order');
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const downloadLink = exportDialog.locator('[data-export-download]');
 		await expect(downloadLink).toBeVisible({ timeout: 30_000 });

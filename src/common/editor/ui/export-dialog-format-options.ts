@@ -21,6 +21,8 @@ type SampleFormatCopy = Readonly<{
 	sampleFormatMulaw: string;
 }>;
 
+export const UNCOMPRESSED_AUDIO_FORMAT = 'uncompressed-audio';
+const UNCOMPRESSED_AUDIO_HEADERS = ['wav', 'bwf', 'bw64', 'aiff'] as const;
 const COMMON_AUDIO_FORMATS: readonly string[] = ['wav', 'mp3', 'flac', 'opus'];
 const AUDIO_FORMAT_LABEL_KEYS: Readonly<Record<string, string>> = {
 	bwf: 'broadcastWav', wma: 'exportFormatWma', 'aac-m4a': 'exportFormatAac', g722: 'exportFormatTelephony',
@@ -52,7 +54,8 @@ export function exportDialogFormatTooltip(format: string, descriptions = EXPORT_
 
 export function exportDialogAudioFormatOptions(copy: Readonly<Record<string, string>>, desktop: boolean, descriptions = EXPORT_FORMAT_TOOLTIP_COPY) {
 	const audio: readonly AudioDescriptor[] = Object.values(MEDIA_EXPORT_FORMATS);
-	const visible = audio.filter(descriptor => descriptor.id !== 'custom-ffmpeg' && exportDialogFormatValue(descriptor.id) === descriptor.id
+	const visible = audio.filter(descriptor => descriptor.id !== 'custom-ffmpeg'
+		&& (descriptor.id === 'wav' || exportDialogFormatValue(descriptor.id) === descriptor.id)
 		&& (desktop || isBrowserAudioExportFormat(descriptor)));
 	const remaining = visible.filter(descriptor => !COMMON_AUDIO_FORMATS.includes(descriptor.id));
 	return [
@@ -61,15 +64,28 @@ export function exportDialogAudioFormatOptions(copy: Readonly<Record<string, str
 		remaining.filter(descriptor => !descriptor.lossless),
 	].filter(group => group.length > 0).flatMap((group, index) => [
 		...(index > 0 ? [{ value: `audio-format-divider-${index}`, label: '', disabled: true }] : []),
-		...group.map(descriptor => {
-			const labelKey = AUDIO_FORMAT_LABEL_KEYS[descriptor.id] ?? descriptor.labelKey;
-			return {
-				value: descriptor.id,
-				label: (labelKey ? copy[labelKey] : undefined) ?? descriptor.label,
-				tooltip: exportDialogFormatTooltip(descriptor.id, descriptions),
-			};
-		}),
+		...group.map(descriptor => descriptor.id === 'wav' ? {
+			value: UNCOMPRESSED_AUDIO_FORMAT,
+			label: copy.exportFormatUncompressed ?? 'Uncompressed audio',
+			tooltip: exportDialogFormatTooltip(UNCOMPRESSED_AUDIO_FORMAT, descriptions),
+		} : audioFormatOption(descriptor, copy, descriptions)),
 	]);
+}
+
+function audioFormatOption(descriptor: AudioDescriptor, copy: Readonly<Record<string, string>>, descriptions: Readonly<Record<string, string>>) {
+	const labelKey = AUDIO_FORMAT_LABEL_KEYS[descriptor.id] ?? descriptor.labelKey;
+	return { value: descriptor.id, label: (labelKey ? copy[labelKey] : undefined) ?? descriptor.label,
+		tooltip: exportDialogFormatTooltip(descriptor.id, descriptions) };
+}
+
+export function exportDialogAudioHeaderOptions(copy: Readonly<Record<string, string>>, desktop: boolean, descriptions = EXPORT_FORMAT_TOOLTIP_COPY) {
+	return UNCOMPRESSED_AUDIO_HEADERS.map(id => MEDIA_EXPORT_FORMATS[id])
+		.filter(descriptor => desktop || isBrowserAudioExportFormat(descriptor))
+		.map(descriptor => audioFormatOption(descriptor, copy, descriptions));
+}
+
+export function exportDialogAudioHeader(format: string): string {
+	return isWaveEncoding(format) ? 'wav' : format;
 }
 
 function isWaveEncoding(format: string): format is G711WaveFormat {
@@ -83,7 +99,9 @@ function codecModeGroup(format: string, telephonyG711: boolean) {
 
 /** Use one format row for each group while retaining the encoding's export and preset ID. */
 export function exportDialogFormatValue(format: string, telephonyG711 = false): string {
-	return codecModeGroup(format, telephonyG711)?.format ?? (isWaveEncoding(format) ? 'wav' : format);
+	const header = exportDialogAudioHeader(format);
+	const uncompressed = UNCOMPRESSED_AUDIO_HEADERS.some(value => value === header);
+	return codecModeGroup(format, telephonyG711)?.format ?? (uncompressed ? UNCOMPRESSED_AUDIO_FORMAT : format);
 }
 
 export function exportDialogCodecMode(format: string, desktop: boolean, copy: Readonly<Record<string, string>>, telephonyG711 = false) {

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseNestedCommandAction, chooseDropdown, closeDialog, openExportDialog, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseNestedCommandAction, closeDialog, openExportDialog, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { clearSourceProvenance, installLinkedAudioBridge } from './helpers/linked-audio-relink-fixture.js';
 import { SOUNDSCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
 
@@ -62,7 +63,7 @@ async function boundProjects(page, locatorId = null) {
 async function expectOriginalTone(page, editor) {
 	const count = await page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.exports.length);
 	const exportDialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, exportDialog, 'WAV');
 	await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.exports.length)).toBe(count + 1);
 	await closeDialog(exportDialog);

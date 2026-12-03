@@ -2,6 +2,7 @@
 
 import { expect, test, toneA, toneB } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, chooseNestedCommandAction, clipByName, importFiles, openExportDialog, chooseDropdown, readDownloadBytes, closeDialog, disableNativeSavePicker } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test('Tone defaults to the selected duration', async ({ page }) => {
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
@@ -64,7 +65,7 @@ test('Silence audio applies to every selected audio track', async ({ page }) => 
 	await chooseNestedCommandAction(page, editor, 'Edit', ['Remove special', 'Silence audio']);
 	await expect(editor.locator('[data-editor-task-progress]')).toBeHidden();
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await chooseDropdown(page, dialog.locator('[data-export-field="dither"]'), 'None');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = dialog.locator('[data-export-download]');

@@ -5,6 +5,7 @@ import {
 	bootEditor, chooseDropdown, chooseNestedCommandAction, clipByName, disableNativeSavePicker, getMenuItem, importFiles,
 	openExportDialog, openNestedCommandMenu, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test('Framescaper does not offer its unsupported Silence audio mutation', async ({ page }) => {
 	const editor = await bootEditor(page, '/framescaper/embed/en/');
@@ -24,7 +25,7 @@ test('Soundscaper still silences ordinary selected audio through its Edit menu',
 	await expect(editor.locator('[data-editor-task-progress]')).toBeHidden();
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	const delivery = await openExportDialog(page, editor);
-	await chooseDropdown(page, delivery.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, delivery, 'WAV');
 	await chooseDropdown(page, delivery.locator('[data-export-field="dither"]'), 'None');
 	await delivery.getByRole('button', { name: 'Export', exact: true }).click();
 	const download = delivery.locator('[data-export-download]');

@@ -4,8 +4,9 @@ import { expect, test, longTone, monoTone, readFile } from './audio-editor-test-
 import {
 	addRackEffect, bootEditor, chooseCommandAction, chooseNestedCommandAction, closeDialog,
 	collectClientErrors, effectSourceMetadata, importFiles, openEffectsForTrack, registerAudioEditorHooks, waitForEditor,
-	chooseDropdown, closeEffectsPanel, disableNativeSavePicker, openExportDialog,
+	closeEffectsPanel, disableNativeSavePicker, openExportDialog,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test.describe('de-esser and multiband compressor', () => {
 	registerAudioEditorHooks();
@@ -69,7 +70,7 @@ test.describe('de-esser and multiband compressor', () => {
 			await closeDialog(page.getByRole('dialog', { name: effect.name, exact: true }));
 			await closeEffectsPanel(panel);
 			const dialog = await openExportDialog(page, editor);
-			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+			await chooseExportFormat(page, dialog, 'WAV');
 			await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 			const link = dialog.locator('[data-export-download]');
 			await expect(link).toBeVisible({ timeout: 20000 });

@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import { libsndfileAiffAlignmentFixture } from '../helpers/libsndfile-aiff-alignment-fixture.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseDropdown, chooseExportProjectFileAction, chooseFileAction, disableNativeSavePicker,
+import { bootEditor, chooseExportProjectFileAction, chooseFileAction, disableNativeSavePicker,
 	downloadBytes, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 // Node checks both suffixes through bounded PCM reading, controller import and
 // Scape reopening. The browser retains the real chooser and rendered delivery.
@@ -24,7 +25,7 @@ test('ordinary uncompressed AIFF-C aif and aifc recordings import together and d
 	await expect(editor).toHaveAttribute('data-clip-count', '2');
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	const rate = dialog.locator('[data-export-field="sampleRate"] input');
 	await rate.fill('8000');
 	await rate.press('Tab');

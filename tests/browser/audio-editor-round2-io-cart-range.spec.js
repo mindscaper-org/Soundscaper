@@ -7,6 +7,7 @@ import {
 	bootEditor, chooseDropdown, chooseNestedCommandAction, clipByName, disableNativeSavePicker,
 	importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { selectClipRange } from './helpers/complex-editing-workflows.js';
 
 test('a selected broadcast delivery rebases CART cues to the delivered audio and omits outside cues', async ({ page }) => {
@@ -30,7 +31,7 @@ test('a selected broadcast delivery rebases CART cues to the delivered audio and
 	expect(endFrame).toBeGreaterThan(24_000);
 	expect(endFrame).toBeLessThan(48_000);
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Current selection');
 	await dialog.locator('[data-export-field="sampleRate"] input').fill('96000');
 	await dialog.locator('[data-export-field="sampleRate"] input').press('Tab');

@@ -4,6 +4,7 @@ import { unzipSync } from 'fflate';
 import { expect, test, monoTone } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseDropdown, chooseFileAction, chooseNestedCommandAction, clipByName,
 	disableNativeSavePicker, downloadBytes, importFiles, openExportDialog } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 import { parseDawprojectDocument } from '../../src/common/editor/dawproject-import.ts';
 
@@ -54,7 +55,7 @@ test(`own DAWproject archive and Open preserve folder mute=${mute}`, async ({ pa
 
 async function exportRms(page, editor) {
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 	await chooseDropdown(page, dialog.getByRole('group', { name: 'Loudness normalization', exact: true }), 'None');
 	await dialog.getByRole('checkbox', { name: /^Include effect tails/u }).uncheck();

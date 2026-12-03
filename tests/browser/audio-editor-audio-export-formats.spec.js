@@ -6,6 +6,7 @@ import {
 	importFiles, openExportDialog, readDownloadBytes, registerAudioEditorHooks,
 	sourcePeakChannels, clipByName,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 // The stereo loop covers the ordinary PCM and compressed-file export formats.
 const FORMATS = [
@@ -21,20 +22,20 @@ test.describe('audio exporter round trips', () => {
 		await importFiles(editor, [createWavFixture({ name: 'formats.wav', frequency: 330 })]);
 		const dialog = await openExportDialog(page, editor);
 		await dialog.getByRole('group', { name: 'Format', exact: true }).getByRole('button').click();
-		const list = page.getByRole('listbox', { name: 'Format: WAV', exact: true });
+		const list = page.getByRole('listbox', { name: 'Format: Uncompressed audio', exact: true });
 		await expect(list.getByRole('separator')).toHaveCount(2);
 		await expect(list.locator(':scope > [role="option"], :scope > [role="separator"]')).toHaveText([
-			'WAV', 'MP3', 'FLAC', 'Opus',
-			'', 'Broadcast WAV (BWF)', 'BW64 / ADM', 'AIFF', 'WavPack', 'MLP', 'TrueHD',
+			'Uncompressed audio', 'MP3', 'FLAC', 'Opus',
+			'', 'WavPack', 'MLP', 'TrueHD',
 			'', 'Ogg Vorbis', 'MP2', 'AMR', 'E-AC-3', 'DCA (Core)', 'Subband ADPCM (16-bit)',
 			'Subband ADPCM (24-bit)', 'Telephony', 'AC-3', 'AAC', 'WMAv2',
 		]);
 		const tooltip = page.getByRole('tooltip');
-		await list.getByRole('option', { name: 'WAV', exact: true }).hover();
-		await expect(tooltip).toHaveText('Standard uncompressed audio format. Works everywhere.');
+		await list.getByRole('option', { name: 'Uncompressed audio', exact: true }).hover();
+		await expect(tooltip).toHaveText('Choose a file header and sample encoding for uncompressed audio.');
 		await list.getByRole('option', { name: 'Opus', exact: true }).hover();
 		await list.press('ArrowDown');
-		await expect(tooltip).toContainText('Broadcast WAV');
+		await expect(tooltip).toContainText('Lossless compressed format');
 		await list.getByRole('option', { name: 'AC-3', exact: true }).hover();
 		await expect(tooltip).toHaveText('Lossy audio format, also known as Dolby Digital™.');
 		await expect(list.getByRole('option', { name: 'AC-3', exact: true })).toHaveAccessibleDescription(/Dolby Digital™/u);
@@ -85,13 +86,13 @@ test.describe('audio exporter round trips', () => {
 		expect((bytes[2] >> 6) & 3).toBe(1);
 	});
 
-	test('WAV exports A-law from the Sample format control', async ({ page }) => {
+	test('WAV exports A-law from the Encoding control', async ({ page }) => {
 		await disableNativeSavePicker(page);
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [createWavFixture({ name: 'speech.wav', channelAmplitudes: [0.3, 0.1] })]);
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.getByRole('group', { name: 'Sample format', exact: true }), 'G.711 A-law');
-		await expect(dialog.getByRole('button', { name: 'Format: WAV', exact: true })).toBeVisible();
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Encoding', exact: true }), 'G.711 A-law');
+		await expect(dialog.getByRole('button', { name: 'Format: Uncompressed audio', exact: true })).toBeVisible();
 		await expect(dialog.getByRole('spinbutton')).toHaveValue('8000');
 		await expect(dialog.getByRole('radio', { name: 'Mono', exact: true })).toBeChecked();
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
@@ -108,12 +109,12 @@ test.describe('audio exporter round trips', () => {
 	for (const [label, formatTag, bitDepth] of [
 		['8-bit unsigned PCM', 1, 8], ['32-bit PCM', 1, 32], ['64-bit Float', 3, 64],
 	]) {
-		test(`WAV exports ${label} from the Sample format control`, async ({ page }) => {
+		test(`WAV exports ${label} from the Encoding control`, async ({ page }) => {
 			await disableNativeSavePicker(page);
 			const editor = await bootEditor(page, '/embed/en/');
 			await importFiles(editor, [createWavFixture({ name: 'pcm-source.wav' })]);
 			const dialog = await openExportDialog(page, editor);
-			await chooseDropdown(page, dialog.getByRole('group', { name: 'Sample format', exact: true }), label);
+			await chooseDropdown(page, dialog.getByRole('group', { name: 'Encoding', exact: true }), label);
 			if (formatTag === 3) await expect(dialog.getByRole('group', { name: 'Dither', exact: true })).toHaveCount(0);
 			await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 			const link = dialog.locator('[data-export-download]');
@@ -209,7 +210,7 @@ test.describe('audio exporter round trips', () => {
 			await importFiles(editor, [createWavFixture({ name: 'export-source.wav', frequency: 330,
 				duration: 0.5, channelAmplitudes: [0.3, 0.1] })]);
 			const dialog = await openExportDialog(page, editor);
-			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), label);
+			await chooseExportFormat(page, dialog, label);
 			if (label === 'BW64 / ADM') {
 				await dialog.getByRole('button', { name: 'Metadata', exact: true }).click();
 				const metadata = page.getByRole('dialog', { name: 'Metadata', exact: true });

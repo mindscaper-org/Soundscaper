@@ -2,10 +2,11 @@
 
 import { expect, test, monoTone } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseCommandAction, chooseDropdown,
+	bootEditor, chooseCommandAction,
 	closeDialog, closeWorkspacePanel, disableNativeSavePicker, importFiles,
 	openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test('a pristine ADM export preserves existing tags without adding a default replacement title', async ({ page }) => {
 	test.setTimeout(60_000);
@@ -24,7 +25,7 @@ test('a pristine ADM export preserves existing tags without adding a default rep
 	await metadata.getByRole('button', { name: 'Enable ADM', exact: true }).click();
 	await closeWorkspacePanel(editor, 'metadata');
 	let dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+	await chooseExportFormat(page, dialog, 'BW64 / ADM');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const download = dialog.locator('[data-export-download]');
 	await expect(download).toBeVisible({ timeout: 20_000 });
@@ -35,7 +36,7 @@ test('a pristine ADM export preserves existing tags without adding a default rep
 	await importFiles(editor, [{ name: 'pristine-programme.wav', mimeType: 'audio/wav', buffer: Buffer.from(bytes) }]);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+	await chooseExportFormat(page, dialog, 'BW64 / ADM');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect(dialog.locator('[data-export-download]')).toBeVisible({ timeout: 20_000 });
 	expect(chunkBodies(await readDownloadBytes(page, dialog.locator('[data-export-download]')))).toEqual(chunkBodies(bytes));
