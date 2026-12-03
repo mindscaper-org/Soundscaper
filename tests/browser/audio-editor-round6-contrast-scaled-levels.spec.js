@@ -56,6 +56,8 @@ test('ordinary equal attenuation preserves the foreground/background Contrast de
 		await chooseNestedCommandAction(page, editor, 'Effect', ['Volume and compression', 'Amplify']);
 		const effect = page.getByRole('dialog', { name: 'Apply effect', exact: true });
 		const amplification = effect.locator('[data-effect-param="gainDb"] input[type="number"]');
+		// Reopening Amplify initially shows the last value while its new peak scan runs.
+		if (application === 1) await expect(amplification).toHaveValue('50');
 		await commitInput(amplification, '-50');
 		await expect(amplification).toHaveValue('-50');
 		await effect.getByRole('button', { name: 'Apply to selection', exact: true }).click();
