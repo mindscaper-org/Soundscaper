@@ -32,10 +32,14 @@ export async function tryDesktopSndfilePcm(
 		}
 		throw error;
 	}
-	if (operationId === null) return false;
+	if (operationId === null) {
+		transfer.assertCurrent();
+		return false;
+	}
 	const active = async (value: DesktopAudioStreamCommand) => await raceAbortableRead(() => send(value), transfer.signal);
 	const id = operationId;
 	try {
+		transfer.assertCurrent();
 		let inputOffset = 0;
 		await transfer.readPcm(async (bytes) => {
 			transfer.assertCurrent();

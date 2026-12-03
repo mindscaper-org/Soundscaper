@@ -57,6 +57,7 @@ export async function encodeDirectOfflinePcm(
 		maximumOutputBytes: plan.outputFileBytesPerRender, destination: options.destination, assertActive, signal: options.signal,
 	});
 	if (byteLength === null) {
+		assertActive();
 		const encoder = await createDirectPcmEncoder(options.destination, options.createEncoder,
 			options.encoderOptions, containerLabel(plan.format));
 		for (let offset = 0; offset < plan.outputFrames; offset += DIRECT_PCM_RENDER_CHUNK_FRAMES) {

@@ -131,6 +131,22 @@ test('native PCM export reports its failed write even if scratch cleanup also fa
 	});
 });
 
+test('a late native PCM fallback cannot start an export for a project that has closed', async () => {
+	let closed = false;
+	const projectClosed = new Error('Project closed while preparing the export');
+	await assert.rejects(tryDesktopSndfilePcm(nativeExportPlan, async command => {
+		assert.equal(command.type, 'begin-sndfile-pcm');
+		await Promise.resolve();
+		closed = true;
+		return null;
+	}, {
+		...nativeExportGeometry,
+		assertCurrent() { if (closed) throw projectClosed; },
+		async readPcm() { assert.fail('the scratch lease was never granted'); },
+		async write() { assert.fail('no bytes are available to publish'); },
+	}), projectClosed);
+});
+
 const executable = process.env.SOUNDSCAPER_TEST_SNDFILE_TOOL;
 test('native scratch decodes VOX and linear PCM and declines compressed audio', {
 	skip: executable ? false : 'Set SOUNDSCAPER_TEST_SNDFILE_TOOL to the native build output',
