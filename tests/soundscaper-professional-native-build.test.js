@@ -9,7 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { create as createTar } from 'tar';
+import { createSync } from 'tar';
 
 import {
 	canonicalSoundscaperProfessionalNativeMacosSdkPath,
@@ -143,8 +143,8 @@ async function sourceRoots(context, withdrawn = 'juce', embeddedVst3Version = '3
 	for (const [id, sourceRoot] of Object.entries(roots)) {
 		const archiveName = `${id}-fixture.tar.gz`;
 		const archivePath = join(root, archiveName);
-		createTar({
-			cwd: dirname(sourceRoot), file: archivePath, gzip: true, sync: true,
+		createSync({
+			cwd: dirname(sourceRoot), file: archivePath, gzip: true,
 		}, [basename(sourceRoot)]);
 		const bytes = await readFile(archivePath);
 		const tree = collectExtractedSourceTree(sourceRoot);

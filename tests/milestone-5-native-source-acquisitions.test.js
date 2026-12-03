@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { create as createTar } from 'tar';
+import { createSync } from 'tar';
 
 import {
 	MILESTONE_5_NATIVE_SOURCE_IDS,
@@ -217,7 +217,7 @@ test('source authentication binds one exact archive and extracted tree and reche
 		const tree = collectExtractedSourceTree(sourceRoot);
 		const archiveName = 'juce-fixture.tar.gz';
 		const archivePath = join(root, archiveName);
-		createTar({ cwd: root, file: archivePath, gzip: true, sync: true }, ['source']);
+		createSync({ cwd: root, file: archivePath, gzip: true }, ['source']);
 		const archiveBytes = readFileSync(archivePath);
 		const register = structuredClone(readMilestone5NativeSourceAcquisitions(repositoryRoot));
 		const juce = register.sources.find(({ id }) => id === 'juce');
@@ -275,7 +275,7 @@ test('source authentication binds one exact archive and extracted tree and reche
 		mkdirSync(foreignSource, { recursive: true });
 		writeFileSync(join(foreignSource, 'foreign.txt'), 'different pinned tree\n');
 		const foreignArchive = join(foreignRoot, archiveName);
-		createTar({ cwd: foreignRoot, file: foreignArchive, gzip: true, sync: true }, ['source']);
+		createSync({ cwd: foreignRoot, file: foreignArchive, gzip: true }, ['source']);
 		const foreignBytes = readFileSync(foreignArchive);
 		juce.archive.byteLength = foreignBytes.byteLength;
 		juce.archive.sha256 = sha256(foreignBytes);

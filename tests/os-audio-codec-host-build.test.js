@@ -10,7 +10,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { create as createTar } from 'tar';
+import { createSync } from 'tar';
 
 import {
 	OS_AUDIO_CODEC_HOST_ADMITTED_GENERATORS,
@@ -405,7 +405,7 @@ async function electronHeaderFixture(context) {
 	await writeFile(nodeApiPath, '/* exact Node-API fixture */\n');
 	const archiveName = 'electron-node-api-fixture.tar.gz';
 	const archivePath = join(root, archiveName);
-	createTar({ cwd: root, file: archivePath, gzip: true, sync: true }, [basename(sourceRoot)]);
+	createSync({ cwd: root, file: archivePath, gzip: true }, [basename(sourceRoot)]);
 	const archive = readFileSync(archivePath);
 	const tree = collectExtractedSourceTree(sourceRoot);
 	const register = JSON.parse(readFileSync(

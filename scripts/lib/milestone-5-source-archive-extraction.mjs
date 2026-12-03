@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, posix, relative, resolve, sep } from 'node:path';
 
-import { extract as extractTar, list as listTar } from 'tar';
+import { extractSync, listSync } from 'tar';
 
 import { collectExtractedSourceTree } from '../../native/framescaper-media-host/build/source-authentication.mjs';
 import { claimPathExclusively } from './exclusive-rename.mjs';
@@ -142,11 +142,10 @@ function extractTarGzip(archivePath, extractionRoot) {
 	const entries = [];
 	const dotPrefixes = new Set();
 	let entryCount = 0;
-	listTar({
+	listSync({
 		file: archivePath,
-		sync: true,
 		strict: true,
-		onentry(entry) {
+		onEntry(entry) {
 			if (++entryCount > MAXIMUM_ENTRIES) throw new Error('The source archive entry count is outside its admission budget.');
 			let path = String(entry.path).replace(/\/+$/u, '');
 			if (path === '.' && entry.type === 'Directory' && entry.size === 0) return;
@@ -163,10 +162,9 @@ function extractTarGzip(archivePath, extractionRoot) {
 	});
 	if (dotPrefixes.size !== 1) throw new Error('A source tar archive must use one uniform dot prefix.');
 	const inventory = normalizeInventory(entries);
-	extractTar({
+	extractSync({
 		file: archivePath,
 		cwd: extractionRoot,
-		sync: true,
 		strict: true,
 		preservePaths: false,
 		strip: inventory.strip + [...dotPrefixes][0],

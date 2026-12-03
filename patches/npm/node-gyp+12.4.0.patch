@@ -1,0 +1,32 @@
+diff --git a/node_modules/node-gyp/lib/install.js b/node_modules/node-gyp/lib/install.js
+--- a/node_modules/node-gyp/lib/install.js
++++ b/node_modules/node-gyp/lib/install.js
+@@ -224,4 +224,6 @@
+             }
+-
++
++            // Hash the complete download before tar stops reading at the end of the archive.
++            const archivePath = path.join(tarExtractDir, 'node-headers.tar.gz')
+             await pipeline(
+               res.body,
+@@ -232,11 +234,14 @@
+                 log.verbose('content checksum', filename, checksum)
+               }),
+-              tar.extract({
+-                strip: 1,
+-                cwd: tarExtractDir,
+-                filter: isValid,
+-                onwarn
+-              })
++              createWriteStream(archivePath, { flags: 'wx' })
+             )
++            await tar.extract({
++              file: archivePath,
++              strip: 1,
++              cwd: tarExtractDir,
++              filter: isValid,
++              onwarn
++            })
++            await fs.unlink(archivePath)
+           } catch (err) {
+           // something went wrong downloading the tarball?
