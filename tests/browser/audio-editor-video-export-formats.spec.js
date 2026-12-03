@@ -40,6 +40,35 @@ test.describe('video container exporters', () => {
 		const bytes = await readDownloadBytes(page, link);
 		validateLegacyVideoOutput(bytes.subarray(0, LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES), bytes.byteLength, 'mjpeg-avi');
 	});
+
+	test('Framescaper PAL DV replaces custom canvas settings and exports the fixed profile', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/framescaper/embed/en/');
+		await importFiles(editor, [createDeterministicSilentVideoFixture('Silent video.webm')]);
+		await expect(editor).toHaveAttribute('data-clip-count', '1');
+		const dialog = await openExportDialog(page, editor, { label: 'Export video' });
+		const format = dialog.locator('[data-export-field="format"]');
+		const width = dialog.getByRole('spinbutton', { name: 'Width', exact: true });
+		const height = dialog.getByRole('spinbutton', { name: 'Height', exact: true });
+		const rate = dialog.getByRole('spinbutton', { name: 'Frame rate', exact: true });
+		await chooseDropdown(page, format, 'WebM video');
+		await width.fill('640');
+		await height.fill('360');
+		await rate.fill('30');
+		await chooseDropdown(page, format, 'DV PAL (720 × 576, 25 fps)');
+		await expect(width).toHaveValue('720');
+		await expect(height).toHaveValue('576');
+		await expect(rate).toHaveValue('25');
+		await expect(width).toBeDisabled();
+		await expect(height).toBeDisabled();
+		await expect(rate).toBeDisabled();
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const download = dialog.locator('[data-export-download]');
+		await expect(download).toHaveAttribute('download', /\.dv$/u, { timeout: 30_000 });
+		const bytes = await readDownloadBytes(page, download);
+		validateLegacyVideoOutput(bytes.subarray(0, LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES), bytes.byteLength, 'dv');
+	});
+
 	for (const { format, label, file, channelCount } of [
 		{ format: 'wmv7', label: 'WMV 7 video', file: createDeterministicSilentVideoFixture('Silent video.webm'), channelCount: 0 },
 		{ format: 'wmv8', label: 'WMV 8 video', file: { name: 'Audio through the last picture.mp4', mimeType: 'video/mp4',

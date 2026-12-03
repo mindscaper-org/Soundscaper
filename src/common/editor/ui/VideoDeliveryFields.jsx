@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { VIDEO_CANVAS_FIT_MODES } from '../video-canvas-fit.ts';
-import { VIDEO_DELIVERY_FRAME_RATE_CHOICES } from '../video-delivery-frame-rate.ts';
+import { VIDEO_DELIVERY_FRAME_RATE_CHOICES, videoDeliveryFrameRateLabel } from '../video-delivery-frame-rate.ts';
 import { VIDEO_DELIVERY_QUALITY_TIERS } from '../video-delivery-quality.ts';
 import { VIDEO_DELIVERY_AUDIO_LAYOUTS } from '../video-delivery-audio-layout.ts';
+import { videoExportPlanFormat } from '../video-export-request-format.ts';
+import { isLegacyVideoDelivery, legacyVideoFixedCanvas, LEGACY_VIDEO_DELIVERIES } from '../wmv/legacy-video-delivery.ts';
 import {
 	findPlatformDeliveryPreset,
 	PLATFORM_DELIVERY_PRESETS,
@@ -87,6 +89,9 @@ export default function VideoDeliveryFields({
 	const delivered = target
 		? statedVideoDeliveryTarget({ deliveryTarget: settings.deliveryTarget })
 		: null;
+	const format = videoExportPlanFormat(delivered?.options.format ?? settings.format);
+	const fixedCanvas = legacyVideoFixedCanvas(format);
+	const pictureOnly = isLegacyVideoDelivery(format) && LEGACY_VIDEO_DELIVERIES[format].audioCodec === null;
 	const blockedTarget = target && delivered?.degradedFrom === target.id
 		? {
 			blocker: copy.videoDeliveryUnavailable,
@@ -135,8 +140,8 @@ export default function VideoDeliveryFields({
 						step="2"
 						aria-label={copy.videoCanvasWidth}
 						placeholder={copy.videoCanvasAutomatic}
-						value={settings.canvasWidth}
-						disabled={disabled}
+						value={fixedCanvas?.width ?? settings.canvasWidth}
+						disabled={disabled || Boolean(fixedCanvas)}
 						onChange={(event) => onChange('canvasWidth', event.currentTarget.value)}
 					/>
 					<input
@@ -146,8 +151,8 @@ export default function VideoDeliveryFields({
 						step="2"
 						aria-label={copy.videoCanvasHeight}
 						placeholder={copy.videoCanvasAutomatic}
-						value={settings.canvasHeight}
-						disabled={disabled}
+						value={fixedCanvas?.height ?? settings.canvasHeight}
+						disabled={disabled || Boolean(fixedCanvas)}
 						onChange={(event) => onChange('canvasHeight', event.currentTarget.value)}
 					/>
 				</span>
@@ -172,8 +177,8 @@ export default function VideoDeliveryFields({
 					step="0.001"
 					list="audio-editor-export-frame-rates"
 					placeholder={copy.videoCanvasAutomatic}
-					value={settings.canvasFrameRate}
-					disabled={disabled}
+					value={fixedCanvas ? videoDeliveryFrameRateLabel(fixedCanvas.frameRate) : settings.canvasFrameRate}
+					disabled={disabled || Boolean(fixedCanvas)}
 					onChange={(event) => onChange('canvasFrameRate', event.currentTarget.value)}
 				/>
 				<datalist id="audio-editor-export-frame-rates">
@@ -215,9 +220,9 @@ export default function VideoDeliveryFields({
 			<LabeledDropdown
 				label={copy.channelMapping}
 				hook="videoAudioLayout"
-				value={settings.videoAudioLayout}
+				value={format === 'dv' ? 'stereo' : settings.videoAudioLayout}
 				onChange={(value) => onChange('videoAudioLayout', value)}
-				disabled={disabled}
+				disabled={disabled || pictureOnly || settings.includeAudio === false || format === 'dv'}
 				options={VIDEO_DELIVERY_AUDIO_LAYOUTS.map((layout) => ({
 					value: layout,
 					label: copy[AUDIO_LAYOUT_LABEL_KEYS[layout]],

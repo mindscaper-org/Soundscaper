@@ -21,6 +21,26 @@ test('a stated legacy-video canvas does not carry conflicting automatic width an
 	assert.deepEqual(request.canvas, { size: { width: 720, height: 576 }, frameRate: { num: 25, den: 1 } });
 });
 
+test('PAL DV ignores unsupported geometry and audio layout left over from another format', () => {
+	const request = createExportDialogRequest({
+		format: 'video-dv', range: 'project', canvasWidth: '1920', canvasHeight: '1080',
+		canvasFrameRate: '60', canvasMaximumFrameRate: 30, canvasMaximumWidth: 1280,
+		canvasBackgroundColor: '#ffffff', videoAudioLayout: 'mono',
+	});
+	assert.deepEqual(request.canvas, {
+		size: { width: 720, height: 576 }, frameRate: { num: 25, den: 1 }, backgroundColor: '#ffffff',
+	});
+	assert.equal(request.audioLayout, 'stereo');
+});
+
+test('a picture-only DV request carries no audio layout from the previous format', () => {
+	const request = createExportDialogRequest({
+		format: 'video-dv', range: 'project', includeAudio: false, videoAudioLayout: 'mono',
+	});
+	assert.equal(request.includeAudio, false);
+	assert.equal(Object.hasOwn(request, 'audioLayout'), false);
+});
+
 test('video export formats apply when a maintained visual clip is assigned to a timeline video track', () => {
 	const project = {
 		clips: [

@@ -37,6 +37,20 @@ export function isVideoExportDialogFormat(format) {
 	return VIDEO_EXPORT_DIALOG_FORMAT_IDS.has(format);
 }
 
+export function videoExportDialogCanvas(settings, targetOptions = statedVideoDeliveryTarget(settings)?.options) {
+	const stated = statedVideoCanvas(settings);
+	const targetCanvas = targetOptions?.canvas;
+	const canvas = targetCanvas && typeof targetCanvas === 'object' ? { ...targetCanvas, ...stated } : stated;
+	const fixed = legacyVideoFixedCanvas(videoExportPlanFormat(targetOptions?.format ?? settings.format));
+	if (!fixed) return canvas;
+	return {
+		size: { width: fixed.width, height: fixed.height },
+		frameRate: fixed.frameRate,
+		...(canvas.fit ? { fit: canvas.fit } : {}),
+		...(canvas.backgroundColor ? { backgroundColor: canvas.backgroundColor } : {}),
+	};
+}
+
 /**
  * The export request the dialog's settings mean.
  *
@@ -52,9 +66,7 @@ export function createExportDialogRequest(settings, options = {}) {
 	const selection = settings.range === 'selection' && options.project ? resolveSelectionRange(options.project) : null;
 	const range = selection ? { startFrame: selection.startFrame, endFrame: selection.endFrame } : settings.range;
 	if (isVideoExportDialogFormat(settings.format)) {
-		assertVideoDialogCanvasSize(settings);
 		const quality = statedVideoQuality(settings);
-		const audioLayout = statedVideoAudioLayout(settings);
 		const captions = options.captionDeliveryUnavailable ? null : statedVideoCaptions(settings, options.captionBurnInOnly);
 		const target = statedVideoDeliveryTarget(settings);
 		const targetOptions = target ? { ...target.options } : null;
@@ -68,20 +80,10 @@ export function createExportDialogRequest(settings, options = {}) {
 		}
 		const format = videoExportPlanFormat(targetOptions?.format ?? settings.format);
 		const pictureOnly = isLegacyVideoDelivery(format) && LEGACY_VIDEO_DELIVERIES[format].audioCodec === null;
-		const fixed = legacyVideoFixedCanvas(format);
-		const stated = statedVideoCanvas(settings);
-		const canvas = fixed && stated.size
-			? { frameRate: fixed.frameRate, ...stated }
-			: { ...fixed, ...stated };
-		// The target's canvas is the starting point and the dialog refines it field
-		// by field. Replacing it wholesale meant that stating any one field — a
-		// background colour, a rate — dropped the target's geometry entirely, and
-		// the delivery went out at the automatic canvas while the request still
-		// named the target it was no longer delivering.
-		const targetCanvas = targetOptions?.canvas;
-		const mergedCanvas = targetCanvas && typeof targetCanvas === 'object'
-			? { ...targetCanvas, ...canvas }
-			: canvas;
+		const includeAudio = settings.includeAudio !== false && !pictureOnly;
+		const audioLayout = includeAudio ? (format === 'dv' ? 'stereo' : statedVideoAudioLayout(settings)) : null;
+		if (!legacyVideoFixedCanvas(format)) assertVideoDialogCanvasSize(settings);
+		const canvas = videoExportDialogCanvas(settings, targetOptions ?? undefined);
 		return {
 			mode: 'mix',
 			range,
@@ -94,12 +96,12 @@ export function createExportDialogRequest(settings, options = {}) {
 			...(target?.degradedFrom ? { degradedFrom: target.degradedFrom } : {}),
 			// Attached only when the dialog actually states geometry or a tier, so
 			// an untouched dialog produces the request it always produced.
-			...(Object.keys(mergedCanvas).length > 0 ? { canvas: mergedCanvas } : {}),
+			...(Object.keys(canvas).length > 0 ? { canvas } : {}),
 			...(quality ? { quality } : {}),
-			...(audioLayout && !pictureOnly ? { audioLayout } : {}),
-			...(settings.videoAudioCodec === 'ac3' && ['video-mp4', 'video-mov'].includes(settings.format) && settings.includeAudio !== false
+			...(audioLayout ? { audioLayout } : {}),
+			...(settings.videoAudioCodec === 'ac3' && (format === 'mp4' || format === 'mov') && includeAudio
 				? { audioCodec: 'ac3' } : {}),
-			...(settings.includeAudio === false || pictureOnly ? { includeAudio: false } : {}),
+			...(!includeAudio ? { includeAudio: false } : {}),
 			...(captions ? { captions } : {}),
 		};
 	}

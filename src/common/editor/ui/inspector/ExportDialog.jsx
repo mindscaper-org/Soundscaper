@@ -16,7 +16,6 @@ import { useAudioEditorTelemetrySelector } from '../DesignSystemRuntime.jsx';
 import VideoDeliveryFields from '../VideoDeliveryFields.jsx';
 import {
 	previewPresetSettingsFromDialog, previewPresetSettingsFromPreset,
-	statedVideoCanvas, statedVideoDeliveryTarget,
 } from '../export-preset-model.ts';
 import { changeVideoDeliveryDialogSetting } from './video-delivery-setting-change.ts';
 import {
@@ -26,6 +25,7 @@ import {
 	VIDEO_EXPORT_DIALOG_FORMATS,
 	createExportDialogRequest,
 	isVideoExportDialogFormat,
+	videoExportDialogCanvas,
 } from '../export-dialog-model.js';
 import {
 	changeExportDialogSampleFormat, exportDialogAudioFormatOptions, exportDialogAudioHeader, exportDialogAudioHeaderOptions,
@@ -220,13 +220,8 @@ export function ExportDialog({
 			controller.actions.export.previewDeliveryCanvas(null);
 			return undefined;
 		}
-		const canvas = statedVideoCanvas(settings);
-		const target = statedVideoDeliveryTarget(settings);
-		const targetCanvas = target?.options.canvas;
-		const merged = targetCanvas && typeof targetCanvas === 'object'
-			? { ...targetCanvas, ...canvas }
-			: canvas;
-		controller.actions.export.previewDeliveryCanvas(Object.keys(merged).length > 0 ? merged : null);
+		const canvas = videoExportDialogCanvas(settings);
+		controller.actions.export.previewDeliveryCanvas(Object.keys(canvas).length > 0 ? canvas : null);
 		return () => controller.actions.export.previewDeliveryCanvas(null);
 	}, [controller, settings, videoFormat]);
 	const setVideoDeliverySetting = (name, value) => setSettings((current) => changeVideoDeliveryDialogSetting(current, name, value));
