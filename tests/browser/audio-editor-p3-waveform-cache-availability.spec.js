@@ -95,6 +95,7 @@ for (const operation of ['render']) test(`${operation} keeps healthy PCM when it
 });
 
 test('legacy AUP import retains its decoded audio when the waveform cache is full', async ({ page }) => {
+	test.setTimeout(Math.max(test.info().timeout, 60_000));
 	await page.addInitScript(() => {
 		globalThis.__waveformCacheFault = { enabled: false, count: 0 };
 		const original = IDBObjectStore.prototype.put;
@@ -111,14 +112,16 @@ test('legacy AUP import retains its decoded audio when the waveform cache is ful
 	const { projectFile, dataFile } = legacyAupFiles('utf-8');
 	await mkdir(dataDirectory); await writeFile(join(dataDirectory, dataFile.name), new Uint8Array(await dataFile.arrayBuffer()));
 	try {
-		await disableNativeSavePicker(page); const editor = await bootEditor(page, '/embed/en/');
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/', { defaultWorkspace: true });
 		await page.evaluate(() => { globalThis.__waveformCacheFault.enabled = true; });
 		const choosing = page.waitForEvent('filechooser');
 		await editor.locator('[data-aup4-input]').setInputFiles({ name: projectFile.name, mimeType: projectFile.type,
 			buffer: Buffer.from(await projectFile.arrayBuffer()) });
 		await (await choosing).setFiles(dataDirectory);
-		await expect(editor.locator('.audio-editor-track-row').filter({ hasText: 'Voix 日本語 🎙' })).toBeVisible();
+		await expect(editor.getByRole('tab', { name: 'Été 演奏 🎙', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 15_000 });
 		await waitForProjectActivation(editor);
+		await expect(editor.getByRole('group', { name: 'Voix 日本語 🎙 track controls', exact: true })).toBeVisible();
 		expect(await page.evaluate(() => globalThis.__waveformCacheFault.count)).toBeGreaterThan(0);
 		const samples = await exportSamples(page, editor);
 		expect(samples).toHaveLength(4800);

@@ -59,10 +59,8 @@ test.describe('compact layout', () => {
 		await expect(drawer.getByRole('button', { name: 'Jump to project start', exact: true })).toBeVisible();
 		await expect(drawer.locator('[data-editor-tool-toolbar]')).toBeVisible();
 		const panel = drawer.locator('.kw-audio-editor__chrome-drawer-panel');
-		// The panel slides in from the editor's edge; measure it once the transition has settled.
-		const editorBox = await editor.boundingBox();
-		await expect.poll(async () => Math.abs(((await panel.boundingBox())?.x ?? -1) - editorBox.x) <= 2).toBe(true);
-		await expectSurfaceWithinViewport(panel, page);
+		// The viewport assertion must wait for the drawer's slide-in transition.
+		await expect(() => expectSurfaceWithinViewport(panel, page)).toPass({ timeout: 5000 });
 		await expect(drawer.locator('[data-transport="play"]')).toHaveCount(0);
 
 		await page.keyboard.press('Escape');

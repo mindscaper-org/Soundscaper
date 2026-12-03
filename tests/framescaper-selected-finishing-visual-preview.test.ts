@@ -356,7 +356,7 @@ test('a picture range that misses the primary sequence composes no preview plan'
 	);
 });
 
-test('a video source whose exact timing index is unregistered refuses the preview', async (t) => {
+test('a video source with no registered or persisted timing index refuses the preview', async (t) => {
 	useDom(t);
 	const options = generatorOptions();
 	const source = (options.sources as Data[])[0]!;

@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { deferred } from './helpers/async-test-control.ts';
 
 import {
 	openFramescaperBrowserNativeImageV1,
@@ -15,6 +16,8 @@ test('ImageDecoder reuses the dimensions probe when frame zero is cached', async
 	class FakeImageDecoder {
 		static async isTypeSupported(): Promise<boolean> { return true; }
 		private readonly image = new FakeImage();
+		private readonly completion = deferred<undefined>();
+		readonly completed = this.completion.promise;
 		readonly tracks = {
 			ready: Promise.resolve(),
 			selectedTrack: { frameCount: 1 },
@@ -23,7 +26,7 @@ test('ImageDecoder reuses the dimensions probe when frame zero is cached', async
 			decodeCalls += 1;
 			return { image: this.image, complete: true };
 		}
-		close(): void {}
+		close(): void { this.completion.reject(new DOMException('Closed decoder', 'AbortError')); }
 	}
 	class FakeImage {
 		private closed = false;

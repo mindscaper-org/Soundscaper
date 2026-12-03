@@ -214,7 +214,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		const commandMenu = page.getByRole('menu', { name: 'View', exact: true });
 		const chooseWithHeldFrame = async () => {
 			await view.press('Enter');
-			await expect(commandMenu).toBeVisible();
+			await expect(getMenuItem(commandMenu, 'Workspace')).toBeFocused();
 			await holdFocusCallbacks(page);
 			await getMenuItem(commandMenu, 'Enable multi-track recording').press('Enter');
 			await expect(commandMenu).toBeHidden();

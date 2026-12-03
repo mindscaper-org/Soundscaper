@@ -3,7 +3,7 @@
 import { isAudioMediaKind } from '../../audio-media-kind.ts';
 import { hasProjectBinMediaAuthority } from '../../project-schema-version.ts';
 import { createVideoVisualMediaSynchronizer, videoVisualMediaIdentity } from './internal/video-visual-media-sync.ts';
-import { createVideoVisualDerivativePublisher, readVideoDerivative } from './internal/video-visual-derivatives.ts';
+import { createVideoVisualDerivativePublisher, loadStoredVideoVisualDerivatives, requireVisualBlob, retainVideoVisualDerivatives } from './internal/video-visual-derivatives.ts';
 import { createVideoPicturePlaybackUrls } from './internal/video-picture-playback-urls.ts';
 import {
 	resolveRuntimeProjectProjection,
@@ -23,9 +23,9 @@ import type {
 	ProjectVisualSource,
 	ProjectVisualTrack,
 	VideoSourceVisualData,
-	VideoThumbnail,
 	VideoVisual,
 	VideoVisualRecord,
+	VideoVisualRetirementOptions,
 } from './project-visual-types.ts';
 
 export function createProjectVisualService(
@@ -192,7 +192,10 @@ export function createProjectVisualService(
 		options: Readonly<{ signal?: AbortSignal }> = {},
 	): Promise<Readonly<VideoVisual> | null> {
 		if (disposed) return null;
-		mediaIdentities.set(source.id, videoVisualMediaIdentity(source));
+		const mediaIdentity = videoVisualMediaIdentity(source);
+		const useRetainedDerivatives = videoVisuals.get(source.id)?.derivativesOnly
+			&& mediaIdentities.get(source.id) === mediaIdentity;
+		mediaIdentities.set(source.id, mediaIdentity);
 		const operation = nextGeneration(source.id);
 		const project = dependencies.getProject();
 		const projectId = project?.id ?? null;
@@ -275,55 +278,15 @@ export function createProjectVisualService(
 			const mediaUrl = linkedPlaybackLease?.mediaUrl
 				?? (mediaBlob ? dependencies.url.createObjectURL(requireVisualBlob(mediaBlob)) : null);
 			if (mediaBlob && mediaUrl) ownedUrls.push(mediaUrl);
-			let posterUrl: string | null = null;
-			const thumbnails: VideoThumbnail[] = [];
-			const listLinkedDerivatives = dependencies.store.listLinkedVideoDerivatives;
-			const loadLinkedDerivative = dependencies.store.loadLinkedVideoDerivative;
-			const linkedDerivativeAccess = linkedBinding !== null && projectId
-				&& listLinkedDerivatives && loadLinkedDerivative
-				? { binding: linkedBinding, projectId,
-					list: listLinkedDerivatives, load: loadLinkedDerivative }
-				: null;
-			const derivatives = linkedDerivativeAccess
-				? await linkedDerivativeAccess.list.call(
-					dependencies.store, linkedDerivativeAccess.projectId, source, linkedDerivativeAccess.binding,
-				)
-				: await dependencies.store.listVideoDerivatives(sourceId);
-			throwIfAborted(options.signal);
-			if (!isActivationCurrent(source.id, operation, project, projectToken)) {
-				return cleanupLate(ownedUrls, linkedPlaybackLease);
-			}
-			for (const storedDerivative of derivatives) {
-				const derivative = readVideoDerivative(storedDerivative);
-				const blob = linkedDerivativeAccess
-					? await linkedDerivativeAccess.load.call(
-						dependencies.store, linkedDerivativeAccess.projectId,
-						source, linkedDerivativeAccess.binding, derivative,
-					)
-					: await dependencies.store.loadVideoDerivative(sourceId, derivative);
-				throwIfAborted(options.signal);
-				if (!isActivationCurrent(source.id, operation, project, projectToken)) {
-					return cleanupLate(ownedUrls, linkedPlaybackLease);
-				}
-				if (!blob) continue;
-				const url = dependencies.url.createObjectURL(requireVisualBlob(blob));
-				if (!url) continue;
-				if (derivative.type === 'poster') {
-					ownedUrls.push(url);
-					posterUrl = url;
-				}
-				else if (derivative.type === 'thumbnail') {
-					ownedUrls.push(url);
-					const timestamp = Number(derivative.timestamp) || 0;
-					thumbnails.push(Object.freeze({
-						sourceTimeSeconds: timestamp,
-						timestampSeconds: timestamp,
-						url,
-						width: derivative.width,
-						height: derivative.height,
-					}));
-				} else revokeUrls([url]);
-			}
+			const derivatives = useRetainedDerivatives ? { posterUrl: null, thumbnails: [] }
+				: await loadStoredVideoVisualDerivatives({
+					store: dependencies.store, url: dependencies.url, source, projectId, linkedBinding, ownedUrls,
+					isCurrent: () => {
+						throwIfAborted(options.signal);
+						return isActivationCurrent(source.id, operation, project, projectToken);
+					},
+				});
+			if (!derivatives) return cleanupLate(ownedUrls, linkedPlaybackLease);
 			const picturePlaybackUrl = ownedOriginal && timing?.index && source.contentSha256
 				? await picturePlayback.create(ownedOriginal, timing.index, options.signal) : null;
 			if (picturePlaybackUrl) ownedUrls.push(picturePlaybackUrl);
@@ -331,15 +294,16 @@ export function createProjectVisualService(
 			if (!isActivationCurrent(source.id, operation, project, projectToken)) {
 				return cleanupLate(ownedUrls, linkedPlaybackLease);
 			}
-			await dropVisual(source.id);
+			if (!useRetainedDerivatives) await dropVisual(source.id);
 			throwIfAborted(options.signal);
 			if (!isActivationCurrent(source.id, operation, project, projectToken)) {
 				return cleanupLate(ownedUrls, linkedPlaybackLease);
 			}
+			const retained = useRetainedDerivatives ? videoVisuals.get(source.id) : null;
 			const visual = Object.freeze({
 				mediaUrl,
-				posterUrl: posterUrl || thumbnails[0]?.url || null,
-				thumbnails: Object.freeze(thumbnails),
+				posterUrl: retained?.visual.posterUrl ?? derivatives.posterUrl ?? derivatives.thumbnails[0]?.url ?? null,
+				thumbnails: retained?.visual.thumbnails ?? Object.freeze(derivatives.thumbnails),
 				...(productMedia ? { mediaKind: productMedia.mediaKind } : {}),
 			});
 			if (timing?.index) registerVideoTimingIndex(source, timing.index);
@@ -348,7 +312,7 @@ export function createProjectVisualService(
 				visual,
 				...(picturePlaybackUrl ? { picturePlaybackUrl } : !productMedia && mediaBlob instanceof Blob
 					? { sourceMonitorBlob: mediaBlob } : {}),
-				objectUrls: Object.freeze([...ownedUrls]),
+				objectUrls: Object.freeze([...(retained?.objectUrls ?? []), ...ownedUrls]),
 				linkedPlaybackLease,
 			}));
 			return visual;
@@ -362,11 +326,14 @@ export function createProjectVisualService(
 	async function revokeVideoVisual(
 		sourceId: string,
 		expectedMediaUrl?: string | null,
+		options?: VideoVisualRetirementOptions,
 	): Promise<boolean> {
 		const current = videoVisuals.get(sourceId);
 		if (expectedMediaUrl !== undefined && current?.visual.mediaUrl !== expectedMediaUrl) return false;
 		nextGeneration(sourceId);
-		return dropVisual(sourceId);
+		const project = dependencies.getProject();
+		const source = options?.retainDerivatives && project ? findSource(project, sourceId) : null;
+		return dropVisual(sourceId, Boolean(source && mediaIdentities.get(sourceId) === videoVisualMediaIdentity(source)));
 	}
 
 	async function revokeVideoVisuals(): Promise<void> {
@@ -462,12 +429,15 @@ export function createProjectVisualService(
 		return dependencies.getProject()?.id === project?.id;
 	}
 
-	async function dropVisual(sourceId: string): Promise<boolean> {
+	async function dropVisual(sourceId: string, preserveDerivatives = false): Promise<boolean> {
 		const record = videoVisuals.get(sourceId);
 		if (!record) return false;
-		videoVisuals.delete(sourceId);
+		const retained = preserveDerivatives ? retainVideoVisualDerivatives(record) : null;
+		if (retained) videoVisuals.set(sourceId, retained);
+		else videoVisuals.delete(sourceId);
 		unregisterVideoTimingIndex(sourceId);
-		await cleanupRecord(record);
+		const retiredUrls = retained ? record.objectUrls.filter(url => !retained.objectUrls.includes(url)) : record.objectUrls;
+		await cleanupOwnedResources(retiredUrls, record.linkedPlaybackLease);
 		return true;
 	}
 
@@ -540,9 +510,4 @@ function findSource(project: ProjectVisualProject, sourceId: string): ProjectVis
 }
 function findClipTrack(project: ProjectVisualProject, clipId: string): ProjectVisualTrack | null {
 	return project.tracks.find((track) => track.clipIds?.includes(clipId)) ?? null;
-}
-
-function requireVisualBlob(value: unknown): Blob {
-	if (!(value instanceof Blob)) throw new TypeError('Stored video media must be a Blob.');
-	return value;
 }

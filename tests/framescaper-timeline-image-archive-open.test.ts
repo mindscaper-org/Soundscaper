@@ -50,7 +50,7 @@ test('Scape image publication rejects an absent or mismatched staged body', asyn
 	const recipient = await openFramescaperImageFixtureLibrary();
 	try {
 		const create = () => recipient.store.createScapeProjectIfAbsent(project);
-		await assert.rejects(create, /staged image body/iu);
+		await assert.rejects(create, /image body is missing before atomic publication/iu);
 		const wrong = bytes.slice();
 		wrong[0] ^= 1;
 		const writer = await recipient.store.beginMediaAssetWrite(source.storageKey, {
@@ -59,7 +59,7 @@ test('Scape image publication rejects an absent or mismatched staged body', asyn
 		await writer.write(wrong);
 		const staged = await writer.commitOwned();
 		try {
-			await assert.rejects(create, /staged .*image body/iu);
+			await assert.rejects(create, /image body conflicts with immutable size or digest authority/iu);
 			assert.equal(await recipient.store.loadProject(project.id), null);
 			assert.deepEqual(await recipient.store.listProjectRevisions(project.id), []);
 			assert.ok((await recipient.store.getMediaAssetMetadata(source.storageKey))?.pendingProjectUntil);

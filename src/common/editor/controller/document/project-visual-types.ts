@@ -127,6 +127,7 @@ export interface ProjectVideoPreviewMediaRequest {
 }
 
 export interface VideoVisualRecord {
+	readonly derivativesOnly?: true;
 	readonly visual: Readonly<VideoVisual>;
 	readonly picturePlaybackUrl?: string;
 	readonly sourceMonitorBlob?: Blob;
@@ -183,6 +184,10 @@ export interface ProjectVisualServiceDependencies {
 	readonly url: ObjectUrlPort;
 }
 
+export interface VideoVisualRetirementOptions {
+	readonly retainDerivatives?: boolean;
+}
+
 export interface ProjectVisualService {
 	publishVideoSourceDerivative(source: ProjectVisualSource, derivative: VideoDerivativeInput): boolean;
 	synchronizeVideoSources(): Promise<boolean>;
@@ -193,7 +198,7 @@ export interface ProjectVisualService {
 		source: ProjectVisualSource,
 		options?: Readonly<{ signal?: AbortSignal }>,
 	): Promise<Readonly<VideoVisual> | null>;
-	revokeVideoVisual(sourceId: string, expectedMediaUrl?: string | null): Promise<boolean>;
+	revokeVideoVisual(sourceId: string, expectedMediaUrl?: string | null, options?: VideoVisualRetirementOptions): Promise<boolean>;
 	revokeVideoVisuals(): Promise<void>;
 	projectBinClips(project?: ProjectVisualProject | null): readonly ProjectVisualClip[];
 	allProjectClips(project?: ProjectVisualProject | null): readonly ProjectVisualClip[];

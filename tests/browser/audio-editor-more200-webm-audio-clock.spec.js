@@ -14,9 +14,10 @@ for (const extension of ['webm', 'mka']) test(`File Import preserves the native 
 		buffer: Buffer.from(await file.arrayBuffer()) });
 	await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 30_000 });
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
-		chooseFileAction(page, editor, exportProjectFileAction(), { openWithKeyboard: false }),
+		chooseFileAction(page, editor, exportProjectFileAction()),
 	]);
 	const document = JSON.parse(strFromU8(unzipSync(await downloadBytes(download))['project.json']));
 	expect(document.sources).toHaveLength(1);

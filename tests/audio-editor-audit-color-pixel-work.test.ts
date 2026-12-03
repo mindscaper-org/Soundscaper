@@ -50,19 +50,23 @@ test('ungraded byte frames reuse the finite transfer palette with exact Float32 
 	}
 });
 
-test('ungraded palette conversion observes the cancellation checkpoint at each row', () => {
+test('ungraded palette conversion observes the cancellation checkpoint at each row', async context => {
 	const prepared = prepareManagedSdrGradeStackV1({ decoding: 'linear', grades: [] });
 	const pixels = Uint8Array.from({ length: 4_096 }, (_, index) => index % 256);
 	const frame = { width: 64, height: 16, pixels };
 	const reason = new Error('stop grading on the second row');
 	const controller = new AbortController();
 	let checks = 0;
-	Object.defineProperty(controller.signal, 'aborted', { get() {
-		checks += 1;
-		if (checks === 2) controller.abort(reason);
-		return checks >= 2;
-	} });
-	assert.throws(() => gradeUnifiedExactLinearSourceFrame(prepared, frame, controller.signal),
+	const check = AbortSignal.prototype.throwIfAborted;
+	const instrumented = context.mock.method(AbortSignal.prototype, 'throwIfAborted', function(this: AbortSignal) {
+		if (this === controller.signal && ++checks === 2) controller.abort(reason);
+		check.call(this);
+	});
+	const url = new URL('../src/common/editor/unified-exact-linear-source-frame.ts?row-cancellation', import.meta.url);
+	const { gradeUnifiedExactLinearSourceFrame: gradeWithInstrumentedSignal } =
+		await import(url.href) as { gradeUnifiedExactLinearSourceFrame: typeof gradeUnifiedExactLinearSourceFrame };
+	instrumented.mock.restore();
+	assert.throws(() => gradeWithInstrumentedSignal(prepared, frame, controller.signal),
 		(error: unknown) => error === reason);
 	assert.equal(checks, 2);
 	const expected = gradeUnifiedExactLinearSourceFrame(prepared, frame).pixels;

@@ -35,7 +35,7 @@ test('moving a MIDI note after panning during the held drag follows the source t
 	const grid = panel.locator('.kw-audio-editor__piano-roll-notes > [tabindex="0"]');
 	await grid.dispatchEvent('wheel', { deltaX: 50 });
 	await expect(note).toHaveCSS('left', '50px');
-	await page.mouse.move(x + 25, y);
+	await grid.dispatchEvent('mousemove', { buttons: 1, clientX: x + 25, clientY: y });
 	await expect(note).toHaveCSS('left', '125px');
 	await page.mouse.up();
 	await expect(start).toHaveValue('1.75');
