@@ -32,6 +32,13 @@ const MATROSKA_MAGIC = Object.freeze([0x1a, 0x45, 0xdf, 0xa3]);
 const SNIFF_BYTES = 16;
 const MAXIMUM_EDIT_INSPECTION_BYTES = 256 * 1024;
 
+interface ContainerVideoTiming extends VideoTimingProbeResult {
+	readonly hasDeclaredPictureTiming: boolean;
+	readonly characteristics: VideoSourceCharacteristics;
+}
+
+type ContainerTrack = VideoTimingDemuxTrack & Readonly<{ hasDeclaredPictureTiming?: boolean }>;
+
 export class VideoTimingDemuxError extends Error {
 	readonly code = 'VIDEO_TIMING_DEMUX_UNSUPPORTED';
 
@@ -50,7 +57,7 @@ export class VideoTimingDemuxError extends Error {
 export async function demuxVideoTiming(
 	input: Blob,
 	options: VideoTimingDemuxReaderOptions = {},
-): Promise<VideoTimingProbeResult> {
+): Promise<ContainerVideoTiming> {
 	if (!(input instanceof Blob)) throw new TypeError('A video Blob is required for timing demux.');
 	const reader = createVideoTimingDemuxReader(input, options);
 	const track = await demuxContainer(reader, options.signal);
@@ -103,7 +110,7 @@ export async function hasDeclaredLeadingVideoEdit(input: Blob, signal?: AbortSig
 async function demuxContainer(
 	reader: VideoTimingDemuxReader,
 	signal: AbortSignal | undefined,
-): Promise<VideoTimingDemuxTrack | null> {
+): Promise<ContainerTrack | null> {
 	const head = await reader.readAtMost(0, SNIFF_BYTES);
 	if (head.byteLength >= 4 && MATROSKA_MAGIC.every((byte, index) => head[index] === byte)) {
 		return demuxMatroskaVideoTiming(reader, { ...(signal ? { signal } : {}) });
@@ -119,9 +126,9 @@ function isIsobmffHeader(head: Uint8Array): boolean {
 }
 
 function timingResult(
-	track: VideoTimingDemuxTrack,
+	track: ContainerTrack,
 	characteristics: VideoSourceCharacteristics,
-): VideoTimingProbeResult {
+): ContainerVideoTiming {
 	const frameCount = track.presentationTicks.length;
 	if (frameCount === 0 || frameCount > VIDEO_TIMING_ASSET_MAXIMUM_FRAMES) {
 		throw new VideoTimingDemuxError('The container states no persistable video frame count.');
@@ -133,6 +140,7 @@ function timingResult(
 		timescale: track.timescale,
 		presentationTicks: track.presentationTicks,
 		finalFrameDurationTicks: track.finalFrameDurationTicks,
+		hasDeclaredPictureTiming: track.hasDeclaredPictureTiming ?? true,
 		nominalRate: nominalRate(track),
 		characteristics,
 	});

@@ -7,10 +7,10 @@ import { mountVideoFrameCaptureElement, releaseVideoFrameCaptureElement } from '
 import { seekVideoFrameForCapture } from './video-frame-capture-seek.ts';
 import { createVideoThumbnailKeyframeSelector } from './video-thumbnail-keyframes.ts';
 
-export const AUDIO_EDITOR_VIDEO_FILE_ACCEPT = 'video/mp4,video/webm,.mp4,.m4v,.mov,.webm';
+export const AUDIO_EDITOR_VIDEO_FILE_ACCEPT = 'video/mp4,video/webm,video/x-matroska,.mp4,.m4v,.mkv,.mov,.webm';
 export const AUDIO_EDITOR_VIDEO_THUMBNAIL_INTERVAL_SECONDS = 5;
 
-const VIDEO_FILE_EXTENSION = /\.(?:m4v|mov|mp4|webm)$/i;
+const VIDEO_FILE_EXTENSION = /\.(?:m4v|mkv|mov|mp4|webm)$/i;
 const DEFAULT_METADATA_TIMEOUT_MS = 15_000;
 
 export function isAudioEditorVideoFile(value) {
@@ -66,7 +66,8 @@ export async function createAudioEditorVideoFrameExtractor(file, options = {}) {
 		video.muted = true;
 		video.playsInline = true;
 		mountVideoFrameCaptureElement(video, document);
-		await waitForMediaEvent(video, 'loadedmetadata', {
+		const matroska = /^video\/x-matroska(?:;|$)/iu.test(file.type) || /\.mkv$/iu.test(file.name ?? '');
+		await waitForMediaEvent(video, matroska ? 'loadeddata' : 'loadedmetadata', {
 			signal: options.signal,
 			timeoutMs: options.timeoutMs ?? DEFAULT_METADATA_TIMEOUT_MS,
 			errorMessage: 'The browser could not read this video.',

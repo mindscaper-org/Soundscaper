@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
+import { BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, MP4, MkvOutputFormat, Output, WEBM } from 'mediabunny';
 import { test } from './audio-editor-test-fixtures.js';
 
 import { validateVideoTimingAssetBytes } from '../../src/common/editor/video-timing-asset.ts';
@@ -160,6 +161,61 @@ test('Programme presents the new picture at its exact classic VFR boundary', asy
 	await expectProgrammeLabels(page, classicProgrammeBoundaryFixture(), [[24, 24], [25, 25], [24, 24], [25, 25]]);
 });
 
+test('File Import preserves H.264 and VP8 Matroska originals and presents their pictures', async ({ page }) => {
+	const editor = await bootEditor(page, '/framescaper/embed/en/');
+	const preview = editor.locator('[data-video-preview]');
+	for (const [index, fixture] of videoTimingProbeMedia.entries()) {
+		const file = await matroskaFixture(fixture.file);
+		const chooser = page.waitForEvent('filechooser');
+		await chooseFileAction(page, editor, 'Import');
+		await (await chooser).setFiles(file);
+		await expect.poll(async () => (await persistedTimingEvidence(page, [file.name])).length).toBe(1);
+		const [{ source, timingBytes }] = await persistedTimingEvidence(page, [file.name]);
+		const timing = validateVideoTimingAssetBytes(source.timingAsset, Uint8Array.from(timingBytes));
+		expect(source).toMatchObject({
+			mimeType: file.mimeType, contentSha256: createHash('sha256').update(file.buffer).digest('hex'),
+			videoCodec: fixture.file.mimeType === 'video/mp4' ? 'h264' : 'vp8',
+		});
+		expect(timing.frameCount).toBe(fixture.presentationTicks.length);
+		await expect(preview).toHaveAttribute('data-video-preview-renderer', 'ready');
+		await seekFramescaperTimecode(page, editor, '00:00:00:03');
+		await expect(preview).toHaveAttribute('data-video-preview-evaluated-timeline-sample', '4800');
+		await expect(preview).toHaveAttribute('data-video-preview-visual-error', '');
+		const picture = preview.locator('[data-video-preview-canvas]');
+		await expect.poll(async () => page.evaluate(async png => {
+			const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], { type: 'image/png' }));
+			try {
+				const canvas = new OffscreenCanvas(8, 8);
+				const context = canvas.getContext('2d');
+				context.drawImage(bitmap, 0, 0, 8, 8);
+				return context.getImageData(0, 0, 8, 8).data.some((value, i) => i % 4 !== 3 && value > 32);
+			} finally { bitmap.close(); }
+		}, (await picture.screenshot()).toString('base64'))).toBe(true);
+		if (index < videoTimingProbeMedia.length - 1) {
+			const projectId = await editor.getAttribute('data-project-id');
+			await chooseFileAction(page, editor, 'New');
+			await expect(editor).not.toHaveAttribute('data-project-id', projectId);
+			await waitForProjectActivation(editor);
+		}
+	}
+});
+
+async function matroskaFixture(file) {
+	const input = new Input({ source: new BlobSource(new Blob([file.buffer])), formats: [MP4, WEBM] });
+	try {
+		const track = await input.getPrimaryVideoTrack();
+		const target = new BufferTarget();
+		const output = new Output({ format: new MkvOutputFormat(), target });
+		const video = new EncodedVideoPacketSource(await track.getCodec());
+		output.addVideoTrack(video);
+		await output.start();
+		const decoderConfig = await track.getDecoderConfig();
+		for await (const packet of new EncodedPacketSink(track).packets()) await video.add(packet, { decoderConfig });
+		await output.finalize();
+		return { name: file.name.replace(/\.[^.]+$/u, '.mkv'), mimeType: 'video/x-matroska', buffer: Buffer.from(target.buffer) };
+	} finally { input.dispose(); }
+}
+
 async function expectProgrammeLabels(page, fixture, labels) {
 	const editor = await bootEditor(page, '/framescaper/embed/en/');
 	await importFiles(editor, [fixture]);
@@ -185,7 +241,7 @@ async function expectProgrammeLabels(page, fixture, labels) {
 	}
 }
 
-async function persistedTimingEvidence(page) {
+async function persistedTimingEvidence(page, sourceNames = TIMING_MEDIA.map(({ file }) => file.name)) {
 	return page.evaluate(async ({ databaseName, opfsDirectoryName, sourceNames }) => {
 		const request = (input) => new Promise((resolve, reject) => {
 			input.onsuccess = () => resolve(input.result);
@@ -202,10 +258,10 @@ async function persistedTimingEvidence(page) {
 			const chunks = mediaChunks
 				.filter(({ mediaChunkToken }) => mediaChunkToken === record.mediaChunkToken)
 				.sort((left, right) => left.index - right.index);
-			const bytes = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.payload.size, 0));
+			const bytes = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.byteLength, 0));
 			let offset = 0;
 			for (const chunk of chunks) {
-				const payload = new Uint8Array(await chunk.payload.arrayBuffer());
+				const payload = new Uint8Array(chunk.payloadBytes ?? await chunk.payload.arrayBuffer());
 				bytes.set(payload, offset);
 				offset += payload.byteLength;
 			}
@@ -237,6 +293,6 @@ async function persistedTimingEvidence(page) {
 	}, {
 		databaseName: DATABASE_NAME,
 		opfsDirectoryName: FRAMESCAPER_OPFS_DIRECTORY_NAME,
-		sourceNames: TIMING_MEDIA.map(({ file }) => file.name),
+		sourceNames,
 	});
 }

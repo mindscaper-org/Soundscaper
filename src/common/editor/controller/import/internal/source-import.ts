@@ -9,6 +9,7 @@ import type {
 } from '../../../storage/media-asset-write-contract.ts';
 import { createFfmpegVideoTimingProbe, probeVideoTiming } from '../../../video-timing-probe.ts';
 import { createContainerVideoTimingProbe, hasDeclaredLeadingVideoEdit } from '../../../video-timing-demux.ts';
+import { probeImportedVideoTiming } from './video-import-timing-probe.ts';
 import {
 	createUnreportedVideoSourceCharacteristics,
 	normalizeVideoSourceCharacteristics,
@@ -66,17 +67,10 @@ export function createImportVideoFile(runtime: ImportVideoRuntime): ImportVideoF
 			let canonicalVideoFile: Blob = file;
 			const sampleRate = projectSampleRate();
 			const ffmpegTimingProbe = createFfmpegVideoTimingProbe(ffmpeg);
-			// The native helper probes by opaque capability id and its failure
-			// is recorded before the wasm probe takes over. The container demuxer
-			// answers last, from the file's own integers, so a build that carries no
-			// decoder at all still reaches exact timing instead of conforming.
-			const preferredProbes = [helperTimingProbe, ffmpegTimingProbe, createContainerVideoTimingProbe()]
+			const decoderProbes = [helperTimingProbe, ffmpegTimingProbe]
 				.filter((probe): probe is NonNullable<typeof probe> => Boolean(probe));
 			let timingProbe = canonicalVideoFile instanceof Blob
-				? await probeVideoTiming(canonicalVideoFile, {
-					probes: preferredProbes,
-					signal: importOptions.signal,
-				})
+				? await probeImportedVideoTiming(canonicalVideoFile, decoderProbes, importOptions.signal)
 				: Object.freeze({
 					decision: 'conform-cfr-at-ingest' as const,
 					rate: Object.freeze({ num: 30, den: 1 }),
@@ -139,6 +133,7 @@ export function createImportVideoFile(runtime: ImportVideoRuntime): ImportVideoF
 			startingProjectId, startingProjectToken, sampleRate, metadataDurationFrames, videoSourceId, videoClipId,
 			binItemId, trackName, sourceName, timingProbe, canonicalVideoFile, conformedAtIngest,
 		} = prepared;
+		const videoMimeType = canonicalVideoFile.type || (/\.mkv$/iu.test(sourceName) ? 'video/x-matroska' : 'video/mp4');
 		const requireImportProjectCurrent = (): ImportVideoProject => {
 			try { assertProject(startingProjectToken); } catch (error) {
 				throw new Error('The project changed during video import.', { cause: error });
@@ -189,11 +184,11 @@ export function createImportVideoFile(runtime: ImportVideoRuntime): ImportVideoF
 						videoSourceId,
 						canonicalVideoFile,
 						{
-						name: sourceName,
-						mimeType: canonicalVideoFile.type || 'video/mp4',
-						width: extractor.metadata.width,
-						height: extractor.metadata.height,
-						durationSeconds: extractor.metadata.durationSeconds,
+							name: sourceName,
+							mimeType: videoMimeType,
+							width: extractor.metadata.width,
+							height: extractor.metadata.height,
+							durationSeconds: extractor.metadata.durationSeconds,
 						},
 						importOptions.signal,
 					);
@@ -296,7 +291,7 @@ export function createImportVideoFile(runtime: ImportVideoRuntime): ImportVideoF
 				id: videoSourceId,
 				storageKey: videoSourceId,
 				name: sourceName,
-				mimeType: canonicalVideoFile.type || 'video/mp4',
+				mimeType: videoMimeType,
 				sampleFrameCount: durationFrames,
 				sampleRate,
 				width: extractor.metadata.width,

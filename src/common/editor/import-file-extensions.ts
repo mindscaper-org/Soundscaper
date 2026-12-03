@@ -15,7 +15,7 @@ export const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
 export const IMPORT_FILE_EXTENSIONS = Object.freeze([
 	...Object.keys(LEGACY_AUDIO_IMPORT_FILE_TYPES),
 	'.aac', '.aif', '.aifc', '.aiff', '.ape', '.au', '.bw64', '.bwf', '.dts', '.dtshd', '.flac', '.iff',
-	'.m4a', '.m4v', '.mka', '.mov', '.mp2', '.mp3', '.mp4', '.oga', '.ogg', '.opus', '.paf', '.rf64',
+	'.m4a', '.m4v', '.mka', '.mkv', '.mov', '.mp2', '.mp3', '.mp4', '.oga', '.ogg', '.opus', '.paf', '.rf64',
 	'.sbc', '.sds', '.sf', '.snd', '.sph', '.spx', '.tta', '.voc', '.w64', '.wav', '.wave', '.wavpack', '.wb+', '.webm', '.wma', '.wv',
 	'.cue', '.txt', '.srt', '.vtt', '.mid', '.midi', '.gro', '.edl', '.otio', '.fcpxml', '.omf', '.omfi', '.aaf', '.adl', '.adl.zip',
 	'.ardour', '.scraft', '.scraftz',

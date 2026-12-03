@@ -34,7 +34,7 @@ const AUDIO_IMPORT_EXTENSIONS = Object.freeze([
 ]);
 const MEDIA_IMPORT_EXTENSIONS = Object.freeze([
 	...LEGACY_AUDIO_IMPORT_EXTENSIONS,
-	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'cue', 'dts', 'dtshd', 'edl', 'otio', 'fcpxml', 'omf', 'omfi', 'aaf', 'adl', 'zip', 'flac', 'gro', 'm4a', 'm4v', 'mid', 'midi', 'mka', 'mov', 'mp2', 'mp3', 'mp4',
+	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'cue', 'dts', 'dtshd', 'edl', 'otio', 'fcpxml', 'omf', 'omfi', 'aaf', 'adl', 'zip', 'flac', 'gro', 'm4a', 'm4v', 'mid', 'midi', 'mka', 'mkv', 'mov', 'mp2', 'mp3', 'mp4',
 	'oga', 'ogg', 'opus', 'rf64', 'snd', 'srt', 'txt', 'vtt', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
 	'ardour', 'scraft', 'scraftz',
 	'ptx', 'ptf', 'pts', 'nhsx', 'rpp',
@@ -74,8 +74,8 @@ const FILE_PURPOSES = Object.freeze({
 	}),
 	cineform: Object.freeze({ extensions: ['mov'], filters: [{ name: 'CineForm MOV', extensions: ['mov'] }] }),
 	video: Object.freeze({
-		extensions: Object.freeze(['m4v', 'mov', 'mp4', 'webm']),
-		filters: Object.freeze([{ name: 'Video', extensions: ['m4v', 'mov', 'mp4', 'webm'] }]),
+		extensions: Object.freeze(['m4v', 'mkv', 'mov', 'mp4', 'webm']),
+		filters: Object.freeze([{ name: 'Video', extensions: ['m4v', 'mkv', 'mov', 'mp4', 'webm'] }]),
 	}),
 	media: Object.freeze({
 		extensions: MEDIA_IMPORT_EXTENSIONS,
@@ -199,6 +199,7 @@ const MIME_TYPES = Object.freeze({
 	'.mid': 'audio/midi',
 	'.midi': 'audio/midi',
 	'.mka': 'audio/x-matroska',
+	'.mkv': 'video/x-matroska',
 	'.mov': 'video/quicktime',
 	'.wb+': 'audio/amr-wb+',
 	'.dts': 'audio/vnd.dts',
