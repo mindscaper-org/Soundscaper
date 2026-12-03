@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { createBrowserAudioCodecRuntime } from '../src/common/editor/browser-audio-codec-runtime.ts';
 import { encodeBrowserAudioFileStreamed, streamBrowserAudioEncodedResult } from '../src/common/editor/browser-audio-streamed-encode.ts';
-import { openDedicatedAudioEncodeSession } from '../src/common/editor/dedicated-audio-encode-session.ts';
+import { openBrowserAudioEncodeWorkerSession } from '../src/common/editor/browser-audio-encode-stream-session.ts';
 import { createMediaExportCapabilities } from '../src/common/editor/media-export.js';
 import { registerFileBackedExport, isFileBackedAudioExport } from '../src/common/editor/file-backed-audio-export.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
@@ -22,7 +22,7 @@ test('the actual streamed MP3 encoder embeds chapters after validating its gaple
 	}, createMediaExportCapabilities(), {
 		createSink: async () => sink,
 		async openSession(request) {
-			const session = await openDedicatedAudioEncodeSession(request, {
+			const session = await openBrowserAudioEncodeWorkerSession(request, {
 				loadPayload: async (_format, url) => new Uint8Array(await readFile(url)),
 			});
 			return {

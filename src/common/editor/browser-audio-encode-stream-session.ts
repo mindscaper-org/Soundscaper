@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { isAmrFormat, type AmrFormat } from './amr/amr-profile.ts';
+import type { DedicatedAudioCodecDependencies } from './browser-dedicated-audio-codec.ts';
 import { openDedicatedAudioEncodeSession, type DedicatedAudioEncodeSession, type DedicatedAudioEncodeSessionRequest } from './dedicated-audio-encode-session.ts';
 import { isLegacyAudioFileFormat, legacyAudioFileEncoderFormat, type LegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 
@@ -8,7 +9,7 @@ export interface BrowserAudioEncodeStreamRequest extends Omit<DedicatedAudioEnco
 	readonly format: DedicatedAudioEncodeSessionRequest['format'] | 'ac3' | LegacyAudioFileFormat | AmrFormat;
 }
 
-interface StreamPayloadLoaders {
+interface StreamPayloadLoaders extends DedicatedAudioCodecDependencies {
 	readonly loadLegacyAudioPayload?: () => Promise<Uint8Array>;
 	readonly loadAmrPayload?: () => Promise<Uint8Array>;
 }
@@ -33,7 +34,7 @@ export async function openBrowserAudioEncodeWorkerSession(
 		const codec = format === 'ac3' ? format : legacyAudioFileEncoderFormat(format);
 		return withUnpatchedPrefix(await openLegacyAudioEncoder({ format: codec, frameCount, channelCount, sampleRate, bitrateKbps }, load));
 	}
-	return openDedicatedAudioEncodeSession({ ...request, format });
+	return openDedicatedAudioEncodeSession({ ...request, format }, loaders);
 }
 
 function withUnpatchedPrefix(session: Readonly<{
