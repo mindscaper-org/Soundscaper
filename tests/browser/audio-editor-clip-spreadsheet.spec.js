@@ -38,6 +38,12 @@ async function copiedText(page) {
 	return page.evaluate(() => navigator.clipboard.readText());
 }
 
+async function waitForPasteCompletion(grid, focus) {
+	// Cell values can update before the paste releases the edit lock and restores focus.
+	await expect(grid).toHaveAttribute('aria-readonly', 'false');
+	await expect(focus).toBeFocused();
+}
+
 // Firefox and WebKit do not expose OS clipboard permissions through Playwright.
 // Exercise their DOM clipboard events; Chromium retains the native keyboard path.
 async function clipboardEvent(page, type, text = '') {
@@ -231,9 +237,7 @@ test.describe('clip spreadsheet', () => {
 		expect(await copiedText(page)).toBe('true');
 		await pasteText(page, 'false');
 		await expect(reversed).not.toBeChecked();
-		// Paste publishes its cells before settling and restoring keyboard focus.
-		await expect(grid).toHaveAttribute('aria-busy', 'false');
-		await expect(cell(grid, 0, 'reversed')).toBeFocused();
+		await waitForPasteCompletion(grid, cell(grid, 0, 'reversed'));
 		await page.keyboard.press('ControlOrMeta+z');
 		await expect(reversed).toBeChecked();
 		await cell(grid, 0, 'reversed').click({ position: { x: 5, y: 5 } });
@@ -311,14 +315,12 @@ test.describe('clip spreadsheet', () => {
 		const title = 'Interview with "Station B"';
 		await pasteText(page, title);
 		await expect(name).toHaveText(title);
-		await expect(grid).toHaveAttribute('aria-busy', 'false');
-		await expect(name).toBeFocused();
+		await waitForPasteCompletion(grid, name);
 		const copied = await copiedText(page);
 		expect(copied).toBe('"Interview with ""Station B"""');
 		await pasteText(page, 'Different title');
 		await expect(name).toHaveText('Different title');
-		await expect(grid).toHaveAttribute('aria-busy', 'false');
-		await expect(name).toBeFocused();
+		await waitForPasteCompletion(grid, name);
 		await pasteText(page, copied);
 		await expect(name).toHaveText(title);
 	});
@@ -340,6 +342,7 @@ test.describe('clip spreadsheet', () => {
 		expect(await copiedText(page)).toBe('true');
 		await pasteText(page, 'false');
 		await expect(reversed).not.toBeChecked();
+		await waitForPasteCompletion(grid, cell(grid, 0, 'reversed'));
 		await page.keyboard.press('ControlOrMeta+z');
 		await expect(reversed).toBeChecked();
 		await cell(grid, 0, 'name').click();
@@ -354,6 +357,7 @@ test.describe('clip spreadsheet', () => {
 		await expect.poll(async () => Number(await cell(grid, 1, 'pitch').textContent())).toBe(-3);
 		await expect.poll(async () => Number(await cell(grid, 0, 'speed').textContent())).toBe(1.5);
 		await expect.poll(async () => Number(await cell(grid, 1, 'speed').textContent())).toBe(0.75);
+		await waitForPasteCompletion(grid, cell(grid, 1, 'speed'));
 		expect((await copiedText(page)).trim().split(/\r?\n/u).map((row) => row.split('\t').map(Number)))
 			.toEqual([[2, 1.5], [-3, 0.75]]);
 		await page.keyboard.press('ControlOrMeta+z');
@@ -398,6 +402,7 @@ test.describe('clip spreadsheet', () => {
 		await expect(cell(grid, 1, 'gain')).toHaveText('-6');
 		await expect(cell(grid, 1, 'reversed').getByRole('checkbox')).toBeChecked();
 		await expect(cell(grid, 1, 'inverted').getByRole('checkbox')).not.toBeChecked();
+		await waitForPasteCompletion(grid, grid);
 		await page.keyboard.press('ControlOrMeta+z');
 		await expect(cell(grid, 1, 'name')).toHaveCount(0);
 		await expect(cell(grid, 0, 'name')).toHaveText(firstName);
