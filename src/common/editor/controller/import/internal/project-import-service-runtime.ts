@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { isRexImportFileName } from '../../../import-file-extensions.ts';
 import { isDesktopMainAudioCodecRuntime } from '../../../desktop-main-audio-codec-runtime-marker.ts';
 import { publishedCopyFor } from '../../shared/presentation-localization.ts'; import { inspectWavContainerSignature, inspectWavForImport } from './wav-import-routing.ts'; import { createLocalizedError, setLocalizedStatus } from '../../../../i18n/presentation-message.ts'; import { publishImportCompletionStatus, publishImportFailureStatus, type LocalizedImportFailure, type LocalizedImportNotice } from './import-status-localization.ts';
 import { loadImportAdmissionExecution } from './import-admission-loader.ts'; import { attachExternalMedia } from '../../../desktop-external-media.ts'; import { createDesktopOriginalImportRecorder } from '../../../desktop-overwrite-original.ts';
@@ -372,6 +373,14 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		assertImportProjectCurrent();
 		if (wavDescriptor) admitAudioImportChannelCount(wavDescriptor.channelCount);
 		const wavMetadata = prepareWavImportMetadata(wavDescriptor, attributedImportOptions);
+		if (isRexImportFileName(file.name)) {
+			const { prepareRexAudioImport } = await import('../../../rex/rex-import.ts');
+			const rex = await prepareRexAudioImport(file, attributedImportOptions.signal);
+			try {
+				return await importIncrementalPcm(file, rex.descriptor, attributedImportOptions, wavMetadata,
+					{ requireChunkStream: true }, importOwnership);
+			} finally { rex.dispose(); }
+		}
 		const requireChunkStream = Boolean(wavDescriptor
 			&& isAudioEditorEngineSupported?.() === false);
 		if (wavSignature === 'RF64' || wavSignature === 'BW64') {

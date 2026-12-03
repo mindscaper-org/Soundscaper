@@ -29,11 +29,12 @@ const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
 	'.thd': 'audio/vnd.dolby.mlp', '.truehd': 'audio/vnd.dolby.mlp',
 });
 const LEGACY_AUDIO_IMPORT_EXTENSIONS = Object.keys(LEGACY_AUDIO_IMPORT_FILE_TYPES).map(extension => extension.slice(1));
+const REX_IMPORT_EXTENSIONS = Object.freeze(['rcy', 'rex', 'rex2', 'rx2']);
 const AUDIO_IMPORT_EXTENSIONS = Object.freeze([
-	...LEGACY_AUDIO_IMPORT_EXTENSIONS, 'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'dts', 'dtshd', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
+	...LEGACY_AUDIO_IMPORT_EXTENSIONS, ...REX_IMPORT_EXTENSIONS, 'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'dts', 'dtshd', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
 ]);
 const MEDIA_IMPORT_EXTENSIONS = Object.freeze([
-	...LEGACY_AUDIO_IMPORT_EXTENSIONS,
+	...LEGACY_AUDIO_IMPORT_EXTENSIONS, ...REX_IMPORT_EXTENSIONS,
 	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'cue', 'dts', 'dtshd', 'edl', 'otio', 'fcpxml', 'omf', 'omfi', 'aaf', 'adl', 'zip', 'flac', 'gro', 'm4a', 'm4v', 'mid', 'midi', 'mka', 'mov', 'mp2', 'mp3', 'mp4',
 	'oga', 'ogg', 'opus', 'rf64', 'snd', 'srt', 'txt', 'vtt', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
 	'ardour', 'scraft', 'scraftz',
@@ -211,7 +212,11 @@ const MIME_TYPES = Object.freeze({
 	'.opus': 'audio/ogg; codecs=opus',
 	'.png': 'image/png',
 	'.otio': 'application/json',
+	'.rcy': 'audio/x-rex',
+	'.rex': 'audio/x-rex',
+	'.rex2': 'audio/x-rex',
 	'.rf64': 'audio/rf64',
+	'.rx2': 'audio/x-rex',
 	'.rpp': 'text/plain',
 	'.ses': 'application/octet-stream',
 	'.sesx': 'application/xml',

@@ -17,6 +17,15 @@ the active product and runtime.
 Importing media adds a project-owned source. It does not make the original file
 your editable project document.
 
+Use **File → Import** for ReCycle loops (`.rex`, `.rcy`, `.rx2`). Soundscaper
+imports the loop as audio at its native sample rate. Select the clip and open
+**Window → Source monitor** to see its slice boundaries on the source waveform.
+The project keeps the source tempo and slice positions with the audio. The
+import uses the stored waveform, before ReCycle's slice mutes, gating, preview
+effects, and stretched slice tails.
+The decoder admits mono and stereo loops up to 32 MiB on disk and 64 MiB after
+decoding. REX2 supports 16-bit and 24-bit audio.
+
 Compressed audio exports and browser imports support up to one hour or 1 GB
 (1,000,000,000 file bytes), whichever limit is reached first. Desktop
 file selection and compressed audio import have no fixed file-size or duration

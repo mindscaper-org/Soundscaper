@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { clipSourceDisplayRange, clipDisplayFrameToSource, clipSourceFrameToDisplay, type ClipSourceTimingClip, type ClipSourceTimingProject, type ClipSourceTimingSource } from '../../clip-source-timing.ts';
 import type { SourceSelection } from './clip-source-editor-types.ts';
-import { readClipLoop } from '../../audio-clip-loop.ts';
+import { readClipLoop, type ClipLoop } from '../../audio-clip-loop.ts';
 import { projectUnwarpedClipSourceRange } from '../../audio-clip-source-projection.ts';
 
 /** A destructive edit must touch exactly the contiguous media the highlight represents. */
@@ -58,10 +58,8 @@ export function clipSourceSelectionDisplay(project: ClipSourceTimingProject, cli
 	const loop = readClipLoop(clip);
 	if (loop && selected.startFrame >= clip.sourceStartFrame && selected.endFrame <= sourceEnd) {
 		if (selected.startFrame === clip.sourceStartFrame && selected.endFrame === sourceEnd) return { startFrame: range.startFrame, endFrame: range.endFrame };
-		const progress = (clip.reversed ? sourceEnd - selected.endFrame : selected.startFrame - clip.sourceStartFrame) / clip.sourceDurationFrames;
 		const length = (selected.endFrame - selected.startFrame) / clip.sourceDurationFrames * loop.periodFrames;
-		const offset = progress * loop.periodFrames - loop.offsetFrames;
-		const startFrame = range.startFrame + offset + Math.max(0, Math.ceil(-offset / loop.periodFrames)) * loop.periodFrames;
+		const startFrame = firstLoopDisplayFrame(clip, loop, range.startFrame, clip.reversed ? selected.endFrame : selected.startFrame);
 		return { startFrame, endFrame: startFrame + length };
 	}
 	const first = clipSourceFrameToDisplay(project, clip, source, selected.startFrame);
@@ -70,4 +68,12 @@ export function clipSourceSelectionDisplay(project: ClipSourceTimingProject, cli
 		startFrame: Math.min(first, last, range.startFrame), endFrame: Math.max(first, last, range.endFrame),
 	};
 	return { startFrame: Math.min(first, last), endFrame: Math.max(first, last) };
+}
+
+/** The first audible occurrence of a source boundary within a possibly partial repeat. */
+export function firstLoopDisplayFrame(clip: ClipSourceTimingClip, loop: ClipLoop, displayStart: number, sourceFrame: number): number {
+	const relative = sourceFrame - clip.sourceStartFrame;
+	const progress = (clip.reversed ? clip.sourceDurationFrames - relative : relative) / clip.sourceDurationFrames;
+	const phase = progress * loop.periodFrames - loop.offsetFrames;
+	return displayStart + phase + Math.max(0, Math.ceil(-phase / loop.periodFrames)) * loop.periodFrames;
 }

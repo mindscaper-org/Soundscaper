@@ -4,7 +4,7 @@ import type { StreamedAudioImportSession } from '../browser-streamed-audio-impor
 import { LARGE_AUDIO_DURATION_SECONDS, LARGE_AUDIO_PCM_CHUNK_FRAMES } from '../large-audio-policy.ts';
 
 export type PcmWorkerResponse =
-	| { type: 'opened'; sampleRate: number; channelCount: number; frameCount: number }
+	| { type: 'opened'; sampleRate: number; channelCount: number; frameCount: number; metadata?: unknown }
 	| { type: 'pcm'; pcm: Float32Array<ArrayBuffer> }
 	| { type: 'end' }
 	| { type: 'error'; message: string };
@@ -12,7 +12,7 @@ export type PcmWorkerResponse =
 /** Pull one owned PCM block per request and retire the worker with its iterator. */
 export async function openPcmWorkerSession(
 	createWorker: () => Worker, open: object, mimeType: string,
-	options: Readonly<{ signal?: AbortSignal; transfer?: Transferable[] }> = {},
+	options: Readonly<{ signal?: AbortSignal; transfer?: Transferable[]; onMetadata?: (metadata: unknown) => void }> = {},
 ): Promise<StreamedAudioImportSession> {
 	const { signal } = options;
 	signal?.throwIfAborted();
@@ -44,6 +44,7 @@ export async function openPcmWorkerSession(
 			|| !Number.isSafeInteger(frameCount) || frameCount < 1 || frameCount > sampleRate * LARGE_AUDIO_DURATION_SECONDS) {
 			throw new RangeError('The audio import worker returned invalid source geometry.');
 		}
+		options.onMetadata?.(info.metadata);
 		return Object.freeze({
 			sampleRate, channelCount, durationSeconds: frameCount / sampleRate, timelineOrigin: 0, mimeType,
 			failureSignal: failure.signal, dispose: () => dispose(),
