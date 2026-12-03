@@ -50,6 +50,7 @@ const PRELOAD_FIXTURE_ALIASES = Object.freeze({
 	'./project-library-runtime/desktop/update-preferences.js': './update-preferences.ts',
 	'./project-library-runtime/desktop/desktop-audio-codec-operation-contract.js': './desktop-audio-codec-operation-contract.ts',
 	'./project-library-runtime/desktop/desktop-audio-codec-capability-contract.js': './desktop-audio-codec-capability-contract.ts',
+	'./project-library-runtime/desktop/desktop-audio-stream-contract.js': './desktop-audio-stream-contract.ts',
 	'./project-library-runtime/desktop/project-saving-preload.js': './project-saving-preload.ts',
 	'./project-library-runtime/desktop/cpu-profile-preload.js': './cpu-profile-preload.ts',
 	'./project-library-runtime/desktop/ai-denoise-preload.js': './ai-denoise-preload.ts',
@@ -110,7 +111,7 @@ test('nightly payload production-module audit rejects an unstaged local dependen
 
 test('nightly preload contract aliases still require their maintained owners in the staged payload', () => {
 	for (const owner of ['desktop/desktop-audio-codec-operation-contract.ts',
-		'desktop/desktop-audio-codec-capability-contract.ts', 'desktop/save-target-preload.ts',
+		'desktop/desktop-audio-codec-capability-contract.ts', 'desktop/desktop-audio-stream-contract.ts', 'desktop/save-target-preload.ts',
 		'desktop/cpu-profile-preload.ts', 'desktop/ai-denoise-preload.ts', 'desktop/framescaper-external-display-preload.ts']) {
 		const withoutOwner = NIGHTLY_TEST_PAYLOAD_INPUTS.filter(({ source }) => source !== owner);
 		assert.throws(() => inspectLocalImportClosure(withoutOwner), error => (

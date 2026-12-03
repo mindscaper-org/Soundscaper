@@ -99,6 +99,7 @@ export async function createFixture(context) {
 		['desktop/desktop-audio-codec-encode-rates.ts', 'export const encodeRates = true;\n'],
 		['desktop/desktop-audio-codec-operation-contract.ts', 'export const operation = true;\n'],
 		['desktop/desktop-audio-decode-formats.ts', 'export const importProfiles = true;\n'],
+		['desktop/desktop-audio-stream-contract.ts', 'export const audioStream = true;\n'],
 		['desktop/desktop-video-codec-operation-contract.ts', 'export const videoOperation = true;\n'],
 		['scripts/lib/desktop-nightly-tests-runtime.mjs', 'export const runtime = true;\n'],
 		['scripts/lib/desktop-nightly-tests-playwright-child.mjs', 'export const playwrightChild = true;\n'],

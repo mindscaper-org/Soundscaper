@@ -78,6 +78,7 @@ module.exports = {
 				'desktop/desktop-audio-codec-encode-rates.ts',
 				'desktop/desktop-audio-codec-operation-contract.ts',
 				'desktop/desktop-audio-decode-formats.ts',
+				'desktop/desktop-audio-stream-contract.ts',
 				'desktop/desktop-video-codec-operation-contract.ts',
 				'desktop/desktop-video-h264-encoder.ts',
 				'desktop/constants.js',
