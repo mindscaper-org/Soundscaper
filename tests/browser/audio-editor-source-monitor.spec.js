@@ -66,18 +66,30 @@ test.describe('3B-3b source monitor qualification', () => {
 			await editor.locator('[data-project-bin-input]').setInputFiles(file);
 			await editor.getByRole('button', { name: `Open in source monitor: ${file.name.replace(/\.mp4$/u, '')}`, exact: true }).click();
 			const monitor = editor.locator('[data-source-monitor]');
-			await expect(monitor.locator('video')).toHaveAttribute('aria-label', new RegExp(file.name.replaceAll('.', '\\.'), 'u'));
-			const picture = () => sourceMonitorPicture(monitor.locator('video'));
-			for (let ordinal = 0; ordinal < 22; ordinal++) {
+			const video = monitor.locator('video');
+			await expect(video).toHaveAttribute('aria-label', new RegExp(file.name.replaceAll('.', '\\.'), 'u'));
+			const base = file.name.endsWith('-base.mp4');
+			const lastOrdinal = boundaries.length - 2;
+			// Seek before sampling the classic AVC reference. Its opening picture
+			// can briefly reflect decode order while the source clock shows zero.
+			if (base) await scrubTo(page, lastOrdinal);
+			const step = monitor.getByRole('button', { name: base ? 'Previous frame' : 'Next frame', exact: true });
+			const picture = () => sourceMonitorPicture(video);
+			for (let index = 0; index <= lastOrdinal; index++) {
+				const ordinal = base ? lastOrdinal - index : index;
 				await expect(monitor).toHaveAttribute('data-source-monitor-frame', String(ordinal));
 				const seekTime = (boundaries[ordinal] * .75 + boundaries[ordinal + 1] * .25) / 30;
-				await expect.poll(() => monitor.locator('video').evaluate((video, target) => !video.seeking
+				await expect.poll(() => video.evaluate((video, target) => !video.seeking
 					&& Math.abs(video.currentTime - Math.min(video.duration, target)) < .00001, seekTime)).toBe(true);
-				if (file.name.includes('-base')) {
-					await expect.poll(picture).not.toBeNull();
-					reference.push(await picture());
+				if (base) {
+					let decodedPicture;
+					await expect.poll(async () => {
+						decodedPicture = await picture();
+						return decodedPicture !== null && !reference.includes(decodedPicture);
+					}, { message: `Distinct decoded reference frame ${ordinal}` }).toBe(true);
+					reference[ordinal] = decodedPicture;
 				} else await expect.poll(picture).toBe(reference[ordinal]);
-				if (ordinal < 21) await monitor.getByRole('button', { name: 'Next frame', exact: true }).click();
+				if (index < lastOrdinal) await step.click();
 			}
 		}
 		await editor.locator('[data-source-monitor-action="mark-out"]').click();
