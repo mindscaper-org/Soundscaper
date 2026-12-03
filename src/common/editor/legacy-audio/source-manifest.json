@@ -83,7 +83,7 @@
 		},
 		{
 			"path": "src/common/editor/legacy-audio/NOTICE.md",
-			"sha256": "786efd9e05c32e79761994153982a3841eb77e53b3f8e9d0658c5d6beb122941"
+			"sha256": "946905921f45e59621dc91bd4a45ff49dc9e54651ec5340b077d1c8fd23235e2"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/licenses/FFMPEG-LGPL-2.1.txt",
@@ -91,15 +91,15 @@
 		},
 		{
 			"path": "src/common/editor/legacy-audio/native/legacy_audio.h",
-			"sha256": "72dee5da25b46a8e83eca6b6ef266d834f4fbb5695d4415d00959fe66aae04be"
+			"sha256": "a22ee207d7ab9c788f896f80aa6ca17d0ae7e9479aca11a795a8e6a7496da311"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/native/legacy_audio_decode.c",
-			"sha256": "23bb85a5a5aed17ea0ecce6d4161c6b0ce8ae2863727ebf41858c4e35f528f61"
+			"sha256": "cde46144003b8eeee6a629e366409b062f4187ce19dd5dc3257891d2853f2647"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/native/legacy_audio_encode.c",
-			"sha256": "bca04207d16aa49028c5119874a012baa12da0ccb2b7c4765e8d1c3c3c823529"
+			"sha256": "072dadcd6d4c8def8af86538c5918fe3e31cbd8be405d9404e985e67d00d53c1"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/native/utc.c",
@@ -111,7 +111,7 @@
 		},
 		{
 			"path": "src/common/editor/legacy-audio/native/mpeg-audio-stereo.patch",
-			"sha256": "2db51c9f0ca702216dff7768191b9f67770704e03157185a560c436bb18c9218"
+			"sha256": "9a582de4ca97a5bc13b7047eaaa581c6997511360599d518e4e6cf668e4fe7de"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/legacy-audio-profile.ts",
@@ -119,17 +119,17 @@
 		},
 		{
 			"path": "src/common/editor/legacy-audio/legacy-audio-codec.ts",
-			"sha256": "e8eddce9a0868244b22ccf16eab3664a97a5fead3b74eeee66595b1754cbf976"
+			"sha256": "b9180f27fa0dce1b441723479e0efcebf2925596d44fbf99be0508143d57b3e9"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/legacy-audio-payload-evidence.ts",
-			"sha256": "1311c61d7c0309d4d6de707b1c6d33dd11f10753744a09dcf90a973757a4043a"
+			"sha256": "9f1c4b6ef19d643a8d677059c10a5b9a1c1a72a58897216f6e964872621b2f4d"
 		}
 	],
 	"wasm": {
 		"path": "legacy-audio.wasm",
-		"byteLength": 1860926,
-		"sha256": "b0878f1bac2354ef96e07d61e2c9bf7b68efc4728bd9874fcb6f82da6f04929b",
+		"byteLength": 1862280,
+		"sha256": "b10ced693a9dc04d4704ae72e167a1e6dd753e9f23ffc06520f262017722c750",
 		"exports": [
 			"memory",
 			"_initialize",

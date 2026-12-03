@@ -22,12 +22,18 @@ export async function validateLegacyAudioOutput(
 		return;
 	}
 	if (format === 'g722' || format === 'g726' || format === 'g726le') {
-		check(byteLength === Math.ceil(frameCount / 2));
+		const padding = format === 'g722' ? 22 : 0;
+		check(byteLength === Math.ceil((frameCount + padding) / 2));
 		return;
 	}
 	if (format === 'g723-1') {
 		check(byteLength === Math.ceil(frameCount / 240) * 24);
-		for (let offset = 0; offset < byteLength; offset += 24) check(((await read(offset, 1))[0]! & 3) === 0);
+		const batchBytes = 24 * 1024;
+		for (let offset = 0; offset < byteLength; offset += batchBytes) {
+			const packets = await read(offset, Math.min(batchBytes, byteLength - offset));
+			for (let packet = 0; packet < packets.length; packet += 24) check((packets[packet]! & 3) === 0);
+			await yieldToExportUi();
+		}
 		return;
 	}
 	if (format === 'g711-alaw' || format === 'g711-mulaw') {
@@ -42,18 +48,22 @@ export async function validateLegacyAudioOutput(
 		await validateMp2Lsf(byteLength, expected, read);
 		return;
 	}
-	let count = 0;
-	for (let offset = 0; offset < byteLength; count++) {
-		const header = await read(offset, format === 'eac3' ? 6 : 12);
-		const length = format === 'eac3'
-			? eac3PacketLength(header, sampleRate, channelCount, Number(expected.settings?.bitrateKbps))
-			: format === 'dts' ? dtsPacketLength(header, channelCount)
-				: losslessPacketLength(header, format, count === 0, sampleRate, channelCount);
+	if (format === 'mlp' || format === 'truehd') {
+		await validateLossless(format, byteLength, expected, read);
+		return;
+	}
+	const dolby = format === 'eac3';
+	const packetCount = dolby ? Math.ceil((frameCount + 256) / 1536) : Math.ceil(frameCount / 512);
+	let offset = 0;
+	for (let count = 0; count < packetCount; count++) {
+		const header = await read(offset, dolby ? 6 : 12);
+		const length = dolby ? eac3PacketLength(header, sampleRate, channelCount, Number(expected.settings?.bitrateKbps))
+			: dtsPacketLength(header, channelCount);
 		check(length >= header.length && length <= byteLength - offset);
 		offset += length;
+		if ((count + 1) % 2048 === 0) await yieldToExportUi();
 	}
-	const samplesPerPacket = format === 'eac3' ? 1536 : format === 'dts' ? 512 : sampleRate / 1200;
-	check(count === Math.ceil((frameCount + (format === 'eac3' ? 256 : 0)) / samplesPerPacket));
+	check(offset === byteLength);
 }
 
 async function validateMp2Lsf(byteLength: number, expected: LegacyAudioOutputExpectation, read: ReadHeader): Promise<void> {
@@ -65,8 +75,9 @@ async function validateMp2Lsf(byteLength: number, expected: LegacyAudioOutputExp
 			&& header.bitrateKbps === expected.settings?.bitrateKbps
 			&& header.frameBytes >= 4 && header.frameBytes <= byteLength - offset);
 		offset += header.frameBytes;
+		if ((frames + 1) % 2048 === 0) await yieldToExportUi();
 	}
-	check(frames === Math.ceil(expected.frameCount / 1152));
+	check(frames === Math.ceil((expected.frameCount + 481) / 1152));
 }
 
 async function validateG711Wave(format: 'g711-alaw' | 'g711-mulaw', byteLength: number, frames: number, read: ReadHeader): Promise<void> {
@@ -93,8 +104,9 @@ async function validateAdts(byteLength: number, expected: LegacyAudioOutputExpec
 		const length = ((header[3]! & 3) << 11) | (header[4]! << 3) | (header[5]! >>> 5);
 		check(header[0] === 0xff && header[1] === 0xf1 && header[2]! >>> 6 === 1
 			&& [48_000, 44_100, 32_000][rateIndex - 3] === expected.sampleRate && channels === expected.channelCount
-			&& (header[6]! & 3) === 0 && length > 7 && length <= byteLength - offset);
+			&& (header[5]! & 31) === 31 && header[6] === 0xfc && length > 7 && length <= byteLength - offset);
 		offset += length;
+		if ((frames + 1) % 2048 === 0) await yieldToExportUi();
 	}
 	check(frames === Math.ceil(expected.frameCount / 1024) + 1);
 }
@@ -103,11 +115,11 @@ function eac3PacketLength(input: Uint8Array, rate: number, channels: number, bit
 	const length = (((input[2]! & 7) << 8) | input[3]!) * 2 + 2;
 	const profile = input[4]!;
 	const channelMode = channels === 1 ? 2 : channels === 2 ? 4 : 15;
-	const lowerLength = 2 * Math.floor(bitrateKbps * 1000 * 1536 / rate / 16);
+	const frameWords = bitrateKbps * 1000 * 1536 / rate / 16;
 	check(input[0] === 0x0b && input[1] === 0x77 && (input[2]! & 0xf8) === 0
 		&& input[5]! >>> 3 === 16 && [48_000, 44_100, 32_000][profile >>> 6] === rate
 		&& (profile & 0x30) === 0x30 && (profile & 0xf) === channelMode
-		&& (length === lowerLength || length === lowerLength + 2));
+		&& (length === 2 * Math.floor(frameWords) || length === 2 * Math.ceil(frameWords)));
 	return length;
 }
 
@@ -123,20 +135,49 @@ function dtsPacketLength(input: Uint8Array, channels: number): number {
 	return length;
 }
 
-function losslessPacketLength(input: Uint8Array, format: 'mlp' | 'truehd', first: boolean, rate: number, channels: number): number {
-	const header = new DataView(input.buffer, input.byteOffset, input.byteLength);
-	const sync = header.getUint32(4);
-	const major = (sync >>> 8) === 0xf8726f;
-	check(!first || major);
-	if (major) {
-		const stream = header.getUint32(8);
-		const rateCode = format === 'mlp' ? (stream >>> 20) & 15 : stream >>> 28;
-		const channelCode = format === 'mlp' ? stream & 31 : (stream >>> 15) & 31;
-		const expectedChannels = format === 'mlp' ? channels - 1 : channels === 1 ? 2 : 1;
-		check(sync === (format === 'mlp' ? 0xf8726fbb : 0xf8726fba)
-			&& rateCode === (rate === 48_000 ? 0 : 1) && channelCode === expectedChannels);
+async function validateLossless(format: 'mlp' | 'truehd', byteLength: number, expected: LegacyAudioOutputExpectation, read: ReadHeader): Promise<void> {
+	const samplesPerPacket = expected.sampleRate / 1200;
+	const packetCount = Math.max(16, Math.ceil(expected.frameCount / samplesPerPacket));
+	const batchBytes = 256 * 1024;
+	let count = 0;
+	let offset = 0;
+	while (offset < byteLength && count < packetCount) {
+		const input = await read(offset, Math.min(batchBytes, byteLength - offset));
+		const view = new DataView(input.buffer, input.byteOffset, input.byteLength);
+		let cursor = 0;
+		while (cursor + 8 <= input.length && count < packetCount) {
+			const length = (view.getUint16(cursor) & 0xfff) * 2;
+			check(length >= 8 && length <= byteLength - offset - cursor);
+			check(view.getUint16(cursor + 2) === ((count - 1) * samplesPerPacket & 0xffff));
+			const sync = view.getUint32(cursor + 4);
+			const major = (sync >>> 8) === 0xf8726f;
+			check(count !== 0 || major);
+			if (major) {
+				check(length >= 32);
+				if (cursor + 12 > input.length) break;
+				validateLosslessMajorSync(format, sync, view.getUint32(cursor + 8), expected);
+			}
+			cursor += length;
+			count++;
+		}
+		check(cursor > 0);
+		offset += cursor;
+		if (offset < byteLength && count < packetCount) await yieldToExportUi();
 	}
-	return (header.getUint16(0) & 0xfff) * 2;
+	check(count === packetCount && offset === byteLength);
+}
+
+function validateLosslessMajorSync(format: 'mlp' | 'truehd', sync: number, stream: number, expected: LegacyAudioOutputExpectation): void {
+	const { sampleRate, channelCount } = expected;
+	const rateCode = format === 'mlp' ? (stream >>> 20) & 15 : stream >>> 28;
+	const channelCode = format === 'mlp' ? stream & 31 : (stream >>> 15) & 31;
+	const expectedChannels = format === 'mlp' ? channelCount - 1 : channelCount === 1 ? 2 : 1;
+	check(sync === (format === 'mlp' ? 0xf8726fbb : 0xf8726fba)
+		&& rateCode === (sampleRate === 48_000 ? 0 : 1) && channelCode === expectedChannels);
+}
+
+function yieldToExportUi(): Promise<void> {
+	return new Promise(resolve => { setTimeout(resolve, 0); });
 }
 
 function check(valid: boolean): asserts valid {

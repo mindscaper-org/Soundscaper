@@ -2,7 +2,7 @@
 
 import { expect, test, createWavFixture } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseDropdown, collectClientErrors, disableNativeSavePicker,
+	bootEditor, chooseCustomChannelMapping, chooseDropdown, collectClientErrors, disableNativeSavePicker,
 	importFiles, openExportDialog, readDownloadBytes, registerAudioEditorHooks,
 	sourcePeakChannels, clipByName,
 } from './audio-editor-test-helpers.js';
@@ -75,6 +75,7 @@ test.describe('audio exporter round trips', () => {
 	});
 
 	test('G.722 can route a custom mono output before export', async ({ page }) => {
+		await disableNativeSavePicker(page);
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [createWavFixture({
 			name: 'two-channels.wav', frequency: 400, channelAmplitudes: [0.3, 0.1],
@@ -85,11 +86,13 @@ test.describe('audio exporter round trips', () => {
 		await dialog.getByRole('radio', { name: 'Custom channel mapping' }).check();
 		const exportButton = dialog.getByRole('button', { name: 'Export', exact: true });
 		await expect(exportButton).toBeDisabled();
-		await dialog.locator('[data-export-channel-action="edit-mapping"]').getByRole('button').click();
-		const mapping = page.locator('[data-export-channel-mapping]');
-		await mapping.getByRole('spinbutton').fill('1');
-		await mapping.getByRole('button', { name: 'Apply' }).click();
+		await chooseCustomChannelMapping(page, dialog, { outputs: 1, routes: (input) => input === 0 });
 		await expect(exportButton).toBeEnabled();
+		await exportButton.click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.g722$/u);
+		const bytes = await readDownloadBytes(page, link);
+		expect(bytes.byteLength).toBeGreaterThan(0);
 	});
 
 	test('refuses AAC export clearly when the browser has no audio encoder', async ({ page }) => {

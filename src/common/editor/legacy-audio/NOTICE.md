@@ -10,8 +10,8 @@ adapter exposes only the input and output profiles in
 reader. The module has no command-line interface, network protocols, or host
 filesystem access. The AAC decoder patch accepts AAC-LC and rejects SBR and
 parametric stereo. The MPEG audio demuxer patch retains Layer I/II packets
-when the stereo coding mode changes at a frame boundary. DTS decoding uses
-the core only.
+when the stereo coding mode changes at a frame boundary and admits a single
+complete Layer I/II frame. DTS decoding uses the core only.
 
 Browser releases and desktop renderers stage the corresponding-source archive
 at `source/legacy-audio/<WASM SHA-256>.zip`. It includes the signed upstream

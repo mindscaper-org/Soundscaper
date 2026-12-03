@@ -5,6 +5,7 @@
 
 #include <libavcodec/avcodec.h>
 #include <libavutil/log.h>
+#include <libavutil/opt.h>
 
 #define SCALA_PACKET_BYTES (1024 * 1024)
 #define SCALA_CHANNELS 8

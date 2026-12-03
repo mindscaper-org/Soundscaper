@@ -86,7 +86,9 @@ async function openCompiledDecoder(module: WebAssembly.Module, fileBytes: number
 
 	function rejectOperation(error: unknown): never {
 		try { close(); }
-		catch (cleanup) { throw new AggregateError([error, cleanup], 'The audio decoder failed and could not close.', { cause: error }); }
+		catch (cleanup) {
+			throw new AggregateError([error, cleanup], 'The audio decoder failed and could not close.', { cause: cleanup });
+		}
 		throw error;
 	}
 }

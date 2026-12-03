@@ -45,6 +45,7 @@ static AVIOContext *io;
 static AVCodecContext *decoder;
 static AVPacket *packet;
 static AVFrame *frame;
+static AVChannelLayout layout;
 static int size, offset, draining, stream_index, rate, channels, raw_g726;
 static float samples[SCALA_PACKET_BYTES / sizeof(float)];
 
@@ -85,6 +86,7 @@ void scala_decode_close(void) {
 	avcodec_free_context(&decoder);
 	av_packet_free(&packet);
 	av_frame_free(&frame);
+	av_channel_layout_uninit(&layout);
 	size = offset = draining = rate = channels = raw_g726 = 0;
 }
 
@@ -163,7 +165,8 @@ int scala_decode_open(int id, int file_size) {
 	if (avcodec_open2(decoder, codec, NULL) < 0 || receive() < 0) goto fail;
 	rate = frame->sample_rate;
 	channels = frame->ch_layout.nb_channels;
-	if (rate < 8000 || rate > 192000 || channels < 1 || channels > SCALA_CHANNELS) goto fail;
+	if (rate < 8000 || rate > 192000 || channels < 1 || channels > SCALA_CHANNELS
+		|| av_channel_layout_copy(&layout, &frame->ch_layout) < 0) goto fail;
 	return 1;
 fail:
 	scala_decode_close();
@@ -194,15 +197,21 @@ int scala_decode_read(void) {
 	const int frames = frame->nb_samples;
 	const int planar = av_sample_fmt_is_planar(frame->format);
 	const enum AVSampleFormat format = av_get_packed_sample_fmt(frame->format);
-	if (frame->ch_layout.nb_channels != channels || frame->sample_rate != rate || frame->decode_error_flags
+	if (av_channel_layout_compare(&frame->ch_layout, &layout) || frame->sample_rate != rate || frame->decode_error_flags
 		|| frames < 1 || frames > (int)FF_ARRAY_ELEMS(samples) / channels
 		|| (decoder->codec_id == AV_CODEC_ID_AAC && decoder->profile != AV_PROFILE_AAC_LOW)
 		|| (format != AV_SAMPLE_FMT_FLT && format != AV_SAMPLE_FMT_DBL
 			&& format != AV_SAMPLE_FMT_S16 && format != AV_SAMPLE_FMT_S32)) return -1;
-	for (int index = 0; index < frames; ++index) {
+	if (format == AV_SAMPLE_FMT_FLT && (!planar || channels == 1)) {
+		memcpy(samples, frame->extended_data[0], frames * channels * sizeof(float));
+	} else {
 		for (int channel = 0; channel < channels; ++channel) {
-			samples[index * channels + channel] = sample_at(frame->extended_data[planar ? channel : 0],
-				format, planar ? index : index * channels + channel);
+			const uint8_t *plane = frame->extended_data[planar ? channel : 0];
+			const int input_start = planar ? 0 : channel;
+			const int input_stride = planar ? 1 : channels;
+			for (int index = 0; index < frames; ++index) {
+				samples[index * channels + channel] = sample_at(plane, format, input_start + index * input_stride);
+			}
 		}
 	}
 	av_frame_unref(frame);

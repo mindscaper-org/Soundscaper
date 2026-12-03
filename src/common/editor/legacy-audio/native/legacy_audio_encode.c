@@ -4,6 +4,8 @@
 
 #include <math.h>
 
+#define LOSSLESS_RESTART_PACKETS 16
+
 typedef struct {
 	enum AVCodecID codec;
 	enum AVSampleFormat sample_format;
@@ -64,7 +66,10 @@ int scala_encode_open(int id, int rate, int channels, int bits_per_second) {
 	encoder->thread_count = 1;
 	encoder->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
 	if (format->codec == AV_CODEC_ID_AAC) encoder->profile = AV_PROFILE_AAC_LOW;
-	if (format->codec == AV_CODEC_ID_MLP || format->codec == AV_CODEC_ID_TRUEHD) encoder->bits_per_raw_sample = 24;
+	if (format->codec == AV_CODEC_ID_MLP || format->codec == AV_CODEC_ID_TRUEHD) {
+		encoder->bits_per_raw_sample = 24;
+		if (av_opt_set_int(encoder->priv_data, "max_interval", LOSSLESS_RESTART_PACKETS, 0) < 0) goto fail;
+	}
 	if (channels == 6) {
 		const AVChannelLayout surround = AV_CHANNEL_LAYOUT_5POINT1;
 		if (av_channel_layout_copy(&encoder->ch_layout, &surround) < 0) goto fail;
@@ -114,21 +119,30 @@ static int drain(int end) {
 	}
 }
 
-static void write_sample(int index, int channel, float sample) {
-	const int planar = av_sample_fmt_is_planar(frame->format);
-	uint8_t *data = frame->extended_data[planar ? channel : 0];
-	const int sample_index = planar ? index : index * frame->ch_layout.nb_channels + channel;
-	const float clipped = FFMIN(1.0f, FFMAX(-1.0f, sample));
-	switch (av_get_packed_sample_fmt(frame->format)) {
-	case AV_SAMPLE_FMT_FLT: ((float *)data)[sample_index] = clipped; break;
-	case AV_SAMPLE_FMT_S16: ((int16_t *)data)[sample_index] = (int16_t)(clipped * (clipped < 0 ? 32768.0f : 32767.0f)); break;
-	case AV_SAMPLE_FMT_S32: {
-		/* Preserve signed 24-bit precision, including the negative full-scale sample. */
-		const int32_t value = (int32_t)round((double)clipped * (clipped < 0 ? 8388608.0 : 8388607.0));
-		((int32_t *)data)[sample_index] = value * 256;
+static float clip_sample(float sample) {
+	return FFMIN(1.0f, FFMAX(-1.0f, sample));
+}
+
+static void copy_samples(uint8_t *output, const float *input, int stride, int count, enum AVSampleFormat format) {
+	switch (format) {
+	case AV_SAMPLE_FMT_FLT:
+		for (int i = 0; i < count; ++i) ((float *)output)[i] = clip_sample(input[i * stride]);
 		break;
-	}
-	default: break;
+	case AV_SAMPLE_FMT_S16:
+		for (int i = 0; i < count; ++i) {
+			const int value = (int)roundf(clip_sample(input[i * stride]) * 32768.0f);
+			((int16_t *)output)[i] = FFMIN(value, 32767);
+		}
+		break;
+	case AV_SAMPLE_FMT_S32:
+		for (int i = 0; i < count; ++i) {
+			/* Quantize to the signed 24-bit grid before left-aligning in S32. */
+			const int32_t value = (int32_t)roundf(clip_sample(input[i * stride]) * 8388608.0f);
+			((int32_t *)output)[i] = FFMIN(value, 8388607) * 256;
+		}
+		break;
+	default:
+		break;
 	}
 }
 
@@ -142,31 +156,59 @@ static int send_frame(void) {
 int scala_encode_write(int frames) {
 	if (!encoder || finished || frames < 1 || frames > SCALA_BLOCK_FRAMES) return -1;
 	const int channels = encoder->ch_layout.nb_channels;
+	const int planar = av_sample_fmt_is_planar(frame->format);
+	const int planes = planar ? channels : 1;
+	const int samples_per_plane = planar ? 1 : channels;
+	const enum AVSampleFormat format = av_get_packed_sample_fmt(frame->format);
+	const int bytes_per_sample = av_get_bytes_per_sample(format);
 	output_size = 0;
-	for (int index = 0; index < frames; ++index) {
+	for (int offset = 0; offset < frames;) {
 		if (!buffered && av_frame_make_writable(frame) < 0) return -1;
-		for (int channel = 0; channel < channels; ++channel) {
-			write_sample(buffered, channel, samples[index * channels + channel]);
+		const int count = FFMIN(frames - offset, encoder->frame_size - buffered);
+		for (int plane = 0; plane < planes; ++plane) {
+			uint8_t *destination = frame->extended_data[plane] + buffered * samples_per_plane * bytes_per_sample;
+			copy_samples(destination, samples + offset * channels + plane, planar ? channels : 1,
+				count * samples_per_plane, format);
 		}
-		if (++buffered == encoder->frame_size && send_frame() < 0) return -1;
+		buffered += count;
+		offset += count;
+		if (buffered == encoder->frame_size && send_frame() < 0) return -1;
 	}
 	return output_size;
+}
+
+static int pad_input(int remaining) {
+	while (remaining > 0) {
+		const int padding = FFMIN(remaining, encoder->frame_size - buffered);
+		if ((!buffered && av_frame_make_writable(frame) < 0)
+			|| av_samples_set_silence(frame->extended_data, buffered, padding,
+				encoder->ch_layout.nb_channels, frame->format) < 0) return -1;
+		buffered += padding;
+		remaining -= padding;
+		if (buffered == encoder->frame_size && send_frame() < 0) return -1;
+	}
+	return 0;
 }
 
 int scala_encode_finish(void) {
 	if (!encoder || finished) return -1;
 	output_size = 0;
-	if (encoder->codec_id == AV_CODEC_ID_AC3 || encoder->codec_id == AV_CODEC_ID_EAC3) {
-		int remaining = encoder->initial_padding;
-		while (remaining > 0) {
-			const int padding = FFMIN(remaining, encoder->frame_size - buffered);
-			if ((!buffered && av_frame_make_writable(frame) < 0)
-				|| av_samples_set_silence(frame->extended_data, buffered, padding,
-					encoder->ch_layout.nb_channels, frame->format) < 0) return -1;
-			buffered += padding;
-			remaining -= padding;
-			if (buffered == encoder->frame_size && send_frame() < 0) return -1;
-		}
+	switch (encoder->codec_id) {
+	case AV_CODEC_ID_AC3:
+	case AV_CODEC_ID_EAC3:
+	case AV_CODEC_ID_ADPCM_G722:
+	case AV_CODEC_ID_MP2:
+		if (pad_input(encoder->initial_padding) < 0) return -1;
+		break;
+	case AV_CODEC_ID_MLP:
+	case AV_CODEC_ID_TRUEHD: {
+		/* The native encoder needs its first complete restart group before draining. */
+		const int minimum = LOSSLESS_RESTART_PACKETS * encoder->frame_size;
+		if (next_pts + buffered < minimum && pad_input(minimum - (int)next_pts - buffered) < 0) return -1;
+		break;
+	}
+	default:
+		break;
 	}
 	if (buffered) {
 		if (encoder->codec->capabilities & AV_CODEC_CAP_SMALL_LAST_FRAME) frame->nb_samples = buffered;

@@ -43,7 +43,9 @@ The shared standalone audio path adds E-AC-3, DTS Core, MLP, Dolby TrueHD,
 aptX Classic and HD, AAC-LC in ADTS, G.711 in WAV, and raw G.722, G.723.1
 and G.726 to File Import and Export Audio. Raw G.726 uses 32 kb/s in either
 byte order, and raw aptX uses a 48 kHz stereo clock. MLP and TrueHD preserve
-signed 24-bit PCM. The decoder also imports unprotected WMA Professional,
+signed 24-bit PCM and zero-pad very short audio through the first restart
+group. Raw G.722 and MPEG-2 Audio Layer II exports add the coverage required
+for the encoder delay. The decoder also imports unprotected WMA Professional,
 ATRAC1 in AEA, ATRAC3 or ATRAC3plus in WAV and OMA, raw G.729, and the
 admitted WAV voice tags. The additional browser import path covers raw
 AC-3, AMR, and MPEG audio. MPEG-2 Layer II export uses 16, 22.05 or 24 kHz.
@@ -248,9 +250,10 @@ executable identity checks, process deadlines, and cancellation.
 Desktop Export Audio offers HE-AAC v1 / M4A for mono and stereo at 32, 44.1 or
 48 kHz and 32, 48 or 64 kb/s. The writer stores packet timing at
 the AAC core rate, signals dual-rate SBR and PS=0 in the AudioSpecificConfig,
-and records the original PCM presentation interval in an edit list. The build runs an encode/decode canary for
-each profile, pins the executable and app manifest, and ships the exact
-original archive, frontend and notices under `licenses/fdk-aac`.
+and records the original PCM presentation interval in an edit list. The build
+runs an encode/decode canary for each profile, pins the executable and helper
+protocol in the app manifest, and ships the exact original archive, frontend,
+and notices under `licenses/fdk-aac`.
 
 External FFmpeg CLI support is implemented for matching `ffmpeg`/`ffprobe`
 released versions from 4.4 through 9.x (`>=4.4.0`, `<10.0.0`). Main fingerprints

@@ -63,6 +63,55 @@ test('rejects invalid settings and refuses a changed payload before opening', as
 		() => Promise.resolve(new Uint8Array(16))), /authentication/);
 });
 
+for (const [format, sampleRate, frames, expectedFrames] of [
+	['mlp', 48_000, 17, 640],
+	['truehd', 96_000, 17, 1280],
+] as const) {
+	test(`${format} preserves the original 24-bit values through its initial restart group`, async () => {
+		const samples = Float32Array.from({ length: frames }, (_, index) => index % 2 ? -0.75 : 0.75);
+		const bytes = await encodeFixture(format, sampleRate, 0, samples);
+		const pcm = await decodeFixture(format, bytes);
+		assert.equal(pcm.length, expectedFrames);
+		assert.deepEqual(pcm.subarray(0, frames), samples);
+		assert.ok(pcm.subarray(frames).every(value => value === 0));
+	});
+}
+
+for (const [format, rate, bitrate, length, decodedFrames] of [
+	['g722', 16_000, 64, 320, 342], ['mp2', 24_000, 96, 1152, 2304],
+] as const) {
+	test(`${format} preserves the tail through its encoder delay`, async () => {
+		const pcm = new Float32Array(length);
+		pcm.fill(0.75, length - 40);
+		const bytes = await encodeFixture(format, rate, bitrate, pcm);
+		const decoded = await decodeFixture(format === 'mp2' ? 'mpeg-audio' : format, bytes);
+		assert.equal(decoded.length, decodedFrames);
+		assert.ok(decoded.subarray(length).some(sample => Math.abs(sample) > 0.1));
+	});
+}
+
+test('one complete MPEG Layer II access unit can be opened as a standalone file', async () => {
+	const bytes = await encodeFixture('mp2', 24_000, 96, new Float32Array(17).fill(0.25));
+	assert.equal(bytes.byteLength, 576);
+	assert.equal((await decodeFixture('mpeg-audio', bytes)).length, 1152);
+	await assert.rejects(() => decodeFixture('mpeg-audio', bytes.subarray(0, -1)));
+});
+
+async function encodeFixture(format: LegacyAudioExportFormat, sampleRate: number, bitrateKbps: number, pcm: Float32Array) {
+	const encoder = await openLegacyAudioEncoder({ format, sampleRate, channelCount: 1, bitrateKbps, frameCount: pcm.length }, load);
+	try { return Buffer.concat([encoder.write(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength), pcm.length), encoder.finish()]); }
+	finally { encoder.close(); }
+}
+
+async function decodeFixture(format: Parameters<typeof openLegacyAudioDecoder>[1], bytes: Uint8Array) {
+	const decoder = await openLegacyAudioDecoder(bytes.length, format, (offset, length) => bytes.subarray(offset, offset + length), load);
+	const pcm: number[] = [];
+	try {
+		for (let block = decoder.read(); block; block = decoder.read()) for (const sample of block) pcm.push(sample);
+	} finally { decoder.close(); }
+	return Float32Array.from(pcm);
+}
+
 test('MPEG Layer I retains the first stereo packet when the coding mode changes', async () => {
 	const { file, channels } = nativeMpegLayerOneFixture();
 	const bytes = new Uint8Array(await file.arrayBuffer());
