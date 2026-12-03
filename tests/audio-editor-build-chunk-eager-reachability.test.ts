@@ -64,9 +64,10 @@ test('an unowned importer the eager entries reach counts as eager', () => {
 	// An unowned module nothing reaches statically is still lazy, and so is a lazily owned one.
 	assert.equal(chunkGroupForModulePath('src/common/editor/ui/inspector/ExportDialog.jsx'), null);
 	assert.equal(isEagerlyLoadedModule('src/common/editor/ui/inspector/ExportDialog.jsx'), false);
-	const exportFormatOptions = 'src/common/editor/ui/export-dialog-format-options.ts';
-	assert.equal(chunkGroupForModulePath(exportFormatOptions), 'editor-optional-surfaces');
-	assert.equal(isEagerlyLoadedModule(exportFormatOptions), false);
+	for (const path of ['src/common/editor/ui/export-dialog-format-options.ts', 'src/common/i18n/export-format-tooltip-copy.ts']) {
+		assert.equal(chunkGroupForModulePath(path), 'editor-optional-surfaces', path);
+		assert.equal(isEagerlyLoadedModule(path), false, path);
+	}
 	assert.equal(
 		isEagerlyLoadedModule('src/common/editor/controller/assistance/internal/local-assistance-runtime.ts'),
 		false,

@@ -11,7 +11,8 @@ test('the opted-in translator inventories every optional surface and retains its
 	const inventory = await loadCommunityTranslationInventory();
 	assert.deepEqual(inventory.english, EDITOR_COPY_AUDIT_INVENTORY);
 	assert.equal(await loadCommunityTranslationInventory(), inventory);
-	const keys = ['ui.freesoundAttribution.panel', 'ui.audiocom.searchLabel', 'ui.nyquistBundled.highpass.control.FREQUENCY.label', 'ui.acxCompliance.title'];
+	const keys = ['ui.freesoundAttribution.panel', 'ui.audiocom.searchLabel', 'ui.nyquistBundled.highpass.control.FREQUENCY.label',
+		'ui.acxCompliance.title', 'ui.menuTooltips.export-format-wav'];
 	// Every lazy owner must participate even when the key names evolve.
 	for (const owner of ['freesoundAttribution', 'audiocom', 'nyquistBundled', 'acxCompliance']) {
 		const key = Object.keys(inventory.english).find(key => key.startsWith(`ui.${owner}.`));

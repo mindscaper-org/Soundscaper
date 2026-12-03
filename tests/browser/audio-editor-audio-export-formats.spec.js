@@ -12,21 +12,35 @@ const FORMATS = [
 	['WAV', 'wav', 'RIFF'], ['Broadcast WAV (BWF)', 'wav', 'RIFF'], ['BW64 / ADM', 'wav', 'BW64'],
 	['AIFF', 'aiff', 'FORM'], ['FLAC', 'flac', 'fLaC'],
 	['MP3', 'mp3', null], ['Ogg Vorbis', 'ogg', 'OggS'],
-	['Opus', 'opus', 'OggS'], ['WavPack', 'wv', 'wvpk'], ['MP2', 'mp2', null], ['WMA Standard', 'wma', null],
+	['Opus', 'opus', 'OggS'], ['WavPack', 'wv', 'wvpk'], ['MP2', 'mp2', null], ['WMAv2', 'wma', null],
 ];
 test.describe('audio exporter round trips', () => {
 	registerAudioEditorHooks();
-	test('lists common audio formats first, followed by lossless and lossy formats', async ({ page }) => {
+	test('separates the audio format groups and explains them on hover and by keyboard', async ({ page }) => {
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [createWavFixture({ name: 'formats.wav', frequency: 330 })]);
 		const dialog = await openExportDialog(page, editor);
 		await dialog.getByRole('group', { name: 'Format', exact: true }).getByRole('button').click();
-		await expect(page.getByRole('option')).toHaveText([
+		const list = page.getByRole('listbox', { name: 'Format: WAV', exact: true });
+		await expect(list.getByRole('separator')).toHaveCount(2);
+		await expect(list.locator(':scope > [role="option"], :scope > [role="separator"]')).toHaveText([
 			'WAV', 'MP3', 'FLAC', 'Opus',
-			'Broadcast WAV (BWF)', 'BW64 / ADM', 'AIFF', 'WavPack', 'Meridian Lossless Packing', 'Dolby TrueHD',
-			'Ogg Vorbis', 'MP2', 'AMR-NB', 'AMR-WB', 'E-AC-3 (Dolby Digital Plus)', 'DTS Core', 'aptX Classic',
-			'aptX HD', 'G.722', 'G.723.1', 'G.726 (big-endian)', 'G.726 (little-endian)', 'AC-3', 'AAC', 'WMA Standard',
+			'', 'Broadcast WAV (BWF)', 'BW64 / ADM', 'AIFF', 'WavPack', 'MLP', 'TrueHD',
+			'', 'Ogg Vorbis', 'MP2', 'AMR-NB', 'AMR-WB', 'E-AC-3', 'DCA (Core)', 'Subband ADPCM (16-bit)',
+			'Subband ADPCM (24-bit)', 'Telephony', 'AC-3', 'AAC', 'WMAv2',
 		]);
+		const tooltip = page.getByRole('tooltip');
+		await list.getByRole('option', { name: 'WAV', exact: true }).hover();
+		await expect(tooltip).toHaveText('Standard uncompressed audio format. Works everywhere.');
+		await list.getByRole('option', { name: 'Opus', exact: true }).hover();
+		await list.press('ArrowDown');
+		await expect(tooltip).toContainText('Broadcast WAV');
+		await list.getByRole('option', { name: 'AC-3', exact: true }).hover();
+		await expect(tooltip).toHaveText('Lossy audio format, also known as Dolby Digital™.');
+		await expect(list.getByRole('option', { name: 'AC-3', exact: true })).toHaveAccessibleDescription(/Dolby Digital™/u);
+		await list.press('Escape');
+		await expect(list).toHaveCount(0);
+		await expect(tooltip.filter({ hasText: 'Dolby Digital™' })).toHaveCount(0);
 	});
 
 	test('MP2 exports MPEG-2 from the MPEG version control', async ({ page }) => {
@@ -118,7 +132,7 @@ test.describe('audio exporter round trips', () => {
 			name: 'source.wav', frequency: 330, duration: 0.5, channelAmplitudes: [0.3, 0.1],
 		})]);
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'E-AC-3 (Dolby Digital Plus)');
+		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'E-AC-3');
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const link = dialog.locator('[data-export-download]');
 		await expect(link).toHaveAttribute('download', /\.eac3$/u, { timeout: 20_000 });
@@ -158,7 +172,8 @@ test.describe('audio exporter round trips', () => {
 			name: 'two-channels.wav', frequency: 400, channelAmplitudes: [0.3, 0.1],
 		})]);
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'G.722');
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'Telephony');
+		await expect(dialog.getByRole('button', { name: 'Telephony codec: G.722', exact: true })).toBeVisible();
 		await expect(dialog.getByRole('radio', { name: 'Stereo', exact: true })).toBeDisabled();
 		await dialog.getByRole('radio', { name: 'Custom channel mapping' }).check();
 		const exportButton = dialog.getByRole('button', { name: 'Export', exact: true });

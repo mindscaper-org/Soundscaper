@@ -9,6 +9,8 @@ import { TextInput } from '@soundscaper/design-system/TextInput';
 import { isFloatingPointExportSampleFormat, MEDIA_EXPORT_FORMATS, mediaExportDefaultBitRate } from '../../media-export.js';
 import { resolveSelectionRange } from '../../selection-range.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
+import { EXPORT_FORMAT_TOOLTIP_COPY } from '../../../i18n/export-format-tooltip-copy.ts';
+import { useTranslationScope } from '../use-translation-scope.ts';
 import { useAudioEditorTelemetrySelector } from '../DesignSystemRuntime.jsx';
 import VideoDeliveryFields from '../VideoDeliveryFields.jsx';
 import {
@@ -26,7 +28,7 @@ import {
 } from '../export-dialog-model.js';
 import {
 	changeExportDialogSampleFormat, exportDialogAudioFormatOptions, exportDialogCodecMode,
-	exportDialogFormatValue, exportDialogSampleFormatOptions,
+	exportDialogFormatTooltip, exportDialogFormatValue, exportDialogSampleFormatOptions,
 } from '../export-dialog-format-options.ts';
 import { exportDialogOutputSettings } from '../export-dialog-output-options.ts';
 import { exportDialogMetadataFields } from '../export-dialog-metadata-fields.ts';
@@ -64,9 +66,10 @@ import {
 import { samePresetParams } from './effect-helpers.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
 export function ExportDialog({
-	isOpen, controller, snapshot, copy, productId, fileService, onClose,
+	isOpen, controller, snapshot, copy, productId, fileService, locale, onClose,
 	clipExportRequest = /** @type {Readonly<{ projectSession: string, range: import('../../clip-content-range.ts').ClipContentRange }> | null} */ (null),
 }) {
+	const formatDescriptions = useTranslationScope('menuTooltips', EXPORT_FORMAT_TOOLTIP_COPY, locale ?? snapshot.locale, copy);
 	const exportProgress = useAudioEditorTelemetrySelector(controller, (telemetry) => telemetry.taskProgress?.kind === 'export' ? telemetry.taskProgress.value : telemetry.exportProgress);
 	const [metadataOpen, setMetadataOpen] = useState(false);
 	const [metadataTab, setMetadataTab] = useState('general');
@@ -223,11 +226,12 @@ export function ExportDialog({
 		return () => controller.actions.export.previewDeliveryCanvas(null);
 	}, [controller, settings, videoFormat]);
 	const setVideoDeliverySetting = (name, value) => setSettings((current) => changeVideoDeliveryDialogSetting(current, name, value));
-	const setFormat = (format) => setSettings((current) => {
+	const setFormat = (format, fromCodecMode = false) => setSettings((current) => {
 		const passthrough = format === 'bw64' && current.adm?.mode === 'passthrough';
 		return normalizeExportDialogAudioSettings({
 			...current,
 			format,
+			telephonyG711: fromCodecMode && exportDialogFormatValue(format) === 'wav',
 			deliveryTarget: '',
 			mode: format === 'bw64' ? 'mix' : current.mode,
 			range: passthrough ? 'project' : current.range,
@@ -289,8 +293,8 @@ export function ExportDialog({
 		: exportDialogBitRateOptions(settings.format, desktop, settings.sampleRate, qualityChannelCount);
 	const maximumAudioSampleRate = exportDialogMaximumAudioSampleRate(settings.format, desktop);
 	const formatDescriptor = MEDIA_EXPORT_FORMATS[settings.format];
-	const formatValue = exportDialogFormatValue(settings.format);
-	const codecMode = exportDialogCodecMode(settings.format, desktop, copy);
+	const formatValue = exportDialogFormatValue(settings.format, settings.telephonyG711);
+	const codecMode = exportDialogCodecMode(settings.format, desktop, copy, settings.telephonyG711);
 	const sampleFormatValue = formatValue === 'wav' && settings.format !== 'wav' ? settings.format : settings.sampleFormat;
 	const legacyAudioProfile = exportDialogLegacyAudioProfile(settings.format, desktop);
 	const legacyChannelOptions = legacyAudioProfile ? ['custom', ...[
@@ -383,14 +387,15 @@ export function ExportDialog({
 				<div className="audio-editor-export-dialog__content">
 				<section className="audio-editor-export-section">
 					<h3>{copy.exportSection}</h3>
-					<LabeledDropdown label={copy.format} hook="format" value={formatValue} onChange={(format) => {
+					<LabeledDropdown label={copy.format} hook="format" showSeparators value={formatValue} onChange={(format) => {
 						if (format === formatValue) void availability.retry();
 						else setFormat(format);
 					}} disabled={settingsDisabled} options={[
-						...exportDialogAudioFormatOptions(copy, desktop),
+						...exportDialogAudioFormatOptions(copy, desktop, formatDescriptions),
 						...(hasTimelineVideo ? VIDEO_EXPORT_DIALOG_FORMATS.filter((descriptor) => (!descriptor.desktopOnly || desktop) && (!descriptor.productId || descriptor.productId === (productId || 'soundscaper'))).map((descriptor) => ({
 							value: descriptor.id,
 							label: copy[descriptor.labelKey] ?? descriptor.label,
+							tooltip: exportDialogFormatTooltip(descriptor.id, formatDescriptions),
 						})) : []),
 					]} />
 					<LabeledDropdown label={copy.exportMode} hook="output" value={outputValue} onChange={chooseOutput} disabled={settingsDisabled || admPassthrough} options={outputOptions} />
@@ -400,7 +405,7 @@ export function ExportDialog({
 				<section className="audio-editor-export-section">
 					<h3>{videoFormat ? (copy.videoOptionsSection || copy.videoTrack) : copy.audioOptionsSection}</h3>
 					{codecMode && <LabeledDropdown label={codecMode.label} hook="codecMode" value={settings.format}
-						onChange={(value) => { if (value !== settings.format) setFormat(value); }}
+						onChange={(value) => { if (value !== settings.format) setFormat(value, true); }}
 						disabled={settingsDisabled} options={codecMode.options} />}
 					{!videoFormat && (
 						<ExportChannelsField

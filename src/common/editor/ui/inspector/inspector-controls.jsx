@@ -75,7 +75,7 @@ export function CommitField({ label, name, value, type = 'text', min = undefined
 	);
 }
 
-export function LabeledDropdown({ label, options, value, onChange, disabled, hook }) {
+export function LabeledDropdown({ label, options, value, onChange, disabled, hook, showSeparators = false }) {
 	const wrapperRef = useRef(null);
 	const availableOptions = options.filter((option) => !option.disabled);
 	const dataHook = dropdownDataHook(hook);
@@ -90,7 +90,7 @@ export function LabeledDropdown({ label, options, value, onChange, disabled, hoo
 	return (
 		<div ref={wrapperRef} className="audio-editor-field" role="group" aria-label={label} {...dataHook}>
 			<EditorControlLabel>{label}</EditorControlLabel>
-			<Dropdown options={availableOptions} value={value} onChange={handleChange} disabled={disabled} width="100%" />
+			<Dropdown options={showSeparators ? options : availableOptions} value={value} onChange={handleChange} disabled={disabled} width="100%" />
 		</div>
 	);
 }

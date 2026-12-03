@@ -10,6 +10,7 @@ export interface DropdownOption {
   value: string;
   label: string;
   disabled?: boolean;
+  tooltip?: Readonly<{ id: string; description: string }>;
 }
 
 export interface DropdownProps {
@@ -269,6 +270,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
           id={menuId}
           className="dropdown__menu"
           role="listbox"
+          data-menu-option-tooltips={options.some(option => option.tooltip) ? '' : undefined}
           aria-label={ariaLabel || displayText}
           aria-activedescendant={hoveredIndex >= firstOption && hoveredIndex < lastOption ? `${menuId}-${hoveredIndex}` : undefined}
           tabIndex={-1}
@@ -313,6 +315,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
                 onMouseEnter={() => { scrollActiveRowRef.current = false; setHoveredIndex(index); }}
                 onMouseLeave={() => { scrollActiveRowRef.current = false; setHoveredIndex(-1); }}
                 role="option"
+                data-menu-tooltip-id={option.tooltip?.id}
+                data-menu-tooltip-description={option.tooltip?.description}
                 aria-selected={option.value === value}
                 aria-posinset={virtual ? index + 1 : undefined}
                 aria-setsize={virtual ? options.length : undefined}

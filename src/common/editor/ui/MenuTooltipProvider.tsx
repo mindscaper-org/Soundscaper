@@ -8,7 +8,7 @@ import { menuTooltipPosition } from './menu-tooltip-position.ts';
 import type { TooltipShortcutResolver } from './editor-tooltip-shortcut.ts';
 import './menu-tooltip.css';
 
-const ITEM = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], .menu__item';
+const ITEM = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], .menu__item, [role="option"][data-menu-tooltip-id]';
 const HOVER_DELAY = 450;
 
 export type MenuTooltipResolver = (label: string, id: string) => ReactNode;
@@ -18,7 +18,15 @@ function menuItem(target: EventTarget | null): HTMLElement | null {
 	return target instanceof Element ? target.closest<HTMLElement>(ITEM) : null;
 }
 
+function tooltipListbox(target: EventTarget | null): HTMLElement | null {
+	return target instanceof HTMLElement && target.matches('[role="listbox"][data-menu-option-tooltips]') ? target : null;
+}
+
 function explanationFor(target: HTMLElement, resolve: MenuTooltipResolver, resolveShortcut?: TooltipShortcutResolver): Explanation | null {
+	if (target.getAttribute('role') === 'option') {
+		const content = target.getAttribute('data-menu-tooltip-description');
+		return content ? { target, content } : null;
+	}
 	// A top-level menu's open sheet already occupies the space beside its trigger.
 	if (target.closest('[role="menubar"]') && target.getAttribute('aria-expanded') === 'true') return null;
 	const label = target.querySelector('.context-menu-item-label, .menu__label') ?? target;
@@ -45,10 +53,16 @@ export function MenuTooltipProvider({ children, resolve, resolveShortcut }: {
 	useEffect(() => {
 		setExplanation(null);
 		let timer: ReturnType<typeof setTimeout> | undefined;
+		let frame: number | undefined;
 		let active: Explanation | null = null;
 		let pending: HTMLElement | null = null;
 		let keyboard = false;
-		const cancelPending = () => { clearTimeout(timer); pending = null; };
+		const cancelPending = () => {
+			clearTimeout(timer);
+			pending = null;
+			if (frame !== undefined) cancelAnimationFrame(frame);
+			frame = undefined;
+		};
 		const dismiss = () => { cancelPending(); active = null; observer.disconnect(); setExplanation(null); };
 		const show = (next: Explanation) => {
 			cancelPending();
@@ -76,15 +90,31 @@ export function MenuTooltipProvider({ children, resolve, resolveShortcut }: {
 			const surface = surfaceRef.current;
 			if (surface && !withinHelpTooltipPointerPath(event, active.target.getBoundingClientRect(), surface.getBoundingClientRect())) dismiss();
 		};
-		const key = () => { keyboard = true; dismiss(); };
+		const showListboxOption = (listbox: HTMLElement) => {
+			if (!keyboard || document.activeElement !== listbox) return;
+			const optionId = listbox.getAttribute('aria-activedescendant');
+			const option = optionId ? document.getElementById(optionId) : null;
+			if (!option?.hasAttribute('data-menu-tooltip-id') || !listbox.contains(option)) return;
+			const next = explanationFor(option, resolve);
+			if (next) show(next);
+		};
+		const key = (event: KeyboardEvent) => {
+			keyboard = true;
+			dismiss();
+			const listbox = tooltipListbox(event.target);
+			// The dropdown updates its active descendant after this capture listener runs.
+			if (listbox) frame = requestAnimationFrame(() => showListboxOption(listbox));
+		};
 		const focus = (event: FocusEvent) => {
+			const listbox = tooltipListbox(event.target);
+			if (listbox) { showListboxOption(listbox); return; }
 			const target = menuItem(event.target);
 			if (!target?.closest('[role="menu"]') || (!keyboard && !target.matches(':focus-visible'))) return;
 			keyboard = true;
 			const next = target && explanationFor(target, resolve, resolveShortcut);
 			if (next) show(next);
 		};
-		const blur = (event: FocusEvent) => { if (active?.target === event.target) dismiss(); };
+		const blur = (event: FocusEvent) => { if (active?.target === event.target || tooltipListbox(event.target)) dismiss(); };
 		const changed = () => { if (active && !active.target.isConnected) dismiss(); };
 		const observer = new MutationObserver(changed);
 		const viewport = document.documentElement;

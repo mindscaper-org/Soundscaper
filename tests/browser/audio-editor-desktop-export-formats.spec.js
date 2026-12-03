@@ -126,7 +126,7 @@ test('desktop CineForm menu imports the converted copy and exposes the MOV deliv
 	await expect(editor).toHaveAttribute('data-clip-count', '2');
 	await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.reads)).toEqual(['f'.repeat(64)]);
 	const dialog = await openExportDialog(page, editor, { label: 'Export video' });
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'CineForm video (MOV)');
+	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'CFHD (MOV)');
 	await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 });
 
@@ -137,7 +137,7 @@ test('the browser export dialog keeps desktop MOV formats out of its supported v
 	await dialog.locator('[data-export-field="format"]').getByRole('button').click();
 	await expect(page.getByRole('option', { name: 'MP4 video', exact: true })).toBeVisible();
 	await expect(page.getByRole('option', { name: 'MOV video', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('option', { name: 'CineForm video (MOV)', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('option', { name: 'CFHD (MOV)', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('option', { name: 'HE-AAC v1 / M4A', exact: true })).toHaveCount(0);
 });
 

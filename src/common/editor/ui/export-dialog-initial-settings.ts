@@ -24,6 +24,7 @@ export function createExportDialogInitialSettings(projectValue: unknown, range: 
 		chapterSource: 'labels',
 		range,
 		format: 'wav',
+		telephonyG711: false,
 		sampleFormat: 'int24',
 		bitRate: '192',
 		averageBitRate: '192',

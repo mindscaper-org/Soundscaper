@@ -61,6 +61,34 @@ test('MP2 and AAC mode selections build requests for the chosen encoding', async
 	}
 });
 
+test('Telephony offers the G-series codecs and keeps G.711 reachable under WAV', async () => {
+	const fixture = await mountedExportDialog();
+	try {
+		await fixture.chooseFormat('Telephony');
+		assert.deepEqual(await fixture.fieldOptionLabels('codecMode'), [
+			'G.711 A-law', 'G.711 μ-law', 'G.722', 'G.723.1', 'G.726 (big-endian)', 'G.726 (little-endian)',
+		]);
+		await fixture.chooseField('codecMode', 'G.711 A-law');
+		assert.equal(elementByTag(fixture.dom.one('[data-export-field="format"]'), 'button')
+			.getAttribute('aria-label'), 'Format: Telephony');
+		assert.equal(fixture.dom.find('[data-export-field="bitDepth"]'), null);
+		await fixture.startExport();
+		assert.equal(fixture.requests[0]?.format, 'g711-alaw');
+		assert.equal(fixture.requests[0]?.sampleRate, 8_000);
+
+		await fixture.chooseField('codecMode', 'G.726 (little-endian)');
+		await fixture.startExport();
+		assert.equal(fixture.requests[1]?.format, 'g726le');
+		await fixture.chooseFormat('WAV');
+		await fixture.chooseField('bitDepth', 'G.711 μ-law');
+		assert.equal(fixture.dom.find('[data-export-field="codecMode"]'), null);
+		await fixture.startExport();
+		assert.equal(fixture.requests[2]?.format, 'g711-mulaw');
+	} finally {
+		await fixture.unmount();
+	}
+});
+
 test('the dialog asks what is delivered once, and the answer states both form and span', async () => {
 	const fixture = await mountedExportDialog();
 	try {

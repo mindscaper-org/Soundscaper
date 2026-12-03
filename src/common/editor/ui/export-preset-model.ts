@@ -72,6 +72,7 @@ const VIDEO_CANVAS_LIMIT_KEYS: Readonly<Record<string, string>> = Object.freeze(
 });
 
 const AUDIO_PRESET_DIALOG_DEFAULTS = Object.freeze({
+	telephonyG711: false,
 	loudnessNormalization: '', bitRatePreset: '2', vbrQuality: '2', averageBitRate: '192',
 	vbrMode: 'on', chapterSource: 'labels', embedLabelChapters: false,
 	embedChapters: undefined, embeddedChapterTrack: undefined,

@@ -31,6 +31,7 @@ for (const [format, family, field, mode, sampleRate] of [
 	['g711-mulaw', 'WAV', 'bitDepth', 'Sample format: G.711 μ-law', 8_000],
 	['mp2-lsf', 'MP2', 'codecMode', 'MPEG version: MPEG-2', 22_050],
 	['aac-adts', 'AAC', 'codecMode', 'AAC mode: AAC-LC / ADTS', 44_100],
+	['g726le', 'Telephony', 'codecMode', 'Telephony codec: G.726 (little-endian)', 8_000],
 ] as const) {
 	test(`a saved ${format} preset selects its encoding under ${family}`, async () => {
 		const preset = validateDeliveryPreset({

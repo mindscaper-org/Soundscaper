@@ -34,9 +34,10 @@ test('export format dropdown permits wheel scrolling to MP2 before clicking it',
 	const format = dialog.getByRole('group', { name: 'Format', exact: true }).getByRole('button');
 	await format.click();
 	const menu = page.getByRole('listbox', { name: /^Format(?::|$)/u });
-	await menu.hover({ position: { x: 12, y: 20 } });
-	await page.mouse.wheel(0, 800);
 	const mp2 = page.getByRole('option', { name: 'MP2', exact: true });
+	await expect(mp2).not.toBeInViewport();
+	await menu.hover({ position: { x: 12, y: 20 } });
+	await page.mouse.wheel(0, 240);
 	await expect(mp2).toBeInViewport({ ratio: 1 });
 	await mp2.click();
 	await expect(format).toContainText('MP2');

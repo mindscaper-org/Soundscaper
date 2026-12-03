@@ -6,6 +6,9 @@ import { EDITOR_ENGLISH_COPY } from '../src/common/i18n/editor-copy-inventory.ts
 import { timeCodeFormatOptionsForDomain } from '../vendor/audacity-design-system/components/src/TimeCode/time-code-formats.ts';
 import { createTrackSelectionContextMenuItems } from '../src/common/editor/ui/timeline/track-selection-context-menu.ts';
 import { createTrackHeightMenu } from '../src/common/editor/ui/timeline/track-height-menu.ts';
+import { exportDialogAudioFormatOptions, exportDialogFormatTooltip } from '../src/common/editor/ui/export-dialog-format-options.ts';
+import { VIDEO_EXPORT_DIALOG_FORMATS } from '../src/common/editor/ui/export-dialog-model.js';
+import { EDITOR_COPY_AUDIT_INVENTORY } from '../scripts/lib/editor-copy-audit-inventory.mjs';
 
 test('purpose copy explains the result without repeating the command name', () => {
 	const resolve = createMenuTooltipResolver(EDITOR_ENGLISH_COPY);
@@ -22,6 +25,21 @@ test('translated labels and independently translated explanations resolve throug
 		'ui.menuTooltips.copy': 'Legt die gewählten Inhalte in die Zwischenablage.' });
 	assert.equal(resolve('Kopieren'), 'Legt die gewählten Inhalte in die Zwischenablage.');
 	assert.equal(resolve('A user project title', 'recent-project-123'), EDITOR_ENGLISH_COPY['ui.menuTooltips.recent-project']);
+});
+
+test('every selectable audio and video format has a description resolved by its format ID', () => {
+	for (const option of exportDialogAudioFormatOptions(EDITOR_ENGLISH_COPY, true)) {
+		if ('disabled' in option) continue;
+		assert.ok(option.tooltip.description, option.label);
+		assert.equal(EDITOR_COPY_AUDIT_INVENTORY[`ui.menuTooltips.${option.tooltip.id}`], option.tooltip.description);
+	}
+	for (const { id } of VIDEO_EXPORT_DIALOG_FORMATS) {
+		const tooltip = exportDialogFormatTooltip(id);
+		assert.ok(tooltip.description, id);
+		assert.equal(EDITOR_COPY_AUDIT_INVENTORY[`ui.menuTooltips.${tooltip.id}`], tooltip.description);
+	}
+	assert.equal(exportDialogFormatTooltip('truehd').description, 'Lossless audio format, developed by Dolby™.');
+	assert.equal(EDITOR_ENGLISH_COPY['ui.menuTooltips.export-format-truehd'], undefined);
 });
 
 test('context commands and time display formats have purposes appropriate to their scope', () => {
