@@ -188,9 +188,9 @@ soundscaper_pro_os_mp3_decode_result decodeOperatingSystemAudio(
 	// down only once each of them has already been released.
 	MediaFoundationSession session;
 	if (!session.start()) return answer(SOUNDSCAPER_PRO_OS_CODEC_API_UNAVAILABLE);
-	bool keepOutput = false;
+	bool ownsOutput = false;
 	auto finish = [&](soundscaper_pro_os_mp3_decode_result result) {
-		if (!keepOutput) DeleteFileW(outputPath.c_str());
+		if (ownsOutput && result.status != SOUNDSCAPER_PRO_OS_CODEC_OK) DeleteFileW(outputPath.c_str());
 		return result;
 	};
 
@@ -253,6 +253,7 @@ soundscaper_pro_os_mp3_decode_result decodeOperatingSystemAudio(
 	HANDLE output = CreateFileW(outputPath.c_str(), GENERIC_WRITE, 0u, nullptr, CREATE_NEW,
 		FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
 	if (output == INVALID_HANDLE_VALUE) return finish(answer(SOUNDSCAPER_PRO_OS_CODEC_IO_FAILED, true));
+	ownsOutput = true;
 	uint64_t outputBytes = 0u;
 	uint64_t frameCount = 0u;
 	soundscaper_pro_os_codec_status terminal = SOUNDSCAPER_PRO_OS_CODEC_OK;
@@ -308,7 +309,6 @@ soundscaper_pro_os_mp3_decode_result decodeOperatingSystemAudio(
 	result.frame_count = frameCount;
 	result.sample_rate = sampleRate;
 	result.channel_count = channelCount;
-	keepOutput = true;
 	return finish(result);
 }
 

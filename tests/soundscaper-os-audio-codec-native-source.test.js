@@ -53,6 +53,42 @@ test('the Node-API bridge exposes only the bounded file-based OS decode call', a
 	assert.doesNotMatch(bridge, /CreateProcess|posix_spawn|system\s*\(/u);
 });
 
+test('native decode failures only remove scratch output opened by that decode', async () => {
+	const [mac, windows] = await Promise.all(['mac.mm', 'windows.cpp'].map((source) =>
+		readFile(join(HOST, `src/os_audio_codec_${source}`), 'utf8')));
+	const removeIfOwned = /if \(ownsOutput && result\.status != SOUNDSCAPER_PRO_OS_CODEC_OK\)/u;
+	for (const source of [mac, windows]) {
+		const decode = source.slice(
+			source.indexOf('decodeOperatingSystemAudio('), source.indexOf('encodeOperatingSystemAacM4a('));
+		assert.match(decode, /bool ownsOutput = false;/u);
+		assert.match(decode, removeIfOwned);
+	}
+	const macOpen = /O_EXCL[^\n]*\n\tif \(output < 0\)[^\n]*\n\townsOutput = true;/u;
+	const windowsOpen = /CREATE_NEW,[^\n]*\n[^\n]*\n\tif \(output == INVALID_HANDLE_VALUE\)[^\n]*\n\townsOutput = true;/u;
+	assert.match(mac, macOpen);
+	assert.match(windows, windowsOpen);
+});
+
+test('native PCM staging bounds input allocations and inspects opened Windows files', async () => {
+	const [mac, windows] = await Promise.all([
+		readFile(join(HOST, 'src/os_audio_codec_mac.mm'), 'utf8'),
+		readFile(join(HOST, 'src/os_audio_codec_windows_file_bytes.h'), 'utf8'),
+	]);
+	const macInput = mac.slice(
+		mac.indexOf('bool readExactFloatInput('), mac.indexOf('EncodedOutputInspection inspectEncodedOutput('));
+	assert.match(macInput, /readAll\(descriptor, reinterpret_cast<uint8_t \*>\(samples\.data\(\)\),/u);
+	assert.doesNotMatch(macInput, /std::vector<uint8_t>/u);
+	const windowsInput = windows.slice(
+		windows.indexOf('bool readFloat32StereoPcm16('), windows.indexOf('enum class EncodedOutputInspection'));
+	assert.match(windowsInput, /std::array<float, 8192u>/u);
+	assert.match(windowsInput, /quantizeFloat32Pcm16\(/u);
+	assert.doesNotMatch(windowsInput, /std::vector<BYTE>/u);
+	const windowsFile = windows.slice(
+		windows.indexOf('BoundedFileRead boundedFileBytes('), windows.indexOf('bool readFloat32StereoPcm16('));
+	assert.match(windowsFile, /CreateFileW\([\s\S]*regularFileSize\(input, size\)[\s\S]*size > maximumBytes/u);
+	assert.doesNotMatch(windowsFile, /GetFileAttributesExW/u);
+});
+
 /**
  * CTest can only observe the canary's exit code, so a bare non-zero status
  * reports that a check failed and nothing about which one. When the packaged
