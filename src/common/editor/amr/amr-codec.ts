@@ -115,7 +115,9 @@ export function createAmrEncodeSession(codec: ReturnType<typeof bindAmrCodec>, f
 		try { return codec.encode(format, mode, view, samples); }
 		catch (error) {
 			try { close(); }
-			catch (closeError) { throw new AggregateError([error, closeError], 'AMR encoding and cleanup both failed.', { cause: error }); }
+			catch (closeError) {
+				throw new AggregateError([error, closeError], 'AMR encoding and cleanup both failed.', { cause: closeError });
+			}
 			throw error;
 		}
 	}
