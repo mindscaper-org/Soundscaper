@@ -1,8 +1,10 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor,
+	chooseNestedCommandAction,
 	closeWorkspacePanel,
 	getMenuItem,
+	openNestedCommandMenu,
 	waitForEditor,
 } from './audio-editor-test-helpers.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
@@ -71,7 +73,7 @@ test.describe('Framescaper frame-canonical slip and slide qualification', () => 
 		await expect(editor.locator('[data-slip-slide-source-preview]')).toHaveCount(0);
 
 		for (const [index, row] of MENU_ROWS.entries()) {
-			await activateClipBoundaryByKeyboard(page, editor, row.label);
+			await chooseNestedCommandAction(page, editor, 'Bearbeiten', ['Audio-Clips', row.label]);
 			const expected = row.mode === 'slip'
 				? applySlip(baseline, active.id, row.delta, timing)
 				: applySlide(baseline, active.id, row.delta);
@@ -140,7 +142,7 @@ test.describe('Framescaper frame-canonical slip and slide qualification', () => 
 		);
 		const locked = withTrackLock(baseline, active.trackId, true);
 		await expectPersistedTimeline(page, projectId, locked);
-		const boundaries = await openClipBoundariesByKeyboard(page, editor);
+		const boundaries = await openNestedCommandMenu(page, editor, 'Bearbeiten', ['Audio-Clips']);
 		for (const row of MENU_ROWS) await expect(getMenuItem(boundaries, row.label)).toBeDisabled();
 		await page.keyboard.press('Escape');
 		await page.keyboard.press('Escape');
@@ -156,7 +158,7 @@ test.describe('Framescaper frame-canonical slip and slide qualification', () => 
 
 		await page.goto('/de/');
 		const soundscaper = await waitForEditor(page);
-		const soundscaperBoundaries = await openClipBoundariesByKeyboard(page, soundscaper);
+		const soundscaperBoundaries = await openNestedCommandMenu(page, soundscaper, 'Bearbeiten', ['Audio-Clips']);
 		for (const row of MENU_ROWS) await expect(getMenuItem(soundscaperBoundaries, row.label)).toHaveCount(0);
 		await expect(soundscaper.getByRole('button', { name: slipSlideLabelPattern() })).toHaveCount(0);
 		expect(errors).toEqual([]);
@@ -213,29 +215,6 @@ async function selectVideoClip(editor, clipId) {
 	await clip.focus();
 	await clip.press('Enter');
 	await expect(clip.locator('.clip-display')).toHaveClass(/clip-display--selected/u);
-}
-
-async function activateClipBoundaryByKeyboard(page, editor, label) {
-	const boundaries = await openClipBoundariesByKeyboard(page, editor);
-	const item = getMenuItem(boundaries, label);
-	await expect(item).toBeEnabled();
-	await item.focus();
-	await page.keyboard.press('Enter');
-}
-
-async function openClipBoundariesByKeyboard(page, editor) {
-	const menubar = editor.getByRole('menubar', { name: 'Anwendungsmenü', exact: true });
-	const edit = menubar.getByRole('menuitem', { name: 'Bearbeiten', exact: true });
-	await edit.focus();
-	await page.keyboard.press('Enter');
-	const editMenu = page.getByRole('menu', { name: 'Bearbeiten', exact: true });
-	await expect(editMenu).toBeVisible();
-	const boundariesItem = getMenuItem(editMenu, 'Audio-Clips');
-	await boundariesItem.focus();
-	await page.keyboard.press('ArrowRight');
-	const boundaries = boundariesItem.getByRole('menu');
-	await expect(boundaries).toBeVisible();
-	return boundaries;
 }
 
 async function dragClipBody(page, editor, clip, pointerFraction, modifiers, whileDragging) {
