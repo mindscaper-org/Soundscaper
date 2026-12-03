@@ -130,11 +130,10 @@ decoder="$(npm run --silent fetch:amr-wbplus)"
 SCAPE_DEV_WBPLUS_RUST="$decoder" npm run desktop:dev
 ```
 
-The optional npm dependency resolves a sibling checkout such as
-`~/git/wbplusrust` for source development. `npm run build:amr-wbplus` builds
-that checkout locally, and `npm run test:amr-wbplus:rust` runs its codec
-tests. The standalone repository owns the optional reference build and
-the pinned source archive.
+For source development, check out `wbplusrust` alongside Soundscaper.
+`npm run build:amr-wbplus` builds that checkout with Cargo, and
+`npm run test:amr-wbplus:rust` runs its codec tests. The standalone repository
+owns the optional reference build and the pinned source archive.
 
 This path imports the 12.8 kHz low-band core of mono files using the nominal
 clock. The main process enforces the audio broker's input and output limits

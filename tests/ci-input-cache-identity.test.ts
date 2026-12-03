@@ -1,12 +1,25 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 
-import { ciInputCacheIdentity, npmVersionCommand } from '../scripts/lib/ci-input-cache-identity.ts';
+import { ciInputCacheIdentity, dependencyWorkspaceRoots, npmVersionCommand } from '../scripts/lib/ci-input-cache-identity.ts';
+
+test('every locked npm link targets an authenticated checkout workspace', () => {
+	const root = resolve(import.meta.dirname, '..');
+	const allowed = dependencyWorkspaceRoots(root);
+	const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as {
+		packages: Record<string, { link?: boolean; resolved?: string }>;
+	};
+	for (const [path, entry] of Object.entries(lock.packages)) {
+		if (!entry.link) continue;
+		assert.ok(entry.resolved && allowed.includes(resolve(root, entry.resolved)),
+			`Input link escapes its authenticated roots: ${path}`);
+	}
+});
 
 test('Windows cache identity invokes the npm batch shim through cmd with a constant command', () => {
 	assert.deepEqual(npmVersionCommand('win32', { ComSpec: 'C:\\Windows\\System32\\cmd.exe' }), {
