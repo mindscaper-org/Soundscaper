@@ -261,15 +261,15 @@ test('desktop startup scans in the background with a progress toast and a prefer
 	await expect(progressCopy).toBeVisible();
 	for (const theme of ['dark', 'light']) {
 		await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
-		expect(await progressCopy.evaluate(element => getComputedStyle(element).color))
-			.toBe(await toast.evaluate(element => {
-				const probe = document.createElement('span');
-				probe.style.color = 'var(--muted)';
-				element.append(probe);
-				const color = getComputedStyle(probe).color;
-				probe.remove();
-				return color;
-			}));
+		const expectedColor = await toast.evaluate(element => {
+			const probe = document.createElement('span');
+			probe.style.color = 'var(--muted)';
+			element.append(probe);
+			const color = getComputedStyle(probe).color;
+			probe.remove();
+			return color;
+		});
+		await expect(progressCopy).toHaveCSS('color', expectedColor);
 	}
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(toast.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');

@@ -13,6 +13,7 @@ import {
 	classifyProjectSchemaIdentity,
 	type ProjectSchemaFamily,
 	type ProjectSchemaIdentity,
+	type ProjectSchemaReleaseLine,
 } from './project-schema-identity.ts';
 import type { ScapeProjectAssetExtension } from './scape-project-asset-extension.ts';
 import { withScapeProjectInput, type ScapeProjectInput } from './scape-project-input.ts';
@@ -23,6 +24,8 @@ const TEXT_ENCODER = new TextEncoder();
 export interface ScapeArchiveCopyOptions {
 	readonly archiveLimits?: Partial<ScapeArchiveLimits>;
 	readonly currentProjectSchemaFamily: ProjectSchemaFamily;
+	readonly releaseLine?: ProjectSchemaReleaseLine;
+	readonly allowOpaqueAssetKinds?: boolean;
 	readonly projectAssetExtension?: ScapeProjectAssetExtension;
 	readonly signal?: AbortSignal;
 }
@@ -58,9 +61,11 @@ export async function copyFutureScapeArchive(
 			signal,
 			options.projectAssetExtension?.assetKinds,
 			isDesktopScapeArchiveByteSource(input),
+			{},
+			options.allowOpaqueAssetKinds ? { family: options.currentProjectSchemaFamily, line: options.releaseLine ?? 'baseline' } : undefined,
 		);
 		verifyScapeAssetBytes(TEXT_ENCODER.encode(projectText), manifest.project, 'project document');
-		return opaqueProjectIdentity(projectDocument, options.currentProjectSchemaFamily);
+		return opaqueProjectIdentity(projectDocument, options.currentProjectSchemaFamily, options.releaseLine);
 	});
 	throwIfScapeAborted(signal);
 	const source = archiveByteSource(input);
@@ -92,9 +97,10 @@ function archiveByteSource(input: ScapeProjectInput): ScapeArchiveByteSource {
 function opaqueProjectIdentity(
 	projectDocument: unknown,
 	currentFamily: ProjectSchemaFamily,
+	releaseLine: ProjectSchemaReleaseLine = 'baseline',
 ): Readonly<ProjectSchemaIdentity> {
-	const classification = classifyProjectSchemaIdentity(projectDocument, currentFamily);
-	if (classification.disposition === 'current') {
+	const classification = classifyProjectSchemaIdentity(projectDocument, currentFamily, releaseLine);
+	if (classification.disposition !== 'future' && classification.disposition !== 'foreign') {
 		throw new Error('Only an opaque foreign-family or future-schema Scape archive can be saved as an unchanged copy.');
 	}
 	return classification.identity;

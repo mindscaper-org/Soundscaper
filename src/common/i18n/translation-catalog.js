@@ -16,9 +16,8 @@
  * the sync or the translator writes them again. At runtime a catalog is
  * lazy-imported and laid over the bundled English copy.
  *
- * This module deliberately imports no catalog: the site shell reads it in the
- * initial graph and passes the small site copy as its English reference, and
- * the editor runtime passes the complete English catalog.
+ * Catalog data loads on demand. The site passes its small English reference
+ * after first paint, and the editor passes the complete English catalog.
  */
 
 import { normalizeBcp47Locale } from './locale.js';
