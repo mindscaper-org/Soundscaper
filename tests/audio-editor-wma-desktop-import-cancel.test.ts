@@ -6,6 +6,7 @@ import test from 'node:test';
 import { openWmaEncodeSession } from '../src/common/editor/wma/wma-codec.ts';
 import { openDesktopWmaImport } from '../src/common/editor/wma/wma-desktop-import.ts';
 import { writeWmaPcmHeader, WMA_PCM_HEADER_BYTES } from '../src/common/editor/wma/wma-pcm-layout.ts';
+import { deferred } from './helpers/async-test-control.ts';
 
 const operationId = `desktop-audio-stream-${'a'.repeat(32)}`;
 
@@ -26,9 +27,9 @@ for (const stage of ['begin-wma-decode', 'execute'] as const) test(`WMA import c
 	const source = await sourceWma();
 	const abort = new AbortController();
 	const reason = new DOMException('The selection was retired.', 'AbortError');
-	const entered = Promise.withResolvers<void>();
-	const held = Promise.withResolvers<unknown>();
-	const cleanup = Promise.withResolvers<boolean>();
+	const entered = deferred<void>();
+	const held = deferred<unknown>();
+	const cleanup = deferred<boolean>();
 	let deleted = 0;
 	const pending = openDesktopWmaImport(source, command => {
 		if (command.type === stage) { entered.resolve(); return held.promise; }
@@ -53,8 +54,8 @@ for (const stage of ['begin-wma-decode', 'execute'] as const) test(`WMA import c
 
 test('disposing desktop WMA cancels a held PCM range and disallows later iteration', async () => {
 	const source = await sourceWma();
-	const entered = Promise.withResolvers<void>();
-	const held = Promise.withResolvers<Uint8Array>();
+	const entered = deferred<void>();
+	const held = deferred<Uint8Array>();
 	let deleted = 0;
 	const session = await openDesktopWmaImport(source, command => {
 		if (command.type === 'begin-wma-decode') return Promise.resolve({ operationId });
