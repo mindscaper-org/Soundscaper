@@ -9,13 +9,20 @@ const request = {
 	format: 'g711-alaw', sampleRate: 8_000, channelCount: 1, frameCount: 2, settings: { bitrateKbps: 64 },
 } as const;
 
-class FixtureWorker extends EventTarget implements AudioEncodeStreamWorkerPort {
+class FixtureWorker implements AudioEncodeStreamWorkerPort {
 	readonly operations: string[] = [];
 	terminations = 0;
-	constructor(private readonly respond: (message: AudioEncodeStreamRequest) => AudioEncodeStreamResponse = validResponse) { super(); }
+	private onMessage: ((event: MessageEvent<AudioEncodeStreamResponse>) => void) | undefined;
+	constructor(private readonly respond: (message: AudioEncodeStreamRequest) => AudioEncodeStreamResponse = validResponse) {}
+	addEventListener(...[type, listener]:
+		| [type: 'message', listener: (event: MessageEvent<AudioEncodeStreamResponse>) => void]
+		| [type: 'error' | 'messageerror', listener: (event: Event) => void]
+	): void {
+		if (type === 'message') this.onMessage = listener;
+	}
 	postMessage(message: AudioEncodeStreamRequest) {
 		this.operations.push(message.operation);
-		this.dispatchEvent(new MessageEvent('message', { data: this.respond(message) }));
+		this.onMessage?.(new MessageEvent('message', { data: this.respond(message) }));
 	}
 	terminate(): void { this.terminations++; }
 }
