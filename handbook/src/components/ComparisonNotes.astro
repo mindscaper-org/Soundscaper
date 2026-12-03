@@ -7,6 +7,7 @@
 			const trigger = this.querySelector('button');
 			const detail = this.querySelector<HTMLElement>('[role="tooltip"]');
 			if (!trigger || !detail) return;
+			const scrollRegion = trigger.closest('.comparison-table-scroll');
 			this.#events = new AbortController();
 			const options = { signal: this.#events.signal };
 			const cancelClose = () => window.clearTimeout(this.#closeTimer);
@@ -20,8 +21,7 @@
 				const left = Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8));
 				const top = anchor.bottom + box.height + 8 < window.innerHeight
 					? anchor.bottom + 8 : Math.max(8, anchor.top - box.height - 8);
-				detail.style.left = `${left}px`;
-				detail.style.top = `${top}px`;
+				detail.style.inset = `${top}px auto auto ${left}px`;
 			};
 			const open = () => {
 				cancelClose();
@@ -45,7 +45,10 @@
 			window.addEventListener('scroll', () => {
 				if (!detail.matches(':popover-open')) return;
 				const anchor = trigger.getBoundingClientRect();
-				if (anchor.bottom < 0 || anchor.top > window.innerHeight) close();
+				const region = scrollRegion?.getBoundingClientRect();
+				const left = Math.max(0, region?.left ?? 0);
+				const right = Math.min(window.innerWidth, region?.right ?? window.innerWidth);
+				if (anchor.bottom <= 0 || anchor.top >= window.innerHeight || anchor.right <= left || anchor.left >= right) close();
 				else position();
 			}, { ...options, capture: true });
 		}

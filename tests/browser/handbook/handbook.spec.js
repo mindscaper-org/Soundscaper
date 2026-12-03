@@ -280,6 +280,48 @@ test('keeps wrapped comparison text inside cells without vertical table scrollin
 	expect(overflow).toEqual([]);
 });
 
+test('comparison cell details open when JavaScript is unavailable', async ({ browser }) => {
+	const context = await browser.newContext({ javaScriptEnabled: false });
+	try {
+		const page = await context.newPage();
+		await page.goto(`${BASE}start/how-soundscaper-compares/`);
+		const note = page.getByRole('table').getByRole('button').first();
+		const detail = page.getByRole('tooltip', { includeHidden: true }).first();
+		await note.click();
+		await expect(detail).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(detail).toBeHidden();
+	} finally {
+		await context.close();
+	}
+});
+
+test('scrolling a comparison column out of view closes its floating detail', async ({ page }) => {
+	await page.setViewportSize({ width: 900, height: 844 });
+	await page.goto(`${BASE}start/how-soundscaper-compares/`);
+	const firstSection = page.getByRole('region', { name: 'Platform and terms', exact: true });
+	const note = firstSection.getByRole('button').first();
+	const detail = firstSection.getByRole('tooltip', { includeHidden: true }).first();
+	await note.focus();
+	await expect(detail).toBeVisible();
+	await firstSection.evaluate((section) => { section.scrollLeft = section.scrollWidth; });
+	await expect(detail).toBeHidden();
+});
+
+test('the comparison header leaves the final verdict summary unobstructed', async ({ page }) => {
+	await page.setViewportSize({ width: 1600, height: 844 });
+	await page.goto(`${BASE}start/how-soundscaper-compares/`);
+	const summary = page.getByRole('heading', { name: 'Verdict totals', exact: true });
+	const duplicateHeader = page.locator('.comparison-sticky-header');
+	await page.getByRole('region', { name: 'File format support', exact: true }).scrollIntoViewIfNeeded();
+	await expect(duplicateHeader).toBeVisible();
+	await summary.evaluate((heading) => {
+		heading.scrollIntoView({ block: 'start' });
+		window.scrollBy(0, window.innerHeight / 2);
+	});
+	await expect(duplicateHeader).toBeHidden();
+});
+
 test('renders comparison verdicts as accessible symbols with distinct colours', async ({ page }) => {
 	await page.goto(`${BASE}start/how-soundscaper-compares/`);
 	await expect(page.getByRole('heading', { level: 1, name: 'How Soundscaper compares' })).toBeVisible();

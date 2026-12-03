@@ -14,7 +14,8 @@ function addDetail(cell, id) {
 		children: [{
 			type: 'element',
 			tagName: 'button',
-			properties: { type: 'button', className: ['comparison-note-trigger'], ariaDescribedBy: id },
+			properties: { type: 'button', className: ['comparison-note-trigger'], ariaDescribedBy: id,
+				popoverTarget: id, popoverTargetAction: 'show' },
 			children: summary,
 		}, {
 			type: 'element',

@@ -90,7 +90,8 @@ export function installComparisonProgress(root: ParentNode = document): () => vo
 		frame = 0;
 		if (dirty) { measure(); dirty = false; }
 		const y = window.scrollY;
-		pinned.hidden = header.top >= y + top;
+		const headerBottom = y + top + header.height;
+		pinned.hidden = header.top >= y + top || (bottoms.at(-1) ?? 0) <= headerBottom;
 		if (!pinned.hidden) {
 			pinned.style.top = `${top}px`;
 			pinned.style.left = `${header.left}px`;
@@ -99,7 +100,7 @@ export function installComparisonProgress(root: ParentNode = document): () => vo
 			clone.style.inlineSize = `${header.tableWidth}px`;
 			if (Math.abs(scroll.scrollLeft - horizontal) > 1) scroll.scrollLeft = horizontal;
 		}
-		const next = passedRowCount(bottoms, y + top + header.height);
+		const next = passedRowCount(bottoms, headerBottom);
 		if (next !== passed) {
 			passed = next;
 			updateCounters([...counters, ...pinnedCounters], ledger[passed]!);

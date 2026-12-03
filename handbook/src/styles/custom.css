@@ -204,8 +204,8 @@
 
 .comparison-note-detail {
 	position: fixed;
-	inset: auto;
-	margin: 0;
+	inset: 0;
+	margin: auto;
 	max-width: min(22rem, calc(100vw - 2rem));
 	border: 1px solid var(--sl-color-gray-4);
 	border-radius: 0.3rem;
