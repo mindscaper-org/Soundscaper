@@ -375,7 +375,7 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		const wavMetadata = prepareWavImportMetadata(wavDescriptor, attributedImportOptions);
 		if (isRexImportFileName(file.name)) {
 			const { prepareRexAudioImport } = await import('../../../rex/rex-import.ts');
-			const rex = await prepareRexAudioImport(file, attributedImportOptions.signal, publishedCopyFor(copy));
+			const rex = await prepareRexAudioImport(file, attributedImportOptions.signal);
 			try {
 				return await importIncrementalPcm(file, rex.descriptor, attributedImportOptions, wavMetadata,
 					{ requireChunkStream: true }, importOwnership);

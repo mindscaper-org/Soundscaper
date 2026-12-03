@@ -1,15 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { formatPresentationMessage } from '../../i18n/presentation-message.ts';
 import { makePcmWorkerInput } from '../audio-import/pcm-worker-input.ts';
 import { openPcmWorkerSession } from '../audio-import/pcm-worker-session.ts';
-import { normalizeRiffMarkers } from '../riff-markers.ts';
 import { invalidRex, MAX_REX_INPUT_BYTES, MAX_REX_SLICES, REX_MIME_TYPE } from './rex-container.ts';
 import type { RexImportRequest } from './rex-import-worker.ts';
 import type { RexLoopMetadata } from './rex-loop-metadata.ts';
 
 /** Prepare one project-owned loop before handing PCM to the existing incremental import transaction. */
-export async function prepareRexAudioImport(file: Blob, signal: AbortSignal | undefined, copy: object) {
+export async function prepareRexAudioImport(file: Blob, signal?: AbortSignal) {
 	if (file.size < 12 || file.size > MAX_REX_INPUT_BYTES) throw invalidRex('has an unsupported size');
 	const { prepareStreamedAudioImport } = await import('../browser-streamed-audio-import.ts');
 	let metadata: unknown;
@@ -22,10 +20,7 @@ export async function prepareRexAudioImport(file: Blob, signal: AbortSignal | un
 	} });
 	try {
 		const loop = admitLoopMetadata(metadata, prepared.descriptor.frameCount);
-		const markers = normalizeRiffMarkers(loop.sliceFrames.map((sampleOffset, index) => ({
-			sampleOffset, label: formatPresentationMessage(copy, { key: 'rexSliceLabel', parameters: { number: index + 1 }, fallback: 'Slice {number}' }),
-		})));
-		return { ...prepared, descriptor: { ...prepared.descriptor, markers, rexLoop: loop, stream: prepared.stream } };
+		return { ...prepared, descriptor: { ...prepared.descriptor, rexLoop: loop, stream: prepared.stream } };
 	} catch (error) {
 		prepared.dispose();
 		throw error;

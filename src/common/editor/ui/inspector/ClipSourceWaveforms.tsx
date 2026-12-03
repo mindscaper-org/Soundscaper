@@ -21,7 +21,7 @@ export interface SourceWaveformClip extends AudioWarpRuntimeClip {
 	readonly pitchCents?: number;
 	readonly speedRatio?: number;
 }
-export interface SourceWaveformSource { readonly id: string; readonly name?: string; readonly frameCount: number; readonly sampleRate: number; readonly channelCount: number }
+export interface SourceWaveformSource { readonly id: string; readonly name?: string; readonly frameCount: number; readonly sampleRate: number; readonly channelCount: number; readonly opaqueExtensions?: unknown }
 interface Props {
 	readonly project: AudioWarpRuntimeProject;
 	readonly clip: SourceWaveformClip;

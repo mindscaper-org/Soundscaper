@@ -5,11 +5,11 @@ import { strFromU8, unzipSync } from 'fflate';
 import { legacyRexFixture } from '../helpers/rex-import-fixture.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseExportProjectFileAction, chooseFileAction, collectClientErrors,
-	disableNativeSavePicker, downloadBytes,
+	bootEditor, chooseExportProjectFileAction, chooseFileAction, clipByName, collectClientErrors,
+	disableNativeSavePicker, downloadBytes, openSourceMonitor,
 } from './audio-editor-test-helpers.js';
 
-test('File Import and Save preserve ReCycle audio, editable slice markers and loop tempo', async ({ page }) => {
+test('File Import and Save preserve ReCycle audio, clip slice guides and loop tempo', async ({ page }) => {
 	test.setTimeout(60_000);
 	await disableNativeSavePicker(page);
 	const errors = collectClientErrors(page);
@@ -22,6 +22,13 @@ test('File Import and Save preserve ReCycle audio, editable slice markers and lo
 	]);
 	await expect(editor).toHaveAttribute('data-clip-count', '2', { timeout: 30_000 });
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
+	const monitor = await openSourceMonitor(page, editor, clipByName(editor, 'Stereo slices.rx2'));
+	const waveform = monitor.getByRole('region', { name: 'Source waveform' });
+	await expect(waveform.getByRole('img', { name: 'Slice 1', exact: true })).toBeVisible();
+	await expect(waveform.getByRole('img', { name: 'Slice 2', exact: true })).toBeVisible();
+	await waveform.getByRole('button', { name: 'Trim source start', exact: true }).press('Shift+ArrowRight');
+	await expect(waveform.getByRole('img', { name: 'Slice 1', exact: true })).toHaveCount(0);
+	await expect(waveform.getByRole('img', { name: 'Slice 2', exact: true })).toBeVisible();
 	const saving = page.waitForEvent('download');
 	await chooseExportProjectFileAction(page, editor);
 	const archive = unzipSync(await downloadBytes(await saving));
@@ -36,9 +43,6 @@ test('File Import and Save preserve ReCycle audio, editable slice markers and lo
 		expect(samples.readUInt32LE(0)).toBe(4_000);
 		expect(samples.readFloatLE(4)).toBe(format === 'rex' ? .25 : -15 / 128);
 	}
-	expect(project.timelineAnnotations.map(({ kind, name, positionFrame }) => [kind, name, positionFrame]).sort()).toEqual([
-		['marker', 'Slice 1', 0], ['marker', 'Slice 1', 0],
-		['marker', 'Slice 2', 12_000], ['marker', 'Slice 2', 12_000],
-	]);
+	expect(project.timelineAnnotations).toEqual([]);
 	expect(errors).toEqual([]);
 });

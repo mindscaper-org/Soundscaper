@@ -10,6 +10,7 @@ import { useNonPassiveWheel } from '../useNonPassiveWheel.js';
 import { isContextMenuKey } from '../timeline/context-menu-keyboard.ts';
 import ClipSourceWaveforms from './ClipSourceWaveforms.tsx';
 import ClipSourceFades from './ClipSourceFades.tsx';
+import RexSliceGuides from './RexSliceGuides.tsx';
 import { clipSourceSpectrogramOptions } from './clip-source-spectrogram-options.ts';
 import type { ClipFadeChanges } from '../timeline/ClipFadeOverlays.tsx';
 import { fadeDurationAtPointer, fadeShapeAtPointer, fadeField, fadeShapeField } from '../timeline/clip-fade-geometry.ts';
@@ -286,6 +287,7 @@ export default function ClipSourceEditor({ controller, project, clipId, copy, bl
 				<ClipSourceFades rootRef={waveRef} clip={fadeClip} startFrame={startFrame} endFrame={endFrame} width={width} sampleRate={project.sampleRate}
 					blocked={blocked} copy={copy} onPreview={setFadePreview} onChange={(id, changes) => run(() => controller.actions.clip.update(id, changes))} />
 				{selection && <div className="audio-editor-source-selection" style={{ left: pixel(selection.startFrame), width: pixel(selection.endFrame) - pixel(selection.startFrame) }} />}
+				<RexSliceGuides project={project} clip={clip} source={source} startFrame={startFrame} endFrame={endFrame} width={width} copy={copy} />
 				{markers.map((marker, index) => <button key={`${marker.source.num}/${marker.source.den}`} type="button" className="audio-editor-source-stretch-marker"
 					aria-label={`${copy.clipSourceStretchMarker} ${index + 1}`} title={`${copy.samplePosition} ${marker.source.num / marker.source.den}; ${markerDescription(index + 1)}`} aria-description={markerDescription(index + 1)} disabled={blocked}
 					onFocus={() => setFocusedMarker(index + 1)} onBlur={() => setFocusedMarker(null)}

@@ -34,6 +34,7 @@ export const CLIP_PROPERTIES_COPY_BY_LOCALE = Object.freeze({
 			clipSourceEmpty: 'Select an audio clip to view and edit its source.',
 			clipSourceTimeline: 'Source timeline',
 			clipSourceWaveform: 'Source waveform',
+			rexSliceLabel: 'Slice {number}',
 			clipSourceVerticalRuler: 'Source vertical ruler',
 			clipSourceMinutes: 'Minutes & seconds',
 			clipSourceBeats: 'Beats & measures',

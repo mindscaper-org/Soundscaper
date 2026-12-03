@@ -41,7 +41,6 @@ export const PROJECT_COMMAND_COPY_BY_LOCALE = Object.freeze({
 			importAudio: 'Import audio',
 			importLabels: 'Import labels',
 			importFile: 'Import',
-			rexSliceLabel: 'Slice {number}',
 			importCineForm: 'Import CineForm as MP4',
 			exportSelectedAudio: 'Export selected audio',
 			quitEditor: 'Quit',
