@@ -242,6 +242,17 @@ test('track resampling stages its source editor selection in the rewritten nativ
 	assert.equal(stages, 1);
 });
 
+test('resampling a track keeps REX slice guides on the same transients', async () => {
+	const loop = { tempoBpm: 120, previewTempoBpm: 120, format: 'rex2', sliceFrames: [0, 2, 3] };
+	const source = sourceFixture('source', { sampleRate: 24_000, frameCount: 4, opaqueExtensions: { 'soundscaper.rex-loop': loop } });
+	const clip = clipFixture('clip', source.id, { durationFrames: 8, sourceDurationFrames: 4 });
+	const fixture = createTransformFixture(projectFixture({ sources: [source], clips: [clip], tracks: [trackFixture({ clipIds: [clip.id] })] }));
+	await fixture.service.resampleTrack('track', 48_000);
+	assert.deepEqual(fixture.calls.persisted[0]?.template.opaqueExtensions, {
+		'soundscaper.rex-loop': { ...loop, sliceFrames: [0, 4, 6] },
+	});
+});
+
 test('resampling persists one derived source and atomically rewrites clip geometry', async () => {
 	const source = sourceFixture('source', { sampleRate: 24_000, originalSampleRate: 0, frameCount: 100 });
 	const clip = clipFixture('clip', source.id, {

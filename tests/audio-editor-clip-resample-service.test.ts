@@ -300,6 +300,22 @@ test('a request that changes nothing commits nothing', async () => {
 	assert.deepEqual(fixture.calls.commits, []);
 });
 
+for (const reinterpret of [false, true]) test(`REX slice positions follow ${reinterpret ? 'a PCM precision reinterpretation' : 'a clip resample'}`, async () => {
+	const loop = { tempoBpm: 120, previewTempoBpm: 120, format: 'rex2', sliceFrames: [0, 3, 4, 7] };
+	const source = sourceFixture('source', { frameCount: 8, sampleFormat: 'int16', opaqueExtensions: {
+		'soundscaper.rex-loop': loop, other: 'retained',
+	} });
+	const clip = clipFixture('clip', source.id, { durationFrames: 8, sourceDurationFrames: 8 });
+	const fixture = createResampleFixture(projectFixture({ tracks: [trackFixture({ clipIds: [clip.id] })], clips: [clip], sources: [source] }),
+		[new Float32Array(8)]);
+	if (reinterpret) await fixture.service.reinterpretClip('clip', { sampleFormat: 'float32' });
+	else await fixture.service.resampleClip('clip', { sampleRate: 24_000 });
+	assert.deepEqual(fixture.calls.persisted[0]?.opaqueExtensions, {
+		'soundscaper.rex-loop': { ...loop, sliceFrames: [0, 2, 3] }, other: 'retained',
+	});
+	assert.deepEqual(loop.sliceFrames, [0, 3, 4, 7]);
+});
+
 test('a bit-depth-only conversion quantizes samples without invoking the rate converter', async () => {
 	const source = sourceFixture('source', { frameCount: 4 });
 	const clip = clipFixture('clip', source.id, { durationFrames: 4, sourceDurationFrames: 4 });

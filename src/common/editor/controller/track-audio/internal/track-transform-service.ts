@@ -11,6 +11,7 @@ import {
 import type { AudioEditorCommand } from '../../../commands/protocol.ts';
 import { scaleSampleFrame } from '../../../timeline-time.ts';
 import type { StageClipSourceClockRewrite } from '../../../clip-source-timing.ts';
+import { remappedRexLoopExtensions } from '../../../rex/rex-source-clock.ts';
 import { commitSourceFormatRewrite } from './source-selection-format-commit.ts';
 import { loadSourceProvenanceDerivation } from '../../../source-provenance-derivation-loader.ts';
 import { resampledClipCommands } from './clip-resample-service.ts';
@@ -163,6 +164,7 @@ export function createTrackTransformService(
 					const name = `${source.name || track.name} (${sampleRate} Hz)`;
 					const record = await dependencies.derivedSources.persistDerivedSource({
 						...source,
+						...remappedRexLoopExtensions(source, source.sampleRate, sampleRate, outputFrames),
 						sampleRate,
 						originalSampleRate: source.originalSampleRate || source.sampleRate,
 					}, channels, name, 'resampled-source');

@@ -8,6 +8,7 @@ import { scaleSampleFrame } from '../../../timeline-time.ts';
 import { remapAudioWarpSourceWindow } from '../../../audio-warp-source-window.ts';
 import { resampledClipSourceStretchFields } from '../../../clip-source-stretch-memory.ts';
 import { removeMidiClipData } from '../../../midi-model.ts';
+import { remappedRexLoopExtensions } from '../../../rex/rex-source-clock.ts';
 import type { StageClipSourceClockRewrite } from '../../../clip-source-timing.ts';
 import { commitSourceFormatRewrite } from './source-selection-format-commit.ts';
 import { resampledClipSelectionCommands } from './resampled-clip-selection.ts';
@@ -215,8 +216,10 @@ export function createClipResampleService(
 			const converted = reinterpret ? reinterpretPcmChannels(input, source.sampleFormat, sampleFormat)
 				: sampleRate === source.sampleRate ? input : dependencies.resampleChannels(input, source.sampleRate, sampleRate, outputFrames);
 			const channels = !reinterpret && convertPrecision ? convertPcmPrecision(converted, clipPcmFormat(sampleFormat)) : converted;
+			const loopExtensions = remappedRexLoopExtensions(source, reinterpret ? source.frameCount : source.sampleRate,
+				reinterpret ? outputFrames : sampleRate, outputFrames);
 			record = await dependencies.derivedSources.persistDerivedSource(
-				{ ...source, sampleRate, ...(convertPrecision ? { sampleFormat } : {}), originalSampleRate: source.originalSampleRate || source.sampleRate },
+				{ ...source, ...loopExtensions, sampleRate, ...(convertPrecision ? { sampleFormat } : {}), originalSampleRate: source.originalSampleRate || source.sampleRate },
 				channels,
 				`${source.name || clip.title} (${sampleRate} Hz)`,
 				reinterpret ? 'reinterpreted-source' : 'resampled-source',
