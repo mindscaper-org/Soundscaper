@@ -131,7 +131,7 @@ function opticalOracle(source, width, height, amount, enabled) {
 	return output;
 }
 function nativeFacts(value, source, active) {
-	expect(value.passCodes).toEqual(active ? [37] : []); expect(value.programCount).toBe(38); expect(value.opticalProgramLinked).toBe(true);
+	expect(value.passCodes).toEqual(active ? [37] : []); expect(value.programCount).toBe(40); expect(value.opticalProgramLinked).toBe(true);
 	expect(value.nativeWebgl2).toBe(true); expect(value.nativeReadbacks).toBe(1); expect(value.glError).toBe(0); expect(value.before).toEqual(source); expect(value.source).toEqual(source); expect(value.ownedBuffersRetired).toBe(true);
 }
 async function nativeCapability(page) {

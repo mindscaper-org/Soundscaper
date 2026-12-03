@@ -9,7 +9,8 @@ export { readRepairFramePhotoCustodyNativeV1 as readDefringePhotoCustodyCurrentV
 
 interface Pass { readonly code?: number; }
 interface Compositor {
-	readonly gl: WebGL2RenderingContext; readonly programs: readonly WebGLProgram[];
+	readonly gl: WebGL2RenderingContext; readonly programs: readonly (WebGLProgram | null)[];
+	prepareEffectProgram(code: number): WebGLProgram;
 	resizeToDisplaySize(options: Readonly<{ outputWidth: number; outputHeight: number }>): void;
 	passesForEffects(effects: readonly unknown[], scale: Readonly<{ x: number; y: number }>): readonly Pass[];
 	dispose(): void;
@@ -37,8 +38,6 @@ export function qualifyDefringeNativeCurrentV1(value: unknown) {
 	try {
 		compositor = new VideoPreviewCompositor(canvas) as unknown as Compositor; const gl = compositor.gl;
 		compositor.resizeToDisplaySize({ outputWidth: width, outputHeight: height });
-		const program = compositor.programs[36]; if (!program) throw new Error('The native defringe program is missing.');
-		const linked = gl.getProgramParameter(program, gl.LINK_STATUS) === true;
 		texture = gl.createTexture(); if (!texture) throw new Error('Native defringe texture allocation failed.'); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texture);
 		for (const parameter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, parameter, gl.NEAREST);
 		for (const parameter of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, parameter, gl.CLAMP_TO_EDGE);
@@ -46,6 +45,8 @@ export function qualifyDefringeNativeCurrentV1(value: unknown) {
 		flipRows(upload, width, height); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, upload);
 		const passes = compositor.passesForEffects([effect], { x: 1, y: 1 });
 		const target = applyVideoPreviewEntryEffects(compositor, texture, passes, { x: 0, y: 0, width, height }, undefined, 'native-defringe') as { readonly framebuffer: WebGLFramebuffer };
+		const program = compositor.programs[36] ?? compositor.prepareEffectProgram(36);
+		const linked = gl.getProgramParameter(program, gl.LINK_STATUS) === true;
 		output = new Uint8Array(source.length);
 		Object.defineProperty(WebGL2RenderingContext.prototype, 'readPixels', { ...nativeRead, value: function(this: WebGL2RenderingContext, ...args: unknown[]) {
 			reads++; nativeReceiver &&= this === gl && this instanceof WebGL2RenderingContext; return Reflect.apply(read, this, args);
