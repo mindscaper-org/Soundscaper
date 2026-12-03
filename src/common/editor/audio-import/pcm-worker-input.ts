@@ -35,7 +35,7 @@ export function readPcmWorkerInput(input: Blob | ArrayBuffer): { size: number; r
 		FileReaderSync: new () => { readAsArrayBuffer(blob: Blob): ArrayBuffer };
 	};
 	const reader = new Reader();
-	let start = 0, window = new Uint8Array<ArrayBuffer>();
+	let start = 0, window = new Uint8Array(0);
 	return { size, read(offset, length) {
 		assertRange(size, offset, length);
 		if (length > READ_WINDOW_BYTES) return readExact(offset, length);
