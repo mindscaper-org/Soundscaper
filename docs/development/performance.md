@@ -262,6 +262,28 @@ Keep each original failed run and its separate retry distinguishable in the
 change's review evidence. Store generated output under `test-results/` and
 work logs under ignored `private/`.
 
+### Browser libsndfile comparison
+
+Build the experimental PCM decoder with Docker and the pinned Emscripten image.
+The build verifies the libsndfile source, applies the same WAV cue-label fix as
+the desktop helper, and checks both generated artifact digests. With an
+existing `libsndfile-1.2.2.tar.gz`, pass `--source-archive-root` pointing to its
+directory. The assets default to ignored `private/sndfile-wasm/`.
+
+```sh
+node scripts/build-sndfile-wasm.mjs
+node --import tsx scripts/benchmark-sndfile-wasm.mjs --seconds 180 --runs 7
+```
+
+The harness uses the Playwright Chromium installation and file-backed inputs.
+It checks every decoded sample against the maintained WAV and AIFF readers
+outside timed runs. Five fresh worker trials measure time to the first PCM
+packet. Warm trials alternate readers and time the full source through
+acknowledged planar Float32 transfers. The timings cover decoding and local
+file I/O. Project storage, waveform construction, and deployed network latency
+require separate measurements. The worker also verifies a PCM CAF fixture and declines a G.711 WAV fixture.
+The benchmark assets stay outside the browser application build.
+
 ## Correctness and guardrails
 
 Keep semantic chunk groups, the 500,000-byte production JavaScript chunk ceiling,

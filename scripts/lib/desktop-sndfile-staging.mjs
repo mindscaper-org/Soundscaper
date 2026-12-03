@@ -6,34 +6,13 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
-import { fetchVerifiedDesktopBundledCodecSource } from './desktop-bundled-codec-corresponding-source.mjs';
+import { prepareSndfileSource, SNDFILE_ARCHIVE_NAME, SNDFILE_CUE_PATCH } from './sndfile-source.mjs';
 import { SNDFILE_MANIFEST, SNDFILE_RUNTIME_DIR, SNDFILE_TOOL_PROTOCOL, SNDFILE_VERSION, readSndfileIdentity,
 	verifySndfileExecutable } from '../../desktop/sndfile-runtime.ts';
 
 const run = promisify(execFile);
-const archiveName = `libsndfile-${SNDFILE_VERSION}.tar.gz`;
-const archiveSource = {
-	fileName: archiveName,
-	byteLength: 684875,
-	sha256: 'ffe12ef8add3eaca876f04087734e6e8e029350082f3251f565fa9da55b52121',
-	url: `https://codeload.github.com/libsndfile/libsndfile/tar.gz/refs/tags/${SNDFILE_VERSION}`,
-};
-const cuePatch = 'wavlike-cue-label.patch';
-export const SNDFILE_CORRESPONDING_SOURCE_FILES = Object.freeze([archiveName, 'CMakeLists.txt', cuePatch, 'codec.c', 'codec.h', 'main.c', 'COPYING', 'NOTICE']);
+export const SNDFILE_CORRESPONDING_SOURCE_FILES = Object.freeze([SNDFILE_ARCHIVE_NAME, 'CMakeLists.txt', SNDFILE_CUE_PATCH, 'codec.c', 'codec.h', 'main.c', 'COPYING', 'NOTICE']);
 const describe = (bytes) => ({ byteLength: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') });
-
-async function obtain(directory, sourceArchiveRoot) {
-	const bytes = sourceArchiveRoot ? await readFile(join(sourceArchiveRoot, archiveName))
-		: await fetchVerifiedDesktopBundledCodecSource(archiveSource);
-	const actual = describe(bytes);
-	if (actual.byteLength !== archiveSource.byteLength || actual.sha256 !== archiveSource.sha256) {
-		throw new Error('The libsndfile source archive failed verification.');
-	}
-	const archive = join(directory, archiveName);
-	await writeFile(archive, bytes);
-	await run('cmake', ['-E', 'tar', 'xf', archive], { cwd: directory });
-	return join(directory, `libsndfile-${SNDFILE_VERSION}`);
-}
 
 export async function buildDesktopSndfile({ repositoryRoot, target, scratch, sourceArchiveRoot, payload }) {
 	const platform = { darwin: 'mac', win32: 'win', linux: 'linux' }[process.platform];
@@ -41,11 +20,8 @@ export async function buildDesktopSndfile({ repositoryRoot, target, scratch, sou
 		throw new Error('The libsndfile build requires a matching supported native target.');
 	}
 	const prefix = join(scratch, 'prefix');
-	const librarySource = await obtain(scratch, sourceArchiveRoot);
+	const librarySource = await prepareSndfileSource({ repositoryRoot, directory: scratch, sourceArchiveRoot });
 	const frontend = join(repositoryRoot, 'native/sndfile-tool');
-	await run('git', ['apply', '--unidiff-zero', join(frontend, cuePatch)], {
-		cwd: librarySource, env: { ...process.env, GIT_CEILING_DIRECTORIES: scratch },
-	});
 	const generator = platform === 'win' ? [
 		'-A', process.arch === 'arm64' ? 'ARM64' : 'x64',
 		'-DCMAKE_POLICY_DEFAULT_CMP0091=NEW', '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded',
@@ -110,7 +86,7 @@ export async function stageDesktopSndfile({ repositoryRoot, runtimeRoot, desktop
 		await mkdir(licenses, { recursive: true });
 		const descriptors = {};
 		for (const name of SNDFILE_CORRESPONDING_SOURCE_FILES) {
-			const directory = name === archiveName ? temporary
+			const directory = name === SNDFILE_ARCHIVE_NAME ? temporary
 				: name === 'COPYING' ? librarySource : frontend;
 			const path = join(licenses, name);
 			await copyFile(join(directory, name), path);
