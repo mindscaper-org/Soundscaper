@@ -36,9 +36,11 @@ test('confirms a stereo paste into a mono track and can remember the decision', 
 	await confirmation.getByRole('checkbox', { name: 'Don’t show again', exact: true }).check();
 	await confirmation.getByRole('button', { name: 'Yes', exact: true }).click();
 	await expect(confirmation).toBeHidden();
+	await expect(clipByName(editor, toneA.name)).toHaveCount(1);
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 
 	await chooseNestedCommandAction(page, editor, 'Edit', ['Paste', 'Paste']);
+	await expect(clipByName(editor, toneA.name)).toHaveCount(2);
 	await expect(confirmation).toHaveCount(0);
 	expect(clientErrors).toEqual([]);
 });
