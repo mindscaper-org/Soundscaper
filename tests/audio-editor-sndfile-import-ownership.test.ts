@@ -52,7 +52,9 @@ test('cancelling a pending native PCM read uses the stream cancellation signal',
 	} });
 	const session = await openDesktopSndfileImport(file, send, new AbortController().signal);
 	assert.ok(session);
-	await assert.rejects(session.stream({ chunkFrames: 1, signal: controller.signal, onChunk: assert.fail }), { name: 'AbortError' });
+	await assert.rejects(session.stream({ chunkFrames: 1, signal: controller.signal,
+		onChunk() { assert.fail('Cancelled PCM cannot be published.'); },
+	}), { name: 'AbortError' });
 	assert.equal(commands.at(-1), 'delete');
 });
 
