@@ -41,7 +41,7 @@ export const PROJECT_COMMAND_COPY_BY_LOCALE = Object.freeze({
 			importAudio: 'Import audio',
 			importLabels: 'Import labels',
 			importFile: 'Import',
-			importCineForm: 'Import CineForm as MP4…',
+			importCineForm: 'Import CineForm as MP4',
 			exportSelectedAudio: 'Export selected audio',
 			quitEditor: 'Quit',
 			importHint: 'AUP/AUP3/AUP4, WAV, MP3, FLAC, Opus, OGG, M4A, AIFF, or WebM',

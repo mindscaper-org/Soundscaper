@@ -298,6 +298,9 @@ function applicationMenusForState(product: ProductId, state: ApplicationMenuStat
 	});
 	const actions = richActions(state.freezeStatus ?? 'none');
 	const original = Object.freeze({ name: 'Voice.wav' });
+	actions.importLegacyVideo = product === 'framescaper' ? () => undefined : undefined;
+	actions.importLegacyVideoCopy = actions.importLegacyVideo;
+	actions.importCineForm = actions.importLegacyVideo;
 	actions.insertSubprojectFile = state.desktopProjectFiles ? () => undefined : undefined;
 	actions.parallelStackProcessing = {
 		productId: product, desktop: true, blocked: false,

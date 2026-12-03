@@ -58,7 +58,7 @@ const REFERENCE_SEEDS: readonly ReferenceSeed[] = Object.freeze([
 	['framescaper-import-legacy-video', 'Import H.26x or MPEG-2 video', 'File', FRAMESCAPER],
 	['framescaper-import-legacy-video-copy', 'Import legacy video as WebM', 'File', FRAMESCAPER],
 	['framescaper-import-legacy-picture-copy', 'Import legacy picture as WebM', 'File', FRAMESCAPER],
-	['import-cineform', 'Import CineForm as MP4…', 'File', FRAMESCAPER],
+	['import-cineform', 'Import CineForm as MP4', 'File', FRAMESCAPER],
 	['framescaper-import-image-sequence', 'Image sequence', 'File', FRAMESCAPER],
 	['framescaper-add-to-render-queue', 'Add to render queue', 'File > Export other', FRAMESCAPER],
 	['local-projects', 'Local projects', 'File > Project management', BOTH],
