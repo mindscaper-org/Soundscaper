@@ -56,3 +56,17 @@ test('corrupt AC-3 and E-AC-3 cannot be published as decoded PCM', async () => {
 	const enhanced = new Uint8Array(await nativeDolbyFixture('eac3').arrayBuffer());
 	assert.equal((await runtime.preflightRequest({ ...request, input: enhanced }, { operation })).disposition, 'rejected');
 });
+
+test('desktop AC-3 refuses an output bound too small for the encoder delay and PCM', async () => {
+	const runtime = await loadBundledAc3AudioCodecRuntime({ target: 'linux-x64' });
+	assert.ok(runtime?.preflightRequest);
+	const request = { operation: 'audio-encode', format: 'ac3', input: new Uint8Array(1536 * 2 * 4),
+		sampleRate: 48_000, channelCount: 2, settings: { bitrateKbps: 192 }, maximumOutputBytes: 1535 } as const;
+	const operation = deriveDesktopAudioCodecOperation(request);
+	assert.equal((await runtime.preflightRequest(request, { operation })).disposition, 'rejected');
+	const admitted = { ...request, maximumOutputBytes: 1536 };
+	assert.equal((await runtime.preflightRequest(admitted, { operation })).disposition, 'supported');
+	const encoded = await runtime.execute(admitted, { operation }) as DesktopAudioCodecProviderExecutionResult;
+	assert.equal(encoded.status, 'executed');
+	assert.equal(encoded.output.length, 1536);
+});

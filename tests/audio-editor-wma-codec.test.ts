@@ -10,6 +10,7 @@ import { validateWmaOutputBytes } from '../src/common/editor/wma/wma-output-vali
 import { validateWmaExportProfile } from '../src/common/editor/wma/wma-export-profile.ts';
 import { prepareWmaImportDecoder } from '../src/common/editor/wma/wma-import-decoder.ts';
 import { inspectLegacyAudioImportFormat } from '../src/common/editor/legacy-audio/legacy-audio-import-admission.ts';
+import { ASF_FILE_PROPERTIES } from '../src/common/editor/asf-header.ts';
 
 const payload = () => readFile(new URL('../src/common/editor/wma/wma.wasm', import.meta.url));
 
@@ -96,6 +97,26 @@ test('WMA exports retain audio even when the selection is shorter than one codec
 		const pcm = decoder.read();
 		assert.ok(pcm && pcm.length >= frameCount && pcm.some(sample => Math.abs(sample) > .1));
 	} finally { decoder.close(); }
+});
+
+test('finalized WMA duration admits timestamp rounding and rejects a missing overlap block', async () => {
+	for (const sampleRate of [44_100, 48_000]) {
+		const expected = { frameCount: 4097, sampleRate, channelCount: 1 };
+		const encoder = await openWmaEncodeSession({ ...expected, bitrateKbps: 96 }, payload);
+		try {
+			const header = encoder.write(new Uint8Array(expected.frameCount * 4), expected.frameCount);
+			const final = encoder.finish();
+			const file = Buffer.concat([header, final.bytes]);
+			file.set(final.prefixPatch);
+			validateWmaOutputBytes(file, file.length, expected);
+			const properties = file.indexOf(Buffer.from(ASF_FILE_PROPERTIES, 'hex'));
+			assert.ok(properties >= 0);
+			const durationField = properties + 64;
+			const blockDuration = BigInt(Math.round(2048 * 10_000_000 / sampleRate));
+			file.writeBigUInt64LE(file.readBigUInt64LE(durationField) - blockDuration, durationField);
+			assert.throws(() => validateWmaOutputBytes(file, file.length, expected), /requested audio geometry/u);
+		} finally { encoder.close(); }
+	}
 });
 
 test('browser WMA import reuses decoded blocks within its cache bound and reopens larger streams', async () => {
