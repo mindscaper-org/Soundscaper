@@ -26,7 +26,7 @@ test.describe('audio exporter round trips', () => {
 		await expect(list.locator(':scope > [role="option"], :scope > [role="separator"]')).toHaveText([
 			'WAV', 'MP3', 'FLAC', 'Opus',
 			'', 'Broadcast WAV (BWF)', 'BW64 / ADM', 'AIFF', 'WavPack', 'MLP', 'TrueHD',
-			'', 'Ogg Vorbis', 'MP2', 'AMR-NB', 'AMR-WB', 'E-AC-3', 'DCA (Core)', 'Subband ADPCM (16-bit)',
+			'', 'Ogg Vorbis', 'MP2', 'AMR', 'E-AC-3', 'DCA (Core)', 'Subband ADPCM (16-bit)',
 			'Subband ADPCM (24-bit)', 'Telephony', 'AC-3', 'AAC', 'WMAv2',
 		]);
 		const tooltip = page.getByRole('tooltip');
@@ -155,7 +155,8 @@ test.describe('audio exporter round trips', () => {
 			name: 'speech.wav', frequency: 330, duration: 0.4, channelAmplitudes: [0.3, 0.1],
 		})]);
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'AMR-WB');
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'AMR');
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'AMR mode', exact: true }), 'AMR-WB');
 		await expect(dialog.getByRole('spinbutton')).toHaveValue('16000');
 		await expect(dialog.getByRole('radio', { name: 'Mono', exact: true })).toBeChecked();
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();

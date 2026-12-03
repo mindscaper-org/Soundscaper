@@ -89,6 +89,30 @@ test('Telephony offers the G-series codecs and keeps G.711 reachable under WAV',
 	}
 });
 
+test('AMR mode switches between mono narrowband and wideband export', async () => {
+	const fixture = await mountedExportDialog();
+	try {
+		await fixture.chooseFormat('AMR');
+		assert.deepEqual(await fixture.fieldOptionLabels('codecMode'), ['AMR-NB', 'AMR-WB']);
+		await fixture.startExport();
+		assert.equal(fixture.requests[0]?.format, 'amr-nb');
+		assert.equal(fixture.requests[0]?.sampleRate, 8_000);
+		assert.equal(fixture.requests[0]?.channelMapping, 'mono');
+		assert.equal(fixture.requests[0]?.bitRate, 12.2);
+
+		await fixture.chooseField('codecMode', 'AMR-WB');
+		assert.equal(elementByTag(fixture.dom.one('[data-export-field="format"]'), 'button')
+			.getAttribute('aria-label'), 'Format: AMR');
+		await fixture.startExport();
+		assert.equal(fixture.requests[1]?.format, 'amr-wb');
+		assert.equal(fixture.requests[1]?.sampleRate, 16_000);
+		assert.equal(fixture.requests[1]?.channelMapping, 'mono');
+		assert.equal(fixture.requests[1]?.bitRate, 23.85);
+	} finally {
+		await fixture.unmount();
+	}
+});
+
 test('the dialog asks what is delivered once, and the answer states both form and span', async () => {
 	const fixture = await mountedExportDialog();
 	try {

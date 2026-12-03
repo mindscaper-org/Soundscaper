@@ -5,6 +5,10 @@ export const EXPORT_FORMAT_COPY_BY_LOCALE = Object.freeze({
 	en: Object.freeze({
 			format: 'Format',
 			exportFormatAac: 'AAC',
+			exportFormatAmr: 'AMR',
+			exportAmrMode: 'AMR mode',
+			exportAmrNarrowband: 'AMR-NB',
+			exportAmrWideband: 'AMR-WB',
 			exportFormatWma: 'WMAv2',
 			exportFormatMlp: 'MLP',
 			exportFormatTrueHd: 'TrueHD',

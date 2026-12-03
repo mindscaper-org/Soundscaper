@@ -24,13 +24,14 @@ type SampleFormatCopy = Readonly<{
 const COMMON_AUDIO_FORMATS: readonly string[] = ['wav', 'mp3', 'flac', 'opus'];
 const AUDIO_FORMAT_LABEL_KEYS: Readonly<Record<string, string>> = {
 	bwf: 'broadcastWav', wma: 'exportFormatWma', 'aac-m4a': 'exportFormatAac', g722: 'exportFormatTelephony',
-	mlp: 'exportFormatMlp', truehd: 'exportFormatTrueHd', 'aptx-hd': 'exportFormatAptxHd',
+	mlp: 'exportFormatMlp', truehd: 'exportFormatTrueHd', 'aptx-hd': 'exportFormatAptxHd', 'amr-nb': 'exportFormatAmr',
 };
 const CODEC_MODE_GROUPS = [
 	{ format: 'mp2', labelKey: 'exportMpegVersion', modes: { mp2: 'exportMpeg1', 'mp2-lsf': 'exportMpeg2' } },
 	{ format: 'aac-m4a', labelKey: 'exportAacMode', modes: {
 		'aac-m4a': 'exportAacLcM4a', 'aac-adts': 'exportAacLcAdts', 'he-aac-m4a': 'heAacM4a',
 	} },
+	{ format: 'amr-nb', labelKey: 'exportAmrMode', modes: { 'amr-nb': 'exportAmrNarrowband', 'amr-wb': 'exportAmrWideband' } },
 	{ format: 'g722', labelKey: 'exportTelephonyCodec', modes: {
 		'g711-alaw': 'sampleFormatAlaw', 'g711-mulaw': 'sampleFormatMulaw', g722: 'exportFormatG722',
 		'g723-1': 'exportFormatG723', g726: 'legacyAudioG726', g726le: 'legacyAudioG726Le',

@@ -228,13 +228,14 @@ test('desktop AMR export uses mono, native clocks and exact fractional speech bi
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await importFiles(editor, [toneA]);
 	const dialog = await openExportDialog(page, editor);
-	const format = dialog.getByRole('group', { name: 'Format', exact: true });
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'AMR');
+	const mode = dialog.getByRole('group', { name: 'AMR mode', exact: true });
 	const rate = dialog.getByRole('spinbutton', { name: 'Sample Rate', exact: false });
 	const quality = dialog.getByRole('group', { name: 'Quality', exact: true });
 	for (const [label, id, sampleRate, bitRate] of [
 		['AMR-NB', 'amr-nb', 8000, 4.75], ['AMR-WB', 'amr-wb', 16000, 8.85],
 	]) {
-		await chooseDropdown(page, format, label);
+		await chooseDropdown(page, mode, label);
 		await expect(rate).toHaveValue(String(sampleRate));
 		await chooseDropdown(page, quality, `${bitRate} kbps`);
 		await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.queries.at(-1)?.operations[0])).toEqual({
