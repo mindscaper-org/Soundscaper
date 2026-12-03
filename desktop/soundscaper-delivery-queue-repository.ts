@@ -114,6 +114,13 @@ export class SoundscaperDeliveryQueueRepository {
 		return Number(row.paused) === 1;
 	}
 
+	canClaim(): boolean {
+		return this.#database.prepare(`
+			SELECT 1 FROM delivery_queue_state WHERE singleton = 1 AND paused = 0
+				AND NOT EXISTS (SELECT 1 FROM delivery_queue WHERE state = 'running')
+		`).get() !== undefined;
+	}
+
 	events(after: number, limit: number): readonly SoundscaperDeliveryEvent[] {
 		const rows = this.#database.prepare(`
 			SELECT sequence, event_json, created_at_ms FROM delivery_events

@@ -261,8 +261,7 @@ export class SoundscaperDeliveryService {
 		if (!project || !sameProject(project, authority.projectIdentity)) {
 			throw new Error('The open project is not the exact committed Soundscaper project authority.');
 		}
-		const paused = this.#repository.paused();
-		if (paused || this.#rows("state = 'running'").length) return null;
+		if (!this.#repository.canClaim()) return null;
 		const candidates = expectedJobId === undefined
 			? this.#rows("state = 'queued' AND project_id = ? ORDER BY position", project.projectId)
 			: [this.#row(expectedJobId)].filter((row) => row.state === 'queued' && row.project_id === project.projectId);
@@ -279,8 +278,9 @@ export class SoundscaperDeliveryService {
 			const root = this.#roots.require(description.destinationGrantId);
 			const validRoot = await this.#roots.revalidate(root);
 			this.#assertWriter();
+			if (!this.#repository.canClaim()) return null;
 			if (!validRoot) {
-				this.#state(row.job_id, 'needs-authorization', 'authorization-required');
+				if (this.#row(row.job_id).state === 'queued') this.#state(row.job_id, 'needs-authorization', 'authorization-required');
 				continue;
 			}
 			const claimId = randomId();
