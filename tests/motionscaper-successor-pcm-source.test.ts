@@ -7,6 +7,7 @@ import { createMotionCompositionOffer } from '../src/common/editor/motion-link-p
 import { motionScalar } from '../src/common/editor/motion-property.ts';
 import { createFramescaperCompositionSource } from '../src/framescaper/editor-composition-link-source.ts';
 import { createFramescaperSuccessorRuntime } from '../src/framescaper/editor-project-successor-runtime.ts';
+import { isRetiredSourceReadError } from '../src/common/editor/controller/source/source-audio.ts';
 import { createFramescaperCompositionPcmSource } from '../src/framescaper/editor-composition-link-pcm-source.ts';
 import { createFramescaperVideoExportStrategySuccessor } from '../src/framescaper/video-export-strategy-successor.ts';
 import { framescaperSuccessorBaselineProject } from '../src/framescaper/editor-project-successor-commands.ts';
@@ -50,7 +51,7 @@ test('successor companion chunks keep the native grid, stereo identity and short
 		head[0]!.fill(0); assert.ok((await pcm.readStorageChunk(0))[0]![4000]! > 0);
 		await assert.rejects(pcm.readStorageChunk(2), /extent|range/u);
 	} finally { await pcm.dispose(); }
-	assert.equal(releases, 1); await assert.rejects(pcm.readStorageChunk(0), /disposed/u);
+	assert.equal(releases, 1); await assert.rejects(pcm.readStorageChunk(0), isRetiredSourceReadError);
 });
 test('successor silent companion is still renderable and cancelled engine reads do not change its accepted revision', async () => {
 	const { project, source } = fixture(false); let acquired = 0;

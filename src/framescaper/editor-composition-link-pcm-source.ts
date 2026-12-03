@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { STORED_CHUNK_PROVIDER_DISPOSED_ERROR_NAME } from '../common/editor/controller/source/source-audio.ts';
 import type { EngineChunkReadContext, EngineChunkSource } from '../common/editor/engine/types.ts';
 import { createMotionCompositionLinkAudioSource, type MotionCompositionLinkAudioOptions } from '../common/editor/motion-link-audio-rendering.ts';
 import { motionInteger } from '../common/editor/motion-values.ts';
@@ -25,11 +26,13 @@ export function createFramescaperCompositionPcmSource(options: Readonly<{
 	const audio = createMotionCompositionLinkAudioSource(linked.offer, { acquire: options.acquire ?? createFramescaperCompositionResources(options.readAsset!).acquireAudio });
 	let tail: Promise<unknown> = Promise.resolve(), pending = 0, disposed = false;
 	let closing: Promise<void> | null = null; const lifetime = new AbortController();
+	const disposedError = new Error('Composition PCM source is disposed.');
+	disposedError.name = STORED_CHUNK_PROVIDER_DISPOSED_ERROR_NAME;
 	return Object.freeze({
 		channelCount: source.channelCount, frameCount: source.frameCount, sampleRate: source.sampleRate, chunkFrames: source.chunkFrames,
 		boundedReads: false, immutablePcm: false,
 		async readStorageChunk(chunkIndex: number, context?: EngineChunkReadContext): Promise<readonly Float32Array[]> {
-			if (disposed) throw new Error('Composition PCM source is disposed.');
+			if (disposed) throw disposedError;
 			const index = motionInteger(chunkIndex, 'composition PCM chunk index'); const start = index * source.chunkFrames;
 			if (!Number.isSafeInteger(start) || start >= source.frameCount) throw new RangeError('Composition PCM chunk is outside its source extent.');
 			if (pending >= 8) throw new Error('Composition PCM source queue is full.');
@@ -45,7 +48,7 @@ export function createFramescaperCompositionPcmSource(options: Readonly<{
 			tail = operation.then(() => undefined, () => undefined).finally(() => { pending--; }); return operation;
 		},
 		dispose() {
-			if (closing) return closing; disposed = true; lifetime.abort();
+			if (closing) return closing; disposed = true; lifetime.abort(disposedError);
 			closing = (async () => { await tail; await audio.dispose(); })(); return closing;
 		},
 	});

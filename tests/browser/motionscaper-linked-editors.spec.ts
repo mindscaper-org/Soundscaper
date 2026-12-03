@@ -51,7 +51,8 @@ test('actual editor menus connect saved compositions, update automatically, and 
 	test.setTimeout(120_000);
 	const errors: string[] = []; frame.on('pageerror', error => errors.push(error.message));
 	await frame.addInitScript(() => Object.defineProperty(globalThis, 'showSaveFilePicker', { configurable: true, value: undefined }));
-	await frame.goto('/en/'); await expect(frame.locator('[data-audio-editor-bound="true"]')).toBeVisible();
+	await frame.goto('/en/');
+	await expect(frame.locator('[data-editor-ready]')).toHaveAttribute('data-editor-ready', 'true');
 	await menu(frame, 'File', 'Linked compositions…'); const links = frame.getByRole('dialog', { name: 'Linked Motionscaper compositions' });
 	await links.getByRole('button', { name: 'Create pairing URL', exact: true }).click(); const pairing = await links.getByRole('textbox', { name: 'Pairing URL', exact: true }).inputValue();
 	const motion = await context.newPage(); motion.on('pageerror', error => errors.push(error.message)); await motion.goto(`${motionOrigin}/embed/en/`);

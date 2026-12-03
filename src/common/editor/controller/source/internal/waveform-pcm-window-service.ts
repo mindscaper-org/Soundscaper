@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { raceAbortableRead } from '../../../../foundation/abort-race.ts';
-import { resolveProductAudioChunkProvider } from './product-audio-source-provider.ts';
+import { disposeProductAudioChunkProvider, resolveProductAudioChunkProvider } from './product-audio-source-provider.ts';
 import { isMidiClip } from '../../../midi-model.ts';
 import {
 	audioWarpMinimumSourceSpanPerColumn,
@@ -66,7 +66,16 @@ export function createWaveformPcmWindowRequester<
 
 	async function loadWaveformProvider(projectAtStart: Project, source: SourceLifecycleSource) {
 		const product = await resolveProductAudioChunkProvider(runtime, projectAtStart, source);
-		if (product) { sourceChunkProviders.set(source.id, product); runtime.engine.setChunkSources?.(sourceChunkProviders); return product; }
+		if (product) {
+			const installed = sourceChunkProviders.get(source.id);
+			if (installed !== undefined || getProject() !== projectAtStart) {
+				if (installed !== product) await disposeProductAudioChunkProvider(product);
+				return getProject() === projectAtStart ? sourceChunkProviders.get(source.id) ?? null : null;
+			}
+			sourceChunkProviders.set(source.id, product);
+			runtime.engine.setChunkSources?.(sourceChunkProviders);
+			return product;
+		}
 		const metadata = await store.getSourceMetadata(source.storageKey || source.id);
 		if (getProject() !== projectAtStart) return null;
 		// Playback preparation or another clip's waveform can publish this source

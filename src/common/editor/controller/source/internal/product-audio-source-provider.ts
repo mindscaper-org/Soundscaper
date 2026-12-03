@@ -21,10 +21,12 @@ export async function resolveProductAudioChunkProvider<Project extends SourceLif
 		if (typeof Reflect.get(provider, 'readStorageChunk') !== 'function' || typeof Reflect.get(provider, 'dispose') !== 'function') throw new TypeError('A product PCM source requires read and dispose capabilities.');
 		return provider;
 	} catch (error) {
-		try { await dispose(provider); } catch (cleanup) { throw new AggregateError([error, cleanup], 'Product audio acquisition and cleanup failed.', { cause: cleanup }); }
+		try { await disposeProductAudioChunkProvider(provider); } catch (cleanup) { throw new AggregateError([error, cleanup], 'Product audio acquisition and cleanup failed.', { cause: cleanup }); }
 		throw error;
 	}
 }
-async function dispose(provider: unknown): Promise<void> {
-	if (provider && typeof provider === 'object') { const close: unknown = Reflect.get(provider, 'dispose'); if (typeof close === 'function') await Reflect.apply(close, provider, []) as unknown; }
+export async function disposeProductAudioChunkProvider(provider: unknown): Promise<void> {
+	if (!provider || typeof provider !== 'object') return;
+	const close: unknown = Reflect.get(provider, 'dispose');
+	if (typeof close === 'function') await Reflect.apply(close, provider, []) as unknown;
 }
