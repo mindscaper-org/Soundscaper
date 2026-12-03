@@ -27,6 +27,25 @@ test('a selected audio preset loses its reset/export authority when the dialog c
 	} finally { await fixture.unmount(); }
 });
 
+test('a saved G.711 preset appears as WAV with its encoding selected', async () => {
+	const preset = validateDeliveryPreset({
+		schemaVersion: 1, id: 'speech', label: 'Speech', kind: 'audio', format: 'g711-mulaw',
+		settings: { sampleRate: 8_000, channelMapping: 'mono' },
+	});
+	const fixture = await mountedExportDialog({ presets: [preset] });
+	try {
+		await fixture.click(button(fixture.dom.one('[data-delivery-presets]'), 'Preset: No preset'));
+		const body = document.body as unknown as ReactTestElement;
+		const option = body.querySelectorAll('[role="option"]').find(option => option.textContent === 'Speech (custom)');
+		assert.ok(option);
+		await fixture.click(option);
+		assert.ok(button(fixture.dom.one('[data-export-field="format"]'), 'Format: WAV'));
+		assert.ok(button(fixture.dom.one('[data-export-field="bitDepth"]'), 'Sample format: G.711 μ-law'));
+		await fixture.startExport();
+		assert.equal(fixture.requests[0]?.format, 'g711-mulaw');
+	} finally { await fixture.unmount(); }
+});
+
 function button(root: ReactTestElement, label: string): ReactTestElement {
 	const found = root.querySelectorAll('button').find(element => element.getAttribute('aria-label') === label);
 	assert.ok(found, `Missing ${label}`);

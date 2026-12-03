@@ -6,7 +6,6 @@ import { DialogFooter } from '@soundscaper/design-system/Footer';
 import { ProgressBar } from '@soundscaper/design-system/ProgressBar';
 import { Separator } from '@soundscaper/design-system/Separator';
 import { TextInput } from '@soundscaper/design-system/TextInput';
-import { isBrowserAudioExportFormat } from '../../browser-audio-export-capabilities.ts';
 import { MEDIA_EXPORT_FORMATS, mediaExportDefaultBitRate } from '../../media-export.js';
 import { resolveSelectionRange } from '../../selection-range.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
@@ -25,6 +24,9 @@ import {
 	createExportDialogRequest,
 	isVideoExportDialogFormat,
 } from '../export-dialog-model.js';
+import {
+	changeExportDialogSampleFormat, exportDialogAudioFormatOptions, exportDialogFormatValue, exportDialogSampleFormatOptions,
+} from '../export-dialog-format-options.ts';
 import { exportDialogOutputSettings } from '../export-dialog-output-options.ts';
 import { exportDialogMetadataFields } from '../export-dialog-metadata-fields.ts';
 import { useExportDialogOutput } from '../use-export-dialog-output.ts';
@@ -286,20 +288,21 @@ export function ExportDialog({
 		: exportDialogBitRateOptions(settings.format, desktop, settings.sampleRate, qualityChannelCount);
 	const maximumAudioSampleRate = exportDialogMaximumAudioSampleRate(settings.format, desktop);
 	const formatDescriptor = MEDIA_EXPORT_FORMATS[settings.format];
+	const formatValue = exportDialogFormatValue(settings.format);
+	const sampleFormatValue = formatValue === settings.format ? settings.sampleFormat : settings.format;
 	const legacyAudioProfile = exportDialogLegacyAudioProfile(settings.format, desktop);
 	const legacyChannelOptions = legacyAudioProfile ? ['custom', ...[
 		['preserve', projectChannelCount], ['mono', 1], ['stereo', 2],
 	].filter(([, channels]) => legacyAudioProfile.channelCounts.includes(channels)).map(([mapping]) => mapping)] : null;
 	const invalidLegacyMapping = legacyAudioProfile && settings.channelMapping === 'custom'
 		&& !legacyAudioProfile.channelCounts.includes(exportDialogOutputChannelCount(settings, projectChannelCount));
-	const sampleFormatOptions = formatDescriptor ? exportDialogSampleFormats(settings.format, desktop) : [];
+	const sampleFormatOptions = formatDescriptor ? exportDialogSampleFormatOptions(formatValue, desktop, copy) : [];
 	const desktopFormatRefusal = desktop
 		? (!availability.available ? desktopCodecMessage('codecUnavailableTitle', copy, { format: settings.format })
 			: !videoFormat ? exportDialogBitRateSelectionReason(
 				settings.format, settings[mp3Format ? mp3QualityKey : 'bitRate'], formatQualityOptions, desktop, copy,
 			) : null)
 		: null;
-	const audioFormatDescriptors = Object.values(MEDIA_EXPORT_FORMATS).filter(descriptor => descriptor.id !== 'custom-ffmpeg' && (desktop || isBrowserAudioExportFormat(descriptor)));
 	const pcmFormat = Boolean(formatDescriptor?.sampleFormats?.length);
 	const amrFormat = isAmrFormat(settings.format);
 	const bitrateFormat = mediaExportDefaultBitRate(settings.format) !== undefined;
@@ -378,16 +381,11 @@ export function ExportDialog({
 				<div className="audio-editor-export-dialog__content">
 				<section className="audio-editor-export-section">
 					<h3>{copy.exportSection}</h3>
-					<LabeledDropdown label={copy.format} hook="format" value={settings.format} onChange={(format) => {
-						if (format === settings.format) void availability.retry();
+					<LabeledDropdown label={copy.format} hook="format" value={formatValue} onChange={(format) => {
+						if (format === formatValue) void availability.retry();
 						else setFormat(format);
 					}} disabled={settingsDisabled} options={[
-						...audioFormatDescriptors.map((descriptor) => ({
-							value: descriptor.id,
-							label: descriptor.id === 'custom-ffmpeg'
-								? copy.customFfmpeg
-								: descriptor.id === 'bwf' ? copy.broadcastWav : descriptor.id === 'wma' ? copy.wmaStandard : descriptor.id === 'he-aac-m4a' ? copy.heAacM4a : copy[descriptor.labelKey] ?? descriptor.label,
-						})),
+						...exportDialogAudioFormatOptions(copy, desktop),
 						...(hasTimelineVideo ? VIDEO_EXPORT_DIALOG_FORMATS.filter((descriptor) => (!descriptor.desktopOnly || desktop) && (!descriptor.productId || descriptor.productId === (productId || 'soundscaper'))).map((descriptor) => ({
 							value: descriptor.id,
 							label: copy[descriptor.labelKey] ?? descriptor.label,
@@ -409,13 +407,10 @@ export function ExportDialog({
 							onEditMapping={() => setMappingOpen(true)}
 						/>
 					)}
-					{!videoFormat && (pcmFormat ? (
-						<LabeledDropdown label={copy.sampleFormat || copy.bitDepth} hook="bitDepth" value={settings.sampleFormat} onChange={(value) => set('sampleFormat', value)} disabled={settingsDisabled || admPassthrough} options={sampleFormatOptions.map((sampleFormat) => ({
-							value: sampleFormat,
-							label: sampleFormat === 'float32'
-								? copy.sampleFormatFloat32
-								: copy.sampleFormatPcm.replace('{bits}', sampleFormat.slice(3)),
-						}))} />
+					{!videoFormat && (sampleFormatOptions.length ? (
+						<LabeledDropdown label={copy.sampleFormat || copy.bitDepth} hook="bitDepth" value={sampleFormatValue}
+							onChange={(value) => setSettings(current => changeExportDialogSampleFormat(current, value, desktop, projectChannelCount))}
+							disabled={settingsDisabled || admPassthrough} options={sampleFormatOptions} />
 					) : bitrateFormat ? (
 						<>
 							{mp3Format && (

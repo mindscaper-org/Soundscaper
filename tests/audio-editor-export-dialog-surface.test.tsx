@@ -6,6 +6,30 @@ import test from 'node:test';
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 import { elementByTag, mountedExportDialog } from './helpers/audio-editor-export-dialog-fixture.ts';
 
+test('WAV sample format switches between G.711 and PCM requests', async () => {
+	const fixture = await mountedExportDialog();
+	try {
+		await fixture.chooseField('bitDepth', 'G.711 A-law');
+		await fixture.startExport();
+		assert.equal(fixture.requests[0]?.format, 'g711-alaw');
+		assert.equal(fixture.requests[0]?.channelMapping, 'mono');
+		assert.equal(fixture.requests[0]?.sampleRate, 8_000);
+		assert.equal(fixture.dom.find('[data-export-field="dither"]'), null);
+
+		await fixture.chooseField('bitDepth', 'G.711 μ-law');
+		await fixture.startExport();
+		assert.equal(fixture.requests[1]?.format, 'g711-mulaw');
+
+		await fixture.chooseField('bitDepth', '16-bit PCM');
+		await fixture.startExport();
+		assert.equal(fixture.requests[2]?.format, 'wav');
+		assert.equal(fixture.requests[2]?.sampleFormat, 'int16');
+		assert.ok(fixture.dom.find('[data-export-field="dither"]'));
+	} finally {
+		await fixture.unmount();
+	}
+});
+
 test('the dialog asks what is delivered once, and the answer states both form and span', async () => {
 	const fixture = await mountedExportDialog();
 	try {

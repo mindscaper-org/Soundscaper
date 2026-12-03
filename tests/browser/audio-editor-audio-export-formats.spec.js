@@ -14,24 +14,40 @@ const FORMATS = [
 	['MP3', 'mp3', null], ['Ogg Vorbis', 'ogg', 'OggS'],
 	['Opus', 'opus', 'OggS'], ['WavPack', 'wv', 'wvpk'], ['MP2', 'mp2', null], ['WMA Standard', 'wma', null],
 ];
-const RAW_AUDIO_FORMATS = [
-	'AC-3', 'AAC-LC / ADTS', 'AMR-NB', 'AMR-WB', 'E-AC-3 (Dolby Digital Plus)', 'Meridian Lossless Packing', 'Dolby TrueHD', 'DTS Core',
-	'aptX Classic', 'aptX HD', 'G.722', 'G.723.1', 'G.726 (big-endian)', 'G.726 (little-endian)',
-	'G.711 A-law (WAV)', 'G.711 μ-law (WAV)', 'MP2 (MPEG-2)',
-];
-
 test.describe('audio exporter round trips', () => {
 	registerAudioEditorHooks();
-	test('lists every browser audio format and excludes desktop-only Custom FFmpeg', async ({ page }) => {
+	test('lists common audio formats first, followed by lossless and lossy formats', async ({ page }) => {
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [createWavFixture({ name: 'formats.wav', frequency: 330 })]);
 		const dialog = await openExportDialog(page, editor);
-		await dialog.locator('[data-export-field="format"]').getByRole('button').click();
-		await expect(page.getByRole('option')).toHaveCount(FORMATS.length + RAW_AUDIO_FORMATS.length + 1);
-		for (const name of [...FORMATS.map(([label]) => label), ...RAW_AUDIO_FORMATS, 'AAC / M4A']) {
-			await expect(page.getByRole('option', { name, exact: true })).toBeVisible();
-		}
-		await expect(page.getByRole('option', { name: 'Custom FFmpeg', exact: true })).toHaveCount(0);
+		await dialog.getByRole('group', { name: 'Format', exact: true }).getByRole('button').click();
+		await expect(page.getByRole('option')).toHaveText([
+			'WAV', 'MP3', 'FLAC', 'Opus',
+			'Broadcast WAV (BWF)', 'BW64 / ADM', 'AIFF', 'WavPack', 'Meridian Lossless Packing', 'Dolby TrueHD',
+			'Ogg Vorbis', 'MP2', 'AMR-NB', 'AMR-WB', 'E-AC-3 (Dolby Digital Plus)', 'DTS Core', 'aptX Classic',
+			'aptX HD', 'G.722', 'G.723.1', 'G.726 (big-endian)', 'G.726 (little-endian)', 'AAC-LC / ADTS',
+			'MP2 (MPEG-2)', 'AC-3', 'AAC / M4A', 'WMA Standard',
+		]);
+	});
+
+	test('WAV exports A-law from the Sample format control', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'speech.wav', channelAmplitudes: [0.3, 0.1] })]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Sample format', exact: true }), 'G.711 A-law');
+		await expect(dialog.getByRole('button', { name: 'Format: WAV', exact: true })).toBeVisible();
+		await expect(dialog.getByRole('spinbutton')).toHaveValue('8000');
+		await expect(dialog.getByRole('radio', { name: 'Mono', exact: true })).toBeChecked();
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.wav$/u);
+		const bytes = Buffer.from(await readDownloadBytes(page, link));
+		expect(bytes.toString('ascii', 0, 4)).toBe('RIFF');
+		expect(bytes.toString('ascii', 8, 12)).toBe('WAVE');
+		expect(bytes.readUInt16LE(20)).toBe(6);
+		expect(bytes.readUInt16LE(22)).toBe(1);
+		expect(bytes.readUInt32LE(24)).toBe(8_000);
 	});
 
 	test('E-AC-3 exports and reimports through the built-in codec', async ({ page }) => {

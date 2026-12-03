@@ -12,6 +12,8 @@ export const EXPORT_FORMAT_COPY_BY_LOCALE = Object.freeze({
 			customFfmpeg: 'Custom FFmpeg',
 			bitDepth: 'Bit depth',
 			sampleFormat: 'Sample format',
+			sampleFormatAlaw: 'G.711 A-law',
+			sampleFormatMulaw: 'G.711 μ-law',
 			quality: 'Quality',
 			sampleRate: 'Sample rate',
 			channelMapping: 'Channel mapping',
