@@ -173,8 +173,9 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-24.04
-    # Run 40399230221 spent about 23 minutes across its eight lint shards.
-    timeout-minutes: 45
+    # Run 47013957548 took nearly 45 minutes to finish the source and test batches.
+    # Allow desktop and tooling lint to finish on runners at that speed.
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
