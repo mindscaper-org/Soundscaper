@@ -20,7 +20,9 @@ async function prepare(page: Page, lateCancel = false) {
 		Object.defineProperty(globalThis, 'framescaperSuccessorDesktop', { value: { v1: { motionSavedFiles: files, delivery } } });
 		Object.defineProperty(globalThis, 'frameCleanupFixture', { value: state });
 	}, { archive: [...new Uint8Array(await archive.arrayBuffer())], profile: FRAMESCAPER_SUCCESSOR_DELIVERY_PROFILE, lateCancel });
-	await page.goto('/embed/en/'); await expect(page.locator('[data-audio-editor-bound="true"]')).toBeVisible(); await menu(page, 'Linked compositions…');
+	await page.goto('/embed/en/');
+	await expect(page.locator('[data-editor-ready]')).toHaveAttribute('data-editor-ready', 'true');
+	await menu(page, 'Linked compositions…');
 	await page.getByRole('button', { name: 'Choose saved .mscape file', exact: true }).click(); await expect(page.getByText('Native revision 0', { exact: true }).first()).toBeVisible();
 	await page.getByRole('button', { name: 'Disconnect', exact: true }).click(); await page.getByRole('button', { name: 'Close', exact: true }).last().click(); await menu(page, 'Export sequence as ProRes 4444…');
 	return page.locator('[data-frame-native-delivery]');
