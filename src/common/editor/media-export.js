@@ -44,7 +44,7 @@ export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
  * @typedef {{available: boolean, reason: string|null, missingEncoders: string[], missingMuxers: string[]}} MediaExportFormatCapability
  */
 
-/** @type {Readonly<Record<MediaExportFormatId, {id: string, label: string, backend: MediaExportBackend, defaults: {bitRate?: number}}>>} */
+/** @type {Readonly<Record<MediaExportFormatId, {id: string, label: string, backend: MediaExportBackend, sampleFormats: readonly MediaExportSampleFormat[], defaults: {bitRate?: number, sampleFormat?: MediaExportSampleFormat}}>>} */
 export const MEDIA_EXPORT_FORMATS = deepFreeze({
 	wav: {
 		id: 'wav', label: 'WAV', backend: 'native-wav', extension: 'wav', mimeType: 'audio/wav',
