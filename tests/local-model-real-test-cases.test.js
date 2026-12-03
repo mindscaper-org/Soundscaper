@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 
 import { validateLocalModelRealTestCases } from '../scripts/lib/local-model-real-test-cases.mjs';
-import { generateLocalModelTestDocuments, localModelRuntimeAvailability } from '../scripts/lib/local-model-test-docs.mjs';
+import { localModelRuntimeAvailability } from '../scripts/lib/local-model-test-docs.mjs';
 import { WHISPER_RUNTIME_BUILD_TARGETS, WHISPER_RUNTIME_VERSION } from '../scripts/lib/desktop-assistance-whisper-runtime.mjs';
 import { LLAMA_RUNTIME_BUILD_TARGETS, LLAMA_RUNTIME_VERSION } from '../scripts/lib/desktop-assistance-llama-runtime.mjs';
 
@@ -62,41 +62,12 @@ test('real model cases reject duplicates, foreign models, and a mismatched fixtu
 	}
 });
 
-test('every model handbook page stays derived from its real test and catalog', async () => {
-	const result = await generateLocalModelTestDocuments(root, { write: false });
-	assert.equal(result.documentCount, new Set([
-		...catalog.entries.map(({ modelId }) => modelId),
-		...candidateTasks.map(({ catalogModelId }) => catalogModelId),
-	]).size + 1);
-	assert.deepEqual(result.stale, []);
-});
-
-test('model guides state their purpose and collapse implementation test detail by default', async () => {
-	const cases = validateLocalModelRealTestCases(manifest, catalog, options);
-	for (const entry of catalog.entries) {
-		const documentation = cases.find(({ modelIds }) => modelIds.includes(entry.modelId)).documentation;
-		const page = await readFile(resolve(root,
-			`handbook/src/content/docs/reference/local-models/${entry.modelId}.md`), 'utf8');
-		const purposeHeading = page.indexOf('{#purpose-and-use-case}');
-		assert.notEqual(purposeHeading, -1);
-		assert.ok(page.indexOf(documentation.summary, purposeHeading) > purposeHeading);
-		assert.match(page, /<details id="what-the-packaged-test-checks">\n<summary>[^<]+<\/summary>/u);
-		assert.doesNotMatch(page, /<details[^>]*\bopen\b/u);
-		assert.doesNotMatch(page, /^Input: (?:undefined)?$/mu, `${entry.modelId} needs a test fixture description.`);
-	}
-});
-
-test('every published model has Linux runtime support and documents Windows dependencies', async () => {
+test('every published model has Linux runtime support', () => {
 	const availability = catalog.entries.map((entry) => ({ entry,
 		...localModelRuntimeAvailability(entry, runtimeSources) }));
-	for (const { entry, availablePlatforms, familyId } of availability) {
+	for (const { entry, availablePlatforms } of availability) {
 		if (entry.modelId === 'kokoro-82m-v1.0' && !kokoroG2pReady) continue;
 		assert.ok(availablePlatforms.includes('linux-x64'), `${entry.modelId} must be usable on Linux x64.`);
-		const page = await readFile(resolve(root,
-			`handbook/src/content/docs/reference/local-models/${entry.modelId}.md`), 'utf8');
-		if (['onnxruntime-node', 'sherpa-onnx-node'].includes(familyId)) {
-			assert.match(page, /learn\.microsoft\.com\/en-us\/cpp\/windows\/latest-supported-vc-redist/u);
-		}
 	}
 	const silero = availability.find(({ entry }) => entry.modelId === 'silero-vad-v6');
 	assert.deepEqual(silero.availablePlatforms.toSorted(),
@@ -165,15 +136,6 @@ test('published former candidates retain required test coverage and exact task m
 	const conflict = { ...candidateTasks[0], catalogModelId: catalog.entries[0].modelId };
 	assert.throws(() => validateLocalModelRealTestCases(manifest, catalog, { candidateTasks: [conflict] }), /conflicting task/u);
 	assert.equal(catalog.entries.some(({ modelId }) => modelId === 'qwen3-4b-q4-k-m'), true);
-});
-
-test('published model guides retain pinned engine and license provenance', async () => {
-	const [qwen, dereverb] = await Promise.all([
-		readFile(resolve(root, 'handbook/src/content/docs/reference/local-models/qwen3-4b-q4-k-m.md'), 'utf8'),
-		readFile(resolve(root, 'handbook/src/content/docs/reference/local-models/dereverb-room.md'), 'utf8'),
-	]);
-	assert.match(qwen, /llama-cpp b10509/u);
-	assert.match(dereverb, /GPL-3.0/u);
 });
 
 test('Windows ARM64 catalog admission requires its package-generated native runtime', () => {

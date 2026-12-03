@@ -224,12 +224,13 @@ and Flatpak. Browser testing and combined coverage remain in Quality.
 CI shares a pool of 20 runners. A single Desktop preview and nightly run can
 request up to 18 concurrently, including the reusable native and AI jobs.
 
-Handbook checks, builds, browser workflows and publication run separately in
-the **Handbook** workflow, weekly on Monday at 04:43 UTC or manually on `main`.
-Product gates and deployments never generate a handbook. Changes confined to
-`handbook/` and `docs/` do not start Quality or desktop test-artifact workflows.
-See [handbook deployment](../../handbook/README.md#deployment) for local checks
-and the independent `/docs` Workers.
+The **Handbook** workflow runs handbook lint, tooling type checks, Node tests,
+content checks, builds, browser tests, and publication every Monday at 04:43 UTC
+or manually on `main`. Product checks still exercise editor workflows that use
+handbook guides or examples as fixtures. Changes confined to `handbook/`,
+`docs/`, and `tests/browser/handbook/` skip Quality and desktop test-artifact
+workflows. See [handbook deployment](../../handbook/README.md#deployment) for
+local commands and the independent `/docs` Workers.
 
 Maintainers can run that gate and the complete ordinary Playwright suite
 (Chromium, Firefox and WebKit) together:

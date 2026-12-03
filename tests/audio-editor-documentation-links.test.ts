@@ -7,9 +7,7 @@ import {
 	HANDBOOK_LANGUAGES,
 	documentationUrl,
 } from '../src/common/editor/documentation-links.ts';
-import { handbookLocaleForPath, handbookLocaleSegment } from '../scripts/lib/handbook-locales.mjs';
 import { handbookPlan } from '../scripts/lib/product-web-routing.mjs';
-import { COMMITTED_LOCALE_TAGS } from '../src/common/i18n/locales.js';
 import { desktopExternalDestination } from '../src/common/editor/ui/workspace-runtime.js';
 
 test('documentation links route each product to its own manual and first-project guide', () => {
@@ -27,32 +25,13 @@ test('documentation links route each product to its own manual and first-project
 	);
 });
 
-test('each editor links to the handbook staged by its own build', () => {
+test('each editor links to the handbook on its product origin', () => {
 	for (const productId of ['soundscaper', 'framescaper'] as const) {
 		const handbook = handbookPlan(productId);
 		assert.ok(handbook);
 		assert.equal(new URL(documentationBaseUrl(productId)).pathname, handbook.basePath);
 		assert.equal(new URL(documentationBaseUrl(productId)).origin, `https://${productId}.org`);
 	}
-});
-
-/**
- * The handbook publishes a language by including a directory of pages for it, and
- * a link into a language it does not publish is a 404 rather than a fallback.
- * The editor cannot read the content tree, so it carries the list; this is what
- * stops a language being published without the editor learning to link into it.
- */
-test('the editor knows exactly the languages the handbook publishes', () => {
-	// The index includes staged additions, but excludes translation drafts that
-	// are not part of the checkout CI builds and publishes. Never register links
-	// to untracked drafts: a clean checkout would ship those links without pages.
-	const prefix = 'handbook/src/content/docs/';
-	const files = execFileSync('git', ['ls-files', '--cached', '-z', '--', prefix], {
-		cwd: new URL('..', import.meta.url), encoding: 'utf8',
-	}).split('\0').filter(Boolean);
-	const published = new Set(files.map(path => handbookLocaleForPath(path.slice(prefix.length))));
-	const locales = COMMITTED_LOCALE_TAGS.filter(locale => locale !== 'en' && published.has(locale));
-	assert.deepEqual([...HANDBOOK_LANGUAGES], locales.map(handbookLocaleSegment));
 });
 
 test('a reader is taken to the handbook in the language they are reading', () => {

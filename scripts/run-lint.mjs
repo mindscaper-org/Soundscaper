@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 
 import {
 	LINT_SHARD_IDS,
+	PRODUCT_LINT_SHARD_IDS,
 	parseLintSelection,
 	partitionLintExecutionBatches,
 	partitionLintFiles,
@@ -16,7 +17,9 @@ const root = resolve(import.meta.dirname, '..');
 const selection = parseLintSelection(process.argv.slice(2));
 const files = selection.changed ? changedFiles() : repositoryFiles();
 const shards = partitionLintFiles(files);
-const selectedShards = selection.shard === null ? LINT_SHARD_IDS : [selection.shard];
+const selectedShards = selection.shard === null
+	? (selection.changed ? LINT_SHARD_IDS : PRODUCT_LINT_SHARD_IDS)
+	: [selection.shard];
 const eslintExecutable = resolve(root, 'node_modules/eslint/bin/eslint.js');
 
 let lintedFileCount = 0;

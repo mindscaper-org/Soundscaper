@@ -7,6 +7,7 @@ on:
     paths-ignore:
       - 'handbook/**'
       - 'docs/**'
+      - 'tests/browser/handbook/**'
   workflow_dispatch:
     inputs:
       nightly_tests_targets:

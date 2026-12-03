@@ -14,16 +14,6 @@ function deployPredicate(job) {
 	return block.trim().replace(/\n\s+/gu, ' ');
 }
 
-test('handbook builders retain complete content history in both checked and deployed builds', async () => {
-	const workflow = await readWorkflow('quality.yml');
-	for (const name of ['build', 'deploy']) {
-		const checkout = extractJob(workflow, name).split(/\n {6}- /u).find(step => step.includes('uses: actions/checkout@'));
-		assert.ok(checkout);
-		assert.match(checkout, /fetch-depth: 0/u, `${name} must preserve each handbook page's actual change date`);
-		assert.match(checkout, /persist-credentials: false/u);
-	}
-});
-
 test('translation deployment requires an explicit matching-SHA main dispatch after every existing gate', async () => {
 	const workflow = await readWorkflow('quality.yml');
 	const deploy = extractJob(workflow, 'deploy');

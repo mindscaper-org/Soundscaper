@@ -14,7 +14,7 @@
 // while a separate change is in flight across that file. The two must agree —
 // a handbook page and the interface strings it quotes are worthless to a
 // reader if they were written by different translators — and
-// `tests/docs-ai-config.test.js` fails the moment they stop agreeing.
+// `handbook/tests/docs-ai-config.test.js` checks that they agree.
 
 /** The preferred translation model, and the one that covers the languages it does not. */
 export const DEFAULT_TRANSLATION_MODEL = 'aya-expanse:32b';

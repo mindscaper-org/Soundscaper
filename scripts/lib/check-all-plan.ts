@@ -2,7 +2,7 @@
 
 import { resolve } from 'node:path';
 
-import { LINT_SHARD_IDS } from './lint-shards.mjs';
+import { PRODUCT_LINT_SHARD_IDS } from './lint-shards.mjs';
 import { NODE_TEST_SHARD_IDS } from './node-test-shards.mjs';
 import type { CheckTask } from './check-all-scheduler.ts';
 
@@ -17,7 +17,7 @@ export function createCheckAllPlan(root: string, npmCli: string, scripts: Record
 	const tasks: CheckTask[] = [npm(interchangePreparation, 'provision:interchange-conformance')];
 	for (const script of npmSteps(scripts['check:static'], 'check:static')) {
 		if (script === 'lint') {
-			tasks.push(...LINT_SHARD_IDS.map((shard: string) => ({
+			tasks.push(...PRODUCT_LINT_SHARD_IDS.map((shard: string) => ({
 				id: `lint/${shard}`, args: [resolve(root, 'scripts/run-lint.mjs'), `--shard=${shard}`], dependsOn: [],
 			})));
 		} else if (script === 'typecheck') tasks.push(...npmSteps(scripts.typecheck, 'typecheck').map(id => npm(id)));

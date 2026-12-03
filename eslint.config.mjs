@@ -90,7 +90,13 @@ export default tseslint.config(
 			parserOptions: {
 				...config.languageOptions?.parserOptions,
 				ecmaFeatures: { jsx: true },
-				project: ['./tsconfig.json', './config/typescript/tsconfig.tests.json', './config/typescript/tsconfig.tooling.json', './handbook/tsconfig.json'],
+				project: [
+					'./tsconfig.json',
+					'./config/typescript/tsconfig.tests.json',
+					'./config/typescript/tsconfig.tooling.json',
+					'./handbook/tsconfig.json',
+					'./handbook/tsconfig.tooling.json',
+				],
 				tsconfigRootDir: import.meta.dirname,
 			},
 		},

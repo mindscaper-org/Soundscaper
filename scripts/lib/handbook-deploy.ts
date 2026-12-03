@@ -32,16 +32,3 @@ export async function prepareHandbookDeployment({
 	].join('\n'));
 	return outputRoot;
 }
-
-/** Prevent the first product deployment from removing docs before their Worker is live. */
-export async function verifyIndependentHandbook({ origin, fetchImpl = fetch }: {
-	origin: string; fetchImpl?: typeof fetch;
-}): Promise<void> {
-	const response = await fetchImpl(new URL('/docs/', origin), {
-		cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000),
-	});
-	await response.body?.cancel();
-	if (response.status !== 200 || response.headers.get('x-scape-handbook') !== 'independent') {
-		throw new Error(`The independent handbook is not active on ${origin}/docs/. Run the Handbook workflow on main first.`);
-	}
-}

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-export const LINT_SHARD_IDS = Object.freeze([
+export const PRODUCT_LINT_SHARD_IDS = Object.freeze([
 	'source-common-1',
 	'source-common-2',
 	'source-products',
@@ -10,8 +10,16 @@ export const LINT_SHARD_IDS = Object.freeze([
 	'desktop',
 	'tooling',
 ]);
+export const LINT_SHARD_IDS = Object.freeze([...PRODUCT_LINT_SHARD_IDS, 'handbook']);
 
 const LINT_FILE_PATTERN = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
+const HANDBOOK_LINT_PATHS = [
+	/^handbook\//u,
+	/^tests\/browser\/handbook\//u,
+	/^config\/playwright\/playwright\.docs\.config\.mjs$/u,
+	/^scripts\/(?:lib\/)?(?:docs-|[^/]*handbook)/u,
+	/^scripts\/publish-guide-examples\.mjs$/u,
+];
 const IGNORED_SEGMENTS = new Set(['.astro', 'dist', 'node_modules']);
 const IGNORED_ROOTS = new Set([
 	'.desktop-build',
@@ -40,6 +48,7 @@ export function classifyLintFile(file) {
 	if (path === null || !isLintableRepositoryPath(path)) {
 		throw new Error(`Cannot classify non-lintable repository path "${file}".`);
 	}
+	if (HANDBOOK_LINT_PATHS.some(pattern => pattern.test(path))) return 'handbook';
 	if (path.startsWith('src/common/')) return `source-common-${stableBucket(path, 2) + 1}`;
 	if (path.startsWith('src/')) return 'source-products';
 	if (path.startsWith('tests/')) return `tests-${stableBucket(path, 3) + 1}`;

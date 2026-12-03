@@ -47,6 +47,12 @@ jobs:
         with:
           scope: ubuntu-24.04
 
+      - name: Lint, typecheck and test handbook tooling
+        run: |
+          npm run lint:docs
+          npm run typecheck:docs
+          npm run test:docs
+
       - name: Check and build the handbook
         run: npm run docs:check
 

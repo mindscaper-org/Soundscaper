@@ -23,6 +23,9 @@ Run commands from the repository root:
 
 ```sh
 npm run docs:generate
+npm run lint:docs
+npm run typecheck:docs
+npm run test:docs
 npm run docs:check
 npm run docs:dev
 ```
@@ -154,26 +157,22 @@ refuses an anchor that names a heading without a written-out id.
 The **Handbook** GitHub Actions workflow checks, builds and publishes both
 handbooks every Monday at 04:43 UTC. Use **Actions > Handbook > Run workflow**
 on `main` for an earlier update. Pushes and pull requests do not generate or
-publish handbooks. Handbook-only changes under `handbook/` or `docs/` do not
-start the product Quality or desktop test-artifact workflows.
+publish handbooks. Changes limited to `handbook/`, `docs/`, and
+`tests/browser/handbook/` skip product Quality and desktop test-artifact
+workflows.
 
 Publication has no dependency on product CI. `wrangler.handbook.jsonc` owns two
 static-assets Workers, `soundscaper-handbook` and `framescaper-handbook`, routed
 only to each product's `/docs` and `/docs/*`. The existing editor Pages projects
-continue to own the other paths. Product builds, quality checks and deployments
-do not rebuild or stage a handbook.
+continue to own the other paths. Each deployment workflow verifies the routes it
+publishes.
 
 The workflow uses the existing `CLOUDFLARE_ACCOUNT_ID` and
 `CLOUDFLARE_API_TOKEN` secrets. The token needs account **Workers Scripts: Edit**
 and zone **Workers Routes: Edit** for `soundscaper.org` and `framescaper.org`
 (see [Workers deployment permissions](https://developers.cloudflare.com/workers/authorization/workers/)),
 in addition to its existing Pages permissions. The first manual or scheduled
-run creates the Workers and installs their routes; until that run, the existing
-Pages deployment continues serving its previous handbook.
-Product publication checks that the independent route is active before
-deploying an editor build without a bundled handbook, so run **Handbook** once
-after this workflow is first pushed. Later product deployments preserve the
-Worker's existing handbook without rebuilding it.
+run creates the Workers and installs their routes.
 
 To prepare and review one deployment locally, select the same product for the
 build, staging and Wrangler environment:
@@ -193,9 +192,10 @@ built for a different base path or product origin is refused, because Astro
 bakes both into the output and a stale build can look complete while its links
 and stylesheets point somewhere the deployment does not serve.
 
-The Handbook workflow runs the reference/content checks and both product builds.
-Its Soundscaper job also runs the existing desktop and mobile handbook browser
-workflows before publication. Local AI authoring and translation remain manual.
+Both jobs run handbook lint, tooling type checks, Node tests, and reference and
+content checks before building their respective handbooks. The Soundscaper job
+also runs desktop and mobile handbook browser tests before publication. Local
+AI authoring and translation remain manual.
 
 Keep Cloudflare Web Analytics disabled so the deployed site continues to match
 the handbook's static, first-party-only privacy statement.

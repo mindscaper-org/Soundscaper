@@ -7,6 +7,7 @@ import test from 'node:test';
 
 import {
 	LINT_SHARD_IDS,
+	PRODUCT_LINT_SHARD_IDS,
 	classifyLintFile,
 	isLintableRepositoryPath,
 	parseLintSelection,
@@ -49,6 +50,20 @@ test('lint shards preserve semantic ownership before subdividing large trees', (
 	assert.equal(classifyLintFile('desktop/main.ts'), 'desktop');
 	assert.equal(classifyLintFile('scripts/check-build.mjs'), 'tooling');
 	assert.equal(classifyLintFile('eslint.config.mjs'), 'tooling');
+});
+
+test('handbook lint is a separate shard from the product gate', () => {
+	assert.ok(!PRODUCT_LINT_SHARD_IDS.includes('handbook'));
+	for (const file of [
+		'handbook/tests/handbook-content.test.js',
+		'scripts/lib/docs-reference/guides.mjs',
+		'scripts/lib/handbook-deploy.ts',
+		'tests/browser/handbook/handbook.spec.js',
+		'config/playwright/playwright.docs.config.mjs',
+	]) {
+		assert.equal(classifyLintFile(file), 'handbook', file);
+	}
+	assert.match(classifyLintFile('tests/browser/soundscaper-guides.spec.js'), /^tests-[123]$/u);
 });
 
 test('lint processes bound their file inventory while checking every shard member exactly once', () => {
@@ -101,5 +116,6 @@ test('lint selection accepts a shard or changed files, but not both', () => {
 test('package scripts use the bounded lint entry points', () => {
 	const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 	assert.equal(packageJson.scripts.lint, 'node scripts/run-lint.mjs');
+	assert.equal(packageJson.scripts['lint:docs'], 'node scripts/run-lint.mjs --shard=handbook');
 	assert.equal(packageJson.scripts['lint:changed'], 'node scripts/run-lint.mjs --changed');
 });
