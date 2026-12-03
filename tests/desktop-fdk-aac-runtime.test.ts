@@ -1,24 +1,26 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { ADTS, MP4, BufferSource, Input } from 'mediabunny';
+import { ADTS, MP4, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
 import { aacLcM4a44_100Fixture } from './helpers/os-audio-codec-fixtures.ts';
 import { implicitAacFixture } from './helpers/implicit-sbr-aac-fixture.ts';
 import { opaqueIsoHeAacFixture } from './helpers/opaque-iso-aac-fixture.ts';
 import { buildDesktopAudioFfmpegPlan } from '../desktop/desktop-audio-ffmpeg-plan.ts';
 import { deriveDesktopAudioCodecOperation, type DesktopAudioCodecProviderRuntime } from '../desktop/desktop-audio-codec-broker.ts';
 import { loadFdkAacRuntime } from '../desktop/fdk-aac-runtime.ts';
-import { writeFdkAdts } from '../desktop/fdk-aac-container.ts';
+import { muxFdkAac, writeFdkAdts } from '../desktop/fdk-aac-container.ts';
+import { supportsFdkAacGeometry } from '../desktop/fdk-aac-geometry.ts';
+import { readFdkAacIdentity } from '../desktop/fdk-aac-process.ts';
 
 import { createDesktopAudioCodecRuntimeComposition } from '../desktop/desktop-audio-codec-runtime-composition.ts';
 import type { ExternalFfmpegRuntimeAdmission } from '../desktop/external-ffmpeg-preference-service.ts';
 import { externalFfmpegExecutablePairClosureSha256 } from '../desktop/external-ffmpeg-node-runtime.ts';
 import type { DesktopCodecPreflightResult, DesktopCodecProviderKind } from '../src/common/editor/desktop-codec-coordinator.ts';
-import { exactHeAacAudioSpecificConfig } from '../src/common/editor/aac-export-profile.ts';
+import { exactHeAacAudioSpecificConfig, HE_AAC_ENCODER_DELAY } from '../src/common/editor/aac-export-profile.ts';
 import { prepareStreamedAudioImport } from '../src/common/editor/browser-streamed-audio-import.ts';
 import { validateStreamedAudioOutput } from '../src/common/editor/browser-streamed-audio-output-validation.ts';
 import { floatWave } from './helpers/float32-wave-fixture.ts';
@@ -48,6 +50,65 @@ test('FDK AAC staging preserves every packet across scratch buffer boundaries', 
 	cancelled.abort(new Error('AAC staging cancelled'));
 	await assert.rejects(writeFdkAdts(adts, join(directory.path, 'cancelled.aac'), 100_000_000, cancelled.signal),
 		/AAC staging cancelled/);
+	assert.deepEqual(await readdir(directory.path), ['input.aac']);
+});
+
+test('raw ADTS staging refuses a truncated suffix and format changes across packets', async () => {
+	await using directory = await scratch();
+	const fixture = new Uint8Array(await implicitAacFixture('he').file.arrayBuffer());
+	const next = (fixture[3]! & 3) * 2048 + fixture[4]! * 8 + (fixture[5]! >>> 5);
+	const changedChannels = fixture.slice();
+	changedChannels[next + 3] = (changedChannels[next + 3]! & 63) | 64;
+	const multipleBlocks = fixture.slice();
+	multipleBlocks[next + 6] = multipleBlocks[next + 6]! | 1;
+	for (const [name, bytes] of [
+		['truncated', fixture.subarray(0, -1)], ['changed-channels', changedChannels], ['multiple-blocks', multipleBlocks],
+	] as const) {
+		assert.equal(await writeFdkAdts(bytes, join(directory.path, name), 100_000_000), null, name);
+	}
+	assert.deepEqual(await readdir(directory.path), []);
+});
+
+test('FDK AAC channel geometry requires an integral channel count', () => {
+	assert.equal(supportsFdkAacGeometry(48_000, 1.5), false);
+	assert.equal(supportsFdkAacGeometry(48_000, 2), true);
+});
+
+test('the FDK manifest binds the helper protocol as well as the upstream library version', () => {
+	const pin = { version: '2.0.3', target: 'linux-x64', byteLength: 100, sha256: 'a'.repeat(64) };
+	assert.throws(() => readFdkAacIdentity(Buffer.from(JSON.stringify(pin)), SCRATCH, pin.target), /manifest is invalid/u);
+	const current = Buffer.from(JSON.stringify({ ...pin, protocol: 2 }));
+	assert.equal(readFdkAacIdentity(current, SCRATCH, pin.target).byteLength, pin.byteLength);
+});
+
+test('HE-AAC muxing strips the optional ADTS checksum and rejects an incomplete tail', async () => {
+	await using directory = await scratch();
+	const fixture = new Uint8Array(await implicitAacFixture('he').file.arrayBuffer());
+	const firstLength = (fixture[3]! & 3) * 2048 + fixture[4]! * 8 + (fixture[5]! >>> 5);
+	const header = fixture.slice(0, 7);
+	const length = firstLength + 2;
+	header[1] = header[1]! & 0xfe;
+	header[3] = (header[3]! & 0xfc) | (length >>> 11);
+	header[4] = (length >>> 3) & 255;
+	header[5] = (header[5]! & 31) | ((length & 7) << 5);
+	const protectedAdts = Buffer.concat([header, Uint8Array.of(0xab, 0xcd), fixture.subarray(7)]);
+	const geometry = { sampleRate: 48_000, channelCount: 2 };
+	const frameCount = 5 * 2048 - HE_AAC_ENCODER_DELAY;
+	const first = join(directory.path, 'checksum.aac');
+	const movie = join(directory.path, 'checksum.m4a');
+	await writeFile(first, protectedAdts);
+	await muxFdkAac(first, movie, geometry, frameCount, HE_AAC_ENCODER_DELAY, 256_000, true);
+	const input = new Input({ source: new BufferSource(await readFile(movie)), formats: [MP4] });
+	try {
+		const track = await input.getPrimaryAudioTrack();
+		assert.ok(track);
+		const packet = await new EncodedPacketSink(track).getFirstPacket();
+		assert.deepEqual(packet?.data, fixture.subarray(7, firstLength));
+	} finally { input.dispose(); }
+	const trailing = join(directory.path, 'trailing.aac');
+	await writeFile(trailing, Buffer.concat([fixture, fixture.subarray(0, 6)]));
+	await assert.rejects(muxFdkAac(trailing, join(directory.path, 'trailing.m4a'), geometry,
+		frameCount, HE_AAC_ENCODER_DELAY, 256_000, true), /unexpected packets/u);
 });
 
 test('the staged FDK binary encodes and decodes AAC-LC without priming or tail padding', { skip: !target }, async () => {

@@ -55,6 +55,47 @@ test('bounded regular-file reads require a stable final stat', async () => {
 	});
 });
 
+test('bounded reads retain only the presented range of an exact codec output', async () => {
+	const bytes = Uint8Array.of(11, 12, 21, 22, 23, 31, 32);
+	const positions: number[] = [];
+	let closed = false;
+	const handle: BoundedRegularFileHandle = {
+		stat: async () => ({ size: bytes.length, isFile: () => true }),
+		async read(output, offset, length, position) {
+			positions.push(position);
+			const read = bytes.subarray(position, position + Math.min(length, 2));
+			output.set(read, offset);
+			return { bytesRead: read.length };
+		},
+		async close() { closed = true; },
+	};
+	const result = await readBoundedRegularFile('/scratch/output', 7, {
+		openFile: async () => handle, range: { offset: 2, length: 3, fileByteLength: 7 },
+	});
+	assert.deepEqual(result, { status: 'available', bytes: Uint8Array.of(21, 22, 23) });
+	assert.deepEqual(positions, [2, 4, 7]);
+	assert.equal(closed, true);
+	assert.deepEqual(await readBoundedRegularFile('/scratch/output', 8, {
+		openFile: async () => handle, range: { offset: 2, length: 3, fileByteLength: 8 },
+	}), { status: 'unavailable', reason: 'changed' });
+});
+
+test('bounded reads stop before the next packet and close after cancellation', async () => {
+	const abort = new AbortController();
+	const handle = fakeHandle({ declaredSize: 4, chunks: [] });
+	let reads = 0;
+	handle.read = async () => {
+		reads++;
+		abort.abort(new Error('codec read cancelled'));
+		return { bytesRead: 1 };
+	};
+	await assert.rejects(readBoundedRegularFile('/scratch/output', 4, {
+		openFile: async () => handle, signal: abort.signal,
+	}), /codec read cancelled/u);
+	assert.equal(reads, 1);
+	assert.equal(handle.closed, true);
+});
+
 test('preserved bounded reads propagate open, inspection, and close failures', async () => {
 	const denied = Object.assign(new Error('denied'), { code: 'EACCES' });
 	await assert.rejects(readBoundedRegularFile('/scratch/output', 8, {

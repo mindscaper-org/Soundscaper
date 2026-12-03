@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { smokeDesktopFdkAac } from './desktop-fdk-aac-canary.mjs';
 import { fetchVerifiedDesktopBundledCodecSource } from './desktop-bundled-codec-corresponding-source.mjs';
-import { FDK_AAC_VERSION, FDK_RUNTIME_DIR, readFdkAacIdentity, verifyFdkAacExecutable } from '../../desktop/fdk-aac-process.ts';
+import { FDK_AAC_PROTOCOL, FDK_AAC_VERSION, FDK_RUNTIME_DIR, readFdkAacIdentity, verifyFdkAacExecutable } from '../../desktop/fdk-aac-process.ts';
 
 const run = promisify(execFile);
 const FDK_AAC_ARCHIVE = `fdk-aac-${FDK_AAC_VERSION}.tar.gz`;
@@ -60,7 +60,7 @@ export async function stageDesktopFdkAac({ repositoryRoot, runtimeRoot, desktopR
 		if (platform === 'mac') await run('codesign', ['--force', '--sign', '-', executable]);
 		await smokeDesktopFdkAac(executable, temporary);
 		const binary = describe(await readFile(executable));
-		const manifest = Buffer.from(`${JSON.stringify({ version: FDK_AAC_VERSION, target, ...binary })}\n`);
+		const manifest = Buffer.from(`${JSON.stringify({ version: FDK_AAC_VERSION, protocol: FDK_AAC_PROTOCOL, target, ...binary })}\n`);
 		await writeFile(join(desktopRoot, 'fdk-aac-manifest.json'), manifest, { flag: 'wx' });
 		await mkdir(licenses, { recursive: true });
 		await copyFile(archive, join(licenses, FDK_AAC_ARCHIVE));

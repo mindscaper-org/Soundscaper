@@ -65,7 +65,7 @@ export async function loadFdkAacRuntime(options: Readonly<{ desktopRoot: string;
 			await encodeFile(directory, 'input.pcm', 'output.m4a', {
 				...request, bitrateKbps: request.settings.bitrateKbps, frameCount: request.input.byteLength / (request.channelCount * 4),
 			}, request.maximumOutputBytes, JOB_TIMEOUT, request.format === 'he-aac-m4a', signal);
-			return { status: 'executed', output: await readFdkAacResult(join(directory, 'output.m4a'), request.maximumOutputBytes) };
+			return { status: 'executed', output: await readFdkAacResult(join(directory, 'output.m4a'), request.maximumOutputBytes, { signal }) };
 		});
 	}
 
@@ -89,10 +89,11 @@ export async function loadFdkAacRuntime(options: Readonly<{ desktopRoot: string;
 			const frameCount = plan.frameCount * scale;
 			if (frameCount * stride > request.maximumOutputBytes) return null;
 			const expectedBytes = plan.decodedFrames * scale * stride;
-			const bytes = await readFdkAacResult(join(directory, 'output.pcm'), expectedBytes);
-			if (bytes.byteLength !== expectedBytes) throw new Error('The bundled AAC decoder returned different PCM geometry.');
 			const start = plan.leadingFrames * scale * stride;
-			return { status: 'executed', output: bytes.slice(start, start + frameCount * stride),
+			const output = await readFdkAacResult(join(directory, 'output.pcm'), expectedBytes, {
+				range: { offset: start, length: frameCount * stride, fileByteLength: expectedBytes }, signal,
+			});
+			return { status: 'executed', output,
 				decodedGeometry: { sampleRate: plan.sampleRate * scale, channelCount: plan.channelCount, frameCount } };
 		});
 	}

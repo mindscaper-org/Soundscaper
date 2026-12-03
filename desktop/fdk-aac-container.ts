@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { openAsBlob } from 'node:fs';
-import { open, type FileHandle } from 'node:fs/promises';
+import { open, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import {
 	ADTS, MP4, QTFF, BufferSource, EncodedAudioPacketSource, EncodedPacket, EncodedPacketSink,
 	FilePathSource, Input, Mp4OutputFormat, Output, StreamTarget,
@@ -25,8 +25,15 @@ const ADTS_STAGING_BYTES = 128 * 1024;
 /** Stage one contiguous AAC track using the core clock for ADTS framing. */
 export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, maximumPcmBytes: number,
 	signal?: AbortSignal): Promise<DecodePlan | null> {
-	const input = new Input({ formats: [MP4, QTFF, ADTS], source: new BufferSource(inputBytes) });
-	const file = await open(adtsPath, 'wx', 0o600);
+	signal?.throwIfAborted();
+	if (hasAdtsAudioSync(inputBytes)) {
+		const raw = inspectRawAdts(inputBytes, maximumPcmBytes);
+		if (!raw) return null;
+		await writeFile(adtsPath, inputBytes, { flag: 'wx', mode: 0o600, signal });
+		return raw;
+	}
+	await using file = await open(adtsPath, 'wx', 0o600);
+	const input = new Input({ formats: [MP4, QTFF], source: new BufferSource(inputBytes) });
 	try {
 		const tracks = await input.getAudioTracks();
 		const track = tracks.length === 1 ? tracks[0] : null;
@@ -34,23 +41,17 @@ export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, max
 		const config = await track.getDecoderConfig();
 		if (!config || !supportsFdkAacGeometry(config.sampleRate, config.numberOfChannels)) return null;
 		const { sampleRate, numberOfChannels: channelCount } = config;
-		const adts = await input.getFormat() === ADTS;
 		let declaredRatio = 1;
-		let mayExpand = adts;
-		if (adts) {
-			const rawChannels = (inputBytes[2]! & 1) << 2 | inputBytes[3]! >> 6;
-			if (config.codec !== 'mp4a.40.2' || !hasAdtsAudioSync(inputBytes) || rawChannels !== channelCount) return null;
+		let mayExpand = false;
+		const data = config.description;
+		if (!data) return null;
+		const description = ArrayBuffer.isView(data)
+			? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
+		if (exactHeAacAudioSpecificConfig(description, sampleRate, channelCount)) {
+			declaredRatio = 2;
 		} else {
-			const data = config.description;
-			if (!data) return null;
-			const description = ArrayBuffer.isView(data)
-				? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
-			if (exactHeAacAudioSpecificConfig(description, sampleRate, channelCount)) {
-				declaredRatio = 2;
-			} else {
-				if (config.codec !== 'mp4a.40.2' || !exactAudioSpecificConfig(description, sampleRate, channelCount)) return null;
-				mayExpand = description.byteLength === 2;
-			}
+			if (config.codec !== 'mp4a.40.2' || !exactAudioSpecificConfig(description, sampleRate, channelCount)) return null;
+			mayExpand = description.byteLength === 2;
 		}
 		const coreRate = sampleRate / declaredRatio;
 		const frequency = AAC_RATES.findIndex(rate => rate === coreRate);
@@ -69,28 +70,28 @@ export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, max
 			if (!Number.isSafeInteger(start) || Math.abs(timestamp - start) > 0.01
 				|| start !== firstFrame + decodedFrames || (decodedFrames !== 0 && start !== endFrame)
 				|| duration < 1 || duration > packetFrames
-				|| packet.byteLength < 1 || packet.byteLength > (adts ? 8191 : 8184)) return null;
+				|| packet.byteLength < 1 || packet.byteLength > 8184) return null;
 			decodedFrames += packetFrames;
 			endFrame = start + duration;
 			// The final PCM budget is for presented samples. Allow bounded
 			// preroll and a partial last AAC packet in scratch.
 			if (decodedFrames - MAXIMUM_TRIMMED_PREROLL - packetFrames > maximumPcmBytes / (channelCount * 4)) return null;
-			const size = packet.byteLength + (adts ? 0 : ADTS_HEADER_BYTES);
+			const size = packet.byteLength + ADTS_HEADER_BYTES;
 			if (size > staging.byteLength - staged) {
 				await file.writeFile(staging.subarray(0, staged), { signal });
 				staged = 0;
 			}
-			if (!adts) {
-				staging.set([0xff, 0xf1, 0x40 | frequency << 2 | channelCount >> 2,
-					(channelCount & 3) << 6 | size >> 11, size >> 3, (size & 7) << 5 | 0x1f, 0xfc], staged);
-				staged += ADTS_HEADER_BYTES;
-			}
+			staging.set([0xff, 0xf1, 0x40 | frequency << 2 | channelCount >> 2,
+				(channelCount & 3) << 6 | size >> 11, size >> 3, (size & 7) << 5 | 0x1f, 0xfc], staged);
+			staged += ADTS_HEADER_BYTES;
 			staging.set(packet.data, staged);
 			staged += packet.byteLength;
 		}
 		const leadingFrames = Math.max(0, -firstFrame);
 		if (declaredRatio === 2) {
-			const presentationEnd = await readIsoAudioPresentationEnd(new Blob([Uint8Array.from(inputBytes)]), track.id, signal);
+			const source = inputBytes.buffer instanceof ArrayBuffer
+				? new Uint8Array(inputBytes.buffer, inputBytes.byteOffset, inputBytes.byteLength) : Uint8Array.from(inputBytes);
+			const presentationEnd = await readIsoAudioPresentationEnd(new Blob([source]), track.id, signal);
 			if (presentationEnd !== null) endFrame = Math.min(endFrame, Math.round(presentationEnd * sampleRate));
 		}
 		const frameCount = endFrame - Math.max(0, firstFrame);
@@ -104,19 +105,49 @@ export async function writeFdkAdts(inputBytes: Uint8Array, adtsPath: string, max
 		return null;
 	} finally {
 		input.dispose();
-		await file.close();
 	}
+}
+
+function inspectRawAdts(bytes: Uint8Array, maximumPcmBytes: number): DecodePlan | null {
+	const profile = bytes[2]! >>> 6;
+	const frequency = (bytes[2]! >>> 2) & 15;
+	const channelCount = (bytes[2]! & 1) * 4 + (bytes[3]! >>> 6);
+	const sampleRate = AAC_RATES[frequency];
+	if (profile !== 1 || !sampleRate || !supportsFdkAacGeometry(sampleRate, channelCount)) return null;
+	const format = bytes[2]! & 0xfd;
+	const channelBits = bytes[3]! & 0xc0;
+	const mpegId = bytes[1]! & 8;
+	let frameCount = 0;
+	for (let offset = 0; offset < bytes.length;) {
+		if (bytes.length - offset < ADTS_HEADER_BYTES || bytes[offset] !== 0xff
+			|| (bytes[offset + 1]! & 0xfe) !== (0xf0 | mpegId) || (bytes[offset + 2]! & 0xfd) !== format
+			|| (bytes[offset + 3]! & 0xc0) !== channelBits || (bytes[offset + 6]! & 3) !== 0) return null;
+		const length = ((bytes[offset + 3]! & 3) << 11) | (bytes[offset + 4]! << 3) | (bytes[offset + 5]! >>> 5);
+		const header = adtsHeaderLength(bytes[offset + 1]!);
+		if (length <= header || length > bytes.length - offset) return null;
+		frameCount += AAC_PACKET_FRAMES;
+		if (frameCount * channelCount * 4 > maximumPcmBytes) return null;
+		offset += length;
+	}
+	const maximumRatio = channelCount <= 2 && AAC_RATES.some(rate => rate === sampleRate * 2) ? 2 : 1;
+	return { sampleRate, channelCount, coreRate: sampleRate, declaredRatio: 1, maximumRatio,
+		leadingFrames: 0, decodedFrames: frameCount, frameCount };
+}
+
+function adtsHeaderLength(flags: number): number {
+	return ADTS_HEADER_BYTES + ((flags & 1) === 0 ? 2 : 0);
 }
 
 /** Write AAC priming as an MP4 edit, and remove trailing padding from the presentation duration. */
 export async function muxFdkAac(adtsPath: string, outputPath: string, geometry: Geometry,
 	frameCount: number, delay: number, maximumBytes: number, he: boolean, signal?: AbortSignal): Promise<void> {
+	signal?.throwIfAborted();
 	const { sampleRate, channelCount } = geometry;
 	const ratio = he ? 2 : 1;
 	const packetFrames = AAC_PACKET_FRAMES * ratio;
 	const mediaFrames = Math.ceil(frameCount / ratio) * ratio;
 	const input = new Input({ formats: [ADTS], source: new FilePathSource(adtsPath, { maxCacheSize: 256 * 1024 }) });
-	const file = await open(outputPath, 'wx', 0o600);
+	await using file = await open(outputPath, 'wx', 0o600);
 	const writable = new WritableStream<import('mediabunny').StreamTargetChunk>({
 		async write({ data, position }) {
 			signal?.throwIfAborted();
@@ -139,6 +170,7 @@ export async function muxFdkAac(adtsPath: string, outputPath: string, geometry: 
 			description: heAacAudioSpecificConfig(sampleRate, channelCount) } : config;
 		await output.start();
 		let encodedFrames = 0;
+		let adtsBytes = 0;
 		for await (const packet of new EncodedPacketSink(track).packets()) {
 			signal?.throwIfAborted();
 			const frame = encodedFrames - delay;
@@ -147,11 +179,13 @@ export async function muxFdkAac(adtsPath: string, outputPath: string, geometry: 
 			}
 			const duration = Math.min(packetFrames, mediaFrames - frame);
 			// An explicit ASC makes the MP4 muxer expect raw access units.
-			const data = he ? packet.data.subarray(7) : packet.data;
+			const data = he ? packet.data.subarray(adtsHeaderLength(packet.data[1]!)) : packet.data;
 			await source.add(new EncodedPacket(data, 'key', frame / sampleRate, duration / sampleRate),
 				encodedFrames === 0 ? { decoderConfig } : undefined);
 			encodedFrames += packetFrames;
+			adtsBytes += packet.byteLength;
 		}
+		if (adtsBytes !== (await stat(adtsPath)).size) throw new Error('The FDK AAC output has unexpected packets.');
 		if (encodedFrames !== Math.ceil((delay + frameCount) / packetFrames) * packetFrames) {
 			throw new Error('The FDK AAC output does not cover the PCM source.');
 		}
@@ -162,7 +196,6 @@ export async function muxFdkAac(adtsPath: string, outputPath: string, geometry: 
 		throw error;
 	} finally {
 		input.dispose();
-		await file.close();
 	}
 }
 
