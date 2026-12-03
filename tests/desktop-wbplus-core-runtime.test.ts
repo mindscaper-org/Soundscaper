@@ -5,6 +5,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { deriveDesktopAudioCodecOperation } from '../desktop/desktop-audio-codec-broker.ts';
 import { createDesktopAudioCodecRuntimeComposition } from '../desktop/desktop-audio-codec-runtime-composition.ts';
 import { ReadCapabilityStore } from '../desktop/file-capabilities.js';
 import { registerSelectedReadCapability } from '../desktop/read-selection-service.js';
@@ -15,6 +16,10 @@ import { identifyDesktopAudioInput } from '../src/common/editor/desktop-audio-in
 import { isImportFileName } from '../src/common/editor/import-file-extensions.ts';
 
 const executable = process.env.SCAPE_TEST_WBPLUS_RUST;
+const coreRequest = {
+	operation: 'audio-decode', format: 'amr-wbplus-core', input: rawCore(),
+	sampleRate: null, channelCount: null, settings: { sampleFormat: 'f32le' }, maximumOutputBytes: 4096,
+} as const;
 
 function rawCore(mode = 16, packetSize = 28): Uint8Array<ArrayBuffer> {
 	const bytes = new Uint8Array(4 * packetSize);
@@ -63,6 +68,36 @@ test('grants a selected AMR-WB+ source the normal owner-bound range capability',
 	assert.equal(await store.release(descriptor.id, { owner }), true);
 });
 
+test('the local AMR-WB+ provider rejects a non-executable decoder file', { skip: process.platform === 'win32' }, async context => {
+	const root = await mkdtemp(join(tmpdir(), 'scape-wbplus-permission-'));
+	context.after(async () => { await rm(root, { force: true, recursive: true }); });
+	const path = join(root, 'decoder');
+	await writeFile(path, '#!/bin/sh\nexit 0\n', { mode: 0o600 });
+	assert.equal(await loadWbPlusCoreRuntime({ executable: path, scratchRoot: root }), null);
+});
+
+test('the local AMR-WB+ provider classifies and discards nonfinite decoder output', { skip: process.platform === 'win32' }, async context => {
+	const root = await mkdtemp(join(tmpdir(), 'scape-wbplus-nonfinite-'));
+	context.after(async () => { await rm(root, { force: true, recursive: true }); });
+	const path = join(root, 'decoder');
+	await writeFile(path, [
+		'#!/bin/sh',
+		'printf \'\\000\\000\\300\\177\' > "$3"',
+		'index=1',
+		'while [ "$index" -lt 1024 ]; do',
+		'  printf \'\\000\\000\\000\\000\'',
+		'  index=$((index + 1))',
+		'done >> "$3"',
+		'',
+	].join('\n'), { mode: 0o700 });
+	const runtime = await loadWbPlusCoreRuntime({ executable: path, scratchRoot: root });
+	assert.ok(runtime);
+	assert.deepEqual(await runtime.execute(coreRequest, { operation: deriveDesktopAudioCodecOperation(coreRequest) }), {
+		status: 'failed', reason: 'result-failed', detail: 'The AMR-WB+ PCM contains nonfinite samples.',
+	});
+	assert.deepEqual(await readdir(root), ['decoder']);
+});
+
 test('decodes AMR-WB+ through the desktop broker, bounds output, and cleans scratch files', { skip: !executable }, async () => {
 	assert.ok(executable);
 	const root = await mkdtemp(join(tmpdir(), 'scape-wbplus-core-'));
@@ -73,10 +108,7 @@ test('decodes AMR-WB+ through the desktop broker, bounds output, and cleans scra
 			target: 'linux-x64', scratchRoot: root, bundledWbPlusRuntime: wbplus,
 			externalFfmpegPreferences: { admission: () => null, invalidateAdmission: () => Promise.reject(new Error('Unexpected FFmpeg invalidation.')) },
 		});
-		const request = {
-			operation: 'audio-decode', format: 'amr-wbplus-core', input: rawCore(),
-			sampleRate: null, channelCount: null, settings: { sampleFormat: 'f32le' }, maximumOutputBytes: 4096,
-		} as const;
+		const request = coreRequest;
 		const options = { signal: new AbortController().signal };
 		const result = await service.execute(request, options);
 		assert.equal(result.operation, 'audio-decode');

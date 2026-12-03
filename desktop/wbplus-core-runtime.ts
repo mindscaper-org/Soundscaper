@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { execFile } from 'node:child_process';
+import { constants as fsConstants } from 'node:fs';
+import { access } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { readBoundedRegularFile } from './bounded-regular-file.ts';
@@ -57,16 +59,21 @@ export async function loadWbPlusCoreRuntime(options: Readonly<{
 					if (await executableDigest(executable).catch(() => null) !== digest) {
 						return failed('security-failed', 'The local AMR-WB+ decoder changed during import.');
 					}
-					const output = await readBoundedRegularFile(outputPath, request.maximumOutputBytes);
+					const output = await readBoundedRegularFile(outputPath, request.maximumOutputBytes, { signal });
 					if (output.status !== 'available' || output.bytes.byteLength % SUPERFRAME_BYTES !== 0) {
 						return failed('result-failed', 'The AMR-WB+ decoder returned invalid PCM.');
 					}
-					assertFiniteFloat32Pcm(output.bytes, () => new Error('The AMR-WB+ PCM contains nonfinite samples.'));
+					try {
+						assertFiniteFloat32Pcm(output.bytes, () => new Error('The AMR-WB+ PCM contains nonfinite samples.'));
+					} catch {
+						return failed('result-failed', 'The AMR-WB+ PCM contains nonfinite samples.');
+					}
 					return Object.freeze({ status: 'executed', output: output.bytes, decodedGeometry: Object.freeze({
 						sampleRate: CORE_RATE, channelCount: 1, frameCount: output.bytes.byteLength / Float32Array.BYTES_PER_ELEMENT,
 					}) });
 				},
-				failed: () => failed('execution-failed', 'The local AMR-WB+ decode failed.'),
+				failed: () => signal?.aborted ? failed('cancelled', 'AMR-WB+ import was cancelled.')
+					: failed('execution-failed', 'The local AMR-WB+ decode failed.'),
 				cleanupFailed: () => failed('execution-failed', 'Could not remove the AMR-WB+ decoder scratch files.'),
 			}), { signal, refused: reason => failed(reason === 'busy' ? 'unavailable' : 'cancelled', `AMR-WB+ import is ${reason}.`) });
 		},
@@ -85,8 +92,9 @@ async function runDecoder(executable: string, args: readonly string[], directory
 	finally { await closed; }
 }
 
-function executableDigest(path: string): Promise<string> {
-	return sha256ExternalFfmpegRegularFile(path, { notRegularFile: () => new Error('The local decoder is not a regular file.') });
+async function executableDigest(path: string): Promise<string> {
+	await access(path, fsConstants.X_OK);
+	return await sha256ExternalFfmpegRegularFile(path, { notRegularFile: () => new Error('The local decoder is not a regular file.') });
 }
 
 function failed(
