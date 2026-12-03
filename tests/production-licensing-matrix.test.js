@@ -162,6 +162,10 @@ test('runtime provenance entries and distribution checks fail closed without cla
 	assert.equal(checks.size, matrix.distributionChecks.length, 'distribution check IDs must be unique');
 	assert.equal(checks.get('desktop-notice-delivery').status, 'implemented');
 	assert.equal(checks.get('desktop-bundled-codec-corresponding-source').status, 'implemented');
+	assert.equal(checks.get('libsndfile-web-corresponding-source').status, 'implemented');
+	const sndfilePin = await readJson(new URL('../src/common/editor/sndfile/source-manifest.json', import.meta.url));
+	assert.equal(provenance.get('libsndfile-1-2-2-browser-wasm').sha256, sndfilePin.files['sndfile-codec.wasm'].sha256);
+	assert.equal(provenance.get('libsndfile-1-2-2-browser-wasm').byteLength, sndfilePin.files['sndfile-codec.wasm'].byteLength);
 	assert.equal(checks.get('web-bundled-codec-corresponding-source').status, 'blocked');
 	assert.equal(checks.get('ffmpeg-runtime-manifest-integrity').status, 'implemented');
 	assert.equal(checks.get('web-notice-delivery').status, 'blocked');

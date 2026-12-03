@@ -10,7 +10,7 @@
 	"distributionSurfaces": [
 		{
 			"id": "web-pages-bundle",
-			"description": "Vite application JavaScript, CSS, fonts, workers, and repository-owned WebAssembly deployed to Cloudflare Pages, including eight exact reviewed FLAC, Opus, Vorbis, WavPack, mpg123, LAME, TwoLAME, and WMA codec payloads imported by the browser codec composition.",
+			"description": "Vite application JavaScript, CSS, fonts, workers, and repository-owned WebAssembly deployed to Cloudflare Pages, including eight exact reviewed FLAC, Opus, Vorbis, WavPack, mpg123, LAME, TwoLAME, and WMA codec payloads imported by the browser codec composition. The separate pinned libsndfile WASM and loader are used for linear PCM import.",
 			"artifactStatus": "distributed",
 			"noticeDeliveryStatus": "blocked",
 			"evidence": ["vite.config.mjs", "src/common/editor/browser-dedicated-audio-codec.ts", "public/_headers"]
@@ -483,6 +483,17 @@
 			"status": "documented",
 			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
 			"evidence": ["src/common/editor/parametric-eq/source-manifest.json", "src/common/editor/parametric-eq/NOTICE.md", "scripts/audit-parametric-eq-wasm.mjs", "scripts/lib/wasm-binary-inspection.mjs"]
+		},
+		{
+			"id": "libsndfile-1-2-2-browser-wasm",
+			"status": "documented",
+			"artifactSurfaces": ["web-pages-bundle"],
+			"upstream": "libsndfile 1.2.2 with the upstream WAV cue-label fix backported",
+			"license": "LGPL-2.1-or-later",
+			"byteLength": 470930,
+			"sha256": "5e54ff65cc95ed702a743e177abafca09a15b3ea1a517d40439d53562d573905",
+			"providerRole": "linear-pcm-import",
+			"evidence": ["src/common/editor/sndfile/source-manifest.json", "src/common/editor/sndfile/NOTICE.md", "scripts/audit-sndfile-wasm.mjs", "scripts/lib/sndfile-wasm-corresponding-source.mjs"]
 		},
 		{
 			"id": "flac-1-5-0-desktop-wasm",
@@ -1167,6 +1178,13 @@
 			"scope": "exact-ffmpeg-9.0.3-wma-only-webassembly-payload",
 			"verification": "The web deployment stages a corresponding-source ZIP at the exact WASM digest route with the signed FFmpeg source, WMA wrapper, source manifest, build recipe and license notices. The general-purpose FFmpeg Web runtime remains outside this admission.",
 			"evidence": ["src/common/editor/wma/source-manifest.json", "src/common/editor/wma/NOTICE.md", "scripts/audit-wma-wasm.mjs", "scripts/stage-web-codec-corresponding-source.mjs", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
+			"id": "libsndfile-web-corresponding-source",
+			"status": "implemented",
+			"scope": "exact-libsndfile-linear-pcm-webassembly-decoder",
+			"verification": "Pages stages the verified upstream archive, frontend source, backport, rebuild recipe and licenses at the WASM digest route linked from About.",
+			"evidence": ["src/common/editor/sndfile/source-manifest.json", "src/common/editor/sndfile/NOTICE.md", "scripts/lib/sndfile-wasm-corresponding-source.mjs", "src/common/editor/ui/dialogs/AboutDialog.tsx"]
 		},
 		{
 			"id": "web-bundled-codec-corresponding-source",

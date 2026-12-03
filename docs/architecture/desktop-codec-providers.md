@@ -147,12 +147,15 @@ second audio option. The picture path produces H.264 with WebCodecs or with a
 verified picture-only external FFmpeg operation. Mediabunny muxes the picture
 and exact audio packets and records the presented audio interval in an edit list.
 
-Desktop uses the standalone libsndfile helper to decode linear PCM and
-floating-point files. The helper admits the sample encoding from the container
-and returns bounded, interleaved float PCM. The project importer still owns the
-original-file attribution, WAV and AIFF markers, and broadcast or ADM metadata.
-Web imports use the existing readers. Compressed audio keeps its dedicated
-backends, including libFLAC, libopus, libvorbis, and the G.711 paths.
+File Import decodes linear PCM and floating-point files through libsndfile.
+Desktop runs the standalone helper and the browser starts a dedicated WASM
+worker on demand. The worker verifies its WASM payload and reads the selected
+file in bounded ranges. Both providers admit the sample encoding from the
+container before returning PCM. BW64 reads through the maintained incremental
+reader on both platforms. The project importer owns original-file attribution,
+WAV and AIFF markers, and broadcast or ADM metadata. Existing readers also
+cover PCM inputs that libsndfile declines. Compressed audio keeps its dedicated
+backends, including libFLAC, libopus, libvorbis, and G.711.
 
 Open **Tools > Import raw data**, select **Dialogic VOX ADPCM**, and set the
 recording's sample rate. The default is 8 kHz. Set 6 kHz explicitly for a 6 kHz

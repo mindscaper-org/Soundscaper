@@ -11,6 +11,7 @@ import { readBundledCodecSourceInput } from './lib/bundled-codec-source-input.mj
 import { stageAmrCorrespondingSource } from './lib/amr-corresponding-source.mjs';
 import { webBuildProductId } from './lib/product-web-routing.mjs';
 import { stageLegacyAudioCorrespondingSource } from './lib/legacy-audio-corresponding-source.mjs';
+import { stageSndfileWasmCorrespondingSource } from './lib/sndfile-wasm-corresponding-source.mjs';
 import { stageWmvCorrespondingSource } from './lib/wmv-corresponding-source.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -50,6 +51,8 @@ const audioOutput = await stageLegacyAudioCorrespondingSource({ repositoryRoot, 
 process.stdout.write(`Staged built-in audio corresponding source in ${audioOutput}.\n`);
 const amrOutput = await stageAmrCorrespondingSource({ repositoryRoot, rendererRoot, source, applicationVersion: version });
 process.stdout.write(`Staged AMR corresponding source in ${amrOutput}.\n`);
+const sndfileOutput = await stageSndfileWasmCorrespondingSource({ repositoryRoot, rendererRoot });
+process.stdout.write(`Staged libsndfile WASM corresponding source in ${sndfileOutput}.\n`);
 if (productId === 'framescaper') {
 	const wmvOutput = await stageWmvCorrespondingSource({ repositoryRoot, rendererRoot });
 	process.stdout.write(`Staged WMV corresponding source in ${wmvOutput}.\n`);

@@ -2036,6 +2036,11 @@ validators, and dedicated-worker termination fence this browser surface.
 WebCodecs supplies admitted AAC/H.264/VP9 primitives and Mediabunny supplies
 complete M4A, MP4, and WebM container generation.
 
+Linear PCM import uses a separate worker that authenticates its libsndfile
+WASM before instantiation. The worker reads bounded pages of the selected
+file, transfers one planar packet per renderer request, and terminates on
+cancellation. The maintained incremental reader owns BW64.
+
 The production browser admits FFmpeg code through a pinned WMA and ASF
 WebAssembly module. Framescaper also authenticates a dedicated encode-only WMV
 payload in a cancellable worker. It accepts bounded RGBA and PCM and verifies

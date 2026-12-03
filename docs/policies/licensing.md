@@ -310,6 +310,11 @@ LGPL-2.1-or-later license, the pinned library archive, frontend source, and WAV 
 patch in `licenses/sndfile/`. The desktop audio scratch service admits linear
 PCM import and export profiles and explicit Dialogic VOX decode.
 
+The browser PCM import worker uses a separately pinned libsndfile WASM and
+loader. The Pages build stages its complete corresponding-source archive,
+including the upstream archive, patch, rebuild recipe and licenses. The web
+About dialog links to that archive.
+
 Ten exact compressed-audio WebAssembly providers are supported on Linux x64,
 Linux ARM64, macOS ARM64, Windows x64, and Windows ARM64, never macOS x64:
 libFLAC 1.5.0 for signed-24-bit FLAC encode/decode; libopus 1.6.1 plus libogg

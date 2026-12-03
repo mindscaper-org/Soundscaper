@@ -23,6 +23,7 @@ export const ABOUT_DIALOG_COPY_BY_LOCALE = Object.freeze({
 		licenseWarranty: 'This program is distributed without any warranty, including the implied warranties of merchantability or fitness for a particular purpose.',
 		fullLicense: 'Read the full license',
 		thirdPartyNotices: 'Third-party notices',
+		libsndfileSource: 'libsndfile source and license',
 		modulesDescription: 'These editor modules are enabled in this build. Optional engines and plug-ins load when their features are used.',
 		project: 'Projects and media library',
 		timeline: 'Timeline editor',

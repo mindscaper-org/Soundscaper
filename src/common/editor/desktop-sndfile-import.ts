@@ -5,50 +5,12 @@ import {
 	DESKTOP_AUDIO_STREAM_MAXIMUM_PCM_BYTES, DESKTOP_SNDFILE_PCM_HEADER_BYTES, type DesktopAudioStreamCommand,
 } from '../../../desktop/desktop-audio-stream-contract.ts';
 import { raceAbortablePromise, raceAbortableRead } from '../foundation/abort-race.ts';
-import type { StreamedAudioImportStreamOptions } from './browser-streamed-audio-import.ts';
+import { sndfilePcmContainerMimeType, type SndfilePcmImport } from './sndfile-pcm-input.ts';
 import type { DesktopAudioStreamCommandBridge } from './desktop-audio-stream-encoder.ts';
-
-export interface DesktopSndfileImport {
-	readonly sampleRate: number;
-	readonly channelCount: number;
-	readonly frameCount: number;
-	readonly mimeType: string;
-	stream(options: StreamedAudioImportStreamOptions): Promise<void>;
-	dispose(): Promise<void>;
-}
-
-const PCM_CONTAINER_MIME_TYPES: Readonly<Record<string, string>> = {
-	'.snd': 'audio/basic', 'dns.': 'audio/basic', 'fap ': 'audio/x-paris', ' paf': 'audio/x-paris',
-	NIST: 'audio/x-nist', Crea: 'audio/x-voc', riff: 'audio/x-wave64', caff: 'audio/x-caf',
-	MATL: 'application/x-matlab-data', PVF1: 'audio/x-pvf', '2BIT': 'audio/x-avr',
-	Diam: 'audio/x-dwd', LM89: 'audio/x-txw', '53\0\0': 'audio/x-txw',
-};
-
-// Probe self-identifying audio containers that can carry linear PCM. The native
-// helper checks the actual sample encoding before reading any frames.
-function pcmContainerMimeType(bytes: Uint8Array, byteLength: number): string | null {
-	const magic = String.fromCharCode(...bytes.subarray(0, 4));
-	const form = String.fromCharCode(...bytes.subarray(8, 12));
-	if (magic === 'FORM') {
-		if (form === 'AIFF' || form === 'AIFC') return 'audio/aiff';
-		if (form === '8SVX' || form === '16SV') return 'audio/x-svx';
-	}
-	if (form === 'WAVE' && ['RIFF', 'RIFX', 'RF64', 'BW64'].includes(magic)) return 'audio/wav';
-	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	const big = view.getUint32(0);
-	const little = view.getUint32(0, true);
-	if ((big & 0xfffff8ff) === 0x64a30000 || (little & 0xfffff8ff) === 0x64a30000) return 'audio/x-ircam';
-	if (view.getUint32(8) === 0x00020000 && big * 2 + 12 === byteLength) return 'audio/x-htk';
-	if ((view.getUint32(4) === 1 && view.getUint32(8) === 1 && big === 1000)
-		|| (view.getUint32(4, true) === 1 && view.getUint32(8, true) === 1 && little === 0)) return 'application/x-matlab-data';
-	if (((big & 0xffff80ff) >>> 0) === 0xf07e0001) return 'audio/x-midi-sample-dump';
-	if (big >>> 16 === 0x0104) return 'audio/x-mpc2k';
-	return Object.hasOwn(PCM_CONTAINER_MIME_TYPES, magic) ? PCM_CONTAINER_MIME_TYPES[magic]! : null;
-}
 
 export async function openDesktopSndfileImport(
 	file: Blob, send: DesktopAudioStreamCommandBridge, signal: AbortSignal,
-): Promise<DesktopSndfileImport | null> {
+): Promise<SndfilePcmImport | null> {
 	if (!Number.isSafeInteger(file.size) || file.size < 12 || file.size > DESKTOP_AUDIO_STREAM_MAXIMUM_PCM_BYTES) return null;
 	const active = async (command: DesktopAudioStreamCommand) => await raceAbortableRead(() => send(command), signal);
 	const readSource = async (start: number, end: number) => {
@@ -56,7 +18,7 @@ export async function openDesktopSndfileImport(
 		if (bytes.byteLength !== end - start) throw new Error('The PCM original changed while staging.');
 		return bytes;
 	};
-	const mimeType = pcmContainerMimeType(await readSource(0, 12), file.size);
+	const mimeType = sndfilePcmContainerMimeType(await readSource(0, 12), file.size);
 	if (!mimeType) return null;
 	const maximumOutputBytes = Math.min(file.size * 4, DESKTOP_AUDIO_STREAM_MAXIMUM_PCM_BYTES) + DESKTOP_SNDFILE_PCM_HEADER_BYTES;
 	const beginning = Promise.resolve(send({ type: 'begin-sndfile-decode', plan: {
@@ -99,7 +61,7 @@ export async function openDesktopSndfileImport(
 			|| byteLength > maximumOutputBytes) throw new Error('The native PCM geometry is invalid.');
 		published = true;
 		return Object.freeze({ sampleRate, channelCount, frameCount, mimeType, dispose,
-			async stream(options: StreamedAudioImportStreamOptions) {
+			async stream(options: Parameters<SndfilePcmImport['stream']>[0]) {
 				if (!Number.isSafeInteger(options.chunkFrames) || options.chunkFrames < 1) throw new RangeError('PCM chunk size must be a positive frame count.');
 				const packetFrames = Math.floor(DESKTOP_AUDIO_STREAM_MAXIMUM_PACKET_BYTES / frameBytes);
 				const assertCurrent = () => { signal.throwIfAborted(); options.signal?.throwIfAborted(); options.assertCurrent?.(); };

@@ -6,7 +6,7 @@ import test from 'node:test';
 import { encodeAiff } from '../src/common/editor/aiff.js';
 import { maintainedAiffMimeType } from '../src/common/editor/controller/import/internal/aiff-file-identity.ts';
 import { admitChangedContentAudioCandidate } from '../src/common/editor/controller/import/internal/linked-media/audio-relink-probe.ts';
-import { inspectDesktopStandalonePcm } from '../src/common/editor/controller/import/internal/desktop-standalone-pcm-import.ts';
+import { prepareStandalonePcm } from '../src/common/editor/controller/import/internal/standalone-pcm-import.ts';
 import { createIncrementalPcmImporter } from '../src/common/editor/controller/import/internal/incremental-wav-import-service.ts';
 import { createLinkedAudioImportAdmission } from '../src/common/editor/controller/import/internal/linked-media/linked-audio-import-admission.ts';
 import { createLinkedPcmImporter } from '../src/common/editor/controller/import/internal/linked-media/linked-wav-import-service.ts';
@@ -27,41 +27,41 @@ test('maintained AIFF identity canonicalises the platform MIME spellings a picke
 	assert.equal(maintainedAiffMimeType(null), null);
 });
 
-test('desktop standalone import reads a platform-typed AIFF on the maintained PCM reader', async () => {
+test('desktop standalone import retains AIFF geometry when the codec bridge is unavailable', async () => {
 	const codecRuntime = { [DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER]: true as const };
 	const file = new File([aiffBytes()], 'linux.aiff', { type: 'audio/x-aiff' });
 
-	const descriptor = await inspectDesktopStandalonePcm(file, codecRuntime, null) as Readonly<{
+	const descriptor = (await prepareStandalonePcm(file, codecRuntime, null)).descriptor as Readonly<{
 		container: string;
 		frameCount: number;
 		channelCount: number;
 		sampleRate: number;
 	}> | null;
 
-	assert.ok(descriptor, 'a platform-typed AIFF must stay on the bounded first-party reader');
+	assert.ok(descriptor, 'a platform-typed AIFF retains a PCM descriptor');
 	assert.equal(descriptor.container, 'aiff');
 	assert.equal(descriptor.frameCount, 5);
 	assert.equal(descriptor.channelCount, 2);
 	assert.equal(descriptor.sampleRate, 48_000);
 	assert.equal(
-		await inspectDesktopStandalonePcm(
+		(await prepareStandalonePcm(
 			new File([aiffBytes()], 'compressed.aiff', { type: 'audio/mpeg' }),
 			codecRuntime,
 			null,
-		),
+		)).descriptor,
 		null,
 	);
 });
 
 test('browser import admits AIFF without requiring desktop main audio', async () => {
-	const descriptor = await inspectDesktopStandalonePcm(
+	const descriptor = (await prepareStandalonePcm(
 		new File([aiffBytes()], 'browser.aiff', { type: 'audio/aiff' }), {}, null,
-	) as { container: string; frameCount: number; channelCount: number } | null;
+	)).descriptor as { container: string; frameCount: number; channelCount: number } | null;
 	assert.ok(descriptor);
 	assert.equal(descriptor.container, 'aiff');
 	assert.equal(descriptor.frameCount, 5);
 	assert.equal(descriptor.channelCount, 2);
-	assert.equal(await inspectDesktopStandalonePcm({}, {}, { container: 'wav' }), null);
+	assert.deepEqual(await prepareStandalonePcm({}, {}, { container: 'wav' }), { descriptor: { container: 'wav' }, decoder: null });
 });
 
 test('incremental PCM import stores the canonical AIFF MIME type for a platform-typed file', async () => {

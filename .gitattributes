@@ -65,6 +65,9 @@ patches/**/*.patch text eol=lf
 /scripts/build-legacy-audio-wasm.mjs text eol=lf
 /scripts/lib/bundled-codec-source-input.mjs text eol=lf
 /scripts/lib/legacy-audio-source.mjs text eol=lf
+# Preserve the generated libsndfile loader and the upstream license verbatim.
+/src/common/editor/sndfile/native/sndfile-codec.mjs -text whitespace=-blank-at-eol
+/src/common/editor/sndfile/COPYING -text whitespace=-blank-at-eol,-blank-at-eof
 /src/common/editor/wmv/native/** text eol=lf
 /src/common/editor/wmv/licenses/LIBVPX.txt whitespace=-blank-at-eof
 /src/common/editor/wmv/wmv-payload-evidence.ts text eol=lf

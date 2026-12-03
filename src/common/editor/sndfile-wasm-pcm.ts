@@ -23,7 +23,7 @@ export type SndfileWasmFactory = (options: Readonly<{
 
 export interface SndfileWasmPcmSession {
 	readonly geometry: Readonly<{ sampleRate: number; channelCount: number; frameCount: number }>;
-	read(): Float32Array<ArrayBuffer>[] | null;
+	read(chunkFrames?: number): Float32Array<ArrayBuffer>[] | null;
 	close(): void;
 }
 
@@ -61,11 +61,8 @@ export async function createSndfileWasmPcmDecoder(createModule: SndfileWasmFacto
 	} });
 
 	return Object.freeze({
-		open(file: Blob, chunkFrames = AUDIO_PACKET_FRAMES): SndfileWasmPcmSession {
+		open(file: Blob): SndfileWasmPcmSession {
 			if (source) throw new Error('A libsndfile source is already open.');
-			if (!Number.isSafeInteger(chunkFrames) || chunkFrames < 1 || chunkFrames > AUDIO_PACKET_FRAMES) {
-				throw new RangeError('The PCM packet frame count is outside its bound.');
-			}
 			source = file;
 			let closed = false;
 			const close = () => {
@@ -83,7 +80,10 @@ export async function createSndfileWasmPcmDecoder(createModule: SndfileWasmFacto
 					|| sampleRate < 1) throw new Error('libsndfile returned invalid PCM geometry.');
 				let position = 0;
 				return Object.freeze({ geometry: Object.freeze({ sampleRate, channelCount, frameCount }), close,
-					read() {
+					read(chunkFrames = AUDIO_PACKET_FRAMES) {
+						if (!Number.isSafeInteger(chunkFrames) || chunkFrames < 1 || chunkFrames > AUDIO_PACKET_FRAMES) {
+							throw new RangeError('The PCM packet frame count is outside its bound.');
+						}
 						if (closed) throw new Error('The libsndfile session is closed.');
 						const frames = Math.min(chunkFrames, frameCount - position);
 						if (frames === 0) return null;

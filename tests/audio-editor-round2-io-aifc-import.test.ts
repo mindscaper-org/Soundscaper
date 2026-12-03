@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { createAiffBlobPcmChunkReader } from '../src/common/editor/aiff-pcm-chunk-reader.ts';
-import { inspectDesktopStandalonePcm } from '../src/common/editor/controller/import/internal/desktop-standalone-pcm-import.ts';
+import { prepareStandalonePcm } from '../src/common/editor/controller/import/internal/standalone-pcm-import.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
@@ -20,7 +20,7 @@ for (const extension of ['aif', 'aifc']) test(`ordinary uncompressed AIFF-C ${ex
 	const encoded = await readFile(new URL('./fixtures/python-uncompressed.aif.base64', import.meta.url), 'ascii');
 	const bytes = Buffer.from(encoded, 'base64');
 	const file = new File([bytes], `ordinary-tone.${extension}`, { type: 'audio/x-aiff' });
-	const descriptor = await inspectDesktopStandalonePcm(file, {}, null);
+	const descriptor = (await prepareStandalonePcm(file, {}, null)).descriptor;
 	assert.ok(descriptor, 'both ordinary AIFF-C suffixes use the bounded reader');
 	const reader = createAiffBlobPcmChunkReader(file, { descriptor, chunkFrames: 97 });
 	assert.equal(reader.descriptor.container, 'aifc');

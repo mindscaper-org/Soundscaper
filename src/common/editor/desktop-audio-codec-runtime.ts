@@ -36,7 +36,7 @@ import type { DesktopAudioStreamCommandBridge } from './desktop-audio-stream-enc
 import { createDesktopAudioImportMethods } from './desktop-audio-import-methods.ts';
 import { DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER } from './desktop-main-audio-codec-runtime-marker.ts';
 import type { FileSizeWarningOptions } from './controller/shared/file-size-warning.ts';
-import type { DesktopSndfileImport } from './desktop-sndfile-import.ts';
+import type { SndfilePcmImport } from './sndfile-pcm-input.ts';
 import type { StreamedAudioImportSession } from './browser-streamed-audio-import.ts';
 import type { EmbeddedExportChapter } from './export-embedded-chapters.ts';
 export interface DesktopAudioCodecRendererBridge {
@@ -87,7 +87,7 @@ export interface DesktopAudioCodecRuntime {
 		file: Blob, format: string, sink: FfmpegOutputSink<Output>, settings?: DesktopAudioCodecRuntimeSettings,
 	): Promise<DesktopAudioCodecStreamResult<Output>>;
 	preparePcmStream(geometry: DesktopPcmStreamGeometry, format: string, settings?: DesktopAudioCodecRuntimeSettings): Promise<PreparedDesktopPcmStream | null>;
-	openSndfileImport?(file: Blob, signal?: AbortSignal): Promise<DesktopSndfileImport | null>;
+	openSndfileImport?(file: Blob, signal?: AbortSignal): Promise<SndfilePcmImport | null>;
 	openWmaImport?(file: Blob, signal?: AbortSignal): Promise<StreamedAudioImportSession>;
 	decode(file: Blob | ArrayBuffer | ArrayBufferView,
 		settings?: DesktopAudioCodecRuntimeSettings): Promise<DesktopAudioCodecDecodedResult>;

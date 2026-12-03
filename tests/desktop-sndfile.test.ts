@@ -70,6 +70,14 @@ test('a late native VOX lease is released after renderer cancellation', async ()
 	assert.deepEqual(commands, ['begin-vox-decode', 'delete']);
 });
 
+test('a BW64 container never acquires the native PCM decoder, regardless of its name', async () => {
+	const bw64 = encodeWav([Float32Array.of(0.25, -0.5)], { container: 'bw64', bitDepth: 24 });
+	const result = await openDesktopSndfileImport(new File([Uint8Array.from(bw64)], 'recorder.wav'), async () => {
+		assert.fail('BW64 belongs to the maintained PCM reader.');
+	}, new AbortController().signal);
+	assert.equal(result, null);
+});
+
 const executable = process.env.SOUNDSCAPER_TEST_SNDFILE_TOOL;
 test('native scratch decodes VOX and linear PCM and declines compressed audio', {
 	skip: executable ? false : 'Set SOUNDSCAPER_TEST_SNDFILE_TOOL to the native build output',
@@ -183,20 +191,26 @@ test('native scratch decodes VOX and linear PCM and declines compressed audio', 
 				},
 			});
 			const expected = new Float32Array(4800).fill(0.25);
-			const bw64 = encodeWav([expected], { container: 'bw64', sampleRate: 48_000, bitDepth: 16,
-				dither: false, bext: { description: 'Recorder original' }, markers: [{ sampleOffset: 1200, label: 'Sync' }],
-			});
-			type FixtureRuntime = NonNullable<Parameters<typeof importAndReopenAudio>[2]>['codecRuntime'];
-			const { channels, project } = await importAndReopenAudio(context,
-				new File([Uint8Array.from(bw64)], 'recorder.bw64', { type: 'audio/wav' }), {
-					desktop: true, codecRuntime: codecRuntime as unknown as FixtureRuntime,
+			for (const [container, extension] of [['bw64', 'bw64'], ['auto', 'wav']] as const) {
+				commands.length = 0;
+				const bytes = encodeWav([expected], { container, sampleRate: 48_000, bitDepth: 16,
+					dither: false, bext: { description: 'Recorder original' }, markers: [{ sampleOffset: 1200, label: 'Sync' }],
 				});
-			assert.deepEqual(channels, [expected]);
-			assert.equal(project.metadata.bext?.description, 'Recorder original');
-			assert.deepEqual(project.timelineAnnotations.map(marker => marker.name), ['Sync']);
-			assert.equal(commands[0], 'begin-sndfile-decode');
-			assert.equal(commands.at(-1), 'delete');
-			assert.equal(commands.filter(type => type === 'read').length, 2);
+				type FixtureRuntime = NonNullable<Parameters<typeof importAndReopenAudio>[2]>['codecRuntime'];
+				const { channels, project } = await importAndReopenAudio(context,
+					new File([Uint8Array.from(bytes)], `recorder.${extension}`, { type: 'audio/wav' }), {
+						desktop: true, codecRuntime: codecRuntime as unknown as FixtureRuntime,
+					});
+				assert.deepEqual(channels, [expected]);
+				assert.equal(project.metadata.bext?.description, 'Recorder original');
+				assert.deepEqual(project.timelineAnnotations.map(marker => marker.name), ['Sync']);
+				if (container === 'bw64') assert.deepEqual(commands, []);
+				else {
+					assert.equal(commands[0], 'begin-sndfile-decode');
+					assert.equal(commands.at(-1), 'delete');
+					assert.equal(commands.filter(type => type === 'read').length, 2);
+				}
+			}
 
 		} finally { await stream.dispose(); }
 	} finally { await rm(root, { recursive: true, force: true }); }

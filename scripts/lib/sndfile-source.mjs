@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { readBundledCodecSourceInput } from './bundled-codec-source-input.mjs';
 import { fetchVerifiedDesktopBundledCodecSource } from './desktop-bundled-codec-corresponding-source.mjs';
 
 const run = promisify(execFile);
@@ -19,13 +20,19 @@ const archiveSource = {
 export const SNDFILE_CUE_PATCH = 'wavlike-cue-label.patch';
 const describe = (bytes) => ({ byteLength: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') });
 
-export async function prepareSndfileSource({ repositoryRoot, directory, sourceArchiveRoot }) {
+export async function readSndfileSourceArchive(sourceArchiveRoot) {
 	const bytes = sourceArchiveRoot ? await readFile(join(sourceArchiveRoot, SNDFILE_ARCHIVE_NAME))
-		: await fetchVerifiedDesktopBundledCodecSource(archiveSource);
+		: await readBundledCodecSourceInput({ fileName: SNDFILE_ARCHIVE_NAME, maximumBytes: archiveSource.byteLength,
+			readRemote: () => fetchVerifiedDesktopBundledCodecSource(archiveSource) });
 	const actual = describe(bytes);
 	if (actual.byteLength !== archiveSource.byteLength || actual.sha256 !== archiveSource.sha256) {
 		throw new Error('The libsndfile source archive failed verification.');
 	}
+	return bytes;
+}
+
+export async function prepareSndfileSource({ repositoryRoot, directory, sourceArchiveRoot }) {
+	const bytes = await readSndfileSourceArchive(sourceArchiveRoot);
 	const archive = join(directory, SNDFILE_ARCHIVE_NAME);
 	await writeFile(archive, bytes);
 	await run('cmake', ['-E', 'tar', 'xf', archive], { cwd: directory });

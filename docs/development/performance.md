@@ -264,7 +264,7 @@ work logs under ignored `private/`.
 
 ### Browser libsndfile comparison
 
-Build the experimental PCM decoder with Docker and the pinned Emscripten image.
+Rebuild the browser PCM decoder with Docker and the pinned Emscripten image.
 The build verifies the libsndfile source, applies the same WAV cue-label fix as
 the desktop helper, and checks both generated artifact digests. With an
 existing `libsndfile-1.2.2.tar.gz`, pass `--source-archive-root` pointing to its
@@ -282,7 +282,7 @@ packet. Warm trials alternate readers and time the full source through
 acknowledged planar Float32 transfers. The timings cover decoding and local
 file I/O. Project storage, waveform construction, and deployed network latency
 require separate measurements. The worker also verifies a PCM CAF fixture and declines a G.711 WAV fixture.
-The benchmark assets stay outside the browser application build.
+The harness also measures BW64 as a comparison. The application uses its maintained reader for BW64.
 
 ## Correctness and guardrails
 
