@@ -25,7 +25,8 @@ import {
 	isVideoExportDialogFormat,
 } from '../export-dialog-model.js';
 import {
-	changeExportDialogSampleFormat, exportDialogAudioFormatOptions, exportDialogFormatValue, exportDialogSampleFormatOptions,
+	changeExportDialogSampleFormat, exportDialogAudioFormatOptions, exportDialogCodecMode,
+	exportDialogFormatValue, exportDialogSampleFormatOptions,
 } from '../export-dialog-format-options.ts';
 import { exportDialogOutputSettings } from '../export-dialog-output-options.ts';
 import { exportDialogMetadataFields } from '../export-dialog-metadata-fields.ts';
@@ -289,7 +290,8 @@ export function ExportDialog({
 	const maximumAudioSampleRate = exportDialogMaximumAudioSampleRate(settings.format, desktop);
 	const formatDescriptor = MEDIA_EXPORT_FORMATS[settings.format];
 	const formatValue = exportDialogFormatValue(settings.format);
-	const sampleFormatValue = formatValue === settings.format ? settings.sampleFormat : settings.format;
+	const codecMode = exportDialogCodecMode(settings.format, desktop, copy);
+	const sampleFormatValue = formatValue === 'wav' && settings.format !== 'wav' ? settings.format : settings.sampleFormat;
 	const legacyAudioProfile = exportDialogLegacyAudioProfile(settings.format, desktop);
 	const legacyChannelOptions = legacyAudioProfile ? ['custom', ...[
 		['preserve', projectChannelCount], ['mono', 1], ['stereo', 2],
@@ -397,6 +399,9 @@ export function ExportDialog({
 				<Separator />
 				<section className="audio-editor-export-section">
 					<h3>{videoFormat ? (copy.videoOptionsSection || copy.videoTrack) : copy.audioOptionsSection}</h3>
+					{codecMode && <LabeledDropdown label={codecMode.label} hook="codecMode" value={settings.format}
+						onChange={(value) => { if (value !== settings.format) setFormat(value); }}
+						disabled={settingsDisabled} options={codecMode.options} />}
 					{!videoFormat && (
 						<ExportChannelsField
 							copy={copy}

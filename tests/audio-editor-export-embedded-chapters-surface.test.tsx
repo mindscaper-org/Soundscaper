@@ -17,7 +17,7 @@ test('embedded chapters are opt-in for supported mixed files and hidden for othe
 		await fixture.click(fixture.chapterCheckbox());
 		await fixture.startExport();
 		assert.equal(fixture.requests[0]?.embedChapters, true);
-		await fixture.chooseFormat('AAC / M4A');
+		await fixture.chooseFormat('AAC');
 		assert.equal(fixture.chapterCheckbox().getAttribute('aria-checked'), 'true');
 		await fixture.chooseOutput(ENGLISH_COPY.exportOutputStems);
 		assert.equal(fixture.dom.find('[data-export-field="embedLabelChapters"]'), null);

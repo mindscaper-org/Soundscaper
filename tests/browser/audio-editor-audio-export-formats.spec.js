@@ -25,9 +25,50 @@ test.describe('audio exporter round trips', () => {
 			'WAV', 'MP3', 'FLAC', 'Opus',
 			'Broadcast WAV (BWF)', 'BW64 / ADM', 'AIFF', 'WavPack', 'Meridian Lossless Packing', 'Dolby TrueHD',
 			'Ogg Vorbis', 'MP2', 'AMR-NB', 'AMR-WB', 'E-AC-3 (Dolby Digital Plus)', 'DTS Core', 'aptX Classic',
-			'aptX HD', 'G.722', 'G.723.1', 'G.726 (big-endian)', 'G.726 (little-endian)', 'AAC-LC / ADTS',
-			'MP2 (MPEG-2)', 'AC-3', 'AAC / M4A', 'WMA Standard',
+			'aptX HD', 'G.722', 'G.723.1', 'G.726 (big-endian)', 'G.726 (little-endian)', 'AC-3', 'AAC', 'WMA Standard',
 		]);
+	});
+
+	test('MP2 exports MPEG-2 from the MPEG version control', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'mpeg-source.wav' })]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'MP2');
+		const version = dialog.getByRole('group', { name: 'MPEG version', exact: true });
+		await expect(version.getByRole('button')).toContainText('MPEG-1');
+		await chooseDropdown(page, version, 'MPEG-2');
+		await expect(dialog.getByRole('button', { name: 'Format: MP2', exact: true })).toBeVisible();
+		await expect(dialog.getByRole('spinbutton')).toHaveValue('24000');
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.mp2$/u);
+		const bytes = await readDownloadBytes(page, link);
+		expect(bytes[0]).toBe(0xff);
+		expect((bytes[1] >> 3) & 3).toBe(2);
+		expect((bytes[1] >> 1) & 3).toBe(2);
+	});
+
+	test('AAC exports ADTS from the AAC mode control without WebCodecs', async ({ page }) => {
+		await page.addInitScript(() => { globalThis.AudioEncoder = undefined; });
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'aac-source.wav' })]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'AAC');
+		const mode = dialog.getByRole('group', { name: 'AAC mode', exact: true });
+		await expect(mode.getByRole('button')).toContainText('AAC-LC / M4A');
+		await mode.getByRole('button').click();
+		await expect(page.getByRole('option')).toHaveText(['AAC-LC / M4A', 'AAC-LC / ADTS']);
+		await page.getByRole('option', { name: 'AAC-LC / ADTS', exact: true }).click();
+		await expect(dialog.getByRole('button', { name: 'Format: AAC', exact: true })).toBeVisible();
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.aac$/u);
+		const bytes = await readDownloadBytes(page, link);
+		expect(bytes[0]).toBe(0xff);
+		expect(bytes[1] & 0xf6).toBe(0xf0);
+		expect((bytes[2] >> 6) & 3).toBe(1);
 	});
 
 	test('WAV exports A-law from the Sample format control', async ({ page }) => {
@@ -137,7 +178,7 @@ test.describe('audio exporter round trips', () => {
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [createWavFixture({ name: 'aac.wav', frequency: 330 })]);
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'AAC / M4A');
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'AAC');
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 		await expect(page.locator('[data-editor-toast="workspace-status-error"]'))
 			.toContainText('This browser does not provide WebCodecs AAC encoding.');

@@ -28,7 +28,7 @@ test('real native AAC export Custom Metadata survives reimport with its audio', 
 	test.skip(!capability, 'The maintained native AAC encoder is unavailable on this engine/platform.');
 	await importFiles(editor, [createWavFixture({ name: 'Original.wav', frequency: 330, duration: .2, channelAmplitudes: [.3, .1] })]);
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'AAC / M4A');
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'AAC');
 	await dialog.getByRole('button', { name: 'Metadata', exact: true }).click();
 	const metadata = page.locator('[data-export-metadata-dialog]');
 	await metadata.locator('summary').filter({ hasText: 'Additional metadata (JSON)' }).click();

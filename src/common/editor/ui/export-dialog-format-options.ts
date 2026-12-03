@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { isBrowserAudioExportFormat } from '../browser-audio-export-capabilities.ts';
+import { isBrowserAudioExportFormat, isBrowserAudioFileFormat } from '../browser-audio-export-capabilities.ts';
 import type { G711WaveFormat } from '../legacy-audio/legacy-audio-profile.ts';
 import { MEDIA_EXPORT_FORMATS } from '../media-export.js';
 import { exportDialogSampleFormats, normalizeExportDialogAudioSettings } from './export-dialog-audio-codec-options.ts';
@@ -22,8 +22,14 @@ type SampleFormatCopy = Readonly<{
 
 const COMMON_AUDIO_FORMATS: readonly string[] = ['wav', 'mp3', 'flac', 'opus'];
 const AUDIO_FORMAT_LABEL_KEYS: Readonly<Record<string, string>> = {
-	bwf: 'broadcastWav', wma: 'wmaStandard', 'he-aac-m4a': 'heAacM4a',
+	bwf: 'broadcastWav', wma: 'wmaStandard', 'aac-m4a': 'exportFormatAac',
 };
+const CODEC_MODE_GROUPS = [
+	{ format: 'mp2', labelKey: 'exportMpegVersion', modes: { mp2: 'exportMpeg1', 'mp2-lsf': 'exportMpeg2' } },
+	{ format: 'aac-m4a', labelKey: 'exportAacMode', modes: {
+		'aac-m4a': 'exportAacLcM4a', 'aac-adts': 'exportAacLcAdts', 'he-aac-m4a': 'heAacM4a',
+	} },
+] as const;
 const WAVE_ENCODING_LABEL_KEYS = {
 	'g711-alaw': 'sampleFormatAlaw',
 	'g711-mulaw': 'sampleFormatMulaw',
@@ -34,7 +40,7 @@ const PCM_SAMPLE_FORMAT_LABEL_KEYS: Readonly<Record<string, keyof SampleFormatCo
 
 export function exportDialogAudioFormatOptions(copy: Readonly<Record<string, string>>, desktop: boolean) {
 	const audio: readonly AudioDescriptor[] = Object.values(MEDIA_EXPORT_FORMATS);
-	return audio.filter(descriptor => descriptor.id !== 'custom-ffmpeg' && !isWaveEncoding(descriptor.id)
+	return audio.filter(descriptor => descriptor.id !== 'custom-ffmpeg' && exportDialogFormatValue(descriptor.id) === descriptor.id
 		&& (desktop || isBrowserAudioExportFormat(descriptor)))
 		.sort((left, right) => audioFormatPriority(left) - audioFormatPriority(right))
 		.map(descriptor => {
@@ -53,9 +59,25 @@ function isWaveEncoding(format: string): format is G711WaveFormat {
 	return Object.hasOwn(WAVE_ENCODING_LABEL_KEYS, format);
 }
 
-/** Present the G.711 codecs under their WAV container while retaining their export and preset IDs. */
+function codecModeGroup(format: string) {
+	return CODEC_MODE_GROUPS.find(group => Object.hasOwn(group.modes, format));
+}
+
+/** Use one format row for each group while retaining the encoding's export and preset ID. */
 export function exportDialogFormatValue(format: string): string {
-	return isWaveEncoding(format) ? 'wav' : format;
+	return isWaveEncoding(format) ? 'wav' : codecModeGroup(format)?.format ?? format;
+}
+
+export function exportDialogCodecMode(format: string, desktop: boolean, copy: Readonly<Record<string, string>>) {
+	const group = codecModeGroup(format);
+	if (!group) return null;
+	return {
+		label: copy[group.labelKey],
+		// A desktop preset opened on the web still shows the encoding it requests.
+		options: Object.entries(group.modes)
+			.filter(([value]) => desktop || value === format || isBrowserAudioFileFormat(value))
+			.map(([value, key]) => ({ value, label: copy[key] })),
+	};
 }
 
 export function exportDialogSampleFormatOptions(format: string, desktop: boolean, copy: SampleFormatCopy) {
@@ -74,7 +96,7 @@ export function changeExportDialogSampleFormat(
 	desktop: boolean,
 	inputChannelCount: number,
 ) {
-	if (exportDialogFormatValue(settings.format) !== 'wav') return { ...settings, sampleFormat };
+	if (settings.format !== 'wav' && !isWaveEncoding(settings.format)) return { ...settings, sampleFormat };
 	const patch = isWaveEncoding(sampleFormat) ? { format: sampleFormat } : { format: 'wav', sampleFormat };
 	return normalizeExportDialogAudioSettings({ ...settings, ...patch }, desktop, inputChannelCount);
 }

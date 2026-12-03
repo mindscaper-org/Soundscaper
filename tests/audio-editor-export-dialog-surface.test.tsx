@@ -30,6 +30,37 @@ test('WAV sample format switches between G.711 and PCM requests', async () => {
 	}
 });
 
+test('MP2 and AAC mode selections build requests for the chosen encoding', async () => {
+	const fixture = await mountedExportDialog();
+	try {
+		await fixture.chooseFormat('MP2');
+		assert.deepEqual(await fixture.fieldOptionLabels('codecMode'), ['MPEG-1', 'MPEG-2']);
+		await fixture.startExport();
+		assert.equal(fixture.requests[0]?.format, 'mp2');
+		assert.equal(fixture.requests[0]?.sampleRate, 48_000);
+		await fixture.chooseField('codecMode', 'MPEG-2');
+		await fixture.startExport();
+		assert.equal(fixture.requests[1]?.format, 'mp2-lsf');
+		assert.equal(fixture.requests[1]?.sampleRate, 24_000);
+		assert.equal(fixture.requests[1]?.bitRate, 96);
+		await fixture.chooseField('codecMode', 'MPEG-1');
+		await fixture.startExport();
+		assert.equal(fixture.requests[2]?.format, 'mp2');
+		assert.equal(fixture.requests[2]?.sampleRate, 32_000);
+
+		await fixture.chooseFormat('AAC');
+		assert.deepEqual(await fixture.fieldOptionLabels('codecMode'), ['AAC-LC / M4A', 'AAC-LC / ADTS']);
+		await fixture.startExport();
+		assert.equal(fixture.requests[3]?.format, 'aac-m4a');
+		await fixture.chooseField('codecMode', 'AAC-LC / ADTS');
+		await fixture.startExport();
+		assert.equal(fixture.requests[4]?.format, 'aac-adts');
+		assert.equal(fixture.requests[4]?.bitRate, 128);
+	} finally {
+		await fixture.unmount();
+	}
+});
+
 test('the dialog asks what is delivered once, and the answer states both form and span', async () => {
 	const fixture = await mountedExportDialog();
 	try {

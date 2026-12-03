@@ -4,6 +4,13 @@
 export const EXPORT_FORMAT_COPY_BY_LOCALE = Object.freeze({
 	en: Object.freeze({
 			format: 'Format',
+			exportFormatAac: 'AAC',
+			exportAacMode: 'AAC mode',
+			exportAacLcM4a: 'AAC-LC / M4A',
+			exportAacLcAdts: 'AAC-LC / ADTS',
+			exportMpegVersion: 'MPEG version',
+			exportMpeg1: 'MPEG-1',
+			exportMpeg2: 'MPEG-2',
 			legacyAudioEac3: 'E-AC-3 (Dolby Digital Plus)',
 			legacyAudioDts: 'DTS Core',
 			legacyAudioAptx: 'aptX Classic',

@@ -27,24 +27,31 @@ test('a selected audio preset loses its reset/export authority when the dialog c
 	} finally { await fixture.unmount(); }
 });
 
-test('a saved G.711 preset appears as WAV with its encoding selected', async () => {
-	const preset = validateDeliveryPreset({
-		schemaVersion: 1, id: 'speech', label: 'Speech', kind: 'audio', format: 'g711-mulaw',
-		settings: { sampleRate: 8_000, channelMapping: 'mono' },
+for (const [format, family, field, mode, sampleRate] of [
+	['g711-mulaw', 'WAV', 'bitDepth', 'Sample format: G.711 μ-law', 8_000],
+	['mp2-lsf', 'MP2', 'codecMode', 'MPEG version: MPEG-2', 22_050],
+	['aac-adts', 'AAC', 'codecMode', 'AAC mode: AAC-LC / ADTS', 44_100],
+] as const) {
+	test(`a saved ${format} preset selects its encoding under ${family}`, async () => {
+		const preset = validateDeliveryPreset({
+			schemaVersion: 1, id: 'saved-audio', label: 'Saved audio', kind: 'audio', format,
+			settings: { sampleRate, channelMapping: 'mono' },
+		});
+		const fixture = await mountedExportDialog({ presets: [preset] });
+		try {
+			await fixture.click(button(fixture.dom.one('[data-delivery-presets]'), 'Preset: No preset'));
+			const body = document.body as unknown as ReactTestElement;
+			const option = body.querySelectorAll('[role="option"]').find(option => option.textContent === 'Saved audio (custom)');
+			assert.ok(option);
+			await fixture.click(option);
+			assert.ok(button(fixture.dom.one('[data-export-field="format"]'), `Format: ${family}`));
+			assert.ok(button(fixture.dom.one(`[data-export-field="${field}"]`), mode));
+			await fixture.startExport();
+			assert.equal(fixture.requests[0]?.format, format);
+			assert.equal(fixture.requests[0]?.sampleRate, sampleRate);
+		} finally { await fixture.unmount(); }
 	});
-	const fixture = await mountedExportDialog({ presets: [preset] });
-	try {
-		await fixture.click(button(fixture.dom.one('[data-delivery-presets]'), 'Preset: No preset'));
-		const body = document.body as unknown as ReactTestElement;
-		const option = body.querySelectorAll('[role="option"]').find(option => option.textContent === 'Speech (custom)');
-		assert.ok(option);
-		await fixture.click(option);
-		assert.ok(button(fixture.dom.one('[data-export-field="format"]'), 'Format: WAV'));
-		assert.ok(button(fixture.dom.one('[data-export-field="bitDepth"]'), 'Sample format: G.711 μ-law'));
-		await fixture.startExport();
-		assert.equal(fixture.requests[0]?.format, 'g711-mulaw');
-	} finally { await fixture.unmount(); }
-});
+}
 
 function button(root: ReactTestElement, label: string): ReactTestElement {
 	const found = root.querySelectorAll('button').find(element => element.getAttribute('aria-label') === label);

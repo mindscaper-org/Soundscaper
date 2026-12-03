@@ -16,7 +16,9 @@ test('desktop export dialog lists audio containers and checks the selected forma
 	assert.match(dialog, /useDesktopExportAvailability\(fileService, isOpen, operationOwner, settings/u);
 	const formatIds = exportDialogAudioFormatOptions({}, true).map(({ value }) => value);
 	assert.deepEqual(formatIds.slice(0, 4), ['wav', 'mp3', 'flac', 'opus']);
-	assert.ok(formatIds.includes('he-aac-m4a'));
+	assert.ok(formatIds.includes('aac-m4a'));
+	assert.ok(formatIds.includes('mp2'));
+	for (const variant of ['he-aac-m4a', 'aac-adts', 'mp2-lsf']) assert.ok(!formatIds.includes(variant));
 	assert.ok(!formatIds.includes('g711-alaw'));
 	assert.ok(!formatIds.includes('g711-mulaw'));
 	assert.doesNotMatch(dialog, /desktopExportFormatAvailable|desktopCodecNotice/u);

@@ -132,8 +132,8 @@ test('real desktop audio choices remain visible and AAC installation is opt in',
 	const value = await fixture(context, 'missing');
 	await value.dom.click(value.dom.element('button', value.dom.element('[data-export-field="format"]', value.dialog)));
 	const labels = [...value.dom.document.querySelectorAll('[role="option"]')].map(node => node.textContent?.trim());
-	for (const format of ['WAV', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC / M4A']) assert.ok(labels.includes(format), format);
-	await value.dom.click(value.dom.byText('[role="option"]', 'AAC / M4A'));
+	for (const format of ['WAV', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC']) assert.ok(labels.includes(format), format);
+	await value.dom.click(value.dom.byText('[role="option"]', 'AAC'));
 	const problem = await value.problem('FFmpeg is not installed');
 	assert.match(problem.textContent ?? '', /AAC \/ M4A export requires FFmpeg/u); assert.equal(value.state.installations, 0);
 	await value.dom.click(value.button('Install FFmpeg', problem)); await value.available();
@@ -180,7 +180,7 @@ test('real desktop chapter opt in survives MP3 to M4A and hides for split stems'
 	const checkbox = value.dom.element('[data-export-field="embedLabelChapters"] [role="checkbox"]', value.dialog);
 	assert.equal(checkbox.getAttribute('aria-checked'), 'false');
 	await value.dom.click(checkbox); assert.equal(checkbox.getAttribute('aria-checked'), 'true');
-	await value.choose('format', 'AAC / M4A'); await value.available();
+	await value.choose('format', 'AAC'); await value.available();
 	assert.equal(value.dom.element('[data-export-field="embedLabelChapters"] [role="checkbox"]', value.dialog).getAttribute('aria-checked'), 'true');
 	await value.choose('output', 'Individual stems (split by tracks)');
 	assert.equal(value.dialog.querySelector('[data-export-field="embedLabelChapters"]') === null, true); value.healthy();

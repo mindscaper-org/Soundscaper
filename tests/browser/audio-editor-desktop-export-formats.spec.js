@@ -105,7 +105,10 @@ test('desktop HE-AAC v1 export offers the admitted M4A settings without FFmpeg',
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await importFiles(editor, [toneA]);
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'HE-AAC v1 / M4A');
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'AAC');
+	const dependency = page.getByRole('alertdialog', { name: 'FFmpeg is not installed', exact: true });
+	await dependency.getByRole('button', { name: 'Close', exact: true }).last().click();
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'AAC mode', exact: true }), 'HE-AAC v1 / M4A');
 	const bitrate = dialog.getByRole('group', { name: 'Quality', exact: true });
 	await expect(bitrate.getByRole('button')).toContainText('48 kbps');
 	await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
@@ -148,16 +151,16 @@ test("all audio formats remain visible and missing FFmpeg can be installed from 
 		await expect(dialog.getByText(/Configure FFmpeg/u)).toHaveCount(0);
 		const formats = dialog.locator('[data-export-field="format"]');
 		await formats.getByRole('button').click();
-		for (const name of ['WAV', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC / M4A']) {
+		for (const name of ['WAV', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC']) {
 			await expect(page.getByRole('option', { name, exact: true })).toBeVisible();
 		}
-		await page.getByRole('option', { name: 'AAC / M4A', exact: true }).click();
+		await page.getByRole('option', { name: 'AAC', exact: true }).click();
 		const dependency = page.getByRole('alertdialog', { name: 'FFmpeg is not installed', exact: true });
 		await expect(dependency).toContainText('AAC / M4A export requires FFmpeg');
 		await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.installations)).toBe(0);
 		await dependency.getByRole('button', { name: 'Install FFmpeg', exact: true }).click();
 		await expect(dependency).toHaveCount(0);
-		await expect(formats.getByRole('button')).toContainText('AAC / M4A');
+		await expect(formats.getByRole('button', { name: 'Format: AAC', exact: true })).toBeVisible();
 		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 		await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.installations)).toBe(1);
 	}, { timeout: caseTimeout });
@@ -213,7 +216,7 @@ test("all audio formats remain visible and missing FFmpeg can be installed from 
 		await chooseDropdown(page, chapterDialog.locator('[data-export-field="format"]'), 'MP3');
 		await expect(chapters).not.toBeChecked();
 		await chapters.check();
-		await chooseDropdown(page, chapterDialog.locator('[data-export-field="format"]'), 'AAC / M4A');
+		await chooseDropdown(page, chapterDialog.getByRole('group', { name: 'Format', exact: true }), 'AAC');
 		await expect(chapters).toBeChecked();
 		await chooseDropdown(page, chapterDialog.locator('[data-export-field="output"]'), 'Individual stems (split by tracks)');
 		await expect(chapters).toHaveCount(0);
