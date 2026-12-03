@@ -54,6 +54,20 @@ test('a decode with no durations still yields ordered words', () => {
 	]);
 });
 
+test('a separator-only token does not supply the next spoken word timestamp', () => {
+	const words = assembleWordsFromTokens({
+		tokens: [' one', ' ', 'two'], timestamps: [0.2, 0.3, 0.8], durations: [0.1, 0, 0.1],
+	});
+	assert.deepEqual(words.map(({ text, startSeconds }) => [text, startSeconds]), [['one', 0.2], ['two', 0.8]]);
+});
+
+test('a repeated timestamp for a final word piece preserves earlier token coverage', () => {
+	const [word] = assembleWordsFromTokens({
+		tokens: [' sw', 'im'], timestamps: [0.32, 0.32], durations: [0.08, 0],
+	});
+	assert.equal(word?.endSeconds, 0.4);
+});
+
 test('transducer duration rounding cannot extend a word past the next word', () => {
 	const timestamps = [0.96, 1.04, 1.12].map(Math.fround);
 	const recognizer = sherpaResultToRecognition({
@@ -191,13 +205,13 @@ test('the factory decodes only reviewed VAD ranges and restores absolute word ti
 	const { audioPath } = await writeSherpaVadWave(t, pcm);
 	await writeFile(vadPath, JSON.stringify({ sampleRate: 16_000, segments: [
 		{ startSample: 16_000, sampleCount: 80_000 },
-		{ startSample: 112_000, sampleCount: 16_000 },
+		{ startSample: 112_000, sampleCount: 12_800 },
 	] }));
 	const accepted: Float32Array[] = [];
 	let decoded = -1;
 	const results = [
 		{ text: ' first', tokens: [' first'], timestamps: [0.25], durations: [0.25], lang: 'en' },
-		{ text: ' second', tokens: [' second'], timestamps: [0.1], durations: [0.2], lang: 'en' },
+		{ text: ' second', tokens: [' second'], timestamps: [Math.fround(0.72)], durations: [Math.fround(0.08)], lang: 'en' },
 	];
 	const runtime = {
 		OfflineRecognizer: class {
@@ -221,14 +235,14 @@ test('the factory decodes only reviewed VAD ranges and restores absolute word ti
 	});
 	const result = await recognizer.recognize(audioPath, vadPath);
 
-	assert.deepEqual(accepted, [pcm.subarray(16_000, 96_000), pcm.subarray(112_000, 128_000)]);
+	assert.deepEqual(accepted, [pcm.subarray(16_000, 96_000), pcm.subarray(112_000, 124_800)]);
 	assert.deepEqual(result.segments.map(({ startSeconds, endSeconds, words }) => ({
 		startSeconds, endSeconds, word: words?.[0],
 	})), [
 		{ startSeconds: 1.25, endSeconds: 6,
 			word: { text: 'first', startSeconds: 1.25, endSeconds: 1.5, confidence: null } },
-		{ startSeconds: 7.1, endSeconds: 8,
-			word: { text: 'second', startSeconds: 7.1, endSeconds: 7.3, confidence: null } },
+		{ startSeconds: 7 + Math.fround(0.72), endSeconds: 7.8,
+			word: { text: 'second', startSeconds: 7 + Math.fround(0.72), endSeconds: 7.8, confidence: null } },
 	]);
 	assert.deepEqual(progress, [[1, 2], [2, 2]]);
 });

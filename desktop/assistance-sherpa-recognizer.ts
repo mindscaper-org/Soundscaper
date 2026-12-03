@@ -64,8 +64,8 @@ function assertAligned(result: SherpaTransducerResult): {
 
 /**
  * Groups sub-word tokens into words. A word starts at its first token and ends
- * at the last token's timestamp plus its duration, bounded by the next word's
- * start. Sherpa reports timestamps and durations as independent float32s.
+ * at the latest token end, bounded by the next word's start. Sherpa reports
+ * timestamps and durations as independent float32s.
  */
 export function assembleWordsFromTokens(
 	result: SherpaTransducerResult,
@@ -93,9 +93,13 @@ export function assembleWordsFromTokens(
 		const at = timestamps[index] as number;
 		const through = at + (durations[index] ?? 0);
 		if (token.startsWith(' ') && text !== '') flush(at);
-		if (text === '') startSeconds = at;
+		if (token.trim() === '') continue;
+		if (text === '') {
+			startSeconds = at;
+			endSeconds = at;
+		}
 		text += token;
-		endSeconds = through;
+		endSeconds = Math.max(endSeconds, through);
 	}
 	flush();
 	return Object.freeze(words);
@@ -116,7 +120,12 @@ export function sherpaResultToRecognition(
 	if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
 		throw new RangeError('A recognized range needs a finite, non-negative duration.');
 	}
-	const words = assembleWordsFromTokens(result);
+	// The native timestamp and duration each contribute float32 rounding.
+	const roundingLimit = durationSeconds + durationSeconds * 2 ** -23;
+	const words = Object.freeze(assembleWordsFromTokens(result).map((word) => (
+		word.startSeconds < durationSeconds && word.endSeconds > durationSeconds && word.endSeconds <= roundingLimit
+			? Object.freeze({ ...word, endSeconds: durationSeconds }) : word
+	)));
 	// The runtime reports an empty string, not a missing field, when a model
 	// identifies no language. Blank is "unreported" here, not a language.
 	const language = (result.lang ?? '').trim() === '' ? null : (result.lang as string);
