@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { deferred } from './helpers/async-test-control.ts';
 
 import {
 	STORED_CHUNK_PROVIDER_DISPOSED_ERROR_NAME,
@@ -115,7 +116,7 @@ test('retired-source read recognition covers both retirement paths and nothing e
 
 
 test('an in-flight product waveform acquisition preserves a provider already installed by playback', async () => {
-	const candidate = Promise.withResolvers<unknown>();
+	const candidate = deferred<unknown>();
 	let disposals = 0;
 	const live = Object.freeze({ id: 'playback-provider' });
 	const fixture = createFixture(undefined, {
