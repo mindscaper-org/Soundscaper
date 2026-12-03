@@ -15,6 +15,7 @@ export const COMMON_CODEC_CONTROL_DEPENDENCIES = Object.freeze([
 	'desktop/direct-bundled-audio-codec-wasm.js',
 	'desktop/finite-float32-pcm.js',
 	'src/common/editor/ac3/ac3-syncframes.js',
+	'src/common/editor/amr/amr-codec.js',
 	'src/common/editor/amr/amr-profile.js',
 	'src/common/editor/amr/amr-storage.js',
 	'desktop/bundled-amr-wasm.js',

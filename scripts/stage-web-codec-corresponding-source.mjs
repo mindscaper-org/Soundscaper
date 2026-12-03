@@ -8,7 +8,9 @@ import {
 	validateDesktopBundledCodecSourceCheckout,
 } from './lib/desktop-bundled-codec-corresponding-source.mjs';
 import { readBundledCodecSourceInput } from './lib/bundled-codec-source-input.mjs';
+import { stageAmrCorrespondingSource } from './lib/amr-corresponding-source.mjs';
 import { webBuildProductId } from './lib/product-web-routing.mjs';
+import { stageLegacyAudioCorrespondingSource } from './lib/legacy-audio-corresponding-source.mjs';
 import { stageWmvCorrespondingSource } from './lib/wmv-corresponding-source.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -44,6 +46,10 @@ await mkdir(output, { recursive: true });
 const wmaOutput = join(output, `${codec.wasm.sha256}.zip`);
 await writeFile(wmaOutput, archive.bytes);
 process.stdout.write(`Staged WMA corresponding source in ${wmaOutput}.\n`);
+const audioOutput = await stageLegacyAudioCorrespondingSource({ repositoryRoot, rendererRoot });
+process.stdout.write(`Staged built-in audio corresponding source in ${audioOutput}.\n`);
+const amrOutput = await stageAmrCorrespondingSource({ repositoryRoot, rendererRoot, source, applicationVersion: version });
+process.stdout.write(`Staged AMR corresponding source in ${amrOutput}.\n`);
 if (productId === 'framescaper') {
 	const wmvOutput = await stageWmvCorrespondingSource({ repositoryRoot, rendererRoot });
 	process.stdout.write(`Staged WMV corresponding source in ${wmvOutput}.\n`);

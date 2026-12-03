@@ -9,6 +9,7 @@ import { inspectWmaAsfHeader } from '../src/common/editor/wma/wma-asf.ts';
 import { validateWmaOutputBytes } from '../src/common/editor/wma/wma-output-validation.ts';
 import { validateWmaExportProfile } from '../src/common/editor/wma/wma-export-profile.ts';
 import { prepareWmaImportDecoder } from '../src/common/editor/wma/wma-import-decoder.ts';
+import { inspectLegacyAudioImportFormat } from '../src/common/editor/legacy-audio/legacy-audio-import-admission.ts';
 
 const payload = () => readFile(new URL('../src/common/editor/wma/wma.wasm', import.meta.url));
 
@@ -67,11 +68,15 @@ test('WMA session writes a seekable ASF file with a final header and decodes fin
 		assert.ok(stream >= 0);
 		const read = (offset: number, length: number) => data.subarray(offset, offset + length);
 		const unexpectedPayload = () => Promise.reject(new Error('Unexpected WASM load'));
+		const probe = () => new File([Uint8Array.from(data)], 'Recording.wma');
+		assert.equal(await inspectLegacyAudioImportFormat(probe()), null);
 		data.writeUInt16LE(0x162, stream + 78);
 		await assert.rejects(openWmaDecodeSession(data.byteLength, read, unexpectedPayload), /WMA Professional/);
-		data.writeUInt16LE(0x161, stream + 78);
+		assert.equal(await inspectLegacyAudioImportFormat(probe()), 'wma-pro');
+		assert.equal(await inspectLegacyAudioImportFormat(probe(), { desktop: true }), 'wma-pro');
 		data.writeUInt16LE(data.readUInt16LE(stream + 72) | 0x8000, stream + 72);
 		await assert.rejects(openWmaDecodeSession(data.byteLength, read, unexpectedPayload), /Protected WMA/);
+		assert.equal(await inspectLegacyAudioImportFormat(probe()), null);
 	} finally { encoder.close(); }
 });
 

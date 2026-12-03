@@ -571,7 +571,7 @@
 		{
 			"id": "amr-opencore-visualon-desktop-wasm",
 			"status": "documented",
-			"artifactSurfaces": ["electron-runtime-assets", "desktop-release-assets"],
+			"artifactSurfaces": ["web-pages-bundle", "electron-runtime-assets", "desktop-release-assets"],
 			"provenanceKind": "pinned-in-tree-wasm-and-desktop-bundled-codec-provider",
 			"upstream": "OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3",
 			"license": "Apache-2.0",
@@ -579,8 +579,8 @@
 			"sha256": "fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78",
 			"providerRole": "soundscaper-bundled-amr-nb-amr-wb-encode-decode",
 			"targets": ["linux-x64", "linux-arm64", "mac-arm64", "win-x64", "win-arm64"],
-			"verification": "Exact pinned RFC 4867 mono AMR-NB and AMR-WB build with encode/decode canaries.",
-			"evidence": ["src/common/editor/amr/source-manifest.json", "src/common/editor/amr/NOTICE.md", "scripts/audit-amr-wasm.mjs", "desktop/bundled-amr-audio-codec-runtime.ts", "tests/desktop-bundled-amr-audio-codec-runtime.test.ts", "THIRD_PARTY_LICENSES.md"]
+			"verification": "Exact pinned RFC 4867 mono AMR-NB and AMR-WB build with desktop encode/decode and web worker export canaries.",
+			"evidence": ["src/common/editor/amr/source-manifest.json", "src/common/editor/amr/NOTICE.md", "scripts/audit-amr-wasm.mjs", "desktop/bundled-amr-audio-codec-runtime.ts", "src/common/editor/amr/amr-browser-encode.ts", "tests/desktop-bundled-amr-audio-codec-runtime.test.ts", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
 			"id": "twolame-0-4-0-desktop-wasm",
@@ -1147,6 +1147,13 @@
 			"scope": "ten-exact-reviewed-bundled-desktop-audio-codec-wasm-modules",
 			"verification": "A preferred deterministic corresponding-source ZIP is emitted and checksummed with every desktop release. It contains exact verified upstream source archives, the complete in-tree WavPack snapshot, Soundscaper wrappers, build scripts and transitive helpers, source configuration, relink/replacement instructions, and licenses for the ten exact shipped module identities. It does not authorize any future reactivation of the retained legacy FFmpeg WebAssembly publication tooling, Electron framework internals, OS providers, external FFmpeg, patent clearance, or non-infringement.",
 			"evidence": ["config/desktop-bundled-codec-corresponding-source.json", "docs/reference/bundled-codec-corresponding-source.md", "scripts/lib/desktop-bundled-codec-corresponding-source.mjs", "scripts/lib/bundled-codec-source-input.mjs", "scripts/desktop-release-assets.mjs", "tests/desktop-bundled-codec-corresponding-source.test.js"]
+		},
+		{
+			"id": "legacy-audio-ffmpeg-9-0-3-wasm",
+			"status": "implemented",
+			"scope": "exact-legacy-audio-standalone-codec-payload",
+			"verification": "The browser and desktop renderer stage the corresponding-source ZIP at the exact WASM digest route with signed FFmpeg source, wrapper, patch, build recipe, and license notices. The restricted module authenticates its bytes and accepts only its bounded audio codec and container profiles.",
+			"evidence": ["src/common/editor/legacy-audio/source-manifest.json", "src/common/editor/legacy-audio/NOTICE.md", "scripts/audit-legacy-audio-wasm.mjs", "scripts/lib/legacy-audio-corresponding-source.mjs", "tests/audio-editor-legacy-audio-codec.test.ts", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
 			"id": "wma-web-corresponding-source",

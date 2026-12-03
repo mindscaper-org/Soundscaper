@@ -1,15 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { BrowserDedicatedAudioFormat } from './browser-dedicated-audio-codec.ts';
+import { isAmrFormat, type AmrFormat } from './amr/amr-profile.ts';
+import { isLegacyAudioFileFormat, type LegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 import { MEDIA_EXPORT_FORMATS } from './media-export.js';
 
-export type BrowserAudioFileFormat = BrowserDedicatedAudioFormat | 'aac-m4a' | 'wma';
+type BrowserOnlyStreamedAudioFormat = 'wma' | 'ac3' | LegacyAudioFileFormat | AmrFormat;
+export type BrowserAudioFileFormat = BrowserDedicatedAudioFormat | 'aac-m4a' | BrowserOnlyStreamedAudioFormat;
 const FILE_ENCODERS = Object.freeze({
-	flac: true, mp3: true, 'ogg-vorbis': true, opus: true, wavpack: true, mp2: true, 'aac-m4a': true, wma: true,
-} satisfies Record<BrowserAudioFileFormat, true>);
+	flac: true, mp3: true, 'ogg-vorbis': true, opus: true, wavpack: true, mp2: true, 'aac-m4a': true,
+} satisfies Record<Exclude<BrowserAudioFileFormat, BrowserOnlyStreamedAudioFormat>, true>);
 
 export function isBrowserAudioFileFormat(format: string): format is BrowserAudioFileFormat {
-	return Object.hasOwn(FILE_ENCODERS, format);
+	return Object.hasOwn(FILE_ENCODERS, format) || isBrowserOnlyStreamedAudioFormat(format);
+}
+
+export function isBrowserOnlyStreamedAudioFormat(format: string): format is BrowserOnlyStreamedAudioFormat {
+	return format === 'wma' || format === 'ac3' || isLegacyAudioFileFormat(format) || isAmrFormat(format);
 }
 
 export function isBrowserAudioExportFormat(descriptor: Readonly<{ id: string; backend: string }>): boolean {

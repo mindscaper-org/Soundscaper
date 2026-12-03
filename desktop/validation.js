@@ -16,7 +16,24 @@ const PROJECT_EXTENSIONS = Object.freeze(
 );
 const NATIVE_PROJECT_EXTENSION = PROJECT_FILE_EXTENSION.slice(1);
 const WBPLUS_IMPORT_PURPOSES = new Set(['project', 'media', 'audio', 'audio-video']);
+// Packaged main sources do not load renderer TypeScript. The import admission
+// test checks this mirror against src/common/editor/import-file-extensions.ts.
+const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
+	'.aa3': 'audio/x-oma', '.ac3': 'audio/ac3', '.aea': 'audio/x-aea', '.amr': 'audio/amr',
+	'.aptx': 'audio/aptx', '.aptx-hd': 'audio/aptx-hd', '.aptxhd': 'audio/aptx-hd',
+	'.at3': 'audio/atrac3', '.awb': 'audio/amr-wb', '.eac3': 'audio/eac3', '.ec3': 'audio/eac3',
+	'.g722': 'audio/g722', '.g723': 'audio/g723', '.g7231': 'audio/g723', '.g723_1': 'audio/g723',
+	'.g726': 'audio/g726-32', '.g726le': 'audio/aal2-g726-32', '.g729': 'audio/g729',
+	'.mlp': 'audio/vnd.dolby.mlp', '.mp1': 'audio/mpeg', '.mpa': 'audio/mpeg', '.oma': 'audio/x-oma',
+	'.omg': 'audio/x-oma', '.rco': 'audio/g723', '.tco': 'audio/g723',
+	'.thd': 'audio/vnd.dolby.mlp', '.truehd': 'audio/vnd.dolby.mlp',
+});
+const LEGACY_AUDIO_IMPORT_EXTENSIONS = Object.keys(LEGACY_AUDIO_IMPORT_FILE_TYPES).map(extension => extension.slice(1));
+const AUDIO_IMPORT_EXTENSIONS = Object.freeze([
+	...LEGACY_AUDIO_IMPORT_EXTENSIONS, 'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'dts', 'dtshd', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
+]);
 const MEDIA_IMPORT_EXTENSIONS = Object.freeze([
+	...LEGACY_AUDIO_IMPORT_EXTENSIONS,
 	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'cue', 'dts', 'dtshd', 'edl', 'otio', 'fcpxml', 'omf', 'omfi', 'aaf', 'adl', 'zip', 'flac', 'gro', 'm4a', 'm4v', 'mid', 'midi', 'mka', 'mov', 'mp2', 'mp3', 'mp4',
 	'oga', 'ogg', 'opus', 'rf64', 'snd', 'srt', 'txt', 'vtt', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
 	'ardour', 'scraft', 'scraftz',
@@ -48,8 +65,8 @@ const FILE_PURPOSES = Object.freeze({
 		}]),
 	}),
 	audio: Object.freeze({
-		extensions: Object.freeze(['aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'dts', 'dtshd', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv']),
-		filters: Object.freeze([{ name: 'Audio', extensions: ['aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'dts', 'dtshd', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv'] }]),
+		extensions: AUDIO_IMPORT_EXTENSIONS,
+		filters: Object.freeze([{ name: 'Audio', extensions: [...AUDIO_IMPORT_EXTENSIONS] }]),
 	}),
 	'legacy-video': Object.freeze({
 		extensions: NATIVE_LEGACY_VIDEO_EXTENSIONS,
@@ -148,6 +165,7 @@ const SAVE_PURPOSES = Object.freeze({
 });
 
 const MIME_TYPES = Object.freeze({
+	...LEGACY_AUDIO_IMPORT_FILE_TYPES,
 	// Every accepted project suffix carries the one shared Scape media type.
 	...Object.fromEntries(ACCEPTED_PROJECT_FILE_EXTENSIONS.map(
 		(extension) => [extension, SCAPE_PROJECT_MIME_TYPE],
@@ -182,9 +200,6 @@ const MIME_TYPES = Object.freeze({
 	'.midi': 'audio/midi',
 	'.mka': 'audio/x-matroska',
 	'.mov': 'video/quicktime',
-	'.ac3': 'audio/ac3',
-	'.amr': 'audio/amr',
-	'.awb': 'audio/amr-wb',
 	'.wb+': 'audio/amr-wb+',
 	'.dts': 'audio/vnd.dts',
 	'.dtshd': 'audio/vnd.dts.hd',

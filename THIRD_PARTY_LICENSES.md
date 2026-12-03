@@ -612,6 +612,17 @@ instructions. The module handles baseline A/52 syncframes through a bounded PCM
 interface. It has no application FFmpeg command line, container parser, or
 E-AC-3 codec capability.
 
+## Built-in legacy audio WebAssembly
+
+Soundscaper and Framescaper browser and desktop renderers use a restricted
+FFmpeg 9.0.3 module under LGPL-2.1-or-later for the standalone audio profiles
+listed in its [source manifest](src/common/editor/legacy-audio/source-manifest.json).
+The [notice](src/common/editor/legacy-audio/NOTICE.md) records the source, license,
+and archive location. The corresponding-source ZIP at
+`source/legacy-audio/<WASM SHA-256>.zip` includes the signed upstream release,
+build recipe, AAC-LC and MPEG audio patches, wrapper, license, and
+replacement instructions.
+
 ## Framescaper WMV encoder WebAssembly
 
 Framescaper browser and desktop renderer builds include FFmpeg 9.0.3 under

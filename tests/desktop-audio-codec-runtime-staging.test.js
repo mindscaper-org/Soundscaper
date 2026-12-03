@@ -54,6 +54,7 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/bundled-amr-audio-codec-runtime.js',
 	'desktop/bundled-amr-wasm.js',
 	'desktop/desktop-audio-codec-encode-rates.js',
+	'src/common/editor/amr/amr-codec.js',
 	'src/common/editor/amr/amr-profile.js',
 	'src/common/editor/amr/amr-storage.js',
 	'desktop/bundled-flac-audio-codec-runtime.js',

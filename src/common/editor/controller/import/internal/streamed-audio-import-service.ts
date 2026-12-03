@@ -11,12 +11,13 @@ import { DesktopWmaFallbackError } from '../../../wma/wma-desktop-import.ts';
 import { isStreamedAudioImportFile } from '../../../streamed-audio-import-file.ts';
 import { scanEncodedAudioMarkers } from '../../../encoded-audio-marker-scan.ts';
 import type { EditorProjectToken } from '../../shared/lifecycle.ts';
+import type { LegacyAudioImportFormat } from '../../../legacy-audio/legacy-audio-profile.ts';
 
 export const STANDALONE_AUDIO_IMPORT_FALLBACK = Symbol('standalone audio import');
 
 export async function importStreamedAudioFile(
 	file: Blob,
-	options: Readonly<{ signal?: AbortSignal; confirmFileSizeWarning?: FileSizeWarningConfirmation; rescueMarkers?: boolean }>,
+	options: Readonly<{ signal?: AbortSignal; confirmFileSizeWarning?: FileSizeWarningConfirmation; rescueMarkers?: boolean; legacyAudio?: LegacyAudioImportFormat | null }>,
 	codec: WavPackImportGroupDecoder & Pick<DesktopAudioCodecRuntime, 'openWmaImport'>,
 	metadata: unknown,
 	importPcm: ReturnType<typeof createIncrementalPcmImporter>,
@@ -29,7 +30,7 @@ export async function importStreamedAudioFile(
 	assertCurrent();
 	const desktop = isDesktopMainAudioCodecRuntime(codec);
 	const prepared = await prepareStreamedAudioImport(file, {
-		signal: options.signal, reviewedFallback: !desktop, desktop, desktopCodec: desktop ? codec : undefined,
+		signal: options.signal, legacyAudio: options.legacyAudio, reviewedFallback: !desktop, desktop, desktopCodec: desktop ? codec : undefined,
 		confirmFileSizeWarning: options.confirmFileSizeWarning, assertCurrent,
 	}).catch((error: unknown): typeof STANDALONE_AUDIO_IMPORT_FALLBACK => {
 		if (error instanceof DesktopWmaFallbackError) return STANDALONE_AUDIO_IMPORT_FALLBACK;

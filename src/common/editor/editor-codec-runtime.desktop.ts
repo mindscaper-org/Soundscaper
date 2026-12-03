@@ -27,8 +27,8 @@ const CAPABILITIES = createMediaExportCapabilities({
 
 /**
  * Fail-closed desktop composition. Operations become available only through
- * the typed main-process codec bridge; a desktop build never loads WebAssembly
- * or silently falls back to the browser FFmpeg runtime.
+ * the typed main-process codec bridge or through the fixed incremental audio
+ * encoder in the renderer's dedicated worker.
  */
 export function createEditorCodecRuntime(options: unknown = {}) {
 	const audioBridge = desktopAudioCodecBridge(options);

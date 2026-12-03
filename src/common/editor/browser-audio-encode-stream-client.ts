@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import type { DedicatedAudioEncodeSessionRequest } from './dedicated-audio-encode-session.ts';
+import type { BrowserAudioEncodeStreamRequest } from './browser-audio-encode-stream-session.ts';
 import { createNumericWorkerRequestBrokerBoundary } from './numeric-worker-request-broker-boundary.ts';
 import { WorkerRequestBroker } from './worker-request-broker.ts';
 
-export type AudioEncodeStreamRequest = Readonly<{ id: number; operation: 'open'; request: DedicatedAudioEncodeSessionRequest }>
+export type AudioEncodeStreamRequest = Readonly<{ id: number; operation: 'open'; request: BrowserAudioEncodeStreamRequest }>
 	| Readonly<{ id: number; operation: 'write'; bytes: Uint8Array<ArrayBuffer>; frames: number }>
 	| Readonly<{ id: number; operation: 'finish' }>;
 export type AudioEncodeStreamResponse = Readonly<{ id: number; status: 'ok'; bytes: ArrayBuffer; prefixPatch?: ArrayBuffer }>
@@ -22,7 +22,7 @@ export interface BrowserAudioEncodeStreamSession {
 
 /** A worker owns one uninterrupted encoder; each write awaits its output before the next packet. */
 export async function openBrowserAudioEncodeStreamSession(
-	request: DedicatedAudioEncodeSessionRequest,
+	request: BrowserAudioEncodeStreamRequest,
 	options: Readonly<{ signal?: AbortSignal; createWorker?: () => AudioEncodeStreamWorkerPort }> = {},
 ): Promise<BrowserAudioEncodeStreamSession> {
 	const signal = options.signal;

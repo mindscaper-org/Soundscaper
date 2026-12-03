@@ -57,6 +57,14 @@ patches/**/*.patch text eol=lf
 /src/common/editor/*/SOURCE.md text eol=lf
 /src/common/editor/*/source-manifest.json text eol=lf
 /src/common/editor/*/licenses/*.txt text eol=lf
+/src/common/editor/legacy-audio/native/** text eol=lf
+/src/common/editor/legacy-audio/native/*.patch whitespace=-blank-at-eol
+/src/common/editor/legacy-audio/legacy-audio-codec.ts text eol=lf
+/src/common/editor/legacy-audio/legacy-audio-payload-evidence.ts text eol=lf
+/src/common/editor/legacy-audio/legacy-audio-profile.ts text eol=lf
+/scripts/build-legacy-audio-wasm.mjs text eol=lf
+/scripts/lib/bundled-codec-source-input.mjs text eol=lf
+/scripts/lib/legacy-audio-source.mjs text eol=lf
 
 # Model evidence and upstream notices retain their exact recorded bytes,
 # including upstream CRLF endings and intentional Markdown trailing spaces.

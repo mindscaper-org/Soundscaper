@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { openDedicatedAudioEncodeSession, type DedicatedAudioEncodeSession } from './dedicated-audio-encode-session.ts';
+import type { DedicatedAudioEncodeSession } from './dedicated-audio-encode-session.ts';
+import { openBrowserAudioEncodeWorkerSession } from './browser-audio-encode-stream-session.ts';
 import type { AudioEncodeStreamRequest } from './browser-audio-encode-stream-client.ts';
 interface WorkerScope {
 	addEventListener(type: 'message', listener: (event: MessageEvent<AudioEncodeStreamRequest>) => void): void;
@@ -20,7 +21,7 @@ async function execute(message: AudioEncodeStreamRequest): Promise<void> {
 		let prefixPatch: Uint8Array<ArrayBuffer> | undefined;
 		if (message.operation === 'open') {
 			if (session) throw new Error('The incremental encoder is already open.');
-			session = await openDedicatedAudioEncodeSession(message.request);
+			session = await openBrowserAudioEncodeWorkerSession(message.request);
 		} else if (message.operation === 'write' && session) {
 			bytes = session.write(message.bytes, message.frames);
 		} else if (message.operation === 'finish' && session) {

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { isAmrFormat } from './amr/amr-profile.ts';
+import { isLegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 import { encodeDesktopAudioSettings } from './desktop-audio-encode-settings.ts';
 import { inspectEncodedAudioSampleRate } from './audio-file-metadata.js';
 /** Renderer adapter for the pathless, main-owned desktop audio codec bridge. */
@@ -167,6 +168,13 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
 			try {
 				assertFfmpegOutputReady(settings);
+				if (isLegacyAudioFileFormat(canonicalMediaExportFormat(formatValue))) {
+					const { streamBrowserAudioEncodedResult } = await import('./browser-audio-streamed-encode.ts');
+					const encoded = await encodeStagedWav(file, formatValue, settings);
+					if (!encoded.bytes) throw new Error('The bundled audio result is missing its byte view.');
+					streamOwnsFailure = true;
+					return await streamBrowserAudioEncodedResult({ ...encoded, bytes: encoded.bytes }, sink, settings);
+				}
 				const streamedRequest = bridge.stream ? await (await import('./desktop-audio-stream-request.ts')).buildDesktopAudioStreamRequest(file, desktopFormat(formatValue), settings, bridge.capabilities) : null;
 				if (streamedRequest) {
 					const encoder = await import('./desktop-audio-stream-encoder.ts'); assertActive(); streamOwnsFailure = true;
@@ -204,7 +212,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			assertActive();
 			const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
 			assertFfmpegOutputReady(settings);
-			if (!bridge.stream) return null;
+			if (!bridge.stream || isLegacyAudioFileFormat(canonicalMediaExportFormat(formatValue))) return null;
 			const { prepareDesktopPcmStream } = await import('./desktop-audio-pcm-stream.ts');
 			return await prepareDesktopPcmStream(geometry, desktopFormat(formatValue), settings, {
 				bridge: bridge.stream, queryCapability: bridge.capabilities, active, assertActive,
@@ -280,9 +288,20 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 		settingsValue: DesktopAudioCodecRuntimeSettings,
 	): Promise<DesktopAudioCodecEncodedResult> {
 		assertActive();
-		const format = desktopFormat(formatValue);
 		const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
 		throwIfAborted(settings.signal);
+		const canonical = canonicalMediaExportFormat(formatValue);
+		if (isLegacyAudioFileFormat(canonical)) {
+			const id = mintRequestId(active);
+			const abort = new AbortController();
+			active.set(id, { cancel: reason => abort.abort(reason) });
+			try {
+				const signal = settings.signal ? AbortSignal.any([settings.signal, abort.signal]) : abort.signal;
+				const { encodeBrowserAudioFileStreamed } = await import('./browser-audio-streamed-encode.ts');
+				return await encodeBrowserAudioFileStreamed(file, canonical, { ...settings, signal }, CAPABILITIES);
+			} finally { active.delete(id); }
+		}
+		const format = desktopFormat(canonical);
 		const { buildDesktopAudioStreamRequest, stagedDesktopWavPcm } = await import('./desktop-audio-stream-request.ts');
 		const streamedRequest = bridge.stream ? await buildDesktopAudioStreamRequest(file, format, settings, bridge.capabilities) : null;
 		if (streamedRequest) {

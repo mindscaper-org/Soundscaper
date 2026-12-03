@@ -16,7 +16,8 @@ encodes HE-AAC v1 and decodes admitted AAC-LC and HE-AAC v1 files. Other AAC
 profiles, unsupported packet layouts, and decodes beyond the bundled input or
 PCM-output bounds fall through to FFmpeg.
 
-The production browser build contains no application-supplied FFmpeg runtime.
+Browser and desktop renderers can load restricted codec WebAssembly workers
+for explicitly selected standalone media formats.
 
 The export dialog lists every supported audio container and all video containers
 applicable to the timeline. Availability checks admit the selected format and
@@ -30,13 +31,31 @@ validators, including MP3 bitrate strategies and Opus VBR mode.
 
 Desktop packages exclude general-purpose application FFmpeg executables, loose
 libav libraries, and the general-purpose FFmpeg WASM core. The separately
-reviewed WASM modules admit only the pinned AC-3 operations and the ASF and
-WMA operations.
+reviewed modules define their codec and container allowlists in their source
+manifests and adapters.
 Electron's separately verified alternate framework libffmpeg remains Chromium
 infrastructure. The supported desktop targets remain Windows x64/ARM64, macOS
 ARM64, and Linux x64/ARM64. The retired macOS x64 target remains unsupported.
 
 ## Current implementation
+
+The shared standalone audio path adds E-AC-3, DTS Core, MLP, Dolby TrueHD,
+aptX Classic and HD, AAC-LC in ADTS, G.711 in WAV, and raw G.722, G.723.1
+and G.726 to File Import and Export Audio. Raw G.726 uses 32 kb/s in either
+byte order, and raw aptX uses a 48 kHz stereo clock. MLP and TrueHD preserve
+signed 24-bit PCM. The decoder also imports unprotected WMA Professional,
+ATRAC1 in AEA, ATRAC3 or ATRAC3plus in WAV and OMA, raw G.729, and the
+admitted WAV voice tags. The additional browser import path covers raw
+AC-3, AMR, and MPEG audio. MPEG-2 Layer II export uses 16, 22.05 or 24 kHz.
+The browser can also export the existing standalone AC-3 profile.
+
+The worker reads regular files of up to 1 GB in bounded ranges. Desktop
+picker capabilities use an owned copy of up to 32 MiB. Imports measure the
+decoded extent before project publication. Exports keep one encoder active
+and transfer each block to the existing temporary export sink. The adapters
+authenticate the WebAssembly before use. Browser and desktop packaging
+verify the emitted WASM and stage the same digest-addressed
+corresponding-source archive.
 
 The desktop audio broker, exact provider order, main-owned settings, and ten
 reviewed compressed-audio WebAssembly payloads are implemented. All ten are
@@ -89,8 +108,9 @@ Import and Export Audio. AMR-NB exports `.amr` at 8 kHz and AMR-WB exports
 including AMR-WB files named `.amr`. Export resamples and mixes to mono and
 offers all speech bitrates for the selected codec. The final 20 ms frame is
 zero-padded when necessary. Large and realtime exports use the continuous
-file encoder. Import uses the bounded PCM result path. The shared 368,992-byte
-WASM uses OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3, SHA-256
+file encoder. The browser uses the same encoder in its streaming audio
+worker. The desktop import bridge uses the bounded PCM result path. The shared
+368,992-byte WASM uses OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3, SHA-256
 `fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78`.
 
 AMR-WB+ development uses the separate `wbplusrust` repository. After `npm ci`,

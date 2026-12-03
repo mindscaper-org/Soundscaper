@@ -21,6 +21,7 @@ import {
 	type DesktopAudioCodecFormat,
 } from '../../../desktop/desktop-audio-codec-operation-contract.ts';
 import { createMediaExportCapabilities } from './media-export.js';
+import { isLegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 
 export const DESKTOP_AUDIO_CODEC_PREFERENCES_REASON =
 	'Configure FFmpeg in Edit > Preferences > General to enable this desktop format.';
@@ -108,7 +109,9 @@ export function desktopAudioCodecMediaExportCapabilities(
 	}) as unknown as DesktopAudioCodecCapabilities;
 	const formats: Record<string, DesktopAudioCodecFormatCapability> = {};
 	for (const [format, capability] of Object.entries(base.formats)) {
-		if (COMPRESSED_FORMATS.has(format)) {
+		if (isLegacyAudioFileFormat(format)) {
+			formats[format] = Object.freeze({ ...capability, provider: 'bundled' });
+		} else if (COMPRESSED_FORMATS.has(format)) {
 			const entry = result?.capabilities.find((candidate) => (
 				candidate.operation === 'audio-encode' && candidate.format === format
 			));

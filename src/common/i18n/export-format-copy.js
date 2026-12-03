@@ -4,6 +4,11 @@
 export const EXPORT_FORMAT_COPY_BY_LOCALE = Object.freeze({
 	en: Object.freeze({
 			format: 'Format',
+			legacyAudioEac3: 'E-AC-3 (Dolby Digital Plus)',
+			legacyAudioDts: 'DTS Core',
+			legacyAudioAptx: 'aptX Classic',
+			legacyAudioG726: 'G.726 (big-endian)',
+			legacyAudioG726Le: 'G.726 (little-endian)',
 			customFfmpeg: 'Custom FFmpeg',
 			bitDepth: 'Bit depth',
 			sampleFormat: 'Sample format',

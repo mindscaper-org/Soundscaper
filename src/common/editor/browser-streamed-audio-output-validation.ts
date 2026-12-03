@@ -9,9 +9,10 @@ import { readAacSourceMetadata, validateAacSourceGeometry } from './aac-source-g
 import { validateWmaOutput } from './wma/wma-output-validation.ts';
 import { HE_AAC_ENCODER_DELAY, HE_AAC_PACKET_FRAMES, exactHeAacAudioSpecificConfig } from './aac-export-profile.ts';
 import type { BrowserDedicatedAudioFormat } from './browser-dedicated-audio-codec.ts';
+import { isLegacyAudioFileFormat, type LegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 
 interface OutputExpectation {
-	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a' | 'he-aac-m4a' | 'ac3' | 'wma' | AmrFormat;
+	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a' | 'he-aac-m4a' | 'ac3' | 'wma' | AmrFormat | LegacyAudioFileFormat;
 	readonly frameCount: number;
 	readonly sampleRate: number;
 	readonly channelCount: number;
@@ -30,6 +31,10 @@ export async function validateStreamedAudioOutput(blob: Blob, expected: OutputEx
 	else if (expected.format === 'ac3') await validateAc3(reader, expected);
 	else if (expected.format === 'wavpack') await validateWavPack(reader, expected);
 	else if (expected.format === 'wma') await validateWmaOutput(blob, expected);
+	else if (isLegacyAudioFileFormat(expected.format)) {
+		const { validateLegacyAudioOutput } = await import('./legacy-audio/legacy-audio-export-validation.ts');
+		await validateLegacyAudioOutput(expected.format, blob.size, expected, (offset, length) => reader.read(offset, length));
+	}
 	else await validateDemuxedFile(blob, expected);
 	reader.assertCurrent();
 }

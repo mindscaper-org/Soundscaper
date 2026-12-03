@@ -6,7 +6,7 @@ import type { BrowserDedicatedAudioFormat, DedicatedAudioDecodeRequest,
 	DedicatedAudioDecodeResult, DedicatedAudioEncodeRequest } from './browser-dedicated-audio-codec.ts';
 import { createLazyBrowserTrimMediaRuntime } from './browser-trim-media-codec-runtime.ts';
 import type { BrowserAacEncodeRequest } from './browser-webcodecs-aac.ts';
-import { browserAudioCapabilities, isBrowserAudioFileFormat, type BrowserAudioCapabilities, type BrowserAudioFileFormat } from './browser-audio-export-capabilities.ts';
+import { browserAudioCapabilities, isBrowserAudioFileFormat, isBrowserOnlyStreamedAudioFormat, type BrowserAudioCapabilities, type BrowserAudioFileFormat } from './browser-audio-export-capabilities.ts';
 import { browserAacMetadataTags } from './browser-aac-metadata.ts';
 import {
 	probeBrowserWebCodecsAudioEncoding,
@@ -113,8 +113,10 @@ export function createBrowserAudioCodecRuntime(options: BrowserAudioCodecRuntime
 				capabilities,
 			}) as NormalizedMediaSettings;
 			const frameCount = requiredPositiveInteger(settingsValue.frameCount, 'frame count');
-			if (format === 'wma' || (options.codecClient === undefined && options.encodeAac === undefined)) {
-				if (format !== 'aac-m4a' && format !== 'wma') assertDedicatedProfile(format, media);
+			if (isBrowserOnlyStreamedAudioFormat(format)) {
+				(await import('./browser-audio-streamed-encode.ts')).assertStreamedBrowserCodecInput(format, media, frameCount);
+			} else if (options.codecClient === undefined && options.encodeAac === undefined) {
+				if (format !== 'aac-m4a') assertDedicatedProfile(format, media);
 				(await import('./browser-audio-streamed-encode.ts')).assertStreamedBrowserCodecInput(format, media, frameCount);
 			} else assertBrowserCodecInput(format, media, frameCount);
 			if (format === 'aac-m4a') {
@@ -181,7 +183,7 @@ export function createBrowserAudioCodecRuntime(options: BrowserAudioCodecRuntime
 		const signal = operationSignal(settingsValue.signal, lifetimeAbort.signal);
 		const operationSettings = { ...settingsValue, signal, confirmFileSizeWarning: settingsValue.confirmFileSizeWarning ?? options.confirmFileSizeWarning };
 		throwIfAborted(signal);
-		if (format === 'wma' || (options.codecClient === undefined && options.encodeAac === undefined)) {
+		if (isBrowserOnlyStreamedAudioFormat(format) || (options.codecClient === undefined && options.encodeAac === undefined)) {
 			return (await import('./browser-audio-streamed-encode.ts')).encodeBrowserAudioFileStreamed(file, format, operationSettings, capabilities);
 		}
 		const staged = await stagedPcm(file, format, operationSettings, capabilities);
@@ -268,7 +270,7 @@ function createLazyBrowserDedicatedAudioCodecClient(): BrowserDedicatedAudioCode
 
 async function stagedPcm(
 	file: Blob,
-	format: BrowserAudioFileFormat,
+	format: BrowserDedicatedAudioFormat | 'aac-m4a',
 	settings: BrowserAudioCodecRuntimeSettings,
 	capabilities: BrowserAudioCapabilities,
 ): Promise<Readonly<{
@@ -326,11 +328,11 @@ function admittedFormat(formatValue: string, capabilities: BrowserAudioCapabilit
 }
 
 function assertBrowserCodecInput(
-	format: BrowserAudioFileFormat,
+	format: BrowserDedicatedAudioFormat | 'aac-m4a',
 	media: NormalizedMediaSettings,
 	frameCount: number,
 ): void {
-	if (format !== 'aac-m4a' && format !== 'wma') {
+	if (format !== 'aac-m4a') {
 		assertDedicatedProfile(format, media);
 	}
 	const maximumFrames = format === 'mp3' || format === 'mp2' ? 8_388_608 : 33_554_432;

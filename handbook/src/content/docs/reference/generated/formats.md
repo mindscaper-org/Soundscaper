@@ -10,7 +10,7 @@ sidebar:
 
 These are the concrete formats registered by the current export runtime. Product availability comes from the product profiles.
 
-“Built in” means the application has a native writer for that format. “FFmpeg runtime required” is conditional: the table does not promise that the FFmpeg runtime can be loaded in every build or environment, or that an arbitrary replacement runtime contains the listed encoder and muxer.
+“Built in” means the application supplies the codec or writer. “FFmpeg runtime required” depends on the available runtime and its codec and container support.
 
 Project files and label files are listed separately in [Project and label files](/reference/generated/project-files/).
 
@@ -19,22 +19,36 @@ Project files and label files are listed separately in [Project and label files]
 | Format | Extension | Codec / container | Fidelity | Maximum channels | Runtime requirement | Products |
 | --- | --- | --- | --- | --- | --- | --- |
 | AAC / M4A | .m4a | aac / M4A | Lossy | 8 | FFmpeg runtime required (encoders: aac; muxers: ipod or mp4) | Soundscaper, Framescaper |
-| AC-3 | .ac3 | ac3 / AC-3 | Lossy | 6 | FFmpeg runtime required (encoders: ac3; muxers: ac3) | Soundscaper, Framescaper |
+| AAC-LC / ADTS | .aac | aac / ADTS | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
+| AC-3 | .ac3 | ac3 / AC-3 | Lossy | 6 | Built in (AC-3 codec) | Soundscaper, Framescaper |
 | AIFF | .aiff | PCM / AIFF/AIFF-C | Lossless | 32 | Built in | Soundscaper, Framescaper |
-| AMR-NB | .amr | libopencore_amrnb / AMR-NB | Lossy | 1 | FFmpeg runtime required (encoders: libopencore_amrnb; muxers: amr) | Soundscaper, Framescaper |
-| AMR-WB | .awb | libvo_amrwbenc / AMR-WB | Lossy | 1 | FFmpeg runtime required (encoders: libvo_amrwbenc; muxers: amr) | Soundscaper, Framescaper |
+| AMR-NB | .amr | libopencore_amrnb / AMR-NB | Lossy | 1 | Built in (AMR codec) | Soundscaper, Framescaper |
+| AMR-WB | .awb | libvo_amrwbenc / AMR-WB | Lossy | 1 | Built in (AMR codec) | Soundscaper, Framescaper |
 | BW64 / ADM | .wav | PCM / BW64 | Lossless | 32 | Built in | Soundscaper, Framescaper |
 | Broadcast WAV (BWF) | .wav | PCM / BWF | Lossless | 32 | Built in | Soundscaper, Framescaper |
 | Custom FFmpeg | Chosen at export | Custom / Custom | Depends on settings | 32 | FFmpeg runtime required; settings determine the encoder and container | Soundscaper, Framescaper |
+| DTS Core | .dts | dca / Raw audio | Lossy | 6 | Built in (bundled codec) | Soundscaper, Framescaper |
+| Dolby TrueHD | .thd | truehd / Raw audio | Lossless | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
+| E-AC-3 (Dolby Digital Plus) | .eac3 | eac3 / Raw audio | Lossy | 6 | Built in (bundled codec) | Soundscaper, Framescaper |
 | FLAC | .flac | flac / FLAC | Lossless | 8 | FFmpeg runtime required (encoders: flac; muxers: flac) | Soundscaper, Framescaper |
+| G.711 A-law (WAV) | .wav | pcm_alaw / WAV | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
+| G.711 μ-law (WAV) | .wav | pcm_mulaw / WAV | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
+| G.722 | .g722 | adpcm_g722 / Raw audio | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
+| G.723.1 | .g723 | g723_1 / Raw audio | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
+| G.726 (big-endian) | .g726 | adpcm_g726 / Raw audio | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
+| G.726 (little-endian) | .g726le | adpcm_g726le / Raw audio | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
 | HE-AAC v1 / M4A | .m4a | aac / M4A | Lossy | 2 | FFmpeg runtime required (encoders: runtime-selected; muxers: runtime-selected) | Soundscaper, Framescaper |
 | MP2 | .mp2 | mp2 / MPEG audio | Lossy | 2 | FFmpeg runtime required (encoders: mp2; muxers: mp2) | Soundscaper, Framescaper |
+| MP2 (MPEG-2) | .mp2 | mp2 / MPEG audio | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
 | MP3 | .mp3 | libmp3lame / MP3 | Lossy | 2 | FFmpeg runtime required (encoders: libmp3lame; muxers: mp3) | Soundscaper, Framescaper |
+| Meridian Lossless Packing | .mlp | mlp / Raw audio | Lossless | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
 | Ogg Vorbis | .ogg | libvorbis / Ogg | Lossy | 8 | FFmpeg runtime required (encoders: libvorbis; muxers: ogg) | Soundscaper, Framescaper |
 | Opus | .opus | libopus / Ogg Opus | Lossy | 8 | FFmpeg runtime required (encoders: libopus; muxers: opus or ogg) | Soundscaper, Framescaper |
 | WAV | .wav | PCM / WAV | Lossless | 32 | Built in | Soundscaper, Framescaper |
 | WMA Standard | .wma | wmav2 / ASF | Lossy | 2 | Built in (WMA Standard codec) | Soundscaper, Framescaper |
 | WavPack | .wv | wavpack / WavPack | Lossless | 8 | FFmpeg runtime required (encoders: wavpack; muxers: wv) | Soundscaper, Framescaper |
+| aptX Classic | .aptx | aptx / Raw audio | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
+| aptX HD | .aptxhd | aptx_hd / Raw audio | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
 
 ## Video
 

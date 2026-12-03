@@ -7,13 +7,17 @@ import {
 	sourcePeakChannels, clipByName,
 } from './audio-editor-test-helpers.js';
 
-// AAC has its own WebCodecs capability and container suite. Custom FFmpeg is
-// desktop-only. These are all the remaining audio formats offered in browsers.
+// The stereo loop covers the ordinary PCM and compressed-file export formats.
 const FORMATS = [
 	['WAV', 'wav', 'RIFF'], ['Broadcast WAV (BWF)', 'wav', 'RIFF'], ['BW64 / ADM', 'wav', 'BW64'],
 	['AIFF', 'aiff', 'FORM'], ['FLAC', 'flac', 'fLaC'],
 	['MP3', 'mp3', null], ['Ogg Vorbis', 'ogg', 'OggS'],
 	['Opus', 'opus', 'OggS'], ['WavPack', 'wv', 'wvpk'], ['MP2', 'mp2', null], ['WMA Standard', 'wma', null],
+];
+const RAW_AUDIO_FORMATS = [
+	'AC-3', 'AAC-LC / ADTS', 'AMR-NB', 'AMR-WB', 'E-AC-3 (Dolby Digital Plus)', 'Meridian Lossless Packing', 'Dolby TrueHD', 'DTS Core',
+	'aptX Classic', 'aptX HD', 'G.722', 'G.723.1', 'G.726 (big-endian)', 'G.726 (little-endian)',
+	'G.711 A-law (WAV)', 'G.711 μ-law (WAV)', 'MP2 (MPEG-2)',
 ];
 
 test.describe('audio exporter round trips', () => {
@@ -23,11 +27,51 @@ test.describe('audio exporter round trips', () => {
 		await importFiles(editor, [createWavFixture({ name: 'formats.wav', frequency: 330 })]);
 		const dialog = await openExportDialog(page, editor);
 		await dialog.locator('[data-export-field="format"]').getByRole('button').click();
-		await expect(page.getByRole('option')).toHaveCount(FORMATS.length + 1);
-		for (const name of [...FORMATS.map(([label]) => label), 'AAC / M4A']) {
+		await expect(page.getByRole('option')).toHaveCount(FORMATS.length + RAW_AUDIO_FORMATS.length + 1);
+		for (const name of [...FORMATS.map(([label]) => label), ...RAW_AUDIO_FORMATS, 'AAC / M4A']) {
 			await expect(page.getByRole('option', { name, exact: true })).toBeVisible();
 		}
 		await expect(page.getByRole('option', { name: 'Custom FFmpeg', exact: true })).toHaveCount(0);
+	});
+
+	test('E-AC-3 exports and reimports through the built-in codec', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({
+			name: 'source.wav', frequency: 330, duration: 0.5, channelAmplitudes: [0.3, 0.1],
+		})]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'E-AC-3 (Dolby Digital Plus)');
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.eac3$/u, { timeout: 20_000 });
+		const bytes = await readDownloadBytes(page, link);
+		expect([...bytes.subarray(0, 2)]).toEqual([0x0b, 0x77]);
+		await dialog.getByRole('button', { name: 'Close', exact: true }).first().click();
+		await expect(dialog).toBeHidden();
+		await importFiles(editor, [{ name: 'delivered.eac3', mimeType: 'audio/eac3', buffer: Buffer.from(bytes) }]);
+		await expect(clipByName(editor, 'delivered.eac3')).toBeVisible();
+		const peaks = await sourcePeakChannels(page, 'delivered.eac3');
+		expect(peaks.channelCount).toBe(2);
+		expect(peaks.channels[0].maximum).toBeGreaterThan(0.2);
+		expect(peaks.channels[1].maximum).toBeGreaterThan(0.05);
+	});
+
+	test('AMR-WB exports with the built-in mono speech codec', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({
+			name: 'speech.wav', frequency: 330, duration: 0.4, channelAmplitudes: [0.3, 0.1],
+		})]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'AMR-WB');
+		await expect(dialog.getByRole('spinbutton')).toHaveValue('16000');
+		await expect(dialog.getByRole('radio', { name: 'Mono', exact: true })).toBeChecked();
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.awb$/u, { timeout: 20_000 });
+		const bytes = await readDownloadBytes(page, link);
+		expect(Buffer.from(bytes.subarray(0, 9)).toString('ascii')).toBe('#!AMR-WB\n');
 	});
 
 	test('refuses AAC export clearly when the browser has no audio encoder', async ({ page }) => {

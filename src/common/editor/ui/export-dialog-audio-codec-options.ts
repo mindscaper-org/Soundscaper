@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { WMA_EXPORT_BITRATES, WMA_EXPORT_SAMPLE_RATES } from '../wma/wma-export-profile.ts';
 import { amrProfile, isAmrFormat } from '../amr/amr-profile.ts';
+import { isLegacyAudioFileFormat, legacyAudioFileDefaultMapping, legacyAudioFileProfile } from '../legacy-audio/legacy-audio-export.ts';
+import { legacyAudioExportProfile } from '../legacy-audio/legacy-audio-profile.ts';
 import { earOutputChannelCount } from '../ear/layouts.ts';
 
 /** Pure option projection shared by the browser and desktop export dialog. */
@@ -81,6 +83,12 @@ export function exportDialogBitRateOptions(
 	sampleRate?: unknown,
 	channelCount?: unknown,
 ): readonly DialogOption[] {
+	const audioFormat = String(format);
+	if (audioFormat === 'aac-adts' || audioFormat === 'mp2-lsf') {
+		const profile = legacyAudioFileProfile(audioFormat);
+		return numericOptions(profile.bitrateKbps(Number(channelCount), Number(sampleRate) || profile.sampleRates[0]!), ' kbps');
+	}
+	if (!desktop && isAmrFormat(audioFormat)) return numericOptions(amrProfile(audioFormat).bitrates, ' kbps');
 	let rates = desktop
 		? desktopExportBitRates(format, sampleRate, channelCount)
 		: BROWSER_BIT_RATES[String(format)] ?? [];
@@ -172,6 +180,10 @@ export function exportDialogVorbisQualityOptions(desktop: boolean): readonly Dia
 }
 
 export function exportDialogMaximumAudioSampleRate(format: unknown, desktop: boolean): number {
+	const profile = exportDialogLegacyAudioProfile(format, desktop);
+	if (profile) return Math.max(...profile.sampleRates);
+	const audioFormat = String(format);
+	if (isAmrFormat(audioFormat)) return amrProfile(audioFormat).sampleRates[0];
 	return desktop
 		? desktopExportMaximumSampleRate(format)
 		: BROWSER_MAXIMUM_SAMPLE_RATES[String(format)] ?? 384_000;
@@ -286,12 +298,27 @@ export function normalizeExportDialogAudioSettings(
 		settings = Object.freeze({ ...settings, loudnessNormalization: '' });
 	}
 	const format = String(settings.format ?? '');
+	const legacy = exportDialogLegacyAudioProfile(format, desktop);
+	if (legacy) {
+		const channels = exportDialogOutputChannelCount(settings, inputChannelCount);
+		const spatial = channels !== null && legacy.channelCounts.includes(channels);
+		const mapping = legacy.channelCounts.length === 1 ? (legacy.channelCounts[0] === 1 ? 'mono' : 'stereo')
+			: spatial ? settings.channelMapping ?? 'preserve'
+				: isLegacyAudioFileFormat(format) ? legacyAudioFileDefaultMapping(format, channels ?? 0) : 'stereo';
+		return Object.freeze({
+			...settings, channelMapping: mapping, dither: 'none',
+			sampleRate: constrainExportDialogSampleRate(settings.sampleRate, format, desktop),
+			...((format === 'aac-adts' || format === 'mp2-lsf') ? { bitRate: closestOption(settings.bitRate,
+				exportDialogBitRateOptions(format, desktop), Number(mediaExportDefaultBitRate(format))) } : {}),
+			...(spatial ? {} : { binaural: false, earLayout: '' }),
+		});
+	}
 	// Both current WavPack providers deliver float32. Retire old integer preset
 	// choices before they can quantize or dither the PCM for a float container.
 	if (format === 'wavpack' && (settings.sampleFormat !== 'float32' || settings.dither !== 'none')) {
 		settings = Object.freeze({ ...settings, sampleFormat: 'float32', dither: 'none' });
 	}
-	if (desktop && isAmrFormat(format)) {
+	if (isAmrFormat(format)) {
 		const profile = amrProfile(format);
 		const bitRate = Number(settings.bitRate);
 		return Object.freeze({ ...settings, sampleRate: String(profile.sampleRates[0]),
@@ -359,7 +386,8 @@ export function normalizeExportDialogAudioSettings(
 
 /** Expose only formats with an admitted metadata writer. */
 export function exportDialogMetadataAvailable(format: unknown, desktop: boolean): boolean {
-	return format !== 'wma' && (desktop || String(format) !== 'custom-ffmpeg');
+	return format !== 'wma' && !isAmrFormat(String(format)) && !exportDialogLegacyAudioProfile(format, desktop)
+		&& (desktop || String(format) !== 'custom-ffmpeg');
 }
 
 export function exportDialogMetadata(
@@ -371,9 +399,19 @@ export function exportDialogMetadata(
 }
 
 function exactSampleRates(format: unknown, desktop: boolean): readonly number[] {
+	const profile = exportDialogLegacyAudioProfile(format, desktop);
+	if (profile) return profile.sampleRates;
+	const audioFormat = String(format);
+	if (isAmrFormat(audioFormat)) return amrProfile(audioFormat).sampleRates;
 	return desktop
 		? desktopExportSampleRates(format)
 		: BROWSER_EXACT_SAMPLE_RATES[String(format)] ?? [];
+}
+
+export function exportDialogLegacyAudioProfile(format: unknown, desktop: boolean) {
+	if (typeof format !== 'string') return null;
+	if (isLegacyAudioFileFormat(format)) return legacyAudioFileProfile(format);
+	return !desktop && format === 'ac3' ? legacyAudioExportProfile(format) : null;
 }
 
 function localizedOptions(
