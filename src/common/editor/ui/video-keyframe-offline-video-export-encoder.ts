@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { getVideoExportFormat, type VideoExportFormatId } from '../video-export-formats.ts';
-import { assertWmvGeometry, isWmvExportFormat } from '../wmv/wmv-profile.ts';
+import { assertBundledVideoGeometry, isBundledVideoDelivery } from '../wmv/bundled-video-delivery.ts';
 import type { FileSizeWarningConfirmation } from '../controller/shared/file-size-warning.ts';
 import { FFMPEG_OUTPUT_STREAM_MAXIMUM_CHUNK_BYTES } from '../ffmpeg-output-stream.ts';
 import { admitVideoKeyframeAudioInput } from '../video-keyframe-audio-input.ts';
@@ -78,7 +78,7 @@ export async function preflightVideoKeyframeOfflineEncoder(
 	] as const) {
 		if (request.encoderOptions[key] !== undefined) workload[key] = request.encoderOptions[key];
 	}
-	if (isWmvExportFormat(request.format)) assertWmvGeometry(frameSource.canvas);
+	if (isBundledVideoDelivery(request.format)) assertBundledVideoGeometry(request.format, frameSource.canvas);
 	else admitVideoKeyframeEncoderWorkload(workload as unknown as VideoKeyframeEncoderWorkloadRequest);
 	preflightOutputMaximum(
 		request.encoderOptions.maximumOutputBytes,

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { VideoExportFormatId } from '../video-export-formats.ts';
-import { isWmvExportFormat } from '../wmv/wmv-profile.ts';
+import { isBundledVideoDelivery } from '../wmv/bundled-video-delivery.ts';
 import type { FileSizeWarningConfirmation } from '../controller/shared/file-size-warning.ts';
 import {
 	offlineVideoExportRecord as record, offlineVideoExportData as data,
@@ -277,7 +277,7 @@ async function executeOfflineVideo<Output>(
 
 function normalizeRequest(value: unknown): NormalizedRequest {
 	const request = closedRecord(value, 'offline video export request', REQUEST_FIELDS);
-	if (request.format !== 'mp4' && request.format !== 'webm' && request.format !== 'mov' && request.format !== 'cineform' && !isWmvExportFormat(request.format)) {
+	if (request.format !== 'mp4' && request.format !== 'webm' && request.format !== 'mov' && request.format !== 'cineform' && !isBundledVideoDelivery(request.format)) {
 		throw new RangeError('Offline video export format must be mp4, webm, or mov.');
 	}
 	if (!(request.signal instanceof AbortSignal)) throw new TypeError('Offline video export requires an AbortSignal.');
@@ -327,7 +327,7 @@ function normalizeRequest(value: unknown): NormalizedRequest {
 	const webCodecs = request.webCodecs === undefined
 		? undefined
 		: snapshotWebCodecs(request.webCodecs);
-	const editorFfmpeg = webCodecs === undefined && !isWmvExportFormat(request.format)
+	const editorFfmpeg = webCodecs === undefined && !isBundledVideoDelivery(request.format)
 		? snapshotEditorFfmpeg(request.editorFfmpeg)
 		: undefined;
 	return Object.freeze({

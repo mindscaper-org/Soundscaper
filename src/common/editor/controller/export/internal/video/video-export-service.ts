@@ -134,7 +134,7 @@ export function createEditorVideoExportAction(
 			}, { signal: abort.signal, assertCurrent: assertVideoExportCurrent });
 			const descriptor = getVideoExportFormat(formatValue);
 			const format = descriptor.id;
-			const includeAudio = requestedSettings.includeAudio !== false
+			const includeAudio = descriptor.audioCodec !== null && requestedSettings.includeAudio !== false
 				&& exportProject.clips.some((clip: RuntimeValue) => clip.kind === 'audio');
 			const bundledIso = fileService?.isDesktop === true && productStrategy?.bundledIsoAudio === true
 				&& (format === 'mp4' || format === 'mov');

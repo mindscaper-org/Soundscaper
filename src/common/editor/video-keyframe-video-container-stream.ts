@@ -2,6 +2,8 @@
 
 import { validateWmvAsf, WMV_ASF_PREFIX_BYTES } from './wmv/wmv-asf.ts';
 import { isWmvExportFormat } from './wmv/wmv-profile.ts';
+import { isLegacyVideoDelivery } from './wmv/legacy-video-delivery.ts';
+import { validateLegacyVideoOutput } from './wmv/legacy-video-output.ts';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 import type {
@@ -53,6 +55,8 @@ export async function assertFiniteVideoKeyframeContainerFile(
 	const reader = createReader(source, path, evidence, options);
 	if (isWmvExportFormat(format)) {
 		validateWmvAsf(await reader.read(0, Math.min(WMV_ASF_PREFIX_BYTES, stat.size)), stat.size, { format });
+	} else if (isLegacyVideoDelivery(format)) {
+		validateLegacyVideoOutput(await reader.read(0, Math.min(64, stat.size)), stat.size, format);
 	} else if (format === 'mp4' || format === 'mov' || format === 'cineform') await assertMp4(reader, stat.size);
 	else await assertWebm(reader, stat.size);
 	assertReady(options);

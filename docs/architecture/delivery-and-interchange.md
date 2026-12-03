@@ -202,6 +202,15 @@ hour and 512 MiB of encoded output. The report names the actual encoder and
 video codec. The renderer's V13 graph admits the two ASF tuples, and the
 native V14/V15 render queue retains its own format registry.
 
+The same dialog offers H.261, H.263, H.263+, Sorenson Spark, MPEG-1 and MPEG-2
+program streams, baseline Motion JPEG in AVI, PAL DV, Motion JPEG 2000 in
+MOV, RealVideo RV10/RV20, and MPEG-4 Part 2 Visual in MP4. H.261 and baseline
+H.263 use CIF at 30000/1001 fps, and PAL DV uses 720 × 576 at 25 fps. The
+dialog supplies these geometries when the canvas uses automatic values.
+MPEG program streams carry MPEG Layer II audio. FLV and MPEG-4 Part 2 MP4
+carry AAC-LC. AVI, DV and Motion JPEG 2000 MOV carry signed 16-bit PCM.
+The elementary H.26x streams and RealMedia profiles carry picture only.
+
 Platform presets may describe 4K, HDR, 10-bit, hardware encode, mezzanine,
 alpha, or image sequences. A preset cannot add codec bytes or clear source,
 patent, notice, or provenance requirements. Required color, precision, HDR, or

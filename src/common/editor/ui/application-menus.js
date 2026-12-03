@@ -219,6 +219,13 @@ export default function createApplicationMenus({
 					id: 'framescaper-import-legacy-video', label: copy['ui.framescaperNative.importLegacyVideo']
 						?? 'Import H.26x or MPEG-2 video', disabled: editBlocked, onClick: actions.importLegacyVideo,
 				}] : []),
+				...(actions.importLegacyVideoCopy ? [{
+					id: 'framescaper-import-legacy-video-copy', label: copy['ui.framescaperNative.importLegacyVideoCopy']
+						?? 'Import legacy video as WebM', disabled: editBlocked, onClick: () => actions.importLegacyVideoCopy(false),
+				}, {
+					id: 'framescaper-import-legacy-picture-copy', label: copy['ui.framescaperNative.importLegacyPictureCopy']
+						?? 'Import legacy picture as WebM', disabled: editBlocked, onClick: () => actions.importLegacyVideoCopy(true),
+				}] : []),
 				...productItems.fileImport,
 				...(actions.importCineForm ? [{ id: 'import-cineform', label: copy.importCineForm, disabled: blocked, onClick: actions.importCineForm }] : []),
 				{

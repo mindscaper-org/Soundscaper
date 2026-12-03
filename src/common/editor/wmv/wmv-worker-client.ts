@@ -1,15 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { WmvWorkerRequest, WmvWorkerResponse } from './wmv-worker.ts';
+import type { BundledVideoWorkerRequest, BundledVideoWorkerResponse } from './wmv-worker.ts';
 
-export function createWmvWorkerClient(signal: AbortSignal) {
+export function createBundledVideoWorkerClient(signal: AbortSignal) {
 	signal.throwIfAborted();
 	const worker = new Worker(new URL('./wmv-worker.ts', import.meta.url), { type: 'module' });
 	const stopped = new AbortController();
-	let resolveResponse: ((response: WmvWorkerResponse) => void) | null = null;
+	let resolveResponse: ((response: BundledVideoWorkerResponse) => void) | null = null;
 	const cancel = () => dispose(signal.reason);
 	const crash = () => dispose(new Error('The WMV encoder worker failed.'));
-	worker.addEventListener('message', ({ data }: MessageEvent<WmvWorkerResponse>) => {
+	worker.addEventListener('message', ({ data }: MessageEvent<BundledVideoWorkerResponse>) => {
 		const resolve = resolveResponse;
 		resolveResponse = null;
 		if (data.type === 'error') dispose(new Error(data.message));
@@ -20,7 +20,7 @@ export function createWmvWorkerClient(signal: AbortSignal) {
 	signal.addEventListener('abort', cancel, { once: true });
 	return Object.freeze({ send, dispose });
 
-	function send(message: WmvWorkerRequest): Promise<WmvWorkerResponse> {
+	function send(message: BundledVideoWorkerRequest): Promise<BundledVideoWorkerResponse> {
 		return new Promise((resolve, reject) => {
 			stopped.signal.throwIfAborted();
 			if (resolveResponse) throw new Error('The WMV encoder worker is busy.');

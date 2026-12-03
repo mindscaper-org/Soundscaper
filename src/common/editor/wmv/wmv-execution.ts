@@ -6,12 +6,15 @@ import { produceIntoExactVideoKeyframeRgbaAllocation } from '../video-keyframe-r
 import type { VideoKeyframeVideoRgbaProducer } from '../video-keyframe-video-encoder.ts';
 import type { VideoDeliveryQuality } from '../video-delivery-quality.ts';
 import { validateWmvAsf, WMV_ASF_PREFIX_BYTES } from './wmv-asf.ts';
-import { assertWmvAudioGeometry, assertWmvGeometry, WMV_MAXIMUM_AUDIO_PACKET_FRAMES,
-	WMV_MAXIMUM_BYTES, WMV_MAXIMUM_OUTPUT_PACKET_BYTES, WMV_MIME_TYPE, type WmvExportFormat } from './wmv-profile.ts';
-import { createWmvWorkerClient } from './wmv-worker-client.ts';
+import { isWmvExportFormat, WMV_MAXIMUM_AUDIO_PACKET_FRAMES, WMV_MAXIMUM_BYTES, WMV_MAXIMUM_OUTPUT_PACKET_BYTES } from './wmv-profile.ts';
+import { assertBundledVideoAudio, assertBundledVideoGeometry, type BundledVideoDelivery } from './bundled-video-delivery.ts';
+import { getVideoExportFormat } from '../video-export-formats.ts';
+import { validateLegacyVideoOutput } from './legacy-video-output.ts';
+import { MAXIMUM_LEGACY_VIDEO_PREFIX_BYTES } from './wmv-codec.ts';
+import { createBundledVideoWorkerClient } from './wmv-worker-client.ts';
 
-interface WmvExecutionRequest {
-	readonly format: WmvExportFormat;
+interface BundledVideoExecutionRequest {
+	readonly format: BundledVideoDelivery;
 	readonly frameSource: VideoKeyframeExportFrameSource;
 	readonly producer: VideoKeyframeVideoRgbaProducer;
 	readonly quality: VideoDeliveryQuality;
@@ -20,7 +23,7 @@ interface WmvExecutionRequest {
 	readonly assertCurrent?: () => void;
 }
 
-export async function executeWmvExport(request: WmvExecutionRequest) {
+export async function executeBundledVideoExport(request: BundledVideoExecutionRequest) {
 	const { format, frameSource, producer, quality, audioSource } = request;
 	const { width, height, frameRate } = frameSource.canvas;
 	const { frameCount } = frameSource;
@@ -28,10 +31,10 @@ export async function executeWmvExport(request: WmvExecutionRequest) {
 	const channelCount = audioSource?.channelCount ?? 0;
 	const audioFrames = audioSource?.frameCount ?? 0;
 	const geometry = { format, width, height, frameRate, frameCount, sampleRate, channelCount, audioFrames, quality };
-	assertWmvGeometry(geometry);
-	if (audioSource) assertWmvAudioGeometry(geometry);
+	assertBundledVideoGeometry(format, geometry);
+	if (audioSource) assertBundledVideoAudio(format, geometry);
 	const signal = request.signal ?? new AbortController().signal;
-	const worker = createWmvWorkerClient(signal);
+	const worker = createBundledVideoWorkerClient(signal);
 	const frameBytes = width * height * 4;
 	const chunks: Uint8Array<ArrayBuffer>[] = [];
 	let totalBytes = 0, audioOffset = 0, audioChunkCount = 0;
@@ -57,17 +60,21 @@ export async function executeWmvExport(request: WmvExecutionRequest) {
 		if (audioSource) await writeAudio(audioSource, audioFrames);
 		const final = await worker.send({ type: 'finish' });
 		assertCurrent();
-		if (final.type !== 'finished' || final.prefix.byteLength > WMV_ASF_PREFIX_BYTES || !chunks[0]
-			|| final.prefix.byteLength > chunks[0].byteLength) invalidResponse();
+		if (final.type !== 'finished' || final.prefix.byteLength > MAXIMUM_LEGACY_VIDEO_PREFIX_BYTES) invalidResponse();
 		append(final.bytes);
-		chunks[0].set(final.prefix);
-		const blob = new Blob(chunks, { type: WMV_MIME_TYPE });
-		const prefix = new Uint8Array(await blob.slice(0, WMV_ASF_PREFIX_BYTES).arrayBuffer());
+		const descriptor = getVideoExportFormat(format);
+		if (final.prefix.byteLength > totalBytes) invalidResponse();
+		const blob = new Blob(chunks, { type: descriptor.mimeType });
+		const patched = final.prefix.byteLength > 0
+			? new Blob([final.prefix, blob.slice(final.prefix.byteLength)], { type: descriptor.mimeType }) : blob;
+		const prefix = new Uint8Array(await patched.slice(0, WMV_ASF_PREFIX_BYTES).arrayBuffer());
 		assertCurrent();
-		validateWmvAsf(prefix, blob.size, geometry);
+		const wmv = isWmvExportFormat(format);
+		if (wmv) validateWmvAsf(prefix, patched.size, { ...geometry, format });
+		else validateLegacyVideoOutput(prefix, patched.size, format);
 		return Object.freeze({
-			blob, format, extension: '.wmv' as const, mimeType: WMV_MIME_TYPE,
-			videoEncoder: 'bundled-wmv' as const, codec: format === 'wmv7' ? 'wmv1' : 'wmv2',
+			blob: patched, format, extension: `.${descriptor.extension}` as const, mimeType: descriptor.mimeType,
+			videoEncoder: wmv ? 'bundled-wmv' as const : 'bundled-legacy-video' as const, codec: descriptor.videoCodec,
 			frameCount, chunkCount: frameCount,
 			...(audioSource ? { audioByteLength: audioSource.byteLength, audioChunkCount } : {}),
 		});
@@ -89,7 +96,7 @@ export async function executeWmvExport(request: WmvExecutionRequest) {
 	function append(bytes: Uint8Array<ArrayBuffer>): void {
 		if (!(bytes instanceof Uint8Array) || bytes.byteLength > WMV_MAXIMUM_OUTPUT_PACKET_BYTES) invalidResponse();
 		totalBytes += bytes.byteLength;
-		if (totalBytes > WMV_MAXIMUM_BYTES) throw new RangeError('WMV export exceeds its 512 MiB limit.');
+		if (totalBytes > WMV_MAXIMUM_BYTES) throw new RangeError('Legacy video export exceeds its 512 MiB limit.');
 		if (bytes.byteLength) chunks.push(bytes);
 	}
 	function assertCurrent(): void {

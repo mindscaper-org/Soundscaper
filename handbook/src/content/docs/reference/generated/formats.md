@@ -55,8 +55,20 @@ Project files and label files are listed separately in [Project and label files]
 | Format | Extension | Codecs / container | Runtime requirement | Products |
 | --- | --- | --- | --- | --- |
 | CineForm (MOV) | .mov | cfhd video; pcm_s24le audio / mov | Desktop only; external FFmpeg runtime required (encoders: cfhd, pcm_s24le; muxers: mov) | Framescaper |
+| DV PAL (720 × 576, 25 fps) | .dv | dvvideo video; pcm_s16le audio / dv | Built in (bundled codec) | Framescaper |
+| H.261 (CIF, picture only) | .h261 | h261 video / h261 | Built in (bundled codec) | Framescaper |
+| H.263 (CIF, picture only) | .h263 | h263 video / h263 | Built in (bundled codec) | Framescaper |
+| H.263+ (picture only) | .h263 | h263p video / h263 | Built in (bundled codec) | Framescaper |
 | MOV | .mov | h264 video; aac audio / mov | Desktop only; external FFmpeg runtime required (encoders: libx264, aac; muxers: mov) | Soundscaper |
 | MP4 | .mp4 | h264 video; aac audio / mp4 | FFmpeg runtime required (encoders: libx264, aac; muxers: mp4) | Soundscaper, Framescaper |
+| MPEG-1 program stream | .mpg | mpeg1video video; mp2 audio / mpeg | Built in (bundled codec) | Framescaper |
+| MPEG-2 program stream | .mpg | mpeg2video video; mp2 audio / vob | Built in (bundled codec) | Framescaper |
+| MPEG-4 Part 2 Visual (MP4) | .mp4 | mpeg4 video; aac audio / mp4 | Built in (bundled codec) | Framescaper |
+| Motion JPEG (AVI) | .avi | mjpeg video; pcm_s16le audio / avi | Built in (bundled codec) | Framescaper |
+| Motion JPEG 2000 (MOV) | .mov | jpeg2000 video; pcm_s16le audio / mov | Built in (bundled codec) | Framescaper |
+| RealVideo 1.0 (picture only) | .rm | rv10 video / rm | Built in (bundled codec) | Framescaper |
+| RealVideo G2 (picture only) | .rm | rv20 video / rm | Built in (bundled codec) | Framescaper |
+| Sorenson Spark (FLV) | .flv | flv1 video; aac audio / flv | Built in (bundled codec) | Framescaper |
 | WMV 7 | .wmv | wmv1 video; wmav2 audio / asf | Built in (WMV codec) | Framescaper |
 | WMV 8 | .wmv | wmv2 video; wmav2 audio / asf | Built in (WMV codec) | Framescaper |
 | WebM | .webm | vp9 video; opus audio / webm | FFmpeg runtime required (encoders: libvpx-vp9, libopus; muxers: webm) | Soundscaper, Framescaper |

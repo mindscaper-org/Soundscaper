@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { assertWmvGeometry, isWmvExportFormat } from '../common/editor/wmv/wmv-profile.ts';
+import { assertBundledVideoGeometry, isBundledVideoDelivery } from '../common/editor/wmv/bundled-video-delivery.ts';
 import type {
 	ProductVideoExportPlan,
 	ProductVideoExportStrategyPlanRequest,
@@ -32,7 +32,7 @@ export interface FramescaperVideoVisualPlanFinishing extends ProductVideoExportP
 		readonly height: number;
 		readonly frameRate: Rational;
 		readonly fit: 'contain' | 'cover' | 'stretch';
-		readonly pixelFormat: 'yuv420p';
+		readonly pixelFormat: ReturnType<typeof getVideoExportFormat>['pixelFormat'];
 		readonly backgroundColor: string;
 	}>;
 }
@@ -50,9 +50,9 @@ export function createFramescaperVideoVisualPlanFinishing(
 	if (range.durationFrames < 1) throw new RangeError('finishing visual export range must contain picture time.');
 	const placements = activeVisualPlacements(project, sequence, range, sampleRate, sequenceRate);
 	if (placements.length < 1) throw new RangeError('finishing visual export range has no active still or generator.');
-	const canvas = visualCanvas(request.canvas, placements[0]!.source, sequenceRate);
 	const format = getVideoExportFormat(request.format);
-	if (isWmvExportFormat(format.id)) assertWmvGeometry(canvas);
+	const canvas = visualCanvas(request.canvas, placements[0]!.source, sequenceRate, format.pixelFormat);
+	if (isBundledVideoDelivery(format.id)) assertBundledVideoGeometry(format.id, canvas);
 	const activeStillSources = unique(placements.flatMap(({ source }) => source.kind === 'still'
 		? [source] : []), (source) => String(source.id));
 	const inputs: Readonly<Record<string, unknown>>[] = activeStillSources.map((source, inputIndex) => (
@@ -200,7 +200,8 @@ function activeVisualPlacements(
 		|| compareCodeUnits(String(left.clip.id), String(right.clip.id)));
 }
 
-function visualCanvas(value: unknown, source: Readonly<Record<string, unknown>>, sequenceRate: Rational) {
+function visualCanvas(value: unknown, source: Readonly<Record<string, unknown>>, sequenceRate: Rational,
+	pixelFormat: ReturnType<typeof getVideoExportFormat>['pixelFormat']) {
 	const request = value === undefined ? {} : record(value, 'finishing visual export canvas');
 	if (request.frameRate !== undefined && request.maximumFrameRate !== undefined) {
 		throw new RangeError(
@@ -234,7 +235,7 @@ function visualCanvas(value: unknown, source: Readonly<Record<string, unknown>>,
 	const fit = request.fit ?? 'contain';
 	if (!isVideoCanvasFit(fit)) throw new RangeError('finishing visual export canvas fit is unsupported.');
 	return Object.freeze({
-		width, height, frameRate, fit, pixelFormat: 'yuv420p' as const,
+		width, height, frameRate, fit, pixelFormat,
 		backgroundColor: normalizeVideoDeliveryColor(
 			request.backgroundColor ?? '#000000', 'canvas.backgroundColor',
 		),

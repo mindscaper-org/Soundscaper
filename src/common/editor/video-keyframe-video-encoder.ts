@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { getVideoExportFormat, type VideoExportExtension, type VideoExportFormatId, type VideoExportMimeType } from './video-export-formats.ts';
-import { isWmvExportFormat } from './wmv/wmv-profile.ts';
-import type { executeWmvExport } from './wmv/wmv-execution.ts';
+import { isBundledVideoDelivery } from './wmv/bundled-video-delivery.ts';
+import type { executeBundledVideoExport } from './wmv/wmv-execution.ts';
 import type { FileSizeWarningConfirmation } from './controller/shared/file-size-warning.ts';
 import { admitVideoKeyframeAudioInput } from './video-keyframe-audio-input.ts';
 import {
@@ -98,7 +98,7 @@ export interface VideoKeyframeVideoEncoderResult {
 	readonly bytes: Uint8Array<ArrayBuffer>;
 	readonly byteLength: number;
 	/** Which encoder compressed the picture, reported rather than assumed. */
-	readonly videoEncoder: VideoKeyframeVideoEncoderTier | 'bundled-wmv';
+	readonly videoEncoder: VideoKeyframeVideoEncoderTier | 'bundled-wmv' | 'bundled-legacy-video';
 	readonly codec?: string;
 	readonly format: VideoExportFormatId;
 	readonly extension: `.${VideoExportExtension}`;
@@ -113,7 +113,7 @@ export interface VideoKeyframeVideoEncoderResult {
 export interface VideoKeyframeVideoSinkEncoderResult<Output> {
 	readonly output: Output;
 	readonly byteLength: number;
-	readonly videoEncoder: VideoKeyframeVideoEncoderTier | 'bundled-wmv';
+	readonly videoEncoder: VideoKeyframeVideoEncoderTier | 'bundled-wmv' | 'bundled-legacy-video';
 	readonly codec?: string;
 	readonly format: VideoExportFormatId;
 	readonly extension: `.${VideoExportExtension}`;
@@ -260,11 +260,11 @@ async function encodeManaged<Output>(
 ) {
 	const request = normalizeRequest(requestValue, isDesktopMainAudioCodecRuntime(editorFfmpegValue));
 	const dependencies = normalizeDependencies(dependenciesValue);
-	const editorFfmpeg = request.webCodecs || isWmvExportFormat(request.format) ? null : validateEditorFfmpeg(editorFfmpegValue);
+	const editorFfmpeg = request.webCodecs || isBundledVideoDelivery(request.format) ? null : validateEditorFfmpeg(editorFfmpegValue);
 	const delivery = createDelivery(request);
 	const managedProducer = manageProducer(request.producer, request.frameSource);
 	let result: Readonly<{
-		encoded: VideoKeyframeEncoderResult | VideoKeyframeMediabunnyExecutionResult | Awaited<ReturnType<typeof executeWmvExport>>;
+		encoded: VideoKeyframeEncoderResult | VideoKeyframeMediabunnyExecutionResult | Awaited<ReturnType<typeof executeBundledVideoExport>>;
 		delivered: VideoKeyframeDeliveredOutput<Output>;
 	}> | null = null;
 	let primary: unknown;
@@ -300,12 +300,12 @@ async function encodeManaged<Output>(
 			...(audioSource ? { audio: `/framescaper-keyframes-${token}.wav` } : {}),
 			output: `/framescaper-keyframes-${token}.${getVideoExportFormat(request.format).extension}`,
 		});
-		if (isWmvExportFormat(request.format)) {
+		if (isBundledVideoDelivery(request.format)) {
 			if (typeof __SCAPE_PRODUCT__ !== 'undefined' && __SCAPE_PRODUCT__ !== 'framescaper') {
-				throw new RangeError('WMV export is available in Framescaper.');
+				throw new RangeError('Bundled legacy video export is available in Framescaper.');
 			}
-			const { executeWmvExport } = await import('./wmv/wmv-execution.ts');
-			const encoded = await executeWmvExport({
+			const { executeBundledVideoExport } = await import('./wmv/wmv-execution.ts');
+			const encoded = await executeBundledVideoExport({
 				format: request.format, frameSource: request.frameSource, quality: request.quality, producer: managedProducer.value,
 				audioSource, signal: request.signal, assertCurrent: request.assertCurrent,
 			});
@@ -397,7 +397,7 @@ function nativeOutputSource(bytes: Uint8Array<ArrayBuffer> | Blob): FfmpegOutput
 }
 
 function resultMetadata<Output>(
-	encoded: VideoKeyframeEncoderResult | VideoKeyframeMediabunnyExecutionResult | Awaited<ReturnType<typeof executeWmvExport>>,
+	encoded: VideoKeyframeEncoderResult | VideoKeyframeMediabunnyExecutionResult | Awaited<ReturnType<typeof executeBundledVideoExport>>,
 	delivered: VideoKeyframeDeliveredOutput<Output>,
 ) {
 	return Object.freeze({

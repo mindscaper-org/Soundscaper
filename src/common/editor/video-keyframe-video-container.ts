@@ -2,6 +2,8 @@
 
 import { validateWmvAsf, WMV_ASF_PREFIX_BYTES } from './wmv/wmv-asf.ts';
 import { isWmvExportFormat } from './wmv/wmv-profile.ts';
+import { isLegacyVideoDelivery } from './wmv/legacy-video-delivery.ts';
+import { validateLegacyVideoOutput } from './wmv/legacy-video-output.ts';
 import type { VideoExportFormatId } from './video-export-formats.ts';
 
 const MAXIMUM_CONTAINER_ELEMENTS = 65_536;
@@ -21,6 +23,7 @@ export function assertFiniteVideoKeyframeContainer(
 	format: VideoExportFormatId,
 ): void {
 	if (isWmvExportFormat(format)) validateWmvAsf(bytes.subarray(0, WMV_ASF_PREFIX_BYTES), bytes.byteLength, { format });
+	else if (isLegacyVideoDelivery(format)) validateLegacyVideoOutput(bytes.subarray(0, 64), bytes.byteLength, format);
 	else if (format === 'mp4' || format === 'mov' || format === 'cineform') assertFiniteMp4(bytes);
 	else assertFiniteWebm(bytes);
 }

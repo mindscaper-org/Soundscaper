@@ -6,13 +6,14 @@ import { strToU8, zipSync } from 'fflate';
 import { readWmvPayload, readWmvSourceManifest, readWmvUpstream, sha256, WMV_SOURCE_PATH } from './wmv-source.mjs';
 
 
-const README = `# Framescaper WMV corresponding source
+const README = `# Framescaper legacy video corresponding source
 
-The module contains only the WMV 7, WMV 8 and WMA v2 encoders and ASF muxer
-from the signed FFmpeg release and the Framescaper wrapper. See the included
-NOTICE and license.
+The module contains a restricted selection of encoders, decoders, containers
+and filters from the signed FFmpeg release, the libvpx VP9 encoder and the
+Framescaper wrapper. The source manifest records the closure. See the included
+NOTICE and licenses.
 
-Install Node.js 26.5.0, Docker, GnuPG and tar on a Unix host. From this
+Install Node.js 26.5.0, Docker, GnuPG, patch and tar on a Unix host. From this
 archive's extracted root, run:
 
 \`\`\`sh

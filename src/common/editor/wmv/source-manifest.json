@@ -11,6 +11,27 @@
 		"signingKeySha256": "397b3becedcd5a98769967ff1ff8501ddc89f8368b8f766e4701377d7dbaabe5",
 		"signingFingerprint": "FCF986EA15E6E293A5644F10B4322F04D67658D8"
 	},
+	"libvpx": {
+		"version": "1.16.0",
+		"license": "BSD-3-Clause",
+		"archiveUrl": "https://codeload.github.com/webmproject/libvpx/tar.gz/refs/tags/v1.16.0",
+		"byteLength": 5635379,
+		"archiveSha256": "7a479a3c66b9f5d5542a4c6a1b7d3768a983b1e5c14c60a9396edc9b649e015c",
+		"configureArguments": [
+			"--target=generic-gnu",
+			"--prefix=/workspace/vpx",
+			"--disable-tools",
+			"--disable-examples",
+			"--disable-unit-tests",
+			"--disable-docs",
+			"--disable-vp8",
+			"--disable-vp9-decoder",
+			"--disable-multithread",
+			"--disable-dependency-tracking",
+			"--disable-runtime-cpu-detect",
+			"--extra-cflags=-O2 -flto"
+		]
+	},
 	"toolchain": {
 		"emscriptenVersion": "3.1.64",
 		"dockerImage": "emscripten/emsdk:3.1.64",
@@ -34,37 +55,59 @@
 		"--disable-asm",
 		"--disable-debug",
 		"--disable-avdevice",
-		"--disable-avfilter",
-		"--disable-swscale",
-		"--disable-swresample",
 		"--disable-iconv",
-		"--enable-encoder=wmv1,wmv2,wmav2",
-		"--enable-muxer=asf",
-		"--extra-cflags=-O2 -flto",
-		"--extra-ldflags=-flto"
+		"--enable-libvpx",
+		"--extra-cflags=-O2 -flto -I/workspace/vpx/include",
+		"--extra-ldflags=-flto -L/workspace/vpx/lib",
+		"--enable-encoder=wmv1,wmv2,wmav2,libvpx_vp9,opus,h261,h263,h263p,flv,mpeg1video,mpeg2video,mjpeg,dvvideo,jpeg2000,rv10,rv20,mpeg4,aac,mp2,pcm_s16le",
+		"--enable-decoder=wmv1,wmv2,wmav1,wmav2,wmapro,wmalossless,h261,h263,h263p,flv,mpeg1video,mpeg2video,mjpeg,dvvideo,jpeg2000,rv10,rv20,rv30,rv40,mpeg4,mp1,mp2,mp3,ac3,eac3,aac,pcm_s16le,pcm_s16be,pcm_u8,pcm_mulaw,pcm_alaw,adpcm_swf",
+		"--enable-muxer=asf,webm,h261,h263,avi,flv,mpeg1system,mpeg2vob,dv,mov,mp4,rm",
+		"--enable-demuxer=asf,h261,h263,mpegvideo,mpegps,avi,flv,dv,mov,rm,m4v,mjpeg,matroska,mxf",
+		"--enable-parser=h261,h263,mpegvideo,mpeg4video,mjpeg,jpeg2000,mpegaudio,aac,ac3,rv34",
+		"--enable-filter=yadif"
 	],
 	"localFiles": [
 		{
 			"path": "native/wmv_encode.c",
-			"sha256": "e1f21151552de81c2c478ea0e38602819440ebdadb2bb478710b8bd294e1d06a"
+			"sha256": "ce18e998f01b017bd141cfc0b527f2fbe097843dd3a51803497d919a82444b8d"
 		},
 		{
 			"path": "native/utc.c",
 			"sha256": "ebfa6df5f9dab1c186ccae5c1d06f229f4a689519df60e1ac062dfaf634de6a4"
 		},
 		{
+			"path": "native/legacy_video_input.h",
+			"sha256": "615befc23ed023414e182784c2f971c9e33676a74b4ef1904d75069b53be80be"
+		},
+		{
+			"path": "native/legacy_video_input.c",
+			"sha256": "62c7410bf499d68dc272cd9ef67a37739dd26e78be36d6c2bddb88797e041e3e"
+		},
+		{
+			"path": "native/legacy_video_audio.c",
+			"sha256": "0acd2f24a69514fe2231e2f680d73cd2e9c4f9d12cd7b3034059248e686f05e6"
+		},
+		{
 			"path": "NOTICE.md",
-			"sha256": "5b75711b2dc7d7a371fdb158811b16a5b7d4b93487703431acd274482b8cefb5"
+			"sha256": "132b77d3e994fe4d30fb711f5fa425aa0740f00729c2085f1243d505f0d64b48"
 		},
 		{
 			"path": "licenses/FFMPEG-LGPL-2.1.txt",
 			"sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+		},
+		{
+			"path": "licenses/LIBVPX.txt",
+			"sha256": "8267348d5af1262c11d1a08de2f5afc77457755f1ac658627dd9acf71011d615"
+		},
+		{
+			"path": "licenses/LIBVPX-PATENTS.txt",
+			"sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
 		}
 	],
 	"wasm": {
 		"path": "wmv.wasm",
-		"byteLength": 843881,
-		"sha256": "b8889ca3bb5f000fff3af2ef36412ce5b66c2e1ce90f6cebbb2bcc315a67c9c2",
+		"byteLength": 4988214,
+		"sha256": "376cc38cb0b29e0e1df328cd619b32835e6dcf97e44fe7921e5b0382bc1281e7",
 		"exports": [
 			"_initialize",
 			"memory",
@@ -78,11 +121,12 @@
 			"scv_prefix",
 			"scv_close",
 			"__indirect_function_table",
-			"_emscripten_stack_restore",
-			"emscripten_stack_get_current"
+			"scv_ingest"
 		],
 		"imports": [
+			"function:env._tzset_js",
 			"function:env.emscripten_notify_memory_growth",
+			"function:env.scv_write_ingest",
 			"function:wasi_snapshot_preview1.clock_time_get",
 			"function:wasi_snapshot_preview1.environ_get",
 			"function:wasi_snapshot_preview1.environ_sizes_get",
@@ -100,11 +144,11 @@
 		},
 		{
 			"path": "scripts/build-wmv-wasm.mjs",
-			"sha256": "879677ec08f016a24caa88aeae12d2609dde464286400b9da0a2132598cc0157"
+			"sha256": "b70dfdb462fd7627849025db6bcb2c9645ccb03e7984dee595b2037c3707a486"
 		},
 		{
 			"path": "scripts/lib/wmv-source.mjs",
-			"sha256": "48f8ad5404557406b0727577a110d0539a11099a36a6be679ee808c3eb7d2bb5"
+			"sha256": "bdb0796f8e64608886ae47c9a18fdc055a51f3cbe331114dc1455e7798c7dff6"
 		},
 		{
 			"path": "scripts/lib/bundled-codec-source-input.mjs",
@@ -112,7 +156,11 @@
 		},
 		{
 			"path": "src/common/editor/wmv/wmv-payload-evidence.ts",
-			"sha256": "83dd9e25f610cc6b1364f81cd81a09e7e884c5a77fde715802ff22b8e2ef6e70"
+			"sha256": "138e78776a38b60fa99d99e080a29d95d300c1d2e05202d1aaf8e219d5c74da5"
+		},
+		{
+			"path": "src/common/editor/legacy-audio/native/aac-lc-only.patch",
+			"sha256": "0fcb2fa418931dcdbc54f9474551ac934a7dc245cd291d7691772f1b68de2083"
 		},
 		{
 			"path": "src/common/editor/staffpad/licenses/EMSCRIPTEN.txt",

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { isWmvExportFormat } from '../wmv/wmv-profile.ts';
+import { isBundledVideoDelivery } from '../wmv/bundled-video-delivery.ts';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { ac3EncodeBitrate } from '../ac3/ac3-syncframes.ts';
 import { createDesktopAudioCodecSingleCapabilityQuery } from '../desktop-audio-codec-capabilities.ts';
@@ -52,7 +52,7 @@ export function useDesktopExportAvailability(
 		settings.bitRateMode, settings.averageBitRate, settings.vbrQuality, settings.bitRatePreset, settings.vbrMode,
 		bundledVideoAudio, settings.videoAudioCodec, settings.videoAudioLayout]);
 	const selection = useMemo(() => ({ owner, query, format }), [owner, query, format]);
-	const needsCheck = desktop && (COMPRESSED.has(format) || (format.startsWith('video-') && !isWmvExportFormat(videoExportPlanFormat(format))) || format === 'custom-ffmpeg');
+	const needsCheck = desktop && (COMPRESSED.has(format) || (format.startsWith('video-') && !isBundledVideoDelivery(videoExportPlanFormat(format))) || format === 'custom-ffmpeg');
 	useEffect(() => {
 		if (!isOpen || !needsCheck) { store.reset(); return undefined; }
 		void store.check(selection, async () => {

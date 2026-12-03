@@ -18,6 +18,7 @@ import {
 import { nativeLegacyVideoFormatForProfile } from './native-legacy-video-formats.ts';
 import type { UnifiedExactRenderFormat } from './unified-exact-render-plan-format.ts';
 import { assertWmvGeometry } from './wmv/wmv-profile.ts';
+import { assertLegacyVideoDeliveryGeometry, LEGACY_VIDEO_DELIVERIES } from './wmv/legacy-video-delivery.ts';
 
 interface UnifiedOutputAdmission {
 	readonly version: 9 | 10 | 11 | 12 | 13 | 14 | 15;
@@ -74,6 +75,8 @@ export function assertUnifiedExactRenderOutputAdmission(value: UnifiedOutputAdmi
 	}
 	const { width, height } = value.output.canvas;
 	if (descriptor.container === 'asf') assertWmvGeometry({ width, height, frameRate: value.output.frameRate });
+	const bundledLegacy = value.version === 13 && legacyBundledDescriptor(value);
+	if (bundledLegacy) assertLegacyVideoDeliveryGeometry(bundledLegacy.id, { width, height, frameRate: value.output.frameRate });
 	if (width % 2 !== 0 || height % 2 !== 0
 		|| width > VIDEO_KEYFRAME_ENCODER_MAXIMUM_WIDTH
 		|| height > VIDEO_KEYFRAME_ENCODER_MAXIMUM_HEIGHT) {
@@ -116,11 +119,18 @@ export function assertUnifiedExactRenderOutputAdmission(value: UnifiedOutputAdmi
 
 function legacyDescriptor(value: UnifiedOutputAdmission) {
 	const { container } = value.format;
+	const bundled = value.version === 13 && legacyBundledDescriptor(value);
+	if (bundled) return { ...bundled, video: bundled.videoCodec, imageSequence: false };
 	if (container === 'mp4' || container === 'webm') return LEGACY_TUPLES[container];
 	const { video } = value.codecs;
 	if (value.version === 13 && container === 'mov') return LEGACY_TUPLES.cineform;
 	if (value.version === 13 && container === 'asf' && (video === 'wmv1' || video === 'wmv2')) return WMV_TUPLES[video];
 	return null;
+}
+
+function legacyBundledDescriptor(value: UnifiedOutputAdmission) {
+	return Object.values(LEGACY_VIDEO_DELIVERIES)
+		.find(row => row.container === value.format.container && row.videoCodec === value.codecs.video);
 }
 
 function professionalDescriptor(profileId: NativeMediaV14EncodeProfileId | undefined) {

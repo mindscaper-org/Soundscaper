@@ -623,15 +623,16 @@ and archive location. The corresponding-source ZIP at
 build recipe, AAC-LC and MPEG audio patches, wrapper, license, and
 replacement instructions.
 
-## Framescaper WMV encoder WebAssembly
+## Framescaper legacy video WebAssembly
 
-Framescaper browser and desktop renderer builds include FFmpeg 9.0.3 under
-LGPL-2.1-or-later in a payload restricted to the WMV 7, WMV 8, and WMA v2
-encoders and ASF muxer. The modified build, source hashes and license are
-recorded in the [WMV notice](src/common/editor/wmv/NOTICE.md) and
-[source manifest](src/common/editor/wmv/source-manifest.json).
+Framescaper browser and desktop renderer builds use a restricted FFmpeg 9.0.3
+module under LGPL-2.1-or-later for the legacy video profiles listed in its
+[source manifest](src/common/editor/wmv/source-manifest.json). The VP9
+editing-copy encoder uses libvpx 1.16.0 under BSD-3-Clause with its additional
+patent grant. The [legacy video notice](src/common/editor/wmv/NOTICE.md) records
+the exact sources, licenses and rebuild instructions.
 
-The [corresponding-source archive](https://framescaper.org/source/wmv/b8889ca3bb5f000fff3af2ef36412ce5b66c2e1ce90f6cebbb2bcc315a67c9c2.zip)
+The [corresponding-source archive](https://framescaper.org/source/wmv/376cc38cb0b29e0e1df328cd619b32835e6dcf97e44fe7921e5b0382bc1281e7.zip)
 is staged with the browser and desktop renderer at the same relative path.
 It includes the signed FFmpeg release, wrapper, license, build recipe, and
 rebuild and replacement instructions.

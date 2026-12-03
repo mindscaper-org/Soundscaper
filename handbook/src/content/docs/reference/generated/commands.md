@@ -251,6 +251,8 @@ Product availability follows each product profile’s command filters and each l
 | Import CineForm as MP4… | `import-cineform` | — | File | Framescaper | Soundscaper local |
 | Import H.26x or MPEG-2 video | `framescaper-import-legacy-video` | — | File | Framescaper | Soundscaper local |
 | Import audio | `project-import` | Ctrl+Shift+I | File | Soundscaper, Framescaper | Audacity |
+| Import legacy picture as WebM | `framescaper-import-legacy-picture-copy` | — | File | Framescaper | Soundscaper local |
+| Import legacy video as WebM | `framescaper-import-legacy-video-copy` | — | File | Framescaper | Soundscaper local |
 | Import preset | `action://effects/presets/import` | — | Effect dialog > Presets | Soundscaper | Audacity |
 | Import raw data | `raw-data-import` | — | Tools | Soundscaper, Framescaper | Audacity |
 | Increase Gain on Focused Track | `track-gain-inc` | Alt+Shift+Up | Track context | Soundscaper, Framescaper | Audacity |

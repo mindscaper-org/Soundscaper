@@ -2,7 +2,7 @@
 
 import { getVideoExportFormat, isVideoExportFormatId, type VideoExportExtension, type VideoExportFormatId, type VideoExportMimeType } from './video-export-formats.ts';
 import { assertCineFormExportGeometry } from './cineform-profile.ts';
-import { assertWmvGeometry, isWmvExportFormat } from './wmv/wmv-profile.ts';
+import { assertBundledVideoGeometry, isBundledVideoDelivery } from './wmv/bundled-video-delivery.ts';
 import {
 	resolveVideoKeyframeExportFrameCount,
 } from './video-keyframe-export-frame-source.ts';
@@ -184,6 +184,7 @@ export function createVideoKeyframeExportPlanV7(
 		data(request, 'sources', 'video keyframe export plan request'), activeSourceIds,
 	);
 	const includeAudio = boolean(data(request, 'includeAudio', 'video keyframe export plan request'), 'includeAudio');
+	if (includeAudio && descriptor.audioCodec === null) throw new RangeError('The selected video format carries picture only.');
 	const bundledAudio = optionalData(request, 'bundledAudioCodec', undefined, 'video keyframe export plan request');
 	if (bundledAudio !== undefined && (!includeAudio || (format !== 'mp4' && format !== 'mov')
 		|| (bundledAudio !== 'aac' && bundledAudio !== 'ac3'))) {
@@ -222,7 +223,7 @@ export function createVideoKeyframeExportPlanV7(
 		range.durationFrames, sampleRate, canvas.frameRate,
 	);
 	assertEncoderDomain(canvas.width, canvas.height, outputFrameCount);
-	if (isWmvExportFormat(format)) assertWmvGeometry(canvas);
+	if (isBundledVideoDelivery(format)) assertBundledVideoGeometry(format, canvas);
 	if (format === 'cineform') assertCineFormExportGeometry(canvas);
 	const plan = deepFreeze({
 		version: VIDEO_KEYFRAME_EXPORT_PLAN_VERSION as 7,
@@ -292,7 +293,7 @@ export function assertVideoKeyframeExportPlanV7(
 		range.durationFrames, sampleRate, canvas.frameRate,
 	)) throw new RangeError('Video keyframe export plan V7 frame count is not exact.');
 	assertEncoderDomain(canvas.width, canvas.height, outputFrameCount);
-	if (isWmvExportFormat(format)) assertWmvGeometry(canvas);
+	if (isBundledVideoDelivery(format)) assertBundledVideoGeometry(format, canvas);
 	if (format === 'cineform') assertCineFormExportGeometry(canvas);
 	if (!isVideoDeliveryQuality(data(plan, 'quality', 'video keyframe export plan V7'))) {
 		throw new RangeError('Video keyframe export plan V7 states an unsupported delivery quality.');
@@ -348,7 +349,7 @@ function validateCodecs(value: unknown, descriptor: FormatDescriptor, hasAudio: 
 	const encoder = data(codecs, 'audioEncoder', 'codecs');
 	const bundled = hasAudio && (descriptor.id === 'mp4' || descriptor.id === 'mov')
 		? encoder === 'bundled-ac3' ? 'ac3' : encoder === 'bundled-fdk-aac' ? 'aac' : null : null;
-	if (data(codecs, 'video', 'codecs') !== descriptor.videoCodec
+	if ((hasAudio && descriptor.audioCodec === null) || data(codecs, 'video', 'codecs') !== descriptor.videoCodec
 		|| data(codecs, 'videoEncoder', 'codecs') !== descriptor.videoEncoder
 		|| data(codecs, 'pixelFormat', 'codecs') !== descriptor.pixelFormat
 		|| data(codecs, 'audio', 'codecs') !== (hasAudio ? bundled ?? descriptor.audioCodec : null)

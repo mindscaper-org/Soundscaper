@@ -84,7 +84,7 @@ export interface ProductVideoExportEncodedOutput {
 	readonly bytes: Uint8Array<ArrayBuffer>;
 	readonly byteLength: number;
 	/** Which encoder produced these bytes, so the report states a fact. */
-	readonly videoEncoder?: 'ffmpeg' | 'webcodecs' | 'bundled-wmv';
+	readonly videoEncoder?: 'ffmpeg' | 'webcodecs' | 'bundled-wmv' | 'bundled-legacy-video';
 	readonly codec?: string;
 	readonly extension: `.${VideoExportExtension}`;
 	readonly mimeType: VideoExportMimeType;
@@ -94,7 +94,7 @@ export interface ProductVideoExportSinkOutput<Output> {
 	readonly output: Output;
 	readonly byteLength: number;
 	readonly chunkCount: number;
-	readonly videoEncoder?: 'ffmpeg' | 'webcodecs' | 'bundled-wmv';
+	readonly videoEncoder?: 'ffmpeg' | 'webcodecs' | 'bundled-wmv' | 'bundled-legacy-video';
 	readonly codec?: string;
 	readonly extension: `.${VideoExportExtension}`;
 	readonly mimeType: VideoExportMimeType;

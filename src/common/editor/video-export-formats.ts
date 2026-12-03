@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { WMV_MIME_TYPE, type WmvExportFormat } from './wmv/wmv-profile.ts';
+import { LEGACY_VIDEO_DELIVERIES } from './wmv/legacy-video-delivery.ts';
 
 function wmvFormat<Id extends WmvExportFormat, Codec extends 'wmv1' | 'wmv2'>(id: Id, videoCodec: Codec, label: string) {
 	return Object.freeze({
@@ -12,6 +13,7 @@ function wmvFormat<Id extends WmvExportFormat, Codec extends 'wmv1' | 'wmv2'>(id
 	});
 }
 export const VIDEO_EXPORT_FORMATS = Object.freeze({
+	...LEGACY_VIDEO_DELIVERIES,
 	wmv7: wmvFormat('wmv7', 'wmv1', 'WMV 7'),
 	wmv8: wmvFormat('wmv8', 'wmv2', 'WMV 8'),
 	mp4: Object.freeze({

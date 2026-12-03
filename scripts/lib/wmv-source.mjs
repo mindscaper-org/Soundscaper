@@ -6,13 +6,17 @@ import { join } from 'node:path';
 import { readBundledCodecSourceInput } from './bundled-codec-source-input.mjs';
 
 export const WMV_SOURCE_PATH = 'src/common/editor/wmv';
-export const WMV_LOCAL_FILES = Object.freeze(['native/wmv_encode.c', 'native/utc.c', 'NOTICE.md', 'licenses/FFMPEG-LGPL-2.1.txt']);
+export const WMV_LOCAL_FILES = Object.freeze([
+	'native/wmv_encode.c', 'native/utc.c', 'native/legacy_video_input.h', 'native/legacy_video_input.c',
+	'native/legacy_video_audio.c', 'NOTICE.md', 'licenses/FFMPEG-LGPL-2.1.txt', 'licenses/LIBVPX.txt', 'licenses/LIBVPX-PATENTS.txt',
+]);
 const WMV_BUILD_FILES = Object.freeze([
 	'LICENSE',
 	'scripts/build-wmv-wasm.mjs',
 	'scripts/lib/wmv-source.mjs',
 	'scripts/lib/bundled-codec-source-input.mjs',
 	'src/common/editor/wmv/wmv-payload-evidence.ts',
+	'src/common/editor/legacy-audio/native/aac-lc-only.patch',
 	'src/common/editor/staffpad/licenses/EMSCRIPTEN.txt',
 	'src/common/editor/staffpad/licenses/COMPILER_RT.txt',
 	'src/common/editor/staffpad/licenses/MUSL.txt',
@@ -38,11 +42,12 @@ export async function readWmvSourceManifest(root) {
 }
 
 export async function readWmvUpstream(manifest) {
-	const { ffmpeg } = manifest;
+	const { ffmpeg, libvpx } = manifest;
 	const inputs = [
 		['ffmpeg-9.0.3.tar.xz', ffmpeg.archiveUrl, 12_088_292, ffmpeg.archiveSha256],
 		['ffmpeg-9.0.3.tar.xz.asc', ffmpeg.signatureUrl, 520, ffmpeg.signatureSha256],
 		['ffmpeg-devel.asc', ffmpeg.signingKeyUrl, 1709, ffmpeg.signingKeySha256],
+		['libvpx-1.16.0.tar.gz', libvpx.archiveUrl, libvpx.byteLength, libvpx.archiveSha256],
 	];
 	return Promise.all(inputs.map(async ([path, url, length, digest]) => {
 		const bytes = await readBundledCodecSourceInput({

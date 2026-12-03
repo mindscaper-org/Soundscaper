@@ -24,7 +24,8 @@ function audioRuntimeRequirement(descriptor) {
 }
 
 function videoRuntimeRequirement(descriptor) {
-	if (descriptor.bundled === true) return 'Built in (WMV codec)';
+	if (descriptor.bundled === true) return /^wmv[12]$/u.test(descriptor.videoCodec)
+		? 'Built in (WMV codec)' : 'Built in (bundled codec)';
 	const encoders = (descriptor.requiredEncoders ?? []).join(', ') || 'runtime-selected';
 	const muxers = (descriptor.requiredMuxers ?? []).join(', ') || 'runtime-selected';
 	return `${descriptor.desktopOnly ? 'Desktop only; external ' : ''}${ffmpegRuntimeRequirement(encoders, muxers)}`;
@@ -65,7 +66,7 @@ export function renderFormatReference({ products, audioFormatIds, audioFormats, 
 		.map((descriptor) => [
 			descriptor.label,
 			`.${descriptor.extension}`,
-			`${descriptor.videoCodec} video; ${descriptor.audioCodec} audio / ${descriptor.container}`,
+			`${descriptor.videoCodec} video${descriptor.audioCodec ? `; ${descriptor.audioCodec} audio` : ''} / ${descriptor.container}`,
 			videoRuntimeRequirement(descriptor),
 			productNames(videoProducts.filter(product => !descriptor.productIds || descriptor.productIds.includes(product.id))),
 		])

@@ -41,6 +41,8 @@ export const FRAMESCAPER_NATIVE_SERVICES_COPY = Object.freeze({
 	renderDeliveryVp9Alpha: 'VP9 with transparency (WebM)',
 	renderDeliveryAv1: 'AV1 (WebM)',
 	importLegacyVideo: 'Import H.26x or MPEG-2 video',
+	importLegacyVideoCopy: 'Import legacy video as WebM',
+	importLegacyPictureCopy: 'Import legacy picture as WebM',
 	renderDeliveryH261: 'H.261 (.h261, 352 × 288, 29.97 fps, picture only)',
 	renderDeliveryH263: 'H.263 (.h263, 352 × 288, 29.97 fps, picture only)',
 	renderDeliveryH264: 'H.264 elementary stream (.h264, picture only)',

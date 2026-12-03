@@ -571,7 +571,7 @@
 		{
 			"id": "amr-opencore-visualon-desktop-wasm",
 			"status": "documented",
-			"artifactSurfaces": ["web-pages-bundle", "electron-runtime-assets", "desktop-release-assets"],
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer", "electron-runtime-assets", "desktop-release-assets"],
 			"provenanceKind": "pinned-in-tree-wasm-and-desktop-bundled-codec-provider",
 			"upstream": "OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3",
 			"license": "Apache-2.0",
@@ -671,12 +671,12 @@
 			"status": "documented",
 			"artifactSurfaces": ["web-pages-bundle", "electron-renderer", "desktop-release-assets"],
 			"provenanceKind": "pinned-framescaper-renderer-wasm-and-exact-source-archive",
-			"upstream": "Signed FFmpeg 9.0.3 source",
-			"license": "LGPL-2.1-or-later",
-			"byteLength": 843881,
-			"sha256": "b8889ca3bb5f000fff3af2ef36412ce5b66c2e1ce90f6cebbb2bcc315a67c9c2",
-			"verification": "The encode-only renderer payload contains WMV 7 and 8, WMA v2, and ASF muxing. Framescaper renderer stages verify the shipped artifact and deliver its exact upstream source, local wrapper, license and rebuild recipe at the payload digest route.",
-			"evidence": ["src/common/editor/wmv/source-manifest.json", "src/common/editor/wmv/NOTICE.md", "scripts/audit-wmv-wasm.mjs", "scripts/lib/wmv-corresponding-source.mjs", "scripts/stage-web-codec-corresponding-source.mjs", "tests/framescaper-wmv-codec.test.ts", "THIRD_PARTY_LICENSES.md"]
+			"upstream": "Signed FFmpeg 9.0.3 source and libvpx 1.16.0",
+			"license": "LGPL-2.1-or-later AND BSD-3-Clause",
+			"byteLength": 4988214,
+			"sha256": "376cc38cb0b29e0e1df328cd619b32835e6dcf97e44fe7921e5b0382bc1281e7",
+			"verification": "The renderer payload contains the closed legacy video import and export profiles plus VP9 and Opus for editing copies. Framescaper renderer stages verify the shipped artifact and deliver both exact upstream archives, local wrapper, licenses and rebuild recipe at the payload digest route.",
+			"evidence": ["src/common/editor/wmv/source-manifest.json", "src/common/editor/wmv/NOTICE.md", "scripts/audit-wmv-wasm.mjs", "scripts/lib/wmv-corresponding-source.mjs", "scripts/stage-web-codec-corresponding-source.mjs", "tests/framescaper-wmv-codec.test.ts", "THIRD_PARTY_LICENSES.md", "tests/framescaper-legacy-video-wasm.test.ts"]
 		},
 		{
 			"id": "framescaper-media-host-ffmpeg-9-0-1-source-candidate",

@@ -1,6 +1,7 @@
 import { mediaExportDefaultBitRate } from '../media-export.js';
 import { resolveSelectionRange } from '../selection-range.ts';
-import { videoExportRequestFormat } from '../video-export-request-format.ts';
+import { videoExportPlanFormat, videoExportRequestFormat } from '../video-export-request-format.ts';
+import { isLegacyVideoDelivery, legacyVideoFixedCanvas, LEGACY_VIDEO_DELIVERIES } from '../wmv/legacy-video-delivery.ts';
 import { exportDialogEmbeddedChapterRequest } from './export-dialog-embedded-chapters.ts';
 import { exportDialogSupportsLoudnessNormalization } from './export-dialog-loudness.ts';
 import {
@@ -21,8 +22,11 @@ export const VIDEO_EXPORT_DIALOG_FORMATS = Object.freeze([
 		id: 'video-webm',
 		labelKey: 'videoExportWebm',
 	}),
-	Object.freeze({ id: 'video-wmv7', labelKey: 'videoExportWmv7', productId: 'framescaper' }),
-	Object.freeze({ id: 'video-wmv8', labelKey: 'videoExportWmv8', productId: 'framescaper' }),
+	...Object.values(LEGACY_VIDEO_DELIVERIES).map(({ id, label }) => Object.freeze({
+		id: `video-${id}`, labelKey: `videoExportLegacy-${id}`, label, productId: 'framescaper', desktopOnly: false,
+	})),
+	Object.freeze({ id: 'video-wmv7', labelKey: 'videoExportWmv7', productId: 'framescaper', desktopOnly: false }),
+	Object.freeze({ id: 'video-wmv8', labelKey: 'videoExportWmv8', productId: 'framescaper', desktopOnly: false }),
 	Object.freeze({ id: 'video-cineform', labelKey: 'videoExportCineForm', desktopOnly: true, productId: 'framescaper' }),
 	Object.freeze({ id: 'video-mov', labelKey: 'videoExportMov', desktopOnly: true, productId: 'soundscaper' }),
 ]);
@@ -49,7 +53,6 @@ export function createExportDialogRequest(settings, options = {}) {
 	const range = selection ? { startFrame: selection.startFrame, endFrame: selection.endFrame } : settings.range;
 	if (isVideoExportDialogFormat(settings.format)) {
 		assertVideoDialogCanvasSize(settings);
-		const canvas = statedVideoCanvas(settings);
 		const quality = statedVideoQuality(settings);
 		const audioLayout = statedVideoAudioLayout(settings);
 		const captions = options.captionDeliveryUnavailable ? null : statedVideoCaptions(settings, options.captionBurnInOnly);
@@ -63,6 +66,9 @@ export function createExportDialogRequest(settings, options = {}) {
 		if (targetOptions && targetOptions.format !== undefined) {
 			targetOptions.format = videoExportRequestFormat(targetOptions.format);
 		}
+		const format = videoExportPlanFormat(targetOptions?.format ?? settings.format);
+		const pictureOnly = isLegacyVideoDelivery(format) && LEGACY_VIDEO_DELIVERIES[format].audioCodec === null;
+		const canvas = { ...legacyVideoFixedCanvas(format), ...statedVideoCanvas(settings) };
 		// The target's canvas is the starting point and the dialog refines it field
 		// by field. Replacing it wholesale meant that stating any one field — a
 		// background colour, a rate — dropped the target's geometry entirely, and
@@ -86,10 +92,10 @@ export function createExportDialogRequest(settings, options = {}) {
 			// an untouched dialog produces the request it always produced.
 			...(Object.keys(mergedCanvas).length > 0 ? { canvas: mergedCanvas } : {}),
 			...(quality ? { quality } : {}),
-			...(audioLayout ? { audioLayout } : {}),
+			...(audioLayout && !pictureOnly ? { audioLayout } : {}),
 			...(settings.videoAudioCodec === 'ac3' && ['video-mp4', 'video-mov'].includes(settings.format) && settings.includeAudio !== false
 				? { audioCodec: 'ac3' } : {}),
-			...(settings.includeAudio === false ? { includeAudio: false } : {}),
+			...(settings.includeAudio === false || pictureOnly ? { includeAudio: false } : {}),
 			...(captions ? { captions } : {}),
 		};
 	}
