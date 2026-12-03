@@ -110,6 +110,14 @@ test('the nightly package carries dynamically selected codec fixtures', async ()
 	}
 });
 
+test('the nightly package preserves the browser ReCycle fixture path', async () => {
+	const input = 'tests/fixtures/rex/stereo-24.rx2';
+	assert.equal(packagedPathOf(input.split('/').join(sep)), input);
+	const filter = await readPackagedPayloadFilter();
+	assert.ok(filter.some(pattern => matchesGlob(input, pattern)),
+		'the nightly-tests extraResources filter must retain the ReCycle fixture');
+});
+
 test('the nightly package retains every staged browser source-map input', async () => {
 	const sourceMapInputs = NIGHTLY_TEST_PAYLOAD_INPUTS
 		.filter(({ label }) => label.endsWith('source map input'));

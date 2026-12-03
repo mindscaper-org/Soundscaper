@@ -20,6 +20,7 @@ export const NIGHTLY_BROWSER_MEDIA_INPUTS = Object.freeze([
 	'libsndfile-utf8-text.aiff.base64',
 	'libsndfile-zero-based-cues.wav.base64',
 	'python-uncompressed.aif.base64',
+	'rex/stereo-24.rx2',
 	'sox-comt-comment.aiff.base64',
 	'twolame-0.4.0-sine.mp2.base64',
 ].map(file => ({

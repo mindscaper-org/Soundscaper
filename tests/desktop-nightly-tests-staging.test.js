@@ -68,6 +68,7 @@ test('nightly test staging creates a hermetic, manifest-bound Playwright payload
 		'vendor/audacity-design-system/components/src/component-copy.ts',
 		'tests/helpers/read-wave-pcm.ts', 'tests/helpers/read-riff-chunks.ts',
 		'tests/helpers/audacity-damaged-overflow-fixture.ts',
+		'tests/helpers/rex-import-fixture.ts', 'tests/fixtures/rex/stereo-24.rx2',
 		'functions/download/audacity/index.ts', 'public/download.css', 'public/audacity-download.css',
 	]) {
 		assert.deepEqual(await readFile(join(fixture.outputRoot, source)),
