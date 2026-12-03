@@ -195,7 +195,7 @@ Soundscaper 在網頁上重新實作 Audacity 4，並加入製作流程。Adobe 
 | G.729 | ~ — 匯入 | ~ — 匯入 | ~ — FFmpeg :: 僅支援匯入。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 WAV。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 Matroska。 | / | / | / | / | / | / | / | / |
 | ATRAC | ~ — 匯入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — 匯入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — FFmpeg :: 僅支援匯入。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 僅支援匯入。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — FFmpeg :: 匯入 AVI 中的 ATRAC3。 | / | / | / | / | / | / | / | / |
 | Matroska 音訊 | ~ — 匯入 :: 独立 `.mka` 取決於瀏覽器可用的解码器。 | ~ — FFmpeg :: 僅支援匯入。 独立 `.mka` 需要相容的外部 FFmpeg。 | + — FFmpeg | / | / | ~ — FFmpeg :: 匯入獨立的 `.mka` 檔案。 | / | / | ~ — 匯入 | / | / | / | / | / |
-| REX / REX2 | / | / | / | / | / | ~ — 匯入 | / | ~ — 匯入 | / | ~ — 匯入 | ~ — 匯入 | / | ? — REX :: 較早版本的 Logic 文件記載了 ReCycle 匯入功能。Logic Pro 13 是否支援仍未確認。 | ~ — 匯入 :: 需要 REX 共用程式庫。 |
+| REX / REX2 | ~ — 匯入 :: 匯入單聲道或立體聲循環（`.rex`, `.rcy`, `.rx2`, `.rex2`）時，會保留來源速度。**來源監看**會在片段波形上顯示唯讀的切片輔助線。 | ~ — 匯入 :: 匯入單聲道或立體聲循環（`.rex`, `.rcy`, `.rx2`, `.rex2`）時，會保留來源速度。**來源監看**會在片段波形上顯示唯讀的切片輔助線。 | / | / | / | ~ — 匯入 | / | ~ — 匯入 | / | ~ — 匯入 | ~ — 匯入 | / | ? — REX :: 較早版本的 Logic 文件記載了 ReCycle 匯入功能。Logic Pro 13 是否支援仍未確認。 | ~ — 匯入 :: 需要 REX 共用程式庫。 |
 
 **Soundscaper Web (M4A).** AAC-LC 编码需要瀏覽器支援 WebCodecs。
 

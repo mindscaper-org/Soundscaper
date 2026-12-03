@@ -376,7 +376,7 @@ Hover for the direction, codec limits, and any extra software required.
 | G.729 | ~ — Import | ~ — FFmpeg :: Import only. Supported containers include WAV. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | ~ — FFmpeg :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | Matroska audio | ~ — FFmpeg :: Import only. Standalone `.mka` requires compatible external FFmpeg. | / — :: The FFmpeg import path requires a duration for the audio stream. The tested MKA files report only a container duration. |
-| REX / REX2 | / | / |
+| REX / REX2 | ~ — Import :: Mono and stereo imports (`.rex`, `.rcy`, `.rx2`, `.rex2`) preserve source tempo. **Source monitor** shows read-only slice guides on the clip’s waveform. | / |
 
 **Soundscaper Web (M4A).** AAC-LC encoding requires browser WebCodecs support.
 

@@ -376,7 +376,7 @@ Hover for the direction, codec limits, and any extra software required.
 | G.729 | ~ — Import | / |
 | ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | / |
 | Matroska audio | ~ — FFmpeg :: Import only. Standalone `.mka` requires compatible external FFmpeg. | / |
-| REX / REX2 | / | ~ — Import :: Requires the REX Shared Library. |
+| REX / REX2 | ~ — Import :: Mono and stereo imports (`.rex`, `.rcy`, `.rx2`, `.rex2`) preserve source tempo. **Source monitor** shows read-only slice guides on the clip’s waveform. | ~ — Import :: Requires the REX Shared Library. |
 
 **Soundscaper Web (M4A).** AAC-LC encoding requires browser WebCodecs support.
 

@@ -195,7 +195,7 @@ Soundscaper 在 Web 上重新实现了 Audacity 4，并在此基础上增加了�
 | G.729 | ~ — 导入 | ~ — 导入 | ~ — FFmpeg :: 仅支持导入。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 WAV。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 Matroska。 | / | / | / | / | / | / | / | / |
 | ATRAC | ~ — 导入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — 导入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — FFmpeg :: 仅支持导入。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 仅支持导入。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — FFmpeg :: 导入 AVI 中的 ATRAC3。 | / | / | / | / | / | / | / | / |
 | Matroska 音频 | ~ — 导入 :: 独立 `.mka` 取决于浏览器可用的解码器。 | ~ — FFmpeg :: 仅支持导入。 独立 `.mka` 需要兼容的外部 FFmpeg。 | + — FFmpeg | / | / | ~ — FFmpeg :: 导入独立的 `.mka` 文件。 | / | / | ~ — 导入 | / | / | / | / | / |
-| REX / REX2 | / | / | / | / | / | ~ — 导入 | / | ~ — 导入 | / | ~ — 导入 | ~ — 导入 | / | ? — REX :: 较早版本的 Logic 文档记载了 ReCycle 导入功能。Logic Pro 13 是否支持仍未核实。 | ~ — 导入 :: 需要 REX 共享库。 |
+| REX / REX2 | ~ — 导入 :: 导入单声道或立体声循环（`.rex`, `.rcy`, `.rx2`, `.rex2`）时，会保留源速度。**源监视器**会在片段波形上显示只读的切片参考线。 | ~ — 导入 :: 导入单声道或立体声循环（`.rex`, `.rcy`, `.rx2`, `.rex2`）时，会保留源速度。**源监视器**会在片段波形上显示只读的切片参考线。 | / | / | / | ~ — 导入 | / | ~ — 导入 | / | ~ — 导入 | ~ — 导入 | / | ? — REX :: 较早版本的 Logic 文档记载了 ReCycle 导入功能。Logic Pro 13 是否支持仍未核实。 | ~ — 导入 :: 需要 REX 共享库。 |
 
 **Soundscaper Web (M4A).** AAC-LC 编码需要浏览器支持 WebCodecs。
 
