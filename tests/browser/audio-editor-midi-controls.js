@@ -13,6 +13,22 @@ export async function addMidiNote(panel, x = 4, y = 56) {
 	await pianoRollGrid(panel).click({ position: { x, y } });
 }
 
+/** Audition playback follows the render worker's close, which can pause Chromium under coverage. */
+export async function observeMidiNoteAuditions(page) {
+	await page.evaluate(() => {
+		const start = AudioBufferSourceNode.prototype.start;
+		globalThis.__midiNoteAuditions = 0;
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			const result = Reflect.apply(start, this, args);
+			if (this.buffer?.length === Math.round(this.context.sampleRate * .35)) {
+				globalThis.__midiNoteAuditions += 1;
+			}
+			return result;
+		};
+	});
+	return () => page.evaluate(() => globalThis.__midiNoteAuditions);
+}
+
 export function midiInstrument(editor) {
 	return editor.locator('[data-track-header][data-selected="true"]').getByRole('combobox', { name: 'Instrument', exact: true });
 }

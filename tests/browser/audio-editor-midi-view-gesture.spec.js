@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { selectMidiOption, expectMidiOptionCount } from './audio-editor-midi-controls.js';
+import { selectMidiOption, expectMidiOptionCount, observeMidiNoteAuditions, pianoRollGrid } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
 
 async function panHeldGesture(page, anchor, left) {
@@ -20,6 +20,7 @@ test('moving a MIDI note after panning during the held drag follows the source t
 	await importFiles(editor, [{ name: 'drag.mid', mimeType: 'audio/midi', buffer: Buffer.from('4d546864000000060000000101e04d54726b0000001400ff510307a12000903c648360803c0000ff2f00', 'hex') }]);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
+	const grid = pianoRollGrid(panel);
 	const noteEditor = panel.getByRole('group', { name: 'Note editor', exact: true });
 	await selectMidiOption(page, noteEditor.getByRole('combobox', { name: 'Selected note', exact: true }), 1);
 	const start = noteEditor.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true });
@@ -30,14 +31,15 @@ test('moving a MIDI note after panning during the held drag follows the source t
 	const bounds = await note.boundingBox();
 	if (!bounds) throw new Error('Note is not visible.');
 	const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
-	await page.mouse.move(x, y);
-	await page.mouse.down();
-	const grid = panel.locator('.kw-audio-editor__piano-roll-notes > [tabindex="0"]');
+	const auditions = await observeMidiNoteAuditions(page);
+	await note.dispatchEvent('mousedown', { button: 0, buttons: 1, clientX: x, clientY: y });
+	await expect(grid).toHaveCSS('cursor', 'grabbing');
+	await expect.poll(auditions).toBe(1);
 	await grid.dispatchEvent('wheel', { deltaX: 50 });
 	await expect(note).toHaveCSS('left', '50px');
-	await page.mouse.move(x + 25, y);
+	await grid.dispatchEvent('mousemove', { buttons: 1, clientX: x + 25, clientY: y });
 	await expect(note).toHaveCSS('left', '125px');
-	await page.mouse.up();
+	await grid.dispatchEvent('mouseup', { button: 0, clientX: x + 25, clientY: y });
 	await expect(start).toHaveValue('1.75');
 });
 
