@@ -69,6 +69,38 @@ test('desktop composition starts the persistent worker and wakes it after queue 
 	assert.equal(fixture.calls.unsubscribe, 1);
 });
 
+test('resuming confirms the durable action while the queued export is still rendering', async () => {
+	const fixture = compositionFixture({ entries: [queuedEntry()] });
+	const composition = createSoundscaperPersistentDeliveryControllerComposition(fixture.runtime);
+	assert.ok(composition);
+	await fixture.executing;
+	let resumed = false;
+	const resume = composition.queue.resume().then(() => { resumed = true; });
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	const resumedDuringRender = resumed;
+	await composition.dispose();
+	await resume;
+	assert.equal(resumedDuringRender, true);
+});
+
+test('another project change invalidates an export started by a previous authority transition', async () => {
+	const fixture = compositionFixture({ entries: [], startWithoutSavedProject: true });
+	const composition = createSoundscaperPersistentDeliveryControllerComposition(fixture.runtime);
+	assert.ok(composition);
+	await composition.ready;
+	fixture.setEntries([queuedEntry()]);
+	fixture.setSaved(true);
+	fixture.publish();
+	await fixture.executing;
+	fixture.setSaved(false);
+	fixture.publish();
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	const cancelled = fixture.calls.cancelExport;
+	fixture.stopExecution();
+	await composition.dispose();
+	assert.equal(cancelled, 1);
+});
+
 test('persistent delivery waits until the open project matches its saved Scape file', async () => {
 	const fixture = compositionFixture({ entries: [] });
 	let fileCurrent = false;
@@ -114,6 +146,32 @@ test('cancelling a running row aborts its ordinary export before main settles th
 	await composition.dispose();
 });
 
+test('cancellation while the first progress update is pending does not start rendering', async () => {
+	const fixture = compositionFixture({ entries: [queuedEntry()], deferProgress: 0 });
+	const composition = createSoundscaperPersistentDeliveryControllerComposition(fixture.runtime);
+	assert.ok(composition);
+	await fixture.progressStarted;
+	const cancelling = composition.queue.cancel(JOB_ID);
+	fixture.releaseInitialProgress();
+	await cancelling;
+	await composition.dispose();
+	assert.equal(fixture.calls.executions, 0);
+	assert.deepEqual(fixture.calls.releases, [CLAIM_ID]);
+});
+
+test('cancellation while the final progress update is pending does not publish an artifact', async () => {
+	const fixture = compositionFixture({ entries: [queuedEntry()], deferProgress: 1 });
+	const composition = createSoundscaperPersistentDeliveryControllerComposition(fixture.runtime);
+	assert.ok(composition);
+	await fixture.progressStarted;
+	const cancelling = composition.queue.cancel(JOB_ID);
+	fixture.releaseInitialProgress();
+	await cancelling;
+	await composition.dispose();
+	assert.equal(fixture.calls.complete, 0);
+	assert.deepEqual(fixture.calls.cancelJobs, [JOB_ID]);
+});
+
 test('a failed project-authority transition does not wedge later project changes', async () => {
 	const fixture = compositionFixture({ entries: [] });
 	const composition = createSoundscaperPersistentDeliveryControllerComposition(fixture.runtime);
@@ -146,8 +204,11 @@ test('workspace disposal clears authority after an in-flight startup binding set
 function compositionFixture(options: Readonly<{
 	entries: readonly SoundscaperPersistentDeliverySummary[];
 	deferInitialAuthority?: boolean;
+	deferProgress?: number;
+	startWithoutSavedProject?: boolean;
 }>) {
 	let entries = [...options.entries];
+	let saved = !options.startWithoutSavedProject;
 	let listener: (() => void) | null = null;
 	let rejectExecution: ((error: unknown) => void) | null = null;
 	let signalExecuting: (() => void) | null = null;
@@ -155,6 +216,11 @@ function compositionFixture(options: Readonly<{
 	let signalBackgroundFailure: (() => void) | null = null;
 	let authorityClearFailure: Error | null = null;
 	let releaseInitialAuthority: () => void = () => undefined;
+	let releaseInitialProgress: () => void = () => undefined;
+	let signalProgressStarted!: () => void;
+	const progressStarted = new Promise<void>((resolve) => { signalProgressStarted = resolve; });
+	const initialProgress = options.deferProgress !== undefined
+		? new Promise<void>((resolve) => { releaseInitialProgress = resolve; }) : Promise.resolve();
 	const executing = new Promise<void>((resolve) => { signalExecuting = resolve; });
 	const released = new Promise<void>((resolve) => { signalReleased = resolve; });
 	const backgroundFailure = new Promise<void>((resolve) => { signalBackgroundFailure = resolve; });
@@ -164,7 +230,7 @@ function compositionFixture(options: Readonly<{
 	const project = { id: 'project-1', revision: 7, title: 'Album' };
 	const projectGeneration = 1;
 	const calls = {
-		list: 0, cancelExport: 0, complete: 0, unsubscribe: 0,
+		list: 0, cancelExport: 0, complete: 0, executions: 0, unsubscribe: 0,
 		releases: [] as string[], cancelJobs: [] as string[],
 		openProjectBindings: [] as Array<string | null>,
 		settledProjectBindings: [] as Array<string | null>,
@@ -205,7 +271,11 @@ function compositionFixture(options: Readonly<{
 			entries = entries.map((entry) => ({ ...entry, state: 'running' as const }));
 			return {
 				jobId: JOB_ID, claimId: CLAIM_ID, plan: PLAN,
-				progress: async () => undefined,
+				progress: async (value: number) => {
+					if (value !== options.deferProgress) return;
+					signalProgressStarted();
+					await initialProgress;
+				},
 				beginWrite: async () => ({ writeId: '33'.repeat(24), chunkSize: 4 * 1024 * 1024 }),
 				writeChunk: async () => ({ nextOffset: 0 }),
 				patchFinalPrefix: async () => ({ byteLength: 0 }),
@@ -229,14 +299,19 @@ function compositionFixture(options: Readonly<{
 			authorityClearFailure = new Error('planned authority-clear failure');
 		},
 		project,
+		progressStarted,
 		publish: () => listener?.(),
 		releaseInitialAuthority,
+		releaseInitialProgress,
 		released,
+		setEntries: (next: readonly SoundscaperPersistentDeliverySummary[]) => { entries = [...next]; },
+		setSaved: (next: boolean) => { saved = next; },
+		stopExecution: () => { rejectExecution?.(new DOMException('Stopped', 'AbortError')); },
 		runtime: {
 			bridge,
 			workerTransport,
 			getProject: () => project,
-			getSaveState: () => 'saved',
+			getSaveState: () => saved ? 'saved' : 'dirty',
 			captureProjectGeneration: () => Object.freeze({ generation: projectGeneration, projectId: project.id }),
 			assertProjectGeneration: (token: unknown) => {
 				const observed = token as Readonly<{ generation: number; projectId: string }>;
@@ -249,6 +324,8 @@ function compositionFixture(options: Readonly<{
 				whenPersistentAudioDeliveryAvailable: async () => undefined,
 				derivePersistentAudioDeliveryPlan: async () => ({ settings: SETTINGS, exportPlan: EXPORT_PLAN }),
 				executePersistentAudioDeliveryPlan: async () => {
+					calls.executions += 1;
+					if (options.deferProgress !== undefined) return { fileName: 'mix.flac', size: 4 };
 					signalExecuting?.();
 					return new Promise((_, reject) => { rejectExecution = reject; });
 				},

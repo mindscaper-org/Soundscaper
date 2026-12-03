@@ -218,7 +218,7 @@ export function createSoundscaperPersistentDeliveryUiService(
 			if (grantId(authorized?.grantId) !== grant) {
 				throw new Error('The reauthorized delivery destination changed identity.');
 			}
-			rememberDestination(grant);
+			if (destinationGrantId === null) rememberDestination(grant);
 			await refreshAfterMutation();
 			return Object.freeze({ grantId: grant });
 		},

@@ -7,8 +7,9 @@ import { createSoundscaperPersistentDeliveryWorker } from '../src/common/editor/
 
 test('a wake during an old queue snapshot asks for a fresh snapshot', () => checkWakeDuringSnapshot(false));
 test('project invalidation discards pending wakes tied to the old project', () => checkWakeDuringSnapshot(true));
+test('a wake during a failed queue read still scans the latest queue', () => checkWakeDuringSnapshot(false, true));
 
-async function checkWakeDuringSnapshot(invalidate: boolean): Promise<void> {
+async function checkWakeDuringSnapshot(invalidate: boolean, failSnapshot = false): Promise<void> {
 	let signalListing!: () => void;
 	let releaseSnapshot!: () => void;
 	const listing = new Promise<void>(resolve => { signalListing = resolve; });
@@ -21,6 +22,7 @@ async function checkWakeDuringSnapshot(invalidate: boolean): Promise<void> {
 				if (listings === 1) {
 					signalListing();
 					await snapshot;
+					if (failSnapshot) throw new Error('Temporary queue read failure.');
 				}
 				return { entries: [], paused: false, nextCursor: null };
 			},

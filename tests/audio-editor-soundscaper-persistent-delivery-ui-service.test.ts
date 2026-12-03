@@ -85,6 +85,15 @@ test('cancelled destination pickers are no-ops that preserve the prior opaque gr
 	assert.equal(fixture.service.hasDestination(), true);
 });
 
+test('reauthorizing an older job preserves a separately selected destination for new deliveries', async () => {
+	const fixture = persistentFixture();
+	const destination = await fixture.service.selectDestination();
+	const older = { grantId: 'aa'.repeat(24) };
+	assert.deepEqual(await fixture.service.reauthorizeDestination(older.grantId), older);
+	await fixture.service.enqueueBatch(deliveryBatch());
+	assert.equal(fixture.calls.enqueue[0]!.items[0]!.description.destinationGrantId, destination?.grantId);
+});
+
 test('the restart mirror exposes persistent states, reports, control, order, and same-root reauthorization', async () => {
 	const completed = summary({
 		jobId: '11'.repeat(24), state: 'completed', batchId: 'batch-restart',

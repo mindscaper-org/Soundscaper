@@ -90,7 +90,8 @@ export function createSoundscaperPersistentDeliveryWorker(
 			try {
 				while (wakeRequested && !disposed) {
 					wakeRequested = false;
-					await pump(generation);
+					try { await pump(generation); }
+					catch (error) { if (!wakeRequested) throw error; }
 				}
 			} finally {
 				pumping = null;
@@ -100,25 +101,31 @@ export function createSoundscaperPersistentDeliveryWorker(
 	};
 
 	async function pump(startGeneration: number): Promise<void> {
-		while (!disposed && startGeneration === generation) {
+		const isCurrent = () => !disposed && startGeneration === generation;
+		while (isCurrent()) {
 			if (!runtime.exportService.persistentAudioDeliveryAvailable()) {
 				await runtime.exportService.whenPersistentAudioDeliveryAvailable();
 			}
-			if (disposed || startGeneration !== generation) return;
+			if (!isCurrent()) return;
 			const projectIdentity = await runtime.currentProjectIdentity();
-			if (!projectIdentity || disposed || startGeneration !== generation) return;
+			if (!projectIdentity || !isCurrent()) return;
 			const prepared = await claimNextExact(projectIdentity, startGeneration);
 			if (!prepared) return;
 			const { claim, plan } = prepared;
-			if (disposed || startGeneration !== generation) {
+			if (!isCurrent()) {
 				await release(claim);
 				return;
 			}
 			activeClaimId = claim.claimId;
 			activeJobId = claim.jobId;
 			activeCapability = claim;
+			const priorReport = runtime.deliveryReport();
 			try {
 				await claim.progress(0);
+				if (!isCurrent()) {
+					await release(claim);
+					return;
+				}
 				let progressWrites = Promise.resolve();
 				let progressFailure: unknown;
 				let progressFailed = false;
@@ -146,24 +153,29 @@ export function createSoundscaperPersistentDeliveryWorker(
 				await progressWrites;
 				if (executionFailed) throw executionFailure;
 				if (progressFailed) throw progressFailure;
-				if (disposed || startGeneration !== generation) {
+				if (!isCurrent()) {
 					await release(claim);
 					return;
 				}
 				if (!publishedOutcome(outcome)) {
 					await release(claim);
-					return;
+					continue;
 				}
 				const report = runtime.deliveryReport();
-				if (!report) throw new Error('The ordinary export produced no sealed delivery report.');
+				if (!report || report === priorReport) throw new Error('The ordinary export produced no sealed delivery report.');
 				await claim.progress(1);
-				await claim.complete(report);
-			} catch (error) {
-				if (disposed || startGeneration !== generation || isAbort(error)) {
+				if (!isCurrent()) {
 					await release(claim);
 					return;
 				}
-					try { await claim.fail(failureCode(error), runtime.deliveryReport()); }
+				await claim.complete(report);
+			} catch (error) {
+				if (!isCurrent() || isAbort(error)) {
+					await release(claim);
+					return;
+				}
+				const report = runtime.deliveryReport();
+				try { await claim.fail(failureCode(error), report === priorReport ? null : report); }
 					catch (failure) { await release(claim); throw failure; }
 			} finally {
 				if (activeClaimId === claim.claimId) activeClaimId = null;
@@ -184,6 +196,18 @@ export function createSoundscaperPersistentDeliveryWorker(
 		const entries = await queuedEntries(projectIdentity);
 		for (const entry of entries) {
 			if (disposed || startGeneration !== generation) return null;
+			if (entry.projectIdentity.projectRevision !== projectIdentity.projectRevision
+				|| entry.projectIdentity.projectSha256 !== projectIdentity.projectSha256) {
+				const unexpected = await runtime.workerTransport.claimNext({
+					jobId: entry.jobId,
+					currentAuthority: Object.freeze({ projectIdentity, planFingerprint: entry.planFingerprint }),
+				});
+				if (unexpected) {
+					await release(unexpected);
+					throw new Error('Main accepted changed project authority for a queued persistent delivery.');
+				}
+				continue;
+			}
 			if (entry.batchId === null && entry.batchMember === null) {
 				const queuedClaim = await runtime.workerTransport.claimNext({
 					jobId: entry.jobId,

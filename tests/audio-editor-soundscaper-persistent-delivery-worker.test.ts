@@ -232,9 +232,7 @@ test('worker offers a newer saved revision for the same project id so main can p
 		workerTransport: { claimNext: async (value) => { offered = value; return null; } },
 		exportService: {
 			...availability(),
-			derivePersistentAudioDeliveryPlan: async () => ({
-				settings: queuedPlan.settings, exportPlan: queuedPlan.exportPlan,
-			}),
+			derivePersistentAudioDeliveryPlan: async () => { throw new Error('The saved project no longer has the queued range.'); },
 			executePersistentAudioDeliveryPlan: async () => { throw new Error('must not execute'); },
 		},
 		currentProjectIdentity: () => currentProject,
@@ -283,22 +281,32 @@ test('cancelJob cancels and releases only the matching active ordinary export', 
 	await worker.dispose();
 });
 
-test('a busy direct export requeues the persistent claim and idle invalidation never cancels it', async () => {
+test('a direct export winning the claim race requeues the delivery and retries when idle', async () => {
 	const plan = persistentPlan({ format: 'wav', outputFrames: 4 });
 	let cancels = 0;
-	let listed = false;
+	let claimed = false;
+	let available = true;
+	let executions = 0;
+	let waited = 0;
 	const releases: string[] = [];
 	const worker = createSoundscaperPersistentDeliveryWorker({
-		bridge: {
-			list: async () => listed ? page([]) : (listed = true, page([entry(plan)])),
-		},
+		bridge: { list: async () => claimed ? page([]) : page([entry(plan)]) },
 		workerTransport: {
-			claimNext: async () => capability(plan, [], releases),
+			claimNext: async () => {
+				claimed = true;
+				return { ...capability(plan, []), release: async () => { releases.push(CLAIM); claimed = false; } };
+			},
 		},
 		exportService: {
-			...availability(),
+			persistentAudioDeliveryAvailable: () => available,
+			whenPersistentAudioDeliveryAvailable: async () => { waited += 1; available = true; },
 			derivePersistentAudioDeliveryPlan: async () => ({ settings: plan.settings, exportPlan: plan.exportPlan }),
-			executePersistentAudioDeliveryPlan: async () => ({ busy: true }),
+			executePersistentAudioDeliveryPlan: async () => {
+				executions += 1;
+				if (executions > 1) return { fileName: 'mix.wav', size: 4 };
+				available = false;
+				return { busy: true };
+			},
 		},
 		currentProjectIdentity: () => PROJECT,
 		deliveryReport: report,
@@ -306,12 +314,17 @@ test('a busy direct export requeues the persistent claim and idle invalidation n
 	});
 	await worker.wake();
 	assert.deepEqual(releases, [CLAIM]);
+	assert.equal(waited, 1);
+	assert.equal(executions, 2);
 	await worker.projectChanged();
 	assert.equal(cancels, 0);
 	await worker.dispose();
 });
 
-test('worker settles queued progress before finishing an ordinary-export failure', async () => {
+test('worker settles queued progress before reporting an ordinary-export failure', () => checkProgressFailure(true));
+test('an export failure before report creation does not attach a prior job report', () => checkProgressFailure(false));
+
+async function checkProgressFailure(createsReport: boolean): Promise<void> {
 	const plan = persistentPlan({ format: 'wav', outputFrames: 4 });
 	let releaseProgress!: () => void;
 	let signalProgress!: () => void;
@@ -319,6 +332,8 @@ test('worker settles queued progress before finishing an ordinary-export failure
 	const progressStarted = new Promise<void>((resolve) => { signalProgress = resolve; });
 	let failed = 0;
 	let persistedFailureReport: unknown = null;
+	const prior = report();
+	let currentReport = prior;
 	let listed = false;
 	const base = capability(plan, []);
 	const worker = createSoundscaperPersistentDeliveryWorker({
@@ -342,11 +357,12 @@ test('worker settles queued progress before finishing an ordinary-export failure
 			derivePersistentAudioDeliveryPlan: async () => ({ settings: plan.settings, exportPlan: plan.exportPlan }),
 			executePersistentAudioDeliveryPlan: async ({ onProgress }) => {
 				onProgress?.(0.5);
+				if (createsReport) currentReport = report();
 				throw new Error('ordinary render failed');
 			},
 		},
 		currentProjectIdentity: () => PROJECT,
-		deliveryReport: report,
+		deliveryReport: () => currentReport,
 	});
 	const waking = worker.wake();
 	await progressStarted;
@@ -357,9 +373,9 @@ test('worker settles queued progress before finishing an ordinary-export failure
 	releaseProgress();
 	await waking;
 	assert.equal(failed, 1);
-	assert.deepEqual(persistedFailureReport, report(), 'the sealed ordinary report accompanies failure');
+	assert.equal(persistedFailureReport, createsReport ? currentReport : null);
 	await worker.dispose();
-});
+}
 
 test('a refused terminal failure releases the acquired claim instead of leaving it running', async () => {
 	const plan = persistentPlan({ format: 'wav', outputFrames: 4 });

@@ -105,12 +105,17 @@ export function createSoundscaperPersistentDeliveryControllerComposition(
 	const background = (operation: PromiseLike<unknown>): void => {
 		void Promise.resolve(operation).catch((error: unknown) => runtime.onBackgroundError?.(error));
 	};
+	const wakeWorker = (): void => {
+		if (!disposed) background(worker.wake());
+	};
 	const transitionProjectAuthority = async (): Promise<void> => {
+		if (disposed) return;
 		await managedBridge.currentProjectIdentity({ projectId: null });
 		await worker.projectChanged();
+		if (disposed) return;
 		await synchronizeOpenProject();
 		await ui.refresh();
-		await worker.wake();
+		wakeWorker();
 	};
 	const unsubscribe = runtime.subscribe?.(() => {
 		const next = openProjectToken(runtime);
@@ -126,7 +131,7 @@ export function createSoundscaperPersistentDeliveryControllerComposition(
 		background(authorityTransition);
 	});
 	const startupAuthority = synchronizeOpenProject();
-	const ready = startupAuthority.then(() => ui.refresh()).then(() => worker.wake());
+	const ready = startupAuthority.then(() => ui.refresh()).then(wakeWorker);
 	background(ready);
 
 	async function currentProjectIdentity(): Promise<SoundscaperDeliveryProjectIdentityV1 | null> {
@@ -150,20 +155,26 @@ export function createSoundscaperPersistentDeliveryControllerComposition(
 			if (runtime.hasCurrentScapeFile && !await runtime.hasCurrentScapeFile()) {
 				throw new Error('Save the project as an .sscape file before adding it to the delivery queue.');
 			}
-			const result = await ui.enqueueBatch(...args); await worker.wake(); return result;
+			const result = await ui.enqueueBatch(...args);
+			wakeWorker();
+			return result;
 		},
-		async resume() { await ui.resume(); await worker.wake(); },
-		async retry(...args: Parameters<typeof ui.retry>) { await ui.retry(...args); await worker.wake(); },
+		async resume() { await ui.resume(); wakeWorker(); },
+		async retry(...args: Parameters<typeof ui.retry>) { await ui.retry(...args); wakeWorker(); },
 		async retryBatchFailures(...args: Parameters<typeof ui.retryBatchFailures>) {
-			const result = await ui.retryBatchFailures(...args); await worker.wake(); return result;
+			const result = await ui.retryBatchFailures(...args);
+			wakeWorker();
+			return result;
 		},
 		async reauthorizeDestination(...args: Parameters<typeof ui.reauthorizeDestination>) {
-			const result = await ui.reauthorizeDestination(...args); await worker.wake(); return result;
+			const result = await ui.reauthorizeDestination(...args);
+			wakeWorker();
+			return result;
 		},
 		async cancel(...args: Parameters<typeof ui.cancel>) {
 			await worker.cancelJob(args[0]);
 			await ui.cancel(...args);
-			await worker.wake();
+			wakeWorker();
 		},
 	});
 
