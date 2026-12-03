@@ -122,7 +122,7 @@ test('desktop CineForm menu imports the converted copy and exposes the MOV deliv
 	await page.route('**/__cineform-import.mp4', route => route.fulfill({ contentType: 'video/mp4', body: copy }));
 	await installCodecBridge(page, 'ready', copy.byteLength);
 	const editor = await bootEditor(page, '/framescaper/embed/en/', { showProjectBin: false });
-	await chooseCommandAction(page, editor, 'File', 'Import CineForm as MP4…');
+	await chooseCommandAction(page, editor, 'File', 'Import CineForm as MP4');
 	await expect(editor).toHaveAttribute('data-clip-count', '2');
 	await expect.poll(() => page.evaluate(() => globalThis.__exportCodecFixture.reads)).toEqual(['f'.repeat(64)]);
 	const dialog = await openExportDialog(page, editor, { label: 'Export video' });
