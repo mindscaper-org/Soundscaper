@@ -62,10 +62,6 @@ export function legacyAudioExportFormatId(format: LegacyAudioExportFormat): numb
 	return exportFormats.findIndex(candidate => candidate === format) + 1;
 }
 
-export function isLegacyAudioExportFormat(format: string): format is LegacyAudioExportFormat {
-	return Object.hasOwn(profiles, format);
-}
-
 export function legacyAudioExportProfile(format: LegacyAudioExportFormat): ExportProfile {
 	return profiles[format];
 }

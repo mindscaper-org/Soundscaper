@@ -17,7 +17,6 @@ type LoadPayload = () => Promise<Uint8Array>;
 export interface LegacyAudioDecoder {
 	readonly sampleRate: number;
 	readonly channelCount: number;
-	readonly durationSeconds: number;
 	read(): Float32Array<ArrayBuffer> | null;
 	close(): void;
 }
@@ -39,7 +38,7 @@ export async function openLegacyAudioDecoder(
 	let finished = false;
 	let framesRead = 0;
 	return Object.freeze({
-		sampleRate, channelCount, durationSeconds: 0,
+		sampleRate, channelCount,
 		read(): Float32Array<ArrayBuffer> | null {
 			if (closed) throw new Error('The audio decoder is closed.');
 			if (finished) return null;

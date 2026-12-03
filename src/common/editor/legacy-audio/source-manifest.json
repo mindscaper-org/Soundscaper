@@ -115,11 +115,11 @@
 		},
 		{
 			"path": "src/common/editor/legacy-audio/legacy-audio-profile.ts",
-			"sha256": "4ccb862fa5c24ea4d02174b3c34d9e5f72403b24ddb1cb1aac3cb7c2f9aae45f"
+			"sha256": "ddbbcf30e080165d12161947bee4198bb290e14af793ad073be039adc807442a"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/legacy-audio-codec.ts",
-			"sha256": "241207012a711e2d08fe03aafc6e8b62c18b30656616cfc566465bafb57ca384"
+			"sha256": "e8eddce9a0868244b22ccf16eab3664a97a5fead3b74eeee66595b1754cbf976"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/legacy-audio-payload-evidence.ts",
