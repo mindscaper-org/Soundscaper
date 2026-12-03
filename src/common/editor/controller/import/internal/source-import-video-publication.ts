@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { digestMediaContent } from '../../../../media/content-digest.ts';
+import { raceAbortableRead } from '../../../../foundation/abort-race.ts';
 import type {
 	OwnedMediaAssetPublication,
 	OwnedMediaAssetWriter,
@@ -23,9 +24,10 @@ interface ImportByteSource {
 	arrayBuffer(): PromiseLike<ArrayBuffer>;
 }
 
-export async function digestImportedVideoFile(file: unknown): Promise<string> {
-	if (file instanceof Blob) return digestMediaContent(file);
-	return digestMediaContent(new Blob([await importByteSource(file).arrayBuffer()]));
+export async function digestImportedVideoFile(file: unknown, signal?: AbortSignal): Promise<string> {
+	const body = file instanceof Blob ? file
+		: new Blob([await raceAbortableRead(() => importByteSource(file).arrayBuffer(), signal)]);
+	return digestMediaContent(body, { signal });
 }
 
 export async function publishImportedVideo(
@@ -38,9 +40,9 @@ export async function publishImportedVideo(
 	const source = file instanceof Blob ? null : importByteSource(file);
 	const body = file instanceof Blob
 		? file
-		: new Blob([await source!.arrayBuffer()], { type: typeof source!.type === 'string' ? source!.type : '' });
+		: new Blob([await raceAbortableRead(() => source!.arrayBuffer(), signal)], { type: typeof source!.type === 'string' ? source!.type : '' });
 	if (!body.size) throw new RangeError('Video media must contain at least one byte.');
-	const sha256 = await digestMediaContent(body);
+	const sha256 = await digestMediaContent(body, { signal });
 	const writer = await store.beginMediaAssetWrite(storageKey, metadata, {
 		expectedBytes: body.size,
 		expectedSha256: sha256,
@@ -52,7 +54,7 @@ export async function publishImportedVideo(
 		for (let offset = 0; offset < body.size; offset += maximumChunkBytes) {
 			throwIfImportAborted(signal);
 			const end = Math.min(offset + maximumChunkBytes, body.size);
-			const bytes = new Uint8Array(await body.slice(offset, end).arrayBuffer());
+			const bytes = new Uint8Array(await raceAbortableRead(() => body.slice(offset, end).arrayBuffer(), signal));
 			if (bytes.byteLength !== end - offset) throw new Error('Video media returned an incomplete byte range.');
 			await writer.write(bytes, { signal });
 		}

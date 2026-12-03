@@ -72,6 +72,35 @@ function createPublicationFixture(options: PublicationFixtureOptions = {}) {
 
 const VIDEO_BYTES = Uint8Array.of(0, 1, 2, 3, 4, 5, 6, 7, 8);
 
+test('cancel during a slow video identity read returns without waiting for the file system', async () => {
+	const fixture = createPublicationFixture();
+	const cancellation = new AbortController();
+	const readStarted = Promise.withResolvers<void>();
+	const read = Promise.withResolvers<ArrayBuffer>();
+	const source = new class extends Blob {
+		override slice(): Blob {
+			readStarted.resolve();
+			return new class extends Blob {
+				override arrayBuffer(): Promise<ArrayBuffer> { return read.promise; }
+			}();
+		}
+	}([VIDEO_BYTES]);
+	const publication = publishImportedVideo(fixture.store, 'imported-video', source, {}, cancellation.signal);
+	try {
+		await readStarted.promise;
+		cancellation.abort();
+		const rejected = await Promise.race([
+			publication.then(() => false, (error: unknown) => error instanceof DOMException && error.name === 'AbortError'),
+			new Promise<boolean>(resolve => { setImmediate(() => resolve(false)); }),
+		]);
+		assert.equal(rejected, true);
+		assert.deepEqual(fixture.events, []);
+	} finally {
+		read.resolve(Uint8Array.from(VIDEO_BYTES).buffer);
+		await publication.catch(() => undefined);
+	}
+});
+
 test('video publication aborts staged media after a later chunk write fails', async () => {
 	const writeFailure = new Error('second chunk failed');
 	const fixture = createPublicationFixture({

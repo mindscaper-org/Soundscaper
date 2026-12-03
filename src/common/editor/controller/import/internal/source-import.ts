@@ -133,8 +133,9 @@ export function createImportVideoFile(runtime: ImportVideoRuntime): ImportVideoF
 			startingProjectId, startingProjectToken, sampleRate, metadataDurationFrames, videoSourceId, videoClipId,
 			binItemId, trackName, sourceName, timingProbe, canonicalVideoFile, conformedAtIngest,
 		} = prepared;
-		const videoMimeType = canonicalVideoFile.type || (/\.mkv$/iu.test(sourceName) ? 'video/x-matroska' : 'video/mp4');
+		const videoMimeType = importedVideoMimeType(canonicalVideoFile.type, conformedAtIngest ? '' : sourceName);
 		const requireImportProjectCurrent = (): ImportVideoProject => {
+			throwIfImportAborted(importOptions.signal);
 			try { assertProject(startingProjectToken); } catch (error) {
 				throw new Error('The project changed during video import.', { cause: error });
 			}
@@ -194,7 +195,7 @@ export function createImportVideoFile(runtime: ImportVideoRuntime): ImportVideoF
 					);
 					sourceContentSha256 = published.sha256;
 					publications.media = published.publication;
-				} else sourceContentSha256 = await digestImportedVideoFile(canonicalVideoFile);
+				} else sourceContentSha256 = await digestImportedVideoFile(canonicalVideoFile, importOptions.signal);
 				if (timingProbe.decision === 'timing-asset') {
 					const published = await publishVideoTimingAsset(store, sourceContentSha256, timingProbe.timing);
 					timingAsset = published.reference;
@@ -510,6 +511,15 @@ export function createImportVideoFile(runtime: ImportVideoRuntime): ImportVideoF
 		}
 	}
 	return importVideoFile;
+}
+
+function importedVideoMimeType(type: string, name: string): string {
+	if (/^video\/matroska(?:;|$)/iu.test(type)) return 'video/x-matroska';
+	if (type.startsWith('video/')) return type;
+	if (/\.mkv$/iu.test(name)) return 'video/x-matroska';
+	if (/\.mov$/iu.test(name)) return 'video/quicktime';
+	if (/\.webm$/iu.test(name)) return 'video/webm';
+	return 'video/mp4';
 }
 
 function throwIfImportAborted(signal?: AbortSignal): void {

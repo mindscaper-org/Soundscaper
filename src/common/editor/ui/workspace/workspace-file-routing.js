@@ -10,7 +10,7 @@ import { TIMELINE_INTERCHANGE_EXTENSION_LIST, isTimelineInterchangeFile } from '
 export { isProjectFileName };
 
 export const WORKSPACE_PROJECT_FILE_ACCEPT = `${ACCEPTED_PROJECT_FILE_EXTENSION_LIST},.aup,.aup3,.aup4,.aup4unsaved,.dawproject,${TIMELINE_INTERCHANGE_EXTENSION_LIST},application/vnd.soundscaper.scape+zip,application/x-audacity-project,application/vnd.audacity.aup4`;
-export const WORKSPACE_IMPORT_FILE_ACCEPT = `audio/*,video/mp4,video/webm,video/x-matroska,application/ogg,application/x-ogg,${IMPORT_FILE_EXTENSION_LIST},application/x-cue,text/plain,text/vtt,application/x-subrip`;
+export const WORKSPACE_IMPORT_FILE_ACCEPT = `audio/*,video/mp4,video/webm,video/matroska,video/x-matroska,application/ogg,application/x-ogg,${IMPORT_FILE_EXTENSION_LIST},application/x-cue,text/plain,text/vtt,application/x-subrip`;
 export const WORKSPACE_OPEN_FILE_ACCEPT = `${WORKSPACE_PROJECT_FILE_ACCEPT},${WORKSPACE_IMPORT_FILE_ACCEPT}`;
 
 const LEGACY_AUDACITY_PROJECT_PATTERN = /\.(?:aup|aup3|aup4|aup4unsaved|dawproject|sesx?)$/iu;
@@ -23,7 +23,7 @@ export function isWorkspaceImportFile(file) {
 	const type = String(file?.type || '').split(';', 1)[0].trim().toLowerCase();
 	return isImportFileName(name) || type.startsWith('audio/')
 		|| type === 'application/ogg' || type === 'application/x-ogg'
-		|| type === 'video/mp4' || type === 'video/webm' || type === 'video/x-matroska'
+		|| type === 'video/mp4' || type === 'video/webm' || type === 'video/matroska' || type === 'video/x-matroska'
 		|| LABEL_MIME_TYPES.has(type) || type === 'application/x-cue';
 }
 

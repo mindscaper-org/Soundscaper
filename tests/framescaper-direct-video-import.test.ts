@@ -21,6 +21,11 @@ test('ordinary video selection recognizes Matroska even if the browser supplies 
 	}
 });
 
+test('ordinary video selection recognizes the registered Matroska type without a filename suffix', () => {
+	const file = new File([], 'camera', { type: 'video/matroska' });
+	assert.equal(isWorkspaceImportFile(file), true);
+});
+
 test('ordinary AVC import keeps the source and its exact timing without a video decode pass', async () => {
 	const reference = videoTimingProbeMedia.find(media => media.id === 'cfr-25fps-mp4-v1')!;
 	const file = new File([Uint8Array.from(reference.file.buffer)], reference.file.name, { type: reference.file.mimeType });
@@ -39,6 +44,23 @@ test('ordinary AVC import keeps the source and its exact timing without a video 
 	assert.equal(source?.contentSha256, reference.sourceSha256);
 	assert.deepEqual(source?.timingDecision, { mode: 'exact', backend: 'container', rate: reference.nominalRate });
 	assert.equal((source?.timingAsset as { sha256?: string })?.sha256, reference.timingSha256);
+});
+
+test('ordinary video import keeps the container MIME type when the file picker leaves it unspecified', async () => {
+	const webm = videoTimingProbeMedia.find(media => media.id === 'vfr-irregular-webm-v1')!;
+	const mp4 = videoTimingProbeMedia.find(media => media.id === 'cfr-25fps-mp4-v1')!;
+	for (const { reference, name, type, expected } of [
+		{ reference: webm, name: 'Recording.WEBM', type: '', expected: 'video/webm' },
+		{ reference: mp4, name: 'Recording.mov', type: '', expected: 'video/quicktime' },
+		{ reference: webm, name: 'Recording.mkv', type: 'application/octet-stream', expected: 'video/x-matroska' },
+		{ reference: webm, name: 'Recording', type: 'video/matroska', expected: 'video/x-matroska' },
+	]) {
+		const fixture = createFixture();
+		const file = new File([Uint8Array.from(reference.file.buffer)], name, { type });
+		const result = await createImportVideoFile(fixture.runtime)(file);
+		assert.equal(fixture.addedSources.find(value => value.id === result.sourceId)?.mimeType, expected, name);
+		await fixture.finishDerivatives();
+	}
 });
 
 test('import still prefers decoded timing when the last Matroska picture lacks a declared duration', async () => {

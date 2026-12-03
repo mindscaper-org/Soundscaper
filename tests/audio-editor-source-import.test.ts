@@ -259,6 +259,27 @@ test('linked video import retains its binding when background activation fails',
 	assert.equal(fixture.commits.length, 1);
 });
 
+test('cancel after linked video binding retires the binding without inserting a clip', async () => {
+	const fixture = createFixture();
+	const cancellation = new AbortController();
+	const locatorId = 'locator_0000000000000001';
+	const importVideo = createImportVideoFile({
+		...fixture.runtime,
+		store: { ...fixture.runtime.store, async bindLinkedVideoOriginal(...args) {
+			const binding = await fixture.runtime.store.bindLinkedVideoOriginal(...args);
+			cancellation.abort();
+			return binding;
+		} },
+	});
+	await assert.rejects(importVideo(videoFile(), {
+		destination: 'timeline', trackId: null, timelineStartFrame: 0, signal: cancellation.signal,
+		linkedVideoLocatorId: locatorId, linkedVideoLocatorRevision: 'revision_0000000000000001',
+	}), { name: 'AbortError' });
+	assert.equal(fixture.commits.length, 0);
+	assert.equal(fixture.unlinkedBindings.length, 1);
+	assert.equal(fixture.releasedLocators.length, 1);
+});
+
 test('linked video import releases an unused locator after an early admission failure', async () => {
 	const fixture = createFixture();
 	fixture.options.preflightFails = true;
