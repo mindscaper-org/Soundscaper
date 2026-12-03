@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
-import { link, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -16,6 +16,7 @@ import { createSoundscaperDesktopLibraryFreezeMediaBinding } from '../desktop/so
 import type { SoundscaperDesktopProjectLibraryPublicationPlan } from '../desktop/soundscaper-project-library-publication-contract.ts';
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
 import {
+	readSoundscaperDesktopProjectLibraryFile,
 	retrySoundscaperProjectReadOpen,
 	stageSoundscaperDesktopProjectLibraryPublication,
 } from '../desktop/soundscaper-project-library-publication-files.ts';
@@ -36,6 +37,37 @@ test('Windows project reads retry descriptor exhaustion within a fixed bound', a
 	attempts = 0;
 	await assert.rejects(retrySoundscaperProjectReadOpen(async () => { attempts += 1; throw error; }, 'win32'), error);
 	assert.equal(attempts, 4);
+});
+
+test('cancelling Windows project read backoff stops further attempts to open the file', async () => {
+	const controller = new AbortController();
+	let attempts = 0;
+	const reading = retrySoundscaperProjectReadOpen(async () => {
+		attempts += 1;
+		controller.abort();
+		throw Object.assign(new Error('too many open files'), { code: 'EMFILE' });
+	}, 'win32', controller.signal);
+	await assert.rejects(reading, { name: 'AbortError' });
+	assert.equal(attempts, 1);
+});
+
+test('a project-library body can be reopened through filesystem reads shorter than requested', async (context) => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-library-partial-read-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	const path = join(root, 'project.json');
+	const bytes = new TextEncoder().encode('{"title":"Recorded session"}');
+	await writeFile(path, bytes);
+	const handle = await open(path, 'r');
+	const prototype = Object.getPrototypeOf(handle) as FileHandle;
+	const read = prototype.read;
+	await handle.close();
+	context.mock.method(prototype, 'read', function (this: FileHandle,
+		buffer: Uint8Array, offset: number, length: number, position: number,
+	) {
+		return read.call(this, buffer, offset, Math.min(7, length), position);
+	});
+
+	assert.deepEqual(await readSoundscaperDesktopProjectLibraryFile(root, 'project.json', bytes.length, digest(bytes)), bytes);
 });
 
 test('a rename publication reuses PCM and copies only its metadata when hard links are unsupported', async (context) => {

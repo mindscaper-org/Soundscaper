@@ -87,7 +87,7 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 			this.#snapshots.delete(path);
 			this.#snapshots.set(path, snapshot);
 		}
-		const handle = await openRegular(path);
+		const handle = await openRegular(path, signal);
 		try {
 			const opened = await handle.stat();
 			if (!sameFileSnapshot(snapshot, opened)) {
@@ -106,6 +106,7 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 				this.#snapshots.delete(path);
 				throw new Error('Soundscaper desktop baseline immutable file identity changed during bounded read');
 			}
+			throwIfAborted(signal);
 			return bytes;
 		} finally {
 			await handle.close();
@@ -286,7 +287,7 @@ export async function verifySoundscaperDesktopProjectLibraryFile(
 async function inspectSoundscaperDesktopProjectLibraryFile(
 	path: string, byteLength: number, sha256: string, signal: AbortSignal | undefined, collect: boolean,
 ) {
-	const handle = await openRegular(path);
+	const handle = await openRegular(path, signal);
 	try {
 		const before = await handle.stat();
 		if (!before.isFile() || before.size !== byteLength) {
@@ -298,11 +299,12 @@ async function inspectSoundscaperDesktopProjectLibraryFile(
 		let offset = 0;
 		while (offset < byteLength) {
 			throwIfAborted(signal);
-			const view = bytes.subarray(0, Math.min(bytes.byteLength, byteLength - offset));
-			const result = await handle.read(view, 0, view.byteLength, offset);
-			if (result.bytesRead !== view.byteLength) {
+			const count = Math.min(bytes.byteLength, byteLength - offset);
+			const result = await handle.read(bytes, 0, count, offset);
+			if (result.bytesRead <= 0) {
 				throw new Error('Soundscaper desktop baseline immutable file ended during verification');
 			}
+			const view = bytes.subarray(0, result.bytesRead);
 			hash.update(view);
 			collected?.set(view, offset);
 			offset += view.byteLength;
@@ -433,26 +435,29 @@ async function createStageHandle(libraryRoot: string, relativeFile: string): Pro
 		| (process.platform === 'win32' ? 0 : fileConstants.O_NOFOLLOW), 0o600);
 }
 
-async function openRegular(path: string): Promise<FileHandle> {
+async function openRegular(path: string, signal?: AbortSignal): Promise<FileHandle> {
 	return retrySoundscaperProjectReadOpen(async () => {
 		const entry = await lstat(path);
 		if (!entry.isFile() || entry.isSymbolicLink()) {
 			throw new TypeError('Soundscaper desktop baseline publication body is not a regular file');
 		}
+		throwIfAborted(signal);
 		return open(path, fileConstants.O_RDONLY
 			| (process.platform === 'win32' ? 0 : fileConstants.O_NOFOLLOW));
-	});
+	}, process.platform, signal);
 }
 
 /** Give short-lived descriptor pressure on Windows time to clear before an idempotent read. */
 export async function retrySoundscaperProjectReadOpen<T>(
-	operation: () => Promise<T>, platform: NodeJS.Platform = process.platform,
+	operation: () => Promise<T>, platform: NodeJS.Platform = process.platform, signal?: AbortSignal,
 ): Promise<T> {
+	throwIfAborted(signal);
 	for (const delay of [10, 30, 90]) {
 		try { return await operation(); }
 		catch (error) {
 			if (platform !== 'win32' || (error as NodeJS.ErrnoException | undefined)?.code !== 'EMFILE') throw error;
-			await setTimeout(delay);
+			await setTimeout(delay, undefined, { signal });
+			throwIfAborted(signal);
 		}
 	}
 	return operation();
