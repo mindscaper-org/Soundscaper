@@ -27,7 +27,8 @@ const IMPORT_ID = 'boundary-import';
 
 /** Actual IDB/OPFS owners only. Wrappers hold one real port invocation before
  * or after its settlement; they never substitute its result or native storage. */
-export async function qualifyManagedPhotoImportNativeBoundaryV2(phase: ManagedPhotoImportNativePhaseV2, when: ManagedPhotoImportNativeTimingV2) {
+export async function qualifyManagedPhotoImportNativeBoundaryV2(phase: ManagedPhotoImportNativePhaseV2, when: ManagedPhotoImportNativeTimingV2,
+	assertWorker: () => Promise<void>) {
 	if (!['intent', 'original', 'stage', 'publish', 'promote', 'retire'].includes(phase) || !['before', 'after'].includes(when)) {
 		throw new TypeError('Unknown current native import boundary.');
 	}
@@ -89,13 +90,16 @@ export async function qualifyManagedPhotoImportNativeBoundaryV2(phase: ManagedPh
 			const held = await snapshot(owner, names, catalogId, reference);
 			release.resolve(); const result = await outcome;
 			const released = await snapshot(owner, names, catalogId, reference);
+			await assertWorker();
 			await owner.close(); owner = await openOwners(names);
 			const reopened = await snapshot(owner, names, catalogId, reference);
 			await recoverManagedPhotoImportV2(catalogId, ports(owner, IMPORT_ID));
 			const recovered = await snapshot(owner, names, catalogId, reference);
+			await assertWorker();
 			await owner.close(); owner = await openOwners(names);
 			await recoverManagedPhotoImportV2(catalogId, ports(owner, IMPORT_ID));
 			const recoveredAgain = await snapshot(owner, names, catalogId, reference);
+			await assertWorker();
 			return { phase, when, catalogId, importId: IMPORT_ID, inputs: { prior, current }, seeded, before,
 				joinedWhileHeld, enteredCount, publicationsWhileHeld, publications: [...publications], outcome: result,
 				reasonReflections, held, released, reopened, recovered, recoveredAgain };

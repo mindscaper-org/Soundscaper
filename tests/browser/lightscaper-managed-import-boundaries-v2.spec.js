@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { expect, test } from './helpers/browser-coverage-fixture.js';
-import { installNativeOpfsWorkerCompanion, assertNativeOpfsWorkerExecution } from './helpers/native-opfs-worker-companion.ts';
+import { installNativeOpfsWorkerCompanion } from './helpers/native-opfs-worker-companion.ts';
 
 const ROOT = '/__current_managed_import_boundaries_v2__';
 const PRIOR = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQlNf/DwACAwFflwzAewAAAABJRU5ErkJggg==', 'base64');
@@ -112,7 +112,7 @@ async function scenario(page, phase, when) {
 		finally { await response.dispose(); }
 	});
 	await page.goto(`${ROOT}/index.html`);
-	const result = await page.evaluate(async ({ root, phase, when }) =>
-		(await import(new URL(`${root}/entry.js`, location.href).href)).qualifyManagedPhotoImportNativeBoundaryV2(phase, when), { root: ROOT, phase, when });
-	await assertNativeOpfsWorkerExecution(page); return result;
+	return page.evaluate(async ({ root, phase, when }) =>
+		(await import(new URL(`${root}/entry.js`, location.href).href)).qualifyManagedPhotoImportNativeBoundaryV2(
+			phase, when, () => globalThis.__assertNativeOpfsWorkerExecution()), { root: ROOT, phase, when });
 }
