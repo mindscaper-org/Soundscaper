@@ -365,7 +365,7 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		};
 		const importOwnership = { assertCurrent: assertImportProjectCurrent, projectToken: startingProjectToken ?? undefined, reportProgress };
 		assertImportProjectCurrent(); validateImportTimelineTrack(attributedImportOptions);
-		const wavSignature = await inspectWavContainerSignature(file, isWavFile);
+		const wavSignature = await inspectWavContainerSignature(file);
 		assertImportProjectCurrent();
 		const wavDescriptor: RuntimeValue = await inspectWavForImport(
 			file, isWavFile, inspectWavBlobPcm, wavSignature,

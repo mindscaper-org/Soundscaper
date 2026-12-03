@@ -92,7 +92,7 @@ async function inspectLinkedWav(
 	importOptions: ImportOptions,
 	options: LinkedAudioImportAdmissionOptions,
 ): Promise<Readonly<{ descriptor: unknown; metadata: unknown }>> {
-	const signature = await inspectWavContainerSignature(file, options.isWavFile);
+	const signature = await inspectWavContainerSignature(file);
 	const descriptor = await inspectWavForImport(
 		file,
 		options.isWavFile,

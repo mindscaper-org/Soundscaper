@@ -7,8 +7,8 @@ import { libsndfileRiffSamples, libsndfileRifxSamples } from './helpers/libsndfi
 import { inspectWavContainerSignature } from '../src/common/editor/controller/import/internal/wav-import-routing.ts';
 
 test('normal RIFX and RIFF files retain distinct import routing signatures', async () => {
-	assert.equal(await inspectWavContainerSignature(new File([libsndfileRifxSamples('s16')], 'big-endian.wav'), () => true), 'RIFX');
-	assert.equal(await inspectWavContainerSignature(new File([libsndfileRiffSamples()], 'little-endian.wav'), () => true), 'RIFF');
+	assert.equal(await inspectWavContainerSignature(new File([libsndfileRifxSamples('s16')], 'big-endian.wav')), 'RIFX');
+	assert.equal(await inspectWavContainerSignature(new File([libsndfileRiffSamples()], 'little-endian.wav')), 'RIFF');
 });
 
 for (const format of ['s16', 's24', 'f32', 'f64'] as const) {
