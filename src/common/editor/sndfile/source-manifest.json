@@ -1,0 +1,14 @@
+{
+	"libsndfile": "1.2.2",
+	"dockerImage": "emscripten/emsdk:3.1.64@sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5b2e68834c14dc1ba2b2962e125cc",
+	"files": {
+		"sndfile-codec.wasm": {
+			"byteLength": 470930,
+			"sha256": "5e54ff65cc95ed702a743e177abafca09a15b3ea1a517d40439d53562d573905"
+		},
+		"sndfile-codec.mjs": {
+			"byteLength": 14792,
+			"sha256": "c7896203afdd9c5a4cec3a6694204498aab90481395efe6b709f5596d7ba62b3"
+		}
+	}
+}

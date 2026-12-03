@@ -28,6 +28,8 @@ test('Help About exposes version, credits, license and enabled modules with keyb
 	panel = dialog.getByRole('tabpanel', { name: 'License', exact: true });
 	await expect(panel).toContainText('GNU Affero General Public License');
 	await expect(panel.getByRole('link', { name: 'Third-party notices', exact: true })).toBeVisible();
+	await expect(panel.getByRole('link', { name: 'libsndfile source and license', exact: true }))
+		.toHaveAttribute('href', /^\/source\/sndfile\/[0-9a-f]{64}\.zip$/u);
 	await panel.locator('summary').click();
 	await expect(panel.locator('.kw-audio-editor-about__license-text'))
 		.toContainText('Remote Network Interaction');

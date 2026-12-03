@@ -11,6 +11,7 @@ import {
 	openExportDialog,
 	registerAudioEditorHooks,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { SOUNDSCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
 
 test.describe('Soundscaper punch and count-in recording', () => {
@@ -178,7 +179,7 @@ test.describe('Soundscaper punch and count-in recording', () => {
 
 async function exportWav(page, editor) {
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '24-bit PCM');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = dialog.locator('[data-export-download]');

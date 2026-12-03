@@ -15,6 +15,7 @@ import {
 	openExportDialog,
 	registerAudioEditorHooks,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { cancelHeldDirectWrite, installDirectPcmTarget } from './helpers/direct-pcm-save-target.js';
 
 const RETAINED_ARCHIVE_BYTES = 1024 * 1024;
@@ -42,7 +43,7 @@ test.describe('direct File System Access stem archives', () => {
 			exportDialog.locator('[data-export-field="output"]'),
 			'Individual stems (split by tracks)',
 		);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="dither"]'), 'None');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
@@ -114,7 +115,7 @@ test.describe('direct File System Access stem archives', () => {
 			exportDialog.locator('[data-export-field="output"]'),
 			'Individual stems (split by tracks)',
 		);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 

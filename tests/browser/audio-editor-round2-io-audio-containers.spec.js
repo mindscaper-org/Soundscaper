@@ -3,9 +3,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseDropdown, chooseFileAction, clipByName, collectClientErrors,
+	bootEditor, chooseFileAction, clipByName, collectClientErrors,
 	disableNativeSavePicker, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 // An ordinary Chromium MediaRecorder recording: a 0.8 s, 440 Hz, 0.2-gain
 // oscillator into MediaStreamAudioDestinationNode, audio/webm;codecs=opus,
@@ -26,7 +27,7 @@ for (const mimeType of ['audio/webm', 'video/webm']) {
 			await expect(clip).toBeVisible();
 			await expect(editor.locator('[data-clip-kind="video"]')).toHaveCount(0);
 			const dialog = await openExportDialog(page, editor);
-			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+			await chooseExportFormat(page, dialog, 'WAV');
 			await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 			const link = dialog.locator('[data-export-download]');
 			await expect(link).toBeVisible();

@@ -16,6 +16,7 @@ export function createDesktopAudioStreamJobRunner(options: Readonly<{
 }>): (job: DesktopAudioStreamJob, signal: AbortSignal, onProgress?: (frames: number) => void) => Promise<number> {
 	return async (job, signal, onProgress): Promise<number> => {
 		const plan = normalizeDesktopAudioTransferPlan(job.plan);
+		if ('voxSampleRate' in plan || 'pcmFormat' in plan) throw new TypeError('This stream requires the native libsndfile helper.');
 		const codec = 'tuple' in plan ? CODECS[plan.tuple.format]! : 'wma';
 		if (signal.aborted) throw signal.reason;
 		const configuration = normalizeBundledAudioCodecHelperConfiguration(await options.verifyPayload(codec));

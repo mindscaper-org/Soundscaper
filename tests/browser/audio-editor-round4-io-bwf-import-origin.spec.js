@@ -8,6 +8,7 @@ import {
 	bootEditor, chooseDropdown, chooseNestedCommandAction, clipByName, closeClipProperties, disableNativeSavePicker,
 	fileDataTransfer, importFiles, openClipProperties, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { selectClipRange } from './helpers/complex-editing-workflows.js';
 
 test('an explicitly placed broadcast recording retains its source timestamp in a selected delivery', async ({ page }) => {
@@ -45,7 +46,7 @@ test('an explicitly placed broadcast recording retains its source timestamp in a
 	expect(selectionStart).toBeGreaterThan(clipStart);
 	expect(selectionEnd).toBeLessThan(clipStart + 48_000);
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Current selection');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const download = dialog.locator('[data-export-download]');

@@ -5,6 +5,7 @@ import {
 	bootEditor, chooseCommandAction, chooseDropdown, disableNativeSavePicker,
 	openExportDialog, readDownloadBytes, registerAudioEditorHooks,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { installOscillatorMicrophone, persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.describe('ordinary sound-activated recording completion', () => {
@@ -77,7 +78,7 @@ test.describe('ordinary sound-activated recording completion', () => {
 		expect(source.frameCount).toBe(capture.expectedFrames);
 		expect(clip.sourceDurationFrames).toBe(capture.expectedFrames);
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="dither"]'), 'None');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const download = exportDialog.locator('[data-export-download]');

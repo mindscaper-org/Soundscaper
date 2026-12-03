@@ -7,6 +7,7 @@ import {
 	bootEditor, chooseCommandAction, chooseDropdown, chooseNestedCommandAction, clipByName,
 	closeDialog, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { selectClipRange } from './helpers/complex-editing-workflows.js';
 
 test('a mastering sequence rebases a radio cue to its delivered region', async ({ page }) => {
@@ -41,7 +42,7 @@ test('a mastering sequence rebases a radio cue to its delivered region', async (
 	await closeDialog(mastering);
 	const dialog = await openExportDialog(page, editor);
 	await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Radio order');
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = dialog.locator('[data-export-download]');
 	await expect(link).toBeVisible({ timeout: 20_000 });

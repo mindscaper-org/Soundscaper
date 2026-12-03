@@ -7,6 +7,7 @@ import { showClipTimingFields,
 	openClipProperties, closeClipProperties,
 	disableNativeSavePicker, openExportDialog, chooseDropdown, readDownloadBytes, closeDialog,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 
 test('duplicating a grouped track creates independent clip groups', async ({ page }) => {
@@ -49,7 +50,7 @@ test('Silence preserves disjoint grouped clips and the unselected clip between t
 	await chooseNestedCommandAction(page, editor, 'Edit', ['Remove special', 'Silence audio']);
 	await expect(editor.locator('[data-editor-task-progress]')).toBeHidden();
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 	await chooseDropdown(page, dialog.locator('[data-export-field="dither"]'), 'None');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();

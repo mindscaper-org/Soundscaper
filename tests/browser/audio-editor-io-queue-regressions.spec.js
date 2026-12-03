@@ -5,6 +5,7 @@ import {
 	bootEditor, chooseCommandAction, chooseDropdown, chooseFileAction, closeWorkspacePanel,
 	disableNativeSavePicker, downloadBytes, importFiles, openExportDialog,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 async function saveWavPreset(page, dialog, name) {
 	await dialog.getByRole('button', { name: 'Save preset', exact: true }).click();
@@ -26,7 +27,7 @@ test('a buffered BW64 delivery queue job downloads the file it marks delivered',
 	await metadata.getByRole('button', { name: 'Enable ADM', exact: true }).click();
 	await closeWorkspacePanel(editor, 'metadata');
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'BW64 / ADM');
+	await chooseExportFormat(page, dialog, 'BW64 / ADM');
 	await saveWavPreset(page, dialog, 'ADM programme');
 	await chooseFileAction(page, editor, 'Delivery queue');
 	const queue = page.getByRole('dialog', { name: 'Delivery queue', exact: true });

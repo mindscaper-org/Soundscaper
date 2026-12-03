@@ -73,6 +73,7 @@
 		"../../desktop/desktop-audio-stream-service.ts",
 		"../../desktop/desktop-audio-stream-job-runner.ts",
 		"../../desktop/fdk-aac-runtime.ts",
+		"../../desktop/sndfile-runtime.ts",
 		"../../desktop/wbplus-core-runtime.ts",
 		"../../desktop/audio-codec-stream-helper.ts",
 		"../../desktop/desktop-audio-stream-contract.ts",

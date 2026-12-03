@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { chooseDropdown, closeDialog, downloadBytes, openExportDialog } from '../audio-editor-test-helpers.js';
+import { closeDialog, downloadBytes, openExportDialog } from '../audio-editor-test-helpers.js';
+import { chooseExportFormat } from './export-format-selection.js';
 
 /** Export the current project as WAV and return decoded samples for result assertions. */
 export async function exportGuideSamples(page) {
 	const editor = page.locator('[data-audio-editor]');
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const downloadLink = dialog.locator('[data-export-download]');
 	await downloadLink.waitFor({ state: 'visible', timeout: 60_000 });

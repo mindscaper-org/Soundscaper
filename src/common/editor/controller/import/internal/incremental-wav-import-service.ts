@@ -7,6 +7,7 @@ import { scaleSampleFrame } from '../../../timeline-time.ts';
 import { REX_LOOP_EXTENSION } from '../../../rex/rex-loop-metadata.ts';
 import { createWaveformPeakBuilder } from '../../../waveform-peak-builder.ts';
 import { admitAudioImportChannelCount } from './audio-import-channel-admission.ts';
+import type { SndfilePcmImport } from '../../../sndfile-pcm-input.ts';
 import type { EditorProjectToken } from '../../shared/lifecycle.ts';
 import type { AudioImportDerivativeRequest } from './audio-import-derivatives.ts';
 import {
@@ -69,6 +70,7 @@ export function createIncrementalPcmImporter(runtime: IncrementalPcmImportRuntim
 		wavMetadata: any,
 		activationOptions: Readonly<{ requireChunkStream?: boolean }> = {},
 		ownership: IncrementalPcmImportOwnership = {},
+		sndfilePcm?: SndfilePcmImport,
 	) {
 		const reportProgress = ownership.reportProgress ?? runtime.reportProgress;
 		const assertCurrent = () => {
@@ -84,10 +86,10 @@ export function createIncrementalPcmImporter(runtime: IncrementalPcmImportRuntim
 		const clipId = createStableId('clip');
 		const trackName = stripExtension(file.name) || `${publishedCopyFor(copy).track} ${getProject().tracks.length + 1}`;
 		const sourceName = file.name;
-		const mimeType = descriptor.container === 'compressed-audio' ? descriptor.mimeType
+		const mimeType = sndfilePcm?.mimeType ?? (descriptor.container === 'compressed-audio' ? descriptor.mimeType
 			: descriptor.container === 'aiff' || descriptor.container === 'aifc'
 			? 'audio/aiff'
-			: file.type || 'audio/wav';
+			: file.type || 'audio/wav');
 		const peakBuilder = createWaveformPeakBuilder(descriptor);
 		const writer = createImportedAudioContentIdentityWriter(await store.beginSourceWrite(sourceId, {
 			requirePersistentPcm: pcmBytes > 64 * 1024 * 1024,
@@ -103,8 +105,13 @@ export function createIncrementalPcmImporter(runtime: IncrementalPcmImportRuntim
 		let importedResult: any;
 		try {
 			assertCurrent();
-			const streamPcm = descriptor.container === 'compressed-audio'
-				? (_file: unknown, settings: Record<string, unknown>) => descriptor.stream(settings)
+			const streamPcm = sndfilePcm
+				? async (_file: unknown, settings: Parameters<SndfilePcmImport['stream']>[0]) => {
+					await sndfilePcm.stream(settings);
+					await sndfilePcm.dispose();
+				}
+				: descriptor.container === 'compressed-audio'
+				? (_file: unknown, settings: Parameters<SndfilePcmImport['stream']>[0]) => descriptor.stream(settings)
 				: descriptor.container === 'aiff' || descriptor.container === 'aifc'
 				? streamAiffBlobPcm
 				: streamWavBlobPcm;

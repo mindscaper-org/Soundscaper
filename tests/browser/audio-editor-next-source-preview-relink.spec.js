@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, waitForEditor, openSourceMonitor, openExportDialog, chooseDropdown, closeDialog } from './audio-editor-test-helpers.js';
+import { bootEditor, waitForEditor, openSourceMonitor, openExportDialog, closeDialog } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { clearSourceProvenance, installLinkedAudioBridge } from './helpers/linked-audio-relink-fixture.js';
 
 test('a paused neutral Source Monitor resumes the accepted replacement recording', async ({ page }) => {
@@ -69,7 +70,7 @@ test('a paused neutral Source Monitor resumes the accepted replacement recording
 async function expectExportedTone(page, editor, frequency) {
 	const count = await page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.exports.length);
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.exports.length)).toBe(count + 1);
 	await closeDialog(dialog);

@@ -7,6 +7,7 @@ import {
 	bootEditor, chooseCommandAction, chooseDropdown, closeDialog, disableNativeSavePicker,
 	importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test('a reordered mastering BWF timestamps its first delivered source sample', async ({ page }) => {
 	await disableNativeSavePicker(page);
@@ -35,7 +36,7 @@ test('a reordered mastering BWF timestamps its first delivered source sample', a
 	await closeDialog(mastering);
 	const dialog = await openExportDialog(page, editor);
 	await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Later first');
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = dialog.locator('[data-export-download]');
 	await expect(link).toBeVisible({ timeout: 20_000 });

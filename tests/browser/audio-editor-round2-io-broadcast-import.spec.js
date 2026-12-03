@@ -8,6 +8,7 @@ import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import {
 	bootEditor, chooseDropdown, clipByName, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 // Individual namespace combinations are covered through import, Scape reopen
 // and BWF planning in audio-editor-broadcast-import-custody.test.ts.
@@ -26,7 +27,7 @@ test('broadcast WAV import and delivery retain BEXT, CART and iXML in their own 
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = dialog.locator('[data-export-download]');

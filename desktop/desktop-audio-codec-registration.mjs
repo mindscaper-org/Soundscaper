@@ -99,14 +99,24 @@ export async function registerDesktopAudioCodecs(options) {
 		ownerFor: options.ownerFor, service,
 	});
 	validateIpcRegistration(ipc);
+	const loadSndfile = () => modules.loadSndfileRuntime?.({ target, desktopRoot: options.desktopRoot, runtimeRoot: options.runtimeRoot }) ?? Promise.resolve(null);
+	let sndfile;
+	const getSndfile = () => sndfile ??= loadSndfile();
 	const runBundledStream = modules.createDesktopAudioStreamJobRunner({ verifyPayload: verifyBundledPayload, spawn: spawnBundled });
 	const stream = modules.createDesktopAudioStreamService({
 		scratchRoot, capabilities: (query) => service.capabilities(query),
+		async authorizeSndfile() { return await getSndfile() !== null; },
 		async authorizeAac(tuple) {
 			const aac = await fdk();
 			return aac?.supportsEncode(tuple.sampleRate, tuple.channelCount) === true;
 		},
 		async execute(job, signal, onProgress) {
+			if ('voxSampleRate' in job.plan || 'pcmFormat' in job.plan || 'pcmDecode' in job.plan) {
+				const runtime = await getSndfile();
+				const output = runtime && await runtime.execute(job, signal);
+				if (output !== null) return output;
+				throw new Error('The native libsndfile codec is unavailable.');
+			}
 			if (!['aac-m4a', 'he-aac-m4a'].includes(job.plan.tuple?.format)) return runBundledStream(job, signal, onProgress);
 			const aac = await fdk();
 			if (!aac) throw new Error('The bundled AAC encoder is unavailable.');
@@ -141,7 +151,7 @@ async function completeAudioCodecTeardown(steps) {
 }
 
 async function loadRuntimeModules() {
-	const [lazy, bundled, bundledPayload, bundledSpawn, composition, ipc, operatingSystem, electronSpawn, nativePayload, stream, streamRunner, fdk]
+	const [lazy, bundled, bundledPayload, bundledSpawn, composition, ipc, operatingSystem, electronSpawn, nativePayload, stream, streamRunner, fdk, sndfile]
 		= await Promise.all([
 		import('./project-library-runtime/desktop/desktop-audio-codec-lazy-service.js'),
 		import('./project-library-runtime/desktop/bundled-audio-codec-isolated-runtime.js'),
@@ -155,6 +165,7 @@ async function loadRuntimeModules() {
 		import('./project-library-runtime/desktop/desktop-audio-stream-service.js'),
 		import('./project-library-runtime/desktop/desktop-audio-stream-job-runner.js'),
 		import('./project-library-runtime/desktop/fdk-aac-runtime.js'),
+		import('./project-library-runtime/desktop/sndfile-runtime.js'),
 	]);
 	return Object.freeze({
 		createLazyDesktopAudioCodecService: lazy.createLazyDesktopAudioCodecService,
@@ -169,6 +180,7 @@ async function loadRuntimeModules() {
 		createDesktopAudioStreamService: stream.createDesktopAudioStreamService,
 		createDesktopAudioStreamJobRunner: streamRunner.createDesktopAudioStreamJobRunner,
 		loadFdkAacRuntime: fdk.loadFdkAacRuntime,
+		loadSndfileRuntime: sndfile.loadSndfileRuntime,
 	});
 }
 

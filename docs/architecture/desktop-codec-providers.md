@@ -147,11 +147,29 @@ second audio option. The picture path produces H.264 with WebCodecs or with a
 verified picture-only external FFmpeg operation. Mediabunny muxes the picture
 and exact audio packets and records the presented audio interval in an edit list.
 
-The specialized first-party WAV/BWF/BW64 and AIFF PCM implementations remain
-the first choice for those containers. libsndfile is intentionally not added:
-the current direct libFLAC provider and specialized PCM container owners cover
-the admitted matrix without a redundant general-purpose file library or its
-additional format surface.
+File Import decodes linear PCM and floating-point files through libsndfile.
+Desktop runs the standalone helper and the browser starts a dedicated WASM
+worker on demand. The worker verifies its WASM payload and reads the selected
+file in bounded ranges. Both providers admit the sample encoding from the
+container before returning PCM. BW64 reads through the maintained incremental
+reader on both platforms. The project importer owns original-file attribution,
+WAV and AIFF markers, and broadcast or ADM metadata. Existing readers also
+cover PCM inputs that libsndfile declines. Compressed audio keeps its dedicated
+backends, including libFLAC, libopus, libvorbis, and G.711.
+
+Open **Tools > Import raw data**, select **Dialogic VOX ADPCM**, and set the
+recording's sample rate. The default is 8 kHz. Set 6 kHz explicitly for a 6 kHz
+recording. The native helper decodes headerless mono Dialogic ADPCM from the
+selected offset and passes signed 16-bit WAV to the ordinary importer with the
+original file attribution.
+
+In the audio exporter, **Uncompressed audio** groups the WAV,
+Broadcast WAV (BWF), BW64 / ADM, and AIFF headers. **Encoding** shows the sample
+encodings for the chosen header. Large offline stereo or mono 16- and 24-bit
+WAV and AIFF exports can use the native helper for plain PCM. The application
+handles dither, container metadata, and the remaining PCM export profiles.
+Desktop authenticates the native helper and ships its rebuild inputs in
+`licenses/sndfile/`.
 
 Every bundled payload has a pinned upstream archive or revision, license and
 notice closure, Emscripten 3.1.64 recipe, exact-byte staging audit, first-use

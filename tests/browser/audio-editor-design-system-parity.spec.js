@@ -135,7 +135,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		const menu = page.getByRole('listbox');
 		await expect(menu).toHaveCount(1);
 		await expect(menu).toBeVisible();
-		await expect(menu.getByRole('option', { name: 'WAV', exact: true })).toBeVisible();
+		await expect(menu.getByRole('option', { name: 'Uncompressed audio', exact: true })).toBeVisible();
 		// The component must carry its theme into document.body without an
 		// application palette overriding the active theme.
 		expect(await menu.evaluate((element) => Boolean(element.closest('[data-audio-editor]')))).toBe(false);

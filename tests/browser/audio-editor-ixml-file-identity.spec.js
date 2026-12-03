@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, chooseDropdown, chooseFileAction, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 // Native BWF MetaEdit26.08.1 --in-iXML over stereo48kHz16bit recording.
 const recording = Buffer.from(readFileSync(new URL('../fixtures/bwfmetaedit-file-uid.wav.base64', import.meta.url), 'utf8').trim(), 'base64');
@@ -20,7 +21,7 @@ test('different rendered BWF ranges retain family context without claiming the s
 		await endpoint.dblclick();
 		const input = endpoint.getByRole('textbox'); await input.fill(end); await input.press('Enter');
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+		await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 		await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Current selection');
 		await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();

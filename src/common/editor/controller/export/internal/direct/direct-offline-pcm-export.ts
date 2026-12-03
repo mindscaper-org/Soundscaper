@@ -51,22 +51,23 @@ export async function encodeDirectOfflinePcm(
 	};
 
 	assertActive();
-	const encoder = await createDirectPcmEncoder(
-		options.destination,
-		options.createEncoder,
-		options.encoderOptions,
-		containerLabel(plan.format),
-	);
-	assertActive();
-	for (let offset = 0; offset < plan.outputFrames; offset += DIRECT_PCM_RENDER_CHUNK_FRAMES) {
-		const end = Math.min(plan.outputFrames, offset + DIRECT_PCM_RENDER_CHUNK_FRAMES);
-		const block = options.channels.map((channel) => channel.subarray(offset, end));
+	const { tryDirectSndfilePcm } = await import('./direct-sndfile-pcm-export.ts');
+	let byteLength = await tryDirectSndfilePcm({
+		channels: options.channels, options: options.encoderOptions, format: plan.format, frameCount: plan.outputFrames,
+		maximumOutputBytes: plan.outputFileBytesPerRender, destination: options.destination, assertActive, signal: options.signal,
+	});
+	if (byteLength === null) {
+		const encoder = await createDirectPcmEncoder(options.destination, options.createEncoder,
+			options.encoderOptions, containerLabel(plan.format));
+		for (let offset = 0; offset < plan.outputFrames; offset += DIRECT_PCM_RENDER_CHUNK_FRAMES) {
+			const end = Math.min(plan.outputFrames, offset + DIRECT_PCM_RENDER_CHUNK_FRAMES);
+			const block = options.channels.map(channel => channel.subarray(offset, end));
+			assertActive();
+			await encoder.write(block);
+		}
 		assertActive();
-		await encoder.write(block);
-		assertActive();
+		byteLength = await encoder.finalize();
 	}
-	assertActive();
-	const byteLength = await encoder.finalize();
 	assertActive();
 	if (byteLength !== plan.outputFileBytesPerRender) {
 		throw new Error('The offline PCM encoder byte count does not match its planned file size.');

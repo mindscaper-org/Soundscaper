@@ -3,13 +3,13 @@ import { expect, test } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor,
 	chooseCustomChannelMapping,
-	chooseDropdown,
 	collectClientErrors,
 	commitInput,
 	importFiles,
 	openExportDialog,
 	registerAudioEditorHooks,
 } from './audio-editor-test-helpers.js';
+import { chooseDropdown, chooseExportFormat } from './helpers/export-format-selection.js';
 import { cancelHeldDirectWrite, installDirectPcmTarget } from './helpers/direct-pcm-save-target.js';
 const CHANNEL_COUNT = 32;
 const BW64_FRAME_COUNT = 1_588_800;
@@ -52,7 +52,7 @@ test.describe('direct native PCM File System Access publication', () => {
 		});
 
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 		await expect(exportDialog.locator('[data-export-field="sampleRate"] input')).toHaveValue('48000');
 		await chooseCustomChannelMapping(page, exportDialog, {
@@ -190,7 +190,7 @@ test.describe('direct native PCM File System Access publication', () => {
 		await installDirectPcmTarget(page, { fileName: 'direct-browser-mix.aiff', pcmOffset: 54 });
 
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'AIFF');
+		await chooseExportFormat(page, exportDialog, 'AIFF');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 		await expect(exportDialog.locator('[data-export-field="sampleRate"] input')).toHaveValue('48000');
 		await chooseCustomChannelMapping(page, exportDialog, {
@@ -280,7 +280,7 @@ test.describe('direct native PCM File System Access publication', () => {
 		});
 
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+		await chooseExportFormat(page, exportDialog, 'Broadcast WAV (BWF)');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 		await expect(exportDialog.locator('[data-export-field="sampleRate"] input')).toHaveValue('48000');
 		await chooseCustomChannelMapping(page, exportDialog, {
@@ -396,7 +396,7 @@ test.describe('direct native PCM File System Access publication', () => {
 			suffixBytes: RETAINED_SUFFIX_BYTES,
 		});
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+		await chooseExportFormat(page, exportDialog, 'BW64 / ADM');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 		await commitInput(exportDialog.locator('[data-export-field="sampleRate"] input'), String(BW64_SAMPLE_RATE));
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="dither"]'), 'None');

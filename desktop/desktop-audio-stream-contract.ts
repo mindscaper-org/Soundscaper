@@ -18,13 +18,46 @@ export interface DesktopWmaDecodePlan {
 	readonly inputBytes: number;
 	readonly maximumOutputBytes: number;
 }
-export type DesktopAudioTransferPlan = DesktopAudioStreamPlan | DesktopWmaDecodePlan;
+export interface DesktopVoxDecodePlan {
+	readonly schemaVersion: 1;
+	readonly inputBytes: number;
+	readonly maximumOutputBytes: number;
+	readonly voxSampleRate: number;
+}
+export interface DesktopSndfilePcmPlan {
+	readonly schemaVersion: 1;
+	readonly pcmFormat: 'wav' | 'aiff';
+	readonly bitDepth: 16 | 24;
+	readonly frameCount: number;
+	readonly sampleRate: number;
+	readonly channelCount: number;
+	readonly maximumOutputBytes: number;
+}
+export const DESKTOP_SNDFILE_PCM_HEADER_BYTES = 20;
+export interface DesktopSndfileDecodePlan extends DesktopWmaDecodePlan {
+	readonly pcmDecode: true;
+}
+export type DesktopAudioTransferPlan = DesktopSndfileDecodePlan | DesktopAudioStreamPlan | DesktopWmaDecodePlan | DesktopVoxDecodePlan | DesktopSndfilePcmPlan;
+
+export function desktopSndfilePcmBytes(plan: Pick<DesktopSndfilePcmPlan, 'pcmFormat' | 'bitDepth' | 'channelCount' | 'frameCount'>): number {
+	const dataBytes = plan.frameCount * plan.channelCount * (plan.bitDepth / 8);
+	const headerBytes = plan.pcmFormat === 'aiff' ? 54 : 44;
+	return headerBytes + dataBytes + dataBytes % 2;
+}
+
+export function desktopAudioTransferFrames(plan: DesktopAudioTransferPlan): number {
+	return 'frameCount' in plan ? plan.frameCount : 0;
+}
 export function desktopAudioStreamInputBytes(plan: DesktopAudioTransferPlan): number {
-	return 'tuple' in plan ? plan.frameCount * plan.tuple.channelCount * 4 : plan.inputBytes;
+	if ('inputBytes' in plan) return plan.inputBytes;
+	return plan.frameCount * ('tuple' in plan ? plan.tuple.channelCount : plan.channelCount) * 4;
 }
 export type DesktopAudioStreamCommand =
 	| Readonly<{ type: 'begin'; plan: DesktopAudioStreamPlan }>
 	| Readonly<{ type: 'begin-wma-decode'; plan: DesktopWmaDecodePlan }>
+	| Readonly<{ type: 'begin-sndfile-decode'; plan: DesktopSndfileDecodePlan }>
+	| Readonly<{ type: 'begin-vox-decode'; plan: DesktopVoxDecodePlan }>
+	| Readonly<{ type: 'begin-sndfile-pcm'; plan: DesktopSndfilePcmPlan }>
 	| Readonly<{ type: 'write'; operationId: string; offset: number; bytes: Uint8Array }>
 	| Readonly<{ type: 'execute' | 'stat' | 'status' | 'delete'; operationId: string }>
 	| Readonly<{ type: 'read'; operationId: string; offset: number; maximumBytes: number }>;
@@ -45,6 +78,17 @@ export function normalizeDesktopAudioStreamPlan(value: unknown): DesktopAudioStr
 }
 export function normalizeDesktopAudioTransferPlan(value: unknown): DesktopAudioTransferPlan {
 	if (value && typeof value === 'object' && Object.hasOwn(value, 'tuple')) return normalizeDesktopAudioStreamPlan(value);
+	if (value && typeof value === 'object' && Object.hasOwn(value, 'pcmFormat')) return normalizeSndfilePcmPlan(value);
+	if (value && typeof value === 'object' && Object.hasOwn(value, 'pcmDecode')) return normalizeSndfileDecodePlan(value);
+	if (value && typeof value === 'object' && Object.hasOwn(value, 'voxSampleRate')) {
+		const record = audioStreamRecord(value, ['schemaVersion', 'inputBytes', 'maximumOutputBytes', 'voxSampleRate']);
+		const inputBytes = audioStreamInteger(record.inputBytes, 1, (LARGE_AUDIO_FILE_BYTES - 44) / 4, 'VOX input length');
+		const voxSampleRate = audioStreamInteger(record.voxSampleRate, 1_000, 192_000, 'VOX sample rate');
+		if (record.schemaVersion !== 1 || record.maximumOutputBytes !== inputBytes * 4 + 44) {
+			throw new TypeError('Invalid desktop VOX decode plan.');
+		}
+		return Object.freeze({ schemaVersion: 1, inputBytes, maximumOutputBytes: inputBytes * 4 + 44, voxSampleRate });
+	}
 	const record = audioStreamRecord(value, ['schemaVersion', 'inputBytes', 'maximumOutputBytes']);
 	if (record.schemaVersion !== 1) throw new TypeError('Invalid desktop WMA decode plan.');
 	return Object.freeze({
@@ -53,16 +97,59 @@ export function normalizeDesktopAudioTransferPlan(value: unknown): DesktopAudioT
 		maximumOutputBytes: audioStreamInteger(record.maximumOutputBytes, 20, LARGE_AUDIO_FILE_BYTES, 'WMA PCM bound'),
 	});
 }
+function normalizeSndfileDecodePlan(value: unknown): DesktopSndfileDecodePlan {
+	const record = audioStreamRecord(value, ['schemaVersion', 'inputBytes', 'maximumOutputBytes', 'pcmDecode']);
+	const inputBytes = audioStreamInteger(record.inputBytes, 12, DESKTOP_AUDIO_STREAM_MAXIMUM_PCM_BYTES, 'PCM input length');
+	const maximumOutputBytes = audioStreamInteger(record.maximumOutputBytes, DESKTOP_SNDFILE_PCM_HEADER_BYTES + 4,
+		Math.min(inputBytes * 4, DESKTOP_AUDIO_STREAM_MAXIMUM_PCM_BYTES) + DESKTOP_SNDFILE_PCM_HEADER_BYTES, 'PCM output bound');
+	if (record.schemaVersion !== 1 || record.pcmDecode !== true) {
+		throw new TypeError('Invalid native PCM decode plan.');
+	}
+	return Object.freeze({ schemaVersion: 1, inputBytes, maximumOutputBytes, pcmDecode: true });
+}
+function normalizeSndfilePcmPlan(value: unknown): DesktopSndfilePcmPlan {
+	const record = audioStreamRecord(value, [
+		'schemaVersion', 'pcmFormat', 'bitDepth', 'frameCount', 'sampleRate', 'channelCount', 'maximumOutputBytes',
+	]);
+	const { pcmFormat, bitDepth } = record;
+	if (record.schemaVersion !== 1 || (pcmFormat !== 'wav' && pcmFormat !== 'aiff') || (bitDepth !== 16 && bitDepth !== 24)) {
+		throw new TypeError('Invalid desktop libsndfile PCM profile.');
+	}
+	const sampleRate = audioStreamInteger(record.sampleRate, 8_000, 192_000, 'PCM sample rate');
+	const channelCount = audioStreamInteger(record.channelCount, 1, 2, 'PCM channel count');
+	const frameCount = audioStreamInteger(record.frameCount, 1, LARGE_AUDIO_DURATION_SECONDS * sampleRate, 'PCM frame count');
+	const geometry = { pcmFormat, bitDepth, frameCount, sampleRate, channelCount } as const;
+	const maximumOutputBytes = desktopSndfilePcmBytes(geometry);
+	if (maximumOutputBytes !== record.maximumOutputBytes || maximumOutputBytes > 0xffff_ffff) {
+		throw new RangeError('The desktop libsndfile PCM file geometry is invalid.');
+	}
+	return Object.freeze({ schemaVersion: 1, ...geometry, maximumOutputBytes });
+}
+
 export function normalizeDesktopAudioStreamCommand(value: unknown): DesktopAudioStreamCommand {
 	const type = value && typeof value === 'object' ? (value as Record<string, unknown>).type : null;
 	if (type === 'begin') {
 		const record = audioStreamRecord(value, ['type', 'plan']);
 		return Object.freeze({ type, plan: normalizeDesktopAudioStreamPlan(record.plan) });
 	}
+	if (type === 'begin-sndfile-pcm') {
+		const record = audioStreamRecord(value, ['type', 'plan']);
+		return Object.freeze({ type, plan: normalizeSndfilePcmPlan(record.plan) });
+	}
+	if (type === 'begin-sndfile-decode') {
+		const record = audioStreamRecord(value, ['type', 'plan']);
+		return Object.freeze({ type, plan: normalizeSndfileDecodePlan(record.plan) });
+	}
+	if (type === 'begin-vox-decode') {
+		const record = audioStreamRecord(value, ['type', 'plan']);
+		const plan = normalizeDesktopAudioTransferPlan(record.plan);
+		if (!('voxSampleRate' in plan)) throw new TypeError('Invalid desktop VOX decode plan.');
+		return Object.freeze({ type, plan });
+	}
 	if (type === 'begin-wma-decode') {
 		const record = audioStreamRecord(value, ['type', 'plan']);
 		const plan = normalizeDesktopAudioTransferPlan(record.plan);
-		if ('tuple' in plan) throw new TypeError('Invalid desktop WMA decode plan.');
+		if ('frameCount' in plan || 'voxSampleRate' in plan || 'pcmDecode' in plan) throw new TypeError('Invalid desktop WMA decode plan.');
 		return Object.freeze({ type, plan });
 	}
 	if (type === 'execute' || type === 'stat' || type === 'status' || type === 'delete') {

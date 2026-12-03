@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+cmake_minimum_required(VERSION 3.20)
+project(soundscaper_sndfile_tool LANGUAGES C)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+find_package(SndFile REQUIRED)
+add_executable(sndfile-tool main.c codec.c)
+target_link_libraries(sndfile-tool PRIVATE SndFile::sndfile)
+if(MSVC)
+    target_compile_definitions(sndfile-tool PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+install(TARGETS sndfile-tool RUNTIME DESTINATION .)

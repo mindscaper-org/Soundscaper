@@ -5,6 +5,7 @@ import { encodeDedicatedAudioPcm } from '../../src/common/editor/browser-dedicat
 import { expect, test, createWavFixture } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseDropdown, chooseExportProjectFileAction, clipByName, disableNativeSavePicker, downloadBytes, importFiles,
 	openExportDialog, readDownloadBytes, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test('FLAC rate roundtrips and final constant frames survive native Import and Export', async ({ page }) => {
@@ -50,7 +51,7 @@ test('FLAC rate roundtrips and final constant frames survive native Import and E
 		await importFiles(editor, [{ name: 'Constant.flac', mimeType: 'audio/flac', buffer: Buffer.from(bytes) }]);
 		await expect(clipByName(editor, 'Constant.flac')).toBeVisible();
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, dialog, 'WAV');
 		await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '24-bit PCM');
 		const previousDownload = await dialog.locator('[data-export-download]').count() ? await dialog.locator('[data-export-download]').getAttribute('href') : null;
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();

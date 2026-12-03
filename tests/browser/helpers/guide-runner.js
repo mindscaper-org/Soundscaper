@@ -25,6 +25,7 @@ import {
 	disableNativeSavePicker,
 	openExportDialog,
 } from '../audio-editor-test-helpers.js';
+import { chooseExportFormat } from './export-format-selection.js';
 import {
 	runDragClip,
 	runExportProject,
@@ -158,7 +159,7 @@ async function runNoiseProfile(page, state) {
 
 async function runExport(page, state, entry) {
 	const dialog = await openExportDialog(page, state.editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), entry.format);
+	await chooseExportFormat(page, dialog, entry.format);
 	if (entry.mode) await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), entry.mode);
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const download = dialog.locator('[data-export-download]');

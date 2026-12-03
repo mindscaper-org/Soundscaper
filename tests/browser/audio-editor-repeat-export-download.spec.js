@@ -10,13 +10,14 @@ import {
 	bootEditor,
 	closeDialog,
 	collectClientErrors,
-	chooseDropdown,
+
 	disableNativeSavePicker,
 	downloadBytes,
 	importFiles,
 	openExportDialog,
 	waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test('keeps repeated and changed exports bound to their project tabs', async ({ page }) => {
 	test.setTimeout(90_000);
@@ -32,7 +33,7 @@ test('keeps repeated and changed exports bound to their project tabs', async ({ 
 	const exportOnce = async (format) => {
 		const expectedDownloads = downloads.length + 1;
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), format);
+		await chooseExportFormat(page, dialog, format);
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 		await expect.poll(() => downloads.length, { timeout: 20_000 }).toBe(expectedDownloads);
 		const download = downloads.at(-1);

@@ -7,6 +7,7 @@ import { encodeWav } from '../../src/common/editor/wav.js';
 import {
 	bootEditor, chooseCommandAction, chooseDropdown, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 // The unchanged BWF MetaEdit fixture carries a recorder description and
 // half-second iXML slate. Node tests cover each suffix/MIME combination through
@@ -23,7 +24,7 @@ test('WAV and BWF recorder deliveries import together and retain BEXT and comple
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = dialog.locator('[data-export-download]');

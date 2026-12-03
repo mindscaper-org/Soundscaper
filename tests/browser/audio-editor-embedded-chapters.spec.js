@@ -6,6 +6,7 @@ import {
 	disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
 	registerAudioEditorHooks, waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 async function projectWithChapter(page, existingEditor = null) {
 	const editor = existingEditor ?? await bootEditor(page, '/embed/en/');
@@ -60,7 +61,7 @@ test.describe('embedded audio chapters', () => {
 			await expect(chapters).toHaveCount(0);
 			await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Entire project');
 			await expect(chapters).toBeChecked();
-			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+			await chooseExportFormat(page, dialog, 'WAV');
 			await expect(chapters).toBeChecked();
 			await dialog.getByRole('button', { name: 'Close', exact: true }).first().click();
 			await expect(dialog).toBeHidden();
@@ -141,7 +142,7 @@ test.describe('embedded audio chapters', () => {
 		await closeDialog(dialog);
 
 		dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'WAV');
+		await chooseExportFormat(page, dialog, 'WAV');
 		await chooseDropdown(page, chapterTrack(), 'All label tracks');
 		await dialog.getByRole('checkbox', { name: 'Embed chapters', exact: true }).check();
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();

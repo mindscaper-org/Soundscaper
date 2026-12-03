@@ -6,6 +6,7 @@ import {
 	addRackEffect, bootEditor, chooseDropdown, closeDialog, closeEffectsPanel, collectClientErrors, commitInput,
 	disableNativeSavePicker, importFiles, openEffectsForTrack, openExportDialog, readDownloadBytes, registerAudioEditorHooks, waitForEditor,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 async function observeAutoTune(page) {
 	await page.addInitScript(() => {
@@ -67,7 +68,7 @@ test.describe('Automatic pitch correction realtime rack', () => {
 		await closeDialog(settings);
 		await closeEffectsPanel(panel);
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, dialog, 'WAV');
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const download = dialog.locator('[data-export-download]');
 		await expect(download).toBeVisible({ timeout: 20000 });

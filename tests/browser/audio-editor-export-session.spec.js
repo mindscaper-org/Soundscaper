@@ -46,6 +46,7 @@ import {
 	waitForProjectActivation,
 	waitForResponsiveEditorLayout,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { waitForCurrentWaveformPaint, waitForPlayheadAdvance } from './helpers/performance-paint-readiness.js';
 
 test.describe('audio editor React/design-system workflows', () => {
@@ -58,7 +59,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		await importFiles(editor, [toneA, toneB]);
 		const exportDialog = await openExportDialog(page, editor);
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="output"]'), 'Individual stems (split by tracks)');
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 
@@ -115,7 +116,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		await expect(markers.locator('[data-timeline-annotation]')).toHaveCount(2);
 
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="output"]'), 'Chapters (split by markers)');
 		// A chapter delivers exactly the span its marker names, so there is no tail.
 		await expect(exportDialog.locator('[data-export-field="tails"]')).toHaveCount(0);
@@ -157,7 +158,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		const trackOrder = await trackNameText(editor).allTextContents();
 
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await chooseDropdown(page, exportDialog.locator('[data-export-field="output"]'), 'Chapters (split by labels)');
 		const started = page.waitForEvent('download');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
@@ -360,7 +361,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		test.skip(!await page.evaluate(() => typeof globalThis.OfflineAudioContext === 'function' || typeof globalThis.webkitOfflineAudioContext === 'function'), 'OfflineAudioContext is unavailable in this browser.');
 		await importFiles(editor, [toneA]);
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 
 		const download = exportDialog.locator('[data-export-download]');
@@ -413,7 +414,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		await expect(page.getByRole('option', { name: '32-bit Float' })).toHaveCount(0);
 		await expect(exportDialog.locator('[data-export-field="bitDepth"]').getByRole('button')).toContainText('24-bit PCM');
 		await page.keyboard.press('Escape');
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const cancel = taskProgressCancel(page);

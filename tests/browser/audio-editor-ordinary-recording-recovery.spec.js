@@ -6,6 +6,7 @@ import { chromium } from '@playwright/test';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseDropdown, disableNativeSavePicker, downloadBytes, openExportDialog, registerAudioEditorHooks } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { SOUNDSCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
 import { createPackagedRuntimeAudioWave, packagedRuntimeAudioArguments } from './helpers/packaged-runtime-audio-fixture.js';
 
@@ -59,7 +60,7 @@ test('ordinary recording survives a renderer crash with its saved checkpoints an
 		expect(after.totalClipFrames).toBe(before.expectedTimelineFrames);
 
 		const exported = await openExportDialog(page, editor);
-		await chooseDropdown(page, exported.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exported, 'WAV');
 		await chooseDropdown(page, exported.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 		await exported.getByRole('button', { name: 'Export', exact: true }).click();
 		const link = exported.locator('[data-export-download]');

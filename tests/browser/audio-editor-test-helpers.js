@@ -13,6 +13,7 @@ import { seedWorkspaceOnboardingComplete } from './helpers/browser-environment-s
 import { createFileActionChooser } from './helpers/browser-project-picker.js';
 
 export { resolveBrowserProductTestUrl };
+export { chooseDropdown } from './helpers/export-format-selection.js';
 
 // Re-exported so every spec keeps reaching its page stubs through one helper.
 export {
@@ -292,12 +293,6 @@ export async function closeEffectsPanel(panel) {
 	await panel.locator('[data-workspace-panel-menu="effects"] button').click();
 	await panel.page().locator('.kw-audio-editor__workspace-panel-menu').getByRole('menuitem', { name: 'Close', exact: true }).click();
 	await expect(panel).toBeHidden();
-}
-
-export async function chooseDropdown(page, group, optionName) {
-	await group.getByRole('button').click();
-	await page.getByRole('option', { name: optionName, exact: true }).click();
-	await expect(group.getByRole('button')).toContainText(optionName);
 }
 
 /**

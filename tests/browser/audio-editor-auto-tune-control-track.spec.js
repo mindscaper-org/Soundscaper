@@ -7,6 +7,7 @@ import {
 	clipByName, closeDialog, closeEffectsPanel, collectClientErrors, commitInput, disableNativeSavePicker,
 	importFiles, openEffectsForTrack, openExportDialog, readDownloadBytes, registerAudioEditorHooks, waitForEditor,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 const melody = { name: 'control-melody.mid', mimeType: 'audio/midi',
 	buffer: Buffer.from('4d546864000000060000000101e04d54726b0000001400ff510307a12000904764964080470000ff2f00', 'hex') };
@@ -46,7 +47,7 @@ test.describe('Automatic pitch correction MIDI control track', () => {
 		await closeDialog(settings);
 		await closeEffectsPanel(panel);
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, dialog, 'WAV');
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const download = dialog.locator('[data-export-download]');
 		await expect(download).toBeVisible({ timeout: 20000 });

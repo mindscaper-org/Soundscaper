@@ -2,6 +2,7 @@
 
 import { lstat, readdir } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
+import { SNDFILE_CORRESPONDING_SOURCE_FILES } from './desktop-sndfile-staging.mjs';
 
 const PROVIDER_ORDER = Object.freeze([
 	'bundled-reviewed-codecs',
@@ -106,4 +107,15 @@ export function assertDesktopPackageCodecPayload(runtime, files, nativeTarget, r
 			requireFile(`licenses/fdk-aac/${name}`, fdk.sources?.[name], 'FDK AAC corresponding source', 'licenses/fdk-aac/');
 		}
 	}
+	const sndfile = runtime.sndfile;
+	if (sndfile) {
+		const prefix = 'runtime/sndfile/';
+		const name = nativeTarget.startsWith('win-') ? 'sndfile-tool.exe' : 'sndfile-tool';
+		if (sndfile.target !== nativeTarget || sndfile.executableName !== name) throw new Error('The libsndfile runtime target changed.');
+		requireFile(`${prefix}${name}`, sndfile.binary, 'libsndfile executable', prefix);
+		for (const source of SNDFILE_CORRESPONDING_SOURCE_FILES) {
+			requireFile(`licenses/sndfile/${source}`, sndfile.sources?.[source], 'libsndfile corresponding source', 'licenses/sndfile/');
+		}
+	}
+
 }

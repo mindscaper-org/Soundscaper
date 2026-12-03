@@ -17,6 +17,7 @@ import {
 	waitForEditor,
 	waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { FRAMESCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
 
 const fixtures = [330, 660, 990].map((frequency, index) => createWavFixture({
@@ -152,7 +153,7 @@ for (const product of ['soundscaper', 'framescaper']) {
 			const dialog = await openExportDialog(page, editor, {
 				label: product === 'framescaper' ? 'Export video' : 'Export audio',
 			});
-			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+			await chooseExportFormat(page, dialog, 'WAV');
 			await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Individual clips (split by clips)');
 			await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 			await expect(dialog.locator('[data-export-field="tails"]')).toHaveCount(0);

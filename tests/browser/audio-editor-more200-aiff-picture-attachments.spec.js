@@ -3,7 +3,8 @@
 import { createHash } from 'node:crypto';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, chooseDropdown, chooseExportProjectFileAction, disableNativeSavePicker, downloadBytes, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, chooseExportProjectFileAction, disableNativeSavePicker, downloadBytes, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test('AIFF Export and File Import retain both pictured attachments in Attribution and native Save', async ({ page }) => {
 	await disableNativeSavePicker(page);
@@ -14,7 +15,7 @@ test('AIFF Export and File Import retain both pictured attachments in Attributio
 		{ mimeType: 'image/png', pictureType: 4, description: 'Back photograph', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQkTsBAAFEAPtKtXAbAAAAAElFTkSuQmCC' },
 	];
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'AIFF');
+	await chooseExportFormat(page, dialog, 'AIFF');
 	await dialog.getByRole('button', { name: 'Metadata', exact: true }).click();
 	const metadata = page.locator('[data-export-metadata-dialog]');
 	await metadata.locator('summary').filter({ hasText: 'Additional metadata (JSON)' }).click();

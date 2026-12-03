@@ -24,7 +24,7 @@ test('high-pass triangular dither writes the promised triangular noise into a qu
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await importFiles(editor, [createWavFixture({ name: 'quiet-recording.wav', frequency: 0, duration: 4, channelCount: 1 })]);
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.getByRole('group', { name: 'Sample format', exact: true }), '16-bit PCM');
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Encoding', exact: true }), '16-bit PCM');
 	await chooseDropdown(page, dialog.getByRole('group', { name: 'Dither', exact: true }), 'Triangular high-pass');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = dialog.locator('[data-export-download]');

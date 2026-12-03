@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseDropdown, disableNativeSavePicker, downloadBytes, openExportDialog, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { SOUNDSCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
 import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../../src/common/editor/project-media-factory.ts';
@@ -55,7 +56,7 @@ test('interrupted recording publishes only channel-verified checkpoints and expo
 	await expect(recovery).toBeHidden(); await waitForProjectActivation(editor);
 	await expect(editor.locator('.clip-display')).toHaveCount(1);
 	const exported = await openExportDialog(page, editor);
-	await chooseDropdown(page, exported.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, exported, 'WAV');
 	await chooseDropdown(page, exported.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 	await exported.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = exported.locator('[data-export-download]'); await expect(link).toBeVisible();

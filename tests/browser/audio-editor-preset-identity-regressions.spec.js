@@ -2,6 +2,7 @@
 
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, chooseDropdown, openExportDialog, registerAudioEditorHooks } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 registerAudioEditorHooks();
 
@@ -24,7 +25,7 @@ test('each same-name delivery preset selects its own saved format', async ({ pag
 	await expect(tone).toBeHidden();
 	const dialog = await openExportDialog(page, editor);
 	const format = dialog.getByRole('group', { name: 'Format', exact: true });
-	await chooseDropdown(page, format, 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await saveAs(page, dialog, 'Favorite');
 	await chooseDropdown(page, format, 'FLAC');
 	await saveAs(page, dialog, 'Favorite');

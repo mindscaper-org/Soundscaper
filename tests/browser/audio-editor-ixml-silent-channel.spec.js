@@ -5,6 +5,7 @@ import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
 import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseDropdown, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 test('a silent delivery channel does not retain an unrelated recorder track name', async ({ page }) => {
 	await disableNativeSavePicker(page);
@@ -12,7 +13,7 @@ test('a silent delivery channel does not retain an unrelated recorder track name
 	const editor = await bootEditor(page, '/embed/en/');
 	await importFiles(editor, [{ name: 'Location.wav', mimeType: 'audio/wav', buffer: Buffer.from(fixture, 'base64') }]);
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	await chooseDropdown(page, dialog.locator('[data-export-field="dither"]'), 'None');
 	await dialog.getByRole('radio', { name: 'Custom channel mapping', exact: true }).check();
 	await dialog.getByRole('button', { name: 'Edit mapping', exact: true }).click();

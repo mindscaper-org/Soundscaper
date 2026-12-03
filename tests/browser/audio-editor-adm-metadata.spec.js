@@ -12,6 +12,7 @@ import {
 	readDownloadBytes,
 	waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 test.describe('BW64 ADM metadata UI', () => {
@@ -70,7 +71,7 @@ test.describe('BW64 ADM metadata UI', () => {
 		await test.step('disabled BW64 and Metadata dialog opt-in', async () => {
 			await importFiles(editor, [monoTone]);
 			const dialog = await openExportDialog(page, editor);
-			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+			await chooseExportFormat(page, dialog, 'BW64 / ADM');
 
 			await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeDisabled();
 			await expect(dialog.getByRole('alert')).toHaveText(
@@ -116,7 +117,7 @@ test.describe('BW64 ADM metadata UI', () => {
 			await closeWorkspacePanel(editor, 'metadata');
 
 			const dialog = await openExportDialog(page, editor);
-			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+			await chooseExportFormat(page, dialog, 'BW64 / ADM');
 			// A programme is one delivered file, so the split forms are not offered and
 			// its authored channel order is the only mapping it can be written with.
 			await dialog.locator('[data-export-field="output"]').getByRole('button').click();

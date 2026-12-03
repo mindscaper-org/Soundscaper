@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, waitForEditor, openClipProperties, closeClipProperties, openExportDialog, chooseDropdown, closeDialog, collectClientErrors } from './audio-editor-test-helpers.js';
+import { bootEditor, waitForEditor, openClipProperties, closeClipProperties, openExportDialog, closeDialog, collectClientErrors } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { clearSourceProvenance, installLinkedAudioBridge } from './helpers/linked-audio-relink-fixture.js';
 
 test('changed-content linked WAV relink retires the old pitched audio cache through reload', async ({ page }) => {
@@ -37,7 +38,7 @@ test('changed-content linked WAV relink retires the old pitched audio cache thro
 async function expectPitch(page, editor, frequency) {
 	const count = await page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.exports.length);
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.exports.length), { timeout: 30_000 }).toBe(count + 1);
 	await closeDialog(dialog);

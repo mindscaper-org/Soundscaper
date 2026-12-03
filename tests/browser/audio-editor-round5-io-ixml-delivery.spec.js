@@ -6,6 +6,7 @@ import { encodeWav } from '../../src/common/editor/wav.js';
 import {
 	bootEditor, chooseDropdown, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 // Unchanged BWF MetaEdit --in-iXML output over an ordinary Python wave recording.
 const recording = Buffer.from(readFileSync(new URL('../fixtures/bwfmetaedit-ixml-clock.wav.base64', import.meta.url), 'utf8').trim(), 'base64');
@@ -20,7 +21,7 @@ test('a resampled broadcast delivery keeps the recorder slate at its audible hal
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	await dialog.locator('[data-export-field="sampleRate"] input').fill(String(delivery.rate));
 	await dialog.locator('[data-export-field="sampleRate"] input').press('Tab');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), `${delivery.bits}-bit PCM`);
@@ -53,7 +54,7 @@ test('a resampled broadcast WAV writes the same start time in BEXT and iXML', as
 	await importFiles(editor, [{ name: 'afternoon-take.wav', mimeType: 'audio/wav', buffer: Buffer.from(bytes) }]);
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Broadcast WAV (BWF)');
+	await chooseExportFormat(page, dialog, 'Broadcast WAV (BWF)');
 	await dialog.locator('[data-export-field="sampleRate"] input').fill('96000');
 	await dialog.locator('[data-export-field="sampleRate"] input').press('Tab');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();

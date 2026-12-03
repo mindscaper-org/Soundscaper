@@ -690,6 +690,17 @@ reactivation therefore remains blocked by the licensing matrix. The descriptor
 name is historical; neither it nor its referenced archives are copied into a
 browser bundle, desktop package, or desktop release set.
 
+## libsndfile 1.2.2
+
+The standalone desktop PCM and Dialogic VOX helper links libsndfile under
+LGPL-2.1-or-later. Each desktop package includes the pinned upstream archive,
+frontend source, the WAV cue label patch, and rebuild instructions in
+`licenses/sndfile/`. [Native libsndfile notice](native/sndfile-tool/NOTICE)
+
+The browser PCM decoder uses the same upstream source and license. The published
+browser's About dialog links to the archive with upstream sources, license
+texts, and the WebAssembly rebuild recipe. [Browser libsndfile notice](src/common/editor/sndfile/NOTICE.md)
+
 ## Standalone FDK AAC 2.0.3 desktop codec
 
 Soundscaper and Framescaper desktop packages include a standalone executable

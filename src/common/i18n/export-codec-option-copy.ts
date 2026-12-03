@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 export const EXPORT_CODEC_OPTION_COPY = Object.freeze({
+	exportFormatUncompressed: 'Uncompressed audio',
+	exportAudioHeader: 'Header',
+	exportAudioEncoding: 'Encoding',
 	exportFormatAac: 'AAC',
 	exportFormatAmr: 'AMR',
 	exportAmrMode: 'AMR mode',

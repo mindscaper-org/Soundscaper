@@ -11,7 +11,7 @@ import {
 	assertNoSeriousAxeViolations,
 	bootEditor,
 	chooseCommandAction,
-	chooseDropdown,
+
 	chooseFileAction,
 	chooseNestedCommandAction,
 	closeDialog,
@@ -24,6 +24,7 @@ import {
 	registerAudioEditorHooks,
 	waitForEditor,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 const SCAPE_MIME_TYPE = 'application/vnd.soundscaper.scape+zip';
 
@@ -114,7 +115,7 @@ test.describe('native timeline annotations', () => {
 		await expect(regionEditor.getByRole('group', { name: 'End sample', exact: true })).toBeFocused();
 
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const download = exportDialog.locator('[data-export-download]');
 		await expect(download).toBeVisible({ timeout: 20_000 });

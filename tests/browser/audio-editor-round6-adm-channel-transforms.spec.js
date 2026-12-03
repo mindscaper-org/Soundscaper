@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createWavFixture, expect, test, toneA } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, chooseDropdown, clipByName, closeDialog,
+import { bootEditor, chooseCommandAction, clipByName, closeDialog,
 	closeWorkspacePanel, disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { chooseTrackMenuAction } from './helpers/track-menu.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
@@ -72,7 +73,7 @@ test('Make stereo keeps both authored mono ADM channels deliverable', async ({ p
 
 async function exportBw64(page, editor) {
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'BW64 / ADM');
+	await chooseExportFormat(page, dialog, 'BW64 / ADM');
 	const link = dialog.locator('[data-export-download]');
 	const previous = await link.count() ? await link.getAttribute('href') : null;
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();

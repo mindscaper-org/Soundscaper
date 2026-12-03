@@ -24,7 +24,7 @@ import {
 import { createImportResultWithWarnings } from './import-result-warnings.ts';
 import { inspectDecodedAudioSampleRate } from '../../../audio-file-metadata.js';
 import { streamAiffBlobPcm } from '../../../aiff-pcm-chunk-reader.ts';
-import { inspectDesktopStandalonePcm } from './desktop-standalone-pcm-import.ts';
+import { prepareStandalonePcm } from './standalone-pcm-import.ts';
 import { createIncrementalPcmImporter } from './incremental-wav-import-service.ts';
 import { persistDecodedAudioImport } from './decoded-audio-import-persistence.ts';
 import { createLegacyAudacityProjectImport } from './legacy-audacity-project-import.ts';
@@ -383,27 +383,21 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		}
 		const requireChunkStream = Boolean(wavDescriptor
 			&& isAudioEditorEngineSupported?.() === false);
-		if (wavSignature === 'RF64' || wavSignature === 'BW64') {
-			if (!wavDescriptor) throw new Error(`The ${wavSignature} WAV file could not be inspected incrementally.`);
+		if (wavSignature === 'BW64') {
+			if (!wavDescriptor) throw new Error('The BW64 WAV file could not be inspected incrementally.');
 			return importIncrementalPcm(file, wavDescriptor, wavMetadata.importOptions, wavMetadata,
 				{ requireChunkStream }, importOwnership);
 		}
-		const desktopPcmDescriptor = await inspectDesktopStandalonePcm(file, ffmpeg, wavDescriptor);
-		assertImportProjectCurrent();
-		if (desktopPcmDescriptor) {
-			const pcmMetadata = desktopPcmDescriptor === wavDescriptor
-				? wavMetadata
-				: prepareWavImportMetadata(desktopPcmDescriptor, attributedImportOptions);
-			return importIncrementalPcm(file, desktopPcmDescriptor, pcmMetadata.importOptions, pcmMetadata, {
-				requireChunkStream: true,
-			}, importOwnership);
+		const { descriptor, decoder } = await prepareStandalonePcm(file, ffmpeg, wavDescriptor, attributedImportOptions.signal);
+		if (descriptor) {
+			try {
+				const metadata = descriptor === wavDescriptor ? wavMetadata : prepareWavImportMetadata(descriptor, attributedImportOptions);
+				return await importIncrementalPcm(file, descriptor, metadata.importOptions, metadata, {
+					requireChunkStream: Boolean(descriptor !== wavDescriptor || requireChunkStream || isDesktopMainAudioCodecRuntime(ffmpeg)),
+				}, importOwnership, decoder ?? undefined);
+			} finally { await decoder?.dispose(); }
 		}
-		// Stream every PCM WAV: Web Audio decoding resamples to the output rate
-		// and folds channels above stereo, making source identity depend on size.
-		if (wavDescriptor) {
-			return importIncrementalPcm(file, wavDescriptor, wavMetadata.importOptions, wavMetadata,
-				{ requireChunkStream }, importOwnership);
-		}
+		if (wavSignature === 'RF64') throw new Error('The RF64 WAV file could not be inspected incrementally.');
 		const { inspectStreamedAudioImportFile, inspectLegacyAudioImportFormat, scanEncodedAudioMarkers, decodeStandaloneAudioForImport } = await loadImportAdmissionExecution();
 		const desktop = isDesktopMainAudioCodecRuntime(ffmpeg);
 		const legacyDesktopImport = desktop

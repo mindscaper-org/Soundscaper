@@ -4,11 +4,12 @@ import {
 	aup4NativeRichFixture, expect, initSqlJs, longTone, test, writeAup4Document,
 } from './audio-editor-test-fixtures.js';
 import {
-	addRackEffect, bootEditor, chooseDropdown, chooseFileAction,
+	addRackEffect, bootEditor, chooseFileAction,
 	chooseNestedCommandAction, closeDialog, closeEffectsPanel, collectClientErrors,
 	commitInput, disableNativeSavePicker, downloadBytes, importFiles,
 	openEffectsForTrack, openExportDialog, registerAudioEditorHooks, waitForEditor,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import {
 	audacityXmlAttribute, audacityXmlChildren, createAudacityXmlNode,
 	decodeAudacityBinaryXml, encodeAudacityBinaryXml,
@@ -86,7 +87,7 @@ test.describe('Audacity Reverb realtime rack', () => {
 		await expect(pause).toBeVisible();
 		await pause.click();
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, exportDialog, 'WAV');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const link = exportDialog.locator('[data-export-download]');
 		await expect(link).toBeVisible({ timeout: 20_000 });

@@ -2,6 +2,7 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, chooseDropdown, closeWorkspacePanel, disableNativeSavePicker,
 	importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { encodeWav } from '../../src/common/editor/wav.js';
 
 for (const selected of [false, true]) test(`timed ID3 lyrics follow the delivered audio origin: selection=${selected}`, async ({ page }) => {
@@ -22,7 +23,7 @@ for (const selected of [false, true]) test(`timed ID3 lyrics follow the delivere
 		const input = start.getByRole('textbox'); await input.fill('00:00:00.500'); await input.press('Enter');
 	}
 	const dialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Current selection');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();

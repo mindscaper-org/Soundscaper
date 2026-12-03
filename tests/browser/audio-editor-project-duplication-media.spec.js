@@ -17,6 +17,7 @@ import {
 	registerAudioEditorHooks,
 	waitForEditor,
 } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { SOUNDSCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
 import { playAndWaitForAdvance } from './helpers/playback-progress.js';
 
@@ -193,7 +194,7 @@ async function storedProjectExists(page, projectId) {
 
 async function exportPcm16(page, editor) {
 	const exportDialog = await openExportDialog(page, editor);
-	await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, exportDialog, 'WAV');
 	await chooseDropdown(page, exportDialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 	await chooseDropdown(page, exportDialog.locator('[data-export-field="dither"]'), 'None');
 	await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();

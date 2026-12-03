@@ -4,6 +4,7 @@ import { taskProgressCancel } from './helpers/task-progress.js';
 
 import { expect, test, monoTone } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseDropdown, disableNativeSavePicker, importFiles, openExportDialog } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 for (const stage of ['write', 'close']) test(`Cancel export during native archive ${stage} removes its temporary clip ZIP`, async ({ page }) => {
 	await disableNativeSavePicker(page);
@@ -42,7 +43,7 @@ for (const stage of ['write', 'close']) test(`Cancel export during native archiv
 	await importFiles(editor, [monoTone]);
 	const dialog = await openExportDialog(page, editor);
 	await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Individual clips (split by clips)');
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '16-bit PCM');
 	await chooseDropdown(page, dialog.locator('[data-export-field="dither"]'), 'None');
 	await expect(dialog.locator('[data-export-field="tails"]')).toHaveCount(0);

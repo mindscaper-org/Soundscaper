@@ -2,8 +2,9 @@
 
 import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
 import { expect, monoTone, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, chooseDropdown, closeWorkspacePanel, disableNativeSavePicker,
+import { bootEditor, chooseCommandAction, closeWorkspacePanel, disableNativeSavePicker,
 	importFiles, openExportDialog, readDownloadBytes, waitForEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6hxoAAAAASUVORK5CYII=', 'base64');
 
@@ -44,7 +45,7 @@ test('project ID3 fields, artwork and undo persist before exporting tagged brows
 	await closeWorkspacePanel(editor, 'metadata');
 	for (const format of ['WAV', 'AIFF', 'MP3', 'FLAC', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2']) {
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), format);
+		await chooseExportFormat(page, dialog, format);
 		await expect(dialog.getByRole('button', { name: 'Metadata', exact: true })).toBeEnabled();
 		// Real streamed profiles: tests/audio-editor-project-id3-streamed-custody.test.ts.
 		// Keep every native format control and the WAV/AIFF/MP3 delivery witnesses.

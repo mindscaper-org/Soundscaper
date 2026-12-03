@@ -20,6 +20,7 @@ export async function runDesktopAudioStreamHelperJob(configuration: BundledAudio
 ): Promise<Readonly<{ contractVersion: 1; status: 'audio-stream-executed'; outputBytes: number }>> {
 	const record = audioStreamRecord(value, ['schemaVersion', 'type', 'plan', 'inputPath', 'outputPath', 'inputSha256']);
 	const plan = normalizeDesktopAudioTransferPlan(record.plan);
+	if ('voxSampleRate' in plan || 'pcmFormat' in plan) throw new TypeError('This stream requires the native libsndfile helper.');
 	const inputPath = safePath(record.inputPath); const outputPath = safePath(record.outputPath);
 	if (record.schemaVersion !== 1 || record.type !== 'audio-stream-job' || inputPath === outputPath
 		|| dirname(inputPath) !== dirname(outputPath) || typeof record.inputSha256 !== 'string'

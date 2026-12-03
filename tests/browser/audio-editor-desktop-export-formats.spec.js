@@ -2,6 +2,7 @@
 
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, chooseDropdown, importFiles, openExportDialog } from './audio-editor-test-helpers.js';
+import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { installDesktopSpeedWarmupManifest } from './helpers/desktop-speed-warmup-fixture.js';
 import { nativeVideoAudioTailFixture } from '../helpers/native-video-audio-tail-fixture.ts';
 import { videoRetimePreviewMedia } from './fixtures/video-retime-preview-media.js';
@@ -151,7 +152,7 @@ test("all audio formats remain visible and missing FFmpeg can be installed from 
 		await expect(dialog.getByText(/Configure FFmpeg/u)).toHaveCount(0);
 		const formats = dialog.locator('[data-export-field="format"]');
 		await formats.getByRole('button').click();
-		for (const name of ['WAV', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC']) {
+		for (const name of ['Uncompressed audio', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC']) {
 			await expect(page.getByRole('option', { name, exact: true })).toBeVisible();
 		}
 		await page.getByRole('option', { name: 'AAC', exact: true }).click();
@@ -184,7 +185,7 @@ test("all audio formats remain visible and missing FFmpeg can be installed from 
 		await expect(problem).toContainText('Invalid desktop audio codec capability response');
 		await expect(problem.getByRole('button', { name: 'Install FFmpeg' })).toHaveCount(0);
 		await problem.getByRole('button', { name: 'Close', exact: true }).last().click();
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, dialog, 'WAV');
 		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 	}, { timeout: caseTimeout });
 	await test.step("editing the sample rate does not interrupt typing with a capability error", async () => {
@@ -203,7 +204,7 @@ test("all audio formats remain visible and missing FFmpeg can be installed from 
 		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 	}, { timeout: caseTimeout });
 	await test.step("desktop MP3 and M4A mixed exports offer opt-in embedded label chapters", async () => {
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+		await chooseExportFormat(page, dialog, 'WAV');
 		await dialog.getByRole('button', { name: 'Close', exact: true }).first().click();
 		await expect(dialog).toBeHidden();
 		await chooseCommandAction(page, editor, 'Edit', 'Add label');

@@ -2,13 +2,14 @@
 
 import { expect } from '@playwright/test';
 
-import { chooseDropdown, closeDialog, openExportDialog } from '../audio-editor-test-helpers.js';
+import { closeDialog, openExportDialog } from '../audio-editor-test-helpers.js';
+import { chooseExportFormat } from './export-format-selection.js';
 
 /** Inspect the committed WAV bytes from the linked-original desktop bridge. */
 export async function exportLinkedAudioTone(page, editor) {
 	const previousExports = await page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.exports.length);
 	const dialog = await openExportDialog(page, editor, { label: 'Export video' });
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseExportFormat(page, dialog, 'WAV');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => globalThis.__projectBinLinkedAudioFixture.exports.length), {
 		timeout: 30_000,

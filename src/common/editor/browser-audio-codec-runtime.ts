@@ -27,6 +27,8 @@ import type { WavPcmDescriptor } from './wav-pcm-chunk-reader.ts'; import type {
 import type { BrowserAudioCodecRuntimeSettings } from './browser-audio-codec-runtime-settings.ts';
 import { embedBrowserAudioChapters } from './browser-audio-embedded-chapters.ts';
 
+import type { SndfilePcmImport } from './sndfile-pcm-input.ts';
+
 export type { BrowserAudioCodecRuntimeSettings } from './browser-audio-codec-runtime-settings.ts';
 
 export interface BrowserDedicatedAudioCodecClient {
@@ -36,6 +38,7 @@ export interface BrowserDedicatedAudioCodecClient {
 }
 
 export interface BrowserAudioCodecRuntimeOptions extends Pick<FileSizeWarningOptions, 'confirmFileSizeWarning'> {
+	readonly openSndfileImport?: (file: Blob, signal: AbortSignal) => Promise<SndfilePcmImport | null>;
 	readonly codecClient?: BrowserDedicatedAudioCodecClient;
 	readonly webCodecsAac?: boolean;
 	readonly encodeAac?: (request: BrowserAacEncodeRequest) => Promise<Uint8Array>;
@@ -87,7 +90,12 @@ export function createBrowserAudioCodecRuntime(options: BrowserAudioCodecRuntime
 	const lifetimeAbort = new AbortController();
 	let disposed = false;
 	const trimMedia = createLazyBrowserTrimMediaRuntime(options, () => new BrowserCodecRuntimeDisposedError());
+	const openSndfile = options.openSndfileImport;
 	const runtime = Object.freeze({
+		...(openSndfile ? { async openSndfileImport(file: Blob, signal?: AbortSignal) {
+			assertActive();
+			return await openSndfile(file, operationSignal(signal, lifetimeAbort.signal));
+		} } : {}),
 		async load() {
 			assertActive();
 			return runtime;
