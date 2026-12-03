@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/motionscaper-linked-fixture.js';
 import { probeMotionHostWebGl } from './helpers/motionscaper-host-webgl.ts';
+import { waitForEditor } from './audio-editor-test-helpers.js';
 import { createMotionscaperProject } from '../../src/motionscaper/editor-project.ts';
 import { exportMotionscaperArchive } from '../../src/motionscaper/editor-scape.ts';
 async function menu(page: Page, top: string, item: string | RegExp): Promise<void> { await page.getByRole('menuitem', { name: top, exact: true }).click(); await page.getByRole('menuitem', { name: item, exact: typeof item === 'string' }).click(); }
@@ -22,7 +23,7 @@ test('native selected-file controls keep the controller connection after dialog 
 		Object.defineProperty(globalThis, 'framescaperSuccessorDesktop', { value: { v1: { motionSavedFiles: files } } });
 		Object.defineProperty(globalThis, 'nativeMotionFixture', { value: { update: () => { generation++; }, cancelled: () => cancelled } });
 	}, { versions });
-	await page.goto('/embed/en/'); await expect(page.locator('[data-audio-editor-bound="true"]')).toBeVisible(); await menu(page, 'File', 'Linked compositions…');
+	await page.goto('/embed/en/'); await waitForEditor(page); await menu(page, 'File', 'Linked compositions…');
 	const dialog = page.getByRole('dialog', { name: 'Linked Motionscaper compositions' });
 	await expect(dialog.getByRole('button', { name: 'Create pairing URL', exact: true })).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Choose saved .mscape file', exact: true }).click(); await expect(dialog.getByText('Native first', { exact: true })).toBeVisible();
@@ -54,7 +55,7 @@ for (const unavailablePreview of [false, true]) test(`native successor File expo
 		Object.defineProperty(globalThis, 'framescaperSuccessorDesktop', { value: { v1: { motionSavedFiles: files, delivery } } });
 		Object.defineProperty(globalThis, 'frameNativeCapture', { value: () => ({ plan, picture, audio }) });
 	}, { archive: [...new Uint8Array(await archive.arrayBuffer())], profile: FRAMESCAPER_SUCCESSOR_DELIVERY_PROFILE });
-	await page.goto('/embed/en/'); await expect(page.locator('[data-audio-editor-bound="true"]')).toBeVisible();
+	await page.goto('/embed/en/'); await waitForEditor(page);
 	const hostPreview = await page.evaluate(probeMotionHostWebGl, {});
 	test.info().annotations.push({ type: 'host-gpu-qualification', description: hostPreview.reason });
 	await test.info().attach('native-preview-host.json', { body: JSON.stringify(hostPreview), contentType: 'application/json' });
@@ -93,7 +94,7 @@ for (const unavailablePreview of [false, true]) test(`native successor File expo
 	const audio = await openMotionNativePcmReader(createBlobScapeArchiveByteSource(new Blob([new Uint8Array(captured.audio)])), motionNativePcmPlan({ ...captured.plan, identity }, { sampleRate: 48000, channels: 2 }));
 	for (const offset of [0, 4096]) { const block = await audio.read(offset); for (let index = 0; index < block.length / 2; index++) for (let channel = 0; channel < 2; channel++) expect(block[index * 2 + channel]).toBeCloseTo(motionscaperSuccessorNativeExpectedSample(offset + index, channel), 6); }
 	if (cpuPreview) {
-		await close(page); await page.reload(); await expect(page.locator('[data-audio-editor-bound="true"]')).toBeVisible();
+		await close(page); await page.reload(); await waitForEditor(page);
 		await expect(page.locator('[data-video-preview]')).toHaveAttribute('data-video-preview-renderer', 'cpu');
 		const color = await page.locator('[data-video-preview-cpu-canvas]').evaluate((canvas: HTMLCanvasElement) => [...canvas.getContext('2d')!.getImageData(16, 16, 1, 1).data]); expect(color).toEqual(expectedPreviewPixel);
 		await menu(page, 'File', /^New\s+Ctrl\+N$/u); await expect(page.locator('[data-video-preview]')).toHaveAttribute('data-video-preview-renderer', 'fallback');
@@ -109,7 +110,7 @@ test('M10 native export pins picture PCM and originals while a compatible saved 
 	const { createBlobScapeArchiveByteSource } = await import('../../src/common/scape/archive-byte-source.ts');
 	const fixtures = await motionscaperConcurrentExportFixtures();
 	await installMotionConcurrentExportBridge(page, fixtures.map(value => value.archive));
-	await page.goto('/embed/en/'); await expect(page.locator('[data-audio-editor-bound="true"]')).toBeVisible();
+	await page.goto('/embed/en/'); await waitForEditor(page);
 	await menu(page, 'File', 'Linked compositions…'); await page.getByRole('button', { name: 'Choose saved .mscape file', exact: true }).click();
 	await expect(page.getByText('Concurrent revision 0', { exact: true }).first()).toBeVisible(); await close(page);
 	const firstOwner = await motionConcurrentOwner(page); expect(firstOwner.acceptedDigest).toBe(fixtures[0]!.snapshot.digest);
