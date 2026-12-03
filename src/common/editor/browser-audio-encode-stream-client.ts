@@ -2,6 +2,7 @@
 import type { BrowserAudioEncodeStreamRequest } from './browser-audio-encode-stream-session.ts';
 import { createNumericWorkerRequestBrokerBoundary } from './numeric-worker-request-broker-boundary.ts';
 import { WorkerRequestBroker } from './worker-request-broker.ts';
+import { LARGE_AUDIO_DURATION_SECONDS, LARGE_AUDIO_PCM_CHUNK_FRAMES } from './large-audio-policy.ts';
 
 export type AudioEncodeStreamRequest = Readonly<{ id: number; operation: 'open'; request: BrowserAudioEncodeStreamRequest }>
 	| Readonly<{ id: number; operation: 'write'; bytes: Uint8Array<ArrayBuffer>; frames: number }>
@@ -27,28 +28,33 @@ export async function openBrowserAudioEncodeStreamSession(
 ): Promise<BrowserAudioEncodeStreamSession> {
 	const signal = options.signal;
 	if (signal?.aborted) throw signal.reason ?? abortError();
+	const { frameCount, sampleRate, channelCount } = request;
+	if (!Number.isSafeInteger(sampleRate) || sampleRate < 1 || !Number.isSafeInteger(channelCount) || channelCount < 1 || channelCount > 32
+		|| !Number.isSafeInteger(frameCount) || frameCount < 1 || frameCount > sampleRate * LARGE_AUDIO_DURATION_SECONDS) {
+		throw new RangeError('The incremental encoder stream geometry is invalid.');
+	}
 	const port = (options.createWorker ?? defaultWorker)();
 	const requests = new WorkerRequestBroker();
 	const numericRequests = createNumericWorkerRequestBrokerBoundary(requests);
 	let nextId = 1;
 	let closed = false;
 	let busy = false;
-	let pendingId: number | null = null;
+	let pending: AudioEncodeStreamRequest | null = null;
+	let framesWritten = 0;
 	const onAbort = (): void => close(signal?.reason ?? abortError());
 	signal?.addEventListener('abort', onAbort, { once: true });
 	port.addEventListener('message', ({ data }) => {
-		if (closed || pendingId === null) return;
+		if (closed || pending === null) return;
 		if (!isRecord(data) || typeof data.id !== 'number' || !Number.isSafeInteger(data.id)) {
 			close(new Error('The incremental encoder returned malformed output.'));
 			return;
 		}
-		if (data.id !== pendingId) {
+		if (data.id !== pending.id) {
 			close(new Error('The incremental encoder returned an unexpected response id.'));
 			return;
 		}
-		if (data.status === 'ok' && data.bytes instanceof ArrayBuffer && data.bytes.byteLength <= 1024 ** 2
-			&& (data.prefixPatch === undefined || data.prefixPatch instanceof ArrayBuffer && data.prefixPatch.byteLength <= 1024 ** 2)) {
-			pendingId = null;
+		if (validSuccess(data, pending.operation)) {
+			pending = null;
 			numericRequests.resolve(data.id, data);
 			return;
 		}
@@ -69,24 +75,30 @@ export async function openBrowserAudioEncodeStreamSession(
 	catch (error) { close(error); throw error; }
 	return Object.freeze({
 		async write(bytes: Uint8Array, frames: number) {
-			if (!(bytes instanceof Uint8Array) || !Number.isSafeInteger(frames) || frames < 1 || frames > 16_384
-				|| bytes.byteLength !== frames * request.channelCount * 4) throw new RangeError('The streaming PCM packet geometry is invalid.');
+			if (!(bytes instanceof Uint8Array) || !Number.isSafeInteger(frames) || frames < 1 || frames > LARGE_AUDIO_PCM_CHUNK_FRAMES
+				|| frames > frameCount - framesWritten || bytes.byteLength !== frames * channelCount * 4) {
+				throw new RangeError('The streaming PCM packet geometry is invalid.');
+			}
 			const owned = Uint8Array.from(bytes);
 			const response = await execute({ id: nextId++, operation: 'write', bytes: owned, frames }, [owned.buffer]);
+			framesWritten += frames;
 			return new Uint8Array(response.bytes);
 		},
 		async finish() {
+			if (!closed && framesWritten !== frameCount) throw new RangeError('The incremental encoder frame count is incomplete.');
 			const response = await execute({ id: nextId++, operation: 'finish' }, []);
+			close(new Error('The incremental audio encoder session is closed.'));
 			return Object.freeze({ bytes: new Uint8Array(response.bytes), prefixPatch: new Uint8Array(response.prefixPatch ?? new ArrayBuffer(0)) });
 		},
 		close: () => close(new Error('The incremental audio encoder session was closed.')),
 	});
 	async function execute(message: AudioEncodeStreamRequest, transfer: Transferable[]) {
-		if (closed || busy) throw new Error('Incremental audio encoder writes must be awaited in order.');
+		if (closed) throw new Error('The incremental audio encoder session is closed.');
+		if (busy) throw new Error('Incremental audio encoder writes must be awaited in order.');
 		if (signal?.aborted) throw signal.reason ?? abortError();
 		busy = true;
 		try {
-			pendingId = message.id;
+			pending = message;
 			try {
 				return await numericRequests.request<Extract<AudioEncodeStreamResponse, { status: 'ok' }>>({
 					id: message.id,
@@ -97,7 +109,7 @@ export async function openBrowserAudioEncodeStreamSession(
 				throw error;
 			}
 		} finally {
-			pendingId = null;
+			pending = null;
 			busy = false;
 		}
 	}
@@ -105,10 +117,16 @@ export async function openBrowserAudioEncodeStreamSession(
 		if (closed) return;
 		closed = true;
 		signal?.removeEventListener('abort', onAbort);
-		pendingId = null;
+		pending = null;
 		requests.dispose(errorFrom(reason));
 		try { port.terminate(); } catch { /* The initiating failure remains primary. */ }
 	}
+}
+
+function validSuccess(data: AudioEncodeStreamResponse, operation: AudioEncodeStreamRequest['operation']): data is Extract<AudioEncodeStreamResponse, { status: 'ok' }> {
+	if (data.status !== 'ok' || !(data.bytes instanceof ArrayBuffer) || data.bytes.byteLength > 1024 ** 2) return false;
+	if (operation === 'open' && data.bytes.byteLength !== 0) return false;
+	return data.prefixPatch === undefined || (operation === 'finish' && data.prefixPatch instanceof ArrayBuffer && data.prefixPatch.byteLength <= 1024 ** 2);
 }
 
 function defaultWorker(): AudioEncodeStreamWorkerPort {

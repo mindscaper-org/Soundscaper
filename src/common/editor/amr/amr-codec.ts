@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import type { DedicatedAudioEncodeSession } from '../dedicated-audio-encode-session.ts';
-import { LARGE_AUDIO_PCM_CHUNK_FRAMES } from '../large-audio-policy.ts';
+import { LARGE_AUDIO_DURATION_SECONDS, LARGE_AUDIO_PCM_CHUNK_FRAMES } from '../large-audio-policy.ts';
 import { amrProfile, type AmrFormat } from './amr-profile.ts';
 import { amrStorageFrameBytes, amrStorageHeader } from './amr-storage.ts';
 
@@ -62,7 +62,8 @@ export function createAmrEncodeSession(codec: ReturnType<typeof bindAmrCodec>, f
 	const profile = amrProfile(format);
 	const mode = profile.bitrates.indexOf(bitrateKbps);
 	const samples = profile.sampleRates[0] / 50;
-	if (mode < 0 || sampleRate !== profile.sampleRates[0] || !Number.isSafeInteger(frameCount) || frameCount < 1) {
+	if (mode < 0 || sampleRate !== profile.sampleRates[0] || !Number.isSafeInteger(frameCount) || frameCount < 1
+		|| frameCount > sampleRate * LARGE_AUDIO_DURATION_SECONDS) {
 		throw new RangeError('Invalid AMR stream geometry.');
 	}
 	const packetLength = amrStorageFrameBytes(format, mode);
@@ -77,8 +78,9 @@ export function createAmrEncodeSession(codec: ReturnType<typeof bindAmrCodec>, f
 
 	return Object.freeze({
 		write(input: Uint8Array, frames: number) {
-			if (closed || finished || !Number.isSafeInteger(frames) || frames < 1 || frames > remaining
-				|| frames > LARGE_AUDIO_PCM_CHUNK_FRAMES || input.length !== frames * 4) {
+			if (closed || finished) throw new Error('The AMR encoder session is closed.');
+			if (!(input instanceof Uint8Array) || !Number.isSafeInteger(frames) || frames < 1 || frames > remaining
+				|| frames > LARGE_AUDIO_PCM_CHUNK_FRAMES || input.byteLength !== frames * 4) {
 				throw new RangeError('Invalid AMR PCM packet.');
 			}
 			const output = new Uint8Array(pendingHeader.length + Math.floor((buffered + input.length) / pcm.length) * packetLength);
@@ -91,7 +93,7 @@ export function createAmrEncodeSession(codec: ReturnType<typeof bindAmrCodec>, f
 				buffered += length;
 				offset += length;
 				if (buffered === pcm.length) {
-					output.set(codec.encode(format, mode, view, samples), written);
+					output.set(encodeSpeechFrame(), written);
 					buffered = 0;
 					written += packetLength;
 				}
@@ -103,13 +105,24 @@ export function createAmrEncodeSession(codec: ReturnType<typeof bindAmrCodec>, f
 			if (closed || finished || remaining) throw new RangeError('The AMR PCM stream is incomplete.');
 			finished = true;
 			pcm.fill(0, buffered);
-			const bytes = buffered ? codec.encode(format, mode, view, samples).slice() : new Uint8Array();
+			const bytes = buffered ? encodeSpeechFrame().slice() : new Uint8Array();
 			return { bytes, prefixPatch: new Uint8Array() };
 		},
-		close() {
-			if (closed) return;
-			closed = true;
-			codec.close();
-		},
+		close,
 	});
+
+	function encodeSpeechFrame(): Uint8Array {
+		try { return codec.encode(format, mode, view, samples); }
+		catch (error) {
+			try { close(); }
+			catch (closeError) { throw new AggregateError([error, closeError], 'AMR encoding and cleanup both failed.', { cause: error }); }
+			throw error;
+		}
+	}
+
+	function close(): void {
+		if (closed) return;
+		closed = true;
+		codec.close();
+	}
 }

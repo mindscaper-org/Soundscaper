@@ -3,7 +3,7 @@
 import { isAmrFormat, type AmrFormat } from './amr/amr-profile.ts';
 import type { DedicatedAudioCodecDependencies } from './browser-dedicated-audio-codec.ts';
 import { openDedicatedAudioEncodeSession, type DedicatedAudioEncodeSession, type DedicatedAudioEncodeSessionRequest } from './dedicated-audio-encode-session.ts';
-import { isLegacyAudioFileFormat, legacyAudioFileEncoderFormat, type LegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
+import { isLegacyAudioFileFormat, legacyAudioFileEncoderFormat, normalizeLegacyAudioFileBitrate, type LegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 
 export interface BrowserAudioEncodeStreamRequest extends Omit<DedicatedAudioEncodeSessionRequest, 'format'> {
 	readonly format: DedicatedAudioEncodeSessionRequest['format'] | 'ac3' | LegacyAudioFileFormat | AmrFormat;
@@ -29,6 +29,7 @@ export async function openBrowserAudioEncodeWorkerSession(
 		return withUnpatchedPrefix(openG711WaveEncoder({ format, frameCount, channelCount, sampleRate, bitrateKbps }));
 	}
 	if (isLegacyAudioFileFormat(format) || format === 'ac3') {
+		if (format !== 'ac3') normalizeLegacyAudioFileBitrate(format, sampleRate, channelCount, bitrateKbps);
 		const { openLegacyAudioEncoder } = await import('./legacy-audio/legacy-audio-codec.ts');
 		const load = loaders.loadLegacyAudioPayload ?? (await import('./legacy-audio/legacy-audio-payload.ts')).fetchLegacyAudioPayload;
 		const codec = format === 'ac3' ? format : legacyAudioFileEncoderFormat(format);

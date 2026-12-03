@@ -23,7 +23,7 @@ export function openG711WaveEncoder({ format, frameCount, sampleRate, channelCou
 	return {
 		write(pcm, frames) {
 			if (closed) throw new Error('The G.711 WAVE encoder is closed.');
-			if (!Number.isSafeInteger(frames) || frames < 1 || frames > LARGE_AUDIO_PCM_CHUNK_FRAMES
+			if (!(pcm instanceof Uint8Array) || !Number.isSafeInteger(frames) || frames < 1 || frames > LARGE_AUDIO_PCM_CHUNK_FRAMES
 				|| pcm.byteLength !== frames * 4 || frames > frameCount - written) {
 				throw new RangeError('The G.711 WAVE encoder PCM block has invalid geometry.');
 			}
