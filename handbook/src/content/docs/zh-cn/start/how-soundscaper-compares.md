@@ -161,6 +161,7 @@ Soundscaper 在 Web 上重新实现了 Audacity 4，并在此基础上增加了�
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
 | AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — 导入 | + | + |
+| Sound Designer II (SD2) | / | / | / | ~ — 导入 | ~ — 在 macOS 上导入 | + — :: 读取和写入取决于平台和文件元数据。 | / | ~ — 在 macOS 上导入 | / | / | ~ — 在 macOS 上导入 | / | ? — SD2 | / |
 | BWF | + | + | ~ — 导入 :: 可读取 BWF 音频。通用 WAV 导出不会写入广播元数据。 | + | + — :: 官方二进制版本可读取 BWF，并可在 WAV 导出中写入广播元数据。 | + | + | + | + — :: WAV 混音导出包含 Broadcast Wave 时间参考。 | / | + — :: 可导入和导出 Broadcast Wave，包括大型音频文件。 | / | + | + |
 | RF64 | + | + | + — :: 可通过“其他未压缩文件”使用。 | + | ~ — 导入 :: 已审查的音频导出注册表提供 WAV 和 W64。Ardour 也可录制为 RF64。 | + | / | + | + | / | + — :: 可导入和导出超过 4 GB 的音频文件，包括 RF64。 | / | / — :: CAF / ADM 替代方案。普通 PCM 混音导出未注明支持通用 RF64 输出。 | + |
 | BW64 | + | + | ~ — FFmpeg :: 仅支持导入。 需要可选的 FFmpeg 库。 | / | / | + | / | ~ — 导入 :: 支持通用 BW64 输入。ADM BWF 单独列出。 | ~ — 导入 :: 大型文件输出使用 RF64。 | / | / | / | / — :: ADM BWF 另行介绍。 | / — :: ADM BWF 另行介绍。 |
@@ -171,11 +172,13 @@ Soundscaper 在 Web 上重新实现了 Audacity 4，并在此基础上增加了�
 | MP3 | + | + | + | + | + — :: 官方二进制版本包含编码支持；源代码/发行版构建取决于其 libsndfile 或 FFmpeg 配置。 | + | + | + | ~ — 导入 | + | + — 320 kbps CBR | + | + | + |
 | Opus | + | + | + | / | + — :: 官方二进制版本启用了 Ogg Opus 导出；其他构建需要合适版本的 libsndfile。 | + | + | / | ~ — 导入 | / | / | ~ — 导出 :: Bitwig 文档列出了 Opus 输出。其导入列表未包含 Opus。 | / | + — SpectraLayers Go |
 | Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — 导入 | + | ~ — 导入 | + | / | + |
+| Musepack (MPC) | / | / | ~ — FFmpeg :: 仅支持导入。 需要可选的 FFmpeg 库。 | ? — MPC :: Adobe 将 MPC 列入列表。其较早的格式指南将此扩展名与 libsndfile 关联，后者可读取 Akai MPC 采样器音频。 | ~ — FFmpeg :: 仅支持导入。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | / | / | / | / | / | / | / | / | / |
 | AAC (M4A) | + | + | + — FFmpeg :: 需要可选的 FFmpeg 库。 | ~ — 导入 :: 独立导出需要单独交由 Adobe Media Encoder 处理。 | ~ — FFmpeg :: 仅支持导入。 | + — :: 操作系统 / FFmpeg 编码器。可用编码器和容器取决于平台以及配置的视频/FFmpeg 后端。 | + | + — Mac :: 文档说明 macOS 支持 M4A 导出；MOV 文件中的 AAC 是单独的视频导出选项。 | ~ — 导入 | + | ~ — 在 macOS 上导入 :: 导出视频中的 AAC 音频属于单独的工作流程。 | ~ — 导入 | + | ~ — 导入 :: Cubase 可读取 M4A。附带的 SpectraLayers Go 扩展提供 AAC 导出功能。 |
 | AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — 导入 | ~ — FFmpeg :: 仅支持导入。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — 导入 | ? — ADTS | ~ — 导入 | ~ — 导入 | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
 | HE-AAC v1 (M4A) | ~ — 导入 :: 取决于浏览器的 AAC 解码器。 | + | ~ — FFmpeg :: 仅支持导入。 需要可选的 FFmpeg 库。 | ~ — 导入 | ~ — FFmpeg :: 仅支持导入。 | ~ — FFmpeg :: 仅支持导入。 | ~ — 导出 | ? — HE-AAC | ~ — 导入 · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — 导入 |
 | AC-3 | + | + | + — FFmpeg | ~ — 导入 | ~ — FFmpeg :: 仅支持导入。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 MP4 / Matroska。 | / | / | ~ — 导入 | / | / | / | / | + — SpectraLayers Go |
 | E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — 导入 | ~ — FFmpeg :: 仅支持导入。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 MP4 / Matroska。 | / | / | ~ — 导入 · 5.1 | / | / | / | ~ — 导出 · Atmos MP4 | / |
+| Dolby AC-4 L4 (MP4) | / | / | / | / | / | / | / | / | / | / | / | / | ~ — 导出 :: 导出空间音频混音以检查播放效果。 | / |
 | DTS 核心 | + | + | + — FFmpeg | / | ~ — FFmpeg :: 仅支持导入。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 MP4 / Matroska。 | / | / | / | / | / | / | / | / |
 | DTS-HD | / | ~ — FFmpeg :: 仅支持导入。 需要兼容的外部 FFmpeg 安装。 | ~ — FFmpeg :: 仅支持导入。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 MP4。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 MP4 / Matroska。 | / | / | / | / | / | / | / | / |
 | Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 Matroska。 | / | / | / | / | / | / | / | / |
@@ -186,11 +189,13 @@ Soundscaper 在 Web 上重新实现了 Audacity 4，并在此基础上增加了�
 | AMR-WB+ | / | ~ — 导入 :: 可选的桌面开发解码器支持原始 `.wb+` 单声道核心音频。 | / | / | / | / | / | / | / | / | / | / | / | / |
 | aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
 | G.711 A-law / μ-law (WAV) | + | + | + — :: 可通过“其他未压缩文件”使用。 | ~ — 导入 · libsndfile | ~ — 导入 · libsndfile | ~ — 导入 · μ-law WAV | ? — G.711 | / | ~ — 导入 | + — Windows ACM | / | ? — G.711 | / | / |
+| Dialogic VOX | / | / | ~ — 导出 :: 导出时，请在“其他未压缩文件”下选择 RAW 和 VOX ADPCM。 | ~ — 导入 | / | / | / | / | / | / | / | / | / | / |
 | G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 WAV。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 Matroska。 | / | / | / | / | / | / | / | / |
 | G.726 | + | + | ~ — FFmpeg :: 仅支持导出。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 WAV。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 Matroska。 | / | / | / | / | / | / | / | / |
 | G.729 | ~ — 导入 | ~ — 导入 | ~ — FFmpeg :: 仅支持导入。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 WAV。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — FFmpeg :: 仅支持导入。 支持的容器格式包括 Matroska。 | / | / | / | / | / | / | / | / |
 | ATRAC | ~ — 导入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — 导入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — FFmpeg :: 仅支持导入。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 仅支持导入。 从文件管理器中拖动文件，将其复制到项目中。此方式使用 FFmpeg。 | ~ — FFmpeg :: 导入 AVI 中的 ATRAC3。 | / | / | / | / | / | / | / | / |
 | Matroska 音频 | ~ — 导入 :: 独立 `.mka` 取决于浏览器可用的解码器。 | ~ — FFmpeg :: 仅支持导入。 独立 `.mka` 需要兼容的外部 FFmpeg。 | + — FFmpeg | / | / | ~ — FFmpeg :: 导入独立的 `.mka` 文件。 | / | / | ~ — 导入 | / | / | / | / | / |
+| REX / REX2 | / | / | / | / | / | ~ — 导入 | / | ~ — 导入 | / | ~ — 导入 | ~ — 导入 | / | ? — REX :: 较早版本的 Logic 文档记载了 ReCycle 导入功能。Logic Pro 13 是否支持仍未核实。 | ~ — 导入 :: 需要 REX 共享库。 |
 
 **Soundscaper Web (M4A).** AAC-LC 编码需要浏览器支持 WebCodecs。
 
@@ -203,6 +208,10 @@ Soundscaper 在 Web 上重新实现了 Audacity 4，并在此基础上增加了�
 [SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
 [FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
 [Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
+[Audacity 4.0.2 Raw Data](https://github.com/audacity/audacity/blob/7472497768314bcd4c641ef6dc91e366d92b2fcc/src/appshell/qml/Audacity/AppShell/appmenumodel.cpp#L941-L956) · [Audacity VOX export](https://manual.audacityteam.org/man/other_uncompressed_files_export_options.html) · [Audition CS5.5 formats](https://helpx.adobe.com/jp/audition/kb/cpsid_90374.html) · [libsndfile MPC](https://github.com/libsndfile/libsndfile/blob/1.2.2/src/command.c)
+[FL Studio REX](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/fformats_sample_rex.htm) · [Ableton Live REX](https://help.ableton.com/hc/en-us/articles/115001134410-Supported-sample-formats) · [Cubase Pro REX](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_importing_recycle_files_t.html) · [Logic Pro 10.1 ReCycle](https://help.apple.com/logicpro/mac/10.1/en.lproj/lgcpa4f450b1.html)
+[Ardour 9.10 SD2](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/audiofilesource.cc#L340-L350) · [Pro Tools SD2](https://apps.avid.com/ProToolsHelp/versioncurrent/enu/Content/Pro%20Tools%20Reference%20Guide/Part3_Sessions_Projects_Tracks/Audio_Conversion_on_Import.htm) · [Logic Pro SDII](https://support.apple.com/en-ie/111899)
+
 
 ## 导出与交付
 

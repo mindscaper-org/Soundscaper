@@ -161,6 +161,7 @@ Soundscaper에서 트랙의 **트랙 시각화** 메뉴를 열어 **반파형** 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
 | AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — 가져오기 | + | + |
+| Sound Designer II (SD2) | / | / | / | ~ — 가져오기 | ~ — macOS에서 가져오기 | + — :: 읽기와 쓰기는 플랫폼 및 파일 메타데이터에 따라 달라집니다. | / | ~ — macOS에서 가져오기 | / | / | ~ — macOS에서 가져오기 | / | ? — SD2 | / |
 | BWF | + | + | ~ — 가져오기 :: BWF 오디오를 읽습니다. 일반 WAV 내보내기는 방송 메타데이터를 기록하지 않습니다. | + | + — :: 공식 바이너리는 BWF를 읽고 WAV 내보내기에 방송 메타데이터를 기록할 수 있습니다. | + | + | + | + — :: WAV 바운스에는 Broadcast Wave 시간 참조가 포함됩니다. | / | + — :: 대용량 오디오 파일을 포함해 Broadcast Wave를 가져오고 내보냅니다. | / | + | + |
 | RF64 | + | + | + — :: 기타 비압축 파일을 통해 사용할 수 있습니다. | + | ~ — 가져오기 :: 검토된 오디오 내보내기 목록에는 WAV와 W64가 있습니다. Ardour는 RF64로도 녹음할 수 있습니다. | + | / | + | + | / | + — :: RF64를 포함하여 4GB가 넘는 오디오 파일을 가져오고 내보냅니다. | / | / — :: CAF / ADM 대안이 있습니다. 일반 PCM 바운스의 범용 RF64 출력은 문서화되지 않았습니다. | + |
 | BW64 | + | + | ~ — FFmpeg :: 가져오기만 가능. 선택 사항인 FFmpeg 라이브러리가 필요합니다. | / | / | + | / | ~ — 가져오기 :: 일반 BW64 입력을 지원합니다. ADM BWF는 별도 행에 있습니다. | ~ — 가져오기 :: 대용량 출력에는 RF64를 사용합니다. | / | / | / | / — :: ADM BWF는 별도로 다룹니다. | / — :: ADM BWF는 별도로 다룹니다. |
@@ -171,11 +172,13 @@ Soundscaper에서 트랙의 **트랙 시각화** 메뉴를 열어 **반파형** 
 | MP3 | + | + | + | + | + — :: 공식 바이너리에는 인코딩 지원이 포함됩니다. 소스/배포 빌드는 libsndfile 또는 FFmpeg 구성에 따라 다릅니다. | + | + | + | ~ — 가져오기 | + | + — 320 kbps CBR | + | + | + |
 | Opus | + | + | + | / | + — :: 공식 바이너리에서는 Ogg Opus 내보내기가 활성화되어 있습니다. 다른 빌드에는 적절한 libsndfile 버전이 필요합니다. | + | + | / | ~ — 가져오기 | / | / | ~ — 내보내기 :: Bitwig은 Opus 출력을 문서화합니다. 가져오기 목록에는 Opus가 없습니다. | / | + — SpectraLayers Go |
 | Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — 가져오기 | + | ~ — 가져오기 | + | / | + |
+| Musepack (MPC) | / | / | ~ — FFmpeg :: 가져오기만 가능. 선택 사항인 FFmpeg 라이브러리가 필요합니다. | ? — MPC :: Adobe는 MPC를 목록에 올렸습니다. 이전 형식 안내서에서는 이 확장자를 Akai MPC 샘플러 오디오를 읽는 libsndfile과 연결합니다. | ~ — FFmpeg :: 가져오기만 가능. 파일 관리자에서 파일을 끌어 프로젝트에 복사합니다. 이 방식은 FFmpeg를 사용합니다. | / | / | / | / | / | / | / | / | / |
 | AAC (M4A) | + | + | + — FFmpeg :: 선택 사항인 FFmpeg 라이브러리가 필요합니다. | ~ — 가져오기 :: 독립 실행형 내보내기는 별도의 Adobe Media Encoder 전달이 필요합니다. | ~ — FFmpeg :: 가져오기만 가능. | + — :: OS / FFmpeg 인코더. 사용 가능한 인코더와 컨테이너는 플랫폼 및 구성된 비디오/FFmpeg 백엔드에 따라 다릅니다. | + | + — Mac :: macOS에서 M4A 내보내기를 문서화했습니다. MOV 파일의 AAC는 별도 비디오 바운스 옵션입니다. | ~ — 가져오기 | + | ~ — macOS에서 가져오기 :: 내보낸 비디오의 AAC 오디오는 별도 작업 흐름입니다. | ~ — 가져오기 | + | ~ — 가져오기 :: Cubase는 M4A를 읽습니다. 포함된 SpectraLayers Go 확장 프로그램은 AAC 내보내기를 제공합니다. |
 | AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — 가져오기 | ~ — FFmpeg :: 가져오기만 가능. 파일 관리자에서 파일을 끌어 프로젝트에 복사합니다. 이 방식은 FFmpeg를 사용합니다. | ~ — 가져오기 | ? — ADTS | ~ — 가져오기 | ~ — 가져오기 | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
 | HE-AAC v1 (M4A) | ~ — 가져오기 :: 브라우저 AAC 디코더에 따라 다릅니다. | + | ~ — FFmpeg :: 가져오기만 가능. 선택 사항인 FFmpeg 라이브러리가 필요합니다. | ~ — 가져오기 | ~ — FFmpeg :: 가져오기만 가능. | ~ — FFmpeg :: 가져오기만 가능. | ~ — 내보내기 | ? — HE-AAC | ~ — 가져오기 · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — 가져오기 |
 | AC-3 | + | + | + — FFmpeg | ~ — 가져오기 | ~ — FFmpeg :: 가져오기만 가능. 파일 관리자에서 파일을 끌어 프로젝트에 복사합니다. 이 방식은 FFmpeg를 사용합니다. | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: MP4 / Matroska. | / | / | ~ — 가져오기 | / | / | / | / | + — SpectraLayers Go |
 | E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — 가져오기 | ~ — FFmpeg :: 가져오기만 가능. 파일 관리자에서 파일을 끌어 프로젝트에 복사합니다. 이 방식은 FFmpeg를 사용합니다. | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: MP4 / Matroska. | / | / | ~ — 가져오기 · 5.1 | / | / | / | ~ — 내보내기 · Atmos MP4 | / |
+| Dolby AC-4 L4 (MP4) | / | / | / | / | / | / | / | / | / | / | / | / | ~ — 내보내기 :: 재생 확인을 위한 공간 오디오 믹스를 내보냅니다. | / |
 | DTS Core | + | + | + — FFmpeg | / | ~ — FFmpeg :: 가져오기만 가능. 파일 관리자에서 파일을 끌어 프로젝트에 복사합니다. 이 방식은 FFmpeg를 사용합니다. | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: MP4 / Matroska. | / | / | / | / | / | / | / | / |
 | DTS-HD | / | ~ — FFmpeg :: 가져오기만 가능. 호환되는 외부 FFmpeg 설치가 필요합니다. | ~ — FFmpeg :: 가져오기만 가능. 선택 사항인 FFmpeg 라이브러리가 필요합니다. | / | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: MP4. 파일 관리자에서 파일을 끌어 프로젝트에 복사합니다. 이 방식은 FFmpeg를 사용합니다. | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: MP4 / Matroska. | / | / | / | / | / | / | / | / |
 | Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: Matroska. | / | / | / | / | / | / | / | / |
@@ -186,11 +189,13 @@ Soundscaper에서 트랙의 **트랙 시각화** 메뉴를 열어 **반파형** 
 | AMR-WB+ | / | ~ — 가져오기 :: 옵트인 데스크톱 개발 디코더는 raw `.wb+` 모노 코어 오디오를 지원합니다. | / | / | / | / | / | / | / | / | / | / | / | / |
 | aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
 | G.711 A-law / μ-law (WAV) | + | + | + — :: 기타 비압축 파일을 통해 사용할 수 있습니다. | ~ — 가져오기 · libsndfile | ~ — 가져오기 · libsndfile | ~ — 가져오기 · μ-law WAV | ? — G.711 | / | ~ — 가져오기 | + — Windows ACM | / | ? — G.711 | / | / |
+| Dialogic VOX | / | / | ~ — 내보내기 :: 내보내려면 기타 비압축 파일에서 RAW와 VOX ADPCM을 선택하세요. | ~ — 가져오기 | / | / | / | / | / | / | / | / | / | / |
 | G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: WAV. 파일 관리자에서 파일을 끌어 프로젝트에 복사합니다. 이 방식은 FFmpeg를 사용합니다. | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: Matroska. | / | / | / | / | / | / | / | / |
 | G.726 | + | + | ~ — FFmpeg :: 내보내기만 가능. 선택 사항인 FFmpeg 라이브러리가 필요합니다. | / | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: WAV. 파일 관리자에서 파일을 끌어 프로젝트에 복사합니다. 이 방식은 FFmpeg를 사용합니다. | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: Matroska. | / | / | / | / | / | / | / | / |
 | G.729 | ~ — 가져오기 | ~ — 가져오기 | ~ — FFmpeg :: 가져오기만 가능. 선택 사항인 FFmpeg 라이브러리가 필요합니다. | / | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: WAV. 파일 관리자에서 파일을 끌어 프로젝트에 복사합니다. 이 방식은 FFmpeg를 사용합니다. | ~ — FFmpeg :: 가져오기만 가능. 지원되는 컨테이너 형식: Matroska. | / | / | / | / | / | / | / | / |
 | ATRAC | ~ — 가져오기 :: AEA의 ATRAC1, WAV 및 OMA의 ATRAC3 또는 ATRAC3plus. | ~ — 가져오기 :: AEA의 ATRAC1, WAV 및 OMA의 ATRAC3 또는 ATRAC3plus. | ~ — FFmpeg :: 가져오기만 가능. 선택 사항인 FFmpeg 라이브러리가 필요합니다. | / | ~ — FFmpeg :: 가져오기만 가능. 파일 관리자에서 파일을 끌어 프로젝트에 복사합니다. 이 방식은 FFmpeg를 사용합니다. | ~ — FFmpeg :: AVI의 ATRAC3를 가져옵니다. | / | / | / | / | / | / | / | / |
 | Matroska 오디오 | ~ — 가져오기 :: 독립 실행형 `.mka`는 사용 가능한 브라우저 디코더에 따라 다릅니다. | ~ — FFmpeg :: 가져오기만 가능. 독립 실행형 `.mka`에는 호환되는 외부 FFmpeg가 필요합니다. | + — FFmpeg | / | / | ~ — FFmpeg :: 독립형 `.mka` 파일을 가져옵니다. | / | / | ~ — 가져오기 | / | / | / | / | / |
+| REX / REX2 | / | / | / | / | / | ~ — 가져오기 | / | ~ — 가져오기 | / | ~ — 가져오기 | ~ — 가져오기 | / | ? — REX :: 이전 Logic 버전에서는 ReCycle 가져오기를 안내했습니다. Logic Pro 13의 지원 여부는 확인되지 않았습니다. | ~ — 가져오기 :: REX 공유 라이브러리가 필요합니다. |
 
 **Soundscaper Web (M4A).** AAC-LC 인코딩에는 브라우저 WebCodecs 지원이 필요합니다.
 
@@ -203,6 +208,10 @@ Soundscaper에서 트랙의 **트랙 시각화** 메뉴를 열어 **반파형** 
 [SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
 [FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
 [Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
+[Audacity 4.0.2 Raw Data](https://github.com/audacity/audacity/blob/7472497768314bcd4c641ef6dc91e366d92b2fcc/src/appshell/qml/Audacity/AppShell/appmenumodel.cpp#L941-L956) · [Audacity VOX export](https://manual.audacityteam.org/man/other_uncompressed_files_export_options.html) · [Audition CS5.5 formats](https://helpx.adobe.com/jp/audition/kb/cpsid_90374.html) · [libsndfile MPC](https://github.com/libsndfile/libsndfile/blob/1.2.2/src/command.c)
+[FL Studio REX](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/fformats_sample_rex.htm) · [Ableton Live REX](https://help.ableton.com/hc/en-us/articles/115001134410-Supported-sample-formats) · [Cubase Pro REX](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_importing_recycle_files_t.html) · [Logic Pro 10.1 ReCycle](https://help.apple.com/logicpro/mac/10.1/en.lproj/lgcpa4f450b1.html)
+[Ardour 9.10 SD2](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/audiofilesource.cc#L340-L350) · [Pro Tools SD2](https://apps.avid.com/ProToolsHelp/versioncurrent/enu/Content/Pro%20Tools%20Reference%20Guide/Part3_Sessions_Projects_Tracks/Audio_Conversion_on_Import.htm) · [Logic Pro SDII](https://support.apple.com/en-ie/111899)
+
 
 ## 내보내기 및 전달
 

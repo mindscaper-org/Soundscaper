@@ -342,6 +342,7 @@ Hover for the direction, codec limits, and any extra software required.
 | --- | --- | --- |
 | WAV | + | + |
 | AIFF | + | + |
+| Sound Designer II (SD2) | / | + — :: Reading and writing depend on the platform and file metadata. |
 | BWF | + | + |
 | RF64 | + | + |
 | BW64 | + | + |
@@ -352,11 +353,13 @@ Hover for the direction, codec limits, and any extra software required.
 | MP3 | + | + |
 | Opus | + | + |
 | Ogg Vorbis | + | + |
+| Musepack (MPC) | / | / |
 | AAC (M4A) | + | + — :: OS / FFmpeg encoder. Available encoders and containers depend on the platform and configured video/FFmpeg backend. |
 | AAC-LC (ADTS) | + | ~ — Import |
 | HE-AAC v1 (M4A) | + | ~ — FFmpeg :: Import only. |
 | AC-3 | + | ~ — FFmpeg :: Import only. Supported containers include MP4 / Matroska. |
 | E-AC-3 (Dolby Digital Plus) | + | ~ — FFmpeg :: Import only. Supported containers include MP4 / Matroska. |
+| Dolby AC-4 L4 (MP4) | / | / |
 | DTS Core | + | ~ — FFmpeg :: Import only. Supported containers include MP4 / Matroska. |
 | DTS-HD | ~ — FFmpeg :: Import only. Requires a compatible external FFmpeg installation. | ~ — FFmpeg :: Import only. Supported containers include MP4 / Matroska. |
 | Meridian Lossless Packing (MLP) | + | ~ — FFmpeg :: Import only. Supported containers include Matroska. |
@@ -367,11 +370,13 @@ Hover for the direction, codec limits, and any extra software required.
 | AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | / |
 | aptX Classic / aptX HD | + | / |
 | G.711 A-law / μ-law (WAV) | + | ~ — Import · μ-law WAV |
+| Dialogic VOX | / | / |
 | G.722 / G.723.1 | + | ~ — FFmpeg :: Import only. Supported containers include Matroska. |
 | G.726 | + | ~ — FFmpeg :: Import only. Supported containers include Matroska. |
 | G.729 | ~ — Import | ~ — FFmpeg :: Import only. Supported containers include Matroska. |
 | ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | ~ — FFmpeg :: Imports ATRAC3 in AVI. |
 | Matroska audio | ~ — FFmpeg :: Import only. Standalone `.mka` requires compatible external FFmpeg. | ~ — FFmpeg :: Imports standalone `.mka` files. |
+| REX / REX2 | / | ~ — Import |
 
 **Soundscaper Web (M4A).** AAC-LC encoding requires browser WebCodecs support.
 
@@ -388,6 +393,10 @@ Format sources include [Audacity’s FFmpeg guide](https://www.audacityteam.org/
 [SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
 [FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
 [Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
+[Audacity 4.0.2 Raw Data](https://github.com/audacity/audacity/blob/7472497768314bcd4c641ef6dc91e366d92b2fcc/src/appshell/qml/Audacity/AppShell/appmenumodel.cpp#L941-L956) · [Audacity VOX export](https://manual.audacityteam.org/man/other_uncompressed_files_export_options.html) · [Audition CS5.5 formats](https://helpx.adobe.com/jp/audition/kb/cpsid_90374.html) · [libsndfile MPC](https://github.com/libsndfile/libsndfile/blob/1.2.2/src/command.c)
+[FL Studio REX](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/fformats_sample_rex.htm) · [Ableton Live REX](https://help.ableton.com/hc/en-us/articles/115001134410-Supported-sample-formats) · [Cubase Pro REX](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_importing_recycle_files_t.html) · [Logic Pro 10.1 ReCycle](https://help.apple.com/logicpro/mac/10.1/en.lproj/lgcpa4f450b1.html)
+[Ardour 9.10 SD2](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/audiofilesource.cc#L340-L350) · [Pro Tools SD2](https://apps.avid.com/ProToolsHelp/versioncurrent/enu/Content/Pro%20Tools%20Reference%20Guide/Part3_Sessions_Projects_Tracks/Audio_Conversion_on_Import.htm) · [Logic Pro SDII](https://support.apple.com/en-ie/111899)
+
 
 ## Export and delivery
 

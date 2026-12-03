@@ -161,6 +161,7 @@ Soundscaper 在網頁上重新實作 Audacity 4，並加入製作流程。Adobe 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
 | AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — 匯入 | + | + |
+| Sound Designer II (SD2) | / | / | / | ~ — 匯入 | ~ — 在 macOS 上匯入 | + — :: 讀取和寫入取決於平台和檔案中繼資料。 | / | ~ — 在 macOS 上匯入 | / | / | ~ — 在 macOS 上匯入 | / | ? — SD2 | / |
 | BWF | + | + | ~ — 匯入 :: 可讀取 BWF 音訊。一般 WAV 匯出不會寫入广播元数据。 | + | + — :: 官方二進位版本可讀取 BWF，並可在 WAV 匯出中寫入广播元数据。 | + | + | + | + — :: WAV 混音匯出包含 Broadcast Wave 时间参考。 | / | + — :: 可匯入和匯出 Broadcast Wave，包括大型音訊檔案。 | / | + | + |
 | RF64 | + | + | + — :: 可透過“其他未压缩檔案”使用。 | + | ~ — 匯入 :: 已檢視的音訊匯出注册表提供 WAV 和 W64。Ardour 也可录制为 RF64。 | + | / | + | + | / | + — :: 可匯入和匯出超过 4 GB 的音訊檔案，包括 RF64。 | / | / — :: CAF / ADM 替代方案。一般 PCM 混音匯出未注明支援一般 RF64 輸出。 | + |
 | BW64 | + | + | ~ — FFmpeg :: 僅支援匯入。 需要可选的 FFmpeg 库。 | / | / | + | / | ~ — 匯入 :: 支援一般 BW64 输入。ADM BWF 另列。 | ~ — 匯入 :: 大型檔案輸出使用 RF64。 | / | / | / | / — :: ADM BWF 另行說明。 | / — :: ADM BWF 另行說明。 |
@@ -171,11 +172,13 @@ Soundscaper 在網頁上重新實作 Audacity 4，並加入製作流程。Adobe 
 | MP3 | + | + | + | + | + — :: 官方二進位版本包含编码支援；源代码/发行版构建取決於其 libsndfile 或 FFmpeg 設定。 | + | + | + | ~ — 匯入 | + | + — 320 kbps CBR | + | + | + |
 | Opus | + | + | + | / | + — :: 官方二進位版本启用了 Ogg Opus 匯出；其他构建需要合适版本的 libsndfile。 | + | + | / | ~ — 匯入 | / | / | ~ — 匯出 :: Bitwig 檔案列出了 Opus 輸出。其匯入清單未包含 Opus。 | / | + — SpectraLayers Go |
 | Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — 匯入 | + | ~ — 匯入 | + | / | + |
+| Musepack (MPC) | / | / | ~ — FFmpeg :: 僅支援匯入。 需要可选的 FFmpeg 库。 | ? — MPC :: Adobe 將 MPC 列入清單。其較早的格式指南將此副檔名與 libsndfile 關聯，後者可讀取 Akai MPC 取樣器音訊。 | ~ — FFmpeg :: 僅支援匯入。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | / | / | / | / | / | / | / | / | / |
 | AAC (M4A) | + | + | + — FFmpeg :: 需要可选的 FFmpeg 库。 | ~ — 匯入 :: 独立匯出需要单独交由 Adobe Media Encoder 处理。 | ~ — FFmpeg :: 僅支援匯入。 | + — :: 作業系統 / FFmpeg 编码器。可用编码器和容器取決於平台以及設定的视频/FFmpeg 后端。 | + | + — Mac :: 檔案说明 macOS 支援 M4A 匯出；MOV 檔案中的 AAC 是单独的视频匯出选项。 | ~ — 匯入 | + | ~ — 在 macOS 上匯入 :: 匯出视频中的 AAC 音訊屬於单独的工作流程。 | ~ — 匯入 | + | ~ — 匯入 :: Cubase 可讀取 M4A。隨附的 SpectraLayers Go 擴充功能提供 AAC 匯出功能。 |
 | AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — 匯入 | ~ — FFmpeg :: 僅支援匯入。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 | ? — ADTS | ~ — 匯入 | ~ — 匯入 | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
 | HE-AAC v1 (M4A) | ~ — 匯入 :: 取決於瀏覽器的 AAC 解码器。 | + | ~ — FFmpeg :: 僅支援匯入。 需要可选的 FFmpeg 库。 | ~ — 匯入 | ~ — FFmpeg :: 僅支援匯入。 | ~ — FFmpeg :: 僅支援匯入。 | ~ — 匯出 | ? — HE-AAC | ~ — 匯入 · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — 匯入 |
 | AC-3 | + | + | + — FFmpeg | ~ — 匯入 | ~ — FFmpeg :: 僅支援匯入。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 MP4 / Matroska。 | / | / | ~ — 匯入 | / | / | / | / | + — SpectraLayers Go |
 | E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — 匯入 | ~ — FFmpeg :: 僅支援匯入。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 MP4 / Matroska。 | / | / | ~ — 匯入 · 5.1 | / | / | / | ~ — 匯出 · Atmos MP4 | / |
+| Dolby AC-4 L4 (MP4) | / | / | / | / | / | / | / | / | / | / | / | / | ~ — 匯出 :: 匯出空間音訊混音以檢查播放效果。 | / |
 | DTS 核心 | + | + | + — FFmpeg | / | ~ — FFmpeg :: 僅支援匯入。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 MP4 / Matroska。 | / | / | / | / | / | / | / | / |
 | DTS-HD | / | ~ — FFmpeg :: 僅支援匯入。 需要相容的外部 FFmpeg 安装。 | ~ — FFmpeg :: 僅支援匯入。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 MP4。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 MP4 / Matroska。 | / | / | / | / | / | / | / | / |
 | Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 Matroska。 | / | / | / | / | / | / | / | / |
@@ -186,11 +189,13 @@ Soundscaper 在網頁上重新實作 Audacity 4，並加入製作流程。Adobe 
 | AMR-WB+ | / | ~ — 匯入 :: 可选的桌面开发解码器支援原始 `.wb+` 單聲道核心音訊。 | / | / | / | / | / | / | / | / | / | / | / | / |
 | aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
 | G.711 A-law / μ-law (WAV) | + | + | + — :: 可透過“其他未压缩檔案”使用。 | ~ — 匯入 · libsndfile | ~ — 匯入 · libsndfile | ~ — 匯入 · μ-law WAV | ? — G.711 | / | ~ — 匯入 | + — Windows ACM | / | ? — G.711 | / | / |
+| Dialogic VOX | / | / | ~ — 匯出 :: 匯出時，請在「其他未壓縮檔案」下選取 RAW 和 VOX ADPCM。 | ~ — 匯入 | / | / | / | / | / | / | / | / | / | / |
 | G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 WAV。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 Matroska。 | / | / | / | / | / | / | / | / |
 | G.726 | + | + | ~ — FFmpeg :: 僅支援匯出。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 WAV。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 Matroska。 | / | / | / | / | / | / | / | / |
 | G.729 | ~ — 匯入 | ~ — 匯入 | ~ — FFmpeg :: 僅支援匯入。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 WAV。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — FFmpeg :: 僅支援匯入。 支援的容器格式包括 Matroska。 | / | / | / | / | / | / | / | / |
 | ATRAC | ~ — 匯入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — 匯入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — FFmpeg :: 僅支援匯入。 需要可选的 FFmpeg 库。 | / | ~ — FFmpeg :: 僅支援匯入。 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — FFmpeg :: 匯入 AVI 中的 ATRAC3。 | / | / | / | / | / | / | / | / |
 | Matroska 音訊 | ~ — 匯入 :: 独立 `.mka` 取決於瀏覽器可用的解码器。 | ~ — FFmpeg :: 僅支援匯入。 独立 `.mka` 需要相容的外部 FFmpeg。 | + — FFmpeg | / | / | ~ — FFmpeg :: 匯入獨立的 `.mka` 檔案。 | / | / | ~ — 匯入 | / | / | / | / | / |
+| REX / REX2 | / | / | / | / | / | ~ — 匯入 | / | ~ — 匯入 | / | ~ — 匯入 | ~ — 匯入 | / | ? — REX :: 較早版本的 Logic 文件記載了 ReCycle 匯入功能。Logic Pro 13 是否支援仍未確認。 | ~ — 匯入 :: 需要 REX 共用程式庫。 |
 
 **Soundscaper Web (M4A).** AAC-LC 编码需要瀏覽器支援 WebCodecs。
 
@@ -203,6 +208,10 @@ Soundscaper 在網頁上重新實作 Audacity 4，並加入製作流程。Adobe 
 [SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
 [FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
 [Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
+[Audacity 4.0.2 Raw Data](https://github.com/audacity/audacity/blob/7472497768314bcd4c641ef6dc91e366d92b2fcc/src/appshell/qml/Audacity/AppShell/appmenumodel.cpp#L941-L956) · [Audacity VOX export](https://manual.audacityteam.org/man/other_uncompressed_files_export_options.html) · [Audition CS5.5 formats](https://helpx.adobe.com/jp/audition/kb/cpsid_90374.html) · [libsndfile MPC](https://github.com/libsndfile/libsndfile/blob/1.2.2/src/command.c)
+[FL Studio REX](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/fformats_sample_rex.htm) · [Ableton Live REX](https://help.ableton.com/hc/en-us/articles/115001134410-Supported-sample-formats) · [Cubase Pro REX](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_importing_recycle_files_t.html) · [Logic Pro 10.1 ReCycle](https://help.apple.com/logicpro/mac/10.1/en.lproj/lgcpa4f450b1.html)
+[Ardour 9.10 SD2](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/audiofilesource.cc#L340-L350) · [Pro Tools SD2](https://apps.avid.com/ProToolsHelp/versioncurrent/enu/Content/Pro%20Tools%20Reference%20Guide/Part3_Sessions_Projects_Tracks/Audio_Conversion_on_Import.htm) · [Logic Pro SDII](https://support.apple.com/en-ie/111899)
+
 
 ## 匯出與交付
 

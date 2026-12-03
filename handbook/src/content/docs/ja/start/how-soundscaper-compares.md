@@ -161,6 +161,7 @@ Soundscaper では、トラックの **トラック表示** メニューを開�
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
 | AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — 読み込み | + | + |
+| Sound Designer II (SD2) | / | / | / | ~ — 読み込み | ~ — macOS で読み込み | + — :: 読み込みと書き込みは、プラットフォームとファイルのメタデータに依存します。 | / | ~ — macOS で読み込み | / | / | ~ — macOS で読み込み | / | ? — SD2 | / |
 | BWF | + | + | ~ — 読み込み :: BWF 音声を読み込みます。通常の WAV 書き出しでは放送メタデータを書き込みません。 | + | + — :: 公式バイナリは BWF を読み込み、WAV 書き出しに放送メタデータを書き込めます。 | + | + | + | + — :: WAV のバウンスには Broadcast Wave の時間参照が含まれます。 | / | + — :: 大容量ファイルを含む Broadcast Wave の読み込みと書き出しに対応しています。 | / | + | + |
 | RF64 | + | + | + — :: 「その他の非圧縮ファイル」から利用できます。 | + | ~ — 読み込み :: 確認済みの音声書き出し一覧では WAV と W64 に対応しています。Ardour は RF64 にも録音できます。 | + | / | + | + | / | + — :: RF64 を含む 4 GB 超の音声ファイルを読み込み、書き出します。 | / | / — :: CAF / ADM が代替形式です。通常の PCM バウンスでは汎用 RF64 出力は文書化されていません。 | + |
 | BW64 | + | + | ~ — FFmpeg :: インポートのみ。 オプションの FFmpeg ライブラリーが必要です。 | / | / | + | / | ~ — 読み込み :: 汎用 BW64 入力に対応しています。ADM BWF は別の行に記載されています。 | ~ — 読み込み :: 大容量ファイルの出力には RF64 を使用します。 | / | / | / | / — :: ADM BWF は別途記載されています。 | / — :: ADM BWF は別途記載されています。 |
@@ -171,11 +172,13 @@ Soundscaper では、トラックの **トラック表示** メニューを開�
 | MP3 | + | + | + | + | + — :: 公式バイナリにはエンコード機能があります。ソース版や配布版では libsndfile または FFmpeg の設定によって異なります。 | + | + | + | ~ — 読み込み | + | + — 320 kbps CBR | + | + | + |
 | Opus | + | + | + | / | + — :: 公式バイナリでは Ogg Opus の書き出しが有効です。他のビルドでは適切なバージョンの libsndfile が必要です。 | + | + | / | ~ — 読み込み | / | / | ~ — 書き出し :: Bitwig は Opus 出力を文書化しています。読み込み一覧に Opus はありません。 | / | + — SpectraLayers Go |
 | Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — 読み込み | + | ~ — 読み込み | + | / | + |
+| Musepack (MPC) | / | / | ~ — FFmpeg :: インポートのみ。 オプションの FFmpeg ライブラリーが必要です。 | ? — MPC :: Adobe は MPC を掲載しています。旧形式ガイドでは、この拡張子を Akai MPC サンプラーの音声を読み込む libsndfile に関連付けています。 | ~ — FFmpeg :: インポートのみ。 ファイルマネージャーからファイルをドラッグして、プロジェクトにコピーします。この方法では FFmpeg を使用します。 | / | / | / | / | / | / | / | / | / |
 | AAC (M4A) | + | + | + — FFmpeg :: オプションの FFmpeg ライブラリーが必要です。 | ~ — 読み込み :: スタンドアロン書き出しには Adobe Media Encoder への別途引き渡しが必要です。 | ~ — FFmpeg :: インポートのみ。 | + — :: OS / FFmpeg エンコーダー。利用できるエンコーダーとコンテナは、プラットフォームと設定された動画 / FFmpeg バックエンドによって異なります。 | + | + — Mac :: macOS での M4A 書き出しが文書化されています。MOV ファイル内の AAC は別の動画バウンス機能です。 | ~ — 読み込み | + | ~ — macOS で読み込み :: 書き出した動画の AAC 音声は別のワークフローです。 | ~ — 読み込み | + | ~ — 読み込み :: Cubase は M4A を読み込みます。同梱の SpectraLayers Go 拡張機能から AAC を書き出せます。 |
 | AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — 読み込み | ~ — FFmpeg :: インポートのみ。 ファイルマネージャーからファイルをドラッグして、プロジェクトにコピーします。この方法では FFmpeg を使用します。 | ~ — 読み込み | ? — ADTS | ~ — 読み込み | ~ — 読み込み | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
 | HE-AAC v1 (M4A) | ~ — 読み込み :: ブラウザーの AAC デコーダーに依存します。 | + | ~ — FFmpeg :: インポートのみ。 オプションの FFmpeg ライブラリーが必要です。 | ~ — 読み込み | ~ — FFmpeg :: インポートのみ。 | ~ — FFmpeg :: インポートのみ。 | ~ — 書き出し | ? — HE-AAC | ~ — 読み込み · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — 読み込み |
 | AC-3 | + | + | + — FFmpeg | ~ — 読み込み | ~ — FFmpeg :: インポートのみ。 ファイルマネージャーからファイルをドラッグして、プロジェクトにコピーします。この方法では FFmpeg を使用します。 | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: MP4 / Matroska。 | / | / | ~ — 読み込み | / | / | / | / | + — SpectraLayers Go |
 | E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — 読み込み | ~ — FFmpeg :: インポートのみ。 ファイルマネージャーからファイルをドラッグして、プロジェクトにコピーします。この方法では FFmpeg を使用します。 | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: MP4 / Matroska。 | / | / | ~ — 読み込み · 5.1 | / | / | / | ~ — 書き出し · Atmos MP4 | / |
+| Dolby AC-4 L4 (MP4) | / | / | / | / | / | / | / | / | / | / | / | / | ~ — 書き出し :: 再生確認用の空間オーディオミックスを書き出します。 | / |
 | DTS Core | + | + | + — FFmpeg | / | ~ — FFmpeg :: インポートのみ。 ファイルマネージャーからファイルをドラッグして、プロジェクトにコピーします。この方法では FFmpeg を使用します。 | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: MP4 / Matroska。 | / | / | / | / | / | / | / | / |
 | DTS-HD | / | ~ — FFmpeg :: インポートのみ。 互換性のある外部 FFmpeg インストールが必要です。 | ~ — FFmpeg :: インポートのみ。 オプションの FFmpeg ライブラリーが必要です。 | / | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: MP4。 ファイルマネージャーからファイルをドラッグして、プロジェクトにコピーします。この方法では FFmpeg を使用します。 | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: MP4 / Matroska。 | / | / | / | / | / | / | / | / |
 | Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: Matroska。 | / | / | / | / | / | / | / | / |
@@ -186,11 +189,13 @@ Soundscaper では、トラックの **トラック表示** メニューを開�
 | AMR-WB+ | / | ~ — 読み込み :: オプトインのデスクトップ開発用デコーダーは、raw `.wb+` モノラルコア音声に対応しています。 | / | / | / | / | / | / | / | / | / | / | / | / |
 | aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
 | G.711 A-law / μ-law (WAV) | + | + | + — :: 「その他の非圧縮ファイル」から利用できます。 | ~ — 読み込み · libsndfile | ~ — 読み込み · libsndfile | ~ — 読み込み · μ-law WAV | ? — G.711 | / | ~ — 読み込み | + — Windows ACM | / | ? — G.711 | / | / |
+| Dialogic VOX | / | / | ~ — 書き出し :: 書き出す場合は、「その他の非圧縮ファイル」で RAW と VOX ADPCM を選択します。 | ~ — 読み込み | / | / | / | / | / | / | / | / | / | / |
 | G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: WAV。 ファイルマネージャーからファイルをドラッグして、プロジェクトにコピーします。この方法では FFmpeg を使用します。 | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: Matroska。 | / | / | / | / | / | / | / | / |
 | G.726 | + | + | ~ — FFmpeg :: エクスポートのみ。 オプションの FFmpeg ライブラリーが必要です。 | / | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: WAV。 ファイルマネージャーからファイルをドラッグして、プロジェクトにコピーします。この方法では FFmpeg を使用します。 | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: Matroska。 | / | / | / | / | / | / | / | / |
 | G.729 | ~ — 読み込み | ~ — 読み込み | ~ — FFmpeg :: インポートのみ。 オプションの FFmpeg ライブラリーが必要です。 | / | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: WAV。 ファイルマネージャーからファイルをドラッグして、プロジェクトにコピーします。この方法では FFmpeg を使用します。 | ~ — FFmpeg :: インポートのみ。 対応コンテナ形式: Matroska。 | / | / | / | / | / | / | / | / |
 | ATRAC | ~ — 読み込み :: AEA の ATRAC1、および WAV と OMA の ATRAC3 または ATRAC3plus。 | ~ — 読み込み :: AEA の ATRAC1、および WAV と OMA の ATRAC3 または ATRAC3plus。 | ~ — FFmpeg :: インポートのみ。 オプションの FFmpeg ライブラリーが必要です。 | / | ~ — FFmpeg :: インポートのみ。 ファイルマネージャーからファイルをドラッグして、プロジェクトにコピーします。この方法では FFmpeg を使用します。 | ~ — FFmpeg :: AVI内のATRAC3をインポートします。 | / | / | / | / | / | / | / | / |
 | Matroska オーディオ | ~ — 読み込み :: 単独の `.mka` は利用可能なブラウザーデコーダーに依存します。 | ~ — FFmpeg :: インポートのみ。 単独の `.mka` には互換性のある外部 FFmpeg が必要です。 | + — FFmpeg | / | / | ~ — FFmpeg :: 単独の`.mka`ファイルをインポートします。 | / | / | ~ — 読み込み | / | / | / | / | / |
+| REX / REX2 | / | / | / | / | / | ~ — 読み込み | / | ~ — 読み込み | / | ~ — 読み込み | ~ — 読み込み | / | ? — REX :: 旧バージョンの Logic では ReCycle の読み込みが案内されていました。Logic Pro 13 での対応は未確認です。 | ~ — 読み込み :: REX Shared Library が必要です。 |
 
 **Soundscaper Web (M4A).** AAC-LC のエンコードにはブラウザーの WebCodecs 対応が必要です。
 
@@ -203,6 +208,10 @@ Soundscaper では、トラックの **トラック表示** メニューを開�
 [SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
 [FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
 [Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
+[Audacity 4.0.2 Raw Data](https://github.com/audacity/audacity/blob/7472497768314bcd4c641ef6dc91e366d92b2fcc/src/appshell/qml/Audacity/AppShell/appmenumodel.cpp#L941-L956) · [Audacity VOX export](https://manual.audacityteam.org/man/other_uncompressed_files_export_options.html) · [Audition CS5.5 formats](https://helpx.adobe.com/jp/audition/kb/cpsid_90374.html) · [libsndfile MPC](https://github.com/libsndfile/libsndfile/blob/1.2.2/src/command.c)
+[FL Studio REX](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/fformats_sample_rex.htm) · [Ableton Live REX](https://help.ableton.com/hc/en-us/articles/115001134410-Supported-sample-formats) · [Cubase Pro REX](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_importing_recycle_files_t.html) · [Logic Pro 10.1 ReCycle](https://help.apple.com/logicpro/mac/10.1/en.lproj/lgcpa4f450b1.html)
+[Ardour 9.10 SD2](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/audiofilesource.cc#L340-L350) · [Pro Tools SD2](https://apps.avid.com/ProToolsHelp/versioncurrent/enu/Content/Pro%20Tools%20Reference%20Guide/Part3_Sessions_Projects_Tracks/Audio_Conversion_on_Import.htm) · [Logic Pro SDII](https://support.apple.com/en-ie/111899)
+
 
 ## エクスポートと配信
 
