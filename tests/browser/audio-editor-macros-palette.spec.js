@@ -77,6 +77,7 @@ test('imported programs are ready to run in the palette without a separate revie
 	await (await chooserPending).setFiles({ name: 'Review.soundscapemacro', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
 		schemaVersion: 1, kind: 'script', engine: 'soundscaper-macro-js/1', name: 'Review', source: 'await sound.command("NewMonoTrack");',
 	})) });
+	await expect(manager.getByLabel('Program name', { exact: true })).toHaveValue('Review');
 	await closeDialog(manager);
 	await chooseCommandAction(page, editor, 'Tools', 'Macros palette');
 	const row = editor.getByRole('region', { name: 'Macros palette', exact: true }).getByRole('listitem', { name: 'Review', exact: true });

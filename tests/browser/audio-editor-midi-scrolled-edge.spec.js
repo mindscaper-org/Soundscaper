@@ -49,9 +49,10 @@ test('a short MIDI note retains a body that can be dragged', async ({ page }) =>
 	const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
 	await page.mouse.move(x, y);
 	await page.mouse.down();
-	await page.mouse.move(x + 25, y, { steps: 3 });
-	await page.mouse.up();
+	const grid = panel.locator('.kw-audio-editor__piano-roll-notes > [tabindex="0"]');
+	await grid.dispatchEvent('mousemove', { buttons: 1, clientX: x + 25, clientY: y });
 	await expect(note).toHaveCSS('left', '25px');
+	await page.mouse.up();
 	await expect(noteEditor.getByRole('spinbutton', { name: 'Note start (seconds)', exact: true })).toHaveValue('0.25');
 	await expect(duration).toHaveValue('0.02');
 });

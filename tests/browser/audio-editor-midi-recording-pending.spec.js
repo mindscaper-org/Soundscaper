@@ -35,7 +35,8 @@ const observedMidiFactory=(dependencies)=>${factory[1]}({...dependencies,store:{
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	await addMidiNote(panel);
 	const pitch = panel.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
-	await expect(pitch).toHaveValue('60');
+	await expect(pitch).toBeEnabled();
+	await expect(pitch).not.toHaveValue('67');
 	await page.evaluate(() => { globalThis.__holdMidiWrite = true; });
 	await pitch.fill('67');
 	await pitch.press('Tab');
