@@ -24,7 +24,8 @@ export function projectRexSliceGuides(project: ClipSourceTimingProject, clip: Cl
 	const from = Math.max(window.startFrame, visible.startFrame);
 	const to = Math.min(window.endFrame, visible.endFrame);
 	if (!(to > from) || !(window.width > 0)) return [];
-	const framesPerColumn = (window.endFrame - window.startFrame) / Math.min(256, Math.ceil(window.width));
+	const columnCount = Math.min(256, Math.ceil(window.width));
+	const framesPerColumn = (window.endFrame - window.startFrame) / columnCount;
 	const sourceEnd = clip.sourceStartFrame + clip.sourceDurationFrames;
 	const loop = readClipLoop(clip);
 	const columns = new Map<number, Guide>();
@@ -35,7 +36,7 @@ export function projectRexSliceGuides(project: ClipSourceTimingProject, clip: Cl
 			const period = loop.periodFrames;
 			const first = phase + Math.max(0, Math.ceil((from - phase) / period)) * period;
 			const stride = period * Math.max(1, Math.ceil(framesPerColumn / period));
-			for (let display = first; display < to; display += stride) putGuide(frame, display, index + 1);
+			for (let display = first; display <= to; display += stride) putGuide(frame, display, index + 1);
 		} else {
 			putGuide(frame, clipSourceFrameToDisplay(project, clip, source, frame), index + 1);
 		}
@@ -43,8 +44,9 @@ export function projectRexSliceGuides(project: ClipSourceTimingProject, clip: Cl
 	return [...columns.values()].sort((a, b) => a.displayFrame - b.displayFrame);
 
 	function putGuide(sourceFrame: number, displayFrame: number, number: number): void {
-		if (displayFrame < from || displayFrame >= to) return;
-		const column = Math.floor((displayFrame - window.startFrame) / framesPerColumn);
+		const isReversedEnd = clip.reversed && sourceFrame === clip.sourceStartFrame && displayFrame === visible.endFrame;
+		if (displayFrame < from || displayFrame > to || displayFrame === to && !isReversedEnd) return;
+		const column = Math.min(columnCount - 1, Math.floor((displayFrame - window.startFrame) / framesPerColumn));
 		const previous = columns.get(column);
 		if (!previous || displayFrame < previous.displayFrame) columns.set(column, { sourceFrame, displayFrame, number });
 	}

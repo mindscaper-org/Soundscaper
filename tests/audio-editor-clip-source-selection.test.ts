@@ -70,6 +70,14 @@ test('REX guides follow the selected clip source crop rather than its absolute p
 	]);
 });
 
+test('the first REX slice guide remains visible at the end of a reversed clip', () => {
+	const rex = { ...source, opaqueExtensions: { 'soundscaper.rex-loop': { sliceFrames: [200] } } };
+	const window = { startFrame: 0, endFrame: 1000, width: 1000 };
+	assert.deepEqual(projectRexSliceGuides(project, clip, rex, window), [
+		{ sourceFrame: 200, displayFrame: 400, number: 1 },
+	]);
+});
+
 test('REX guides align repeated and warped slices with the visible audio', () => {
 	const rex = { ...source, opaqueExtensions: { 'soundscaper.rex-loop': { sliceFrames: [250] } } };
 	const window = { startFrame: 200, endFrame: 800, width: 600 };

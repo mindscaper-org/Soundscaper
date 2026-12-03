@@ -21,5 +21,5 @@ export default function RexSliceGuides({ project, clip, source, startFrame, endF
 		[project, clip, source, startFrame, endFrame, width]);
 	return guides.map(guide => <span key={guide.displayFrame} role="img" className="audio-editor-source-rex-slice"
 		aria-label={formatPresentationMessage(copy, { key: 'rexSliceLabel', parameters: { number: guide.number }, fallback: 'Slice {number}' })}
-		style={{ left: (guide.displayFrame - startFrame) / (endFrame - startFrame) * width }} />);
+		style={{ left: Math.min(Math.max(0, width - 1), (guide.displayFrame - startFrame) / (endFrame - startFrame) * width) }} />);
 }
