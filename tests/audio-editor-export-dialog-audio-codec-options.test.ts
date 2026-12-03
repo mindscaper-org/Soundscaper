@@ -140,6 +140,31 @@ test('native PCM headers constrain invalid and empty sample rates when editing e
 	}
 });
 
+test('desktop AAC-LC lowers a default bitrate when the chosen audio clock cannot carry it', () => {
+	const options = { format: 'aac-m4a', sampleRate: '8000', bitRate: '192', channelMapping: 'preserve' };
+	assert.equal(normalizeExportDialogAudioSettings(options, true, 1).bitRate, '48');
+	assert.equal(normalizeExportDialogAudioSettings(options, true, 2).bitRate, '96');
+	assert.equal(normalizeExportDialogAudioSettings({ ...options, bitRate: '32' }, true, 1).bitRate, '32');
+});
+
+test('desktop MP3 keeps the active average and constant rates inside the selected MPEG audio profile', () => {
+	const options = { format: 'mp3', sampleRate: '8000', channelMapping: 'mono', bitRate: '192', averageBitRate: '128' };
+	const constant = normalizeExportDialogAudioSettings({ ...options, bitRateMode: 'constant' }, true);
+	assert.equal(constant.bitRate, '64');
+	assert.equal(constant.averageBitRate, '128');
+	const average = normalizeExportDialogAudioSettings({ ...options, bitRateMode: 'average' }, true);
+	assert.equal(average.averageBitRate, '64');
+	assert.equal(average.bitRate, '192');
+});
+
+test('desktop AC-3 offers its admitted channel layouts and maps unsupported defaults', () => {
+	const options = { format: 'ac3', sampleRate: '48000', channelMapping: 'preserve' };
+	assert.equal(normalizeExportDialogAudioSettings(options, true, 6).channelMapping, 'preserve');
+	assert.equal(normalizeExportDialogAudioSettings(options, true, 4).channelMapping, 'stereo');
+	assert.equal(normalizeExportDialogAudioSettings({ ...options, channelMapping: 'custom' }, true, 4).channelMapping, 'custom');
+	assert.equal(exportDialogMetadataAvailable('ac3', true), false);
+});
+
 test('format changes and suggestions respect the selected surface bound', () => {
 	assert.equal(constrainExportDialogSampleRate('384000', 'flac', true), '192000');
 	assert.equal(constrainExportDialogSampleRate('44100', 'opus', true), '48000');

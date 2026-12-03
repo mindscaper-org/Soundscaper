@@ -180,7 +180,7 @@ export function exportDialogVorbisQualityOptions(desktop: boolean): readonly Dia
 }
 
 export function exportDialogMaximumAudioSampleRate(format: unknown, desktop: boolean): number {
-	const profile = exportDialogLegacyAudioProfile(format, desktop);
+	const profile = exportDialogLegacyAudioProfile(format);
 	if (profile) return Math.max(...profile.sampleRates);
 	const audioFormat = String(format);
 	if (isAmrFormat(audioFormat)) return amrProfile(audioFormat).sampleRates[0];
@@ -303,7 +303,7 @@ export function normalizeExportDialogAudioSettings(
 		const sampleRate = constrainExportDialogSampleRate(settings.sampleRate, format, desktop);
 		return settings.sampleRate === sampleRate ? settings : Object.freeze({ ...settings, sampleRate });
 	}
-	const legacy = exportDialogLegacyAudioProfile(format, desktop);
+	const legacy = exportDialogLegacyAudioProfile(format);
 	if (legacy) {
 		settings = normalizeExportDialogChannelMatrix(settings);
 		const channels = exportDialogOutputChannelCount(settings, inputChannelCount);
@@ -330,7 +330,7 @@ export function normalizeExportDialogAudioSettings(
 			channelMapping: 'mono', binaural: false, earLayout: '', dither: 'none',
 			bitRate: String(profile.bitrates.includes(bitRate) ? bitRate : profile.defaultBitrate) });
 	}
-	if (desktop) return settings;
+	if (desktop) return normalizeDesktopDialogBitRate(settings, format, inputChannelCount);
 	if (!isBrowserAudioFileFormat(format)) return settings;
 	const patch: Record<string, unknown> = {};
 	setChanged(patch, settings, 'sampleRate', constrainExportDialogSampleRate(settings.sampleRate, format, false));
@@ -401,6 +401,19 @@ function normalizeBw64DialogSettings(settings: Readonly<Record<string, unknown>>
 	return Object.keys(patch).length > 0 ? Object.freeze({ ...settings, ...patch }) : settings;
 }
 
+function normalizeDesktopDialogBitRate(
+	settings: Readonly<Record<string, unknown>>, format: string, inputChannelCount: unknown,
+): Readonly<Record<string, unknown>> {
+	const mode = settings.bitRateMode;
+	const key = format === 'aac-m4a' || (format === 'mp3' && mode === 'constant') ? 'bitRate'
+		: format === 'mp3' && mode === 'average' ? 'averageBitRate' : null;
+	if (key === null) return settings;
+	const rates = exportDialogBitRateOptions(format, true, settings.sampleRate, exportDialogOutputChannelCount(settings, inputChannelCount));
+	if (rates.length === 0) return settings;
+	const bitRate = closestOption(settings[key], rates, Number(mediaExportDefaultBitRate(format)));
+	return settings[key] === bitRate ? settings : Object.freeze({ ...settings, [key]: bitRate });
+}
+
 function normalizeExportDialogChannelMatrix(settings: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
 	if (!settings.channelMapping || typeof settings.channelMapping !== 'object') return settings;
 	try {
@@ -412,7 +425,7 @@ function normalizeExportDialogChannelMatrix(settings: Readonly<Record<string, un
 
 /** Expose only formats with an admitted metadata writer. */
 export function exportDialogMetadataAvailable(format: unknown, desktop: boolean): boolean {
-	return format !== 'wma' && !isAmrFormat(String(format)) && !exportDialogLegacyAudioProfile(format, desktop)
+	return format !== 'wma' && !isAmrFormat(String(format)) && !exportDialogLegacyAudioProfile(format)
 		&& (desktop || String(format) !== 'custom-ffmpeg');
 }
 
@@ -425,7 +438,7 @@ export function exportDialogMetadata(
 }
 
 function exactSampleRates(format: unknown, desktop: boolean): readonly number[] {
-	const profile = exportDialogLegacyAudioProfile(format, desktop);
+	const profile = exportDialogLegacyAudioProfile(format);
 	if (profile) return profile.sampleRates;
 	const audioFormat = String(format);
 	if (isAmrFormat(audioFormat)) return amrProfile(audioFormat).sampleRates;
@@ -434,10 +447,10 @@ function exactSampleRates(format: unknown, desktop: boolean): readonly number[] 
 		: BROWSER_EXACT_SAMPLE_RATES[String(format)] ?? [];
 }
 
-export function exportDialogLegacyAudioProfile(format: unknown, desktop: boolean) {
+export function exportDialogLegacyAudioProfile(format: unknown) {
 	if (typeof format !== 'string') return null;
 	if (isLegacyAudioFileFormat(format)) return legacyAudioFileProfile(format);
-	return !desktop && format === 'ac3' ? legacyAudioExportProfile(format) : null;
+	return format === 'ac3' ? legacyAudioExportProfile(format) : null;
 }
 
 function localizedOptions(

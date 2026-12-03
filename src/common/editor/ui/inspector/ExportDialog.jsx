@@ -284,7 +284,7 @@ export function ExportDialog({
 	const uncompressedAudio = formatValue === UNCOMPRESSED_AUDIO_FORMAT;
 	const audioHeader = exportDialogAudioHeader(settings.format);
 	const sampleFormatValue = uncompressedAudio && audioHeader !== settings.format ? settings.format : settings.sampleFormat;
-	const legacyAudioProfile = exportDialogLegacyAudioProfile(settings.format, desktop);
+	const legacyAudioProfile = exportDialogLegacyAudioProfile(settings.format);
 	const legacyChannelOptions = legacyAudioProfile ? ['custom', ...[
 		['preserve', projectChannelCount], ['mono', 1], ['stereo', 2],
 	].filter(([, channels]) => legacyAudioProfile.channelCounts.includes(channels)).map(([mapping]) => mapping)] : null;
