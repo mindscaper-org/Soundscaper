@@ -18,3 +18,9 @@ export function assertBundledVideoAudio(format: BundledVideoDelivery, audio: Wmv
 	assertWmvAudioGeometry(audio);
 	if (isLegacyVideoDelivery(format)) assertLegacyVideoDeliveryAudio(format, audio);
 }
+
+export function assertBundledVideoFrameCount(frameCount: number, { num, den }: WmvGeometry['frameRate']): void {
+	if (!Number.isSafeInteger(frameCount) || frameCount < 1 || frameCount > 3600 * num / den) {
+		throw new RangeError('Bundled video export requires at least one picture and a duration up to one hour.');
+	}
+}

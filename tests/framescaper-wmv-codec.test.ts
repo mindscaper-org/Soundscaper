@@ -71,3 +71,26 @@ test('WMV refuses unsupported audio, picture geometry and changed payload bytes'
 		return bytes;
 	}), /authentication/);
 });
+
+test('WMV refuses a payload of the wrong length before hashing it', async (context) => {
+	const digest = context.mock.method(crypto.subtle, 'digest');
+	const request = {
+		format: 'wmv8' as const, width: 96, height: 54, frameRate: { num: 30, den: 1 }, frameCount: 2,
+		quality: 'balanced' as const, channelCount: 0, sampleRate: 0, audioFrames: 0,
+	};
+	await assert.rejects(openBundledVideoEncodeSession(request, async () => new Uint8Array(3)), /authentication/i);
+	assert.equal(digest.mock.callCount(), 0);
+});
+
+test('a failed native PCM packet cannot be retried on partially written encoder state', async () => {
+	const encode = await openBundledVideoEncodeSession({
+		format: 'wmv8', width: 64, height: 48, frameRate: { num: 25, den: 1 }, frameCount: 1,
+		channelCount: 1, sampleRate: 48_000, audioFrames: 1920, quality: 'balanced',
+	}, payload);
+	try {
+		const bad = new Float32Array(1920);
+		bad[1919] = NaN;
+		assert.throws(() => encode.audio(new Uint8Array(bad.buffer)), /could not write audio/i);
+		assert.throws(() => encode.audio(new Uint8Array(1920 * 4)), /closed/i);
+	} finally { encode.close(); }
+});

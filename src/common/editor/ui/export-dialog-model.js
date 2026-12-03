@@ -68,7 +68,11 @@ export function createExportDialogRequest(settings, options = {}) {
 		}
 		const format = videoExportPlanFormat(targetOptions?.format ?? settings.format);
 		const pictureOnly = isLegacyVideoDelivery(format) && LEGACY_VIDEO_DELIVERIES[format].audioCodec === null;
-		const canvas = { ...legacyVideoFixedCanvas(format), ...statedVideoCanvas(settings) };
+		const fixed = legacyVideoFixedCanvas(format);
+		const stated = statedVideoCanvas(settings);
+		const canvas = fixed && stated.size
+			? { frameRate: fixed.frameRate, ...stated }
+			: { ...fixed, ...stated };
 		// The target's canvas is the starting point and the dialog refines it field
 		// by field. Replacing it wholesale meant that stating any one field — a
 		// background colour, a rate — dropped the target's geometry entirely, and

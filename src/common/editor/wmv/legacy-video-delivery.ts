@@ -32,6 +32,9 @@ export const LEGACY_VIDEO_DELIVERIES = Object.freeze({
 });
 
 export type LegacyVideoDelivery = keyof typeof LEGACY_VIDEO_DELIVERIES;
+export const PAL_DV_BYTES_PER_PICTURE = 144_000;
+export const PAL_DV_AUDIO_FRAMES_PER_PICTURE = 1_920;
+export const LEGACY_VIDEO_MAXIMUM_FRAME_RATE = 60;
 
 export function isLegacyVideoDelivery(value: unknown): value is LegacyVideoDelivery {
 	return typeof value === 'string' && Object.hasOwn(LEGACY_VIDEO_DELIVERIES, value);
@@ -53,11 +56,20 @@ export function assertLegacyVideoDeliveryGeometry(format: LegacyVideoDelivery, {
 	if (!Number.isSafeInteger(width) || width < 2 || width > maximumWidth || width % 2 !== 0
 		|| !Number.isSafeInteger(height) || height < 2 || height > maximumHeight || height % 2 !== 0
 		|| !Number.isSafeInteger(den) || den < 1 || den > 1_000_000
-		|| !Number.isSafeInteger(num) || num < den || num > den * 60) {
-		throw new RangeError(`The selected legacy video format requires even dimensions up to ${maximumWidth} × ${maximumHeight} and 1–60 fps.`);
+		|| !Number.isSafeInteger(num) || num < den || num > den * LEGACY_VIDEO_MAXIMUM_FRAME_RATE) {
+		throw new RangeError(`The selected legacy video format requires even dimensions up to ${maximumWidth} × ${maximumHeight} and 1–${LEGACY_VIDEO_MAXIMUM_FRAME_RATE} fps.`);
 	}
 	if ((format === 'h261' || format === 'h263') && (width !== 352 || height !== 288 || num * 1001 !== den * 30000)) {
 		throw new RangeError('H.261 and baseline H.263 require a 352 × 288 raster at 30000/1001 fps.');
+	}
+	if ((format === 'h263plus' || format === 'rv20') && (width % 4 !== 0 || height % 4 !== 0)) {
+		throw new RangeError('H.263+ and RealVideo G2 require dimensions divisible by four.');
+	}
+	if (format === 'h263plus' && ![1000, 1001].some(base => {
+		const divisor = (1_800_000 * den) / (base * num);
+		return Number.isInteger(divisor) && divisor >= 1 && divisor <= 127;
+	})) {
+		throw new RangeError('H.263+ requires a frame rate represented exactly by its picture clock.');
 	}
 	if (format === 'dv' && (width !== 720 || height !== 576 || num !== 25 * den)) {
 		throw new RangeError('PAL DV export requires a 720 × 576 raster at 25 fps.');

@@ -15,7 +15,7 @@ import { offsetVideoWebmFixture, zeroOriginVideoWebmFixture } from './fixtures/v
 import { hybridAv1VideoFixture } from './fixtures/video-hybrid-av1.js';
 import { nativeVideoAudioTailFixture } from '../helpers/native-video-audio-tail-fixture.ts';
 import { validateWmvAsf } from '../../src/common/editor/wmv/wmv-asf.ts';
-import { validateLegacyVideoOutput } from '../../src/common/editor/wmv/legacy-video-output.ts';
+import { LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES, validateLegacyVideoOutput } from '../../src/common/editor/wmv/legacy-video-output.ts';
 
 test.describe('video container exporters', () => {
 	registerAudioEditorHooks();
@@ -38,7 +38,7 @@ test.describe('video container exporters', () => {
 		await expect(error).toHaveCount(0);
 		await expect(link).toHaveAttribute('download', /\.avi$/u);
 		const bytes = await readDownloadBytes(page, link);
-		validateLegacyVideoOutput(bytes.subarray(0, 64), bytes.byteLength, 'mjpeg-avi');
+		validateLegacyVideoOutput(bytes.subarray(0, LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES), bytes.byteLength, 'mjpeg-avi');
 	});
 	for (const { format, label, file, channelCount } of [
 		{ format: 'wmv7', label: 'WMV 7 video', file: createDeterministicSilentVideoFixture('Silent video.webm'), channelCount: 0 },

@@ -12,10 +12,11 @@ interface WmvRuntimeOptions {
 }
 
 export async function openWmvRuntime(load: () => Promise<Uint8Array>, options: WmvRuntimeOptions = {}) {
-	const bytes = Uint8Array.from(await load());
+	const loaded = await load();
+	if (loaded.byteLength !== WMV_PAYLOAD_BYTES) throw new Error('The bundled legacy video payload failed authentication.');
+	const bytes = Uint8Array.from(loaded);
 	const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-	if (bytes.byteLength !== WMV_PAYLOAD_BYTES
-		|| Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('') !== WMV_PAYLOAD_SHA256) {
+	if (Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('') !== WMV_PAYLOAD_SHA256) {
 		throw new Error('The bundled legacy video payload failed authentication.');
 	}
 	const module = await WebAssembly.compile(bytes);

@@ -16,21 +16,25 @@ export interface LegacyVideoImportMenuDependencies {
 
 const activePickers = new WeakMap<LegacyVideoImportController, AbortController>();
 
-export function chooseWorkspaceLegacyVideo({ controller, importFiles, run }: LegacyVideoImportMenuDependencies, pictureOnly: boolean): void {
+export function cancelWorkspaceLegacyVideo(controller: LegacyVideoImportController): void {
 	activePickers.get(controller)?.abort();
+}
+
+export function chooseWorkspaceLegacyVideo({ controller, importFiles, run }: LegacyVideoImportMenuDependencies, pictureOnly: boolean): void {
+	cancelWorkspaceLegacyVideo(controller);
 	const pending = new AbortController();
-	activePickers.set(controller, pending);
 	const session = () => editorProjectEditSessionKey(controller, controller.getSnapshot().project?.id);
 	const originalSession = session();
 	const unsubscribe = controller.subscribe(() => {
 		if (session() !== originalSession) pending.abort();
 	});
+	if (pending.signal.aborted) { unsubscribe(); return; }
 	const picker = document.createElement('input');
 	picker.type = 'file';
 	picker.accept = LEGACY_VIDEO_EXTENSIONS.map(extension => `.${extension}`).join(',');
 	picker.hidden = true;
 	picker.dataset.legacyVideoImport = '';
-	document.body.append(picker);
+	activePickers.set(controller, pending);
 	pending.signal.addEventListener('abort', () => {
 		unsubscribe();
 		picker.remove();
@@ -50,6 +54,9 @@ export function chooseWorkspaceLegacyVideo({ controller, importFiles, run }: Leg
 			} finally { pending.abort(); }
 		});
 	}, { signal: pending.signal, once: true });
-	try { picker.click(); }
+	try {
+		document.body.append(picker);
+		picker.click();
+	}
 	catch (error) { pending.abort(); throw error; }
 }

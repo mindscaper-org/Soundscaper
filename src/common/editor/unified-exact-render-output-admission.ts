@@ -18,7 +18,8 @@ import {
 import { nativeLegacyVideoFormatForProfile } from './native-legacy-video-formats.ts';
 import type { UnifiedExactRenderFormat } from './unified-exact-render-plan-format.ts';
 import { assertWmvGeometry } from './wmv/wmv-profile.ts';
-import { assertLegacyVideoDeliveryGeometry, LEGACY_VIDEO_DELIVERIES } from './wmv/legacy-video-delivery.ts';
+import { assertLegacyVideoDeliveryGeometry, LEGACY_VIDEO_DELIVERIES, LEGACY_VIDEO_MAXIMUM_FRAME_RATE } from './wmv/legacy-video-delivery.ts';
+import { assertBundledVideoFrameCount } from './wmv/bundled-video-delivery.ts';
 
 interface UnifiedOutputAdmission {
 	readonly version: 9 | 10 | 11 | 12 | 13 | 14 | 15;
@@ -47,8 +48,8 @@ const LEGACY_TUPLES = Object.freeze({
 });
 
 const WMV_TUPLES = Object.freeze({
-	wmv1: Object.freeze({ container: 'asf', video: 'wmv1', videoEncoder: 'wmv1', pixelFormat: 'yuv420p', audioEncoder: null, imageSequence: false }),
-	wmv2: Object.freeze({ container: 'asf', video: 'wmv2', videoEncoder: 'wmv2', pixelFormat: 'yuv420p', audioEncoder: null, imageSequence: false }),
+	wmv1: Object.freeze({ container: 'asf', video: 'wmv1', videoEncoder: 'wmv1', pixelFormat: 'yuv420p', audioEncoder: 'wmav2', imageSequence: false }),
+	wmv2: Object.freeze({ container: 'asf', video: 'wmv2', videoEncoder: 'wmv2', pixelFormat: 'yuv420p', audioEncoder: 'wmav2', imageSequence: false }),
 });
 
 /** Close every generation over one reproducible delivery tuple and work domain. */
@@ -77,6 +78,7 @@ export function assertUnifiedExactRenderOutputAdmission(value: UnifiedOutputAdmi
 	if (descriptor.container === 'asf') assertWmvGeometry({ width, height, frameRate: value.output.frameRate });
 	const bundledLegacy = value.version === 13 && legacyBundledDescriptor(value);
 	if (bundledLegacy) assertLegacyVideoDeliveryGeometry(bundledLegacy.id, { width, height, frameRate: value.output.frameRate });
+	if (bundledLegacy || descriptor.container === 'asf') assertBundledVideoFrameCount(value.output.frameCount, value.output.frameRate);
 	if (width % 2 !== 0 || height % 2 !== 0
 		|| width > VIDEO_KEYFRAME_ENCODER_MAXIMUM_WIDTH
 		|| height > VIDEO_KEYFRAME_ENCODER_MAXIMUM_HEIGHT) {
@@ -99,6 +101,7 @@ export function assertUnifiedExactRenderOutputAdmission(value: UnifiedOutputAdmi
 		throw new RangeError('Unified render output exceeds the bounded encoder work domain.');
 	}
 	const rate = value.output.frameRate;
+	const maximumRate = bundledLegacy ? LEGACY_VIDEO_MAXIMUM_FRAME_RATE : VIDEO_KEYFRAME_ENCODER_MAXIMUM_AUDIO_FRAME_RATE;
 	const fixed = nativeLegacyVideoFormatForProfile(value.deliveryProfile)?.geometry;
 	if (fixed && (width !== fixed.width || height !== fixed.height
 		|| rate.num !== fixed.frameRate.num || rate.den !== fixed.frameRate.den)) {
@@ -108,12 +111,11 @@ export function assertUnifiedExactRenderOutputAdmission(value: UnifiedOutputAdmi
 		? rate.num > NATIVE_MEDIA_IMAGE_SEQUENCE_MAXIMUM_RATE_TERM
 			|| rate.den > NATIVE_MEDIA_IMAGE_SEQUENCE_MAXIMUM_RATE_TERM
 		: BigInt(rate.num) < BigInt(rate.den)
-			|| BigInt(rate.num) > BigInt(VIDEO_KEYFRAME_ENCODER_MAXIMUM_AUDIO_FRAME_RATE)
-				* BigInt(rate.den);
+			|| BigInt(rate.num) > BigInt(maximumRate) * BigInt(rate.den);
 	if (rateInvalid) {
 		throw new RangeError(descriptor.imageSequence === true
 			? 'Unified image-sequence output rate escapes its exact rational-term domain.'
-			: 'Unified render output rate escapes its exact 1 through 30 fps domain.');
+			: `Unified render output rate escapes its exact 1 through ${maximumRate} fps domain.`);
 	}
 }
 

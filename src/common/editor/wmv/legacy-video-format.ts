@@ -10,5 +10,6 @@ export const LEGACY_VIDEO_EXTENSIONS = Object.freeze([
 ]);
 
 export function legacyVideoEditingName(name: string): string {
-	return `${name.replace(/\.[^.]+$/u, '')}.webm`;
+	const extension = name.lastIndexOf('.');
+	return `${extension > 0 ? name.slice(0, extension) : name}.webm`;
 }

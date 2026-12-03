@@ -14,46 +14,58 @@ export type BundledVideoWorkerRequest =
 export type BundledVideoWorkerResponse =
 	| { type: 'opened' }
 	| { type: 'ingested'; editingCopy: Blob }
-	| { type: 'packet'; bytes: Uint8Array<ArrayBuffer>; input: Uint8Array<ArrayBuffer> }
+	| { type: 'video-packet'; bytes: Uint8Array<ArrayBuffer>; input: Uint8Array<ArrayBuffer> }
+	| { type: 'audio-packet'; bytes: Uint8Array<ArrayBuffer> }
 	| { type: 'finished'; bytes: Uint8Array<ArrayBuffer>; prefix: Uint8Array<ArrayBuffer> }
 	| { type: 'error'; message: string };
 
 const scope = globalThis as unknown as {
-	addEventListener(type: 'message', listener: (event: MessageEvent<BundledVideoWorkerRequest>) => void): void;
-	postMessage(message: BundledVideoWorkerResponse, transfer: Transferable[]): void;
+	addEventListener(type: 'message', listener: (event: MessageEvent<{ id: number; request: BundledVideoWorkerRequest }>) => void): void;
+	postMessage(message: { id: number; result: BundledVideoWorkerResponse }, transfer: Transferable[]): void;
 };
 let session: BundledVideoEncodeSession | undefined;
 let busy = false;
 
-scope.addEventListener('message', ({ data }) => { void execute(data); });
+scope.addEventListener('message', ({ data }) => { void execute(data.id, data.request); });
 
-async function execute(request: BundledVideoWorkerRequest): Promise<void> {
-	if (busy) return;
+async function execute(id: number, request: BundledVideoWorkerRequest): Promise<void> {
+	if (busy) {
+		respond({ type: 'error', message: 'The bundled video worker is busy.' });
+		return;
+	}
 	busy = true;
 	try {
 		if (request.type === 'open' && !session) {
 			session = await openBundledVideoEncodeSession(request.request, loadPayload);
-			scope.postMessage({ type: 'opened' }, []);
+			respond({ type: 'opened' });
 		} else if (request.type === 'ingest' && !session) {
 			if (!(request.source instanceof Blob) || request.source.size < 1 || request.source.size > LEGACY_VIDEO_INPUT_LIMIT) {
 				throw new RangeError('Legacy video import requires a file up to 32 MiB.');
 			}
-			const editingCopy = await transcodeLegacyVideo(new Uint8Array(await request.source.arrayBuffer()), loadPayload, request.pictureOnly);
-			scope.postMessage({ type: 'ingested', editingCopy }, []);
-		} else if (session && (request.type === 'video' || request.type === 'audio')) {
-			const bytes = session[request.type](request.input);
-			scope.postMessage({ type: 'packet', bytes, input: request.input }, [bytes.buffer, request.input.buffer]);
+			const editingCopy = await transcodeLegacyVideo(request.source, loadPayload, request.pictureOnly);
+			respond({ type: 'ingested', editingCopy });
+		} else if (session && request.type === 'video') {
+			const bytes = session.video(request.input);
+			respond({ type: 'video-packet', bytes, input: request.input }, [bytes.buffer, request.input.buffer]);
+		} else if (session && request.type === 'audio') {
+			const bytes = session.audio(request.input);
+			respond({ type: 'audio-packet', bytes }, [bytes.buffer]);
 		} else if (session && request.type === 'finish') {
 			const result = session.finish();
 			session.close();
 			session = undefined;
-			scope.postMessage({ type: 'finished', ...result }, [result.bytes.buffer, result.prefix.buffer]);
+			respond({ type: 'finished', ...result }, [result.bytes.buffer, result.prefix.buffer]);
 		} else throw new Error('The WMV worker received an invalid request.');
 	} catch (error) {
-		session?.close();
+		const failed = session;
 		session = undefined;
-		scope.postMessage({ type: 'error', message: error instanceof Error ? error.message : String(error) }, []);
+		try { failed?.close(); } catch { /* Preserve the operation failure if the retired codec also fails to close. */ }
+		respond({ type: 'error', message: error instanceof Error ? error.message : String(error) });
 	} finally { busy = false; }
+
+	function respond(result: BundledVideoWorkerResponse, transfer: Transferable[] = []): void {
+		scope.postMessage({ id, result }, transfer);
+	}
 }
 
 async function loadPayload(): Promise<Uint8Array> {

@@ -60,6 +60,36 @@ test('admits bundled AC-3 for MP4 and MOV while WMV retains its WMA audio', () =
 	}
 });
 
+test('bundled MPEG-2 plans retain broadcast rates above the generic 30 fps ceiling', () => {
+	for (const frameRate of [{ num: 50, den: 1 }, { num: 60_000, den: 1_001 }]) {
+		const plan = createVideoKeyframeExportPlanV7(request({ format: 'mpeg2-program', frameRate }));
+		assert.deepEqual(plan.canvas.frameRate, frameRate);
+		assertVideoKeyframeExportPlanV7(JSON.parse(JSON.stringify(plan)));
+	}
+});
+
+test('the keyed plan rejects a legacy-video duration the bundled encoder cannot produce', () => {
+	const input = request({
+		format: 'wmv8', frameRate: { num: 30, den: 1 }, durationFrames: 3600 * 48_000 + 1,
+	});
+	assert.throws(() => createVideoKeyframeExportPlanV7(input), /one hour/u);
+});
+
+test('the keyed plan rejects legacy pictures the H.263+ and RV20 bitstreams cannot represent', () => {
+	for (const format of ['h263plus', 'rv20'] as const) {
+		const input = request({ format, includeAudio: false });
+		assert.throws(() => createVideoKeyframeExportPlanV7({
+			...input, canvas: { ...input.canvas, width: 66, height: 48 },
+		}), /divisible by four/u);
+	}
+});
+
+test('H.263+ delivery rejects a cadence its picture clock would silently quantize', () => {
+	assert.throws(() => createVideoKeyframeExportPlanV7(request({
+		format: 'h263plus', frameRate: { num: 23, den: 1 }, includeAudio: false,
+	})), /picture clock/u);
+});
+
 test('CineForm plans keep CFHD MOV distinct from H.264 MOV and admit only the delivery geometry', () => {
 	const input = request();
 	const cineform = { ...input, format: 'cineform', canvas: { ...input.canvas, pixelFormat: 'yuv422p10le' } };

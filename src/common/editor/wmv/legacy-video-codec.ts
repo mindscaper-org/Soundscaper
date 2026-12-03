@@ -7,18 +7,29 @@ const BLOCK_BYTES = 1024 * 1024;
 const MAX_WRITE_BYTES = 32768;
 
 export async function transcodeLegacyVideo(
-	input: Uint8Array, load: () => Promise<Uint8Array>, pictureOnly = false,
+	input: Uint8Array | Blob, load: () => Promise<Uint8Array>, pictureOnly = false, signal?: AbortSignal,
 ): Promise<Blob> {
-	if (input.byteLength < 1 || input.byteLength > LEGACY_VIDEO_INPUT_LIMIT) {
+	signal?.throwIfAborted();
+	const inputBytes = input instanceof Blob ? input.size : input.byteLength;
+	if (!Number.isSafeInteger(inputBytes) || inputBytes < 1 || inputBytes > LEGACY_VIDEO_INPUT_LIMIT) {
 		throw new RangeError('Legacy video import requires a file up to 32 MiB.');
 	}
 	const blocks: Uint8Array<ArrayBuffer>[] = [];
 	let length = 0;
 	const runtime = await openWmvRuntime(load, { maximumMemory: LEGACY_VIDEO_MEMORY_BYTES, writeIngest });
-	const pointer = runtime.allocate(input.byteLength);
+	signal?.throwIfAborted();
+	const pointer = runtime.allocate(inputBytes);
 	try {
-		new Uint8Array(runtime.memory.buffer, pointer, input.byteLength).set(input);
-		const result = runtime.call('ingest', pointer, input.byteLength, Number(pictureOnly));
+		if (input instanceof Blob) {
+			for (let offset = 0; offset < inputBytes; offset += BLOCK_BYTES) {
+				const count = Math.min(BLOCK_BYTES, inputBytes - offset);
+				const chunk = await input.slice(offset, offset + count).arrayBuffer();
+				signal?.throwIfAborted();
+				if (chunk.byteLength !== count) throw new Error('Legacy video import received a short source read.');
+				new Uint8Array(runtime.memory.buffer, pointer + offset, count).set(new Uint8Array(chunk));
+			}
+		} else new Uint8Array(runtime.memory.buffer, pointer, inputBytes).set(input);
+		const result = runtime.call('ingest', pointer, inputBytes, Number(pictureOnly));
 		if (result === -1) throw new Error('The file has an unsupported legacy video container or codec.');
 		if (result === -2) throw new Error('The legacy video picture has unsupported geometry or timing.');
 		if (result === -3) throw new Error('The legacy video has an unsupported audio track.');

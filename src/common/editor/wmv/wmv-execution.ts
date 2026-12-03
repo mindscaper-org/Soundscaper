@@ -6,11 +6,10 @@ import { produceIntoExactVideoKeyframeRgbaAllocation } from '../video-keyframe-r
 import type { VideoKeyframeVideoRgbaProducer } from '../video-keyframe-video-encoder.ts';
 import type { VideoDeliveryQuality } from '../video-delivery-quality.ts';
 import { validateWmvAsf, WMV_ASF_PREFIX_BYTES } from './wmv-asf.ts';
-import { isWmvExportFormat, WMV_MAXIMUM_AUDIO_PACKET_FRAMES, WMV_MAXIMUM_BYTES, WMV_MAXIMUM_OUTPUT_PACKET_BYTES } from './wmv-profile.ts';
+import { isWmvExportFormat, MAXIMUM_LEGACY_VIDEO_PREFIX_BYTES, WMV_MAXIMUM_AUDIO_PACKET_FRAMES, WMV_MAXIMUM_BYTES, WMV_MAXIMUM_OUTPUT_PACKET_BYTES } from './wmv-profile.ts';
 import { assertBundledVideoAudio, assertBundledVideoGeometry, type BundledVideoDelivery } from './bundled-video-delivery.ts';
 import { getVideoExportFormat } from '../video-export-formats.ts';
-import { validateLegacyVideoOutput } from './legacy-video-output.ts';
-import { MAXIMUM_LEGACY_VIDEO_PREFIX_BYTES } from './wmv-codec.ts';
+import { LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES, validateLegacyVideoOutput } from './legacy-video-output.ts';
 import { createBundledVideoWorkerClient } from './wmv-worker-client.ts';
 
 interface BundledVideoExecutionRequest {
@@ -49,7 +48,7 @@ export async function executeBundledVideoExport(request: BundledVideoExecutionRe
 			await produceIntoExactVideoKeyframeRgbaAllocation(producer, frame, rgba, { signal }, frameBytes);
 			assertCurrent();
 			const response = await worker.send({ type: 'video', input: rgba });
-			if (response.type !== 'packet' || response.input.byteLength !== frameBytes) invalidResponse();
+			if (response.type !== 'video-packet') invalidResponse();
 			append(response.bytes);
 			rgba = response.input;
 			if (audioSource) {
@@ -64,16 +63,24 @@ export async function executeBundledVideoExport(request: BundledVideoExecutionRe
 		append(final.bytes);
 		const descriptor = getVideoExportFormat(format);
 		if (final.prefix.byteLength > totalBytes) invalidResponse();
-		const blob = new Blob(chunks, { type: descriptor.mimeType });
-		const patched = final.prefix.byteLength > 0
-			? new Blob([final.prefix, blob.slice(final.prefix.byteLength)], { type: descriptor.mimeType }) : blob;
-		const prefix = new Uint8Array(await patched.slice(0, WMV_ASF_PREFIX_BYTES).arrayBuffer());
-		assertCurrent();
+		let replaced = final.prefix.byteLength;
+		let firstRetained = 0;
+		while (replaced > 0 && replaced >= chunks[firstRetained]!.byteLength) {
+			replaced -= chunks[firstRetained++]!.byteLength;
+		}
+		const parts = final.prefix.byteLength > 0 ? [final.prefix] : [];
+		if (firstRetained < chunks.length && replaced > 0) {
+			parts.push(chunks[firstRetained++]!.subarray(replaced));
+		}
+		for (let index = firstRetained; index < chunks.length; index++) parts.push(chunks[index]!);
+		const blob = new Blob(parts, { type: descriptor.mimeType });
 		const wmv = isWmvExportFormat(format);
-		if (wmv) validateWmvAsf(prefix, patched.size, { ...geometry, format });
-		else validateLegacyVideoOutput(prefix, patched.size, format);
+		const prefix = new Uint8Array(await blob.slice(0, wmv ? WMV_ASF_PREFIX_BYTES : LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES).arrayBuffer());
+		assertCurrent();
+		if (wmv) validateWmvAsf(prefix, blob.size, { ...geometry, format });
+		else validateLegacyVideoOutput(prefix, blob.size, format);
 		return Object.freeze({
-			blob: patched, format, extension: `.${descriptor.extension}` as const, mimeType: descriptor.mimeType,
+			blob, format, extension: `.${descriptor.extension}` as const, mimeType: descriptor.mimeType,
 			videoEncoder: wmv ? 'bundled-wmv' as const : 'bundled-legacy-video' as const, codec: descriptor.videoCodec,
 			frameCount, chunkCount: frameCount,
 			...(audioSource ? { audioByteLength: audioSource.byteLength, audioChunkCount } : {}),
@@ -87,7 +94,7 @@ export async function executeBundledVideoExport(request: BundledVideoExecutionRe
 			const input = await readVideoKeyframeAudioPcm(source, audioOffset, frames, signal);
 			assertCurrent();
 			const packet = await worker.send({ type: 'audio', input });
-			if (packet.type !== 'packet') invalidResponse();
+			if (packet.type !== 'audio-packet') invalidResponse();
 			append(packet.bytes);
 			audioChunkCount++;
 			audioOffset += frames;

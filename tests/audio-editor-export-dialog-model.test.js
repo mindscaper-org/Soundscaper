@@ -6,12 +6,20 @@ import {
 	createExportDialogRequest,
 	isVideoExportDialogFormat,
 } from '../src/common/editor/ui/export-dialog-model.js';
+
 import { projectHasTimelineVideo } from '../src/common/editor/ui/timeline-media-presence.ts';
 import {
 	PLATFORM_DELIVERY_PRESETS,
 	resolvePlatformDeliveryAvailability,
 } from '../src/common/editor/platform-delivery-presets.ts';
 import { isVideoExportRequestFormat } from '../src/common/editor/video-export-request-format.ts';
+
+test('a stated legacy-video canvas does not carry conflicting automatic width and height', () => {
+	const request = createExportDialogRequest({
+		format: 'video-dv', range: 'project', canvasWidth: '720', canvasHeight: '576',
+	});
+	assert.deepEqual(request.canvas, { size: { width: 720, height: 576 }, frameRate: { num: 25, den: 1 } });
+});
 
 test('video export formats apply when a maintained visual clip is assigned to a timeline video track', () => {
 	const project = {
@@ -43,10 +51,14 @@ test('video export formats apply when a maintained visual clip is assigned to a 
 		tracks: [],
 		projectBin: project.projectBin,
 	}), false);
-	assert.deepEqual(VIDEO_EXPORT_DIALOG_FORMATS.map(({ id }) => id),
-		['video-mp4', 'video-webm', 'video-wmv7', 'video-wmv8', 'video-cineform', 'video-mov']);
+	const framescaperFormats = [
+		'video-h261', 'video-h263', 'video-h263plus', 'video-flv1', 'video-mpeg1',
+		'video-mpeg2-program', 'video-mjpeg-avi', 'video-dv', 'video-jpeg2000', 'video-rv10', 'video-rv20',
+		'video-mpeg4-visual', 'video-wmv7', 'video-wmv8', 'video-cineform',
+	];
+	assert.deepEqual(VIDEO_EXPORT_DIALOG_FORMATS.map(({ id }) => id), ['video-mp4', 'video-webm', ...framescaperFormats, 'video-mov']);
 	assert.deepEqual(VIDEO_EXPORT_DIALOG_FORMATS.filter(({ productId }) => productId === 'framescaper').map(({ id }) => id),
-		['video-wmv7', 'video-wmv8', 'video-cineform']);
+		framescaperFormats);
 	assert.equal(isVideoExportDialogFormat('video-mp4'), true);
 	assert.equal(isVideoExportDialogFormat('mp4'), false);
 });

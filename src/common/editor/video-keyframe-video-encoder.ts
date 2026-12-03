@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { getVideoExportFormat, type VideoExportExtension, type VideoExportFormatId, type VideoExportMimeType } from './video-export-formats.ts';
-import { isBundledVideoDelivery } from './wmv/bundled-video-delivery.ts';
+import { assertBundledVideoAudio, assertBundledVideoFrameCount, assertBundledVideoGeometry, isBundledVideoDelivery } from './wmv/bundled-video-delivery.ts';
+import { admitVideoKeyframePictureExtent } from './video-keyframe-encoder-admission.ts';
 import type { executeBundledVideoExport } from './wmv/wmv-execution.ts';
 import type { FileSizeWarningConfirmation } from './controller/shared/file-size-warning.ts';
 import { admitVideoKeyframeAudioInput } from './video-keyframe-audio-input.ts';
@@ -271,6 +272,11 @@ async function encodeManaged<Output>(
 	let hasPrimary = false;
 	try {
 		assertReady(request.signal, request.assertCurrent);
+		if (isBundledVideoDelivery(request.format)) {
+			assertBundledVideoGeometry(request.format, request.frameSource.canvas);
+			assertBundledVideoFrameCount(request.frameSource.frameCount, request.frameSource.canvas.frameRate);
+			admitVideoKeyframePictureExtent(request.frameSource, request);
+		}
 		const audioSource = request.audioMix
 			? await admitVideoKeyframeAudioInput(request.audioMix, {
 				maximumBytes: request.maximumAudioBytes, confirmFileSizeWarning: request.confirmFileSizeWarning,
@@ -279,6 +285,7 @@ async function encodeManaged<Output>(
 			}, request.desktopExternalFfmpeg ? Number.MAX_SAFE_INTEGER : undefined)
 			: undefined;
 		if (audioSource) {
+			if (isBundledVideoDelivery(request.format)) assertBundledVideoAudio(request.format, audioSource);
 			if (audioSource.sampleRate !== request.frameSource.sampleRate) {
 				throw new RangeError(
 					'Video keyframe float32 WAV sample rate must match the exact export project sample rate.',

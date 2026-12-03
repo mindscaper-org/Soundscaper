@@ -2,7 +2,8 @@
 
 import { getVideoExportFormat, isVideoExportFormatId, type VideoExportExtension, type VideoExportFormatId, type VideoExportMimeType } from './video-export-formats.ts';
 import { assertCineFormExportGeometry } from './cineform-profile.ts';
-import { assertBundledVideoGeometry, isBundledVideoDelivery } from './wmv/bundled-video-delivery.ts';
+import { assertBundledVideoFrameCount, assertBundledVideoGeometry, isBundledVideoDelivery } from './wmv/bundled-video-delivery.ts';
+import { isLegacyVideoDelivery, LEGACY_VIDEO_MAXIMUM_FRAME_RATE } from './wmv/legacy-video-delivery.ts';
 import {
 	resolveVideoKeyframeExportFrameCount,
 } from './video-keyframe-export-frame-source.ts';
@@ -178,7 +179,7 @@ export function createVideoKeyframeExportPlanV7(
 		data(request, 'activeSourceIds', 'video keyframe export plan request'), 'activeSourceIds', SOURCE_MAXIMUM,
 	);
 	const canvas = captureCanvas(
-		data(request, 'canvas', 'video keyframe export plan request'), activeClipIds, activeSourceIds, descriptor.pixelFormat,
+		data(request, 'canvas', 'video keyframe export plan request'), activeClipIds, activeSourceIds, descriptor,
 	);
 	const sourceById = captureSources(
 		data(request, 'sources', 'video keyframe export plan request'), activeSourceIds,
@@ -223,7 +224,10 @@ export function createVideoKeyframeExportPlanV7(
 		range.durationFrames, sampleRate, canvas.frameRate,
 	);
 	assertEncoderDomain(canvas.width, canvas.height, outputFrameCount);
-	if (isBundledVideoDelivery(format)) assertBundledVideoGeometry(format, canvas);
+	if (isBundledVideoDelivery(format)) {
+		assertBundledVideoGeometry(format, canvas);
+		assertBundledVideoFrameCount(outputFrameCount, canvas.frameRate);
+	}
 	if (format === 'cineform') assertCineFormExportGeometry(canvas);
 	const plan = deepFreeze({
 		version: VIDEO_KEYFRAME_EXPORT_PLAN_VERSION as 7,
@@ -284,7 +288,7 @@ export function assertVideoKeyframeExportPlanV7(
 		data(plan, 'activeSourceIds', 'video keyframe export plan V7'), 'activeSourceIds', SOURCE_MAXIMUM,
 	);
 	const canvas = captureCanvas(
-		data(plan, 'canvas', 'video keyframe export plan V7'), activeClipIds, activeSourceIds, descriptor.pixelFormat,
+		data(plan, 'canvas', 'video keyframe export plan V7'), activeClipIds, activeSourceIds, descriptor,
 	);
 	const outputFrameCount = positiveInteger(
 		data(plan, 'outputFrameCount', 'video keyframe export plan V7'), 'outputFrameCount',
@@ -293,7 +297,10 @@ export function assertVideoKeyframeExportPlanV7(
 		range.durationFrames, sampleRate, canvas.frameRate,
 	)) throw new RangeError('Video keyframe export plan V7 frame count is not exact.');
 	assertEncoderDomain(canvas.width, canvas.height, outputFrameCount);
-	if (isBundledVideoDelivery(format)) assertBundledVideoGeometry(format, canvas);
+	if (isBundledVideoDelivery(format)) {
+		assertBundledVideoGeometry(format, canvas);
+		assertBundledVideoFrameCount(outputFrameCount, canvas.frameRate);
+	}
 	if (format === 'cineform') assertCineFormExportGeometry(canvas);
 	if (!isVideoDeliveryQuality(data(plan, 'quality', 'video keyframe export plan V7'))) {
 		throw new RangeError('Video keyframe export plan V7 states an unsupported delivery quality.');
@@ -362,8 +369,9 @@ function captureCanvas(
 	value: unknown,
 	activeClipIds: readonly string[],
 	activeSourceIds: readonly string[],
-	pixelFormat: FormatDescriptor['pixelFormat'],
+	descriptor: FormatDescriptor,
 ) {
+	const { pixelFormat } = descriptor;
 	const canvas = closedRecord(value, CANVAS_FIELDS, 'video keyframe export plan canvas', true);
 	const referenceClipId = nullableId(data(canvas, 'referenceClipId', 'canvas'), 'canvas.referenceClipId');
 	const referenceSourceId = nullableId(data(canvas, 'referenceSourceId', 'canvas'), 'canvas.referenceSourceId');
@@ -393,10 +401,10 @@ function captureCanvas(
 		throw new TypeError(`Video keyframe export plan canvas pixel format must be ${pixelFormat}.`);
 	}
 	const frameRate = captureRational(data(canvas, 'frameRate', 'canvas'), 'canvas.frameRate');
-	if (BigInt(frameRate.num) < BigInt(frameRate.den)
-		|| BigInt(frameRate.num)
-			> BigInt(VIDEO_KEYFRAME_ENCODER_MAXIMUM_AUDIO_FRAME_RATE) * BigInt(frameRate.den)) {
-		throw new RangeError('Video keyframe export frame rate exceeds the encoder ceiling of 1 through 30 frames per second.');
+	const maximumRate = isLegacyVideoDelivery(descriptor.id)
+		? LEGACY_VIDEO_MAXIMUM_FRAME_RATE : VIDEO_KEYFRAME_ENCODER_MAXIMUM_AUDIO_FRAME_RATE;
+	if (BigInt(frameRate.num) < BigInt(frameRate.den) || BigInt(frameRate.num) > BigInt(maximumRate) * BigInt(frameRate.den)) {
+		throw new RangeError(`Video keyframe export frame rate exceeds the encoder ceiling of 1 through ${maximumRate} frames per second.`);
 	}
 	return Object.freeze({
 		width,

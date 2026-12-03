@@ -6,6 +6,7 @@ export const WMV_MIME_TYPE = 'video/x-ms-wmv';
 export const WMV_MAXIMUM_BYTES = 512 * 1024 * 1024;
 export const WMV_MAXIMUM_AUDIO_PACKET_FRAMES = 16_384;
 export const WMV_MAXIMUM_OUTPUT_PACKET_BYTES = 8 * 1024 * 1024;
+export const MAXIMUM_LEGACY_VIDEO_PREFIX_BYTES = 64 * 1024;
 
 export interface WmvGeometry {
 	readonly width: number;
