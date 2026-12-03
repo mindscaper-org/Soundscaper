@@ -34,7 +34,7 @@ export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
 });
 
 /**
- * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'he-aac-m4a'|'ac3'|'amr-nb'|'amr-wb'|'wma'|'custom-ffmpeg'|import('./legacy-audio/legacy-audio-export.ts').LegacyAudioFileFormat} MediaExportFormatId
+ * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'he-aac-m4a'|'ac3'|'amr-nb'|'amr-wb'|'wma'|'custom-ffmpeg'|import('./legacy-audio/legacy-audio-export.js').LegacyAudioFileFormat} MediaExportFormatId
  * @typedef {'native-wav'|'native-aiff'|'ffmpeg'|'custom-ffmpeg'} MediaExportBackend
  * @typedef {'uint8'|'int16'|'int20'|'int24'|'int32'|'float32'|'float64'} MediaExportSampleFormat
  * @typedef {'none'|'triangular'|'triangular-highpass'} MediaExportDither

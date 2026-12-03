@@ -75,6 +75,7 @@ module.exports = {
 				'desktop/nightly-tests-progress-renderer.js',
 				'desktop/nightly-tests-progress.css',
 				'desktop/desktop-audio-codec-capability-contract.ts',
+				'desktop/desktop-audio-codec-encode-rates.ts',
 				'desktop/desktop-audio-codec-operation-contract.ts',
 				'desktop/desktop-audio-decode-formats.ts',
 				'desktop/desktop-video-codec-operation-contract.ts',

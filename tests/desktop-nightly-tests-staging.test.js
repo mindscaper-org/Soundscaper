@@ -147,6 +147,7 @@ test('nightly test staging creates a hermetic, manifest-bound Playwright payload
 	for (const relativePath of [
 		...['flac', 'mpeg-audio', 'opus', 'vorbis', 'wavpack'].map((format) => `desktop/bundled-${format}-stream.ts`),
 		'desktop/desktop-audio-codec-capability-contract.ts',
+		'desktop/desktop-audio-codec-encode-rates.ts',
 		'desktop/desktop-audio-codec-operation-contract.ts',
 		'desktop/desktop-audio-decode-formats.ts',
 		'desktop/desktop-video-codec-operation-contract.ts',
@@ -237,6 +238,7 @@ test('nightly test staging creates a hermetic, manifest-bound Playwright payload
 		'tests/helpers/interchange-reference.ts',
 		'tests/helpers/interchange-top-clip.ts',
 		'tests/helpers/libsndfile-rifx-fixture.ts',
+		'tests/helpers/matroska-audio-import-fixture.ts',
 		'tests/fixtures/aup4-native-rich.js',
 		'tests/fixtures/bwfmetaedit-cp1252-info.wav.base64',
 		'tests/fixtures/nyquist-archive/manifest.json.gz',

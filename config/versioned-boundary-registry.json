@@ -42,6 +42,10 @@
 		,
 		{ "path": "desktop/openfx-helper-v12-native-grant.ts", "kind": "helper-contract", "justification": "openfx-helper-v12-native-grant.ts is a native helper or OpenFX host grant revision used across the helper boundary." }
 		,
+		{ "path": "native/fdk-aac-tool/aac-lc-he-v1.patch", "kind": "upstream-contract", "justification": "Versioned patch to the pinned FDK AAC sources for the built-in LC and HE AAC encoder." }
+		,
+		{ "path": "native/framescaper-media-host/build/ffmpeg-aac-lc-he-v1.patch", "kind": "upstream-contract", "justification": "Versioned patch to the pinned Framescaper FFmpeg sources for AAC LC and HE profiles." }
+		,
 		{ "path": "native/framescaper-media-host/src/ffmpeg_selected_v20_adapter.cpp", "kind": "native-contract", "justification": "ffmpeg_selected_v20_adapter.cpp is a compiled native ABI or execution-plan boundary paired with its native callers." }
 		,
 		{ "path": "native/framescaper-media-host/src/ffmpeg_selected_v20_adapter.hpp", "kind": "native-contract", "justification": "ffmpeg_selected_v20_adapter.hpp is a compiled native ABI or execution-plan boundary paired with its native callers." }
