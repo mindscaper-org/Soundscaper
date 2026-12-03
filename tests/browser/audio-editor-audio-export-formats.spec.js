@@ -125,6 +125,22 @@ test.describe('audio exporter round trips', () => {
 		await expect(encoding.getByRole('button')).toContainText('32-bit PCM');
 	});
 
+	test('changing only the PCM header marks a saved export preset as edited', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'preset-header.wav' })]);
+		const dialog = await openExportDialog(page, editor);
+		await dialog.getByRole('button', { name: 'Save preset', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Save as new preset', exact: true }).click();
+		const naming = page.getByRole('dialog', { name: 'Save as new preset', exact: true });
+		await naming.getByRole('textbox', { name: 'Preset name', exact: true }).fill('Archive PCM');
+		await naming.getByRole('button', { name: 'Save preset', exact: true }).click();
+		const preset = dialog.getByRole('button', { name: /^Preset(?::|$)/u });
+		await expect(preset).toContainText('Archive PCM (custom)');
+		await expect(preset).not.toContainText('*');
+		await chooseExportFormat(page, dialog, 'AIFF');
+		await expect(preset).toContainText('Archive PCM (custom)*');
+	});
+
 	for (const [label, formatTag, bitDepth] of [
 		['8-bit unsigned PCM', 1, 8], ['32-bit PCM', 1, 32], ['64-bit Float', 3, 64],
 	]) {

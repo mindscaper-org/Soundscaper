@@ -286,6 +286,7 @@ export function normalizeExportDialogAudioSettings(
 	desktop: boolean,
 	inputChannelCount: unknown = 2,
 ): Readonly<Record<string, unknown>> {
+	if (settings.format === 'bw64') settings = normalizeBw64DialogSettings(settings);
 	if (settings.earLayout && (settings.mode !== 'mix' || settings.format === 'bw64' || String(settings.format).startsWith('video-'))) {
 		settings = Object.freeze({ ...settings, earLayout: '' });
 	}
@@ -375,6 +376,27 @@ export function normalizeExportDialogAudioSettings(
 		setChanged(patch, settings, 'compressionLevel', closestOption(
 			settings.compressionLevel, levels, format === 'flac' ? 5 : 2,
 		));
+	}
+	return Object.keys(patch).length > 0 ? Object.freeze({ ...settings, ...patch }) : settings;
+}
+
+function normalizeBw64DialogSettings(settings: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+	const patch: Record<string, unknown> = {};
+	setChanged(patch, settings, 'mode', 'mix');
+	setChanged(patch, settings, 'channelMapping', 'preserve');
+	setChanged(patch, settings, 'binaural', false);
+	const adm = settings.adm;
+	if (adm && typeof adm === 'object' && 'mode' in adm && adm.mode === 'passthrough') {
+		setChanged(patch, settings, 'range', 'project');
+		setChanged(patch, settings, 'masteringSequenceId', '');
+		setChanged(patch, settings, 'includeTail', false);
+		setChanged(patch, settings, 'renderAsLoop', false);
+		setChanged(patch, settings, 'dither', 'none');
+		const geometry = 'geometry' in adm ? adm.geometry : null;
+		if (geometry && typeof geometry === 'object' && 'sampleRate' in geometry && 'bitDepth' in geometry) {
+			setChanged(patch, settings, 'sampleRate', String(geometry.sampleRate));
+			setChanged(patch, settings, 'sampleFormat', `int${String(geometry.bitDepth)}`);
+		}
 	}
 	return Object.keys(patch).length > 0 ? Object.freeze({ ...settings, ...patch }) : settings;
 }

@@ -232,28 +232,16 @@ export function ExportDialog({
 	const setVideoDeliverySetting = (name, value) => setSettings((current) => changeVideoDeliveryDialogSetting(current, name, value));
 	const setFormat = (format, fromCodecMode = false) => setSettings((previous) => {
 		const current = restoreExportDialogWavePcm(previous, format);
-		const passthrough = format === 'bw64' && current.adm?.mode === 'passthrough';
 		return normalizeExportDialogAudioSettings({
 			...current,
 			format,
 			telephonyG711: fromCodecMode && exportDialogFormatValue(format) === UNCOMPRESSED_AUDIO_FORMAT,
 			deliveryTarget: '',
-			mode: format === 'bw64' ? 'mix' : current.mode,
-			range: passthrough ? 'project' : current.range,
-			sampleFormat: passthrough
-				? `int${current.adm.geometry.bitDepth}`
-				: exportDialogSampleFormatForHeader(format, current, desktop),
-			sampleRate: passthrough
-				? String(current.adm.geometry.sampleRate)
-				: format === 'ac3' ? '48000' : constrainExportDialogSampleRate(current.sampleRate, format, desktop),
+			sampleFormat: exportDialogSampleFormatForHeader(format, current, desktop),
+			sampleRate: format === 'ac3' ? '48000' : constrainExportDialogSampleRate(current.sampleRate, format, desktop),
 			bitRate: String(MEDIA_EXPORT_FORMATS[format]?.defaults.bitRate ?? current.bitRate),
 			compressionLevel: format === 'flac' ? '5' : format === 'wavpack' ? '2' : current.compressionLevel,
-			channelMapping: format === 'bw64'
-				? 'preserve'
-				: format === 'bwf' ? 'stereo' : current.channelMapping,
-			dither: passthrough ? 'none' : current.dither,
-			includeTail: passthrough ? false : current.includeTail,
-			binaural: format === 'bw64' ? false : current.binaural,
+			channelMapping: format === 'bwf' ? 'stereo' : current.channelMapping,
 		}, desktop, projectChannelCount);
 	});
 	const metadataAvailable = exportDialogMetadataAvailable(settings.format, desktop);
@@ -381,7 +369,8 @@ export function ExportDialog({
 					unsaved={Boolean(presetId) && (previewPresetSettings === null || !samePresetParams(
 						previewPresetSettings,
 						previewPresetSettingsFromPreset(presets.find((preset) => preset.id === presetId), {
-							desktop, projectSampleRate: snapshot.project?.sampleRate,
+							desktop, projectSampleRate: snapshot.project?.sampleRate, projectChannelCount,
+							currentFormat: settings.format, adm: settings.adm,
 						}),
 					))}
 					onError={(cause) => currentOperationOwner.current === operationOwner && setError(

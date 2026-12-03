@@ -9,6 +9,7 @@ import {
 	presetFormatFromDialog,
 	presetSettingsFromDialog,
 	previewPresetSettingsFromDialog,
+	previewPresetSettingsFromPreset,
 	runDeliveryPresetAction,
 } from '../src/common/editor/ui/export-preset-model.ts';
 import { createExportPlan } from '../src/common/editor/export.js';
@@ -21,6 +22,8 @@ import {
 	createExportDialogRequest,
 	isVideoExportDialogFormat,
 } from '../src/common/editor/ui/export-dialog-model.js';
+import { createExportPresetActions } from '../src/common/editor/ui/export-preset-actions.js';
+import { createExportDialogInitialSettings } from '../src/common/editor/ui/export-dialog-initial-settings.ts';
 
 const DIALOG = {
 	mode: 'mix',
@@ -64,6 +67,68 @@ test('applying a preset patches the dialog back to strings', () => {
 	assert.equal(patch.sampleRate, '44100', 'inputs need strings back');
 	assert.equal(patch.sampleFormat, 'int16');
 });
+
+test('switching a saved preset to another format marks it edited even when its options match', () => {
+	const preset = validateDeliveryPreset({
+		schemaVersion: 1, id: 'mpeg1', label: 'MPEG-1', kind: 'audio', format: 'mp2', settings: {},
+	});
+	assert.ok(previewPresetSettingsFromPreset(preset, { currentFormat: 'mp2' }));
+	assert.equal(previewPresetSettingsFromPreset(preset, { currentFormat: 'mp2-lsf' }), null);
+});
+
+test('a stale preset matches the supported options shown immediately after applying it', () => {
+	const preset = validateDeliveryPreset({
+		schemaVersion: 1, id: 'low-rate', label: 'Low rate', kind: 'audio', format: 'mp2-lsf',
+		settings: { sampleRate: 48_000, bitRate: 384, channelMapping: 'preserve' },
+	});
+	const options = { desktop: false, projectSampleRate: 48_000, projectChannelCount: 6 };
+	const applied = applyAudioPreset(preset, { ...createExportDialogInitialSettings({ sampleRate: 48_000 }) }, options);
+	assert.equal(applied.sampleRate, '24000');
+	assert.equal(applied.bitRate, '160');
+	assert.equal(applied.channelMapping, 'stereo');
+	assert.deepEqual(previewPresetSettingsFromPreset(preset, options), presetSettingsFromDialog(applied, 'audio'));
+});
+
+test('applying a BW64 preset carries its mandatory channel order and single-file mode into the dialog', () => {
+	const preset = validateDeliveryPreset({
+		schemaVersion: 1, id: 'bw64', label: 'Broadcast', kind: 'audio', format: 'bw64',
+		settings: { mode: 'stems', channelMapping: 'mono' },
+	});
+	const applied = applyAudioPreset(preset, { ...createExportDialogInitialSettings({ sampleRate: 48_000 }), range: 'selection' });
+	assert.equal(applied.mode, 'mix');
+	assert.equal(applied.channelMapping, 'preserve');
+	assert.equal(applied.range, 'selection');
+});
+
+test('applying an export preset on ADM passthrough keeps the read-only source geometry', () => {
+	const preset = validateDeliveryPreset({
+		schemaVersion: 1, id: 'bw64', label: 'Broadcast', kind: 'audio', format: 'bw64',
+		settings: { sampleRate: 44_100, sampleFormat: 'int16', includeTail: true, renderAsLoop: true, dither: 'triangular' },
+	});
+	const current = { ...createExportDialogInitialSettings({ sampleRate: 48_000 }), range: 'loop', masteringSequenceId: 'sequence',
+		adm: { mode: 'passthrough', geometry: { sampleRate: 96_000, bitDepth: 24 } } };
+	const applied = applyAudioPreset(preset, current);
+	assert.equal(applied.sampleRate, '96000');
+	assert.equal(applied.sampleFormat, 'int24');
+	assert.equal(applied.range, 'project');
+	assert.equal(applied.masteringSequenceId, '');
+	assert.equal(applied.includeTail, false);
+	assert.equal(applied.renderAsLoop, false);
+	assert.equal(applied.dither, 'none');
+});
+
+function applyAudioPreset(preset: ReturnType<typeof validateDeliveryPreset>, current: Record<string, unknown>, context = {
+	desktop: false, projectChannelCount: 2, projectSampleRate: 48_000,
+}): Record<string, unknown> {
+	let settings = current;
+	createExportPresetActions({
+		controller: { actions: { export: { presets: { apply: () => preset } } } }, settings,
+		presetId: '', presetName: '', presetKind: 'audio', ...context,
+		setSettings(update) { settings = update(settings) as Record<string, unknown>; },
+		setPresetId() {}, setPresetName() {},
+	}).onApply(preset.id);
+	return settings;
+}
 
 test('applying a preset resets omitted preset-owned defaults instead of retaining stale delivery settings', () => {
 	const audio = validateDeliveryPreset({

@@ -16,7 +16,7 @@ import {
 import { DEFAULT_VIDEO_DELIVERY_QUALITY } from '../video-delivery-quality.ts';
 import { DEFAULT_VIDEO_DELIVERY_AUDIO_LAYOUT } from '../video-delivery-audio-layout.ts';
 import { getMediaExportFormat } from '../media-export.js';
-import { exportDialogDefaultSampleFormat } from './export-dialog-audio-codec-options.ts';
+import { exportDialogDefaultSampleFormat, normalizeExportDialogAudioSettings } from './export-dialog-audio-codec-options.ts';
 import {
 	findPlatformDeliveryPreset,
 	resolvePlatformDeliveryAvailability,
@@ -133,10 +133,15 @@ export function previewPresetSettingsFromDialog(
 /** Compare the delivery a preset means, including its omitted defaults. */
 export function previewPresetSettingsFromPreset(
 	preset: DeliveryPreset | undefined,
-	context: Readonly<{ projectSampleRate?: unknown; desktop?: boolean }> = {},
+	context: Readonly<{ projectSampleRate?: unknown; projectChannelCount?: unknown; desktop?: boolean; currentFormat?: unknown; adm?: unknown }> = {},
 ): Readonly<Record<string, unknown>> | null {
-	if (!preset) return null;
-	try { return presetSettingsFromDialog(dialogSettingsFromPreset(preset, context), preset.kind); }
+	if (!preset || context.currentFormat !== undefined && context.currentFormat !== dialogFormatFromPreset(preset)) return null;
+	try {
+		const patch = dialogSettingsFromPreset(preset, context);
+		return presetSettingsFromDialog(preset.kind === 'audio'
+			? normalizeExportDialogAudioSettings({ ...patch, adm: context.adm }, context.desktop === true, context.projectChannelCount)
+			: patch, preset.kind);
+	}
 	catch { return null; }
 }
 
