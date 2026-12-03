@@ -197,6 +197,13 @@ lower-level breakpoint evaluator can represent them.
 
 ## Proxies and derived media
 
+Ordinary video import can use timing declared by a single identified AVC,
+HEVC, VP8, VP9, or AV1 track before trying a full decoder probe. The Matroska
+fast path requires a declared final picture duration, one visible picture per
+block, and the segment clock. Where the source provides insufficient timing
+evidence, the decoder probes still run in their existing order. The playback
+runtime admits the original codec and container independently of timing.
+
 Video import publishes the original, its exact timing asset, and any extracted
 playable PCM before starting disposable thumbnails and waveform analysis. The
 import busy claim ends at that publication, so editing does not wait for the

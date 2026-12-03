@@ -58,6 +58,18 @@ test('Matroska header reads include their short timing fields without separate b
 	assert.equal(timing?.finalFrameDurationTicks, 7n);
 });
 
+test('Matroska blocks with a hidden picture or a track clock adjustment need a decoder timing probe', async () => {
+	const tail = block(10, 'group', 7);
+	const cases = [
+		matroskaTimingFixture([block(0, 'simple', 0, 0x08), tail]),
+		matroskaTimingFixture([block(0, 'simple'), tail], [element([0x56, 0xaa], Uint8Array.of(1))]),
+	];
+	for (const fixture of cases) {
+		const timing = await demuxMatroskaVideoTiming(createVideoTimingDemuxReader(fixtureBlob(fixture)));
+		assert.equal(timing?.hasDeclaredPictureTiming, false);
+	}
+});
+
 function blobFor(fixture: Readonly<{
 	readonly file: Readonly<{ readonly buffer: Uint8Array; readonly mimeType: string }>;
 }>): Blob {
@@ -279,8 +291,8 @@ function matroskaTimingFixture(blocks: readonly Uint8Array[], trackFields: reado
 	);
 }
 
-function block(timestamp: number, kind: 'simple' | 'group', duration = 0): Uint8Array {
-	const payload = Uint8Array.of(0x81, timestamp >> 8 & 0xff, timestamp & 0xff, 0);
+function block(timestamp: number, kind: 'simple' | 'group', duration = 0, flags = 0): Uint8Array {
+	const payload = Uint8Array.of(0x81, timestamp >> 8 & 0xff, timestamp & 0xff, flags);
 	if (kind === 'simple') return element([0xa3], payload);
 	return element([0xa0], element([0xa1], payload), element([0x9b], Uint8Array.of(duration)));
 }

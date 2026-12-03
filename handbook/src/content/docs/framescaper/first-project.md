@@ -11,8 +11,11 @@ Choose **File → Import** and select a supported video. Imported video and its
 extracted audio enter the Project Bin as one media item and are normally placed
 on adjacent linked lanes.
 
-The original video is stored as project media. Posters and filmstrip thumbnails
-are disposable previews and can be regenerated.
+Use **File → Import** for MP4, MOV, WebM, or Matroska (`.mkv`) when your browser
+or desktop build can decode the source codec. The project keeps the encoded
+picture from the original. Posters and filmstrip thumbnails are disposable
+previews and can be regenerated. Use the legacy video commands when you need
+an editing copy for a codec the playback runtime cannot open.
 
 On desktop, choose **File > Import CineForm as MP4** to edit a CineForm MOV.
 This requires a compatible external FFmpeg installation, configured under

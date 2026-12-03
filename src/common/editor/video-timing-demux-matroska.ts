@@ -40,6 +40,7 @@ const CONTAINERS = new Set<number>([
 	ELEMENT.cluster, ELEMENT.blockGroup,
 ]);
 const TRACK_TYPE_VIDEO = 1n;
+const TRACK_CLOCK_ADJUSTMENTS = new Set([0x56aa, 0x2331_4f, 0x537f]);
 const NANOSECONDS_PER_SECOND = 1_000_000_000n;
 const MAXIMUM_LEAF_BYTES = 8;
 const HEADER_BYTES = 24;
@@ -65,14 +66,17 @@ interface ScanState {
 	pendingTrackNumber: bigint | null;
 	pendingTrackType: bigint | null;
 	pendingDefaultDurationNs: bigint | null;
+	pendingTrackClockAdjustment: boolean;
 	clusterTimecode: bigint;
 	pendingBlockDuration: bigint | null;
+	needsDecoderTiming: boolean;
 	readonly blocks: Block[];
 }
 
 interface MatroskaVideoTiming extends VideoTimingDemuxTrack {
 	readonly ticksPerTimecode: bigint;
 	readonly originTimecode: bigint;
+	readonly hasDeclaredPictureTiming: boolean;
 }
 
 /**
@@ -90,8 +94,10 @@ export async function demuxMatroskaVideoTiming(
 		pendingTrackNumber: null,
 		pendingTrackType: null,
 		pendingDefaultDurationNs: null,
+		pendingTrackClockAdjustment: false,
 		clusterTimecode: 0n,
 		pendingBlockDuration: null,
+		needsDecoderTiming: false,
 		blocks: [],
 	};
 	const complete = await scan(reader, 0, reader.byteLength, state, options.signal);
@@ -103,10 +109,10 @@ export async function demuxMatroskaVideoTiming(
 	));
 	const origin = ordered[0]!.ticks;
 	const last = ordered.at(-1)!;
-	const finalDurationNs = last.durationTicks !== null
+	const declaredDurationNs = last.durationTicks !== null
 		? last.durationTicks * state.timecodeScale
-		: state.videoDefaultDurationNs
-			?? (last.ticks - (ordered.at(-2)?.ticks ?? last.ticks)) * state.timecodeScale;
+		: state.videoDefaultDurationNs;
+	const finalDurationNs = declaredDurationNs ?? (last.ticks - (ordered.at(-2)?.ticks ?? last.ticks)) * state.timecodeScale;
 	if (finalDurationNs <= 0n) return null;
 	// Track default durations are in nanoseconds, even when block timestamps use milliseconds.
 	const tickNs = finalDurationNs % state.timecodeScale === 0n ? state.timecodeScale : 1n;
@@ -119,6 +125,7 @@ export async function demuxMatroskaVideoTiming(
 		timescale: Number(NANOSECONDS_PER_SECOND / tickNs),
 		ticksPerTimecode,
 		originTimecode: origin,
+		hasDeclaredPictureTiming: declaredDurationNs !== null && !state.needsDecoderTiming,
 		presentationTicks: Object.freeze(presentationTicks),
 		finalFrameDurationTicks: finalDurationNs / tickNs,
 	});
@@ -161,6 +168,7 @@ async function readElement(
 			state.pendingTrackNumber = null;
 			state.pendingTrackType = null;
 			state.pendingDefaultDurationNs = null;
+			state.pendingTrackClockAdjustment = false;
 		}
 		if (element.id === ELEMENT.blockGroup) state.pendingBlockDuration = null;
 		if (element.unknownSize) return true;
@@ -176,12 +184,14 @@ async function readElement(
 			&& state.pendingTrackType === TRACK_TYPE_VIDEO && state.pendingTrackNumber !== null) {
 			state.videoTrackNumber = state.pendingTrackNumber;
 			state.videoDefaultDurationNs = state.pendingDefaultDurationNs;
+			state.needsDecoderTiming ||= state.pendingTrackClockAdjustment;
 		}
 		return true;
 	}
 	if (element.id === ELEMENT.simpleBlock || element.id === ELEMENT.block) {
 		return readBlock(reader, element, state);
 	}
+	if (TRACK_CLOCK_ADJUSTMENTS.has(element.id)) state.pendingTrackClockAdjustment = true;
 	const length = element.end - element.body;
 	if (length > MAXIMUM_LEAF_BYTES) return true;
 	const bytes = element.prefix.length >= length ? element.prefix.subarray(0, length)
@@ -208,6 +218,9 @@ async function readBlock(
 	const track = readVariableInteger(header, 0, false);
 	if (track === null || track.length + 2 > header.byteLength) return true;
 	if (track.value !== state.videoTrackNumber) return true;
+	const flags = header[track.length + 2];
+	// An invisible or laced block does not establish one presented picture.
+	if (flags === undefined || (flags & 0x0e) !== 0) state.needsDecoderTiming = true;
 	const raw = Number(bigEndianUnsigned(header, track.length, track.length + 2));
 	// The block timecode is a signed 16-bit offset from its cluster's base.
 	const relative = BigInt(raw >= 0x8000 ? raw - 0x1_0000 : raw);
