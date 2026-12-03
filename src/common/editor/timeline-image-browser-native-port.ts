@@ -48,9 +48,15 @@ interface BrowserImageDecoderConstructor {
 type BrowserCanvas = OffscreenCanvas | HTMLCanvasElement;
 
 /** Open the browser's supported ImageDecoder, falling back to one static ImageBitmap. */
-export const openFramescaperBrowserNativeImageV1: OpenFramescaperBrowserNativeImageV1 = async (
-	request,
-): Promise<FramescaperBrowserNativeImageDecodeSessionV1> => {
+export const openFramescaperBrowserNativeImageV1: OpenFramescaperBrowserNativeImageV1 = request =>
+	openBrowserNativeImage(request, false);
+
+/** Selected image handoff joins a pending bitmap before retiring its owned resources. */
+export const openJoinedFramescaperBrowserNativeImageV1: OpenFramescaperBrowserNativeImageV1 = request =>
+	openBrowserNativeImage(request, true);
+
+async function openBrowserNativeImage(request: Parameters<OpenFramescaperBrowserNativeImageV1>[0],
+	joinBitmap: boolean): Promise<FramescaperBrowserNativeImageDecodeSessionV1> {
 	cancelled(request.signal);
 	assertBrowserNativeImageResources(request.bytes, request.format);
 	const Decoder = imageDecoderConstructor();
@@ -62,8 +68,8 @@ export const openFramescaperBrowserNativeImageV1: OpenFramescaperBrowserNativeIm
 	if (!singleGif && encodedImageIsAnimated(request.bytes, request.format)) {
 		throw new Error('This animated image requires an available browser animation decoder.');
 	}
-	return openStaticBitmap(request.bytes, request.mimeType, request.signal, singleGif?.firstFrameDurationMicroseconds ?? null);
-};
+	return openStaticBitmap(request.bytes, request.mimeType, request.signal, singleGif?.firstFrameDurationMicroseconds ?? null, joinBitmap);
+}
 
 async function openImageDecoder(
 	Decoder: BrowserImageDecoderConstructor,
@@ -148,17 +154,19 @@ async function openStaticBitmap(
 	mimeType: string,
 	signal: AbortSignal | undefined,
 	durationMicroseconds: number | null,
+	joinBitmap: boolean,
 ): Promise<FramescaperBrowserNativeImageDecodeSessionV1> {
 	if (typeof globalThis.createImageBitmap !== 'function') {
 		throw new Error('This browser has no supported native image decoder.');
 	}
-	// ImageBitmap has no cancellation method. Join the native decode so callers
-	// can release owned resources only after its result has been retired.
+	cancelled(signal);
+	const decode = () => globalThis.createImageBitmap(new Blob([bytes.slice()], { type: mimeType }), {
+		imageOrientation: 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'default',
+	});
 	let bitmap: ImageBitmap;
 	try {
-		bitmap = await globalThis.createImageBitmap(new Blob([bytes.slice()], { type: mimeType }), {
-			imageOrientation: 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'default',
-		});
+		// Native ImageBitmap work has no cancellation method.
+		bitmap = await (joinBitmap ? decode() : nativeImageOperation(decode, signal, () => undefined, value => value.close()));
 	} catch (error) {
 		cancelled(signal);
 		throw error;

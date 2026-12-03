@@ -6,7 +6,7 @@ import { readClosedDomainField as field, readClosedDomainRecord as record } from
 import { IMAGE_IMPORT_LIMITS } from '../../../common/imaging/image-import-admission.ts';
 import { readImageMetadataV1 } from '../../../common/editor/imaging/image-metadata-reader-v1.ts';
 import { normalizeEditableSourceForProfileV1, assertHandoffProfile, type HandoffProfile, type EditableSource } from './photo-image-handoff-model-kernel-v1.ts';
-import { openFramescaperBrowserNativeImageV1 } from '../../../common/editor/timeline-image-browser-native-port.ts';
+import { openJoinedFramescaperBrowserNativeImageV1 } from '../../../common/editor/timeline-image-browser-native-port.ts';
 import type { FramescaperBrowserNativeImageDecodeSessionV1, OpenFramescaperBrowserNativeImageV1 } from '../../../common/editor/timeline-image-native-decode-v1.ts';
 import { name } from '../../catalog/value-validation.ts';
 import { adaptPhotoImportMetadataV1, type PhotoImportMetadataV1 } from '../../import/metadata-adapter-v1.ts';
@@ -51,7 +51,7 @@ export async function preparePhotoFramescaperHandoffOriginalForProfileV1(profile
 	}
 	const originalBlob = Object.freeze(Reflect.apply(SLICE, body, [0, size, Reflect.apply(TYPE, body, [])]) as Blob);
 	const ports = record(dependencies, 'Photo handoff native ports', ['openImage'], []);
-	const native = Object.hasOwn(ports, 'openImage') ? field(ports, 'openImage', 'Photo handoff native ports') : openFramescaperBrowserNativeImageV1;
+	const native = Object.hasOwn(ports, 'openImage') ? field(ports, 'openImage', 'Photo handoff native ports') : openJoinedFramescaperBrowserNativeImageV1;
 	if (typeof native !== 'function') throw new TypeError('Photo handoff requires a native extraction port.');
 	const openImage: OpenFramescaperBrowserNativeImageV1 = request => Reflect.apply(native, dependencies, [request]) as ReturnType<OpenFramescaperBrowserNativeImageV1>;
 	const lifetime = new PhotoLibrarySessionLifetime(), deadline = new NativeController();
