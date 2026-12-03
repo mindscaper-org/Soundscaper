@@ -6,7 +6,6 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { decodeDedicatedAudioFile } from '../src/common/editor/browser-dedicated-audio-codec.ts';
 import { encodeAiff } from '../src/common/editor/aiff.js';
 import { encodeWav } from '../src/common/editor/wav.js';
 import { openG711WaveEncoder } from '../src/common/editor/legacy-audio/g711-wave-encoder.ts';
@@ -16,7 +15,9 @@ import { desktopAudioCodecTargetFor } from '../desktop/desktop-audio-codec-regis
 import { createDesktopAudioStreamService } from '../desktop/desktop-audio-stream-service.ts';
 import { loadSndfileRuntime, readSndfileIdentity } from '../desktop/sndfile-runtime.ts';
 import { decodeDesktopVox } from '../src/common/editor/desktop-vox-import.ts';
-import { validateStreamedAudioOutput } from '../src/common/editor/browser-streamed-audio-output-validation.ts';
+import { createDesktopAudioCodecRuntime } from '../src/common/editor/desktop-audio-codec-runtime.ts';
+import { importAndReopenAudio } from './helpers/audio-import-archive-custody.ts';
+import { openDesktopSndfileImport } from '../src/common/editor/desktop-sndfile-import.ts';
 
 test('Dialogic VOX admits an explicit clock and exactly two 16-bit samples per byte', () => {
 	const plan = { schemaVersion: 1, inputBytes: 3, maximumOutputBytes: 56, voxSampleRate: 6_000 };
@@ -29,11 +30,21 @@ test('Dialogic VOX admits an explicit clock and exactly two 16-bit samples per b
 	assert.throws(() => normalizeDesktopAudioStreamCommand({ type: 'begin-wma-decode', plan }));
 });
 
+test('automatic PCM decode reserves at most four output bytes per source byte plus its header', () => {
+	const plan = { schemaVersion: 1, inputBytes: 64, maximumOutputBytes: 276, pcmDecode: true };
+	assert.deepEqual(normalizeDesktopAudioStreamCommand({ type: 'begin-sndfile-decode', plan }), {
+		type: 'begin-sndfile-decode', plan,
+	});
+	assert.throws(() => normalizeDesktopAudioStreamCommand({ type: 'begin-wma-decode', plan }));
+	assert.throws(() => normalizeDesktopAudioStreamCommand({ type: 'begin-sndfile-decode', plan: { ...plan, maximumOutputBytes: 277 } }));
+});
+
 test('native sndfile manifest admits only the exact target and reviewed build version', () => {
-	const pin = { version: '1.2.2', protocol: 1, target: 'linux-x64', byteLength: 1024, sha256: 'a'.repeat(64) };
+	const pin = { version: '1.2.2', protocol: 2, target: 'linux-x64', byteLength: 1024, sha256: 'a'.repeat(64) };
 	const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 	assert.equal(readSndfileIdentity(bytes(pin), '/runtime', pin.target).executable, join('/runtime', 'sndfile', 'sndfile-tool'));
 	assert.throws(() => readSndfileIdentity(bytes(pin), '/runtime', 'linux-arm64'));
+	assert.throws(() => readSndfileIdentity(bytes({ ...pin, protocol: 1 }), '/runtime', pin.target));
 	assert.throws(() => readSndfileIdentity(bytes({ ...pin, sha256: 'b'.repeat(32) }), '/runtime', pin.target));
 });
 
@@ -60,9 +71,9 @@ test('a late native VOX lease is released after renderer cancellation', async ()
 });
 
 const executable = process.env.SOUNDSCAPER_TEST_SNDFILE_TOOL;
-test('native scratch decodes VOX, preserves PCM and G.711 bytes, and validates compressed exports', {
+test('native scratch decodes VOX and linear PCM and declines compressed audio', {
 	skip: executable ? false : 'Set SOUNDSCAPER_TEST_SNDFILE_TOOL to the native build output',
-}, async () => {
+}, async context => {
 	assert(executable);
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-sndfile-test-'));
 	const controller = new AbortController();
@@ -76,7 +87,7 @@ test('native scratch decodes VOX, preserves PCM and G.711 bytes, and validates c
 		await copyFile(executable, pinnedPath);
 		const binary = await readFile(pinnedPath);
 		await writeFile(join(root, 'sndfile-manifest.json'), JSON.stringify({
-			version: '1.2.2', protocol: 1, target,
+			version: '1.2.2', protocol: 2, target,
 			byteLength: binary.byteLength, sha256: createHash('sha256').update(binary).digest('hex'),
 		}));
 		const runtime = await loadSndfileRuntime({ target, desktopRoot: root, runtimeRoot });
@@ -101,10 +112,9 @@ test('native scratch decodes VOX, preserves PCM and G.711 bytes, and validates c
 			const buffer = await wav.arrayBuffer();
 			assert.deepEqual([...new Int16Array(buffer, 44)], [96, 576, -432, -288]);
 			const samples = Float32Array.from({ length: 65_536 }, (_, index) => (index - 32_768) / 32_768);
-			for (const pcmFormat of ['wav', 'aiff', 'g711-alaw', 'g711-mulaw'] as const) {
-				const companded = pcmFormat === 'g711-alaw' || pcmFormat === 'g711-mulaw';
-				const sampleRate = companded ? 8_000 : 48_000;
-				const bitDepth = companded ? 8 : 24;
+			for (const pcmFormat of ['wav', 'aiff'] as const) {
+				const sampleRate = 48_000;
+				const bitDepth = 24;
 				const frameCount = samples.length - Number(pcmFormat === 'aiff');
 				const pcm = new Uint8Array(samples.buffer, 0, frameCount * 4).slice();
 				const geometry = { schemaVersion: 1, pcmFormat, frameCount, sampleRate, bitDepth, channelCount: 1 } as const;
@@ -116,60 +126,78 @@ test('native scratch decodes VOX, preserves PCM and G.711 bytes, and validates c
 						async write(chunk) { chunks.push(chunk); },
 					}), true);
 				const actual = Buffer.concat(chunks);
-				if (companded) {
-					const encoder = openG711WaveEncoder({ format: pcmFormat, frameCount, sampleRate, channelCount: 1, bitrateKbps: 64 });
-					const reference: Uint8Array[] = [];
-					for (let offset = 0; offset < pcm.byteLength; offset += 65_536) {
-						const block = pcm.subarray(offset, offset + 65_536);
-						reference.push(encoder.write(block, block.byteLength / 4));
-					}
-					reference.push(encoder.finish());
-					assert.deepEqual(actual, Buffer.concat(reference));
-				} else {
-					const encode = pcmFormat === 'wav' ? encodeWav : encodeAiff;
-					const reference = encode([samples.subarray(0, frameCount)], { sampleRate, bitDepth: 24, dither: 'none' });
-					assert(reference instanceof Uint8Array);
-					assert.deepEqual(actual, Buffer.from(reference));
-				}
+				const encode = pcmFormat === 'wav' ? encodeWav : encodeAiff;
+				const expected = samples.subarray(0, frameCount);
+				const reference = encode([expected], { sampleRate, bitDepth, dither: 'none' });
+				assert(reference instanceof Uint8Array);
+				assert.deepEqual(actual, Buffer.from(reference));
+				const decoded = await openDesktopSndfileImport(new File([actual], `sample.${pcmFormat}`),
+					async command => await stream.command(owner, command), controller.signal);
+				assert(decoded);
+				try {
+					assert.equal(decoded.sampleRate, sampleRate);
+					assert.equal(decoded.channelCount, 1);
+					assert.equal(decoded.frameCount, frameCount);
+					const output = new Float32Array(frameCount);
+					let offset = 0;
+					await decoded.stream({ chunkFrames: 7001, onChunk([channel]) {
+						assert(channel);
+						output.set(channel, offset);
+						offset += channel.length;
+					} });
+					assert.equal(offset, frameCount);
+					assert.deepEqual(output, expected);
+				} finally { await decoded.dispose(); }
 			}
-		} finally { await stream.dispose(); }
+			const au = Buffer.alloc(32);
+			au.write('.snd');
+			for (const [index, value] of [24, 8, 3, 32_000, 2].entries()) au.writeUInt32BE(value, (index + 1) * 4);
+			for (const [index, value] of [-32768, 0, 16384, -8192].entries()) au.writeInt16BE(value, 24 + index * 2);
+			const decodedAu = await openDesktopSndfileImport(new File([au], 'stereo.au'),
+				async command => await stream.command(owner, command), controller.signal);
+			assert(decodedAu);
+			try {
+				assert.equal(decodedAu.mimeType, 'audio/basic');
+				assert.equal(decodedAu.sampleRate, 32_000);
+				assert.equal(decodedAu.channelCount, 2);
+				await decodedAu.stream({ chunkFrames: 2, onChunk(channels) {
+					assert.deepEqual(channels.map(channel => [...channel]), [[-1, 0.5], [0, -0.25]]);
+				} });
+			} finally { await decodedAu.dispose(); }
 
-		for (const request of [
-			{ format: 'flac', settings: { bitDepth: 24, compressionLevel: 5 } },
-			{ format: 'ogg-vorbis', settings: { quality: 6 } },
-			{ format: 'opus', settings: { bitrateKbps: 160, vbrMode: 1 } },
-		] as const) {
-			const scratch = await mkdtemp(join(root, 'encode-'));
-			const samples = Float32Array.from({ length: 1_003 * 2 }, (_, index) =>
-				index < 4 ? [-1, 1, -0.5 / 8388608, 0.5 / 8388608][index]! : 0.2 * Math.sin(index / 15));
-			const encodeInput = new Uint8Array(samples.buffer);
-			const plan = {
-				schemaVersion: 1, maximumOutputBytes: 65536, frameCount: 1_003,
-				tuple: { ...request, operation: 'audio-encode', sampleRate: 48_000, channelCount: 2 },
-			} as const;
-			const inputPath = join(scratch, 'input.pcm');
-			const outputPath = join(scratch, 'output.audio');
-			await writeFile(inputPath, encodeInput);
-			const outputSize = await runtime.execute({
-				schemaVersion: 1, type: 'audio-stream-job', plan, inputPath, outputPath,
-				inputSha256: createHash('sha256').update(encodeInput).digest('hex'),
-			}, controller.signal);
-			const result = await readFile(outputPath);
-			assert.equal(result.byteLength, outputSize);
-			await validateStreamedAudioOutput(new Blob([result]), {
-				...request, frameCount: plan.frameCount, sampleRate: 48_000, channelCount: 2,
+			const encoder = openG711WaveEncoder({ format: 'g711-alaw', frameCount: 2, sampleRate: 8_000, channelCount: 1, bitrateKbps: 64 });
+			const compressed = new Blob([Uint8Array.from(encoder.write(new Uint8Array(8), 2)), Uint8Array.from(encoder.finish())]);
+			assert.equal(await openDesktopSndfileImport(compressed, async command => await stream.command(owner, command), controller.signal), null);
+			assert.equal(await openDesktopSndfileImport(new Blob(['fLaCcompressed']), async () => {
+				throw new Error('FLAC should bypass libsndfile entirely.');
+			}, controller.signal), null);
+
+			const commands: string[] = [];
+			const codecRuntime = createDesktopAudioCodecRuntime({
+				capabilities: () => { throw new Error('PCM import has its own admission.'); },
+				execute: () => { throw new Error('PCM import uses the streaming bridge.'); },
+				cancel: () => false,
+				async stream(command) {
+					commands.push(command.type);
+					return await stream.command(owner, command);
+				},
 			});
-			if (request.format === 'flac') {
-				const decoded = await decodeDedicatedAudioFile({
-					format: 'flac', input: Uint8Array.from(result), maximumOutputBytes: encodeInput.byteLength,
-				}, { loadPayload: async (_format, url) => new Uint8Array(await readFile(url)) });
-				const expected = Float32Array.from(samples, sample => {
-					const scaled = sample * 8388608;
-					const quantized = Math.sign(scaled) * Math.floor(Math.abs(scaled) + 0.5);
-					return Math.max(-8388608, Math.min(8388607, quantized)) / 8388608;
+			const expected = new Float32Array(4800).fill(0.25);
+			const bw64 = encodeWav([expected], { container: 'bw64', sampleRate: 48_000, bitDepth: 16,
+				dither: false, bext: { description: 'Recorder original' }, markers: [{ sampleOffset: 1200, label: 'Sync' }],
+			});
+			type FixtureRuntime = NonNullable<Parameters<typeof importAndReopenAudio>[2]>['codecRuntime'];
+			const { channels, project } = await importAndReopenAudio(context,
+				new File([Uint8Array.from(bw64)], 'recorder.bw64', { type: 'audio/wav' }), {
+					desktop: true, codecRuntime: codecRuntime as unknown as FixtureRuntime,
 				});
-				assert.deepEqual(new Float32Array(decoded.interleaved.buffer), expected);
-			}
-		}
+			assert.deepEqual(channels, [expected]);
+			assert.equal(project.metadata.bext?.description, 'Recorder original');
+			assert.deepEqual(project.timelineAnnotations.map(marker => marker.name), ['Sync']);
+			assert.equal(commands[0], 'begin-sndfile-decode');
+			assert.equal(commands.at(-1), 'delete');
+			assert.equal(commands.filter(type => type === 'read').length, 2);
+
+		} finally { await stream.dispose(); }
 	} finally { await rm(root, { recursive: true, force: true }); }
 });

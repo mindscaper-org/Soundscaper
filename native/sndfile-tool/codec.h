@@ -5,9 +5,9 @@
 #include <sndfile.h>
 
 /* The caller owns destinations and supplies seek/write bounds via virtual I/O. */
-int scsnd_format(int profile, int bit_depth);
+int scsnd_is_linear_pcm(int format);
 SNDFILE *scsnd_encoder(SF_VIRTUAL_IO *io, void *output, int profile,
-    int sample_rate, int channels, int bit_depth, int setting);
+    int sample_rate, int channels, int bit_depth);
 SNDFILE *scsnd_vox_decoder(SF_VIRTUAL_IO *io, void *input, int sample_rate);
 
 #endif

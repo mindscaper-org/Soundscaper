@@ -21,7 +21,8 @@
 #endif
 
 enum { packet_frames = 16384, max_channels = 8 };
-enum { unsupported = 3, failed = 1 };
+enum { failed = 1, pcm_header_bytes = 20, import_max_channels = 32 };
+static const sf_count_t maximum_pcm_bytes = INT64_C(22118400000);
 static const sf_count_t maximum_bound = INT64_C(9007199254740991);
 
 typedef struct {
@@ -29,6 +30,7 @@ typedef struct {
     sf_count_t size;
     sf_count_t bound;
     int failed;
+    int bw64;
 } File;
 
 static sf_count_t size(void *user) { return ((File *)user)->size; }
@@ -63,6 +65,11 @@ static sf_count_t read_bytes(void *bytes, sf_count_t count, void *user)
     }
     const size_t result = fread(bytes, 1, (size_t)count, io->file);
     if (result != (size_t)count) io->failed = 1;
+    if (io->bw64 && position < 4) {
+        /* BW64 shares RF64's ds64 layout. Keep the original file and metadata untouched. */
+        const size_t overlap = (size_t)(4 - position);
+        memcpy(bytes, "RF64" + position, result < overlap ? result : overlap);
+    }
     return (sf_count_t)result;
 }
 
@@ -94,29 +101,19 @@ static int open_input(File *input, sf_count_t length, sf_count_t offset)
 }
 
 /* Keep the editor's asymmetric rounding before libsndfile packs the PCM. */
-static int quantized_sample(float value, int scale, int ties_away)
+static int quantized_sample(float value, int scale)
 {
     const double sample = !isfinite(value) ? 0.0 : value < -1.0 ? -1.0 : value > 1.0 ? 1.0 : value;
     const double scaled = sample * scale;
-    const int rounding = ties_away && scaled < 0 ? (int)ceil(scaled - 0.5) : (int)floor(scaled + 0.5);
+    const int rounding = (int)floor(scaled + 0.5);
     return rounding < scale ? rounding : scale - 1;
 }
 
-static void quantize_pcm(const float *pcm, int *quantized, size_t count, int bit_depth, int ties_away)
+static void quantize_pcm(const float *pcm, int *quantized, size_t count, int bit_depth)
 {
     const int scale = 1 << (bit_depth - 1);
     const int shift = 1 << (32 - bit_depth);
-    for (size_t i = 0; i < count; i++) quantized[i] = quantized_sample(pcm[i], scale, ties_away) * shift;
-}
-
-static void quantize_g711(const float *pcm, short *quantized, size_t count, int profile)
-{
-    for (size_t i = 0; i < count; i++) {
-        const int sample = quantized_sample(pcm[i], 32768, 0);
-        /* libsndfile's negative A-law lookup uses abs(sample), where the
-         * editor's signed shift uses abs(sample) - 1. Keep negative zero's code. */
-        quantized[i] = (short)(profile == 5 && sample < -1 ? sample + 1 : sample);
-    }
+    for (size_t i = 0; i < count; i++) quantized[i] = quantized_sample(pcm[i], scale) * shift;
 }
 
 static int restore_aiff_chunk_length(File *output, sf_count_t pcm_bytes)
@@ -129,7 +126,7 @@ static int restore_aiff_chunk_length(File *output, sf_count_t pcm_bytes)
     return seek(42, SEEK_SET, output) == 42 && write_bytes(header, sizeof(header), output) == sizeof(header);
 }
 
-static int encode(int profile, int rate, int channels, int bit_depth, int setting,
+static int encode(int profile, int rate, int channels, int bit_depth,
     sf_count_t frame_count, sf_count_t cap)
 {
     int result = failed;
@@ -138,44 +135,24 @@ static int encode(int profile, int rate, int channels, int bit_depth, int settin
     SNDFILE *encoder = NULL;
     float *pcm = NULL;
     int *quantized = NULL;
-    short *companded = NULL;
-    const int linear_pcm = profile == 1 || profile == 2;
-    const int flac = profile == 3;
-    const int g711 = profile == 5 || profile == 6;
     if (!open_input(&input, frame_count * channels * (sf_count_t)sizeof(float), 0)) goto cleanup;
     output.file = fopen("output.audio", "wbx");
     if (!output.file) goto cleanup;
-    encoder = scsnd_encoder(&io_methods, &output, profile, rate, channels, bit_depth, setting);
-    if (!encoder) { result = output.failed ? failed : unsupported; goto cleanup; }
+    encoder = scsnd_encoder(&io_methods, &output, profile, rate, channels, bit_depth);
+    if (!encoder) goto cleanup;
     pcm = malloc(packet_frames * channels * sizeof(float));
-    if (linear_pcm || flac) quantized = malloc(packet_frames * channels * sizeof(int));
-    if (g711) companded = malloc(packet_frames * channels * sizeof(short));
-    if (!pcm || ((linear_pcm || flac) && !quantized) || (g711 && !companded)) goto cleanup;
+    quantized = malloc(packet_frames * channels * sizeof(int));
+    if (!pcm || !quantized) goto cleanup;
     for (sf_count_t written = 0; written < frame_count;) {
         const sf_count_t frames = frame_count - written < packet_frames ? frame_count - written : packet_frames;
         const size_t samples = (size_t)frames * channels;
         if (fread(pcm, sizeof(float), samples, input.file) != samples) goto cleanup;
-        if (!linear_pcm && !g711) {
-            for (size_t i = 0; i < samples; i++) {
-                if (!isfinite(pcm[i])) goto cleanup;
-            }
-        }
-        sf_count_t encoded;
-        if (linear_pcm || flac) {
-            quantize_pcm(pcm, quantized, samples, bit_depth, flac);
-            encoded = sf_writef_int(encoder, quantized, frames);
-        } else if (g711) {
-            quantize_g711(pcm, companded, samples, profile);
-            encoded = sf_writef_short(encoder, companded, frames);
-        } else {
-            encoded = sf_writef_float(encoder, pcm, frames);
-        }
-        if (encoded != frames || output.failed) goto cleanup;
+        quantize_pcm(pcm, quantized, samples, bit_depth);
+        if (sf_writef_int(encoder, quantized, frames) != frames || output.failed) goto cleanup;
         written += frames;
     }
     result = 0;
 cleanup:
-    free(companded);
     free(quantized);
     free(pcm);
     if (encoder && sf_close(encoder) != 0) result = failed;
@@ -184,8 +161,7 @@ cleanup:
     }
     if (output.file && fclose(output.file) != 0) result = failed;
     if (input.file) fclose(input.file);
-    if (output.failed || output.size < 1) return result == unsupported && !output.failed ? unsupported : failed;
-    return result;
+    return output.failed || output.size < 1 ? failed : result;
 }
 
 static int decode_vox(int rate, sf_count_t bytes, sf_count_t cap)
@@ -200,7 +176,7 @@ static int decode_vox(int rate, sf_count_t bytes, sf_count_t cap)
     if (!decoder || input.failed) goto cleanup;
     output.file = fopen("output.audio", "wbx");
     if (!output.file) goto cleanup;
-    encoder = scsnd_encoder(&io_methods, &output, 1, rate, 1, 16, 0);
+    encoder = scsnd_encoder(&io_methods, &output, 1, rate, 1, 16);
     if (!encoder) goto cleanup;
     short pcm[packet_frames];
     const sf_count_t total = bytes * 2;
@@ -219,6 +195,63 @@ cleanup:
     return output.failed || output.size < 1 ? failed : result;
 }
 
+static void put_u32le(unsigned char *bytes, uint32_t value)
+{
+    for (int i = 0; i < 4; i++) bytes[i] = (unsigned char)(value >> (i * 8));
+}
+
+static int decode_pcm(sf_count_t bytes, sf_count_t cap)
+{
+    File input = {0};
+    File output = {.bound = cap};
+    SF_INFO info = {0};
+    SNDFILE *decoder = NULL;
+    float *pcm = NULL;
+    int result = failed;
+    if (!open_input(&input, bytes, 0)) goto cleanup;
+    unsigned char signature[12];
+    if (read_bytes(signature, sizeof(signature), &input) != sizeof(signature)
+        || seek(0, SEEK_SET, &input) < 0) goto cleanup;
+    input.bw64 = memcmp(signature, "BW64", 4) == 0 && memcmp(signature + 8, "WAVE", 4) == 0;
+    decoder = sf_open_virtual(&io_methods, SFM_READ, &info, &input);
+    output.file = fopen("output.audio", "wbx");
+    if (!output.file) goto cleanup;
+    if (!decoder || input.failed || !scsnd_is_linear_pcm(info.format)
+        || info.samplerate < 1 || info.channels < 1 || info.channels > import_max_channels
+        || info.frames < 1 || info.frames > (cap - pcm_header_bytes) / (info.channels * 4)) {
+        /* A declined source continues through the editor's existing import routes. */
+        const unsigned char declined = 0;
+        if (write_bytes(&declined, 1, &output) == 1) result = 0;
+        goto cleanup;
+    }
+    unsigned char header[pcm_header_bytes] = {'S', 'C', 'P', 'M'};
+    put_u32le(header + 4, (uint32_t)info.samplerate);
+    put_u32le(header + 8, (uint32_t)info.channels);
+    put_u32le(header + 12, (uint32_t)info.frames);
+    put_u32le(header + 16, (uint32_t)((uint64_t)info.frames >> 32));
+    if (write_bytes(header, sizeof(header), &output) != sizeof(header)) goto cleanup;
+    pcm = malloc(packet_frames * info.channels * sizeof(float));
+    if (!pcm) goto cleanup;
+    for (sf_count_t decoded = 0; decoded < info.frames;) {
+        const sf_count_t frames = info.frames - decoded < packet_frames ? info.frames - decoded : packet_frames;
+        const size_t count = (size_t)frames * info.channels;
+        if (sf_readf_float(decoder, pcm, frames) != frames || input.failed) goto cleanup;
+        for (size_t i = 0; i < count; i++) {
+            if (!isfinite(pcm[i])) pcm[i] = 0;
+        }
+        /* All maintained desktop targets are little-endian IEEE 754. */
+        if (write_bytes(pcm, count * sizeof(float), &output) != (sf_count_t)(count * sizeof(float))) goto cleanup;
+        decoded += frames;
+    }
+    result = 0;
+cleanup:
+    if (decoder && sf_close(decoder) != 0) result = failed;
+    if (output.file && fclose(output.file) != 0) result = failed;
+    free(pcm);
+    if (input.file) fclose(input.file);
+    return output.failed ? failed : result;
+}
+
 static sf_count_t integer(const char *text, sf_count_t maximum)
 {
     char *end = NULL;
@@ -232,7 +265,7 @@ static sf_count_t integer(const char *text, sf_count_t maximum)
 int main(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "version") == 0) {
-        printf("soundscaper-sndfile-tool 1 %s\n", sf_version_string());
+        printf("soundscaper-sndfile-tool 2 %s\n", sf_version_string());
         return 0;
     }
     if (argc == 5 && strcmp(argv[1], "vox") == 0) {
@@ -242,17 +275,22 @@ int main(int argc, char **argv)
         if (rate < 1000 || bytes < 1 || cap < 44 || bytes > (cap - 44) / 4) return failed;
         return decode_vox(rate, bytes, cap);
     }
-    if (argc == 9 && strcmp(argv[1], "encode") == 0) {
-        const int profile = (int)integer(argv[2], 7);
+    if (argc == 4 && strcmp(argv[1], "decode") == 0) {
+        const sf_count_t bytes = integer(argv[2], maximum_pcm_bytes);
+        const sf_count_t cap = integer(argv[3], maximum_pcm_bytes + pcm_header_bytes);
+        if (bytes < 12 || cap < pcm_header_bytes + 4 || cap > bytes * 4 + pcm_header_bytes) return failed;
+        return decode_pcm(bytes, cap);
+    }
+    if (argc == 8 && strcmp(argv[1], "encode") == 0) {
+        const int profile = (int)integer(argv[2], 2);
         const int rate = (int)integer(argv[3], 192000);
         const int channels = (int)integer(argv[4], max_channels);
         const int bit_depth = (int)integer(argv[5], 24);
-        const int setting = (int)integer(argv[6], 256);
-        const sf_count_t frames = integer(argv[7], (sf_count_t)rate * 3600);
-        const sf_count_t cap = integer(argv[8], maximum_bound);
-        if (profile < 1 || rate < 8000 || channels < 1 || bit_depth < 0
-            || setting < 0 || frames < 1 || cap < 1) return failed;
-        return encode(profile, rate, channels, bit_depth, setting, frames, cap);
+        const sf_count_t frames = integer(argv[6], (sf_count_t)rate * 3600);
+        const sf_count_t cap = integer(argv[7], maximum_bound);
+        if (profile < 1 || rate < 8000 || channels < 1 || (bit_depth != 16 && bit_depth != 24)
+            || frames < 1 || cap < 1) return failed;
+        return encode(profile, rate, channels, bit_depth, frames, cap);
     }
     return failed;
 }

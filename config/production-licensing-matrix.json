@@ -914,7 +914,7 @@
 		"firstPartyPcm": {
 			"status": "existing-application-code",
 			"containers": ["wav", "bwf", "bw64", "aiff"],
-			"libsndfile": "native-helper-for-plain-offline-pcm"
+			"libsndfile": "native-helper-for-pcm-import-and-plain-offline-export"
 		},
 		"operatingSystemProvider": {
 			"sourceStatus": "implemented-isolated-target-native-build-exact-source-inspection-output-validation-and-live-canaries",

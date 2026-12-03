@@ -235,7 +235,7 @@ test('runtime provenance entries and distribution checks fail closed without cla
 		assert.equal(provider.verification, 'exact-reviewed-slice-no-patent-clearance', id);
 	}
 	assert.deepEqual(codecPolicy.firstPartyPcm.containers, ['wav', 'bwf', 'bw64', 'aiff']);
-	assert.equal(codecPolicy.firstPartyPcm.libsndfile, 'native-helper-for-plain-offline-pcm');
+	assert.equal(codecPolicy.firstPartyPcm.libsndfile, 'native-helper-for-pcm-import-and-plain-offline-export');
 	assert.deepEqual(codecPolicy.nativeSndfile, {
 		version: '1.2.2',
 		license: 'LGPL-2.1-or-later',

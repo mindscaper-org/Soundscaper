@@ -23,7 +23,7 @@ import {
 import { createImportResultWithWarnings } from './import-result-warnings.ts';
 import { inspectDecodedAudioSampleRate } from '../../../audio-file-metadata.js';
 import { streamAiffBlobPcm } from '../../../aiff-pcm-chunk-reader.ts';
-import { inspectDesktopStandalonePcm } from './desktop-standalone-pcm-import.ts';
+import { openDesktopStandalonePcm, inspectDesktopStandalonePcm } from './desktop-standalone-pcm-import.ts';
 import { createIncrementalPcmImporter } from './incremental-wav-import-service.ts';
 import { persistDecodedAudioImport } from './decoded-audio-import-persistence.ts';
 import { createLegacyAudacityProjectImport } from './legacy-audacity-project-import.ts';
@@ -374,20 +374,23 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		const wavMetadata = prepareWavImportMetadata(wavDescriptor, attributedImportOptions);
 		const requireChunkStream = Boolean(wavDescriptor
 			&& isAudioEditorEngineSupported?.() === false);
+		const desktopPcmDescriptor = await inspectDesktopStandalonePcm(file, ffmpeg, wavDescriptor);
+		assertImportProjectCurrent();
+		const nativePcm = await openDesktopStandalonePcm(file, ffmpeg, desktopPcmDescriptor, attributedImportOptions.signal);
+		if (nativePcm || desktopPcmDescriptor) {
+			try {
+				const descriptor = desktopPcmDescriptor ?? nativePcm;
+				const metadata = !desktopPcmDescriptor || desktopPcmDescriptor === wavDescriptor
+					? wavMetadata : prepareWavImportMetadata(desktopPcmDescriptor, attributedImportOptions);
+				return await importIncrementalPcm(file, descriptor, metadata.importOptions, metadata, {
+					requireChunkStream: true,
+				}, importOwnership, nativePcm ?? undefined);
+			} finally { await nativePcm?.dispose(); }
+		}
 		if (wavSignature === 'RF64' || wavSignature === 'BW64') {
 			if (!wavDescriptor) throw new Error(`The ${wavSignature} WAV file could not be inspected incrementally.`);
 			return importIncrementalPcm(file, wavDescriptor, wavMetadata.importOptions, wavMetadata,
 				{ requireChunkStream }, importOwnership);
-		}
-		const desktopPcmDescriptor = await inspectDesktopStandalonePcm(file, ffmpeg, wavDescriptor);
-		assertImportProjectCurrent();
-		if (desktopPcmDescriptor) {
-			const pcmMetadata = desktopPcmDescriptor === wavDescriptor
-				? wavMetadata
-				: prepareWavImportMetadata(desktopPcmDescriptor, attributedImportOptions);
-			return importIncrementalPcm(file, desktopPcmDescriptor, pcmMetadata.importOptions, pcmMetadata, {
-				requireChunkStream: true,
-			}, importOwnership);
 		}
 		// Stream every PCM WAV: Web Audio decoding resamples to the output rate
 		// and folds channels above stereo, making source identity depend on size.

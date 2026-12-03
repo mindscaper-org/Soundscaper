@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, unlink } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { readBoundedRegularFile } from './bounded-regular-file.ts';
@@ -14,7 +14,7 @@ import type { DesktopAudioStreamJob } from './desktop-audio-stream-service.ts';
 export const SNDFILE_RUNTIME_DIR = 'sndfile';
 export const SNDFILE_VERSION = '1.2.2';
 export const SNDFILE_MANIFEST = 'sndfile-manifest.json';
-const TOOL_PROTOCOL = 1;
+export const SNDFILE_TOOL_PROTOCOL = 2;
 const run = promisify(execFile);
 type Identity = Readonly<{ executable: string; sha256: string; byteLength: number }>;
 
@@ -25,7 +25,7 @@ export function readSndfileIdentity(bytes: Uint8Array, runtimeRoot: string, targ
 		throw new TypeError('The desktop libsndfile manifest is invalid.');
 	}
 	const { version, protocol, target: pinnedTarget, sha256, byteLength } = pin as Readonly<Record<string, unknown>>;
-	if (version !== SNDFILE_VERSION || protocol !== TOOL_PROTOCOL || pinnedTarget !== target
+	if (version !== SNDFILE_VERSION || protocol !== SNDFILE_TOOL_PROTOCOL || pinnedTarget !== target
 		|| typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(sha256)
 		|| typeof byteLength !== 'number' || !Number.isSafeInteger(byteLength)
 		|| byteLength < 1 || byteLength > 12 * 1024 * 1024) {
@@ -48,26 +48,11 @@ function command(plan: DesktopAudioTransferPlan): readonly string[] | null {
 		return ['vox', String(plan.voxSampleRate), String(plan.inputBytes), String(plan.maximumOutputBytes)];
 	}
 	if ('pcmFormat' in plan) {
-		const profile = { wav: '1', aiff: '2', 'g711-alaw': '5', 'g711-mulaw': '6' }[plan.pcmFormat];
-		return ['encode', profile, String(plan.sampleRate), String(plan.channelCount), String(plan.bitDepth), '0',
+		const profile = plan.pcmFormat === 'wav' ? '1' : '2';
+		return ['encode', profile, String(plan.sampleRate), String(plan.channelCount), String(plan.bitDepth),
 			String(plan.frameCount), String(plan.maximumOutputBytes)];
 	}
-	if (!('tuple' in plan)) return null;
-	const { sampleRate, channelCount, format } = plan.tuple;
-	if (format === 'flac' && 'compressionLevel' in plan.tuple.settings && 'bitDepth' in plan.tuple.settings
-		&& plan.tuple.settings.bitDepth === 24 && plan.tuple.settings.compressionLevel <= 8) {
-		return ['encode', '3', String(sampleRate), String(channelCount), '24',
-			String(plan.tuple.settings.compressionLevel), String(plan.frameCount), String(plan.maximumOutputBytes)];
-	}
-	if (format === 'ogg-vorbis' && 'quality' in plan.tuple.settings && channelCount <= 2) {
-		return ['encode', '4', String(sampleRate), String(channelCount), '0',
-			String(plan.tuple.settings.quality), String(plan.frameCount), String(plan.maximumOutputBytes)];
-	}
-	if (format === 'opus' && 'vbrMode' in plan.tuple.settings && plan.tuple.settings.vbrMode === 1
-		&& sampleRate === 48_000 && channelCount <= 2) {
-		return ['encode', '7', String(sampleRate), String(channelCount), '0',
-			String(plan.tuple.settings.bitrateKbps), String(plan.frameCount), String(plan.maximumOutputBytes)];
-	}
+	if ('pcmDecode' in plan) return ['decode', String(plan.inputBytes), String(plan.maximumOutputBytes)];
 	return null;
 }
 
@@ -113,10 +98,6 @@ export async function loadSndfileRuntime(options: Readonly<{
 				await closed;
 				signal.throwIfAborted();
 				await verifySndfileExecutable(identity);
-				if ('tuple' in plan && error instanceof Error && 'code' in error && error.code === 3) {
-					await unlink(job.outputPath);
-					return null;
-				}
 				throw new Error('The desktop libsndfile codec failed.', { cause: error });
 			}
 			await verifySndfileExecutable(identity);

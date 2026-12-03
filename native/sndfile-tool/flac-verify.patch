@@ -1,9 +1,0 @@
-diff --git a/src/flac.c b/src/flac.c
---- a/src/flac.c
-+++ b/src/flac.c
-@@ -821 +821,4 @@ flac_enc_init (SF_PRIVATE *psf)
--	if (! FLAC__stream_encoder_set_channels (pflac->fse, psf->sf.channels))
-+	if (! FLAC__stream_encoder_set_verify (pflac->fse, 1))
-+		return SFE_FLAC_INIT_DECODER ;
-+
-+	if (! FLAC__stream_encoder_set_channels (pflac->fse, psf->sf.channels))

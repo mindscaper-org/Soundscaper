@@ -111,11 +111,11 @@ export async function registerDesktopAudioCodecs(options) {
 			return aac?.supportsEncode(tuple.sampleRate, tuple.channelCount) === true;
 		},
 		async execute(job, signal, onProgress) {
-			if ('voxSampleRate' in job.plan || 'pcmFormat' in job.plan || ['flac', 'ogg-vorbis', 'opus'].includes(job.plan.tuple?.format)) {
+			if ('voxSampleRate' in job.plan || 'pcmFormat' in job.plan || 'pcmDecode' in job.plan) {
 				const runtime = await getSndfile();
 				const output = runtime && await runtime.execute(job, signal);
 				if (output !== null) return output;
-				if (!('tuple' in job.plan)) throw new Error('The native libsndfile codec is unavailable.');
+				throw new Error('The native libsndfile codec is unavailable.');
 			}
 			if (!['aac-m4a', 'he-aac-m4a'].includes(job.plan.tuple?.format)) return runBundledStream(job, signal, onProgress);
 			const aac = await fdk();

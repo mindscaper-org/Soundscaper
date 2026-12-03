@@ -306,9 +306,9 @@ service, then user-installed external FFmpeg. That order is a selection policy,
 not a general availability, legal, or performance claim. The specialized
 first-party WAV/BWF/BW64 and AIFF PCM paths remain ordinary application code.
 The standalone desktop libsndfile 1.2.2 helper is distributed with the upstream
-LGPL-2.1-or-later license, the pinned library archives, frontend sources and
-reviewed patches in `licenses/sndfile/`. The helper admits explicit codec
-profiles and raw Dialogic VOX decode through the desktop audio scratch service.
+LGPL-2.1-or-later license, the pinned library archive, frontend source, and WAV cue label
+patch in `licenses/sndfile/`. The desktop audio scratch service admits linear
+PCM import and export profiles and explicit Dialogic VOX decode.
 
 Ten exact compressed-audio WebAssembly providers are supported on Linux x64,
 Linux ARM64, macOS ARM64, Windows x64, and Windows ARM64, never macOS x64:
