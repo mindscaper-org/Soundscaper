@@ -30,6 +30,7 @@ test('Tab and Shift+Tab traverse every split image on one picture track', async 
 	await (await chooser).setFiles({ name: 'poster.png', mimeType: 'image/png', buffer: createPngFixture(16) });
 	const clips = editor.getByRole('group', { name: 'Image clip: poster', exact: true });
 	await expect(clips).toHaveCount(1);
+	await expect(editor).not.toHaveAttribute('data-edit-block-reason', /.+/u);
 	const splitTool = editor.getByRole('button', { name: 'Split tool', exact: true });
 	await splitTool.click();
 	await clickClipInterior(page, clips, 0.5);
