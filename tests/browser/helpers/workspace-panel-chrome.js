@@ -36,6 +36,8 @@ export async function openWorkspacePanelMenu(editor, panelId) {
 	await button.press('Shift+F10');
 	const menu = workspacePanelMenu(editor);
 	await expect(menu).toBeVisible();
+	const firstAction = menu.locator(':scope > :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):not([aria-disabled="true"])').first();
+	await expect(firstAction).toBeFocused();
 	return menu;
 }
 
