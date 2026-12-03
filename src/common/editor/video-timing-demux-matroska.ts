@@ -67,6 +67,7 @@ interface ScanState {
 	pendingTrackType: bigint | null;
 	pendingDefaultDurationNs: bigint | null;
 	pendingTrackClockAdjustment: boolean;
+	clusterFirstBlock: number;
 	clusterTimecode: bigint;
 	pendingBlockDuration: bigint | null;
 	needsDecoderTiming: boolean;
@@ -77,6 +78,7 @@ interface MatroskaVideoTiming extends VideoTimingDemuxTrack {
 	readonly ticksPerTimecode: bigint;
 	readonly originTimecode: bigint;
 	readonly hasDeclaredPictureTiming: boolean;
+	readonly needsDecoderTiming: boolean;
 }
 
 /**
@@ -95,6 +97,7 @@ export async function demuxMatroskaVideoTiming(
 		pendingTrackType: null,
 		pendingDefaultDurationNs: null,
 		pendingTrackClockAdjustment: false,
+		clusterFirstBlock: 0,
 		clusterTimecode: 0n,
 		pendingBlockDuration: null,
 		needsDecoderTiming: false,
@@ -102,7 +105,7 @@ export async function demuxMatroskaVideoTiming(
 	};
 	const complete = await scan(reader, 0, reader.byteLength, state, options.signal);
 	if (!complete || state.blocks.length === 0) return null;
-	if (state.timecodeScale <= 0n || NANOSECONDS_PER_SECOND % state.timecodeScale !== 0n) return null;
+	if (state.timecodeScale <= 0n) return null;
 
 	const ordered = [...state.blocks].sort((left, right) => (
 		left.ticks < right.ticks ? -1 : left.ticks > right.ticks ? 1 : 0
@@ -115,7 +118,8 @@ export async function demuxMatroskaVideoTiming(
 	const finalDurationNs = declaredDurationNs ?? (last.ticks - (ordered.at(-2)?.ticks ?? last.ticks)) * state.timecodeScale;
 	if (finalDurationNs <= 0n) return null;
 	// Track default durations are in nanoseconds, even when block timestamps use milliseconds.
-	const tickNs = finalDurationNs % state.timecodeScale === 0n ? state.timecodeScale : 1n;
+	const tickNs = NANOSECONDS_PER_SECOND % state.timecodeScale === 0n
+		&& finalDurationNs % state.timecodeScale === 0n ? state.timecodeScale : 1n;
 	const ticksPerTimecode = state.timecodeScale / tickNs;
 	const presentationTicks = ordered.map((block) => (block.ticks - origin) * ticksPerTimecode);
 	for (let index = 1; index < presentationTicks.length; index += 1) {
@@ -126,6 +130,7 @@ export async function demuxMatroskaVideoTiming(
 		ticksPerTimecode,
 		originTimecode: origin,
 		hasDeclaredPictureTiming: declaredDurationNs !== null && !state.needsDecoderTiming,
+		needsDecoderTiming: state.needsDecoderTiming,
 		presentationTicks: Object.freeze(presentationTicks),
 		finalFrameDurationTicks: finalDurationNs / tickNs,
 	});
@@ -170,6 +175,10 @@ async function readElement(
 			state.pendingDefaultDurationNs = null;
 			state.pendingTrackClockAdjustment = false;
 		}
+		if (element.id === ELEMENT.cluster) {
+			state.clusterFirstBlock = state.blocks.length;
+			state.clusterTimecode = 0n;
+		}
 		if (element.id === ELEMENT.blockGroup) state.pendingBlockDuration = null;
 		if (element.unknownSize) return true;
 		if (!await scan(reader, element.body, element.end, state, signal)) return false;
@@ -191,7 +200,6 @@ async function readElement(
 	if (element.id === ELEMENT.simpleBlock || element.id === ELEMENT.block) {
 		return readBlock(reader, element, state);
 	}
-	if (TRACK_CLOCK_ADJUSTMENTS.has(element.id)) state.pendingTrackClockAdjustment = true;
 	const length = element.end - element.body;
 	if (length > MAXIMUM_LEAF_BYTES) return true;
 	const bytes = element.prefix.length >= length ? element.prefix.subarray(0, length)
@@ -201,8 +209,22 @@ async function readElement(
 	else if (element.id === ELEMENT.trackNumber) state.pendingTrackNumber = value;
 	else if (element.id === ELEMENT.trackType) state.pendingTrackType = value;
 	else if (element.id === ELEMENT.defaultDuration) state.pendingDefaultDurationNs = value;
-	else if (element.id === ELEMENT.clusterTimecode) state.clusterTimecode = value;
+	else if (element.id === ELEMENT.clusterTimecode) {
+		const shift = value - state.clusterTimecode;
+		for (let index = state.clusterFirstBlock; index < state.blocks.length; index += 1) {
+			const block = state.blocks[index]!;
+			state.blocks[index] = Object.freeze({ ...block, ticks: block.ticks + shift });
+		}
+		state.clusterTimecode = value;
+	}
 	else if (element.id === ELEMENT.blockDuration) state.pendingBlockDuration = value;
+	else if (TRACK_CLOCK_ADJUSTMENTS.has(element.id)) {
+		// TrackTimestampScale stores a float. CodecDelay and TrackOffset store integers.
+		const isDefault = element.id === 0x2331_4f
+			? (length === 4 && value === 0x3f80_0000n) || (length === 8 && value === 0x3ff0_0000_0000_0000n)
+			: value === 0n;
+		state.pendingTrackClockAdjustment ||= !isDefault;
+	}
 	return true;
 }
 

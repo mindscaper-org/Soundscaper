@@ -70,6 +70,47 @@ test('Matroska blocks with a hidden picture or a track clock adjustment need a d
 	}
 });
 
+test('Matroska preserves exact packet durations for a timestamp scale that does not divide a second', async () => {
+	const info = element([0x15, 0x49, 0xa9, 0x66], element([0x2a, 0xd7, 0xb1], Uint8Array.of(0x2e, 0xe0)));
+	const fixture = bytes(info, matroskaTimingFixture([block(0, 'simple'), block(10, 'group', 7)]));
+	const timing = await demuxMatroskaVideoTiming(createVideoTimingDemuxReader(fixtureBlob(fixture)));
+	assert.equal(timing?.timescale, 1_000_000_000);
+	assert.deepEqual(timing?.presentationTicks, [0n, 120_000n]);
+	assert.equal(timing?.finalFrameDurationTicks, 84_000n);
+});
+
+test('Matroska uses its own cluster timestamp for blocks listed before it', async () => {
+	const fixture = bytes(matroskaTimingFixture([block(0, 'simple')]),
+		element([0x1f, 0x43, 0xb6, 0x75], block(2, 'group', 7), element([0xe7], Uint8Array.of(100))));
+	const timing = await demuxMatroskaVideoTiming(createVideoTimingDemuxReader(fixtureBlob(fixture)));
+	assert.deepEqual(timing?.presentationTicks, [0n, 102n]);
+	assert.equal(timing?.finalFrameDurationTicks, 7n);
+});
+
+test('explicit default Matroska track clocks still admit the direct timing probe', async () => {
+	const fixture = matroskaTimingFixture([block(0, 'simple'), block(10, 'group', 7)], [
+		element([0x56, 0xaa], Uint8Array.of(0)),
+		element([0x23, 0x31, 0x4f], Uint8Array.of(0x3f, 0x80, 0, 0)),
+		element([0x53, 0x7f], Uint8Array.of(0)),
+	]);
+	const timing = await demuxMatroskaVideoTiming(createVideoTimingDemuxReader(fixtureBlob(fixture)));
+	assert.equal(timing?.hasDeclaredPictureTiming, true);
+});
+
+test('the Matroska timing probe does not substitute packet starts for laced, hidden, or clock-adjusted pictures', async () => {
+	const tail = block(10, 'group', 7);
+	const cases = [
+		matroskaTimingFixture([block(0, 'simple', 0, 0x08), tail]),
+		matroskaTimingFixture([block(0, 'simple', 0, 0x02), tail]),
+		matroskaTimingFixture([block(0, 'simple'), tail], [element([0x56, 0xaa], Uint8Array.of(1))]),
+	];
+	const header = element([0x1a, 0x45, 0xdf, 0xa3], element([0x42, 0x82], new TextEncoder().encode('matroska')));
+	for (const fixture of cases) {
+		const file = fixtureBlob(bytes(header, element([0x18, 0x53, 0x80, 0x67], fixture)));
+		await assert.rejects(demuxVideoTiming(file), VideoTimingDemuxError);
+	}
+});
+
 function blobFor(fixture: Readonly<{
 	readonly file: Readonly<{ readonly buffer: Uint8Array; readonly mimeType: string }>;
 }>): Blob {

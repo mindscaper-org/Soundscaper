@@ -113,7 +113,8 @@ async function demuxContainer(
 ): Promise<ContainerTrack | null> {
 	const head = await reader.readAtMost(0, SNIFF_BYTES);
 	if (head.byteLength >= 4 && MATROSKA_MAGIC.every((byte, index) => head[index] === byte)) {
-		return demuxMatroskaVideoTiming(reader, { ...(signal ? { signal } : {}) });
+		const timing = await demuxMatroskaVideoTiming(reader, { ...(signal ? { signal } : {}) });
+		return timing?.needsDecoderTiming ? null : timing;
 	}
 	if (isIsobmffHeader(head)) {
 		return demuxIsobmffVideoTiming(reader, { ...(signal ? { signal } : {}) });
