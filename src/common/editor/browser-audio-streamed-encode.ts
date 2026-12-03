@@ -19,6 +19,7 @@ import { validateProfile } from './browser-dedicated-audio-profiles.ts';
 import { mp3CodecRateSettings, opusCodecRateSettings } from './media-export.js';
 import { streamFfmpegOutputFile, type FfmpegOutputSink } from './ffmpeg-output-stream.ts';
 import { validateStreamedAudioOutput } from './browser-streamed-audio-output-validation.ts';
+import type { SndfilePcmTransfer } from './desktop-sndfile-pcm-transfer.ts';
 import { confirmFileSizeWarning } from './controller/shared/file-size-warning.ts';
 
 interface StreamMedia {
@@ -33,6 +34,7 @@ interface StreamMedia {
 	readonly bitRate?: number;
 }
 interface StreamEncodeDependencies {
+	readonly encodeNativeG711?: (transfer: SndfilePcmTransfer) => Promise<boolean>;
 	readonly openSession?: (request: BrowserAudioEncodeStreamRequest, options: Readonly<{ signal?: AbortSignal }>) => Promise<BrowserAudioEncodeStreamSession>;
 	readonly createSink?: () => Promise<TemporaryFileSink>;
 	readonly validateOutput?: typeof validateStreamedAudioOutput;
@@ -135,7 +137,10 @@ export async function encodeBrowserAudioFileStreamed(
 				...media, frameCount: descriptor.frameCount, bitrate: media.bitRate! * 1000,
 				readPcm, write, ...(signal ? { signal } : {}),
 			});
-		} else {
+		} else if (!await dependencies.encodeNativeG711?.({
+			frameCount: descriptor.frameCount, sampleRate: media.sampleRate, channelCount: media.channelCount,
+			readPcm, write, assertCurrent, ...(signal ? { signal } : {}),
+		})) {
 			session = await (dependencies.openSession ?? openBrowserAudioEncodeStreamSession)({
 				format, frameCount: descriptor.frameCount, channelCount: media.channelCount, sampleRate: media.sampleRate,
 				settings: codecSettings(format, media),

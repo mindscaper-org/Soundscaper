@@ -218,6 +218,7 @@ const COPY_ENTRIES = Object.freeze([
 	["rawPcmFile","Raw PCM file"],
 	["rawPcmSampleFormat","Sample format"],
 	["rawPcmUint8","8-bit unsigned PCM"],
+	["rawVoxAdpcm","Dialogic VOX ADPCM"],
 	["rawPcmInt16","16-bit signed PCM"],
 	["rawPcmInt24","24-bit signed PCM"],
 	["rawPcmInt32","32-bit signed PCM"],

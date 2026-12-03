@@ -305,9 +305,10 @@ The desktop codec provider order is bundled implementation, operating-system
 service, then user-installed external FFmpeg. That order is a selection policy,
 not a general availability, legal, or performance claim. The specialized
 first-party WAV/BWF/BW64 and AIFF PCM paths remain ordinary application code.
-libsndfile is not bundled because those owners plus the direct libFLAC provider
-cover the admitted matrix without adding a redundant general-purpose file
-parser and its broader format surface.
+The standalone desktop libsndfile 1.2.2 helper is distributed with the upstream
+LGPL-2.1-or-later license, the pinned library archives, frontend sources and
+reviewed patches in `licenses/sndfile/`. The helper admits explicit codec
+profiles and raw Dialogic VOX decode through the desktop audio scratch service.
 
 Ten exact compressed-audio WebAssembly providers are supported on Linux x64,
 Linux ARM64, macOS ARM64, Windows x64, and Windows ARM64, never macOS x64:

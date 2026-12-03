@@ -19,6 +19,7 @@ import {
 	assertDesktopCodecPolicy,
 	auditDesktopFfmpegAbsence,
 } from './lib/desktop-codec-policy.mjs';
+import { assertStagedSndfile } from './lib/desktop-sndfile-staging.mjs';
 import { assertDesktopFdkAacFiles } from './lib/desktop-fdk-aac-staging.mjs';
 import { verifyDesktopOsAudioCodecNativePackageTree } from './lib/desktop-os-audio-codec-native-package-verification.mjs';
 import { verifyPackagedElectronAlternateFfmpeg } from './lib/electron-alternate-ffmpeg.mjs';
@@ -248,6 +249,10 @@ export async function auditPackagedDesktopCodecPolicy(context, dependencies = {}
 	if (typeof resourcesRoot !== 'string' || resourcesRoot.length === 0) {
 		throw new TypeError('Electron packaged resources directory is unavailable.');
 	}
+	await assertStagedSndfile({
+		receipt: stage.sndfile, runtimeRoot: resolve(resourcesRoot, 'runtime'), licenseRoot: resolve(resourcesRoot, 'licenses'),
+		manifestBytes: stage.sndfile && extractFile(resolve(resourcesRoot, 'app.asar'), 'desktop/sndfile-manifest.json'),
+	});
 	await assertDesktopFdkAacFiles({
 		receipt: stage.fdkAac, runtimeRoot: resolve(resourcesRoot, 'runtime'), licenseRoot: resolve(resourcesRoot, 'licenses'),
 		manifestBytes: stage.fdkAac && extractFile(resolve(resourcesRoot, 'app.asar'), 'desktop/fdk-aac-manifest.json'),

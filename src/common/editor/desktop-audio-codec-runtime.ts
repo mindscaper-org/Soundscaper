@@ -298,7 +298,10 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			try {
 				const signal = settings.signal ? AbortSignal.any([settings.signal, abort.signal]) : abort.signal;
 				const { encodeBrowserAudioFileStreamed } = await import('./browser-audio-streamed-encode.ts');
-				return await encodeBrowserAudioFileStreamed(file, canonical, { ...settings, signal }, CAPABILITIES);
+				const { desktopSndfileG711Encoder } = await import('./desktop-sndfile-g711.ts');
+				const encodeNativeG711 = desktopSndfileG711Encoder(canonical, bridge.stream);
+				return await encodeBrowserAudioFileStreamed(file, canonical, { ...settings, signal }, CAPABILITIES,
+					encodeNativeG711 ? { encodeNativeG711 } : {});
 			} finally { active.delete(id); }
 		}
 		const format = desktopFormat(canonical);

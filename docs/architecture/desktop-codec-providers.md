@@ -147,11 +147,21 @@ second audio option. The picture path produces H.264 with WebCodecs or with a
 verified picture-only external FFmpeg operation. Mediabunny muxes the picture
 and exact audio packets and records the presented audio interval in an edit list.
 
-The specialized first-party WAV/BWF/BW64 and AIFF PCM implementations remain
-the first choice for those containers. libsndfile is intentionally not added:
-the current direct libFLAC provider and specialized PCM container owners cover
-the admitted matrix without a redundant general-purpose file library or its
-additional format surface.
+Desktop uses the standalone libsndfile helper for Dialogic VOX import and
+eligible native file exports. Open **Tools > Import raw data**, select
+**Dialogic VOX ADPCM**, and set the recording's sample rate. The default is
+8 kHz, and 6 kHz recordings require that rate to be entered. The decoder takes
+headerless mono OKI ADPCM from the selected offset and passes signed 16-bit
+WAV to the ordinary importer with the original file attribution.
+
+The desktop streaming export path uses native libsndfile for 24-bit FLAC,
+mono or stereo Ogg Vorbis, and 48 kHz mono or stereo Ogg Opus with unconstrained
+VBR, plus mono 8 kHz G.711 A-law and μ-law WAV. Large offline stereo or mono 16- and 24-bit WAV and AIFF exports can use
+the same helper when the file plan contains plain PCM, with no dither or
+container metadata. The existing encoders cover other settings, including
+BWF and BW64 and realtime PCM. Desktop prepares the native helper for the
+target, verifies the source archives and executable, and ships its rebuild
+inputs in `licenses/sndfile/`. The browser uses the existing encoders.
 
 Every bundled payload has a pinned upstream archive or revision, license and
 notice closure, Emscripten 3.1.64 recipe, exact-byte staging audit, first-use

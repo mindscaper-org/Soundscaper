@@ -683,6 +683,13 @@ reactivation therefore remains blocked by the licensing matrix. The descriptor
 name is historical; neither it nor its referenced archives are copied into a
 browser bundle, desktop package, or desktop release set.
 
+## Standalone libsndfile 1.2.2 desktop codec
+
+The standalone desktop helper links libsndfile under LGPL-2.1-or-later with
+the BSD-licensed libogg, libFLAC, libvorbis, and libopus. Each desktop package
+includes the pinned upstream archives, frontend source, patches, and rebuild
+instructions in `licenses/sndfile/`. [Native libsndfile notice](native/sndfile-tool/NOTICE)
+
 ## Standalone FDK AAC 2.0.3 desktop codec
 
 Soundscaper and Framescaper desktop packages include a standalone executable

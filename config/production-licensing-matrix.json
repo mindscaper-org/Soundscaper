@@ -905,10 +905,16 @@
 			"cancellation": "kill-utility-process-and-await-exit-or-kill-deadline",
 			"residualLimit": "whole-buffer-copies-wasm-memory-rss-and-cpu-are-not-one-aggregate-reservation"
 		},
+		"nativeSndfile": {
+			"version": "1.2.2",
+			"license": "LGPL-2.1-or-later",
+			"correspondingSource": "licenses/sndfile/",
+			"evidence": ["native/sndfile-tool/NOTICE", "scripts/lib/desktop-sndfile-staging.mjs"]
+		},
 		"firstPartyPcm": {
 			"status": "existing-application-code",
 			"containers": ["wav", "bwf", "bw64", "aiff"],
-			"libsndfile": "not-bundled-redundant-for-current-admitted-matrix"
+			"libsndfile": "native-helper-for-plain-offline-pcm"
 		},
 		"operatingSystemProvider": {
 			"sourceStatus": "implemented-isolated-target-native-build-exact-source-inspection-output-validation-and-live-canaries",

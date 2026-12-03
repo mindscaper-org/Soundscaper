@@ -1,0 +1,11 @@
+diff --git a/src/ogg_opus.c b/src/ogg_opus.c
+--- a/src/ogg_opus.c
++++ b/src/ogg_opus.c
+@@ -719 +719,6 @@ ogg_opus_write_header (SF_PRIVATE *psf, int UNUSED (calc_length))
+-	/* TODO: Make configurable? */
++	/* Match the Soundscaper Ogg Opus export profile. */
++	error = opus_multistream_encoder_ctl (oopus->u.encode.state, OPUS_SET_SIGNAL (OPUS_SIGNAL_MUSIC)) ;
++	if (error != OPUS_OK)
++		return SFE_BAD_OPEN_FORMAT ;
++
++	/* TODO: Make configurable? */

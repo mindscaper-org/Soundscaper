@@ -124,6 +124,7 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/unicode-scalar-text.js',
 	'desktop/desktop-audio-stream-service.js',
 	'desktop/desktop-audio-stream-job-runner.js',
+	'desktop/sndfile-runtime.js',
 ]);
 
 const DESKTOP_EXTERNAL_FFMPEG_CONTROL_RUNTIME_FILES = Object.freeze([

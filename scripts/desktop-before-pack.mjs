@@ -17,6 +17,7 @@ import {
 	assertDesktopCodecPolicy,
 	auditDesktopFfmpegAbsence,
 } from './lib/desktop-codec-policy.mjs';
+import { assertStagedSndfile } from './lib/desktop-sndfile-staging.mjs';
 import { assertDesktopFdkAacFiles } from './lib/desktop-fdk-aac-staging.mjs';
 import { verifyDesktopOsAudioCodecNativePackageTree } from './lib/desktop-os-audio-codec-native-package-verification.mjs';
 import { verifyStagedYabridge } from './lib/yabridge-staging.mjs';
@@ -198,6 +199,10 @@ export async function auditStagedDesktopCodecPolicy({ repositoryRoot, stageManif
 	const stage = JSON.parse(await readFile(stageManifestPath, 'utf8'));
 	assertDesktopCodecPolicy(stage?.desktopCodecPolicy, 'The desktop stage codec policy');
 	const build = resolve(repositoryRoot, '.desktop-build');
+	await assertStagedSndfile({
+		receipt: stage.sndfile, runtimeRoot: resolve(build, 'runtime'), licenseRoot: resolve(build, 'licenses'),
+		manifestBytes: stage.sndfile && await readFile(resolve(build, 'app/desktop/sndfile-manifest.json')),
+	});
 	await assertDesktopFdkAacFiles({
 		receipt: stage.fdkAac, runtimeRoot: resolve(build, 'runtime'), licenseRoot: resolve(build, 'licenses'),
 		manifestBytes: stage.fdkAac && await readFile(resolve(build, 'app/desktop/fdk-aac-manifest.json')),

@@ -235,7 +235,13 @@ test('runtime provenance entries and distribution checks fail closed without cla
 		assert.equal(provider.verification, 'exact-reviewed-slice-no-patent-clearance', id);
 	}
 	assert.deepEqual(codecPolicy.firstPartyPcm.containers, ['wav', 'bwf', 'bw64', 'aiff']);
-	assert.match(codecPolicy.firstPartyPcm.libsndfile, /not-bundled-redundant/u);
+	assert.equal(codecPolicy.firstPartyPcm.libsndfile, 'native-helper-for-plain-offline-pcm');
+	assert.deepEqual(codecPolicy.nativeSndfile, {
+		version: '1.2.2',
+		license: 'LGPL-2.1-or-later',
+		correspondingSource: 'licenses/sndfile/',
+		evidence: ['native/sndfile-tool/NOTICE', 'scripts/lib/desktop-sndfile-staging.mjs'],
+	});
 	assert.equal(codecPolicy.operatingSystemProvider.payloadStatus,
 		'target-native-ci-build-required-mac-arm64-win-x64-win-arm64');
 	assert.equal(codecPolicy.operatingSystemProvider.payloadManifest,
