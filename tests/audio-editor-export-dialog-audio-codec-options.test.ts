@@ -84,6 +84,20 @@ test('desktop dialog audio choices stay inside the main-process contract', () =>
 	assert.deepEqual(exportDialogCompressionLevels('wavpack', false), [2]);
 });
 
+test('legacy exports keep the custom channel editor reachable before the matrix is ready', () => {
+	for (const [format, customChannelCount] of [['g722', 1], ['aptx', 2], ['eac3', 6]] as const) {
+		const selected = normalizeExportDialogAudioSettings({
+			format, sampleRate: '48000', channelMapping: 'custom', channelMatrix: '',
+		}, false, 6);
+		assert.equal(selected.channelMapping, 'custom', format);
+		assert.equal(exportDialogOutputChannelCount(selected, 6), null);
+		const channels = Array.from({ length: customChannelCount }, (_, index) => index);
+		const preset = normalizeExportDialogAudioSettings({ ...selected, channelMapping: channels }, true, 6);
+		assert.equal(preset.channelMapping, 'custom');
+		assert.equal(exportDialogOutputChannelCount(preset, 6), customChannelCount);
+	}
+});
+
 test('format changes and suggestions respect the selected surface bound', () => {
 	assert.equal(constrainExportDialogSampleRate('384000', 'flac', true), '192000');
 	assert.equal(constrainExportDialogSampleRate('44100', 'opus', true), '48000');

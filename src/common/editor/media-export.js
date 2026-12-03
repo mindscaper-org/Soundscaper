@@ -1,6 +1,6 @@
 import { normalizeCustomFfmpegArguments } from './media-export-custom-arguments.js';
 import { AMR_EXPORT_FORMATS, normalizeAmrExportBitrate } from './amr/amr-export.ts';
-import { LEGACY_AUDIO_EXPORT_FORMATS, isLegacyAudioFileFormat, legacyAudioFileDefaultMapping, normalizeLegacyAudioFileBitrate } from './legacy-audio/legacy-audio-export.ts';
+import { LEGACY_AUDIO_EXPORT_FORMATS, isLegacyAudioFileFormat, legacyAudioFileDefaultMapping, legacyAudioFileDefaultRate, normalizeLegacyAudioFileBitrate } from './legacy-audio/legacy-audio-export.ts';
 import { amrProfile, isAmrFormat } from './amr/amr-profile.ts';
 import { AC3_SAMPLE_RATES, ac3EncodeBitrate } from './ac3/ac3-syncframes.ts';
 import { normalizeMediaMetadata } from './media-metadata.ts';
@@ -249,22 +249,26 @@ export function normalizeMediaExportSettings(format, options = {}) {
 	const descriptor = getMediaExportFormat(format);
 	if (options.capabilities) assertMediaExportAvailable(descriptor.id, options.capabilities);
 	const amr = isAmrFormat(descriptor.id) ? amrProfile(descriptor.id) : null;
-	const sampleRate = integerInRange(options.sampleRate ?? amr?.sampleRates[0] ?? 48_000, 8_000, 384_000, 'Export sample rate');
+	const legacy = isLegacyAudioFileFormat(descriptor.id) ? descriptor.id : null;
+	const defaultRate = amr?.sampleRates[0] ?? (legacy ? legacyAudioFileDefaultRate(legacy, 48_000) : 48_000);
+	const sampleRate = integerInRange(options.sampleRate ?? defaultRate, 8_000, 384_000, 'Export sample rate');
 	const inputChannelCount = integerInRange(options.inputChannelCount ?? 2, 1, MAX_EXPORT_CHANNELS, 'Input channel count');
 	let requestedMapping = options.channelMapping;
-	if (requestedMapping == null && options.channelCount != null && Number(options.channelCount) !== inputChannelCount) {
-		if (Number(options.channelCount) === 1) requestedMapping = 'mono';
-		else if (Number(options.channelCount) === 2) requestedMapping = 'stereo';
+	if (requestedMapping == null && options.channelCount != null) {
+		const requestedChannelCount = Number(options.channelCount);
+		if (requestedChannelCount === inputChannelCount) requestedMapping = 'preserve';
+		else if (requestedChannelCount === 1) requestedMapping = 'mono';
+		else if (requestedChannelCount === 2) requestedMapping = 'stereo';
 		else throw new RangeError('A custom channel mapping is required for this output channel count.');
 	}
-	const legacy = isLegacyAudioFileFormat(descriptor.id) ? descriptor.id : null;
-	const channelMapping = normalizeMediaChannelMapping(inputChannelCount, requestedMapping ?? (legacy ? legacyAudioFileDefaultMapping(legacy, inputChannelCount) : undefined));
+	const defaultMapping = amr ? 'mono' : legacy ? legacyAudioFileDefaultMapping(legacy, inputChannelCount) : undefined;
+	const channelMapping = normalizeMediaChannelMapping(inputChannelCount, requestedMapping ?? defaultMapping);
 	if (channelMapping.outputChannelCount > descriptor.maximumChannels) {
 		throw new RangeError(`${descriptor.label} supports at most ${descriptor.maximumChannels} output channels.`);
 	}
 	const sampleFormat = normalizeSampleFormat(descriptor, options);
-	const dither = legacy ? 'none' : normalizeDither(options.dither);
-	const metadata = normalizeMediaMetadata(options.metadata);
+	const dither = legacy || amr ? 'none' : normalizeDither(options.dither);
+	const metadata = legacy || amr ? Object.freeze({}) : normalizeMediaMetadata(options.metadata);
 	const settings = {
 		format: descriptor.id,
 		backend: descriptor.backend,
@@ -278,7 +282,7 @@ export function normalizeMediaExportSettings(format, options = {}) {
 		bitDepth: sampleFormat ? Number(sampleFormat.replace(/\D/g, '')) : null,
 		floatingPoint: sampleFormat === 'float32',
 		dither,
-		metadata: legacy ? Object.freeze({}) : metadata,
+		metadata,
 		...embeddedChapterEncodingFields(descriptor.id, options.embeddedChapters, sampleRate),
 	};
 	if (descriptor.id === 'bwf' || descriptor.id === 'bw64') {

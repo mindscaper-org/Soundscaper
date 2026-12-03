@@ -287,6 +287,11 @@ export function ExportDialog({
 	const maximumAudioSampleRate = exportDialogMaximumAudioSampleRate(settings.format, desktop);
 	const formatDescriptor = MEDIA_EXPORT_FORMATS[settings.format];
 	const legacyAudioProfile = exportDialogLegacyAudioProfile(settings.format, desktop);
+	const legacyChannelOptions = legacyAudioProfile ? ['custom', ...[
+		['preserve', projectChannelCount], ['mono', 1], ['stereo', 2],
+	].filter(([, channels]) => legacyAudioProfile.channelCounts.includes(channels)).map(([mapping]) => mapping)] : null;
+	const invalidLegacyMapping = legacyAudioProfile && settings.channelMapping === 'custom'
+		&& !legacyAudioProfile.channelCounts.includes(exportDialogOutputChannelCount(settings, projectChannelCount));
 	const sampleFormatOptions = formatDescriptor ? exportDialogSampleFormats(settings.format, desktop) : [];
 	const desktopFormatRefusal = desktop
 		? (!availability.available ? desktopCodecMessage('codecUnavailableTitle', copy, { format: settings.format })
@@ -345,7 +350,7 @@ export function ExportDialog({
 					) : (
 						<>
 							<Button variant="secondary" onClick={requestClose}>{copy.cancel}</Button>
-							<span data-export-action="start"><Button variant="primary" disabled={settingsDisabled || blocked || admRequired || Boolean(desktopFormatRefusal)} onClick={start}>{copy.startExport}</Button></span>
+							<span data-export-action="start"><Button variant="primary" disabled={settingsDisabled || blocked || admRequired || invalidLegacyMapping || Boolean(desktopFormatRefusal)} onClick={start}>{copy.startExport}</Button></span>
 						</>
 					)}
 				/>
@@ -398,7 +403,8 @@ export function ExportDialog({
 						<ExportChannelsField
 							copy={copy}
 							value={settings.binaural || settings.earLayout ? 'preserve' : settings.channelMapping}
-							disabled={settingsDisabled || amrFormat || legacyAudioProfile?.channelCounts.length === 1 || settings.format === 'bw64' || settings.binaural || Boolean(settings.earLayout)}
+							disabled={settingsDisabled || amrFormat || settings.format === 'bw64' || settings.binaural || Boolean(settings.earLayout)}
+							eligibleOptions={legacyChannelOptions}
 							onChange={(value) => setCodec('channelMapping', value)}
 							onEditMapping={() => setMappingOpen(true)}
 						/>
@@ -465,6 +471,7 @@ export function ExportDialog({
 					</>
 				)}
 				{admRequired && <p className="audio-editor-field-error" role="alert">{copy.bw64AdmRequired}</p>}
+				{invalidLegacyMapping && <p className="audio-editor-field-error" role="alert">{copy.exportChannelCountUnavailable.replace('{channels}', legacyAudioProfile.channelCounts.join(', '))}</p>}
 				{error && <p className="audio-editor-field-error" role="alert">{error}</p>}
 				<a
 					ref={downloadRef}

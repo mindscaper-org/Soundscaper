@@ -17,6 +17,7 @@ export const EXPORT_FORMAT_COPY_BY_LOCALE = Object.freeze({
 			channelMapping: 'Channel mapping',
 			preserveChannels: 'Preserve channels',
 			customChannelMapping: 'Custom channel mapping',
+			exportChannelCountUnavailable: 'Choose an output channel count supported by this format ({channels}).',
 			customChannelMappingHint: 'JSON matrix, for example [[0.5, 0.5]] for stereo to mono.',
 			mono: 'Mono',
 			stereo: 'Stereo',

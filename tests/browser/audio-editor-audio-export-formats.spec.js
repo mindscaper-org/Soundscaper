@@ -74,6 +74,24 @@ test.describe('audio exporter round trips', () => {
 		expect(Buffer.from(bytes.subarray(0, 9)).toString('ascii')).toBe('#!AMR-WB\n');
 	});
 
+	test('G.722 can route a custom mono output before export', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({
+			name: 'two-channels.wav', frequency: 400, channelAmplitudes: [0.3, 0.1],
+		})]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'G.722');
+		await expect(dialog.getByRole('radio', { name: 'Stereo', exact: true })).toBeDisabled();
+		await dialog.getByRole('radio', { name: 'Custom channel mapping' }).check();
+		const exportButton = dialog.getByRole('button', { name: 'Export', exact: true });
+		await expect(exportButton).toBeDisabled();
+		await dialog.locator('[data-export-channel-action="edit-mapping"]').getByRole('button').click();
+		const mapping = page.locator('[data-export-channel-mapping]');
+		await mapping.getByRole('spinbutton').fill('1');
+		await mapping.getByRole('button', { name: 'Apply' }).click();
+		await expect(exportButton).toBeEnabled();
+	});
+
 	test('refuses AAC export clearly when the browser has no audio encoder', async ({ page }) => {
 		await page.addInitScript(() => { globalThis.AudioEncoder = undefined; });
 		await disableNativeSavePicker(page);

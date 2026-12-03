@@ -300,10 +300,12 @@ export function normalizeExportDialogAudioSettings(
 	const format = String(settings.format ?? '');
 	const legacy = exportDialogLegacyAudioProfile(format, desktop);
 	if (legacy) {
+		settings = normalizeExportDialogChannelMatrix(settings);
 		const channels = exportDialogOutputChannelCount(settings, inputChannelCount);
 		const spatial = channels !== null && legacy.channelCounts.includes(channels);
-		const mapping = legacy.channelCounts.length === 1 ? (legacy.channelCounts[0] === 1 ? 'mono' : 'stereo')
-			: spatial ? settings.channelMapping ?? 'preserve'
+		const mapping = settings.channelMapping === 'custom' ? 'custom'
+			: legacy.channelCounts.length === 1 ? (legacy.channelCounts[0] === 1 ? 'mono' : 'stereo')
+				: spatial ? settings.channelMapping ?? 'preserve'
 				: isLegacyAudioFileFormat(format) ? legacyAudioFileDefaultMapping(format, channels ?? 0) : 'stereo';
 		return Object.freeze({
 			...settings, channelMapping: mapping, dither: 'none',
@@ -322,23 +324,17 @@ export function normalizeExportDialogAudioSettings(
 		const profile = amrProfile(format);
 		const bitRate = Number(settings.bitRate);
 		return Object.freeze({ ...settings, sampleRate: String(profile.sampleRates[0]),
-			channelMapping: 'mono', binaural: false, earLayout: '',
+			channelMapping: 'mono', binaural: false, earLayout: '', dither: 'none',
 			bitRate: String(profile.bitrates.includes(bitRate) ? bitRate : profile.defaultBitrate) });
 	}
 	if (desktop) return settings;
 	if (!isBrowserAudioFileFormat(format)) return settings;
 	const patch: Record<string, unknown> = {};
 	setChanged(patch, settings, 'sampleRate', constrainExportDialogSampleRate(settings.sampleRate, format, false));
-	let projected = settings;
-	if (settings.channelMapping && typeof settings.channelMapping === 'object') {
-		try {
-			const channelMatrix = JSON.stringify(settings.channelMapping);
-			if (channelMatrix) {
-				patch.channelMapping = 'custom';
-				patch.channelMatrix = channelMatrix;
-				projected = { ...settings, ...patch };
-			}
-		} catch { /* A malformed preset remains blocked by the request parser. */ }
+	const projected = normalizeExportDialogChannelMatrix(settings);
+	if (projected !== settings) {
+		patch.channelMapping = projected.channelMapping;
+		patch.channelMatrix = projected.channelMatrix;
 	}
 	const outputChannels = exportDialogOutputChannelCount(projected, inputChannelCount);
 	if (BROWSER_STEREO_FORMATS.has(format) && (
@@ -382,6 +378,15 @@ export function normalizeExportDialogAudioSettings(
 		));
 	}
 	return Object.keys(patch).length > 0 ? Object.freeze({ ...settings, ...patch }) : settings;
+}
+
+function normalizeExportDialogChannelMatrix(settings: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+	if (!settings.channelMapping || typeof settings.channelMapping !== 'object') return settings;
+	try {
+		return { ...settings, channelMapping: 'custom', channelMatrix: JSON.stringify(settings.channelMapping) };
+	} catch {
+		return { ...settings, channelMapping: 'custom', channelMatrix: '' };
+	}
 }
 
 /** Expose only formats with an admitted metadata writer. */

@@ -114,7 +114,8 @@ export function normalizeEditorExportSettings(
 		bitDepth,
 		sampleFormat: value.sampleFormat || (bitDepth === 32 ? 'float32' : `int${bitDepth}`),
 		dither: value.dither ?? 'none',
-		bitRate: defaultBitRate ? Number(value.bitRate) || defaultBitRate : undefined,
+		bitRate: legacy ? (value.bitRate == null ? defaultBitRate : Number(value.bitRate))
+			: defaultBitRate ? Number(value.bitRate) || defaultBitRate : undefined,
 		...(format === 'mp3' ? {
 			bitRateMode: typeof value.bitRateMode === 'string' && value.bitRateMode
 				? value.bitRateMode
