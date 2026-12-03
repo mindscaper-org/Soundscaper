@@ -174,7 +174,11 @@ static int picture_open(Picture *picture, AVFormatContext *input, const AVStream
 	picture->raw = !strcmp(format, "h261") || !strcmp(format, "h263")
 		|| !strcmp(format, "mpegvideo") || !strcmp(format, "m4v") || !strcmp(format, "mjpeg");
 	picture->rate = av_guess_frame_rate(input, (AVStream *)source, NULL);
-	if (!strcmp(format, "h261") || !strcmp(format, "h263")) picture->rate = (AVRational){30000, 1001};
+	if (!strcmp(format, "h261")) picture->rate = (AVRational){30000, 1001};
+	if (!strcmp(format, "h263")) {
+		const AVRational header_rate = source->codecpar->framerate;
+		picture->rate = header_rate.num > 0 && header_rate.den > 0 ? header_rate : (AVRational){30000, 1001};
+	}
 	if (picture->rate.num < 1 || picture->rate.den < 1 || av_q2d(picture->rate) < 1 || av_q2d(picture->rate) > 60) {
 		return AVERROR_INVALIDDATA;
 	}

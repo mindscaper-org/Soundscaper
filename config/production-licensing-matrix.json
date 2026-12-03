@@ -673,8 +673,8 @@
 			"provenanceKind": "pinned-framescaper-renderer-wasm-and-exact-source-archive",
 			"upstream": "Signed FFmpeg 9.0.3 source and libvpx 1.16.0",
 			"license": "LGPL-2.1-or-later AND BSD-3-Clause",
-			"byteLength": 4988214,
-			"sha256": "376cc38cb0b29e0e1df328cd619b32835e6dcf97e44fe7921e5b0382bc1281e7",
+			"byteLength": 4988290,
+			"sha256": "1fd4fc1b31095da62df4e6ff196b73b223511bb8865d0fda0eb66e323396585e",
 			"verification": "The renderer payload contains the closed legacy video import and export profiles plus VP9 and Opus for editing copies. Framescaper renderer stages verify the shipped artifact and deliver both exact upstream archives, local wrapper, licenses and rebuild recipe at the payload digest route.",
 			"evidence": ["src/common/editor/wmv/source-manifest.json", "src/common/editor/wmv/NOTICE.md", "scripts/audit-wmv-wasm.mjs", "scripts/lib/wmv-corresponding-source.mjs", "scripts/stage-web-codec-corresponding-source.mjs", "tests/framescaper-wmv-codec.test.ts", "THIRD_PARTY_LICENSES.md", "tests/framescaper-legacy-video-wasm.test.ts"]
 		},

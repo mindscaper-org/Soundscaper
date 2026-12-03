@@ -632,7 +632,7 @@ editing-copy encoder uses libvpx 1.16.0 under BSD-3-Clause with its additional
 patent grant. The [legacy video notice](src/common/editor/wmv/NOTICE.md) records
 the exact sources, licenses and rebuild instructions.
 
-The [corresponding-source archive](https://framescaper.org/source/wmv/376cc38cb0b29e0e1df328cd619b32835e6dcf97e44fe7921e5b0382bc1281e7.zip)
+The [corresponding-source archive](https://framescaper.org/source/wmv/1fd4fc1b31095da62df4e6ff196b73b223511bb8865d0fda0eb66e323396585e.zip)
 is staged with the browser and desktop renderer at the same relative path.
 It includes the signed FFmpeg release, wrapper, license, build recipe, and
 rebuild and replacement instructions.

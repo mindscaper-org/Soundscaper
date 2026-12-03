@@ -81,7 +81,7 @@
 		},
 		{
 			"path": "native/legacy_video_input.c",
-			"sha256": "62c7410bf499d68dc272cd9ef67a37739dd26e78be36d6c2bddb88797e041e3e"
+			"sha256": "b3fb8e3a5a41edc232222e961fd29e97b7e5882ac80f5d2db4a4ed5ba574846f"
 		},
 		{
 			"path": "native/legacy_video_audio.c",
@@ -106,8 +106,8 @@
 	],
 	"wasm": {
 		"path": "wmv.wasm",
-		"byteLength": 4988214,
-		"sha256": "376cc38cb0b29e0e1df328cd619b32835e6dcf97e44fe7921e5b0382bc1281e7",
+		"byteLength": 4988290,
+		"sha256": "1fd4fc1b31095da62df4e6ff196b73b223511bb8865d0fda0eb66e323396585e",
 		"exports": [
 			"_initialize",
 			"memory",
@@ -156,7 +156,7 @@
 		},
 		{
 			"path": "src/common/editor/wmv/wmv-payload-evidence.ts",
-			"sha256": "138e78776a38b60fa99d99e080a29d95d300c1d2e05202d1aaf8e219d5c74da5"
+			"sha256": "23f6c9b7f079a0d96a9cb6790072a3c9a32c2c7c16ce20e3d1872373ef9c063e"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/native/aac-lc-only.patch",
