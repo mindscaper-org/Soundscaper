@@ -705,25 +705,56 @@ Display options: **Track visualization** and **Preferences → Track display**.
 
 
 
-## Export and delivery
+## File format support
 
-Format ratings describe export support, not import.
+`+` means import and export. `~` means import only or export only.
+Hover for the direction, codec limits, and any extra software required.
+
+| Format | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + — :: PCM export includes unsigned 8-bit, signed 16-, 20-, 24- and 32-bit, and 32- and 64-bit float. | + — :: PCM export includes unsigned 8-bit, signed 16-, 20-, 24- and 32-bit, and 32- and 64-bit float. | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: AIFF import is supported; the documented audio-export formats do not include AIFF. | + | + |
+| BWF | + | + | ~ — Import :: Reads BWF audio. Generic WAV export does not write broadcast metadata. | + | + — :: Official binaries read BWF and can write broadcast metadata in WAV exports. | + | / | + | + — :: WAV bounces carry a Broadcast Wave time reference. | / | + — :: Imports and exports Broadcast Wave, including large audio files. | / | + | + |
+| RF64 | + — :: WAV output automatically uses RF64 above the RIFF size limit. | + — :: WAV output automatically uses RF64 above the RIFF size limit. | + — :: Available through Other uncompressed files. | + | ~ — Import :: The reviewed audio export registry offers WAV and W64. Ardour can also record to RF64. | + | / | + | + | / | + — :: Imports and exports audio files above 4 GB, including RF64. | / | / — :: CAF / ADM alternatives. Ordinary PCM bounce does not document generic RF64 output. | + |
+| BW64 | + | + | / | / | / | + | / | ~ — Import :: Generic BW64 input is supported. ADM BWF has its own row. | ~ — Import :: Large-file output uses RF64. | / | / | / | / — :: ADM BWF is covered separately. | / — :: ADM BWF is covered separately. |
+| ADM BWF | + — :: Reads and writes supported ADM metadata in BW64. | + — :: Reads and writes supported ADM metadata in BW64. | / | / | / | / — External plug-ins | / | + — :: Dolby Atmos ADM master import and export. | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — Import | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio reads WavPack and exports it from the included Edison editor. | / | / | / | / |
+| MP2 | + — MPEG-1 / MPEG-2 :: Both Layer II variants can be imported and exported. | + — MPEG-1 / MPEG-2 :: Both Layer II variants can be imported and exported. | + | + | / | ~ — Import :: The reviewed format list documents MP2 reading. | + | / | / | / | / | / | / | ~ — Import |
+| MP3 | + | + | + | + | + — :: Official binaries include encoding support; source/distribution builds depend on their libsndfile or FFmpeg configuration. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: Ogg Opus export is enabled in official binaries; other builds require a suitable libsndfile version. | + | + | / | / | / | / | ~ — Export :: Bitwig documents Opus output. Its import list omits Opus. | / | ~ — Export :: Included SpectraLayers Go can export Opus. |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — Import | + | / | + |
+| AAC (M4A) | + — Browser-dependent :: AAC-LC encoding requires browser WebCodecs support. | + — AAC-LC :: Uses an available desktop encoder. | + — FFmpeg :: Requires the optional FFmpeg library. | ~ — Import :: Standalone export requires a separate Adobe Media Encoder handoff. | ? — :: The reviewed export registry omits standalone M4A. Import was unverified. | + — :: OS / FFmpeg encoder. Available encoders and containers depend on the platform and configured video/FFmpeg backend. | + | + — Mac :: M4A export is documented on macOS; AAC in a MOV file is a separate video-bounce option. | / | + | ~ — Import on macOS :: AAC sound in exported video is a separate workflow. | ~ — Import | + | ~ — Import :: Cubase reads M4A. The included SpectraLayers Go extension offers AAC export. |
+| AAC-LC (ADTS) | + — `.aac` | + — `.aac` | ? | ~ — Import | ? | ? | ? | ~ — Import | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — Import :: Depends on the browser AAC decoder. | + — :: Mono and stereo export through a supported desktop encoder. | ? | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + — :: Exports mono, stereo or 5.1. | + — :: Exports mono, stereo or 5.1. | + — FFmpeg | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + — `.eac3` | + — `.eac3` | ? | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS Core | + — `.dts` | + — `.dts` | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — Import :: Requires a compatible external FFmpeg installation. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + — `.mlp` :: Mono or stereo export. | + — `.mlp` :: Mono or stereo export. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + — `.thd` :: Mono or stereo export. | + — `.thd` :: Mono or stereo export. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + — `.wma` :: Export uses WMA v2. | + — `.wma` :: Export uses WMA v2. | + — FFmpeg | ~ — Import on Windows | ? | ~ — Import | ? | ? | ? | ? | ? | ~ — Import | ? | ? |
+| WMA Lossless / Voice / Professional | ~ — Import :: Unprotected files only. | ~ — Import :: Unprotected files only. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + — `.amr` / `.awb` :: Mono speech. | + — `.amr` / `.awb` :: Mono speech. | + — FFmpeg :: Available modes depend on the FFmpeg build. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + — `.aptx` / `.aptxhd` :: Raw 48 kHz stereo. | + — `.aptx` / `.aptxhd` :: Raw 48 kHz stereo. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + — :: Mono at 8 kHz. | + — :: Mono at 8 kHz. | + — :: Available through Other uncompressed files. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 / G.726 | + — :: Raw mono speech. G.726 supports both byte orders. | + — :: Raw mono speech. G.726 supports both byte orders. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — Import | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Matroska audio | ~ — Import :: Standalone `.mka` depends on the available browser decoder. | ~ — Import :: Standalone `.mka` requires compatible external FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+See the [export format reference](/reference/generated/formats/) for codec and container limits.
+
+Format sources include [Audacity’s FFmpeg guide](https://www.audacityteam.org/manual/installing-ffmpeg/),
+[Audition’s import reference](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html),
+[REAPER’s readable and writable formats](https://www.reaper.fm/about.php) and
+[Bitwig’s feature list](https://www.bitwig.com/feature-list/).
+
+## Export and delivery
 
 | Capability | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
-| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: AIFF import is supported; the documented audio-export formats do not include AIFF. | + | + |
-| BWF | + | + | / | + | + | + | / | + | + — :: WAV bounces carry a Broadcast Wave time reference. | / | + — :: Imports and exports Broadcast Wave, including large audio files. | / | + | + |
-| RF64 | + — :: WAV output automatically uses RF64 above the RIFF size limit. | + — :: WAV output automatically uses RF64 above the RIFF size limit. | + — :: Available through Other uncompressed files. | + | / — :: Ardour 9 records to RF64, but the reviewed audio-export registry exposes WAV/W64 rather than RF64. | + | / | + | + | / | + — :: Imports and exports audio files above 4 GB, including RF64. | / | / — :: CAF / ADM alternatives. Ordinary PCM bounce does not document generic RF64 output. | + |
-| BW64 | + | + | / | / | / | + | / | / — :: BW64 reading is supported; the documented bounce formats use WAV/RF64 or ADM BWF. | / — :: Reads BW64; large-file output uses RF64. | / | / | / | ~ — ADM BWF64 :: Atmos delivery only; not a generic BW64 PCM export choice. | ~ — ADM export :: Atmos delivery only; not a generic BW64 PCM export choice. |
-| ADM BWF | + — :: Writes ADM metadata in a BW64 container. | + — :: Writes ADM metadata in a BW64 container. | / | / | / | / — External plug-ins | / | + — :: Dolby Atmos ADM master export. | / | / | / | / | + — ADM BWF64 | + — ADM export |
-| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | / — Import only | + |
-| WavPack | + | + | + | / | / | + | / | / | / | ~ — Edison :: Edison exports WavPack; project mix export does not offer it directly. | / | / | / | / |
-| MP2 | + | + | + | + | / | / — :: The reviewed format list documents MP2 reading, not MP2 writing. | + | / | / | / | / | / | / | / |
-| MP3 | + | + | + | + | + — :: Official binaries include encoding support; source/distribution builds depend on their libsndfile or FFmpeg configuration. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
-| Opus | + | + | + | / | + — :: Ogg Opus export is enabled in official binaries; other builds require a suitable libsndfile version. | + | + | / | / | / | / | + | / | ~ — SpectraLayers Go :: Included extension exports Opus; the main Audio Mixdown dialog does not. |
-| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | / | + | / | + |
-| AAC (M4A) | ~ — Browser-dependent :: Requires an available browser AAC encoder. | + — :: Uses a supported desktop encoder, including a configured FFmpeg provider. | ~ — FFmpeg :: Requires the optional FFmpeg codec library through Audacity's export workflow. | / — :: Requires a separate Adobe Media Encoder handoff. | / — :: No standalone M4A/AAC audio export format in the reviewed registry; video muxing is a separate workflow. | + — :: OS / FFmpeg encoder. Available encoders and containers depend on the platform and configured video/FFmpeg backend. | + | ~ — Mac :: M4A export is documented on macOS; AAC in a MOV file is a separate video-bounce option. | / | + | / — :: M4A import on macOS and AAC in exported video do not provide standalone M4A audio export. | / | + | ~ — SpectraLayers Go :: The extension exports AAC; Cubase 16's main M4A support is import, not Audio Mixdown AAC export. |
 | Custom encoder settings | + — FFmpeg :: Format controls (CLI) | + — FFmpeg :: Format controls (CLI) | + — FFmpeg :: GUI controls | + | ~ — Format controls :: Sample rate, PCM depth/dither and codec-specific quality options; no arbitrary audio-encoder command line. | + | ~ — Format controls | ~ — Format controls | ~ — Bit depth / dither | ~ — Format controls | ~ — Format controls | ~ — Format profiles | ~ — Built-in settings :: PCM, MP3, and AAC controls; no arbitrary external-encoder command. | ~ — Built-in settings :: PCM, MP3, FLAC, and Vorbis controls; no arbitrary external-encoder command. |
 | Descriptive metadata | + — :: Project ID3 fields, artwork, lyrics, credits, and format-specific export tags | + | + | + | + | + | + — ID3 | + — MP3 ID3 | ~ — BWF timing | ~ — :: Title / genre / author. Project Info writes title, genre and author to rendered audio; no artwork, lyrics, or podcast chapter authoring is documented. | ~ — BWF timing :: Broadcast Wave output is supported; the reviewed export dialog has no descriptive ID3-tag editor. | + — Project tags :: Project Info fields are written as output tags where the selected format supports them. | + — Bounce metadata | + — BWF / iXML / ID3 |
 | Export queue | + | + | / | ~ — Batch Process | ~ — :: Batch ranges / formats. One export operation can process several ranges and formats; no persistent reorderable job queue. | + | ~ — Multi-target :: Configured publishing targets run in one publishing operation. | / — :: Bounce Factory Lite provides external batch bouncing. | / | ~ — CLI batch :: Batch rendering via command line; no interactive export queue. | / | / | / | + — Job queue |

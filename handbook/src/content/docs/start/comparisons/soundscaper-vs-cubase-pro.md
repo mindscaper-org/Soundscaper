@@ -332,25 +332,56 @@ Display options: **Track visualization** and **Preferences → Track display**.
 
 
 
-## Export and delivery
+## File format support
 
-Format ratings describe export support, not import.
+`+` means import and export. `~` means import only or export only.
+Hover for the direction, codec limits, and any extra software required.
 
-| Capability | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
+| Format | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
 | --- | --- | --- |
-| WAV | + | + |
+| WAV | + — :: PCM export includes unsigned 8-bit, signed 16-, 20-, 24- and 32-bit, and 32- and 64-bit float. | + |
 | AIFF | + | + |
 | BWF | + | + |
 | RF64 | + — :: WAV output automatically uses RF64 above the RIFF size limit. | + |
-| BW64 | + | ~ — ADM export :: Atmos delivery only; not a generic BW64 PCM export choice. |
-| ADM BWF | + — :: Writes ADM metadata in a BW64 container. | + — ADM export |
+| BW64 | + | / — :: ADM BWF is covered separately. |
+| ADM BWF | + — :: Reads and writes supported ADM metadata in BW64. | + — ADM export |
 | FLAC | + | + |
 | WavPack | + | / |
-| MP2 | + | / |
+| MP2 | + — MPEG-1 / MPEG-2 :: Both Layer II variants can be imported and exported. | ~ — Import |
 | MP3 | + | + |
-| Opus | + | ~ — SpectraLayers Go :: Included extension exports Opus; the main Audio Mixdown dialog does not. |
+| Opus | + | ~ — Export :: Included SpectraLayers Go can export Opus. |
 | Ogg Vorbis | + | + |
-| AAC (M4A) | + — :: Uses a supported desktop encoder, including a configured FFmpeg provider. | ~ — SpectraLayers Go :: The extension exports AAC; Cubase 16's main M4A support is import, not Audio Mixdown AAC export. |
+| AAC (M4A) | + — AAC-LC :: Uses an available desktop encoder. | ~ — Import :: Cubase reads M4A. The included SpectraLayers Go extension offers AAC export. |
+| AAC-LC (ADTS) | + — `.aac` | ? |
+| HE-AAC v1 (M4A) | + — :: Mono and stereo export through a supported desktop encoder. | ? |
+| AC-3 | + — :: Exports mono, stereo or 5.1. | ? |
+| E-AC-3 (Dolby Digital Plus) | + — `.eac3` | ? |
+| DTS Core | + — `.dts` | ? |
+| DTS-HD | ~ — Import :: Requires a compatible external FFmpeg installation. | ? |
+| Meridian Lossless Packing (MLP) | + — `.mlp` :: Mono or stereo export. | ? |
+| Dolby TrueHD | + — `.thd` :: Mono or stereo export. | ? |
+| WMA Standard | + — `.wma` :: Export uses WMA v2. | ? |
+| WMA Lossless / Voice / Professional | ~ — Import :: Unprotected files only. | ? |
+| AMR-NB / AMR-WB | + — `.amr` / `.awb` :: Mono speech. | ? |
+| AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | ? |
+| aptX Classic / aptX HD | + — `.aptx` / `.aptxhd` :: Raw 48 kHz stereo. | ? |
+| G.711 A-law / μ-law (WAV) | + — :: Mono at 8 kHz. | ? |
+| G.722 / G.723.1 / G.726 | + — :: Raw mono speech. G.726 supports both byte orders. | ? |
+| G.729 | ~ — Import | ? |
+| ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | ? |
+| Matroska audio | ~ — Import :: Standalone `.mka` requires compatible external FFmpeg. | ? |
+
+See the [export format reference](/reference/generated/formats/) for codec and container limits.
+
+Format sources include [Audacity’s FFmpeg guide](https://www.audacityteam.org/manual/installing-ffmpeg/),
+[Audition’s import reference](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html),
+[REAPER’s readable and writable formats](https://www.reaper.fm/about.php) and
+[Bitwig’s feature list](https://www.bitwig.com/feature-list/).
+
+## Export and delivery
+
+| Capability | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
+| --- | --- | --- |
 | Custom encoder settings | + — FFmpeg :: Format controls (CLI) | ~ — Built-in settings :: PCM, MP3, FLAC, and Vorbis controls; no arbitrary external-encoder command. |
 | Descriptive metadata | + | + — BWF / iXML / ID3 |
 | Export queue | + | + — Job queue |
