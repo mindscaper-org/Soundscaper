@@ -88,12 +88,12 @@ function updateProductHead(productId, privacyPolicy) {
 	document.title = privacyPolicy
 		? `${bundledSiteCopyForLocale(document.documentElement.lang).legalLink} · ${productName}`
 		: productName;
-	updateSingleProductLink('link[data-product-manifest]', {
+	updateSingleProductTag('link', 'link[data-product-manifest]', {
 		rel: 'manifest',
 		href: `/manifest-${productId}.webmanifest`,
 		'data-product-manifest': '',
 	});
-	updateSingleProductLink('link[data-product-install-icon]', {
+	updateSingleProductTag('link', 'link[data-product-install-icon]', {
 		rel: 'apple-touch-icon',
 		sizes: '180x180',
 		href: `/offline-icons/${productId}-180.png`,
@@ -105,37 +105,18 @@ function updateProductHead(productId, privacyPolicy) {
 	// the only per-product tag among the install metas: the theme colours and
 	// the Apple capability tags say the same thing for both products and are
 	// deliberately left alone.
-	updateSingleProductMeta('meta[data-product-install-title]', {
+	updateSingleProductTag('meta', 'meta[data-product-install-title]', {
 		name: 'apple-mobile-web-app-title',
 		content: productName,
 		'data-product-install-title': '',
 	});
-	const icons = [{ href: `/logo/${productId}.svg` }];
-	const existing = [...document.querySelectorAll('link[data-product-icon]')];
-	const matches = existing.length === icons.length && icons.every((icon, index) => (
-		existing[index].getAttribute('href') === icon.href
-			&& (existing[index].getAttribute('media') || '') === (icon.media || '')
-	));
-	if (!matches) {
-		for (const link of existing) link.remove();
-		for (const icon of icons) {
-			const link = document.createElement('link');
-			link.rel = 'icon';
-			link.type = 'image/svg+xml';
-			link.href = icon.href;
-			link.dataset.productIcon = '';
-			if (icon.media) link.media = icon.media;
-			document.head.append(link);
-		}
-	}
-}
-
-function updateSingleProductLink(selector, attributes) {
-	updateSingleProductTag('link', selector, attributes);
-}
-
-function updateSingleProductMeta(selector, attributes) {
-	updateSingleProductTag('meta', selector, attributes);
+	const icon = updateSingleProductTag('link', 'link[data-product-icon]', {
+		rel: 'icon',
+		type: 'image/svg+xml',
+		href: `/logo/${productId}.svg`,
+		'data-product-icon': '',
+	});
+	icon.removeAttribute('media');
 }
 
 /**
@@ -150,6 +131,9 @@ function updateSingleProductTag(tagName, selector, attributes) {
 	const existing = [...document.querySelectorAll(selector)];
 	const element = existing.shift() || document.createElement(tagName);
 	for (const duplicate of existing) duplicate.remove();
-	for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+	for (const [name, value] of Object.entries(attributes)) {
+		if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+	}
 	if (!element.isConnected) document.head.append(element);
+	return element;
 }
