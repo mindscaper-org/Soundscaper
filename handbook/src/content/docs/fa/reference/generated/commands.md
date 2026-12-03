@@ -220,7 +220,11 @@ sidebar:
 | تاریخچه | `toggle-history` | — | نمایش | Soundscaper, Framescaper | Audacity |
 | شناسایی گویندگان | `assistance-task-identify-speakers` | — | تحلیل > گفتار | Soundscaper, Framescaper | Soundscaper محلی |
 | توالی تصویر | `framescaper-import-image-sequence` | — | فایل | Framescaper | Soundscaper محلی |
+| وارد کردن CineForm به‌صورت MP4 | `import-cineform` | — | فایل | Framescaper | Soundscaper محلی |
+| وارد کردن ویدیوی H.26x یا MPEG-2 | `framescaper-import-legacy-video` | — | فایل | Framescaper | Soundscaper محلی |
 | واردکردن صدا | `project-import` | Ctrl+Shift+I | فایل | Soundscaper, Framescaper | Audacity |
+| وارد کردن تصویر قدیمی به‌صورت WebM | `framescaper-import-legacy-picture-copy` | — | فایل | Framescaper | Soundscaper محلی |
+| وارد کردن ویدیوی قدیمی به‌صورت WebM | `framescaper-import-legacy-video-copy` | — | فایل | Framescaper | Soundscaper محلی |
 | واردکردن پیش‌تنظیم | `action://effects/presets/import` | — | گفتگوی افکت > پیش‌تنظیم‌ها | Soundscaper | Audacity |
 | واردکردن دادهٔ خام | `raw-data-import` | — | ابزارها | Soundscaper, Framescaper | Audacity |
 | افزایش بهرهٔ مسیر فعال | `track-gain-inc` | Alt+Shift+Up | زمینه مسیر | Soundscaper, Framescaper | Audacity |

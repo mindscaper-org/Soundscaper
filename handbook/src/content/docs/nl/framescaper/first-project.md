@@ -4,13 +4,15 @@ description: "Importeer video, maak een tijdlijnbewerking en bereid de sequentie
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"nl"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"nl"} -->
 
 ## 1. Importeer een video
 
 Kies **Bestand → Importeren** en selecteer een ondersteunde video. De geïmporteerde video en de geëxtraheerde audio komen in de Project Bin als één media-item en worden normaal gesproken op aangrenzende gekoppelde sporen geplaatst.
 
 De originele video wordt opgeslagen als projectmedia. Posters en filmstripminiaturen zijn wegwerpbare previews en kunnen opnieuw worden gegenereerd.
+
+Kies op desktop **Bestand > CineForm importeren als MP4** om een CineForm-MOV te bewerken. Hiervoor is een compatibele externe FFmpeg-installatie nodig, geconfigureerd via **Bewerken > Voorkeuren > Algemeen**. Het project slaat een SDR H.264-kopie op met AAC van de eerste audiotrack, indien aanwezig. De geselecteerde MOV blijft op schijf.
 
 ## 2. Bekijk bron en volgorde
 

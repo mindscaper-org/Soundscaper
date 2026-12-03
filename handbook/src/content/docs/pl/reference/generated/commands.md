@@ -221,7 +221,11 @@ Dostępność w produktach wynika z filtrów poleceń danego profilu produktu or
 | Historia | `toggle-history` | — | Widok | Soundscaper, Framescaper | Audacity |
 | Rozpoznaj mówców | `assistance-task-identify-speakers` | — | Analizuj > Mowa | Soundscaper, Framescaper | Lokalne dla Soundscaper |
 | Sekwencja obrazów | `framescaper-import-image-sequence` | — | Plik | Framescaper | Lokalne dla Soundscaper |
+| Importuj CineForm jako MP4 | `import-cineform` | — | Plik | Framescaper | Lokalne dla Soundscaper |
+| Importuj wideo H.26x lub MPEG-2 | `framescaper-import-legacy-video` | — | Plik | Framescaper | Lokalne dla Soundscaper |
 | Importuj audio | `project-import` | Ctrl+Shift+I | Plik | Soundscaper, Framescaper | Audacity |
+| Importuj starszy obraz jako WebM | `framescaper-import-legacy-picture-copy` | — | Plik | Framescaper | Lokalne dla Soundscaper |
+| Importuj starsze wideo jako WebM | `framescaper-import-legacy-video-copy` | — | Plik | Framescaper | Lokalne dla Soundscaper |
 | Importuj ustawienie wstępne efektu | `action://effects/presets/import` | — | Okno efektu > Ustawienia | Soundscaper | Audacity |
 | Importuj dane surowe | `raw-data-import` | — | Narzędzia | Soundscaper, Framescaper | Audacity |
 | Zwiększ wzmocnienie aktywnej ścieżki | `track-gain-inc` | Alt+Shift+Up | Menu kontekstowe ścieżki | Soundscaper, Framescaper | Audacity |

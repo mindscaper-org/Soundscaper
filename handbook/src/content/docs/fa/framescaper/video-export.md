@@ -4,7 +4,7 @@ description: "تأیید توالی ترکیب‌شده و ایجاد خروجی
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"fa"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"fa"} -->
 
 ## پیش از خروجی گرفتن
 
@@ -16,6 +16,8 @@ sidebar:
 ## ایجاد فایل
 
 پنجره‌ی گفتگوی خروجی را باز کنید و یک فرمت ویدیو را انتخاب کنید. Framescaper از طریق زمان‌بندی ویدیویی پیکربندی‌شده، تحویل MP4 و WebM را پشتیبانی می‌کند. ابعاد، نرخ فریم و سایر گزینه‌های مناسب برای مقصد را انتخاب کنید.
+
+در نسخه دسکتاپ، **CFHD (MOV)** زمانی در دسترس است که نصب پیکربندی‌شده FFmpeg آزمون خروجی CineForm را بگذراند. ویدیوی 10-bit 4:2:2 را با صدای PCM اختیاری 24-bit می‌نویسد. عرض بوم باید بر 16 بخش‌پذیر و ارتفاع آن دست‌کم 32 پیکسل باشد.
 
 کدگذاری ویدیو نسبت به پخش معمولی تایم‌لاین، مصرف منابع بیشتری دارد.
 ویرایشگر را باز نگه دارید تا زمانی که خروجی گزارش تکمیل را ارائه دهد.

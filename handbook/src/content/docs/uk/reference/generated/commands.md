@@ -220,7 +220,11 @@ sidebar:
 | Журнал | `toggle-history` | — | Вигляд | Soundscaper, Framescaper | Audacity |
 | Виявлення мовців | `assistance-task-identify-speakers` | — | Аналіз > Мова | Soundscaper, Framescaper | Локальна команда Soundscaper |
 | Послідовність зображень | `framescaper-import-image-sequence` | — | Файл | Framescaper | Локальна команда Soundscaper |
+| Імпортувати CineForm як MP4 | `import-cineform` | — | Файл | Framescaper | Локальна команда Soundscaper |
+| Імпортувати відео H.26x або MPEG-2 | `framescaper-import-legacy-video` | — | Файл | Framescaper | Локальна команда Soundscaper |
 | Імпортувати звук | `project-import` | Ctrl+Shift+I | Файл | Soundscaper, Framescaper | Audacity |
+| Імпортувати старе зображення як WebM | `framescaper-import-legacy-picture-copy` | — | Файл | Framescaper | Локальна команда Soundscaper |
+| Імпортувати старе відео як WebM | `framescaper-import-legacy-video-copy` | — | Файл | Framescaper | Локальна команда Soundscaper |
 | Імпортувати шаблон | `action://effects/presets/import` | — | Діалог ефекту > Набори параметрів | Soundscaper | Audacity |
 | Імпортувати необроблені дані | `raw-data-import` | — | Інструменти | Soundscaper, Framescaper | Audacity |
 | Збільшити підсилення активної доріжки | `track-gain-inc` | Alt+Shift+Up | Контекстне меню доріжки | Soundscaper, Framescaper | Audacity |

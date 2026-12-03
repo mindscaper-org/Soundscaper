@@ -4,7 +4,7 @@ description: "Valider la séquence composée et créer une livraison en MP4 ou W
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"fr"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"fr"} -->
 
 ## Avant l'exportation
 
@@ -18,6 +18,8 @@ sidebar:
 Ouvrez la boîte de dialogue d'exportation et sélectionnez un format vidéo. Framescaper prend en charge la livraison MP4 et
 WebM via le runtime vidéo configuré. Choisissez les dimensions,
 le taux d'images par seconde et les autres options appropriées pour la destination.
+
+Sur ordinateur, **CFHD (MOV)** est disponible lorsque l’installation FFmpeg configurée réussit le test d’exportation CineForm. Elle écrit une vidéo 4:2:2 de 10 bits avec audio PCM 24 bits facultatif. La largeur du canevas doit être divisible par 16 et sa hauteur doit être d’au moins 32 pixels.
 
 Le codage vidéo est plus gourmand en ressources que la lecture ordinaire de la chronologie.
 Gardez l'éditeur ouvert jusqu'à ce que l'exportation signale sa complétion.

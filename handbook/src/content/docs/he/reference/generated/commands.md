@@ -220,7 +220,11 @@ sidebar:
 | הסטוריה | `toggle-history` | — | תצוגה | Soundscaper, Framescaper | Audacity |
 | זיהוי דוברים | `assistance-task-identify-speakers` | — | ניתוח > דיבור | Soundscaper, Framescaper | מקומי של Soundscaper |
 | רצף תמונות | `framescaper-import-image-sequence` | — | קובץ | Framescaper | מקומי של Soundscaper |
+| ייבוא CineForm כ־MP4 | `import-cineform` | — | קובץ | Framescaper | מקומי של Soundscaper |
+| ייבוא וידאו H.26x או MPEG-2 | `framescaper-import-legacy-video` | — | קובץ | Framescaper | מקומי של Soundscaper |
 | ייבוא שמע | `project-import` | Ctrl+Shift+I | קובץ | Soundscaper, Framescaper | Audacity |
+| ייבוא תמונה ישנה כ־WebM | `framescaper-import-legacy-picture-copy` | — | קובץ | Framescaper | מקומי של Soundscaper |
+| ייבוא וידאו ישן כ־WebM | `framescaper-import-legacy-video-copy` | — | קובץ | Framescaper | מקומי של Soundscaper |
 | ייבוא פריסט | `action://effects/presets/import` | — | חלון אפקט > הגדרות קבועות | Soundscaper | Audacity |
 | ייבוא נתונים גולמיים | `raw-data-import` | — | כלים | Soundscaper, Framescaper | Audacity |
 | הגברת ההגבר ברצועה שבמיקוד | `track-gain-inc` | Alt+Shift+Up | תפריט הקשר של רצועה | Soundscaper, Framescaper | Audacity |

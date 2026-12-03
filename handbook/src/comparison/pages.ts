@@ -9,3 +9,8 @@ export function isComparisonPath(path: unknown): boolean {
 	return isPairwiseComparisonPath(path) || typeof path === 'string'
 		&& path.replaceAll('\\', '/').endsWith('/src/content/docs/start/how-soundscaper-compares.md');
 }
+
+export function isLocalizedComparisonPath(path: unknown): boolean {
+	return typeof path === 'string'
+		&& /\/src\/content\/docs\/[^/]+\/start\/how-soundscaper-compares\.md$/u.test(path.replaceAll('\\', '/'));
+}

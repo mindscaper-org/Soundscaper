@@ -152,12 +152,57 @@ V Soundscaperu otevřete nabídku **Zobrazení stopy** a přepněte **Půlvlnu**
 | Binaurální render | + — pojmenovaný binaurální model | + — pojmenovaný binaurální model | / | ~ — binauralizér pro ambisonics |
 | Ambisonics | / | / | / | + — první řád, s VR pannerem |
 
+## Podpora formátů souborů {#file-format-support}
+
+`+` znamená import i export. `~` znamená pouze import nebo export. Najeďte ukazatelem pro směr, omezení kodeku a případný potřebný software.
+`?` — Neověřeno
+
+| Formát | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: Import AIFF je podporován; dokumentované formáty exportu zvuku AIFF nezahrnují. | + | + |
+| BWF | + | + | ~ — Import :: Čte zvuk BWF. Obecný export WAV nezapisuje vysílací metadata. | + | + — :: Oficiální binární soubory čtou BWF a mohou do exportu WAV zapisovat vysílací metadata. | + | / | + | + — :: WAV mixy obsahují časovou referenci Broadcast Wave. | / | + — :: Importuje a exportuje Broadcast Wave, včetně velkých zvukových souborů. | / | + | + |
+| RF64 | + | + | + — :: Dostupné v části Ostatní nekomprimované soubory. | + | ~ — Import :: Prověřený registr exportu zvuku nabízí WAV a W64. Ardour může také nahrávat do RF64. | + | / | + | + | / | + — :: Importuje a exportuje zvukové soubory větší než 4 GB, včetně RF64. | / | / — :: Alternativy CAF / ADM. Běžný PCM mix nedokumentuje obecný výstup RF64. | + |
+| BW64 | + | + | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | / | / | + | / | ~ — Import :: Obecný vstup BW64 je podporován. ADM BWF má vlastní řádek. | ~ — Import :: Výstup velkých souborů používá RF64. | / | / | / | / — :: ADM BWF je uvedeno samostatně. | / — :: ADM BWF je uvedeno samostatně. |
+| ADM BWF | + | + | / | / | / | / — Externí zásuvné moduly | / | + — :: Import a export masterů Dolby Atmos ADM. | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — Import | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio čte WavPack a exportuje jej z přibaleného editoru Edison. | / | / | / | / |
+| MP2 | + | + | + | + | / | ~ — Import :: Prověřený seznam formátů dokumentuje čtení MP2. | + | / | / | / | / | / | / | ~ — Import |
+| MP3 | + | + | + | + | + — :: Oficiální binární soubory obsahují podporu kódování; zdrojová a distribuční sestavení závisejí na konfiguraci libsndfile nebo FFmpeg. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: Export Ogg Opus je povolen v oficiálních binárních souborech; ostatní sestavení vyžadují vhodnou verzi libsndfile. | + | + | / | / | / | / | ~ — Export :: Bitwig dokumentuje výstup Opus. V jeho seznamu importu Opus chybí. | / | ~ — Export :: Přibalená verze SpectraLayers Go umí exportovat Opus. |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — Import | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: Vyžaduje volitelnou knihovnu FFmpeg. | ~ — Import :: Samostatný export vyžaduje předání do Adobe Media Encoder. | ? — :: Prověřený registr exportu neuvádí samostatné M4A. Import nebyl ověřen. | + — :: Kodér operačního systému / FFmpeg. Dostupné kodéry a kontejnery závisejí na platformě a nakonfigurovaném video backendu / FFmpeg. | + | + — Mac :: Export M4A je zdokumentován v macOS; AAC v souboru MOV je samostatná možnost video mixu. | / | + | ~ — Import v systému macOS :: Zvuk AAC v exportovaném videu je samostatný pracovní postup. | ~ — Import | + | ~ — Import :: Cubase čte M4A. Přibalené rozšíření SpectraLayers Go nabízí export AAC. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ~ — Import | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — Import :: Závisí na dekodéru AAC v prohlížeči. | + | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — Import :: Vyžaduje kompatibilní externí instalaci FFmpeg. | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + | + | + — FFmpeg | ~ — Import v systému Windows | ? | ~ — Import | ? | ? | ? | ? | ? | ~ — Import | ? | ? |
+| WMA Lossless / Voice / Professional | ~ — Import :: Pouze nechráněné soubory. | ~ — Import :: Pouze nechráněné soubory. | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Dostupné režimy závisejí na sestavení FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — Import :: Volitelný desktopový vývojový dekodér podporuje surový mono core zvuk `.wb+`. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: Dostupné v části Ostatní nekomprimované soubory. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.726 | + | + | ~ — Export :: Vyžaduje volitelnou knihovnu FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — Import | ~ — Import | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — Import :: ATRAC1 v AEA a ATRAC3 nebo ATRAC3plus ve WAV a OMA. | ~ — Import :: ATRAC1 v AEA a ATRAC3 nebo ATRAC3plus ve WAV a OMA. | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Zvuk Matroska | ~ — Import :: Samostatný `.mka` závisí na dostupném dekodéru v prohlížeči. | ~ — Import :: Samostatný `.mka` vyžaduje kompatibilní externí FFmpeg. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+**Soundscaper Web (M4A).** Kódování AAC-LC vyžaduje podporu WebCodecs v prohlížeči.
+
+Omezení kodeků a kontejnerů najdete v [referenci exportních formátů](/reference/generated/formats/).
+
+Zdroje informací o formátech zahrnují [průvodce FFmpeg od Audacity](https://www.audacityteam.org/manual/installing-ffmpeg/), [referenci importu v Audition](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), [čitelné a zapisovatelné formáty REAPER](https://www.reaper.fm/about.php) a [seznam funkcí Bitwig](https://www.bitwig.com/feature-list/).
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
 ## Export a dodávka
 
 | Funkce | Soundscaper Web | Soundscaper Desktop | Audacity 4 | Audition |
 | --- | --- | --- | --- | --- |
-| Ztrátový výstup | + — nativní WAV, AIFF, BWF a BW64; FLAC a WavPack přes specializované kodeky | + — nativní WAV, AIFF, BWF a BW64; FLAC a WavPack přes specializované kodeky | + — WAV, AIFF a FLAC | + — WAV, AIFF, FLAC a další |
-| Ztrátový výstup | ~ — MP3, MP2, Opus a Ogg Vorbis; AAC závisí na prohlížeči | + — MP3, MP2, Opus, Ogg Vorbis a AAC přes podporované poskytovatele kodeků včetně nakonfigurovaného FFmpeg | + — MP3, Opus a Ogg Vorbis; další formáty přes volitelný FFmpeg | ~ — MP2, MP3 a Ogg Vorbis; další přes Adobe Media Encoder, bez obecného cíle FFmpeg |
 | Vlastní nastavení kodéru | ~ — ovládání pro jednotlivé formáty; vlastní argumenty FFmpeg nejsou k dispozici | ~ — ovládání pro jednotlivé formáty; vlastní argumenty FFmpeg nejsou k dispozici | + — vlastní cíl FFmpeg | + — možnosti pro každý formát |
 | Fronta exportu | + — pozastavení, zrušení, opakování a přeuspořádání | + — pozastavení, zrušení, opakování a přeuspořádání | / — Export Multiple je jediná sekvenční operace, nikoli fronta úloh | ~ — Batch Process bez ovládání fronty |
 | Stemy a alternativy v jednom průchodu | + — zařazeny do fronty společně s mixem | + — zařazeny do fronty společně s mixem | ~ — Export Multiple ukládá každou stopu zvlášť, ale nezařazuje mix a alternativní renderování společně do fronty | ~ — jeden mixdown na stem |

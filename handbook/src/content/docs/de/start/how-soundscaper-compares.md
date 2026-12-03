@@ -153,12 +153,57 @@ Die Zeilen beschreiben Funktionen, keine Menübefehle. Eine genaue Befehlsliste 
 | Binaurale Wiedergabe | + — ein benanntes binaurales Modell | + — ein benanntes binaurales Modell | / | ~ — Binauraliser für Ambisonics |
 | Ambisonics | / | / | / | + — erste Ordnung, mit VR-Panner |
 
+## Unterstützung von Dateiformaten {#file-format-support}
+
+`+` bedeutet Import und Export. `~` bedeutet nur Import oder nur Export. Bewegen Sie den Mauszeiger darüber, um Richtung, Codec-Einschränkungen und eventuell erforderliche Zusatzsoftware zu sehen.
+`?` — Nicht überprüft
+
+| Format | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: AIFF-Import wird unterstützt; die dokumentierten Audioexportformate umfassen AIFF nicht. | + | + |
+| BWF | + | + | ~ — Import :: Liest BWF-Audio. Der generische WAV-Export schreibt keine Rundfunkmetadaten. | + | + — :: Offizielle Binärdateien lesen BWF und können Rundfunkmetadaten in WAV-Exporten schreiben. | + | / | + | + — :: WAV-Mischungen enthalten eine Broadcast-Wave-Zeitreferenz. | / | + — :: Importiert und exportiert Broadcast Wave, auch große Audiodateien. | / | + | + |
+| RF64 | + | + | + — :: Verfügbar über „Weitere unkomprimierte Dateien“. | + | ~ — Import :: Die geprüfte Audioexport-Registrierung bietet WAV und W64. Ardour kann außerdem in RF64 aufnehmen. | + | / | + | + | / | + — :: Importiert und exportiert Audiodateien über 4 GB, einschließlich RF64. | / | / — :: CAF-/ADM-Alternativen. Für normale PCM-Mischungen ist keine allgemeine RF64-Ausgabe dokumentiert. | + |
+| BW64 | + | + | ~ — Import :: Erfordert die optionale FFmpeg-Bibliothek. | / | / | + | / | ~ — Import :: Generische BW64-Eingabe wird unterstützt. ADM BWF hat einen eigenen Eintrag. | ~ — Import :: Die Ausgabe großer Dateien verwendet RF64. | / | / | / | / — :: ADM BWF wird separat behandelt. | / — :: ADM BWF wird separat behandelt. |
+| ADM BWF | + | + | / | / | / | / — Externe Plug-ins | / | + — :: Import und Export von Dolby-Atmos-ADM-Mastern. | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — Import | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio liest WavPack und exportiert es über den mitgelieferten Edison-Editor. | / | / | / | / |
+| MP2 | + | + | + | + | / | ~ — Import :: Die geprüfte Formatliste dokumentiert das Lesen von MP2. | + | / | / | / | / | / | / | ~ — Import |
+| MP3 | + | + | + | + | + — :: Offizielle Binärdateien enthalten Unterstützung für die Kodierung; Quell- und Distributions-Builds hängen von ihrer libsndfile- oder FFmpeg-Konfiguration ab. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: Ogg-Opus-Export ist in offiziellen Binärdateien aktiviert; andere Builds benötigen eine geeignete libsndfile-Version. | + | + | / | / | / | / | ~ — Export :: Bitwig dokumentiert die Opus-Ausgabe. Opus fehlt in der Importliste. | / | ~ — Export :: SpectraLayers Go kann Opus exportieren. |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — Import | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: Erfordert die optionale FFmpeg-Bibliothek. | ~ — Import :: Der eigenständige Export erfordert eine separate Übergabe an Adobe Media Encoder. | ? — :: Das geprüfte Exportverzeichnis führt eigenständiges M4A nicht auf. Der Import wurde nicht verifiziert. | + — :: Betriebssystem-/FFmpeg-Encoder. Verfügbare Encoder und Container hängen von Plattform und konfiguriertem Video-/FFmpeg-Backend ab. | + | + — Mac :: M4A-Export ist für macOS dokumentiert; AAC in einer MOV-Datei ist eine separate Video-Mischoption. | / | + | ~ — Import unter macOS :: AAC-Ton in exportiertem Video ist ein separater Workflow. | ~ — Import | + | ~ — Import :: Cubase liest M4A. Die enthaltene SpectraLayers-Go-Erweiterung bietet AAC-Export. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ~ — Import | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — Import :: Abhängig vom AAC-Decoder des Browsers. | + | ~ — Import :: Erfordert die optionale FFmpeg-Bibliothek. | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — Import :: Erfordert eine kompatible externe FFmpeg-Installation. | ~ — Import :: Erfordert die optionale FFmpeg-Bibliothek. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + | + | + — FFmpeg | ~ — Import unter Windows | ? | ~ — Import | ? | ? | ? | ? | ? | ~ — Import | ? | ? |
+| WMA Lossless / Voice / Professional | ~ — Import :: Nur ungeschützte Dateien. | ~ — Import :: Nur ungeschützte Dateien. | ~ — Import :: Erfordert die optionale FFmpeg-Bibliothek. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Verfügbare Modi hängen vom FFmpeg-Build ab. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — Import :: Der optionale Desktop-Entwicklungsdecoder unterstützt rohes `.wb+`-Mono-Core-Audio. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: Verfügbar über „Weitere unkomprimierte Dateien“. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.726 | + | + | ~ — Export :: Erfordert die optionale FFmpeg-Bibliothek. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — Import | ~ — Import | ~ — Import :: Erfordert die optionale FFmpeg-Bibliothek. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — Import :: ATRAC1 in AEA und ATRAC3 oder ATRAC3plus in WAV und OMA. | ~ — Import :: ATRAC1 in AEA und ATRAC3 oder ATRAC3plus in WAV und OMA. | ~ — Import :: Erfordert die optionale FFmpeg-Bibliothek. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Matroska-Audio | ~ — Import :: Eigenständiges `.mka` hängt vom verfügbaren Browserdecoder ab. | ~ — Import :: Eigenständiges `.mka` erfordert kompatibles externes FFmpeg. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+**Soundscaper Web (M4A).** AAC-LC-Kodierung erfordert Browserunterstützung für WebCodecs.
+
+Weitere Informationen zu Codec- und Containerbeschränkungen finden Sie in der [Referenz zu Exportformaten](/reference/generated/formats/).
+
+Zu den Quellen für Formate gehören der [FFmpeg-Leitfaden von Audacity](https://www.audacityteam.org/manual/installing-ffmpeg/), die [Importreferenz von Audition](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), die [lesbaren und schreibbaren Formate von REAPER](https://www.reaper.fm/about.php) und die [Funktionsliste von Bitwig](https://www.bitwig.com/feature-list/).
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
 ## Export und Lieferung
 
 | Funktion | Soundscaper Web | Soundscaper Desktop | Audacity 4 | Audition |
 | --- | --- | --- | --- | --- |
-| Verlustfreie Ausgabe | + — WAV, AIFF, BWF und BW64 nativ; FLAC und WavPack über dedizierte Codecs | + — WAV, AIFF, BWF und BW64 nativ; FLAC und WavPack über dedizierte Codecs | + — WAV, AIFF und FLAC | + — WAV, AIFF, FLAC und mehr |
-| Verlustbehaftete Ausgabe | ~ — MP3, MP2, Opus und Ogg Vorbis; AAC hängt vom Browser ab | + — MP3, MP2, Opus, Ogg Vorbis und AAC über unterstützte Codec-Anbieter, einschließlich konfiguriertem FFmpeg | + — MP3, Opus und Ogg Vorbis; weitere Formate über optionales FFmpeg | ~ — MP2, MP3 und Ogg Vorbis; weitere über Adobe Media Encoder, kein allgemeines FFmpeg-Ziel |
 | Benutzerdefinierte Encoder-Einstellungen | ~ — Steuerelemente je Format; eigene FFmpeg-Argumente sind nicht verfügbar | ~ — Steuerelemente je Format; eigene FFmpeg-Argumente sind nicht verfügbar | + — ein benutzerdefiniertes FFmpeg-Ziel | + — Formatoptionen |
 | Export-Warteschlange | + — Pause, Abbrechen, Wiederholen und Neuordnen | + — Pause, Abbrechen, Wiederholen und Neuordnen | / — „Mehrere exportieren“ ist ein einzelner sequenzieller Vorgang, keine Auftragswarteschlange | ~ — Stapelverarbeitung ohne Warteschlangenkontrolle |
 | Stems und Alternativen in einem Durchgang | + — gemeinsam mit dem Mix in der Warteschlange | + — gemeinsam mit dem Mix in der Warteschlange | ~ — „Mehrere exportieren“ schreibt jede Spur einzeln, stellt den Mix und alternative Renderings aber nicht gemeinsam in eine Warteschlange | ~ — ein Mixdown pro Stem |

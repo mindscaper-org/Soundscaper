@@ -152,12 +152,57 @@ Trong Soundscaper, mở menu **Track visualization** của track để bật ho�
 | Render nhị thính | + — một mô hình nhị thính có tên | + — một mô hình nhị thính có tên | / | ~ — bộ nhị thính hóa cho ambisonics |
 | Ambisonics | / | / | / | + — bậc nhất, với bộ điều hướng VR |
 
+## Hỗ trợ định dạng tệp {#file-format-support}
+
+`+` nghĩa là nhập và xuất. `~` nghĩa là chỉ nhập hoặc chỉ xuất. Di chuột để xem chiều, giới hạn codec và phần mềm bổ sung cần thiết.
+`?` — Chưa xác minh
+
+| Định dạng | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: Hỗ trợ nhập AIFF; các định dạng xuất âm thanh được ghi nhận không bao gồm AIFF. | + | + |
+| BWF | + | + | ~ — Nhập :: Đọc âm thanh BWF. Xuất WAV thông thường không ghi siêu dữ liệu phát sóng. | + | + — :: Các tệp nhị phân chính thức đọc BWF và có thể ghi siêu dữ liệu phát sóng vào tệp WAV xuất ra. | + | / | + | + — :: Các bản trộn WAV có tham chiếu thời gian Broadcast Wave. | / | + — :: Nhập và xuất Broadcast Wave, bao gồm cả tệp âm thanh lớn. | / | + | + |
+| RF64 | + | + | + — :: Có trong mục Other uncompressed files. | + | ~ — Nhập :: Danh mục xuất âm thanh đã rà soát có WAV và W64. Ardour cũng có thể ghi sang RF64. | + | / | + | + | / | + — :: Nhập và xuất tệp âm thanh lớn hơn 4 GB, bao gồm RF64. | / | / — :: Các lựa chọn CAF / ADM. Bản kết xuất PCM thông thường không ghi nhận đầu ra RF64 tổng quát. | + |
+| BW64 | + | + | ~ — Nhập :: Cần thư viện FFmpeg tùy chọn. | / | / | + | / | ~ — Nhập :: Hỗ trợ đầu vào BW64 tổng quát. ADM BWF có hàng riêng. | ~ — Nhập :: Đầu ra tệp lớn sử dụng RF64. | / | / | / | / — :: ADM BWF được đề cập riêng. | / — :: ADM BWF được đề cập riêng. |
+| ADM BWF | + | + | / | / | / | / — Trình bổ trợ bên ngoài | / | + — :: Nhập và xuất bản master Dolby Atmos ADM. | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — Nhập | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio đọc WavPack và xuất từ trình chỉnh sửa Edison đi kèm. | / | / | / | / |
+| MP2 | + | + | + | + | / | ~ — Nhập :: Danh sách định dạng đã rà soát ghi nhận khả năng đọc MP2. | + | / | / | / | / | / | / | ~ — Nhập |
+| MP3 | + | + | + | + | + — :: Các tệp nhị phân chính thức có hỗ trợ mã hóa; bản dựng nguồn và phân phối phụ thuộc vào cấu hình libsndfile hoặc FFmpeg. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: Xuất Ogg Opus được bật trong các tệp nhị phân chính thức; bản dựng khác cần phiên bản libsndfile phù hợp. | + | + | / | / | / | / | ~ — Xuất :: Bitwig ghi nhận đầu ra Opus. Danh sách nhập của ứng dụng không có Opus. | / | ~ — Xuất :: SpectraLayers Go đi kèm có thể xuất Opus. |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — Nhập | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: Cần thư viện FFmpeg tùy chọn. | ~ — Nhập :: Xuất độc lập cần chuyển tiếp riêng sang Adobe Media Encoder. | ? — :: Danh mục xuất đã rà soát không có M4A độc lập. Chưa xác minh việc nhập. | + — :: Bộ mã hóa hệ điều hành / FFmpeg. Bộ mã hóa và bộ chứa khả dụng tùy thuộc vào nền tảng và backend video / FFmpeg đã cấu hình. | + | + — Mac :: Xuất M4A được ghi nhận trên macOS; AAC trong tệp MOV là tùy chọn kết xuất video riêng. | / | + | ~ — Nhập trên macOS :: Âm thanh AAC trong video đã xuất dùng quy trình riêng. | ~ — Nhập | + | ~ — Nhập :: Cubase đọc M4A. Phần mở rộng SpectraLayers Go đi kèm có hỗ trợ xuất AAC. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — Nhập | ? | ? | ? | ~ — Nhập | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — Nhập :: Phụ thuộc vào bộ giải mã AAC của trình duyệt. | + | ~ — Nhập :: Cần thư viện FFmpeg tùy chọn. | ~ — Nhập | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + | + | + — FFmpeg | ~ — Nhập | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — Nhập | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — Nhập :: Cần cài đặt FFmpeg bên ngoài tương thích. | ~ — Nhập :: Cần thư viện FFmpeg tùy chọn. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + | + | + — FFmpeg | ~ — Nhập trên Windows | ? | ~ — Nhập | ? | ? | ? | ? | ? | ~ — Nhập | ? | ? |
+| WMA Lossless / Voice / Professional | ~ — Nhập :: Chỉ các tệp không được bảo vệ. | ~ — Nhập :: Chỉ các tệp không được bảo vệ. | ~ — Nhập :: Cần thư viện FFmpeg tùy chọn. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Các chế độ khả dụng tùy thuộc vào bản dựng FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — Nhập :: Bộ giải mã phát triển tùy chọn trên máy tính hỗ trợ âm thanh core mono `.wb+` thô. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: Có trong mục Other uncompressed files. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.726 | + | + | ~ — Xuất :: Cần thư viện FFmpeg tùy chọn. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — Nhập | ~ — Nhập | ~ — Nhập :: Cần thư viện FFmpeg tùy chọn. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — Nhập :: ATRAC1 trong AEA và ATRAC3 hoặc ATRAC3plus trong WAV và OMA. | ~ — Nhập :: ATRAC1 trong AEA và ATRAC3 hoặc ATRAC3plus trong WAV và OMA. | ~ — Nhập :: Cần thư viện FFmpeg tùy chọn. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Âm thanh Matroska | ~ — Nhập :: `.mka` độc lập phụ thuộc vào bộ giải mã hiện có của trình duyệt. | ~ — Nhập :: `.mka` độc lập cần FFmpeg bên ngoài tương thích. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+**Soundscaper Web (M4A).** Mã hóa AAC-LC cần trình duyệt hỗ trợ WebCodecs.
+
+Xem [tài liệu tham khảo định dạng xuất](/reference/generated/formats/) để biết giới hạn codec và bộ chứa.
+
+Nguồn về định dạng gồm [hướng dẫn FFmpeg của Audacity](https://www.audacityteam.org/manual/installing-ffmpeg/), [tài liệu nhập của Audition](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), [các định dạng đọc và ghi được của REAPER](https://www.reaper.fm/about.php) và [danh sách tính năng Bitwig](https://www.bitwig.com/feature-list/).
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
 ## Xuất và phân phối
 
 | Tính năng | Soundscaper Web | Soundscaper Desktop | Audacity 4 | Audition |
 | --- | --- | --- | --- | --- |
-| Đầu ra không tổn hao | + — ghi WAV, AIFF, BWF và BW64 gốc; FLAC và WavPack qua codec chuyên dụng | + — ghi WAV, AIFF, BWF và BW64 gốc; FLAC và WavPack qua codec chuyên dụng | + — WAV, AIFF và FLAC | + — WAV, AIFF, FLAC và nhiều hơn |
-| Đầu ra có tổn hao | ~ — MP3, MP2, Opus và Ogg Vorbis; AAC tùy thuộc trình duyệt | + — MP3, MP2, Opus, Ogg Vorbis và AAC qua nhà cung cấp codec được hỗ trợ, gồm FFmpeg đã cấu hình | + — MP3, Opus và Ogg Vorbis; định dạng khác qua FFmpeg tùy chọn | ~ — MP2, MP3 và Ogg Vorbis; thêm định dạng qua Adobe Media Encoder, không có đích FFmpeg chung |
 | Cài đặt bộ mã hóa tùy chỉnh | ~ — điều khiển theo định dạng; không hỗ trợ đối số FFmpeg tùy chỉnh | ~ — điều khiển theo định dạng; không hỗ trợ đối số FFmpeg tùy chỉnh | + — một mục tiêu FFmpeg tùy chỉnh | + — tùy chọn theo định dạng |
 | Hàng đợi xuất | + — tạm dừng, hủy, thử lại và sắp xếp lại | + — tạm dừng, hủy, thử lại và sắp xếp lại | / — Export Multiple là một thao tác tuần tự, không phải hàng đợi tác vụ | ~ — Xử lý Hàng loạt không có kiểm soát hàng đợi |
 | Stems và bản thay thế trong một lần | + — xếp hàng cùng với bản trộn | + — xếp hàng cùng với bản trộn | ~ — Export Multiple ghi riêng từng track nhưng không xếp bản phối và các bản render thay thế cùng hàng đợi | ~ — một lần hạ mix cho mỗi stem |

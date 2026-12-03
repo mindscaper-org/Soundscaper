@@ -4,7 +4,7 @@ description: "Validasi urutan yang disusun dan buat pengiriman MP4 atau WebM."
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"id"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"id"} -->
 
 ## Sebelum mengekspor
 
@@ -16,6 +16,8 @@ sidebar:
 ## Membuat berkas
 
 Buka dialog ekspor dan pilih format video. Framescaper mendukung pengiriman MP4 dan WebM melalui runtime video yang dikonfigurasi. Pilih dimensi, kecepatan bingkai, dan opsi lainnya yang sesuai dengan tujuan.
+
+Di desktop, **CFHD (MOV)** tersedia jika instalasi FFmpeg yang dikonfigurasi lolos pemeriksaan ekspor CineForm. Format ini menulis video 10-bit 4:2:2 dengan audio PCM 24-bit opsional. Lebar kanvas harus habis dibagi 16 dan tingginya minimal 32 piksel.
 
 Pengkodean video lebih intensif sumber daya daripada pemutaran garis waktu biasa. 
 Jaga agar editor tetap terbuka hingga ekspor melaporkan penyelesaian.

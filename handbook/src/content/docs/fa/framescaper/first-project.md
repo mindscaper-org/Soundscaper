@@ -4,13 +4,15 @@ description: "ویدئو را وارد کنید، ویرایش زمان‌بند
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"fa"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"fa"} -->
 
 ## 1. وارد کردن یک ویدئو
 
 گزینه **فایل → وارد کردن** را انتخاب کنید و یک ویدئوی پشتیبانی شده را انتخاب کنید. ویدئوی وارد شده و صوت استخراج شده آن در سطل پروژه به عنوان یک آیتم رسانه‌ای وارد می‌شوند و معمولاً در مسیرهای متصل قرار می‌گیرند.
 
 ویدئوی اصلی به عنوان رسانه پروژه ذخیره می‌شود. پوسترها و تصاویر فیلم‌استریپ پیش‌نمایش‌های قابل جایگزینی هستند و می‌توان آنها را دوباره تولید کرد.
+
+در نسخه دسکتاپ، برای ویرایش MOV با CineForm گزینه **پرونده > وارد کردن CineForm به‌صورت MP4** را انتخاب کنید. این کار به نصب سازگار FFmpeg خارجی نیاز دارد که در **ویرایش > ترجیحات > عمومی** پیکربندی شده باشد. پروژه یک نسخه SDR با H.264 و صدای AAC از نخستین قطعه صوتی، در صورت وجود، ذخیره می‌کند. فایل MOV انتخاب‌شده روی دیسک باقی می‌ماند.
 
 ## 2. بررسی منبع و توالی
 

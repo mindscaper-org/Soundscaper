@@ -4,7 +4,7 @@ description: "Validați secvența compusă și creați un fișier MP4 sau WebM p
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"ro"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"ro"} -->
 
 ## Înainte de exportare
 
@@ -16,6 +16,8 @@ sidebar:
 ## Crearea fișierului
 
 Deschideți dialogul de exportare și selectați un format video. Framescaper suportă livrarea MP4 și WebM prin intermediul timpului de rulare video configurat. Alegeți dimensiunile, rata de cadre și alte opțiuni potrivite pentru destinație.
+
+Pe desktop, **CFHD (MOV)** este disponibil dacă instalarea FFmpeg configurată trece verificarea de export CineForm. Scrie video 10-bit 4:2:2 cu audio PCM opțional pe 24 de biți. Lățimea pânzei trebuie să fie divizibilă cu 16, iar înălțimea de cel puțin 32 de pixeli.
 
 Codificarea video necesită mai multe resurse decât redarea normală a liniei de timp. Păstrați editorul deschis până când exportul raportează finalizarea.
 

@@ -220,7 +220,11 @@ Disponibilitatea în fiecare produs urmează filtrele de comenzi ale profilului 
 | Istoric | `toggle-history` | — | Vizualizare | Soundscaper, Framescaper | Audacity |
 | Identificare vorbitori | `assistance-task-identify-speakers` | — | Analizează > Vorbe | Soundscaper, Framescaper | Comandă locală Soundscaper |
 | Secvență de imagini | `framescaper-import-image-sequence` | — | Fișier | Framescaper | Comandă locală Soundscaper |
+| Importă CineForm ca MP4 | `import-cineform` | — | Fișier | Framescaper | Comandă locală Soundscaper |
+| Importă video H.26x sau MPEG-2 | `framescaper-import-legacy-video` | — | Fișier | Framescaper | Comandă locală Soundscaper |
 | Importă audio | `project-import` | Ctrl+Shift+I | Fișier | Soundscaper, Framescaper | Audacity |
+| Importă imaginea veche ca WebM | `framescaper-import-legacy-picture-copy` | — | Fișier | Framescaper | Comandă locală Soundscaper |
+| Importă videoclipul vechi ca WebM | `framescaper-import-legacy-video-copy` | — | Fișier | Framescaper | Comandă locală Soundscaper |
 | Importă presetare efect | `action://effects/presets/import` | — | Dialog efect > Presetări | Soundscaper | Audacity |
 | Importă date brute | `raw-data-import` | — | Unelte | Soundscaper, Framescaper | Audacity |
 | Mărește câștigul pistei active | `track-gain-inc` | Alt+Shift+Up | Meniul contextual al pistei | Soundscaper, Framescaper | Audacity |

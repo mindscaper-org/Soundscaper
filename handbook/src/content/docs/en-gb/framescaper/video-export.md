@@ -4,7 +4,7 @@ description: "Validate the composed sequence and create an MP4 or WebM delivery.
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"en-GB"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"en-GB"} -->
 
 ## Before exporting
 
@@ -18,6 +18,8 @@ sidebar:
 Open the export dialog and choose a video format. Framescaper supports MP4 and
 WebM formats via the configured video runtime. Select the appropriate dimensions,
 frame rate, and other options for your destination.
+
+On desktop, **CFHD (MOV)** is available when the configured FFmpeg installation passes the CineForm export check. It writes 10-bit 4:2:2 video with optional 24-bit PCM audio. The canvas width must be divisible by 16 and the height must be at least 32 pixels.
 
 Video encoding is more demanding on resources than regular timeline playback.
 Keep the editor open until the export process is complete.

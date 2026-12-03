@@ -152,12 +152,57 @@ Di Soundscaper, buka menu **Visualisasi trek** untuk mengaktifkan atau menonakti
 | Render binaural | + — model binaural bernama | + — model binaural bernama | / | ~ — binauraliser untuk ambisonics |
 | Ambisonics | / | / | / | + — ordo pertama, dengan VR panner |
 
+## Dukungan format berkas {#file-format-support}
+
+`+` berarti impor dan ekspor. `~` berarti hanya impor atau hanya ekspor. Arahkan kursor untuk melihat arah, batas kodek, dan perangkat lunak tambahan yang diperlukan.
+`?` — Belum diverifikasi
+
+| Format | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: Impor AIFF didukung; format ekspor audio yang terdokumentasi tidak mencakup AIFF. | + | + |
+| BWF | + | + | ~ — Impor :: Membaca audio BWF. Ekspor WAV umum tidak menulis metadata siaran. | + | + — :: Biner resmi membaca BWF dan dapat menulis metadata siaran pada ekspor WAV. | + | / | + | + — :: Bounce WAV menyertakan referensi waktu Broadcast Wave. | / | + — :: Mengimpor dan mengekspor Broadcast Wave, termasuk berkas audio besar. | / | + | + |
+| RF64 | + | + | + — :: Tersedia melalui Berkas tak terkompresi lainnya. | + | ~ — Impor :: Registry ekspor audio yang ditinjau menyediakan WAV dan W64. Ardour juga dapat merekam ke RF64. | + | / | + | + | / | + — :: Mengimpor dan mengekspor berkas audio di atas 4 GB, termasuk RF64. | / | / — :: Alternatif CAF / ADM. Bounce PCM biasa tidak mendokumentasikan keluaran RF64 umum. | + |
+| BW64 | + | + | ~ — Impor :: Memerlukan pustaka FFmpeg opsional. | / | / | + | / | ~ — Impor :: Input BW64 umum didukung. ADM BWF memiliki baris tersendiri. | ~ — Impor :: Keluaran berkas besar menggunakan RF64. | / | / | / | / — :: ADM BWF dibahas secara terpisah. | / — :: ADM BWF dibahas secara terpisah. |
+| ADM BWF | + | + | / | / | / | / — Plugin eksternal | / | + — :: Impor dan ekspor master Dolby Atmos ADM. | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — Impor | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio membaca WavPack dan mengekspornya dari editor Edison bawaan. | / | / | / | / |
+| MP2 | + | + | + | + | / | ~ — Impor :: Daftar format yang ditinjau mendokumentasikan pembacaan MP2. | + | / | / | / | / | / | / | ~ — Impor |
+| MP3 | + | + | + | + | + — :: Biner resmi menyertakan dukungan enkode; build sumber/distribusi bergantung pada konfigurasi libsndfile atau FFmpeg. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: Ekspor Ogg Opus aktif di biner resmi; build lain memerlukan versi libsndfile yang sesuai. | + | + | / | / | / | / | ~ — Ekspor :: Bitwig mendokumentasikan keluaran Opus. Daftar impornya tidak mencantumkan Opus. | / | ~ — Ekspor :: SpectraLayers Go bawaan dapat mengekspor Opus. |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — Impor | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: Memerlukan pustaka FFmpeg opsional. | ~ — Impor :: Ekspor mandiri memerlukan alih proses terpisah ke Adobe Media Encoder. | ? — :: Registry ekspor yang ditinjau tidak mencantumkan M4A mandiri. Impor belum diverifikasi. | + — :: Enkoder OS / FFmpeg. Enkoder dan kontainer yang tersedia bergantung pada platform serta backend video/FFmpeg yang dikonfigurasi. | + | + — Mac :: Ekspor M4A terdokumentasi di macOS; AAC dalam berkas MOV adalah opsi bounce video terpisah. | / | + | ~ — Impor di macOS :: Audio AAC dalam video yang diekspor merupakan alur kerja terpisah. | ~ — Impor | + | ~ — Impor :: Cubase membaca M4A. Ekstensi SpectraLayers Go bawaan menyediakan ekspor AAC. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — Impor | ? | ? | ? | ~ — Impor | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — Impor :: Bergantung pada dekoder AAC browser. | + | ~ — Impor :: Memerlukan pustaka FFmpeg opsional. | ~ — Impor | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + | + | + — FFmpeg | ~ — Impor | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — Impor | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — Impor :: Memerlukan instalasi FFmpeg eksternal yang kompatibel. | ~ — Impor :: Memerlukan pustaka FFmpeg opsional. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + | + | + — FFmpeg | ~ — Impor di Windows | ? | ~ — Impor | ? | ? | ? | ? | ? | ~ — Impor | ? | ? |
+| WMA Lossless / Voice / Professional | ~ — Impor :: Hanya berkas yang tidak dilindungi. | ~ — Impor :: Hanya berkas yang tidak dilindungi. | ~ — Impor :: Memerlukan pustaka FFmpeg opsional. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Mode yang tersedia bergantung pada build FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — Impor :: Dekoder pengembangan desktop opt-in mendukung audio inti mono raw `.wb+`. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: Tersedia melalui Berkas tak terkompresi lainnya. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.726 | + | + | ~ — Ekspor :: Memerlukan pustaka FFmpeg opsional. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — Impor | ~ — Impor | ~ — Impor :: Memerlukan pustaka FFmpeg opsional. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — Impor :: ATRAC1 dalam AEA dan ATRAC3 atau ATRAC3plus dalam WAV dan OMA. | ~ — Impor :: ATRAC1 dalam AEA dan ATRAC3 atau ATRAC3plus dalam WAV dan OMA. | ~ — Impor :: Memerlukan pustaka FFmpeg opsional. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Audio Matroska | ~ — Impor :: `.mka` mandiri bergantung pada dekoder browser yang tersedia. | ~ — Impor :: `.mka` mandiri memerlukan FFmpeg eksternal yang kompatibel. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+**Soundscaper Web (M4A).** Enkode AAC-LC memerlukan dukungan WebCodecs di browser.
+
+Lihat [referensi format ekspor](/reference/generated/formats/) untuk batas kodek dan kontainer.
+
+Sumber format mencakup [panduan FFmpeg Audacity](https://www.audacityteam.org/manual/installing-ffmpeg/), [referensi impor Audition](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), [format yang dapat dibaca dan ditulis REAPER](https://www.reaper.fm/about.php), serta [daftar fitur Bitwig](https://www.bitwig.com/feature-list/).
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
 ## Ekspor dan pengiriman
 
 | Kemampuan | Soundscaper Web | Soundscaper Desktop | Audacity 4 | Audition |
 | --- | --- | --- | --- | --- |
-| Output lossless | + — WAV, AIFF, BWF, dan BW64 native; FLAC dan WavPack melalui codec khusus | + — WAV, AIFF, BWF, dan BW64 native; FLAC dan WavPack melalui codec khusus | + — WAV, AIFF, dan FLAC | + — WAV, AIFF, FLAC, dan lainnya |
-| Output lossy | ~ — MP3, MP2, Opus, dan Ogg Vorbis; AAC bergantung pada browser | + — MP3, MP2, Opus, Ogg Vorbis, dan AAC melalui penyedia codec yang didukung, termasuk FFmpeg yang dikonfigurasi | + — MP3, Opus, dan Ogg Vorbis; format tambahan melalui FFmpeg opsional | ~ — MP2, MP3, dan Ogg Vorbis; format lainnya melalui Adobe Media Encoder, tanpa target FFmpeg umum |
 | Pengaturan encoder kustom | ~ — kontrol per format; argumen FFmpeg khusus tidak tersedia | ~ — kontrol per format; argumen FFmpeg khusus tidak tersedia | + — target FFmpeg kustom | + — opsi per format |
 | Antrean ekspor | + — jeda, batalkan, coba lagi, dan urutkan ulang | + — jeda, batalkan, coba lagi, dan urutkan ulang | / — Export Multiple adalah satu operasi berurutan, bukan antrean tugas | ~ — Batch Process tanpa kontrol antrean |
 | Stems dan alternatif dalam satu kali jalan | + — diantrekan bersama dengan mix | + — diantrekan bersama dengan mix | ~ — Export Multiple menulis tiap trek secara terpisah, tetapi tidak mengantrekan mix dan render alternatif bersama | ~ — satu mixdown per stem |

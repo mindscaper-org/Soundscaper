@@ -705,7 +705,7 @@ Display options: **Track visualization** and **Preferences → Track display**.
 
 
 
-## File format support
+## File format support {#file-format-support}
 
 `+` means import and export. `~` means import only or export only.
 Hover for the direction, codec limits, and any extra software required.

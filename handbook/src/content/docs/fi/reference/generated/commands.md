@@ -220,7 +220,11 @@ Tuotteen saatavuus määräytyy tuotteen profiilin komentosuodattimien ja kunkin
 | Historia | `toggle-history` | — | näkymä | Soundscaper, Framescaper | Audacity |
 | Tunnista puhujat | `assistance-task-identify-speakers` | — | analysoi > puhe | Soundscaper, Framescaper | Soundscaper paikallinen |
 | Kuvasarja | `framescaper-import-image-sequence` | — | tiedosto | Framescaper | Soundscaper paikallinen |
+| Tuo CineForm MP4-muodossa | `import-cineform` | — | tiedosto | Framescaper | Soundscaper paikallinen |
+| Tuo H.26x- tai MPEG-2-video | `framescaper-import-legacy-video` | — | tiedosto | Framescaper | Soundscaper paikallinen |
 | Tuo ääni | `project-import` | Ctrl+Shift+I | tiedosto | Soundscaper, Framescaper | Audacity |
+| Tuo vanha kuva WebM-muodossa | `framescaper-import-legacy-picture-copy` | — | tiedosto | Framescaper | Soundscaper paikallinen |
+| Tuo vanha video WebM-muodossa | `framescaper-import-legacy-video-copy` | — | tiedosto | Framescaper | Soundscaper paikallinen |
 | tuo esiasetus | `action://effects/presets/import` | — | tehostevalintaikkuna > esiasetukset | Soundscaper | Audacity |
 | tuo raakadata | `raw-data-import` | — | työkalut | Soundscaper, Framescaper | Audacity |
 | Lisää kohdistetun raidan vahvistusta | `track-gain-inc` | Alt+Shift+Up | raidan kontekstivalikko | Soundscaper, Framescaper | Audacity |

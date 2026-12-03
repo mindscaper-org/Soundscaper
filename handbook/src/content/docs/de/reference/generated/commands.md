@@ -220,7 +220,11 @@ Die Produktverfügbarkeit folgt den Befehlfiltern jedes Produktprofils und der d
 | Historie | `toggle-history` | — | Ansicht | Soundscaper, Framescaper | Audacity |
 | Sprecher identifizieren | `assistance-task-identify-speakers` | — | Analysieren > Sprache | Soundscaper, Framescaper | Soundscaper lokal |
 | Bildsequenz | `framescaper-import-image-sequence` | — | Datei | Framescaper | Soundscaper lokal |
+| CineForm als MP4 importieren | `import-cineform` | — | Datei | Framescaper | Soundscaper lokal |
+| H.26x- oder MPEG-2-Video importieren | `framescaper-import-legacy-video` | — | Datei | Framescaper | Soundscaper lokal |
 | Audio importieren | `project-import` | Ctrl+Shift+I | Datei | Soundscaper, Framescaper | Audacity |
+| Altes Bild als WebM importieren | `framescaper-import-legacy-picture-copy` | — | Datei | Framescaper | Soundscaper lokal |
+| Altes Video als WebM importieren | `framescaper-import-legacy-video-copy` | — | Datei | Framescaper | Soundscaper lokal |
 | Voreinstellung importieren | `action://effects/presets/import` | — | Effekt-Dialog > Voreinstellungen | Soundscaper | Audacity |
 | Rohdaten importieren | `raw-data-import` | — | Werkzeuge | Soundscaper, Framescaper | Audacity |
 | Pegel der fokussierten Spur erhöhen | `track-gain-inc` | Alt+Shift+Up | Spur-Kontext | Soundscaper, Framescaper | Audacity |

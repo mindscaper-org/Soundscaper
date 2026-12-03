@@ -220,7 +220,11 @@ sidebar:
 | Ιστορικό | `toggle-history` | — | Προβολή | Soundscaper, Framescaper | Audacity |
 | Αναγνώριση ομιλητών | `assistance-task-identify-speakers` | — | Ανάλυση > Ομιλία | Soundscaper, Framescaper | Τοπικό Soundscaper |
 | Ακολουθία εικόνων | `framescaper-import-image-sequence` | — | Αρχείο | Framescaper | Τοπικό Soundscaper |
+| Εισαγωγή CineForm ως MP4 | `import-cineform` | — | Αρχείο | Framescaper | Τοπικό Soundscaper |
+| Εισαγωγή βίντεο H.26x ή MPEG-2 | `framescaper-import-legacy-video` | — | Αρχείο | Framescaper | Τοπικό Soundscaper |
 | Εισαγωγή ήχου | `project-import` | Ctrl+Shift+I | Αρχείο | Soundscaper, Framescaper | Audacity |
+| Εισαγωγή παλιάς εικόνας ως WebM | `framescaper-import-legacy-picture-copy` | — | Αρχείο | Framescaper | Τοπικό Soundscaper |
+| Εισαγωγή παλιού βίντεο ως WebM | `framescaper-import-legacy-video-copy` | — | Αρχείο | Framescaper | Τοπικό Soundscaper |
 | Εισαγωγή προεπιλογής | `action://effects/presets/import` | — | Παράθυρο διαλόγου εφέ > Προεπιλογές | Soundscaper | Audacity |
 | Εισαγωγή ακατέργαστων δεδομένων | `raw-data-import` | — | Εργαλεία | Soundscaper, Framescaper | Audacity |
 | Αύξηση κέρδους στην εστιασμένη διαδρομή | `track-gain-inc` | Alt+Shift+Up | Μενού κομματιού | Soundscaper, Framescaper | Audacity |

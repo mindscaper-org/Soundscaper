@@ -4,13 +4,15 @@ description: "ビデオをインポートし、タイムライン編集を行い
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"ja"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"ja"} -->
 
 ## 1. ビデオのインポート
 
 **ファイル → インポート** を選択し、サポートされているビデオを選択します。インポートされたビデオとその抽出オーディオは、プロジェクト ビンに 1 つのメディア アイテムとして表示され、通常は隣接するリンクされたレーンに配置されます。
 
 元のビデオはプロジェクト メディアとして保存されます。ポスターとフィルムストリップ サムネイルは使い捨てのプレビューであり、再生成できます。
+
+デスクトップでは、**ファイル > CineForm を MP4 として読み込む**を選ぶと、CineForm MOV を編集できます。互換性のある外部 FFmpeg のインストールが必要で、**編集 > 設定 > 一般**で設定します。プロジェクトは SDR H.264 のコピーを保存し、最初の音声トラックがある場合はその AAC 音声も含めます。選択した MOV はディスクに残ります。
 
 ## 2. ソースとシーケンスの確認
 

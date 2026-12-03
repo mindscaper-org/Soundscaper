@@ -4,13 +4,15 @@ description: "비디오를 가져오고, 타임라인 편집을 하고, 시퀀�
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"ko"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"ko"} -->
 
 ## 1. 비디오 가져오기
 
 **파일 → 가져오기**를 선택하고 지원되는 비디오를 선택하세요. 가져온 비디오와 추출된 오디오는 프로젝트 빈에 하나의 미디어 항목으로 들어오며 일반적으로 인접한 연결된 레인에 배치됩니다.
 
 원본 비디오는 프로젝트 미디어로 저장됩니다. 포스터와 필름스트립 섬네일은 일회용 미리 보기이며 다시 생성할 수 있습니다.
+
+데스크톱에서 CineForm MOV를 편집하려면 **파일 > CineForm을 MP4로 가져오기**를 선택하세요. **편집 > 환경설정 > 일반**에서 설정한 호환 외부 FFmpeg 설치가 필요합니다. 프로젝트는 SDR H.264 사본을 저장하고, 첫 번째 오디오 트랙이 있으면 해당 트랙의 AAC 오디오를 포함합니다. 선택한 MOV는 디스크에 그대로 남습니다.
 
 ## 2. 소스 및 시퀀스 검토
 

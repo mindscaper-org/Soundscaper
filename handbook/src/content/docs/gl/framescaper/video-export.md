@@ -4,7 +4,7 @@ description: "Validar a secuencia composta e crear unha entrega en MP4 ou WebM."
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"gl"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"gl"} -->
 
 ## Antes de exportar
 
@@ -18,6 +18,8 @@ sidebar:
 Abre o diálogo de exportación e selecciona un formato de vídeo. Framescaper admite a entrega en MP4 e
 WebM a través do tempo de execución de vídeo configurado. Escolle as dimensións,
 a taxa de fotogramas e outras opcións adecuadas para o destino.
+
+No escritorio, **CFHD (MOV)** está dispoñible cando a instalación de FFmpeg configurada supera a comprobación de exportación CineForm. Escribe vídeo 10-bit 4:2:2 con audio PCM de 24 bits opcional. A largura do lenzo debe ser divisible por 16 e a altura debe ser de polo menos 32 píxeles.
 
 A codificación de vídeo é máis intensiva en recursos que a reprodución ordinaria da liña temporal.
 Mantén o editor aberto ata que a exportación informe da súa finalización.

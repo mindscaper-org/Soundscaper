@@ -220,7 +220,11 @@ sidebar:
 | Պատմություն | `toggle-history` | — | Դիտում | Soundscaper, Framescaper | Audacity |
 | Նույնականացնել խոսողներին | `assistance-task-identify-speakers` | — | Վերլուծել > Խոսք | Soundscaper, Framescaper | Soundscaper-ի տեղական |
 | Պատկերների հաջորդականություն | `framescaper-import-image-sequence` | — | Ֆայլ | Framescaper | Soundscaper-ի տեղական |
+| Ներմուծել CineForm-ը որպես MP4 | `import-cineform` | — | Ֆայլ | Framescaper | Soundscaper-ի տեղական |
+| Ներմուծել H.26x կամ MPEG-2 տեսանյութը | `framescaper-import-legacy-video` | — | Ֆայլ | Framescaper | Soundscaper-ի տեղական |
 | Ներմուծել ձայնը | `project-import` | Ctrl+Shift+I | Ֆայլ | Soundscaper, Framescaper | Audacity |
+| Ներմուծել հին պատկերը որպես WebM | `framescaper-import-legacy-picture-copy` | — | Ֆայլ | Framescaper | Soundscaper-ի տեղական |
+| Ներմուծել հին տեսանյութը որպես WebM | `framescaper-import-legacy-video-copy` | — | Ֆայլ | Framescaper | Soundscaper-ի տեղական |
 | Ներմուծել նախադրվածը | `action://effects/presets/import` | — | Էֆեկտի երկխոսություն > Նախադրվածներ | Soundscaper | Audacity |
 | Ներմուծել չմշակված տվյալներ | `raw-data-import` | — | Գործիքներ | Soundscaper, Framescaper | Audacity |
 | Բարձրացնել ընտրված հոսքի ուժեղացումը | `track-gain-inc` | Alt+Shift+Up | Հոսքի համատեքստ | Soundscaper, Framescaper | Audacity |

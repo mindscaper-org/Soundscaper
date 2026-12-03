@@ -4,7 +4,7 @@ description: "Valideer de samengestelde reeks en maak een MP4- of WebM-leverings
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-5.6-luna"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"nl"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-5.6-luna"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"nl"} -->
 
 ## Voor het exporteren
 
@@ -16,6 +16,8 @@ sidebar:
 ## Het bestand maken
 
 Open het exportdialoogvenster en selecteer een videoformaat. Framescaper ondersteunt MP4- en WebM-levering via de geconfigureerde video-runtime. Kies de afmetingen, beeldsnelheid en andere opties die bij de bestemming passen.
+
+Op desktop is **CFHD (MOV)** beschikbaar wanneer de geconfigureerde FFmpeg-installatie de CineForm-exportcontrole doorstaat. Er wordt 10-bits 4:2:2-video geschreven, met optionele 24-bits PCM-audio. De canvasbreedte moet deelbaar zijn door 16 en de hoogte moet minstens 32 pixels zijn.
 
 Videocodering vraagt meer bronnen dan gewone tijdlijnweergave. Houd de editor open totdat de export als voltooid wordt gemeld.
 

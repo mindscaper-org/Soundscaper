@@ -4,13 +4,15 @@ description: "匯入視頻，進行時間軸編輯，並準備序列以供匯出
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"zh-TW"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"zh-TW"} -->
 
 ## 1. 匯入影片
 
 選擇 **檔案 → 匯入** 並選擇一個支援的影片。匯入的影片及其提取的音訊會進入專案庫中，作為一個媒體項目，通常會放置在相鄰的連結軌上。
 
 原始影片會儲存為專案媒體。海報和縮圖是可丟棄的預覽，可以重新生成。
+
+在桌面版中，選擇 **文件 > 將 CineForm 匯入為 MP4**，即可編輯 CineForm MOV。此操作需要相容的外部 FFmpeg 安裝，並在 **编辑 > 偏好設定 > 一般** 中进行配置。專案會儲存 SDR H.264 副本，並在存在首个音轨时包含 AAC。所選 MOV 文件仍保留在磁碟上。
 
 ## 2. 檢視來源和序列
 

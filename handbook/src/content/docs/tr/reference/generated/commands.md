@@ -220,7 +220,11 @@ Yerel uygulama menüsü girdileri, incelenmiş menü referans kayıt defterinden
 | Geçmiş | `toggle-history` | — | Görünüm | Soundscaper, Framescaper | Audacity |
 | Identify Speakers | `assistance-task-identify-speakers` | — | Analyze > Speech | Soundscaper, Framescaper | Soundscaper local |
 | Image sequence | `framescaper-import-image-sequence` | — | File | Framescaper | Soundscaper local |
+| CineForm'u MP4 olarak içe aktar | `import-cineform` | — | File | Framescaper | Soundscaper local |
+| H.26x veya MPEG-2 videoyu içe aktar | `framescaper-import-legacy-video` | — | File | Framescaper | Soundscaper local |
 | Ses içeri aktarması | `project-import` | Ctrl+Shift+I | Dosya | Soundscaper, Framescaper | Audacity |
+| Eski görüntüyü WebM olarak içe aktar | `framescaper-import-legacy-picture-copy` | — | File | Framescaper | Soundscaper local |
+| Eski videoyu WebM olarak içe aktar | `framescaper-import-legacy-video-copy` | — | File | Framescaper | Soundscaper local |
 | Ön ayarı içeri aktarması | `action://effects/presets/import` | — | Etki diyalogu > Ön ayarlar | Soundscaper | Audacity |
 | Ham verileri içeri aktarması | `raw-data-import` | — | Araçlar | Soundscaper, Framescaper | Audacity |
 | Odaklanan izdeki kazancı artır | `track-gain-inc` | Alt+Shift+Up | İz bağlamı | Soundscaper, Framescaper | Audacity |

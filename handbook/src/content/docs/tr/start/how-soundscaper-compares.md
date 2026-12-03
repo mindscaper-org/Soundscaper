@@ -152,12 +152,57 @@ Soundscaper'da **Half-wave** veya **Show RMS in waveform** seçeneklerini açıp
 | Binaural render | + — adlandırılmış bir binaural model | + — adlandırılmış bir binaural model | / | ~ — ambisonics için binauraliser |
 | Ambisonics | / | / | / | + — birinci sıra, VR panner ile birlikte |
 
+## Dosya biçimi desteği {#file-format-support}
+
+`+` içe ve dışa aktarma anlamına gelir. `~` yalnızca içe veya yalnızca dışa aktarma demektir. Yönü, codec sınırlarını ve gereken ek yazılımları görmek için üzerine gelin.
+`?` — Doğrulanmadı
+
+| Format | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: AIFF içe aktarma desteklenir; belgelenen ses dışa aktarma biçimleri arasında AIFF yoktur. | + | + |
+| BWF | + | + | ~ — İçe aktar :: BWF sesini okur. Genel WAV dışa aktarımı yayın metaverisini yazmaz. | + | + — :: Resmî ikili dosyalar BWF’yi okur ve WAV dışa aktarımlarına yayın metaverisi yazabilir. | + | / | + | + — :: WAV bounce dosyaları Broadcast Wave zaman referansı içerir. | / | + — :: Büyük ses dosyaları dahil Broadcast Wave içe ve dışa aktarılır. | / | + | + |
+| RF64 | + | + | + — :: Other uncompressed files üzerinden kullanılabilir. | + | ~ — İçe aktar :: İncelenen ses dışa aktarma kaydı WAV ve W64 sunar. Ardour ayrıca RF64’e kayıt yapabilir. | + | / | + | + | / | + — :: RF64 dahil 4 GB üzerindeki ses dosyalarını içe ve dışa aktarır. | / | / — :: CAF / ADM alternatifleri. Normal PCM bounce genel RF64 çıkışını belgelemiyor. | + |
+| BW64 | + | + | ~ — İçe aktar :: İsteğe bağlı FFmpeg kitaplığı gerekir. | / | / | + | / | ~ — İçe aktar :: Genel BW64 girişi desteklenir. ADM BWF ayrı bir satırdadır. | ~ — İçe aktar :: Büyük dosya çıkışı RF64 kullanır. | / | / | / | / — :: ADM BWF ayrı olarak ele alınır. | / — :: ADM BWF ayrı olarak ele alınır. |
+| ADM BWF | + | + | / | / | / | / — Harici eklentiler | / | + — :: Dolby Atmos ADM master içe ve dışa aktarımı. | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — İçe aktar | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio, WavPack’i okur ve birlikte gelen Edison düzenleyicisinden dışa aktarır. | / | / | / | / |
+| MP2 | + | + | + | + | / | ~ — İçe aktar :: İncelenen biçim listesi MP2 okumayı belgeliyor. | + | / | / | / | / | / | / | ~ — İçe aktar |
+| MP3 | + | + | + | + | + — :: Resmî ikili dosyalar kodlama desteği içerir; kaynak/dağıtım derlemeleri libsndfile veya FFmpeg yapılandırmalarına bağlıdır. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: Ogg Opus dışa aktarımı resmî ikili dosyalarda etkindir; diğer derlemelerde uygun libsndfile sürümü gerekir. | + | + | / | / | / | / | ~ — Dışa aktar :: Bitwig, Opus çıkışını belgeliyor. İçe aktarma listesinde Opus yok. | / | ~ — Dışa aktar :: Birlikte gelen SpectraLayers Go, Opus dışa aktarabilir. |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — İçe aktar | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: İsteğe bağlı FFmpeg kitaplığı gerekir. | ~ — İçe aktar :: Bağımsız dışa aktarma, Adobe Media Encoder’a ayrı aktarım gerektirir. | ? — :: İncelenen dışa aktarma kaydında bağımsız M4A yok. İçe aktarma doğrulanmadı. | + — :: İşletim sistemi / FFmpeg kodlayıcısı. Kullanılabilir kodlayıcı ve kapsayıcılar platforma ve yapılandırılmış video/FFmpeg arka ucuna bağlıdır. | + | + — Mac :: M4A dışa aktarımı macOS’te belgelenmiştir; MOV dosyasındaki AAC ayrı bir video bounce seçeneğidir. | / | + | ~ — macOS’te içe aktar :: Dışa aktarılan videodaki AAC sesi ayrı bir iş akışıdır. | ~ — İçe aktar | + | ~ — İçe aktar :: Cubase M4A’yı okur. Birlikte gelen SpectraLayers Go uzantısı AAC dışa aktarımı sunar. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — İçe aktar | ? | ? | ? | ~ — İçe aktar | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — İçe aktar :: Tarayıcının AAC kod çözücüsüne bağlıdır. | + | ~ — İçe aktar :: İsteğe bağlı FFmpeg kitaplığı gerekir. | ~ — İçe aktar | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + | + | + — FFmpeg | ~ — İçe aktar | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — İçe aktar | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — İçe aktar :: Uyumlu bir harici FFmpeg kurulumu gerekir. | ~ — İçe aktar :: İsteğe bağlı FFmpeg kitaplığı gerekir. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + | + | + — FFmpeg | ~ — Windows’ta içe aktar | ? | ~ — İçe aktar | ? | ? | ? | ? | ? | ~ — İçe aktar | ? | ? |
+| WMA Lossless / Voice / Professional | ~ — İçe aktar :: Yalnızca korumasız dosyalar. | ~ — İçe aktar :: Yalnızca korumasız dosyalar. | ~ — İçe aktar :: İsteğe bağlı FFmpeg kitaplığı gerekir. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Kullanılabilir modlar FFmpeg derlemesine bağlıdır. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — İçe aktar :: İsteğe bağlı masaüstü geliştirme kod çözücüsü ham `.wb+` mono core sesi destekler. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: Other uncompressed files üzerinden kullanılabilir. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.726 | + | + | ~ — Dışa aktar :: İsteğe bağlı FFmpeg kitaplığı gerekir. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — İçe aktar | ~ — İçe aktar | ~ — İçe aktar :: İsteğe bağlı FFmpeg kitaplığı gerekir. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — İçe aktar :: AEA’da ATRAC1; WAV ve OMA’da ATRAC3 veya ATRAC3plus. | ~ — İçe aktar :: AEA’da ATRAC1; WAV ve OMA’da ATRAC3 veya ATRAC3plus. | ~ — İçe aktar :: İsteğe bağlı FFmpeg kitaplığı gerekir. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Matroska ses | ~ — İçe aktar :: Bağımsız `.mka`, kullanılabilir tarayıcı kod çözücüsüne bağlıdır. | ~ — İçe aktar :: Bağımsız `.mka` uyumlu harici FFmpeg gerektirir. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+**Soundscaper Web (M4A).** AAC-LC kodlaması tarayıcı WebCodecs desteği gerektirir.
+
+Codec ve kapsayıcı sınırları için [dışa aktarma biçimleri başvurusuna](/reference/generated/formats/) bakın.
+
+Biçim kaynakları arasında [Audacity FFmpeg kılavuzu](https://www.audacityteam.org/manual/installing-ffmpeg/), [Audition içe aktarma başvurusu](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), [REAPER’ın okunabilir ve yazılabilir biçimleri](https://www.reaper.fm/about.php) ve [Bitwig özellik listesi](https://www.bitwig.com/feature-list/) bulunur.
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
 ## Dışa aktarma ve teslimat
 
 | Yetenek | Soundscaper Web | Soundscaper Desktop | Audacity 4 | Audition |
 | --- | --- | --- | --- | --- |
-| Kayıpsız çıktı | + — yerel WAV, AIFF, BWF ve BW64; özel kodeklerle FLAC ve WavPack | + — yerel WAV, AIFF, BWF ve BW64; özel kodeklerle FLAC ve WavPack | + — WAV, AIFF ve FLAC | + — WAV, AIFF, FLAC ve daha fazlası |
-| Kayıplı çıktı | ~ — MP3, MP2, Opus ve Ogg Vorbis; AAC tarayıcıya bağlıdır | + — yapılandırılmış FFmpeg dâhil, desteklenen kodek sağlayıcılarıyla MP3, MP2, Opus, Ogg Vorbis ve AAC | + — MP3, Opus ve Ogg Vorbis; ek biçimler isteğe bağlı FFmpeg ile | ~ — MP2, MP3 ve Ogg Vorbis; daha fazlası Adobe Media Encoder ile, genel FFmpeg hedefi yok |
 | Özel kodlayıcı ayarları | ~ — biçim başına denetimler; özel FFmpeg bağımsız değişkenleri kullanılamaz | ~ — biçim başına denetimler; özel FFmpeg bağımsız değişkenleri kullanılamaz | + — özel bir FFmpeg hedefi | + — format başına seçenekler |
 | Dışa aktarma kuyruğu | + — duraklat, iptal et, yeniden dene ve yeniden sırala | + — duraklat, iptal et, yeniden dene ve yeniden sırala | / — Export Multiple bir iş kuyruğu değil, sıralı tek bir işlemdir | ~ — kuyruk kontrolü olmadan Toplu İşleme |
 | Tek geçişte stemler ve alternatifler | + — karışım ile birlikte kuyruğa alınır | + — karışım ile birlikte kuyruğa alınır | ~ — Export Multiple her parçayı ayrı yazar, ancak miks ile alternatif renderları birlikte kuyruğa almaz | ~ — stem başına tek karışım indirme |

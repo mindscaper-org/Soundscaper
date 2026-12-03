@@ -4,7 +4,7 @@ description: "구성된 시퀀스를 검증하고 MP4 또는 WebM 배달을 생�
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"ko"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"ko"} -->
 
 ## 내보내기 전
 
@@ -16,6 +16,8 @@ sidebar:
 ## 파일 생성
 
 내보내기 대화를 열고 비디오 형식을 선택합니다. Framescaper는 구성 된 비디오 런타임을 통해 MP4 및 WebM 배달을 지원합니다. 목적지에 적합한 차원, 프레임 속도 및 기타 옵션을 선택합니다.
+
+데스크톱에서 구성된 FFmpeg 설치가 CineForm 내보내기 검사를 통과하면 **CFHD (MOV)**를 사용할 수 있습니다. 선택적으로 24비트 PCM 오디오를 포함한 10비트 4:2:2 비디오를 기록합니다. 캔버스 너비는 16으로 나누어 떨어져야 하고 높이는 최소 32픽셀이어야 합니다.
 
 비디오 인코딩은 일반적인 타임라인 재생보다 더 많은 리소스를 소비합니다. 내보내기가 완료되었다고 보고될 때까지 편집기를 열어 두십시오.
 

@@ -152,12 +152,57 @@ Soundscaper 在網頁上重新實作 Audacity 4，並加入製作流程。Adobe 
 | 雙耳渲染 | + — 具名稱的雙耳模型 | + — 具名稱的雙耳模型 | / | ~ — 用於 Ambisonics 的雙耳化器 |
 | Ambisonics | / | / | / | + — 一階，附 VR 聲像器 |
 
+## 檔案格式支援 {#file-format-support}
+
+`+` 表示匯入和匯出。`~` 表示僅匯入或僅匯出。將游標停留在項目上，可查看方向、編解碼器限制和所需的其他軟體。
+`?` — 未驗證
+
+| 格式 | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: 支援匯入 AIFF；檔案列出的音訊匯出格式不包括 AIFF。 | + | + |
+| BWF | + | + | ~ — 匯入 :: 可讀取 BWF 音訊。一般 WAV 匯出不會寫入广播元数据。 | + | + — :: 官方二進位版本可讀取 BWF，並可在 WAV 匯出中寫入广播元数据。 | + | / | + | + — :: WAV 混音匯出包含 Broadcast Wave 时间参考。 | / | + — :: 可匯入和匯出 Broadcast Wave，包括大型音訊檔案。 | / | + | + |
+| RF64 | + | + | + — :: 可透過“其他未压缩檔案”使用。 | + | ~ — 匯入 :: 已檢視的音訊匯出注册表提供 WAV 和 W64。Ardour 也可录制为 RF64。 | + | / | + | + | / | + — :: 可匯入和匯出超过 4 GB 的音訊檔案，包括 RF64。 | / | / — :: CAF / ADM 替代方案。一般 PCM 混音匯出未注明支援一般 RF64 輸出。 | + |
+| BW64 | + | + | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | / | / | + | / | ~ — 匯入 :: 支援一般 BW64 输入。ADM BWF 另列。 | ~ — 匯入 :: 大型檔案輸出使用 RF64。 | / | / | / | / — :: ADM BWF 另行說明。 | / — :: ADM BWF 另行說明。 |
+| ADM BWF | + | + | / | / | / | / — 外掛程式 | / | + — :: Dolby Atmos ADM 母版匯入和匯出。 | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — 匯入 | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio 可讀取 WavPack，並可透過隨附的 Edison 编辑器匯出。 | / | / | / | / |
+| MP2 | + | + | + | + | / | ~ — 匯入 :: 已檢視的格式清單注明支援读取 MP2。 | + | / | / | / | / | / | / | ~ — 匯入 |
+| MP3 | + | + | + | + | + — :: 官方二進位版本包含编码支援；源代码/发行版构建取決於其 libsndfile 或 FFmpeg 設定。 | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: 官方二進位版本启用了 Ogg Opus 匯出；其他构建需要合适版本的 libsndfile。 | + | + | / | / | / | / | ~ — 匯出 :: Bitwig 檔案列出了 Opus 輸出。其匯入清單未包含 Opus。 | / | ~ — 匯出 :: 隨附的 SpectraLayers Go 可匯出 Opus。 |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — 匯入 | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: 需要可选的 FFmpeg 库。 | ~ — 匯入 :: 独立匯出需要单独交由 Adobe Media Encoder 处理。 | ? — :: 已檢視的匯出注册表未列出独立 M4A。匯入支援尚未验证。 | + — :: 作業系統 / FFmpeg 编码器。可用编码器和容器取決於平台以及設定的视频/FFmpeg 后端。 | + | + — Mac :: 檔案说明 macOS 支援 M4A 匯出；MOV 檔案中的 AAC 是单独的视频匯出选项。 | / | + | ~ — 在 macOS 上匯入 :: 匯出视频中的 AAC 音訊屬於单独的工作流程。 | ~ — 匯入 | + | ~ — 匯入 :: Cubase 可讀取 M4A。隨附的 SpectraLayers Go 擴充功能提供 AAC 匯出功能。 |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — 匯入 | ? | ? | ? | ~ — 匯入 | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — 匯入 :: 取決於瀏覽器的 AAC 解码器。 | + | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ~ — 匯入 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + | + | + — FFmpeg | ~ — 匯入 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — 匯入 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS 核心 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — 匯入 :: 需要相容的外部 FFmpeg 安装。 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + | + | + — FFmpeg | ~ — 在 Windows 上匯入 | ? | ~ — 匯入 | ? | ? | ? | ? | ? | ~ — 匯入 | ? | ? |
+| WMA 無損 / 語音 / 專業版 | ~ — 匯入 :: 仅限未受保護的檔案。 | ~ — 匯入 :: 仅限未受保護的檔案。 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: 可用模式取決於 FFmpeg 构建版本。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — 匯入 :: 可选的桌面开发解码器支援原始 `.wb+` 單聲道核心音訊。 | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: 可透過“其他未压缩檔案”使用。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.726 | + | + | ~ — 匯出 :: 需要可选的 FFmpeg 库。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — 匯入 | ~ — 匯入 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — 匯入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — 匯入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Matroska 音訊 | ~ — 匯入 :: 独立 `.mka` 取決於瀏覽器可用的解码器。 | ~ — 匯入 :: 独立 `.mka` 需要相容的外部 FFmpeg。 | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+**Soundscaper Web (M4A).** AAC-LC 编码需要瀏覽器支援 WebCodecs。
+
+請參閱[匯出格式参考](/reference/generated/formats/)了解編解碼器和容器限制。
+
+格式來源包括 [Audacity 的 FFmpeg 指南](https://www.audacityteam.org/manual/installing-ffmpeg/)、[Audition 的匯入参考](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html)、[REAPER 的可读写格式](https://www.reaper.fm/about.php)和 [Bitwig 的功能列表](https://www.bitwig.com/feature-list/)。
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
 ## 匯出與交付
 
 | 功能 | Soundscaper Web | Soundscaper Desktop | Audacity 4 | Audition |
 | --- | --- | --- | --- | --- |
-| 無損輸出 | + — 原生寫入 WAV、AIFF、BWF 和 BW64；透過專用編碼器處理 FLAC 和 WavPack | + — 原生寫入 WAV、AIFF、BWF 和 BW64；透過專用編碼器處理 FLAC 和 WavPack | + — WAV、AIFF 及 FLAC | + — WAV、AIFF、FLAC 及其他 |
-| 有損輸出 | ~ — MP3、MP2、Opus 和 Ogg Vorbis；AAC 取決於瀏覽器 | + — 透過支援的編碼器提供者處理 MP3、MP2、Opus、Ogg Vorbis 和 AAC，包括已設定的 FFmpeg | + — MP3、Opus 和 Ogg Vorbis；其他格式可透過選用的 FFmpeg 處理 | ~ — MP2、MP3 和 Ogg Vorbis；其他格式可透過 Adobe Media Encoder，沒有通用 FFmpeg 目標 |
 | 自訂編碼器設定 | ~ — 各格式有個別控制項；無法使用自訂 FFmpeg 參數 | ~ — 各格式有個別控制項；無法使用自訂 FFmpeg 參數 | + — 自訂 FFmpeg 目標 | + — 依格式的選項 |
 | 匯出佇列 | + — 暫停、取消、重試及重新排序 | + — 暫停、取消、重試及重新排序 | / — Export Multiple 是單一循序作業，不是工作佇列 | ~ — 批次處理，無佇列控制 |
 | 一次處理分軌與備選版本 | + — 與混音一起排隊 | + — 與混音一起排隊 | ~ — Export Multiple 會分別寫入各音軌，但不會將混音和替代算繪一併排入佇列 | ~ — 每條分軌一次混音下混 |

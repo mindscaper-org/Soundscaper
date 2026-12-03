@@ -4,13 +4,15 @@ description: "वीडियो आयात करें, टाइमला�
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"hi"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"hi"} -->
 
 ## 1. वीडियो आयात करें
 
 **फ़ाइल → आयात** चुनें और समर्थित वीडियो का चयन करें। आयात किए गए वीडियो और इसके निकाले गए ऑडियो प्रोजेक्ट बिन में एक मीडिया आइटम के रूप में आते हैं और आमतौर पर सटीक जुड़े लेनों में रखे जाते हैं।
 
 मूल वीडियो प्रोजेक्ट मीडिया के रूप में संग्रहीत होता है। पोस्टर और फ़िल्म स्ट्रिप थंबनेल एक उपयोग के लिए पूर्वावलोकन हैं और उन्हें पुनः उत्पन्न किया जा सकता है।
+
+डेस्कटॉप पर, CineForm MOV संपादित करने के लिए **फ़ाइल > CineForm को MP4 के रूप में आयात करें** चुनें। इसके लिए संगत बाहरी FFmpeg इंस्टॉलेशन चाहिए, जिसे **संपादन > प्राथमिकताएँ > सामान्य** में कॉन्फ़िगर किया जाता है। प्रोजेक्ट SDR H.264 प्रति और उपलब्ध होने पर पहली ऑडियो ट्रैक से AAC ऑडियो सहेजता है। चुनी गई MOV डिस्क पर बनी रहती है।
 
 ## 2. स्रोत और अनुक्रम की समीक्षा करें
 

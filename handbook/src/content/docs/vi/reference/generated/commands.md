@@ -220,7 +220,11 @@ Khả năng sử dụng trong từng sản phẩm tuân theo bộ lọc lệnh c
 | Lịch sử | `toggle-history` | — | Xem | Soundscaper, Framescaper | Audacity |
 | Xác định người nói | `assistance-task-identify-speakers` | — | Phân tích > Ngôn ngữ | Soundscaper, Framescaper | Lệnh nội bộ Soundscaper |
 | Nhập chuỗi hình ảnh | `framescaper-import-image-sequence` | — | Tệp | Framescaper | Lệnh nội bộ Soundscaper |
+| Nhập CineForm dưới dạng MP4 | `import-cineform` | — | Tệp | Framescaper | Lệnh nội bộ Soundscaper |
+| Nhập video H.26x hoặc MPEG-2 | `framescaper-import-legacy-video` | — | Tệp | Framescaper | Lệnh nội bộ Soundscaper |
 | Nhập âm thanh | `project-import` | Ctrl+Shift+I | Tệp | Soundscaper, Framescaper | Audacity |
+| Nhập hình ảnh cũ dưới dạng WebM | `framescaper-import-legacy-picture-copy` | — | Tệp | Framescaper | Lệnh nội bộ Soundscaper |
+| Nhập video cũ dưới dạng WebM | `framescaper-import-legacy-video-copy` | — | Tệp | Framescaper | Lệnh nội bộ Soundscaper |
 | Nhập cài đặt trước | `action://effects/presets/import` | — | Hộp thoại Hiệu ứng > Cài đặt trước | Soundscaper | Audacity |
 | Nhập dữ liệu thô | `raw-data-import` | — | Công cụ | Soundscaper, Framescaper | Audacity |
 | Tăng lợi nhuận trên đường ray tập trung | `track-gain-inc` | Alt+Shift+Up | Ngữ cảnh đường ray | Soundscaper, Framescaper | Audacity |

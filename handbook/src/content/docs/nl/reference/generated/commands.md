@@ -220,7 +220,11 @@ Productbeschikbaarheid volgt de opdrachtfilters van elk productprofiel en de ver
 | Geschiedenis | `toggle-history` | — | Weergave | Soundscaper, Framescaper | Audacity |
 | Sprekers identificeren | `assistance-task-identify-speakers` | — | Analyseren > Spraak | Soundscaper, Framescaper | Soundscaper lokaal |
 | Beeldsequentie | `framescaper-import-image-sequence` | — | Bestand | Framescaper | Soundscaper lokaal |
+| CineForm importeren als MP4 | `import-cineform` | — | Bestand | Framescaper | Soundscaper lokaal |
+| H.26x- of MPEG-2-video importeren | `framescaper-import-legacy-video` | — | Bestand | Framescaper | Soundscaper lokaal |
 | Importeren audio | `project-import` | Ctrl+Shift+I | Bestand | Soundscaper, Framescaper | Audacity |
+| Verouderde afbeelding importeren als WebM | `framescaper-import-legacy-picture-copy` | — | Bestand | Framescaper | Soundscaper lokaal |
+| Verouderde video importeren als WebM | `framescaper-import-legacy-video-copy` | — | Bestand | Framescaper | Soundscaper lokaal |
 | Importeren preset | `action://effects/presets/import` | — | Effect dialoog > Presets | Soundscaper | Audacity |
 | Importeren ruwe gegevens | `raw-data-import` | — | Gereedschappen | Soundscaper, Framescaper | Audacity |
 | Verhoog Gain op gefocuste Track | `track-gain-inc` | Alt+Shift+Up | Track context | Soundscaper, Framescaper | Audacity |

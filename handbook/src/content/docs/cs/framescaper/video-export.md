@@ -4,7 +4,7 @@ description: "Ověřte složenou sekvenci a vytvořte dodávací soubor MP4 nebo
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"cs"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"cs"} -->
 
 ## Před exportem
 
@@ -18,6 +18,8 @@ sidebar:
 Otevřete dialog pro export a vyberte formát videa. Framescaper podporuje distribuci MP4 a
 WebM prostřednictvím nakonfigurovaného video runtime. Zvolte rozměry,
 snímkovou frekvenci a další možnosti vhodné pro cílové prostředí.
+
+V desktopové aplikaci je dostupné **CFHD (MOV)**, pokud nakonfigurovaná instalace FFmpeg projde kontrolou exportu CineForm. Zapisuje 10bitové video 4:2:2 s volitelným 24bitovým zvukem PCM. Šířka plátna musí být dělitelná 16 a výška musí mít alespoň 32 pixelů.
 
 Video kódování je náročnější na zdroje než běžné přehrávání časové osy.
 Nechte editor otevřený, dokud export neoznámí dokončení.

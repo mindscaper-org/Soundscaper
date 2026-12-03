@@ -4,7 +4,7 @@ description: "Validar a sequência composta e criar uma entrega em MP4 ou WebM."
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"pt-BR"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"pt-BR"} -->
 
 ## Antes de exportar
 
@@ -16,6 +16,8 @@ sidebar:
 ## Criar o arquivo
 
 Abra o diálogo de exportação e selecione um formato de vídeo. O Framescaper suporta a entrega de MP4 e WebM por meio do tempo de execução de vídeo configurado. Escolha as dimensões, taxa de quadros e outras opções adequadas para o destino.
+
+No desktop, **CFHD (MOV)** fica disponível quando a instalação configurada do FFmpeg passa na verificação de exportação CineForm. Ele grava vídeo 10-bit 4:2:2 com áudio PCM de 24 bits opcional. A largura da tela deve ser divisível por 16 e a altura deve ter pelo menos 32 pixels.
 
 A codificação de vídeo é mais intensiva em recursos do que a reprodução de linha do tempo comum. Mantenha o editor aberto até que a exportação relate a conclusão.
 

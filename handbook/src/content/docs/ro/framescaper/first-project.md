@@ -4,13 +4,15 @@ description: "Importă video, realizează o editare cronologică și pregăteșt
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"ro"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"ro"} -->
 
 ## 1. Importați un videoclip
 
 Alegeți **Fișier → Import** și selectați un videoclip suportat. Videoclipul importat și audio-ul extras intră în Binul Proiectului ca un singur element media și sunt plasate în mod normal pe benzi legate adiacente.
 
 Videoclipul original este stocat ca media a proiectului. Posterele și miniaturile filmului sunt previzualizări de unică folosință și pot fi regeneratate.
+
+Pe desktop, alegeți **Fișier > Importă CineForm ca MP4** pentru a edita un CineForm MOV. Este necesară o instalare FFmpeg externă compatibilă, configurată în **Editare > Preferințe > General**. Proiectul salvează o copie SDR H.264 cu AAC din prima pistă audio, dacă există. Fișierul MOV selectat rămâne pe disc.
 
 ## 2. Revizuiți sursa și secvența
 

@@ -220,7 +220,11 @@ sidebar:
 | 历史记录 | `toggle-history` | — | 视图 | Soundscaper, Framescaper | Audacity |
 | 识别说话人 | `assistance-task-identify-speakers` | — | 分析 > 语音 | Soundscaper, Framescaper | 本地命令 |
 | 图像序列 | `framescaper-import-image-sequence` | — | 文件 | Framescaper | 本地命令 |
+| 将 CineForm 导入为 MP4 | `import-cineform` | — | 文件 | Framescaper | 本地命令 |
+| 导入 H.26x 或 MPEG-2 视频 | `framescaper-import-legacy-video` | — | 文件 | Framescaper | 本地命令 |
 | 导入音频 | `project-import` | Ctrl+Shift+I | 文件 | Soundscaper, Framescaper | Audacity |
+| 将旧版图像导入为 WebM | `framescaper-import-legacy-picture-copy` | — | 文件 | Framescaper | 本地命令 |
+| 将旧版视频导入为 WebM | `framescaper-import-legacy-video-copy` | — | 文件 | Framescaper | 本地命令 |
 | 导入预设 | `action://effects/presets/import` | — | 效果器对话框 > 预设 | Soundscaper | Audacity |
 | 导入原始数据 | `raw-data-import` | — | 工具 | Soundscaper, Framescaper | Audacity |
 | 提高焦点轨道增益 | `track-gain-inc` | Alt+Shift+Up | 轨道上下文菜单 | Soundscaper, Framescaper | Audacity |

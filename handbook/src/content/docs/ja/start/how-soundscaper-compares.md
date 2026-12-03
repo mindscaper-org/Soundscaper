@@ -152,12 +152,57 @@ Soundscaper では、トラックの **トラック表示** メニューを開�
 | バイノーラルレンダリング | + — 名前付きバイノーラルモデル | + — 名前付きバイノーラルモデル | / | ~ — アンビソニクス用バイノーライザー |
 | アンビソニクス | / | / | / | + — 1次、VRパンナー付き |
 
+## ファイル形式の対応状況 {#file-format-support}
+
+`+` は読み込みと書き出しに対応、`~` は読み込みのみまたは書き出しのみを意味します。方向、コーデックの制限、追加で必要なソフトウェアを確認するにはカーソルを合わせます。
+`?` — 未確認
+
+| 形式 | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: AIFF の読み込みに対応しています。文書化されている音声書き出し形式に AIFF は含まれません。 | + | + |
+| BWF | + | + | ~ — 読み込み :: BWF 音声を読み込みます。通常の WAV 書き出しでは放送メタデータを書き込みません。 | + | + — :: 公式バイナリは BWF を読み込み、WAV 書き出しに放送メタデータを書き込めます。 | + | / | + | + — :: WAV のバウンスには Broadcast Wave の時間参照が含まれます。 | / | + — :: 大容量ファイルを含む Broadcast Wave の読み込みと書き出しに対応しています。 | / | + | + |
+| RF64 | + | + | + — :: 「その他の非圧縮ファイル」から利用できます。 | + | ~ — 読み込み :: 確認済みの音声書き出し一覧では WAV と W64 に対応しています。Ardour は RF64 にも録音できます。 | + | / | + | + | / | + — :: RF64 を含む 4 GB 超の音声ファイルを読み込み、書き出します。 | / | / — :: CAF / ADM が代替形式です。通常の PCM バウンスでは汎用 RF64 出力は文書化されていません。 | + |
+| BW64 | + | + | ~ — 読み込み :: オプションの FFmpeg ライブラリーが必要です。 | / | / | + | / | ~ — 読み込み :: 汎用 BW64 入力に対応しています。ADM BWF は別の行に記載されています。 | ~ — 読み込み :: 大容量ファイルの出力には RF64 を使用します。 | / | / | / | / — :: ADM BWF は別途記載されています。 | / — :: ADM BWF は別途記載されています。 |
+| ADM BWF | + | + | / | / | / | / — 外部プラグイン | / | + — :: Dolby Atmos ADM マスターの読み込みと書き出しに対応しています。 | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — 読み込み | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio は WavPack を読み込み、同梱の Edison エディターから書き出せます。 | / | / | / | / |
+| MP2 | + | + | + | + | / | ~ — 読み込み :: 確認済みの形式一覧では MP2 の読み込みに対応しています。 | + | / | / | / | / | / | / | ~ — 読み込み |
+| MP3 | + | + | + | + | + — :: 公式バイナリにはエンコード機能があります。ソース版や配布版では libsndfile または FFmpeg の設定によって異なります。 | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: 公式バイナリでは Ogg Opus の書き出しが有効です。他のビルドでは適切なバージョンの libsndfile が必要です。 | + | + | / | / | / | / | ~ — 書き出し :: Bitwig は Opus 出力を文書化しています。読み込み一覧に Opus はありません。 | / | ~ — 書き出し :: 同梱の SpectraLayers Go から Opus を書き出せます。 |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — 読み込み | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: オプションの FFmpeg ライブラリーが必要です。 | ~ — 読み込み :: スタンドアロン書き出しには Adobe Media Encoder への別途引き渡しが必要です。 | ? — :: 確認済みの書き出し一覧に単独の M4A はありません。読み込みは未確認です。 | + — :: OS / FFmpeg エンコーダー。利用できるエンコーダーとコンテナは、プラットフォームと設定された動画 / FFmpeg バックエンドによって異なります。 | + | + — Mac :: macOS での M4A 書き出しが文書化されています。MOV ファイル内の AAC は別の動画バウンス機能です。 | / | + | ~ — macOS で読み込み :: 書き出した動画の AAC 音声は別のワークフローです。 | ~ — 読み込み | + | ~ — 読み込み :: Cubase は M4A を読み込みます。同梱の SpectraLayers Go 拡張機能から AAC を書き出せます。 |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — 読み込み | ? | ? | ? | ~ — 読み込み | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — 読み込み :: ブラウザーの AAC デコーダーに依存します。 | + | ~ — 読み込み :: オプションの FFmpeg ライブラリーが必要です。 | ~ — 読み込み | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + | + | + — FFmpeg | ~ — 読み込み | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — 読み込み | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — 読み込み :: 互換性のある外部 FFmpeg インストールが必要です。 | ~ — 読み込み :: オプションの FFmpeg ライブラリーが必要です。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + | + | + — FFmpeg | ~ — Windows で読み込み | ? | ~ — 読み込み | ? | ? | ? | ? | ? | ~ — 読み込み | ? | ? |
+| WMA Lossless / Voice / Professional | ~ — 読み込み :: 保護されていないファイルのみ。 | ~ — 読み込み :: 保護されていないファイルのみ。 | ~ — 読み込み :: オプションの FFmpeg ライブラリーが必要です。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: 利用できるモードは FFmpeg ビルドによって異なります。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — 読み込み :: オプトインのデスクトップ開発用デコーダーは、raw `.wb+` モノラルコア音声に対応しています。 | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: 「その他の非圧縮ファイル」から利用できます。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.726 | + | + | ~ — 書き出し :: オプションの FFmpeg ライブラリーが必要です。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — 読み込み | ~ — 読み込み | ~ — 読み込み :: オプションの FFmpeg ライブラリーが必要です。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — 読み込み :: AEA の ATRAC1、および WAV と OMA の ATRAC3 または ATRAC3plus。 | ~ — 読み込み :: AEA の ATRAC1、および WAV と OMA の ATRAC3 または ATRAC3plus。 | ~ — 読み込み :: オプションの FFmpeg ライブラリーが必要です。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Matroska オーディオ | ~ — 読み込み :: 単独の `.mka` は利用可能なブラウザーデコーダーに依存します。 | ~ — 読み込み :: 単独の `.mka` には互換性のある外部 FFmpeg が必要です。 | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+**Soundscaper Web (M4A).** AAC-LC のエンコードにはブラウザーの WebCodecs 対応が必要です。
+
+コーデックとコンテナの制限については、[書き出し形式のリファレンス](/reference/generated/formats/)を参照してください。
+
+形式の情報源には、[Audacity の FFmpeg ガイド](https://www.audacityteam.org/manual/installing-ffmpeg/)、[Audition の読み込みリファレンス](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html)、[REAPER の読み書き対応形式](https://www.reaper.fm/about.php)、[Bitwig の機能一覧](https://www.bitwig.com/feature-list/)があります。
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
 ## エクスポートと配信
 
 | 機能 | Soundscaper Web | Soundscaper Desktop | Audacity 4 | Audition |
 | --- | --- | --- | --- | --- |
-| 無圧縮出力 | + — WAV、AIFF、BWF、BW64 を標準対応。FLAC と WavPack は専用コーデック経由 | + — WAV、AIFF、BWF、BW64 を標準対応。FLAC と WavPack は専用コーデック経由 | + — WAV、AIFF、FLAC | + — WAV、AIFF、FLACなど |
-| 有圧縮出力 | ~ — MP3、MP2、Opus、Ogg Vorbis。AAC はブラウザーに依存 | + — 設定済み FFmpeg を含む対応コーデックプロバイダー経由で MP3、MP2、Opus、Ogg Vorbis、AAC | + — MP3、Opus、Ogg Vorbis。オプションの FFmpeg で追加形式に対応 | ~ — MP2、MP3、Ogg Vorbis。Adobe Media Encoder で形式を追加可能。汎用 FFmpeg 出力先はなし |
 | カスタムエンコーダー設定 | ~ — 形式ごとの設定あり。FFmpeg 引数のカスタマイズは不可 | ~ — 形式ごとの設定あり。FFmpeg 引数のカスタマイズは不可 | + — カスタムFFmpegターゲット | + — 形式別オプション |
 | エクスポートキュー | + — 一時停止、キャンセル、再試行、並べ替え | + — 一時停止、キャンセル、再試行、並べ替え | / — Export Multiple は順次実行する単一の操作で、ジョブキューではありません | ~ — キュー制御なしのバッチ処理 |
 | 1パスでのステムと代替音源 | + — ミックスとまとめてキューイング | + — ミックスとまとめてキューイング | ~ — Export Multiple は各トラックを個別に書き出しますが、ミックスと別レンダーをまとめてキューに追加しません | ~ — ステムごとに1回のミックスダウン |

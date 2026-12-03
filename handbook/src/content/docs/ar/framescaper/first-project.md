@@ -4,13 +4,15 @@ description: "استورد الفيديو، وقم بتحرير تسلسل زم�
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"ar"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"ar"} -->
 
 ## 1. استيراد فيديو
 
 اختر **ملف → استيراد** وحدد فيديو مدعوم. يتم إدخال الفيديو المستورد وصوته المستخرج في صندوق المشروع كعنصر وسائط واحد ويتم وضعهما عادةً في مسارات مرتبطة متجاورة.
 
 يتم تخزين الفيديو الأصلي كوسائط للمشروع. الملصقات المصغرة للشريط السينمائي هي معاينات قابلة للتصرف ويمكن إعادة توليدها.
+
+على سطح المكتب، اختر **ملف > استيراد CineForm بصيغة MP4** لتحرير ملف MOV بترميز CineForm. يتطلب ذلك تثبيت FFmpeg خارجيًا ومتوافقًا، ويُضبط ضمن **تحرير > التفضيلات > عام**. يحفظ المشروع نسخة SDR بترميز H.264 مع AAC من المسار الصوتي الأول، إن وُجد. يبقى ملف MOV المحدد على القرص.
 
 ## 2. مراجعة المصدر والتسلسل
 

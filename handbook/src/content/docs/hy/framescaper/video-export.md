@@ -4,7 +4,7 @@ description: "Ստուգեք կազմված հաջորդականությունը
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"hy"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"hy"} -->
 
 ## Էքսպորտից առաջ
 
@@ -16,6 +16,8 @@ sidebar:
 ## Ստեղծեք ֆայլը
 
 Բացեք էքսպորտի զրույցը և ընտրեք տեսաձայնի ձևաչափ։ Framescaper-ը աջակցում է MP4 և WebM փոխանցումներին կարգավորված տեսաձայնի ռաունթթայմի միջոցով։ Ընտրեք չափսերը, կադրերի արագությունը և այլ ընտրանքներ, որոնք հարմար են նպատակային հատվածի համար։
+
+Սեղանադիրում **CFHD (MOV)**-ը հասանելի է, երբ կարգավորված FFmpeg-ի տեղադրումն անցնում է CineForm արտահանման ստուգումը։ Այն գրում է 10-բիթանոց 4:2:2 տեսանյութ՝ ընտրովի 24-բիթանոց PCM ձայնով։ Կտավի լայնությունը պետք է բաժանվի 16-ի, իսկ բարձրությունը լինի առնվազն 32 պիքսել։
 
 Տեսաձայնի կոդավորումը ավելի ռեսուրսատար է, քան սովորական ժամանակացույցի նվագարկումը։ Մնացեք խմբագրիչը բաց, մինչև էքսպորտը հաղորդի ավարտը։
 

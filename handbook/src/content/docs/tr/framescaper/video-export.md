@@ -4,7 +4,7 @@ description: "Oluşturulan sekansı doğrulayın ve teslim için MP4 ya da WebM 
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"tr"} -->
+<!-- docs-ai-provenance: {"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"tr"} -->
 
 ## Dışa aktarmadan önce
 
@@ -18,6 +18,8 @@ sidebar:
 Dışa aktarma penceresini açıp bir video biçimi seçin. Framescaper, yapılandırılmış
 video çalışma zamanı üzerinden MP4 ve WebM çıktısını destekler. Hedefe uygun
 boyutları, kare hızını ve diğer seçenekleri belirleyin.
+
+Masaüstünde **CFHD (MOV)**, yapılandırılmış FFmpeg kurulumu CineForm dışa aktarma denetimini geçerse kullanılabilir. İsteğe bağlı 24 bit PCM sesle 10 bit 4:2:2 video yazar. Tuval genişliği 16’ya bölünebilmeli, yüksekliği en az 32 piksel olmalıdır.
 
 Video kodlama, normal zaman çizelgesi oynatımına göre daha fazla kaynak kullanır.
 Dışa aktarma tamamlandığını bildirene kadar düzenleyiciyi açık tutun.

@@ -1,4 +1,4 @@
-import { isComparisonPath } from '../comparison/pages.ts';
+import { isComparisonPath, isLocalizedComparisonPath } from '../comparison/pages.ts';
 
 /**
  * Renders comparison markers as colour-coded, accessible symbols.
@@ -159,6 +159,20 @@ const visit = (node) => {
 
 export default function rehypeVerdictTables() {
 	return (tree, file) => {
-		if (optedIn(file)) visit(tree);
+		if (optedIn(file)) {
+			visit(tree);
+			return;
+		}
+		if (!isLocalizedComparisonPath(file?.path)) return;
+		// The localized file-format matrix uses the current product columns.
+		let fileFormatSection = false;
+		for (const node of tree.children ?? []) {
+			if (node.type !== 'element') continue;
+			if (/^h[12]$/u.test(node.tagName)) fileFormatSection = node.properties?.id === 'file-format-support';
+			if (fileFormatSection && node.tagName === 'table') {
+				decorate(node);
+				break;
+			}
+		}
 	};
 }

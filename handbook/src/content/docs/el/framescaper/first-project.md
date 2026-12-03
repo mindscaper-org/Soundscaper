@@ -4,13 +4,15 @@ description: "Εισάγετε βίντεο, κάντε μια επεξεργα�
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"el"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"el"} -->
 
 ## 1. Εισαγωγή βίντεο
 
 Επιλέξτε **Αρχείο → Εισαγωγή** και επιλέξτε ένα υποστηριζόμενο βίντεο. Το εισαγόμενο βίντεο και το εξαγόμενο ήχο του μπαίνουν στο Project Bin ως ένα στοιχείο μέσων και συνήθως τοποθετούνται σε γειτονικές συνδεδεμένες λωρίδες.
 
 Το αρχικό βίντεο αποθηκεύεται ως μέσο έργου. Οι αφίσες και τα μικρογραφίες λωρίδας ταινιών είναι προσωρινές προεπισκοπήσεις και μπορούν να αναγεννηθούν.
+
+Στην εφαρμογή για υπολογιστή, επιλέξτε **Αρχείο > Εισαγωγή CineForm ως MP4** για να επεξεργαστείτε ένα CineForm MOV. Απαιτείται συμβατή εξωτερική εγκατάσταση FFmpeg, ρυθμισμένη στις **Επεξεργασία > Προτιμήσεις > Γενικά**. Το έργο αποθηκεύει ένα αντίγραφο SDR H.264 με AAC από το πρώτο κομμάτι ήχου, αν υπάρχει. Το επιλεγμένο MOV παραμένει στον δίσκο.
 
 ## 2. Αναθεώρηση πηγής και ακολουθίας
 

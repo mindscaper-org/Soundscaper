@@ -4,7 +4,7 @@ description: "Επικυρώστε τη σύνθετη ακολουθία και
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"el"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"el"} -->
 
 ## Πριν από την εξαγωγή
 
@@ -16,6 +16,8 @@ sidebar:
 ## Δημιουργία του αρχείου
 
 Ανοίξτε το παράθυρο διαλόγου εξαγωγής και επιλέξτε ένα μορφότυπο βίντεο. Το Framescaper υποστηρίζει την παράδοση MP4 και WebM μέσω του ρυθμισμένου χρόνου εκτέλεσης βίντεο. Επιλέξτε τις διαστάσεις, το ρυθμό καρέ και άλλες επιλογές που είναι κατάλληλες για τον προορισμό.
+
+Στην εφαρμογή για υπολογιστή, το **CFHD (MOV)** είναι διαθέσιμο όταν η ρυθμισμένη εγκατάσταση FFmpeg περάσει τον έλεγχο εξαγωγής CineForm. Εγγράφει βίντεο 10-bit 4:2:2 με προαιρετικό ήχο PCM 24-bit. Το πλάτος του καμβά πρέπει να διαιρείται με το 16 και το ύψος να είναι τουλάχιστον 32 pixel.
 
 Η κωδικοποίηση βίντεο απαιτεί περισσότερους πόρους από την κανονική αναπαραγωγή χρονοδιαγράμματος. Κρατήστε τον επεξεργαστή ανοιχτό μέχρι να ολοκληρωθεί η αναφορά εξαγωγής.
 

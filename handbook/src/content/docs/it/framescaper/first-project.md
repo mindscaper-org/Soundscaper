@@ -4,13 +4,15 @@ description: "Importa un video, effettua una modifica della timeline e prepara l
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"it"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"it"} -->
 
 ## 1. Importa un video
 
 Scegli **File → Importa** e seleziona un video supportato. Il video importato e il suo audio estratto entrano nel Project Bin come un unico elemento multimediale e vengono normalmente posizionati su tracce collegate adiacenti.
 
 Il video originale viene memorizzato come mezzo del progetto. I poster e i thumbnail della filmstrip sono anteprime eliminabili e possono essere rigenerati.
+
+Su desktop, scegli **File > Importa CineForm come MP4** per modificare un MOV CineForm. È necessaria un’installazione esterna compatibile di FFmpeg, configurata in **Modifica > Preferenze > Generale**. Il progetto salva una copia SDR H.264 con l’AAC della prima traccia audio, se presente. Il MOV selezionato resta sul disco.
 
 ## 2. Rivedi la fonte e la sequenza
 

@@ -220,7 +220,11 @@ Dostupnost produktu následuje po filtrech příkazů profilu produktu a po sezn
 | Historie | `toggle-history` | — | Zobrazení | Soundscaper, Framescaper | Audacity |
 | Identifikovat řečníky | `assistance-task-identify-speakers` | — | Analýza > Řeč | Soundscaper, Framescaper | Místní Soundscaper |
 | Sekvence obrázků | `framescaper-import-image-sequence` | — | Soubor | Framescaper | Místní Soundscaper |
+| Importovat CineForm jako MP4 | `import-cineform` | — | Soubor | Framescaper | Místní Soundscaper |
+| Importovat video H.26x nebo MPEG-2 | `framescaper-import-legacy-video` | — | Soubor | Framescaper | Místní Soundscaper |
 | Importovat zvuk | `project-import` | Ctrl+Shift+I | Soubor | Soundscaper, Framescaper | Audacity |
+| Importovat starý obrázek jako WebM | `framescaper-import-legacy-picture-copy` | — | Soubor | Framescaper | Místní Soundscaper |
+| Importovat staré video jako WebM | `framescaper-import-legacy-video-copy` | — | Soubor | Framescaper | Místní Soundscaper |
 | Importovat předvolbu | `action://effects/presets/import` | — | Efekt > Předvolby | Soundscaper | Audacity |
 | Importovat surová data | `raw-data-import` | — | Nástroje | Soundscaper, Framescaper | Audacity |
 | Zvýšit zisk na zaměřené stopě | `track-gain-inc` | Alt+Shift+Up | Kontext stopy | Soundscaper, Framescaper | Audacity |

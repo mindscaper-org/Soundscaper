@@ -4,7 +4,7 @@ description: "אימות הרצף המורכב ויצירת קובץ MP4 או We
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"he"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"he"} -->
 
 ## לפני ייצוא
 
@@ -18,6 +18,8 @@ sidebar:
 פתחו את חלון הדיאלוג לייצוא ובחרו פורמט וידאו. Framescaper תומך במסירת MP4 ו-
 WebM באמצעות רצף הריצה של הווידאו שנקבע. בחרו בממדים, בקצב פריימים ובאפשרויות
 אחרות המתאימות ליעד.
+
+במחשב שולחני, **CFHD (MOV)** זמין כאשר התקנת FFmpeg שהוגדרה עוברת את בדיקת הייצוא של CineForm. היא כותבת וידאו 10-bit 4:2:2 עם שמע PCM אופציונלי של 24 סיביות. רוחב הקנבס חייב להתחלק ב־16 והגובה חייב להיות לפחות 32 פיקסלים.
 
 קידוד וידאו הוא תהליך הדורש משאבים רבים יותר בהשוואה להפעלה רגילה של ציר הזמן.
 השאירו את העורך פתוח עד שהייצוא מדווח על השלמתו.

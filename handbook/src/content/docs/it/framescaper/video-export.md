@@ -4,7 +4,7 @@ description: "Convalida la sequenza composita e crea una consegna in formato MP4
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"it"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"it"} -->
 
 ## Prima dell'esportazione
 
@@ -18,6 +18,8 @@ sidebar:
 Apri la finestra di dialogo di esportazione e seleziona un formato video. Framescaper supporta la distribuzione in MP4 e
 WebM tramite il runtime video configurato. Scegli le dimensioni,
 la frequenza dei fotogrammi e altre opzioni appropriate per la destinazione.
+
+Su desktop, **CFHD (MOV)** è disponibile quando l’installazione configurata di FFmpeg supera il controllo di esportazione CineForm. Scrive video 4:2:2 a 10 bit con audio PCM a 24 bit facoltativo. La larghezza della tela deve essere divisibile per 16 e l’altezza deve essere di almeno 32 pixel.
 
 La codifica video è più intensiva in termini di risorse rispetto alla normale riproduzione della timeline.
 Mantieni l'editor aperto fino a quando l'esportazione non segnala il completamento.

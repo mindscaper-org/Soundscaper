@@ -4,7 +4,7 @@ description: "संकलित अनुक्रम को सत्याप
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"hi"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"hi"} -->
 
 ## निर्यात करने से पहले
 
@@ -16,6 +16,8 @@ sidebar:
 ## फ़ाइल बनाएँ
 
 निर्यात संवाद खोलें और एक वीडियो प्रारूप चुनें। फ्रेम्स्केपर कॉन्फ़िगर किए गए वीडियो रनटाइम के माध्यम से MP4 और WebM डिलीवरी का समर्थन करता है। गंतव्य के लिए उपयुक्त आयामों, फ्रेम दर और अन्य विकल्पों का चयन करें।
+
+डेस्कटॉप पर **CFHD (MOV)** तब उपलब्ध होता है जब कॉन्फ़िगर किया गया FFmpeg इंस्टॉलेशन CineForm निर्यात जाँच पास करता है। यह वैकल्पिक 24-बिट PCM ऑडियो के साथ 10-बिट 4:2:2 वीडियो लिखता है। कैनवास की चौड़ाई 16 से विभाज्य और ऊँचाई कम से कम 32 पिक्सेल होनी चाहिए।
 
 वीडियो एन्कोडिंग सामान्य टाइमलाइन प्लेबैक से अधिक संसाधन-गहन है।
 निर्यात पूरा होने की सूचना देने तक एडिटर को खुला रखें।

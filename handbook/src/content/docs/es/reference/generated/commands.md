@@ -220,7 +220,11 @@ La disponibilidad de cada producto depende de los filtros de comandos de su perf
 | Historial | `toggle-history` | — | Ver | Soundscaper, Framescaper | Audacity |
 | Identificar hablantes | `assistance-task-identify-speakers` | — | Analizar > Voz | Soundscaper, Framescaper | Soundscaper local |
 | Secuencia de imágenes | `framescaper-import-image-sequence` | — | Archivo | Framescaper | Soundscaper local |
+| Importar CineForm como MP4 | `import-cineform` | — | Archivo | Framescaper | Soundscaper local |
+| Importar vídeo H.26x o MPEG-2 | `framescaper-import-legacy-video` | — | Archivo | Framescaper | Soundscaper local |
 | Importar audio | `project-import` | Ctrl+Shift+I | Archivo | Soundscaper, Framescaper | Audacity |
+| Importar imagen antigua como WebM | `framescaper-import-legacy-picture-copy` | — | Archivo | Framescaper | Soundscaper local |
+| Importar vídeo antiguo como WebM | `framescaper-import-legacy-video-copy` | — | Archivo | Framescaper | Soundscaper local |
 | Importar preajuste | `action://effects/presets/import` | — | Diálogo de efecto > Preajustes | Soundscaper | Audacity |
 | Importar datos sin procesar | `raw-data-import` | — | Herramientas | Soundscaper, Framescaper | Audacity |
 | Aumentar ganancia en pista enfocada | `track-gain-inc` | Alt+Shift+Up | Menú contextual de la pista | Soundscaper, Framescaper | Audacity |

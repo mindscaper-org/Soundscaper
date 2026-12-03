@@ -4,7 +4,7 @@ description: "Перевірте складену послідовність т�
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"uk"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"uk"} -->
 
 ## До експорту
 
@@ -16,6 +16,8 @@ sidebar:
 ## Створення файлу
 
 Відкрийте діалог експортування та оберіть формат відео. Framescaper підтримує доставку MP4 та WebM через налаштований відеоплеєр. Виберіть розміри, частоту кадрів та інші параметри, відповідні для призначення.
+
+У настільній версії **CFHD (MOV)** доступне, якщо налаштоване встановлення FFmpeg проходить перевірку експорту CineForm. Воно записує 10-бітове відео 4:2:2 з необов’язковим 24-бітовим звуком PCM. Ширина полотна має ділитися на 16, а висота — становити щонайменше 32 пікселі.
 
 Кодування відео є більш ресурсоємним, ніж звичайне відтворення хроніки. Залиште редактор відкритим до завершення звіту про експорт.
 

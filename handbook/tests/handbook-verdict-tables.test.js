@@ -122,6 +122,22 @@ test('unverified capabilities have a distinct accessible verdict', () => {
 	assert.deepEqual(cell.children[1], text(' not verified'));
 });
 
+test('a translated file format matrix gets the same verdicts and tooltips', () => {
+	const legacy = table([['Funktion', '+']]);
+	const heading = element('h2', [text('Dateiformate')]);
+	heading.properties.id = 'file-format-support';
+	const formats = table([['HE-AAC v1 (M4A)', '~ — Import :: Benötigt einen Browserdecoder.']]);
+	const nextSection = element('h2', [text('Export')]);
+	const delivery = table([['Warteschlange', '+']]);
+	transform({ type: 'root', children: [legacy, heading, formats, nextSection, delivery] },
+		'handbook/src/content/docs/de/start/how-soundscaper-compares.md');
+
+	assert.deepEqual(classesOf(legacy), []);
+	assert.deepEqual(classesOf(formats), ['verdict-table']);
+	assert.equal(cellsOf(formats)[1].children[0].tagName, 'comparison-note');
+	assert.deepEqual(classesOf(delivery), []);
+});
+
 test('comparison details preserve inline markup and give each tooltip a unique description link', () => {
 	const tree = transform(table([
 		['Native project', [text('+ — '), element('code', [text('.sscape')]), text(' :: Media is bundled.')], '/ — :: Requires an external plug-in.'],

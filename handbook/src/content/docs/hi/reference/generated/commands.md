@@ -220,7 +220,11 @@ sidebar:
 | इतिहास | `toggle-history` | — | दृश्य | Soundscaper, Framescaper | Audacity |
 | वक्ताओं की पहचान करें | `assistance-task-identify-speakers` | — | विश्लेषण > वाक् | Soundscaper, Framescaper | Soundscaper स्थानीय |
 | चित्र सीक्वेंस | `framescaper-import-image-sequence` | — | फ़ाइल | Framescaper | Soundscaper स्थानीय |
+| CineForm को MP4 के रूप में आयात करें | `import-cineform` | — | फ़ाइल | Framescaper | Soundscaper स्थानीय |
+| H.26x या MPEG-2 वीडियो आयात करें | `framescaper-import-legacy-video` | — | फ़ाइल | Framescaper | Soundscaper स्थानीय |
 | ऑडियो आयात करें | `project-import` | Ctrl+Shift+I | फ़ाइल | Soundscaper, Framescaper | Audacity |
+| पुरानी तस्वीर को WebM के रूप में आयात करें | `framescaper-import-legacy-picture-copy` | — | फ़ाइल | Framescaper | Soundscaper स्थानीय |
+| पुराना वीडियो WebM के रूप में आयात करें | `framescaper-import-legacy-video-copy` | — | फ़ाइल | Framescaper | Soundscaper स्थानीय |
 | प्रीसेट आयात करें | `action://effects/presets/import` | — | प्रभाव डायलॉग > प्रीसेट | Soundscaper | Audacity |
 | रॉ डेटा आयात करें | `raw-data-import` | — | टूल | Soundscaper, Framescaper | Audacity |
 | फ़ोकस किए गए ट्रैक का गेन बढ़ाएँ | `track-gain-inc` | Alt+Shift+Up | ट्रैक संदर्भ | Soundscaper, Framescaper | Audacity |

@@ -4,7 +4,7 @@ description: "تحقق من تسلسل التكوين وإنشاء ملف MP4 أ
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"ar"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"ar"} -->
 
 ## قبل التصدير
 
@@ -16,6 +16,8 @@ sidebar:
 ## إنشاء الملف
 
 افتح حوار التصدير واختر تنسيق فيديو. يدعم Framescaper MP4 وWebM التسليم من خلال وقت تشغيل الفيديو المكون. اختر الأبعاد، ومعدل الإطارات، والخيارات الأخرى المناسبة للوجهة.
+
+على سطح المكتب، يتوفر **CFHD (MOV)** إذا اجتاز تثبيت FFmpeg المُعدّ فحص تصدير CineForm. يكتب فيديو 10-bit 4:2:2 مع صوت PCM اختياري 24 بت. يجب أن يكون عرض اللوحة قابلًا للقسمة على 16 وارتفاعها 32 بكسل على الأقل.
 
 ترميز الفيديو أكثر كثافة في الموارد من تشغيل الخط الزمني العادي. ابقِ المحرر مفتوحًا حتى يبلغ التصدير عن اكتماله.
 

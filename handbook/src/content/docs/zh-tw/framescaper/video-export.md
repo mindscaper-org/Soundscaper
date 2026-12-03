@@ -4,7 +4,7 @@ description: "驗證組成的序列並建立MP4或WebM的交付檔案。"
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"zh-TW"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"zh-TW"} -->
 
 ## 在導出前
 
@@ -16,6 +16,8 @@ sidebar:
 ## 建立檔案
 
 打開導出對話方塊並選擇影片格式。Framescaper 透過配置的影片運行時支援 MP4 和 WebM 傳遞。選擇適合目的地的尺寸、幀率和其他選項。
+
+在桌面版中，設定的 FFmpeg 安裝通過 CineForm 匯出检查后，即可使用 **CFHD (MOV)**。它會寫入 10 位 4:2:2 影片，並可選配 24 位 PCM 音訊。畫布寬度必須可被 16 整除，高度至少為 32 像素。
 
 視訊編碼比一般時間軸播放更耗用資源。在導出報告完成之前，請保持編輯器打開。
 

@@ -4,7 +4,7 @@ description: "Die zusammengesetzte Sequenz validieren und eine MP4- oder WebM-Li
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"de"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"de"} -->
 
 ## Vor dem Export
 
@@ -16,6 +16,8 @@ sidebar:
 ## Datei erstellen
 
 Öffnen Sie den Export-Dialog und wählen Sie ein Videoformat. Framescaper unterstützt die Bereitstellung von MP4 und WebM über die konfigurierte Video-Runtime. Wählen Sie die für das Ziel geeigneten Abmessungen, Bildrate und anderen Optionen.
+
+Auf dem Desktop ist **CFHD (MOV)** verfügbar, wenn die konfigurierte FFmpeg-Installation die CineForm-Exportprüfung besteht. Es schreibt 10-Bit-4:2:2-Video mit optionalem 24-Bit-PCM-Audio. Die Canvas-Breite muss durch 16 teilbar sein und die Höhe mindestens 32 Pixel betragen.
 
 Die Video-Kodierung ist ressourcenintensiver als die normale Timeline-Wiedergabe.
 Halten Sie den Editor geöffnet, bis der Export die Fertigstellung meldet.

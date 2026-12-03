@@ -152,12 +152,57 @@ Avaa Soundscaperissa raidan **Raidan visualisointi** -valikko ja ota käyttöön
 | Binaurinen renderöinti | + — nimetty binaurinen malli | + — nimetty binaurinen malli | / | ~ — binaurisaaja ambisoniikalle |
 | Ambisoniikka | / | / | / | + — ensimmäinen kertaluku, VR-pannerin kanssa |
 
+## Tiedostomuotojen tuki {#file-format-support}
+
+`+` tarkoittaa tuontia ja vientiä. `~` tarkoittaa vain tuontia tai vain vientiä. Näet suunnan, koodekkirajoitukset ja mahdolliset lisäohjelmistovaatimukset viemällä osoittimen kohteen päälle.
+`?` — Ei vahvistettu
+
+| Muoto | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: AIFF-tuontia tuetaan; dokumentoituihin äänen vientimuotoihin ei kuulu AIFF. | + | + |
+| BWF | + | + | ~ — Tuonti :: Lukee BWF-ääntä. Yleinen WAV-vienti ei kirjoita lähetysmetatietoja. | + | + — :: Viralliset binäärit lukevat BWF:ää ja voivat kirjoittaa lähetysmetatietoja WAV-vienteihin. | + | / | + | + — :: WAV-miksaukset sisältävät Broadcast Wave -aikaviitteen. | / | + — :: Tuo ja vie Broadcast Wave -tiedostoja, myös suuria äänitiedostoja. | / | + | + |
+| RF64 | + | + | + — :: Saatavilla kohdassa Muut pakkaamattomat tiedostot. | + | ~ — Tuonti :: Tarkistettu äänen vientirekisteri tarjoaa WAV:n ja W64:n. Ardour voi myös tallentaa RF64:ään. | + | / | + | + | / | + — :: Tuo ja vie yli 4 Gt:n äänitiedostoja, myös RF64:ää. | / | / — :: CAF- / ADM-vaihtoehdot. Tavallinen PCM-miksaus ei dokumentoi yleistä RF64-ulostuloa. | + |
+| BW64 | + | + | ~ — Tuonti :: Edellyttää valinnaista FFmpeg-kirjastoa. | / | / | + | / | ~ — Tuonti :: Yleistä BW64-syötettä tuetaan. ADM BWF:llä on oma rivinsä. | ~ — Tuonti :: Suurten tiedostojen ulostulo käyttää RF64:ää. | / | / | / | / — :: ADM BWF käsitellään erikseen. | / — :: ADM BWF käsitellään erikseen. |
+| ADM BWF | + | + | / | / | / | / — Ulkoiset liitännäiset | / | + — :: Dolby Atmos ADM -masterien tuonti ja vienti. | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — Tuonti | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio lukee WavPackia ja vie sitä mukana toimitetusta Edison-editorista. | / | / | / | / |
+| MP2 | + | + | + | + | / | ~ — Tuonti :: Tarkistettu muotoluettelo dokumentoi MP2:n lukemisen. | + | / | / | / | / | / | / | ~ — Tuonti |
+| MP3 | + | + | + | + | + — :: Viralliset binäärit sisältävät koodaustuen; lähde- ja jakelukoosteet riippuvat libsndfile- tai FFmpeg-määrityksistä. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: Ogg Opus -vienti on käytössä virallisissa binääreissä; muut koosteet edellyttävät sopivaa libsndfile-versiota. | + | + | / | / | / | / | ~ — Vienti :: Bitwig dokumentoi Opus-ulostulon. Sen tuontiluettelossa Opus puuttuu. | / | ~ — Vienti :: Mukana toimitettu SpectraLayers Go voi viedä Opusta. |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — Tuonti | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: Edellyttää valinnaista FFmpeg-kirjastoa. | ~ — Tuonti :: Erillinen vienti edellyttää erillistä siirtoa Adobe Media Encoderille. | ? — :: Tarkistettu vientirekisteri ei sisällä erillistä M4A:ta. Tuontia ei vahvistettu. | + — :: Käyttöjärjestelmän / FFmpeg-enkooderi. Käytettävissä olevat enkooderit ja säilöt riippuvat alustasta ja määritetystä video-/FFmpeg-taustaosasta. | + | + — Mac :: M4A-vienti on dokumentoitu macOS:ssä; MOV-tiedoston AAC on erillinen videomiksauksen vaihtoehto. | / | + | ~ — Tuonti macOS:ssä :: Viedyn videon AAC-ääni käyttää erillistä työnkulkua. | ~ — Tuonti | + | ~ — Tuonti :: Cubase lukee M4A:ta. Mukana toimitettu SpectraLayers Go -laajennus tarjoaa AAC-viennin. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — Tuonti | ? | ? | ? | ~ — Tuonti | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — Tuonti :: Riippuu selaimen AAC-dekooderista. | + | ~ — Tuonti :: Edellyttää valinnaista FFmpeg-kirjastoa. | ~ — Tuonti | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + | + | + — FFmpeg | ~ — Tuonti | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — Tuonti | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — Tuonti :: Edellyttää yhteensopivaa ulkoista FFmpeg-asennusta. | ~ — Tuonti :: Edellyttää valinnaista FFmpeg-kirjastoa. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + | + | + — FFmpeg | ~ — Tuonti Windowsissa | ? | ~ — Tuonti | ? | ? | ? | ? | ? | ~ — Tuonti | ? | ? |
+| WMA Lossless / Voice / Professional | ~ — Tuonti :: Vain suojaamattomat tiedostot. | ~ — Tuonti :: Vain suojaamattomat tiedostot. | ~ — Tuonti :: Edellyttää valinnaista FFmpeg-kirjastoa. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Käytettävissä olevat tilat riippuvat FFmpeg-koosteesta. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — Tuonti :: Valinnainen työpöydän kehitysdekooderi tukee raakaa `.wb+` mono core -ääntä. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: Saatavilla kohdassa Muut pakkaamattomat tiedostot. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.726 | + | + | ~ — Vienti :: Edellyttää valinnaista FFmpeg-kirjastoa. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — Tuonti | ~ — Tuonti | ~ — Tuonti :: Edellyttää valinnaista FFmpeg-kirjastoa. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — Tuonti :: ATRAC1 AEA:ssa sekä ATRAC3 tai ATRAC3plus WAV:ssa ja OMA:ssa. | ~ — Tuonti :: ATRAC1 AEA:ssa sekä ATRAC3 tai ATRAC3plus WAV:ssa ja OMA:ssa. | ~ — Tuonti :: Edellyttää valinnaista FFmpeg-kirjastoa. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Matroska-ääni | ~ — Tuonti :: Erillinen `.mka` riippuu käytettävissä olevasta selaindekooderista. | ~ — Tuonti :: Erillinen `.mka` edellyttää yhteensopivaa ulkoista FFmpeg-asennusta. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+**Soundscaper Web (M4A).** AAC-LC-koodaus edellyttää selaimen WebCodecs-tukea.
+
+Koodekki- ja säilörajoitukset ovat [vientimuotojen viitteessä](/reference/generated/formats/).
+
+Muototietojen lähteitä ovat [Audacityn FFmpeg-opas](https://www.audacityteam.org/manual/installing-ffmpeg/), [Auditionin tuontiviite](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), [REAPERin luettavat ja kirjoitettavat muodot](https://www.reaper.fm/about.php) ja [Bitwigin ominaisuusluettelo](https://www.bitwig.com/feature-list/).
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
 ## Vienti ja toimitus
 
 | Ominaisuus | Soundscaper Web | Soundscaper Desktop | Audacity 4 | Audition |
 | --- | --- | --- | --- | --- |
-| Menettämätön tulostus | + — natiivit WAV, AIFF, BWF ja BW64; FLAC ja WavPack erillisillä koodekeilla | + — natiivit WAV, AIFF, BWF ja BW64; FLAC ja WavPack erillisillä koodekeilla | + — WAV, AIFF ja FLAC | + — WAV, AIFF, FLAC ja muita |
-| Menettävä tulostus | ~ — MP3, MP2, Opus ja Ogg Vorbis; AAC riippuu selaimesta | + — MP3, MP2, Opus, Ogg Vorbis ja AAC tuettujen koodekkipalvelujen, myös määritetyn FFmpegin, kautta | + — MP3, Opus ja Ogg Vorbis; lisämuodot valinnaisella FFmpegillä | ~ — MP2, MP3 ja Ogg Vorbis; lisää Adobe Media Encoderin kautta, ei yleistä FFmpeg-kohdetta |
 | Mukautetut koodausasetukset | ~ — muotokohtaiset asetukset; mukautettuja FFmpeg-argumentteja ei voi käyttää | ~ — muotokohtaiset asetukset; mukautettuja FFmpeg-argumentteja ei voi käyttää | + — mukautettu FFmpeg-kohteena | + — muotoikohtaiset vaihtoehdot |
 | Vienti-jono | + — keskeytä, peruuta, yritä uudelleen ja järjestä uudelleen | + — keskeytä, peruuta, yritä uudelleen ja järjestä uudelleen | / — Export Multiple on yksi peräkkäinen toiminto, ei tehtäväjono | ~ — Batch Process ilman jonon hallintaa |
 | Stemmat ja vaihtoehdot yhdellä kerralla | + — jonossa sekoituksen kanssa | + — jonossa sekoituksen kanssa | ~ — Export Multiple kirjoittaa jokaisen raidan erikseen, mutta ei jonota miksausta ja vaihtoehtoisia renderöintejä yhdessä | ~ — yksi mixdown stemmaa kohden |

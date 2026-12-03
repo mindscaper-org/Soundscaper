@@ -220,7 +220,11 @@ sidebar:
 | ヒストリー | `toggle-history` | — | 表示 | Soundscaper, Framescaper | Audacity |
 | 話者を特定 | `assistance-task-identify-speakers` | — | 分析 > スピーチ | Soundscaper, Framescaper | Soundscaperローカル |
 | 画像シーケンス | `framescaper-import-image-sequence` | — | ファイル | Framescaper | Soundscaperローカル |
+| CineForm を MP4 として読み込む | `import-cineform` | — | ファイル | Framescaper | Soundscaperローカル |
+| H.26x または MPEG-2 動画を読み込む | `framescaper-import-legacy-video` | — | ファイル | Framescaper | Soundscaperローカル |
 | オーディオをインポート | `project-import` | Ctrl+Shift+I | ファイル | Soundscaper, Framescaper | Audacity |
+| 旧形式の画像を WebM として読み込む | `framescaper-import-legacy-picture-copy` | — | ファイル | Framescaper | Soundscaperローカル |
+| 旧形式の動画を WebM として読み込む | `framescaper-import-legacy-video-copy` | — | ファイル | Framescaper | Soundscaperローカル |
 | プリセットをインポート | `action://effects/presets/import` | — | エフェクトダイアログ > プリセット | Soundscaper | Audacity |
 | 生データをインポート | `raw-data-import` | — | ツール | Soundscaper, Framescaper | Audacity |
 | フォーカスされたトラックのゲインを増加 | `track-gain-inc` | Alt+Shift+Up | トラックコンテキスト | Soundscaper, Framescaper | Audacity |

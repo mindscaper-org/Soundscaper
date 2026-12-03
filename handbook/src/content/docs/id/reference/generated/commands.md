@@ -220,7 +220,11 @@ Ketersediaan produk mengikuti filter perintah profil produk masing-masing. “�
 | Riwayat | `toggle-history` | — | Tampilan | Soundscaper, Framescaper | Audacity |
 | Identifikasi pembicara | `assistance-task-identify-speakers` | — | Analisis > Ucapan | Soundscaper, Framescaper | Soundscaper lokal |
 | Urutan gambar | `framescaper-import-image-sequence` | — | Berkas | Framescaper | Soundscaper lokal |
+| Impor CineForm sebagai MP4 | `import-cineform` | — | Berkas | Framescaper | Soundscaper lokal |
+| Impor video H.26x atau MPEG-2 | `framescaper-import-legacy-video` | — | Berkas | Framescaper | Soundscaper lokal |
 | Impor audio | `project-import` | Ctrl+Shift+I | Berkas | Soundscaper, Framescaper | Audacity |
+| Impor gambar lama sebagai WebM | `framescaper-import-legacy-picture-copy` | — | Berkas | Framescaper | Soundscaper lokal |
+| Impor video lama sebagai WebM | `framescaper-import-legacy-video-copy` | — | Berkas | Framescaper | Soundscaper lokal |
 | Impor preset | `action://effects/presets/import` | — | Dialog efek > Preset | Soundscaper | Audacity |
 | Impor data mentah | `raw-data-import` | — | Alat | Soundscaper, Framescaper | Audacity |
 | Tingkatkan gain pada trek yang difokuskan | `track-gain-inc` | Alt+Shift+Up | Konteks trek | Soundscaper, Framescaper | Audacity |

@@ -152,12 +152,57 @@ Rândurile descriu capacități, nu comenzi de meniu. Pentru inventarul exact al
 | Randare binaurală | + — un model binaural numit | + — un model binaural numit | / | ~ — binauraliser pentru ambisonics |
 | Ambisonics | / | / | / | + — prim ordin, cu un VR panner |
 
+## Suport pentru formatele de fișiere {#file-format-support}
+
+`+` înseamnă import și export. `~` înseamnă doar import sau doar export. Plasați cursorul pentru direcție, limitele codecului și orice software suplimentar necesar.
+`?` — Neverificat
+
+| Format | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: Importul AIFF este acceptat; formatele de export audio documentate nu includ AIFF. | + | + |
+| BWF | + | + | ~ — Import :: Citește audio BWF. Exportul WAV generic nu scrie metadate de difuzare. | + | + — :: Binarele oficiale citesc BWF și pot scrie metadate de difuzare în exporturile WAV. | + | / | + | + — :: Exporturile WAV conțin referința temporală Broadcast Wave. | / | + — :: Importă și exportă Broadcast Wave, inclusiv fișiere audio mari. | / | + | + |
+| RF64 | + | + | + — :: Disponibil prin Alte fișiere necomprimate. | + | ~ — Import :: Registrul de export audio analizat oferă WAV și W64. Ardour poate înregistra și în RF64. | + | / | + | + | / | + — :: Importă și exportă fișiere audio de peste 4 GB, inclusiv RF64. | / | / — :: Alternative CAF / ADM. Exportul PCM obișnuit nu documentează ieșirea RF64 generică. | + |
+| BW64 | + | + | ~ — Import :: Necesită biblioteca FFmpeg opțională. | / | / | + | / | ~ — Import :: Intrarea BW64 generică este acceptată. ADM BWF are un rând separat. | ~ — Import :: Ieșirea pentru fișiere mari folosește RF64. | / | / | / | / — :: ADM BWF este acoperit separat. | / — :: ADM BWF este acoperit separat. |
+| ADM BWF | + | + | / | / | / | / — Pluginuri externe | / | + — :: Importul și exportul masterelor Dolby Atmos ADM. | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — Import | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio citește WavPack și îl exportă din editorul Edison inclus. | / | / | / | / |
+| MP2 | + | + | + | + | / | ~ — Import :: Lista de formate analizată documentează citirea MP2. | + | / | / | / | / | / | / | ~ — Import |
+| MP3 | + | + | + | + | + — :: Binarele oficiale includ suport pentru codare; compilările sursă/de distribuție depind de configurația libsndfile sau FFmpeg. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: Exportul Ogg Opus este activat în binarele oficiale; alte compilări necesită o versiune adecvată de libsndfile. | + | + | / | / | / | / | ~ — Export :: Bitwig documentează ieșirea Opus. Lista sa de import omite Opus. | / | ~ — Export :: SpectraLayers Go inclus poate exporta Opus. |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — Import | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: Necesită biblioteca FFmpeg opțională. | ~ — Import :: Exportul independent necesită transferul separat către Adobe Media Encoder. | ? — :: Registrul de export analizat omite M4A independent. Importul nu a fost verificat. | + — :: Codificatorul sistemului de operare / FFmpeg. Codificatoarele și containerele disponibile depind de platformă și backendul video/FFmpeg configurat. | + | + — Mac :: Exportul M4A este documentat pe macOS; AAC într-un fișier MOV este o opțiune separată de export video. | / | + | ~ — Import pe macOS :: Sunetul AAC din videoclipul exportat folosește un flux de lucru separat. | ~ — Import | + | ~ — Import :: Cubase citește M4A. Extensia SpectraLayers Go inclusă oferă export AAC. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ~ — Import | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — Import :: Depinde de decodorul AAC al browserului. | + | ~ — Import :: Necesită biblioteca FFmpeg opțională. | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — Import :: Necesită o instalare FFmpeg externă compatibilă. | ~ — Import :: Necesită biblioteca FFmpeg opțională. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + | + | + — FFmpeg | ~ — Import pe Windows | ? | ~ — Import | ? | ? | ? | ? | ? | ~ — Import | ? | ? |
+| WMA Lossless / Voice / Professional | ~ — Import :: Numai fișiere neprotejate. | ~ — Import :: Numai fișiere neprotejate. | ~ — Import :: Necesită biblioteca FFmpeg opțională. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Modurile disponibile depind de compilarea FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — Import :: Decodorul opțional de dezvoltare pentru desktop acceptă audio mono brut `.wb+` core. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: Disponibil prin Alte fișiere necomprimate. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.726 | + | + | ~ — Export :: Necesită biblioteca FFmpeg opțională. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — Import | ~ — Import | ~ — Import :: Necesită biblioteca FFmpeg opțională. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — Import :: ATRAC1 în AEA și ATRAC3 sau ATRAC3plus în WAV și OMA. | ~ — Import :: ATRAC1 în AEA și ATRAC3 sau ATRAC3plus în WAV și OMA. | ~ — Import :: Necesită biblioteca FFmpeg opțională. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Audio Matroska | ~ — Import :: Fișierul `.mka` independent depinde de decodorul disponibil în browser. | ~ — Import :: Fișierul `.mka` independent necesită FFmpeg extern compatibil. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+**Soundscaper Web (M4A).** Codarea AAC-LC necesită suport WebCodecs în browser.
+
+Consultați [referința formatelor de export](/reference/generated/formats/) pentru limitele codecurilor și containerelor.
+
+Sursele formatelor includ [ghidul FFmpeg Audacity](https://www.audacityteam.org/manual/installing-ffmpeg/), [referința de import Audition](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), [formatele care pot fi citite și scrise în REAPER](https://www.reaper.fm/about.php) și [lista de funcții Bitwig](https://www.bitwig.com/feature-list/).
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
 ## Export și livrare
 
 | Capacitate | Soundscaper Web | Soundscaper Desktop | Audacity 4 | Audition |
 | --- | --- | --- | --- | --- |
-| Ieșire fără pierderi | + — scriere nativă WAV, AIFF, BWF și BW64; FLAC și WavPack prin codecuri dedicate | + — scriere nativă WAV, AIFF, BWF și BW64; FLAC și WavPack prin codecuri dedicate | + — WAV, AIFF și FLAC | + — WAV, AIFF, FLAC și altele |
-| Ieșire cu pierderi | ~ — MP3, MP2, Opus și Ogg Vorbis; AAC depinde de browser | + — MP3, MP2, Opus, Ogg Vorbis și AAC prin furnizori de codec acceptați, inclusiv FFmpeg configurat | + — MP3, Opus și Ogg Vorbis; formate suplimentare prin FFmpeg opțional | ~ — MP2, MP3 și Ogg Vorbis; altele prin Adobe Media Encoder, fără o destinație FFmpeg generală |
 | Setări personalizate de encoder | ~ — controale pentru fiecare format; argumentele FFmpeg personalizate nu sunt disponibile | ~ — controale pentru fiecare format; argumentele FFmpeg personalizate nu sunt disponibile | + — o țintă FFmpeg personalizată | + — opțiuni per format |
 | Coadă de export | + — pauză, anulare, reîncercare și rearanjare | + — pauză, anulare, reîncercare și rearanjare | / — Export Multiple este o operațiune secvențială, nu o coadă de sarcini | ~ — Batch Process fără control al cozii |
 | Stems și variante într-o singură trecere | + — puse în coadă împreună cu mixajul | + — puse în coadă împreună cu mixajul | ~ — Export Multiple scrie fiecare pistă separat, dar nu pune în aceeași coadă mixajul și randările alternative | ~ — un singur mixdown per stem |

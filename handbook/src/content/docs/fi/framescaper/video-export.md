@@ -4,7 +4,7 @@ description: "Validoi koostettu sekvenssi ja luo MP4- tai WebM-toimitus."
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"fi"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"fi"} -->
 
 ## Ennen vientiä
 
@@ -18,6 +18,8 @@ sidebar:
 Avaa vientidialogi ja valitse videoformaatti. Framescaper tukee MP4- ja
 WebM-toimitusta konfiguroitua videoajonaikaa käyttäen. Valitse määräpaikkaan sopivat
 mitat, ruutunopeus ja muut vaihtoehdot.
+
+Työpöytäsovelluksessa **CFHD (MOV)** on käytettävissä, kun määritetty FFmpeg-asennus läpäisee CineForm-viennin tarkistuksen. Se kirjoittaa 10-bittistä 4:2:2-videota ja valinnaista 24-bittistä PCM-ääntä. Piirtoalueen leveyden on oltava jaollinen 16:lla ja korkeuden vähintään 32 pikseliä.
 
 Videon koodaus on resurssivaativampaa kuin tavallinen aikajanan toisto.
 Pidä muokkaja auki, kunnes vienti ilmoittaa valmiudesta.

@@ -4,13 +4,15 @@ description: "Импортируйте видео, создайте монтаж
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"ru"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"ru"} -->
 
 ## 1. Импорт видео
 
 Выберите **Файл → Импорт** и выберите поддерживаемое видео. Импортированное видео и извлеченный из него аудио входят в Проект как один медиа-объект и обычно размещаются на смежных связанных дорожках.
 
 Оригинальное видео хранится как медиа-файл проекта. Постеры и миниатюры видеополоса являются одноразовыми предварительными просмотрами и могут быть сгенерированы повторно.
+
+На компьютере выберите **Файл > Импортировать CineForm как MP4**, чтобы редактировать CineForm MOV. Для этого требуется совместимая внешняя установка FFmpeg, настроенная в разделе **Правка > Настройки > Общие**. Проект сохраняет копию SDR H.264 с AAC из первой звуковой дорожки, если она есть. Выбранный MOV остается на диске.
 
 ## 2. Проверка источника и последовательности
 

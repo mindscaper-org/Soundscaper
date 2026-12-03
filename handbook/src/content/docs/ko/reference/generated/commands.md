@@ -220,7 +220,11 @@ sidebar:
 | 기록 | `toggle-history` | — | 보기 | Soundscaper, Framescaper | Audacity 기반 항목 |
 | 화자 식별 | `assistance-task-identify-speakers` | — | 분석 > 음성 | Soundscaper, Framescaper | Soundscaper의 로컬 구현 |
 | 이미지 시퀀스 | `framescaper-import-image-sequence` | — | 파일 | Framescaper | Soundscaper의 로컬 구현 |
+| CineForm을 MP4로 가져오기 | `import-cineform` | — | 파일 | Framescaper | Soundscaper의 로컬 구현 |
+| H.26x 또는 MPEG-2 비디오 가져오기 | `framescaper-import-legacy-video` | — | 파일 | Framescaper | Soundscaper의 로컬 구현 |
 | 오디오 가져오기 | `project-import` | Ctrl+Shift+I | 파일 | Soundscaper, Framescaper | Audacity 기반 항목 |
+| 레거시 그림을 WebM으로 가져오기 | `framescaper-import-legacy-picture-copy` | — | 파일 | Framescaper | Soundscaper의 로컬 구현 |
+| 레거시 비디오를 WebM으로 가져오기 | `framescaper-import-legacy-video-copy` | — | 파일 | Framescaper | Soundscaper의 로컬 구현 |
 | 프리셋 가져오기 | `action://effects/presets/import` | — | 효과 대화 상자 > 프리셋 | Soundscaper | Audacity 기반 항목 |
 | 원시 데이터 가져오기 | `raw-data-import` | — | 도구 | Soundscaper, Framescaper | Audacity 기반 항목 |
 | 포커스 트랙의 게인 증가 | `track-gain-inc` | Alt+Shift+Up | 트랙 컨텍스트 | Soundscaper, Framescaper | Audacity 기반 항목 |

@@ -220,7 +220,11 @@ sidebar:
 | السجل | `toggle-history` | — | عرض | Soundscaper, Framescaper | Audacity |
 | فصل المتحدثين | `assistance-task-identify-speakers` | — | تحليل > الكلام | Soundscaper, Framescaper | Soundscaper المحلي |
 | تسلسل الصور | `framescaper-import-image-sequence` | — | ملف | Framescaper | Soundscaper المحلي |
+| استيراد CineForm بصيغة MP4 | `import-cineform` | — | ملف | Framescaper | Soundscaper المحلي |
+| استيراد فيديو H.26x أو MPEG-2 | `framescaper-import-legacy-video` | — | ملف | Framescaper | Soundscaper المحلي |
 | استيراد الصوت | `project-import` | Ctrl+Shift+I | ملف | Soundscaper, Framescaper | Audacity |
+| استيراد الصورة القديمة بصيغة WebM | `framescaper-import-legacy-picture-copy` | — | ملف | Framescaper | Soundscaper المحلي |
+| استيراد الفيديو القديم بصيغة WebM | `framescaper-import-legacy-video-copy` | — | ملف | Framescaper | Soundscaper المحلي |
 | استيراد الإعداد المسبق | `action://effects/presets/import` | — | مربع حوار التأثير > الإعدادات المسبقة | Soundscaper | Audacity |
 | استيراد البيانات الخام | `raw-data-import` | — | أدوات | Soundscaper, Framescaper | Audacity |
 | زيادة مكسب المسار المحدد | `track-gain-inc` | Alt+Shift+Up | سياق المسار | Soundscaper, Framescaper | Audacity |

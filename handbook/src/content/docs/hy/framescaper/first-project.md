@@ -4,13 +4,15 @@ description: "Ներմուծեք տեսանյութ, կատարեք ժամանա
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"hy"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"hy"} -->
 
 ## 1. Վիդեո ֆայլի ներմուծում
 
 Ընտրեք **File → Import** և ընտրեք աջակցվող վիդեո։ Ներմուծված վիդեոն և դրանից անջատված ձայնը ներառվում են Նախագծի արկղում որպես մեկ մեդիա տարր և սովորաբար տեղադրվում են հարևան կապակցված շերտերի վրա։
 
 Բնօրինակ վիդեոն պահվում է որպես նախագծի մեդիա։ Պոստերները և ֆիլմաստրիպի թմբուլները միանգամից օգտագործվող նախնական դիտումներ են և կարող են վերագեներացվել։
+
+Սեղանադիրում ընտրեք **Ֆայլ > Ներմուծել CineForm-ը որպես MP4**, որպեսզի մոնտաժեք CineForm MOV-ը։ Պահանջվում է համատեղելի արտաքին FFmpeg-ի տեղադրում, որը կարգավորվում է **Խմբագրում > Նախընտրանքներ > Ընդհանուր** բաժնում։ Նախագիծը պահպանում է SDR H.264 պատճեն՝ առաջին աուդիո ուղու AAC ձայնով, եթե այն առկա է։ Ընտրված MOV-ը մնում է սկավառակի վրա։
 
 ## 2. Բնօրինակի և հաջորդականության ստուգում
 

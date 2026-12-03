@@ -4,7 +4,7 @@ description: "合成されたシーケンスを検証し、MP4またはWebMの�
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"ja"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"ja"} -->
 
 ## 輸出する前に
 
@@ -16,6 +16,8 @@ sidebar:
 ## ファイルを作成する
 
 輸出ダイアログを開き、ビデオ形式を選択します。Framescaperは、構成されたビデオランタイムを介してMP4およびWebMの配信をサポートしています。目的地に適した寸法、フレームレート、その他のオプションを選択します。
+
+デスクトップでは、設定済みの FFmpeg インストールが CineForm 書き出しチェックに合格すると、**CFHD (MOV)** を利用できます。10 ビット 4:2:2 動画を書き出し、必要に応じて 24 ビット PCM 音声を付けます。キャンバスの幅は 16 で割り切れ、高さは 32 ピクセル以上である必要があります。
 
 ビデオエンコーディングは通常のタイムライン再生よりもリソースを多く消費します。輸出が完了するまでエディタを開いたままにしておいてください。
 

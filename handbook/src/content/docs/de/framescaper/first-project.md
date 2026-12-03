@@ -4,13 +4,15 @@ description: "Video importieren, einen Zeitachsen-Schnitt durchführen und die S
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"de"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"de"} -->
 
 ## 1. Video importieren
 
 Wählen Sie **Datei → Importieren** und wählen Sie ein unterstütztes Video aus. Das importierte Video und sein extrahiertes Audio werden als ein Medienelement in den Projektkorb eingefügt und normalerweise auf benachbarten verknüpften Spuren abgelegt.
 
 Das Originalvideo wird als Projektmedium gespeichert. Poster und Filmstreifen-Miniaturen sind verwerfliche Vorschauen und können neu generiert werden.
+
+Wählen Sie auf dem Desktop **Datei > CineForm als MP4 importieren**, um ein CineForm-MOV zu bearbeiten. Dafür ist eine kompatible externe FFmpeg-Installation erforderlich, die unter **Bearbeiten > Einstellungen > Allgemein** konfiguriert wird. Das Projekt speichert eine SDR-H.264-Kopie mit AAC vom ersten Audiotrack, sofern vorhanden. Die ausgewählte MOV-Datei bleibt auf dem Datenträger.
 
 ## 2. Quelle und Sequenz überprüfen
 

@@ -220,7 +220,11 @@ Product availability follows each product profile’s command filters and each l
 | History | `toggle-history` | — | View | Soundscaper, Framescaper | Audacity |
 | Identify Speakers | `assistance-task-identify-speakers` | — | Analyze > Speech | Soundscaper, Framescaper | Soundscaper local |
 | Image sequence | `framescaper-import-image-sequence` | — | File | Framescaper | Soundscaper local |
+| Import CineForm as MP4 | `import-cineform` | — | File | Framescaper | Soundscaper local |
+| Import H.26x or MPEG-2 video | `framescaper-import-legacy-video` | — | File | Framescaper | Soundscaper local |
 | Import audio | `project-import` | Ctrl+Shift+I | File | Soundscaper, Framescaper | Audacity |
+| Import legacy picture as WebM | `framescaper-import-legacy-picture-copy` | — | File | Framescaper | Soundscaper local |
+| Import legacy video as WebM | `framescaper-import-legacy-video-copy` | — | File | Framescaper | Soundscaper local |
 | Import preset | `action://effects/presets/import` | — | Effect dialogue > Presets | Soundscaper | Audacity |
 | Import raw data | `raw-data-import` | — | Tools | Soundscaper, Framescaper | Audacity |
 | Increase Gain on Focused Track | `track-gain-inc` | Alt+Shift+Up | Track context | Soundscaper, Framescaper | Audacity |

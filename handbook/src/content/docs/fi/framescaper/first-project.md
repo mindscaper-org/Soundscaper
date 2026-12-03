@@ -4,13 +4,15 @@ description: "Tuo video, tee aikajana-muokkaus ja valmista sekvenssi vientiä va
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"fi"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"qwen3.8:latest","modelDigest":"22130167c4c20e20c7b71454612966ca8e8171e9b3cc8ab6ce8aa6cbfec79643"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"fi"} -->
 
 ## 1. Tuo video
 
 Valitse **Tiedosto → Tuo** ja valitse tuettu video. Tuotu video ja sen eristetty ääni tulevat projektikansioon yhtenä mediana ja sijoitetaan yleensä vierekkäisiin linkattuihin raidoihin.
 
 Alkuperäinen video tallennetaan projektimediana. Postarit ja filmstrippin pienois kuvat ovat karkotettavia esikatseluja, ja ne voidaan generoida uudelleen.
+
+Valitse työpöytäsovelluksessa **Tiedosto > Tuo CineForm MP4-tiedostona** muokataksesi CineForm MOV -tiedostoa. Tämä edellyttää yhteensopivaa ulkoista FFmpeg-asennusta, joka määritetään kohdassa **Muokkaa > Asetukset > Yleiset**. Projekti tallentaa SDR H.264 -kopion, jossa on AAC ensimmäisestä ääniraidasta, jos sellainen on. Valittu MOV jää levylle.
 
 ## 2. Tarkista lähde ja sekvenssi
 

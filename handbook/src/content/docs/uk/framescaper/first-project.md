@@ -4,13 +4,15 @@ description: "Імпортуйте відео, зробіть редагуван
 sidebar:
   order: 2
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"2793bb3df699e5f54460474fcb0e79d9352dfc0e8c135b16f67f08d373d9492c","targetLocale":"uk"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"aya-expanse:32b","modelDigest":"1603440383bd5504dc7afd01c0407b425b988dde650a8dc1a737433baa3cd432"},"factPacketSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"83fefbe7938b1dd66b89b827a463b208e607e2c56a71d23f52ed51a29ed2d86a","targetLocale":"uk"} -->
 
 ## 1. Імпорт відео
 
 Виберіть **Файл → Імпорт** та оберіть підтримуване відео. Імпортоване відео та його екстрагований аудіо потрапляють до Проектного кошика як один меді об'єкт і зазвичай розміщуються на суміжних пов'язаних доріжках.
 
 Оригінальне відео зберігається як медіа проекту. Постери та мініатюри стрічкового перегляду є одноразовими попередніми переглядами і можуть бути регенеровані.
+
+У настільній версії виберіть **Файл > Імпортувати CineForm як MP4**, щоб редагувати CineForm MOV. Для цього потрібне сумісне зовнішнє встановлення FFmpeg, налаштоване в меню **Редагувати > Параметри > Загальні**. Проєкт зберігає SDR-копію H.264 з AAC із першої звукової доріжки, якщо вона є. Вибраний MOV залишається на диску.
 
 ## 2. Огляд джерела та послідовності
 

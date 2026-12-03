@@ -152,12 +152,57 @@ Soundscaper에서 트랙의 **트랙 시각화** 메뉴를 열어 **반파형** 
 | 바이널 렌더링 | + — 명명된 바이널 모델 | + — 명명된 바이널 모델 | / | ~ — 앰비소닉스를 위한 바이널라이저 |
 | 앰비소닉스 | / | / | / | + — 1차, VR 팬너 포함 |
 
+## 파일 형식 지원 {#file-format-support}
+
+`+`는 가져오기와 내보내기를 뜻합니다. `~`는 가져오기 전용 또는 내보내기 전용을 뜻합니다. 방향, 코덱 제한 및 필요한 추가 소프트웨어를 보려면 마우스를 올리세요.
+`?` — 확인되지 않음
+
+| 포맷 | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: AIFF 가져오기를 지원합니다. 문서화된 오디오 내보내기 형식에는 AIFF가 포함되지 않습니다. | + | + |
+| BWF | + | + | ~ — 가져오기 :: BWF 오디오를 읽습니다. 일반 WAV 내보내기는 방송 메타데이터를 기록하지 않습니다. | + | + — :: 공식 바이너리는 BWF를 읽고 WAV 내보내기에 방송 메타데이터를 기록할 수 있습니다. | + | / | + | + — :: WAV 바운스에는 Broadcast Wave 시간 참조가 포함됩니다. | / | + — :: 대용량 오디오 파일을 포함해 Broadcast Wave를 가져오고 내보냅니다. | / | + | + |
+| RF64 | + | + | + — :: 기타 비압축 파일을 통해 사용할 수 있습니다. | + | ~ — 가져오기 :: 검토된 오디오 내보내기 목록에는 WAV와 W64가 있습니다. Ardour는 RF64로도 녹음할 수 있습니다. | + | / | + | + | / | + — :: RF64를 포함하여 4GB가 넘는 오디오 파일을 가져오고 내보냅니다. | / | / — :: CAF / ADM 대안이 있습니다. 일반 PCM 바운스의 범용 RF64 출력은 문서화되지 않았습니다. | + |
+| BW64 | + | + | ~ — 가져오기 :: 선택 사항인 FFmpeg 라이브러리가 필요합니다. | / | / | + | / | ~ — 가져오기 :: 일반 BW64 입력을 지원합니다. ADM BWF는 별도 행에 있습니다. | ~ — 가져오기 :: 대용량 출력에는 RF64를 사용합니다. | / | / | / | / — :: ADM BWF는 별도로 다룹니다. | / — :: ADM BWF는 별도로 다룹니다. |
+| ADM BWF | + | + | / | / | / | / — 외부 플러그인 | / | + — :: Dolby Atmos ADM 마스터 가져오기 및 내보내기. | / | / | / | / | + — ADM BWF64 | + — ADM export |
+| FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — 가져오기 | + |
+| WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio는 WavPack을 읽고 포함된 Edison 편집기에서 내보냅니다. | / | / | / | / |
+| MP2 | + | + | + | + | / | ~ — 가져오기 :: 검토된 형식 목록에는 MP2 읽기가 문서화되어 있습니다. | + | / | / | / | / | / | / | ~ — 가져오기 |
+| MP3 | + | + | + | + | + — :: 공식 바이너리에는 인코딩 지원이 포함됩니다. 소스/배포 빌드는 libsndfile 또는 FFmpeg 구성에 따라 다릅니다. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: 공식 바이너리에서는 Ogg Opus 내보내기가 활성화되어 있습니다. 다른 빌드에는 적절한 libsndfile 버전이 필요합니다. | + | + | / | / | / | / | ~ — 내보내기 :: Bitwig은 Opus 출력을 문서화합니다. 가져오기 목록에는 Opus가 없습니다. | / | ~ — 내보내기 :: 포함된 SpectraLayers Go에서 Opus를 내보낼 수 있습니다. |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — 가져오기 | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: 선택 사항인 FFmpeg 라이브러리가 필요합니다. | ~ — 가져오기 :: 독립 실행형 내보내기는 별도의 Adobe Media Encoder 전달이 필요합니다. | ? — :: 검토된 내보내기 목록에는 독립형 M4A가 없습니다. 가져오기는 확인되지 않았습니다. | + — :: OS / FFmpeg 인코더. 사용 가능한 인코더와 컨테이너는 플랫폼 및 구성된 비디오/FFmpeg 백엔드에 따라 다릅니다. | + | + — Mac :: macOS에서 M4A 내보내기를 문서화했습니다. MOV 파일의 AAC는 별도 비디오 바운스 옵션입니다. | / | + | ~ — macOS에서 가져오기 :: 내보낸 비디오의 AAC 오디오는 별도 작업 흐름입니다. | ~ — 가져오기 | + | ~ — 가져오기 :: Cubase는 M4A를 읽습니다. 포함된 SpectraLayers Go 확장 프로그램은 AAC 내보내기를 제공합니다. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — 가져오기 | ? | ? | ? | ~ — 가져오기 | ? | ? | ? | ? | ? | ? |
+| HE-AAC v1 (M4A) | ~ — 가져오기 :: 브라우저 AAC 디코더에 따라 다릅니다. | + | ~ — 가져오기 :: 선택 사항인 FFmpeg 라이브러리가 필요합니다. | ~ — 가져오기 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AC-3 | + | + | + — FFmpeg | ~ — 가져오기 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — 가져오기 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| DTS-HD | / | ~ — 가져오기 :: 호환되는 외부 FFmpeg 설치가 필요합니다. | ~ — 가져오기 :: 선택 사항인 FFmpeg 라이브러리가 필요합니다. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| WMA Standard | + | + | + — FFmpeg | ~ — Windows에서 가져오기 | ? | ~ — 가져오기 | ? | ? | ? | ? | ? | ~ — 가져오기 | ? | ? |
+| WMA Lossless / Voice / Professional | ~ — 가져오기 :: 보호되지 않은 파일만 해당합니다. | ~ — 가져오기 :: 보호되지 않은 파일만 해당합니다. | ~ — 가져오기 :: 선택 사항인 FFmpeg 라이브러리가 필요합니다. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: 사용 가능한 모드는 FFmpeg 빌드에 따라 다릅니다. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| AMR-WB+ | / | ~ — 가져오기 :: 옵트인 데스크톱 개발 디코더는 raw `.wb+` 모노 코어 오디오를 지원합니다. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: 기타 비압축 파일을 통해 사용할 수 있습니다. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.726 | + | + | ~ — 내보내기 :: 선택 사항인 FFmpeg 라이브러리가 필요합니다. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G.729 | ~ — 가져오기 | ~ — 가져오기 | ~ — 가져오기 :: 선택 사항인 FFmpeg 라이브러리가 필요합니다. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| ATRAC | ~ — 가져오기 :: AEA의 ATRAC1, WAV 및 OMA의 ATRAC3 또는 ATRAC3plus. | ~ — 가져오기 :: AEA의 ATRAC1, WAV 및 OMA의 ATRAC3 또는 ATRAC3plus. | ~ — 가져오기 :: 선택 사항인 FFmpeg 라이브러리가 필요합니다. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| Matroska 오디오 | ~ — 가져오기 :: 독립 실행형 `.mka`는 사용 가능한 브라우저 디코더에 따라 다릅니다. | ~ — 가져오기 :: 독립 실행형 `.mka`에는 호환되는 외부 FFmpeg가 필요합니다. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+
+**Soundscaper Web (M4A).** AAC-LC 인코딩에는 브라우저 WebCodecs 지원이 필요합니다.
+
+코덱 및 컨테이너 제한은 [내보내기 형식 참조](/reference/generated/formats/)를 확인하세요.
+
+형식 출처에는 [Audacity의 FFmpeg 안내서](https://www.audacityteam.org/manual/installing-ffmpeg/), [Audition 가져오기 참조](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), [REAPER의 읽기 및 쓰기 가능 형식](https://www.reaper.fm/about.php), [Bitwig 기능 목록](https://www.bitwig.com/feature-list/)이 포함됩니다.
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
 ## 내보내기 및 전달
 
 | 기능 | Soundscaper Web | Soundscaper Desktop | Audacity 4 | Audition |
 | --- | --- | --- | --- | --- |
-| 손실 없는 출력 | + — WAV, AIFF, BWF, BW64 기본 지원; FLAC 및 WavPack은 전용 코덱 사용 | + — WAV, AIFF, BWF, BW64 기본 지원; FLAC 및 WavPack은 전용 코덱 사용 | + — WAV, AIFF, FLAC | + — WAV, AIFF, FLAC 등 |
-| 손실 있는 출력 | ~ — MP3, MP2, Opus, Ogg Vorbis; AAC 지원은 브라우저에 따라 다름 | + — 구성된 FFmpeg를 포함한 지원 코덱 공급자를 통해 MP3, MP2, Opus, Ogg Vorbis, AAC 지원 | + — MP3, Opus, Ogg Vorbis; 선택적 FFmpeg로 추가 형식 지원 | ~ — MP2, MP3, Ogg Vorbis; Adobe Media Encoder로 더 많은 형식 지원, 일반 FFmpeg 대상은 없음 |
 | 사용자 정의 인코더 설정 | ~ — 형식별 제어 제공; 사용자 지정 FFmpeg 인수는 사용할 수 없음 | ~ — 형식별 제어 제공; 사용자 지정 FFmpeg 인수는 사용할 수 없음 | + — 사용자 정의 FFmpeg 대상 | + — 포맷별 옵션 |
 | 내보내기 큐 | + — 일시 중지, 취소, 재시도, 순서 변경 | + — 일시 중지, 취소, 재시도, 순서 변경 | / — Export Multiple은 작업 대기열이 아닌 단일 순차 작업 | ~ — 큐 제어 없는 배치 처리 |
 | 한 번에 스템 및 대안 | + — 믹스와 함께 큐에 추가 | + — 믹스와 함께 큐에 추가 | ~ — Export Multiple은 각 트랙을 별도 기록하지만 믹스와 대체 렌더를 함께 대기열에 넣지 않음 | ~ — 스템당 하나의 믹스다운 |

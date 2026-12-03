@@ -4,7 +4,7 @@ description: "Sprawdź zmontowaną sekwencję i przygotuj plik MP4 lub WebM."
 sidebar:
   order: 3
 ---
-<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-5.6-luna"},"factPacketSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"603de0b48d3c3e6d2688ba66a67dc28e38cee405f12901a999c6d0f75c3c5f57","targetLocale":"pl"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-5.6-luna"},"factPacketSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"5307a57f2c459e664ffc93b13f67cabf9de21080117bbef1ed764ac0afae4376","targetLocale":"pl"} -->
 
 ## Przed eksportem
 
@@ -19,6 +19,8 @@ Otwórz okno eksportu i wybierz format wideo. Framescaper obsługuje eksport do
 MP4 i WebM za pomocą skonfigurowanego środowiska uruchomieniowego wideo. Wybierz
 wymiary, liczbę klatek na sekundę i pozostałe opcje odpowiednie dla miejsca
 docelowego.
+
+W aplikacji desktopowej **CFHD (MOV)** jest dostępne, gdy skonfigurowana instalacja FFmpeg przejdzie kontrolę eksportu CineForm. Zapisuje 10-bitowe wideo 4:2:2 z opcjonalnym 24-bitowym dźwiękiem PCM. Szerokość obszaru roboczego musi być podzielna przez 16, a wysokość wynosić co najmniej 32 piksele.
 
 Kodowanie wideo wymaga więcej zasobów niż zwykłe odtwarzanie na osi czasu.
 Pozostaw edytor otwarty, aż eksport zostanie ukończony.

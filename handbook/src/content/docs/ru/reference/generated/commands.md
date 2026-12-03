@@ -220,7 +220,11 @@ sidebar:
 | История операций | `toggle-history` | — | Вид | Soundscaper, Framescaper | Audacity |
 | Определить говорящих | `assistance-task-identify-speakers` | — | Анализ > Речь | Soundscaper, Framescaper | Локальная команда Soundscaper |
 | Последовательность изображений | `framescaper-import-image-sequence` | — | Файл | Framescaper | Локальная команда Soundscaper |
+| Импортировать CineForm как MP4 | `import-cineform` | — | Файл | Framescaper | Локальная команда Soundscaper |
+| Импортировать видео H.26x или MPEG-2 | `framescaper-import-legacy-video` | — | Файл | Framescaper | Локальная команда Soundscaper |
 | Импорт аудио | `project-import` | Ctrl+Shift+I | Файл | Soundscaper, Framescaper | Audacity |
+| Импортировать старое изображение как WebM | `framescaper-import-legacy-picture-copy` | — | Файл | Framescaper | Локальная команда Soundscaper |
+| Импортировать старое видео как WebM | `framescaper-import-legacy-video-copy` | — | Файл | Framescaper | Локальная команда Soundscaper |
 | Импорт пресета эффекта | `action://effects/presets/import` | — | Диалог эффекта > Предустановки | Soundscaper | Audacity |
 | Импорт сырых данных | `raw-data-import` | — | Инструменты | Soundscaper, Framescaper | Audacity |
 | Увеличить усиление активной дорожки | `track-gain-inc` | Alt+Shift+Up | Контекстное меню дорожки | Soundscaper, Framescaper | Audacity |
