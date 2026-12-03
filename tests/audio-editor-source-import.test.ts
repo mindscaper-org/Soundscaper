@@ -141,6 +141,20 @@ test('project-bin video import tolerates missing audio and disposable preview fa
 	assert.equal(fixture.calls.includes('warn-envelope'), true);
 });
 
+test('video import reports unavailable audio initialization and still publishes the picture', async () => {
+	const fixture = createFixture();
+	const result = await createImportVideoFile({
+		...fixture.runtime,
+		engine: { ...fixture.runtime.engine, async getAudioContext() {
+			throw new Error('The system audio device is unavailable.');
+		} },
+	})(videoFile('Picture and sound.mp4'));
+	assert.equal(result.audioSourceId, null);
+	assert.match(result.notice ?? '', /picture and sound\.mp4 could not be decoded/iu);
+	assert.equal(fixture.commits.length, 1);
+	await fixture.finishDerivatives();
+});
+
 test('video import stops disposable filmstrip work after an encoded hard-cap refusal', async () => {
 	const fixture = createFixture();
 	fixture.options.thumbnailAdmissionFailure = 1;

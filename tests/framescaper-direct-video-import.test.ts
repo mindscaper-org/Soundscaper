@@ -63,6 +63,22 @@ test('ordinary video import keeps the container MIME type when the file picker l
 	}
 });
 
+test('an original without an audio track imports without initializing an audio device', async () => {
+	const reference = videoTimingProbeMedia.find(media => media.id === 'cfr-25fps-mp4-v1')!;
+	const file = new File([Uint8Array.from(reference.file.buffer)], reference.file.name, { type: reference.file.mimeType });
+	const fixture = createFixture();
+	const result = await createImportVideoFile({
+		...fixture.runtime,
+		engine: { ...fixture.runtime.engine, async getAudioContext() {
+			throw new Error('The system audio device is unavailable.');
+		} },
+	})(file);
+	assert.equal(result.audioSourceId, null);
+	assert.equal(result.notice, undefined);
+	assert.equal(fixture.commits.length, 1);
+	await fixture.finishDerivatives();
+});
+
 test('import still prefers decoded timing when the last Matroska picture lacks a declared duration', async () => {
 	const reference = videoTimingProbeMedia.find(media => media.id === 'vfr-irregular-webm-v1')!;
 	const file = new Blob([Uint8Array.from(reference.file.buffer)], { type: reference.file.mimeType });

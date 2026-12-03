@@ -204,43 +204,46 @@ export function createImportVideoFile(runtime: ImportVideoRuntime): ImportVideoF
 				}
 			})().then(() => null, (error: unknown) => ({ error }));
 
-			const context = await engine.getAudioContext({ resume: false });
-			try {
-				const { decodedAudio, declaredAudioSampleRate, programmeFrameCount, selectedAudioStreamIndex: decodedStreamIndex } = await decodeImportedVideoAudio({
-					file: canonicalVideoFile,
-					projectSampleRate: sampleRate, nativeContextSampleRate: context.sampleRate ?? sampleRate,
-					durationSeconds: timelineDurationFrames / sampleRate,
-					hasAudio: timingProbe.characteristics.audioStreams?.some(() => true),
-					signal: importOptions.signal,
-					inspectEncodedSampleRate: inspectEncodedAudioSampleRate,
-					decodeNative: (encoded, rate = sampleRate) => engine.decodeAudioData(encoded, { sampleRate: rate }),
-					decodeContainerAudio: runtime.decodeContainerAudio,
-					decodeFfmpeg: async (video, options) => ffmpeg.decode(video, options),
-				});
-				const decodedChannels = decodedAudio?.channels?.length
-					? decodedAudio.channels
-					: decodedAudio?.numberOfChannels
-						? audioBufferChannels(decodedAudio)
-						: null;
-				if (decodedChannels?.length) {
-					selectedAudioStreamIndex = decodedStreamIndex;
-					originalAudioSampleRate = declaredAudioSampleRate || decodedAudio.sampleRate || sampleRate; decodedAudioSampleRate = decodedAudio.sampleRate;
-					const decodedBuffer = await bufferFromChannels(
-						decodedChannels,
-						decodedAudio.sampleRate,
-						context,
-						copy,
-					);
-					const resampled = await canonicalizeBuffer(decodedBuffer, context, sampleRate, copy, { preserveChannels: true });
-					canonicalAudio = fitAudioBufferToFrames(resampled, programmeFrameCount ?? timelineDurationFrames, context);
+			const hasAudio = timingProbe.characteristics.audioStreams?.some(() => true);
+			if (hasAudio !== false) {
+				try {
+					const context = await engine.getAudioContext({ resume: false });
+					const { decodedAudio, declaredAudioSampleRate, programmeFrameCount, selectedAudioStreamIndex: decodedStreamIndex } = await decodeImportedVideoAudio({
+						file: canonicalVideoFile,
+						projectSampleRate: sampleRate, nativeContextSampleRate: context.sampleRate ?? sampleRate,
+						durationSeconds: timelineDurationFrames / sampleRate,
+						hasAudio,
+						signal: importOptions.signal,
+						inspectEncodedSampleRate: inspectEncodedAudioSampleRate,
+						decodeNative: (encoded, rate = sampleRate) => engine.decodeAudioData(encoded, { sampleRate: rate }),
+						decodeContainerAudio: runtime.decodeContainerAudio,
+						decodeFfmpeg: async (video, options) => ffmpeg.decode(video, options),
+					});
+					const decodedChannels = decodedAudio?.channels?.length
+						? decodedAudio.channels
+						: decodedAudio?.numberOfChannels
+							? audioBufferChannels(decodedAudio)
+							: null;
+					if (decodedChannels?.length) {
+						selectedAudioStreamIndex = decodedStreamIndex;
+						originalAudioSampleRate = declaredAudioSampleRate || decodedAudio.sampleRate || sampleRate; decodedAudioSampleRate = decodedAudio.sampleRate;
+						const decodedBuffer = await bufferFromChannels(
+							decodedChannels,
+							decodedAudio.sampleRate,
+							context,
+							copy,
+						);
+						const resampled = await canonicalizeBuffer(decodedBuffer, context, sampleRate, copy, { preserveChannels: true });
+						canonicalAudio = fitAudioBufferToFrames(resampled, programmeFrameCount ?? timelineDurationFrames, context);
+					}
+				} catch {
+					throwIfImportAborted(importOptions.signal);
+					canonicalAudio = null;
+					const template = typeof copy?.videoAudioDecodeFailed === 'string'
+						? copy.videoAudioDecodeFailed
+						: 'The audio from {file} could not be decoded. The video was imported without audio.';
+					audioDecodeNotice = template.replace('{file}', () => sourceName);
 				}
-			} catch {
-				throwIfImportAborted(importOptions.signal);
-				canonicalAudio = null;
-				const template = typeof copy?.videoAudioDecodeFailed === 'string'
-					? copy.videoAudioDecodeFailed
-					: 'The audio from {file} could not be decoded. The video was imported without audio.';
-				audioDecodeNotice = template.replace('{file}', () => sourceName);
 			}
 
 			if (canonicalAudio) {
