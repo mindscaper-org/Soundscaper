@@ -358,7 +358,7 @@ Hover for the direction, codec limits, and any extra software required.
 | AC-3 | + | / — :: Apple directs surround AC-3 encoding to Compressor or another external encoder. |
 | E-AC-3 (Dolby Digital Plus) | + | ~ — Export · Atmos MP4 :: Logic exports Dolby Digital Plus with Atmos in an audio-only MP4. |
 | DTS Core | + | / |
-| DTS-HD | ~ — Import :: Requires a compatible external FFmpeg installation. | / |
+| DTS-HD | ~ — FFmpeg :: Import only. Requires a compatible external FFmpeg installation. | / |
 | Meridian Lossless Packing (MLP) | + | / |
 | Dolby TrueHD | + | / |
 | WMA Standard | + | / |
@@ -371,7 +371,7 @@ Hover for the direction, codec limits, and any extra software required.
 | G.726 | + | / |
 | G.729 | ~ — Import | / |
 | ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | / |
-| Matroska audio | ~ — Import :: Standalone `.mka` requires compatible external FFmpeg. | / |
+| Matroska audio | ~ — FFmpeg :: Import only. Standalone `.mka` requires compatible external FFmpeg. | / |
 
 **Soundscaper Web (M4A).** AAC-LC encoding requires browser WebCodecs support.
 
@@ -383,7 +383,7 @@ Format sources include [Audacity’s FFmpeg guide](https://www.audacityteam.org/
 [Bitwig’s feature list](https://www.bitwig.com/feature-list/).
 [FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
 
-[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [Audition MKV](https://community.adobe.com/announcements-732/now-released-support-for-h-264-in-mkv-311714) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
+[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
 [Pro Tools](https://kb.avid.com/pkb/articles/en_US/Knowledge/Pro-Tools-Audio-File-Type-and-Session-Support) · [Cubase Pro](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_supported_compressed_audio_file_formats_r.html?contentId=IMaiM7RTON49ptS5MG3nXQ) · [SpectraLayers Go](https://download.steinberg.net/downloads_software/SpectraLayers_13/help/Go/_spectralayers_editions_comparison.html)
 [SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
 [FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)

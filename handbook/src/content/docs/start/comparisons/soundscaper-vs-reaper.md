@@ -354,24 +354,24 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | + |
 | AAC (M4A) | + | + — :: OS / FFmpeg encoder. Available encoders and containers depend on the platform and configured video/FFmpeg backend. |
 | AAC-LC (ADTS) | + | ~ — Import |
-| HE-AAC v1 (M4A) | + | ~ — Import · FFmpeg |
-| AC-3 | + | ~ — Import · MP4 / Matroska · FFmpeg |
-| E-AC-3 (Dolby Digital Plus) | + | ~ — Import · MP4 / Matroska · FFmpeg |
-| DTS Core | + | ~ — Import · MP4 / Matroska · FFmpeg |
-| DTS-HD | ~ — Import :: Requires a compatible external FFmpeg installation. | ~ — Import · MP4 / Matroska · FFmpeg |
-| Meridian Lossless Packing (MLP) | + | ~ — Import · Matroska · FFmpeg |
-| Dolby TrueHD | + | ~ — Import · MP4 / Matroska · FFmpeg |
+| HE-AAC v1 (M4A) | + | ~ — FFmpeg :: Import only. |
+| AC-3 | + | ~ — FFmpeg :: Import only. Supported containers include MP4 / Matroska. |
+| E-AC-3 (Dolby Digital Plus) | + | ~ — FFmpeg :: Import only. Supported containers include MP4 / Matroska. |
+| DTS Core | + | ~ — FFmpeg :: Import only. Supported containers include MP4 / Matroska. |
+| DTS-HD | ~ — FFmpeg :: Import only. Requires a compatible external FFmpeg installation. | ~ — FFmpeg :: Import only. Supported containers include MP4 / Matroska. |
+| Meridian Lossless Packing (MLP) | + | ~ — FFmpeg :: Import only. Supported containers include Matroska. |
+| Dolby TrueHD | + | ~ — FFmpeg :: Import only. Supported containers include MP4 / Matroska. |
 | WMA Standard | + | ~ — Import |
-| WMA Lossless / Voice / Professional | ~ — Import :: Unprotected files only. | ~ — Import · FFmpeg |
-| AMR-NB / AMR-WB | + | ~ — Import · MOV · FFmpeg |
+| WMA Lossless / Voice / Professional | ~ — Import :: Unprotected files only. | ~ — FFmpeg :: Import only. |
+| AMR-NB / AMR-WB | + | ~ — FFmpeg :: Import only. Supported containers include MOV. |
 | AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | / |
 | aptX Classic / aptX HD | + | / |
 | G.711 A-law / μ-law (WAV) | + | ~ — Import · μ-law WAV |
-| G.722 / G.723.1 | + | ~ — Import · Matroska · FFmpeg |
-| G.726 | + | ~ — Import · Matroska · FFmpeg |
-| G.729 | ~ — Import | ~ — Import · Matroska · FFmpeg |
-| ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | ~ — Import · ATRAC3 AVI · FFmpeg |
-| Matroska audio | ~ — Import :: Standalone `.mka` requires compatible external FFmpeg. | ~ — Import · FFmpeg |
+| G.722 / G.723.1 | + | ~ — FFmpeg :: Import only. Supported containers include Matroska. |
+| G.726 | + | ~ — FFmpeg :: Import only. Supported containers include Matroska. |
+| G.729 | ~ — Import | ~ — FFmpeg :: Import only. Supported containers include Matroska. |
+| ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | ~ — FFmpeg :: Imports ATRAC3 in AVI. |
+| Matroska audio | ~ — FFmpeg :: Import only. Standalone `.mka` requires compatible external FFmpeg. | ~ — FFmpeg :: Imports standalone `.mka` files. |
 
 **Soundscaper Web (M4A).** AAC-LC encoding requires browser WebCodecs support.
 
@@ -383,7 +383,7 @@ Format sources include [Audacity’s FFmpeg guide](https://www.audacityteam.org/
 [Bitwig’s feature list](https://www.bitwig.com/feature-list/).
 [FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
 
-[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [Audition MKV](https://community.adobe.com/announcements-732/now-released-support-for-h-264-in-mkv-311714) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
+[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
 [Pro Tools](https://kb.avid.com/pkb/articles/en_US/Knowledge/Pro-Tools-Audio-File-Type-and-Session-Support) · [Cubase Pro](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_supported_compressed_audio_file_formats_r.html?contentId=IMaiM7RTON49ptS5MG3nXQ) · [SpectraLayers Go](https://download.steinberg.net/downloads_software/SpectraLayers_13/help/Go/_spectralayers_editions_comparison.html)
 [SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
 [FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
