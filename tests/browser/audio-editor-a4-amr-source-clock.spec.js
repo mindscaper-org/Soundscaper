@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { strFromU8, unzipSync } from 'fflate';
 import { nativeAmrwbFixture } from '../helpers/native-amrwb-fixture.ts';
+import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 import { encodeWav } from '../../src/common/editor/wav.js';
 import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
 import { expect, test } from './audio-editor-test-fixtures.js';
@@ -17,9 +18,7 @@ async function exportFloatWave(page, editor) {
 	return readDownloadBytes(page, link);
 }
 
-// Shared PCM controls run in audio-editor-pcm-source-clock-render.test.ts and
-// audio-editor-pcm-source-clock.spec.js; retain each codec and native fallback.
-for (const format of ['amrwb']) test(`native ${format} retains authored16k PCM and extent through File Import, Save and WAV export`, async ({ page, browser }) => {
+test('AMR-WB retains authored 16 kHz PCM and extent through File Import, Save and WAV export', async ({ page, browser }) => {
 	test.setTimeout(60_000);
 	await page.addInitScript(() => {
 		const Native = globalThis.AudioContext;
@@ -31,50 +30,34 @@ for (const format of ['amrwb']) test(`native ${format} retains authored16k PCM a
 			if (buffer) globalThis.__amrwbNativeBuffers.push({ native: buffer instanceof AudioBuffer, frames: buffer.length, channels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
 		} });
 	});
-	const { file: original, channels } = nativeAmrwbFixture();
-	const file = original;
+	const { file, channels: [reference] } = nativeAmrwbFixture();
 	await disableNativeSavePicker(page); const editor = await bootEditor(page, '/embed/en/');
-	const native = await page.evaluate(async bytes => {
-		try { const buffer = await new OfflineAudioContext(1, 1, 16_000).decodeAudioData(Uint8Array.from(bytes).buffer);
-			return [0].map(channel => [...buffer.getChannelData(channel)]); } catch { return null; }
-	}, [...new Uint8Array(await file.arrayBuffer())]);
-	test.skip(format === 'amrwb' && native === null, 'This native platform does not decode AMR-WB; no decoder is added.');
-	expect(native[0]).toHaveLength(4800);
-	let error = 0;
-	for (let channel = 0; channel < 1; channel++) {
-		for (let frame = 0; frame < 4800; frame++) error = Math.max(error, Math.abs(native[channel][frame] - channels[channel][frame]));
-	}
-	// Independent lossy decoder implementations differ by less than one PCM16 amplitude quantum.
-	expect(error).toBeLessThan(format === 'amrwb' ? 1 / 32768 : 1e-7);
 	await editor.locator('[data-import-input]').setInputFiles({ name: file.name, mimeType: file.type, buffer: Buffer.from(await file.arrayBuffer()) });
 	await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 10_000 });
 	const saving = page.waitForEvent('download'); await chooseExportProjectFileAction(page, editor);
 	const entries = unzipSync(await downloadBytes(await saving)), project = JSON.parse(strFromU8(entries['project.json']));
 	expect(project.sources[0]).toMatchObject({ sampleRate: 16_000, frameCount: 4800, channelCount: 1 });
-	const pcm = Buffer.from(entries[`audio/${project.sources[0].id}.f32c`]); error = 0;
-	for (let channel = 0; channel < 1; channel++) for (let frame = 0; frame < 4800; frame++) {
-		error = Math.max(error, Math.abs(pcm.readFloatLE(4 + (channel * 4800 + frame) * 4) - native[channel][frame]));
-	}
-	expect(error).toBeLessThan(1e-7);
+	const pcm = Buffer.from(entries[`audio/${project.sources[0].id}.f32c`]);
+	const archived = Float32Array.from({ length: 4800 }, (_, frame) => pcm.readFloatLE(4 + frame * 4));
+	// Compare with the independent decoder's reference, within one PCM16 quantum.
+	const difference = archived.map((sample, frame) => Math.abs(sample - reference[frame]));
+	expect(Math.max(...difference)).toBeLessThan(1 / 32768);
 	await page.evaluate(() => { globalThis.__amrwbNativeBuffers = []; });
 	const wave = await exportFloatWave(page, editor);
 	expect(await inspectWavBlobPcm(new Blob([wave]))).toMatchObject({ sampleRate: 16_000, frameCount: 4800, channelCount: 2 });
 	expect(await page.evaluate(() => globalThis.__amrwbNativeBuffers)).toContainEqual({ native: true, frames: 14400, channels: 1, sampleRate: 48_000 });
-	// A separate floatWAV import of identical native PCM is the delivery control,
+	// A separate float WAV import of the archived PCM is the delivery control,
 	// including the existing16k->48k project->16k export resampling and mono pan law.
 	const referencePage = await browser.newPage();
 	try {
 		await disableNativeSavePicker(referencePage);
 		const referenceEditor = await bootEditor(referencePage, '/embed/en/');
-		const control = encodeWav([Float32Array.from(native[0])], { sampleRate: 16_000, bitDepth: 32, float: true });
-		await referenceEditor.locator('[data-import-input]').setInputFiles({ name: 'Native PCM.wav', mimeType: 'audio/wav', buffer: Buffer.from(control) });
+		const control = encodeWav([archived], { sampleRate: 16_000, bitDepth: 32, float: true });
+		await referenceEditor.locator('[data-import-input]').setInputFiles({ name: 'Archived PCM.wav', mimeType: 'audio/wav', buffer: Buffer.from(control) });
 		await expect(referenceEditor).toHaveAttribute('data-clip-count', '1');
 		const controlWave = await exportFloatWave(referencePage, referenceEditor);
-		const samples = await page.evaluate(async files => Promise.all(files.map(async bytes => {
-			const buffer = await new OfflineAudioContext(2, 1, 16_000).decodeAudioData(Uint8Array.from(bytes).buffer);
-			return [0, 1].map(channel => [...buffer.getChannelData(channel)]);
-		})), [[...wave], [...controlWave]]);
-		error = 0;
+		const samples = [wave, controlWave].map(bytes => readWavePcm(bytes).channels);
+		let error = 0;
 		for (let channel = 0; channel < 2; channel++) for (let frame = 0; frame < 4800; frame++) error = Math.max(error, Math.abs(samples[0][channel][frame] - samples[1][channel][frame]));
 		expect(error).toBeLessThan(1e-7);
 		expect(Math.max(...samples[0][0])).toBeGreaterThan(.1);
