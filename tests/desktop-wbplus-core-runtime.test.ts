@@ -79,9 +79,16 @@ test('the local AMR-WB+ provider rejects a non-executable decoder file', { skip:
 test('the local AMR-WB+ provider classifies and discards nonfinite decoder output', { skip: process.platform === 'win32' }, async context => {
 	const root = await mkdtemp(join(tmpdir(), 'scape-wbplus-nonfinite-'));
 	context.after(async () => { await rm(root, { force: true, recursive: true }); });
+	const previousCoverage = process.env.NODE_V8_COVERAGE;
+	process.env.NODE_V8_COVERAGE = join(root, 'parent-coverage');
+	context.after(() => {
+		if (previousCoverage === undefined) delete process.env.NODE_V8_COVERAGE;
+		else process.env.NODE_V8_COVERAGE = previousCoverage;
+	});
 	const path = join(root, 'decoder');
 	await writeFile(path, [
 		'#!/bin/sh',
+		'test -z "${NODE_V8_COVERAGE+x}" || exit 1',
 		'printf \'\\000\\000\\300\\177\' > "$3"',
 		'index=1',
 		'while [ "$index" -lt 1024 ]; do',

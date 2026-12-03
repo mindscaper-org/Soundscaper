@@ -85,7 +85,9 @@ async function runDecoder(executable: string, args: readonly string[], directory
 	signal?.throwIfAborted();
 	const execution = launch(executable, ['decode-core-pcm', ...args], {
 		cwd: directory, windowsHide: true, signal, timeout: 30_000, killSignal: 'SIGKILL',
-		maxBuffer: 8_192, env: privateExternalFfmpegEnvironment(process.env, directory),
+		maxBuffer: 8_192,
+		// Node otherwise copies its coverage directory into an explicit child environment.
+		env: { ...privateExternalFfmpegEnvironment(process.env, directory), NODE_V8_COVERAGE: undefined },
 	});
 	const closed = new Promise<void>(resolve => { execution.child.once('close', () => { resolve(); }); });
 	try { await execution; }
