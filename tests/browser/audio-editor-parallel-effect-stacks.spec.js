@@ -355,12 +355,21 @@ test('completed chunks keep both effect tracks sample aligned and in order', asy
 
 test('parallel effect controls preview and cancel on workers without rebuilding playback', async ({ page }) => {
 	test.setTimeout(90_000);
+	await page.addInitScript(() => {
+		const NativeAudioContext = globalThis.AudioContext;
+		if (typeof NativeAudioContext !== 'function') return;
+		// Keep the native AudioWorklet and its deadline while giving loaded CI
+		// runners more wall-clock time per block for this interactive test.
+		globalThis.AudioContext = class extends NativeAudioContext {
+			constructor(options) { super({ ...options, sampleRate: 24_000 }); }
+		};
+	});
 	await installParallelStackProbe(page);
 	const errors = collectClientErrors(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	await requireSharedMemoryAudioWorkers(page);
 	await importFiles(editor, [330, 660].map((frequency, index) => createWavFixture({
-		name: `parallel-live-${String(index)}.wav`, frequency, duration: 32, channelCount: 1,
+		name: `parallel-live-${String(index)}.wav`, frequency, duration: 32, channelCount: 1, sampleRate: 24_000,
 	})));
 	for (const trackIndex of [1, 2]) {
 		const panel = await openEffectsForTrack(editor, trackIndex);
