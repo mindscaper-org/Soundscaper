@@ -4,7 +4,7 @@ import { isBrowserAudioExportFormat, isBrowserAudioFileFormat } from '../browser
 import { EXPORT_FORMAT_TOOLTIP_COPY } from '../../i18n/export-format-tooltip-copy.ts';
 import type { G711WaveFormat } from '../legacy-audio/legacy-audio-profile.ts';
 import { MEDIA_EXPORT_FORMATS } from '../media-export.js';
-import { exportDialogSampleFormats, normalizeExportDialogAudioSettings } from './export-dialog-audio-codec-options.ts';
+import { exportDialogDefaultSampleFormat, exportDialogSampleFormats, normalizeExportDialogAudioSettings } from './export-dialog-audio-codec-options.ts';
 type AudioDescriptor = Readonly<{
 	id: string;
 	backend: string;
@@ -126,13 +126,40 @@ export function exportDialogSampleFormatOptions(format: string, desktop: boolean
 	];
 }
 
+export function exportDialogSampleFormatForHeader(format: string, current: Readonly<Record<string, unknown>>, desktop: boolean): string {
+	const { sampleFormat } = current;
+	if (typeof current.format === 'string' && typeof sampleFormat === 'string'
+		&& exportDialogFormatValue(current.format) === UNCOMPRESSED_AUDIO_FORMAT
+		&& exportDialogFormatValue(format) === UNCOMPRESSED_AUDIO_FORMAT
+		&& exportDialogSampleFormats(format, desktop).includes(sampleFormat)) return sampleFormat;
+	return exportDialogDefaultSampleFormat(format, desktop, sampleFormat);
+}
+
+export function restoreExportDialogWavePcm<Settings extends Readonly<Record<string, unknown>>>(settings: Settings, format: string): Settings {
+	const saved = settings.wavePcmSettings;
+	if (typeof settings.format !== 'string' || !isWaveEncoding(settings.format) || isWaveEncoding(format)
+		|| !saved || typeof saved !== 'object') return settings;
+	return { ...settings, ...saved, wavePcmSettings: null };
+}
+
 export function changeExportDialogSampleFormat(
-	settings: Readonly<Record<string, unknown> & { format: string }>,
+	settings: Readonly<Record<string, unknown>>,
 	sampleFormat: string,
 	desktop: boolean,
 	inputChannelCount: number,
 ) {
-	if (settings.format !== 'wav' && !isWaveEncoding(settings.format)) return { ...settings, sampleFormat };
-	const patch = isWaveEncoding(sampleFormat) ? { format: sampleFormat } : { format: 'wav', sampleFormat };
-	return normalizeExportDialogAudioSettings({ ...settings, ...patch, telephonyG711: false }, desktop, inputChannelCount);
+	const format = String(settings.format);
+	if (format !== 'wav' && !isWaveEncoding(format)) return { ...settings, sampleFormat };
+	if (!isWaveEncoding(sampleFormat)) {
+		return normalizeExportDialogAudioSettings({
+			...restoreExportDialogWavePcm(settings, 'wav'), format: 'wav', sampleFormat, telephonyG711: false,
+		}, desktop, inputChannelCount);
+	}
+	const { sampleRate, channelMapping, channelMatrix, dither, binaural, earLayout } = settings;
+	const wavePcmSettings = format === 'wav'
+		? { sampleRate, channelMapping, channelMatrix, dither, binaural, earLayout, sampleFormat: settings.sampleFormat }
+		: settings.wavePcmSettings;
+	return normalizeExportDialogAudioSettings({
+		...settings, format: sampleFormat, wavePcmSettings, telephonyG711: false,
+	}, desktop, inputChannelCount);
 }

@@ -298,15 +298,17 @@ export function normalizeExportDialogAudioSettings(
 		settings = Object.freeze({ ...settings, loudnessNormalization: '' });
 	}
 	const format = String(settings.format ?? '');
+	if (format === 'wav' || format === 'bwf' || format === 'bw64' || format === 'aiff') {
+		const sampleRate = constrainExportDialogSampleRate(settings.sampleRate, format, desktop);
+		return settings.sampleRate === sampleRate ? settings : Object.freeze({ ...settings, sampleRate });
+	}
 	const legacy = exportDialogLegacyAudioProfile(format, desktop);
 	if (legacy) {
 		settings = normalizeExportDialogChannelMatrix(settings);
 		const channels = exportDialogOutputChannelCount(settings, inputChannelCount);
 		const spatial = channels !== null && legacy.channelCounts.includes(channels);
-		const mapping = settings.channelMapping === 'custom' ? 'custom'
-			: legacy.channelCounts.length === 1 ? (legacy.channelCounts[0] === 1 ? 'mono' : 'stereo')
-				: spatial ? settings.channelMapping ?? 'preserve'
-				: isLegacyAudioFileFormat(format) ? legacyAudioFileDefaultMapping(format, channels ?? 0) : 'stereo';
+		const mapping = settings.channelMapping === 'custom' || spatial ? settings.channelMapping ?? 'preserve'
+			: isLegacyAudioFileFormat(format) ? legacyAudioFileDefaultMapping(format, channels ?? 0) : 'stereo';
 		return Object.freeze({
 			...settings, channelMapping: mapping, dither: 'none',
 			sampleRate: constrainExportDialogSampleRate(settings.sampleRate, format, desktop),
@@ -337,10 +339,7 @@ export function normalizeExportDialogAudioSettings(
 		patch.channelMatrix = projected.channelMatrix;
 	}
 	const outputChannels = exportDialogOutputChannelCount(projected, inputChannelCount);
-	if (BROWSER_STEREO_FORMATS.has(format) && (
-		(outputChannels !== null && outputChannels > 2)
-		|| ((settings.mode === 'stems' || settings.mode === 'clips') && projected.channelMapping === 'preserve')
-	)) patch.channelMapping = 'stereo';
+	if (BROWSER_STEREO_FORMATS.has(format) && outputChannels !== null && outputChannels > 2) patch.channelMapping = 'stereo';
 	if (Object.hasOwn(BROWSER_BIT_RATES, format)) {
 		const options = exportDialogBitRateOptions(
 			format, false, patch.sampleRate ?? settings.sampleRate,

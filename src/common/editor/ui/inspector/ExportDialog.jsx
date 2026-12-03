@@ -30,7 +30,7 @@ import {
 import {
 	changeExportDialogSampleFormat, exportDialogAudioFormatOptions, exportDialogAudioHeader, exportDialogAudioHeaderOptions,
 	exportDialogCodecMode, UNCOMPRESSED_AUDIO_FORMAT,
-	exportDialogFormatTooltip, exportDialogFormatValue, exportDialogSampleFormatOptions,
+	exportDialogFormatTooltip, exportDialogFormatValue, exportDialogSampleFormatForHeader, exportDialogSampleFormatOptions, restoreExportDialogWavePcm,
 } from '../export-dialog-format-options.ts';
 import { exportDialogOutputSettings } from '../export-dialog-output-options.ts';
 import { exportDialogMetadataFields } from '../export-dialog-metadata-fields.ts';
@@ -59,7 +59,7 @@ import {
 	constrainExportDialogSampleRate, exportDialogBitRateOptions,
 	exportDialogBitRateSelectionReason, exportDialogCompressionLevels,
 	exportDialogLegacyAudioProfile,
-	exportDialogDefaultSampleFormat, exportDialogMaximumAudioSampleRate, exportDialogMetadata, exportDialogMetadataAvailable,
+	exportDialogMaximumAudioSampleRate, exportDialogMetadata, exportDialogMetadataAvailable,
 	exportDialogMp3BitRateModeOptions, exportDialogMp3QualityKey, exportDialogMp3QualityOptions,
 	exportDialogOpusVbrModeOptions,
 	exportDialogOutputChannelCount, exportDialogSampleFormats, exportDialogSampleRateSuggestions,
@@ -230,7 +230,8 @@ export function ExportDialog({
 		return () => controller.actions.export.previewDeliveryCanvas(null);
 	}, [controller, settings, videoFormat]);
 	const setVideoDeliverySetting = (name, value) => setSettings((current) => changeVideoDeliveryDialogSetting(current, name, value));
-	const setFormat = (format, fromCodecMode = false) => setSettings((current) => {
+	const setFormat = (format, fromCodecMode = false) => setSettings((previous) => {
+		const current = restoreExportDialogWavePcm(previous, format);
 		const passthrough = format === 'bw64' && current.adm?.mode === 'passthrough';
 		return normalizeExportDialogAudioSettings({
 			...current,
@@ -241,7 +242,7 @@ export function ExportDialog({
 			range: passthrough ? 'project' : current.range,
 			sampleFormat: passthrough
 				? `int${current.adm.geometry.bitDepth}`
-				: exportDialogDefaultSampleFormat(format, desktop, current.sampleFormat),
+				: exportDialogSampleFormatForHeader(format, current, desktop),
 			sampleRate: passthrough
 				? String(current.adm.geometry.sampleRate)
 				: format === 'ac3' ? '48000' : constrainExportDialogSampleRate(current.sampleRate, format, desktop),
@@ -252,8 +253,6 @@ export function ExportDialog({
 				: format === 'bwf' ? 'stereo' : current.channelMapping,
 			dither: passthrough ? 'none' : current.dither,
 			includeTail: passthrough ? false : current.includeTail,
-			// A binaural delivery is two channels, so a BW64 container would keep
-			// describing a programme the file no longer carries.
 			binaural: format === 'bw64' ? false : current.binaural,
 		}, desktop, projectChannelCount);
 	});

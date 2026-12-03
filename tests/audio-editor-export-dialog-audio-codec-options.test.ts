@@ -8,6 +8,7 @@ import { validateProfile } from '../src/common/editor/browser-dedicated-audio-pr
 import { normalizeMediaExportSettings } from '../src/common/editor/media-export.js';
 import { createExportDialogInitialSettings } from '../src/common/editor/ui/export-dialog-initial-settings.ts';
 import { createExportDialogRequest } from '../src/common/editor/ui/export-dialog-model.js';
+import { changeExportDialogSampleFormat, exportDialogSampleFormatForHeader } from '../src/common/editor/ui/export-dialog-format-options.ts';
 import {
 	constrainExportDialogSampleRate,
 	exportDialogBitRateOptions,
@@ -95,6 +96,47 @@ test('legacy exports keep the custom channel editor reachable before the matrix 
 		const preset = normalizeExportDialogAudioSettings({ ...selected, channelMapping: channels }, true, 6);
 		assert.equal(preset.channelMapping, 'custom');
 		assert.equal(exportDialogOutputChannelCount(preset, 6), customChannelCount);
+	}
+});
+
+test('switching a WAV to G.711 and back keeps the original PCM rendering settings', () => {
+	for (const desktop of [false, true]) {
+		const pcm = { format: 'wav', sampleRate: '96000', channelMapping: 'stereo', dither: 'triangular' };
+		const alaw = changeExportDialogSampleFormat(pcm, 'g711-alaw', desktop, 2);
+		assert.equal(alaw.sampleRate, '8000');
+		assert.equal(alaw.channelMapping, 'mono');
+		const mulaw = changeExportDialogSampleFormat(alaw, 'g711-mulaw', desktop, 2);
+		const restored = changeExportDialogSampleFormat(mulaw, 'int16', desktop, 2);
+		assert.equal(restored.format, 'wav');
+		assert.equal(restored.sampleFormat, 'int16');
+		assert.equal(restored.sampleRate, '96000');
+		assert.equal(restored.channelMapping, 'stereo');
+		assert.equal(restored.dither, 'triangular');
+	}
+});
+
+test('changing the uncompressed header keeps a compatible encoding selection', () => {
+	assert.equal(exportDialogSampleFormatForHeader('aiff', { format: 'wav', sampleFormat: 'int32' }, false), 'int32');
+	assert.equal(exportDialogSampleFormatForHeader('bwf', { format: 'wav', sampleFormat: 'int16' }, true), 'int16');
+	assert.equal(exportDialogSampleFormatForHeader('aiff', { format: 'wav', sampleFormat: 'float64' }, false), 'int24');
+	assert.equal(exportDialogSampleFormatForHeader('wav', { format: 'flac', sampleFormat: 'int16' }, true), 'int24');
+});
+
+test('fixed-channel legacy codecs preserve an admitted Preserve channels selection', () => {
+	for (const [format, inputChannels] of [['g722', 1], ['aptx', 2]] as const) {
+		assert.equal(normalizeExportDialogAudioSettings({
+			format, sampleRate: '48000', channelMapping: 'preserve',
+		}, false, inputChannels).channelMapping, 'preserve');
+	}
+});
+
+test('native PCM headers constrain invalid and empty sample rates when editing ends', () => {
+	for (const format of ['wav', 'bwf', 'bw64', 'aiff']) {
+		for (const desktop of [false, true]) {
+			assert.equal(normalizeExportDialogAudioSettings({ format, sampleRate: '' }, desktop).sampleRate, '48000');
+			assert.equal(normalizeExportDialogAudioSettings({ format, sampleRate: '96000.2' }, desktop).sampleRate, '96000');
+			assert.equal(normalizeExportDialogAudioSettings({ format, sampleRate: '400000' }, desktop).sampleRate, '384000');
+		}
 	}
 });
 
@@ -208,11 +250,13 @@ test('browser codec channel projection recognizes custom mappings without admitt
 	}, false, 6).channelMapping, 'custom');
 });
 
-test('browser compressed clip delivery maps each preserved clip to the supported stereo layout', () => {
+test('browser compressed splits preserve admissible mono layouts and fold down surround', () => {
 	for (const format of ['mp3', 'ogg-vorbis', 'opus', 'mp2']) {
-		assert.equal(normalizeExportDialogAudioSettings({
-			mode: 'clips', format, channelMapping: 'preserve', sampleRate: '48000',
-		}, false, 1).channelMapping, 'stereo', format);
+		for (const mode of ['clips', 'stems']) {
+			const settings = { mode, format, channelMapping: 'preserve', sampleRate: '48000' };
+			assert.equal(normalizeExportDialogAudioSettings(settings, false, 1).channelMapping, 'preserve', format);
+			assert.equal(normalizeExportDialogAudioSettings(settings, false, 6).channelMapping, 'stereo', format);
+		}
 	}
 });
 

@@ -106,6 +106,25 @@ test.describe('audio exporter round trips', () => {
 		expect(bytes.readUInt32LE(24)).toBe(8_000);
 	});
 
+	test('switching WAV encodings and headers preserves compatible PCM options', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'pcm-settings.wav' })]);
+		const dialog = await openExportDialog(page, editor);
+		const encoding = dialog.getByRole('group', { name: 'Encoding', exact: true });
+		const rate = dialog.getByRole('spinbutton');
+		await rate.fill('96000');
+		await rate.blur();
+		await dialog.getByRole('radio', { name: 'Stereo', exact: true }).check();
+		await chooseDropdown(page, encoding, 'G.711 A-law');
+		await expect(rate).toHaveValue('8000');
+		await expect(dialog.getByRole('radio', { name: 'Mono', exact: true })).toBeChecked();
+		await chooseDropdown(page, encoding, '32-bit PCM');
+		await expect(rate).toHaveValue('96000');
+		await expect(dialog.getByRole('radio', { name: 'Stereo', exact: true })).toBeChecked();
+		await chooseExportFormat(page, dialog, 'AIFF');
+		await expect(encoding.getByRole('button')).toContainText('32-bit PCM');
+	});
+
 	for (const [label, formatTag, bitDepth] of [
 		['8-bit unsigned PCM', 1, 8], ['32-bit PCM', 1, 32], ['64-bit Float', 3, 64],
 	]) {
