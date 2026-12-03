@@ -66,10 +66,10 @@ import {
 import { samePresetParams } from './effect-helpers.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
 export function ExportDialog({
-	isOpen, controller, snapshot, copy, productId, fileService, locale, onClose,
+	isOpen, controller, snapshot, copy, productId, fileService, locale = snapshot.locale, onClose,
 	clipExportRequest = /** @type {Readonly<{ projectSession: string, range: import('../../clip-content-range.ts').ClipContentRange }> | null} */ (null),
 }) {
-	const formatDescriptions = useTranslationScope('menuTooltips', EXPORT_FORMAT_TOOLTIP_COPY, locale ?? snapshot.locale, copy);
+	const formatDescriptions = useTranslationScope('menuTooltips', EXPORT_FORMAT_TOOLTIP_COPY, locale, copy);
 	const exportProgress = useAudioEditorTelemetrySelector(controller, (telemetry) => telemetry.taskProgress?.kind === 'export' ? telemetry.taskProgress.value : telemetry.exportProgress);
 	const [metadataOpen, setMetadataOpen] = useState(false);
 	const [metadataTab, setMetadataTab] = useState('general');
