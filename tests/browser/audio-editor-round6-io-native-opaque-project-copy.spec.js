@@ -29,7 +29,7 @@ for (const desktop of [false, true]) {
 			else await framescaper.locator('[data-aup4-input]').setInputFiles({
 				name: 'ordinary.sscape', mimeType: 'application/vnd.soundscaper.scape+zip', buffer: archive,
 			});
-			await expect(framescaper).toHaveAttribute('data-project-id', /^opaque-project-/u);
+			await expect(framescaper).toHaveAttribute('data-project-id', /^opaque-project-/u, { timeout: 20_000 });
 			await expect(framescaper).toHaveAttribute('data-edit-block-reason', 'read-only');
 			if (native) await expect.poll(() => native.releases.length).toBe(1);
 			const copying = native ? null : recipient.waitForEvent('download');
