@@ -31,6 +31,14 @@ test('legacy REX places packed PCM slices at their authored beat positions', asy
 	} finally { decoder.close(); }
 });
 
+test('legacy REX omits the portion of a packed slice past the saved loop end', async () => {
+	const decoder = await openRexDecoder(legacyRexFixture(6), await wasm());
+	try {
+		assert.deepEqual(decoder.loop.sliceFrames, [0, 2_000]);
+		assert.deepEqual([...decoder.read()!.subarray(1_999, 2_005)], [0, 0.5, -0.5, 0, 0, 0]);
+	} finally { decoder.close(); }
+});
+
 test('REX2 decodes lossless stereo PCM in source order at 24-bit precision', async () => {
 	const decoder = await openRexDecoder(await stereo(), await wasm());
 	try {

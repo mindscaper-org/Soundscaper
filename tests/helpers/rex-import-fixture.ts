@@ -3,7 +3,7 @@
 import { Buffer } from 'node:buffer';
 
 /** An 8 kHz, 120 BPM legacy REX with two packed 16-bit slices half a beat apart. */
-export function legacyRexFixture(): Buffer {
+export function legacyRexFixture(loopEnd?: number): Buffer {
 	const comm = Buffer.alloc(18);
 	comm.writeUInt16BE(1);
 	comm.writeUInt32BE(8, 2);
@@ -24,7 +24,17 @@ export function legacyRexFixture(): Buffer {
 		app.writeUInt32BE(length!, offset + 4);
 		app.writeUInt32BE(ppq!, offset + 8);
 	}
-	return chunk('FORM', Buffer.concat([Buffer.from('AIFF'), chunk('COMM', comm), chunk('SSND', sound), chunk('APPL', app)]));
+	const markers: Buffer[] = [];
+	if (loopEnd !== undefined) {
+		const mark = Buffer.alloc(18);
+		mark.writeUInt16BE(1);
+		mark.writeUInt16BE(1, 2);
+		mark.writeUInt32BE(loopEnd, 4);
+		mark[8] = 8;
+		mark.write('Loop end', 9);
+		markers.push(chunk('MARK', mark));
+	}
+	return chunk('FORM', Buffer.concat([Buffer.from('AIFF'), chunk('COMM', comm), chunk('SSND', sound), ...markers, chunk('APPL', app)]));
 }
 
 function chunk(name: string, payload: Buffer): Buffer {

@@ -43,19 +43,19 @@ export function planRexLoop(
 	const quarterNotes = ppqLength / PPQ_PER_QUARTER_NOTE * 4 / (geometry.beatDenominator ?? 4);
 	const tempoBpm = geometry.format === 'rex2'
 		? Math.round(quarterNotes * 60_000 * geometry.sampleRate / frameCount) / 1_000 : previewTempoBpm;
-	const spans = packed ? placedSlices(selected, framesPerTick, frameCount, geometry.frameCount)
+	const spans = packed ? placedSlices(selected, framesPerTick, frameCount, end)
 		: [{ sourceStart: start, start: 0, length: frameCount }];
 	return { frameCount, spans, loop: { format: geometry.format, tempoBpm, previewTempoBpm, sliceFrames } };
 }
 
-function placedSlices(slices: readonly RexSlice[], framesPerTick: number, frames: number, sourceFrames: number): RexRenderSpan[] {
+function placedSlices(slices: readonly RexSlice[], framesPerTick: number, frames: number, sourceEnd: number): RexRenderSpan[] {
 	const mapped = slices.map(slice => ({ start: Math.round(slice.ppq * framesPerTick), sourceStart: slice.sourceStart, length: slice.length }))
 		.filter(slice => slice.start >= 0 && slice.start < frames && slice.length > 0)
 		.sort((a, b) => a.start - b.start);
 	if (!mapped.length) throw invalidRex('has no playable legacy slices');
 	return mapped.flatMap((span, index) => {
 		const next = mapped[index + 1]?.start ?? frames;
-		const length = Math.min(span.length, next - span.start, sourceFrames - span.sourceStart);
+		const length = Math.min(span.length, next - span.start, sourceEnd - span.sourceStart);
 		return length > 0 ? [{ ...span, length }] : [];
 	});
 }
