@@ -60,8 +60,9 @@ test('About dialog tab arrows follow their physical order in an RTL locale', asy
 	const editor = await bootEditor(page, '/embed/ar/');
 	const copy = localeCopy('ar');
 	await editor.getByRole('menubar').getByRole('menuitem', { name: copy.helpMenu, exact: true }).press('Enter');
-	await page.getByRole('menu', { name: copy.helpMenu, exact: true })
-		.getByRole('menuitem', { name: copy.aboutEditor, exact: true }).press('Enter');
+	const helpMenu = page.getByRole('menu', { name: copy.helpMenu, exact: true });
+	await expect(helpMenu.getByRole('menuitem').first()).toBeFocused();
+	await helpMenu.getByRole('menuitem', { name: copy.aboutEditor, exact: true }).press('Enter');
 	const dialog = page.getByRole('dialog', { name: copy.aboutEditor, exact: true });
 	const tabs = dialog.getByRole('tab');
 	await expect(tabs).toHaveCount(4);
