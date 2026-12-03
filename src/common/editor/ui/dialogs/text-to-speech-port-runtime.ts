@@ -33,26 +33,30 @@ export function createTextToSpeechPort(
 				|| !isKokoroVoiceForLanguage(request.language, request.voiceId)
 				|| typeof request.text !== 'string' || !request.text.trim()
 				|| request.text.length > MAXIMUM_TEXT_CODE_UNITS
-				|| /[\p{Cc}\p{Cf}]/u.test(request.text.replaceAll('\n', ''))
+				|| /[\p{Cc}\p{Cf}]/u.test(request.text.replace(/\r\n|\n/gu, ''))
 				|| !Number.isFinite(request.speed) || request.speed < 0.5 || request.speed > 2) {
 				throw new TypeError('Text-to-speech settings are invalid.');
 			}
-			if (signal.aborted) throw signal.reason;
+			signal.throwIfAborted();
 			const model = (await bridge.models()).find(({ task }) => task === 'text-to-speech');
+			signal.throwIfAborted();
 			if (!model) throw new Error('Install the Kokoro speech model before generating audio.');
 			const { kokoroSpeechArtifactDigests } = await import('../../assistance/kokoro-speech-artifact-provenance.ts');
+			signal.throwIfAborted();
 			const artifactSha256s = kokoroSpeechArtifactDigests(model, request.voiceId);
 			const { jobId } = await bridge.createJob();
 			const abort = (): void => { void bridge.cancel(jobId).catch(() => undefined); };
 			signal.addEventListener('abort', abort, { once: true });
+			let reviewed: TextToSpeechReviewed;
 			try {
-				if (signal.aborted) throw signal.reason;
+				signal.throwIfAborted();
 				const bytes = new Blob([request.text], { type: 'text/plain' });
 				const input = await bridge.stageInput({ jobId, role: 'text', mediaType: 'text/plain',
 					byteLength: bytes.size, bytes });
+				signal.throwIfAborted();
 				const output = await bridge.reserveOutput({ jobId, role: 'synthesized-audio',
 					mediaType: 'audio/wav', maximumByteLength: MAXIMUM_OUTPUT_BYTES });
-				if (signal.aborted) throw signal.reason;
+				signal.throwIfAborted();
 				const outcome = await bridge.run({ contractVersion: 1, jobId,
 					operation: 'text-to-speech', selectionFence: null,
 					settings: { settingsVersion: 1, language: request.language,
@@ -60,7 +64,7 @@ export function createTextToSpeechPort(
 					models: [{ modelId: model.modelId, version: model.version,
 						artifactSha256s: model.artifactSha256s }],
 					inputs: [input], outputs: [output] });
-				if (signal.aborted) throw signal.reason;
+				signal.throwIfAborted();
 				if (outcome.outcome !== 'completed') {
 					throw new Error(`Text-to-speech is unavailable: ${outcome.outcome === 'unavailable'
 						? outcome.reason : outcome.outcome}.`);
@@ -71,6 +75,7 @@ export function createTextToSpeechPort(
 					throw new TypeError('The speech job returned an unexpected output.');
 				}
 				const audio = await bridge.readOutput({ jobId, claim });
+				signal.throwIfAborted();
 				const wav = await inspectWavBlobPcm(audio) as Readonly<{
 					sampleRate: number; channelCount: number; frameCount: number; sampleFormat: string;
 				}>;
@@ -78,16 +83,21 @@ export function createTextToSpeechPort(
 					|| wav.frameCount < 1 || !['int16', 'float32'].includes(wav.sampleFormat)) {
 					throw new TypeError('The speech WAV has invalid audio geometry.');
 				}
-				if (signal.aborted) throw signal.reason;
-				const reviewed = Object.freeze({ audio, request: Object.freeze({ ...request }),
+				reviewed = Object.freeze({ audio, request: Object.freeze({ ...request }),
 					modelId: model.modelId, modelVersion: model.version,
 					artifactSha256s });
-				pending.add(reviewed);
-				return reviewed;
+			} catch (error) {
+				await bridge.release(jobId).catch((cleanup: unknown) => {
+					throw new AggregateError([error, cleanup], 'Speech generation and cleanup failed.', { cause: error });
+				});
+				throw error;
 			} finally {
 				signal.removeEventListener('abort', abort);
-				await bridge.release(jobId);
 			}
+			await bridge.release(jobId);
+			signal.throwIfAborted();
+			pending.add(reviewed);
+			return reviewed;
 		},
 		async accept(reviewed: TextToSpeechReviewed): Promise<void> {
 			if (!pending.has(reviewed)) throw new TypeError('Only this dialog’s reviewed speech may be accepted.');
