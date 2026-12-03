@@ -78,6 +78,59 @@ test('a BW64 container never acquires the native PCM decoder, regardless of its 
 	assert.equal(result, null);
 });
 
+const nativeExportGeometry = { schemaVersion: 1, pcmFormat: 'wav', frameCount: 3,
+	sampleRate: 48_000, bitDepth: 16, channelCount: 1 } as const;
+const nativeExportPlan = { ...nativeExportGeometry, maximumOutputBytes: desktopSndfilePcmBytes(nativeExportGeometry) };
+
+test('ordinary PCM export can bypass native scratch when its volume lacks space', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-sndfile-space-'));
+	const stream = createDesktopAudioStreamService({
+		scratchRoot: root, availableScratchBytes: async () => 1n,
+		authorizeSndfile: async () => assert.fail('native codec should not start without scratch space'),
+		capabilities: async () => assert.fail('unexpected compressed codec query'),
+		execute: async () => assert.fail('unexpected native codec execution'),
+	});
+	try {
+		assert.equal(await stream.command({}, { type: 'begin-sndfile-pcm', plan: nativeExportPlan }), null);
+	} finally { await stream.dispose(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('ordinary PCM export can bypass native scratch while both codec session slots are occupied', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-sndfile-slots-'));
+	const stream = createDesktopAudioStreamService({
+		scratchRoot: root, availableScratchBytes: async () => 1_000n,
+		authorizeSndfile: async () => true,
+		capabilities: async () => assert.fail('unexpected compressed codec query'),
+		execute: async () => assert.fail('unexpected native codec execution'),
+	});
+	try {
+		const begin = { type: 'begin-sndfile-pcm', plan: nativeExportPlan };
+		assert.ok(await stream.command({}, begin));
+		assert.ok(await stream.command({}, begin));
+		assert.equal(await stream.command({}, begin), null);
+	} finally { await stream.dispose(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('native PCM export reports its failed write even if scratch cleanup also fails', async () => {
+	const failure = new Error('disk went offline while writing PCM');
+	const cleanup = new Error('cannot remove native scratch files');
+	await assert.rejects(tryDesktopSndfilePcm(nativeExportPlan, async command => {
+		if (command.type === 'begin-sndfile-pcm') return { operationId: `desktop-audio-stream-${'a'.repeat(32)}` };
+		if (command.type === 'write') throw failure;
+		if (command.type === 'delete') throw cleanup;
+		assert.fail(`unexpected command ${command.type}`);
+	}, {
+		...nativeExportGeometry, assertCurrent() {},
+		async readPcm(write) { await write(new Uint8Array(12)); },
+		async write() { assert.fail('must never publish after failure'); },
+	}), (error: unknown) => {
+		assert.ok(error instanceof AggregateError);
+		assert.equal(error.cause, failure);
+		assert.deepEqual(error.errors, [failure, cleanup]);
+		return true;
+	});
+});
+
 const executable = process.env.SOUNDSCAPER_TEST_SNDFILE_TOOL;
 test('native scratch decodes VOX and linear PCM and declines compressed audio', {
 	skip: executable ? false : 'Set SOUNDSCAPER_TEST_SNDFILE_TOOL to the native build output',

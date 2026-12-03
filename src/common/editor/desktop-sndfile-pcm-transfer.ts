@@ -57,6 +57,15 @@ export async function tryDesktopSndfilePcm(
 			await transfer.write(output);
 			offset += maximumBytes;
 		}
-		return true;
-	} finally { await send({ type: 'delete', operationId: id }); }
+	} catch (error) {
+		const failures = [error];
+		try { await send({ type: 'delete', operationId: id }); }
+		catch (cleanupError) { failures.push(cleanupError); }
+		if (failures.length > 1) {
+			throw new AggregateError(failures, 'Native PCM export and scratch cleanup failed.', { cause: error });
+		}
+		throw error;
+	}
+	await send({ type: 'delete', operationId: id });
+	return true;
 }

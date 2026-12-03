@@ -75,8 +75,9 @@ export function createDesktopAudioStreamService<Owner extends object>(options: R
 			if (disposed || revokedOwners.has(owner)) throw new Error('The desktop audio stream service or owner stopped.');
 			const command = normalizeDesktopAudioStreamCommand(value);
 			if ('plan' in command) {
+				const canUsePcmFallback = command.type === 'begin-sndfile-pcm' || command.type === 'begin-sndfile-decode';
 				if (sessions.size + reserved >= 2) {
-					if (command.type === 'begin-sndfile-decode') return null;
+					if (canUsePcmFallback) return null;
 					throw new Error('The desktop audio stream session limit was reached.');
 				}
 				reserved += 1;
@@ -88,11 +89,11 @@ export function createDesktopAudioStreamService<Owner extends object>(options: R
 					const available = options.availableScratchBytes ? await options.availableScratchBytes()
 						: await statfs(options.scratchRoot, { bigint: true }).then((volume) => volume.bavail * volume.bsize);
 					if (typeof available !== 'bigint' || available < BigInt(chargedScratchBytes)) {
-						if (command.type === 'begin-sndfile-decode') return null;
+						if (canUsePcmFallback) return null;
 						throw new RangeError('Desktop streaming audio requires more free scratch storage.');
 					}
 					if (!await authorizeDesktopAudioStream(command.plan, options)) {
-						if (command.type === 'begin-sndfile-pcm' || command.type === 'begin-sndfile-decode') return null;
+						if (canUsePcmFallback) return null;
 						throw new Error(command.type === 'begin-vox-decode' ? 'The native Dialogic VOX decoder is unavailable.'
 							: command.type === 'begin-wma-decode' ? 'The built-in WMA decoder is unavailable.'
 								: 'Large desktop audio export requires its execution-verified bundled encoder.');
