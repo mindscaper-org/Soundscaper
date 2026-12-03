@@ -99,7 +99,7 @@ test('sandbox preload preserves main-reported decoded source geometry', async ()
 	assert.equal(decoded.metadata.channelCount, 1);
 	await assert.rejects(() => bridge.v1.runDesktopAudioCodecOperation({
 		...request, sampleRate: 48_000, channelCount: 2,
-	}), /geometry authority/iu);
+	}), /geometry must be source-authoritative null values/iu);
 });
 
 test('sandbox preload rejects renderer paths, argv, malformed results, and cross-request IDs', async () => {

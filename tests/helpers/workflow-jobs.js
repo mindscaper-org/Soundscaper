@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises';
 
 const ROOT = new URL('../../', import.meta.url);
 const NEXT_JOB = /^ {2}[a-z][a-z0-9-]*:\s*$/mu;
-const NPM_RUN = /npm run ([\w:-]+)/gu;
+const NPM_RUN = /\bnpm run\s+(?:--silent\s+)?([\w:][\w:-]*)/gu;
 const MATRIX_BLOCK = /^ +matrix:\n/mu;
 
 export async function readWorkflow(workflowName) {

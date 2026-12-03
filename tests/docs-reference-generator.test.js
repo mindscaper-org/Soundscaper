@@ -227,7 +227,7 @@ test('format reference distinguishes built-in writers from conditional FFmpeg fo
 	assert.match(rendered, /Custom FFmpeg.*FFmpeg runtime required.*settings determine the encoder and container/u);
 	assert.match(rendered, /MP4.*FFmpeg runtime required.*libx264, aac.*mp4/u);
 	assert.match(rendered, /Soundscaper, Framescaper/u);
-	assert.match(rendered, /the table does not promise that the FFmpeg runtime can be loaded/u);
+	assert.match(rendered, /“FFmpeg runtime required” depends on the available runtime and its codec and container support/u);
 	assert.doesNotMatch(rendered, /\d{4}-\d{2}-\d{2}T\d{2}:/u);
 });
 

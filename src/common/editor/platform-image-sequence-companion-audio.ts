@@ -5,8 +5,8 @@
  *
  * BW64 is deliberately absent: that format is the ADM programme path, not an
  * ordinary companion mix. Custom FFmpeg is absent because a user-authored
- * command is not a closed, reproducible delivery choice. The remaining list is
- * the maintained built-in media-export catalog in its stable menu order.
+ * command is not a closed, reproducible delivery choice. The list records
+ * the supported companion audio formats in their stable menu order.
  */
 export const PLATFORM_IMAGE_SEQUENCE_COMPANION_AUDIO_FORMATS_V1 = Object.freeze([
 	'wav', 'bwf', 'aiff', 'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a',
