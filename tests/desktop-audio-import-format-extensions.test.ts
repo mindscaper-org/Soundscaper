@@ -49,6 +49,20 @@ test('desktop File Open, Import and Project Bin pickers expose the supported AU 
 	}
 });
 
+for (const [extension, mimeType] of [
+	['caf', 'audio/x-caf'], ['iff', 'audio/x-svx'], ['paf', 'audio/x-paris'], ['sds', 'audio/x-midi-sample-dump'],
+	['sf', 'audio/x-ircam'], ['sph', 'audio/x-nist'], ['voc', 'audio/x-voc'], ['w64', 'audio/x-wave64'],
+] as const) test(`desktop audio choosers accept the supported ${extension.toUpperCase()} PCM container`, () => {
+	const path = `/tmp/recording.${extension.toUpperCase()}`;
+	for (const purpose of ['project', 'media', 'audio-video', 'audio']) {
+		assert.ok(validateFileChoice({ purpose }).extensions.includes(extension));
+		assert.equal(acceptsFile(purpose, path), true);
+		assert.equal(readProfileForSelectedPath(purpose, path), 'selected-range-v1');
+		assert.equal(mimeTypeForPath(path), mimeType);
+	}
+	assert.equal(acceptsFile('video', path), false);
+});
+
 test('Audacity import-only formats keep source geometry and fixed FFmpeg demuxers and decoders', () => {
 	for (const fixture of FORMATS) {
 		const request = decodeRequest(fixture.format);
