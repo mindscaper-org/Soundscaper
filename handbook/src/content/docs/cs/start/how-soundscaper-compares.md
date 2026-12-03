@@ -155,42 +155,42 @@ V Soundscaperu otevřete nabídku **Zobrazení stopy** a přepněte **Půlvlnu**
 ## Podpora formátů souborů {#file-format-support}
 
 `+` znamená import i export. `~` znamená pouze import nebo export. Najeďte ukazatelem pro směr, omezení kodeku a případný potřebný software.
-`?` — Neověřeno
+`/` znamená, že v kontrolovaných pracovních postupech není k dispozici. `?` znamená, že přesný kodek nebo kontejner zůstává neověřený.
 
 | Formát | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
-| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: Import AIFF je podporován; dokumentované formáty exportu zvuku AIFF nezahrnují. | + | + |
-| BWF | + | + | ~ — Import :: Čte zvuk BWF. Obecný export WAV nezapisuje vysílací metadata. | + | + — :: Oficiální binární soubory čtou BWF a mohou do exportu WAV zapisovat vysílací metadata. | + | / | + | + — :: WAV mixy obsahují časovou referenci Broadcast Wave. | / | + — :: Importuje a exportuje Broadcast Wave, včetně velkých zvukových souborů. | / | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — Import | + | + |
+| BWF | + | + | ~ — Import :: Čte zvuk BWF. Obecný export WAV nezapisuje vysílací metadata. | + | + — :: Oficiální binární soubory čtou BWF a mohou do exportu WAV zapisovat vysílací metadata. | + | + | + | + — :: WAV mixy obsahují časovou referenci Broadcast Wave. | / | + — :: Importuje a exportuje Broadcast Wave, včetně velkých zvukových souborů. | / | + | + |
 | RF64 | + | + | + — :: Dostupné v části Ostatní nekomprimované soubory. | + | ~ — Import :: Prověřený registr exportu zvuku nabízí WAV a W64. Ardour může také nahrávat do RF64. | + | / | + | + | / | + — :: Importuje a exportuje zvukové soubory větší než 4 GB, včetně RF64. | / | / — :: Alternativy CAF / ADM. Běžný PCM mix nedokumentuje obecný výstup RF64. | + |
 | BW64 | + | + | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | / | / | + | / | ~ — Import :: Obecný vstup BW64 je podporován. ADM BWF má vlastní řádek. | ~ — Import :: Výstup velkých souborů používá RF64. | / | / | / | / — :: ADM BWF je uvedeno samostatně. | / — :: ADM BWF je uvedeno samostatně. |
 | ADM BWF | + | + | / | / | / | / — Externí zásuvné moduly | / | + — :: Import a export masterů Dolby Atmos ADM. | / | / | / | / | + — ADM BWF64 | + — ADM export |
 | FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — Import | + |
 | WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio čte WavPack a exportuje jej z přibaleného editoru Edison. | / | / | / | / |
-| MP2 | + | + | + | + | / | ~ — Import :: Prověřený seznam formátů dokumentuje čtení MP2. | + | / | / | / | / | / | / | ~ — Import |
-| MP3 | + | + | + | + | + — :: Oficiální binární soubory obsahují podporu kódování; zdrojová a distribuční sestavení závisejí na konfiguraci libsndfile nebo FFmpeg. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
-| Opus | + | + | + | / | + — :: Export Ogg Opus je povolen v oficiálních binárních souborech; ostatní sestavení vyžadují vhodnou verzi libsndfile. | + | + | / | / | / | / | ~ — Export :: Bitwig dokumentuje výstup Opus. V jeho seznamu importu Opus chybí. | / | ~ — Export :: Přibalená verze SpectraLayers Go umí exportovat Opus. |
-| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — Import | + | / | + |
-| AAC (M4A) | + | + | + — FFmpeg :: Vyžaduje volitelnou knihovnu FFmpeg. | ~ — Import :: Samostatný export vyžaduje předání do Adobe Media Encoder. | ? — :: Prověřený registr exportu neuvádí samostatné M4A. Import nebyl ověřen. | + — :: Kodér operačního systému / FFmpeg. Dostupné kodéry a kontejnery závisejí na platformě a nakonfigurovaném video backendu / FFmpeg. | + | + — Mac :: Export M4A je zdokumentován v macOS; AAC v souboru MOV je samostatná možnost video mixu. | / | + | ~ — Import v systému macOS :: Zvuk AAC v exportovaném videu je samostatný pracovní postup. | ~ — Import | + | ~ — Import :: Cubase čte M4A. Přibalené rozšíření SpectraLayers Go nabízí export AAC. |
-| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ~ — Import | ? | ? | ? | ? | ? | ? |
-| HE-AAC v1 (M4A) | ~ — Import :: Závisí na dekodéru AAC v prohlížeči. | + | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AC-3 | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — Import | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS-HD | / | ~ — Import :: Vyžaduje kompatibilní externí instalaci FFmpeg. | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| WMA Standard | + | + | + — FFmpeg | ~ — Import v systému Windows | ? | ~ — Import | ? | ? | ? | ? | ? | ~ — Import | ? | ? |
-| WMA Lossless / Voice / Professional | ~ — Import :: Pouze nechráněné soubory. | ~ — Import :: Pouze nechráněné soubory. | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Dostupné režimy závisejí na sestavení FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-WB+ | / | ~ — Import :: Volitelný desktopový vývojový dekodér podporuje surový mono core zvuk `.wb+`. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.711 A-law / μ-law (WAV) | + | + | + — :: Dostupné v části Ostatní nekomprimované soubory. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.726 | + | + | ~ — Export :: Vyžaduje volitelnou knihovnu FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.729 | ~ — Import | ~ — Import | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| ATRAC | ~ — Import :: ATRAC1 v AEA a ATRAC3 nebo ATRAC3plus ve WAV a OMA. | ~ — Import :: ATRAC1 v AEA a ATRAC3 nebo ATRAC3plus ve WAV a OMA. | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Zvuk Matroska | ~ — Import :: Samostatný `.mka` závisí na dostupném dekodéru v prohlížeči. | ~ — Import :: Samostatný `.mka` vyžaduje kompatibilní externí FFmpeg. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| MP2 | + | + | + | + | / | ~ — Import :: Prověřený seznam formátů dokumentuje čtení MP2. | + | / | ~ — Import | / | / | / | / | ~ — Import |
+| MP3 | + | + | + | + | + — :: Oficiální binární soubory obsahují podporu kódování; zdrojová a distribuční sestavení závisejí na konfiguraci libsndfile nebo FFmpeg. | + | + | + | ~ — Import | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: Export Ogg Opus je povolen v oficiálních binárních souborech; ostatní sestavení vyžadují vhodnou verzi libsndfile. | + | + | / | ~ — Import | / | / | ~ — Export :: Bitwig dokumentuje výstup Opus. V jeho seznamu importu Opus chybí. | / | + — SpectraLayers Go |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — Import | + | ~ — Import | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: Vyžaduje volitelnou knihovnu FFmpeg. | ~ — Import :: Samostatný export vyžaduje předání do Adobe Media Encoder. | ~ — Import · FFmpeg | + — :: Kodér operačního systému / FFmpeg. Dostupné kodéry a kontejnery závisejí na platformě a nakonfigurovaném video backendu / FFmpeg. | + | + — Mac :: Export M4A je zdokumentován v macOS; AAC v souboru MOV je samostatná možnost video mixu. | ~ — Import | + | ~ — Import v systému macOS :: Zvuk AAC v exportovaném videu je samostatný pracovní postup. | ~ — Import | + | ~ — Import :: Cubase čte M4A. Přibalené rozšíření SpectraLayers Go nabízí export AAC. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — Import | ~ — Import · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import | ? — ADTS | ~ — Import | ~ — Import | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
+| HE-AAC v1 (M4A) | ~ — Import :: Závisí na dekodéru AAC v prohlížeči. | + | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ~ — Import | ~ — Import · FFmpeg | ~ — Import · FFmpeg | ~ — Export | ? — HE-AAC | ~ — Import · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — Import |
+| AC-3 | + | + | + — FFmpeg | ~ — Import | ~ — Import · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · MP4 / Matroska · FFmpeg | / | / | ~ — Import | / | / | / | / | + — SpectraLayers Go |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — Import | ~ — Import · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · MP4 / Matroska · FFmpeg | / | / | ~ — Import · 5.1 | / | / | / | ~ — Export · Atmos MP4 | / |
+| DTS Core | + | + | + — FFmpeg | / | ~ — Import · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| DTS-HD | / | ~ — Import :: Vyžaduje kompatibilní externí instalaci FFmpeg. | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | / | ~ — Import · MP4 · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — Import · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Dolby TrueHD | + | + | + — FFmpeg | / | ~ — Import · MP4 · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| WMA Standard | + | + | + — FFmpeg | ~ — Import v systému Windows | ~ — Import · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import | / | / | / | / | / | ~ — Import | / | ~ — Import v systému Windows |
+| WMA Lossless / Voice / Professional | ~ — Import :: Pouze nechráněné soubory. | ~ — Import :: Pouze nechráněné soubory. | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | ? — Windows DLMS | ~ — Import · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · FFmpeg | / | / | / | / | / | ? — WMA | / | ~ — Import v systému Windows · WMA Pro |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Dostupné režimy závisejí na sestavení FFmpeg. | / | ~ — Import · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · MOV · FFmpeg | / | / | / | / | / | / | / | / |
+| AMR-WB+ | / | ~ — Import :: Volitelný desktopový vývojový dekodér podporuje surový mono core zvuk `.wb+`. | / | / | / | / | / | / | / | / | / | / | / | / |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: Dostupné v části Ostatní nekomprimované soubory. | ~ — Import · libsndfile | ~ — Import · libsndfile | ~ — Import · μ-law WAV | ? — G.711 | / | ~ — Import | + — Windows ACM | / | ? — G.711 | / | / |
+| G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — Import · WAV · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.726 | + | + | ~ — Export :: Vyžaduje volitelnou knihovnu FFmpeg. | / | ~ — Import · WAV · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.729 | ~ — Import | ~ — Import | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | / | ~ — Import · WAV · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| ATRAC | ~ — Import :: ATRAC1 v AEA a ATRAC3 nebo ATRAC3plus ve WAV a OMA. | ~ — Import :: ATRAC1 v AEA a ATRAC3 nebo ATRAC3plus ve WAV a OMA. | ~ — Import :: Vyžaduje volitelnou knihovnu FFmpeg. | / | ~ — Import · FFmpeg :: Zkopírujte soubor do projektu přetažením ze správce souborů. Tato cesta používá FFmpeg. | ~ — Import · ATRAC3 AVI · FFmpeg | / | / | / | / | / | / | / | / |
+| Zvuk Matroska | ~ — Import :: Samostatný `.mka` závisí na dostupném dekodéru v prohlížeči. | ~ — Import :: Samostatný `.mka` vyžaduje kompatibilní externí FFmpeg. | + — FFmpeg | ? — MKA | / | ~ — Import · FFmpeg | / | / | ~ — Import | / | / | / | / | / |
 
 **Soundscaper Web (M4A).** Kódování AAC-LC vyžaduje podporu WebCodecs v prohlížeči.
 
@@ -198,6 +198,11 @@ Omezení kodeků a kontejnerů najdete v [referenci exportních formátů](/refe
 
 Zdroje informací o formátech zahrnují [průvodce FFmpeg od Audacity](https://www.audacityteam.org/manual/installing-ffmpeg/), [referenci importu v Audition](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), [čitelné a zapisovatelné formáty REAPER](https://www.reaper.fm/about.php) a [seznam funkcí Bitwig](https://www.bitwig.com/feature-list/).
 [FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [Audition MKV](https://community.adobe.com/announcements-732/now-released-support-for-h-264-in-mkv-311714) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
+[Pro Tools](https://kb.avid.com/pkb/articles/en_US/Knowledge/Pro-Tools-Audio-File-Type-and-Session-Support) · [Cubase Pro](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_supported_compressed_audio_file_formats_r.html?contentId=IMaiM7RTON49ptS5MG3nXQ) · [SpectraLayers Go](https://download.steinberg.net/downloads_software/SpectraLayers_13/help/Go/_spectralayers_editions_comparison.html)
+[SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
+[FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
+[Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
 
 ## Export a dodávka
 

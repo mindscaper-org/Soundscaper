@@ -155,42 +155,42 @@ Soundscaper में, ट्रैक का **Track visualization** मेन�
 ## फ़ाइल फ़ॉर्मैट समर्थन {#file-format-support}
 
 `+` का अर्थ आयात और निर्यात है। `~` का अर्थ केवल आयात या केवल निर्यात है। दिशा, कोडेक सीमाएँ और आवश्यक अतिरिक्त सॉफ़्टवेयर देखने के लिए होवर करें।
-`?` — सत्यापित नहीं
+`/` का अर्थ है कि यह समीक्षा किए गए कार्यप्रवाहों में उपलब्ध नहीं है। `?` का अर्थ है कि सटीक कोडेक या कंटेनर की पुष्टि अभी नहीं हुई है।
 
 | फ़ॉर्मेट | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
-| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: AIFF आयात समर्थित है; दस्तावेज़ित ऑडियो-निर्यात फ़ॉर्मैट में AIFF शामिल नहीं है। | + | + |
-| BWF | + | + | ~ — आयात :: BWF ऑडियो पढ़ता है। सामान्य WAV निर्यात प्रसारण मेटाडेटा नहीं लिखता। | + | + — :: आधिकारिक बाइनरी BWF पढ़ते हैं और WAV निर्यात में प्रसारण मेटाडेटा लिख सकते हैं। | + | / | + | + — :: WAV बाउंस में Broadcast Wave समय संदर्भ होता है। | / | + — :: बड़ी ऑडियो फ़ाइलों सहित Broadcast Wave आयात और निर्यात करता है। | / | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — आयात | + | + |
+| BWF | + | + | ~ — आयात :: BWF ऑडियो पढ़ता है। सामान्य WAV निर्यात प्रसारण मेटाडेटा नहीं लिखता। | + | + — :: आधिकारिक बाइनरी BWF पढ़ते हैं और WAV निर्यात में प्रसारण मेटाडेटा लिख सकते हैं। | + | + | + | + — :: WAV बाउंस में Broadcast Wave समय संदर्भ होता है। | / | + — :: बड़ी ऑडियो फ़ाइलों सहित Broadcast Wave आयात और निर्यात करता है। | / | + | + |
 | RF64 | + | + | + — :: अन्य असंपीड़ित फ़ाइलों के माध्यम से उपलब्ध। | + | ~ — आयात :: समीक्षित ऑडियो निर्यात रजिस्ट्री WAV और W64 देती है। Ardour RF64 में भी रिकॉर्ड कर सकता है। | + | / | + | + | / | + — :: RF64 सहित 4 GB से बड़ी ऑडियो फ़ाइलें आयात और निर्यात करता है। | / | / — :: CAF / ADM विकल्प। सामान्य PCM बाउंस में सामान्य RF64 आउटपुट का दस्तावेज़ नहीं है। | + |
 | BW64 | + | + | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | / | / | + | / | ~ — आयात :: सामान्य BW64 इनपुट समर्थित है। ADM BWF की अलग पंक्ति है। | ~ — आयात :: बड़ी फ़ाइलों का आउटपुट RF64 उपयोग करता है। | / | / | / | / — :: ADM BWF अलग से शामिल है। | / — :: ADM BWF अलग से शामिल है। |
 | ADM BWF | + | + | / | / | / | / — बाहरी प्लग-इन | / | + — :: Dolby Atmos ADM मास्टर आयात और निर्यात। | / | / | / | / | + — ADM BWF64 | + — ADM export |
 | FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — आयात | + |
 | WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio WavPack पढ़ता है और शामिल Edison संपादक से निर्यात करता है। | / | / | / | / |
-| MP2 | + | + | + | + | / | ~ — आयात :: समीक्षित फ़ॉर्मैट सूची में MP2 पढ़ने का उल्लेख है। | + | / | / | / | / | / | / | ~ — आयात |
-| MP3 | + | + | + | + | + — :: आधिकारिक बाइनरी में एन्कोडिंग समर्थन शामिल है; स्रोत/वितरण बिल्ड libsndfile या FFmpeg कॉन्फ़िगरेशन पर निर्भर हैं। | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
-| Opus | + | + | + | / | + — :: आधिकारिक बाइनरी में Ogg Opus निर्यात सक्षम है; अन्य बिल्ड के लिए उपयुक्त libsndfile संस्करण चाहिए। | + | + | / | / | / | / | ~ — निर्यात :: Bitwig Opus आउटपुट का दस्तावेज़ देता है। इसकी आयात सूची में Opus नहीं है। | / | ~ — निर्यात :: शामिल SpectraLayers Go Opus निर्यात कर सकता है। |
-| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — आयात | + | / | + |
-| AAC (M4A) | + | + | + — FFmpeg :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | ~ — आयात :: स्टैंडअलोन निर्यात के लिए अलग Adobe Media Encoder हस्तांतरण आवश्यक है। | ? — :: समीक्षित निर्यात रजिस्ट्री में स्टैंडअलोन M4A नहीं है। आयात सत्यापित नहीं था। | + — :: OS / FFmpeg एन्कोडर। उपलब्ध एन्कोडर और कंटेनर प्लेटफ़ॉर्म तथा कॉन्फ़िगर किए गए वीडियो/FFmpeg बैकएंड पर निर्भर करते हैं। | + | + — Mac :: macOS पर M4A निर्यात दस्तावेज़ित है; MOV फ़ाइल में AAC एक अलग वीडियो-बाउंस विकल्प है। | / | + | ~ — macOS पर आयात :: निर्यात किए गए वीडियो में AAC ध्वनि अलग वर्कफ़्लो है। | ~ — आयात | + | ~ — आयात :: Cubase M4A पढ़ता है। शामिल SpectraLayers Go एक्सटेंशन AAC निर्यात देता है। |
-| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — आयात | ? | ? | ? | ~ — आयात | ? | ? | ? | ? | ? | ? |
-| HE-AAC v1 (M4A) | ~ — आयात :: ब्राउज़र AAC डिकोडर पर निर्भर करता है। | + | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | ~ — आयात | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AC-3 | + | + | + — FFmpeg | ~ — आयात | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — आयात | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS-HD | / | ~ — आयात :: संगत बाहरी FFmpeg इंस्टॉलेशन आवश्यक है। | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| WMA Standard | + | + | + — FFmpeg | ~ — Windows पर आयात | ? | ~ — आयात | ? | ? | ? | ? | ? | ~ — आयात | ? | ? |
-| WMA Lossless / Voice / Professional | ~ — आयात :: केवल असुरक्षित फ़ाइलें। | ~ — आयात :: केवल असुरक्षित फ़ाइलें। | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-NB / AMR-WB | + | + | + — FFmpeg :: उपलब्ध मोड FFmpeg बिल्ड पर निर्भर हैं। | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-WB+ | / | ~ — आयात :: ऑप्ट-इन डेस्कटॉप डेवलपमेंट डिकोडर raw `.wb+` मोनो कोर ऑडियो का समर्थन करता है। | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.711 A-law / μ-law (WAV) | + | + | + — :: अन्य असंपीड़ित फ़ाइलों के माध्यम से उपलब्ध। | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.726 | + | + | ~ — निर्यात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.729 | ~ — आयात | ~ — आयात | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| ATRAC | ~ — आयात :: AEA में ATRAC1 और WAV तथा OMA में ATRAC3 या ATRAC3plus। | ~ — आयात :: AEA में ATRAC1 और WAV तथा OMA में ATRAC3 या ATRAC3plus। | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Matroska ऑडियो | ~ — आयात :: स्टैंडअलोन `.mka` उपलब्ध ब्राउज़र डिकोडर पर निर्भर करता है। | ~ — आयात :: स्टैंडअलोन `.mka` के लिए संगत बाहरी FFmpeg आवश्यक है। | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| MP2 | + | + | + | + | / | ~ — आयात :: समीक्षित फ़ॉर्मैट सूची में MP2 पढ़ने का उल्लेख है। | + | / | ~ — आयात | / | / | / | / | ~ — आयात |
+| MP3 | + | + | + | + | + — :: आधिकारिक बाइनरी में एन्कोडिंग समर्थन शामिल है; स्रोत/वितरण बिल्ड libsndfile या FFmpeg कॉन्फ़िगरेशन पर निर्भर हैं। | + | + | + | ~ — आयात | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: आधिकारिक बाइनरी में Ogg Opus निर्यात सक्षम है; अन्य बिल्ड के लिए उपयुक्त libsndfile संस्करण चाहिए। | + | + | / | ~ — आयात | / | / | ~ — निर्यात :: Bitwig Opus आउटपुट का दस्तावेज़ देता है। इसकी आयात सूची में Opus नहीं है। | / | + — SpectraLayers Go |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — आयात | + | ~ — आयात | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | ~ — आयात :: स्टैंडअलोन निर्यात के लिए अलग Adobe Media Encoder हस्तांतरण आवश्यक है। | ~ — आयात · FFmpeg | + — :: OS / FFmpeg एन्कोडर। उपलब्ध एन्कोडर और कंटेनर प्लेटफ़ॉर्म तथा कॉन्फ़िगर किए गए वीडियो/FFmpeg बैकएंड पर निर्भर करते हैं। | + | + — Mac :: macOS पर M4A निर्यात दस्तावेज़ित है; MOV फ़ाइल में AAC एक अलग वीडियो-बाउंस विकल्प है। | ~ — आयात | + | ~ — macOS पर आयात :: निर्यात किए गए वीडियो में AAC ध्वनि अलग वर्कफ़्लो है। | ~ — आयात | + | ~ — आयात :: Cubase M4A पढ़ता है। शामिल SpectraLayers Go एक्सटेंशन AAC निर्यात देता है। |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — आयात | ~ — आयात · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात | ? — ADTS | ~ — आयात | ~ — आयात | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
+| HE-AAC v1 (M4A) | ~ — आयात :: ब्राउज़र AAC डिकोडर पर निर्भर करता है। | + | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | ~ — आयात | ~ — आयात · FFmpeg | ~ — आयात · FFmpeg | ~ — निर्यात | ? — HE-AAC | ~ — आयात · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — आयात |
+| AC-3 | + | + | + — FFmpeg | ~ — आयात | ~ — आयात · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · MP4 / Matroska · FFmpeg | / | / | ~ — आयात | / | / | / | / | + — SpectraLayers Go |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — आयात | ~ — आयात · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · MP4 / Matroska · FFmpeg | / | / | ~ — आयात · 5.1 | / | / | / | ~ — निर्यात · Atmos MP4 | / |
+| DTS Core | + | + | + — FFmpeg | / | ~ — आयात · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| DTS-HD | / | ~ — आयात :: संगत बाहरी FFmpeg इंस्टॉलेशन आवश्यक है। | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | / | ~ — आयात · MP4 · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — आयात · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Dolby TrueHD | + | + | + — FFmpeg | / | ~ — आयात · MP4 · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| WMA Standard | + | + | + — FFmpeg | ~ — Windows पर आयात | ~ — आयात · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात | / | / | / | / | / | ~ — आयात | / | ~ — Windows पर आयात |
+| WMA Lossless / Voice / Professional | ~ — आयात :: केवल असुरक्षित फ़ाइलें। | ~ — आयात :: केवल असुरक्षित फ़ाइलें। | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | ? — Windows DLMS | ~ — आयात · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · FFmpeg | / | / | / | / | / | ? — WMA | / | ~ — Windows पर आयात · WMA Pro |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: उपलब्ध मोड FFmpeg बिल्ड पर निर्भर हैं। | / | ~ — आयात · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · MOV · FFmpeg | / | / | / | / | / | / | / | / |
+| AMR-WB+ | / | ~ — आयात :: ऑप्ट-इन डेस्कटॉप डेवलपमेंट डिकोडर raw `.wb+` मोनो कोर ऑडियो का समर्थन करता है। | / | / | / | / | / | / | / | / | / | / | / | / |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: अन्य असंपीड़ित फ़ाइलों के माध्यम से उपलब्ध। | ~ — आयात · libsndfile | ~ — आयात · libsndfile | ~ — आयात · μ-law WAV | ? — G.711 | / | ~ — आयात | + — Windows ACM | / | ? — G.711 | / | / |
+| G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — आयात · WAV · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.726 | + | + | ~ — निर्यात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | / | ~ — आयात · WAV · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.729 | ~ — आयात | ~ — आयात | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | / | ~ — आयात · WAV · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| ATRAC | ~ — आयात :: AEA में ATRAC1 और WAV तथा OMA में ATRAC3 या ATRAC3plus। | ~ — आयात :: AEA में ATRAC1 और WAV तथा OMA में ATRAC3 या ATRAC3plus। | ~ — आयात :: वैकल्पिक FFmpeg लाइब्रेरी आवश्यक है। | / | ~ — आयात · FFmpeg :: फ़ाइल प्रबंधक से फ़ाइल को खींचकर प्रोजेक्ट में कॉपी करें। यह तरीका FFmpeg का उपयोग करता है। | ~ — आयात · ATRAC3 AVI · FFmpeg | / | / | / | / | / | / | / | / |
+| Matroska ऑडियो | ~ — आयात :: स्टैंडअलोन `.mka` उपलब्ध ब्राउज़र डिकोडर पर निर्भर करता है। | ~ — आयात :: स्टैंडअलोन `.mka` के लिए संगत बाहरी FFmpeg आवश्यक है। | + — FFmpeg | ? — MKA | / | ~ — आयात · FFmpeg | / | / | ~ — आयात | / | / | / | / | / |
 
 **Soundscaper Web (M4A).** AAC-LC एन्कोडिंग के लिए ब्राउज़र WebCodecs समर्थन चाहिए।
 
@@ -198,6 +198,11 @@ Soundscaper में, ट्रैक का **Track visualization** मेन�
 
 फ़ॉर्मैट स्रोतों में [Audacity की FFmpeg मार्गदर्शिका](https://www.audacityteam.org/manual/installing-ffmpeg/), [Audition का आयात संदर्भ](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), [REAPER के पढ़ने और लिखने योग्य फ़ॉर्मैट](https://www.reaper.fm/about.php) और [Bitwig की सुविधा सूची](https://www.bitwig.com/feature-list/) शामिल हैं।
 [FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [Audition MKV](https://community.adobe.com/announcements-732/now-released-support-for-h-264-in-mkv-311714) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
+[Pro Tools](https://kb.avid.com/pkb/articles/en_US/Knowledge/Pro-Tools-Audio-File-Type-and-Session-Support) · [Cubase Pro](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_supported_compressed_audio_file_formats_r.html?contentId=IMaiM7RTON49ptS5MG3nXQ) · [SpectraLayers Go](https://download.steinberg.net/downloads_software/SpectraLayers_13/help/Go/_spectralayers_editions_comparison.html)
+[SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
+[FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
+[Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
 
 ## निर्यात और डिलीवरी
 

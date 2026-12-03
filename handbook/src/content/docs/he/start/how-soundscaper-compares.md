@@ -155,42 +155,42 @@ Soundscaper מממש מחדש את Audacity 4 באינטרנט ומוסיף לו
 ## תמיכה בפורמטים של קבצים {#file-format-support}
 
 `+` מציין ייבוא וייצוא. `~` מציין ייבוא בלבד או ייצוא בלבד. יש לרחף כדי לראות את הכיוון, מגבלות המקודד וכל תוכנה נוספת שנדרשת.
-`?` — לא אומת
+`/` פירושו שאינו זמין בתהליכי העבודה שנבדקו. `?` פירושו שהמקודד או המכולה המדויקים עדיין לא אומתו.
 
 | פורמט | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
-| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: ייבוא AIFF נתמך; פורמטי ייצוא השמע המתועדים אינם כוללים AIFF. | + | + |
-| BWF | + | + | ~ — ייבוא :: קורא שמע BWF. ייצוא WAV רגיל אינו כותב מטא־נתוני שידור. | + | + — :: קובצי הבינארי הרשמיים קוראים BWF ויכולים לכתוב מטא־נתוני שידור בייצוא WAV. | + | / | + | + — :: בבאונס WAV נכללת הפניה לזמן של Broadcast Wave. | / | + — :: מייבא ומייצא Broadcast Wave, כולל קובצי שמע גדולים. | / | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — ייבוא | + | + |
+| BWF | + | + | ~ — ייבוא :: קורא שמע BWF. ייצוא WAV רגיל אינו כותב מטא־נתוני שידור. | + | + — :: קובצי הבינארי הרשמיים קוראים BWF ויכולים לכתוב מטא־נתוני שידור בייצוא WAV. | + | + | + | + — :: בבאונס WAV נכללת הפניה לזמן של Broadcast Wave. | / | + — :: מייבא ומייצא Broadcast Wave, כולל קובצי שמע גדולים. | / | + | + |
 | RF64 | + | + | + — :: זמין דרך קבצים לא דחוסים אחרים. | + | ~ — ייבוא :: רישום ייצוא השמע שנבדק כולל WAV ו־W64. Ardour יכול גם להקליט ל־RF64. | + | / | + | + | / | + — :: מייבא ומייצא קובצי שמע מעל 4 GB, כולל RF64. | / | / — :: חלופות CAF / ADM. באונס PCM רגיל אינו מתעד פלט RF64 כללי. | + |
 | BW64 | + | + | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | / | / | + | / | ~ — ייבוא :: קלט BW64 כללי נתמך. ל־ADM BWF יש שורה נפרדת. | ~ — ייבוא :: פלט של קבצים גדולים משתמש ב־RF64. | / | / | / | / — :: ADM BWF מכוסה בנפרד. | / — :: ADM BWF מכוסה בנפרד. |
 | ADM BWF | + | + | / | / | / | / — תוספים חיצוניים | / | + — :: ייבוא וייצוא של מאסטר Dolby Atmos ADM. | / | / | / | / | + — ADM BWF64 | + — ADM export |
 | FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — ייבוא | + |
 | WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio קורא WavPack ומייצא אותו מעורך Edison הכלול. | / | / | / | / |
-| MP2 | + | + | + | + | / | ~ — ייבוא :: רשימת הפורמטים שנבדקה מתעדת קריאת MP2. | + | / | / | / | / | / | / | ~ — ייבוא |
-| MP3 | + | + | + | + | + — :: הקבצים הבינאריים הרשמיים כוללים תמיכה בקידוד; גרסאות מקור/הפצה תלויות בתצורת libsndfile או FFmpeg. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
-| Opus | + | + | + | / | + — :: ייצוא Ogg Opus מופעל בקבצים הבינאריים הרשמיים; גרסאות אחרות דורשות libsndfile מתאים. | + | + | / | / | / | / | ~ — ייצוא :: Bitwig מתעד פלט Opus. רשימת הייבוא שלו אינה כוללת Opus. | / | ~ — ייצוא :: אפשר לייצא Opus באמצעות SpectraLayers Go הכלול. |
-| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — ייבוא | + | / | + |
-| AAC (M4A) | + | + | + — FFmpeg :: נדרשת ספריית FFmpeg אופציונלית. | ~ — ייבוא :: ייצוא עצמאי דורש העברה נפרדת ל־Adobe Media Encoder. | ? — :: רישום הייצוא שנבדק אינו כולל M4A עצמאי. הייבוא לא אומת. | + — :: מקודד מערכת ההפעלה / FFmpeg. המקודדים והמארזים הזמינים תלויים בפלטפורמה ובתשתית הווידאו / FFmpeg שהוגדרה. | + | + — Mac :: ייצוא M4A מתועד ב־macOS; AAC בקובץ MOV הוא אפשרות נפרדת של באונס וידאו. | / | + | ~ — ייבוא ב־macOS :: שמע AAC בווידאו שיוצא הוא תהליך עבודה נפרד. | ~ — ייבוא | + | ~ — ייבוא :: Cubase קורא M4A. ההרחבה SpectraLayers Go הכלולה מאפשרת ייצוא AAC. |
-| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — ייבוא | ? | ? | ? | ~ — ייבוא | ? | ? | ? | ? | ? | ? |
-| HE-AAC v1 (M4A) | ~ — ייבוא :: תלוי במפענח AAC של הדפדפן. | + | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | ~ — ייבוא | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AC-3 | + | + | + — FFmpeg | ~ — ייבוא | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — ייבוא | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS-HD | / | ~ — ייבוא :: נדרשת התקנת FFmpeg חיצונית ותואמת. | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| WMA Standard | + | + | + — FFmpeg | ~ — ייבוא ב־Windows | ? | ~ — ייבוא | ? | ? | ? | ? | ? | ~ — ייבוא | ? | ? |
-| WMA Lossless / Voice / Professional | ~ — ייבוא :: קבצים לא מוגנים בלבד. | ~ — ייבוא :: קבצים לא מוגנים בלבד. | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-NB / AMR-WB | + | + | + — FFmpeg :: המצבים הזמינים תלויים בבניית FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-WB+ | / | ~ — ייבוא :: מפענח הפיתוח למחשב שולחני, בהצטרפות מרצון, תומך בשמע ליבה מונופוני גולמי `.wb+`. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.711 A-law / μ-law (WAV) | + | + | + — :: זמין דרך קבצים לא דחוסים אחרים. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.726 | + | + | ~ — ייצוא :: נדרשת ספריית FFmpeg אופציונלית. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.729 | ~ — ייבוא | ~ — ייבוא | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| ATRAC | ~ — ייבוא :: ATRAC1 ב־AEA ו־ATRAC3 או ATRAC3plus ב־WAV וב־OMA. | ~ — ייבוא :: ATRAC1 ב־AEA ו־ATRAC3 או ATRAC3plus ב־WAV וב־OMA. | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| שמע Matroska | ~ — ייבוא :: קובץ `.mka` עצמאי תלוי במפענח הדפדפן הזמין. | ~ — ייבוא :: קובץ `.mka` עצמאי דורש FFmpeg חיצוני תואם. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| MP2 | + | + | + | + | / | ~ — ייבוא :: רשימת הפורמטים שנבדקה מתעדת קריאת MP2. | + | / | ~ — ייבוא | / | / | / | / | ~ — ייבוא |
+| MP3 | + | + | + | + | + — :: הקבצים הבינאריים הרשמיים כוללים תמיכה בקידוד; גרסאות מקור/הפצה תלויות בתצורת libsndfile או FFmpeg. | + | + | + | ~ — ייבוא | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: ייצוא Ogg Opus מופעל בקבצים הבינאריים הרשמיים; גרסאות אחרות דורשות libsndfile מתאים. | + | + | / | ~ — ייבוא | / | / | ~ — ייצוא :: Bitwig מתעד פלט Opus. רשימת הייבוא שלו אינה כוללת Opus. | / | + — SpectraLayers Go |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — ייבוא | + | ~ — ייבוא | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: נדרשת ספריית FFmpeg אופציונלית. | ~ — ייבוא :: ייצוא עצמאי דורש העברה נפרדת ל־Adobe Media Encoder. | ~ — ייבוא · FFmpeg | + — :: מקודד מערכת ההפעלה / FFmpeg. המקודדים והמארזים הזמינים תלויים בפלטפורמה ובתשתית הווידאו / FFmpeg שהוגדרה. | + | + — Mac :: ייצוא M4A מתועד ב־macOS; AAC בקובץ MOV הוא אפשרות נפרדת של באונס וידאו. | ~ — ייבוא | + | ~ — ייבוא ב־macOS :: שמע AAC בווידאו שיוצא הוא תהליך עבודה נפרד. | ~ — ייבוא | + | ~ — ייבוא :: Cubase קורא M4A. ההרחבה SpectraLayers Go הכלולה מאפשרת ייצוא AAC. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — ייבוא | ~ — ייבוא · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא | ? — ADTS | ~ — ייבוא | ~ — ייבוא | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
+| HE-AAC v1 (M4A) | ~ — ייבוא :: תלוי במפענח AAC של הדפדפן. | + | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | ~ — ייבוא | ~ — ייבוא · FFmpeg | ~ — ייבוא · FFmpeg | ~ — ייצוא | ? — HE-AAC | ~ — ייבוא · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — ייבוא |
+| AC-3 | + | + | + — FFmpeg | ~ — ייבוא | ~ — ייבוא · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · MP4 / Matroska · FFmpeg | / | / | ~ — ייבוא | / | / | / | / | + — SpectraLayers Go |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — ייבוא | ~ — ייבוא · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · MP4 / Matroska · FFmpeg | / | / | ~ — ייבוא · 5.1 | / | / | / | ~ — ייצוא · Atmos MP4 | / |
+| DTS Core | + | + | + — FFmpeg | / | ~ — ייבוא · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| DTS-HD | / | ~ — ייבוא :: נדרשת התקנת FFmpeg חיצונית ותואמת. | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | / | ~ — ייבוא · MP4 · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — ייבוא · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Dolby TrueHD | + | + | + — FFmpeg | / | ~ — ייבוא · MP4 · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| WMA Standard | + | + | + — FFmpeg | ~ — ייבוא ב־Windows | ~ — ייבוא · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא | / | / | / | / | / | ~ — ייבוא | / | ~ — ייבוא ב־Windows |
+| WMA Lossless / Voice / Professional | ~ — ייבוא :: קבצים לא מוגנים בלבד. | ~ — ייבוא :: קבצים לא מוגנים בלבד. | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | ? — Windows DLMS | ~ — ייבוא · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · FFmpeg | / | / | / | / | / | ? — WMA | / | ~ — ייבוא ב־Windows · WMA Pro |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: המצבים הזמינים תלויים בבניית FFmpeg. | / | ~ — ייבוא · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · MOV · FFmpeg | / | / | / | / | / | / | / | / |
+| AMR-WB+ | / | ~ — ייבוא :: מפענח הפיתוח למחשב שולחני, בהצטרפות מרצון, תומך בשמע ליבה מונופוני גולמי `.wb+`. | / | / | / | / | / | / | / | / | / | / | / | / |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: זמין דרך קבצים לא דחוסים אחרים. | ~ — ייבוא · libsndfile | ~ — ייבוא · libsndfile | ~ — ייבוא · μ-law WAV | ? — G.711 | / | ~ — ייבוא | + — Windows ACM | / | ? — G.711 | / | / |
+| G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — ייבוא · WAV · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.726 | + | + | ~ — ייצוא :: נדרשת ספריית FFmpeg אופציונלית. | / | ~ — ייבוא · WAV · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.729 | ~ — ייבוא | ~ — ייבוא | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | / | ~ — ייבוא · WAV · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| ATRAC | ~ — ייבוא :: ATRAC1 ב־AEA ו־ATRAC3 או ATRAC3plus ב־WAV וב־OMA. | ~ — ייבוא :: ATRAC1 ב־AEA ו־ATRAC3 או ATRAC3plus ב־WAV וב־OMA. | ~ — ייבוא :: נדרשת ספריית FFmpeg אופציונלית. | / | ~ — ייבוא · FFmpeg :: העתיקו את הקובץ לפרויקט על ידי גרירתו ממנהל הקבצים. המסלול הזה משתמש ב־FFmpeg. | ~ — ייבוא · ATRAC3 AVI · FFmpeg | / | / | / | / | / | / | / | / |
+| שמע Matroska | ~ — ייבוא :: קובץ `.mka` עצמאי תלוי במפענח הדפדפן הזמין. | ~ — ייבוא :: קובץ `.mka` עצמאי דורש FFmpeg חיצוני תואם. | + — FFmpeg | ? — MKA | / | ~ — ייבוא · FFmpeg | / | / | ~ — ייבוא | / | / | / | / | / |
 
 **Soundscaper Web (M4A).** קידוד AAC-LC דורש תמיכה של הדפדפן ב־WebCodecs.
 
@@ -198,6 +198,11 @@ Soundscaper מממש מחדש את Audacity 4 באינטרנט ומוסיף לו
 
 מקורות המידע על הפורמטים כוללים את [מדריך FFmpeg של Audacity](https://www.audacityteam.org/manual/installing-ffmpeg/), את [מדריך הייבוא של Audition](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), את [הפורמטים שניתנים לקריאה ולכתיבה ב־REAPER](https://www.reaper.fm/about.php) ואת [רשימת התכונות של Bitwig](https://www.bitwig.com/feature-list/).
 [FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [Audition MKV](https://community.adobe.com/announcements-732/now-released-support-for-h-264-in-mkv-311714) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
+[Pro Tools](https://kb.avid.com/pkb/articles/en_US/Knowledge/Pro-Tools-Audio-File-Type-and-Session-Support) · [Cubase Pro](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_supported_compressed_audio_file_formats_r.html?contentId=IMaiM7RTON49ptS5MG3nXQ) · [SpectraLayers Go](https://download.steinberg.net/downloads_software/SpectraLayers_13/help/Go/_spectralayers_editions_comparison.html)
+[SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
+[FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
+[Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
 
 ## ייצוא והעברה
 

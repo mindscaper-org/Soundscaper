@@ -335,6 +335,7 @@ Display options: **Track visualization** and **Preferences → Track display**.
 ## File format support {#file-format-support}
 
 `+` means import and export. `~` means import only or export only.
+`/` means unavailable in the reviewed workflows. `?` means the exact codec or container remains unverified.
 Hover for the direction, codec limits, and any extra software required.
 
 | Format | Soundscaper<br>Desktop | Pro Tools<br>Studio 2026.11.1 |
@@ -353,24 +354,24 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | / |
 | AAC (M4A) | + | + — Mac :: M4A export is documented on macOS; AAC in a MOV file is a separate video-bounce option. |
 | AAC-LC (ADTS) | + | ~ — Import |
-| HE-AAC v1 (M4A) | + | ? |
-| AC-3 | + | ? |
-| E-AC-3 (Dolby Digital Plus) | + | ? |
-| DTS Core | + | ? |
-| DTS-HD | ~ — Import :: Requires a compatible external FFmpeg installation. | ? |
-| Meridian Lossless Packing (MLP) | + | ? |
-| Dolby TrueHD | + | ? |
-| WMA Standard | + | ? |
-| WMA Lossless / Voice / Professional | ~ — Import :: Unprotected files only. | ? |
-| AMR-NB / AMR-WB | + | ? |
-| AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | ? |
-| aptX Classic / aptX HD | + | ? |
-| G.711 A-law / μ-law (WAV) | + | ? |
-| G.722 / G.723.1 | + | ? |
-| G.726 | + | ? |
-| G.729 | ~ — Import | ? |
-| ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | ? |
-| Matroska audio | ~ — Import :: Standalone `.mka` requires compatible external FFmpeg. | ? |
+| HE-AAC v1 (M4A) | + | ? — HE-AAC :: Avid lists M4A AAC. The profiles for import and bounce are unspecified. |
+| AC-3 | + | / |
+| E-AC-3 (Dolby Digital Plus) | + | / |
+| DTS Core | + | / |
+| DTS-HD | ~ — Import :: Requires a compatible external FFmpeg installation. | / |
+| Meridian Lossless Packing (MLP) | + | / |
+| Dolby TrueHD | + | / |
+| WMA Standard | + | / |
+| WMA Lossless / Voice / Professional | ~ — Import :: Unprotected files only. | / |
+| AMR-NB / AMR-WB | + | / |
+| AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | / |
+| aptX Classic / aptX HD | + | / |
+| G.711 A-law / μ-law (WAV) | + | / |
+| G.722 / G.723.1 | + | / |
+| G.726 | + | / |
+| G.729 | ~ — Import | / |
+| ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | / |
+| Matroska audio | ~ — Import :: Standalone `.mka` requires compatible external FFmpeg. | / |
 
 **Soundscaper Web (M4A).** AAC-LC encoding requires browser WebCodecs support.
 
@@ -381,6 +382,12 @@ Format sources include [Audacity’s FFmpeg guide](https://www.audacityteam.org/
 [REAPER’s readable and writable formats](https://www.reaper.fm/about.php) and
 [Bitwig’s feature list](https://www.bitwig.com/feature-list/).
 [FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+
+[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [Audition MKV](https://community.adobe.com/announcements-732/now-released-support-for-h-264-in-mkv-311714) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
+[Pro Tools](https://kb.avid.com/pkb/articles/en_US/Knowledge/Pro-Tools-Audio-File-Type-and-Session-Support) · [Cubase Pro](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_supported_compressed_audio_file_formats_r.html?contentId=IMaiM7RTON49ptS5MG3nXQ) · [SpectraLayers Go](https://download.steinberg.net/downloads_software/SpectraLayers_13/help/Go/_spectralayers_editions_comparison.html)
+[SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
+[FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
+[Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
 
 ## Export and delivery
 

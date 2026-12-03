@@ -155,42 +155,42 @@ Soundscaper، Audacity 4 را برای وب بازپیاده‌سازی می‌�
 ## پشتیبانی از قالب فایل {#file-format-support}
 
 `+` یعنی وارد کردن و خروجی گرفتن. `~` یعنی فقط وارد کردن یا فقط خروجی گرفتن. برای دیدن جهت، محدودیت‌های کدک و نرم‌افزار اضافی لازم، نشانگر را روی مورد ببرید.
-`?` — تأیید نشده
+`/` یعنی در گردش‌کارهای بررسی‌شده در دسترس نیست. `?` یعنی کُدک یا محفظهٔ دقیق هنوز تأیید نشده است.
 
 | فرمت | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
-| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: وارد کردن AIFF پشتیبانی می‌شود؛ قالب‌های مستندشده خروجی صدا شامل AIFF نیستند. | + | + |
-| BWF | + | + | ~ — وارد کردن :: صدای BWF را می‌خواند. خروجی WAV عمومی فراداده پخش رادیویی نمی‌نویسد. | + | + — :: نسخه‌های رسمی BWF را می‌خوانند و می‌توانند فراداده پخش را در خروجی‌های WAV بنویسند. | + | / | + | + — :: میکس‌های WAV دارای مرجع زمانی Broadcast Wave هستند. | / | + — :: Broadcast Wave را، از جمله فایل‌های صوتی بزرگ، وارد و صادر می‌کند. | / | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — وارد کردن | + | + |
+| BWF | + | + | ~ — وارد کردن :: صدای BWF را می‌خواند. خروجی WAV عمومی فراداده پخش رادیویی نمی‌نویسد. | + | + — :: نسخه‌های رسمی BWF را می‌خوانند و می‌توانند فراداده پخش را در خروجی‌های WAV بنویسند. | + | + | + | + — :: میکس‌های WAV دارای مرجع زمانی Broadcast Wave هستند. | / | + — :: Broadcast Wave را، از جمله فایل‌های صوتی بزرگ، وارد و صادر می‌کند. | / | + | + |
 | RF64 | + | + | + — :: از مسیر Other uncompressed files در دسترس است. | + | ~ — وارد کردن :: فهرست بررسی‌شده خروجی صدا WAV و W64 را ارائه می‌دهد. Ardour می‌تواند با RF64 نیز ضبط کند. | + | / | + | + | / | + — :: فایل‌های صوتی بزرگ‌تر از ۴ گیگابایت، از جمله RF64، را وارد و صادر می‌کند. | / | / — :: گزینه‌های CAF / ADM. میکس PCM معمولی خروجی عمومی RF64 را مستند نمی‌کند. | + |
 | BW64 | + | + | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | / | / | + | / | ~ — وارد کردن :: ورودی عمومی BW64 پشتیبانی می‌شود. ADM BWF ردیف جداگانه دارد. | ~ — وارد کردن :: خروجی فایل بزرگ از RF64 استفاده می‌کند. | / | / | / | / — :: ADM BWF جداگانه پوشش داده شده است. | / — :: ADM BWF جداگانه پوشش داده شده است. |
 | ADM BWF | + | + | / | / | / | / — افزونه‌های خارجی | / | + — :: وارد کردن و خروجی گرفتن مسترهای Dolby Atmos ADM. | / | / | / | / | + — ADM BWF64 | + — ADM export |
 | FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — وارد کردن | + |
 | WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio فایل‌های WavPack را می‌خواند و از ویرایشگر Edison همراه صادر می‌کند. | / | / | / | / |
-| MP2 | + | + | + | + | / | ~ — وارد کردن :: فهرست قالب بررسی‌شده، خواندن MP2 را مستند می‌کند. | + | / | / | / | / | / | / | ~ — وارد کردن |
-| MP3 | + | + | + | + | + — :: نسخه‌های رسمی پشتیبانی رمزگذاری دارند؛ ساخت‌های منبع و توزیعی به پیکربندی libsndfile یا FFmpeg آن‌ها بستگی دارند. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
-| Opus | + | + | + | / | + — :: خروجی Ogg Opus در نسخه‌های رسمی فعال است؛ ساخت‌های دیگر به نسخه مناسب libsndfile نیاز دارند. | + | + | / | / | / | / | ~ — خروجی گرفتن :: Bitwig خروجی Opus را مستند کرده است؛ فهرست وارد کردن آن Opus را ندارد. | / | ~ — خروجی گرفتن :: نسخه همراه SpectraLayers Go می‌تواند Opus صادر کند. |
-| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — وارد کردن | + | / | + |
-| AAC (M4A) | + | + | + — FFmpeg :: به کتابخانه اختیاری FFmpeg نیاز دارد. | ~ — وارد کردن :: خروجی مستقل به تحویل جداگانه به Adobe Media Encoder نیاز دارد. | ? — :: فهرست بررسی‌شده خروجی M4A مستقل را ندارد. وارد کردن تأیید نشده است. | + — :: رمزگذار سیستم‌عامل / FFmpeg. رمزگذارها و محفظه‌های در دسترس به سکو و backend ویدیویی / FFmpeg پیکربندی‌شده بستگی دارند. | + | + — Mac :: خروجی M4A در macOS مستند شده است؛ AAC در فایل MOV گزینه جداگانه‌ای برای میکس ویدیو است. | / | + | ~ — وارد کردن در macOS :: صدای AAC در ویدیوی خروجی گردش‌کار جداگانه‌ای دارد. | ~ — وارد کردن | + | ~ — وارد کردن :: Cubase فایل M4A را می‌خواند. افزونه همراه SpectraLayers Go خروجی AAC را فراهم می‌کند. |
-| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — وارد کردن | ? | ? | ? | ~ — وارد کردن | ? | ? | ? | ? | ? | ? |
-| HE-AAC v1 (M4A) | ~ — وارد کردن :: به رمزگشای AAC مرورگر بستگی دارد. | + | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | ~ — وارد کردن | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AC-3 | + | + | + — FFmpeg | ~ — وارد کردن | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — وارد کردن | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS-HD | / | ~ — وارد کردن :: به نصب سازگار FFmpeg خارجی نیاز دارد. | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| WMA Standard | + | + | + — FFmpeg | ~ — وارد کردن در Windows | ? | ~ — وارد کردن | ? | ? | ? | ? | ? | ~ — وارد کردن | ? | ? |
-| WMA Lossless / Voice / Professional | ~ — وارد کردن :: فقط فایل‌های بدون محافظت. | ~ — وارد کردن :: فقط فایل‌های بدون محافظت. | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-NB / AMR-WB | + | + | + — FFmpeg :: حالت‌های موجود به ساخت FFmpeg بستگی دارند. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-WB+ | / | ~ — وارد کردن :: رمزگشای توسعه دسکتاپ اختیاری از صدای core مونو خام `.wb+` پشتیبانی می‌کند. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.711 A-law / μ-law (WAV) | + | + | + — :: از مسیر Other uncompressed files در دسترس است. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.726 | + | + | ~ — خروجی گرفتن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.729 | ~ — وارد کردن | ~ — وارد کردن | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| ATRAC | ~ — وارد کردن :: ATRAC1 در AEA و ATRAC3 یا ATRAC3plus در WAV و OMA. | ~ — وارد کردن :: ATRAC1 در AEA و ATRAC3 یا ATRAC3plus در WAV و OMA. | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| صدای Matroska | ~ — وارد کردن :: `.mka` مستقل به رمزگشای موجود در مرورگر بستگی دارد. | ~ — وارد کردن :: `.mka` مستقل به FFmpeg خارجی سازگار نیاز دارد. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| MP2 | + | + | + | + | / | ~ — وارد کردن :: فهرست قالب بررسی‌شده، خواندن MP2 را مستند می‌کند. | + | / | ~ — وارد کردن | / | / | / | / | ~ — وارد کردن |
+| MP3 | + | + | + | + | + — :: نسخه‌های رسمی پشتیبانی رمزگذاری دارند؛ ساخت‌های منبع و توزیعی به پیکربندی libsndfile یا FFmpeg آن‌ها بستگی دارند. | + | + | + | ~ — وارد کردن | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: خروجی Ogg Opus در نسخه‌های رسمی فعال است؛ ساخت‌های دیگر به نسخه مناسب libsndfile نیاز دارند. | + | + | / | ~ — وارد کردن | / | / | ~ — خروجی گرفتن :: Bitwig خروجی Opus را مستند کرده است؛ فهرست وارد کردن آن Opus را ندارد. | / | + — SpectraLayers Go |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — وارد کردن | + | ~ — وارد کردن | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: به کتابخانه اختیاری FFmpeg نیاز دارد. | ~ — وارد کردن :: خروجی مستقل به تحویل جداگانه به Adobe Media Encoder نیاز دارد. | ~ — وارد کردن · FFmpeg | + — :: رمزگذار سیستم‌عامل / FFmpeg. رمزگذارها و محفظه‌های در دسترس به سکو و backend ویدیویی / FFmpeg پیکربندی‌شده بستگی دارند. | + | + — Mac :: خروجی M4A در macOS مستند شده است؛ AAC در فایل MOV گزینه جداگانه‌ای برای میکس ویدیو است. | ~ — وارد کردن | + | ~ — وارد کردن در macOS :: صدای AAC در ویدیوی خروجی گردش‌کار جداگانه‌ای دارد. | ~ — وارد کردن | + | ~ — وارد کردن :: Cubase فایل M4A را می‌خواند. افزونه همراه SpectraLayers Go خروجی AAC را فراهم می‌کند. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — وارد کردن | ~ — وارد کردن · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن | ? — ADTS | ~ — وارد کردن | ~ — وارد کردن | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
+| HE-AAC v1 (M4A) | ~ — وارد کردن :: به رمزگشای AAC مرورگر بستگی دارد. | + | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | ~ — وارد کردن | ~ — وارد کردن · FFmpeg | ~ — وارد کردن · FFmpeg | ~ — خروجی گرفتن | ? — HE-AAC | ~ — وارد کردن · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — وارد کردن |
+| AC-3 | + | + | + — FFmpeg | ~ — وارد کردن | ~ — وارد کردن · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · MP4 / Matroska · FFmpeg | / | / | ~ — وارد کردن | / | / | / | / | + — SpectraLayers Go |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — وارد کردن | ~ — وارد کردن · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · MP4 / Matroska · FFmpeg | / | / | ~ — وارد کردن · 5.1 | / | / | / | ~ — خروجی گرفتن · Atmos MP4 | / |
+| DTS Core | + | + | + — FFmpeg | / | ~ — وارد کردن · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| DTS-HD | / | ~ — وارد کردن :: به نصب سازگار FFmpeg خارجی نیاز دارد. | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | / | ~ — وارد کردن · MP4 · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — وارد کردن · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Dolby TrueHD | + | + | + — FFmpeg | / | ~ — وارد کردن · MP4 · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| WMA Standard | + | + | + — FFmpeg | ~ — وارد کردن در Windows | ~ — وارد کردن · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن | / | / | / | / | / | ~ — وارد کردن | / | ~ — وارد کردن در Windows |
+| WMA Lossless / Voice / Professional | ~ — وارد کردن :: فقط فایل‌های بدون محافظت. | ~ — وارد کردن :: فقط فایل‌های بدون محافظت. | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | ? — Windows DLMS | ~ — وارد کردن · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · FFmpeg | / | / | / | / | / | ? — WMA | / | ~ — وارد کردن در Windows · WMA Pro |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: حالت‌های موجود به ساخت FFmpeg بستگی دارند. | / | ~ — وارد کردن · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · MOV · FFmpeg | / | / | / | / | / | / | / | / |
+| AMR-WB+ | / | ~ — وارد کردن :: رمزگشای توسعه دسکتاپ اختیاری از صدای core مونو خام `.wb+` پشتیبانی می‌کند. | / | / | / | / | / | / | / | / | / | / | / | / |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: از مسیر Other uncompressed files در دسترس است. | ~ — وارد کردن · libsndfile | ~ — وارد کردن · libsndfile | ~ — وارد کردن · μ-law WAV | ? — G.711 | / | ~ — وارد کردن | + — Windows ACM | / | ? — G.711 | / | / |
+| G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — وارد کردن · WAV · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.726 | + | + | ~ — خروجی گرفتن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | / | ~ — وارد کردن · WAV · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.729 | ~ — وارد کردن | ~ — وارد کردن | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | / | ~ — وارد کردن · WAV · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| ATRAC | ~ — وارد کردن :: ATRAC1 در AEA و ATRAC3 یا ATRAC3plus در WAV و OMA. | ~ — وارد کردن :: ATRAC1 در AEA و ATRAC3 یا ATRAC3plus در WAV و OMA. | ~ — وارد کردن :: به کتابخانه اختیاری FFmpeg نیاز دارد. | / | ~ — وارد کردن · FFmpeg :: با کشیدن فایل از مدیر فایل، آن را در پروژه کپی کنید. این مسیر از FFmpeg استفاده می‌کند. | ~ — وارد کردن · ATRAC3 AVI · FFmpeg | / | / | / | / | / | / | / | / |
+| صدای Matroska | ~ — وارد کردن :: `.mka` مستقل به رمزگشای موجود در مرورگر بستگی دارد. | ~ — وارد کردن :: `.mka` مستقل به FFmpeg خارجی سازگار نیاز دارد. | + — FFmpeg | ? — MKA | / | ~ — وارد کردن · FFmpeg | / | / | ~ — وارد کردن | / | / | / | / | / |
 
 **Soundscaper Web (M4A).** رمزگذاری AAC-LC به پشتیبانی WebCodecs در مرورگر نیاز دارد.
 
@@ -198,6 +198,11 @@ Soundscaper، Audacity 4 را برای وب بازپیاده‌سازی می‌�
 
 منابع قالب‌ها شامل [راهنمای FFmpeg در Audacity](https://www.audacityteam.org/manual/installing-ffmpeg/)، [مرجع وارد کردن در Audition](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html)، [قالب‌های قابل‌خواندن و نوشتن REAPER](https://www.reaper.fm/about.php) و [فهرست قابلیت‌های Bitwig](https://www.bitwig.com/feature-list/) است.
 [FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [Audition MKV](https://community.adobe.com/announcements-732/now-released-support-for-h-264-in-mkv-311714) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
+[Pro Tools](https://kb.avid.com/pkb/articles/en_US/Knowledge/Pro-Tools-Audio-File-Type-and-Session-Support) · [Cubase Pro](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_supported_compressed_audio_file_formats_r.html?contentId=IMaiM7RTON49ptS5MG3nXQ) · [SpectraLayers Go](https://download.steinberg.net/downloads_software/SpectraLayers_13/help/Go/_spectralayers_editions_comparison.html)
+[SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
+[FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
+[Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
 
 ## خروجی و تحویل
 

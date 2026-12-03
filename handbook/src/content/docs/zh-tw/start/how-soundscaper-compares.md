@@ -155,42 +155,42 @@ Soundscaper 在網頁上重新實作 Audacity 4，並加入製作流程。Adobe 
 ## 檔案格式支援 {#file-format-support}
 
 `+` 表示匯入和匯出。`~` 表示僅匯入或僅匯出。將游標停留在項目上，可查看方向、編解碼器限制和所需的其他軟體。
-`?` — 未驗證
+`/` 表示在已審查的工作流程中無法使用。`?` 表示尚未確認確切的編解碼器或容器。
 
 | 格式 | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
-| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: 支援匯入 AIFF；檔案列出的音訊匯出格式不包括 AIFF。 | + | + |
-| BWF | + | + | ~ — 匯入 :: 可讀取 BWF 音訊。一般 WAV 匯出不會寫入广播元数据。 | + | + — :: 官方二進位版本可讀取 BWF，並可在 WAV 匯出中寫入广播元数据。 | + | / | + | + — :: WAV 混音匯出包含 Broadcast Wave 时间参考。 | / | + — :: 可匯入和匯出 Broadcast Wave，包括大型音訊檔案。 | / | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — 匯入 | + | + |
+| BWF | + | + | ~ — 匯入 :: 可讀取 BWF 音訊。一般 WAV 匯出不會寫入广播元数据。 | + | + — :: 官方二進位版本可讀取 BWF，並可在 WAV 匯出中寫入广播元数据。 | + | + | + | + — :: WAV 混音匯出包含 Broadcast Wave 时间参考。 | / | + — :: 可匯入和匯出 Broadcast Wave，包括大型音訊檔案。 | / | + | + |
 | RF64 | + | + | + — :: 可透過“其他未压缩檔案”使用。 | + | ~ — 匯入 :: 已檢視的音訊匯出注册表提供 WAV 和 W64。Ardour 也可录制为 RF64。 | + | / | + | + | / | + — :: 可匯入和匯出超过 4 GB 的音訊檔案，包括 RF64。 | / | / — :: CAF / ADM 替代方案。一般 PCM 混音匯出未注明支援一般 RF64 輸出。 | + |
 | BW64 | + | + | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | / | / | + | / | ~ — 匯入 :: 支援一般 BW64 输入。ADM BWF 另列。 | ~ — 匯入 :: 大型檔案輸出使用 RF64。 | / | / | / | / — :: ADM BWF 另行說明。 | / — :: ADM BWF 另行說明。 |
 | ADM BWF | + | + | / | / | / | / — 外掛程式 | / | + — :: Dolby Atmos ADM 母版匯入和匯出。 | / | / | / | / | + — ADM BWF64 | + — ADM export |
 | FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — 匯入 | + |
 | WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio 可讀取 WavPack，並可透過隨附的 Edison 编辑器匯出。 | / | / | / | / |
-| MP2 | + | + | + | + | / | ~ — 匯入 :: 已檢視的格式清單注明支援读取 MP2。 | + | / | / | / | / | / | / | ~ — 匯入 |
-| MP3 | + | + | + | + | + — :: 官方二進位版本包含编码支援；源代码/发行版构建取決於其 libsndfile 或 FFmpeg 設定。 | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
-| Opus | + | + | + | / | + — :: 官方二進位版本启用了 Ogg Opus 匯出；其他构建需要合适版本的 libsndfile。 | + | + | / | / | / | / | ~ — 匯出 :: Bitwig 檔案列出了 Opus 輸出。其匯入清單未包含 Opus。 | / | ~ — 匯出 :: 隨附的 SpectraLayers Go 可匯出 Opus。 |
-| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — 匯入 | + | / | + |
-| AAC (M4A) | + | + | + — FFmpeg :: 需要可选的 FFmpeg 库。 | ~ — 匯入 :: 独立匯出需要单独交由 Adobe Media Encoder 处理。 | ? — :: 已檢視的匯出注册表未列出独立 M4A。匯入支援尚未验证。 | + — :: 作業系統 / FFmpeg 编码器。可用编码器和容器取決於平台以及設定的视频/FFmpeg 后端。 | + | + — Mac :: 檔案说明 macOS 支援 M4A 匯出；MOV 檔案中的 AAC 是单独的视频匯出选项。 | / | + | ~ — 在 macOS 上匯入 :: 匯出视频中的 AAC 音訊屬於单独的工作流程。 | ~ — 匯入 | + | ~ — 匯入 :: Cubase 可讀取 M4A。隨附的 SpectraLayers Go 擴充功能提供 AAC 匯出功能。 |
-| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — 匯入 | ? | ? | ? | ~ — 匯入 | ? | ? | ? | ? | ? | ? |
-| HE-AAC v1 (M4A) | ~ — 匯入 :: 取決於瀏覽器的 AAC 解码器。 | + | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ~ — 匯入 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AC-3 | + | + | + — FFmpeg | ~ — 匯入 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — 匯入 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS 核心 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS-HD | / | ~ — 匯入 :: 需要相容的外部 FFmpeg 安装。 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| WMA Standard | + | + | + — FFmpeg | ~ — 在 Windows 上匯入 | ? | ~ — 匯入 | ? | ? | ? | ? | ? | ~ — 匯入 | ? | ? |
-| WMA 無損 / 語音 / 專業版 | ~ — 匯入 :: 仅限未受保護的檔案。 | ~ — 匯入 :: 仅限未受保護的檔案。 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-NB / AMR-WB | + | + | + — FFmpeg :: 可用模式取決於 FFmpeg 构建版本。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-WB+ | / | ~ — 匯入 :: 可选的桌面开发解码器支援原始 `.wb+` 單聲道核心音訊。 | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.711 A-law / μ-law (WAV) | + | + | + — :: 可透過“其他未压缩檔案”使用。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.726 | + | + | ~ — 匯出 :: 需要可选的 FFmpeg 库。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.729 | ~ — 匯入 | ~ — 匯入 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| ATRAC | ~ — 匯入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — 匯入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Matroska 音訊 | ~ — 匯入 :: 独立 `.mka` 取決於瀏覽器可用的解码器。 | ~ — 匯入 :: 独立 `.mka` 需要相容的外部 FFmpeg。 | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| MP2 | + | + | + | + | / | ~ — 匯入 :: 已檢視的格式清單注明支援读取 MP2。 | + | / | ~ — 匯入 | / | / | / | / | ~ — 匯入 |
+| MP3 | + | + | + | + | + — :: 官方二進位版本包含编码支援；源代码/发行版构建取決於其 libsndfile 或 FFmpeg 設定。 | + | + | + | ~ — 匯入 | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: 官方二進位版本启用了 Ogg Opus 匯出；其他构建需要合适版本的 libsndfile。 | + | + | / | ~ — 匯入 | / | / | ~ — 匯出 :: Bitwig 檔案列出了 Opus 輸出。其匯入清單未包含 Opus。 | / | + — SpectraLayers Go |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — 匯入 | + | ~ — 匯入 | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: 需要可选的 FFmpeg 库。 | ~ — 匯入 :: 独立匯出需要单独交由 Adobe Media Encoder 处理。 | ~ — 匯入 · FFmpeg | + — :: 作業系統 / FFmpeg 编码器。可用编码器和容器取決於平台以及設定的视频/FFmpeg 后端。 | + | + — Mac :: 檔案说明 macOS 支援 M4A 匯出；MOV 檔案中的 AAC 是单独的视频匯出选项。 | ~ — 匯入 | + | ~ — 在 macOS 上匯入 :: 匯出视频中的 AAC 音訊屬於单独的工作流程。 | ~ — 匯入 | + | ~ — 匯入 :: Cubase 可讀取 M4A。隨附的 SpectraLayers Go 擴充功能提供 AAC 匯出功能。 |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — 匯入 | ~ — 匯入 · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 | ? — ADTS | ~ — 匯入 | ~ — 匯入 | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
+| HE-AAC v1 (M4A) | ~ — 匯入 :: 取決於瀏覽器的 AAC 解码器。 | + | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ~ — 匯入 | ~ — 匯入 · FFmpeg | ~ — 匯入 · FFmpeg | ~ — 匯出 | ? — HE-AAC | ~ — 匯入 · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — 匯入 |
+| AC-3 | + | + | + — FFmpeg | ~ — 匯入 | ~ — 匯入 · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · MP4 / Matroska · FFmpeg | / | / | ~ — 匯入 | / | / | / | / | + — SpectraLayers Go |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — 匯入 | ~ — 匯入 · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · MP4 / Matroska · FFmpeg | / | / | ~ — 匯入 · 5.1 | / | / | / | ~ — 匯出 · Atmos MP4 | / |
+| DTS 核心 | + | + | + — FFmpeg | / | ~ — 匯入 · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| DTS-HD | / | ~ — 匯入 :: 需要相容的外部 FFmpeg 安装。 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | / | ~ — 匯入 · MP4 · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — 匯入 · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Dolby TrueHD | + | + | + — FFmpeg | / | ~ — 匯入 · MP4 · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| WMA Standard | + | + | + — FFmpeg | ~ — 在 Windows 上匯入 | ~ — 匯入 · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 | / | / | / | / | / | ~ — 匯入 | / | ~ — 在 Windows 上匯入 |
+| WMA 無損 / 語音 / 專業版 | ~ — 匯入 :: 仅限未受保護的檔案。 | ~ — 匯入 :: 仅限未受保護的檔案。 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | ? — Windows DLMS | ~ — 匯入 · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · FFmpeg | / | / | / | / | / | ? — WMA | / | ~ — 在 Windows 上匯入 · WMA Pro |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: 可用模式取決於 FFmpeg 构建版本。 | / | ~ — 匯入 · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · MOV · FFmpeg | / | / | / | / | / | / | / | / |
+| AMR-WB+ | / | ~ — 匯入 :: 可选的桌面开发解码器支援原始 `.wb+` 單聲道核心音訊。 | / | / | / | / | / | / | / | / | / | / | / | / |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: 可透過“其他未压缩檔案”使用。 | ~ — 匯入 · libsndfile | ~ — 匯入 · libsndfile | ~ — 匯入 · μ-law WAV | ? — G.711 | / | ~ — 匯入 | + — Windows ACM | / | ? — G.711 | / | / |
+| G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — 匯入 · WAV · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.726 | + | + | ~ — 匯出 :: 需要可选的 FFmpeg 库。 | / | ~ — 匯入 · WAV · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.729 | ~ — 匯入 | ~ — 匯入 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | / | ~ — 匯入 · WAV · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| ATRAC | ~ — 匯入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — 匯入 :: AEA 中的 ATRAC1，以及 WAV 和 OMA 中的 ATRAC3 或 ATRAC3plus。 | ~ — 匯入 :: 需要可选的 FFmpeg 库。 | / | ~ — 匯入 · FFmpeg :: 從檔案管理器拖曳檔案，將其複製到專案中。此方式會使用 FFmpeg。 | ~ — 匯入 · ATRAC3 AVI · FFmpeg | / | / | / | / | / | / | / | / |
+| Matroska 音訊 | ~ — 匯入 :: 独立 `.mka` 取決於瀏覽器可用的解码器。 | ~ — 匯入 :: 独立 `.mka` 需要相容的外部 FFmpeg。 | + — FFmpeg | ? — MKA | / | ~ — 匯入 · FFmpeg | / | / | ~ — 匯入 | / | / | / | / | / |
 
 **Soundscaper Web (M4A).** AAC-LC 编码需要瀏覽器支援 WebCodecs。
 
@@ -198,6 +198,11 @@ Soundscaper 在網頁上重新實作 Audacity 4，並加入製作流程。Adobe 
 
 格式來源包括 [Audacity 的 FFmpeg 指南](https://www.audacityteam.org/manual/installing-ffmpeg/)、[Audition 的匯入参考](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html)、[REAPER 的可读写格式](https://www.reaper.fm/about.php)和 [Bitwig 的功能列表](https://www.bitwig.com/feature-list/)。
 [FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [Audition MKV](https://community.adobe.com/announcements-732/now-released-support-for-h-264-in-mkv-311714) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
+[Pro Tools](https://kb.avid.com/pkb/articles/en_US/Knowledge/Pro-Tools-Audio-File-Type-and-Session-Support) · [Cubase Pro](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_supported_compressed_audio_file_formats_r.html?contentId=IMaiM7RTON49ptS5MG3nXQ) · [SpectraLayers Go](https://download.steinberg.net/downloads_software/SpectraLayers_13/help/Go/_spectralayers_editions_comparison.html)
+[SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
+[FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
+[Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
 
 ## 匯出與交付
 

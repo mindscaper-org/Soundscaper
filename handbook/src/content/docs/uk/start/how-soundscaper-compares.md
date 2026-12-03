@@ -155,42 +155,42 @@ Soundscaper відтворює Audacity 4 у браузері та додає д
 ## Підтримка форматів файлів {#file-format-support}
 
 `+` означає імпорт і експорт. `~` означає лише імпорт або лише експорт. Наведіть курсор, щоб побачити напрямок, обмеження кодека та додаткове потрібне програмне забезпечення.
-`?` — Не перевірено
+`/` означає, що функція недоступна в перевірених сценаріях роботи. `?` означає, що точний кодек або контейнер ще не перевірено.
 
 | Формат | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
-| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: Імпорт AIFF підтримується; задокументовані формати експорту аудіо не містять AIFF. | + | + |
-| BWF | + | + | ~ — Імпорт :: Читає аудіо BWF. Звичайний експорт WAV не записує метадані мовлення. | + | + — :: Офіційні двійкові файли читають BWF і можуть записувати метадані мовлення в експортовані WAV. | + | / | + | + — :: WAV-мікси містять часову прив’язку Broadcast Wave. | / | + — :: Імпортує та експортує Broadcast Wave, зокрема великі аудіофайли. | / | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — Імпорт | + | + |
+| BWF | + | + | ~ — Імпорт :: Читає аудіо BWF. Звичайний експорт WAV не записує метадані мовлення. | + | + — :: Офіційні двійкові файли читають BWF і можуть записувати метадані мовлення в експортовані WAV. | + | + | + | + — :: WAV-мікси містять часову прив’язку Broadcast Wave. | / | + — :: Імпортує та експортує Broadcast Wave, зокрема великі аудіофайли. | / | + | + |
 | RF64 | + | + | + — :: Доступно через пункт «Інші нестиснені файли». | + | ~ — Імпорт :: Перевірений реєстр експорту аудіо підтримує WAV і W64. Ardour також може записувати у RF64. | + | / | + | + | / | + — :: Імпортує та експортує аудіофайли розміром понад 4 ГБ, зокрема RF64. | / | / — :: Альтернативи CAF / ADM. Для звичайного мікшування PCM не задокументовано загальний вихід RF64. | + |
 | BW64 | + | + | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | / | / | + | / | ~ — Імпорт :: Підтримується звичайний вхід BW64. ADM BWF має окремий рядок. | ~ — Імпорт :: Для виводу великих файлів використовується RF64. | / | / | / | / — :: ADM BWF описано окремо. | / — :: ADM BWF описано окремо. |
 | ADM BWF | + | + | / | / | / | / — Зовнішні модулі | / | + — :: Імпорт та експорт майстерів Dolby Atmos ADM. | / | / | / | / | + — ADM BWF64 | + — ADM export |
 | FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — Імпорт | + |
 | WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: FL Studio читає WavPack і експортує його з вбудованого редактора Edison. | / | / | / | / |
-| MP2 | + | + | + | + | / | ~ — Імпорт :: У перевіреному списку форматів задокументовано читання MP2. | + | / | / | / | / | / | / | ~ — Імпорт |
-| MP3 | + | + | + | + | + — :: Офіційні двійкові файли мають підтримку кодування; вихідні збірки та збірки дистрибутивів залежать від налаштувань libsndfile або FFmpeg. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
-| Opus | + | + | + | / | + — :: Експорт Ogg Opus увімкнено в офіційних двійкових файлах; іншим збіркам потрібна відповідна версія libsndfile. | + | + | / | / | / | / | ~ — Експорт :: Bitwig документує вивід Opus. У його списку імпорту Opus відсутній. | / | ~ — Експорт :: Вбудований SpectraLayers Go може експортувати Opus. |
-| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — Імпорт | + | / | + |
-| AAC (M4A) | + | + | + — FFmpeg :: Потрібна необов’язкова бібліотека FFmpeg. | ~ — Імпорт :: Для окремого експорту потрібна додаткова передача до Adobe Media Encoder. | ? — :: У перевіреному реєстрі експорту немає окремого M4A. Імпорт не перевірено. | + — :: Кодек ОС / FFmpeg. Доступні кодеки й контейнери залежать від платформи та налаштованої відеопідсистеми / FFmpeg. | + | + — Mac :: Експорт M4A задокументовано в macOS; AAC у файлі MOV — окремий варіант відеомікшування. | / | + | ~ — Імпорт у macOS :: Звук AAC в експортованому відео використовує окремий робочий процес. | ~ — Імпорт | + | ~ — Імпорт :: Cubase читає M4A. Вбудоване розширення SpectraLayers Go забезпечує експорт AAC. |
-| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — Імпорт | ? | ? | ? | ~ — Імпорт | ? | ? | ? | ? | ? | ? |
-| HE-AAC v1 (M4A) | ~ — Імпорт :: Залежить від декодера AAC у браузері. | + | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | ~ — Імпорт | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AC-3 | + | + | + — FFmpeg | ~ — Імпорт | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — Імпорт | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS-HD | / | ~ — Імпорт :: Потрібне сумісне зовнішнє встановлення FFmpeg. | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| WMA Standard | + | + | + — FFmpeg | ~ — Імпорт у Windows | ? | ~ — Імпорт | ? | ? | ? | ? | ? | ~ — Імпорт | ? | ? |
-| WMA Lossless / Voice / Professional | ~ — Імпорт :: Лише незахищені файли. | ~ — Імпорт :: Лише незахищені файли. | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Доступні режими залежать від збірки FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-WB+ | / | ~ — Імпорт :: Необов’язковий настільний декодер розробки підтримує необроблене моно core-аудіо `.wb+`. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.711 A-law / μ-law (WAV) | + | + | + — :: Доступно через пункт «Інші нестиснені файли». | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.726 | + | + | ~ — Експорт :: Потрібна необов’язкова бібліотека FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.729 | ~ — Імпорт | ~ — Імпорт | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| ATRAC | ~ — Імпорт :: ATRAC1 у AEA та ATRAC3 або ATRAC3plus у WAV і OMA. | ~ — Імпорт :: ATRAC1 у AEA та ATRAC3 або ATRAC3plus у WAV і OMA. | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Аудіо Matroska | ~ — Імпорт :: Окремий `.mka` залежить від доступного декодера браузера. | ~ — Імпорт :: Для окремого `.mka` потрібен сумісний зовнішній FFmpeg. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| MP2 | + | + | + | + | / | ~ — Імпорт :: У перевіреному списку форматів задокументовано читання MP2. | + | / | ~ — Імпорт | / | / | / | / | ~ — Імпорт |
+| MP3 | + | + | + | + | + — :: Офіційні двійкові файли мають підтримку кодування; вихідні збірки та збірки дистрибутивів залежать від налаштувань libsndfile або FFmpeg. | + | + | + | ~ — Імпорт | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: Експорт Ogg Opus увімкнено в офіційних двійкових файлах; іншим збіркам потрібна відповідна версія libsndfile. | + | + | / | ~ — Імпорт | / | / | ~ — Експорт :: Bitwig документує вивід Opus. У його списку імпорту Opus відсутній. | / | + — SpectraLayers Go |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — Імпорт | + | ~ — Імпорт | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: Потрібна необов’язкова бібліотека FFmpeg. | ~ — Імпорт :: Для окремого експорту потрібна додаткова передача до Adobe Media Encoder. | ~ — Імпорт · FFmpeg | + — :: Кодек ОС / FFmpeg. Доступні кодеки й контейнери залежать від платформи та налаштованої відеопідсистеми / FFmpeg. | + | + — Mac :: Експорт M4A задокументовано в macOS; AAC у файлі MOV — окремий варіант відеомікшування. | ~ — Імпорт | + | ~ — Імпорт у macOS :: Звук AAC в експортованому відео використовує окремий робочий процес. | ~ — Імпорт | + | ~ — Імпорт :: Cubase читає M4A. Вбудоване розширення SpectraLayers Go забезпечує експорт AAC. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — Імпорт | ~ — Імпорт · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт | ? — ADTS | ~ — Імпорт | ~ — Імпорт | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
+| HE-AAC v1 (M4A) | ~ — Імпорт :: Залежить від декодера AAC у браузері. | + | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | ~ — Імпорт | ~ — Імпорт · FFmpeg | ~ — Імпорт · FFmpeg | ~ — Експорт | ? — HE-AAC | ~ — Імпорт · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — Імпорт |
+| AC-3 | + | + | + — FFmpeg | ~ — Імпорт | ~ — Імпорт · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · MP4 / Matroska · FFmpeg | / | / | ~ — Імпорт | / | / | / | / | + — SpectraLayers Go |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — Імпорт | ~ — Імпорт · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · MP4 / Matroska · FFmpeg | / | / | ~ — Імпорт · 5.1 | / | / | / | ~ — Експорт · Atmos MP4 | / |
+| DTS Core | + | + | + — FFmpeg | / | ~ — Імпорт · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| DTS-HD | / | ~ — Імпорт :: Потрібне сумісне зовнішнє встановлення FFmpeg. | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | / | ~ — Імпорт · MP4 · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — Імпорт · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Dolby TrueHD | + | + | + — FFmpeg | / | ~ — Імпорт · MP4 · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| WMA Standard | + | + | + — FFmpeg | ~ — Імпорт у Windows | ~ — Імпорт · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт | / | / | / | / | / | ~ — Імпорт | / | ~ — Імпорт у Windows |
+| WMA Lossless / Voice / Professional | ~ — Імпорт :: Лише незахищені файли. | ~ — Імпорт :: Лише незахищені файли. | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | ? — Windows DLMS | ~ — Імпорт · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · FFmpeg | / | / | / | / | / | ? — WMA | / | ~ — Імпорт у Windows · WMA Pro |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: Доступні режими залежать від збірки FFmpeg. | / | ~ — Імпорт · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · MOV · FFmpeg | / | / | / | / | / | / | / | / |
+| AMR-WB+ | / | ~ — Імпорт :: Необов’язковий настільний декодер розробки підтримує необроблене моно core-аудіо `.wb+`. | / | / | / | / | / | / | / | / | / | / | / | / |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: Доступно через пункт «Інші нестиснені файли». | ~ — Імпорт · libsndfile | ~ — Імпорт · libsndfile | ~ — Імпорт · μ-law WAV | ? — G.711 | / | ~ — Імпорт | + — Windows ACM | / | ? — G.711 | / | / |
+| G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — Імпорт · WAV · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.726 | + | + | ~ — Експорт :: Потрібна необов’язкова бібліотека FFmpeg. | / | ~ — Імпорт · WAV · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.729 | ~ — Імпорт | ~ — Імпорт | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | / | ~ — Імпорт · WAV · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| ATRAC | ~ — Імпорт :: ATRAC1 у AEA та ATRAC3 або ATRAC3plus у WAV і OMA. | ~ — Імпорт :: ATRAC1 у AEA та ATRAC3 або ATRAC3plus у WAV і OMA. | ~ — Імпорт :: Потрібна необов’язкова бібліотека FFmpeg. | / | ~ — Імпорт · FFmpeg :: Скопіюйте файл у проєкт, перетягнувши його з файлового менеджера. Цей спосіб використовує FFmpeg. | ~ — Імпорт · ATRAC3 AVI · FFmpeg | / | / | / | / | / | / | / | / |
+| Аудіо Matroska | ~ — Імпорт :: Окремий `.mka` залежить від доступного декодера браузера. | ~ — Імпорт :: Для окремого `.mka` потрібен сумісний зовнішній FFmpeg. | + — FFmpeg | ? — MKA | / | ~ — Імпорт · FFmpeg | / | / | ~ — Імпорт | / | / | / | / | / |
 
 **Soundscaper Web (M4A).** Кодування AAC-LC потребує підтримки WebCodecs у браузері.
 
@@ -198,6 +198,11 @@ Soundscaper відтворює Audacity 4 у браузері та додає д
 
 Джерела щодо форматів: [посібник FFmpeg від Audacity](https://www.audacityteam.org/manual/installing-ffmpeg/), [довідник імпорту Audition](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html), [формати читання й запису REAPER](https://www.reaper.fm/about.php) і [список функцій Bitwig](https://www.bitwig.com/feature-list/).
 [FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [Audition MKV](https://community.adobe.com/announcements-732/now-released-support-for-h-264-in-mkv-311714) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
+[Pro Tools](https://kb.avid.com/pkb/articles/en_US/Knowledge/Pro-Tools-Audio-File-Type-and-Session-Support) · [Cubase Pro](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_supported_compressed_audio_file_formats_r.html?contentId=IMaiM7RTON49ptS5MG3nXQ) · [SpectraLayers Go](https://download.steinberg.net/downloads_software/SpectraLayers_13/help/Go/_spectralayers_editions_comparison.html)
+[SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
+[FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
+[Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
 
 ## Експорт та доставка
 

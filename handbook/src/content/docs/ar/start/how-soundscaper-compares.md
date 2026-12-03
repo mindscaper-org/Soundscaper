@@ -155,42 +155,42 @@ sidebar:
 ## دعم تنسيقات الملفات {#file-format-support}
 
 تعني `+` الاستيراد والتصدير. وتعني `~` الاستيراد فقط أو التصدير فقط. مرّر المؤشر لمعرفة الاتجاه وقيود برنامج الترميز وأي برامج إضافية مطلوبة.
-`?` — لم يتم التحقق
+`/` تعني غير متاح في سير العمل الذي تمت مراجعته. وتعني `?` أن برنامج الترميز أو الحاوية المحددين لم يتم التحقق منهما بعد.
 
 | تنسيق | Soundscaper<br>Web | Soundscaper<br>Desktop | Audacity<br>4.0.2 | Audition<br>27.0 | Ardour<br>9.10 | REAPER<br>7.86 | Hindenburg<br>Pro 2 | Pro Tools<br>Studio 2026.11.1 | SoundCraft<br>0.20.1 | FL Studio<br>2026 | Ableton Live<br>13 Suite (beta 26) | Bitwig Studio<br>6.1 | Apple Logic Pro<br>13.0 for Mac | Cubase Pro<br>16.0.5 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WAV | + | + | + | + | + | + | + | + | + | + | + | + | + | + |
-| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | / — :: استيراد AIFF مدعوم؛ تنسيقات تصدير الصوت الموثقة لا تشمل AIFF. | + | + |
-| BWF | + | + | ~ — استيراد :: يقرأ صوت BWF. لا يكتب تصدير WAV العام بيانات البث الوصفية. | + | + — :: تقرأ الملفات التنفيذية الرسمية BWF ويمكنها كتابة بيانات البث الوصفية في ملفات WAV المصدّرة. | + | / | + | + — :: تتضمن عمليات مزج WAV مرجعًا زمنيًا لـ Broadcast Wave. | / | + — :: يستورد ويصدّر Broadcast Wave، بما في ذلك الملفات الصوتية الكبيرة. | / | + | + |
+| AIFF | + | + | + | + | + | + | + | + | + | ~ — Edison | + | ~ — استيراد | + | + |
+| BWF | + | + | ~ — استيراد :: يقرأ صوت BWF. لا يكتب تصدير WAV العام بيانات البث الوصفية. | + | + — :: تقرأ الملفات التنفيذية الرسمية BWF ويمكنها كتابة بيانات البث الوصفية في ملفات WAV المصدّرة. | + | + | + | + — :: تتضمن عمليات مزج WAV مرجعًا زمنيًا لـ Broadcast Wave. | / | + — :: يستورد ويصدّر Broadcast Wave، بما في ذلك الملفات الصوتية الكبيرة. | / | + | + |
 | RF64 | + | + | + — :: متاح عبر «ملفات أخرى غير مضغوطة». | + | ~ — استيراد :: يوفر سجل تصدير الصوت الذي تمت مراجعته WAV وW64. ويمكن لـ Ardour أيضًا التسجيل بصيغة RF64. | + | / | + | + | / | + — :: يستورد ويصدّر ملفات صوتية أكبر من 4 GB، بما في ذلك RF64. | / | / — :: بدائل CAF / ADM. لا توثّق عملية مزج PCM العادية إخراج RF64 عامًا. | + |
 | BW64 | + | + | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | / | / | + | / | ~ — استيراد :: إدخال BW64 العام مدعوم. لـ ADM BWF صف مستقل. | ~ — استيراد :: يستخدم إخراج الملفات الكبيرة RF64. | / | / | / | / — :: يُغطى ADM BWF بشكل منفصل. | / — :: يُغطى ADM BWF بشكل منفصل. |
 | ADM BWF | + | + | / | / | / | / — إضافات خارجية | / | + — :: استيراد وتصدير ملفات Dolby Atmos ADM الرئيسية. | / | / | / | / | + — ADM BWF64 | + — ADM export |
 | FLAC | + | + | + | + | + | + | + | / | + | + | + | + | ~ — استيراد | + |
 | WavPack | + | + | + | / | / | + | / | / | / | + — Edison :: يقرأ FL Studio ملفات WavPack ويصدّرها من محرر Edison المضمّن. | / | / | / | / |
-| MP2 | + | + | + | + | / | ~ — استيراد :: توثق قائمة التنسيقات التي تمت مراجعتها قراءة MP2. | + | / | / | / | / | / | / | ~ — استيراد |
-| MP3 | + | + | + | + | + — :: تتضمن الملفات التنفيذية الرسمية دعم الترميز؛ وتعتمد إصدارات المصدر والتوزيع على إعدادات libsndfile أو FFmpeg لديها. | + | + | + | / | + | + — 320 kbps CBR | + | + | + |
-| Opus | + | + | + | / | + — :: تصدير Ogg Opus مفعّل في الملفات التنفيذية الرسمية؛ وتتطلب الإصدارات الأخرى نسخة مناسبة من libsndfile. | + | + | / | / | / | / | ~ — تصدير :: توثق Bitwig إخراج Opus، لكن قائمة الاستيراد لا تذكره. | / | ~ — تصدير :: يمكن لنسخة SpectraLayers Go المضمّنة تصدير Opus. |
-| Ogg Vorbis | + | + | + | + | + | + | / | / | / | + | ~ — استيراد | + | / | + |
-| AAC (M4A) | + | + | + — FFmpeg :: يتطلب مكتبة FFmpeg الاختيارية. | ~ — استيراد :: يتطلب التصدير المستقل تسليمًا منفصلًا إلى Adobe Media Encoder. | ? — :: لا يتضمن سجل التصدير الذي تمت مراجعته M4A مستقلًا. لم يتم التحقق من الاستيراد. | + — :: برنامج ترميز نظام التشغيل / FFmpeg. تعتمد برامج الترميز والحاويات المتاحة على المنصة والواجهة الخلفية للفيديو / FFmpeg المعدّة. | + | + — Mac :: تصدير M4A موثق على macOS؛ أما AAC في ملف MOV فهو خيار منفصل لمزج الفيديو. | / | + | ~ — استيراد على macOS :: صوت AAC في الفيديو المصدّر يتبع سير عمل منفصلًا. | ~ — استيراد | + | ~ — استيراد :: يقرأ Cubase ملفات M4A. ويوفر ملحق SpectraLayers Go المضمّن تصدير AAC. |
-| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — استيراد | ? | ? | ? | ~ — استيراد | ? | ? | ? | ? | ? | ? |
-| HE-AAC v1 (M4A) | ~ — استيراد :: يعتمد على وحدة فك ترميز AAC في المتصفح. | + | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | ~ — استيراد | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AC-3 | + | + | + — FFmpeg | ~ — استيراد | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — استيراد | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS Core | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| DTS-HD | / | ~ — استيراد :: يتطلب تثبيت FFmpeg خارجيًا ومتوافقًا. | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| Dolby TrueHD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| WMA Standard | + | + | + — FFmpeg | ~ — استيراد على Windows | ? | ~ — استيراد | ? | ? | ? | ? | ? | ~ — استيراد | ? | ? |
-| WMA Lossless / Voice / Professional | ~ — استيراد :: الملفات غير المحمية فقط. | ~ — استيراد :: الملفات غير المحمية فقط. | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-NB / AMR-WB | + | + | + — FFmpeg :: تعتمد الأوضاع المتاحة على إصدار FFmpeg. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| AMR-WB+ | / | ~ — استيراد :: يدعم مفكك الترميز التطويري الاختياري على سطح المكتب صوت core أحاديًا خامًا بامتداد `.wb+`. | / | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| aptX Classic / aptX HD | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.711 A-law / μ-law (WAV) | + | + | + — :: متاح عبر «ملفات أخرى غير مضغوطة». | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.722 / G.723.1 | + | + | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.726 | + | + | ~ — تصدير :: يتطلب مكتبة FFmpeg الاختيارية. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G.729 | ~ — استيراد | ~ — استيراد | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| ATRAC | ~ — استيراد :: ATRAC1 في AEA وATRAC3 أو ATRAC3plus في WAV وOMA. | ~ — استيراد :: ATRAC1 في AEA وATRAC3 أو ATRAC3plus في WAV وOMA. | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| صوت Matroska | ~ — استيراد :: يعتمد ملف `.mka` المستقل على وحدة فك الترميز المتاحة في المتصفح. | ~ — استيراد :: يتطلب ملف `.mka` المستقل FFmpeg خارجيًا متوافقًا. | + — FFmpeg | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| MP2 | + | + | + | + | / | ~ — استيراد :: توثق قائمة التنسيقات التي تمت مراجعتها قراءة MP2. | + | / | ~ — استيراد | / | / | / | / | ~ — استيراد |
+| MP3 | + | + | + | + | + — :: تتضمن الملفات التنفيذية الرسمية دعم الترميز؛ وتعتمد إصدارات المصدر والتوزيع على إعدادات libsndfile أو FFmpeg لديها. | + | + | + | ~ — استيراد | + | + — 320 kbps CBR | + | + | + |
+| Opus | + | + | + | / | + — :: تصدير Ogg Opus مفعّل في الملفات التنفيذية الرسمية؛ وتتطلب الإصدارات الأخرى نسخة مناسبة من libsndfile. | + | + | / | ~ — استيراد | / | / | ~ — تصدير :: توثق Bitwig إخراج Opus، لكن قائمة الاستيراد لا تذكره. | / | + — SpectraLayers Go |
+| Ogg Vorbis | + | + | + | + | + | + | / | / | ~ — استيراد | + | ~ — استيراد | + | / | + |
+| AAC (M4A) | + | + | + — FFmpeg :: يتطلب مكتبة FFmpeg الاختيارية. | ~ — استيراد :: يتطلب التصدير المستقل تسليمًا منفصلًا إلى Adobe Media Encoder. | ~ — استيراد · FFmpeg | + — :: برنامج ترميز نظام التشغيل / FFmpeg. تعتمد برامج الترميز والحاويات المتاحة على المنصة والواجهة الخلفية للفيديو / FFmpeg المعدّة. | + | + — Mac :: تصدير M4A موثق على macOS؛ أما AAC في ملف MOV فهو خيار منفصل لمزج الفيديو. | ~ — استيراد | + | ~ — استيراد على macOS :: صوت AAC في الفيديو المصدّر يتبع سير عمل منفصلًا. | ~ — استيراد | + | ~ — استيراد :: يقرأ Cubase ملفات M4A. ويوفر ملحق SpectraLayers Go المضمّن تصدير AAC. |
+| AAC-LC (ADTS) | + | + | + — FFmpeg | ~ — استيراد | ~ — استيراد · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد | ? — ADTS | ~ — استيراد | ~ — استيراد | / | / | ? — ADTS | ? — ADTS | ? — ADTS |
+| HE-AAC v1 (M4A) | ~ — استيراد :: يعتمد على وحدة فك ترميز AAC في المتصفح. | + | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | ~ — استيراد | ~ — استيراد · FFmpeg | ~ — استيراد · FFmpeg | ~ — تصدير | ? — HE-AAC | ~ — استيراد · AAC-LC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ? — HE-AAC | ~ — استيراد |
+| AC-3 | + | + | + — FFmpeg | ~ — استيراد | ~ — استيراد · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · MP4 / Matroska · FFmpeg | / | / | ~ — استيراد | / | / | / | / | + — SpectraLayers Go |
+| E-AC-3 (Dolby Digital Plus) | + | + | + — FFmpeg | ~ — استيراد | ~ — استيراد · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · MP4 / Matroska · FFmpeg | / | / | ~ — استيراد · 5.1 | / | / | / | ~ — تصدير · Atmos MP4 | / |
+| DTS Core | + | + | + — FFmpeg | / | ~ — استيراد · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| DTS-HD | / | ~ — استيراد :: يتطلب تثبيت FFmpeg خارجيًا ومتوافقًا. | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | / | ~ — استيراد · MP4 · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Meridian Lossless Packing (MLP) | + | + | + — FFmpeg | / | / | ~ — استيراد · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| Dolby TrueHD | + | + | + — FFmpeg | / | ~ — استيراد · MP4 · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · MP4 / Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| WMA Standard | + | + | + — FFmpeg | ~ — استيراد على Windows | ~ — استيراد · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد | / | / | / | / | / | ~ — استيراد | / | ~ — استيراد على Windows |
+| WMA Lossless / Voice / Professional | ~ — استيراد :: الملفات غير المحمية فقط. | ~ — استيراد :: الملفات غير المحمية فقط. | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | ? — Windows DLMS | ~ — استيراد · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · FFmpeg | / | / | / | / | / | ? — WMA | / | ~ — استيراد على Windows · WMA Pro |
+| AMR-NB / AMR-WB | + | + | + — FFmpeg :: تعتمد الأوضاع المتاحة على إصدار FFmpeg. | / | ~ — استيراد · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · MOV · FFmpeg | / | / | / | / | / | / | / | / |
+| AMR-WB+ | / | ~ — استيراد :: يدعم مفكك الترميز التطويري الاختياري على سطح المكتب صوت core أحاديًا خامًا بامتداد `.wb+`. | / | / | / | / | / | / | / | / | / | / | / | / |
+| aptX Classic / aptX HD | + | + | + — FFmpeg | / | / | / | / | / | / | / | / | / | / | / |
+| G.711 A-law / μ-law (WAV) | + | + | + — :: متاح عبر «ملفات أخرى غير مضغوطة». | ~ — استيراد · libsndfile | ~ — استيراد · libsndfile | ~ — استيراد · μ-law WAV | ? — G.711 | / | ~ — استيراد | + — Windows ACM | / | ? — G.711 | / | / |
+| G.722 / G.723.1 | + | + | + — FFmpeg | / | ~ — استيراد · WAV · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.726 | + | + | ~ — تصدير :: يتطلب مكتبة FFmpeg الاختيارية. | / | ~ — استيراد · WAV · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| G.729 | ~ — استيراد | ~ — استيراد | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | / | ~ — استيراد · WAV · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · Matroska · FFmpeg | / | / | / | / | / | / | / | / |
+| ATRAC | ~ — استيراد :: ATRAC1 في AEA وATRAC3 أو ATRAC3plus في WAV وOMA. | ~ — استيراد :: ATRAC1 في AEA وATRAC3 أو ATRAC3plus في WAV وOMA. | ~ — استيراد :: يتطلب مكتبة FFmpeg الاختيارية. | / | ~ — استيراد · FFmpeg :: انسخ الملف إلى المشروع بسحبه من مدير الملفات. يستخدم هذا المسار FFmpeg. | ~ — استيراد · ATRAC3 AVI · FFmpeg | / | / | / | / | / | / | / | / |
+| صوت Matroska | ~ — استيراد :: يعتمد ملف `.mka` المستقل على وحدة فك الترميز المتاحة في المتصفح. | ~ — استيراد :: يتطلب ملف `.mka` المستقل FFmpeg خارجيًا متوافقًا. | + — FFmpeg | ? — MKA | / | ~ — استيراد · FFmpeg | / | / | ~ — استيراد | / | / | / | / | / |
 
 **Soundscaper Web (M4A).** يتطلب ترميز AAC-LC دعم WebCodecs في المتصفح.
 
@@ -198,6 +198,11 @@ sidebar:
 
 تشمل مصادر التنسيقات [دليل FFmpeg من Audacity](https://www.audacityteam.org/manual/installing-ffmpeg/)، و[مرجع الاستيراد في Audition](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html)، و[التنسيقات القابلة للقراءة والكتابة في REAPER](https://www.reaper.fm/about.php)، و[قائمة ميزات Bitwig](https://www.bitwig.com/feature-list/).
 [FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
+[Audition](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) · [Audition MKV](https://community.adobe.com/announcements-732/now-released-support-for-h-264-in-mkv-311714) · [libsndfile](https://libsndfile.github.io/libsndfile/formats.html) · [Logic Pro](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=315) · [Logic Pro Atmos MP4](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=1019)
+[Pro Tools](https://kb.avid.com/pkb/articles/en_US/Knowledge/Pro-Tools-Audio-File-Type-and-Session-Support) · [Cubase Pro](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/importing_audio_and_midi/importing_audio_and_midi_supported_compressed_audio_file_formats_r.html?contentId=IMaiM7RTON49ptS5MG3nXQ) · [SpectraLayers Go](https://download.steinberg.net/downloads_software/SpectraLayers_13/help/Go/_spectralayers_editions_comparison.html)
+[SoundCraft](https://github.com/storytold/soundcraft/blob/v0.20.1/docs/file-format-parity.md) · [Hindenburg PRO](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) · [Hindenburg PRO 2.05 AAC / BWF](https://www.amazona.de/test-hindenburg-pro-daw-fuer-sprachproduktionen/#export-und-publizieren)
+[FL Studio WAV](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/fformats_sample_wav.htm) · [Edison](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) · [Windows ACM](https://learn.microsoft.com/en-us/windows/win32/multimedia/microsoft-corporation-product-identifiers) · [Ableton Live](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats) · [Bitwig Studio](https://www.bitwig.com/userguide/latest/exporting_audio/)
+[Ardour 9.10 FFmpeg](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfileimportable.cc#L53-L101) · [Ardour 9.10 M4A](https://github.com/Ardour/ardour/blob/9.10/libs/ardour/ffmpegfilesource.cc#L74-L92) · [REAPER 7.x](https://www.reaper.fm/download-old.php?ver=7x) · [REAPER 7.86](https://dlx.reaper.fm/userguide/html/)
 
 ## التصدير والتسليم
 
