@@ -339,37 +339,40 @@ Hover for the direction, codec limits, and any extra software required.
 
 | Format | Soundscaper<br>Desktop | Ableton Live<br>13 Suite (beta 26) |
 | --- | --- | --- |
-| WAV | + — :: PCM export includes unsigned 8-bit, signed 16-, 20-, 24- and 32-bit, and 32- and 64-bit float. | + |
+| WAV | + | + |
 | AIFF | + | + |
 | BWF | + | + — :: Imports and exports Broadcast Wave, including large audio files. |
-| RF64 | + — :: WAV output automatically uses RF64 above the RIFF size limit. | + — :: Imports and exports audio files above 4 GB, including RF64. |
+| RF64 | + | + — :: Imports and exports audio files above 4 GB, including RF64. |
 | BW64 | + | / |
-| ADM BWF | + — :: Reads and writes supported ADM metadata in BW64. | / |
+| ADM BWF | + | / |
 | FLAC | + | + |
 | WavPack | + | / |
-| MP2 | + — MPEG-1 / MPEG-2 :: Both Layer II variants can be imported and exported. | / |
+| MP2 | + | / |
 | MP3 | + | + — 320 kbps CBR |
 | Opus | + | / |
 | Ogg Vorbis | + | ~ — Import |
-| AAC (M4A) | + — AAC-LC :: Uses an available desktop encoder. | ~ — Import on macOS :: AAC sound in exported video is a separate workflow. |
-| AAC-LC (ADTS) | + — `.aac` | ? |
-| HE-AAC v1 (M4A) | + — :: Mono and stereo export through a supported desktop encoder. | ? |
-| AC-3 | + — :: Exports mono, stereo or 5.1. | ? |
-| E-AC-3 (Dolby Digital Plus) | + — `.eac3` | ? |
-| DTS Core | + — `.dts` | ? |
+| AAC (M4A) | + | ~ — Import on macOS :: AAC sound in exported video is a separate workflow. |
+| AAC-LC (ADTS) | + | ? |
+| HE-AAC v1 (M4A) | + | ? |
+| AC-3 | + | ? |
+| E-AC-3 (Dolby Digital Plus) | + | ? |
+| DTS Core | + | ? |
 | DTS-HD | ~ — Import :: Requires a compatible external FFmpeg installation. | ? |
-| Meridian Lossless Packing (MLP) | + — `.mlp` :: Mono or stereo export. | ? |
-| Dolby TrueHD | + — `.thd` :: Mono or stereo export. | ? |
-| WMA Standard | + — `.wma` :: Export uses WMA v2. | ? |
+| Meridian Lossless Packing (MLP) | + | ? |
+| Dolby TrueHD | + | ? |
+| WMA Standard | + | ? |
 | WMA Lossless / Voice / Professional | ~ — Import :: Unprotected files only. | ? |
-| AMR-NB / AMR-WB | + — `.amr` / `.awb` :: Mono speech. | ? |
+| AMR-NB / AMR-WB | + | ? |
 | AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | ? |
-| aptX Classic / aptX HD | + — `.aptx` / `.aptxhd` :: Raw 48 kHz stereo. | ? |
-| G.711 A-law / μ-law (WAV) | + — :: Mono at 8 kHz. | ? |
-| G.722 / G.723.1 / G.726 | + — :: Raw mono speech. G.726 supports both byte orders. | ? |
+| aptX Classic / aptX HD | + | ? |
+| G.711 A-law / μ-law (WAV) | + | ? |
+| G.722 / G.723.1 | + | ? |
+| G.726 | + | ? |
 | G.729 | ~ — Import | ? |
 | ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | ? |
 | Matroska audio | ~ — Import :: Standalone `.mka` requires compatible external FFmpeg. | ? |
+
+**Soundscaper Web (M4A).** AAC-LC encoding requires browser WebCodecs support.
 
 See the [export format reference](/reference/generated/formats/) for codec and container limits.
 
@@ -377,6 +380,7 @@ Format sources include [Audacity’s FFmpeg guide](https://www.audacityteam.org/
 [Audition’s import reference](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html),
 [REAPER’s readable and writable formats](https://www.reaper.fm/about.php) and
 [Bitwig’s feature list](https://www.bitwig.com/feature-list/).
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
 
 ## Export and delivery
 

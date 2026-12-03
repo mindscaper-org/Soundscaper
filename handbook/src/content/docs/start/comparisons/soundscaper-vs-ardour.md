@@ -339,37 +339,40 @@ Hover for the direction, codec limits, and any extra software required.
 
 | Format | Soundscaper<br>Desktop | Ardour<br>9.10 |
 | --- | --- | --- |
-| WAV | + — :: PCM export includes unsigned 8-bit, signed 16-, 20-, 24- and 32-bit, and 32- and 64-bit float. | + |
+| WAV | + | + |
 | AIFF | + | + |
 | BWF | + | + — :: Official binaries read BWF and can write broadcast metadata in WAV exports. |
-| RF64 | + — :: WAV output automatically uses RF64 above the RIFF size limit. | ~ — Import :: The reviewed audio export registry offers WAV and W64. Ardour can also record to RF64. |
+| RF64 | + | ~ — Import :: The reviewed audio export registry offers WAV and W64. Ardour can also record to RF64. |
 | BW64 | + | / |
-| ADM BWF | + — :: Reads and writes supported ADM metadata in BW64. | / |
+| ADM BWF | + | / |
 | FLAC | + | + |
 | WavPack | + | / |
-| MP2 | + — MPEG-1 / MPEG-2 :: Both Layer II variants can be imported and exported. | / |
+| MP2 | + | / |
 | MP3 | + | + — :: Official binaries include encoding support; source/distribution builds depend on their libsndfile or FFmpeg configuration. |
 | Opus | + | + — :: Ogg Opus export is enabled in official binaries; other builds require a suitable libsndfile version. |
 | Ogg Vorbis | + | + |
-| AAC (M4A) | + — AAC-LC :: Uses an available desktop encoder. | ? — :: The reviewed export registry omits standalone M4A. Import was unverified. |
-| AAC-LC (ADTS) | + — `.aac` | ? |
-| HE-AAC v1 (M4A) | + — :: Mono and stereo export through a supported desktop encoder. | ? |
-| AC-3 | + — :: Exports mono, stereo or 5.1. | ? |
-| E-AC-3 (Dolby Digital Plus) | + — `.eac3` | ? |
-| DTS Core | + — `.dts` | ? |
+| AAC (M4A) | + | ? — :: The reviewed export registry omits standalone M4A. Import was unverified. |
+| AAC-LC (ADTS) | + | ? |
+| HE-AAC v1 (M4A) | + | ? |
+| AC-3 | + | ? |
+| E-AC-3 (Dolby Digital Plus) | + | ? |
+| DTS Core | + | ? |
 | DTS-HD | ~ — Import :: Requires a compatible external FFmpeg installation. | ? |
-| Meridian Lossless Packing (MLP) | + — `.mlp` :: Mono or stereo export. | ? |
-| Dolby TrueHD | + — `.thd` :: Mono or stereo export. | ? |
-| WMA Standard | + — `.wma` :: Export uses WMA v2. | ? |
+| Meridian Lossless Packing (MLP) | + | ? |
+| Dolby TrueHD | + | ? |
+| WMA Standard | + | ? |
 | WMA Lossless / Voice / Professional | ~ — Import :: Unprotected files only. | ? |
-| AMR-NB / AMR-WB | + — `.amr` / `.awb` :: Mono speech. | ? |
+| AMR-NB / AMR-WB | + | ? |
 | AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | ? |
-| aptX Classic / aptX HD | + — `.aptx` / `.aptxhd` :: Raw 48 kHz stereo. | ? |
-| G.711 A-law / μ-law (WAV) | + — :: Mono at 8 kHz. | ? |
-| G.722 / G.723.1 / G.726 | + — :: Raw mono speech. G.726 supports both byte orders. | ? |
+| aptX Classic / aptX HD | + | ? |
+| G.711 A-law / μ-law (WAV) | + | ? |
+| G.722 / G.723.1 | + | ? |
+| G.726 | + | ? |
 | G.729 | ~ — Import | ? |
 | ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | ? |
 | Matroska audio | ~ — Import :: Standalone `.mka` requires compatible external FFmpeg. | ? |
+
+**Soundscaper Web (M4A).** AAC-LC encoding requires browser WebCodecs support.
 
 See the [export format reference](/reference/generated/formats/) for codec and container limits.
 
@@ -377,6 +380,7 @@ Format sources include [Audacity’s FFmpeg guide](https://www.audacityteam.org/
 [Audition’s import reference](https://helpx.adobe.com/ca/audition/using/supported-file-formats.html),
 [REAPER’s readable and writable formats](https://www.reaper.fm/about.php) and
 [Bitwig’s feature list](https://www.bitwig.com/feature-list/).
+[FFmpeg](https://ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features) · [libavformat](https://ffmpeg.org/ffmpeg-formats.html#Raw-muxers)
 
 ## Export and delivery
 
