@@ -5,6 +5,7 @@ import {
 	APPLICATION_READY_EVENT,
 	APPLICATION_READY_OBSERVER_OPTIONS,
 	APPLICATION_READY_SELECTOR,
+	INITIAL_LOAD_PROGRESS_SELECTOR,
 } from './common/site/application-ready-scheduler.js';
 import { BUILT_PRODUCT_ID, resolveApplicationRoute } from './common/site/route.js';
 import { editorStartupProgress } from './common/site/editor-startup-progress.ts';
@@ -12,7 +13,7 @@ import { installStaleBuildDetection } from './common/offline/stale-build-runtime
 import { listenForEarlyApplicationInstallPrompt } from './common/offline/install-prompt-preload.ts';
 
 const applicationRoot = document.getElementById('app');
-const initialLoadProgress = document.querySelector('[data-initial-load-progress]');
+const initialLoadProgress = document.querySelector(INITIAL_LOAD_PROGRESS_SELECTOR);
 let applicationReady = false;
 const markApplicationReady = () => {
 	if (applicationReady || !applicationRoot.querySelector(APPLICATION_READY_SELECTOR)) return;
@@ -41,10 +42,7 @@ createRoot(applicationRoot).render(<App route={route} />);
 if (import.meta.env.PROD && !route.desktop) {
 	const scheduleOfflineShell = () => {
 		void import('./common/offline/application-shell.ts')
-			.then(({ scheduleOfflineApplicationShellRegistration }) => scheduleOfflineApplicationShellRegistration({
-				desktop: false,
-				productId: route.productId,
-			}))
+			.then((module) => module.scheduleBrowserApplicationShellRegistration(route.productId))
 			.catch(() => undefined);
 	};
 	if (applicationReady) scheduleOfflineShell();

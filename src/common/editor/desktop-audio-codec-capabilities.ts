@@ -21,6 +21,7 @@ import {
 	type DesktopAudioCodecFormat,
 } from '../../../desktop/desktop-audio-codec-operation-contract.ts';
 import { createMediaExportCapabilities } from './media-export.js';
+import { isLegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 
 export const DESKTOP_AUDIO_CODEC_PREFERENCES_REASON =
 	'Configure FFmpeg in Edit > Preferences > General to enable this desktop format.';
@@ -62,7 +63,11 @@ export function createDesktopAudioCodecCapabilityQuery(
 	const operations = options.operations ?? ['audio-encode', 'audio-decode'];
 	return normalizeDesktopAudioCodecCapabilityQuery({
 		schemaVersion: DESKTOP_AUDIO_CODEC_CAPABILITY_SCHEMA_VERSION,
-		operations: DESKTOP_AUDIO_CODEC_FORMATS.flatMap((format) => operations.map((operation) => ({
+		operations: DESKTOP_AUDIO_CODEC_FORMATS.flatMap((format) => operations.filter(operation => (
+			operation === 'audio-decode' ? format !== 'he-aac-m4a'
+				: (format !== 'wma' && format !== 'he-aac-m4a')
+					|| desktopAudioCodecEncodeBitRates(format, options.sampleRate, options.channelCount).length > 0
+		)).map((operation) => ({
 			operation, format, sampleRate: options.sampleRate, channelCount: options.channelCount,
 			settings: operation === 'audio-decode'
 				? { sampleFormat: 'f32le' }
@@ -104,7 +109,9 @@ export function desktopAudioCodecMediaExportCapabilities(
 	}) as unknown as DesktopAudioCodecCapabilities;
 	const formats: Record<string, DesktopAudioCodecFormatCapability> = {};
 	for (const [format, capability] of Object.entries(base.formats)) {
-		if (COMPRESSED_FORMATS.has(format)) {
+		if (isLegacyAudioFileFormat(format)) {
+			formats[format] = Object.freeze({ ...capability, provider: 'bundled' });
+		} else if (COMPRESSED_FORMATS.has(format)) {
 			const entry = result?.capabilities.find((candidate) => (
 				candidate.operation === 'audio-encode' && candidate.format === format
 			));
@@ -161,6 +168,7 @@ function defaultEncodeSettings(
 	/* Opus states Audacity's default VBR Mode alongside its bitrate. */
 	if (format === 'opus') return Object.freeze({ bitrateKbps: 160, vbrMode: OPUS_VBR_MODE_ON });
 	if (format === 'mp2') return Object.freeze({ bitrateKbps: 256 });
+	if (format === 'wma') return Object.freeze({ bitrateKbps: 128 });
 	return Object.freeze({
 		bitrateKbps: desktopAudioCodecEncodeBitRates(format, sampleRate, channelCount)[0]
 			?? desktopAudioCodecEncodeBitRates(format)[0] ?? 32,

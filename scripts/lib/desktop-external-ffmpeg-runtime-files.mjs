@@ -1,18 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { DESKTOP_BUNDLED_AC3_WASM } from './desktop-bundled-ac3-runtime.mjs';
+import { DESKTOP_BUNDLED_AMR_WASM } from './desktop-bundled-amr-runtime.mjs';
 import { DESKTOP_BUNDLED_FLAC_WASM } from './desktop-bundled-flac-runtime.mjs';
 import { DESKTOP_BUNDLED_LAME_WASM } from './desktop-bundled-lame-runtime.mjs';
 import { DESKTOP_BUNDLED_MPG123_WASM } from './desktop-bundled-mpg123-runtime.mjs';
 import { DESKTOP_BUNDLED_OPUS_WASM } from './desktop-bundled-opus-runtime.mjs';
 import { DESKTOP_BUNDLED_TWOLAME_WASM } from './desktop-bundled-twolame-runtime.mjs';
 import { DESKTOP_BUNDLED_VORBIS_WASM } from './desktop-bundled-vorbis-runtime.mjs';
+import { DESKTOP_BUNDLED_WMA_WASM } from './desktop-bundled-wma-runtime.mjs';
 import { DESKTOP_BUNDLED_WAVPACK_WASM } from './desktop-bundled-wavpack-runtime.mjs';
 
 export {
+	DESKTOP_BUNDLED_AC3_WASM, DESKTOP_BUNDLED_AMR_WASM,
 	DESKTOP_BUNDLED_FLAC_WASM, DESKTOP_BUNDLED_LAME_WASM, DESKTOP_BUNDLED_MPG123_WASM,
 	DESKTOP_BUNDLED_OPUS_WASM,
 	DESKTOP_BUNDLED_TWOLAME_WASM,
-	DESKTOP_BUNDLED_VORBIS_WASM, DESKTOP_BUNDLED_WAVPACK_WASM,
+	DESKTOP_BUNDLED_VORBIS_WASM, DESKTOP_BUNDLED_WAVPACK_WASM, DESKTOP_BUNDLED_WMA_WASM,
 };
 
 /** Exact compiled transitive modules required by desktop main audio codec entry points. */
@@ -20,6 +24,7 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/bounded-regular-file.js',
 	'desktop/bundled-audio-codec-composite-provider.js',
 	'desktop/bundled-audio-codec-helper-configuration.js',
+	'desktop/bundled-audio-codec-inventory.js',
 	'desktop/bundled-audio-codec-helper-process.js',
 	'desktop/bundled-audio-codec-identity.js',
 	'desktop/bundled-audio-codec-isolated-runtime.js',
@@ -30,11 +35,21 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/authenticated-bundled-audio-codec-runtime-loader.js',
 	'desktop/bundled-audio-codec-runtime-support.js',
 	'desktop/direct-bundled-audio-codec-wasm.js',
+	'desktop/bundled-ac3-audio-codec-runtime.js',
+	'desktop/bundled-ac3-wasm.js',
+	'src/common/editor/ac3/ac3-syncframes.js',
+	'desktop/bundled-amr-audio-codec-runtime.js',
+	'desktop/bundled-amr-wasm.js',
+	'desktop/desktop-audio-codec-encode-rates.js',
+	'src/common/editor/amr/amr-codec.js',
+	'src/common/editor/amr/amr-profile.js',
+	'src/common/editor/amr/amr-storage.js',
 	'desktop/bundled-flac-audio-codec-runtime.js',
 	'desktop/bundled-flac-stream.js',
 	'desktop/bundled-lame-audio-codec-runtime.js',
 	'desktop/bundled-mpeg-audio-stream.js',
 	'desktop/bundled-mpg123-audio-codec-runtime.js',
+	'desktop/bundled-wma-audio-codec-runtime.js',
 	'desktop/bundled-opus-audio-codec-runtime.js',
 	'desktop/bundled-opus-stream.js',
 	'desktop/bundled-twolame-audio-codec-runtime.js',
@@ -54,7 +69,11 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/desktop-audio-codec-operation-contract.js',
 	'desktop/desktop-audio-decode-formats.js',
 	'desktop/desktop-audio-codec-runtime-composition.js',
+	'desktop/wbplus-core-runtime.js',
 	'desktop/desktop-audio-ffmpeg-plan.js',
+	'desktop/desktop-matroska-audio-profile.js',
+	'src/common/editor/matroska-audio-tracks.js',
+	'src/common/editor/media-export-custom-arguments.js',
 	'desktop/desktop-audio-ffmpeg-wave-output.js',
 	'desktop/desktop-audio-os-codec-candidates.js',
 	'desktop/external-ffmpeg-audio-operation-runner.js',
@@ -73,6 +92,8 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/desktop-codec-provider-catalog.js',
 	'src/common/editor/desktop-wavpack-codec-profile.js',
 	'src/common/editor/wavpack-float32-chunk-layout.js',
+	DESKTOP_BUNDLED_AC3_WASM.file,
+	DESKTOP_BUNDLED_AMR_WASM.file,
 	DESKTOP_BUNDLED_FLAC_WASM.file,
 	DESKTOP_BUNDLED_LAME_WASM.file,
 	DESKTOP_BUNDLED_MPG123_WASM.file,
@@ -80,6 +101,19 @@ export const DESKTOP_AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	DESKTOP_BUNDLED_TWOLAME_WASM.file,
 	DESKTOP_BUNDLED_VORBIS_WASM.file,
 	DESKTOP_BUNDLED_WAVPACK_WASM.file,
+	DESKTOP_BUNDLED_WMA_WASM.file,
+	'src/common/editor/asf-header.js',
+	'src/common/editor/wma/wma-asf.js',
+	'src/common/editor/wma/wma-browser-payload.js',
+	'src/common/editor/wma/wma-codec.js',
+	'src/common/editor/aac-export-profile.js',
+	'src/common/editor/iso-audio-presentation-edit.js',
+	'src/common/editor/iso-box-reader.js',
+	'src/common/editor/wma/wma-export-profile.js',
+	'src/common/editor/wma/wma-output-validation.js',
+	'src/common/editor/wma/wma-payload-evidence.js',
+	'src/common/editor/wma/wma-pcm-layout.js',
+	'desktop/desktop-wma-stream-decode.js',
 	'desktop/audio-codec-stream-helper.js',
 	'desktop/desktop-audio-stream-contract.js',
 	'src/common/editor/browser-dedicated-audio-codec.js',
@@ -105,12 +139,14 @@ const DESKTOP_EXTERNAL_FFMPEG_CONTROL_RUNTIME_FILES = Object.freeze([
 	'desktop/external-ffmpeg-preference-node-probe.js',
 	'desktop/external-ffmpeg-preference-service.js',
 	'desktop/external-ffmpeg-probe.js',
+	'desktop/desktop-cineform-import.js',
 	'desktop/external-ffmpeg-video-canary-inspection.js',
 	'desktop/external-ffmpeg-video-operation-service.js',
 	'desktop/external-ffmpeg-video-process.js',
 	'desktop/external-ffmpeg-video-verification.js',
 	'desktop/external-ffmpeg-video-verified-capabilities.js',
 	'desktop/external-ffmpeg-video-session-cleanup.js',
+	'src/common/editor/cineform-profile.js',
 	'src/common/editor/video-elementary-stream.js',
 	'src/common/editor/video-export-formats.js',
 	'src/common/editor/video-keyframe-audio-input.js',
@@ -124,9 +160,14 @@ const DESKTOP_EXTERNAL_FFMPEG_CONTROL_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/video-keyframe-webcodecs-execution.js',
 	'src/common/editor/video-keyframe-video-container.js',
 	'src/common/editor/video-webcodecs-producer.js',
+	'src/common/editor/wmv/bundled-video-delivery.js',
+	'src/common/editor/wmv/legacy-video-delivery.js',
+	'src/common/editor/wmv/legacy-video-output.js',
+	'src/common/editor/wmv/wmv-asf.js',
+	'src/common/editor/wmv/wmv-profile.js',
 ]);
 
-/** Exact desktop codec graph with reviewed FLAC, LAME, mpg123, Opus, TwoLAME, Vorbis, and WavPack payloads. */
+/** Exact desktop codec graph with the reviewed bundled audio payloads and video control dependencies. */
 export const DESKTOP_CODEC_RUNTIME_FILES = Object.freeze([
 	...DESKTOP_AUDIO_CODEC_RUNTIME_FILES,
 	...DESKTOP_EXTERNAL_FFMPEG_CONTROL_RUNTIME_FILES,

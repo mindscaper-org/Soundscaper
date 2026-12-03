@@ -14,7 +14,6 @@ import {
 	type DesktopAudioCodecResult,
 	type DesktopDecodedAudioGeometry,
 } from './desktop-audio-codec-operation-contract.ts';
-import type { DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
 import {
 	createDesktopCodecCoordinator,
 	type DesktopCodecExecutionResult,
@@ -117,7 +116,7 @@ interface AudioOperationDescriptor {
 	readonly encodeSampleFormat: string;
 }
 
-const AUDIO_OPERATIONS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<AudioOperationDescriptor>>> = Object.freeze({
+const AUDIO_OPERATIONS: Readonly<Record<DesktopAudioCodecRequest['format'], Readonly<AudioOperationDescriptor>>> = Object.freeze({
 	flac: Object.freeze({
 		container: 'flac', codec: 'flac', profile: null,
 		decodeSampleFormat: 'f32', encodeSampleFormat: 's24',
@@ -142,15 +141,25 @@ const AUDIO_OPERATIONS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<Audio
 		container: 'mp2', codec: 'mp2', profile: null,
 		decodeSampleFormat: 'f32', encodeSampleFormat: 'f32p',
 	}),
+	'amr-nb': Object.freeze({ container: 'amr', codec: 'amr-nb', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
+	'amr-wbplus-core': Object.freeze({ container: 'amr-wbplus', codec: 'amr-wbplus-core', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
+	'amr-wb': Object.freeze({ container: 'amr', codec: 'amr-wb', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
+	ac3: Object.freeze({ container: 'ac3', codec: 'ac3', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
+	dts: Object.freeze({ container: 'dts', codec: 'dca', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
+	dtshd: Object.freeze({ container: 'dtshd', codec: 'dca', profile: null, decodeSampleFormat: 'f32', encodeSampleFormat: 'f32' }),
 	'aac-m4a': Object.freeze({
 		container: 'm4a', codec: 'aac', profile: 'lc',
+		decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p',
+	}),
+	'he-aac-m4a': Object.freeze({
+		container: 'm4a', codec: 'aac', profile: 'he-aac-v1',
 		decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p',
 	}),
 	matroska: Object.freeze({ container: 'matroska', codec: 'audio', profile: null,
 		decodeSampleFormat: 'f32', encodeSampleFormat: 'f32p' }),
 	'matroska-mp3': Object.freeze({ container: 'matroska', codec: 'mp3', profile: null,
 		decodeSampleFormat: 'f32', encodeSampleFormat: 'f32p' }),
-	wma: Object.freeze({ container: 'asf', codec: 'wmav2', profile: null,
+	wma: Object.freeze({ container: 'asf', codec: 'wma', profile: null,
 		decodeSampleFormat: 'f32p', encodeSampleFormat: 'f32p' }),
 	'wav-mulaw': Object.freeze({ container: 'wav', codec: 'pcm_mulaw', profile: null,
 		decodeSampleFormat: 's16', encodeSampleFormat: 's16' }),

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { isDesktopMainAudioCodecRuntime } from '../../../desktop-main-audio-codec-runtime-marker.ts';
 import { publishedCopyFor } from '../../shared/presentation-localization.ts'; import { inspectWavContainerSignature, inspectWavForImport } from './wav-import-routing.ts'; import { createLocalizedError, setLocalizedStatus } from '../../../../i18n/presentation-message.ts'; import { publishImportCompletionStatus, publishImportFailureStatus, type LocalizedImportFailure, type LocalizedImportNotice } from './import-status-localization.ts';
 import { loadImportAdmissionExecution } from './import-admission-loader.ts'; import { attachExternalMedia } from '../../../desktop-external-media.ts'; import { createDesktopOriginalImportRecorder } from '../../../desktop-overwrite-original.ts';
 import { claimImportBusyState } from '../../shared/import-busy-state.ts';
@@ -394,15 +395,25 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 			return importIncrementalPcm(file, wavDescriptor, wavMetadata.importOptions, wavMetadata,
 				{ requireChunkStream }, importOwnership);
 		}
-		const { inspectStreamedAudioImportFile, scanEncodedAudioMarkers, decodeStandaloneAudioForImport } = await loadImportAdmissionExecution();
-		const streamedAudio = await inspectStreamedAudioImportFile(file, attributedImportOptions.signal); assertImportProjectCurrent();
-		const nativeAdmission = streamedAudio ? await nativeSurroundOpusAdmission(file, { signal: attributedImportOptions.signal, codecRuntime: ffmpeg }) : null; assertImportProjectCurrent();
-		const nativeContainer = streamedAudio ? await nativeContainerAudioAdmission(file, { signal: attributedImportOptions.signal, codecRuntime: ffmpeg, nativeSampleRate: async () => Number((await engine.getAudioContext({ resume: false })).sampleRate) }) : null; assertImportProjectCurrent();
-		if (wavSignature === 'RIFX' || streamedAudio && !nativeAdmission && !nativeContainer) {
-			const { importStreamedAudioFile, NATIVE_AAC_IMPORT_FALLBACK } = await import('./streamed-audio-import-service.ts');
-			const imported = await importStreamedAudioFile(file, { ...attributedImportOptions, confirmFileSizeWarning: runtime.confirmFileSizeWarning, rescueMarkers: wavSignature === 'RIFX' }, ffmpeg, wavMetadata,
+		const { inspectStreamedAudioImportFile, inspectLegacyAudioImportFormat, scanEncodedAudioMarkers, decodeStandaloneAudioForImport } = await loadImportAdmissionExecution();
+		const desktop = isDesktopMainAudioCodecRuntime(ffmpeg);
+		const legacyDesktopImport = desktop
+			&& !('openWmaImport' in ffmpeg && typeof ffmpeg.openWmaImport === 'function');
+		const legacyAudio = await inspectLegacyAudioImportFormat(file, { desktop, signal: attributedImportOptions.signal });
+		assertImportProjectCurrent();
+		const streamedAudio = legacyAudio !== null || await inspectStreamedAudioImportFile(file, attributedImportOptions.signal, legacyDesktopImport); assertImportProjectCurrent();
+		const nativeAdmission = streamedAudio && legacyAudio === null ? await nativeSurroundOpusAdmission(file, { signal: attributedImportOptions.signal, codecRuntime: ffmpeg }) : null; assertImportProjectCurrent();
+		const nativeContainer = streamedAudio && (legacyAudio === null || legacyAudio === 'aac' || legacyAudio === 'mpeg-audio') ? await nativeContainerAudioAdmission(file, { signal: attributedImportOptions.signal, codecRuntime: ffmpeg, nativeSampleRate: async () => Number((await engine.getAudioContext({ resume: false })).sampleRate) }) : null; assertImportProjectCurrent();
+		const importStreamed = async () => {
+			const { importStreamedAudioFile, STANDALONE_AUDIO_IMPORT_FALLBACK } = await import('./streamed-audio-import-service.ts');
+			const rescueMarkers = wavSignature === 'RIFX' || legacyAudio === 'atrac-wav' || legacyAudio === 'voice-wav';
+			const imported = await importStreamedAudioFile(file, { ...attributedImportOptions, legacyAudio, confirmFileSizeWarning: runtime.confirmFileSizeWarning, rescueMarkers }, ffmpeg, wavMetadata,
 				importIncrementalPcm, assertImportProjectCurrent, importOwnership.projectToken, reportProgress);
-			if (imported !== NATIVE_AAC_IMPORT_FALLBACK) return imported;
+			return imported === STANDALONE_AUDIO_IMPORT_FALLBACK ? null : { streamed: imported };
+		};
+		if (wavSignature === 'RIFX' || streamedAudio && !nativeAdmission && !nativeContainer) {
+			const result = await importStreamed();
+			if (result) return result.streamed;
 		}
 		await preflightStorage(Math.max(file.size * 8, 8 * 1024 * 1024), 'import');
 		assertImportProjectCurrent();
@@ -411,7 +422,7 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		// everything but samples.
 		const rescuedMarkerScan = wavDescriptor ? null : await scanEncodedAudioMarkers(file, attributedImportOptions.signal);
 		assertImportProjectCurrent();
-		const { context, decoded, originalSampleRate } = await decodeStandaloneAudioForImport({
+		const result = await decodeStandaloneAudioForImport({
 			file, codecRuntime: ffmpeg, sampleRate: projectSampleRate(), signal: attributedImportOptions.signal,
 			getAudioContext: () => engine.getAudioContext({ resume: false }),
 			// Pinning native decoding keeps the file's own rate, like PCM streaming,
@@ -425,7 +436,15 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 			),
 			inspectEncodedSampleRate: inspectEncodedAudioSampleRate,
 			inspectDecodedSampleRate: encoded => nativeContainer?.decodeSampleRate ?? inspectDecodedAudioSampleRate(encoded),
+		}).catch(async (error: unknown) => {
+			if (legacyAudio !== 'mpeg-audio' || !nativeContainer) throw error;
+			assertImportProjectCurrent();
+			const fallback = await importStreamed();
+			if (!fallback) throw error;
+			return fallback;
 		});
+		if ('streamed' in result) return result.streamed;
+		const { context, decoded, originalSampleRate } = result;
 		assertImportProjectCurrent(); assertNativeSurroundOpusGeometry(decoded, nativeAdmission); assertNativeContainerAudioGeometry(decoded, nativeContainer); admitAudioImportChannelCount(decoded.numberOfChannels);
 		const canonical = await canonicalizeBuffer(decoded, context, null, copy, { preserveChannels: true });
 		assertImportProjectCurrent();

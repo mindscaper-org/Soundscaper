@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { sequenceFrameBoundarySample } from '../common/editor/sequence-frame-navigation.ts';
+import { nativeLegacyVideoFormatForProfile } from '../common/editor/native-legacy-video-formats.ts';
 import { nativeMediaV14EncodeDispatch } from '../common/editor/native-media-v14-native-dispatch.ts';
 import { resolveVideoSourceTimingViews } from '../common/editor/video-source-timing-views.ts';
 import {
@@ -35,10 +36,12 @@ export function createFramescaperNativeRenderPlanAuthorityNativeMedia(
 	), 0);
 	if (endFrame < 1) throw new Error('The selected nativeMedia sequence has no renderable picture duration.');
 	const sampleDuration = sequenceFrameBoundarySample(endFrame, rate, sampleRate);
-	const includeAudio = delivery.kind !== 'image-sequence' && sequenceHasAudio(project, sequence);
+	const legacy = delivery.kind === 'encoded-legacy-video' ? nativeLegacyVideoFormatForProfile(profile) : undefined;
+	const includeAudio = dispatch.audioEncoder !== null && sequenceHasAudio(project, sequence);
 	const masterChannels = integer(project.masterChannels, 'project master channels', 1);
 	const audioLayout = includeAudio
-		? masterChannels === 1 ? 'mono' as const : masterChannels === 2 ? 'stereo' as const : 'preserve' as const
+		? masterChannels === 1 ? 'mono' as const
+			: masterChannels === 2 || dispatch.audioEncoder === 'mp2' ? 'stereo' as const : 'preserve' as const
 		: null;
 	const foundation = framescaperProjectFinishingFoundationShapeNativeMedia(project);
 	const sequenceDescriptor = delivery.kind === 'image-sequence'
@@ -47,23 +50,23 @@ export function createFramescaperNativeRenderPlanAuthorityNativeMedia(
 	const alpha = dispatch.supportsAlpha;
 	return Object.freeze({
 		sequenceId, sampleStart: 0, sampleDuration,
-		outputRate: delivery.kind === 'image-sequence' ? delivery.frameRate : rate,
-		format: webm ? Object.freeze({ container: 'webm', extension: 'webm', mimeType: 'video/webm' }) : sequenceDescriptor === null
+		outputRate: delivery.kind === 'image-sequence' ? delivery.frameRate : legacy?.geometry?.frameRate ?? rate,
+		format: legacy?.format ?? (webm ? Object.freeze({ container: 'webm', extension: 'webm', mimeType: 'video/webm' }) : sequenceDescriptor === null
 			? Object.freeze({ container: 'mov', extension: 'mov', mimeType: 'video/quicktime' })
 			: Object.freeze({
 				container: 'image2', extension: sequenceDescriptor.extension,
 				mimeType: sequenceDescriptor.mimeType,
-			}),
+			})),
 		codecs: Object.freeze({
-			video: webm ? delivery.codec === 'vp9-alpha' ? 'vp9' : delivery.codec
-				: delivery.kind === 'encoded-mov' ? 'prores' : dispatch.encoder,
+			video: legacy?.videoCodec ?? (webm ? delivery.codec === 'vp9-alpha' ? 'vp9' : delivery.codec
+				: delivery.kind === 'encoded-mov' ? 'prores' : dispatch.encoder),
 			videoEncoder: dispatch.encoder,
 			audio: includeAudio ? dispatch.audioEncoder : null,
 			audioEncoder: includeAudio ? dispatch.audioEncoder : null,
 			pixelFormat: dispatch.pixelFormat,
 		}),
 		canvas: Object.freeze({
-			width: 1_920, height: 1_080, fit: 'contain', pixelFormat: dispatch.pixelFormat,
+			width: legacy?.geometry?.width ?? 1_920, height: legacy?.geometry?.height ?? 1_080, fit: 'contain', pixelFormat: dispatch.pixelFormat,
 			backgroundColor: alpha ? '#00000000' : '#000000',
 		}),
 		quality: webm ? delivery.quality : 'balanced' as const, includeAudio, audioLayout,

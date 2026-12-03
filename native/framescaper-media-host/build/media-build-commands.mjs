@@ -15,15 +15,16 @@ export const FRAMESCAPER_FFMPEG_CONFIGURE_FLAGS = Object.freeze([
 	'--enable-zlib',
 	...values('decoder', [
 		'h264', 'hevc', 'vp8', 'vp9', 'libvpx_vp8', 'libvpx_vp9', 'av1', 'prores', 'dnxhd', 'pcm_f32le', 'png', 'tiff', 'exr',
+		'h261', 'h263', 'h263i', 'h263p', 'mpeg2video', 'mp2', 'mp3', 'ac3', 'eac3', 'aac', 'pcm_s16le', 'pcm_dvd', 'pcm_bluray',
 	]),
 	...values('encoder', [
 		'libx264', 'libx265', 'libvpx_vp8', 'libvpx_vp9', 'libsvtav1', 'prores_ks', 'dnxhd', 'ffv1', 'png', 'tiff',
-		'exr', 'aac', 'libopus', 'pcm_s16le', 'flac',
+		'exr', 'aac', 'libopus', 'pcm_s16le', 'flac', 'h261', 'h263', 'mpeg2video', 'mp2',
 	]),
-	...values('demuxer', ['mov', 'wav', 'matroska', 'mxf', 'image2']),
-	...values('muxer', ['mp4', 'webm', 'mov', 'mxf', 'matroska', 'image2']),
-	...values('filter', ['scale', 'format', 'aresample']),
-	...values('parser', ['h264', 'hevc', 'vp8', 'vp9', 'av1', 'png']),
+	...values('demuxer', ['mov', 'wav', 'matroska', 'mxf', 'image2', 'h261', 'h263', 'h264', 'mpegvideo', 'mpegps', 'mpegts', 'avi']),
+	...values('muxer', ['mp4', 'webm', 'mov', 'mxf', 'matroska', 'image2', 'h261', 'h263', 'h264', 'mpeg2video', 'mpeg2vob', 'mpegts']),
+	...values('filter', ['scale', 'format', 'aresample', 'yadif']),
+	...values('parser', ['h264', 'hevc', 'vp8', 'vp9', 'av1', 'png', 'h261', 'h263', 'mpegvideo', 'mpegaudio', 'ac3', 'aac']),
 	...values('protocol', ['file', 'pipe']),
 ]);
 
@@ -33,15 +34,16 @@ export const FRAMESCAPER_FFMPEG_POLICY = deepFreeze({
 	externalLibraries: ['x264', 'x265', 'libvpx', 'svt-av1', 'libopus', 'zlib'],
 	enabledDecoders: [
 		'h264', 'hevc', 'vp8', 'vp9', 'libvpx', 'libvpx-vp9', 'av1', 'prores', 'dnxhd', 'pcm_f32le', 'png', 'tiff', 'exr',
+		'h261', 'h263', 'h263i', 'h263p', 'mpeg2video', 'mp2', 'mp3', 'ac3', 'eac3', 'aac', 'pcm_s16le', 'pcm_dvd', 'pcm_bluray',
 	],
 	enabledEncoders: [
 		'libx264', 'libx265', 'libvpx', 'libvpx-vp9', 'libsvtav1', 'prores_ks', 'dnxhd', 'ffv1', 'png', 'tiff',
-		'exr', 'aac', 'libopus', 'pcm_s16le', 'flac',
+		'exr', 'aac', 'libopus', 'pcm_s16le', 'flac', 'h261', 'h263', 'mpeg2video', 'mp2',
 	],
-	enabledDemuxers: ['mov', 'wav', 'matroska', 'mxf', 'image2'],
-	enabledMuxers: ['mp4', 'webm', 'mov', 'mxf', 'matroska', 'image2'],
-	enabledFilters: ['scale', 'format', 'aresample'],
-	enabledParsers: ['h264', 'hevc', 'vp8', 'vp9', 'av1', 'png'],
+	enabledDemuxers: ['mov', 'wav', 'matroska', 'mxf', 'image2', 'h261', 'h263', 'h264', 'mpegvideo', 'mpeg', 'mpegts', 'avi'],
+	enabledMuxers: ['mp4', 'webm', 'mov', 'mxf', 'matroska', 'image2', 'h261', 'h263', 'h264', 'mpeg2video', 'vob', 'mpegts'],
+	enabledFilters: ['scale', 'format', 'aresample', 'yadif'],
+	enabledParsers: ['h264', 'hevc', 'vp8', 'vp9', 'av1', 'png', 'h261', 'h263', 'mpegvideo', 'mpegaudio', 'ac3', 'aac'],
 	enabledProtocols: ['file', 'pipe'],
 	blockedComponents: [],
 	payloadPublicationRequiresVerifiedBuildResult: true,
@@ -51,8 +53,8 @@ export const FRAMESCAPER_FFMPEG_REQUIRED_CONFIGURATION = Object.freeze([
 	'CONFIG_LIBX264', 'CONFIG_LIBX265', 'CONFIG_LIBVPX', 'CONFIG_LIBSVTAV1', 'CONFIG_LIBOPUS', 'CONFIG_ZLIB',
 	...configNames('DECODER', FRAMESCAPER_FFMPEG_POLICY.enabledDecoders, { libvpx: 'libvpx_vp8', 'libvpx-vp9': 'libvpx_vp9' }),
 	...configNames('ENCODER', FRAMESCAPER_FFMPEG_POLICY.enabledEncoders, { libvpx: 'libvpx_vp8', 'libvpx-vp9': 'libvpx_vp9' }),
-	...configNames('DEMUXER', FRAMESCAPER_FFMPEG_POLICY.enabledDemuxers),
-	...configNames('MUXER', FRAMESCAPER_FFMPEG_POLICY.enabledMuxers),
+	...configNames('DEMUXER', FRAMESCAPER_FFMPEG_POLICY.enabledDemuxers, { mpeg: 'mpegps' }),
+	...configNames('MUXER', FRAMESCAPER_FFMPEG_POLICY.enabledMuxers, { vob: 'mpeg2vob' }),
 	...configNames('FILTER', FRAMESCAPER_FFMPEG_POLICY.enabledFilters),
 	...configNames('PARSER', FRAMESCAPER_FFMPEG_POLICY.enabledParsers),
 	...configNames('PROTOCOL', FRAMESCAPER_FFMPEG_POLICY.enabledProtocols),
@@ -62,7 +64,7 @@ export function framescaperMediaHostBuildPaths(outputRoot) {
 	return Object.freeze(Object.fromEntries([
 		'x264-build', 'x264-install', 'x265-build', 'x265-install',
 		'libvpx-build', 'libvpx-install', 'svt-av1-build', 'svt-av1-install', 'libopus-build', 'libopus-install',
-		'zlib-source', 'zlib-build', 'zlib-install', 'ffmpeg-build', 'ffmpeg-install',
+		'zlib-source', 'zlib-build', 'zlib-install', 'ffmpeg-source', 'ffmpeg-build', 'ffmpeg-install',
 		'host-build', 'host-install',
 	].map((name) => [camel(name), join(outputRoot, name)])));
 }
@@ -262,6 +264,10 @@ export function createFramescaperMediaHostBuildCommands(input) {
 		command('libopus-configure', tools.executables.cmake.path, opusArgs, paths.libopusBuild, nativeEnvironment),
 		command('libopus-build', tools.executables.cmake.path, ['--build', paths.libopusBuild, '--config', 'Release', '--target', 'opus', '--parallel', '1'], paths.libopusBuild, nativeEnvironment),
 		command('libopus-install', tools.executables.cmake.path, ['--install', paths.libopusBuild, '--config', 'Release', '--prefix', paths.libopusInstall], paths.libopusBuild, nativeEnvironment),
+		command('ffmpeg-restrict-aac', tools.executables.cmake.path, [
+			'-E', 'env', `GIT_CEILING_DIRECTORIES=${dirname(ffmpegSourceRoot).replaceAll('\\', '/')}`,
+			'git', 'apply', join(hostRoot, 'build', 'ffmpeg-aac-lc-he-v1.patch'),
+		], ffmpegSourceRoot, nativeEnvironment),
 		command('ffmpeg-configure', tools.executables.shell.path, ffmpegArgs, paths.ffmpegBuild, dependencyEnvironment),
 		command('ffmpeg-build', tools.executables.make.path, ['-C', paths.ffmpegBuild, '-j1', ...ffmpegMake], paths.ffmpegBuild, ffmpegBuildEnvironment),
 		command('ffmpeg-install', tools.executables.make.path, ['-C', paths.ffmpegBuild, 'install', ...ffmpegMake], paths.ffmpegBuild, ffmpegBuildEnvironment),

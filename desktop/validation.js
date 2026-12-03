@@ -15,8 +15,26 @@ const PROJECT_EXTENSIONS = Object.freeze(
 	ACCEPTED_PROJECT_FILE_EXTENSIONS.map((extension) => extension.slice(1)),
 );
 const NATIVE_PROJECT_EXTENSION = PROJECT_FILE_EXTENSION.slice(1);
+const WBPLUS_IMPORT_PURPOSES = new Set(['project', 'media', 'audio', 'audio-video']);
+// Packaged main sources do not load renderer TypeScript. The import admission
+// test checks this mirror against src/common/editor/import-file-extensions.ts.
+const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
+	'.aa3': 'audio/x-oma', '.ac3': 'audio/ac3', '.aea': 'audio/x-aea', '.amr': 'audio/amr',
+	'.aptx': 'audio/aptx', '.aptx-hd': 'audio/aptx-hd', '.aptxhd': 'audio/aptx-hd',
+	'.at3': 'audio/atrac3', '.awb': 'audio/amr-wb', '.eac3': 'audio/eac3', '.ec3': 'audio/eac3',
+	'.g722': 'audio/g722', '.g723': 'audio/g723', '.g7231': 'audio/g723', '.g723_1': 'audio/g723',
+	'.g726': 'audio/g726-32', '.g726le': 'audio/aal2-g726-32', '.g729': 'audio/g729',
+	'.mlp': 'audio/vnd.dolby.mlp', '.mp1': 'audio/mpeg', '.mpa': 'audio/mpeg', '.oma': 'audio/x-oma',
+	'.omg': 'audio/x-oma', '.rco': 'audio/g723', '.tco': 'audio/g723',
+	'.thd': 'audio/vnd.dolby.mlp', '.truehd': 'audio/vnd.dolby.mlp',
+});
+const LEGACY_AUDIO_IMPORT_EXTENSIONS = Object.keys(LEGACY_AUDIO_IMPORT_FILE_TYPES).map(extension => extension.slice(1));
+const AUDIO_IMPORT_EXTENSIONS = Object.freeze([
+	...LEGACY_AUDIO_IMPORT_EXTENSIONS, 'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'dts', 'dtshd', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
+]);
 const MEDIA_IMPORT_EXTENSIONS = Object.freeze([
-	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'cue', 'edl', 'otio', 'fcpxml', 'omf', 'omfi', 'aaf', 'adl', 'zip', 'flac', 'gro', 'm4a', 'm4v', 'mid', 'midi', 'mka', 'mov', 'mp2', 'mp3', 'mp4',
+	...LEGACY_AUDIO_IMPORT_EXTENSIONS,
+	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'cue', 'dts', 'dtshd', 'edl', 'otio', 'fcpxml', 'omf', 'omfi', 'aaf', 'adl', 'zip', 'flac', 'gro', 'm4a', 'm4v', 'mid', 'midi', 'mka', 'mov', 'mp2', 'mp3', 'mp4',
 	'oga', 'ogg', 'opus', 'rf64', 'snd', 'srt', 'txt', 'vtt', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
 	'ardour', 'scraft', 'scraftz',
 	'ptx', 'ptf', 'pts', 'nhsx', 'rpp',
@@ -26,6 +44,11 @@ const AUDIO_VIDEO_IMPORT_EXTENSIONS = Object.freeze(MEDIA_IMPORT_EXTENSIONS.filt
 ));
 const PROJECT_OPEN_EXTENSIONS = Object.freeze([
 	...new Set([...PROJECT_EXTENSIONS, 'aup', 'aup3', 'aup4', 'aup4unsaved', 'dawproject', 'ses', 'sesx', ...MEDIA_IMPORT_EXTENSIONS]),
+]);
+
+const NATIVE_LEGACY_VIDEO_EXTENSIONS = Object.freeze([
+	'h261', 'h262', 'h263', 'h264', '264', 'avc', 'm2v', 'mpv', 'mpeg', 'mpg', 'm2p', 'vob',
+	'ts', 'm2t', 'mts', 'm2ts', 'avi', '3gp', '3g2', 'mkv', 'mov', 'mp4',
 ]);
 
 const FILE_PURPOSES = Object.freeze({
@@ -42,9 +65,14 @@ const FILE_PURPOSES = Object.freeze({
 		}]),
 	}),
 	audio: Object.freeze({
-		extensions: Object.freeze(['aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv']),
-		filters: Object.freeze([{ name: 'Audio', extensions: ['aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv'] }]),
+		extensions: AUDIO_IMPORT_EXTENSIONS,
+		filters: Object.freeze([{ name: 'Audio', extensions: [...AUDIO_IMPORT_EXTENSIONS] }]),
 	}),
+	'legacy-video': Object.freeze({
+		extensions: NATIVE_LEGACY_VIDEO_EXTENSIONS,
+		filters: Object.freeze([{ name: 'H.26x and MPEG-2 video', extensions: NATIVE_LEGACY_VIDEO_EXTENSIONS }]),
+	}),
+	cineform: Object.freeze({ extensions: ['mov'], filters: [{ name: 'CineForm MOV', extensions: ['mov'] }] }),
 	video: Object.freeze({
 		extensions: Object.freeze(['m4v', 'mov', 'mp4', 'webm']),
 		filters: Object.freeze([{ name: 'Video', extensions: ['m4v', 'mov', 'mp4', 'webm'] }]),
@@ -101,6 +129,7 @@ const SAVE_PURPOSES = Object.freeze({
 			{ name: 'All files', extensions: ['*'] },
 		],
 	}),
+	cineform: Object.freeze({ extensions: ['mov'], filters: [{ name: 'CineForm MOV', extensions: ['mov'] }] }),
 	video: Object.freeze({
 		defaultExtension: 'mp4',
 		filters: [
@@ -136,6 +165,7 @@ const SAVE_PURPOSES = Object.freeze({
 });
 
 const MIME_TYPES = Object.freeze({
+	...LEGACY_AUDIO_IMPORT_FILE_TYPES,
 	// Every accepted project suffix carries the one shared Scape media type.
 	...Object.fromEntries(ACCEPTED_PROJECT_FILE_EXTENSIONS.map(
 		(extension) => [extension, SCAPE_PROJECT_MIME_TYPE],
@@ -170,6 +200,9 @@ const MIME_TYPES = Object.freeze({
 	'.midi': 'audio/midi',
 	'.mka': 'audio/x-matroska',
 	'.mov': 'video/quicktime',
+	'.wb+': 'audio/amr-wb+',
+	'.dts': 'audio/vnd.dts',
+	'.dtshd': 'audio/vnd.dts.hd',
 	'.mp2': 'audio/mpeg',
 	'.mp3': 'audio/mpeg',
 	'.mp4': 'video/mp4',
@@ -242,22 +275,24 @@ export function isEditorDocumentUrl(candidate) {
 	}
 }
 
-export function validateFileChoice(value) {
+export function validateFileChoice(value, wbPlusImportEnabled = false) {
 	const purpose = String(value?.purpose || '');
 	if (!Object.hasOwn(FILE_PURPOSES, purpose)) throw new TypeError('Unsupported file-open purpose');
 	const definition = FILE_PURPOSES[purpose];
+	const extraExtensions = wbPlusImportEnabled && WBPLUS_IMPORT_PURPOSES.has(purpose) ? ['wb+'] : [];
 	return {
 		purpose,
-		multiple: value?.multiple === true,
-		filters: definition.filters.map((filter) => ({ ...filter, extensions: [...filter.extensions] })),
-		extensions: definition.extensions,
+		multiple: purpose !== 'cineform' && value?.multiple === true,
+		filters: definition.filters.map((filter) => ({ ...filter, extensions: [...filter.extensions, ...extraExtensions] })),
+		extensions: extraExtensions.length ? [...definition.extensions, ...extraExtensions] : definition.extensions,
 	};
 }
 
-export function acceptsFile(purpose, filePath) {
+export function acceptsFile(purpose, filePath, wbPlusImportEnabled = false) {
 	if (!Object.hasOwn(FILE_PURPOSES, purpose)) return false;
 	const definition = FILE_PURPOSES[purpose];
 	const extension = extname(String(filePath || '')).slice(1).toLowerCase();
+	if (extension === 'wb+') return wbPlusImportEnabled && WBPLUS_IMPORT_PURPOSES.has(purpose);
 	if (extension === 'zip' && ['project', 'media'].includes(purpose)) return /\.adl\.zip$/iu.test(String(filePath));
 	return definition.extensions.includes(extension);
 }

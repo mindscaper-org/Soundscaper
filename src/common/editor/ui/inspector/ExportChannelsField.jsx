@@ -18,7 +18,7 @@ const RADIO_GROUP_LABEL_ID = 'audio-editor-export-channels-label';
  * carries no accessible name — two serious findings the editor's own
  * accessibility gate refuses.
  */
-export default function ExportChannelsField({ copy, value, disabled, onChange, onEditMapping }) {
+export default function ExportChannelsField({ copy, value, disabled, onChange, onEditMapping, eligibleOptions }) {
 	const options = [
 		{ value: 'preserve', label: copy.preserveChannels },
 		{ value: 'mono', label: copy.mono },
@@ -41,7 +41,7 @@ export default function ExportChannelsField({ copy, value, disabled, onChange, o
 							name={RADIO_GROUP_NAME}
 							value={option.value}
 							checked={value === option.value}
-							disabled={disabled}
+							disabled={disabled || (eligibleOptions != null && !eligibleOptions.includes(option.value))}
 							onChange={() => onChange(option.value)}
 						/>
 						<EditorControlLabel>{option.label}</EditorControlLabel>

@@ -1,8 +1,17 @@
+import { normalizeCustomFfmpegArguments } from './media-export-custom-arguments.js';
+import { AMR_EXPORT_FORMATS, normalizeAmrExportBitrate } from './amr/amr-export.ts';
+import { LEGACY_AUDIO_EXPORT_FORMATS, isLegacyAudioFileFormat, legacyAudioFileDefaultMapping, legacyAudioFileDefaultRate, normalizeLegacyAudioFileBitrate } from './legacy-audio/legacy-audio-export.ts';
+import { amrProfile, isAmrFormat } from './amr/amr-profile.ts';
+import { AC3_SAMPLE_RATES, ac3EncodeBitrate } from './ac3/ac3-syncframes.ts';
 import { normalizeMediaMetadata } from './media-metadata.ts';
 export { normalizeMediaMetadata } from './media-metadata.ts';
+export { buildMediaFfmpegDecoderArgs, normalizeMediaDecodeSampleRate } from './media-decode-settings.ts';
 import { normalizeBextMetadata } from './broadcast-wave.ts';
 import { embeddedChapterEncodingFields } from './export-embedded-chapter-encoding.ts';
-import { BIT_RATES, allowedNumber, integerInRange, numberInRange } from './media-export-values.js';
+import {
+	AAC_LC_EXPORT_DESCRIPTOR, AC3_EXPORT_DESCRIPTOR, BIT_RATES, HE_AAC_EXPORT_DESCRIPTOR, WMA_EXPORT_DESCRIPTOR,
+	allowedNumber, integerInRange, numberInRange,
+} from './media-export-values.js';
 import {
 	OPUS_VBR_MODES, mp3FfmpegRateArguments, normalizeMp3RateSettings,
 } from './media-export-codec-rate.js';
@@ -13,8 +22,6 @@ export {
 } from './media-export-codec-rate.js';
 
 const MAX_EXPORT_CHANNELS = 32;
-const MAX_CUSTOM_ARGUMENTS = 64;
-const MAX_CUSTOM_ARGUMENT_LENGTH = 256;
 /**
  * Legacy capability vocabulary used by provider-neutral export plans. Browser
  * and desktop compositions replace this with their exact provider report.
@@ -22,14 +29,14 @@ const MAX_CUSTOM_ARGUMENT_LENGTH = 256;
 export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
 	id: 'legacy-bundled-codec-profile-v1',
 	singleThreaded: true,
-	encoders: ['aac', 'flac', 'libmp3lame', 'libopus', 'libvorbis', 'mp2', 'wavpack'],
-	muxers: ['flac', 'ipod', 'mp2', 'mp3', 'ogg', 'opus', 'wv'],
+	encoders: ['ac3', 'aac', 'flac', 'libmp3lame', 'libopus', 'libvorbis', 'mp2', 'wavpack'],
+	muxers: ['ac3', 'flac', 'ipod', 'mp2', 'mp3', 'ogg', 'opus', 'wv'],
 });
 
 /**
- * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'custom-ffmpeg'} MediaExportFormatId
+ * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'he-aac-m4a'|'ac3'|'amr-nb'|'amr-wb'|'wma'|'custom-ffmpeg'|import('./legacy-audio/legacy-audio-export.js').LegacyAudioFileFormat} MediaExportFormatId
  * @typedef {'native-wav'|'native-aiff'|'ffmpeg'|'custom-ffmpeg'} MediaExportBackend
- * @typedef {'int16'|'int20'|'int24'|'int32'|'float32'} MediaExportSampleFormat
+ * @typedef {'uint8'|'int16'|'int20'|'int24'|'int32'|'float32'|'float64'} MediaExportSampleFormat
  * @typedef {'none'|'triangular'|'triangular-highpass'} MediaExportDither
  * @typedef {{channel: number, gain: number}} MediaChannelContribution
  * @typedef {{inputs: MediaChannelContribution[]}} MediaOutputChannel
@@ -37,12 +44,12 @@ export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
  * @typedef {{available: boolean, reason: string|null, missingEncoders: string[], missingMuxers: string[]}} MediaExportFormatCapability
  */
 
-/** @type {Readonly<Record<MediaExportFormatId, Object>>} */
+/** @type {Readonly<Record<MediaExportFormatId, {id: string, label: string, backend: MediaExportBackend, sampleFormats: readonly MediaExportSampleFormat[], defaults: {bitRate?: number, sampleFormat?: MediaExportSampleFormat}}>>} */
 export const MEDIA_EXPORT_FORMATS = deepFreeze({
 	wav: {
 		id: 'wav', label: 'WAV', backend: 'native-wav', extension: 'wav', mimeType: 'audio/wav',
 		container: 'WAV', codec: 'PCM', lossless: true, maximumChannels: 32,
-		sampleFormats: ['int16', 'int20', 'int24', 'float32'], defaults: { sampleFormat: 'int24' },
+		sampleFormats: ['uint8', 'int16', 'int20', 'int24', 'int32', 'float32', 'float64'], defaults: { sampleFormat: 'int24' },
 	},
 	bwf: {
 		id: 'bwf', label: 'Broadcast WAV (BWF)', backend: 'native-wav', extension: 'wav', mimeType: 'audio/wav',
@@ -98,12 +105,12 @@ export const MEDIA_EXPORT_FORMATS = deepFreeze({
 		sampleFormats: [], defaults: { bitRate: 256 },
 		requiredEncoders: ['mp2'], requiredMuxers: [['mp2']],
 	},
-	'aac-m4a': {
-		id: 'aac-m4a', label: 'AAC / M4A', backend: 'ffmpeg', extension: 'm4a', mimeType: 'audio/mp4',
-		container: 'M4A', codec: 'aac', lossless: false, maximumChannels: 8,
-		sampleFormats: [], defaults: { bitRate: 192 },
-		requiredEncoders: ['aac'], requiredMuxers: [['ipod', 'mp4']],
-	},
+	...AMR_EXPORT_FORMATS,
+	...LEGACY_AUDIO_EXPORT_FORMATS,
+	ac3: AC3_EXPORT_DESCRIPTOR,
+	'aac-m4a': AAC_LC_EXPORT_DESCRIPTOR,
+	'he-aac-m4a': HE_AAC_EXPORT_DESCRIPTOR,
+	wma: WMA_EXPORT_DESCRIPTOR,
 	'custom-ffmpeg': {
 		id: 'custom-ffmpeg', label: 'Custom FFmpeg', backend: 'custom-ffmpeg', extension: null, mimeType: 'application/octet-stream',
 		container: 'Custom', codec: 'Custom', lossless: null, maximumChannels: 32,
@@ -133,6 +140,15 @@ export class MediaExportUnavailableError extends Error {
 	}
 }
 
+/** Formats with a user-selectable bitrate carry a default in the export registry. */
+export function mediaExportDefaultBitRate(format) {
+	return MEDIA_EXPORT_FORMATS[format]?.defaults?.bitRate;
+}
+
+export function isFloatingPointExportSampleFormat(sampleFormat) {
+	return sampleFormat === 'float32' || sampleFormat === 'float64';
+}
+
 /** @returns {Readonly<Object>} */
 export function getMediaExportFormat(format) {
 	const id = canonicalMediaExportFormat(format);
@@ -144,11 +160,7 @@ export function getMediaExportFormat(format) {
 /**
  * Whether a delivery in this format can carry cues at all.
  *
- * The answer is read off the writer that would emit them rather than kept as a
- * second list that could drift: the `native-wav` backend writes a `cue ` chunk
- * and the `native-aiff` backend writes a `MARK` chunk. Every FFmpeg format is
- * handed a staging WAV with none, so a delivery in any of those loses its
- * cues — which is a thing to report, not a thing to assume nobody wanted.
+ * The native WAV and AIFF writers emit cue and MARK chunks, respectively.
  *
  * @param {string} format
  * @returns {boolean}
@@ -180,7 +192,7 @@ export function createMediaExportCapabilities(options = {}) {
 		let reason = null;
 		const missingEncoders = [];
 		const missingMuxers = [];
-		if (descriptor.backend === 'ffmpeg' || descriptor.backend === 'custom-ffmpeg') {
+		if (!isLegacyAudioFileFormat(descriptor.id) && (descriptor.backend === 'ffmpeg' || descriptor.backend === 'custom-ffmpeg')) {
 			if (!ffmpegAvailable) {
 				reason = 'FFmpeg core could not be loaded';
 			} else {
@@ -240,21 +252,27 @@ export function listMediaExportFormats(capabilities = createMediaExportCapabilit
 export function normalizeMediaExportSettings(format, options = {}) {
 	const descriptor = getMediaExportFormat(format);
 	if (options.capabilities) assertMediaExportAvailable(descriptor.id, options.capabilities);
-	const sampleRate = integerInRange(options.sampleRate ?? 48_000, 8_000, 384_000, 'Export sample rate');
+	const amr = isAmrFormat(descriptor.id) ? amrProfile(descriptor.id) : null;
+	const legacy = isLegacyAudioFileFormat(descriptor.id) ? descriptor.id : null;
+	const defaultRate = amr?.sampleRates[0] ?? (legacy ? legacyAudioFileDefaultRate(legacy, 48_000) : 48_000);
+	const sampleRate = integerInRange(options.sampleRate ?? defaultRate, 8_000, 384_000, 'Export sample rate');
 	const inputChannelCount = integerInRange(options.inputChannelCount ?? 2, 1, MAX_EXPORT_CHANNELS, 'Input channel count');
 	let requestedMapping = options.channelMapping;
-	if (requestedMapping == null && options.channelCount != null && Number(options.channelCount) !== inputChannelCount) {
-		if (Number(options.channelCount) === 1) requestedMapping = 'mono';
-		else if (Number(options.channelCount) === 2) requestedMapping = 'stereo';
+	if (requestedMapping == null && options.channelCount != null) {
+		const requestedChannelCount = Number(options.channelCount);
+		if (requestedChannelCount === inputChannelCount) requestedMapping = 'preserve';
+		else if (requestedChannelCount === 1) requestedMapping = 'mono';
+		else if (requestedChannelCount === 2) requestedMapping = 'stereo';
 		else throw new RangeError('A custom channel mapping is required for this output channel count.');
 	}
-	const channelMapping = normalizeMediaChannelMapping(inputChannelCount, requestedMapping);
+	const defaultMapping = amr ? 'mono' : legacy ? legacyAudioFileDefaultMapping(legacy, inputChannelCount) : undefined;
+	const channelMapping = normalizeMediaChannelMapping(inputChannelCount, requestedMapping ?? defaultMapping);
 	if (channelMapping.outputChannelCount > descriptor.maximumChannels) {
 		throw new RangeError(`${descriptor.label} supports at most ${descriptor.maximumChannels} output channels.`);
 	}
 	const sampleFormat = normalizeSampleFormat(descriptor, options);
-	const dither = normalizeDither(options.dither);
-	const metadata = normalizeMediaMetadata(options.metadata);
+	const dither = legacy || amr || sampleFormat === 'float64' ? 'none' : normalizeDither(options.dither);
+	const metadata = legacy || amr ? Object.freeze({}) : normalizeMediaMetadata(options.metadata);
 	const settings = {
 		format: descriptor.id,
 		backend: descriptor.backend,
@@ -266,7 +284,7 @@ export function normalizeMediaExportSettings(format, options = {}) {
 		channelMapping,
 		sampleFormat,
 		bitDepth: sampleFormat ? Number(sampleFormat.replace(/\D/g, '')) : null,
-		floatingPoint: sampleFormat === 'float32',
+		floatingPoint: isFloatingPointExportSampleFormat(sampleFormat),
 		dither,
 		metadata,
 		...embeddedChapterEncodingFields(descriptor.id, options.embeddedChapters, sampleRate),
@@ -290,6 +308,14 @@ export function normalizeMediaExportSettings(format, options = {}) {
 			throw new RangeError(`Opus VBR mode ${vbrMode} is unsupported.`);
 		}
 		settings.vbrMode = vbrMode;
+	} else if (isAmrFormat(descriptor.id)) {
+		settings.bitRate = normalizeAmrExportBitrate(descriptor.id, sampleRate, options.bitRate);
+	} else if (descriptor.id === 'ac3') {
+		const bitrate = ac3EncodeBitrate(settings.channelCount);
+		if (!bitrate || !AC3_SAMPLE_RATES.includes(sampleRate)) throw new RangeError('AC-3 export requires mono, stereo, or 5.1 and a 32, 44.1, or 48 kHz sample rate.');
+		settings.bitRate = bitrate;
+	} else if (legacy) {
+		settings.bitRate = normalizeLegacyAudioFileBitrate(legacy, sampleRate, settings.channelCount, options.bitRate);
 	} else if (BIT_RATES[descriptor.id]) {
 		settings.bitRate = allowedNumber(options.bitRate ?? descriptor.defaults.bitRate, BIT_RATES[descriptor.id], `${descriptor.label} bitrate`);
 	}
@@ -361,7 +387,10 @@ export function mediaChannelMappingToFfmpegFilter(mapping) {
 	return `pan=${normalized.outputChannelCount}c|${expressions.join('|')}`;
 }
 
-/** Applies an already-bounded mapping to planar Float32 PCM. */
+/**
+ * Applies a channel mapping to planar Float32 PCM.
+ * @param {unknown} [mapping] Validated by normalizeMediaChannelMapping.
+ */
 export function applyMediaChannelMapping(inputChannels, mapping = 'preserve') {
 	if (!Array.isArray(inputChannels) || !inputChannels.length) throw new TypeError('Planar input channels are required.');
 	const channels = inputChannels.map((channel, index) => {
@@ -387,39 +416,11 @@ export function mediaMetadataToFfmpegArgs(metadata = {}) {
 	return Object.entries(normalized).flatMap(([key, value]) => ['-metadata', `${key}=${value}`]);
 }
 
-/**
- * Validates the target rate shared by the FFmpeg decoder and the V2 project
- * model. The default remains 48 kHz for standalone callers, while the editor
- * passes its current project rate explicitly.
- */
-export function normalizeMediaDecodeSampleRate(value = 48_000) {
-	return integerInRange(value, 8_000, 384_000, 'Decode sample rate');
-}
-
-/** Pure command builder used by the lazy FFmpeg import fallback. */
-export function buildMediaFfmpegDecoderArgs(input, output, options = {}) {
-	const sampleRate = options.sampleRate === null
-		? null
-		: normalizeMediaDecodeSampleRate(options.sampleRate);
-	const channelCount = options.channelCount === null
-		? null
-		: integerInRange(options.channelCount ?? 2, 1, MAX_EXPORT_CHANNELS, 'Decode channel count');
-	const outputFormat = options.outputFormat ?? 'f32le';
-	if (outputFormat !== 'f32le' && outputFormat !== 'wav') {
-		throw new RangeError('Decode output format must be f32le or wav.');
-	}
-	const args = ['-i', String(input), '-vn', '-map', '0:a:0'];
-	if (channelCount !== null) args.push('-ac', String(channelCount));
-	if (sampleRate !== null) args.push('-ar', String(sampleRate));
-	args.push('-c:a', 'pcm_f32le', '-f', outputFormat, '-y', String(output));
-	return args;
-}
-
 /** Pure command builder used by the lazy FFmpeg runtime. */
 export function buildMediaFfmpegEncoderArgs(input, output, format, options = {}) {
 	const settings = normalizeMediaExportSettings(format, options);
 	const descriptor = getMediaExportFormat(settings.format);
-	if (descriptor.backend !== 'ffmpeg' && descriptor.backend !== 'custom-ffmpeg') {
+	if (isLegacyAudioFileFormat(descriptor.id) || descriptor.id === 'wma' || descriptor.id === 'he-aac-m4a' || (descriptor.backend !== 'ffmpeg' && descriptor.backend !== 'custom-ffmpeg')) {
 		throw new RangeError(`${descriptor.label} uses a native encoder, not FFmpeg.`);
 	}
 	const args = ['-i', String(input), '-vn', '-map_metadata', '-1', '-ar', String(settings.sampleRate)];
@@ -439,6 +440,7 @@ export function buildMediaFfmpegEncoderArgs(input, output, format, options = {})
 	else if (descriptor.id === 'wavpack') args.push('-c:a', 'wavpack', '-sample_fmt', ffmpegSampleFormat(settings.sampleFormat), '-compression_level', String(settings.compressionLevel), '-f', 'wv');
 	else if (descriptor.id === 'mp2') args.push('-c:a', 'mp2', '-b:a', `${settings.bitRate}k`, '-f', 'mp2');
 	else if (descriptor.id === 'aac-m4a') args.push('-c:a', 'aac', '-b:a', `${settings.bitRate}k`, '-movflags', '+faststart', '-f', 'ipod');
+	else if (isAmrFormat(descriptor.id) || descriptor.id === 'ac3') args.push('-c:a', descriptor.codec, '-b:a', `${settings.bitRate}k`, '-f', descriptor.id === 'ac3' ? 'ac3' : 'amr');
 	else args.push(...settings.customArguments);
 
 	args.push(...mediaMetadataToFfmpegArgs(settings.metadata));
@@ -451,10 +453,12 @@ function normalizeSampleFormat(descriptor, options) {
 	let value = options.sampleFormat;
 	if (!value && options.bitDepth != null) {
 		const bitDepth = Number(options.bitDepth);
-		if (bitDepth === 16) value = 'int16';
+		if (bitDepth === 8 && descriptor.sampleFormats.includes('uint8')) value = 'uint8';
+		else if (bitDepth === 16) value = 'int16';
 		else if (bitDepth === 20) value = 'int20';
 		else if (bitDepth === 24) value = 'int24';
 		else if (bitDepth === 32) value = options.floatingPoint === false && descriptor.sampleFormats.includes('int32') ? 'int32' : 'float32';
+		else if (bitDepth === 64 && descriptor.sampleFormats.includes('float64')) value = 'float64';
 	}
 	value ||= descriptor.defaults.sampleFormat;
 	if (!descriptor.sampleFormats.includes(value)) {
@@ -509,22 +513,6 @@ function gainInRange(value, outputIndex) {
 function formatGain(value) {
 	if (Object.is(value, -0)) return '0';
 	return Number(value.toFixed(8)).toString();
-}
-
-function normalizeCustomFfmpegArguments(value) {
-	if (!Array.isArray(value)) throw new TypeError('Custom FFmpeg arguments must be an array.');
-	if (value.length > MAX_CUSTOM_ARGUMENTS) throw new RangeError(`Custom FFmpeg export supports at most ${MAX_CUSTOM_ARGUMENTS} arguments.`);
-	const forbidden = new Set(['-i', '-y', '-n', '-progress', '-report']);
-	return Object.freeze(value.map((item, index) => {
-		const argument = String(item);
-		if (!argument || argument.length > MAX_CUSTOM_ARGUMENT_LENGTH || /[\u0000\r\n]/.test(argument)) {
-			throw new RangeError(`Custom FFmpeg argument ${index} is invalid.`);
-		}
-		if (forbidden.has(argument) || /^(?:https?|ftp|file|concat|crypto|data):/i.test(argument)) {
-			throw new RangeError(`Custom FFmpeg argument ${argument} is not allowed.`);
-		}
-		return argument;
-	}));
 }
 
 function normalizeExtension(value) {

@@ -214,6 +214,22 @@ void require_exact_render_source_roles(const invocation& job) {
 		}
 		return job;
 	}
+	if (job.kind == operation::media_ingest) {
+		if (job.sources.size() != 1 || job.sources.front().empty() || job.source_roles.front() != "original"
+			|| parsed.plan || parsed.plan_sha256 || parsed.temporary_output || parsed.destination_root
+			|| parsed.backend != "native-cpu" || !parsed.scratch_root || !parsed.decode_output
+			|| !parsed.maximum_output_bytes || *parsed.maximum_output_bytes > 4ULL * 1024 * 1024 * 1024
+			|| parsed.proxy_recipe || parsed.proxy_width || parsed.proxy_height
+			|| parsed.sequence_profile || parsed.sequence_rate_num || parsed.sequence_rate_den
+			|| !parsed.video_timing_assets.empty() || !parsed.video_timing_sha256.empty()
+			|| !parsed.video_timing_byte_lengths.empty()) {
+			throw admission_error("Legacy ingest requires one authenticated file and one bounded WebM scratch output.");
+		}
+		job.maximum_output_bytes = *parsed.maximum_output_bytes;
+		job.scratch_root = authenticate_directory(*parsed.scratch_root, "ingest scratch root");
+		job.decode_output = authenticate_new_direct_child(*parsed.decode_output, job.scratch_root, "ingest output");
+		return job;
+	}
 	if (!parsed.plan || !parsed.plan_sha256) {
 		throw admission_error("A native media job requires its canonical plan and SHA-256 identity.");
 	}

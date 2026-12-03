@@ -96,6 +96,7 @@ export async function createFixture(context) {
 			'read-selection-service.js', 'save-publication-mode.js', 'save-space.js', 'save-targets.js', 'validation.js', 'original-file-identity.ts', 'original-file-overwrite.ts', 'read-capability-helper-grant.ts',
 		].map(async (file) => [`desktop/${file}`, await readFile(new URL(`../../desktop/${file}`, import.meta.url), 'utf8')])),
 		['desktop/desktop-audio-codec-capability-contract.ts', 'export const capability = true;\n'],
+		['desktop/desktop-audio-codec-encode-rates.ts', 'export const encodeRates = true;\n'],
 		['desktop/desktop-audio-codec-operation-contract.ts', 'export const operation = true;\n'],
 		['desktop/desktop-audio-decode-formats.ts', 'export const importProfiles = true;\n'],
 		['desktop/desktop-video-codec-operation-contract.ts', 'export const videoOperation = true;\n'],

@@ -40,7 +40,7 @@ const SOURCE_DATE_EPOCH = 1786492800;
 const BOOST_ARCHIVE_SHA256 = '5c1d40cb8e19adbf740a4ec2da35b3e58f3f5804b1dce44deb53df72193cbc6c';
 const MEDIA_INPUTS = Object.freeze([
 	'CMakeLists.txt', 'CMakePresets.json', 'build/external-source-authentication.mjs',
-	'build/ffmpeg-9.0.1-configure.json', 'build/ffmpeg-9.0.1-external-sources.json',
+	'build/ffmpeg-9.0.1-configure.json', 'build/ffmpeg-9.0.1-external-sources.json', 'build/ffmpeg-aac-lc-he-v1.patch',
 	'build/media-build-commands.mjs', 'build/recipe-cli.mjs', 'build/recipe-driver.mjs',
 	'build/source-authentication.mjs', 'build/targets.json', 'build/windows-vpx.pc', 'build/windows-vpx-project.sh',
 	...FRAMESCAPER_MEDIA_HOST_BUILD_TARGETS.map(({ toolchainFile }) => toolchainFile),
@@ -118,7 +118,7 @@ test('all five media and OpenFX targets emit immutable closed dry-run recipes', 
 			'libvpx-configure', 'libvpx-build', 'libvpx-install',
 			...(target.id.startsWith('win-') ? ['libvpx-normalize-library', 'libvpx-normalize-pkg-config'] : []),
 			'svt-av1-configure', 'svt-av1-build', 'svt-av1-install', 'libopus-configure', 'libopus-build', 'libopus-install',
-			'ffmpeg-configure', 'ffmpeg-build', 'ffmpeg-install', 'host-configure', 'host-build',
+			'ffmpeg-restrict-aac', 'ffmpeg-configure', 'ffmpeg-build', 'ffmpeg-install', 'host-configure', 'host-build',
 			'host-install',
 		], SOURCE_DATE_EPOCH);
 		const configure = recipe.commands.find(({ phase }) => phase === 'ffmpeg-configure');

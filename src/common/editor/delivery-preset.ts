@@ -41,7 +41,7 @@ export const DELIVERY_PRESET_SETTINGS: Readonly<Record<DeliveryPresetKind, reado
 	]),
 	video: Object.freeze([
 		'size', 'fit', 'frameRate', 'backgroundColor',
-		'maximumWidth', 'maximumHeight', 'maximumFrameRate', 'quality', 'audioLayout', 'includeAudio',
+		'maximumWidth', 'maximumHeight', 'maximumFrameRate', 'quality', 'audioLayout', 'audioCodec', 'includeAudio',
 	]),
 });
 
@@ -110,6 +110,10 @@ export function validateDeliveryPreset(value: unknown): DeliveryPreset {
 		if (!DELIVERY_PRESET_SETTINGS[kind].includes(field)) {
 			throw new DeliveryPresetError(`Unknown ${kind} delivery setting: ${field}.`);
 		}
+	}
+	if (kind === 'video' && rawSettings.audioCodec !== undefined
+		&& (!['mp4', 'mov'].includes(format) || !['aac', 'ac3'].includes(String(rawSettings.audioCodec)))) {
+		throw new DeliveryPresetError('The selected video audio codec is unsupported for this container.');
 	}
 	if (kind === 'audio' && Object.hasOwn(rawSettings, 'binaural') && typeof rawSettings.binaural !== 'boolean') {
 		throw new DeliveryPresetError('The binaural delivery setting must be a boolean.');

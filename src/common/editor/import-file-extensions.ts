@@ -1,10 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+export const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
+	'.aa3': 'audio/x-oma', '.ac3': 'audio/ac3', '.aea': 'audio/x-aea', '.amr': 'audio/amr',
+	'.aptx': 'audio/aptx', '.aptx-hd': 'audio/aptx-hd', '.aptxhd': 'audio/aptx-hd',
+	'.at3': 'audio/atrac3', '.awb': 'audio/amr-wb', '.eac3': 'audio/eac3', '.ec3': 'audio/eac3',
+	'.g722': 'audio/g722', '.g723': 'audio/g723', '.g7231': 'audio/g723', '.g723_1': 'audio/g723',
+	'.g726': 'audio/g726-32', '.g726le': 'audio/aal2-g726-32', '.g729': 'audio/g729',
+	'.mlp': 'audio/vnd.dolby.mlp', '.mp1': 'audio/mpeg', '.mpa': 'audio/mpeg', '.oma': 'audio/x-oma',
+	'.omg': 'audio/x-oma', '.rco': 'audio/g723', '.tco': 'audio/g723',
+	'.thd': 'audio/vnd.dolby.mlp', '.truehd': 'audio/vnd.dolby.mlp',
+});
+
 /** Workspace import identities shared by core admission and UI choosers. */
 export const IMPORT_FILE_EXTENSIONS = Object.freeze([
-	'.aac', '.ac3', '.aif', '.aifc', '.aiff', '.amr', '.ape', '.au', '.bw64', '.bwf', '.dts', '.eac3', '.flac', '.iff',
-	'.m4a', '.m4v', '.mka', '.mov', '.mp1', '.mp2', '.mp3', '.mp4', '.oga', '.ogg', '.opus', '.paf', '.rf64',
-	'.sbc', '.sds', '.sf', '.snd', '.sph', '.spx', '.tta', '.voc', '.w64', '.wav', '.wave', '.wavpack', '.webm', '.wma', '.wv',
+	...Object.keys(LEGACY_AUDIO_IMPORT_FILE_TYPES),
+	'.aac', '.aif', '.aifc', '.aiff', '.ape', '.au', '.bw64', '.bwf', '.dts', '.dtshd', '.flac', '.iff',
+	'.m4a', '.m4v', '.mka', '.mov', '.mp2', '.mp3', '.mp4', '.oga', '.ogg', '.opus', '.paf', '.rf64',
+	'.sbc', '.sds', '.sf', '.snd', '.sph', '.spx', '.tta', '.voc', '.w64', '.wav', '.wave', '.wavpack', '.wb+', '.webm', '.wma', '.wv',
 	'.cue', '.txt', '.srt', '.vtt', '.mid', '.midi', '.gro', '.edl', '.otio', '.fcpxml', '.omf', '.omfi', '.aaf', '.adl', '.adl.zip',
 	'.ardour', '.scraft', '.scraftz',
 	'.ptx', '.ptf', '.pts', '.nhsx', '.rpp',

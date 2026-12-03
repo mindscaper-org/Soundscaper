@@ -13,6 +13,7 @@ import { workspaceSwitcherOptions } from './workspace-switcher-options.ts';
 import { workspaceErrorMessage } from './workspace-error-presentation.ts';
 import { WebFileLoadLimitError } from '../../web-file-limit-failure.ts';
 import { disposeBlenderWorkspaceSession } from './blender-workspace-menu.ts';
+import { cancelWorkspaceLegacyVideo } from './legacy-video-menu-action.ts';
 import { getLocaleDescriptor } from '../../../i18n/locales.js';
 import { rememberLocaleProjectHandoff } from '../../controller/document/locale-project-handoff.ts';
 
@@ -45,6 +46,7 @@ export function useAudioEditorWorkspaceLifecycle({
 		});
 		return () => {
 			disposeBlenderWorkspaceSession(controller);
+			cancelWorkspaceLegacyVideo(controller);
 			unsubscribe();
 			parityRuntime.dispose();
 			void controller.dispose();

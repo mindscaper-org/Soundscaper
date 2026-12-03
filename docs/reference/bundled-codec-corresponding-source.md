@@ -4,15 +4,15 @@ This archive is the preferred corresponding-source delivery for the standalone
 WebAssembly codec modules shipped by the same Soundscaper desktop release. It
 contains the exact reviewed upstream source archives, Soundscaper C wrappers,
 the in-tree WavPack source snapshot, build configuration and scripts, and the
-applicable license and notice files for FLAC, LAME, mpg123, Ogg Opus, TwoLAME,
-Ogg Vorbis, and WavPack. It contains no compiled codec module.
+applicable license and notice files for AC-3, AMR, FLAC, LAME, mpg123, Ogg
+Opus, TwoLAME, Ogg Vorbis, WavPack, and WMA. It contains no compiled codec module.
 
 `BUNDLE-MANIFEST.json` binds every file in this ZIP by byte length and SHA-256
 and records the exact shipped WebAssembly identity to which each codec's source
 corresponds. Each `src/common/editor/<codec>/source-manifest.json` records the
 upstream revision or release, archive digest, local changes, build switches,
-compiled-source closure, toolchain, and expected output digest. The mpg123
-source archive, detached signature, and pinned signing key are all included.
+compiled-source closure, toolchain, and expected output digest. The AC-3 and mpg123
+source archives, detached signatures, and pinned signing keys are included.
 The shared libogg archive is stored once.
 
 The local wrapper closure includes each continuous encoder's `stream_encode.h`
@@ -30,12 +30,14 @@ container is:
 emscripten/emsdk:3.1.64@sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5b2e68834c14dc1ba2b2962e125cc
 ```
 
-The mpg123 build also requires `gpg` so that its detached signature can be
+The AC-3 and mpg123 builds also require `gpg` so that its detached signature can be
 checked against the bundled key. From the extracted archive root, run:
 
 ```sh
 mkdir -p rebuilt
 export SOUNDSCAPER_CODEC_SOURCE_DIRECTORY="$PWD/upstream"
+node scripts/build-ac3-wasm.mjs --output rebuilt/ac3.wasm
+node scripts/build-amr-wasm.mjs --output rebuilt/amr.wasm
 node scripts/build-flac-wasm.mjs --output rebuilt/flac.wasm
 node scripts/build-lame-wasm.mjs --output rebuilt/lame.wasm
 node scripts/build-mpg123-wasm.mjs --output rebuilt/mpg123.wasm
@@ -43,9 +45,14 @@ node scripts/build-opus-wasm.mjs --output rebuilt/opus.wasm
 node scripts/build-twolame-wasm.mjs --output rebuilt/twolame.wasm
 node scripts/build-vorbis-wasm.mjs --output rebuilt/vorbis.wasm
 node scripts/build-wavpack-wasm.mjs --output rebuilt/wavpack.wasm
+node scripts/build-wma-wasm.mjs --output rebuilt/wma.wasm
 ```
 
-The first six scripts prefer the bundled `upstream/` files selected by
+The WMA recipe runs the pinned Docker image and uses GnuPG to verify the
+FFmpeg signature. It accepts the signed upstream inputs from the archive
+through `SOUNDSCAPER_CODEC_SOURCE_DIRECTORY`.
+
+The first eight scripts prefer the bundled `upstream/` files selected by
 `SOUNDSCAPER_CODEC_SOURCE_DIRECTORY`; every input is still checked against the
 source manifest's exact size/signature/digest policy. With the variable unset,
 the scripts retain their reviewed HTTPS acquisition path. WavPack is rebuilt

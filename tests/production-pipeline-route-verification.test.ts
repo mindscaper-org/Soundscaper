@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { access, readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { browserAudioCapabilities } from '../src/common/editor/browser-audio-export-capabilities.ts';
 
 import { BROWSER_EXPORT_BLOB_MAXIMUM_BYTES } from '../src/common/editor/browser-export-output.ts';
 import { SCAPE_WEB_CORE_BLOB_MAXIMUM_BYTES } from '../src/common/editor/scape-export-estimate.ts';
@@ -110,7 +111,7 @@ test('browser audio and video publication use the shared admission boundary', as
 	assert.match(audio, /prepareAudioExportBlob/u);
 	assert.match(audio, /admitAudioExportBlob/u);
 	assert.match(video, /prepareBrowserExportBlob/u);
-	assert.match(audioRuntime, /ffmpegAvailable: false/u);
+	assert.equal(browserAudioCapabilities(false).ffmpegAvailable, false);
 	assert.match(audioRuntime, /streamBrowserAudioEncodedResult/u);
 	assert.match(nativeVideo, /executeVideoKeyframeMediabunnyEncoder/u);
 	assert.doesNotMatch(audio, /new Blob\(\[encoded\.bytes\]/u);

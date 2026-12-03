@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { VideoExportMimeType } from '../../../../video-export-formats.ts';
 import { isVideoKeyframeExportPlanV7 } from '../../../../video-keyframe-export-plan-v7.ts';
 import { getVideoExportFormat } from '../../../../video-export.js';
 import { isVideoCanvasFit } from '../../../../video-canvas-fit.ts';
@@ -14,8 +15,9 @@ export interface VideoFormatDescriptor {
 	readonly audioEncoder: string;
 	readonly container: string;
 	readonly extension: string;
-	readonly id: 'mp4' | 'webm' | 'mov';
-	readonly mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
+	readonly id: 'mp4' | 'webm' | 'mov' | 'cineform';
+	readonly label: string;
+	readonly mimeType: VideoExportMimeType;
 	readonly pixelFormat: string;
 	readonly videoCodec: string;
 	readonly videoEncoder: string;
@@ -57,13 +59,14 @@ export function captureDirectVideoContract(
 		} else if (version !== CANONICAL_VIDEO_EXPORT_PLAN_VERSION
 			|| !Array.isArray(plan.inputs)) return null;
 		const descriptor = getVideoExportFormat(String(plan.format || '')) as VideoFormatDescriptor;
-		if ((descriptor.id !== 'mp4' && descriptor.id !== 'webm' && descriptor.id !== 'mov')
+		if ((descriptor.id !== 'mp4' && descriptor.id !== 'webm' && descriptor.id !== 'mov' && descriptor.id !== 'cineform')
 			|| plan.format !== descriptor.id
 			|| plan.container !== descriptor.container
 			|| plan.extension !== descriptor.extension
 			|| plan.mimeType !== descriptor.mimeType
 			|| !canonicalFileName(fileName, descriptor.extension)) return null;
 		if (version === CANONICAL_VIDEO_EXPORT_PLAN_VERSION) {
+			if (descriptor.id === 'cineform') return null;
 			if (!canonicalVideoGeometry(plan, descriptor)
 				|| !canonicalVideoInputs(plan, descriptor)) return null;
 		}

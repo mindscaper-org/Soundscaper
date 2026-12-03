@@ -4,6 +4,7 @@ import type { StreamedAudioImportSession } from './browser-streamed-audio-import
 import type { WavPackImportGroupDecoder } from './browser-streamed-wavpack-import.ts';
 import type { BrowserContainerAudioSample } from './browser-container-audio-decode.ts';
 
+import { HE_AAC_PACKET_FRAMES, exactHeAacAudioSpecificConfig } from './aac-export-profile.ts';
 import { initialAacSbrError } from './aac-initial-profile-error.ts';
 
 const MAXIMUM_READ_BYTES = 4 * 1024 * 1024;
@@ -27,6 +28,7 @@ export function openDesktopAacImportSession(
 	codec: WavPackImportGroupDecoder,
 	signal?: AbortSignal,
 	leadingFrames = 0,
+	packetFrames = AAC_PACKET_FRAMES,
 ): StreamedAudioImportSession {
 	signal?.throwIfAborted();
 	if (!canUseDesktopAacImport(file, geometry) || (leadingFrames !== 0 && leadingFrames !== AAC_PACKET_FRAMES)) {
@@ -52,7 +54,7 @@ export function openDesktopAacImportSession(
 			assertCurrent();
 			const decoded = await decodeAac(file, codec, (frames + AAC_PACKET_FRAMES * 2) * geometry.channelCount * 4, controller.signal);
 			assertCurrent();
-			assertPcmGeometry(decoded, geometry, frames, leadingFrames, AAC_PACKET_FRAMES);
+			assertPcmGeometry(decoded, geometry, frames, leadingFrames, packetFrames);
 			yield* pcmSamples(decoded.channels, geometry, frames, leadingFrames, assertCurrent);
 		},
 	});
@@ -65,7 +67,9 @@ export async function openDesktopAacImport(
 	signal?: AbortSignal, leadingFrames = 0,
 ): Promise<StreamedAudioImportSession> {
 	const mayExpand = config && canExpand(config, geometry, geometry.sampleRate * 2, geometry.channelCount);
-	if (!mayExpand) return openDesktopAacImportSession(file, geometry, codec, signal, leadingFrames);
+	if (!mayExpand) return openDesktopAacImportSession(file, geometry, codec, signal, leadingFrames,
+		exactHeAacAudioSpecificConfig(config?.description, geometry.sampleRate, geometry.channelCount)
+			? HE_AAC_PACKET_FRAMES : AAC_PACKET_FRAMES);
 	const requestedChannels = Math.max(2, geometry.channelCount);
 	const maximumOutputBytes = (Math.ceil(geometry.durationSeconds * geometry.sampleRate * 2) + 4096) * requestedChannels * 4;
 	const decoded = await decodeAac(file, codec, maximumOutputBytes, signal);

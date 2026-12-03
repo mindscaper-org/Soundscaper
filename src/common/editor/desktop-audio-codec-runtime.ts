@@ -1,15 +1,18 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isAmrFormat } from './amr/amr-profile.ts';
+import { isLegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 import { encodeDesktopAudioSettings } from './desktop-audio-encode-settings.ts';
 import { inspectEncodedAudioSampleRate } from './audio-file-metadata.js';
 /** Renderer adapter for the pathless, main-owned desktop audio codec bridge. */
 import {
 	DESKTOP_AUDIO_CODEC_FORMATS,
 	DESKTOP_AUDIO_CODEC_IPC_MAXIMUM_ACTIVE_INPUT_BYTES,
+	DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES,
 	normalizeDesktopAudioCodecRequest, normalizeDesktopAudioCodecResult,
 	type DesktopAudioCodecFormat, type DesktopAudioCodecRequest, type DesktopAudioCodecResult,
 } from '../../../desktop/desktop-audio-codec-operation-contract.ts';
-import { desktopAudioDecodeFormat, hasAdtsAudioSync, inspectDesktopCompandedWaveFormat, type DesktopAudioDecodeFormat } from '../../../desktop/desktop-audio-decode-formats.ts';
+import { identifyDesktopAudioInput } from './desktop-audio-input-format.ts';
 import {
 	normalizeDesktopAudioCodecCapabilityQuery, normalizeDesktopAudioCodecCapabilityResult, type DesktopAudioCodecCapabilityQuery,
 	type DesktopAudioCodecCapabilityResult, type DesktopAudioCodecCapabilityTuple,
@@ -32,6 +35,7 @@ import type { DesktopPcmStreamGeometry, PreparedDesktopPcmStream } from './deskt
 import type { DesktopAudioStreamCommandBridge } from './desktop-audio-stream-encoder.ts';
 import { DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER } from './desktop-main-audio-codec-runtime-marker.ts';
 import type { FileSizeWarningOptions } from './controller/shared/file-size-warning.ts';
+import type { StreamedAudioImportSession } from './browser-streamed-audio-import.ts';
 import type { EmbeddedExportChapter } from './export-embedded-chapters.ts';
 export interface DesktopAudioCodecRendererBridge {
 	capabilities(query: DesktopAudioCodecCapabilityQuery): unknown | Promise<unknown>;
@@ -50,7 +54,10 @@ export interface DesktopAudioCodecRuntimeSettings extends FileSizeWarningOptions
 	readonly metadata?: Readonly<Record<string, unknown>>;
 	readonly embeddedChapters?: readonly EmbeddedExportChapter[];
 	readonly compressionLevel?: number; readonly quality?: number; readonly bitRate?: number;
+	readonly bitRateMode?: string; readonly bitRatePreset?: number; readonly vbrQuality?: number;
+	readonly averageBitRate?: number; readonly vbrMode?: string;
 	readonly applyDither?: boolean;
+	readonly requireBundledAac?: boolean;
 	readonly maximumOutputBytes?: number; readonly maximumOutputChunkBytes?: number;
 	readonly signal?: AbortSignal;
 	readonly assertCurrent?: () => void; readonly onProgress?: (value: number) => void;
@@ -78,6 +85,7 @@ export interface DesktopAudioCodecRuntime {
 		file: Blob, format: string, sink: FfmpegOutputSink<Output>, settings?: DesktopAudioCodecRuntimeSettings,
 	): Promise<DesktopAudioCodecStreamResult<Output>>;
 	preparePcmStream(geometry: DesktopPcmStreamGeometry, format: string, settings?: DesktopAudioCodecRuntimeSettings): Promise<PreparedDesktopPcmStream | null>;
+	openWmaImport?(file: Blob, signal?: AbortSignal): Promise<StreamedAudioImportSession>;
 	decode(file: Blob | ArrayBuffer | ArrayBufferView,
 		settings?: DesktopAudioCodecRuntimeSettings): Promise<DesktopAudioCodecDecodedResult>;
 	encodeVideo(...arguments_: unknown[]): Promise<never>;
@@ -108,24 +116,14 @@ const FORMATS = new Set<string>(DESKTOP_AUDIO_CODEC_FORMATS);
 const ENCODE_SETTING_FIELDS = new Set<string>([
 	'format', 'backend', 'extension', 'mimeType', 'capabilities', 'sampleRate',
 	'inputChannelCount', 'channelCount', 'channelMapping',
+	'bitRateMode', 'bitRatePreset', 'vbrQuality', 'averageBitRate', 'vbrMode',
 	'sampleFormat', 'bitDepth', 'floatingPoint', 'dither', 'metadata', 'embeddedChapters',
-	'compressionLevel', 'quality', 'bitRate', 'applyDither', 'maximumOutputBytes',
+	'compressionLevel', 'quality', 'bitRate', 'applyDither', 'requireBundledAac', 'maximumOutputBytes',
 	'maximumOutputChunkBytes', 'signal', 'assertCurrent', 'onProgress', 'confirmFileSizeWarning',
 ]);
 const DECODE_SETTING_FIELDS = new Set<string>([
 	'format', 'sampleRate', 'channelCount', 'maximumOutputBytes', 'signal',
 ]);
-const MIME_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
-	'audio/flac': 'flac', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg-vorbis',
-	'audio/opus': 'opus', 'audio/wavpack': 'wavpack', 'audio/x-wavpack': 'wavpack',
-	'audio/mp4': 'aac-m4a', 'audio/aac': 'aac-m4a',
-	'audio/x-ms-wma': 'wma', 'audio/x-matroska': 'matroska', 'audio/matroska': 'matroska',
-});
-const EXTENSION_FORMATS: Readonly<Record<string, DesktopAudioDecodeFormat>> = Object.freeze({
-	flac: 'flac', mp3: 'mp3', ogg: 'ogg-vorbis', oga: 'ogg-vorbis', opus: 'opus',
-	wv: 'wavpack', wavpack: 'wavpack', mp2: 'mp2', aac: 'aac-m4a', m4a: 'aac-m4a', mp4: 'aac-m4a',
-	mka: 'matroska', wma: 'wma',
-});
 const DEFAULT_CAPABILITY_QUERY = createDesktopAudioCodecCapabilityQuery({ sampleRate: 48_000, channelCount: 2 });
 const CAPABILITIES = desktopAudioCodecMediaExportCapabilities(null, DEFAULT_CAPABILITY_QUERY);
 
@@ -170,6 +168,13 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
 			try {
 				assertFfmpegOutputReady(settings);
+				if (isLegacyAudioFileFormat(canonicalMediaExportFormat(formatValue))) {
+					const { streamBrowserAudioEncodedResult } = await import('./browser-audio-streamed-encode.ts');
+					const encoded = await encodeStagedWav(file, formatValue, settings);
+					if (!encoded.bytes) throw new Error('The bundled audio result is missing its byte view.');
+					streamOwnsFailure = true;
+					return await streamBrowserAudioEncodedResult({ ...encoded, bytes: encoded.bytes }, sink, settings);
+				}
 				const streamedRequest = bridge.stream ? await (await import('./desktop-audio-stream-request.ts')).buildDesktopAudioStreamRequest(file, desktopFormat(formatValue), settings, bridge.capabilities) : null;
 				if (streamedRequest) {
 					const encoder = await import('./desktop-audio-stream-encoder.ts'); assertActive(); streamOwnsFailure = true;
@@ -207,22 +212,45 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			assertActive();
 			const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
 			assertFfmpegOutputReady(settings);
-			if (!bridge.stream) return null;
+			if (!bridge.stream || isLegacyAudioFileFormat(canonicalMediaExportFormat(formatValue))) return null;
 			const { prepareDesktopPcmStream } = await import('./desktop-audio-pcm-stream.ts');
 			return await prepareDesktopPcmStream(geometry, desktopFormat(formatValue), settings, {
 				bridge: bridge.stream, queryCapability: bridge.capabilities, active, assertActive,
 				mintRequestId: () => mintRequestId(active),
 			});
 		},
+		...(bridge.stream ? {
+			async openWmaImport(file: Blob, signal?: AbortSignal): Promise<StreamedAudioImportSession> {
+				assertActive();
+				const { openDesktopWmaImport } = await import('./wma/wma-desktop-import.ts');
+				assertActive();
+				const controller = new AbortController();
+				const id = mintRequestId(active);
+				active.set(id, { cancel: reason => controller.abort(reason) });
+				try {
+					const operationSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+					const session = await openDesktopWmaImport(file, bridge.stream!, async () => {
+						const capability = await queryDesktopAudioCodecCapability(bridge.capabilities, {
+							operation: 'audio-decode', format: 'wma', sampleRate: 48_000, channelCount: 2,
+							settings: { sampleFormat: 'f32le' },
+						});
+						assertActive();
+						return capability.available && capability.provider === 'bundled';
+					}, operationSignal);
+					return Object.freeze({ ...session, dispose() { active.delete(id); session.dispose(); } });
+				} catch (error) { active.delete(id); throw error; }
+			},
+		} : {}),
 		async decode(file: Blob | ArrayBuffer | ArrayBufferView,
 			settingsValue: DesktopAudioCodecRuntimeSettings = {}): Promise<DesktopAudioCodecDecodedResult> {
 			assertActive();
 			const settings = settingsRecord(settingsValue, DECODE_SETTING_FIELDS, 'decode');
 			throwIfAborted(settings.signal);
 			const input = await boundedInputBytes(file, settings.signal);
-			const format = decodeFormat(file, input, settings.format);
-			const originalSampleRate = format === 'matroska' ? null : inspectEncodedAudioSampleRate(input);
-			const maximumOutputBytes = settings.maximumOutputBytes ?? Number.MAX_SAFE_INTEGER;
+			const format = identifyDesktopAudioInput(file, input, settings.format);
+			const originalSampleRate = format === 'matroska' || format === 'wma' || format === 'dts' || format === 'dtshd'
+				? null : inspectEncodedAudioSampleRate(input);
+			const maximumOutputBytes = desktopAudioOutputBound(format, settings.maximumOutputBytes);
 			const request = normalizeDesktopAudioCodecRequest({
 				operation: 'audio-decode', format, input, sampleRate: null, channelCount: null,
 				settings: { sampleFormat: 'f32le' }, maximumOutputBytes,
@@ -260,9 +288,20 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 		settingsValue: DesktopAudioCodecRuntimeSettings,
 	): Promise<DesktopAudioCodecEncodedResult> {
 		assertActive();
-		const format = desktopFormat(formatValue);
 		const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
 		throwIfAborted(settings.signal);
+		const canonical = canonicalMediaExportFormat(formatValue);
+		if (isLegacyAudioFileFormat(canonical)) {
+			const id = mintRequestId(active);
+			const abort = new AbortController();
+			active.set(id, { cancel: reason => abort.abort(reason) });
+			try {
+				const signal = settings.signal ? AbortSignal.any([settings.signal, abort.signal]) : abort.signal;
+				const { encodeBrowserAudioFileStreamed } = await import('./browser-audio-streamed-encode.ts');
+				return await encodeBrowserAudioFileStreamed(file, canonical, { ...settings, signal }, CAPABILITIES);
+			} finally { active.delete(id); }
+		}
+		const format = desktopFormat(canonical);
 		const { buildDesktopAudioStreamRequest, stagedDesktopWavPcm } = await import('./desktop-audio-stream-request.ts');
 		const streamedRequest = bridge.stream ? await buildDesktopAudioStreamRequest(file, format, settings, bridge.capabilities) : null;
 		if (streamedRequest) {
@@ -275,13 +314,13 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 		await assertCapability({
 			operation: 'audio-encode', format,
 			sampleRate: staged.media.sampleRate, channelCount: staged.media.channelCount,
-			settings: codecSettings as DesktopAudioCodecCapabilityTuple['settings'],
+			settings: codecSettings,
 		}, settings.signal);
 		const request = normalizeDesktopAudioCodecRequest({
 			operation: 'audio-encode', format, input: staged.input,
 			sampleRate: staged.media.sampleRate, channelCount: staged.media.channelCount,
 			settings: codecSettings,
-			maximumOutputBytes: settings.maximumOutputBytes ?? Number.MAX_SAFE_INTEGER,
+			maximumOutputBytes: desktopAudioOutputBound(format, settings.maximumOutputBytes),
 			requestId: mintRequestId(active),
 		});
 		const result = await executeRequest(request, settings.signal);
@@ -396,38 +435,10 @@ function ownedBytes(value: ArrayBuffer | ArrayBufferView): Uint8Array<ArrayBuffe
 	throw new TypeError('Expected a Blob, ArrayBuffer, or typed-array payload.');
 }
 
-function decodeFormat(file: Blob | ArrayBuffer | ArrayBufferView, bytes: Uint8Array,
-	explicit: unknown,
-): DesktopAudioDecodeFormat {
-	if (explicit !== undefined) return desktopAudioDecodeFormat(canonicalMediaExportFormat(explicit));
-	const fileName = file instanceof Blob && 'name' in file && typeof file.name === 'string' ? file.name : '';
-	const extension = /\.([A-Za-z0-9]+)$/u.exec(fileName)?.[1]?.toLowerCase();
-	const signature = signatureFormat(bytes);
-	if ((extension === 'ogg' || extension === 'oga') && signature === 'opus') return signature;
-	if (extension && EXTENSION_FORMATS[extension]) return EXTENSION_FORMATS[extension];
-	if (signature !== null) return signature;
-	const mimeType = file instanceof Blob ? file.type.split(';', 1)[0]?.trim().toLowerCase() : '';
-	if (mimeType && MIME_FORMATS[mimeType]) return MIME_FORMATS[mimeType];
-	throw new TypeError('The desktop audio runtime cannot determine the compressed input format.');
-}
-
-function signatureFormat(bytes: Uint8Array): DesktopAudioDecodeFormat | null {
-	const wave = inspectDesktopCompandedWaveFormat(bytes);
-	if (wave) return wave;
-	if (ascii(bytes, 0, 4) === 'fLaC') return 'flac';
-	if (ascii(bytes, 0, 4) === 'wvpk') return 'wavpack';
-	if (ascii(bytes, 0, 4) === 'OggS') {
-		if (containsAscii(bytes.subarray(0, Math.min(bytes.byteLength, 256)), 'OpusHead')) return 'opus';
-		return 'ogg-vorbis';
-	}
-	if (ascii(bytes, 0, 3) === 'ID3') return 'mp3';
-	if (bytes.byteLength >= 2 && bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0) {
-		const layer = (bytes[1]! >> 1) & 0x03;
-		if (layer === 2) return 'mp2';
-		if (layer === 1) return 'mp3';
-	}
-	if (ascii(bytes, 4, 4) === 'ftyp' || hasAdtsAudioSync(bytes)) return 'aac-m4a';
-	return null;
+function desktopAudioOutputBound(format: string, requested?: number): number {
+	const maximum = requested ?? Number.MAX_SAFE_INTEGER;
+	return format === 'ac3' || format === 'amr-wbplus-core' || isAmrFormat(format) || format === 'dts' || format === 'dtshd'
+		? Math.min(maximum, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES) : maximum;
 }
 
 function desktopFormat(value: unknown): DesktopAudioCodecFormat {
@@ -531,19 +542,4 @@ function abortError(): Error {
 	return typeof DOMException === 'function'
 		? new DOMException('The desktop audio operation was aborted.', 'AbortError')
 		: Object.assign(new Error('The desktop audio operation was aborted.'), { name: 'AbortError' });
-}
-
-function ascii(bytes: Uint8Array, offset: number, length: number): string {
-	if (offset + length > bytes.byteLength) return '';
-	let value = '';
-	for (let index = 0; index < length; index += 1) value += String.fromCharCode(bytes[offset + index]!);
-	return value;
-}
-
-function containsAscii(bytes: Uint8Array, expected: string): boolean {
-	const needle = new TextEncoder().encode(expected);
-	for (let offset = 0; offset <= bytes.byteLength - needle.byteLength; offset += 1) {
-		if (needle.every((value, index) => bytes[offset + index] === value)) return true;
-	}
-	return false;
 }

@@ -362,7 +362,7 @@ const DEFERRED_WEB_VCR_PANEL_ID = 'web-vcr'; export default function AudioEditor
 		handoffBlocked,
 		executeEdit,
 		fileService,
-		importInputRef,
+		importInputRef, importRoutedFiles,
 		installAvailable,
 		locale,
 		openDesktopFiles, openScapeReference, recentScapeFiles, openProjectFile: openChosenProjectFile,

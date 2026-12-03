@@ -21,6 +21,8 @@ export interface BoundedRegularFileReadOptions {
 	readonly allowEmpty?: boolean;
 	readonly failureMode?: 'preserve' | 'unavailable';
 	readonly openFile?: (path: string, flags: number) => Promise<BoundedRegularFileHandle>;
+	readonly range?: Readonly<{ offset: number; length: number; fileByteLength: number }>;
+	readonly signal?: AbortSignal;
 }
 
 export async function readBoundedRegularFile(
@@ -28,51 +30,65 @@ export async function readBoundedRegularFile(
 	maximumBytes: number,
 	options: BoundedRegularFileReadOptions = {},
 ): Promise<BoundedRegularFileResult> {
+	const { range, signal } = options;
 	if (typeof path !== 'string' || path.length < 1 || path.length > 4_096 || path.includes('\0')
 		|| !Number.isSafeInteger(maximumBytes) || maximumBytes < 1
 		|| options.allowEmpty !== undefined && typeof options.allowEmpty !== 'boolean'
 		|| options.failureMode !== undefined
 			&& options.failureMode !== 'preserve' && options.failureMode !== 'unavailable'
-		|| options.openFile !== undefined && typeof options.openFile !== 'function') {
+		|| options.openFile !== undefined && typeof options.openFile !== 'function'
+		|| range !== undefined && (!Number.isSafeInteger(range.offset) || range.offset < 0
+			|| !Number.isSafeInteger(range.length) || range.length < 1
+			|| !Number.isSafeInteger(range.fileByteLength) || range.fileByteLength > maximumBytes
+			|| range.length > range.fileByteLength - range.offset)) {
 		throw new TypeError('The bounded regular-file read request is invalid.');
 	}
 	const openFile = options.openFile ?? openRegularFile;
 	const preserveFailure = options.failureMode === 'preserve';
+	signal?.throwIfAborted();
 	let handle: BoundedRegularFileHandle;
 	try { handle = await openFile(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW); }
 	catch (error) {
+		signal?.throwIfAborted();
 		if (errorCode(error) === 'ENOENT') return unavailable('missing');
 		if (preserveFailure) throw error;
 		return unavailable('invalid');
 	}
 	try {
 		const metadata = await handle.stat();
+		signal?.throwIfAborted();
 		if (!metadata.isFile() || !Number.isSafeInteger(metadata.size) || metadata.size < 0) {
 			return unavailable('invalid');
 		}
 		if (metadata.size > maximumBytes) return unavailable('limit');
+		if (range && metadata.size !== range.fileByteLength) return unavailable('changed');
 		if (metadata.size < 1 && options.allowEmpty !== true) return unavailable('missing');
-		const bytes = new Uint8Array(metadata.size);
+		const bytes = new Uint8Array(range?.length ?? metadata.size);
+		const start = range?.offset ?? 0;
 		let offset = 0;
 		while (offset < bytes.byteLength) {
-			const read = await handle.read(bytes, offset, bytes.byteLength - offset, offset);
+			const read = await handle.read(bytes, offset, bytes.byteLength - offset, start + offset);
+			signal?.throwIfAborted();
 			if (!Number.isSafeInteger(read.bytesRead) || read.bytesRead < 1
 				|| read.bytesRead > bytes.byteLength - offset) break;
 			offset += read.bytesRead;
 		}
-		if (offset !== metadata.size) return unavailable(preserveFailure ? 'changed' : 'invalid');
+		if (offset !== bytes.byteLength) return unavailable(preserveFailure ? 'changed' : 'invalid');
 		const overflow = new Uint8Array(1);
 		const overflowRead = (await handle.read(overflow, 0, 1, metadata.size)).bytesRead;
+		signal?.throwIfAborted();
 		if (!Number.isSafeInteger(overflowRead) || overflowRead < 0 || overflowRead > 1) {
 			return unavailable(preserveFailure ? 'changed' : 'invalid');
 		}
 		if (overflowRead === 1) return unavailable('limit');
 		const finalMetadata = await handle.stat();
+		signal?.throwIfAborted();
 		if (!finalMetadata.isFile() || finalMetadata.size !== metadata.size) {
 			return unavailable(preserveFailure ? 'changed' : 'invalid');
 		}
 		return Object.freeze({ status: 'available', bytes });
 	} catch (error) {
+		signal?.throwIfAborted();
 		if (preserveFailure) throw error;
 		return unavailable('invalid');
 	} finally {

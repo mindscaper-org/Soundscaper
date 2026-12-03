@@ -192,6 +192,25 @@ container, audio, mapping, and metadata plans. Elementary-stream timestamps are
 derived from the exact rational frame rate, never a decimal approximation.
 Encoder selection and fallback reason are report items.
 
+Framescaper's **File > Export Video** dialog offers WMV 7 and WMV 8 for
+legacy ASF delivery in the browser and on desktop. The bundled worker encodes
+the same evaluated RGBA frames used by ordinary exports. It writes opaque
+BT.601 YUV420 video at even dimensions up to 1280 × 720 and 1–30 fps, with
+optional WMA Standard v2 mono or stereo audio at 44.1 or 48 kHz. WMA audio
+can add terminal padding at its block boundary. The export accepts up to one
+hour and 512 MiB of encoded output. The report names the actual encoder and
+video codec. The renderer's V13 graph admits the two ASF tuples, and the
+native V14/V15 render queue retains its own format registry.
+
+The same dialog offers H.261, H.263, H.263+, Sorenson Spark, MPEG-1 and MPEG-2
+program streams, baseline Motion JPEG in AVI, PAL DV, Motion JPEG 2000 in
+MOV, RealVideo RV10/RV20, and MPEG-4 Part 2 Visual in MP4. H.261 and baseline
+H.263 use CIF at 30000/1001 fps, and PAL DV uses 720 × 576 at 25 fps. The
+dialog supplies these geometries when the canvas uses automatic values.
+MPEG program streams carry MPEG Layer II audio. FLV and MPEG-4 Part 2 MP4
+carry AAC-LC. AVI, DV and Motion JPEG 2000 MOV carry signed 16-bit PCM.
+The elementary H.26x streams and RealMedia profiles carry picture only.
+
 Platform presets may describe 4K, HDR, 10-bit, hardware encode, mezzanine,
 alpha, or image sequences. A preset cannot add codec bytes or clear source,
 patent, notice, or provenance requirements. Required color, precision, HDR, or

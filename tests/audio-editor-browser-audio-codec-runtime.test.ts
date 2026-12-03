@@ -88,6 +88,38 @@ test('browser audio preflight accepts metadata for streamed encoding', async () 
 		bitRate: 192, metadata: { title: 'Written during packaging' },
 	});
 	await runtime.preflightEncodeFile('wav', { frameCount: 100 });
+	assert.equal(runtime.capabilities().formats['aac-m4a']?.available, false);
+	assert.equal(runtime.capabilities().formats['aac-adts']?.available, true);
+	await runtime.preflightEncodeFile('aac-adts', { frameCount: 1024, sampleRate: 44_100, bitRate: 96 });
+});
+
+test('browser audio preflight accepts custom matrices and rejects malformed programmatic mappings', async () => {
+	const runtime = createBrowserAudioCodecRuntime({ webCodecsAac: false });
+	const settings = { frameCount: 16, sampleRate: 8_000, inputChannelCount: 2 };
+	try {
+		await runtime.preflightEncodeFile('g711-alaw', {
+			...settings, channelMapping: [{ inputs: [{ channel: 1, gain: 0.5 }] }],
+		});
+		await assert.rejects(runtime.preflightEncodeFile('g711-alaw', {
+			...settings, channelMapping: 42,
+		}), /custom channel mapping/u);
+	} finally { runtime.dispose(); }
+});
+
+test('browser codec availability and preflight agree for desktop-only audio exports', async () => {
+	const runtime = createBrowserAudioCodecRuntime({ webCodecsAac: true });
+	try {
+		assert.equal(runtime.capabilities().formats['he-aac-m4a']?.available, false);
+		await assert.rejects(runtime.preflightEncodeFile('he-aac-m4a', { frameCount: 1 }), BrowserCodecRuntimeUnsupportedError);
+		assert.equal(runtime.capabilities().formats.wma?.available, true);
+		assert.equal(runtime.capabilities().formats.ac3?.available, true);
+		await runtime.preflightEncodeFile('ac3', { frameCount: 1 });
+		for (const format of ['amr-nb', 'amr-wb']) {
+			assert.equal(runtime.capabilities().formats[format]?.available, true, format);
+			await runtime.preflightEncodeFile(format, { inputChannelCount: 1, frameCount: 1 });
+		}
+		assert.equal(runtime.capabilities().formats['aac-m4a']?.available, true);
+	} finally { runtime.dispose(); }
 });
 
 test('browser audio runtime refuses custom FFmpeg but retains the lazy trim-media lease', async () => {

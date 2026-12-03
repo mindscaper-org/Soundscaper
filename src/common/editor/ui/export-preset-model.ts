@@ -72,6 +72,7 @@ const VIDEO_CANVAS_LIMIT_KEYS: Readonly<Record<string, string>> = Object.freeze(
 });
 
 const AUDIO_PRESET_DIALOG_DEFAULTS = Object.freeze({
+	telephonyG711: false,
 	loudnessNormalization: '', bitRatePreset: '2', vbrQuality: '2', averageBitRate: '192',
 	vbrMode: 'on', chapterSource: 'labels', embedLabelChapters: false,
 	embedChapters: undefined, embeddedChapterTrack: undefined,
@@ -81,7 +82,7 @@ const AUDIO_PRESET_DIALOG_DEFAULTS = Object.freeze({
 const VIDEO_PRESET_DIALOG_DEFAULTS = Object.freeze({
 	canvasWidth: '', canvasHeight: '', canvasFit: CANVAS_FIT_DEFAULT, canvasFrameRate: '',
 	canvasFrameRateExact: null,
-	canvasBackgroundColor: '', videoQuality: VIDEO_QUALITY_DEFAULT, videoAudioLayout: AUDIO_LAYOUT_DEFAULT,
+	canvasBackgroundColor: '', videoQuality: VIDEO_QUALITY_DEFAULT, videoAudioLayout: AUDIO_LAYOUT_DEFAULT, videoAudioCodec: 'aac',
 	canvasMaximumWidth: null, canvasMaximumHeight: null, canvasMaximumFrameRate: null, includeAudio: true,
 	deliveryTarget: '',
 });
@@ -113,6 +114,7 @@ export function presetSettingsFromDialog(
 		if (quality) result.quality = quality;
 		const audioLayout = statedVideoAudioLayout(settings);
 		if (audioLayout) result.audioLayout = audioLayout;
+		if (settings.videoAudioCodec === 'ac3' && ['video-mp4', 'video-mov'].includes(String(settings.format))) result.audioCodec = 'ac3';
 		if (settings.includeAudio === false) result.includeAudio = false;
 	}
 	return Object.freeze(result);
@@ -434,6 +436,10 @@ export function dialogSettingsFromPreset(
 		}
 		if (key === 'quality' && preset.kind === 'video') {
 			patch.videoQuality = String(value);
+			continue;
+		}
+		if (key === 'audioCodec') {
+			patch.videoAudioCodec = String(value);
 			continue;
 		}
 		if (key === 'audioLayout') {

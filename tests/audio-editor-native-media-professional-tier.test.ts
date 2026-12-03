@@ -124,11 +124,13 @@ test('the required professional baseline covers every named decode and encode ro
 	const ids = NATIVE_MEDIA_PROFESSIONAL_PROFILES.map((profile) => profile.id);
 
 	assert.deepEqual(ids.filter((id) => id.startsWith('decode-')), [
-		'decode-h264', 'decode-hevc', 'decode-vp9', 'decode-av1',
+		'decode-h261', 'decode-h262', 'decode-h263', 'decode-h264', 'decode-hevc', 'decode-vp9', 'decode-av1',
 		'decode-prores', 'decode-dnxhr',
 		'decode-png-sequence', 'decode-tiff-sequence', 'decode-openexr-sequence',
 	]);
 	assert.deepEqual(ids.filter((id) => id.startsWith('encode-')), [
+		'encode-h261', 'encode-h263', 'encode-h264',
+		'encode-mpeg2-video', 'encode-mpeg2-program', 'encode-mpeg2-transport',
 		'encode-mp4-h264', 'encode-hevc-main10-hdr10', 'encode-hevc-main10-sdr',
 		'encode-webm-vp8', 'encode-webm-vp9', 'encode-webm-vp9-alpha', 'encode-webm-av1',
 		'encode-mov-prores-proxy', 'encode-mov-prores-422-hq', 'encode-mov-prores-4444',

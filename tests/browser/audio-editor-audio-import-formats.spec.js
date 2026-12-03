@@ -25,8 +25,8 @@ test.describe('audio file import formats', () => {
 		const editor = await bootEditor(page, '/embed/en/');
 		await expect(editor.locator('[data-workspace-panel="project-bin"]')).toBeVisible();
 		const requiredExtensions = [
-			'.aac', '.aif', '.aifc', '.aiff', '.bw64', '.bwf', '.flac', '.m4a', '.mp2', '.mp3',
-			'.oga', '.ogg', '.opus', '.rf64', '.wav', '.wave', '.wavpack', '.wv',
+			'.aac', '.aif', '.aifc', '.aiff', '.bw64', '.bwf', '.eac3', '.flac', '.g722', '.m4a', '.mp2', '.mp3',
+			'.oga', '.ogg', '.oma', '.opus', '.rf64', '.wav', '.wave', '.wavpack', '.wv',
 		];
 		const projectBinChoosingFile = page.waitForEvent('filechooser');
 		await editor.getByText('Add audio to Project bin', { exact: true }).click();

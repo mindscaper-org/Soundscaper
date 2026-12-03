@@ -13,7 +13,7 @@ import { FRAMESCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
 
 const WORKFLOW = { timeout: 120_000 };
 
-for (const delivery of ['encoded-mov', 'webm-vp8', 'webm-vp9', 'webm-vp9-alpha', 'webm-av1']) {
+for (const delivery of ['encoded-mov', 'webm-vp8', 'webm-vp9', 'webm-vp9-alpha', 'webm-av1', 'h261', 'mpeg2-transport']) {
 	test(`renders an imported native image sequence through the pathless desktop decode bridge (${delivery})`, async ({ page }) => {
 		test.setTimeout(180_000);
 		const clientErrors = collectClientErrors(page);
@@ -88,6 +88,15 @@ for (const delivery of ['encoded-mov', 'webm-vp8', 'webm-vp9', 'webm-vp9-alpha',
 		expect(clientErrors).toEqual([]);
 	});
 }
+
+test('File opens the dedicated native legacy video picker', async ({ page }) => {
+	await installNativeImageSequenceFixture(page);
+	const editor = await bootEditor(page, '/framescaper/embed/en/');
+	await chooseCommandAction(page, editor, 'File', 'Import H.26x or MPEG-2 video', WORKFLOW);
+	await expect.poll(() => page.evaluate(() => globalThis.__nativeSequenceJourney.fileChoices))
+		.toEqual([{ purpose: 'legacy-video' }]);
+	await expect(editor).toHaveAttribute('data-clip-count', '0');
+});
 
 test('native image sequence picker cancellation returns to ready without reporting a completed import', async ({ page }) => {
 	await installNativeImageSequenceFixture(page, true);
@@ -173,6 +182,7 @@ async function installNativeImageSequenceFixture(page, cancelImageSelection = fa
 		const STAGE_ID = 'b'.repeat(40);
 		const journey = {
 			snapshots: 0,
+			fileChoices: [],
 			importOperations: [],
 			selectionReleases: 0,
 			sourceId: null,
@@ -380,6 +390,7 @@ async function installNativeImageSequenceFixture(page, cancelImageSelection = fa
 			enumerable: true,
 			value: Object.freeze({
 				v1: Object.freeze({
+					chooseFiles: async (choice) => { journey.fileChoices.push(choice); return []; },
 					getExternalFfmpegStatus: async () => ({
 						state: 'unconfigured',
 						location: null,

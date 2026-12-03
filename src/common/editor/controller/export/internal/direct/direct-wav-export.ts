@@ -2,8 +2,10 @@
 import type { FileSizeWarningOptions } from '../../../shared/file-size-warning.ts';
 
 import type { IxmlMetadataInput } from '../../../../ixml.ts';
+import { isFloatingPointExportSampleFormat } from '../../../../media-export.js';
 import type { RiffMarkerInput } from '../../../../riff-markers.ts';
 import { inspectWavLayout } from '../../../../wav.js';
+import type { WavPcmSampleFormat } from '../../../../wav-pcm-chunk-reader.ts';
 import { directAudioRenderStrategy } from './direct-audio-render-plan.ts';
 import {
 	DIRECT_PCM_MAXIMUM_FILE_BYTES,
@@ -20,7 +22,9 @@ const WAV_FILE_TYPES = Object.freeze([Object.freeze({
 	accept: Object.freeze({ 'audio/wav': Object.freeze(['.wav']) }),
 })]);
 
-type DirectWavSampleFormat = 'int16' | 'int20' | 'int24' | 'float32';
+const WAV_DEPTH_BY_SAMPLE_FORMAT = {
+	uint8: 8, int16: 16, int20: 20, int24: 24, int32: 32, float32: 32, float64: 64,
+} as const satisfies Record<WavPcmSampleFormat, number>;
 
 interface DirectWavEncoding {
 	readonly bitDepth?: unknown;
@@ -83,7 +87,7 @@ function directWavPlan(plan: DirectWavPlan): plan is DirectWavPlan & {
 	readonly outputFileBytesPerRender: number;
 	readonly outputs: readonly [Readonly<{ readonly fileName?: unknown }>];
 } {
-	const sampleFormat = canonicalWavSampleFormat(plan?.encoding);
+	const encoding = canonicalWavEncoding(plan?.encoding);
 	if (plan?.format !== 'wav'
 		|| plan.mimeType !== 'audio/wav'
 		|| plan.mode !== 'mix'
@@ -105,45 +109,33 @@ function directWavPlan(plan: DirectWavPlan): plan is DirectWavPlan & {
 		|| !isRecord(plan.metadata)
 		|| !Array.isArray(plan.markers)
 		|| !isOptionalRecord(plan.ixml)
-		|| sampleFormat === null
+		|| encoding === null
 		|| !Array.isArray(plan.outputs)
 		|| plan.outputs.length !== 1
 		|| typeof plan.outputs[0]?.fileName !== 'string'
 		|| !plan.outputs[0].fileName.toLowerCase().endsWith('.wav')
 		|| !Number.isSafeInteger(plan.outputFileBytesPerRender)
 		|| Number(plan.outputFileBytesPerRender) <= 0) return false;
-	return hasExactWavLayout(plan, sampleFormat);
+	return hasExactWavLayout(plan, encoding);
 }
 
-function canonicalWavSampleFormat(encoding: DirectWavEncoding | undefined): DirectWavSampleFormat | null {
+function canonicalWavEncoding(encoding: DirectWavEncoding | undefined) {
 	if (!isRecord(encoding)) return null;
-	if (encoding.sampleFormat === 'int16'
-		&& encoding.bitDepth === 16
-		&& encoding.floatingPoint === false) return 'int16';
-	if (encoding.sampleFormat === 'int20'
-		&& encoding.bitDepth === 20
-		&& encoding.floatingPoint === false) return 'int20';
-	if (encoding.sampleFormat === 'int24'
-		&& encoding.bitDepth === 24
-		&& encoding.floatingPoint === false) return 'int24';
-	if (encoding.sampleFormat === 'float32'
-		&& encoding.bitDepth === 32
-		&& encoding.floatingPoint === true) return 'float32';
-	return null;
+	const { sampleFormat } = encoding;
+	if (typeof sampleFormat !== 'string' || !Object.hasOwn(WAV_DEPTH_BY_SAMPLE_FORMAT, sampleFormat)) return null;
+	const bitDepth = WAV_DEPTH_BY_SAMPLE_FORMAT[sampleFormat as WavPcmSampleFormat];
+	const float = isFloatingPointExportSampleFormat(sampleFormat);
+	return encoding.bitDepth === bitDepth && encoding.floatingPoint === float ? { bitDepth, float } : null;
 }
 
-function hasExactWavLayout(plan: DirectWavPlan, sampleFormat: DirectWavSampleFormat): boolean {
+function hasExactWavLayout(plan: DirectWavPlan, encoding: NonNullable<ReturnType<typeof canonicalWavEncoding>>): boolean {
 	try {
-		const floatingPoint = sampleFormat === 'float32';
-		const bitDepth = sampleFormat === 'int16' ? 16 : sampleFormat === 'int20' ? 20
-			: sampleFormat === 'int24' ? 24 : 32;
 		const layout = inspectWavLayout({
+			...encoding,
 			container: 'auto',
 			sampleRate: plan.sampleRate,
 			channelCount: plan.channelCount,
 			totalFrames: plan.outputFrames,
-			bitDepth,
-			float: floatingPoint,
 			metadata: plan.metadata,
 			markers: plan.markers,
 			ixml: plan.ixml,

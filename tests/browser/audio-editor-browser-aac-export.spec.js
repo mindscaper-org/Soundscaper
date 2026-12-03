@@ -45,7 +45,7 @@ test.describe('browser-native AAC export', () => {
 
 		await importFiles(editor, [toneA]);
 		const exportDialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'AAC / M4A');
+		await chooseDropdown(page, exportDialog.getByRole('group', { name: 'Format', exact: true }), 'AAC');
 		await exportDialog.getByRole('button', { name: 'Export', exact: true }).click();
 
 		const download = exportDialog.locator('[data-export-download]');

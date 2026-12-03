@@ -2,6 +2,8 @@
 
 import { confirmFileSizeWarning } from './controller/shared/file-size-warning.ts';
 import type { BrowserAudioCodecRuntimeSettings } from './browser-audio-codec-runtime-settings.ts';
+import { isLegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
+import { isAmrFormat } from './amr/amr-profile.ts';
 
 /** Add container metadata after audio validation, retaining the staged file's owner. */
 export async function embedBrowserAudioChapters(
@@ -11,7 +13,8 @@ export async function embedBrowserAudioChapters(
 	sampleRate: number,
 	maximumOutputBytes: number,
 ): Promise<Blob> {
-	if (!settings.embeddedChapters?.length && !Object.keys(settings.metadata ?? {}).length) return blob;
+	if (format === 'wma' || format === 'ac3' || isLegacyAudioFileFormat(String(format)) || isAmrFormat(String(format))
+		|| (!settings.embeddedChapters?.length && !Object.keys(settings.metadata ?? {}).length)) return blob;
 	const assertCurrent = (): void => {
 		settings.signal?.throwIfAborted();
 		settings.assertCurrent?.();

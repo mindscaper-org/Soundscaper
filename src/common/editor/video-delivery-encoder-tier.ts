@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isWmvExportFormat, type WmvGeometry } from './wmv/wmv-profile.ts';
+import { assertBundledVideoAudio, assertBundledVideoGeometry, isBundledVideoDelivery } from './wmv/bundled-video-delivery.ts';
 /**
  * Choosing which encoder produces a delivery, once, where it can be reported.
  *
@@ -27,7 +29,7 @@ import {
 import { BROWSER_OPUS_WEB_CODECS_SAMPLE_RATE, browserWebCodecsAudioConfiguration } from './browser-webcodecs-audio-profile.ts';
 
 export interface VideoDeliveryEncoderDecision {
-	readonly tier: 'webcodecs' | 'ffmpeg';
+	readonly tier: 'webcodecs' | 'ffmpeg' | 'bundled-wmv' | 'bundled-legacy-video';
 	readonly codec: string | null;
 	readonly bitrate: number | null;
 	readonly hardwareAcceleration?: 'prefer-hardware';
@@ -83,9 +85,19 @@ export async function resolveVideoDeliveryEncoderTier(
 	encoder: unknown = (globalThis as Record<string, unknown>).VideoEncoder,
 	audioEncoder: unknown = (globalThis as Record<string, unknown>).AudioEncoder,
 ): Promise<VideoDeliveryEncoderDecision> {
-	if (request.format === 'mov') throw unavailable('MOV export requires desktop external FFmpeg.');
+	if (request.format === 'mov' || request.format === 'cineform') {
+		throw unavailable(`${getVideoExportFormat(request.format).label} export requires desktop external FFmpeg.`);
+	}
 	if (!request.eligible) {
 		throw unavailable('only a keyed frame delivery can use the browser-native encoder and muxer.');
+	}
+	if (isBundledVideoDelivery(request.format)) {
+		assertBundledVideoGeometry(request.format, request.canvas as WmvGeometry);
+		if (request.audio) assertBundledVideoAudio(request.format, request.audio);
+		return Object.freeze({
+			tier: isWmvExportFormat(request.format) ? 'bundled-wmv' : 'bundled-legacy-video',
+			codec: getVideoExportFormat(request.format).videoCodec, bitrate: null, reason: null,
+		});
 	}
 	if (typeof (globalThis as Record<string, unknown>).VideoFrame !== 'function') {
 		throw unavailable('this browser has no WebCodecs video frame.');

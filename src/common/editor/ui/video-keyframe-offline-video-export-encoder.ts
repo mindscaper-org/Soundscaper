@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { getVideoExportFormat, type VideoExportFormatId } from '../video-export-formats.ts';
+import { assertBundledVideoAudio, assertBundledVideoFrameCount, assertBundledVideoGeometry, isBundledVideoDelivery } from '../wmv/bundled-video-delivery.ts';
+import { admitVideoKeyframePictureExtent } from '../video-keyframe-encoder-admission.ts';
 import type { FileSizeWarningConfirmation } from '../controller/shared/file-size-warning.ts';
 import { FFMPEG_OUTPUT_STREAM_MAXIMUM_CHUNK_BYTES } from '../ffmpeg-output-stream.ts';
 import { admitVideoKeyframeAudioInput } from '../video-keyframe-audio-input.ts';
 import {
 	admitVideoKeyframeEncoderWorkload,
-	type VideoKeyframeEncoderFormat,
 	type VideoKeyframeEncoderWorkloadRequest,
 } from '../video-keyframe-encoder-stream.ts';
 import type { VideoKeyframeExportFrameSource } from '../video-keyframe-export-frame-source.ts';
@@ -29,7 +31,7 @@ export interface VideoKeyframeOfflineWebCodecsDecision {
 }
 
 export interface VideoKeyframeOfflineEncoderOptions {
-	readonly format: VideoKeyframeEncoderFormat;
+	readonly format: VideoExportFormatId;
 	readonly quality: VideoDeliveryQuality;
 	readonly webCodecs?: VideoKeyframeOfflineWebCodecsDecision;
 	readonly audioMix?: Blob;
@@ -69,7 +71,7 @@ export async function preflightVideoKeyframeOfflineEncoder(
 		...(request.webCodecs ? { videoEncoder: 'webcodecs' as const } : {}),
 		inputPath: '/framescaper-keyframes-preflight.rgba',
 		...(request.audioMix ? { audioInputPath: '/framescaper-keyframes-preflight.wav' } : {}),
-		outputPath: `/framescaper-keyframes-preflight.${request.format}`,
+		outputPath: `/framescaper-keyframes-preflight.${getVideoExportFormat(request.format).extension}`,
 	};
 	for (const key of [
 		'ringCapacityBytes', 'audioRingCapacityBytes', 'maximumWidth', 'maximumHeight',
@@ -77,7 +79,11 @@ export async function preflightVideoKeyframeOfflineEncoder(
 	] as const) {
 		if (request.encoderOptions[key] !== undefined) workload[key] = request.encoderOptions[key];
 	}
-	admitVideoKeyframeEncoderWorkload(workload as unknown as VideoKeyframeEncoderWorkloadRequest);
+	if (isBundledVideoDelivery(request.format)) {
+		assertBundledVideoGeometry(request.format, frameSource.canvas);
+		assertBundledVideoFrameCount(frameSource.frameCount, frameSource.canvas.frameRate);
+		admitVideoKeyframePictureExtent(frameSource, workload);
+	} else admitVideoKeyframeEncoderWorkload(workload as unknown as VideoKeyframeEncoderWorkloadRequest);
 	preflightOutputMaximum(
 		request.encoderOptions.maximumOutputBytes,
 		Number.MAX_SAFE_INTEGER,
@@ -95,6 +101,7 @@ export async function preflightVideoKeyframeOfflineEncoder(
 		signal: request.signal,
 		assertCurrent: request.assertCurrent, confirmFileSizeWarning: request.confirmFileSizeWarning,
 	});
+	if (isBundledVideoDelivery(request.format)) assertBundledVideoAudio(request.format, audio);
 	if (audio.sampleRate !== frameSource.sampleRate) {
 		throw new RangeError(
 			'Offline video float32 WAV sample rate must match the exact export project sample rate.',

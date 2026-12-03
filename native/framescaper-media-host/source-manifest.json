@@ -57,8 +57,8 @@
 	"sourceFiles": [
 		{
 			"path": "CMakeLists.txt",
-			"byteLength": 8783,
-			"sha256": "ae44aa1bc0b5605eb2a4ca4d920a836d311804e60b395b95c6356d7fb94d4f79"
+			"byteLength": 8813,
+			"sha256": "93cb1e4935272c0e21c08430da3908ad8157823af369e6169146e0a6e15b27ad"
 		},
 		{
 			"path": "CMakePresets.json",
@@ -67,8 +67,8 @@
 		},
 		{
 			"path": "THIRD_PARTY_NOTICES.md",
-			"byteLength": 14412,
-			"sha256": "774167f2dfd1de8e0b3f2049f89dc74eeb8fbd30fe6363c867325f1aff93b516"
+			"byteLength": 15003,
+			"sha256": "d5d674e7417bb49b2077c98f0cc7f92a0ef4a3f6192c6bc563b7e330bc6a2911"
 		},
 		{
 			"path": "build/external-source-authentication.mjs",
@@ -77,8 +77,8 @@
 		},
 		{
 			"path": "build/ffmpeg-9.0.1-configure.json",
-			"byteLength": 3223,
-			"sha256": "940f71199f9ee29e0017269ec1fd18a3c9ba3cef0612331a5f2603c6471ac72f"
+			"byteLength": 4707,
+			"sha256": "93926d3d5912698a3d2666c248228b842359ca0c6fe0bd68847ef334a1d1eab8"
 		},
 		{
 			"path": "build/ffmpeg-9.0.1-external-sources.json",
@@ -86,9 +86,14 @@
 			"sha256": "2ea98c720c3cb8946bc5102ecd1d808cfe1de43f5c3ff1d3122a1bbbb9fba825"
 		},
 		{
+			"path": "build/ffmpeg-aac-lc-he-v1.patch",
+			"byteLength": 44411,
+			"sha256": "af81813140ce9ce8d964d5576afa238c62df2421f6999d2c0d0bee85ae824712"
+		},
+		{
 			"path": "build/media-build-commands.mjs",
-			"byteLength": 20290,
-			"sha256": "7ba3f134cd3d1a9f8bee2e208e138f8d337a06e93b3d39250a37aec0d9a70137"
+			"byteLength": 21316,
+			"sha256": "d665f5646fd3f9266b1b66af6fd3bdaf3419e805a41fe943501d4ed447f433b0"
 		},
 		{
 			"path": "build/recipe-cli.mjs",
@@ -97,8 +102,8 @@
 		},
 		{
 			"path": "build/recipe-driver.mjs",
-			"byteLength": 22204,
-			"sha256": "85d22a909b79f342c96299ccf836c75c84c29a7360bab6a9bd5ea03b8aeefe05"
+			"byteLength": 22569,
+			"sha256": "edd765fb0d79a82e4170cb1026e1b2068489409bdc5b0a2dda1e9e030755979f"
 		},
 		{
 			"path": "build/source-authentication.mjs",
@@ -152,13 +157,13 @@
 		},
 		{
 			"path": "src/ffmpeg_decode_session.cpp",
-			"byteLength": 9182,
-			"sha256": "d648983715ab00651f8e93f4041ff553a2c5eac3509e271b98fd9b08e5bdf597"
+			"byteLength": 9322,
+			"sha256": "80758207175baaaaf8ae72bc0a6acc52a382da426fe3f5fba4c128d8ed88a589"
 		},
 		{
 			"path": "src/ffmpeg_decode_session.hpp",
-			"byteLength": 2238,
-			"sha256": "b886f6438cbabea29787e384d0c63a821b229b6c5575008b84a74ccdfeff9e6e"
+			"byteLength": 2308,
+			"sha256": "197f1362dbcf8dd167982affffe24486c0d5282f306421e3744a333599fe2f4e"
 		},
 		{
 			"path": "src/ffmpeg_decoded_frame_scaler.hpp",
@@ -172,8 +177,8 @@
 		},
 		{
 			"path": "src/ffmpeg_hardware_encode.cpp",
-			"byteLength": 19298,
-			"sha256": "7edc2b458aed80f453bd9259394246e25fe085df1ba005346a2d2102b25a62cf"
+			"byteLength": 19602,
+			"sha256": "a597731143ac1d48c11c0bf5359183636f1212fe29e94956ce9f4f190395d877"
 		},
 		{
 			"path": "src/ffmpeg_hardware_encode.hpp",
@@ -191,14 +196,34 @@
 			"sha256": "d4bf8e80d04704386ee3be692f7f0dd77a1c5d81a801dbd2c89001c2d37d945d"
 		},
 		{
+			"path": "src/ffmpeg_ingest_deinterlace.hpp",
+			"byteLength": 2814,
+			"sha256": "491170a14dbd0ce2cfb6697532d01760a07640b592c05cd0d0f9462878979453"
+		},
+		{
+			"path": "src/ffmpeg_legacy_ingest.cpp",
+			"byteLength": 17791,
+			"sha256": "7ff78b8ebc1f49b47ddc63c9be0c9371a0fe05cf3e9f5ba075fea565abb7d57a"
+		},
+		{
+			"path": "src/ffmpeg_legacy_ingest.hpp",
+			"byteLength": 233,
+			"sha256": "93348d37286d1cc90ab82ca758b8540015be248dc05e206da876986494b8146d"
+		},
+		{
 			"path": "src/ffmpeg_media_engine.cpp",
-			"byteLength": 25289,
-			"sha256": "844032d90fab3b9cd7dd164d2d2308e669eb1345656839e886ceee74880e8389"
+			"byteLength": 21396,
+			"sha256": "2a1ac19cd2a62382f9066341bd36cfbc2fc51649c00ef7bff41d9316e5101562"
 		},
 		{
 			"path": "src/ffmpeg_media_engine.hpp",
 			"byteLength": 1522,
 			"sha256": "6a58ca717363fa1c6130698169f19430d1c518199ac28623a27dde321fdaec93"
+		},
+		{
+			"path": "src/ffmpeg_media_output.hpp",
+			"byteLength": 4993,
+			"sha256": "485a05d07e2a73a1c8e28995ad399badc0bd9a8ac9f16a465836dea4f7e67650"
 		},
 		{
 			"path": "src/ffmpeg_professional_sequence_encode.cpp",
@@ -212,8 +237,8 @@
 		},
 		{
 			"path": "src/ffmpeg_selected_v20_adapter.cpp",
-			"byteLength": 26965,
-			"sha256": "160a3dd9c48b5523b3c8af0e7c5d929d1a9f2749ded03d01b33f3d9768da73ce"
+			"byteLength": 25071,
+			"sha256": "301eb201d440833bd234e6f49c86807474b8a913ba9abe125bfd6e1fa21102f0"
 		},
 		{
 			"path": "src/ffmpeg_selected_v20_adapter.hpp",
@@ -232,8 +257,8 @@
 		},
 		{
 			"path": "src/ffmpeg_simple_render.cpp",
-			"byteLength": 13263,
-			"sha256": "06e9b57abe7a7d180cefc77cf79bbca5cbc52550a25e743a8cf4b44671ac65cb"
+			"byteLength": 13479,
+			"sha256": "294375c1833bb2e11f3caec0866041dc4df4e5633aee03c7e90025a72620d64e"
 		},
 		{
 			"path": "src/ffmpeg_simple_render.hpp",
@@ -307,8 +332,8 @@
 		},
 		{
 			"path": "src/media_host.cpp",
-			"byteLength": 20477,
-			"sha256": "283edf4d7abea715012c3794b7c45aee1491d2ba0da12ec80c08ef034851ebc1"
+			"byteLength": 21581,
+			"sha256": "9239f814fb1ae07e070f966993990cf466bca030e9c7872404fa7a16cc826383"
 		},
 		{
 			"path": "src/media_host_arguments.cpp",
@@ -322,8 +347,8 @@
 		},
 		{
 			"path": "src/media_host_contract.hpp",
-			"byteLength": 1163,
-			"sha256": "ab191659b0e69751160842a7a8f095a640513cc1ad4b1a09027ba093e9b2d259"
+			"byteLength": 1195,
+			"sha256": "b730fe6235c9a966df4f857300d4e2edb75f1d467a15ac47f39994ad54476e90"
 		},
 		{
 			"path": "src/media_path_utf8.hpp",
@@ -332,8 +357,8 @@
 		},
 		{
 			"path": "src/media_plan.cpp",
-			"byteLength": 17575,
-			"sha256": "db9249f6f3bbaf5d95a9e88849c56f21e19cb63347c6160122d0f74f666f15cc"
+			"byteLength": 18911,
+			"sha256": "2b1af1006ad14f4a12ffe3e06477896f7b1e7ccba14050e98b2d7cc04e5e82a5"
 		},
 		{
 			"path": "src/media_plan.hpp",
@@ -467,8 +492,8 @@
 		},
 		{
 			"path": "tests/codec_closure_canary.cpp",
-			"byteLength": 4423,
-			"sha256": "9f66e168bbc20887373a1ff05d53f706a7212c1dfbc718b944da8047d49c027b"
+			"byteLength": 6147,
+			"sha256": "d9f0d587a97d96dff8eacb7829edc50859f13d5729b233dc7782196c50610bbd"
 		},
 		{
 			"path": "tests/decoded_frame_alpha_fixture.cpp",
@@ -487,13 +512,18 @@
 		},
 		{
 			"path": "tests/fixtures/README.md",
-			"byteLength": 1324,
-			"sha256": "901f6a1291035f384816a6a54537a25bcd86b7ebe7fedc674dc82e230761fb71"
+			"byteLength": 1727,
+			"sha256": "ba60cb3d880b58bdd548e4b1b2394bb5658e3f5ebd4629d34c0b1e11412e23be"
 		},
 		{
 			"path": "tests/fixtures/chrome-vp8-alpha-64x32-4frames.webm",
 			"byteLength": 683,
 			"sha256": "d19582e4725a9237052b816fe7928ca5b7eaf4941f24f12b139907ba7ba3c5c0"
+		},
+		{
+			"path": "tests/fixtures/interlaced-64x64-25fps-12frames.m2v.b64",
+			"byteLength": 1873,
+			"sha256": "6e216d3e71cc5fc87a07559cdc196afe35f5c71eb0966cca3266ee57949494b5"
 		},
 		{
 			"path": "tests/fixtures/keyed-alpha-1280x720-4fps-4frames.webm",

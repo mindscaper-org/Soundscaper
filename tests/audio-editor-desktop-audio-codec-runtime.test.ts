@@ -12,11 +12,12 @@ import {
 	type DesktopAudioCodecRendererBridge,
 } from '../src/common/editor/desktop-audio-codec-runtime.ts';
 import { createDesktopAudioCodecCapabilityQuery } from '../src/common/editor/desktop-audio-codec-capabilities.ts';
+import { nativeDolbyFixture } from './helpers/dolby-native-audio-fixture.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
 import { inspectEncodedAudioSampleRate } from '../src/common/editor/audio-file-metadata.js';
 import { decodeStandaloneAudioForImport } from '../src/common/editor/controller/import/internal/standalone-audio-import-decoder.ts';
 import {
-	createDesktopAudioCodecResult,
+	createDesktopAudioCodecResult, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES,
 	type DesktopAudioCodecFormat,
 	type DesktopAudioCodecRequest,
 } from '../desktop/desktop-audio-codec-operation-contract.ts';
@@ -26,14 +27,16 @@ import type { DesktopAudioDecodeFormat } from '../desktop/desktop-audio-decode-f
 const FORMAT_CASES = Object.freeze([
 	Object.freeze({ format: 'flac', settings: Object.freeze({ compressionLevel: 5 }), expected: Object.freeze({ compressionLevel: 5, bitDepth: 24 }) }),
 	Object.freeze({ format: 'mp3', settings: Object.freeze({ bitRate: 192 }), expected: Object.freeze({ bitrateKbps: 192 }) }),
+	Object.freeze({ format: 'mp3', settings: Object.freeze({ bitRateMode: 'variable', vbrQuality: 3 }), expected: Object.freeze({ vbrQuality: 3 }) }),
 	Object.freeze({ format: 'ogg-vorbis', settings: Object.freeze({ quality: 6 }), expected: Object.freeze({ quality: 6 }) }),
+	Object.freeze({ format: 'opus', settings: Object.freeze({ bitRate: 128 }), expected: Object.freeze({ bitrateKbps: 128, vbrMode: 1 }) }),
 	Object.freeze({
-		format: 'opus', settings: Object.freeze({ bitRate: 128 }),
-		expected: Object.freeze({ bitrateKbps: 128, vbrMode: 1 }),
+		format: 'opus', settings: Object.freeze({ bitRate: 128, vbrMode: 'constrained' }),
+		expected: Object.freeze({ bitrateKbps: 128, vbrMode: 2 }),
 	}),
 	Object.freeze({ format: 'wavpack', settings: Object.freeze({ compressionLevel: 2 }), expected: Object.freeze({ compressionLevel: 2 }) }),
 	Object.freeze({ format: 'mp2', settings: Object.freeze({ bitRate: 192 }), expected: Object.freeze({ bitrateKbps: 192 }) }),
-	Object.freeze({ format: 'aac-m4a', settings: Object.freeze({ bitRate: 192 }), expected: Object.freeze({ bitrateKbps: 192 }) }),
+	Object.freeze({ format: 'aac-m4a', settings: Object.freeze({ bitRate: 64 }), expected: Object.freeze({ bitrateKbps: 64 }) }),
 ] as const);
 
 test('load is fail-closed until main admits exact desktop audio tuples', async () => {
@@ -52,7 +55,7 @@ test('load is fail-closed until main admits exact desktop audio tuples', async (
 	await assert.rejects(() => runtime.load(), /disposed/iu);
 });
 
-test('all seven legacy encode calls stage interleaved f32le and map normalized settings', async () => {
+test('desktop encode calls stage interleaved f32le and map normalized settings', async () => {
 	const requests: DesktopAudioCodecRequest[] = [];
 	const capabilitySettings: unknown[] = [];
 	const executionBridge = successBridge((request) => {
@@ -92,6 +95,22 @@ test('all seven legacy encode calls stage interleaved f32le and map normalized s
 		assert.deepEqual(readF32(request.input), [0.25, -0.25, 0.5, -0.5]);
 	}
 	assert.deepEqual(capabilitySettings, FORMAT_CASES.map(({ expected }) => expected));
+});
+
+test('desktop standalone AC-3 open and export use the bounded codec bridge by default', async () => {
+	const requests: DesktopAudioCodecRequest[] = [];
+	const runtime = createDesktopAudioCodecRuntime(successBridge(request => {
+		requests.push(request);
+		return request.operation === 'audio-decode' ? new Uint8Array(8) : Uint8Array.of(1);
+	}));
+	const decoded = await runtime.decode(nativeDolbyFixture('ac3'));
+	assert.equal(decoded.originalSampleRate, 48_000);
+	const wav = encodeWav([Float32Array.of(0), Float32Array.of(0)], { sampleRate: 48_000, bitDepth: 32, float: true });
+	const encoded = await runtime.encode(wav, 'ac3');
+	assert.equal(encoded.extension, '.ac3');
+	assert.deepEqual(requests.map(({ format, maximumOutputBytes }) => [format, maximumOutputBytes]),
+		[['ac3', DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES], ['ac3', DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES]]);
+	runtime.dispose();
 });
 
 test('an unavailable exact tuple refuses before the operation bridge executes', async () => {
@@ -219,6 +238,7 @@ test('desktop decode refuses a file beyond the IPC budget before reading its bod
 test('decode infers all seven file formats and converts exact interleaved results to planar channels', async () => {
 	const formats: DesktopAudioDecodeFormat[] = [];
 	const runtime = createDesktopAudioCodecRuntime(successBridge((request) => {
+		assert.ok(request.operation === 'audio-decode');
 		formats.push(request.format);
 		return interleavedBytes([1, 10, 2, 20]);
 	}));
@@ -244,6 +264,7 @@ test('decode infers all seven file formats and converts exact interleaved result
 test('decode recognizes Opus content in a generically named Ogg container', async () => {
 	const formats: DesktopAudioDecodeFormat[] = [];
 	const runtime = createDesktopAudioCodecRuntime(successBridge((request) => {
+		assert.ok(request.operation === 'audio-decode');
 		formats.push(request.format);
 		return interleavedBytes([0, 0]);
 	}));

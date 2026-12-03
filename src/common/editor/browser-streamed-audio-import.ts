@@ -5,11 +5,15 @@ import type { BrowserContainerAudioSample } from './browser-container-audio-deco
 import type { WavPackImportGroupDecoder } from './browser-streamed-wavpack-import.ts';
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from './controller/shared/file-size-warning.ts';
 import { correctRifxAudioImportCodec } from './rifx-audio-import-codec.ts';
+import { isWmaImportCandidate } from './streamed-audio-import-file.ts';
 import { ChainedOpusAudioError } from './chained-opus-audio-error.ts';
+import type { LegacyAudioImportFormat } from './legacy-audio/legacy-audio-profile.ts';
 
 const MAXIMUM_CHANNELS = 32;
 const MAXIMUM_SAMPLE_FRAMES = 65_536;
 const MAXIMUM_CACHE_BYTES = 4 * 1024 * 1024;
+
+class NativeAacImportUnavailableError extends Error {}
 
 export interface StreamedAudioImportSession {
 	readonly sampleRate: number;
@@ -55,9 +59,10 @@ export async function prepareStreamedAudioImport(
 	options: Readonly<FileSizeWarningOptions & {
 		signal?: AbortSignal;
 		openSession?: (file: Blob, signal?: AbortSignal) => Promise<StreamedAudioImportSession>;
+		legacyAudio?: LegacyAudioImportFormat | null;
 		reviewedFallback?: boolean;
 		desktop?: boolean;
-		desktopCodec?: WavPackImportGroupDecoder;
+		desktopCodec?: WavPackImportGroupDecoder & { openWmaImport?(file: Blob, signal?: AbortSignal): Promise<StreamedAudioImportSession> };
 	}> = {},
 ): Promise<PreparedStreamedAudioImport> {
 	options.signal?.throwIfAborted();
@@ -67,6 +72,17 @@ export async function prepareStreamedAudioImport(
 	}
 	if (!options.desktop) await confirmFileSizeWarning(file.size, LARGE_AUDIO_FILE_BYTES, 'Compressed audio import', options);
 	const open = options.openSession ?? (async (blob: Blob, signal?: AbortSignal) => {
+		const legacyFormat = options.legacyAudio === undefined
+			? await (await import('./legacy-audio/legacy-audio-import-admission.ts')).inspectLegacyAudioImportFormat(blob, { desktop: options.desktop, signal })
+			: options.legacyAudio;
+		if (legacyFormat && legacyFormat !== 'aac') {
+			return (await import('./legacy-audio/legacy-audio-import.ts')).openLegacyAudioImport(blob, legacyFormat, signal);
+		}
+		if (isWmaImportCandidate(blob)) {
+			if (options.desktopCodec?.openWmaImport) return options.desktopCodec.openWmaImport(blob, signal);
+			const { openBrowserWmaImport } = await import('./wma/wma-browser-import.ts');
+			return openBrowserWmaImport(blob, signal);
+		}
 		let header = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
 		if (new TextDecoder().decode(header) === 'APETAGEX') {
 			const { leadingApeTagEnd } = await import('./ape-tag-location.ts');
@@ -77,7 +93,11 @@ export async function prepareStreamedAudioImport(
 			const { openStreamedWavPackImportSession } = await import('./browser-streamed-wavpack-import.ts');
 			return openStreamedWavPackImportSession(blob, signal, options.desktopCodec);
 		}
-		return openBrowserAudioImportSession(blob, signal, options.reviewedFallback !== false, options.desktopCodec);
+		try { return await openBrowserAudioImportSession(blob, signal, options.reviewedFallback !== false, options.desktopCodec); }
+		catch (error) {
+			if (legacyFormat !== 'aac' || !(error instanceof NativeAacImportUnavailableError)) throw error;
+			return (await import('./legacy-audio/legacy-audio-import.ts')).openLegacyAudioImport(blob, legacyFormat, signal);
+		}
 	});
 	const prepareLink = (blob: Blob, signal?: AbortSignal) => prepareStreamedAudioSession(blob, options.desktop === true, open, signal);
 	try { return await prepareLink(file, options.signal); }
@@ -306,6 +326,7 @@ async function openBrowserAudioImportSession(file: Blob, signal?: AbortSignal, r
 			durationSeconds: endTimestamp - Math.max(0, timelineOrigin) }) === true
 			&& await hasContinuousAudioPacketTimeline(new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true }), sampleRate, signal, 2048);
 		if (!utilityAac && !(layerII && !reviewedFallback && !streamedLayerII) && !nativeCanDecode) {
+			if (codec === 'aac') throw new NativeAacImportUnavailableError('This browser cannot incrementally decode the compressed audio track.');
 			if (!reviewedFallback && !streamedLayerII) throw new Error('This desktop browser cannot incrementally decode the compressed audio track.');
 			const { enableReviewedAudioImportDecoder } = await import('./browser-reviewed-streamed-audio-decoders.ts');
 			enableReviewedAudioImportDecoder(await track.getCodec());

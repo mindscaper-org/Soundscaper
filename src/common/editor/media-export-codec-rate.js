@@ -24,7 +24,7 @@ export const OPUS_VBR_MODES = Object.freeze(['off', 'on', 'constrained']);
 /**
  * Project normalized Opus settings onto the codec request. The payload takes the
  * VBR mode as its index in Audacity's own option order.
- * @returns {Readonly<Record<string, number>>}
+ * @returns {Readonly<{bitrateKbps: number, vbrMode: number}>}
  */
 export function opusCodecRateSettings(settings) {
 	const mode = OPUS_VBR_MODES.indexOf(String(settings.vbrMode ?? 'on'));
@@ -38,7 +38,7 @@ export function opusCodecRateSettings(settings) {
  * Project normalized MP3 settings onto the single strategy key that a codec
  * request carries. Every encoder — the bundled LAME payload, the desktop
  * provider and FFmpeg — names its strategy this way.
- * @returns {Readonly<Record<string, number>>}
+ * @returns {Readonly<{preset: number} | {vbrQuality: number} | {averageBitrateKbps: number} | {bitrateKbps: number}>}
  */
 export function mp3CodecRateSettings(settings) {
 	const mode = String(settings.bitRateMode ?? 'constant');

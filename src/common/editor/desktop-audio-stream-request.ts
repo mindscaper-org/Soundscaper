@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES, DESKTOP_AUDIO_CODEC_MAXIMUM_CHANNEL_COUNT, type DesktopAudioCodecFormat } from '../../../desktop/desktop-audio-codec-operation-contract.ts';
 import type { DesktopAudioCodecCapabilityTuple } from '../../../desktop/desktop-audio-codec-capability-contract.ts';
-import { applyMediaChannelMapping, createMediaExportCapabilities, normalizeMediaExportSettings } from './media-export.js';
+import { applyMediaChannelMapping } from './media-export.js';
 import { inspectWavBlobPcm, streamWavBlobPcm } from './wav-import.js';
 import { writeInterleavedFloat32Pcm } from './interleaved-float32-pcm.ts';
 import type { WavPcmDescriptor } from './wav-pcm-chunk-reader.ts';
@@ -9,20 +9,18 @@ import type { DesktopAudioCodecRuntimeSettings, NormalizedMediaSettings } from '
 import type { DesktopAudioStreamEncoderRequest } from './desktop-audio-stream-encoder.ts';
 import { queryDesktopAudioCodecCapability } from './desktop-audio-codec-capabilities.ts';
 import { LARGE_AUDIO_FILE_BYTES } from './large-audio-policy.ts';
-import { encodeDesktopAudioSettings } from './desktop-audio-encode-settings.ts';
-const capabilities = createMediaExportCapabilities();
+import { encodeDesktopAudioSettings, normalizeDesktopAudioEncoding } from './desktop-audio-encode-settings.ts';
 
 export async function buildDesktopAudioStreamRequest(file: Blob, format: DesktopAudioCodecFormat,
 	settings: DesktopAudioCodecRuntimeSettings,
 	queryCapability?: Parameters<typeof queryDesktopAudioCodecCapability>[0],
 ): Promise<DesktopAudioStreamEncoderRequest | null> {
 	const descriptor = await inspectWavBlobPcm(file, { signal: settings.signal }) as WavPcmDescriptor;
-	const media = normalizeMediaExportSettings(format, { ...settings, capabilities,
-		inputChannelCount: descriptor.channelCount, sampleRate: settings.sampleRate ?? descriptor.sampleRate }) as NormalizedMediaSettings;
+	const media = normalizeDesktopAudioEncoding(format, settings, descriptor);
 	if (descriptor.frameCount * media.channelCount * 4 <= DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES) return null;
 	const tuple: DesktopAudioCodecCapabilityTuple = { operation: 'audio-encode', format,
 		sampleRate: media.sampleRate, channelCount: media.channelCount,
-		settings: encodeDesktopAudioSettings(format, media) as DesktopAudioCodecCapabilityTuple['settings'] };
+		settings: encodeDesktopAudioSettings(format, media) };
 	if (queryCapability) {
 		const { provider } = await queryDesktopAudioCodecCapability(queryCapability, tuple);
 		if (provider !== 'bundled' && !(format === 'aac-m4a' && provider === 'operating-system')) return null;
@@ -33,10 +31,7 @@ export async function buildDesktopAudioStreamRequest(file: Blob, format: Desktop
 	const threshold = settings.maximumOutputBytes ?? LARGE_AUDIO_FILE_BYTES;
 	if (!Number.isSafeInteger(threshold) || threshold < 1) throw new RangeError('Desktop audio output warning threshold is invalid.');
 	const maximumOutputBytes = Math.max(threshold, descriptor.frameCount * media.channelCount * 8 + 16 * 1024 * 1024);
-	return { file, plan: { schemaVersion: 1, frameCount: descriptor.frameCount,
-		tuple: { operation: 'audio-encode', format, sampleRate: media.sampleRate, channelCount: media.channelCount,
-			settings: encodeDesktopAudioSettings(format, media) as DesktopAudioCodecCapabilityTuple['settings'] },
-		maximumOutputBytes }, channelMapping: media.channelMapping,
+	return { file, plan: { schemaVersion: 1, frameCount: descriptor.frameCount, tuple, maximumOutputBytes }, channelMapping: media.channelMapping,
 		extension: `.${media.extension}`, mimeType: media.mimeType, settings };
 }
 
@@ -49,12 +44,7 @@ export async function stagedDesktopWavPcm(file: Blob, format: DesktopAudioCodecF
 	if (settings.inputChannelCount !== undefined && settings.inputChannelCount !== descriptor.channelCount) {
 		throw new RangeError('The staged WAV channel count does not match the export settings.');
 	}
-	const media = normalizeMediaExportSettings(format, {
-		...settings,
-		capabilities,
-		inputChannelCount: descriptor.channelCount,
-		sampleRate: settings.sampleRate ?? descriptor.sampleRate,
-	}) as NormalizedMediaSettings;
+	const media = normalizeDesktopAudioEncoding(format, settings, descriptor);
 	// The closed broker has no metadata field; desktop compressed metadata is intentionally dropped.
 	if (media.sampleRate !== descriptor.sampleRate) {
 		throw unsupported(

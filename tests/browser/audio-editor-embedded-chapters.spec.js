@@ -54,7 +54,7 @@ test.describe('embedded audio chapters', () => {
 			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'MP3');
 			await expect(chapters).not.toBeChecked();
 			await chapters.check();
-			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'AAC / M4A');
+			await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'AAC');
 			await expect(chapters).toBeChecked();
 			await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Individual stems (split by tracks)');
 			await expect(chapters).toHaveCount(0);
@@ -99,7 +99,7 @@ test.describe('embedded audio chapters', () => {
 		});
 		test.skip(!supported, 'The browser does not support the exact AAC-LC export tuple.');
 		const dialog = await openExportDialog(page, editor);
-		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'AAC / M4A');
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'AAC');
 		await dialog.getByRole('checkbox', { name: 'Embed chapters', exact: true }).check();
 		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 		const download = dialog.locator('[data-export-download]');

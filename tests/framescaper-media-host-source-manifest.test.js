@@ -157,7 +157,7 @@ test('the C++20 contract fixture self-tests and rejects raw FFmpeg arguments', (
 		const capabilities = spawnSync(executable, ['--capabilities'], { encoding: 'utf8' });
 		assert.deepEqual(JSON.parse(capabilities.stdout), {
 			contractVersion: 1,
-			operations: ['probe-video-source', 'media-decode', 'media-encode', 'media-render', 'media-proxy'],
+			operations: ['probe-video-source', 'media-decode', 'media-encode', 'media-render', 'media-proxy', 'media-ingest'],
 			rawFfmpegArguments: false,
 			network: false,
 		});

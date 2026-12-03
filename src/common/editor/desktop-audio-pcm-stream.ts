@@ -2,10 +2,9 @@
 import { normalizeDesktopAudioStreamPlan } from '../../../desktop/desktop-audio-stream-contract.ts';
 import type { DesktopAudioCodecFormat } from '../../../desktop/desktop-audio-codec-operation-contract.ts';
 import type { DesktopAudioCodecCapabilityTuple } from '../../../desktop/desktop-audio-codec-capability-contract.ts';
-import { createMediaExportCapabilities, normalizeMediaExportSettings } from './media-export.js';
-import { encodeDesktopAudioSettings } from './desktop-audio-encode-settings.ts';
+import { encodeDesktopAudioSettings, normalizeDesktopAudioEncoding } from './desktop-audio-encode-settings.ts';
 import { queryDesktopAudioCodecCapability } from './desktop-audio-codec-capabilities.ts';
-import type { DesktopAudioCodecRuntimeSettings, NormalizedMediaSettings } from './desktop-audio-codec-runtime.ts';
+import type { DesktopAudioCodecRuntimeSettings } from './desktop-audio-codec-runtime.ts';
 import { encodeDesktopAudioStreamFile, encodeDesktopAudioStreamToSink, withDesktopAudioStreamOwnership,
 	type DesktopAudioStreamCommandBridge, type DesktopAudioStreamFileResult } from './desktop-audio-stream-encoder.ts';
 import { assertFfmpegOutputReady, type FfmpegOutputSink } from './ffmpeg-output-stream.ts';
@@ -33,14 +32,14 @@ export async function prepareDesktopPcmStream(geometry: DesktopPcmStreamGeometry
 	settings: DesktopAudioCodecRuntimeSettings, ports: PreparationPorts,
 ): Promise<PreparedDesktopPcmStream | null> {
 	assertFfmpegOutputReady(settings); ports.assertActive();
-	if (format === 'flac' || format === 'aac-m4a') return null;
+	const bundledAac = format === 'aac-m4a' && settings.requireBundledAac === true;
+	if (format === 'flac' || (format === 'aac-m4a' && !bundledAac)) return null;
 	if (!Number.isSafeInteger(geometry.frameCount) || geometry.frameCount < 1
 		|| !Number.isSafeInteger(geometry.channelCount) || geometry.channelCount < 1
 		|| !Number.isSafeInteger(geometry.sampleRate) || geometry.sampleRate < 1) {
 		throw new RangeError('Desktop PCM stream geometry is invalid.');
 	}
-	const media = normalizeMediaExportSettings(format, { ...settings, capabilities: createMediaExportCapabilities(),
-		inputChannelCount: geometry.channelCount, sampleRate: settings.sampleRate ?? geometry.sampleRate }) as NormalizedMediaSettings;
+	const media = normalizeDesktopAudioEncoding(format, settings, geometry);
 	if (media.sampleRate !== geometry.sampleRate || media.channelCount !== geometry.channelCount
 		|| (media.channelMapping as { mode?: unknown }).mode !== 'preserve'
 		|| (settings.inputChannelCount !== undefined && settings.inputChannelCount !== geometry.channelCount)) {
@@ -48,10 +47,10 @@ export async function prepareDesktopPcmStream(geometry: DesktopPcmStreamGeometry
 	}
 	const tuple: DesktopAudioCodecCapabilityTuple = { operation: 'audio-encode', format,
 		sampleRate: media.sampleRate, channelCount: media.channelCount,
-		settings: encodeDesktopAudioSettings(format, media) as DesktopAudioCodecCapabilityTuple['settings'] };
+		settings: encodeDesktopAudioSettings(format, media) };
 	const capability = await queryDesktopAudioCodecCapability(ports.queryCapability, tuple);
 	assertFfmpegOutputReady(settings); ports.assertActive();
-	if (!capability.available || capability.provider !== 'bundled') return null;
+	if (!capability.available || (capability.provider !== 'bundled' && !(bundledAac && capability.provider === 'operating-system'))) return null;
 	const threshold = settings.maximumOutputBytes ?? LARGE_AUDIO_FILE_BYTES;
 	if (!Number.isSafeInteger(threshold) || threshold < 1) throw new RangeError('Desktop audio output warning threshold is invalid.');
 	const plan = normalizeDesktopAudioStreamPlan({ schemaVersion: 1, frameCount: geometry.frameCount, tuple,

@@ -8,6 +8,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 
 #include <algorithm>
+#include <bit>
 #include <cerrno>
 #include <cstdint>
 #include <cmath>
@@ -21,6 +22,9 @@
 #include <vector>
 
 namespace {
+
+static_assert(std::endian::native == std::endian::little
+	&& sizeof(float) == 4u && std::numeric_limits<float>::is_iec559);
 
 enum class ReviewedCodec {
 	mp3,
@@ -86,6 +90,14 @@ bool readAll(int descriptor, uint8_t *bytes, size_t length)
 	return true;
 }
 
+bool finiteSamples(const float *samples, size_t count)
+{
+	for (size_t index = 0u; index < count; ++index) {
+		if (!std::isfinite(samples[index])) return false;
+	}
+	return true;
+}
+
 bool readExactFloatInput(
 	const char *path,
 	uint64_t expectedBytes,
@@ -98,22 +110,16 @@ bool readExactFloatInput(
 	const int descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
 	if (descriptor < 0) return false;
 	struct stat metadata{};
-	std::vector<uint8_t> bytes(static_cast<size_t>(expectedBytes));
-	const bool readInput = fstat(descriptor, &metadata) == 0 && S_ISREG(metadata.st_mode)
-		&& static_cast<uint64_t>(metadata.st_size) == expectedBytes
-		&& readAll(descriptor, bytes.data(), bytes.size());
-	const bool closed = close(descriptor) == 0;
-	if (!readInput || !closed) return false;
-	samples.resize(bytes.size() / sizeof(float));
-	for (size_t index = 0u; index < samples.size(); ++index) {
-		const size_t offset = index * sizeof(float);
-		const uint32_t bits = static_cast<uint32_t>(bytes[offset])
-			| static_cast<uint32_t>(bytes[offset + 1u]) << 8u
-			| static_cast<uint32_t>(bytes[offset + 2u]) << 16u
-			| static_cast<uint32_t>(bytes[offset + 3u]) << 24u;
-		std::memcpy(&samples[index], &bits, sizeof(float));
-		if (!std::isfinite(samples[index])) return false;
+	if (fstat(descriptor, &metadata) != 0 || !S_ISREG(metadata.st_mode)
+		|| static_cast<uint64_t>(metadata.st_size) != expectedBytes) {
+		close(descriptor);
+		return false;
 	}
+	samples.resize(static_cast<size_t>(expectedBytes) / sizeof(float));
+	const bool readInput = readAll(descriptor, reinterpret_cast<uint8_t *>(samples.data()),
+		static_cast<size_t>(expectedBytes));
+	const bool closed = close(descriptor) == 0;
+	if (!readInput || !closed || !finiteSamples(samples.data(), samples.size())) return false;
 	frameCount = samples.size() / 2u;
 	return frameCount > 0u;
 }
@@ -173,14 +179,6 @@ bool writeAll(int descriptor, const uint8_t *bytes, size_t length)
 	return true;
 }
 
-bool finiteSamples(const float *samples, size_t count)
-{
-	for (size_t index = 0u; index < count; ++index) {
-		if (!std::isfinite(samples[index])) return false;
-	}
-	return true;
-}
-
 bool exactAacM4aContainer(ExtAudioFileRef input)
 {
 	AudioFileID audioFile = nullptr;
@@ -216,10 +214,13 @@ soundscaper_pro_os_mp3_decode_result decodeOperatingSystemAudio(
 	if (openStatus != noErr || input == nullptr) {
 		return answer(SOUNDSCAPER_PRO_OS_CODEC_DECODE_FAILED, true);
 	}
+	bool ownsOutput = false;
 	auto finish = [&](soundscaper_pro_os_mp3_decode_result result, int output) {
 		ExtAudioFileDispose(input);
 		if (output >= 0) close(output);
-		if (result.status != SOUNDSCAPER_PRO_OS_CODEC_OK) std::remove(request->output_path_utf8);
+		if (ownsOutput && result.status != SOUNDSCAPER_PRO_OS_CODEC_OK) {
+			std::remove(request->output_path_utf8);
+		}
 		return result;
 	};
 
@@ -265,6 +266,7 @@ soundscaper_pro_os_mp3_decode_result decodeOperatingSystemAudio(
 	const int output = open(request->output_path_utf8,
 		O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR);
 	if (output < 0) return finish(answer(SOUNDSCAPER_PRO_OS_CODEC_IO_FAILED, true), -1);
+	ownsOutput = true;
 	constexpr UInt32 blockFrames = 4096u;
 	std::vector<float> samples(static_cast<size_t>(blockFrames) * channelCount);
 	uint64_t outputBytes = 0u;

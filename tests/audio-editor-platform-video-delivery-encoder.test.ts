@@ -17,6 +17,18 @@ const HOST_CAPABILITIES = {
 	formats: { mp4: { available: true, provider: 'external-ffmpeg', reason: null } },
 };
 
+test('WMV delivery selects the bundled tuple without WebCodecs or desktop FFmpeg', async () => {
+	for (const request of [{ ...REQUEST, format: 'wmv7' }, { ...REQUEST, format: 'wmv8' }]) {
+		const decision = await resolvePlatformVideoDeliveryEncoder({
+			isDesktop: true,
+			getDesktopVideoExportCapabilities() { throw new Error('WMV must not probe the external host.'); },
+		}, request);
+		assert.deepEqual(decision, {
+			tier: 'bundled-wmv', codec: request.format === 'wmv7' ? 'wmv1' : 'wmv2', bitrate: null, reason: null,
+		});
+	}
+});
+
 test('desktop prefers the exact WebCodecs hardware configuration without requiring FFmpeg', async () => {
 	const probes: Readonly<Record<string, unknown>>[] = [];
 	await withEncoder(async (config) => { probes.push(config); return { supported: true }; }, async () => {

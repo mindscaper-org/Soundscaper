@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { mediaExportDefaultBitRate } from '../../media-export.js';
+import type { WavBitDepth } from '../../wav.js';
 import type { BextMetadataInput } from '../../broadcast-wave.ts';
 import { readEmbedChapters, readEmbeddedChapterTrack, type EmbeddedChapterTrack } from '../../export-chapter-track.ts';
 import { isEarLayout, type EarLayout } from '../../ear/layouts.ts';
@@ -7,6 +9,9 @@ import {
 	type LoudnessNormalizationTarget,
 	normalizeLoudnessNormalizationTarget,
 } from '../../loudness-normalization.ts';
+
+import { amrProfile, isAmrFormat } from '../../amr/amr-profile.ts';
+import { LEGACY_AUDIO_FILE_FORMATS, isLegacyAudioFileFormat, legacyAudioFileDefaultRate } from '../../legacy-audio/legacy-audio-export.ts';
 
 export const EDITOR_EXPORT_FORMATS = Object.freeze([
 	'wav',
@@ -20,6 +25,12 @@ export const EDITOR_EXPORT_FORMATS = Object.freeze([
 	'wavpack',
 	'mp2',
 	'aac-m4a',
+	'he-aac-m4a',
+	'ac3',
+	'amr-nb',
+	'amr-wb',
+	'wma',
+	...LEGACY_AUDIO_FILE_FORMATS,
 	'custom-ffmpeg',
 ] as const);
 
@@ -37,7 +48,7 @@ export interface EditorExportSettings {
 	readonly chapterSource: 'labels' | 'markers';
 	readonly range: 'project' | 'selection' | 'loop' | EditorExportFrameRange;
 	readonly format: EditorExportFormat;
-	readonly bitDepth: 16 | 20 | 24 | 32;
+	readonly bitDepth: WavBitDepth;
 	readonly sampleFormat: unknown;
 	readonly dither: unknown;
 	readonly bitRate: number | undefined;
@@ -83,11 +94,16 @@ export function normalizeEditorExportSettings(
 	projectMetadata: unknown = {},
 ): Readonly<EditorExportSettings> {
 	const format = isExportFormat(value.format) ? value.format : 'wav';
-	const defaultBitRate = format === 'opus' ? 160 : format === 'mp2' ? 256 : 192;
+	const amr = isAmrFormat(format) ? amrProfile(format) : null;
+	const legacy = isLegacyAudioFileFormat(format) ? format : null;
+	const defaultBitRate = mediaExportDefaultBitRate(format);
 	const requestedBitDepth = Number(value.bitDepth);
 	const bitDepth = requestedBitDepth === 16 || requestedBitDepth === 20 || requestedBitDepth === 32
+		|| format === 'wav' && (requestedBitDepth === 8 || requestedBitDepth === 64)
 		? requestedBitDepth
 		: 24;
+	const floatingPoint = bitDepth === 64 || bitDepth === 32 && (format !== 'wav' || value.floatingPoint !== false);
+	const sampleFormat = value.sampleFormat || (bitDepth === 8 ? 'uint8' : floatingPoint ? `float${bitDepth}` : `int${bitDepth}`);
 	const quality = numberOrDefault(value.quality, 5);
 	const compressionLevel = numberOrDefault(value.compressionLevel, format === 'flac' ? 5 : 2);
 	const embedChapters = readEmbedChapters(value.embedChapters);
@@ -100,9 +116,10 @@ export function normalizeEditorExportSettings(
 		range: normalizeExportRange(value.range),
 		format,
 		bitDepth,
-		sampleFormat: value.sampleFormat || (bitDepth === 32 ? 'float32' : `int${bitDepth}`),
+		sampleFormat,
 		dither: value.dither ?? 'none',
-		bitRate: isBitRateFormat(format) ? Number(value.bitRate) || defaultBitRate : undefined,
+		bitRate: legacy ? (value.bitRate == null ? defaultBitRate : Number(value.bitRate))
+			: defaultBitRate ? Number(value.bitRate) || defaultBitRate : undefined,
 		...(format === 'mp3' ? {
 			bitRateMode: typeof value.bitRateMode === 'string' && value.bitRateMode
 				? value.bitRateMode
@@ -117,9 +134,9 @@ export function normalizeEditorExportSettings(
 		quality: format === 'ogg-vorbis' ? quality : undefined,
 		compressionLevel: format === 'flac' || format === 'wavpack' ? compressionLevel : undefined,
 		sampleRate: value.sampleRate == null || value.sampleRate === ''
-			? projectSampleRate
+			? amr?.sampleRates[0] ?? (legacy ? legacyAudioFileDefaultRate(legacy, projectSampleRate) : projectSampleRate)
 			: Number(value.sampleRate),
-		channelMapping: value.channelMapping || 'preserve',
+		channelMapping: value.channelMapping || (amr ? 'mono' : legacy ? undefined : 'preserve'),
 		metadata: value.metadata || projectMetadata,
 		...((format === 'bwf' || format === 'bw64') ? {
 			bext: value.bext as BextMetadataInput | null | undefined,
@@ -145,10 +162,6 @@ export function normalizeEditorExportSettings(
 
 function isExportFormat(value: unknown): value is EditorExportFormat {
 	return typeof value === 'string' && (EDITOR_EXPORT_FORMATS as readonly string[]).includes(value);
-}
-
-function isBitRateFormat(format: EditorExportFormat): boolean {
-	return format === 'mp3' || format === 'opus' || format === 'mp2' || format === 'aac-m4a';
 }
 
 function numberOrDefault(value: unknown, fallback: number): number {

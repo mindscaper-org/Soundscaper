@@ -7,9 +7,9 @@ import { isAbsolute } from 'node:path';
 import { bundledAudioCodecProviderIdentity } from './bundled-audio-codec-identity.ts';
 import type { DesktopCodecTarget } from '../src/common/editor/desktop-codec-provider-catalog.js';
 
-export const BUNDLED_AUDIO_CODEC_IDS = Object.freeze([
-	'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack',
-] as const);
+import { BUNDLED_AUDIO_CODEC_FILES, BUNDLED_AUDIO_CODEC_IDS } from './bundled-audio-codec-inventory.js';
+
+export { BUNDLED_AUDIO_CODEC_IDS };
 export type BundledAudioCodecId = typeof BUNDLED_AUDIO_CODEC_IDS[number];
 
 export interface BundledAudioCodecDependencyIdentity {
@@ -49,93 +49,15 @@ const CONFIGURATION_FIELDS = Object.freeze([
 	'contractVersion', 'target', 'codec', 'runtimeRoot', 'moduleBytes', 'moduleSha256',
 	'dependencies', 'wasmBytes', 'wasmSha256',
 ]);
-const COMMON_DEPENDENCIES = Object.freeze([
-	'desktop/bundled-audio-codec-identity.js',
-	'desktop/bundled-audio-codec-helper-configuration.js',
-	'desktop/desktop-audio-codec-capability-contract.js',
-	'desktop/desktop-audio-codec-operation-contract.js',
-	'desktop/desktop-audio-decode-formats.js',
-	'src/common/editor/desktop-codec-provider-catalog.js',
-	'desktop/audio-codec-stream-helper.js',
-	'desktop/desktop-audio-stream-contract.js',
-	'desktop/bundled-flac-stream.js',
-	'desktop/bundled-mpeg-audio-stream.js',
-	'src/common/editor/ogg-page-crc.js',
-	'desktop/bundled-opus-stream.js',
-	'desktop/bundled-vorbis-stream.js',
-	'desktop/bundled-wavpack-stream.js',
-	'src/common/editor/browser-dedicated-audio-codec.js',
-	'src/common/editor/browser-dedicated-audio-profiles.js',
-	'src/common/editor/browser-dedicated-audio-output-validation.js',
-	'src/common/editor/dedicated-audio-encode-session.js',
-	'src/common/editor/large-audio-policy.js',
-	'src/common/editor/wavpack-float32-chunk-layout.js',
-	'desktop/authenticated-bundled-audio-codec-runtime-loader.js',
-	'desktop/bundled-audio-codec-runtime-support.js',
-]);
-const DIRECT_WASM_DEPENDENCIES = Object.freeze([
-	'desktop/direct-bundled-audio-codec-wasm.js',
-	'desktop/finite-float32-pcm.js',
-]);
-const CODECS: Readonly<Record<BundledAudioCodecId, Readonly<BundledAudioCodecSpec>>> = Object.freeze({
-	flac: Object.freeze({
-		moduleFile: 'desktop/bundled-flac-audio-codec-runtime.js',
-		wasmFile: 'src/common/editor/flac/flac.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
-		loaderName: 'loadBundledFlacAudioCodecRuntime',
-		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('flac', target).id,
-	}),
-	lame: Object.freeze({
-		moduleFile: 'desktop/bundled-lame-audio-codec-runtime.js',
-		wasmFile: 'src/common/editor/lame/lame.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
-		loaderName: 'loadBundledLameAudioCodecRuntime',
-		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('lame', target).id,
-	}),
-	mpg123: Object.freeze({
-		moduleFile: 'desktop/bundled-mpg123-audio-codec-runtime.js',
-		wasmFile: 'src/common/editor/mpg123/mpg123.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
-		loaderName: 'loadBundledMpg123AudioCodecRuntime',
-		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('mpg123', target).id,
-	}),
-	opus: Object.freeze({
-		moduleFile: 'desktop/bundled-opus-audio-codec-runtime.js',
-		wasmFile: 'src/common/editor/opus/opus.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
-		loaderName: 'loadBundledOpusAudioCodecRuntime',
-		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('opus', target).id,
-	}),
-	twolame: Object.freeze({
-		moduleFile: 'desktop/bundled-twolame-audio-codec-runtime.js',
-		wasmFile: 'src/common/editor/twolame/twolame.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
-		loaderName: 'loadBundledTwolameAudioCodecRuntime',
-		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('twolame', target).id,
-	}),
-	vorbis: Object.freeze({
-		moduleFile: 'desktop/bundled-vorbis-audio-codec-runtime.js',
-		wasmFile: 'src/common/editor/vorbis/vorbis.wasm',
-		dependencies: Object.freeze([...COMMON_DEPENDENCIES, ...DIRECT_WASM_DEPENDENCIES].sort()),
-		loaderName: 'loadBundledVorbisAudioCodecRuntime',
-		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('vorbis', target).id,
-	}),
-	wavpack: Object.freeze({
-		moduleFile: 'desktop/bundled-wavpack-audio-codec-runtime.js',
-		wasmFile: 'src/common/editor/wavpack/wavpack.wasm',
-		dependencies: Object.freeze([
-			...COMMON_DEPENDENCIES,
-			'src/common/editor/desktop-wavpack-codec-profile.js',
-			'src/common/editor/wavpack/pcm.js',
-			'src/common/editor/wavpack/runtime.js',
-		].sort()),
-		loaderName: 'loadBundledWavPackAudioCodecRuntime',
-		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity('wavpack', target).id,
-	}),
-});
+const CODECS = new Map(BUNDLED_AUDIO_CODEC_IDS.map(codec => {
+	const { moduleFile, wasmFile, loaderName, dependencies } = BUNDLED_AUDIO_CODEC_FILES[codec];
+	return [codec, Object.freeze({ moduleFile, wasmFile, loaderName, dependencies,
+		providerId: (target: DesktopCodecTarget) => bundledAudioCodecProviderIdentity(codec, target).id,
+	})] as const;
+}));
 
 export function bundledAudioCodecSpec(codec: BundledAudioCodecId): Readonly<BundledAudioCodecSpec> {
-	return CODECS[codec];
+	return CODECS.get(codec)!;
 }
 
 export function normalizeBundledAudioCodecHelperConfiguration(
@@ -152,7 +74,7 @@ export function normalizeBundledAudioCodecHelperConfiguration(
 		runtimeRoot: absolutePath(record.runtimeRoot, 'runtime root'),
 		moduleBytes: integer(record.moduleBytes, 1, MAXIMUM_MODULE_BYTES, 'module byte length'),
 		moduleSha256: sha256(record.moduleSha256, 'module'),
-		dependencies: dependencyDescriptors(record.dependencies, CODECS[codec].dependencies),
+		dependencies: dependencyDescriptors(record.dependencies, BUNDLED_AUDIO_CODEC_FILES[codec].dependencies),
 		wasmBytes: integer(record.wasmBytes, 8, MAXIMUM_MODULE_BYTES, 'wasm byte length'),
 		wasmSha256: sha256(record.wasmSha256, 'wasm'),
 	});

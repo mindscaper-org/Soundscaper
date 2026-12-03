@@ -13,8 +13,10 @@ import {
 } from './desktop-audio-codec-operation-contract.ts';
 import { DESKTOP_AUDIO_DECODE_ONLY_FORMATS, type DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
 
+import { amrProfile, isAmrFormat } from '../src/common/editor/amr/amr-profile.ts';
+
 export const DESKTOP_AUDIO_CODEC_CAPABILITY_SCHEMA_VERSION = 2 as const;
-export const DESKTOP_AUDIO_CODEC_CAPABILITY_QUERY_LIMIT = 14;
+export const DESKTOP_AUDIO_CODEC_CAPABILITY_QUERY_LIMIT = 2 * DESKTOP_AUDIO_CODEC_FORMATS.length;
 
 export type DesktopAudioCodecCapabilityProvider =
 	| 'bundled'
@@ -135,14 +137,14 @@ function normalizeTuple(value: unknown): DesktopAudioCodecCapabilityTuple {
 	let settings: DesktopAudioCodecCapabilitySettings;
 	try {
 		settings = normalizeCapabilitySettings(
-			record.operation, record.format as DesktopAudioDecodeFormat, record.settings,
+			record.operation, record.format as DesktopAudioCodecFormat | DesktopAudioDecodeFormat, record.settings,
 		);
 	} catch {
 		throw new TypeError('The desktop audio codec capability tuple settings are unsupported.');
 	}
 	return Object.freeze({
 		operation: record.operation,
-		format: record.format as DesktopAudioDecodeFormat,
+		format: record.format as DesktopAudioCodecFormat | DesktopAudioDecodeFormat,
 		sampleRate,
 		channelCount,
 		settings,
@@ -184,16 +186,18 @@ function tupleIdentity(tuple: DesktopAudioCodecCapabilityTuple): string {
 
 function normalizeCapabilitySettings(
 	operation: DesktopAudioCodecCapabilityTuple['operation'],
-	format: DesktopAudioDecodeFormat,
+	format: DesktopAudioCodecFormat | DesktopAudioDecodeFormat,
 	settings: unknown,
 ): DesktopAudioCodecCapabilitySettings {
 	const decode = operation === 'audio-decode';
-	const channelCount = 2;
+	const rate = format === 'ac3' && !decode ? Object.getOwnPropertyDescriptor(settings as object, 'bitrateKbps')?.value : undefined;
+	const amr = isAmrFormat(format) ? amrProfile(format) : null;
+	const channelCount = amr || rate === 96 ? 1 : rate === 448 ? 6 : 2;
 	const request = normalizeDesktopAudioCodecRequest({
 		operation, format, input: decode
 			? Uint8Array.of(0)
 			: new Uint8Array(channelCount * Float32Array.BYTES_PER_ELEMENT),
-		sampleRate: decode ? null : 48_000,
+		sampleRate: decode ? null : amr?.sampleRates[0] ?? 48_000,
 		channelCount: decode ? null : channelCount,
 		settings,
 		maximumOutputBytes: 1,

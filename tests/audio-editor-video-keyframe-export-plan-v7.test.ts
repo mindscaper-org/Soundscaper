@@ -7,6 +7,7 @@ import {
 	assertVideoKeyframeExportPlanV7,
 	createVideoKeyframeExportPlanV7,
 	isVideoKeyframeExportPlanV7,
+	type VideoKeyframeExportPlanFormatV7,
 } from '../src/common/editor/video-keyframe-export-plan-v7.ts';
 
 test('creates a recursively frozen exact MP4 plan that survives detached JSON admission', () => {
@@ -38,6 +39,73 @@ test('creates a recursively frozen exact MP4 plan that survives detached JSON ad
 	const detached: unknown = JSON.parse(JSON.stringify(plan));
 	assert.equal(isVideoKeyframeExportPlanV7(detached), true);
 	assert.doesNotThrow(() => assertVideoKeyframeExportPlanV7(detached));
+});
+
+test('admits bundled AC-3 for MP4 and MOV while WMV retains its WMA audio', () => {
+	for (const format of ['mp4', 'mov'] as const) {
+		const plan = createVideoKeyframeExportPlanV7({ ...request(), format, bundledAudioCodec: 'ac3' });
+		assert.equal(plan.codecs.audio, 'ac3');
+		assert.equal(plan.codecs.audioEncoder, 'bundled-ac3');
+	}
+
+	for (const format of ['wmv7', 'wmv8'] as const) {
+		const plan = createVideoKeyframeExportPlanV7({ ...request(), format });
+		assert.equal(plan.codecs.audio, 'wmav2');
+		assert.throws(
+			() => createVideoKeyframeExportPlanV7({ ...request(), format, bundledAudioCodec: 'ac3' }),
+			/requires an MP4 or MOV audio track/u,
+		);
+		assert.equal(isVideoKeyframeExportPlanV7({
+			...plan, codecs: { ...plan.codecs, audio: 'ac3', audioEncoder: 'bundled-ac3' },
+		}), false);
+	}
+});
+
+test('bundled MPEG-2 plans retain broadcast rates above the generic 30 fps ceiling', () => {
+	for (const frameRate of [{ num: 50, den: 1 }, { num: 60_000, den: 1_001 }]) {
+		const plan = createVideoKeyframeExportPlanV7(request({ format: 'mpeg2-program', frameRate }));
+		assert.deepEqual(plan.canvas.frameRate, frameRate);
+		assertVideoKeyframeExportPlanV7(JSON.parse(JSON.stringify(plan)));
+	}
+});
+
+test('the keyed plan rejects a legacy-video duration the bundled encoder cannot produce', () => {
+	const input = request({
+		format: 'wmv8', frameRate: { num: 30, den: 1 }, durationFrames: 3600 * 48_000 + 1,
+	});
+	assert.throws(() => createVideoKeyframeExportPlanV7(input), /one hour/u);
+});
+
+test('the keyed plan rejects legacy pictures the H.263+ and RV20 bitstreams cannot represent', () => {
+	for (const format of ['h263plus', 'rv20'] as const) {
+		const input = request({ format, includeAudio: false });
+		assert.throws(() => createVideoKeyframeExportPlanV7({
+			...input, canvas: { ...input.canvas, width: 66, height: 48 },
+		}), /divisible by four/u);
+	}
+});
+
+test('H.263+ delivery rejects a cadence its picture clock would silently quantize', () => {
+	assert.throws(() => createVideoKeyframeExportPlanV7(request({
+		format: 'h263plus', frameRate: { num: 23, den: 1 }, includeAudio: false,
+	})), /picture clock/u);
+});
+
+test('CineForm plans keep CFHD MOV distinct from H.264 MOV and admit only the delivery geometry', () => {
+	const input = request();
+	const cineform = { ...input, format: 'cineform', canvas: { ...input.canvas, pixelFormat: 'yuv422p10le' } };
+	const plan = createVideoKeyframeExportPlanV7(cineform);
+	assert.equal(plan.container, 'mov');
+	assert.equal(plan.extension, 'mov');
+	assert.equal(plan.mimeType, 'video/quicktime');
+	assert.deepEqual(plan.codecs, {
+		video: 'cfhd', videoEncoder: 'cfhd', audio: 'pcm_s24le', audioEncoder: 'pcm_s24le', pixelFormat: 'yuv422p10le',
+	});
+	assert.equal(isVideoKeyframeExportPlanV7(JSON.parse(JSON.stringify(plan))), true);
+	assert.equal(isVideoKeyframeExportPlanV7({ ...plan, codecs: { ...plan.codecs, video: 'h264' } }), false);
+	assert.throws(() => createVideoKeyframeExportPlanV7({
+		...cineform, canvas: { ...cineform.canvas, width: 1282 },
+	}), /divisible by 16/u);
 });
 
 test('orders canonical source inputs by first active encounter and represents silent WebM exactly', () => {
@@ -122,7 +190,7 @@ interface RequestOverrides {
 	readonly activeSourceIds?: string[];
 	readonly durationFrames?: number;
 	readonly fit?: 'contain' | 'cover' | 'stretch';
-	readonly format?: 'mp4' | 'webm';
+	readonly format?: VideoKeyframeExportPlanFormatV7;
 	readonly frameRate?: Readonly<{ num: number; den: number }>;
 	readonly includeAudio?: boolean;
 	readonly referenceClipId?: string | null;

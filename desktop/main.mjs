@@ -415,8 +415,8 @@ async function registerIpcHandlers(desktopSession) {
 	if (SOAK_DEBUG_ENABLED) { handle(IPC.soakDebugProcessMetrics, () => collectSoakDebugProcessMetrics(app)); handle(IPC.soakDebugCoverageCheckpoint, checkpointSoakMainCoverage); }
 	registerProjectSavingIpc({ channels: IPC, handle, ownerFor: rendererSaveOwnerFor, files: projectFileAssociations, scapeReads: { resolve: (id, owner) => readCapabilities.resolveOriginalFileGrant(id, { owner }), register: (file, owner, edit) => registerRememberedScapeRead(readCapabilities, file, { owner, originalFiles: edit ? originalFiles : undefined }) }, storage: temporaryProjectStorage, chooseFolder: async (defaultPath) => { const result = await dialog.showOpenDialog(mainWindow, { title: 'Temporary data folder', defaultPath, properties: ['openDirectory', 'createDirectory'] }); return result.canceled ? null : result.filePaths[0] ?? null; }, prompt: (options) => dialog.showMessageBox(mainWindow, options) });
 	registerFileCapabilityIpc({
-		channels: IPC, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor: rendererSaveOwnerFor,
-		pendingOpenProjects, readCapabilities, saves, saveTargets, originalFiles, sesxMediaSessions, windowFor: () => mainWindow, projectDirectory: desktopStorage.projectsDirectory,
+		channels: IPC, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor: rendererSaveOwnerFor, wbPlusImportEnabled: desktopCodecs.wbPlusImportEnabled,
+		pendingOpenProjects, readCapabilities, saves, saveTargets, originalFiles, sesxMediaSessions, legacyVideoImport: nativeServices?.importLegacyVideo ?? null, importCineForm: desktopCodecs.importCineForm && ((path, owner, register) => desktopCodecs.importCineForm(owner, path, register)), windowFor: () => mainWindow, projectDirectory: desktopStorage.projectsDirectory,
 	});
 	registerExternalMediaIpc({ channels: IPC, handle, ownerFor: rendererSaveOwnerFor, readCapabilities, acceptsFile }); handle(IPC.setLocale, async (_event, value) => {
 		const locale = validateLocale(value);

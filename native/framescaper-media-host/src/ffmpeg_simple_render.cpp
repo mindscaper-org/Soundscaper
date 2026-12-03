@@ -166,7 +166,11 @@ void require_closed_simple_plan(const admitted_media_plan& plan) {
 	if (plan.frame_rate_num == 0 || plan.frame_rate_den == 0) {
 		throw render_failure("unsupported-output-format", "The simple CPU adapter requires rational output.", 78);
 	}
-	const bool closed_profile = plan.professional_profile_id == "encode-mp4-h264"
+	const bool closed_profile = plan.professional_profile_id == "encode-h261"
+		|| plan.professional_profile_id == "encode-h263"
+		|| plan.professional_profile_id == "encode-h264"
+		|| plan.professional_profile_id.starts_with("encode-mpeg2-")
+		|| plan.professional_profile_id == "encode-mp4-h264"
 		|| plan.professional_profile_id == "encode-webm-vp8"
 		|| plan.professional_profile_id == "encode-webm-vp9"
 		|| plan.professional_profile_id == "encode-webm-vp9-alpha"

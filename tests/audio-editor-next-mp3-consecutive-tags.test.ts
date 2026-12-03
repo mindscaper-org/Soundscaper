@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { encodeDedicatedAudioPcm } from '../src/common/editor/browser-dedicated-audio-codec.ts';
 import { encodeBrowserAudioFileStreamed } from '../src/common/editor/browser-audio-streamed-encode.ts';
-import { openDedicatedAudioEncodeSession } from '../src/common/editor/dedicated-audio-encode-session.ts';
+import { openBrowserAudioEncodeWorkerSession } from '../src/common/editor/browser-audio-encode-stream-session.ts';
 import { prepareStreamedAudioImport } from '../src/common/editor/browser-streamed-audio-import.ts';
 import { createMediaExportCapabilities } from '../src/common/editor/media-export.js';
 import { encodeWav } from '../src/common/editor/wav.js';
@@ -79,7 +79,7 @@ test('a real streamed MP3 plus one leading ID3 tag retains the default stereo480
 		async openSession(codecRequest) {
 			assert.deepEqual([codecRequest.format, codecRequest.frameCount, codecRequest.sampleRate, codecRequest.channelCount], ['mp3', 48_000, 48_000, 2]);
 			assert.deepEqual(codecRequest.settings, { preset: 2 });
-			const session = await openDedicatedAudioEncodeSession(codecRequest, {
+			const session = await openBrowserAudioEncodeWorkerSession(codecRequest, {
 				loadPayload: async (_format, url) => Uint8Array.from(await readFile(url)),
 			});
 			return {

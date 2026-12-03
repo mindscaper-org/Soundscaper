@@ -9,6 +9,7 @@ import {
 	type VideoKeyframeOfflineVideoExportDependencies,
 } from '../src/common/editor/ui/video-keyframe-offline-video-export.ts';
 import type { FfmpegOutputSink } from '../src/common/editor/ffmpeg-output-stream.ts';
+import { encodeWav } from '../src/common/editor/wav.js';
 import type { VideoKeyframeVideoEditorFfmpeg } from '../src/common/editor/video-keyframe-video-encoder.ts';
 import type {
 	VideoKeyframeVideoEncoderRequest,
@@ -161,6 +162,25 @@ test('preflights encoder geometry, logical work, and output bounds before resolv
 		}, harnessDependencies(events)), /frame bytes|dimensions|logical RGBA work|maximumOutput/u);
 		assert.deepEqual(events, []);
 	}
+});
+
+test('PAL DV refuses a mono mix before image decoding or renderer acquisition', async () => {
+	const fixture = await exportFixture();
+	const events: string[] = [];
+	const pcm = Uint8Array.from(encodeWav([new Float32Array(48_000)], {
+		sampleRate: 48_000, bitDepth: 32, float: true, dither: 'none',
+	}));
+	await assert.rejects(encodeVideoKeyframeOfflineVideo({
+		project: fixture.project,
+		timingBySourceId: fixture.timing,
+		sources: [{ sourceId: SOURCE_ID, blob: fixture.blob }],
+		canvas: { width: 720, height: 576, frameRate: 25 },
+		format: 'dv',
+		audioMix: new Blob([pcm], { type: 'audio/wav' }),
+		signal: new AbortController().signal,
+		assertCurrent: () => undefined,
+	}, harnessDependencies(events)), /PAL DV audio requires 48 kHz stereo/u);
+	assert.deepEqual(events, []);
 });
 
 test('authenticates exact float32 audio before resolver or GL and forwards its bounded options', async () => {

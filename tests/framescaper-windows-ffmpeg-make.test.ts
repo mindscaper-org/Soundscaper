@@ -20,6 +20,11 @@ function commands(root: string, source: string, shell: string, target = 'win-x64
 test('Windows FFmpeg uses native Make source paths and the attested Git shell', () => {
 	for (const target of ['win-x64', 'win-arm64']) {
 		const plan = commands('D:/work', 'C:/sources/ffmpeg', 'C:/Program Files/Git/bin/bash.exe', target);
+		const restrictAac = plan.find(({ phase }) => phase === 'ffmpeg-restrict-aac');
+		assert.ok(restrictAac);
+		assert.equal(restrictAac.cwd, 'C:/sources/ffmpeg');
+		assert.equal(restrictAac.args.at(-1), join('D:/work', 'build', 'ffmpeg-aac-lc-he-v1.patch'));
+		assert.ok(plan.indexOf(restrictAac) < plan.findIndex(({ phase }) => phase === 'ffmpeg-configure'));
 		for (const command of plan.filter(({ phase }) => ['ffmpeg-build', 'ffmpeg-install'].includes(phase))) {
 			assert.ok(command.args.includes('-f'));
 			assert.ok(command.args.includes('C:/sources/ffmpeg/Makefile'));

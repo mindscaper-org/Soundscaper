@@ -7,43 +7,76 @@ extern "C" {
 #include <libavutil/dict.h>
 #include <libavutil/frame.h>
 #include <libavutil/pixfmt.h>
+#include <libavutil/mem.h>
 }
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <iostream>
 
 namespace {
 
+[[nodiscard]] bool aac_decoder_admits_config(const std::array<std::uint8_t, 4>& config) {
+	const auto* codec = avcodec_find_decoder_by_name("aac");
+	auto* context = codec ? avcodec_alloc_context3(codec) : nullptr;
+	if (context == nullptr) return false;
+	context->extradata = static_cast<std::uint8_t*>(
+		av_mallocz(config.size() + AV_INPUT_BUFFER_PADDING_SIZE));
+	if (context->extradata == nullptr) {
+		avcodec_free_context(&context);
+		return false;
+	}
+	std::copy(config.begin(), config.end(), context->extradata);
+	context->extradata_size = static_cast<int>(config.size());
+	const bool opened = avcodec_open2(context, codec, nullptr) == 0;
+	avcodec_free_context(&context);
+	return opened;
+}
+
+[[nodiscard]] bool aac_profiles_are_restricted() {
+	// AudioSpecificConfig object types 2, 5, 1, 4, 29 and 42.
+	const bool restricted = aac_decoder_admits_config({0x11, 0x90})
+		&& aac_decoder_admits_config({0x2b, 0x11, 0x88})
+		&& !aac_decoder_admits_config({0x09, 0x90})
+		&& !aac_decoder_admits_config({0x21, 0x90})
+		&& !aac_decoder_admits_config({0xeb, 0x09, 0x88})
+		&& !aac_decoder_admits_config({0xf9, 0x46, 0x40});
+	if (!restricted) std::cerr << "unexpected AAC decoder profile admission\n";
+	return restricted;
+}
+
 [[nodiscard]] bool closed_component_set_is_present() {
 	bool present = true;
 	for (const auto* name : {
 		"h264", "hevc", "vp8", "vp9", "libvpx", "libvpx-vp9", "av1", "prores", "dnxhd", "png", "tiff", "exr",
+		"h261", "h263", "h263i", "h263p", "mpeg2video", "mp2", "mp3", "ac3", "eac3", "aac", "pcm_s16le", "pcm_dvd", "pcm_bluray",
 	}) if (avcodec_find_decoder_by_name(name) == nullptr) {
 		std::cerr << "missing decoder " << name << '\n'; present = false;
 	}
 	for (const auto* name : {
 		"libx264", "libx265", "libvpx", "libvpx-vp9", "libsvtav1", "prores_ks", "dnxhd", "ffv1", "png",
-		"tiff", "exr", "aac", "libopus", "pcm_s16le", "flac",
+		"tiff", "exr", "aac", "libopus", "pcm_s16le", "flac", "h261", "h263", "mpeg2video", "mp2",
 	}) if (avcodec_find_encoder_by_name(name) == nullptr) {
 		std::cerr << "missing encoder " << name << '\n'; present = false;
 	}
-	for (const auto* name : {"mov", "matroska", "mxf", "image2"}) {
+	for (const auto* name : {"mov", "matroska", "mxf", "image2", "h261", "h263", "h264", "mpegvideo", "mpeg", "mpegts", "avi"}) {
 		if (av_find_input_format(name) == nullptr) {
 			std::cerr << "missing demuxer " << name << '\n'; present = false;
 		}
 	}
-	for (const auto* name : {"mp4", "webm", "mov", "mxf", "matroska", "image2"}) {
+	for (const auto* name : {"mp4", "webm", "mov", "mxf", "matroska", "image2", "h261", "h263", "h264", "mpeg2video", "vob", "mpegts"}) {
 		if (av_guess_format(name, nullptr, nullptr) == nullptr) {
 			std::cerr << "missing muxer " << name << '\n'; present = false;
 		}
 	}
-	for (const auto* name : {"scale", "format", "aresample"}) {
+	for (const auto* name : {"scale", "format", "aresample", "buffer", "buffersink", "yadif"}) {
 		if (avfilter_get_by_name(name) == nullptr) {
 			std::cerr << "missing filter " << name << '\n'; present = false;
 		}
 	}
 	for (const auto codec : {
+		AV_CODEC_ID_H261, AV_CODEC_ID_H263, AV_CODEC_ID_MPEG2VIDEO, AV_CODEC_ID_MP2, AV_CODEC_ID_AC3, AV_CODEC_ID_AAC,
 		AV_CODEC_ID_H264, AV_CODEC_ID_HEVC, AV_CODEC_ID_VP8, AV_CODEC_ID_VP9, AV_CODEC_ID_AV1, AV_CODEC_ID_PNG,
 	}) {
 		auto* parser = av_parser_init(codec);
@@ -120,7 +153,7 @@ namespace {
 } // namespace
 
 int main() {
-	const bool components = closed_component_set_is_present();
+	const bool components = closed_component_set_is_present() && aac_profiles_are_restricted();
 	const bool main10 = encode_one_main10_frame();
 	std::cout << "{\"components\":" << (components ? "true" : "false")
 		<< ",\"x265Main10\":" << (main10 ? "true" : "false") << "}\n";

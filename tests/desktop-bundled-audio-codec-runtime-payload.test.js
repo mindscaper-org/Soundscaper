@@ -47,12 +47,12 @@ async function stagedFixture(context) {
 	return { root, desktopRoot, manifest };
 }
 
-test('staged manifest closes over control, helper, runner, seven modules, and seven pinned wasm files', async (context) => {
+test('staged manifest closes over control, helper, runner, ten modules, and ten pinned wasm files', async (context) => {
 	const fixture = await stagedFixture(context);
 	assert.equal(fixture.manifest.files.length, DESKTOP_BUNDLED_AUDIO_CODEC_ISOLATION_FILES.length);
 	assert.deepEqual(
 		fixture.manifest.files.filter(({ role }) => role === 'wasm').map(({ codec }) => codec).sort(),
-		['flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack'],
+		['ac3', 'amr', 'flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack', 'wma'],
 	);
 	for (const required of [
 		'project-library-runtime/desktop/authenticated-bundled-audio-codec-runtime-loader.js',
@@ -83,8 +83,11 @@ test('staged manifest closes over control, helper, runner, seven modules, and se
 		dependencies: [
 			'desktop/audio-codec-stream-helper.js',
 			'desktop/authenticated-bundled-audio-codec-runtime-loader.js',
+			'desktop/bundled-ac3-wasm.js',
+			'desktop/bundled-amr-wasm.js',
 			'desktop/bundled-audio-codec-helper-configuration.js',
 			'desktop/bundled-audio-codec-identity.js',
+			'desktop/bundled-audio-codec-inventory.js',
 			'desktop/bundled-audio-codec-runtime-support.js',
 			'desktop/bundled-flac-stream.js',
 			'desktop/bundled-mpeg-audio-stream.js',
@@ -92,11 +95,19 @@ test('staged manifest closes over control, helper, runner, seven modules, and se
 			'desktop/bundled-vorbis-stream.js',
 			'desktop/bundled-wavpack-stream.js',
 			'desktop/desktop-audio-codec-capability-contract.js',
+			'desktop/desktop-audio-codec-encode-rates.js',
 			'desktop/desktop-audio-codec-operation-contract.js',
 			'desktop/desktop-audio-decode-formats.js',
 			'desktop/desktop-audio-stream-contract.js',
+			'desktop/desktop-wma-stream-decode.js',
 			'desktop/direct-bundled-audio-codec-wasm.js',
 			'desktop/finite-float32-pcm.js',
+			'src/common/editor/aac-export-profile.js',
+			'src/common/editor/ac3/ac3-syncframes.js',
+			'src/common/editor/amr/amr-codec.js',
+			'src/common/editor/amr/amr-profile.js',
+			'src/common/editor/amr/amr-storage.js',
+			'src/common/editor/asf-header.js',
 			'src/common/editor/browser-dedicated-audio-codec.js',
 			'src/common/editor/browser-dedicated-audio-output-validation.js',
 			'src/common/editor/browser-dedicated-audio-profiles.js',
@@ -105,6 +116,13 @@ test('staged manifest closes over control, helper, runner, seven modules, and se
 			'src/common/editor/large-audio-policy.js',
 			'src/common/editor/ogg-page-crc.js',
 			'src/common/editor/wavpack-float32-chunk-layout.js',
+			'src/common/editor/wma/wma-asf.js',
+			'src/common/editor/wma/wma-browser-payload.js',
+			'src/common/editor/wma/wma-codec.js',
+			'src/common/editor/wma/wma-export-profile.js',
+			'src/common/editor/wma/wma-output-validation.js',
+			'src/common/editor/wma/wma-payload-evidence.js',
+			'src/common/editor/wma/wma-pcm-layout.js',
 		].map((path) => {
 			const staged = fixture.manifest.files.find((file) => (
 				file.path === `project-library-runtime/${path}`
@@ -181,13 +199,14 @@ test('build audit rejects any transitive module outside the authenticated per-co
 	const controlEntry = 'project-library-runtime/desktop/bundled-audio-codec-isolated-runtime.js';
 	const controlRoots = new Set([
 		'bundled-audio-codec-electron-spawn.mjs',
-		'bundled-audio-codec-runtime-payload.mjs',
+		'bundled-audio-codec-runtime-payload.mjs', 'bundled-audio-codec-inventory.js',
 		'project-library-runtime/desktop/bundled-audio-codec-helper-process.js', controlEntry,
 	]);
 	await writeFile(join(
 		fixture.desktopRoot,
 		'project-library-runtime/desktop/bundled-audio-codec-helper-process.js',
 	), 'await import(pathToFileURL(path).href);\n');
+	await writeFile(join(fixture.desktopRoot, 'bundled-audio-codec-runtime-payload.mjs'), "import './bundled-audio-codec-inventory.js';\n");
 	const controlImports = DESKTOP_BUNDLED_AUDIO_CODEC_CONTROL_FILES
 		.filter((path) => !controlRoots.has(path))
 		.map((path) => {

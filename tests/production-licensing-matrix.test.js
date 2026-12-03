@@ -211,7 +211,7 @@ test('runtime provenance entries and distribution checks fail closed without cla
 	);
 	assert.deepEqual(codecPolicy.providerOrder, ['bundled-reviewed-codecs', 'os', 'external-user-install']);
 	assert.deepEqual(Object.keys(codecPolicy.bundledProviders), [
-		'flac', 'opus', 'vorbis', 'wavpack', 'mpg123', 'lame', 'twolame',
+		'flac', 'opus', 'vorbis', 'wavpack', 'mpg123', 'lame', 'ac3', 'amr', 'twolame', 'wma',
 	]);
 	const expectedAudioPayloads = {
 		flac: ['1.5.0', 'BSD-3-Clause', 154763, '6246c5d6979f25b733e399383004a6a861478802c376d59885a7b2c7130a1584'],
@@ -220,7 +220,10 @@ test('runtime provenance entries and distribution checks fail closed without cla
 		wavpack: ['5.9.0', 'BSD-3-Clause', 148868, '5197fb8fd8e6cbef210acad11eb2a9dd8395a519b5fd64ba14a1b4978041b0c5'],
 		mpg123: ['1.33.7', 'LGPL-2.1-only', 173764, '1aa30e6e25a9503be94ce3720ce6c4af649b2412c191a6f800f36dd619270bc2'],
 		lame: ['4.0', 'LGPL-2.0-or-later', 214198, 'e8ca1786d95a56ead1fc2294be98ea68d31eed5837abd79d2a3322a0af946c6f'],
+		ac3: ['9.0.3', 'LGPL-2.1-or-later', 573184, '0d6ec8008c0b59a09fa75226562713e707950ec60cda16bf78055ec0d5b8adb1'],
+		amr: ['opencore-amr-0.1.6+vo-amrwbenc-0.1.3', 'Apache-2.0', 368992, 'fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78'],
 		twolame: ['0.4.0', 'LGPL-2.1-or-later', 148312, '8b89b6a12eab302c92960865c6b1c7d33df86d6d8760c8549a8ee38a99ef2b30'],
+		wma: ['ffmpeg-9.0.3-wma', 'LGPL-2.1-or-later', 784956, '130164aaff5da4bbc064d9795daee4b808b9c0cfe07896d3fd3e56a225181b1c'],
 	};
 	for (const [id, [version, license, byteLength, sha256]] of Object.entries(expectedAudioPayloads)) {
 		const provider = codecPolicy.bundledProviders[id];

@@ -2,11 +2,11 @@
 import type { BundledAudioCodecChild } from './bundled-audio-codec-operation-runner.ts';
 import { normalizeBundledAudioCodecHelperConfiguration,
 	type BundledAudioCodecHelperConfiguration, type BundledAudioCodecId } from './bundled-audio-codec-helper-configuration.ts';
-import { normalizeDesktopAudioStreamPlan, audioStreamRecord } from './desktop-audio-stream-contract.ts';
+import { normalizeDesktopAudioTransferPlan, audioStreamRecord } from './desktop-audio-stream-contract.ts';
 import type { DesktopAudioStreamJob } from './desktop-audio-stream-service.ts';
 
 const CODECS: Readonly<Record<string, BundledAudioCodecId>> = Object.freeze({
-	flac: 'flac', mp3: 'lame', 'ogg-vorbis': 'vorbis', opus: 'opus', wavpack: 'wavpack', mp2: 'twolame',
+	ac3: 'ac3', 'amr-nb': 'amr', 'amr-wb': 'amr', flac: 'flac', mp3: 'lame', 'ogg-vorbis': 'vorbis', opus: 'opus', wavpack: 'wavpack', mp2: 'twolame', wma: 'wma',
 });
 
 /** One authenticated utility process owns each streaming encoder instance. */
@@ -15,8 +15,8 @@ export function createDesktopAudioStreamJobRunner(options: Readonly<{
 	spawn: (configuration: BundledAudioCodecHelperConfiguration) => BundledAudioCodecChild;
 }>): (job: DesktopAudioStreamJob, signal: AbortSignal, onProgress?: (frames: number) => void) => Promise<number> {
 	return async (job, signal, onProgress): Promise<number> => {
-		const plan = normalizeDesktopAudioStreamPlan(job.plan);
-		const codec = CODECS[plan.tuple.format]!;
+		const plan = normalizeDesktopAudioTransferPlan(job.plan);
+		const codec = 'tuple' in plan ? CODECS[plan.tuple.format]! : 'wma';
 		if (signal.aborted) throw signal.reason;
 		const configuration = normalizeBundledAudioCodecHelperConfiguration(await options.verifyPayload(codec));
 		if (configuration.codec !== codec) throw new Error('The desktop streaming encoder payload identity drifted.');
@@ -45,7 +45,7 @@ export function createDesktopAudioStreamJobRunner(options: Readonly<{
 					}
 					if ((value as { type?: unknown })?.type === 'progress') {
 						const progress = audioStreamRecord(value, ['contractVersion', 'type', 'frames', 'frameCount']);
-						if (progress.contractVersion !== 1 || progress.frameCount !== plan.frameCount || !Number.isSafeInteger(progress.frames)
+						if (!('tuple' in plan) || progress.contractVersion !== 1 || progress.frameCount !== plan.frameCount || !Number.isSafeInteger(progress.frames)
 							|| Number(progress.frames) < 0 || Number(progress.frames) > plan.frameCount) throw new Error('Invalid desktop encoder progress.');
 						onProgress?.(Number(progress.frames)); return;
 					}

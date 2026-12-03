@@ -1,0 +1,173 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+import {
+	ALL_FORMATS, BlobSource, BufferTarget, EncodedAudioPacketSource, EncodedPacket,
+	EncodedPacketSink, EncodedVideoPacketSource, Input, MovOutputFormat, Mp4OutputFormat, Output,
+} from 'mediabunny';
+import { AC3_ENCODER_DELAY, AC3_FRAME_SAMPLES, ac3EncodeBitrate, readAc3Syncframe } from '../common/editor/ac3/ac3-syncframes.ts';
+import { createIsoBoxReader, type IsoBox } from '../common/editor/iso-box-reader.ts';
+import { assertFiniteVideoKeyframeContainer } from '../common/editor/video-keyframe-video-container.ts';
+import { confirmFileSizeWarning, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
+
+export const VIDEO_BUNDLED_AUDIO_SAMPLE_RATE = 48_000;
+const AAC_PACKET_SAMPLES = 1024;
+const FDK_PRIMING_SAMPLES = 2048;
+const AC3_READ_BYTES = 64 * 1024;
+
+interface BundledVideoMuxRequest extends FileSizeWarningOptions {
+	readonly format: 'mp4' | 'mov';
+	readonly codec: 'aac' | 'ac3';
+	readonly picture: Blob;
+	readonly audio: Blob;
+	readonly width: number;
+	readonly height: number;
+	readonly frameRate: Readonly<{ num: number; den: number }>;
+	readonly videoFrameCount: number;
+	readonly channelCount: number;
+	readonly frameCount: number;
+	readonly maximumOutputBytes: number;
+	readonly signal?: AbortSignal;
+	readonly assertCurrent?: () => void;
+}
+
+/** Combine admitted H.264 picture and the exact independently encoded desktop audio. */
+export async function muxSoundscaperVideoAudio(request: BundledVideoMuxRequest): Promise<Uint8Array<ArrayBuffer>> {
+	const assertCurrent = () => { request.signal?.throwIfAborted(); request.assertCurrent?.(); };
+	assertCurrent();
+	await confirmFileSizeWarning(request.picture.size + request.audio.size, request.maximumOutputBytes, 'Video export', request);
+	const picture = new Input({ formats: ALL_FORMATS, source: new BlobSource(request.picture) });
+	const aac = request.codec === 'aac' ? new Input({ formats: ALL_FORMATS, source: new BlobSource(request.audio) }) : null;
+	const format = request.format === 'mp4' ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new MovOutputFormat({ fastStart: 'in-memory' });
+	const target = new BufferTarget();
+	const output = new Output({ target, format });
+	const videoOutput = new EncodedVideoPacketSource('avc');
+	const audioOutput = new EncodedAudioPacketSource(request.codec);
+	const movieRate = request.frameRate.num / request.frameRate.den;
+	output.addVideoTrack(videoOutput, { frameRate: movieRate });
+	output.addAudioTrack(audioOutput);
+	const delay = aac ? FDK_PRIMING_SAMPLES : AC3_ENCODER_DELAY;
+	const packetFrames = aac ? AAC_PACKET_SAMPLES : AC3_FRAME_SAMPLES;
+	try {
+		const video = await picture.getPrimaryVideoTrack();
+		const videoConfig = await video?.getDecoderConfig();
+		if (!video || !videoConfig || await video.getCodec() !== 'avc' || (await picture.getTracks()).length !== 1
+			|| videoConfig.codedWidth !== request.width || videoConfig.codedHeight !== request.height) {
+			throw new Error('The picture encoder did not produce the admitted AVC track.');
+		}
+		const aacTrack = await aac?.getPrimaryAudioTrack();
+		const audioConfig: AudioDecoderConfig | null | undefined = aac ? await aacTrack?.getDecoderConfig()
+			: { codec: 'ac-3', sampleRate: VIDEO_BUNDLED_AUDIO_SAMPLE_RATE, numberOfChannels: request.channelCount };
+		if (!audioConfig || audioConfig.codec !== (aac ? 'mp4a.40.2' : 'ac-3') || (aac && !aacTrack)
+			|| audioConfig.sampleRate !== VIDEO_BUNDLED_AUDIO_SAMPLE_RATE || audioConfig.numberOfChannels !== request.channelCount) {
+			throw new Error('The bundled encoder did not produce the admitted video audio track.');
+		}
+		await output.start();
+		let videoPackets = 0;
+		for await (const packet of new EncodedPacketSink(video).packets()) {
+			assertCurrent();
+			if (videoPackets >= request.videoFrameCount) throw new Error('Video export contains extra picture frames.');
+			await videoOutput.add(packet, videoPackets++ === 0 ? { decoderConfig: videoConfig } : undefined);
+		}
+		if (videoPackets !== request.videoFrameCount) throw new Error('Video export contains fewer picture frames than planned.');
+		videoOutput.close();
+		let audioPackets = 0;
+		const rate = VIDEO_BUNDLED_AUDIO_SAMPLE_RATE;
+		const maxPackets = Math.ceil((request.frameCount + delay) / packetFrames);
+		const packets = aacTrack ? aacPackets(aacTrack) : ac3Packets(request, assertCurrent);
+		for await (const bytes of packets) {
+			assertCurrent();
+			if (audioPackets >= maxPackets + (aac ? 1 : 0)) throw new Error('Video audio contains extra packets.');
+			await audioOutput.add(new EncodedPacket(bytes, 'key', (audioPackets * packetFrames - delay) / rate,
+				packetFrames / rate, audioPackets), audioPackets === 0 ? { decoderConfig: audioConfig } : undefined);
+			audioPackets++;
+		}
+		if (audioPackets < maxPackets) throw new Error('Video audio cannot cover the authored duration.');
+		audioOutput.close();
+		assertCurrent();
+		await output.finalize();
+		if (!target.buffer) throw new Error('The video muxer returned no output.');
+		const bytes = new Uint8Array(target.buffer);
+		assertFiniteVideoKeyframeContainer(bytes, request.format);
+		await trimAudioPresentation(bytes, request, delay);
+		await confirmFileSizeWarning(bytes.byteLength, Math.max(request.maximumOutputBytes, request.picture.size + request.audio.size), 'Video export', request);
+		assertCurrent();
+		return bytes;
+	} catch (error) {
+		await output.cancel().catch(() => undefined);
+		throw error;
+	} finally {
+		picture.dispose();
+		aac?.dispose();
+	}
+}
+
+async function* aacPackets(track: NonNullable<Awaited<ReturnType<Input['getPrimaryAudioTrack']>>>) {
+	for await (const packet of new EncodedPacketSink(track).packets()) yield packet.data;
+}
+
+async function* ac3Packets(request: BundledVideoMuxRequest, assertCurrent: () => void) {
+	const { audio, channelCount } = request;
+	let block = new Uint8Array(new ArrayBuffer(0));
+	let start = 0;
+	for (let offset = 0; offset < audio.size;) {
+		assertCurrent();
+		if (offset + Math.min(audio.size - offset, 3_840) > start + block.byteLength) {
+			start = offset;
+			block = new Uint8Array(await audio.slice(offset, offset + AC3_READ_BYTES).arrayBuffer());
+		}
+		const local = offset - start;
+		const frame = readAc3Syncframe(block, local);
+		if (!frame || frame.channelCount !== channelCount || frame.bitrateKbps !== ac3EncodeBitrate(channelCount)
+			|| frame.sampleRate !== VIDEO_BUNDLED_AUDIO_SAMPLE_RATE || frame.byteLength > block.byteLength - local) {
+			throw new RangeError('Video AC-3 packets do not match the admitted track.');
+		}
+		yield block.subarray(local, local + frame.byteLength);
+		offset += frame.byteLength;
+	}
+}
+
+/** Preserve the complete coded sample table, and bound the audio track's presented interval. */
+async function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledVideoMuxRequest, delay: number): Promise<void> {
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	const reader = createIsoBoxReader(new Blob([bytes]), request.signal);
+	const child = async (parent: IsoBox, type: string): Promise<IsoBox> => {
+		const box = (await reader.boxes(parent.start, parent.end)).find(candidate => candidate.type === type);
+		if (!box) throw new Error(`Video output is missing ${type}.`);
+		return box;
+	};
+	const movie = await child({ type: '', start: 0, offset: 0, end: bytes.byteLength }, 'moov');
+	const movieHeader = await child(movie, 'mvhd');
+	const tracks = (await reader.boxes(movie.start, movie.end)).filter(box => box.type === 'trak');
+	if (tracks.length !== 2) throw new Error('Video output requires one picture track and one audio track.');
+	const videoHeader = await child(tracks[0]!, 'tkhd');
+	const audio = tracks[1]!;
+	const audioHeader = await child(audio, 'tkhd');
+	const media = await child(audio, 'mdia');
+	const handler = await child(media, 'hdlr');
+	const edits = await child(await child(audio, 'edts'), 'elst');
+	const sampleDescription = (await reader.trackSampleTable(audio)).find(box => box.type === 'stsd');
+	const audioTag = request.codec === 'ac3' ? 0x61632d33 : 0x6d703461;
+	if (!sampleDescription || view.getUint32(sampleDescription.start + 4) !== 1
+		|| view.getUint32(sampleDescription.start + 12) !== audioTag || view.getUint32(handler.start + 8) !== 0x736f756e) {
+		throw new Error('Video output contains an unexpected audio codec or track.');
+	}
+	const movieTimescaleOffset = movieHeader.start + (view.getUint8(movieHeader.start) === 1 ? 20 : 12);
+	const movieTimescale = view.getUint32(movieTimescaleOffset);
+	const duration = Math.round(request.frameCount * movieTimescale / VIDEO_BUNDLED_AUDIO_SAMPLE_RATE);
+	const wideEdit = view.getUint8(edits.start) === 1;
+	const firstEntry = edits.start + 8;
+	const mediaStart = wideEdit ? Number(view.getBigInt64(firstEntry + 8)) : view.getInt32(firstEntry + 4);
+	if (view.getUint32(edits.start + 4) !== 1 || mediaStart !== delay || duration < 1) {
+		throw new Error('Video output has an unexpected audio presentation edit.');
+	}
+	writeDuration(firstEntry, duration, wideEdit);
+	const tkhdDurationOffset = (box: IsoBox) => box.start + (view.getUint8(box.start) === 1 ? 28 : 20);
+	const wideVideo = view.getUint8(videoHeader.start) === 1;
+	const videoDuration = wideVideo ? Number(view.getBigUint64(tkhdDurationOffset(videoHeader))) : view.getUint32(tkhdDurationOffset(videoHeader));
+	writeDuration(tkhdDurationOffset(audioHeader), duration, view.getUint8(audioHeader.start) === 1);
+	writeDuration(movieTimescaleOffset + 4, Math.max(videoDuration, duration), view.getUint8(movieHeader.start) === 1);
+	function writeDuration(offset: number, value: number, wide: boolean): void {
+		if (!Number.isSafeInteger(value) || (!wide && value > 0xffff_ffff)) throw new Error('Video duration exceeds its container field.');
+		if (wide) view.setBigUint64(offset, BigInt(value));
+		else view.setUint32(offset, value);
+	}
+}

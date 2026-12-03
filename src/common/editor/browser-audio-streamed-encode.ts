@@ -1,15 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { applyMediaChannelMapping, normalizeMediaExportSettings } from './media-export.js';
+import { applyMediaChannelMapping, normalizeMediaExportSettings, type MediaChannelMapping } from './media-export.js';
 import { inspectWavBlobPcm, streamWavBlobPcm } from './wav-import.js';
 import { writeInterleavedFloat32Pcm } from './interleaved-float32-pcm.ts';
 import type { WavPcmDescriptor } from './wav-pcm-chunk-reader.ts';
 import { LARGE_AUDIO_DURATION_SECONDS, LARGE_AUDIO_FILE_BYTES, LARGE_AUDIO_PCM_CHUNK_FRAMES } from './large-audio-policy.ts';
 import { openBrowserAudioEncodeStreamSession, type BrowserAudioEncodeStreamSession } from './browser-audio-encode-stream-client.ts';
 import { createTemporaryFileSink, type TemporaryFileSink } from './controller/export/temporary-export.ts';
-import type { BrowserDedicatedAudioFormat } from './browser-dedicated-audio-codec.ts';
+import type { BrowserAudioFileFormat } from './browser-audio-export-capabilities.ts';
+import { isAmrFormat } from './amr/amr-profile.ts';
+import { normalizeAmrExportBitrate } from './amr/amr-export.ts';
+import { isLegacyAudioFileFormat, legacyAudioFileEncoderFormat } from './legacy-audio/legacy-audio-export.ts';
+import { validateLegacyAudioExportProfile } from './legacy-audio/legacy-audio-profile.ts';
 import type { BrowserAudioCodecRuntimeSettings } from './browser-audio-codec-runtime-settings.ts';
 import { embedBrowserAudioChapters } from './browser-audio-embedded-chapters.ts';
-import type { DedicatedAudioEncodeSessionRequest } from './dedicated-audio-encode-session.ts';
+import type { BrowserAudioEncodeStreamRequest } from './browser-audio-encode-stream-session.ts';
+import { validateWmaExportProfile } from './wma/wma-export-profile.ts';
 import { validateProfile } from './browser-dedicated-audio-profiles.ts';
 import { mp3CodecRateSettings, opusCodecRateSettings } from './media-export.js';
 import { streamFfmpegOutputFile, type FfmpegOutputSink } from './ffmpeg-output-stream.ts';
@@ -19,7 +24,7 @@ import { confirmFileSizeWarning } from './controller/shared/file-size-warning.ts
 interface StreamMedia {
 	readonly channelCount: number;
 	readonly sampleRate: number;
-	readonly channelMapping: unknown;
+	readonly channelMapping: MediaChannelMapping;
 	readonly extension: string;
 	readonly mimeType: string;
 	readonly metadata: Readonly<Record<string, string>>;
@@ -28,16 +33,25 @@ interface StreamMedia {
 	readonly bitRate?: number;
 }
 interface StreamEncodeDependencies {
-	readonly openSession?: (request: DedicatedAudioEncodeSessionRequest, options: Readonly<{ signal?: AbortSignal }>) => Promise<BrowserAudioEncodeStreamSession>;
+	readonly openSession?: (request: BrowserAudioEncodeStreamRequest, options: Readonly<{ signal?: AbortSignal }>) => Promise<BrowserAudioEncodeStreamSession>;
 	readonly createSink?: () => Promise<TemporaryFileSink>;
 	readonly validateOutput?: typeof validateStreamedAudioOutput;
 }
 
-export function assertStreamedBrowserCodecInput(format: BrowserDedicatedAudioFormat | 'aac-m4a', media: StreamMedia, frames: number): void {
+export function assertStreamedBrowserCodecInput(format: BrowserAudioFileFormat, media: StreamMedia, frames: number): void {
 	if (!Number.isSafeInteger(frames) || frames < 1 || frames > media.sampleRate * LARGE_AUDIO_DURATION_SECONDS) {
 		throw new RangeError('The streamed audio export exceeds the one-hour duration limit.');
 	}
-	if (format !== 'aac-m4a') {
+	if (format === 'wma') validateWmaExportProfile(media.sampleRate, media.channelCount, media.bitRate!);
+	else if (isAmrFormat(format)) {
+		if (media.channelCount !== 1) throw new RangeError('AMR export requires a single channel.');
+		normalizeAmrExportBitrate(format, media.sampleRate, media.bitRate);
+	} else if (format === 'ac3') {
+		validateLegacyAudioExportProfile(format, media.sampleRate, media.channelCount, media.bitRate!);
+	} else if (isLegacyAudioFileFormat(format)) {
+		validateLegacyAudioExportProfile(legacyAudioFileEncoderFormat(format), media.sampleRate, media.channelCount, media.bitRate!);
+	}
+	else if (format !== 'aac-m4a') {
 		validateProfile(format, { frameCount: Math.min(frames, LARGE_AUDIO_PCM_CHUNK_FRAMES), ...media }, codecSettings(format, media));
 	}
 }
@@ -45,7 +59,7 @@ export function assertStreamedBrowserCodecInput(format: BrowserDedicatedAudioFor
 /** Read, map, encode and stage one packet at a time, preserving the final file's storage owner. */
 export async function encodeBrowserAudioFileStreamed(
 	file: Blob,
-	format: BrowserDedicatedAudioFormat | 'aac-m4a',
+	format: BrowserAudioFileFormat,
 	settings: BrowserAudioCodecRuntimeSettings,
 	capabilities: unknown,
 	dependencies: StreamEncodeDependencies = {},
@@ -57,6 +71,10 @@ export async function encodeBrowserAudioFileStreamed(
 	};
 	assertCurrent();
 	const descriptor = await inspectWavBlobPcm(file, signal ? { signal } : {}) as WavPcmDescriptor;
+	assertCurrent();
+	if (settings.frameCount !== undefined && settings.frameCount !== descriptor.frameCount) {
+		throw new RangeError('The staged WAV frame count does not match its codec plan.');
+	}
 	if (settings.inputChannelCount !== undefined && settings.inputChannelCount !== descriptor.channelCount) {
 		throw new RangeError('The staged WAV channel count does not match its codec plan.');
 	}
@@ -65,7 +83,13 @@ export async function encodeBrowserAudioFileStreamed(
 		sampleRate: settings.sampleRate ?? descriptor.sampleRate,
 	}) as StreamMedia;
 	if (media.sampleRate !== descriptor.sampleRate) throw new RangeError('The staged WAV must already have the requested export sample rate.');
+	if (settings.channelCount !== undefined && settings.channelCount !== media.channelCount) {
+		throw new RangeError('The mapped WAV output channel count does not match its codec plan.');
+	}
 	assertStreamedBrowserCodecInput(format, media, descriptor.frameCount);
+	const mapping = media.channelMapping;
+	const preserve = mapping.inputChannelCount === mapping.outputChannelCount && mapping.channels.every(({ inputs }, index) =>
+		inputs.length === 1 && inputs[0]?.channel === index && inputs[0].gain === 1);
 	let maximum = settings.maximumOutputBytes ?? LARGE_AUDIO_FILE_BYTES;
 	if (!Number.isSafeInteger(maximum) || maximum < 1) throw new RangeError('The audio export file-byte warning threshold is invalid.');
 	const sink = await (dependencies.createSink ?? defaultSink)();
@@ -88,7 +112,7 @@ export async function encodeBrowserAudioFileStreamed(
 			descriptor, chunkFrames: LARGE_AUDIO_PCM_CHUNK_FRAMES, ...(signal ? { signal } : {}),
 			async onChunk(packet: readonly Float32Array[], details: Readonly<{ frames: number; frameOffset: number }>) {
 				assertCurrent();
-				const channels = applyMediaChannelMapping(packet, media.channelMapping as never) as readonly Float32Array[];
+				const channels = preserve ? packet : applyMediaChannelMapping(packet, mapping) as readonly Float32Array[];
 				if (channels.length !== media.channelCount) throw new RangeError('The streamed channel mapping changed its geometry.');
 				const bytes = new Uint8Array(details.frames * channels.length * 4);
 				writeInterleavedFloat32Pcm(bytes, channels, {
@@ -101,9 +125,12 @@ export async function encodeBrowserAudioFileStreamed(
 		});
 	};
 	try {
+		assertCurrent();
 		settings.onProgress?.(0);
+		assertCurrent();
 		if (format === 'aac-m4a') {
 			const { encodeBrowserAacStreamed } = await import('./browser-webcodecs-aac-stream.ts');
+			assertCurrent();
 			await encodeBrowserAacStreamed({
 				...media, frameCount: descriptor.frameCount, bitrate: media.bitRate! * 1000,
 				readPcm, write, ...(signal ? { signal } : {}),
@@ -114,8 +141,11 @@ export async function encodeBrowserAudioFileStreamed(
 				settings: codecSettings(format, media),
 			}, signal ? { signal } : {});
 			const active = session;
+			assertCurrent();
 			await readPcm(async (bytes, frames) => write(await active.write(bytes, frames)));
 			const final = await active.finish();
+			session = null;
+			active.close();
 			await write(final.bytes);
 			if (final.prefixPatch.byteLength) {
 				if (final.prefixPatch.byteLength > byteLength) throw new RangeError('The codec header patch exceeds the encoded file.');
@@ -127,6 +157,7 @@ export async function encodeBrowserAudioFileStreamed(
 		if (blob.size !== byteLength) throw new Error('The encoded file size does not match its streamed writes.');
 		await (dependencies.validateOutput ?? validateStreamedAudioOutput)(blob, {
 			format, frameCount: descriptor.frameCount, channelCount: media.channelCount, sampleRate: media.sampleRate,
+			...(isLegacyAudioFileFormat(format) || isAmrFormat(format) ? { settings: codecSettings(format, media) } : {}),
 			...(signal ? { signal } : {}),
 		});
 		assertCurrent();
@@ -134,13 +165,17 @@ export async function encodeBrowserAudioFileStreamed(
 		assertCurrent();
 		return Object.freeze({ blob: delivered, bytes: new Uint8Array(new ArrayBuffer(0)), extension: `.${media.extension}`, mimeType: media.mimeType, cleanup: () => sink.remove() });
 	} catch (error) {
+		const failures = [error];
+		try { session?.close(); }
+		catch (closeError) { failures.push(closeError); }
 		try { await sink.abort(); }
-		catch (cleanupError) { throw cleanupFailure(error, cleanupError); }
+		catch (cleanupError) { failures.push(cleanupError); }
+		if (failures.length > 1) throw new AggregateError(failures, 'Audio export and resource cleanup did not both complete.', { cause: error });
 		throw error;
-	} finally { session?.close(); }
+	}
 }
 
-function codecSettings(format: BrowserDedicatedAudioFormat, media: StreamMedia): Readonly<Record<string, number>> {
+function codecSettings(format: Exclude<BrowserAudioFileFormat, 'aac-m4a'>, media: StreamMedia): Readonly<Record<string, number>> {
 	if (format === 'mp3') return mp3CodecRateSettings(media);
 	if (format === 'opus') return opusCodecRateSettings(media);
 	if (format === 'flac' || format === 'wavpack') return { compressionLevel: media.compressionLevel! };

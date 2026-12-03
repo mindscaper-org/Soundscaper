@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { browserAudioCapabilities } from '../src/common/editor/browser-audio-export-capabilities.ts';
 import { validateProfile } from '../src/common/editor/browser-dedicated-audio-profiles.ts';
 import { normalizeMediaExportSettings } from '../src/common/editor/media-export.js';
 import { createExportDialogInitialSettings } from '../src/common/editor/ui/export-dialog-initial-settings.ts';
@@ -27,6 +28,38 @@ import {
 	normalizeExportDialogAudioSettings,
 } from '../src/common/editor/ui/export-dialog-audio-codec-options.ts';
 
+test('legacy audio export options match the available bundled profiles on web and desktop', () => {
+	const capabilities = browserAudioCapabilities(false);
+	for (const [format, extension, sampleRate, channelCount] of [
+		['eac3', 'eac3', 48_000, 6], ['mlp', 'mlp', 96_000, 2],
+		['truehd', 'thd', 48_000, 2], ['dts', 'dts', 48_000, 6],
+		['aptx', 'aptx', 48_000, 2], ['aptx-hd', 'aptxhd', 48_000, 2],
+		['g722', 'g722', 16_000, 1], ['g723-1', 'g723', 8_000, 1],
+		['g726', 'g726', 8_000, 1], ['g726le', 'g726le', 8_000, 1], ['aac-adts', 'aac', 44_100, 2],
+		['g711-alaw', 'wav', 8_000, 1], ['g711-mulaw', 'wav', 8_000, 1],
+		['mp2-lsf', 'mp2', 22_050, 2],
+		['amr-nb', 'amr', 8_000, 1], ['amr-wb', 'awb', 16_000, 1],
+	] as const) {
+		assert.equal(capabilities.formats[format]?.available, true, format);
+		for (const desktop of [false, true]) {
+			const dialog = normalizeExportDialogAudioSettings({
+				format, sampleRate: String(sampleRate), channelMapping: 'preserve', dither: 'none',
+			}, desktop, channelCount);
+			const admitted = normalizeMediaExportSettings(format, { ...dialog, inputChannelCount: channelCount });
+			assert.equal(admitted.extension, extension);
+			assert.equal(admitted.sampleRate, sampleRate);
+			assert.equal(admitted.channelCount, channelCount);
+			assert.equal(exportDialogMetadataAvailable(format, desktop), false);
+		}
+	}
+	assert.deepEqual(exportDialogSampleRateSuggestions(48_000, 44_100, 'aptx', true), [48_000]);
+	assert.deepEqual(exportDialogBitRateOptions('aac-adts', false, 44_100, 2).map(({ value }) => value), ['64', '96', '128', '160', '192']);
+	assert.equal(normalizeExportDialogAudioSettings({ format: 'g722', sampleRate: '48000', channelMapping: 'stereo' }, false, 6).channelMapping, 'mono');
+	assert.equal(normalizeExportDialogAudioSettings({ format: 'aptx-hd', sampleRate: '44100', channelMapping: 'preserve' }, true, 6).channelMapping, 'stereo');
+	assert.throws(() => normalizeMediaExportSettings('aptx', { inputChannelCount: 2, sampleRate: 44_100 }));
+	assert.throws(() => normalizeMediaExportSettings('dts', { inputChannelCount: 4, sampleRate: 48_000, channelMapping: 'preserve' }));
+});
+
 test('desktop dialog audio choices stay inside the main-process contract', () => {
 	assert.equal(exportDialogBitRateOptions('opus', true).some(({ value }) => value === '320'), false);
 	assert.equal(exportDialogBitRateOptions('opus', false).some(({ value }) => value === '320'), false);
@@ -49,6 +82,20 @@ test('desktop dialog audio choices stay inside the main-process contract', () =>
 	assert.equal(exportDialogDefaultSampleFormat('wavpack', false, 'int24'), 'float32');
 	assert.equal(exportDialogDefaultSampleFormat('video-mp4', false, 'int24'), 'int24');
 	assert.deepEqual(exportDialogCompressionLevels('wavpack', false), [2]);
+});
+
+test('legacy exports keep the custom channel editor reachable before the matrix is ready', () => {
+	for (const [format, customChannelCount] of [['g722', 1], ['aptx', 2], ['eac3', 6]] as const) {
+		const selected = normalizeExportDialogAudioSettings({
+			format, sampleRate: '48000', channelMapping: 'custom', channelMatrix: '',
+		}, false, 6);
+		assert.equal(selected.channelMapping, 'custom', format);
+		assert.equal(exportDialogOutputChannelCount(selected, 6), null);
+		const channels = Array.from({ length: customChannelCount }, (_, index) => index);
+		const preset = normalizeExportDialogAudioSettings({ ...selected, channelMapping: channels }, true, 6);
+		assert.equal(preset.channelMapping, 'custom');
+		assert.equal(exportDialogOutputChannelCount(preset, 6), customChannelCount);
+	}
 });
 
 test('format changes and suggestions respect the selected surface bound', () => {

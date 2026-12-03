@@ -3,7 +3,7 @@
 import { expect, test, longTone, createWavFixture } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor, clipByName, clipField, collectClientErrors, commitInput,
-	chooseCommandAction, importFiles, openClipProperties, openSourceMonitor, registerAudioEditorHooks, waitForEditor, waitForProjectActivation,
+	importFiles, openClipProperties, openSourceMonitor, registerAudioEditorHooks, waitForEditor,
 } from './audio-editor-test-helpers.js';
 import { chooseClipMediaSetting, chooseClipPitchUnit, expectClipMediaSettingChecked } from './audio-editor-clip-settings-test-helpers.js';
 
@@ -13,9 +13,9 @@ test.describe('clip properties pitch and normalization', () => {
 
 	test('linked controls follow sample playback rate and retain the independent pitch when unlinked', async ({ page }) => {
 		const errors = collectClientErrors(page);
-		let editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 		await importFiles(editor, [longTone]);
-		let panel = await openClipProperties(page, editor, clipByName(editor, longTone.name));
+		const panel = await openClipProperties(page, editor, clipByName(editor, longTone.name));
 
 		await commitInput(clipField(panel, 'pitchCents'), '3');
 		await commitInput(clipField(panel, 'speedRatio'), '150');
@@ -39,13 +39,14 @@ test.describe('clip properties pitch and normalization', () => {
 		await expect(clipField(panel, 'pitchCents')).toHaveValue('3');
 		await expect(clipField(panel, 'speedRatio')).toHaveValue('50');
 		await expect(panel.getByRole('alert')).toHaveCount(0);
-		const previousProjectId = await editor.getAttribute('data-project-id');
-		await chooseCommandAction(page, editor, 'File', 'New');
-		await expect(editor).not.toHaveAttribute('data-project-id', previousProjectId);
-		await waitForProjectActivation(editor);
-		await expect(editor).toHaveAttribute('data-clip-count', '0');
+		expect(errors).toEqual([]);
+	});
+
+	test('neutral linked playback retains render admission and durable independent pitch', async ({ page }) => {
+		const errors = collectClientErrors(page);
+		let editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 		await importFiles(editor, [longTone]);
-		panel = await openClipProperties(page, editor, clipByName(editor, longTone.name));
+		let panel = await openClipProperties(page, editor, clipByName(editor, longTone.name));
 		await test.step('neutral percent fields preserve the unchanged clip', async () => {
 			await chooseClipPitchUnit(panel, 'Percent change');
 			for (const [field, neutral] of [['pitchCents', '0'], ['speedRatio', '100']]) {
@@ -55,7 +56,7 @@ test.describe('clip properties pitch and normalization', () => {
 			await chooseClipPitchUnit(panel, 'Semitones (half-steps)');
 		});
 
-		await test.step('neutral linked playback retains render admission and durable independent pitch', async () => {
+		await test.step('neutral linked playback survives reload with its independent pitch', async () => {
 			await commitInput(clipField(panel, 'pitchCents'), '3');
 			await chooseClipMediaSetting(panel, 'Link pitch and tempo');
 			await expect(clipField(panel, 'pitchCents')).toHaveValue('0');

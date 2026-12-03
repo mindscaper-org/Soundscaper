@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { abortFfmpegOutputSink, streamFfmpegOutputFile } from '../common/editor/ffmpeg-output-stream.ts';
 import type { FfmpegOutputSink } from '../common/editor/ffmpeg-output-stream.ts';
 import {
 	createVideoExportOfflineRequest,
@@ -79,6 +80,7 @@ export function createSoundscaperVideoExportStrategy(
 	const exportAuthorities = new WeakMap<object, ExportAuthority>();
 	const planAuthorities = new WeakMap<object, PlanAuthority>();
 	return Object.freeze({
+		bundledIsoAudio: true as const,
 		createExportProject(request: ProductVideoExportProjectRequest) {
 			const deliveryProject = assertFallbackFreeDelivery(request.delivery);
 			const canonicalProjection = createDetachedExportProject(runtime, request.canonicalProject);
@@ -90,6 +92,9 @@ export function createSoundscaperVideoExportStrategy(
 			return exportProject;
 		},
 		createPlan(request: ProductVideoExportStrategyPlanRequest) {
+			if (request.format !== 'mp4' && request.format !== 'webm' && request.format !== 'mov') {
+				throw new RangeError('Soundscaper keyed video format must be mp4, webm, or mov.');
+			}
 			const authority = exportAuthorities.get(request.exportProject);
 			if (!authority || authority.canonicalProject !== request.canonicalProject) {
 				throw new TypeError('The Soundscaper baseline export projection is not owned by its exact canonical project.');
@@ -104,6 +109,7 @@ export function createSoundscaperVideoExportStrategy(
 				format: request.format, range: request.range, includeAudio: request.includeAudio,
 				canvas: request.canvas,
 				...(request.quality === undefined ? {} : { quality: request.quality }),
+				...(request.bundledAudioCodec ? { bundledAudioCodec: request.bundledAudioCodec } : {}),
 				...(request.audioLayout === undefined ? {} : { audioLayout: request.audioLayout }),
 				...(request.captions === undefined ? {} : { captions: request.captions }),
 			});
@@ -114,19 +120,44 @@ export function createSoundscaperVideoExportStrategy(
 		},
 		async encode(request: ProductVideoExportStrategyEncodeRequest) {
 			const plan = ownedPlan(request, planAuthorities);
-			return projectVideoExportBrowserResult(await dependencies.encodeOffline(offlineRequest(request, plan)), plan, EXPORT_ERRORS);
+			const encoded = await encodeDetached(request, plan, dependencies.encodeOffline);
+			return projectVideoExportBrowserResult(encoded, plan, EXPORT_ERRORS);
 		},
 		async encodeToSink<Output>(
 			request: ProductVideoExportStrategyEncodeRequest,
 			sink: FfmpegOutputSink<Output>,
 		): Promise<ProductVideoExportSinkOutput<Output>> {
 			const plan = ownedPlan(request, planAuthorities);
+			if (hasBundledAudio(plan)) {
+				let encoded;
+				try { encoded = await encodeDetached(request, plan, dependencies.encodeOffline); }
+				catch (error) { throw await abortFfmpegOutputSink(sink, error); }
+				const bytes = encoded.bytes;
+				const result = await streamFfmpegOutputFile({
+					async statFile() { return { size: bytes.byteLength }; },
+					async readFileRange(_name, offset, maximumBytes) { return bytes.slice(offset, offset + maximumBytes); },
+				}, 'bundled-video', sink, request);
+				return projectVideoExportSinkResult({ ...encoded, ...result }, plan, EXPORT_ERRORS);
+			}
 			const result = await dependencies.encodeOfflineToSink(
 				offlineRequest(request, plan), sink as FfmpegOutputSink<unknown>,
 			);
 			return projectVideoExportSinkResult(result, plan, EXPORT_ERRORS) as ProductVideoExportSinkOutput<Output>;
 		},
 	});
+}
+
+function hasBundledAudio(plan: VideoKeyframeExportPlanV7): boolean {
+	return plan.codecs.audioEncoder === 'bundled-ac3' || plan.codecs.audioEncoder === 'bundled-fdk-aac';
+}
+
+async function encodeDetached(request: ProductVideoExportStrategyEncodeRequest, plan: VideoKeyframeExportPlanV7,
+	encode: typeof encodeVideoKeyframeOfflineVideo,
+) {
+	const offline = offlineRequest(request, plan);
+	if (!hasBundledAudio(plan)) return await encode(offline);
+	const { encodeBundledVideoDelivery } = await import('./bundled-video-delivery.ts');
+	return await encodeBundledVideoDelivery(request, plan, () => encode({ ...offline, format: 'mp4', audioMix: undefined }));
 }
 
 function ownedPlan(

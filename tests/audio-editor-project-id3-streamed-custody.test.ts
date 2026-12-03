@@ -7,7 +7,7 @@ import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
 import { readApeMetadataTags } from '../src/common/editor/ape-metadata-reader.ts';
 import { encodeBrowserAudioFileStreamed } from '../src/common/editor/browser-audio-streamed-encode.ts';
 import type { BrowserDedicatedAudioFormat } from '../src/common/editor/browser-dedicated-audio-codec.ts';
-import { openDedicatedAudioEncodeSession } from '../src/common/editor/dedicated-audio-encode-session.ts';
+import { openBrowserAudioEncodeWorkerSession } from '../src/common/editor/browser-audio-encode-stream-session.ts';
 import { createId3Artwork, parseId3Artwork } from '../src/common/editor/id3-artwork.ts';
 import { projectAudioMetadata, updateId3ProjectField } from '../src/common/editor/id3-descriptive-fields.ts';
 import { createMediaExportCapabilities, normalizeMediaExportSettings } from '../src/common/editor/media-export.js';
@@ -85,7 +85,7 @@ test('authored ID3 history and Scape metadata feed real streamed codec profiles 
 			async openSession(codecRequest) {
 				assert.equal(codecRequest.format, format);
 				assert.deepEqual([codecRequest.frameCount, codecRequest.sampleRate, codecRequest.channelCount], [4608, 48_000, 1]);
-				const session = await openDedicatedAudioEncodeSession(codecRequest, {
+				const session = await openBrowserAudioEncodeWorkerSession(codecRequest, {
 					loadPayload: async (_format, url) => Uint8Array.from(await readFile(url)),
 				});
 				return {

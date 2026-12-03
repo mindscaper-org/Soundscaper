@@ -83,7 +83,7 @@ test('applying a preset resets omitted preset-owned defaults instead of retainin
 		format: 'video-mp4',
 		canvasWidth: '', canvasHeight: '', canvasFit: 'contain', canvasFrameRate: '',
 		canvasFrameRateExact: null,
-		canvasBackgroundColor: '', videoQuality: 'balanced', videoAudioLayout: 'preserve',
+		canvasBackgroundColor: '', videoQuality: 'balanced', videoAudioLayout: 'preserve', videoAudioCodec: 'aac',
 		canvasMaximumWidth: null, canvasMaximumHeight: null, canvasMaximumFrameRate: null, includeAudio: true,
 		deliveryTarget: '',
 	});

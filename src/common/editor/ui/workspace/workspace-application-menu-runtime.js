@@ -12,6 +12,7 @@ import { createDesktopHostMenuItems } from '../desktop-host-menu.ts';
 import { createVideoTrimApplicationMenuActions } from './video-trim-application-menu-actions.ts';
 import { createParallelStackMenuRuntime } from './parallel-stack-menu-runtime.ts';
 import { createBlenderWorkspaceMenuPort } from './blender-workspace-menu.ts';
+import { chooseWorkspaceLegacyVideo } from './legacy-video-menu-action.ts';
 import {
 	createProductWorkspaceApplicationMenuRuntime,
 	useProductNativeServicesMenuRefresh,
@@ -40,6 +41,7 @@ export function createWorkspaceApplicationMenus({
 		executeEdit,
 		fileService,
 		importInputRef,
+		importRoutedFiles = /** @type {import('./legacy-video-menu-action.ts').LegacyVideoImportMenuDependencies['importFiles'] | undefined} */ (undefined),
 		installAvailable = null,
 		locale,
 		openDesktopFiles, openScapeReference = /** @type {((id: string) => unknown) | undefined} */ (undefined),
@@ -249,6 +251,12 @@ export function createWorkspaceApplicationMenus({
 				importFiles: () => fileService.isDesktop
 					? run(() => openDesktopFiles('media', true, { destination: 'timeline' }))
 					: importInputRef.current?.click(),
+				importLegacyVideo: fileService.isDesktop && productId === 'framescaper'
+					? () => run(() => openDesktopFiles('legacy-video', false, { destination: 'timeline' }))
+					: null,
+				importLegacyVideoCopy: productId === 'framescaper' && importRoutedFiles
+					? (pictureOnly = false) => chooseWorkspaceLegacyVideo({ controller, importFiles: importRoutedFiles, run }, pictureOnly) : null,
+				importCineForm: productId === 'framescaper' && fileService.isDesktop ? () => run(() => openDesktopFiles('cineform', false, { destination: 'timeline' })) : undefined,
 				exportAudio: () => openSurface('export'),
 				openDeliveryQueue: () => openSurface('delivery-queue'),
 				exportLabels: () => openSurface('label-export'),

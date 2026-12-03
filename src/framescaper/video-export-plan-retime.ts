@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { isBundledVideoDelivery } from '../common/editor/wmv/bundled-video-delivery.ts';
 import {
 	createVideoKeyframeExportInventory,
 } from '../common/editor/video-keyframe-export-inventory.ts';
@@ -8,7 +9,7 @@ import {
 	type VideoKeyframeExportPlanFormatV7,
 	type VideoKeyframeExportPlanV7,
 } from '../common/editor/video-keyframe-export-plan-v7.ts';
-import { resolveExactVideoExportCanvas } from '../common/editor/video-export.js';
+import { getVideoExportFormat, resolveExactVideoExportCanvas } from '../common/editor/video-export.js';
 import { resolveRuntimeProjectProjection } from '../common/editor/runtime-clip-projection.ts';
 import { isVideoCanvasFit, type VideoCanvasFit } from '../common/editor/video-canvas-fit.ts';
 import {
@@ -127,7 +128,7 @@ export function createFramescaperVideoKeyframeExportPlanRetime(
 			height: canvas.height,
 			frameRate: canvas.frameRate,
 			fit: canvas.fit,
-			pixelFormat: 'yuv420p',
+			pixelFormat: getVideoExportFormat(request.format).pixelFormat,
 			backgroundColor: canvas.backgroundColor,
 			referenceClipId: canvas.referenceClipId,
 			referenceSourceId: canvas.referenceSourceId,
@@ -147,7 +148,7 @@ function snapshotRequest(value: unknown): FramescaperVideoKeyframeExportPlanRequ
 	const result: Record<string, unknown> = {};
 	if (Object.hasOwn(request, 'format')) {
 		const format = data(request, 'format', 'Framescaper keyed export request');
-		if (format !== 'mp4' && format !== 'webm') throw new RangeError('Framescaper keyed export format must be mp4 or webm.');
+		if (format !== 'mp4' && format !== 'webm' && format !== 'cineform' && !isBundledVideoDelivery(format)) throw new RangeError('Framescaper keyed export format is unsupported.');
 		result.format = format;
 	}
 	if (Object.hasOwn(request, 'range')) result.range = snapshotRange(data(request, 'range', 'Framescaper keyed export request'));

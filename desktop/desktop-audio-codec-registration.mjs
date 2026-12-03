@@ -59,6 +59,8 @@ export async function registerDesktopAudioCodecs(options) {
 		}) ?? Promise.resolve(null);
 		return fdkLoad;
 	};
+	const executable = options.environment?.SCAPE_DEV_WBPLUS_RUST;
+	const wbPlusImportEnabled = !options.packaged && typeof executable === 'string' && isAbsolute(executable);
 	const lazy = modules.createLazyDesktopAudioCodecService(async () => {
 		const bundledRuntime = await modules.loadIsolatedBundledAudioCodecRuntime({
 			target, scratchRoot, verifyPayload: verifyBundledPayload, spawn: spawnBundled,
@@ -74,9 +76,12 @@ export async function registerDesktopAudioCodecs(options) {
 			target, osVersion: options.operatingSystemVersion, scratchRoot, verifyAddon, spawn,
 		});
 		const aac = await fdk();
+		const wbplus = wbPlusImportEnabled
+			? await (await import('./project-library-runtime/desktop/wbplus-core-runtime.js')).loadWbPlusCoreRuntime({ executable, scratchRoot }) : null;
 		return modules.createDesktopAudioCodecRuntimeComposition({
 			target, scratchRoot, externalFfmpegPreferences: options.externalFfmpegPreferences,
 			...(aac === null ? {} : { bundledAacRuntime: aac.runtime }),
+			...(wbplus === null ? {} : { bundledWbPlusRuntime: wbplus }),
 			...(bundledRuntime === null ? {} : { createBundledRuntime: () => bundledRuntime }),
 			...(operatingSystemRuntime === null
 				? {} : { createOperatingSystemRuntime: () => operatingSystemRuntime }),
@@ -102,7 +107,7 @@ export async function registerDesktopAudioCodecs(options) {
 			return aac?.supportsEncode(tuple.sampleRate, tuple.channelCount) === true;
 		},
 		async execute(job, signal, onProgress) {
-			if (job.plan.tuple.format !== 'aac-m4a') return runBundledStream(job, signal, onProgress);
+			if (!['aac-m4a', 'he-aac-m4a'].includes(job.plan.tuple?.format)) return runBundledStream(job, signal, onProgress);
 			const aac = await fdk();
 			if (!aac) throw new Error('The bundled AAC encoder is unavailable.');
 			return aac.encodeStream(job, signal);
@@ -111,6 +116,7 @@ export async function registerDesktopAudioCodecs(options) {
 	options.handle(options.channels.desktopAudioCodecStream, (event, command) => stream.command(options.ownerFor(event), command));
 	let disposal = null;
 	return Object.freeze({
+		wbPlusImportEnabled,
 		async revokeOwner(owner) {
 			const results = await completeAudioCodecTeardown([() => ipc.revokeOwner(owner), () => stream.revokeOwner(owner)]);
 			return results.some(Boolean);

@@ -451,7 +451,7 @@ test('a V14 plan whose delivery tuple no longer matches its profile dispatch is 
 
 test('a V14 plan whose encode profile is no selected native delivery is refused by range', () => {
 	assert.throws(
-		() => assertParity(v14({ deliveryProfile: 'encode-mp4-h264' }), inherited()),
+		() => assertParity(v14({ deliveryProfile: 'encode-hevc-main10-sdr' }), inherited()),
 		(error: unknown) => error instanceof RangeError
 			&& /not a selected nativeMedia native delivery/u.test(String(error)),
 	);

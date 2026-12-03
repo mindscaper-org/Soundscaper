@@ -21,6 +21,7 @@ import { acceptsFile, validateFileChoice, validateSaveChoice } from './validatio
  */
 
 // Save purposes that write a project rather than exporting something out of one.
+/** @typedef {(path: string, owner: object, register: (media: {path: string, displayName: string, dispose: () => Promise<void>}) => Promise<unknown>) => Promise<unknown>} OwnedVideoImport */
 const SAVE_DIALOG_TITLES = new Map([
 	['project', 'Save project'],
 	['project-copy', 'Save project copy'],
@@ -45,7 +46,8 @@ function acceptedProjectSuffix(path) {
 export function registerFileCapabilityIpc({
 	channels, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor, pendingOpenProjects,
 	readCapabilities, saves, saveTargets, originalFiles = /** @type {OriginalFileCapabilityService | null} */ (null), sesxMediaSessions = null, windowFor,
-	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null),
+	legacyVideoImport = /** @type {OwnedVideoImport | null} */ (null), importCineForm = /** @type {OwnedVideoImport | null} */ (null),
+	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null), wbPlusImportEnabled = false,
 }) {
 	const macroBatchSave = createMacroBatchSaveRequestHandler({ targets: saveTargets, chooseDirectory: async () => {
 		const result = await dialog.showOpenDialog(windowFor(), { title: 'Macro output folder', properties: ['openDirectory', 'createDirectory'] });
@@ -53,19 +55,30 @@ export function registerFileCapabilityIpc({
 	} });
 	async function chooseFiles(event, value) {
 		const owner = ownerFor(event);
-		const choice = validateFileChoice(value);
+		const choice = validateFileChoice(value, wbPlusImportEnabled);
+		const videoTitle = choice.purpose === 'legacy-video' ? 'Import H.26x or MPEG-2 video'
+			: choice.purpose === 'cineform' ? 'Import CineForm as MP4' : null;
+		const importVideo = choice.purpose === 'legacy-video' ? legacyVideoImport : choice.purpose === 'cineform' ? importCineForm : null;
+		if (videoTitle && !importVideo) throw new Error(`${videoTitle} is unavailable.`);
 		const smokeFilePaths = desktopSmokeProbe.resolveOpenPaths(choice);
 		const result = smokeFilePaths !== null ? { canceled: false, filePaths: smokeFilePaths }
 			: await dialog.showOpenDialog(windowFor(), {
-				title: choice.purpose === 'scape' ? 'Choose a Scape project' : choice.purpose === 'project' ? 'Open file' : 'Import files',
-				properties: choice.multiple ? ['openFile', 'multiSelections'] : ['openFile'], filters: choice.filters,
+				title: videoTitle ?? (choice.purpose === 'scape' ? 'Choose a Scape project' : choice.purpose === 'project' ? 'Open file' : 'Import files'),
+				properties: choice.multiple && !importVideo ? ['openFile', 'multiSelections'] : ['openFile'], filters: choice.filters,
 			});
 		if (result.canceled) return [];
+		if (importVideo) {
+			const path = result.filePaths[0];
+			if (!path || result.filePaths.length !== 1 || !acceptsFile(choice.purpose, path)) {
+				throw new TypeError('Video conversion requires one supported file.');
+			}
+			if (ownerFor(event) !== owner) throw new Error('The video picker owner changed.');
+			return [await importVideo(path, owner, (media) => readCapabilities.registerOwnedVideoRange(media, { owner }))];
+		}
 		const descriptors = [];
 		try {
 			for (const filePath of result.filePaths) {
-				if (!acceptsFile(choice.purpose, filePath)) throw new TypeError('The selected file type is not allowed');
-				const descriptor = await registerSelectedReadCapability(readCapabilities, filePath, { owner, purpose: choice.purpose, originalFiles });
+				const descriptor = await registerSelectedReadCapability(readCapabilities, filePath, { owner, purpose: choice.purpose, originalFiles, wbPlusImportEnabled });
 				descriptors.push(descriptor);
 				if (['project', 'media'].includes(choice.purpose) && /\.(?:sesx?|edl|otio|fcpxml|omfi?|aaf|adl|ardour|scraftz?|pt[fxs]|nhsx|rpp)$/iu.test(filePath)) await sesxMediaSessions?.registerSelection(descriptor.id, filePath, { owner });
 			}

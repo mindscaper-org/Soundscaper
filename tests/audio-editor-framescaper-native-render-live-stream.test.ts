@@ -14,6 +14,28 @@ import {
 	streamFramescaperNativeRgbaFramePackV1,
 } from '../src/framescaper/native-render-frame-pack-v1.ts';
 
+test('V13 admits both WMV video encoders with the bundled stereo WMA codec', () => {
+	for (const video of ['wmv1', 'wmv2']) assert.doesNotThrow(() => assertUnifiedExactRenderOutputAdmission({
+		version: 13, format: { container: 'asf' },
+		codecs: { video, videoEncoder: video, audio: 'wmav2', audioEncoder: 'wmav2', pixelFormat: 'yuv420p' },
+		output: {
+			frameRate: { num: 25, den: 1 }, frameCount: 25,
+			canvas: { width: 320, height: 180, pixelFormat: 'yuv420p' }, includeAudio: true, audioLayout: 'stereo',
+		},
+	}));
+});
+
+test('V13 admits an exact 60000/1001 MPEG-2 delivery', () => {
+	assert.doesNotThrow(() => assertUnifiedExactRenderOutputAdmission({
+		version: 13, format: { container: 'vob' },
+		codecs: { video: 'mpeg2video', videoEncoder: 'mpeg2video', audio: null, audioEncoder: null, pixelFormat: 'yuv420p' },
+		output: {
+			frameRate: { num: 60_000, den: 1001 }, frameCount: 60,
+			canvas: { width: 720, height: 576, pixelFormat: 'yuv420p' }, includeAudio: false,
+		},
+	}));
+});
+
 test('V14 live carrier exact length admits a two-hour 1080p30 stream beyond the old 16 GiB stage', () => {
 	const byteLength = nativeRgbaFramePackV1ByteLength({
 		width: 1920, height: 1080, frameCount: 2 * 60 * 60 * 30,

@@ -1,12 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { validateWmvAsf, WMV_ASF_PREFIX_BYTES } from './wmv/wmv-asf.ts';
+import { isWmvExportFormat } from './wmv/wmv-profile.ts';
+import { isLegacyVideoDelivery } from './wmv/legacy-video-delivery.ts';
+import { isLegacyIsoDelivery, LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES, validateLegacyVideoOutput } from './wmv/legacy-video-output.ts';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 import type {
 	FfmpegOutputFileSource,
 	FfmpegOutputSink,
 } from './ffmpeg-output-stream.ts';
-import type { VideoKeyframeEncoderFormat } from './video-keyframe-encoder-admission.ts';
+import type { VideoExportFormatId } from './video-export-formats.ts';
 
 const MAXIMUM_ELEMENTS = 65_536;
 const MAXIMUM_READ_BYTES = 1024 * 1024;
@@ -28,7 +32,7 @@ const CONTAINER_FILE_EVIDENCE = new WeakSet<object>();
 export async function assertFiniteVideoKeyframeContainerFile(
 	source: FfmpegOutputFileSource,
 	path: string,
-	format: VideoKeyframeEncoderFormat,
+	format: VideoExportFormatId,
 	options: Readonly<{
 		maximumBytes?: number;
 		signal?: AbortSignal;
@@ -49,7 +53,12 @@ export async function assertFiniteVideoKeyframeContainerFile(
 	}
 	const evidence = await captureFileEvidence(source, path, stat.size, options);
 	const reader = createReader(source, path, evidence, options);
-	if (format === 'mp4' || format === 'mov') await assertMp4(reader, stat.size);
+	if (isWmvExportFormat(format)) {
+		validateWmvAsf(await reader.read(0, Math.min(WMV_ASF_PREFIX_BYTES, stat.size)), stat.size, { format });
+	} else if (isLegacyVideoDelivery(format)) {
+		validateLegacyVideoOutput(await reader.read(0, Math.min(LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES, stat.size)), stat.size, format);
+		if (isLegacyIsoDelivery(format)) await assertMp4(reader, stat.size);
+	} else if (format === 'mp4' || format === 'mov' || format === 'cineform') await assertMp4(reader, stat.size);
 	else await assertWebm(reader, stat.size);
 	assertReady(options);
 	CONTAINER_FILE_EVIDENCE.add(evidence);
@@ -395,7 +404,7 @@ function signalOptions(signal: AbortSignal | undefined): Readonly<{ signal?: Abo
 	return signal ? { signal } : undefined;
 }
 
-function invalid(format: VideoKeyframeEncoderFormat): never {
+function invalid(format: VideoExportFormatId): never {
 	throw new TypeError(
 		`Video keyframe export is not a finite ${format === 'mp4' ? 'MP4' : 'WebM'} container with media structure.`,
 	);

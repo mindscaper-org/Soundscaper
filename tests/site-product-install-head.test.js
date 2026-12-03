@@ -142,6 +142,20 @@ test('a head carrying two application titles keeps the one a browser would read'
 	]);
 });
 
+test('a generated favicon is corrected in place when a cached document boots as another product', (context) => {
+	const selector = 'link[data-product-icon]';
+	const document = installDocument(context, [
+		['link', { rel: 'icon', href: '/logo/framescaper.svg', media: 'screen', 'data-product-icon': '' }],
+		['link', { rel: 'icon', href: '/logo/obsolete.svg', 'data-product-icon': '' }],
+	]);
+	const icon = document.querySelector(selector);
+	applyDocumentRoute(route('soundscaper'));
+	assert.deepEqual(document.querySelectorAll(selector), [icon]);
+	assert.deepEqual(attributesOf(icon), {
+		rel: 'icon', type: 'image/svg+xml', href: '/logo/soundscaper.svg', 'data-product-icon': '',
+	});
+});
+
 test('the privacy route names the launch after the product while the document title names the page', (context) => {
 	// This is why iOS is told the name rather than left to read `<title>`: on
 	// this route the title is not the product's name.
@@ -264,6 +278,10 @@ class FakeElement {
 		return this.attributes.get(name) ?? datasetValue(this, name) ?? null;
 	}
 
+	removeAttribute(name) {
+		this.attributes.delete(name);
+	}
+
 	matches(selector) {
 		const parsed = /^([a-z]*)(?:\[([^\]=]+)(?:="([^"]*)")?\])?$/u.exec(selector.trim());
 		assert.ok(parsed, `unsupported selector ${selector}`);
@@ -311,7 +329,6 @@ class FakeDocument {
 	}
 }
 
-/** `link.dataset.productIcon = ''` is how the icon links mark themselves. */
 function datasetValue(element, name) {
 	if (!name.startsWith('data-')) return undefined;
 	const key = name.slice(5).replace(/-(\w)/gu, (_match, letter) => letter.toUpperCase());

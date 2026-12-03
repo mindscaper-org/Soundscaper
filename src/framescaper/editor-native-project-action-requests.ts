@@ -13,6 +13,12 @@ import {
 import type { UnifiedExactRenderPlanV14 } from '../common/editor/unified-exact-render-plan.ts';
 import type { VideoDeliveryQuality } from '../common/editor/video-delivery-quality.ts';
 
+import {
+	findNativeLegacyVideoFormat,
+	nativeLegacyVideoFormatForProfile,
+	type NativeLegacyVideoFormat,
+} from '../common/editor/native-legacy-video-formats.ts';
+
 export const FRAMESCAPER_NATIVE_WEBM_CODECS = Object.freeze(['vp8', 'vp9', 'vp9-alpha', 'av1'] as const);
 export type FramescaperNativeWebmCodec = (typeof FRAMESCAPER_NATIVE_WEBM_CODECS)[number];
 
@@ -32,6 +38,7 @@ export type FramescaperNativeMediaImageSequenceEncodeProfile =
 
 export type FramescaperNativeRenderDeliveryRequestNativeMedia =
 	| Readonly<{ readonly kind: 'encoded-mov' }>
+	| Readonly<{ readonly kind: 'encoded-legacy-video'; readonly format: NativeLegacyVideoFormat['id'] }>
 	| Readonly<{ readonly kind: 'encoded-webm'; readonly codec: FramescaperNativeWebmCodec;
 		readonly quality: VideoDeliveryQuality }>
 	| Readonly<{
@@ -86,6 +93,12 @@ export function snapshotFramescaperNativeRenderDeliveryRequestNativeMedia(
 		}
 		return Object.freeze({ kind, codec, quality });
 	}
+	if (kind === 'encoded-legacy-video') {
+		exactFields(candidate, ['kind', 'format'], 'native legacy video delivery request');
+		const format = findNativeLegacyVideoFormat(candidate.format);
+		if (!format) throw new RangeError('The native legacy video format is unsupported.');
+		return Object.freeze({ kind, format: format.id });
+	}
 	if (kind !== 'image-sequence') {
 		throw new RangeError('The selected nativeMedia native delivery format is unsupported.');
 	}
@@ -124,6 +137,7 @@ export function framescaperNativeMediaNativeDeliveryProfile(
 ): NativeMediaV14EncodeProfileId {
 	if (delivery.kind === 'encoded-mov') return 'encode-mov-prores-422-hq';
 	if (delivery.kind === 'encoded-webm') return `encode-webm-${delivery.codec}`;
+	if (delivery.kind === 'encoded-legacy-video') return findNativeLegacyVideoFormat(delivery.format)!.profile;
 	return framescaperNativeMediaImageSequenceDeliveryDescriptor(delivery.format).profile;
 }
 
@@ -144,6 +158,8 @@ export function framescaperNativeRenderDeliveryRequestFromPlanNativeMedia(
 	}
 	const codec = FRAMESCAPER_NATIVE_WEBM_CODECS.find((value) => `encode-webm-${value}` === plan.deliveryProfile);
 	if (codec) return Object.freeze({ kind: 'encoded-webm', codec, quality: plan.output.quality });
+	const legacy = nativeLegacyVideoFormatForProfile(plan.deliveryProfile);
+	if (legacy) return Object.freeze({ kind: 'encoded-legacy-video', format: legacy.id });
 	const descriptor = Object.values(IMAGE_SEQUENCE_DESCRIPTORS)
 		.find(({ profile }) => profile === plan.deliveryProfile);
 	if (!descriptor) throw new RangeError('The V14 plan is not a selected nativeMedia native delivery.');

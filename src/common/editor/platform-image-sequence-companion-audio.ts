@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { MEDIA_EXPORT_FORMATS, type MediaExportSampleFormat } from './media-export.js';
+
 /**
  * Built-in audio deliveries an image sequence may publish beside its frames.
  *
  * BW64 is deliberately absent: that format is the ADM programme path, not an
  * ordinary companion mix. Custom FFmpeg is absent because a user-authored
- * command is not a closed, reproducible delivery choice. The remaining list is
- * the maintained built-in media-export catalog in its stable menu order.
+ * command is not a closed, reproducible delivery choice. The list records
+ * the supported companion audio formats in their stable menu order.
  */
 export const PLATFORM_IMAGE_SEQUENCE_COMPANION_AUDIO_FORMATS_V1 = Object.freeze([
 	'wav', 'bwf', 'aiff', 'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a',
@@ -15,8 +17,7 @@ export const PLATFORM_IMAGE_SEQUENCE_COMPANION_AUDIO_FORMATS_V1 = Object.freeze(
 export type PlatformImageSequenceCompanionAudioFormatV1 =
 	(typeof PLATFORM_IMAGE_SEQUENCE_COMPANION_AUDIO_FORMATS_V1)[number];
 
-export type PlatformImageSequenceCompanionAudioSampleFormatV1 =
-	'int16' | 'int20' | 'int24' | 'int32' | 'float32';
+export type PlatformImageSequenceCompanionAudioSampleFormatV1 = MediaExportSampleFormat;
 
 export interface PlatformImageSequenceCompanionAudioChoiceV1 {
 	readonly formatId: PlatformImageSequenceCompanionAudioFormatV1;
@@ -30,38 +31,15 @@ export const DEFAULT_PLATFORM_IMAGE_SEQUENCE_COMPANION_AUDIO_V1:
 		sampleFormat: 'int24',
 	});
 
-const SAMPLE_FORMATS: Readonly<Record<
-	PlatformImageSequenceCompanionAudioFormatV1,
-	readonly PlatformImageSequenceCompanionAudioSampleFormatV1[]
->> = Object.freeze({
-	wav: sampleFormats('int16', 'int20', 'int24', 'float32'),
-	bwf: sampleFormats('int16', 'int20', 'int24'),
-	aiff: sampleFormats('int16', 'int24', 'int32', 'float32'),
-	flac: sampleFormats('int16', 'int24'),
-	mp3: sampleFormats(),
-	'ogg-vorbis': sampleFormats(),
-	opus: sampleFormats(),
-	wavpack: sampleFormats('int16', 'int24', 'int32', 'float32'),
-	mp2: sampleFormats(),
-	'aac-m4a': sampleFormats(),
-});
-
-const DEFAULT_SAMPLE_FORMATS: Readonly<Partial<Record<
-	PlatformImageSequenceCompanionAudioFormatV1,
-	PlatformImageSequenceCompanionAudioSampleFormatV1
->>> = Object.freeze({
-	wav: 'int24', bwf: 'int24', aiff: 'int24', flac: 'int24', wavpack: 'int24',
-});
-
 /** Snapshot one closed user choice; omission preserves the deterministic BWF/int24 default. */
 export function snapshotPlatformImageSequenceCompanionAudioChoiceV1(
 	value: unknown = DEFAULT_PLATFORM_IMAGE_SEQUENCE_COMPANION_AUDIO_V1,
 ): PlatformImageSequenceCompanionAudioChoiceV1 {
 	const record = closedChoice(value);
 	const formatId = format(record.formatId);
-	const supported = SAMPLE_FORMATS[formatId];
+	const { sampleFormats: supported, defaults } = MEDIA_EXPORT_FORMATS[formatId];
 	const sampleFormat = record.sampleFormat === undefined
-		? DEFAULT_SAMPLE_FORMATS[formatId] ?? null
+		? defaults.sampleFormat ?? null
 		: record.sampleFormat;
 	if (supported.length === 0) {
 		if (sampleFormat !== null) {
@@ -85,12 +63,6 @@ function format(value: unknown): PlatformImageSequenceCompanionAudioFormatV1 {
 		throw new RangeError('Image-sequence companion audio must use a built-in non-ADM format.');
 	}
 	return value as PlatformImageSequenceCompanionAudioFormatV1;
-}
-
-function sampleFormats(
-	...values: PlatformImageSequenceCompanionAudioSampleFormatV1[]
-): readonly PlatformImageSequenceCompanionAudioSampleFormatV1[] {
-	return Object.freeze(values);
 }
 
 function closedChoice(value: unknown): Readonly<Record<string, unknown>> {

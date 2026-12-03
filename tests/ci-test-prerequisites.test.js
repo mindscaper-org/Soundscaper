@@ -64,10 +64,10 @@ test('Playwright prerequisite discovery uses only selected specs, including nest
 test('native prerequisites follow selected helper dependencies rather than execution slot names', context => {
 	const root = fixture(context);
 	const ordinary = join(root, 'tests/browser/ordinary.spec.js');
-	assert.deepEqual(nativePrerequisitesForTests(root, [ordinary]), { boost: false, electron: false, desktop_runtime: false, chromium: false });
+	assert.deepEqual(nativePrerequisitesForTests(root, [ordinary]), { boost: false, electron: false, desktop_runtime: false, chromium: false, wbplus: false });
 	writeFileSync(join(root, 'tests/helpers/native.js'), "import 'electron'; export { run } from '../../src/framescaper/native.ts';");
 	writeFileSync(join(root, 'tests/native.test.js'), "import './helpers/native.js';");
-	assert.deepEqual(nativePrerequisitesForTests(root, [join(root, 'tests/native.test.js')]), { boost: true, electron: true, desktop_runtime: false, chromium: false });
+	assert.deepEqual(nativePrerequisitesForTests(root, [join(root, 'tests/native.test.js')]), { boost: true, electron: true, desktop_runtime: false, chromium: false, wbplus: false });
 });
 
 test('selecting the WebGL pixelation Node regression requires headless Chromium', () => {
@@ -75,6 +75,13 @@ test('selecting the WebGL pixelation Node regression requires headless Chromium'
 	const pixelation = join(root, 'tests/audio-editor-more50-pixelate.test.ts');
 	assert.equal(nativePrerequisitesForTests(root, [pixelation]).chromium, true);
 	assert.equal(nativePrerequisitesForTests(root, []).chromium, false);
+});
+
+test('only the selected AMR-WB+ integration test requires a release binary', () => {
+	const root = fileURLToPath(new URL('../', import.meta.url));
+	const integration = join(root, 'tests/desktop-wbplus-core-runtime.test.ts');
+	assert.equal(nativePrerequisitesForTests(root, [integration]).wbplus, true);
+	assert.equal(nativePrerequisitesForTests(root, [join(root, 'tests/wbplusrust-release-fetch.test.js')]).wbplus, false);
 });
 
 for (const workflowName of ['quality.yml', 'desktop-preview.yml', 'soundscaper-stable-1.yml']) {
@@ -85,6 +92,13 @@ for (const workflowName of ['quality.yml', 'desktop-preview.yml', 'soundscaper-s
 		assert.ok(selection >= 0 && provision > selection && job.indexOf('run: xvfb-run') > provision);
 		const step = job.slice(0, provision).split(/\n {6}- /u).at(-1);
 		assert.match(step ?? '', /if: steps\.test-prerequisites\.outputs\.chromium == 'true'/u);
+	});
+	test(`${workflowName} runs the selected AMR-WB+ integration test using the pinned binary`, async () => {
+		const job = extractJob(await readWorkflow(workflowName), 'tests');
+		const provision = job.indexOf("if: steps.test-prerequisites.outputs.wbplus == 'true'");
+		assert.ok(provision > job.indexOf('id: test-prerequisites') && provision < job.indexOf('run: xvfb-run'));
+		assert.match(job.slice(provision), /npm run --silent fetch:amr-wbplus/u);
+		assert.match(job.slice(provision), /SCAPE_TEST_WBPLUS_RUST=.*>> "\$GITHUB_ENV"/u);
 	});
 }
 

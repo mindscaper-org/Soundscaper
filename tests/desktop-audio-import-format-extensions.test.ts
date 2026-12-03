@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { openWmaEncodeSession } from '../src/common/editor/wma/wma-codec.ts';
 import test from 'node:test';
 import {
 	DESKTOP_AUDIO_CODEC_FORMATS, createDesktopAudioCodecResult,
@@ -62,8 +64,8 @@ test('Audacity import-only formats keep source geometry and fixed FFmpeg demuxer
 });
 
 test('Audacity import-only formats cannot enter an encode contract or advertised export formats', () => {
-	assert.equal(DESKTOP_AUDIO_CODEC_FORMATS.length, 7);
-	for (const { format } of FORMATS) {
+	assert.equal(DESKTOP_AUDIO_CODEC_FORMATS.length, 12);
+	for (const { format } of FORMATS.filter(({ format }) => format !== 'wma')) {
 		assert.equal((DESKTOP_AUDIO_CODEC_FORMATS as readonly string[]).includes(format), false);
 		assert.throws(() => normalizeDesktopAudioCodecRequest({
 			...decodeRequest('mp3'), operation: 'audio-encode', format, sampleRate: 44_100, channelCount: 2,
@@ -140,7 +142,11 @@ test('import-only profiles resolve their admitted external FFmpeg provider and v
 		const capability = (await service.capabilities(query)).capabilities[0];
 		assert.equal(capability?.available, true, `${format}: ${capability?.reason ?? 'missing'}`);
 		assert.equal(capability.provider, 'external-ffmpeg');
-		const result = await service.execute(decodeRequest(format), { signal: new AbortController().signal });
+		const request = decodeRequest(format);
+		const result = await service.execute(
+			format === 'wma' ? { ...request, input: await wmaFixture() } : request,
+			{ signal: new AbortController().signal },
+		);
 		assert.equal(result.operation, 'audio-decode');
 		if (result.operation === 'audio-decode') {
 			assert.equal(result.metadata.channelCount, 1);
@@ -149,6 +155,20 @@ test('import-only profiles resolve their admitted external FFmpeg provider and v
 	}
 	assert.deepEqual(executed, FORMATS.map(({ format }) => format));
 });
+
+async function wmaFixture(): Promise<Uint8Array<ArrayBuffer>> {
+	const encoder = await openWmaEncodeSession({ frameCount: 8192, sampleRate: 44_100, channelCount: 1, bitrateKbps: 128 },
+		async () => readFile(new URL('../src/common/editor/wma/wma.wasm', import.meta.url)));
+	try {
+		const bytes = encoder.write(new Uint8Array(8192 * 4), 8192);
+		const final = encoder.finish();
+		const wma = new Uint8Array(bytes.length + final.bytes.length);
+		wma.set(bytes);
+		wma.set(final.bytes, bytes.length);
+		wma.set(final.prefixPatch);
+		return wma;
+	} finally { encoder.close(); }
+}
 
 function decodeRequest(format: string) {
 	return normalizeDesktopAudioCodecRequest({ operation: 'audio-decode', format,

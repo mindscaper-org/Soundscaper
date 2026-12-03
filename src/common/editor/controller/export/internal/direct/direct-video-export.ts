@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { VideoExportMimeType } from '../../../../video-export-formats.ts';
 import type { FfmpegOutputSink } from '../../../../ffmpeg-output-stream.ts';
 import {
 	captureDirectVideoContract,
@@ -48,7 +49,7 @@ export type DirectVideoPreparation = Readonly<{
 export type DirectVideoOutput = Readonly<{
 	byteLength: number;
 	directDestination: DirectVideoDestination;
-	mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
+	mimeType: VideoExportMimeType;
 }>;
 
 const preparedContracts = new WeakMap<DirectVideoDestination, DirectVideoContract>();
@@ -297,7 +298,7 @@ function saveRequest(
 
 function videoFileTypes(descriptor: VideoFormatDescriptor): readonly Readonly<Record<string, unknown>>[] {
 	return Object.freeze([Object.freeze({
-		description: descriptor.id === 'mov' ? 'MOV video' : descriptor.id === 'mp4' ? 'MP4 video' : 'WebM video',
+		description: `${descriptor.label} video`,
 		accept: Object.freeze({
 			[descriptor.mimeType]: Object.freeze([`.${descriptor.extension}`]),
 		}),

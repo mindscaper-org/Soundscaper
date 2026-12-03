@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { getVideoExportFormat, isVideoExportFormatId, type VideoExportExtension, type VideoExportFormatId, type VideoExportMimeType } from './video-export-formats.ts';
+import { assertCineFormExportGeometry } from './cineform-profile.ts';
+import { assertBundledVideoFrameCount, assertBundledVideoGeometry, isBundledVideoDelivery } from './wmv/bundled-video-delivery.ts';
+import { isLegacyVideoDelivery, LEGACY_VIDEO_MAXIMUM_FRAME_RATE } from './wmv/legacy-video-delivery.ts';
 import {
 	resolveVideoKeyframeExportFrameCount,
 } from './video-keyframe-export-frame-source.ts';
@@ -46,15 +50,15 @@ import {
 
 const RGBA_BYTES_PER_PIXEL = 4;
 
-export type VideoKeyframeExportPlanFormatV7 = 'mp4' | 'webm' | 'mov';
+export type VideoKeyframeExportPlanFormatV7 = VideoExportFormatId;
 
 export interface VideoKeyframeExportPlanV7 extends Readonly<Record<string, unknown>> {
 	readonly version: 7;
 	readonly strategy: 'framescaper-keyframed-rgba-v1';
 	readonly format: VideoKeyframeExportPlanFormatV7;
-	readonly container: VideoKeyframeExportPlanFormatV7;
-	readonly extension: VideoKeyframeExportPlanFormatV7;
-	readonly mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
+	readonly container: VideoExportExtension | 'asf';
+	readonly extension: VideoExportExtension;
+	readonly mimeType: VideoExportMimeType;
 	readonly sampleRate: number;
 	readonly duration: Readonly<{ readonly num: number; readonly den: number }>;
 	readonly range: Readonly<{
@@ -66,17 +70,17 @@ export interface VideoKeyframeExportPlanV7 extends Readonly<Record<string, unkno
 		readonly height: number;
 		readonly frameRate: Readonly<{ readonly num: number; readonly den: number }>;
 		readonly fit: VideoCanvasFit;
-		readonly pixelFormat: 'yuv420p';
+		readonly pixelFormat: FormatDescriptor['pixelFormat'];
 		readonly backgroundColor: string;
 		readonly referenceClipId: string | null;
 		readonly referenceSourceId: string | null;
 	}>;
 	readonly codecs: Readonly<{
-		readonly video: 'h264' | 'vp9';
-		readonly videoEncoder: 'libx264' | 'libvpx-vp9';
-		readonly audio: 'aac' | 'opus' | null;
-		readonly audioEncoder: 'aac' | 'libopus' | null;
-		readonly pixelFormat: 'yuv420p';
+		readonly video: FormatDescriptor['videoCodec'];
+		readonly videoEncoder: FormatDescriptor['videoEncoder'];
+		readonly audio: FormatDescriptor['audioCodec'] | 'ac3' | null;
+		readonly audioEncoder: FormatDescriptor['audioEncoder'] | 'bundled-fdk-aac' | 'bundled-ac3' | null;
+		readonly pixelFormat: FormatDescriptor['pixelFormat'];
 	}>;
 	readonly quality: VideoDeliveryQuality;
 	readonly activeClipIds: readonly string[];
@@ -106,7 +110,7 @@ export interface VideoKeyframeExportPlanV7Request {
 		readonly height: number;
 		readonly frameRate: Readonly<{ readonly num: number; readonly den: number }>;
 		readonly fit: VideoCanvasFit;
-		readonly pixelFormat: 'yuv420p';
+		readonly pixelFormat: FormatDescriptor['pixelFormat'];
 		readonly backgroundColor: string;
 		readonly referenceClipId: string | null;
 		readonly referenceSourceId: string | null;
@@ -115,19 +119,13 @@ export interface VideoKeyframeExportPlanV7Request {
 	readonly activeSourceIds: readonly string[];
 	readonly sources: readonly Readonly<Record<string, unknown>>[];
 	readonly includeAudio: boolean;
+	readonly bundledAudioCodec?: 'aac' | 'ac3';
 	readonly quality?: VideoDeliveryQuality;
 	readonly audioLayout?: VideoDeliveryAudioLayout;
 	readonly audioFileName?: string;
 }
 
-interface FormatDescriptor {
-	readonly format: VideoKeyframeExportPlanFormatV7;
-	readonly mimeType: 'video/mp4' | 'video/webm' | 'video/quicktime';
-	readonly video: 'h264' | 'vp9';
-	readonly videoEncoder: 'libx264' | 'libvpx-vp9';
-	readonly audio: 'aac' | 'opus';
-	readonly audioEncoder: 'aac' | 'libopus';
-}
+type FormatDescriptor = ReturnType<typeof getVideoExportFormat>;
 
 const PLAN_FIELDS = [
 	'version', 'strategy', 'format', 'container', 'extension', 'mimeType', 'sampleRate',
@@ -136,7 +134,7 @@ const PLAN_FIELDS = [
 ] as const;
 const REQUEST_FIELDS = [
 	'format', 'sampleRate', 'range', 'canvas', 'activeClipIds', 'activeSourceIds',
-	'sources', 'includeAudio', 'quality', 'audioLayout', 'audioFileName',
+	'sources', 'includeAudio', 'quality', 'audioLayout', 'audioFileName', 'bundledAudioCodec',
 ] as const;
 const RANGE_FIELDS = ['startFrame', 'endFrame', 'durationFrames'] as const;
 const RATIONAL_FIELDS = ['num', 'den'] as const;
@@ -156,23 +154,9 @@ const AUDIO_INPUT_FIELDS = [
  * without audio, and an unstated quality is the tier every keyed export already
  * encoded at — the plan still states it outright once built.
  */
-const OPTIONAL_REQUEST_FIELDS: ReadonlySet<string> = new Set(['quality', 'audioLayout', 'audioFileName']);
+const OPTIONAL_REQUEST_FIELDS: ReadonlySet<string> = new Set(['quality', 'audioLayout', 'audioFileName', 'bundledAudioCodec']);
 const SOURCE_MAXIMUM = 4_096;
 const CLIP_MAXIMUM = 100_000;
-const FORMATS: Readonly<Record<VideoKeyframeExportPlanFormatV7, FormatDescriptor>> = Object.freeze({
-	mp4: Object.freeze({
-		format: 'mp4', mimeType: 'video/mp4', video: 'h264', videoEncoder: 'libx264',
-		audio: 'aac', audioEncoder: 'aac',
-	}),
-	mov: Object.freeze({
-		format: 'mov', mimeType: 'video/quicktime', video: 'h264', videoEncoder: 'libx264',
-		audio: 'aac', audioEncoder: 'aac',
-	}),
-	webm: Object.freeze({
-		format: 'webm', mimeType: 'video/webm', video: 'vp9', videoEncoder: 'libvpx-vp9',
-		audio: 'opus', audioEncoder: 'libopus',
-	}),
-});
 
 /** Create the detached, deterministic keyed-RGBA contract consumed by offline encoding. */
 export function createVideoKeyframeExportPlanV7(
@@ -182,7 +166,7 @@ export function createVideoKeyframeExportPlanV7(
 		requestValue, REQUEST_FIELDS, 'video keyframe export plan request', false, OPTIONAL_REQUEST_FIELDS,
 	);
 	const format = exactFormat(data(request, 'format', 'video keyframe export plan request'));
-	const descriptor = FORMATS[format];
+	const descriptor = getVideoExportFormat(format);
 	const sampleRate = projectSampleRate(
 		data(request, 'sampleRate', 'video keyframe export plan request'),
 	);
@@ -195,12 +179,18 @@ export function createVideoKeyframeExportPlanV7(
 		data(request, 'activeSourceIds', 'video keyframe export plan request'), 'activeSourceIds', SOURCE_MAXIMUM,
 	);
 	const canvas = captureCanvas(
-		data(request, 'canvas', 'video keyframe export plan request'), activeClipIds, activeSourceIds,
+		data(request, 'canvas', 'video keyframe export plan request'), activeClipIds, activeSourceIds, descriptor,
 	);
 	const sourceById = captureSources(
 		data(request, 'sources', 'video keyframe export plan request'), activeSourceIds,
 	);
 	const includeAudio = boolean(data(request, 'includeAudio', 'video keyframe export plan request'), 'includeAudio');
+	if (includeAudio && descriptor.audioCodec === null) throw new RangeError('The selected video format carries picture only.');
+	const bundledAudio = optionalData(request, 'bundledAudioCodec', undefined, 'video keyframe export plan request');
+	if (bundledAudio !== undefined && (!includeAudio || (format !== 'mp4' && format !== 'mov')
+		|| (bundledAudio !== 'aac' && bundledAudio !== 'ac3'))) {
+		throw new TypeError('Bundled video audio requires an MP4 or MOV audio track.');
+	}
 	const audioLayout = normalizeVideoDeliveryAudioLayout(
 		optionalData(request, 'audioLayout', undefined, 'video keyframe export plan request'),
 		'video keyframe export plan audioLayout',
@@ -234,12 +224,17 @@ export function createVideoKeyframeExportPlanV7(
 		range.durationFrames, sampleRate, canvas.frameRate,
 	);
 	assertEncoderDomain(canvas.width, canvas.height, outputFrameCount);
+	if (isBundledVideoDelivery(format)) {
+		assertBundledVideoGeometry(format, canvas);
+		assertBundledVideoFrameCount(outputFrameCount, canvas.frameRate);
+	}
+	if (format === 'cineform') assertCineFormExportGeometry(canvas);
 	const plan = deepFreeze({
 		version: VIDEO_KEYFRAME_EXPORT_PLAN_VERSION as 7,
 		strategy: 'framescaper-keyframed-rgba-v1' as const,
 		format,
-		container: format,
-		extension: format,
+		container: descriptor.container,
+		extension: descriptor.extension,
 		mimeType: descriptor.mimeType,
 		sampleRate,
 		duration,
@@ -247,11 +242,12 @@ export function createVideoKeyframeExportPlanV7(
 		outputFrameCount,
 		canvas,
 		codecs: {
-			video: descriptor.video,
+			video: descriptor.videoCodec,
 			videoEncoder: descriptor.videoEncoder,
-			audio: includeAudio ? descriptor.audio : null,
-			audioEncoder: includeAudio ? descriptor.audioEncoder : null,
-			pixelFormat: 'yuv420p' as const,
+			audio: includeAudio ? bundledAudio ?? descriptor.audioCodec : null,
+			audioEncoder: bundledAudio === 'aac' ? 'bundled-fdk-aac' as const
+				: bundledAudio === 'ac3' ? 'bundled-ac3' as const : includeAudio ? descriptor.audioEncoder : null,
+			pixelFormat: descriptor.pixelFormat,
 		},
 		quality,
 		activeClipIds,
@@ -272,9 +268,9 @@ export function assertVideoKeyframeExportPlanV7(
 		throw new TypeError('Video keyframe export plan V7 has a non-canonical authority marker.');
 	}
 	const format = exactFormat(data(plan, 'format', 'video keyframe export plan V7'));
-	const descriptor = FORMATS[format];
-	if (data(plan, 'container', 'video keyframe export plan V7') !== format
-		|| data(plan, 'extension', 'video keyframe export plan V7') !== format
+	const descriptor = getVideoExportFormat(format);
+	if (data(plan, 'container', 'video keyframe export plan V7') !== descriptor.container
+		|| data(plan, 'extension', 'video keyframe export plan V7') !== descriptor.extension
 		|| data(plan, 'mimeType', 'video keyframe export plan V7') !== descriptor.mimeType) {
 		throw new TypeError('Video keyframe export plan V7 format metadata is not canonical.');
 	}
@@ -292,7 +288,7 @@ export function assertVideoKeyframeExportPlanV7(
 		data(plan, 'activeSourceIds', 'video keyframe export plan V7'), 'activeSourceIds', SOURCE_MAXIMUM,
 	);
 	const canvas = captureCanvas(
-		data(plan, 'canvas', 'video keyframe export plan V7'), activeClipIds, activeSourceIds,
+		data(plan, 'canvas', 'video keyframe export plan V7'), activeClipIds, activeSourceIds, descriptor,
 	);
 	const outputFrameCount = positiveInteger(
 		data(plan, 'outputFrameCount', 'video keyframe export plan V7'), 'outputFrameCount',
@@ -301,6 +297,11 @@ export function assertVideoKeyframeExportPlanV7(
 		range.durationFrames, sampleRate, canvas.frameRate,
 	)) throw new RangeError('Video keyframe export plan V7 frame count is not exact.');
 	assertEncoderDomain(canvas.width, canvas.height, outputFrameCount);
+	if (isBundledVideoDelivery(format)) {
+		assertBundledVideoGeometry(format, canvas);
+		assertBundledVideoFrameCount(outputFrameCount, canvas.frameRate);
+	}
+	if (format === 'cineform') assertCineFormExportGeometry(canvas);
 	if (!isVideoDeliveryQuality(data(plan, 'quality', 'video keyframe export plan V7'))) {
 		throw new RangeError('Video keyframe export plan V7 states an unsupported delivery quality.');
 	}
@@ -352,11 +353,14 @@ function captureInputs(
 
 function validateCodecs(value: unknown, descriptor: FormatDescriptor, hasAudio: boolean): void {
 	const codecs = closedRecord(value, CODEC_FIELDS, 'video keyframe export plan V7 codecs', true);
-	if (data(codecs, 'video', 'codecs') !== descriptor.video
+	const encoder = data(codecs, 'audioEncoder', 'codecs');
+	const bundled = hasAudio && (descriptor.id === 'mp4' || descriptor.id === 'mov')
+		? encoder === 'bundled-ac3' ? 'ac3' : encoder === 'bundled-fdk-aac' ? 'aac' : null : null;
+	if ((hasAudio && descriptor.audioCodec === null) || data(codecs, 'video', 'codecs') !== descriptor.videoCodec
 		|| data(codecs, 'videoEncoder', 'codecs') !== descriptor.videoEncoder
-		|| data(codecs, 'pixelFormat', 'codecs') !== 'yuv420p'
-		|| data(codecs, 'audio', 'codecs') !== (hasAudio ? descriptor.audio : null)
-		|| data(codecs, 'audioEncoder', 'codecs') !== (hasAudio ? descriptor.audioEncoder : null)) {
+		|| data(codecs, 'pixelFormat', 'codecs') !== descriptor.pixelFormat
+		|| data(codecs, 'audio', 'codecs') !== (hasAudio ? bundled ?? descriptor.audioCodec : null)
+		|| (!bundled && encoder !== (hasAudio ? descriptor.audioEncoder : null))) {
 		throw new TypeError('Video keyframe export plan V7 codec metadata is not canonical.');
 	}
 }
@@ -365,7 +369,9 @@ function captureCanvas(
 	value: unknown,
 	activeClipIds: readonly string[],
 	activeSourceIds: readonly string[],
+	descriptor: FormatDescriptor,
 ) {
+	const { pixelFormat } = descriptor;
 	const canvas = closedRecord(value, CANVAS_FIELDS, 'video keyframe export plan canvas', true);
 	const referenceClipId = nullableId(data(canvas, 'referenceClipId', 'canvas'), 'canvas.referenceClipId');
 	const referenceSourceId = nullableId(data(canvas, 'referenceSourceId', 'canvas'), 'canvas.referenceSourceId');
@@ -391,21 +397,21 @@ function captureCanvas(
 	}
 	const fit = data(canvas, 'fit', 'canvas');
 	if (!isVideoCanvasFit(fit)) throw new RangeError('Video keyframe export canvas fit is unsupported.');
-	if (data(canvas, 'pixelFormat', 'canvas') !== 'yuv420p') {
-		throw new TypeError('Video keyframe export plan canvas pixel format must be yuv420p.');
+	if (data(canvas, 'pixelFormat', 'canvas') !== pixelFormat) {
+		throw new TypeError(`Video keyframe export plan canvas pixel format must be ${pixelFormat}.`);
 	}
 	const frameRate = captureRational(data(canvas, 'frameRate', 'canvas'), 'canvas.frameRate');
-	if (BigInt(frameRate.num) < BigInt(frameRate.den)
-		|| BigInt(frameRate.num)
-			> BigInt(VIDEO_KEYFRAME_ENCODER_MAXIMUM_AUDIO_FRAME_RATE) * BigInt(frameRate.den)) {
-		throw new RangeError('Video keyframe export frame rate exceeds the encoder ceiling of 1 through 30 frames per second.');
+	const maximumRate = isLegacyVideoDelivery(descriptor.id)
+		? LEGACY_VIDEO_MAXIMUM_FRAME_RATE : VIDEO_KEYFRAME_ENCODER_MAXIMUM_AUDIO_FRAME_RATE;
+	if (BigInt(frameRate.num) < BigInt(frameRate.den) || BigInt(frameRate.num) > BigInt(maximumRate) * BigInt(frameRate.den)) {
+		throw new RangeError(`Video keyframe export frame rate exceeds the encoder ceiling of 1 through ${maximumRate} frames per second.`);
 	}
 	return Object.freeze({
 		width,
 		height,
 		frameRate,
 		fit,
-		pixelFormat: 'yuv420p' as const,
+		pixelFormat,
 		backgroundColor: canonicalColor(data(canvas, 'backgroundColor', 'canvas')),
 		referenceClipId,
 		referenceSourceId,
@@ -485,7 +491,7 @@ function gcd(left: bigint, right: bigint): bigint {
 }
 
 function exactFormat(value: unknown): VideoKeyframeExportPlanFormatV7 {
-	if (value !== 'mp4' && value !== 'webm' && value !== 'mov') throw new RangeError('Video keyframe export format must be mp4, webm, or mov.');
+	if (!isVideoExportFormatId(value)) throw new RangeError('Video keyframe export format is unsupported.');
 	return value;
 }
 

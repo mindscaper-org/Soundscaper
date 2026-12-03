@@ -2,6 +2,7 @@ import { Separator } from '@soundscaper/design-system/Separator';
 
 import EditorHelpTooltip from '../EditorHelpTooltip.tsx';
 import { EAR_LAYOUTS } from '../../ear/layouts.ts';
+import { isFloatingPointExportSampleFormat } from '../../media-export.js';
 import { DesignCheckbox, LabeledDropdown } from './inspector-controls.jsx';
 
 /**
@@ -20,7 +21,7 @@ export default function ExportRenderingSection({ copy, settings, exporting, admP
 				{/* A delivery normalizes only when a target is chosen: there is no
 					default, and split deliveries and ADM passthrough refuse it outright. */}
 				{settings.mode === 'mix' && <LabeledDropdown label={copy.loudnessNormalization} hook="loudnessNormalization" value={settings.loudnessNormalization} onChange={(value) => onChange('loudnessNormalization', value)} disabled={exporting || admPassthrough} options={[{ value: '', label: copy.loudnessNormalizationNone }, { value: 'ebu-r128', label: copy.loudnessNormalizationR128 }, { value: 'atsc-a85', label: copy.loudnessNormalizationA85 }, { value: 'streaming-14', label: copy.loudnessNormalizationStreaming }]} />}
-				{pcmFormat && settings.sampleFormat !== 'float32' && <LabeledDropdown label={copy.dither} hook="dither" value={settings.dither} onChange={(value) => onChange('dither', value)} disabled={exporting || admPassthrough} options={[{ value: 'none', label: copy.none }, { value: 'triangular', label: copy.triangularDither }, { value: 'triangular-highpass', label: copy.highpassDither }]} />}
+				{pcmFormat && !isFloatingPointExportSampleFormat(settings.sampleFormat) && <LabeledDropdown label={copy.dither} hook="dither" value={settings.dither} onChange={(value) => onChange('dither', value)} disabled={exporting || admPassthrough} options={[{ value: 'none', label: copy.none }, { value: 'triangular', label: copy.triangularDither }, { value: 'triangular-highpass', label: copy.highpassDither }]} />}
 				{/* Chapters and clips deliver exactly their own spans. */}
 				{settings.mode !== 'chapters' && settings.mode !== 'clips' && <div className="audio-editor-export-check" data-export-field="tails">
 					<span aria-hidden="true" />

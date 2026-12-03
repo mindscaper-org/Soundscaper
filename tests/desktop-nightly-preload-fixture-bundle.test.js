@@ -20,8 +20,11 @@ test('the declared nightly preload fixture builds from packaged sources without 
 	const sources = [
 		'tests/helpers/desktop-preload-source.mjs', 'desktop/preload.mjs',
 		...runtimeSources,
+		'desktop/desktop-audio-codec-encode-rates.ts',
 		'desktop/desktop-audio-decode-formats.ts',
 		'src/common/editor/ara-contract.ts', 'src/common/editor/blender-contract.ts',
+		'src/common/editor/aac-export-profile.ts', 'src/common/editor/ac3/ac3-syncframes.ts',
+		'src/common/editor/amr/amr-profile.ts', 'src/common/editor/wma/wma-export-profile.ts',
 		'src/common/editor/cpu-profile-contract.ts', 'src/common/editor/first-party-effects/ai-denoise/contract.ts',
 		'src/common/editor/project-sample-rate.ts', 'src/common/editor/resample-geometry.ts',
 	];

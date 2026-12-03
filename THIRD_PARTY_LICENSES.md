@@ -348,6 +348,16 @@ The exact allowlist, per-file hashes, imports, exports, toolchain image, modific
 
 Audacity is a registered trademark. This project is not affiliated with or endorsed by the Audacity project or Muse Group.
 
+## OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3 WebAssembly
+
+The standalone desktop AMR module uses the Apache-2.0 OpenCORE AMR
+implementation for AMR-NB encode/decode and AMR-WB decode, and the Apache-2.0
+VisualOn implementation for AMR-WB encode. The license and both upstream
+NOTICE files are retained in `src/common/editor/amr/licenses/` and delivered
+under `licenses/codecs/amr/`. The desktop corresponding-source bundle
+contains the original archives and the pinned Emscripten 3.1.64 build route.
+AMR-WB+ reference sources and binaries are outside the packaged codec closure.
+
 ## libFLAC 1.5.0 WebAssembly
 
 Soundscaper distributes one exact memory-only Emscripten build of libFLAC
@@ -515,6 +525,18 @@ explicitly not legal advice; the LGPL terms, technical review, and
 interoperability results do not establish patent clearance or non-infringement
 for any use or territory.
 
+## Built-in WMA codec
+
+Soundscaper includes a dedicated WebAssembly module built using the ASF and
+WMA components of FFmpeg 9.0.3. FFmpeg is copyright its developers and
+contributors. These components are licensed under LGPL-2.1-or-later.
+[Notice and license](src/common/editor/wma/NOTICE.md).
+
+Desktop releases include the pinned source under the bundled-codec
+corresponding-source archive. The web deployment provides the [WMA source
+archive](https://soundscaper.org/source/wma/130164aaff5da4bbc064d9795daee4b808b9c0cfe07896d3fd3e56a225181b1c.zip).
+Both contain the source, wrapper, build recipe, and replacement instructions.
+
 ## TwoLAME 0.4.0 WebAssembly
 
 Soundscaper distributes one exact Emscripten build of the TwoLAME 0.4.0
@@ -580,6 +602,41 @@ other WavPack versions, profiles, platforms, or producers. The BSD-3-Clause
 license, exact review, and interoperability result do not establish absence of
 patent exposure or patent clearance.
 
+## FFmpeg 9.0.3 standalone AC-3 WebAssembly
+
+Soundscaper desktop distributes one audited FFmpeg 9.0.3 AC-3-only WebAssembly
+module under LGPL-2.1-or-later. The source and notices are under
+`src/common/editor/ac3/`. The desktop corresponding-source archive contains
+upstream source, the signed release evidence, the wrapper, and the rebuild
+instructions. The module handles baseline A/52 syncframes through a bounded PCM
+interface. It has no application FFmpeg command line, container parser, or
+E-AC-3 codec capability.
+
+## Built-in legacy audio WebAssembly
+
+Soundscaper and Framescaper browser and desktop renderers use a restricted
+FFmpeg 9.0.3 module under LGPL-2.1-or-later for the standalone audio profiles
+listed in its [source manifest](src/common/editor/legacy-audio/source-manifest.json).
+The [notice](src/common/editor/legacy-audio/NOTICE.md) records the source, license,
+and archive location. The corresponding-source ZIP at
+`source/legacy-audio/<WASM SHA-256>.zip` includes the signed upstream release,
+build recipe, AAC-LC and MPEG audio patches, wrapper, license, and
+replacement instructions.
+
+## Framescaper legacy video WebAssembly
+
+Framescaper browser and desktop renderer builds use a restricted FFmpeg 9.0.3
+module under LGPL-2.1-or-later for the legacy video profiles listed in its
+[source manifest](src/common/editor/wmv/source-manifest.json). The VP9
+editing-copy encoder uses libvpx 1.16.0 under BSD-3-Clause with its additional
+patent grant. The [legacy video notice](src/common/editor/wmv/NOTICE.md) records
+the exact sources, licenses and rebuild instructions.
+
+The [corresponding-source archive](https://framescaper.org/source/wmv/1fd4fc1b31095da62df4e6ff196b73b223511bb8865d0fda0eb66e323396585e.zip)
+is staged with the browser and desktop renderer at the same relative path.
+It includes the signed FFmpeg release, wrapper, license, build recipe, and
+rebuild and replacement instructions.
+
 ## Retained legacy FFmpeg WebAssembly publication and audit tooling
 
 The upstream single-thread `@ffmpeg/core` 0.12.10 package, the MIT-licensed
@@ -629,12 +686,12 @@ browser bundle, desktop package, or desktop release set.
 ## Standalone FDK AAC 2.0.3 desktop codec
 
 Soundscaper and Framescaper desktop packages include a standalone executable
-built with Fedora's stripped FDK AAC source and an MIT-licensed frontend.
-The command-line interface exchanges standard AAC-LC ADTS and float32 PCM files.
-The frontend and modification notice are in
+built with the upstream FDK AAC v2.0.3 source and an MIT-licensed frontend.
+The command-line interface exchanges AAC-LC or HE-AAC v1 ADTS and float32 PCM.
+The frontend and its change history are in
 [`native/fdk-aac-tool`](native/fdk-aac-tool/README.md).
 Every package includes the complete hash-pinned FDK source archive, the
-modification, build files, and both licenses in `licenses/fdk-aac`.
+frontend, build files, and both licenses in `licenses/fdk-aac`.
 The FDK software license provides no patent grant.
 
 ## Desktop codec execution and external FFmpeg
@@ -643,8 +700,8 @@ The desktop build has a separate application codec composition. Its renderer
 audit, staging gate, application-resource gate, and release-inventory gate
 reject application-supplied FFmpeg and libav executables or libraries, the
 `@ffmpeg/core` JavaScript and WebAssembly payload, and the historical static
-FFmpeg media host. The desktop application therefore does not redistribute an
-FFmpeg/libav application codec provider or FFmpeg WebAssembly runtime.
+FFmpeg media host. Desktop distribution includes the separately authenticated AC-3-only module
+described above. The general-purpose FFmpeg runtime stays outside the package.
 
 Electron itself is a distinct framework dependency. Stock Electron 45.2.3
 includes a Chromium `libffmpeg` media library with proprietary codec support.
@@ -671,13 +728,10 @@ complete enabled-codec inventory, codec behavior, absence of patent exposure,
 or patent clearance.
 
 The maintained first-party PCM container readers remain application source.
-The exact libFLAC 1.5.0 signed-24, libopus 1.6.1 plus libogg 1.3.6 Ogg Opus,
-libvorbis 1.3.7 plus libogg 1.3.6 Ogg Vorbis, and WavPack 5.9.0 float32
-providers described above are the supported bundled compressed-codec runtimes
-in the shipped desktop composition. Every other
-bundled compressed-codec candidate provides policy and tuple contracts only
-and fails closed as unavailable. Operating-system codecs remain limited to
-their separately verified exact target profiles.
+The shipped desktop composition includes the exact FLAC, Ogg Opus, Ogg
+Vorbis, WavPack, mpg123, LAME, TwoLAME, AC-3, WMA, and AMR WebAssembly providers.
+Operating-system codecs remain limited to their separately verified exact
+target profiles.
 
 As the final provider tier, the desktop application may execute an FFmpeg
 program already installed on the user's system after bounded discovery or an

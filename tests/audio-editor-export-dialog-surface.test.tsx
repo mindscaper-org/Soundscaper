@@ -6,6 +6,124 @@ import test from 'node:test';
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 import { elementByTag, mountedExportDialog } from './helpers/audio-editor-export-dialog-fixture.ts';
 
+test('WAV sample format switches between G.711 and PCM requests', async () => {
+	const fixture = await mountedExportDialog();
+	try {
+		await fixture.chooseField('bitDepth', 'G.711 A-law');
+		await fixture.startExport();
+		assert.equal(fixture.requests[0]?.format, 'g711-alaw');
+		assert.equal(fixture.requests[0]?.channelMapping, 'mono');
+		assert.equal(fixture.requests[0]?.sampleRate, 8_000);
+		assert.equal(fixture.dom.find('[data-export-field="dither"]'), null);
+
+		await fixture.chooseField('bitDepth', 'G.711 μ-law');
+		await fixture.startExport();
+		assert.equal(fixture.requests[1]?.format, 'g711-mulaw');
+
+		await fixture.chooseField('bitDepth', '16-bit PCM');
+		await fixture.startExport();
+		assert.equal(fixture.requests[2]?.format, 'wav');
+		assert.equal(fixture.requests[2]?.sampleFormat, 'int16');
+		assert.ok(fixture.dom.find('[data-export-field="dither"]'));
+	} finally {
+		await fixture.unmount();
+	}
+});
+
+test('MP2 and AAC mode selections build requests for the chosen encoding', async () => {
+	const fixture = await mountedExportDialog();
+	try {
+		await fixture.chooseFormat('MP2');
+		assert.deepEqual(await fixture.fieldOptionLabels('codecMode'), ['MPEG-1', 'MPEG-2']);
+		await fixture.startExport();
+		assert.equal(fixture.requests[0]?.format, 'mp2');
+		assert.equal(fixture.requests[0]?.sampleRate, 48_000);
+		await fixture.chooseField('codecMode', 'MPEG-2');
+		await fixture.startExport();
+		assert.equal(fixture.requests[1]?.format, 'mp2-lsf');
+		assert.equal(fixture.requests[1]?.sampleRate, 24_000);
+		assert.equal(fixture.requests[1]?.bitRate, 96);
+		await fixture.chooseField('codecMode', 'MPEG-1');
+		await fixture.startExport();
+		assert.equal(fixture.requests[2]?.format, 'mp2');
+		assert.equal(fixture.requests[2]?.sampleRate, 32_000);
+
+		await fixture.chooseFormat('AAC');
+		assert.deepEqual(await fixture.fieldOptionLabels('codecMode'), ['AAC-LC / M4A', 'AAC-LC / ADTS']);
+		await fixture.startExport();
+		assert.equal(fixture.requests[3]?.format, 'aac-m4a');
+		await fixture.chooseField('codecMode', 'AAC-LC / ADTS');
+		await fixture.startExport();
+		assert.equal(fixture.requests[4]?.format, 'aac-adts');
+		assert.equal(fixture.requests[4]?.bitRate, 128);
+	} finally {
+		await fixture.unmount();
+	}
+});
+
+test('the export dialog displays a scoped codec label from the translation preview', async () => {
+	const fixture = await mountedExportDialog({ copy: { 'ui.exportCodecOptions.exportAacMode': 'Mode AAC' } });
+	try {
+		await fixture.chooseFormat('AAC');
+		const field = elementByTag(fixture.dom.one('[data-export-field="codecMode"]'), 'button');
+		assert.equal(field.getAttribute('aria-label'), 'Mode AAC: AAC-LC / M4A');
+	} finally {
+		await fixture.unmount();
+	}
+});
+
+test('Telephony offers the G-series codecs and keeps G.711 reachable under WAV', async () => {
+	const fixture = await mountedExportDialog();
+	try {
+		await fixture.chooseFormat('Telephony');
+		assert.deepEqual(await fixture.fieldOptionLabels('codecMode'), [
+			'G.711 A-law', 'G.711 μ-law', 'G.722', 'G.723.1', 'G.726 (big-endian)', 'G.726 (little-endian)',
+		]);
+		await fixture.chooseField('codecMode', 'G.711 A-law');
+		assert.equal(elementByTag(fixture.dom.one('[data-export-field="format"]'), 'button')
+			.getAttribute('aria-label'), 'Format: Telephony');
+		assert.equal(fixture.dom.find('[data-export-field="bitDepth"]'), null);
+		await fixture.startExport();
+		assert.equal(fixture.requests[0]?.format, 'g711-alaw');
+		assert.equal(fixture.requests[0]?.sampleRate, 8_000);
+
+		await fixture.chooseField('codecMode', 'G.726 (little-endian)');
+		await fixture.startExport();
+		assert.equal(fixture.requests[1]?.format, 'g726le');
+		await fixture.chooseFormat('WAV');
+		await fixture.chooseField('bitDepth', 'G.711 μ-law');
+		assert.equal(fixture.dom.find('[data-export-field="codecMode"]'), null);
+		await fixture.startExport();
+		assert.equal(fixture.requests[2]?.format, 'g711-mulaw');
+	} finally {
+		await fixture.unmount();
+	}
+});
+
+test('AMR mode switches between mono narrowband and wideband export', async () => {
+	const fixture = await mountedExportDialog();
+	try {
+		await fixture.chooseFormat('AMR');
+		assert.deepEqual(await fixture.fieldOptionLabels('codecMode'), ['AMR-NB', 'AMR-WB']);
+		await fixture.startExport();
+		assert.equal(fixture.requests[0]?.format, 'amr-nb');
+		assert.equal(fixture.requests[0]?.sampleRate, 8_000);
+		assert.equal(fixture.requests[0]?.channelMapping, 'mono');
+		assert.equal(fixture.requests[0]?.bitRate, 12.2);
+
+		await fixture.chooseField('codecMode', 'AMR-WB');
+		assert.equal(elementByTag(fixture.dom.one('[data-export-field="format"]'), 'button')
+			.getAttribute('aria-label'), 'Format: AMR');
+		await fixture.startExport();
+		assert.equal(fixture.requests[1]?.format, 'amr-wb');
+		assert.equal(fixture.requests[1]?.sampleRate, 16_000);
+		assert.equal(fixture.requests[1]?.channelMapping, 'mono');
+		assert.equal(fixture.requests[1]?.bitRate, 23.85);
+	} finally {
+		await fixture.unmount();
+	}
+});
+
 test('the dialog asks what is delivered once, and the answer states both form and span', async () => {
 	const fixture = await mountedExportDialog();
 	try {

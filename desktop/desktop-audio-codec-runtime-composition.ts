@@ -31,7 +31,7 @@ import {
 } from './desktop-audio-ffmpeg-wave-output.ts';
 import {
 	buildDesktopAudioFfmpegPlan,
-	deriveDesktopAudioFfmpegCapabilityTuple,
+	deriveDesktopAudioFfmpegCapabilityTuple, hasDesktopAudioFfmpegRoute,
 	isDesktopAudioFfmpegCapabilityTupleSatisfied,
 	type DesktopAudioFfmpegCapabilitySets,
 	type DesktopAudioFfmpegCapabilityTuple,
@@ -108,6 +108,7 @@ export interface DesktopAudioCodecRuntimeCompositionOptions {
 	>;
 	readonly createBundledRuntime?: DesktopAudioCodecRuntimeFactory;
 	readonly bundledAacRuntime?: DesktopAudioCodecProviderRuntime;
+	readonly bundledWbPlusRuntime?: DesktopAudioCodecProviderRuntime;
 	readonly createOperatingSystemRuntime?: DesktopAudioCodecRuntimeFactory;
 	readonly createExternalRunner?: ExternalFfmpegAudioRunnerFactory;
 	readonly onReceipt?: (observation: DesktopAudioCodecReceiptObservation) => void;
@@ -206,7 +207,8 @@ export function createDesktopAudioCodecRuntimeComposition(
 	});
 
 	function bundledRuntimeFor(format: DesktopAudioCodecRequest['format']): DesktopAudioCodecProviderRuntime {
-		return format === 'aac-m4a' ? options.bundledAacRuntime ?? bundled : bundled;
+		if (format === 'amr-wbplus-core') return options.bundledWbPlusRuntime ?? bundled;
+		return format === 'aac-m4a' || format === 'he-aac-m4a' ? options.bundledAacRuntime ?? bundled : bundled;
 	}
 }
 
@@ -227,7 +229,7 @@ async function inspectCapability(
 		let provider: DesktopCodecProvider;
 		try {
 			provider = runtime === null
-				? externalProvider(target, request, admission)
+				? externalProvider(target, request, admission, false)
 				: tuple.operation === 'audio-encode'
 					? (await bindDesktopAudioCodecRuntimeToRequest(
 						runtime, request, operation, undefined,
@@ -244,6 +246,7 @@ async function inspectCapability(
 		}
 		if (preflight.disposition === 'rejected') break;
 	}
+	if (!hasDesktopAudioFfmpegRoute(request)) return unavailableCapability(tuple, 'unsupported-settings');
 	return unavailableCapability(tuple, admission === null
 		? 'configure-external-ffmpeg' : 'unsupported-by-configured-ffmpeg', request, admission?.capabilities);
 }
@@ -326,11 +329,12 @@ function externalProvider(
 	target: DesktopCodecTarget,
 	request: DesktopAudioCodecRequest,
 	admission: AdmissionSnapshot | null,
+	inspectWmaSource = true,
 ): DesktopCodecProvider {
 	if (admission === null) return unavailableProvider('external-ffmpeg', target);
 	try {
 		const operation = deriveDesktopAudioCodecOperation(request);
-		const tuple = deriveDesktopAudioFfmpegCapabilityTuple(request);
+		const tuple = deriveDesktopAudioFfmpegCapabilityTuple(request, inspectWmaSource);
 		const requirements = satisfiedRequirements(tuple, admission.capabilities);
 		const capability = externalCapability(operation, request);
 		const verifiedCapabilities = requirements === null ? [] : [Object.freeze({

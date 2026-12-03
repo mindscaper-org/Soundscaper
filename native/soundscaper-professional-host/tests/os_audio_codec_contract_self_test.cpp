@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <limits>
 
 int main()
 {
@@ -11,6 +12,7 @@ int main()
 	using soundscaper::os_audio::codecStatusName;
 	using soundscaper::os_audio::exactFloat32StereoEncodeRequest;
 	using soundscaper::os_audio::exactScratchRequest;
+	using soundscaper::os_audio::quantizeFloat32Pcm16;
 	if (!exactScratchRequest("input.pcm", "output.m4a", 8u, 1024u)) return 1;
 	if (exactScratchRequest(nullptr, "out", 8u, 1024u)
 		|| exactScratchRequest("same", "same", 8u, 1024u)
@@ -49,5 +51,18 @@ int main()
 		|| std::strcmp(codecStatusName(SOUNDSCAPER_PRO_OS_CODEC_IO_FAILED, success, failure), "io-failed") != 0
 		|| codecStatusName(SOUNDSCAPER_PRO_OS_CODEC_DECODE_FAILED, success, failure) != failure
 		|| codecStatusName(SOUNDSCAPER_PRO_OS_CODEC_ENCODE_FAILED, success, failure) != failure) return 6;
+	int16_t quantized = 0;
+	for (int32_t sample = -32768; sample <= 32767; ++sample) {
+		if (!quantizeFloat32Pcm16(static_cast<float>(sample) / 32768.0f, quantized)
+			|| quantized != sample) return 7;
+	}
+	if (!quantizeFloat32Pcm16(1.0f, quantized) || quantized != 32767
+		|| !quantizeFloat32Pcm16(std::numeric_limits<float>::max(), quantized) || quantized != 32767
+		|| !quantizeFloat32Pcm16(-std::numeric_limits<float>::max(), quantized) || quantized != -32768
+		|| !quantizeFloat32Pcm16(0.5f / 32768.0f, quantized) || quantized != 1
+		|| !quantizeFloat32Pcm16(-0.5f / 32768.0f, quantized) || quantized != -1) return 8;
+	if (quantizeFloat32Pcm16(std::numeric_limits<float>::quiet_NaN(), quantized)
+		|| quantizeFloat32Pcm16(std::numeric_limits<float>::infinity(), quantized)
+		|| quantized != -1) return 9;
 	return 0;
 }

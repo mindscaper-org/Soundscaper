@@ -15,18 +15,21 @@ const PROJECT_EXTENSION_SET = new Set(ACCEPTED_PROJECT_FILE_EXTENSIONS);
 
 // Native Scape projects use their archive reader; every other accepted file
 // uses a selected range so opening it does not copy the original into memory.
-export function readProfileForSelectedPath(purpose, filePath) {
+export function readProfileForSelectedPath(purpose, filePath, wbPlusImportEnabled = false) {
 	if ((purpose === 'project' || purpose === 'scape')
 		&& PROJECT_EXTENSION_SET.has(extname(String(filePath || '')).toLowerCase())
 		&& mimeTypeForPath(filePath) === SCAPE_PROJECT_MIME_TYPE) return READ_PROFILE_SCAPE_RANGE_V1;
-	return acceptsFile(purpose, filePath) ? READ_PROFILE_SELECTED_RANGE_V1 : READ_PROFILE_MATERIALIZED_V1;
+	return acceptsFile(purpose, filePath, wbPlusImportEnabled) ? READ_PROFILE_SELECTED_RANGE_V1 : READ_PROFILE_MATERIALIZED_V1;
 }
 
-export function registerSelectedReadCapability(store, filePath, { owner, purpose, originalFiles } = {}) {
+/** @param {{owner?: object, purpose?: string, originalFiles?: {registerRead(id: string, options: {owner: object}): unknown}, wbPlusImportEnabled?: boolean}} [options] */
+export function registerSelectedReadCapability(store, filePath, options = {}) {
+	const { owner, purpose, originalFiles, wbPlusImportEnabled = false } = options;
 	if (!store || typeof store !== 'object') throw new TypeError('A desktop read capability store is required');
-	if (!acceptsFile(purpose, filePath)) throw new TypeError('The selected file type is not allowed');
-	const profile = readProfileForSelectedPath(purpose, filePath);
-	const registered = profile === READ_PROFILE_SELECTED_RANGE_V1 ? store.registerSelectedRangePath(filePath, { owner }) : profile === READ_PROFILE_SCAPE_RANGE_V1
+	if (!acceptsFile(purpose, filePath, wbPlusImportEnabled)) throw new TypeError('The selected file type is not allowed');
+	const profile = readProfileForSelectedPath(purpose, filePath, wbPlusImportEnabled);
+	const registered = profile === READ_PROFILE_SELECTED_RANGE_V1
+		? store.registerSelectedRangePath(filePath, { owner }, wbPlusImportEnabled) : profile === READ_PROFILE_SCAPE_RANGE_V1
 		? store.registerScapeRangePath(filePath, { owner })
 		: store.registerMaterializedPath(filePath, { owner });
 	return originalFiles ? Promise.resolve(registered).then(async (descriptor) => {

@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
+import { readFile } from 'node:fs/promises';
 import { BufferSource, EncodedPacketSink, Input, WEBM } from 'mediabunny';
 import {
-	bootEditor, chooseDropdown, collectClientErrors, disableNativeSavePicker,
+	bootEditor, chooseDropdown, chooseNestedCommandAction, collectClientErrors, disableNativeSavePicker,
 	importFiles, openExportDialog, readDownloadBytes, registerAudioEditorHooks,
 } from './audio-editor-test-helpers.js';
 import { videoRetimePreviewMedia } from './fixtures/video-retime-preview-media.js';
@@ -13,9 +14,54 @@ import { videoSourceGeometryMedia } from './fixtures/video-source-geometry-media
 import { offsetVideoWebmFixture, zeroOriginVideoWebmFixture } from './fixtures/video-offset-webm.js';
 import { hybridAv1VideoFixture } from './fixtures/video-hybrid-av1.js';
 import { nativeVideoAudioTailFixture } from '../helpers/native-video-audio-tail-fixture.ts';
+import { validateWmvAsf } from '../../src/common/editor/wmv/wmv-asf.ts';
+import { LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES, validateLegacyVideoOutput } from '../../src/common/editor/wmv/legacy-video-output.ts';
 
 test.describe('video container exporters', () => {
 	registerAudioEditorHooks();
+	test('Framescaper imports MPEG-2 and delivers Motion JPEG AVI from the imported picture', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/framescaper/embed/en/');
+		const fixture = new URL('../../native/framescaper-media-host/tests/fixtures/interlaced-64x64-25fps-12frames.m2v.b64', import.meta.url);
+		const chooser = page.waitForEvent('filechooser');
+		await chooseNestedCommandAction(page, editor, 'File', ['Import legacy video as WebM']);
+		await (await chooser).setFiles({
+			name: 'interlaced fixture.m2v', mimeType: 'video/mpeg', buffer: Buffer.from(await readFile(fixture, 'utf8'), 'base64'),
+		});
+		await expect(editor.getByRole('group', { name: 'Video clip: interlaced fixture', exact: true })).toBeVisible({ timeout: 30_000 });
+		const dialog = await openExportDialog(page, editor, { label: 'Export video' });
+		await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'Motion JPEG (AVI)');
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		const error = page.locator('[data-editor-toast="workspace-error"], [data-editor-toast="workspace-status-error"]');
+		await expect(link.or(error).first()).toBeVisible({ timeout: 30_000 });
+		await expect(error).toHaveCount(0);
+		await expect(link).toHaveAttribute('download', /\.avi$/u);
+		const bytes = await readDownloadBytes(page, link);
+		validateLegacyVideoOutput(bytes.subarray(0, LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES), bytes.byteLength, 'mjpeg-avi');
+	});
+	for (const { format, label, file, channelCount } of [
+		{ format: 'wmv7', label: 'WMV 7 video', file: createDeterministicSilentVideoFixture('Silent video.webm'), channelCount: 0 },
+		{ format: 'wmv8', label: 'WMV 8 video', file: { name: 'Audio through the last picture.mp4', mimeType: 'video/mp4',
+			buffer: nativeVideoAudioTailFixture(2) }, channelCount: 2 },
+	]) {
+		test(`Framescaper ${label} downloads a finalized ASF file`, async ({ page }) => {
+			await disableNativeSavePicker(page);
+			const editor = await bootEditor(page, '/framescaper/embed/en/');
+			await importFiles(editor, [file]);
+			await expect(editor).toHaveAttribute('data-clip-count', channelCount ? '2' : '1');
+			const dialog = await openExportDialog(page, editor, { label: 'Export video' });
+			await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), label);
+			await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+			const link = dialog.locator('[data-export-download]');
+			const error = page.locator('[data-editor-toast="workspace-error"], [data-editor-toast="workspace-status-error"]');
+			await expect(link.or(error).first()).toBeVisible({ timeout: 30_000 });
+			await expect(error).toHaveCount(0);
+			await expect(link).toHaveAttribute('download', /\.wmv$/u);
+			const bytes = await readDownloadBytes(page, link);
+			validateWmvAsf(bytes.subarray(0, 4096), bytes.byteLength, { format, channelCount });
+		});
+	}
 	test('hybrid AV1 delivery includes the pictures after its initial sample table', async ({ page, browserName }) => {
 		test.skip(browserName === 'webkit', 'The maintained WebKit runtime cannot decode this AV1 profile.');
 		await disableNativeSavePicker(page);

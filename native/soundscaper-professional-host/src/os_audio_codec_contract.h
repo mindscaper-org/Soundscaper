@@ -7,6 +7,8 @@
 
 #include "os_audio_codec.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -40,6 +42,15 @@ inline bool exactFloat32StereoEncodeRequest(
 		&& inputBytes % (2u * sizeof(float)) == 0u
 		&& sampleRate == 48000u && channelCount == 2u
 		&& bitrateKbps == expectedBitrateKbps;
+}
+
+inline bool quantizeFloat32Pcm16(float sample, int16_t &result)
+{
+	if (!std::isfinite(sample)) return false;
+	// Float32 PCM maps the signed 16-bit grid with a 2^15 scale in both directions.
+	const long rounded = std::lround(std::clamp(sample, -1.0f, 1.0f) * 32768.0f);
+	result = static_cast<int16_t>(rounded > 32767L ? 32767L : rounded);
+	return true;
 }
 
 template<typename Result>

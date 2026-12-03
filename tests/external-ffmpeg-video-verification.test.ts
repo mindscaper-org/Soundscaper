@@ -47,6 +47,28 @@ test('MOV availability requires its own successful H264/AAC execution canary', a
 	} finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('a picture-only MP4 canary admits H.264 without external AAC', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-picture-verification-'));
+	try {
+		const registered = admission({ webm: false, encoders: ['libx264'] });
+		const result = await verifyExternalFfmpegVideoAdmission({
+			scratchRoot: root, environment: {}, digestExecutable: exactDigest,
+			admission: { ...registered, capabilities: { ...registered.capabilities,
+				decoders: ['rawvideo'], demuxers: ['rawvideo'], filters: [] } },
+			spawn: (executable, args, options) => {
+				assert.ok(args.includes('pipe:3') && args.includes('-an'));
+				assert.ok(!args.includes('aac') && !args.includes('pipe:4'));
+				return finiteOutputSpawn(validMp4())(executable, args, options);
+			},
+			inspectOutput: async request => { assert.equal(request.pictureOnly, true); },
+		});
+		assert.equal(result.formats.mp4.available, false);
+		assert.equal(result.pictureOnlyMp4, true);
+		assert.equal(result.pictureOnlyH264Encoder, 'libx264');
+		assert.deepEqual(await readdir(root), []);
+	} finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('verification executes exact shell-free A/V plans and cleans private output', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-video-verification-'));
 	const launches: Array<Readonly<{
@@ -327,7 +349,7 @@ function finiteOutputSpawn(bytes: Uint8Array): ExternalFfmpegVideoSpawn {
 		let finished = 0;
 		const finish = (): void => {
 			finished += 1;
-			if (finished !== 2) return;
+			if (finished !== (arguments_.includes('pipe:4') ? 2 : 1)) return;
 			void writeFile(String(arguments_.at(-1)), bytes).then(() => child.emit('close', 0, null));
 		};
 		(child.stdio[3] as Writable).once('finish', finish);

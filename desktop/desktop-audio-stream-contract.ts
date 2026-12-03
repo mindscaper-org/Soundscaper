@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { normalizeDesktopAudioCodecCapabilityQuery,
 	type DesktopAudioCodecCapabilityTuple } from './desktop-audio-codec-capability-contract.ts';
-import { LARGE_AUDIO_DURATION_SECONDS, LARGE_AUDIO_PCM_CHUNK_FRAMES } from '../src/common/editor/large-audio-policy.ts';
+import { LARGE_AUDIO_FILE_BYTES, LARGE_AUDIO_DURATION_SECONDS, LARGE_AUDIO_PCM_CHUNK_FRAMES } from '../src/common/editor/large-audio-policy.ts';
 
 export const DESKTOP_AUDIO_STREAM_MAXIMUM_BYTES = Number.MAX_SAFE_INTEGER;
 export const DESKTOP_AUDIO_STREAM_MAXIMUM_PCM_BYTES = LARGE_AUDIO_DURATION_SECONDS * 192_000 * 8 * 4;
@@ -13,8 +13,18 @@ export interface DesktopAudioStreamPlan {
 	readonly frameCount: number;
 	readonly maximumOutputBytes: number;
 }
+export interface DesktopWmaDecodePlan {
+	readonly schemaVersion: 1;
+	readonly inputBytes: number;
+	readonly maximumOutputBytes: number;
+}
+export type DesktopAudioTransferPlan = DesktopAudioStreamPlan | DesktopWmaDecodePlan;
+export function desktopAudioStreamInputBytes(plan: DesktopAudioTransferPlan): number {
+	return 'tuple' in plan ? plan.frameCount * plan.tuple.channelCount * 4 : plan.inputBytes;
+}
 export type DesktopAudioStreamCommand =
 	| Readonly<{ type: 'begin'; plan: DesktopAudioStreamPlan }>
+	| Readonly<{ type: 'begin-wma-decode'; plan: DesktopWmaDecodePlan }>
 	| Readonly<{ type: 'write'; operationId: string; offset: number; bytes: Uint8Array }>
 	| Readonly<{ type: 'execute' | 'stat' | 'status' | 'delete'; operationId: string }>
 	| Readonly<{ type: 'read'; operationId: string; offset: number; maximumBytes: number }>;
@@ -33,11 +43,27 @@ export function normalizeDesktopAudioStreamPlan(value: unknown): DesktopAudioStr
 		maximumOutputBytes: audioStreamInteger(record.maximumOutputBytes, 1,
 			DESKTOP_AUDIO_STREAM_MAXIMUM_BYTES - frameCount * tuple.channelCount * 4, 'output bound') });
 }
+export function normalizeDesktopAudioTransferPlan(value: unknown): DesktopAudioTransferPlan {
+	if (value && typeof value === 'object' && Object.hasOwn(value, 'tuple')) return normalizeDesktopAudioStreamPlan(value);
+	const record = audioStreamRecord(value, ['schemaVersion', 'inputBytes', 'maximumOutputBytes']);
+	if (record.schemaVersion !== 1) throw new TypeError('Invalid desktop WMA decode plan.');
+	return Object.freeze({
+		schemaVersion: 1,
+		inputBytes: audioStreamInteger(record.inputBytes, 80, LARGE_AUDIO_FILE_BYTES, 'WMA input length'),
+		maximumOutputBytes: audioStreamInteger(record.maximumOutputBytes, 20, LARGE_AUDIO_FILE_BYTES, 'WMA PCM bound'),
+	});
+}
 export function normalizeDesktopAudioStreamCommand(value: unknown): DesktopAudioStreamCommand {
 	const type = value && typeof value === 'object' ? (value as Record<string, unknown>).type : null;
 	if (type === 'begin') {
 		const record = audioStreamRecord(value, ['type', 'plan']);
 		return Object.freeze({ type, plan: normalizeDesktopAudioStreamPlan(record.plan) });
+	}
+	if (type === 'begin-wma-decode') {
+		const record = audioStreamRecord(value, ['type', 'plan']);
+		const plan = normalizeDesktopAudioTransferPlan(record.plan);
+		if ('tuple' in plan) throw new TypeError('Invalid desktop WMA decode plan.');
+		return Object.freeze({ type, plan });
 	}
 	if (type === 'execute' || type === 'stat' || type === 'status' || type === 'delete') {
 		const record = audioStreamRecord(value, ['type', 'operationId']);

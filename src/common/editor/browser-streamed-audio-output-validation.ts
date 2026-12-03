@@ -1,15 +1,22 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { amrProfile, isAmrFormat, type AmrFormat } from './amr/amr-profile.ts';
+import { amrStorageFormat, amrStorageFrameBytes, amrStorageHeader } from './amr/amr-storage.ts';
+import { AC3_ENCODER_DELAY, AC3_FRAME_SAMPLES, ac3EncodeBitrate, readAc3Syncframe } from './ac3/ac3-syncframes.ts';
 import { inspectXing, parseHeader } from '../../../desktop/bundled-mpeg-audio-stream.ts';
 import { oggPageCrc } from './ogg-page-crc.ts';
 import { parseBlock } from '../../../desktop/bundled-wavpack-stream.ts';
 import { readAacSourceMetadata, validateAacSourceGeometry } from './aac-source-geometry.ts';
+import { validateWmaOutput } from './wma/wma-output-validation.ts';
+import { HE_AAC_ENCODER_DELAY, HE_AAC_PACKET_FRAMES, exactHeAacAudioSpecificConfig } from './aac-export-profile.ts';
 import type { BrowserDedicatedAudioFormat } from './browser-dedicated-audio-codec.ts';
+import { isLegacyAudioFileFormat, type LegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 
 interface OutputExpectation {
-	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a';
+	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a' | 'he-aac-m4a' | 'ac3' | 'wma' | AmrFormat | LegacyAudioFileFormat;
 	readonly frameCount: number;
 	readonly sampleRate: number;
 	readonly channelCount: number;
+	readonly settings?: Readonly<Record<string, unknown>>;
 	readonly signal?: AbortSignal;
 }
 const CACHE_BYTES = 1024 ** 2;
@@ -20,9 +27,50 @@ export async function validateStreamedAudioOutput(blob: Blob, expected: OutputEx
 	const reader = new BoundedReader(blob, expected.signal);
 	if (expected.format === 'mp3' || expected.format === 'mp2') await validateMpeg(reader, expected);
 	else if (expected.format === 'opus' || expected.format === 'ogg-vorbis') await validateOgg(reader, expected);
+	else if (isAmrFormat(expected.format)) await validateAmr(reader, expected.format, expected);
+	else if (expected.format === 'ac3') await validateAc3(reader, expected);
 	else if (expected.format === 'wavpack') await validateWavPack(reader, expected);
+	else if (expected.format === 'wma') await validateWmaOutput(blob, expected);
+	else if (isLegacyAudioFileFormat(expected.format)) {
+		const { validateLegacyAudioOutput } = await import('./legacy-audio/legacy-audio-export-validation.ts');
+		await validateLegacyAudioOutput(expected.format, blob.size, expected, (offset, length) => reader.read(offset, length));
+	}
 	else await validateDemuxedFile(blob, expected);
 	reader.assertCurrent();
+}
+
+async function validateAmr(reader: BoundedReader, format: AmrFormat, expected: OutputExpectation): Promise<void> {
+	const profile = amrProfile(format);
+	const rate = expected.settings?.bitrateKbps;
+	const mode = typeof rate === 'number' ? profile.bitrates.indexOf(rate) : -1;
+	const headerLength = amrStorageHeader(format).length;
+	const packetLength = amrStorageFrameBytes(format, mode);
+	const length = headerLength + Math.ceil(expected.frameCount * 50 / profile.sampleRates[0]) * packetLength;
+	if (mode < 0 || expected.sampleRate !== profile.sampleRates[0] || expected.channelCount !== 1
+		|| reader.blob.size !== length || amrStorageFormat(await reader.read(0, headerLength)) !== format) {
+		fail('The encoded AMR stream does not match the admitted format.');
+	}
+	const batch = Math.floor(CACHE_BYTES / packetLength) * packetLength;
+	for (let offset = headerLength; offset < length; offset += batch) {
+		const bytes = await reader.read(offset, Math.min(batch, length - offset));
+		for (let index = 0; index < bytes.length; index += packetLength) {
+			if (bytes[index] !== (mode << 3 | 4)) fail('The encoded AMR mode changed.');
+		}
+	}
+}
+
+async function validateAc3(reader: BoundedReader, expected: OutputExpectation): Promise<void> {
+	let count = 0;
+	for (let offset = 0; offset < reader.blob.size;) {
+		const frame = readAc3Syncframe(await reader.read(offset, 7));
+		if (!frame || frame.sampleRate !== expected.sampleRate || frame.channelCount !== expected.channelCount
+			|| frame.bitrateKbps !== ac3EncodeBitrate(expected.channelCount) || frame.byteLength > reader.blob.size - offset) {
+			fail('The encoded AC-3 stream does not match the admitted format.');
+		}
+		offset += frame.byteLength;
+		count++;
+	}
+	if (count !== Math.ceil((expected.frameCount + AC3_ENCODER_DELAY) / AC3_FRAME_SAMPLES)) fail('The encoded AC-3 duration is invalid.');
 }
 
 class BoundedReader {
@@ -161,6 +209,24 @@ async function validateDemuxedFile(blob: Blob, expected: OutputExpectation): Pro
 			}
 			const source = validateAacSourceGeometry(aacMetadata, { sampleRate: rate, channelCount: channels, encodedFrames });
 			if (source.sourceFrames !== expected.frameCount || Math.abs(duration * rate - encodedFrames) > 1e-5) fail('The AAC output source duration does not match its requested PCM geometry.');
+		} else if (expected.format === 'he-aac-m4a') {
+			const config = await audio.getDecoderConfig();
+			const { readIsoAudioPresentationEnd } = await import('./iso-audio-presentation-edit.ts');
+			const end = await readIsoAudioPresentationEnd(blob, audio.id, expected.signal);
+			const mediaFrames = Math.ceil(expected.frameCount / 2) * 2;
+			if (!exactHeAacAudioSpecificConfig(config?.description, rate, channels) || end === null
+				|| Math.round(end * rate) !== expected.frameCount
+				|| Math.abs(duration * rate - mediaFrames) > 1e-5) fail('The HE-AAC v1 output has an invalid profile or duration.');
+			let frame = -HE_AAC_ENCODER_DELAY;
+			for await (const packet of new EncodedPacketSink(audio).packets(undefined, undefined, { metadataOnly: true })) {
+				assertCurrent();
+				const frames = Math.min(HE_AAC_PACKET_FRAMES, mediaFrames - frame);
+				if (!packet.byteLength || packet.byteLength > 8184 || frames < 1
+					|| Math.abs(packet.timestamp * rate - frame) > 1e-5
+					|| Math.abs(packet.duration * rate - frames) > 1e-5) fail('The HE-AAC v1 output packet sequence is invalid.');
+				frame += frames;
+			}
+			if (frame !== mediaFrames) fail('The HE-AAC v1 output does not cover the PCM source.');
 		} else {
 			if (duration < (expected.frameCount - 1) / rate || duration > expected.frameCount / rate + 1e-9) fail('The encoded audio duration does not match its requested PCM geometry.');
 			let frames = 0;

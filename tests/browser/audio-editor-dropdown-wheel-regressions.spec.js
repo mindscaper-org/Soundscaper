@@ -24,7 +24,7 @@ test('effect preset dropdown permits wheel scrolling to a later visible choice',
 	await expect(dialog.getByRole('group', { name: /^Room size(?: \(.*\))?$/u }).getByRole('spinbutton')).toHaveValue('90');
 });
 
-test('export format dropdown permits wheel scrolling to MP2 before clicking it', async ({ page }) => {
+test('export format dropdown permits wheel scrolling to its final audio format', async ({ page }) => {
 	const editor = await bootEditor(page, '/embed/en/');
 	await chooseCommandAction(page, editor, 'Generate', 'Tone');
 	const tone = page.getByRole('dialog', { name: 'Tone', exact: true });
@@ -34,10 +34,11 @@ test('export format dropdown permits wheel scrolling to MP2 before clicking it',
 	const format = dialog.getByRole('group', { name: 'Format', exact: true }).getByRole('button');
 	await format.click();
 	const menu = page.getByRole('listbox', { name: /^Format(?::|$)/u });
+	const wma = menu.getByRole('option', { name: 'WMAv2', exact: true });
+	await expect(wma).not.toBeInViewport({ ratio: 1 });
 	await menu.hover({ position: { x: 12, y: 20 } });
-	await page.mouse.wheel(0, 800);
-	const mp2 = page.getByRole('option', { name: 'MP2', exact: true });
-	await expect(mp2).toBeInViewport({ ratio: 1 });
-	await mp2.click();
-	await expect(format).toContainText('MP2');
+	await page.mouse.wheel(0, 1000);
+	await expect(wma).toBeInViewport({ ratio: 1 });
+	await wma.click();
+	await expect(format).toContainText('WMAv2');
 });

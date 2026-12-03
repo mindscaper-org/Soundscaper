@@ -11,12 +11,13 @@ order:
 
 AAC-LC file export prefers the target's admitted operating-system encoder.
 The bundled FDK encoder handles other supported AAC-LC export tuples and
-long exports that need the desktop file-streaming path. The bundled decoder
-handles admitted AAC-LC files before the external FFmpeg tier. Other AAC
+long exports that need the desktop file-streaming path. The same provider
+encodes HE-AAC v1 and decodes admitted AAC-LC and HE-AAC v1 files. Other AAC
 profiles, unsupported packet layouts, and decodes beyond the bundled input or
 PCM-output bounds fall through to FFmpeg.
 
-The production browser build contains no application-supplied FFmpeg runtime.
+Browser and desktop renderers can load restricted codec WebAssembly workers
+for explicitly selected standalone media formats.
 
 The export dialog lists every supported audio container and all video containers
 applicable to the timeline. Availability checks admit the selected format and
@@ -28,16 +29,38 @@ errors remain check failures and never imply that FFmpeg is absent. The sandbox
 preload and main process share the canonical codec capability and settings
 validators, including MP3 bitrate strategies and Opus VBR mode.
 
-Desktop packages contain no Soundscaper application-provider FFmpeg executable, libav
-library, or FFmpeg WASM payload. Electron's separately verified alternate
-framework libffmpeg remains Chromium infrastructure rather than a Soundscaper
-provider tier. The supported desktop targets remain Windows x64/ARM64, macOS
+Desktop packages exclude general-purpose application FFmpeg executables, loose
+libav libraries, and the general-purpose FFmpeg WASM core. The separately
+reviewed modules define their codec and container allowlists in their source
+manifests and adapters.
+Electron's separately verified alternate framework libffmpeg remains Chromium
+infrastructure. The supported desktop targets remain Windows x64/ARM64, macOS
 ARM64, and Linux x64/ARM64. The retired macOS x64 target remains unsupported.
 
 ## Current implementation
 
-The desktop audio broker, exact provider order, main-owned settings, and seven
-reviewed compressed-audio WebAssembly payloads are implemented. All seven are
+The shared standalone audio path adds E-AC-3, DTS Core, MLP, Dolby TrueHD,
+aptX Classic and HD, AAC-LC in ADTS, G.711 in WAV, and raw G.722, G.723.1
+and G.726 to File Import and Export Audio. Raw G.726 uses 32 kb/s in either
+byte order, and raw aptX uses a 48 kHz stereo clock. MLP and TrueHD preserve
+signed 24-bit PCM and zero-pad very short audio through the first restart
+group. Raw G.722 and MPEG-2 Audio Layer II exports add the coverage required
+for the encoder delay. The decoder also imports unprotected WMA Professional,
+ATRAC1 in AEA, ATRAC3 or ATRAC3plus in WAV and OMA, raw G.729, and the
+admitted WAV voice tags. The additional browser import path covers raw
+AC-3, AMR, and MPEG audio. MPEG-2 Layer II export uses 16, 22.05 or 24 kHz.
+The browser can also export the existing standalone AC-3 profile.
+
+The worker reads regular files of up to 1 GB in bounded ranges. Desktop
+picker capabilities use an owned copy of up to 32 MiB. Imports measure the
+decoded extent before project publication. Exports keep one encoder active
+and transfer each block to the existing temporary export sink. The adapters
+authenticate the WebAssembly before use. Browser and desktop packaging
+verify the emitted WASM and stage the same digest-addressed
+corresponding-source archive.
+
+The desktop audio broker, exact provider order, main-owned settings, and ten
+reviewed compressed-audio WebAssembly payloads are implemented. All ten are
 registered for linux-x64, linux-arm64, mac-arm64, win-x64, and win-arm64;
 mac-x64 is rejected rather than treated as a compatibility alias:
 
@@ -63,11 +86,66 @@ mac-x64 is rejected rather than treated as a compatibility alias:
   `e8ca1786d95a56ead1fc2294be98ea68d31eed5837abd79d2a3322a0af946c6f`,
   for bounded MPEG-1 Layer III encode at 32, 44.1, or 48 kHz, mono or stereo,
   in Audacity's constant, average, variable, and preset bit-rate modes, with
-  only the encoder's reviewed bitrate combinations admitted; and
+  only the encoder's reviewed bitrate combinations admitted;
 - TwoLAME 0.4.0, 148,312 bytes, SHA-256
   `8b89b6a12eab302c92960865c6b1c7d33df86d6d8760c8549a8ee38a99ef2b30`,
   for bounded CBR MPEG-1 Layer II encode at 32, 44.1, or 48 kHz, mono or
-  stereo, with invalid layer/channel/bitrate combinations rejected.
+  stereo, with invalid layer/channel/bitrate combinations rejected; and
+- FFmpeg 9.0.3 restricted to the WMA and ASF operations, for unprotected,
+  single-stream ASF with WMA Standard, Lossless, or Voice audio. WMA Standard
+  v2 exports support mono and stereo at 44.1 or 48 kHz, with constant bitrates
+  of 64, 96, 128, 160, or 192 kb/s. The encoder pads the last block and supplies
+  the final overlap, so a player can report a slightly longer duration. The
+  WMA writer emits audio without tags or chapters.
+
+The AC-3 provider decodes baseline A/52 `bsid=8` raw syncframes at 32, 44.1,
+and 48 kHz. Standalone encode supports mono, stereo, and 5.1 at 96, 192, and
+448 kb/s respectively. Raw `.ac3` files carry full 1,536-sample packets with
+encoder priming and final padding. The decode path uses the bounded desktop
+audio operation, and export can use the continuous file encoder.
+
+The AMR provider imports and exports RFC 4867 single-channel storage in File
+Import and Export Audio. AMR-NB exports `.amr` at 8 kHz and AMR-WB exports
+`.awb` at 16 kHz. Import uses the file header to distinguish the two codecs,
+including AMR-WB files named `.amr`. Export resamples and mixes to mono and
+offers all speech bitrates for the selected codec. The final 20 ms frame is
+zero-padded when necessary. Large and realtime exports use the continuous
+file encoder. The browser uses the same encoder in its streaming audio
+worker. The desktop import bridge uses the bounded PCM result path. The shared
+368,992-byte WASM uses OpenCORE AMR 0.1.6 and VisualOn AMR-WB 0.1.3, SHA-256
+`fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78`.
+
+AMR-WB+ development uses the separate `wbplusrust` repository. After `npm ci`,
+`npm run --silent fetch:amr-wbplus` prints the absolute path to the executable
+for a supported platform. The initial CI release targets Linux x64. The command
+downloads the exact GitHub release pinned in
+`config/wbplusrust-release.json` and verifies the archive and executable sizes
+and SHA-256 digests. It verifies the executable again when reusing a local
+copy. CI uses this command when a Node shard selects the AMR-WB+ integration
+test.
+
+For local import, start the development desktop app with that path. Use
+File > Import to open a raw `.wb+` file.
+
+```sh
+decoder="$(npm run --silent fetch:amr-wbplus)"
+SCAPE_DEV_WBPLUS_RUST="$decoder" npm run desktop:dev
+```
+
+For source development, check out `wbplusrust` alongside Soundscaper.
+`npm run build:amr-wbplus` builds that checkout with Cargo, and
+`npm run test:amr-wbplus:rust` runs its codec tests. The standalone repository
+owns the optional reference build and the pinned source archive.
+
+This path imports the 12.8 kHz low-band core of mono files using the nominal
+clock. The main process enforces the audio broker's input and output limits
+and supervises the local decoder. Stereo, full-band synthesis, and export are
+still in development. Release builds exclude the Rust binary.
+
+Soundscaper desktop MP4 and MOV offer bundled AAC-LC by default and AC-3 as a
+second audio option. The picture path produces H.264 with WebCodecs or with a
+verified picture-only external FFmpeg operation. Mediabunny muxes the picture
+and exact audio packets and records the presented audio interval in an edit list.
 
 The specialized first-party WAV/BWF/BW64 and AIFF PCM implementations remain
 the first choice for those containers. libsndfile is intentionally not added:
@@ -97,10 +175,10 @@ independent stock decoder witness described below.
 
 The existing canary and small-buffer operations retain their 32 MiB request-input
 and 128 MiB response-output contract. Bundled MP3, MP2, Opus, Vorbis, 24-bit FLAC,
-and float32 lossless WavPack file exports also have a separate
-continuous-session route: the renderer stages bounded PCM packets through the
-main process, and a fresh authenticated utility process reads at most 16,384
-frames per invocation. The same codec instance persists through the entire file.
+float32 lossless WavPack, AC-3, AMR, and WMA Standard can export through
+continuous sessions. The renderer stages bounded PCM packets through the main
+process. A fresh authenticated utility process reads at most 16,384 frames per
+invocation. The same codec instance persists through the entire file.
 Encoded packets and final header patches are at most 1 MiB each, and the main
 process owns the scratch files and serves bounded output ranges. This route
 admits up to one hour and 1,000,000,000 final file bytes, with a one-hour execution
@@ -160,18 +238,22 @@ build, staging, packaging, and runtime. This Linux development session cannot
 execute the Windows/macOS native canaries; each target-native workflow records
 what it built and tested and does not check native binaries into Git.
 
-The desktop build compiles the hash-pinned Fedora FDK AAC 2.0.3 fork into a
-standalone, statically linked codec executable for each maintained target.
-Source acquisition checks the same byte length and SHA-256 on each Ubuntu
-mirror and falls back to the second mirror if the first fails. The
-frontend exposes AAC-LC encode and decode through ADTS and interleaved float32
-PCM files. A decoder patch refuses in-band SBR so implicit HE-AAC falls through
-to FFmpeg with its full audio spectrum intact. The desktop process owns the
-scratch files, PCM limits, M4A mux and demux, executable identity checks, process
-deadlines, and cancellation. The M4A writer records encoder priming in an edit
-list and sets the presentation end from the original PCM frame count. The build
-runs an encode/decode canary, pins the executable and app manifest, and ships
-the exact original archive, modifications, and notices under `licenses/fdk-aac`.
+The desktop build compiles the hash-pinned upstream FDK AAC 2.0.3 source into
+a standalone, statically linked codec executable for each maintained target.
+The frontend exchanges ADTS and interleaved float32 PCM. It decodes admitted
+AAC-LC and dual-rate HE-AAC v1 in ADTS and single-track M4A. For implicit SBR,
+the decoder reports the reconstructed sample rate before import publishes its
+geometry. Parametric stereo and geometry changes fall through to FFmpeg.
+The desktop process owns scratch files, PCM limits, M4A mux and demux,
+executable identity checks, process deadlines, and cancellation.
+
+Desktop Export Audio offers HE-AAC v1 / M4A for mono and stereo at 32, 44.1 or
+48 kHz and 32, 48 or 64 kb/s. The writer stores packet timing at
+the AAC core rate, signals dual-rate SBR and PS=0 in the AudioSpecificConfig,
+and records the original PCM presentation interval in an edit list. The build
+runs an encode/decode canary for each profile, pins the executable and helper
+protocol in the app manifest, and ships the exact original archive, frontend,
+and notices under `licenses/fdk-aac`.
 
 External FFmpeg CLI support is implemented for matching `ffmpeg`/`ffprobe`
 released versions from 4.4 through 9.x (`>=4.4.0`, `<10.0.0`). Main fingerprints
@@ -190,6 +272,14 @@ Standalone Matroska audio (`.mka`) uses the external FFmpeg tier. The broker
 reads the track table to admit the selected codec and maps the first enabled
 default audio track, or the first enabled track if none is marked default.
 The decoder's PCM determines the source sample rate and channel count.
+
+On desktop, **File > Open** and **File > Import** accept raw Coherent Acoustics
+streams (`.dts`) and chunked `DTSHDHDR` files (`.dtshd`). The external provider
+requires the matching demuxer and the `dca` decoder. It retains the decoder's
+PCM rate and channels for Core, XCh, X96, XBR, and XLL, including XLL streams
+without a core. The bounded import bridge accepts up to 32 MiB of compressed
+input and 128 MiB of decoded PCM. DTS-ES Matrix retains its matrix-encoded
+5.1 channels. Cinema CD-ROM APT-X100 requires a separate decoder.
 
 Desktop external FFmpeg audio imports and exports and keyed video exports have
 no fixed file-size cap. Audio selections use bounded file ranges; audio
@@ -231,7 +321,22 @@ WebCodecs admission and has no FFmpeg fallback.
 The external tier implements the closed desktop keyed-RGBA delivery path:
 H.264/AAC in MP4 or MOV and VP9/Opus in WebM. MOV requires external FFmpeg's
 `libx264`, `aac`, and `mov` muxer, and always selects the external provider;
-browser-native format discovery cannot admit it. For MP4, main prefers
+browser-native format discovery cannot admit it. CineForm MOV is a separate
+desktop delivery using `cfhd`, 10-bit 4:2:2, and optional 24-bit PCM. The
+provider verifies the tuple with an encode and FFprobe canary before exposing
+it to the Framescaper desktop export dialog. The keyed compositor supplies RGBA
+frames at its normal working precision.
+
+**File > Import CineForm as MP4** selects a local CineForm MOV and prepares a
+project-owned H.264 MP4 with optional AAC from the first audio track. Main
+stages and verifies the selected input inside a private scratch directory,
+disables external MOV data references, and checks the converted stream count,
+picture dimensions, and video packet count before transferring a temporary
+read capability to the ordinary importer. Releasing that capability retires
+the scratch copy. This path accepts SDR CineForm 4:2:2 and RGB without alpha.
+The original file remains on disk and the project stores the converted media.
+
+For MP4, main prefers
 `h264_videotoolbox` on macOS or `h264_mf` on Windows after token eligibility and
 an exact execution canary. An unavailable or failed native canary may fall back
 to independently verified `libx264`; AAC uses `aac`. The chosen H.264 encoder

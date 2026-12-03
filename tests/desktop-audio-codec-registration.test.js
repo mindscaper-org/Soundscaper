@@ -184,7 +184,8 @@ test('registration composes main-owned runtime and bounded IPC from one private 
 	assert.equal(ipcOptions[0].removeHandler, removeHandler);
 	assert.equal(ipcOptions[0].ownerFor, ownerFor);
 	assert.notStrictEqual(ipcOptions[0].service, service);
-	assert.deepEqual(Reflect.ownKeys(registration), ['revokeOwner', 'receiptSnapshot', 'dispose']);
+	assert.deepEqual(Reflect.ownKeys(registration), ['wbPlusImportEnabled', 'revokeOwner', 'receiptSnapshot', 'dispose']);
+	assert.equal(registration.wbPlusImportEnabled, false);
 	assert.equal(Object.isFrozen(registration), true);
 	assert.deepEqual(registration.receiptSnapshot(), [observation]);
 	const owner = { id: 'owner' };
@@ -207,11 +208,12 @@ test('registration composes main-owned runtime and bounded IPC from one private 
 test('registration fails closed without any admitted bundled runtime', async () => {
 	const compositionOptions = [];
 	let registeredService;
-	await registerDesktopAudioCodecs({
+	const registration = await registerDesktopAudioCodecs({
 		channels: CHANNELS, handle() {}, removeHandler() {}, ownerFor: () => ({}),
 		externalFfmpegPreferences: externalPreferences(),
 		platform: 'win32', architecture: 'arm64', userDataPath: '/user-data',
 		desktopRoot: '/app/desktop', runtimeRoot: '/runtime', packaged: true,
+		environment: { SCAPE_DEV_WBPLUS_RUST: '/tmp/wbplusrust' },
 		resourcesPath: '/resources',
 		operatingSystemVersion: '10.0.26100', forkUtilityProcess() {},
 		mkdir: async () => undefined,
@@ -241,6 +243,7 @@ test('registration fails closed without any admitted bundled runtime', async () 
 			},
 		}),
 	});
+	assert.equal(registration.wbPlusImportEnabled, false);
 	assert.equal(compositionOptions.length, 0);
 	await registeredService.capabilities({});
 	assert.deepEqual(Reflect.ownKeys(compositionOptions[0]), [

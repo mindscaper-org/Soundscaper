@@ -39,13 +39,12 @@ for (const format of ['mp1', 'opaque']) test(`native LayerI ${format} retains au
 			return [0, 1].map(channel => [...buffer.getChannelData(channel)]); } catch { return null; }
 	}, [...new Uint8Array(await file.arrayBuffer())]);
 	if (native === null) {
-		// Only existing native codec support is selected; unsupported hosts still refuse.
 		await editor.locator('[data-import-input]').setInputFiles({ name: file.name, mimeType: file.type, buffer: Buffer.from(await file.arrayBuffer()) });
-		await expect(editor.locator('[data-editor-toast="workspace-status-error"]')).toContainText('0 file(s) imported, 1 failed', { timeout: 20_000 });
-		await expect(editor).toHaveAttribute('data-clip-count', '0');
-		const fresh = encodeWav(channels, { sampleRate: 32_000, bitDepth: 32, float: true });
-		await editor.locator('[data-import-input]').setInputFiles({ name: 'Fresh.wav', mimeType: 'audio/wav', buffer: Buffer.from(fresh) });
-		await expect(editor).toHaveAttribute('data-clip-count', '1'); return;
+		await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 20_000 });
+		const saving = page.waitForEvent('download'); await chooseExportProjectFileAction(page, editor);
+		const entries = unzipSync(await downloadBytes(await saving)), project = JSON.parse(strFromU8(entries['project.json']));
+		expect(project.sources[0]).toMatchObject({ sampleRate: 32_000, frameCount: 18_816, channelCount: 2 });
+		return;
 	}
 	expect(native[0]).toHaveLength(18_816); expect(native[1]).toHaveLength(18_816);
 	let error = 0;

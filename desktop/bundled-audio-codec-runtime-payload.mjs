@@ -6,11 +6,12 @@ import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 
+import { BUNDLED_AUDIO_CODEC_FILES, BUNDLED_AUDIO_CODEC_IDS as CODECS, COMMON_CODEC_CONTROL_DEPENDENCIES } from './bundled-audio-codec-inventory.js';
+
 export const BUNDLED_AUDIO_CODEC_RUNTIME_MANIFEST_NAME = 'bundled-audio-codec-runtime-manifest.json';
 export const BUNDLED_AUDIO_CODEC_RUNTIME_MANIFEST_ID = 'soundscaper-isolated-bundled-audio-codecs-v1';
 
 const TARGETS = new Set(['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']);
-const CODECS = Object.freeze(['flac', 'lame', 'mpg123', 'opus', 'twolame', 'vorbis', 'wavpack']);
 const SHA256 = /^[a-f0-9]{64}$/u;
 const MAXIMUM_FILE_BYTES = 2 * 1024 * 1024;
 const MAXIMUM_MANIFEST_BYTES = 32 * 1024;
@@ -21,53 +22,16 @@ const CONFIGURATION_FIELDS = Object.freeze([
 	'dependencies', 'wasmBytes', 'wasmSha256',
 ]);
 
-const CODEC_FILES = Object.freeze({
-	flac: Object.freeze({
-		module: 'project-library-runtime/desktop/bundled-flac-audio-codec-runtime.js',
-		wasm: 'project-library-runtime/src/common/editor/flac/flac.wasm',
-		wasmBytes: 154763,
-		wasmSha256: '6246c5d6979f25b733e399383004a6a861478802c376d59885a7b2c7130a1584',
-	}),
-	lame: Object.freeze({
-		module: 'project-library-runtime/desktop/bundled-lame-audio-codec-runtime.js',
-		wasm: 'project-library-runtime/src/common/editor/lame/lame.wasm',
-		wasmBytes: 214_198,
-		wasmSha256: 'e8ca1786d95a56ead1fc2294be98ea68d31eed5837abd79d2a3322a0af946c6f',
-	}),
-	mpg123: Object.freeze({
-		module: 'project-library-runtime/desktop/bundled-mpg123-audio-codec-runtime.js',
-		wasm: 'project-library-runtime/src/common/editor/mpg123/mpg123.wasm',
-		wasmBytes: 173_764,
-		wasmSha256: '1aa30e6e25a9503be94ce3720ce6c4af649b2412c191a6f800f36dd619270bc2',
-	}),
-	opus: Object.freeze({
-		module: 'project-library-runtime/desktop/bundled-opus-audio-codec-runtime.js',
-		wasm: 'project-library-runtime/src/common/editor/opus/opus.wasm',
-		wasmBytes: 388526,
-		wasmSha256: 'cc5577fa2a6c74781b7eb57bd754f7d9b50b2355a83d85b0f0cfe96415607dce',
-	}),
-	twolame: Object.freeze({
-		module: 'project-library-runtime/desktop/bundled-twolame-audio-codec-runtime.js',
-		wasm: 'project-library-runtime/src/common/editor/twolame/twolame.wasm',
-		wasmBytes: 148_312,
-		wasmSha256: '8b89b6a12eab302c92960865c6b1c7d33df86d6d8760c8549a8ee38a99ef2b30',
-	}),
-	vorbis: Object.freeze({
-		module: 'project-library-runtime/desktop/bundled-vorbis-audio-codec-runtime.js',
-		wasm: 'project-library-runtime/src/common/editor/vorbis/vorbis.wasm',
-		wasmBytes: 526_926,
-		wasmSha256: 'cfa42717394ce29f8af676fb0ad7bff632306f75e536211eb85b7cc5aaf09aa0',
-	}),
-	wavpack: Object.freeze({
-		module: 'project-library-runtime/desktop/bundled-wavpack-audio-codec-runtime.js',
-		wasm: 'project-library-runtime/src/common/editor/wavpack/wavpack.wasm',
-		wasmBytes: 148_868,
-		wasmSha256: '5197fb8fd8e6cbef210acad11eb2a9dd8395a519b5fd64ba14a1b4978041b0c5',
-	}),
-});
+const staged = path => `project-library-runtime/${path}`;
+const CODEC_FILES = Object.fromEntries(CODECS.map(codec => {
+	const files = BUNDLED_AUDIO_CODEC_FILES[codec];
+	return [codec, { module: staged(files.moduleFile), wasm: staged(files.wasmFile),
+		wasmBytes: files.wasmBytes, wasmSha256: files.wasmSha256, dependencies: files.dependencies.map(staged) }];
+}));
 
 const CONTROL_ENTRY_FILES = Object.freeze([
 	'bundled-audio-codec-electron-spawn.mjs',
+	'bundled-audio-codec-inventory.js',
 	'bundled-audio-codec-runtime-payload.mjs',
 	'project-library-runtime/desktop/bounded-regular-file.js',
 	'project-library-runtime/desktop/bundled-audio-codec-composite-provider.js',
@@ -81,84 +45,21 @@ const CONTROL_ENTRY_FILES = Object.freeze([
 	'project-library-runtime/desktop/private-scratch-directory.js',
 	'project-library-runtime/desktop/desktop-audio-codec-operation-contract.js',
 	'project-library-runtime/desktop/desktop-audio-decode-formats.js',
+	'project-library-runtime/src/common/editor/wma/wma-export-profile.js',
 	'project-library-runtime/src/common/editor/desktop-codec-provider-catalog.js',
 	'project-library-runtime/desktop/desktop-audio-stream-service.js',
 	'project-library-runtime/desktop/desktop-audio-stream-job-runner.js',
 ]);
-const COMMON_DEPENDENCIES = Object.freeze([
-	'project-library-runtime/desktop/bundled-audio-codec-identity.js',
-	'project-library-runtime/desktop/bundled-audio-codec-helper-configuration.js',
-	'project-library-runtime/desktop/desktop-audio-codec-capability-contract.js',
-	'project-library-runtime/desktop/desktop-audio-codec-operation-contract.js',
-	'project-library-runtime/desktop/desktop-audio-decode-formats.js',
-	'project-library-runtime/src/common/editor/desktop-codec-provider-catalog.js',
-	'project-library-runtime/desktop/audio-codec-stream-helper.js',
-	'project-library-runtime/desktop/desktop-audio-stream-contract.js',
-	'project-library-runtime/desktop/bundled-flac-stream.js',
-	'project-library-runtime/desktop/bundled-mpeg-audio-stream.js',
-	'project-library-runtime/src/common/editor/ogg-page-crc.js',
-	'project-library-runtime/desktop/bundled-opus-stream.js',
-	'project-library-runtime/desktop/bundled-vorbis-stream.js',
-	'project-library-runtime/desktop/bundled-wavpack-stream.js',
-	'project-library-runtime/src/common/editor/browser-dedicated-audio-codec.js',
-	'project-library-runtime/src/common/editor/browser-dedicated-audio-profiles.js',
-	'project-library-runtime/src/common/editor/browser-dedicated-audio-output-validation.js',
-	'project-library-runtime/src/common/editor/dedicated-audio-encode-session.js',
-	'project-library-runtime/src/common/editor/large-audio-policy.js',
-	'project-library-runtime/src/common/editor/wavpack-float32-chunk-layout.js',
-]);
-const FINITE_FLOAT32_PCM_DEPENDENCIES = Object.freeze([
-	'project-library-runtime/desktop/finite-float32-pcm.js',
-]);
-const AUTHENTICATED_RUNTIME_DEPENDENCIES = Object.freeze([
-	'project-library-runtime/desktop/authenticated-bundled-audio-codec-runtime-loader.js',
-	'project-library-runtime/desktop/bundled-audio-codec-runtime-support.js',
-]);
-const DIRECT_WASM_RUNTIME_DEPENDENCIES = Object.freeze([
-	'project-library-runtime/desktop/direct-bundled-audio-codec-wasm.js',
-]);
-const CONTROL_FILES = Object.freeze([...new Set([...CONTROL_ENTRY_FILES, ...COMMON_DEPENDENCIES])].sort());
-const CODEC_DEPENDENCIES = Object.freeze({
-	flac: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
-	].sort()),
-	lame: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
-	].sort()),
-	mpg123: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
-	].sort()),
-	opus: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
-	].sort()),
-	twolame: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
-	].sort()),
-	vorbis: Object.freeze([
-		...COMMON_DEPENDENCIES, ...FINITE_FLOAT32_PCM_DEPENDENCIES,
-		...AUTHENTICATED_RUNTIME_DEPENDENCIES, ...DIRECT_WASM_RUNTIME_DEPENDENCIES,
-	].sort()),
-	wavpack: Object.freeze([
-		...COMMON_DEPENDENCIES, ...AUTHENTICATED_RUNTIME_DEPENDENCIES,
-		'project-library-runtime/src/common/editor/desktop-wavpack-codec-profile.js',
-		'project-library-runtime/src/common/editor/wavpack/pcm.js',
-		'project-library-runtime/src/common/editor/wavpack/runtime.js',
-	].sort()),
-});
+const CONTROL_FILES = Object.freeze([...new Set([...CONTROL_ENTRY_FILES, ...COMMON_CODEC_CONTROL_DEPENDENCIES.map(staged)])].sort());
 const DEPENDENCY_FILES = Object.freeze([
-	...new Set(Object.values(CODEC_DEPENDENCIES).flat()),
+	...new Set(CODECS.flatMap(codec => CODEC_FILES[codec].dependencies)),
 ].filter((path) => !CONTROL_FILES.includes(path)).sort());
 
 export const DESKTOP_BUNDLED_AUDIO_CODEC_CONTROL_FILES = CONTROL_FILES;
 
 export const DESKTOP_BUNDLED_AUDIO_CODEC_EXECUTION_FILES = Object.freeze(Object.fromEntries(
 	CODECS.map((codec) => Object.freeze([codec, Object.freeze([
-		CODEC_FILES[codec].module, ...CODEC_DEPENDENCIES[codec],
+		CODEC_FILES[codec].module, ...CODEC_FILES[codec].dependencies,
 	].sort())])),
 ));
 
@@ -220,7 +121,7 @@ export function createBundledAudioCodecRuntimeVerifier(options) {
 			desktopRoot, expected.wasm, files.get(expected.wasm), 'bundled codec wasm',
 		);
 		const dependencies = [];
-		for (const path of CODEC_DEPENDENCIES[codec]) {
+		for (const path of CODEC_FILES[codec].dependencies) {
 			const identity = await authenticateFile(
 				desktopRoot, path, files.get(path), 'bundled codec dependency',
 			);

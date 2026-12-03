@@ -14,6 +14,7 @@ import {
 import {
 	APPLICATION_READY_SELECTOR,
 	createApplicationReadyScheduler,
+	INITIAL_LOAD_PROGRESS_SELECTOR,
 } from '../src/common/site/application-ready-scheduler.js';
 
 const ROOT = new URL('../', import.meta.url);
@@ -104,7 +105,8 @@ test('the closure walk follows multi-line import clauses, bare imports and re-ex
 
 test('route application localizes the initial-load progressbar before the editor mounts', async () => {
 	const app = await source('src/common/site/App.jsx');
-	assert.match(app, /querySelector\('\[data-initial-load-progress\]'\)/u);
+	assert.equal(INITIAL_LOAD_PROGRESS_SELECTOR, '[data-initial-load-progress]');
+	assert.match(app, /querySelector\(INITIAL_LOAD_PROGRESS_SELECTOR\)/u);
 	assert.match(app, /setAttribute\(\s*'aria-label',\s*bundledSiteCopyForLocale\(route\.locale\)\.loading,?\s*\)/u);
 });
 

@@ -35,6 +35,23 @@ test('desktop export gate requires the exact planned encode tuple before renderi
 	]);
 });
 
+test('desktop export queries the fractional speech rate from each AMR plan', async () => {
+	const observed: unknown[] = [];
+	const runtime = {
+		[DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER]: true,
+		desktopAudioCodecCapabilities(query: { operations: readonly Record<string, unknown>[] }) {
+			return Promise.resolve({ schemaVersion: 2, capabilities: query.operations.map(operation => {
+				observed.push(operation.settings);
+				return { ...operation, available: true, provider: 'bundled', reason: null };
+			}) });
+		},
+	};
+	for (const [format, sampleRate, bitRate] of [['amr-nb', 8_000, 4.75], ['amr-wb', 16_000, 23.85]] as const) {
+		await assertDesktopAudioExportCapability(runtime, { format, sampleRate, channelCount: 1, encoding: { bitRate } });
+	}
+	assert.deepEqual(observed, [{ bitrateKbps: 4.75 }, { bitrateKbps: 23.85 }]);
+});
+
 test('browser runtimes and native desktop formats remain unchanged', async () => {
 	await assert.doesNotReject(assertDesktopAudioExportCapability({}, {
 		format: 'opus', sampleRate: 48_000, channelCount: 2,

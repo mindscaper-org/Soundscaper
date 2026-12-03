@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { VideoExportFormatId } from '../video-export-formats.ts';
+import { isBundledVideoDelivery } from '../wmv/bundled-video-delivery.ts';
 import type { FileSizeWarningConfirmation } from '../controller/shared/file-size-warning.ts';
 import {
 	offlineVideoExportRecord as record, offlineVideoExportData as data,
@@ -18,7 +20,6 @@ import {
 } from '../video-keyframe-export-presentation-authority.ts';
 import { createVideoRetimeWebCoreOrdinalAuthority } from '../video-retime-web-core-ordinal-authority.ts';
 import type { FfmpegOutputSink } from '../ffmpeg-output-stream.ts';
-import type { VideoKeyframeEncoderFormat } from '../video-keyframe-encoder-stream.ts';
 import {
 	normalizeVideoDeliveryQuality,
 	type VideoDeliveryQuality,
@@ -74,7 +75,7 @@ export interface VideoKeyframeOfflineVideoExportRequest {
 	readonly canvas: VideoKeyframeExportFrameRequest['canvas'];
 	readonly startFrame?: number;
 	readonly endFrame?: number;
-	readonly format: VideoKeyframeEncoderFormat;
+	readonly format: VideoExportFormatId;
 	readonly quality?: VideoDeliveryQuality;
 	/** Present when the delivery's capability probe chose the browser's encoder. */
 	readonly webCodecs?: VideoKeyframeOfflineWebCodecsDecision;
@@ -119,7 +120,7 @@ interface NormalizedRequest {
 	readonly canvas: VideoKeyframeExportFrameRequest['canvas'];
 	readonly startFrame?: number;
 	readonly endFrame?: number;
-	readonly format: VideoKeyframeEncoderFormat;
+	readonly format: VideoExportFormatId;
 	readonly quality: VideoDeliveryQuality;
 	readonly webCodecs?: VideoKeyframeOfflineWebCodecsDecision;
 	readonly editorFfmpeg?: VideoKeyframeVideoEditorFfmpeg;
@@ -276,7 +277,7 @@ async function executeOfflineVideo<Output>(
 
 function normalizeRequest(value: unknown): NormalizedRequest {
 	const request = closedRecord(value, 'offline video export request', REQUEST_FIELDS);
-	if (request.format !== 'mp4' && request.format !== 'webm' && request.format !== 'mov') {
+	if (request.format !== 'mp4' && request.format !== 'webm' && request.format !== 'mov' && request.format !== 'cineform' && !isBundledVideoDelivery(request.format)) {
 		throw new RangeError('Offline video export format must be mp4, webm, or mov.');
 	}
 	if (!(request.signal instanceof AbortSignal)) throw new TypeError('Offline video export requires an AbortSignal.');
@@ -326,7 +327,7 @@ function normalizeRequest(value: unknown): NormalizedRequest {
 	const webCodecs = request.webCodecs === undefined
 		? undefined
 		: snapshotWebCodecs(request.webCodecs);
-	const editorFfmpeg = webCodecs === undefined
+	const editorFfmpeg = webCodecs === undefined && !isBundledVideoDelivery(request.format)
 		? snapshotEditorFfmpeg(request.editorFfmpeg)
 		: undefined;
 	return Object.freeze({
@@ -338,7 +339,8 @@ function normalizeRequest(value: unknown): NormalizedRequest {
 		...(endFrame === undefined ? {} : { endFrame }),
 		format: request.format,
 		quality: normalizeVideoDeliveryQuality(request.quality, 'offline video export quality'),
-		...(webCodecs === undefined ? { editorFfmpeg } : { webCodecs }),
+		...(editorFfmpeg ? { editorFfmpeg } : {}),
+		...(webCodecs ? { webCodecs } : {}),
 		...(request.audioMix === undefined ? {} : {
 			audioMix: canonicalMediaContentBlob(request.audioMix),
 		}),

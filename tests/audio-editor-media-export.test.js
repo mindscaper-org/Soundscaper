@@ -27,11 +27,16 @@ import { encodeWav, inspectWavLayout } from '../src/common/editor/wav.js';
 
 test('media export registry classifies native and compressed-file formats', () => {
 	assert.deepEqual(Object.keys(MEDIA_EXPORT_FORMATS), [
-		'wav', 'bwf', 'bw64', 'aiff', 'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'custom-ffmpeg',
+		'wav', 'bwf', 'bw64', 'aiff', 'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'amr-nb', 'amr-wb',
+		'eac3', 'mlp', 'truehd', 'dts', 'aptx', 'aptx-hd', 'g722', 'g723-1', 'g726', 'g726le', 'aac-adts',
+		'g711-alaw', 'g711-mulaw', 'mp2-lsf',
+		'ac3', 'aac-m4a', 'he-aac-m4a', 'wma', 'custom-ffmpeg',
 	]);
 	const bundled = createMediaExportCapabilities();
 	assert.equal(bundled.profileId, 'legacy-bundled-codec-profile-v1');
-	assert.equal(Object.values(bundled.formats).every((entry) => entry.available), true);
+	assert.deepEqual(Object.entries(bundled.formats).filter(([, entry]) => !entry.available).map(([format]) => format), [
+		'amr-nb', 'amr-wb',
+	]);
 	assert.equal(listMediaExportFormats(bundled).find((entry) => entry.id === 'aiff').backend, 'native-aiff');
 	assert.equal(listMediaExportFormats(bundled).find((entry) => entry.id === 'ogg-vorbis').codec, 'libvorbis');
 
@@ -158,7 +163,8 @@ test('pure FFmpeg command builder covers all pinned codec paths and rejects unsa
 		['opus', { bitRate: 160 }, 'libopus'],
 		['wavpack', { sampleFormat: 'float32' }, 'wavpack'],
 		['mp2', { bitRate: 256 }, 'mp2'],
-		['aac-m4a', { bitRate: 192 }, 'aac'],
+		['aac-m4a', { bitRate: 64 }, 'aac'],
+		['ac3', {}, 'ac3'],
 	];
 	for (const [format, settings, codec] of cases) {
 		const args = buildMediaFfmpegEncoderArgs('stage.wav', `output.${MEDIA_EXPORT_FORMATS[format].extension}`, format, {

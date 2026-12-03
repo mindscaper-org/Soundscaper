@@ -132,10 +132,16 @@ export function createEditorVideoExportAction(
 			const admittedFallbacks = await admitVideoRenderedFallbackExport(canonicalProject, delivery, {
 				store, verifyProjectFallbackIntegrity,
 			}, { signal: abort.signal, assertCurrent: assertVideoExportCurrent });
-			const descriptor = getVideoExportFormat(formatValue) as Readonly<{ id: 'mp4' | 'webm' | 'mov' }>;
+			const descriptor = getVideoExportFormat(formatValue);
 			const format = descriptor.id;
-			const includeAudio = requestedSettings.includeAudio !== false
+			const includeAudio = descriptor.audioCodec !== null && requestedSettings.includeAudio !== false
 				&& exportProject.clips.some((clip: RuntimeValue) => clip.kind === 'audio');
+			const bundledIso = fileService?.isDesktop === true && productStrategy?.bundledIsoAudio === true
+				&& (format === 'mp4' || format === 'mov');
+			if (requestedSettings.audioCodec != null && (!bundledIso || !['aac', 'ac3'].includes(requestedSettings.audioCodec))) {
+				throw new RangeError('The selected video audio codec requires Soundscaper desktop MP4 or MOV export.');
+			}
+			const bundledAudioCodec = includeAudio && bundledIso ? (requestedSettings.audioCodec === 'ac3' ? 'ac3' : 'aac') : undefined;
 			const requestedRange = requestedSettings.range || 'project';
 			assertVideoExportCurrent();
 			const productPlan = productStrategy?.createPlan({
@@ -146,7 +152,8 @@ export function createEditorVideoExportAction(
 				includeAudio,
 				canvas: requestedSettings.canvas,
 				quality: requestedSettings.quality,
-				audioLayout: requestedSettings.audioLayout,
+				audioLayout: includeAudio ? requestedSettings.audioLayout : undefined,
+				...(bundledAudioCodec ? { bundledAudioCodec } : {}),
 				captions: requestedSettings.captions,
 			}) ?? null;
 			const productTimingSourceIds = productPlan
@@ -193,11 +200,12 @@ export function createEditorVideoExportAction(
 			// in it. Only the keyed path can be handed encoded chunks: the
 			// composed graph asks FFmpeg to build the picture itself.
 			const encoderDecision = await resolvePlatformVideoDeliveryEncoder(fileService, {
-				format,
+				format: bundledAudioCodec ? 'mp4' : format,
+				...(bundledAudioCodec ? { pictureOnlyMp4: true } : {}),
 				canvas: plan.canvas,
 				quality: plan.quality,
 				eligible: Boolean(productPlan),
-				...(includeAudio ? {
+				...(includeAudio && !bundledAudioCodec ? {
 					audio: {
 						sampleRate: Number(plan.sampleRate),
 						channelCount: stagedAudioChannelCount(plan, exportProject),

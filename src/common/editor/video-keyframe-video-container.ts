@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { VideoKeyframeEncoderFormat } from './video-keyframe-encoder-admission.ts';
+import { validateWmvAsf, WMV_ASF_PREFIX_BYTES } from './wmv/wmv-asf.ts';
+import { isWmvExportFormat } from './wmv/wmv-profile.ts';
+import { isLegacyVideoDelivery } from './wmv/legacy-video-delivery.ts';
+import { isLegacyIsoDelivery, LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES, validateLegacyVideoOutput } from './wmv/legacy-video-output.ts';
+import type { VideoExportFormatId } from './video-export-formats.ts';
 
 const MAXIMUM_CONTAINER_ELEMENTS = 65_536;
 const WEBM_EBML = 0x1a45dfa3;
@@ -16,9 +20,13 @@ const WEBM_CODEC_DELAY = 0x56aa;
 /** Verify finite container structure only; this is not codec or decoder validation. */
 export function assertFiniteVideoKeyframeContainer(
 	bytes: Uint8Array,
-	format: VideoKeyframeEncoderFormat,
+	format: VideoExportFormatId,
 ): void {
-	if (format === 'mp4' || format === 'mov') assertFiniteMp4(bytes);
+	if (isWmvExportFormat(format)) validateWmvAsf(bytes.subarray(0, WMV_ASF_PREFIX_BYTES), bytes.byteLength, { format });
+	else if (isLegacyVideoDelivery(format)) {
+		validateLegacyVideoOutput(bytes.subarray(0, LEGACY_VIDEO_VERIFICATION_PREFIX_BYTES), bytes.byteLength, format);
+		if (isLegacyIsoDelivery(format)) assertFiniteMp4(bytes);
+	} else if (format === 'mp4' || format === 'mov' || format === 'cineform') assertFiniteMp4(bytes);
 	else assertFiniteWebm(bytes);
 }
 

@@ -531,3 +531,37 @@ same canonical CPU plan without mutating authored state. Interact V1, custom
 parameter interacts, and DrawSuite V1 render through bounded frames and
 normalized events in a menu-opened React surface; OpenFX plug-ins cannot create
 renderer-native or arbitrary vendor windows.
+
+## Framescaper legacy video
+
+With an authenticated desktop media host and Native media enabled, **File >
+Import H.26x or MPEG-2 video** accepts H.261, H.263 and H.264 elementary
+streams and admitted recordings in AVI, 3GP, MP4, MOV and Matroska. It also
+accepts H.262/MPEG-2 elementary video, MPEG-2 program streams (including VOB)
+and transport streams. The host chooses one picture stream and the associated
+primary audio stream. It writes an SDR VP9/Opus WebM editing copy, normalizes
+the picture to 8-bit 4:2:0 and deinterlaces marked interlaced frames. It keeps
+mono audio and mixes larger layouts to stereo. The desktop file capability
+retires the temporary editing copy after ordinary project import publishes the
+media. The selected original file is left on disk.
+
+**File > Export other > Add to render queue** offers H.261 and H.263 elementary
+streams at CIF (352 × 288), using 30000/1001 fps. H.264 is available as an
+elementary stream or in MP4 with AAC. H.262/MPEG-2 output is available as
+elementary video, a program stream or a transport stream at 1080p25. The two
+multiplexed MPEG-2 outputs carry the project mix as 48 kHz MPEG Layer II audio,
+when present. Elementary outputs contain picture only.
+
+**File > Import legacy video as WebM** also runs in Framescaper on the web and
+desktop. The bundled worker imports H.261, H.263/H.263+, Sorenson Spark,
+MPEG-1 and MPEG-2 video, baseline Motion JPEG, DV/DVCPRO, JPEG 2000 Part 1,
+RealVideo RV10–RV40, MPEG-4 Visual Simple and Advanced Simple, and WMV 7/8.
+It accepts supported picture/container combinations up to 32 MiB at up to
+1920 × 1080 and 60 fps. It selects a picture and primary audio track, normalizes
+the video to SDR 8-bit 4:2:0 and deinterlaces marked interlaced frames. JPEG 2000
+input with alpha, HDR picture, rotation metadata, and unsupported primary
+audio fail explicitly. The editing file carries VP9 and, when present, mono or
+stereo Opus. **File > Import legacy picture as WebM** selects only the picture,
+including when the primary audio uses a separate codec such as RealAudio Cook.
+The browser and desktop use the same bounded file import after
+the worker has authenticated its payload and validated the editing copy.

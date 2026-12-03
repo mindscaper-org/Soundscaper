@@ -10,6 +10,7 @@ import {
 	type DesktopAudioDecodeRequest,
 	type DesktopAudioMp3EncodeSettings,
 } from './desktop-audio-codec-operation-contract.ts';
+import { inspectWmaAsfHeader } from '../src/common/editor/wma/wma-asf.ts';
 import { hasAdtsAudioSync, type DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
 import { desktopMatroskaAudioCapabilityDecoders, desktopMatroskaAudioProfile } from './desktop-matroska-audio-profile.ts';
 
@@ -53,6 +54,12 @@ interface EncodeFormatPlan {
 }
 
 const DECODE_FORMATS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<DecodeFormatPlan>>> = Object.freeze({
+	ac3: decodeFormat([], []),
+	dts: decodeFormat(['dts'], ['dca']),
+	dtshd: decodeFormat(['dtshd'], ['dca']),
+	'amr-nb': decodeFormat([], []),
+	'amr-wb': decodeFormat([], []),
+	'amr-wbplus-core': decodeFormat([], []),
 	flac: decodeFormat(['flac'], ['flac']),
 	mp3: decodeFormat(['mp3'], ['mp3float']),
 	'ogg-vorbis': decodeFormat(['ogg'], ['vorbis']),
@@ -67,7 +74,8 @@ const DECODE_FORMATS: Readonly<Record<DesktopAudioDecodeFormat, Readonly<DecodeF
 	'wav-alaw': decodeFormat(['wav'], ['pcm_alaw']),
 });
 
-const ENCODE_FORMATS: Readonly<Record<DesktopAudioCodecFormat, Readonly<EncodeFormatPlan>>> = Object.freeze({
+const ENCODE_FORMATS: Readonly<Record<DesktopAudioCodecFormat, Readonly<EncodeFormatPlan> | null>> = Object.freeze({
+	ac3: null, 'amr-nb': null, 'amr-wb': null, 'he-aac-m4a': null, wma: null,
 	flac: Object.freeze({ encoder: 'flac', muxer: 'flac' }),
 	mp3: Object.freeze({ encoder: 'libmp3lame', muxer: 'mp3' }),
 	'ogg-vorbis': Object.freeze({ encoder: 'libvorbis', muxer: 'ogg' }),
@@ -88,31 +96,39 @@ const PCM_DEMUXERS = Object.freeze(['f32le']);
 const PCM_DECODERS = Object.freeze(['pcm_f32le']);
 const PCM_ENCODERS = Object.freeze(['pcm_f32le']);
 const PCM_WAVE_MUXERS = Object.freeze(['wav']);
-const REQUIRED_ENCODE_FILTERS = Object.freeze(['aresample']);
+const PCM_CONVERSION_FILTERS = Object.freeze(['aresample']);
 
 function compressedInputFormat(request: DesktopAudioDecodeRequest) {
 	return request.format === 'aac-m4a' && hasAdtsAudioSync(request.input)
 		? ADTS_DECODE : DECODE_FORMATS[request.format];
 }
 
+export function hasDesktopAudioFfmpegRoute(request: DesktopAudioEncodeRequest | DesktopAudioDecodeRequest): boolean {
+	return request.operation === 'audio-encode' ? ENCODE_FORMATS[request.format] !== null
+		: DECODE_FORMATS[request.format].demuxerAnyOf.length > 0;
+}
+
 export function deriveDesktopAudioFfmpegCapabilityTuple(
-	request: unknown,
+	request: unknown, inspectWmaSource = false,
 ): Readonly<DesktopAudioFfmpegCapabilityTuple> {
 	assertDesktopAudioCodecRequest(request);
 	if (request.operation === 'audio-decode') {
 		const format = compressedInputFormat(request);
 		return Object.freeze({
 			direction: 'decode', demuxerAnyOf: format.demuxerAnyOf,
-			decoderAnyOf: request.format === 'matroska' ? desktopMatroskaAudioCapabilityDecoders(request.input) : format.decoderAnyOf,
+			decoderAnyOf: request.format === 'matroska' ? desktopMatroskaAudioCapabilityDecoders(request.input)
+				: request.format === 'wma' && inspectWmaSource && inspectWmaAsfHeader(request.input, request.input.byteLength).tag !== 0x161
+					? Object.freeze([]) : format.decoderAnyOf,
 			encoderAnyOf: PCM_ENCODERS,
-			muxerAnyOf: PCM_WAVE_MUXERS, filterAllOf: Object.freeze([]),
+			muxerAnyOf: PCM_WAVE_MUXERS,
+			filterAllOf: format.decoderAnyOf[0] === 'dca' ? PCM_CONVERSION_FILTERS : Object.freeze([]),
 		});
 	}
 	const format = ENCODE_FORMATS[request.format];
 	return Object.freeze({
 		direction: 'encode', demuxerAnyOf: PCM_DEMUXERS, decoderAnyOf: PCM_DECODERS,
-		encoderAnyOf: Object.freeze([format.encoder]), muxerAnyOf: Object.freeze([format.muxer]),
-		filterAllOf: REQUIRED_ENCODE_FILTERS,
+		encoderAnyOf: Object.freeze(format ? [format.encoder] : []), muxerAnyOf: Object.freeze(format ? [format.muxer] : []),
+		filterAllOf: PCM_CONVERSION_FILTERS,
 	});
 }
 
@@ -136,6 +152,8 @@ export function buildDesktopAudioFfmpegPlan(
 	request: unknown,
 ): Readonly<DesktopAudioFfmpegPlan> {
 	assertDesktopAudioCodecRequest(request);
+	if (!hasDesktopAudioFfmpegRoute(request)) throw new TypeError(`The ${request.format} operation requires a bundled codec.`);
+	if (request.format === 'dtshd') assertCompleteDtsHdContainer(request.input);
 	const outputExtension = request.operation === 'audio-decode'
 		? '.wav'
 		: getDesktopAudioFormatDescriptor(request.format).fileExtension;
@@ -155,10 +173,10 @@ export function buildDesktopAudioFfmpegPlan(
 	}
 	const outputFormat = request.operation === 'audio-decode'
 		? 'wav'
-		: ENCODE_FORMATS[request.format].muxer;
+		: ENCODE_FORMATS[request.format]!.muxer;
 	const encoder = request.operation === 'audio-decode'
 		? 'pcm_f32le'
-		: ENCODE_FORMATS[request.format].encoder;
+		: ENCODE_FORMATS[request.format]!.encoder;
 	const codecArguments = request.operation === 'audio-decode'
 		? []
 		: encodeSettingsArguments(request);
@@ -169,6 +187,7 @@ export function buildDesktopAudioFfmpegPlan(
 		...(request.operation === 'audio-decode'
 			? (matroska ? [] : ['-c:a', inputDecoder!])
 			: ['-ar', String(request.sampleRate), '-ac', String(request.channelCount)]),
+		...(inputDecoder === 'dca' ? ['-err_detect', 'explode'] : []),
 		'-i', DESKTOP_AUDIO_FFMPEG_INPUT_NAME,
 		...(track ? ['-map', `0:a:${track.stream}`, ...AUDIO_MAP_ARGUMENTS.slice(2)] : AUDIO_MAP_ARGUMENTS),
 		...(request.operation === 'audio-encode'
@@ -184,6 +203,23 @@ export function buildDesktopAudioFfmpegPlan(
 	return Object.freeze({
 		inputName: DESKTOP_AUDIO_FFMPEG_INPUT_NAME, outputName, arguments: arguments_,
 	});
+}
+
+function assertCompleteDtsHdContainer(input: Uint8Array): void {
+	const view = new DataView(input.buffer, input.byteOffset, input.byteLength);
+	if (input.byteLength < 16 || view.getBigUint64(0) !== 0x4454534844484452n) {
+		throw new TypeError('The DTS-HD file is missing its DTSHDHDR chunk.');
+	}
+	let streamCount = 0;
+	for (let offset = 0; offset < input.byteLength;) {
+		const remaining = input.byteLength - offset - 16;
+		if (remaining < 4) throw new RangeError('The DTS-HD file has an incomplete chunk.');
+		const size = view.getBigUint64(offset + 8);
+		if (size < 4n || size > BigInt(remaining)) throw new RangeError('The DTS-HD chunk size is invalid.');
+		if (view.getBigUint64(offset) === 0x5354524d44415441n) streamCount += 1; // STRMDATA
+		offset += 16 + Number(size);
+	}
+	if (streamCount !== 1) throw new TypeError('The DTS-HD file must contain one STRMDATA chunk.');
 }
 
 function encodeSettingsArguments(request: DesktopAudioEncodeRequest): readonly string[] {
@@ -205,9 +241,16 @@ function encodeSettingsArguments(request: DesktopAudioEncodeRequest): readonly s
 			]);
 		case 'wavpack':
 			return Object.freeze(['-compression_level', String(request.settings.compressionLevel)]);
+		case 'ac3':
+		case 'amr-nb':
+		case 'amr-wb':
 		case 'mp2':
 		case 'aac-m4a':
 			return Object.freeze(['-b:a', `${String(request.settings.bitrateKbps)}k`]);
+		case 'wma':
+			throw new TypeError('WMA export requires the built-in encoder.');
+		case 'he-aac-m4a':
+			throw new TypeError('HE-AAC v1 requires the bundled codec.');
 		default:
 			return assertNever(request);
 	}

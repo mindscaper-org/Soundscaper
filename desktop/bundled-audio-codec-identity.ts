@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-/** Main-safe identity and provider descriptor for the seven reviewed bundled codecs. */
+/** Main-safe identity and provider descriptor for reviewed bundled codecs. */
 
 import type { BundledAudioCodecId } from './bundled-audio-codec-helper-configuration.ts';
 import type {
@@ -19,6 +19,12 @@ interface BundledAudioCodecIdentityDescriptor {
 export const BUNDLED_AUDIO_CODEC_IDENTITIES: Readonly<Record<
 	BundledAudioCodecId, Readonly<BundledAudioCodecIdentityDescriptor>
 >> = Object.freeze({
+	amr: Object.freeze({ stem: 'amr-opencore-visualon', implementation: 'amr-wasm-s16', version: 'opencore-amr-0.1.6+vo-amrwbenc-0.1.3',
+		wasmSha256: 'fddd1182ebd5c6eb21fc453d6bca44f189dec9979c340d0b92c8e1a4f76b2a78' }),
+	ac3: Object.freeze({ stem: 'ac3-ffmpeg', implementation: 'ac3-wasm-f32',
+		version: '9.0.3', wasmSha256: '0d6ec8008c0b59a09fa75226562713e707950ec60cda16bf78055ec0d5b8adb1' }),
+	wma: Object.freeze({ stem: 'wma', implementation: 'wma-wasm-asf',
+		version: 'ffmpeg-9.0.3-wma', wasmSha256: '130164aaff5da4bbc064d9795daee4b808b9c0cfe07896d3fd3e56a225181b1c' }),
 	flac: Object.freeze({ stem: 'libflac', implementation: 'libflac-wasm-f32-to-s24',
 		version: '1.5.0', wasmSha256: '6246c5d6979f25b733e399383004a6a861478802c376d59885a7b2c7130a1584' }),
 	lame: Object.freeze({ stem: 'lame', implementation: 'lame-wasm-f32-mp3',

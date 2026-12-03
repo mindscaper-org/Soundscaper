@@ -5,10 +5,11 @@ import { createReadStream } from 'node:fs';
 import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { readBoundedRegularFile } from './bounded-regular-file.ts';
+import { readBoundedRegularFile, type BoundedRegularFileReadOptions } from './bounded-regular-file.ts';
 
 const run = promisify(execFile);
 export const FDK_AAC_VERSION = '2.0.3';
+export const FDK_AAC_PROTOCOL = 2;
 export const FDK_RUNTIME_DIR = 'fdk-aac';
 const MAXIMUM_EXECUTABLE_BYTES = 8 * 1024 * 1024;
 const MAXIMUM_MANIFEST_BYTES = 1024;
@@ -26,7 +27,7 @@ export function readFdkAacIdentity(bytes: Uint8Array, runtimeRoot: string, targe
 	const root = join(runtimeRoot, FDK_RUNTIME_DIR);
 	const pin = JSON.parse(Buffer.from(bytes).toString('utf8')) as Record<string, unknown>;
 	const { version, byteLength, sha256 } = pin;
-	if (version !== FDK_AAC_VERSION || pin.target !== target || typeof sha256 !== 'string'
+	if (version !== FDK_AAC_VERSION || pin.protocol !== FDK_AAC_PROTOCOL || pin.target !== target || typeof sha256 !== 'string'
 		|| !/^[a-f0-9]{64}$/u.test(sha256) || typeof byteLength !== 'number' || !Number.isSafeInteger(byteLength)
 		|| byteLength < 1 || byteLength > MAXIMUM_EXECUTABLE_BYTES) throw new Error('The bundled FDK AAC manifest is invalid.');
 	return Object.freeze({ executable: join(root, target.startsWith('win-') ? 'fdk-aac-tool.exe' : 'fdk-aac-tool'), sha256, byteLength });
@@ -44,6 +45,7 @@ export async function runFdkAac(identity: Identity, args: readonly string[], cwd
 	timeout: number, signal?: AbortSignal): Promise<string | null> {
 	signal?.throwIfAborted();
 	await verifyFdkAacExecutable(identity);
+	signal?.throwIfAborted();
 	const execution = run(identity.executable, args, {
 		cwd, signal, timeout, maxBuffer: 4096, windowsHide: true, killSignal: 'SIGKILL',
 		env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {},
@@ -71,8 +73,9 @@ export async function withFdkAacScratch<Result>(root: string, operation: (direct
 	finally { await rm(directory, { recursive: true, force: true }); }
 }
 
-export async function readFdkAacResult(path: string, maximumBytes: number): Promise<Uint8Array> {
-	const file = await readBoundedRegularFile(path, maximumBytes);
+export async function readFdkAacResult(path: string, maximumBytes: number,
+	options?: Pick<BoundedRegularFileReadOptions, 'range' | 'signal'>): Promise<Uint8Array> {
+	const file = await readBoundedRegularFile(path, maximumBytes, options);
 	if (file.status !== 'available') throw new Error('The FDK AAC scratch output is invalid.');
 	return file.bytes;
 }

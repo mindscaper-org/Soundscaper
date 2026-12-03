@@ -19,6 +19,7 @@ import { createFramescaperProjectRetime } from '../src/framescaper/editor-projec
 import { FRAMESCAPER_RETIME_PROJECT_MODEL_PROFILE } from '../src/framescaper/editor-project-retime-profile.ts';
 import { framescaperV20Options } from './helpers/framescaper-model-fixture.ts';
 import { DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER } from '../src/common/editor/desktop-main-audio-codec-runtime-marker.ts';
+import type { BundledVideoWorkerRequest, BundledVideoWorkerResponse } from '../src/common/editor/wmv/wmv-worker.ts';
 
 const TOKEN = '0123456789abcdef0123456789abcdef';
 const MP4 = Uint8Array.of(
@@ -32,6 +33,51 @@ const WEBM = Uint8Array.of(
 	0x16, 0x54, 0xae, 0x6b, 0x81, 0,
 	0x1f, 0x43, 0xb6, 0x75, 0x81, 0,
 );
+
+test('bundled video applies caller picture-work limits before opening the encoder worker', async () => {
+	for (const maximum of [{ maximumWidth: 1 }, { maximumHeight: 1 }, { maximumTotalRgbaBytes: 15 }]) {
+		const frameSource = source();
+		const producer = exactProducer(frameSource);
+		const ffmpeg = fakeEditorFfmpeg(MP4);
+		await assert.rejects(encodeVideoKeyframeVideo(ffmpeg.port, {
+			frameSource, producer: producer.value, format: 'wmv8', ...maximum,
+		}), /width|height|bytes|work/u);
+		assert.equal(producer.disposeCalls(), 1);
+		assert.equal(ffmpeg.runCalls(), 0);
+	}
+});
+
+test('bundled MP4 replaces the muxer’s reserved prefix across packet boundaries', async context => {
+	const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
+	class VideoWorker extends EventTarget {
+		postMessage({ id, request }: { id: number; request: BundledVideoWorkerRequest }): void {
+			let result: BundledVideoWorkerResponse;
+			switch (request.type) {
+				case 'open': result = { type: 'opened' }; break;
+				case 'video': result = { type: 'video-packet', bytes: new Uint8Array(4), input: request.input }; break;
+				case 'finish': {
+					const bytes = MP4.slice(4);
+					bytes.fill(0, 0, 8);
+					result = { type: 'finished', prefix: MP4.slice(0, 12), bytes };
+					break;
+				}
+				default: assert.fail('Unexpected bundled video operation.');
+			}
+			this.dispatchEvent(new MessageEvent('message', { data: { id, result } }));
+		}
+		terminate() {}
+	}
+	Object.defineProperty(globalThis, 'Worker', { configurable: true, value: VideoWorker });
+	context.after(() => {
+		if (descriptor) Object.defineProperty(globalThis, 'Worker', descriptor);
+		else Reflect.deleteProperty(globalThis, 'Worker');
+	});
+	const frameSource = source();
+	const result = await encodeVideoKeyframeVideo(null, {
+		frameSource, producer: exactProducer(frameSource).value, format: 'mpeg4-visual',
+	});
+	assert.deepEqual(result.bytes, MP4);
+});
 
 test('exact video encoder forwards size approval and releases its operation after refusal', async () => {
 	for (const accept of [true, false]) {

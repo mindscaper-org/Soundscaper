@@ -10,22 +10,15 @@ import {
 	snapshotPlatformImageSequenceCompanionAudioChoiceV1,
 } from '../src/common/editor/platform-image-sequence-companion-audio.ts';
 
-const CATALOG = MEDIA_EXPORT_FORMATS as unknown as Readonly<Record<string, {
-	readonly sampleFormats: readonly string[];
-	readonly defaults: Readonly<{ readonly sampleFormat?: string }>;
-}>>;
-
 /**
- * The companion module restates the export catalog's per-format sample-format
- * table by hand — the recorded "pinned in more places than the planner" trap.
- * Deriving these expectations from the catalog itself is what makes the next
- * catalog edit fail here instead of desynchronizing choice validation from
- * what the encoder actually accepts.
+ * The companion format allowlist is separate from the catalog, but each
+ * admitted format must accept the sample formats its encoder can write.
  */
 test('companion sample-format admission mirrors the export catalog exactly', () => {
-	const sampleFormats = ['int16', 'int20', 'int24', 'int32', 'float32'] as const;
+	const sampleFormats = [...new Set(Object.values(MEDIA_EXPORT_FORMATS).flatMap(({ sampleFormats }) => sampleFormats)), 'unsupported'];
 	for (const formatId of PLATFORM_IMAGE_SEQUENCE_COMPANION_AUDIO_FORMATS_V1) {
-		const catalog = CATALOG[formatId]!;
+		const catalog = MEDIA_EXPORT_FORMATS[formatId];
+		const supported = new Set<string>(catalog.sampleFormats);
 		for (const sampleFormat of sampleFormats) {
 			const admitted = (() => {
 				try {
@@ -35,7 +28,7 @@ test('companion sample-format admission mirrors the export catalog exactly', () 
 			})();
 			assert.equal(
 				admitted,
-				catalog.sampleFormats.includes(sampleFormat),
+				supported.has(sampleFormat),
 				`${formatId}/${sampleFormat}`,
 			);
 		}

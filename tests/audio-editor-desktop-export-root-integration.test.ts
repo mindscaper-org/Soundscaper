@@ -8,7 +8,7 @@ import { createEditorRootDom, type EditorRootDom } from './helpers/editor-root-d
 
 type Mode = 'available' | 'missing' | 'unsupported' | 'probe-failed';
 
-async function fixture(context: TestContext, mode: Mode, options: { video?: boolean; desktop?: boolean } = {}) {
+async function fixture(context: TestContext, mode: Mode, options: { video?: boolean; audio?: boolean; desktop?: boolean } = {}) {
 	const dom = await createEditorRootDom(context);
 	const { createRoot } = await import('react-dom/client');
 	const { ExportDialog } = await import('../src/common/editor/ui/inspector/ExportDialog.jsx');
@@ -57,9 +57,9 @@ async function fixture(context: TestContext, mode: Mode, options: { video?: bool
 	};
 	const project = { id: 'desktop-codec-matrix', revision: 1, title: 'Desktop codec matrix', sampleRate: 48_000,
 		masterChannels: 2, metadata: {}, loop: { enabled: false, startFrame: 0, endFrame: 48_000 }, selection: null,
-		clips: [{ id: 'audio', kind: 'audio', timelineStartFrame: 0, durationFrames: 48_000, sourceStartFrame: 0 },
+		clips: [...(options.audio === false ? [] : [{ id: 'audio', kind: 'audio', timelineStartFrame: 0, durationFrames: 48_000, sourceStartFrame: 0 }]),
 			...(options.video ? [{ id: 'video', kind: 'video', timelineStartFrame: 0, durationFrames: 48_000, sourceStartFrame: 0 }] : [])],
-		tracks: [{ id: 'audio', type: 'audio', clipIds: ['audio'] },
+		tracks: [...(options.audio === false ? [] : [{ id: 'audio', type: 'audio', clipIds: ['audio'] }]),
 			{ id: 'labels', type: 'label', labels: [{ id: 'one', title: 'Opening chapter', startFrame: 0, endFrame: 48_000 }] },
 			...(options.video ? [{ id: 'video', type: 'video', clipIds: ['video'] }] : [])],
 	};
@@ -80,8 +80,10 @@ async function fixture(context: TestContext, mode: Mode, options: { video?: bool
 		await dom.click(dom.byText('[role="option"]', label));
 	};
 	const problem = async (title: string) => {
-		await dom.wait(() => !!dom.document.querySelector(`[role="alertdialog"][aria-label="${title}"]`), `actual ${title} problem appears`);
-		return dom.element(`[role="alertdialog"][aria-label="${title}"]`);
+		await dom.wait(() => !!dom.document.querySelector('[role="alertdialog"]'), `actual ${title} problem appears`);
+		const dialog = dom.element('[role="alertdialog"]');
+		assert.equal(dialog.getAttribute('aria-label'), title);
+		return dialog;
 	};
 	const available = async () => {
 		await dom.wait(() => !button('Export', dialog).disabled, 'the actual chosen format becomes exportable');
@@ -96,8 +98,8 @@ function findButton(dom: EditorRootDom, label: string, root: ParentNode): HTMLBu
 	assert.ok(button instanceof dom.window.HTMLButtonElement, `Missing actual ${label} button`); return button;
 }
 
-test('real desktop MOV selection requires explicit installation and rechecks the selected muxer', async context => {
-	const value = await fixture(context, 'missing', { video: true });
+test('real desktop picture-only MOV selection requires explicit installation and rechecks the selected muxer', async context => {
+	const value = await fixture(context, 'missing', { video: true, audio: false });
 	await value.choose('format', 'MOV video');
 	const problem = await value.problem('FFmpeg is not installed');
 	assert.match(problem.textContent ?? '', /MOV video export requires FFmpeg/u);
@@ -116,8 +118,8 @@ test('real browser format choices exclude desktop MOV while offering MP4', async
 	value.healthy();
 });
 
-test('real desktop MOV refusal preserves the exact muxer cause and selection can recover to MP4', async context => {
-	const value = await fixture(context, 'unsupported', { video: true });
+test('real desktop picture-only MOV refusal preserves the exact muxer cause and selection can recover to MP4', async context => {
+	const value = await fixture(context, 'unsupported', { video: true, audio: false });
 	await value.choose('format', 'MOV video');
 	const problem = await value.problem('MOV video export unavailable');
 	assert.match(problem.textContent ?? '', /MOV muxer/u);
@@ -128,12 +130,20 @@ test('real desktop MOV refusal preserves the exact muxer cause and selection can
 	value.healthy();
 });
 
+test('real desktop MOV with bundled audio can use the MP4 picture provider when the external MOV muxer is unavailable', async context => {
+	const value = await fixture(context, 'unsupported', { video: true });
+	await value.choose('format', 'MOV video');
+	await value.available();
+	assert.equal(value.state.queries.at(-1)?.operations[0]?.format, 'aac-m4a');
+	value.healthy();
+});
+
 test('real desktop audio choices remain visible and AAC installation is opt in', async context => {
 	const value = await fixture(context, 'missing');
 	await value.dom.click(value.dom.element('button', value.dom.element('[data-export-field="format"]', value.dialog)));
 	const labels = [...value.dom.document.querySelectorAll('[role="option"]')].map(node => node.textContent?.trim());
-	for (const format of ['WAV', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC / M4A']) assert.ok(labels.includes(format), format);
-	await value.dom.click(value.dom.byText('[role="option"]', 'AAC / M4A'));
+	for (const format of ['WAV', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC']) assert.ok(labels.includes(format), format);
+	await value.dom.click(value.dom.byText('[role="option"]', 'AAC'));
 	const problem = await value.problem('FFmpeg is not installed');
 	assert.match(problem.textContent ?? '', /AAC \/ M4A export requires FFmpeg/u); assert.equal(value.state.installations, 0);
 	await value.dom.click(value.button('Install FFmpeg', problem)); await value.available();
@@ -180,7 +190,7 @@ test('real desktop chapter opt in survives MP3 to M4A and hides for split stems'
 	const checkbox = value.dom.element('[data-export-field="embedLabelChapters"] [role="checkbox"]', value.dialog);
 	assert.equal(checkbox.getAttribute('aria-checked'), 'false');
 	await value.dom.click(checkbox); assert.equal(checkbox.getAttribute('aria-checked'), 'true');
-	await value.choose('format', 'AAC / M4A'); await value.available();
+	await value.choose('format', 'AAC'); await value.available();
 	assert.equal(value.dom.element('[data-export-field="embedLabelChapters"] [role="checkbox"]', value.dialog).getAttribute('aria-checked'), 'true');
 	await value.choose('output', 'Individual stems (split by tracks)');
 	assert.equal(value.dialog.querySelector('[data-export-field="embedLabelChapters"]') === null, true); value.healthy();

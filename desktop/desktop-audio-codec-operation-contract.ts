@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-/** Closed renderer/main contract for bounded desktop audio codec operations. */
 import { desktopAudioDecodeFormat, maximumDesktopAudioChannelCount as maximumChannelCount, type DesktopAudioDecodeFormat } from './desktop-audio-decode-formats.ts';
+import { WMA_MIME_TYPE } from '../src/common/editor/wma/wma-export-profile.ts';
+import type { AmrFormat } from '../src/common/editor/amr/amr-profile.ts';
+import { desktopAudioCodecEncodeBitRates, desktopAudioCodecEncodeSampleRates } from './desktop-audio-codec-encode-rates.ts';
+export { desktopAudioCodecEncodeBitRates, desktopAudioCodecEncodeSampleRates };
 export const DESKTOP_AUDIO_CODEC_FORMATS = Object.freeze([
-	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a',
+	'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'aac-m4a', 'he-aac-m4a', 'ac3', 'amr-nb', 'amr-wb', 'wma',
 ] as const);
 export type DesktopAudioCodecFormat = typeof DESKTOP_AUDIO_CODEC_FORMATS[number];
 export const DESKTOP_AUDIO_CODEC_IPC_MAXIMUM_ACTIVE_INPUT_BYTES = 64 * 1024 * 1024;
@@ -19,7 +22,6 @@ export type DesktopAudioFlacEncodeSettings = Readonly<{
 	/** Explicit integer PCM representation written into the lossless FLAC stream. */
 	readonly bitDepth: 16 | 24;
 }>;
-/** One of Audacity's four MP3 bit-rate strategies, each named by its own key. */
 export type DesktopAudioMp3EncodeSettings =
 	| Readonly<{ readonly bitrateKbps: number }>
 	| Readonly<{ readonly averageBitrateKbps: number }>
@@ -32,9 +34,7 @@ export type DesktopAudioOpusEncodeSettings = Readonly<{
 	readonly vbrMode: number;
 }>;
 export type DesktopAudioWavpackEncodeSettings = Readonly<{ readonly compressionLevel: number }>;
-export type DesktopAudioMp2EncodeSettings = Readonly<{ readonly bitrateKbps: number }>;
-export type DesktopAudioAacEncodeSettings = Readonly<{ readonly bitrateKbps: number }>;
-
+type DesktopAudioCbrEncodeSettings = Readonly<{ readonly bitrateKbps: number }>;
 interface DesktopAudioCodecRequestBase {
 	readonly input: Uint8Array;
 	readonly maximumOutputBytes: number;
@@ -59,8 +59,12 @@ export type DesktopAudioEncodeRequest = DesktopAudioCodecRequestBase & Readonly<
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'ogg-vorbis'; readonly settings: DesktopAudioVorbisEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'opus'; readonly settings: DesktopAudioOpusEncodeSettings }>
 	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'wavpack'; readonly settings: DesktopAudioWavpackEncodeSettings }>
-	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'mp2'; readonly settings: DesktopAudioMp2EncodeSettings }>
-	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'aac-m4a'; readonly settings: DesktopAudioAacEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'mp2'; readonly settings: DesktopAudioCbrEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'aac-m4a'; readonly settings: DesktopAudioCbrEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'he-aac-m4a'; readonly settings: DesktopAudioCbrEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'ac3'; readonly settings: DesktopAudioCbrEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: 'wma'; readonly settings: DesktopAudioCbrEncodeSettings }>
+	| Readonly<{ readonly operation: 'audio-encode'; readonly format: AmrFormat; readonly settings: DesktopAudioCbrEncodeSettings }>
 );
 
 export type DesktopAudioCodecRequest = DesktopAudioDecodeRequest | DesktopAudioEncodeRequest;
@@ -75,7 +79,6 @@ export interface DesktopDecodedAudioMetadata {
 	readonly frameCount: number;
 }
 
-/** Geometry measured by the selected decoder from the admitted source stream. */
 export interface DesktopDecodedAudioGeometry {
 	readonly sampleRate: number;
 	readonly channelCount: number;
@@ -100,7 +103,6 @@ interface DesktopAudioCodecResultBase {
 	readonly bytes: Uint8Array;
 	readonly requestId?: string;
 }
-
 export interface DesktopAudioDecodeResult extends DesktopAudioCodecResultBase {
 	readonly operation: 'audio-decode';
 	readonly metadata: Readonly<DesktopDecodedAudioMetadata>;
@@ -113,10 +115,7 @@ export interface DesktopAudioEncodeResult extends DesktopAudioCodecResultBase {
 
 export type DesktopAudioCodecResult = DesktopAudioDecodeResult | DesktopAudioEncodeResult;
 
-interface FormatDescriptor {
-	readonly mimeType: string;
-	readonly fileExtension: string;
-}
+type FormatDescriptor = Readonly<{ mimeType: string; fileExtension: string }>;
 
 const FORMATS = new Set<string>(DESKTOP_AUDIO_CODEC_FORMATS);
 const REQUEST_FIELDS = Object.freeze([
@@ -127,19 +126,6 @@ const REQUIRED_REQUEST_FIELDS = Object.freeze(REQUEST_FIELDS.filter((field) => f
 const RESULT_FIELDS = Object.freeze(['operation', 'bytes', 'metadata', 'requestId'] as const);
 const REQUIRED_RESULT_FIELDS = Object.freeze(RESULT_FIELDS.filter((field) => field !== 'requestId'));
 const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/u;
-const COMMON_SAMPLE_RATE_VALUES = Object.freeze([
-	8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000,
-	88_200, 96_000, 176_400, 192_000,
-]);
-const MPEG_AUDIO_SAMPLE_RATE_VALUES = Object.freeze([
-	8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000,
-]);
-const MP2_SAMPLE_RATE_VALUES = Object.freeze([32_000, 44_100, 48_000]);
-const OPUS_SAMPLE_RATE_VALUES = Object.freeze([8_000, 12_000, 16_000, 24_000, 48_000]);
-const AAC_SAMPLE_RATE_VALUES = Object.freeze([
-	8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000, 64_000, 88_200, 96_000,
-]);
-const MP3_BITRATE_VALUES = Object.freeze([32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]);
 /**
  * Payload rate-mode selectors for Audacity's four MP3 bit-rate strategies, and
  * the bounds of the two strategies that carry an index rather than a bitrate.
@@ -150,23 +136,23 @@ export const MP3_RATE_MODE_VARIABLE = 2;
 export const MP3_RATE_MODE_PRESET = 3;
 export const MP3_MAXIMUM_VBR_QUALITY = 9;
 export const MP3_MAXIMUM_PRESET = 3;
-/** Audacity's Opus VBR Mode indices: 0 Off, 1 On, 2 Constrained. */
 export const OPUS_MAXIMUM_VBR_MODE = 2;
 export const OPUS_VBR_MODE_OFF = 0;
 export const OPUS_VBR_MODE_ON = 1;
 export const OPUS_VBR_MODE_CONSTRAINED = 2;
-const OPUS_BITRATE_VALUES = Object.freeze([16, 24, 32, 48, 64, 80, 96, 112, 128, 160, 192, 256]);
-const MP2_BITRATE_VALUES = Object.freeze([32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384]);
-const AAC_BITRATE_VALUES = Object.freeze([32, 48, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]);
-const EMPTY_NUMBER_VALUES = Object.freeze([] as number[]);
 const FORMAT_DESCRIPTORS: Readonly<Record<DesktopAudioCodecFormat, Readonly<FormatDescriptor>>> = Object.freeze({
 	flac: Object.freeze({ mimeType: 'audio/flac', fileExtension: '.flac' }),
 	mp3: Object.freeze({ mimeType: 'audio/mpeg', fileExtension: '.mp3' }),
 	'ogg-vorbis': Object.freeze({ mimeType: 'audio/ogg', fileExtension: '.ogg' }),
 	opus: Object.freeze({ mimeType: 'audio/ogg', fileExtension: '.opus' }),
 	wavpack: Object.freeze({ mimeType: 'audio/wavpack', fileExtension: '.wv' }),
+	ac3: Object.freeze({ mimeType: 'audio/ac3', fileExtension: '.ac3' }),
+	'amr-nb': Object.freeze({ mimeType: 'audio/amr', fileExtension: '.amr' }),
+	'amr-wb': Object.freeze({ mimeType: 'audio/amr-wb', fileExtension: '.awb' }),
 	mp2: Object.freeze({ mimeType: 'audio/mpeg', fileExtension: '.mp2' }),
 	'aac-m4a': Object.freeze({ mimeType: 'audio/mp4', fileExtension: '.m4a' }),
+	'he-aac-m4a': Object.freeze({ mimeType: 'audio/mp4', fileExtension: '.m4a' }),
+	wma: Object.freeze({ mimeType: WMA_MIME_TYPE, fileExtension: '.wma' }),
 });
 
 export function assertDesktopAudioCodecRequest(value: unknown): asserts value is DesktopAudioCodecRequest {
@@ -216,6 +202,18 @@ export function normalizeDesktopAudioCodecRequest(value: unknown): DesktopAudioC
 		maximumOutputBytes: value.maximumOutputBytes,
 		...(value.requestId === undefined ? {} : { requestId: value.requestId }),
 	}) as DesktopAudioCodecRequest;
+}
+
+/** Normalize the sandbox bridge's binary view and enforce its in-memory bounds before copying. */
+export function normalizeBoundedDesktopAudioCodecRequest(value: unknown): DesktopAudioCodecRequest {
+	const record = exactRecord(value, 'request');
+	const binary = record.input;
+	const input = binary instanceof ArrayBuffer ? new Uint8Array(binary)
+		: ArrayBuffer.isView(binary) ? new Uint8Array(binary.buffer, binary.byteOffset, binary.byteLength)
+			: binary;
+	bytes(input, DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES, 'input');
+	integer(record.maximumOutputBytes, 1, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES, 'output bound');
+	return normalizeDesktopAudioCodecRequest({ ...record, input });
 }
 
 export function createDesktopAudioCodecResult(
@@ -326,43 +324,6 @@ export function desktopAudioMp3ConstantBitrateKbps(
 	return record.preset === 0 ? 320 : null;
 }
 
-/** Exact sample-rate choices admitted by the main-process encode contract. */
-export function desktopAudioCodecEncodeSampleRates(
-	format: DesktopAudioCodecFormat,
-): readonly number[] {
-	if (format === 'opus') return OPUS_SAMPLE_RATE_VALUES;
-	if (format === 'mp2') return MP2_SAMPLE_RATE_VALUES;
-	if (format === 'mp3') return MPEG_AUDIO_SAMPLE_RATE_VALUES;
-	if (format === 'aac-m4a') return AAC_SAMPLE_RATE_VALUES;
-	return COMMON_SAMPLE_RATE_VALUES;
-}
-
-/** Exact bitrate choices, including FFmpeg encoders' tuple-dependent clamp bounds. */
-export function desktopAudioCodecEncodeBitRates(
-	format: DesktopAudioCodecFormat,
-	sampleRate?: number,
-	channelCount?: number,
-): readonly number[] {
-	const values = format === 'mp3' ? MP3_BITRATE_VALUES
-		: format === 'opus' ? OPUS_BITRATE_VALUES
-			: format === 'mp2' ? MP2_BITRATE_VALUES
-				: format === 'aac-m4a' ? AAC_BITRATE_VALUES : EMPTY_NUMBER_VALUES;
-	if (sampleRate === undefined) return values;
-	if (!desktopAudioCodecEncodeSampleRates(format).includes(sampleRate)) return EMPTY_NUMBER_VALUES;
-	if (format === 'mp3') {
-		const maximum = sampleRate <= 12_000 ? 64 : sampleRate <= 24_000 ? 160 : 320;
-		return Object.freeze(values.filter((bitrate) => bitrate <= maximum));
-	}
-	if (format === 'aac-m4a') {
-		if (!Number.isSafeInteger(channelCount) || Number(channelCount) < 1
-			|| Number(channelCount) > DESKTOP_AUDIO_CODEC_MAXIMUM_CHANNEL_COUNT) return EMPTY_NUMBER_VALUES;
-		return Object.freeze(values.filter((bitrate) => (
-			bitrate * 1_000 * 1_024 <= 6_144 * Number(channelCount) * sampleRate
-		)));
-	}
-	return values;
-}
-
 function validateDecodeSettings(value: unknown): void {
 	const settings = exactRecord(value, 'decode settings');
 	exactKeys(settings, ['sampleFormat'], ['sampleFormat'], 'decode settings');
@@ -443,10 +404,10 @@ function validateEncodeBitrate(
 	channelCount: number,
 ): void {
 	const permitted = desktopAudioCodecEncodeBitRates(format);
-	if (!Number.isSafeInteger(value) || !permitted.includes(Number(value))) {
+	if (typeof value !== 'number' || !permitted.includes(value)) {
 		throw new RangeError(`The desktop audio ${format} bitrate is unsupported.`);
 	}
-	if (!desktopAudioCodecEncodeBitRates(format, sampleRate, channelCount).includes(Number(value))) {
+	if (!desktopAudioCodecEncodeBitRates(format, sampleRate, channelCount).includes(value)) {
 		throw new RangeError(`The desktop audio ${format} bitrate is unsupported at this sample rate and channel count.`);
 	}
 }

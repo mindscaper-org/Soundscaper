@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { assertCineFormExportGeometry } from './cineform-profile.ts';
 import { VIDEO_ENCODING_DESCRIPTORS } from './video-keyframe-encoding-formats.ts';
 import {
 	assertVideoKeyframeExportFrameSource,
@@ -12,7 +13,6 @@ import {
 import { VIDEO_CANVAS_MAXIMUM_EXTENT } from './video-canvas-fit.ts';
 import {
 	normalizeVideoDeliveryQuality,
-	resolveVideoDeliveryFfmpegQuality,
 	type VideoDeliveryQuality,
 } from './video-delivery-quality.ts';
 
@@ -42,7 +42,7 @@ export const VIDEO_KEYFRAME_ENCODER_MAXIMUM_FRAME_COUNT = 2_000_000;
 export const VIDEO_KEYFRAME_ENCODER_MAXIMUM_TOTAL_RGBA_BYTES = 1024 ** 4;
 export const VIDEO_KEYFRAME_ENCODER_MAXIMUM_AGGREGATE_RING_BYTES = 16 * 1024 * 1024;
 
-export type VideoKeyframeEncoderFormat = 'mp4' | 'webm' | 'mov';
+export type VideoKeyframeEncoderFormat = 'mp4' | 'webm' | 'mov' | 'cineform';
 
 export interface VideoKeyframeEncoderWorkloadRequest {
 	readonly frameSource: VideoKeyframeExportFrameSource;
@@ -107,53 +107,22 @@ export function admitVideoKeyframeEncoderWorkload(
 	);
 	assertVideoKeyframeExportFrameSource(sourceValue);
 	const source = validateFrameSource(sourceValue);
-	const maximumWidth = lowerMaximum(
-		request, 'maximumWidth', VIDEO_KEYFRAME_ENCODER_MAXIMUM_WIDTH,
-	);
-	const maximumHeight = lowerMaximum(
-		request, 'maximumHeight', VIDEO_KEYFRAME_ENCODER_MAXIMUM_HEIGHT,
-	);
-	const maximumFrameCount = lowerMaximum(
-		request, 'maximumFrameCount', VIDEO_KEYFRAME_ENCODER_MAXIMUM_FRAME_COUNT,
-	);
-	const maximumTotalRgbaBytes = lowerMaximum(
-		request, 'maximumTotalRgbaBytes', VIDEO_KEYFRAME_ENCODER_MAXIMUM_TOTAL_RGBA_BYTES,
-	);
-	const width = boundedPositiveInteger(
-		source.canvas.width, maximumWidth, 'Video keyframe encoder width',
-	);
-	const height = boundedPositiveInteger(
-		source.canvas.height, maximumHeight, 'Video keyframe encoder height',
-	);
-	if (width % 2 !== 0 || height % 2 !== 0) {
-		throw new RangeError('Video keyframe encoder yuv420p canvas dimensions must be even.');
-	}
-	const frameCount = boundedPositiveInteger(
-		source.frameCount, maximumFrameCount, 'Video keyframe encoder frame count',
-	);
-	const frameBytesBig = BigInt(width) * BigInt(height) * BigInt(RGBA_BYTES_PER_PIXEL);
-	if (frameBytesBig > BigInt(MAXIMUM_RING_CAPACITY_BYTES)) {
-		throw new RangeError('Video keyframe encoder frame bytes exceed the 8 MiB stream hard limit.');
-	}
-	const frameBytes = Number(frameBytesBig);
-	const totalRgbaBytesBig = frameBytesBig * BigInt(frameCount);
-	if (totalRgbaBytesBig > BigInt(maximumTotalRgbaBytes)) {
-		throw new RangeError(
-			`Video keyframe encoder logical RGBA work exceeds its configured maximum of ${String(maximumTotalRgbaBytes)} bytes.`,
-		);
-	}
+	const { width, height, frameCount, frameBytes, totalRgbaBytesBig } = admitVideoKeyframePictureExtent(source, request);
 	const format = videoFormat(dataProperty(request, 'format', 'video keyframe encoder workload'));
 	const descriptor = VIDEO_ENCODING_DESCRIPTORS[format];
 	const videoEncoder = videoEncoderTier(optionalDataProperty(
 		request, 'videoEncoder', 'ffmpeg', 'video keyframe encoder workload',
 	));
-	if (format === 'mov' && videoEncoder !== 'ffmpeg') throw new RangeError('MOV export requires external FFmpeg.');
+	if ((format === 'mov' || format === 'cineform') && videoEncoder !== 'ffmpeg') {
+		throw new RangeError(`${format === 'mov' ? 'MOV' : 'CineForm'} export requires external FFmpeg.`);
+	}
+	if (format === 'cineform') assertCineFormExportGeometry(source.canvas);
 	// The tier the plan stated, read here rather than baked into the descriptor,
 	// so this path and the composed-graph path spell the same tier the same way.
-	const quality = resolveVideoDeliveryFfmpegQuality(format, normalizeVideoDeliveryQuality(
+	const quality = normalizeVideoDeliveryQuality(
 		optionalDataProperty(request, 'quality', undefined, 'video keyframe encoder workload'),
 		'Video keyframe encoder quality',
-	));
+	);
 	const inputPath = canonicalPath(
 		dataProperty(request, 'inputPath', 'video keyframe encoder workload'), 'input path',
 	);
@@ -340,7 +309,7 @@ function validateFrameSource(value: unknown): VideoKeyframeExportFrameSource {
 }
 
 function videoFormat(value: unknown): VideoKeyframeEncoderFormat {
-	if (value !== 'mp4' && value !== 'webm' && value !== 'mov') {
+	if (value !== 'mp4' && value !== 'webm' && value !== 'mov' && value !== 'cineform') {
 		throw new RangeError('Video keyframe encoder format must be mp4, webm, or mov.');
 	}
 	return value;
@@ -351,6 +320,47 @@ function videoEncoderTier(value: unknown): VideoKeyframeVideoEncoderTier {
 		throw new RangeError('Video keyframe encoder videoEncoder must be ffmpeg or webcodecs.');
 	}
 	return value;
+}
+
+export function admitVideoKeyframePictureExtent(
+	source: Pick<VideoKeyframeExportFrameSource, 'canvas' | 'frameCount'>, request: object,
+) {
+	const maximumWidth = lowerMaximum(
+		request, 'maximumWidth', VIDEO_KEYFRAME_ENCODER_MAXIMUM_WIDTH,
+	);
+	const maximumHeight = lowerMaximum(
+		request, 'maximumHeight', VIDEO_KEYFRAME_ENCODER_MAXIMUM_HEIGHT,
+	);
+	const maximumFrameCount = lowerMaximum(
+		request, 'maximumFrameCount', VIDEO_KEYFRAME_ENCODER_MAXIMUM_FRAME_COUNT,
+	);
+	const maximumTotalRgbaBytes = lowerMaximum(
+		request, 'maximumTotalRgbaBytes', VIDEO_KEYFRAME_ENCODER_MAXIMUM_TOTAL_RGBA_BYTES,
+	);
+	const width = boundedPositiveInteger(
+		source.canvas.width, maximumWidth, 'Video keyframe encoder width',
+	);
+	const height = boundedPositiveInteger(
+		source.canvas.height, maximumHeight, 'Video keyframe encoder height',
+	);
+	if (width % 2 !== 0 || height % 2 !== 0) {
+		throw new RangeError('Video keyframe encoder yuv420p canvas dimensions must be even.');
+	}
+	const frameCount = boundedPositiveInteger(
+		source.frameCount, maximumFrameCount, 'Video keyframe encoder frame count',
+	);
+	const frameBytesBig = BigInt(width) * BigInt(height) * BigInt(RGBA_BYTES_PER_PIXEL);
+	if (frameBytesBig > BigInt(MAXIMUM_RING_CAPACITY_BYTES)) {
+		throw new RangeError('Video keyframe encoder frame bytes exceed the 8 MiB stream hard limit.');
+	}
+	const frameBytes = Number(frameBytesBig);
+	const totalRgbaBytesBig = frameBytesBig * BigInt(frameCount);
+	if (totalRgbaBytesBig > BigInt(maximumTotalRgbaBytes)) {
+		throw new RangeError(
+			`Video keyframe encoder logical RGBA work exceeds its configured maximum of ${String(maximumTotalRgbaBytes)} bytes.`,
+		);
+	}
+	return Object.freeze({ width, height, frameCount, frameBytes, totalRgbaBytesBig });
 }
 
 function lowerMaximum(request: object, key: string, hardMaximum: number): number {

@@ -18,6 +18,14 @@ const ROOT = resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 
 const EXPECTED_DESTINATIONS = Object.freeze([
+	'codecs/ac3/NOTICE.md',
+	'codecs/ac3/licenses/LGPL-2.1.txt',
+	'codecs/ac3/source-manifest.json',
+	'codecs/amr/NOTICE.md',
+	'codecs/amr/licenses/APACHE-2.0.txt',
+	'codecs/amr/licenses/OPENCORE-NOTICE.txt',
+	'codecs/amr/licenses/VISUALON-NOTICE.txt',
+	'codecs/amr/source-manifest.json',
 	'codecs/flac/NOTICE.md',
 	'codecs/flac/licenses/FLAC.txt',
 	'codecs/flac/source-manifest.json',
@@ -43,6 +51,9 @@ const EXPECTED_DESTINATIONS = Object.freeze([
 	'codecs/wasm-toolchain/licenses/COMPILER_RT.txt',
 	'codecs/wasm-toolchain/licenses/EMSCRIPTEN.txt',
 	'codecs/wasm-toolchain/licenses/MUSL.txt',
+	'codecs/wma/NOTICE.md',
+	'codecs/wma/licenses/FFMPEG-LGPL-2.1.txt',
+	'codecs/wma/source-manifest.json',
 	'codecs/wavpack/NOTICE.md',
 	'codecs/wavpack/licenses/WAVPACK.txt',
 	'codecs/wavpack/source-manifest.json',

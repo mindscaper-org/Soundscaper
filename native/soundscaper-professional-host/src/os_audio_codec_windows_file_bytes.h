@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 /**
- * Bounded whole-file reads for the reviewed Windows codecs, and the byte-level
+ * Bounded input reads for the reviewed Windows codecs, and the byte-level
  * admission they feed.
  *
  * Every path the codecs touch is a private scratch path the caller owns, and
@@ -19,16 +19,20 @@
 #include <windows.h>
 
 #include "os_aac_m4a_profile.h"
+#include "os_audio_codec_contract.h"
 
 #include <algorithm>
-#include <cmath>
+#include <array>
+#include <bit>
 #include <cstdint>
-#include <cstring>
 #include <limits>
 #include <string>
 #include <vector>
 
 namespace soundscaper::os_audio {
+
+static_assert(std::endian::native == std::endian::little
+	&& sizeof(float) == 4u && std::numeric_limits<float>::is_iec559);
 
 inline bool readAllBytes(HANDLE input, BYTE *bytes, size_t length)
 {
@@ -45,6 +49,15 @@ inline bool readAllBytes(HANDLE input, BYTE *bytes, size_t length)
 	return true;
 }
 
+inline bool regularFileSize(HANDLE file, uint64_t &size)
+{
+	BY_HANDLE_FILE_INFORMATION metadata{};
+	if (!GetFileInformationByHandle(file, &metadata) || (metadata.dwFileAttributes
+		& (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0u) return false;
+	size = (static_cast<uint64_t>(metadata.nFileSizeHigh) << 32u) | metadata.nFileSizeLow;
+	return true;
+}
+
 enum class BoundedFileRead {
 	read,
 	unreadable,
@@ -57,22 +70,19 @@ inline BoundedFileRead boundedFileBytes(
 	uint64_t maximumBytes,
 	std::vector<uint8_t> &bytes)
 {
-	WIN32_FILE_ATTRIBUTE_DATA metadata{};
-	if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &metadata)
-		|| (metadata.dwFileAttributes
-			& (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0u) {
-		return BoundedFileRead::unreadable;
-	}
-	ULARGE_INTEGER size{};
-	size.HighPart = metadata.nFileSizeHigh;
-	size.LowPart = metadata.nFileSizeLow;
-	if (size.QuadPart == 0u) return BoundedFileRead::unreadable;
-	if (size.QuadPart > maximumBytes) return BoundedFileRead::overLimit;
-	if (size.QuadPart > std::numeric_limits<DWORD>::max()) return BoundedFileRead::unreadable;
 	HANDLE input = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
 		FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
 	if (input == INVALID_HANDLE_VALUE) return BoundedFileRead::unreadable;
-	bytes.assign(static_cast<size_t>(size.QuadPart), 0u);
+	uint64_t size = 0u;
+	if (!regularFileSize(input, size) || size == 0u) {
+		CloseHandle(input);
+		return BoundedFileRead::unreadable;
+	}
+	if (size > maximumBytes || size > std::numeric_limits<DWORD>::max()) {
+		CloseHandle(input);
+		return size > maximumBytes ? BoundedFileRead::overLimit : BoundedFileRead::unreadable;
+	}
+	bytes.assign(static_cast<size_t>(size), 0u);
 	const bool read = readAllBytes(input, bytes.data(), bytes.size());
 	const bool closed = CloseHandle(input) != 0;
 	return read && closed ? BoundedFileRead::read : BoundedFileRead::unreadable;
@@ -91,31 +101,30 @@ inline bool readFloat32StereoPcm16(
 	HANDLE input = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
 		FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
 	if (input == INVALID_HANDLE_VALUE) return false;
-	BY_HANDLE_FILE_INFORMATION information{};
-	ULARGE_INTEGER size{};
-	const bool metadata = GetFileInformationByHandle(input, &information) != 0;
-	size.HighPart = information.nFileSizeHigh;
-	size.LowPart = information.nFileSizeLow;
-	std::vector<BYTE> bytes(static_cast<size_t>(expectedBytes));
-	const bool read = metadata && (information.dwFileAttributes
-		& (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) == 0u
-		&& size.QuadPart == expectedBytes && readAllBytes(input, bytes.data(), bytes.size());
-	const bool closed = CloseHandle(input) != 0;
-	if (!read || !closed) return false;
-	pcm.resize(bytes.size() / sizeof(float));
-	for (size_t index = 0u; index < pcm.size(); ++index) {
-		const size_t offset = index * sizeof(float);
-		const uint32_t bits = static_cast<uint32_t>(bytes[offset])
-			| static_cast<uint32_t>(bytes[offset + 1u]) << 8u
-			| static_cast<uint32_t>(bytes[offset + 2u]) << 16u
-			| static_cast<uint32_t>(bytes[offset + 3u]) << 24u;
-		float sample = 0.0f;
-		std::memcpy(&sample, &bits, sizeof(sample));
-		if (!std::isfinite(sample)) return false;
-		pcm[index] = sample <= -1.0f ? std::numeric_limits<int16_t>::min()
-			: sample >= 1.0f ? std::numeric_limits<int16_t>::max()
-				: static_cast<int16_t>(std::lround(sample * 32767.0f));
+	uint64_t size = 0u;
+	if (!regularFileSize(input, size) || size != expectedBytes) {
+		CloseHandle(input);
+		return false;
 	}
+	pcm.resize(static_cast<size_t>(expectedBytes) / sizeof(float));
+	std::array<float, 8192u> block{};
+	bool valid = true;
+	for (size_t offset = 0u; offset < pcm.size() && valid;) {
+		const size_t count = std::min(pcm.size() - offset, block.size());
+		if (!readAllBytes(input, reinterpret_cast<BYTE *>(block.data()), count * sizeof(float))) {
+			valid = false;
+			break;
+		}
+		for (size_t index = 0u; index < count; ++index) {
+			if (!quantizeFloat32Pcm16(block[index], pcm[offset + index])) {
+				valid = false;
+				break;
+			}
+		}
+		offset += count;
+	}
+	const bool closed = CloseHandle(input) != 0;
+	if (!valid || !closed) return false;
 	frameCount = pcm.size() / 2u;
 	return frameCount > 0u;
 }

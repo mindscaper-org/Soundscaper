@@ -99,7 +99,7 @@ ffmpeg_decode_session ffmpeg_decode_session::open(
 	AVDictionary* options = nullptr;
 	av_dict_set(&options, "protocol_whitelist", "file", 0);
 	av_dict_set(&options, "format_whitelist",
-		"mov,matroska,webm,avi,mpegts,mpeg,ogg,wav,flac,png_pipe,tiff_pipe,exr_pipe,mjpeg,jpeg_pipe,mxf", 0);
+		"mov,matroska,webm,avi,mpegts,mpeg,ogg,wav,flac,h261,h263,h264,mpegvideo,png_pipe,tiff_pipe,exr_pipe,mjpeg,jpeg_pipe,mxf", 0);
 	const auto path_text = media_path_utf8(path);
 	auto status = avformat_open_input(&session.format, path_text.c_str(), nullptr, &options);
 	av_dict_free(&options);
@@ -218,7 +218,10 @@ void ffmpeg_decode_session::drain(const std::function<void(AVFrame*)>& consume) 
 	}
 }
 
-void ffmpeg_decode_session::decode_all(const std::function<void(AVFrame*)>& consume) {
+void ffmpeg_decode_session::decode_all(
+	const std::function<void(AVFrame*)>& consume,
+	const std::function<void(const AVPacket*)>& other_packet
+) {
 	while (true) {
 		const auto read = av_read_frame(format, packet_);
 		if (read == AVERROR_EOF) break;
@@ -228,7 +231,10 @@ void ffmpeg_decode_session::decode_all(const std::function<void(AVFrame*)>& cons
 			av_packet_unref(packet_);
 			require(sent, "Send a source packet to the decoder", hardware_ != nullptr);
 			drain(consume);
-		} else av_packet_unref(packet_);
+		} else {
+			if (other_packet) other_packet(packet_);
+			av_packet_unref(packet_);
+		}
 	}
 	require(avcodec_send_packet(codec, nullptr), "Flush the source decoder", hardware_ != nullptr);
 	drain(consume);
