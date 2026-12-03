@@ -121,6 +121,16 @@ test('audio delays, zero-length empty edits, and ordinary nonzero media time do 
 	assert.equal(await hasDeclaredLeadingVideoEdit(fixture(600, null)), false);
 });
 
+test('a leading picture delay is detected even if the movie contains several edit ranges', async () => {
+	for (const version of [0, 1]) {
+		assert.equal(await hasDeclaredLeadingVideoEdit(fixture(1000, [
+			{ movieTicks: 100, mediaTicks: -1 },
+			{ movieTicks: 200, mediaTicks: 0 },
+			{ movieTicks: 500, mediaTicks: 300 },
+		], version)), true);
+	}
+});
+
 /** A minimal `moov` whose single video track carries `edits`, or none for null. */
 function fixture(movieTimescale: number, edits: readonly EditEntry[] | null, editVersion = 0, handler = 'vide'): Blob {
 	const moov = box('moov',

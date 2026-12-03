@@ -68,7 +68,7 @@ interface Edit {
 
 const MAXIMUM_MOVIE_BOX_BYTES = 64 * 1024 * 1024;
 const MAXIMUM_EDIT_INSPECTION_BOXES = 1024;
-const MAXIMUM_TWO_EDIT_BYTES = 48;
+const MAXIMUM_FIRST_EDIT_BYTES = 28;
 const HANDLER_VIDEO = 'vide';
 const UNIT_EDIT_RATE = 0x0001_0000n;
 const WHOLE_TRACK: EditWindow = Object.freeze({ shiftTicks: 0n, startTicks: null, endTicks: null });
@@ -106,11 +106,15 @@ export async function hasLeadingIsobmffVideoEdit(reader: VideoTimingDemuxReader,
 	const edits = video && await findIn(video, 'edts');
 	const list = edits && await findIn(edits, 'elst');
 	if (!list) return false;
-	const bytes = await reader.read(list.body, Math.min(list.end - list.body, MAXIMUM_TWO_EDIT_BYTES));
-	const entries = readEditEntries(bytes, { body: 0, end: bytes.byteLength });
-	const [empty, picture] = entries ?? [];
-	return empty !== undefined && picture !== undefined && empty.mediaTicks === -1n
-		&& empty.movieTicks > 0n && picture.mediaTicks >= 0n && picture.rate === UNIT_EDIT_RATE;
+	const length = list.end - list.body;
+	const bytes = await reader.read(list.body, Math.min(length, MAXIMUM_FIRST_EDIT_BYTES));
+	const version = bytes[0];
+	if ((version !== 0 && version !== 1) || bytes.byteLength < 8) return false;
+	const width = version === 1 ? 8 : 4;
+	const entries = bigEndianUnsigned(bytes, 4, 8);
+	if (entries < 2n || 8n + entries * BigInt(width * 2 + 4) > BigInt(length)) return false;
+	const first = readEdit(bytes, 8, width);
+	return first.mediaTicks === -1n && first.movieTicks > 0n;
 }
 
 /**
