@@ -91,10 +91,11 @@ the article. The table of contents retains its normal width, and the mobile
 layout stays responsive. The comparison page at
 `start/how-soundscaper-compares.md` uses this preset.
 
-The navigation starts closed at every viewport width. The header's menu button
-opens it as a drawer without moving the article. It works without JavaScript;
-the client script keeps keyboard focus out of the article while the menu is open.
-Escape, the menu button, or selecting a link closes the drawer.
+Page navigation stays visible on desktop except on the main Soundscaper
+comparison. On that page, the desktop menu button sits beside the drawer edge.
+On mobile, article pages open navigation from the header menu. The drawer works
+without JavaScript, and the client script keeps keyboard focus out of the
+article while it is open. Escape, the menu button, or selecting a link closes it.
 
 ## Comparison cells
 

@@ -1,10 +1,12 @@
 ---
 import Default from '@astrojs/starlight/components/TwoColumnContent.astro';
+import { isMainComparisonPage } from '../comparison/pages.ts';
 import ComparisonNotes from './ComparisonNotes.astro';
 import ComparisonProgress from './ComparisonProgress.astro';
 
-const fullWidth = Astro.locals.starlightRoute.entry.data.layoutPreset === 'full-width';
-const comparisonPage = /(?:^|\/)start\/how-soundscaper-compares(?:\.mdx?)?\/?$/u.test(Astro.locals.starlightRoute.entry.id);
+const { entry } = Astro.locals.starlightRoute;
+const comparisonPage = isMainComparisonPage(entry.id);
+const fullWidth = comparisonPage || entry.data.layoutPreset === 'full-width';
 ---
 
 <ComparisonNotes />

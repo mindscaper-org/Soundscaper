@@ -1,14 +1,21 @@
 ---
 import MobileMenuToggle from '@astrojs/starlight/components/MobileMenuToggle.astro';
+import { isMainComparisonPage } from '../comparison/pages.ts';
 
-const { hasSidebar } = Astro.locals.starlightRoute;
+const { entry, hasSidebar } = Astro.locals.starlightRoute;
+const comparisonPage = isMainComparisonPage(entry.id);
+const splashPage = entry.data.template === 'splash';
 ---
 
-<div class="page sl-flex">
+<div class:list={['page sl-flex', { 'page--comparison': comparisonPage, 'page--splash': splashPage }]}>
 	<header class="header"><slot name="header" /></header>
 	{hasSidebar && <nav class="sidebar print:hidden" aria-label={Astro.locals.t('sidebarNav.accessibleLabel')}>
 		<MobileMenuToggle />
-		<handbook-sidebar-pane popover="auto" id="starlight__sidebar" class="sidebar-pane">
+		<handbook-sidebar-pane
+			popover="auto"
+			id="starlight__sidebar"
+			class:list={['sidebar-pane', { 'sidebar-pane--dockable': !comparisonPage }]}
+		>
 			<div class="sidebar-content sl-flex"><slot name="sidebar" /></div>
 		</handbook-sidebar-pane>
 	</nav>}
@@ -26,8 +33,19 @@ const { hasSidebar } = Astro.locals.starlightRoute;
 				this.setBackgroundInert(this.matches(':popover-open'));
 			}, options);
 			this.addEventListener('click', event => {
-				if (event.target instanceof Element && event.target.closest('a[href]')) this.hidePopover();
+				if (this.matches(':popover-open') && event.target instanceof Element && event.target.closest('a[href]')) {
+					this.hidePopover();
+				}
 			}, options);
+			if (this.classList.contains('sidebar-pane--dockable')) {
+				const desktop = matchMedia('(min-width: 50rem)');
+				const updatePopover = () => {
+					this.popover = desktop.matches ? null : 'auto';
+					this.setBackgroundInert(this.matches(':popover-open'));
+				};
+				updatePopover();
+				desktop.addEventListener('change', updatePopover, options);
+			}
 		}
 
 		disconnectedCallback() {
@@ -47,9 +65,12 @@ const { hasSidebar } = Astro.locals.starlightRoute;
 
 <style>
 	.page {
+		--menu-button-gutter: calc(var(--sl-nav-gap) + var(--sl-nav-pad-x) + var(--sl-menu-button-size));
 		flex-direction: column;
 		min-height: 100vh;
 	}
+
+	.page--splash { --sl-content-width: 67.5rem; }
 
 	.header {
 		z-index: var(--sl-z-index-navbar);
@@ -63,8 +84,11 @@ const { hasSidebar } = Astro.locals.starlightRoute;
 		background-color: var(--sl-color-bg-nav);
 	}
 
-	:global([data-has-sidebar]) .header {
-		padding-inline-end: calc(var(--sl-nav-gap) + var(--sl-nav-pad-x) + var(--sl-menu-button-size));
+	@media screen and (width < 50rem) {
+		:global([data-has-sidebar]) .page:not(.page--splash) .header {
+			padding-inline-end: var(--menu-button-gutter);
+		}
+		.page--splash .sidebar { display: none; }
 	}
 
 	.sidebar-pane {
@@ -94,19 +118,32 @@ const { hasSidebar } = Astro.locals.starlightRoute;
 
 	.main-frame {
 		padding-top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height));
+		padding-inline-start: var(--sl-content-inline-start, 0rem);
 	}
 
-	@media (min-width: 50rem) {
+	@media screen and (min-width: 50rem) {
 		.sidebar-pane { width: var(--sl-sidebar-width); }
+
+		.sidebar-pane--dockable {
+			display: block;
+			z-index: var(--sl-z-index-menu);
+			box-shadow: none;
+		}
+
+		.page--comparison .header { padding-inline-start: var(--menu-button-gutter); }
+
+		.page--comparison :global(.sl-menu-button) {
+			display: flex;
+			inset-inline: var(--sl-nav-pad-x) auto;
+		}
 	}
 </style>
 
 <style is:global>
 	:root { scrollbar-gutter: stable; }
-	:root[data-has-sidebar] { --sl-content-inline-start: 0rem; }
+	:root[data-has-sidebar]:has(.page--comparison) { --sl-content-inline-start: 0rem; }
 
-	@media screen {
-		.sidebar .sl-menu-button { display: flex; }
-		body:has(#starlight__sidebar:popover-open) { overflow: hidden; }
+	@media screen and (min-width: 50rem) {
+		body:has(.page--comparison #starlight__sidebar:popover-open) { overflow: hidden; }
 	}
 </style>

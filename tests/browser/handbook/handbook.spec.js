@@ -76,16 +76,25 @@ test('local search indexes generated runtime references without cross-origin req
 	expect(crossOriginRequests).toEqual([]);
 });
 
-test('readers open the collapsed handbook sidebar from the menu at desktop and mobile widths', async ({ page }) => {
-	for (const width of [1600, 390]) {
+test('readers open the handbook drawer on mobile and from the left of the desktop comparison header', async ({ page }) => {
+	for (const { width, path } of [
+		{ width: 1600, path: 'start/how-soundscaper-compares/' },
+		{ width: 390, path: 'soundscaper/recording/' },
+	]) {
 		await page.setViewportSize({ width, height: 844 });
-		await page.goto(`${BASE}soundscaper/recording/`);
+		await page.goto(`${BASE}${path}`);
 		const menu = page.getByRole('button', { name: /menu/iu });
-		const storage = page.getByRole('link', { name: 'Storage, backups, and privacy', exact: true });
+		const storage = page.getByRole('navigation', { name: 'Main', exact: true })
+			.getByRole('link', { name: 'Storage, backups, and privacy', exact: true });
 		const title = page.getByRole('heading', { level: 1, includeHidden: true });
 		const titleBox = await title.boundingBox();
 		await expect(menu).toBeVisible();
 		await expect(storage).toBeHidden();
+		if (width === 1600) {
+			const menuBox = await menu.boundingBox();
+			const siteTitle = page.getByRole('banner').getByRole('link', { name: 'Soundscaper Handbook', exact: true });
+			expect(menuBox.x + menuBox.width).toBeLessThan((await siteTitle.boundingBox()).x);
+		}
 		await menu.focus();
 		await page.keyboard.press('Enter');
 		await expect(storage).toBeVisible();
@@ -101,23 +110,65 @@ test('readers open the collapsed handbook sidebar from the menu at desktop and m
 		await menu.click();
 		await storage.click();
 		await expect(page).toHaveURL(new RegExp(`${BASE}projects-and-data/storage-backups-and-privacy/$`, 'u'));
-		await expect(storage).toBeHidden();
+		if (width === 1600) {
+			await expect(storage).toBeVisible();
+			await expect(menu).toBeHidden();
+		} else {
+			await expect(storage).toBeHidden();
+		}
 	}
 });
 
-test('the collapsed handbook menu remains usable without JavaScript', async ({ browser }) => {
+test('resizing an open mobile drawer keeps desktop navigation and the article available', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(`${BASE}soundscaper/recording/`);
+	const menu = page.getByRole('button', { name: /menu/iu });
+	const storage = page.getByRole('navigation', { name: 'Main', exact: true })
+		.getByRole('link', { name: 'Storage, backups, and privacy', exact: true });
+	const articleIsInert = () => page.getByRole('main', { includeHidden: true })
+		.evaluate((element) => Boolean(element.closest('[inert]')));
+	await menu.click();
+	await expect(storage).toBeVisible();
+	await expect.poll(articleIsInert).toBe(true);
+	await page.setViewportSize({ width: 1600, height: 844 });
+	await expect(menu).toBeHidden();
+	await expect(storage).toBeVisible();
+	await expect.poll(articleIsInert).toBe(false);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(menu).toBeVisible();
+	await expect(storage).toBeHidden();
+	await expect.poll(articleIsInert).toBe(false);
+});
+
+test('the docked handbook sidebar and the drawers remain usable without JavaScript', async ({ browser }) => {
 	const context = await browser.newContext({ javaScriptEnabled: false });
 	try {
 		const page = await context.newPage();
-		for (const width of [1600, 390]) {
-			await page.setViewportSize({ width, height: 844 });
-			await page.goto(`${BASE}soundscaper/recording/`);
-			const storage = page.getByRole('link', { name: 'Storage, backups, and privacy', exact: true });
-			await expect(storage).toBeHidden();
-			await page.getByRole('button', { name: /menu/iu }).click();
+		const menu = page.getByRole('button', { name: /menu/iu });
+		const storage = page.getByRole('navigation', { name: 'Main', exact: true })
+			.getByRole('link', { name: 'Storage, backups, and privacy', exact: true });
+		await page.setViewportSize({ width: 1600, height: 844 });
+		for (const path of ['', 'soundscaper/recording/', 'start/comparisons/soundscaper-vs-audacity/']) {
+			await page.goto(`${BASE}${path}`);
+			await expect(menu).toBeHidden();
 			await expect(storage).toBeVisible();
-			await storage.click();
-			await expect(page).toHaveURL(new RegExp(`${BASE}projects-and-data/storage-backups-and-privacy/$`, 'u'));
+			const storageBox = await storage.boundingBox();
+			expect(storageBox.x + storageBox.width).toBeLessThan((await page.getByRole('heading', { level: 1 }).boundingBox()).x);
+		}
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(BASE);
+		await expect(menu).toBeHidden();
+		await expect(storage).toBeHidden();
+		for (const { width, path } of [
+			{ width: 1600, path: 'start/how-soundscaper-compares/' },
+			{ width: 390, path: 'soundscaper/recording/' },
+		]) {
+			await page.setViewportSize({ width, height: 844 });
+			await page.goto(`${BASE}${path}`);
+			await expect(storage).toBeHidden();
+			await menu.click();
+			await expect(storage).toBeVisible();
+			await menu.click();
 			await expect(storage).toBeHidden();
 		}
 	} finally {

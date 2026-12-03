@@ -117,6 +117,7 @@ export default defineConfig({
 			sidebar: isFramescaper
 				? [{ ...chromeLabel('sidebar.framescaper'), items: [{ autogenerate: { directory: '' } }] }]
 				: soundscaperSidebar,
+			routeMiddleware: './src/sidebar-route.ts',
 			customCss: ['./src/styles/custom.css'],
 			components: {
 				PageFrame: './src/components/PageFrame.astro',
