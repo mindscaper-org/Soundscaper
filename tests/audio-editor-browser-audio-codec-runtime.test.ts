@@ -93,6 +93,19 @@ test('browser audio preflight accepts metadata for streamed encoding', async () 
 	await runtime.preflightEncodeFile('aac-adts', { frameCount: 1024, sampleRate: 44_100, bitRate: 96 });
 });
 
+test('browser audio preflight accepts custom matrices and rejects malformed programmatic mappings', async () => {
+	const runtime = createBrowserAudioCodecRuntime({ webCodecsAac: false });
+	const settings = { frameCount: 16, sampleRate: 8_000, inputChannelCount: 2 };
+	try {
+		await runtime.preflightEncodeFile('g711-alaw', {
+			...settings, channelMapping: [{ inputs: [{ channel: 1, gain: 0.5 }] }],
+		});
+		await assert.rejects(runtime.preflightEncodeFile('g711-alaw', {
+			...settings, channelMapping: 42,
+		}), /custom channel mapping/u);
+	} finally { runtime.dispose(); }
+});
+
 test('browser codec availability and preflight agree for desktop-only audio exports', async () => {
 	const runtime = createBrowserAudioCodecRuntime({ webCodecsAac: true });
 	try {

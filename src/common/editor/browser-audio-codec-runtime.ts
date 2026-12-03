@@ -19,6 +19,7 @@ import {
 	mp3CodecRateSettings,
 	normalizeMediaExportSettings,
 	opusCodecRateSettings,
+	type MediaChannelMapping,
 } from './media-export.js';
 import { inspectWavBlobPcm, streamWavBlobPcm } from './wav-import.js';
 import { writeInterleavedFloat32Pcm } from './interleaved-float32-pcm.ts';
@@ -49,7 +50,7 @@ interface NormalizedMediaSettings {
 	readonly sampleRate: number;
 	readonly inputChannelCount: number;
 	readonly channelCount: number;
-	readonly channelMapping: unknown;
+	readonly channelMapping: MediaChannelMapping;
 	readonly sampleFormat: string | null;
 	readonly metadata: Readonly<Record<string, string>>;
 	readonly compressionLevel?: number;
@@ -305,7 +306,7 @@ async function stagedPcm(
 		descriptor,
 		...(settings.signal ? { signal: settings.signal } : {}),
 		onChunk(packet: readonly Float32Array[], details: Readonly<{ frameOffset: number }>) {
-			const channels = applyMediaChannelMapping(packet, media.channelMapping as never) as readonly Float32Array[];
+			const channels = applyMediaChannelMapping(packet, media.channelMapping) as readonly Float32Array[];
 			writeInterleavedFloat32Pcm(input, channels, {
 				destinationFrameOffset: details.frameOffset, nonFinite: 'zero',
 			});

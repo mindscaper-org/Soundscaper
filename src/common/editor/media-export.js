@@ -383,7 +383,10 @@ export function mediaChannelMappingToFfmpegFilter(mapping) {
 	return `pan=${normalized.outputChannelCount}c|${expressions.join('|')}`;
 }
 
-/** Applies an already-bounded mapping to planar Float32 PCM. */
+/**
+ * Applies a channel mapping to planar Float32 PCM.
+ * @param {unknown} [mapping] Validated by normalizeMediaChannelMapping.
+ */
 export function applyMediaChannelMapping(inputChannels, mapping = 'preserve') {
 	if (!Array.isArray(inputChannels) || !inputChannels.length) throw new TypeError('Planar input channels are required.');
 	const channels = inputChannels.map((channel, index) => {
