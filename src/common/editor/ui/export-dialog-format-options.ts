@@ -13,7 +13,9 @@ type AudioDescriptor = Readonly<{
 }>;
 type SampleFormatCopy = Readonly<{
 	sampleFormatFloat32: string;
+	sampleFormatFloat64: string;
 	sampleFormatPcm: string;
+	sampleFormatPcmUnsigned8: string;
 	sampleFormatAlaw: string;
 	sampleFormatMulaw: string;
 }>;
@@ -26,6 +28,9 @@ const WAVE_ENCODING_LABEL_KEYS = {
 	'g711-alaw': 'sampleFormatAlaw',
 	'g711-mulaw': 'sampleFormatMulaw',
 } as const satisfies Readonly<Record<G711WaveFormat, keyof SampleFormatCopy>>;
+const PCM_SAMPLE_FORMAT_LABEL_KEYS: Readonly<Record<string, keyof SampleFormatCopy>> = {
+	uint8: 'sampleFormatPcmUnsigned8', float32: 'sampleFormatFloat32', float64: 'sampleFormatFloat64',
+};
 
 export function exportDialogAudioFormatOptions(copy: Readonly<Record<string, string>>, desktop: boolean) {
 	const audio: readonly AudioDescriptor[] = Object.values(MEDIA_EXPORT_FORMATS);
@@ -55,10 +60,10 @@ export function exportDialogFormatValue(format: string): string {
 
 export function exportDialogSampleFormatOptions(format: string, desktop: boolean, copy: SampleFormatCopy) {
 	return [
-		...exportDialogSampleFormats(format, desktop).map(value => ({
-			value,
-			label: value === 'float32' ? copy.sampleFormatFloat32 : copy.sampleFormatPcm.replace('{bits}', value.slice(3)),
-		})),
+		...exportDialogSampleFormats(format, desktop).map(value => {
+			const labelKey = PCM_SAMPLE_FORMAT_LABEL_KEYS[value];
+			return { value, label: labelKey ? copy[labelKey] : copy.sampleFormatPcm.replace('{bits}', value.slice(3)) };
+		}),
 		...(format === 'wav' ? Object.entries(WAVE_ENCODING_LABEL_KEYS).map(([value, key]) => ({ value, label: copy[key] })) : []),
 	];
 }

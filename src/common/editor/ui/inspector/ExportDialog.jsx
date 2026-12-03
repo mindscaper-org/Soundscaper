@@ -6,7 +6,7 @@ import { DialogFooter } from '@soundscaper/design-system/Footer';
 import { ProgressBar } from '@soundscaper/design-system/ProgressBar';
 import { Separator } from '@soundscaper/design-system/Separator';
 import { TextInput } from '@soundscaper/design-system/TextInput';
-import { MEDIA_EXPORT_FORMATS, mediaExportDefaultBitRate } from '../../media-export.js';
+import { isFloatingPointExportSampleFormat, MEDIA_EXPORT_FORMATS, mediaExportDefaultBitRate } from '../../media-export.js';
 import { resolveSelectionRange } from '../../selection-range.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { useAudioEditorTelemetrySelector } from '../DesignSystemRuntime.jsx';
@@ -193,8 +193,8 @@ export function ExportDialog({
 		const descriptor = MEDIA_EXPORT_FORMATS[settings.format];
 		const sampleFormats = descriptor ? exportDialogSampleFormats(settings.format, desktop) : [];
 		if (sampleFormats?.length && !sampleFormats.includes(settings.sampleFormat)) {
-			setSettings((current) => ({ ...current, sampleFormat: sampleFormats[0] }));
-		} else if (settings.sampleFormat === 'float32' && settings.dither !== 'none') {
+			setSettings((current) => ({ ...current, sampleFormat: settings.format === 'wav' ? 'int16' : sampleFormats[0] }));
+		} else if (isFloatingPointExportSampleFormat(settings.sampleFormat) && settings.dither !== 'none') {
 			setSettings((current) => ({ ...current, dither: 'none' }));
 		}
 	}, [desktop, hasTimelineVideo, settings.dither, settings.format, settings.sampleFormat]);

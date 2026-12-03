@@ -36,7 +36,7 @@ export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
 /**
  * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'he-aac-m4a'|'ac3'|'amr-nb'|'amr-wb'|'wma'|'custom-ffmpeg'|import('./legacy-audio/legacy-audio-export.ts').LegacyAudioFileFormat} MediaExportFormatId
  * @typedef {'native-wav'|'native-aiff'|'ffmpeg'|'custom-ffmpeg'} MediaExportBackend
- * @typedef {'int16'|'int20'|'int24'|'int32'|'float32'} MediaExportSampleFormat
+ * @typedef {'uint8'|'int16'|'int20'|'int24'|'int32'|'float32'|'float64'} MediaExportSampleFormat
  * @typedef {'none'|'triangular'|'triangular-highpass'} MediaExportDither
  * @typedef {{channel: number, gain: number}} MediaChannelContribution
  * @typedef {{inputs: MediaChannelContribution[]}} MediaOutputChannel
@@ -49,7 +49,7 @@ export const MEDIA_EXPORT_FORMATS = deepFreeze({
 	wav: {
 		id: 'wav', label: 'WAV', backend: 'native-wav', extension: 'wav', mimeType: 'audio/wav',
 		container: 'WAV', codec: 'PCM', lossless: true, maximumChannels: 32,
-		sampleFormats: ['int16', 'int20', 'int24', 'float32'], defaults: { sampleFormat: 'int24' },
+		sampleFormats: ['uint8', 'int16', 'int20', 'int24', 'int32', 'float32', 'float64'], defaults: { sampleFormat: 'int24' },
 	},
 	bwf: {
 		id: 'bwf', label: 'Broadcast WAV (BWF)', backend: 'native-wav', extension: 'wav', mimeType: 'audio/wav',
@@ -143,6 +143,10 @@ export class MediaExportUnavailableError extends Error {
 /** Formats with a user-selectable bitrate carry a default in the export registry. */
 export function mediaExportDefaultBitRate(format) {
 	return MEDIA_EXPORT_FORMATS[format]?.defaults?.bitRate;
+}
+
+export function isFloatingPointExportSampleFormat(sampleFormat) {
+	return sampleFormat === 'float32' || sampleFormat === 'float64';
 }
 
 /** @returns {Readonly<Object>} */
@@ -267,7 +271,7 @@ export function normalizeMediaExportSettings(format, options = {}) {
 		throw new RangeError(`${descriptor.label} supports at most ${descriptor.maximumChannels} output channels.`);
 	}
 	const sampleFormat = normalizeSampleFormat(descriptor, options);
-	const dither = legacy || amr ? 'none' : normalizeDither(options.dither);
+	const dither = legacy || amr || sampleFormat === 'float64' ? 'none' : normalizeDither(options.dither);
 	const metadata = legacy || amr ? Object.freeze({}) : normalizeMediaMetadata(options.metadata);
 	const settings = {
 		format: descriptor.id,
@@ -280,7 +284,7 @@ export function normalizeMediaExportSettings(format, options = {}) {
 		channelMapping,
 		sampleFormat,
 		bitDepth: sampleFormat ? Number(sampleFormat.replace(/\D/g, '')) : null,
-		floatingPoint: sampleFormat === 'float32',
+		floatingPoint: isFloatingPointExportSampleFormat(sampleFormat),
 		dither,
 		metadata,
 		...embeddedChapterEncodingFields(descriptor.id, options.embeddedChapters, sampleRate),
@@ -449,10 +453,12 @@ function normalizeSampleFormat(descriptor, options) {
 	let value = options.sampleFormat;
 	if (!value && options.bitDepth != null) {
 		const bitDepth = Number(options.bitDepth);
-		if (bitDepth === 16) value = 'int16';
+		if (bitDepth === 8 && descriptor.sampleFormats.includes('uint8')) value = 'uint8';
+		else if (bitDepth === 16) value = 'int16';
 		else if (bitDepth === 20) value = 'int20';
 		else if (bitDepth === 24) value = 'int24';
 		else if (bitDepth === 32) value = options.floatingPoint === false && descriptor.sampleFormats.includes('int32') ? 'int32' : 'float32';
+		else if (bitDepth === 64 && descriptor.sampleFormats.includes('float64')) value = 'float64';
 	}
 	value ||= descriptor.defaults.sampleFormat;
 	if (!descriptor.sampleFormats.includes(value)) {

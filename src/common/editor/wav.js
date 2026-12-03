@@ -11,11 +11,13 @@ const UINT32_MAX = 0xffff_ffff;
 const MAX_SAFE_INTEGER_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
 const LITTLE_ENDIAN = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1;
 
+/** @typedef {8 | 16 | 20 | 24 | 32 | 64} WavBitDepth */
+
 /**
  * Encode channel-aligned PCM samples as a complete WAV file.
  *
  * @param {ArrayLike<Float32Array> | AudioBuffer} input
- * @param {{ container?: 'auto' | 'bw64', sampleRate?: number, bitDepth?: 16 | 20 | 24 | 32, float?: boolean, dither?: boolean|string, metadata?: Record<string, *>, markers?: readonly import('./riff-markers.js').RiffMarkerInput[], ixml?: import('./ixml.js').IxmlMetadataInput|null, cart?: import('./cart-metadata.js').CartMetadataInput|null, bext?: import('./broadcast-wave.js').BextMetadataInput, preDataChunks?: Uint8Array | readonly Uint8Array[], trailingChunks?: Uint8Array | readonly Uint8Array[], channelMask?: number, random?: () => number }} [options]
+ * @param {{ container?: 'auto' | 'bw64', sampleRate?: number, bitDepth?: WavBitDepth, float?: boolean, dither?: boolean|string, metadata?: Record<string, *>, markers?: readonly import('./riff-markers.js').RiffMarkerInput[], ixml?: import('./ixml.js').IxmlMetadataInput|null, cart?: import('./cart-metadata.js').CartMetadataInput|null, bext?: import('./broadcast-wave.js').BextMetadataInput, preDataChunks?: Uint8Array | readonly Uint8Array[], trailingChunks?: Uint8Array | readonly Uint8Array[], channelMask?: number, random?: () => number }} [options]
  * @returns {Uint8Array}
  */
 export function encodeWav(input, options = {}) {
@@ -41,7 +43,7 @@ export function encodeWav(input, options = {}) {
  *   sampleRate?: number,
  *   channelCount?: number,
  *   totalFrames: number,
- *   bitDepth?: 16 | 20 | 24 | 32,
+ *   bitDepth?: WavBitDepth,
  *   float?: boolean,
  *   dither?: boolean | 'none' | 'triangular' | 'triangular-highpass',
  *   metadata?: Record<string, *>,
@@ -63,9 +65,6 @@ export function createWavStreamEncoder(options) {
 	const channelCount = positiveInteger(options?.channelCount, 2);
 	const totalFrames = nonNegativeSafeInteger(options?.totalFrames, 0, 'totalFrames');
 	const float = Boolean(options?.float);
-	const bitDepth = float ? 32 : normalizeBitDepth(options?.bitDepth);
-	const bytesPerSample = Math.ceil(bitDepth / 8);
-	const quantizerScale = 2 ** (bitDepth - 1);
 	const collect = options?.collect ?? !options?.onChunk;
 	const onChunk = typeof options?.onChunk === 'function' ? options.onChunk : null;
 	const dither = float ? 'none' : normalizePcmEncoderDither(options?.dither);
@@ -83,7 +82,7 @@ export function createWavStreamEncoder(options) {
 		sampleRate,
 		channelCount,
 		totalFrames,
-		bitDepth,
+		bitDepth: options?.bitDepth,
 		float,
 		container: options?.container,
 		preDataChunks: options?.preDataChunks,
@@ -91,6 +90,8 @@ export function createWavStreamEncoder(options) {
 		bext: options?.bext,
 		channelMask: options?.channelMask,
 	});
+	const { bitDepth, bytesPerSample } = layout;
+	const quantizerScale = 2 ** (bitDepth - 1);
 	if (layout.container === 'rf64' && collect) {
 		throw new Error('RF64 output requires streaming with collect: false.');
 	}
@@ -208,7 +209,7 @@ export function createWavStreamEncoder(options) {
  * Inspect the exact on-disk WAV layout without allocating PCM or file-sized buffers.
  * An explicit `trailingByteLength` takes precedence over the encoded `metadata` size.
  *
- * @param {{ container?: 'auto' | 'bw64', sampleRate?: number, channelCount?: number, totalFrames?: number, bitDepth?: 16 | 20 | 24 | 32, float?: boolean, preDataChunks?: Uint8Array | readonly Uint8Array[], trailingChunks?: Uint8Array | readonly Uint8Array[], trailingByteLength?: number, metadata?: Record<string, *>, markers?: readonly import('./riff-markers.js').RiffMarkerInput[], ixml?: import('./ixml.js').IxmlMetadataInput|null, cart?: import('./cart-metadata.js').CartMetadataInput|null, bext?: import('./broadcast-wave.js').BextMetadataInput, channelMask?: number }} [options]
+ * @param {{ container?: 'auto' | 'bw64', sampleRate?: number, channelCount?: number, totalFrames?: number, bitDepth?: WavBitDepth, float?: boolean, preDataChunks?: Uint8Array | readonly Uint8Array[], trailingChunks?: Uint8Array | readonly Uint8Array[], trailingByteLength?: number, metadata?: Record<string, *>, markers?: readonly import('./riff-markers.js').RiffMarkerInput[], ixml?: import('./ixml.js').IxmlMetadataInput|null, cart?: import('./cart-metadata.js').CartMetadataInput|null, bext?: import('./broadcast-wave.js').BextMetadataInput, channelMask?: number }} [options]
  * @returns {{ container: 'riff' | 'rf64' | 'bw64', byteLength: number, headerByteLength: number, riffSize: number, dataByteLength: number, dataPadByteLength: number, trailingByteLength: number, bextByteLength: number }}
  */
 export function inspectWavLayout(options = {}) {
@@ -238,7 +239,7 @@ function prepareWavLayout({
 	validateBw64Options({ container: requested, channelCount, bitDepth, float });
 	const normalizedRate = positiveInteger(sampleRate, 48000);
 	const normalizedChannels = positiveInteger(channelCount, 2);
-	const normalizedDepth = float ? 32 : normalizeBitDepth(bitDepth);
+	const normalizedDepth = normalizeBitDepth(bitDepth, float);
 	const broadcast = bext != null;
 	if (broadcast && (float || ![16, 20, 24].includes(normalizedDepth))) {
 		throw new RangeError('Broadcast WAV supports only 16-bit, 20-bit, or 24-bit integer PCM.');
@@ -277,9 +278,11 @@ function prepareWavLayout({
 	const classicDataPadSize = dataSize & 1;
 	const extensible = normalizedDepth === 20
 		|| broadcast && normalizedChannels > 2 && requested !== 'bw64';
-	const formatChunkByteLength = extensible ? 48 : 24;
+	const hasFactChunk = float && normalizedDepth === 64;
+	const formatChunkByteLength = extensible ? 48 : hasFactChunk ? 26 : 24;
+	const formatAndFactByteLength = formatChunkByteLength + (hasFactChunk ? 12 : 0);
 	const classicRiffSize = 12n
-		+ BigInt(formatChunkByteLength)
+		+ BigInt(formatAndFactByteLength)
 		+ BigInt(bextChunk.byteLength)
 		+ BigInt(preDataChunk.byteLength)
 		+ BigInt(dataSize)
@@ -290,7 +293,7 @@ function prepareWavLayout({
 		: classicRiffSize <= BigInt(UINT32_MAX) ? 'riff' : 'rf64';
 	const dataPadSize = classicDataPadSize;
 	const headerByteLength = 12 + (container === 'riff' ? 0 : 36)
-		+ bextChunk.byteLength + formatChunkByteLength + preDataChunk.byteLength + 8;
+		+ bextChunk.byteLength + formatAndFactByteLength + preDataChunk.byteLength + 8;
 	const byteLength = safeIntegerFromBigInt(
 		BigInt(headerByteLength) + BigInt(dataSize) + BigInt(dataPadSize) + BigInt(trailingSize),
 		'WAV output size',
@@ -316,6 +319,7 @@ function prepareWavLayout({
 		blockAlign,
 		byteRate,
 		extensible,
+		hasFactChunk,
 		formatChunkByteLength,
 		channelMask: normalizeChannelMask(channelMask, normalizedChannels),
 	};
@@ -350,7 +354,7 @@ function createWavHeaderFromLayout(layout) {
 	header.set(layout.bextChunk, chunkOffset);
 	const formatOffset = chunkOffset + layout.bextByteLength;
 	writeAscii(view, formatOffset, 'fmt ');
-	view.setUint32(formatOffset + 4, layout.extensible ? 40 : 16, true);
+	view.setUint32(formatOffset + 4, layout.formatChunkByteLength - 8, true);
 	view.setUint16(formatOffset + 8, layout.extensible ? 0xfffe : layout.float ? 3 : 1, true);
 	view.setUint16(formatOffset + 10, layout.channelCount, true);
 	view.setUint32(formatOffset + 12, layout.sampleRate, true);
@@ -365,7 +369,13 @@ function createWavHeaderFromLayout(layout) {
 		const guidTail = [0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71];
 		for (let index = 0; index < guidTail.length; index += 1) view.setUint8(formatOffset + 36 + index, guidTail[index]);
 	}
-	const preDataOffset = formatOffset + layout.formatChunkByteLength;
+	let preDataOffset = formatOffset + layout.formatChunkByteLength;
+	if (layout.hasFactChunk) {
+		writeAscii(view, preDataOffset, 'fact');
+		view.setUint32(preDataOffset + 4, 4, true);
+		view.setUint32(preDataOffset + 8, Math.min(layout.totalFrames, UINT32_MAX), true);
+		preDataOffset += 12;
+	}
 	header.set(layout.preDataChunk, preDataOffset);
 	const dataOffset = preDataOffset + layout.preDataChunk.byteLength;
 	writeAscii(view, dataOffset, 'data');
@@ -433,12 +443,20 @@ function writeUnditheredInt16(target, channels, frameLength) {
 
 function writeSample(view, byteOffset, original, bitDepth, scale, float, dither, random, channel, ditherState) {
 	if (float) {
+		if (bitDepth === 64) {
+			view.setFloat64(byteOffset, original, true);
+			return byteOffset + 8;
+		}
 		view.setFloat32(byteOffset, original, true);
 		return byteOffset + 4;
 	}
 
 	const noise = pcmDitherNoise(dither, random, channel, ditherState);
 	const quantized = Math.max(-scale, Math.min(scale - 1, Math.round(original * scale + noise)));
+	if (bitDepth === 8) {
+		view.setUint8(byteOffset, quantized + 128);
+		return byteOffset + 1;
+	}
 	if (bitDepth === 16) {
 		view.setInt16(byteOffset, quantized, true);
 		return byteOffset + 2;
@@ -460,8 +478,9 @@ function writeAscii(view, offset, value) {
 	}
 }
 
-function normalizeBitDepth(value) {
-	return value === 16 || value === 20 || value === 32 ? value : 24;
+function normalizeBitDepth(value, float) {
+	if (float) return value === 64 ? 64 : 32;
+	return value === 8 || value === 16 || value === 20 || value === 32 ? value : 24;
 }
 
 function positiveInteger(value, fallback) {

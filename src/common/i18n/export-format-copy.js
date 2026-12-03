@@ -14,6 +14,8 @@ export const EXPORT_FORMAT_COPY_BY_LOCALE = Object.freeze({
 			sampleFormat: 'Sample format',
 			sampleFormatAlaw: 'G.711 A-law',
 			sampleFormatMulaw: 'G.711 μ-law',
+			sampleFormatPcmUnsigned8: '8-bit unsigned PCM',
+			sampleFormatFloat64: '64-bit Float',
 			quality: 'Quality',
 			sampleRate: 'Sample rate',
 			channelMapping: 'Channel mapping',

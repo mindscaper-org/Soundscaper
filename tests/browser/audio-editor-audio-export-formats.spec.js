@@ -50,6 +50,26 @@ test.describe('audio exporter round trips', () => {
 		expect(bytes.readUInt32LE(24)).toBe(8_000);
 	});
 
+	for (const [label, formatTag, bitDepth] of [
+		['8-bit unsigned PCM', 1, 8], ['32-bit PCM', 1, 32], ['64-bit Float', 3, 64],
+	]) {
+		test(`WAV exports ${label} from the Sample format control`, async ({ page }) => {
+			await disableNativeSavePicker(page);
+			const editor = await bootEditor(page, '/embed/en/');
+			await importFiles(editor, [createWavFixture({ name: 'pcm-source.wav' })]);
+			const dialog = await openExportDialog(page, editor);
+			await chooseDropdown(page, dialog.getByRole('group', { name: 'Sample format', exact: true }), label);
+			if (formatTag === 3) await expect(dialog.getByRole('group', { name: 'Dither', exact: true })).toHaveCount(0);
+			await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+			const link = dialog.locator('[data-export-download]');
+			await expect(link).toHaveAttribute('download', /\.wav$/u);
+			const bytes = Buffer.from(await readDownloadBytes(page, link));
+			expect(bytes.toString('ascii', 0, 4)).toBe('RIFF');
+			expect(bytes.readUInt16LE(20)).toBe(formatTag);
+			expect(bytes.readUInt16LE(34)).toBe(bitDepth);
+		});
+	}
+
 	test('E-AC-3 exports and reimports through the built-in codec', async ({ page }) => {
 		await disableNativeSavePicker(page);
 		const editor = await bootEditor(page, '/embed/en/');

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { mediaExportDefaultBitRate } from '../../media-export.js';
+import type { WavBitDepth } from '../../wav.js';
 import type { BextMetadataInput } from '../../broadcast-wave.ts';
 import { readEmbedChapters, readEmbeddedChapterTrack, type EmbeddedChapterTrack } from '../../export-chapter-track.ts';
 import { isEarLayout, type EarLayout } from '../../ear/layouts.ts';
@@ -47,7 +48,7 @@ export interface EditorExportSettings {
 	readonly chapterSource: 'labels' | 'markers';
 	readonly range: 'project' | 'selection' | 'loop' | EditorExportFrameRange;
 	readonly format: EditorExportFormat;
-	readonly bitDepth: 16 | 20 | 24 | 32;
+	readonly bitDepth: WavBitDepth;
 	readonly sampleFormat: unknown;
 	readonly dither: unknown;
 	readonly bitRate: number | undefined;
@@ -98,8 +99,11 @@ export function normalizeEditorExportSettings(
 	const defaultBitRate = mediaExportDefaultBitRate(format);
 	const requestedBitDepth = Number(value.bitDepth);
 	const bitDepth = requestedBitDepth === 16 || requestedBitDepth === 20 || requestedBitDepth === 32
+		|| format === 'wav' && (requestedBitDepth === 8 || requestedBitDepth === 64)
 		? requestedBitDepth
 		: 24;
+	const floatingPoint = bitDepth === 64 || bitDepth === 32 && (format !== 'wav' || value.floatingPoint !== false);
+	const sampleFormat = value.sampleFormat || (bitDepth === 8 ? 'uint8' : floatingPoint ? `float${bitDepth}` : `int${bitDepth}`);
 	const quality = numberOrDefault(value.quality, 5);
 	const compressionLevel = numberOrDefault(value.compressionLevel, format === 'flac' ? 5 : 2);
 	const embedChapters = readEmbedChapters(value.embedChapters);
@@ -112,7 +116,7 @@ export function normalizeEditorExportSettings(
 		range: normalizeExportRange(value.range),
 		format,
 		bitDepth,
-		sampleFormat: value.sampleFormat || (bitDepth === 32 ? 'float32' : `int${bitDepth}`),
+		sampleFormat,
 		dither: value.dither ?? 'none',
 		bitRate: legacy ? (value.bitRate == null ? defaultBitRate : Number(value.bitRate))
 			: defaultBitRate ? Number(value.bitRate) || defaultBitRate : undefined,

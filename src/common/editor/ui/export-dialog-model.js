@@ -1,4 +1,4 @@
-import { mediaExportDefaultBitRate } from '../media-export.js';
+import { isFloatingPointExportSampleFormat, mediaExportDefaultBitRate } from '../media-export.js';
 import { resolveSelectionRange } from '../selection-range.ts';
 import { videoExportPlanFormat, videoExportRequestFormat } from '../video-export-request-format.ts';
 import { isLegacyVideoDelivery, legacyVideoFixedCanvas, LEGACY_VIDEO_DELIVERIES } from '../wmv/legacy-video-delivery.ts';
@@ -103,6 +103,7 @@ export function createExportDialogRequest(settings, options = {}) {
 			...(captions ? { captions } : {}),
 		};
 	}
+	const floatingPoint = isFloatingPointExportSampleFormat(settings.sampleFormat);
 	return {
 		mode: settings.format === 'bw64' ? 'mix' : settings.mode,
 		...(settings.mode === 'chapters' ? { chapterSource: settings.chapterSource === 'markers' ? 'markers' : 'labels' } : {}),
@@ -112,7 +113,7 @@ export function createExportDialogRequest(settings, options = {}) {
 		...(settings.format === 'bw64' || settings.earLayout ? { adm: options.adm ?? settings.adm } : {}),
 		sampleFormat: settings.sampleFormat,
 		bitDepth: Number(settings.sampleFormat.replace(/\D/g, '')) || undefined,
-		floatingPoint: settings.sampleFormat === 'float32',
+		floatingPoint,
 		bitRate: mediaExportDefaultBitRate(settings.format) !== undefined ? Number(settings.bitRate) : undefined,
 		/* MP3 states every mode's own value so the encoder can pick the named one. */
 		...(settings.format === 'mp3' ? {
@@ -126,7 +127,7 @@ export function createExportDialogRequest(settings, options = {}) {
 		compressionLevel: ['flac', 'wavpack'].includes(settings.format) ? Number(settings.compressionLevel) : undefined,
 		sampleRate: Number(settings.sampleRate),
 		channelMapping: options.channelMapping,
-		dither: settings.sampleFormat === 'float32' ? 'none' : settings.dither,
+		dither: floatingPoint ? 'none' : settings.dither,
 		metadata,
 		extension: settings.customExtension,
 		mimeType: settings.customMimeType,

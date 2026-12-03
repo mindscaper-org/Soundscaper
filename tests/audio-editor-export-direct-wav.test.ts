@@ -12,16 +12,17 @@ import {
 import { DIRECT_WAV_MAXIMUM_FILE_BYTES, prepareDirectWavDestination } from '../src/common/editor/controller/export/internal/direct/direct-wav-export.ts';
 import type { IxmlMetadataInput } from '../src/common/editor/ixml.ts';
 import type { RiffMarkerInput } from '../src/common/editor/riff-markers.ts';
-import { encodeWav, inspectWavLayout } from '../src/common/editor/wav.js';
+import { encodeWav, inspectWavLayout, type WavBitDepth } from '../src/common/editor/wav.js';
+import type { WavPcmSampleFormat } from '../src/common/editor/wav-pcm-chunk-reader.ts';
 import {
 	createDirectPcmExportFixture, createPreparedStream, deferred, directPlan,
 	type DirectExportFixtureOptions, type TestPlan,
 } from './helpers/direct-pcm-export-fixture.ts';
 
 interface WavEncoding extends Readonly<Record<string, unknown>> {
-	bitDepth: 16 | 20 | 24 | 32;
+	bitDepth: WavBitDepth;
 	floatingPoint: boolean;
-	sampleFormat: 'int16' | 'int20' | 'int24' | 'int32' | 'float32';
+	sampleFormat: WavPcmSampleFormat;
 }
 
 interface WavPlan extends TestPlan {
@@ -55,7 +56,7 @@ function exactDirectWavPlan(overrides: Readonly<Record<string, unknown>> = {}): 
 /** The container the encoder would really have staged, so reopening it can succeed. */
 function stagedWavBytes(plan: WavPlan): Uint8Array {
 	return encodeWav(Array.from({ length: plan.channelCount }, () => new Float32Array(plan.outputFrames)), {
-		sampleRate: plan.sampleRate, bitDepth: plan.encoding.bitDepth as 24, dither: 'none',
+		sampleRate: plan.sampleRate, bitDepth: plan.encoding.bitDepth, dither: 'none',
 		float: plan.encoding.floatingPoint, metadata: plan.metadata, markers: plan.markers as RiffMarkerInput[],
 	});
 }
@@ -267,10 +268,13 @@ test('direct WAV admission rejects malformed or stale classic layout geometry be
 
 test('direct WAV admission accepts exact canonical, metadata-rich, RIFF, RF64, and 65 GiB layouts', async () => {
 	for (const encoding of [
+		Object.freeze({ bitDepth: 8, floatingPoint: false, sampleFormat: 'uint8' }),
 		Object.freeze({ bitDepth: 16, floatingPoint: false, sampleFormat: 'int16' }),
 		Object.freeze({ bitDepth: 20, floatingPoint: false, sampleFormat: 'int20' }),
 		Object.freeze({ bitDepth: 24, floatingPoint: false, sampleFormat: 'int24' }),
+		Object.freeze({ bitDepth: 32, floatingPoint: false, sampleFormat: 'int32' }),
 		Object.freeze({ bitDepth: 32, floatingPoint: true, sampleFormat: 'float32' }),
+		Object.freeze({ bitDepth: 64, floatingPoint: true, sampleFormat: 'float64' }),
 	] as const) {
 		const plan = directWavPlan({ encoding });
 		let prepareCalls = 0;
