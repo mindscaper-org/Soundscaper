@@ -48,12 +48,56 @@ test('MSI extraction reconstructs authenticated file paths without running an in
 		await writeFile(join(output, 'mainExecutable'), 'exe'); await writeFile(join(output, 'payload'), 'asar');
 		return { stdout: '', stderr: '' };
 	};
-	await extractMsiApplication({ artifact: join(root, 'installer.msi'), extractedRoot, sevenZip: '/tools/7z', productId: 'soundscaper' }, { execute });
+	await extractMsiApplication({ artifact: join(root, 'installer.msi'), extractedRoot, sevenZip: '/tools/7z', productId: 'soundscaper' }, { execute, platform: 'win32' });
 	assert.equal(await readFile(join(extractedRoot, 'Soundscaper.exe'), 'utf8'), 'exe');
 	assert.equal(await readFile(join(extractedRoot, 'resources/app.asar'), 'utf8'), 'asar');
 	assert.equal(commands.some(args => args.some(value => /msiexec|\/a$/iu.test(value))), false);
 	await assert.rejects(extractMsiApplication({ artifact: join(root, 'installer.msi'), extractedRoot: join(root, 'bad'), sevenZip: '/tools/7z', productId: 'soundscaper' }, {
+		platform: 'win32',
 		execute: async (command, args) => args.includes('-CabinetDirectory') ? { stdout: JSON.stringify(fixture()), stderr: '' }
 			: { stdout: 'Path = ../escape\n', stderr: '' },
 	}), /cabinet/u);
+});
+
+test('Linux reads MSI tables and embedded cabinets for the same installed-file audit', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'scape-msi-linux-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	const extractedRoot = join(root, 'application');
+	const input = { artifact: join(root, 'installer.msi'), extractedRoot, sevenZip: '/tools/7z', productId: 'soundscaper' };
+	const table = (name: string, columns: string, ...rows: string[]) =>
+		[columns, columns.split('\t').map(() => 's72').join('\t'), name, ...rows, ''].join('\r\n');
+	const tables: Record<string, string> = {
+		File: table('File', 'File\tComponent_\tFileName\tFileSize', 'mainExecutable\tmain\tSOUNDS~1.EXE|Soundscaper.exe\t3'),
+		Directory: table('Directory', 'Directory\tDirectory_Parent\tDefaultDir', 'APPLICATIONFOLDER\tProgramFiles64Folder\tSoundscaper'),
+		Component: table('Component', 'Component\tDirectory_', 'main\tAPPLICATIONFOLDER'),
+		Media: table('Media', 'Cabinet', '#cab1.cab'),
+		CustomAction: table('CustomAction', 'Action', 'RunCode'),
+	};
+	const execute = async (command: string, args: readonly string[]) => {
+		if (command === 'msiinfo') {
+			const stdout = args[0] === 'tables' ? Object.keys(tables).join('\n') : tables[args[2]!]!;
+			return { stdout, stderr: '' };
+		}
+		if (args[0] === 'l') return { stdout: 'Path = mainExecutable\nSize = 3\n', stderr: '' };
+		const output = args.find(value => value.startsWith('-o'))!.slice(2);
+		await mkdir(output, { recursive: true });
+		await writeFile(join(output, 'mainExecutable'), 'exe');
+		return { stdout: '', stderr: '' };
+	};
+	const cabinetNames: string[] = [];
+	const extractStream = async (_artifact: string, cabinet: string) => {
+		cabinetNames.push(cabinet);
+		return 3;
+	};
+	const dependencies = { execute, platform: 'linux' as const, extractStream };
+	await assert.rejects(extractMsiApplication(input, dependencies), /custom actions/u);
+	assert.deepEqual(cabinetNames, []);
+	delete tables.CustomAction;
+	tables.Media = table('Media', 'Cabinet', 'external.cab');
+	await assert.rejects(extractMsiApplication(input, dependencies), /embedded cabinets/u);
+	assert.deepEqual(cabinetNames, []);
+	tables.Media = table('Media', 'Cabinet', '#cab1.cab');
+	await extractMsiApplication(input, dependencies);
+	assert.deepEqual(cabinetNames, ['cab1.cab']);
+	assert.equal(await readFile(join(extractedRoot, 'Soundscaper.exe'), 'utf8'), 'exe');
 });

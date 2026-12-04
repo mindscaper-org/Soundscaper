@@ -165,6 +165,13 @@ export async function normalizeDesktopPackageInstalledClosure(
 ) {
 	desktopProductName(productId);
 	const excluded = new Set(packageResourceExclusions.map((name) => `resources/${name}`));
+	if (targetId.startsWith('win-')) {
+		// Use the Windows stat representation for regular files. Linux extraction
+		// can also report executable modes and Unix group or other permissions.
+		return files.filter(({ path }) => !excluded.has(path)).map((file) => file.type === 'file'
+			? { ...file, mode: (file.mode & 0o200) === 0 ? 0o444 : 0o666 }
+			: file);
+	}
 	if (packageFormat !== '.appimage') return files.filter(({ path }) => !excluded.has(path));
 	const iconTarget = `usr/share/icons/hicolor/1024x1024/apps/${productId}.png`;
 	const inventory = new Map(files.map((file) => [file.path, file]));

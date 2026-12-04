@@ -50,7 +50,7 @@ test('desktop packaging audits ten nightly product targets while tags select one
 		aggregateJob,
 		/actions\/setup-node@[a-f\d]{40}[\s\S]*?run: npm install --global npm@12\.0\.1[\s\S]*?run: npm ci/u,
 	);
-	assert.match(aggregateJob, /ci-apt-install\.sh p7zip-full squashfs-tools/u);
+	assert.match(aggregateJob, /ci-apt-install\.sh p7zip-full squashfs-tools msitools/u);
 	assert.match(aggregateJob, /actions\/download-artifact@[a-f\d]{40}[\s\S]*?pattern: nightly-\$\{\{ needs\.quality\.outputs\.release-product-pattern \}\}-\*[\s\S]*?milestone-5-packages/u);
 	assert.equal([...aggregateJob.matchAll(/pattern: nightly-/gu)].length, 1);
 	assert.match(aggregateJob, /Re-audit tagged packages[^\n]*\n\s+if: github\.ref_type == 'tag'/u);

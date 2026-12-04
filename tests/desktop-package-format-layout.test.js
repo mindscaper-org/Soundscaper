@@ -177,6 +177,21 @@ test('Debian-only resources are removed after their package-specific validation'
 	}), [core]);
 });
 
+test('Windows package closure keeps the read-only attribute with host-independent modes', async () => {
+	const files = [
+		{ ...descriptorForPath('Soundscaper.exe', Buffer.from('application')), type: 'file', mode: 0o755 },
+		{ ...descriptorForPath('resources/readonly.txt', Buffer.from('read-only')), type: 'file', mode: 0o400 },
+	];
+	const options = {
+		applicationRoot: resolve('unused'), applicationVersion: VERSION, productId: 'soundscaper',
+		packageResourceExclusions: [], targetId: 'win-x64',
+	};
+	for (const packageFormat of ['.exe', '.msi', '.zip']) {
+		const installed = await normalizeDesktopPackageInstalledClosure(files, { ...options, packageFormat });
+		assert.deepEqual(installed, [{ ...files[0], mode: 0o666 }, { ...files[1], mode: 0o444 }]);
+	}
+});
+
 test('Debian AppArmor metadata binds exact product bytes and mode before exclusion', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'desktop-package-apparmor-'));
 	context.after(() => rm(root, { recursive: true, force: true }));

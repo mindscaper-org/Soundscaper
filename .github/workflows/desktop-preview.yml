@@ -934,7 +934,7 @@ jobs:
       - name: Install cross-format package inspectors
         if: github.ref_type == 'tag'
         timeout-minutes: 10
-        run: bash scripts/ci-apt-install.sh p7zip-full squashfs-tools
+        run: bash scripts/ci-apt-install.sh p7zip-full squashfs-tools msitools
 
       - name: Re-audit tagged packages and summarize the results
         if: github.ref_type == 'tag'

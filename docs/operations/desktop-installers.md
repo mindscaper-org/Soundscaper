@@ -136,6 +136,9 @@ audit's SHA-256 and byte length. Tagged previews independently extract and audit
 the downloaded installers before assembling the release inventory. The tag audit
 verifies all downloaded native build receipts and reconstructs the exact
 single-target native manifest that each installer recorded at packaging time.
+The Linux inventory runner reads MSI tables and embedded cabinets with
+`msiinfo`. Windows package audits normalize regular-file modes to the
+Windows read-only attribute so both runners compute the same installed hashes.
 
 Portable script and package-plan tests do not establish that native installers
 or online package-manager bootstraps work on a particular user's machine.
