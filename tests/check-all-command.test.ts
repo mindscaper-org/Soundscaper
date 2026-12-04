@@ -23,6 +23,7 @@ for (const runtime of ['fixture', 'systemd'] as const) test(`check-all command s
 	context.after(() => rm(fixture, { recursive: true, force: true }));
 	await mkdir(join(fixture, 'scripts/lib'), { recursive: true });
 	await mkdir(join(fixture, 'node_modules/@playwright/test'), { recursive: true });
+	await mkdir(join(fixture, 'node_modules/electron'));
 	for (const file of ['check-all.ts', 'check-all-task.ts',
 		'lib/check-all-plan.ts', 'lib/check-all-scheduler.ts', 'lib/check-all-process.ts', 'lib/check-all-session.ts', 'lib/check-all-output.ts', 'lib/check-all-logs.ts',
 		'lib/lint-shards.mjs', 'lib/node-test-shards.mjs']) {
@@ -57,9 +58,11 @@ for (const runtime of ['fixture', 'systemd'] as const) test(`check-all command s
 		process.exitCode = failed ? 1 : 0;
 	`;
 	for (const file of ['scripts/run-lint.mjs', 'scripts/run-node-tests.mjs', 'scripts/compact-v8-coverage.mjs',
-		'scripts/report-local-node-coverage.mjs', 'scripts/run-module-browser-tests.ts', 'fake-npm.mjs', 'node_modules/@playwright/test/cli.js']) {
+		'scripts/report-local-node-coverage.mjs', 'scripts/run-module-browser-tests.ts', 'fake-npm.mjs',
+		'node_modules/@playwright/test/cli.js', 'node_modules/electron/install.js']) {
 		await writeFile(join(fixture, file), stub);
 	}
+	await writeFile(join(fixture, 'scripts/ci-github-release-fetch.mjs'), '');
 	await writeFile(join(fixture, 'scripts/check-all-browser-servers.ts'), `
 		console.log('SCAPE_CHECK_ALL ' + JSON.stringify({type: 'start', id: 'servers-ready', label: 'fixture previews'}));
 		setInterval(() => {}, 1000);
@@ -134,7 +137,7 @@ for (const runtime of ['fixture', 'systemd'] as const) test(`check-all command s
 	assert.equal(code, 1, output);
 	assert.match(output, /fixture assertion failed/u);
 	assert.match(output, /coverage \(blocked\)/u);
-	assert.match(output, /27\/27/u);
+	assert.match(output, /28\/28/u);
 	assert.doesNotMatch(output, /passing-result-noise|All checks passed/u);
 	assert.match(output, /^node\/common-1: Error: expected stdout diagnostic$/mu);
 	assert.match(output, /^node\/common-1: Error: expected stderr diagnostic$/mu);
@@ -150,6 +153,9 @@ for (const runtime of ['fixture', 'systemd'] as const) test(`check-all command s
 		assert.deepEqual(commands.map(args => args[0]), ['show', 'set-property', 'start']);
 	}
 	const activity = (await readFile(join(fixture, 'activity.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { type: string; name: string });
+	const electronInstall = activity.findIndex(event => event.type === 'end' && event.name === 'install.js:');
+	const firstNodeShard = activity.findIndex(event => event.type === 'start' && event.name.startsWith('run-node-tests.mjs:'));
+	assert.ok(electronInstall >= 0 && electronInstall < firstNodeShard);
 	const active = new Set<string>();
 	let maximum = 0;
 	for (const event of activity) {
