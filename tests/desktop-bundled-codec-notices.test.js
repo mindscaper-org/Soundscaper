@@ -124,13 +124,11 @@ test('desktop codec notice staging refuses source and destination symlinks', asy
 	);
 });
 
-test('every reviewed codec notice is checked out with the line endings it was hashed with', () => {
+test('reviewed codec notices and the libsndfile patch are checked out with LF line endings', () => {
 	// These files ship byte-for-byte and are verified against the digests above.
-	// A Windows runner checks text out as CRLF unless .gitattributes says
-	// otherwise, which changes the bytes and fails desktop staging on Windows
-	// alone — invisible from a Linux checkout, and from CI until a package job
-	// runs. Ask git what it would actually do with each reviewed path.
-	const sources = DESKTOP_BUNDLED_CODEC_NOTICE_FILES.map((file) => file.source);
+	// Git also needs LF in the libsndfile patch to apply it to the upstream tarball.
+	const sources = [...DESKTOP_BUNDLED_CODEC_NOTICE_FILES.map((file) => file.source),
+		'native/sndfile-tool/wavlike-cue-label.patch'];
 	const outcome = spawnSync('git', ['check-attr', 'eol', '--', ...sources],
 		{ cwd: ROOT, encoding: 'utf8' });
 	assert.equal(outcome.status, 0, outcome.stderr);
@@ -139,7 +137,7 @@ test('every reviewed codec notice is checked out with the line endings it was ha
 		return [line.slice(0, separator), line.slice(separator + ': eol: '.length)];
 	}));
 	assert.deepEqual(sources.filter((source) => declared.get(source) !== 'lf'), [],
-		'add the path to .gitattributes with "text eol=lf" before shipping its digest');
+		'add the path to .gitattributes with "text eol=lf"');
 });
 
 test('Electron packages the aggregate and complete staged codec license trees', () => {
