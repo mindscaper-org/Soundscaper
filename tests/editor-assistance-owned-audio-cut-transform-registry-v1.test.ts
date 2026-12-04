@@ -233,6 +233,34 @@ test('cleanup uses the exact authenticated preset while keeping every proposal u
 	}), /field|settings/iu);
 });
 
+test('English transcript variants retain filler proposals', () => {
+	const result = reviewCleanup(96_000, { ...transcript(), language: 'en-GB' });
+	assert.ok(result.some(({ kind }) => kind === 'filler'));
+});
+
+test('untimed filler words leave the usable silence proposals available for review', () => {
+	const source = transcript([{
+		startFrame: 0, endFrame: 24_000, words: [{ text: 'um', startFrame: 0, endFrame: 0, confidence: 0.9 }],
+	}]);
+	assert.deepEqual(reviewCleanup(96_000, source).map(({ kind }) => kind), ['silence']);
+});
+
+test('silence in the final resampled frame ends inside the original audio selection', () => {
+	const sourceEndFrame = 96_002;
+	assert.equal(reviewCleanup(sourceEndFrame, null).at(-1)?.endFrame, sourceEndFrame);
+});
+
+function reviewCleanup(sourceEndFrame: number, source: ReturnType<typeof transcript> | null) {
+	return registry.run({
+		schemaVersion: 1, transformId: 'propose-cleanup',
+		settings: settings('clean-filler-silence', { preset: 'aggressive' }),
+		inputs: { transcript: source, 'voice-activity': {
+			schemaVersion: 1, sourceSampleRate: 48_000, sourceStartFrame: 0, sourceEndFrame,
+			result: { kind: 'voice-activity', sampleRate: 16_000, segments: [{ startSample: 0, sampleCount: 8_000 }] },
+		} },
+	}).outputs['cleanup-proposals'].proposals;
+}
+
 test('speaker attribution scales selected 16 kHz turns onto absolute transcript frames', () => {
 	const source = transcript([
 		{ startFrame: 48_000, endFrame: 72_000, text: 'one', words: [], speaker: null },

@@ -79,7 +79,7 @@ export function findDisfluencyProposals(
 	const proposals: DisfluencyProposal[] = [];
 
 	for (const [index, word] of words.entries()) {
-		if (!isEligible(word, minConfidence)) continue;
+		if (word.startFrame === word.endFrame || !isEligible(word, minConfidence)) continue;
 		const token = normalizeToken(word.text);
 		if (token && lexicon.has(token)) {
 			proposals.push(Object.freeze({

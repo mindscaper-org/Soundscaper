@@ -125,7 +125,7 @@ export function proposeOwnedCleanupV1(
 		throw new RangeError('Cleanup transcript timing exceeds the exact selected source range.');
 	}
 	const proposals = [
-		...(transcript?.language === 'en' ? findDisfluencyProposals(transcript, {
+		...(transcript?.language && /^en(?:-|$)/iu.test(transcript.language) ? findDisfluencyProposals(transcript, {
 			fillerLexicon: FIXED_ENGLISH_FILLER_LEXICON,
 			detectRepetitions: true,
 			minConfidence: profile.minimumWordConfidence,
@@ -436,7 +436,7 @@ function cleanupVadProposals(
 		const startFrame = ownedSafeAdd(sourceStartFrame, Number(scaleSampleFrame(
 			proposal.startFrame, ASSISTANCE_ALIGNMENT_SAMPLE_RATE, sourceSampleRate, 'enclosingEnd')),
 		'cleanup silence start');
-		const endFrame = ownedSafeAdd(sourceStartFrame, Number(scaleSampleFrame(
+		const endFrame = proposal.endFrame === selectionSamples ? sourceEndFrame : ownedSafeAdd(sourceStartFrame, Number(scaleSampleFrame(
 			proposal.endFrame, ASSISTANCE_ALIGNMENT_SAMPLE_RATE, sourceSampleRate, 'enclosingStart')),
 		'cleanup silence end');
 		return endFrame <= startFrame ? [] : [Object.freeze({
