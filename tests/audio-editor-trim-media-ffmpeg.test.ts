@@ -6,11 +6,17 @@ import test from 'node:test';
 import {
 	buildTrimMediaConcatArgs,
 	buildTrimMediaCutArgs,
+	trimMediaContainerForMimeType,
 	trimMediaConcatListText,
 	trimMediaSeekSeconds,
 } from '../src/common/editor/trim-media-ffmpeg.ts';
 
 const NTSC = Object.freeze({ num: 30_000, den: 1_001 });
+
+test('Trim Media accepts video aliases stored by earlier imports', () => {
+	assert.deepEqual(trimMediaContainerForMimeType('video/matroska'), { container: 'matroska', extension: 'mkv' });
+	assert.deepEqual(trimMediaContainerForMimeType('video/x-m4v'), { container: 'mp4', extension: 'm4v' });
+});
 
 test('a run is copied rather than re-encoded, so trimming costs no generation', () => {
 	const args = buildTrimMediaCutArgs({

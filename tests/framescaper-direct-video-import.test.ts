@@ -27,6 +27,12 @@ test('ordinary video selection recognizes the registered Matroska type without a
 	assert.equal(isWorkspaceImportFile(file), true);
 });
 
+test('ordinary video selection recognizes QuickTime and M4V files by their MIME type alone', () => {
+	for (const type of ['video/quicktime', 'video/x-m4v']) {
+		assert.equal(isWorkspaceImportFile(new File([], 'camera', { type })), true, type);
+	}
+});
+
 test('ordinary AVC import keeps the source and its exact timing without a video decode pass', async () => {
 	const reference = videoTimingProbeMedia.find(media => media.id === 'cfr-25fps-mp4-v1')!;
 	const file = new File([Uint8Array.from(reference.file.buffer)], reference.file.name, { type: reference.file.mimeType });

@@ -64,6 +64,8 @@ const TRIM_MEDIA_CONTAINERS: Readonly<Record<string, Readonly<{ container: strin
 		'video/mp4': Object.freeze({ container: 'mp4', extension: 'mp4' }),
 		'video/quicktime': Object.freeze({ container: 'mov', extension: 'mov' }),
 		'video/webm': Object.freeze({ container: 'webm', extension: 'webm' }),
+		'video/x-m4v': Object.freeze({ container: 'mp4', extension: 'm4v' }),
+		'video/matroska': Object.freeze({ container: 'matroska', extension: 'mkv' }),
 		'video/x-matroska': Object.freeze({ container: 'matroska', extension: 'mkv' }),
 	});
 
