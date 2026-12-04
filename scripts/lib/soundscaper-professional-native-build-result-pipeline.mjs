@@ -4,6 +4,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { isAbsolute, resolve } from 'node:path';
+import { runBoundedSmokeChild } from './desktop-smoke-child.mjs';
 
 import {
 	createSoundscaperProfessionalNativeBuildResult,
@@ -17,6 +18,7 @@ import {
 import {
 	MAXIMUM_SELF_TEST_OUTPUT_BYTES,
 	canonicalJson,
+	sameJson,
 	sha256,
 	targetId,
 } from './soundscaper-professional-native-build-result-contract.mjs';
@@ -105,6 +107,18 @@ export function createSoundscaperProfessionalNativeBuildResultPipelinePlan(optio
 }
 
 export async function executeSoundscaperProfessionalNativeBuildResultPipeline(plan, options = {}) {
+	const evidence = await buildSoundscaperProfessionalNativeCandidate(plan, options);
+	return await verifySoundscaperProfessionalNativeCandidate(evidence, {
+		selfTestPlan: plan.selfTestPlan,
+		buildResultRoot: plan.buildResultRoot,
+		professionalInstallRoot: plan.professionalBuildPlan.installRoot,
+		isolationInstallRoot: plan.isolationInstallRoot,
+		osAudioCodecInstallRoot: plan.osAudioCodecBuildPlan?.installRoot ?? null,
+		runtimeRoot: plan.runtimeRoot,
+	}, options);
+}
+
+export async function buildSoundscaperProfessionalNativeCandidate(plan, options = {}) {
 	if (!AUTHENTICATED_PIPELINE_PLANS.has(plan)) {
 		throw new TypeError('Build-result execution requires an authenticated pipeline plan.');
 	}
@@ -112,7 +126,6 @@ export async function executeSoundscaperProfessionalNativeBuildResultPipeline(pl
 	const executeProfessional = options.executeProfessional
 		?? executeSoundscaperProfessionalNativeBuild;
 	const executeOsCodec = options.executeOsCodec ?? executeOsAudioCodecHostBuild;
-	const createBuildResult = options.createBuildResult ?? createSoundscaperProfessionalNativeBuildResult;
 	const createMacCodeSealPlan = options.createMacCodeSealPlan
 		?? createSoundscaperProfessionalNativeMacCodeSealPlan;
 	const executeMacCodeSeal = options.executeMacCodeSeal
@@ -141,16 +154,6 @@ export async function executeSoundscaperProfessionalNativeBuildResultPipeline(pl
 		}), { run })
 		: null;
 	const buildSelfTests = [];
-	for (const request of plan.selfTestCommands) {
-		onPhase?.(`Run self-test ${request.id}`);
-		verifyAuthenticatedSoundscaperProfessionalNativeSelfTestPlan(plan.selfTestPlan, {
-			verifyPackagedApp: request.id === 'packaged-electron-utility-process-smoke',
-		});
-		const result = runStep(run, request, `self-test ${request.id}`);
-		buildSelfTests.push(...soundscaperProfessionalNativePipelineSelfTestReceipts(
-			request, result,
-		));
-	}
 	if (osAudioCodec !== null) {
 		const request = {
 			id: 'os-audio-codec-ctest', command: 'ctest',
@@ -163,42 +166,79 @@ export async function executeSoundscaperProfessionalNativeBuildResultPipeline(pl
 			outputSha256: sha256(osOutput.join('\n')),
 		});
 	}
-	onPhase?.('Verify the installed payload and write the build result');
 	const toolchainReceipt = await readSoundscaperProfessionalNativeToolchainReceipt({
 		target: plan.target,
 		professionalBuildRoot: plan.professionalBuildPlan.buildRoot,
 		isolationBuildRoot: plan.isolationBuildRoot,
 		osAudioCodec: osAudioCodec?.toolchainIdentity ?? null,
 	});
-	const toolchainIdentity = soundscaperProfessionalNativeToolchainIdentity(toolchainReceipt);
-	return createBuildResult({
+	return deepFreeze({
 		target: plan.target,
-		buildResultRoot: plan.buildResultRoot,
-		professionalInstallRoot: professional.installRoot,
-		isolationInstallRoot: plan.isolationInstallRoot,
-		runtimeRoot: plan.runtimeRoot,
-		...(osAudioCodec === null ? {} : {
-			osAudioCodecInstallRoot: plan.osAudioCodecBuildPlan.installRoot,
-		}),
 		sourceRevision: plan.sourceRevision,
 		packagedAppAuthority: plan.selfTestPlan.authority.packagedApp,
 		buildPlanSha256: plan.buildPlanSha256,
-		toolchainIdentity,
 		toolchainReceipt,
 		sourceAuthentication: professional.sourceAuthentication,
 		buildSelfTests,
 		macCodeSealResult,
+	});
+}
+
+export async function verifySoundscaperProfessionalNativeCandidate(evidence, { selfTestPlan, ...roots }, options = {}) {
+	const plan = assertAuthenticatedSoundscaperProfessionalNativeSelfTestPlan(selfTestPlan);
+	if (plan.target !== evidence.target || plan.sourceRevision !== evidence.sourceRevision
+		|| !sameJson(plan.authority.packagedApp, evidence.packagedAppAuthority)) {
+		throw new Error('The prepared native build does not match the self-test authority.');
+	}
+	const run = options.run ?? spawnSync;
+	const createBuildResult = options.createBuildResult ?? createSoundscaperProfessionalNativeBuildResult;
+	const buildSelfTests = [...evidence.buildSelfTests];
+	for (const request of plan.commands) {
+		options.onPhase?.(`Run self-test ${request.id}`);
+		const started = performance.now();
+		verifyAuthenticatedSoundscaperProfessionalNativeSelfTestPlan(plan, {
+			verifyPackagedApp: request.id === 'packaged-electron-utility-process-smoke',
+		});
+		const result = plan.target === 'mac-arm64' && options.run === undefined
+			? await runMacosSelfTest(plan.repositoryRoot, request)
+			: runStep(run, request, `self-test ${request.id}`);
+		buildSelfTests.push(...soundscaperProfessionalNativePipelineSelfTestReceipts(request, result));
+		options.onPhase?.(`Passed self-test ${request.id} in ${Math.round(performance.now() - started)} ms`);
+	}
+	options.onPhase?.('Verify the installed payload and write the build result');
+	return await createBuildResult({
+		...evidence,
+		...roots,
+		buildSelfTests,
+		toolchainIdentity: soundscaperProfessionalNativeToolchainIdentity(evidence.toolchainReceipt),
 		...(options.inspectDependencies ? { inspectDependencies: options.inspectDependencies } : {}),
 		...(options.runInstalledSelfTest ? { runSelfTest: options.runInstalledSelfTest } : {}),
 	});
+}
+
+async function runMacosSelfTest(cwd, request) {
+	const result = await runBoundedSmokeChild(request.command, request.args, {
+		cwd, environment: stepEnvironment(), outputLimit: MAXIMUM_SELF_TEST_OUTPUT_BYTES,
+		timeout: request.id === 'packaged-electron-utility-process-smoke' ? 150_000 : 60_000,
+		label: `macOS self-test ${request.id}`, errorEvent: 'on',
+	});
+	return verifyStepResult({ ...result, status: result.code, signal: null }, request, `self-test ${request.id}`);
 }
 
 function runStep(run, step, label) {
 	const args = step.argv ?? step.args;
 	const result = run(step.command, args, {
 		encoding: 'utf8', shell: false, maxBuffer: MAXIMUM_SELF_TEST_OUTPUT_BYTES,
-		env: { ...process.env, SOURCE_DATE_EPOCH: '0', TZ: 'UTC', LC_ALL: 'C' },
+		env: stepEnvironment(),
 	});
+	return verifyStepResult(result, step, label);
+}
+
+function stepEnvironment() {
+	return { ...process.env, SOURCE_DATE_EPOCH: '0', TZ: 'UTC', LC_ALL: 'C' };
+}
+
+function verifyStepResult(result, step, label) {
 	if (!result || result.error !== undefined || result.signal !== null
 		|| result.status !== (step.expectedStatus ?? 0)
 		|| typeof (result.stdout ?? '') !== 'string' || typeof (result.stderr ?? '') !== 'string') {

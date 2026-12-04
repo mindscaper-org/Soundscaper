@@ -1,0 +1,62 @@
+name: Prepare the Soundscaper native harness
+description: Authenticate source inputs and build the Electron self-test harness
+inputs:
+  source-cache-artifact:
+    description: Same-run archive cache for the professional native sources
+    required: true
+  assistance-runtime-handoff-artifact-prefix:
+    description: Same-run AI handoff prefix, or empty for pinned snapshots
+    default: ''
+  platform:
+    description: Desktop target platform
+    required: true
+  arch:
+    description: Desktop target architecture
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8a5461e7c # v8.0.1
+      with:
+        name: ${{ inputs.source-cache-artifact }}
+        path: ${{ runner.temp }}/soundscaper-native-sources
+    - name: Restore and authenticate transferred native sources
+      shell: bash
+      run: >-
+        node scripts/provision-milestone-5-native-sources.mjs --restore-archives --soundscaper-professional
+        --root "$RUNNER_TEMP/soundscaper-native-sources"
+    - name: Download the source-bound AI runtime handoff
+      if: inputs.assistance-runtime-handoff-artifact-prefix != ''
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8a5461e7c # v8.0.1
+      with:
+        name: ${{ inputs.assistance-runtime-handoff-artifact-prefix }}-${{ inputs.platform }}-${{ inputs.arch }}
+        path: ${{ github.workspace }}/.native-build/assistance-runtime-handoff
+    - name: Download the authenticated AI runtime archives
+      if: inputs.assistance-runtime-handoff-artifact-prefix != ''
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8a5461e7c # v8.0.1
+      with:
+        name: assistance-runtime-archives-${{ inputs.platform }}-${{ inputs.arch }}
+        path: ${{ github.workspace }}/.native-build/assistance-runtime-handoff-cache
+    - name: Stage the pinned AI runtime handoff for standalone self-tests
+      if: inputs.assistance-runtime-handoff-artifact-prefix == ''
+      shell: bash
+      run: node scripts/stage-desktop-test-runtime-snapshot.mjs
+      env:
+        SOUNDSCAPER_DESKTOP_TARGET_PLATFORM: ${{ inputs.platform }}
+        SOUNDSCAPER_DESKTOP_TARGET_ARCH: ${{ inputs.arch }}
+    - name: Stage and package the Electron harness
+      shell: bash
+      env:
+        SOUNDSCAPER_DESKTOP_TARGET_PLATFORM: ${{ inputs.platform }}
+        SOUNDSCAPER_DESKTOP_TARGET_ARCH: ${{ inputs.arch }}
+        SOUNDSCAPER_SOURCE_REVISION: ${{ github.sha }}
+        SOUNDSCAPER_ASSISTANCE_RUNTIME_HANDOFF_ROOT: ${{ github.workspace }}/.native-build/assistance-runtime-handoff
+        SOUNDSCAPER_NATIVE_HARNESS_PREPARATION: 'true'
+        CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      run: |
+        set -euo pipefail
+        SOUNDSCAPER_SOURCE_REVISION="$(git rev-parse HEAD)" npm run desktop:prepare
+        bash scripts/ci-electron-builder.sh --config config/electron/electron-builder.config.cjs \
+          "--$SOUNDSCAPER_DESKTOP_TARGET_PLATFORM" "--$SOUNDSCAPER_DESKTOP_TARGET_ARCH" --dir --publish never
+        mkdir -p "$RUNNER_TEMP/soundscaper-packaged-app"
+        cp -a release/desktop/. "$RUNNER_TEMP/soundscaper-packaged-app/"

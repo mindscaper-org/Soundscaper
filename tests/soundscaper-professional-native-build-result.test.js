@@ -32,11 +32,14 @@ import {
 	soundscaperProfessionalNativePipelineSelfTestReceipts,
 } from '../scripts/lib/soundscaper-professional-native-build-result-pipeline.mjs';
 import {
-	createSoundscaperProfessionalNativeToolchainReceipt,
+	readSoundscaperProfessionalMacosHandoff, writeSoundscaperProfessionalMacosHandoff,
+} from '../scripts/lib/soundscaper-professional-native-macos-handoff.mjs';
+import {
 	soundscaperProfessionalNativeToolchainIdentity,
 } from '../scripts/lib/soundscaper-professional-native-toolchain.mjs';
 import {
 	soundscaperProfessionalNativeBuildSelfTestsFixture, soundscaperProfessionalNativeSourceAuthenticationFixture as sourceAuthentication,
+	soundscaperProfessionalNativeToolchainFixture,
 } from './helpers/soundscaper-professional-native-build-result-fixtures.js';
 
 import { ORBITAMP_SOURCE_IDS, bundledNativePlugins } from '../desktop/bundled-native-plugins.ts';
@@ -381,6 +384,25 @@ test('mac build results require, receipt-bind, and stage the OS audio codec addo
 	assert.equal(await readFile(join(repository.root, row.osAudioCodec.path), 'utf8'), 'os-codec');
 });
 
+test('a relocated macOS handoff retains build evidence and refuses another checkout or runtime test receipts', async (context) => {
+	const mac = await candidateFixture(context, 'mac-arm64', SOURCE_REVISION);
+	const { target, sourceRevision, packagedAppAuthority, buildPlanSha256, toolchainReceipt,
+		sourceAuthentication, macCodeSealResult, buildSelfTests } = mac.options;
+	const evidence = { target, sourceRevision, packagedAppAuthority, buildPlanSha256, toolchainReceipt,
+		sourceAuthentication, macCodeSealResult, buildSelfTests: buildSelfTests.filter(({ id }) => id === 'os-audio-codec-ctest') };
+	const compilerRoot = await mkdtemp(join(tmpdir(), 'macos-compile-'));
+	const verificationRoot = await mkdtemp(join(tmpdir(), 'macos-verify-'));
+	context.after(async () => {
+		await Promise.all([compilerRoot, verificationRoot].map(root => rm(root, { recursive: true, force: true })));
+	});
+	await assert.rejects(writeSoundscaperProfessionalMacosHandoff(compilerRoot, { ...evidence, buildSelfTests }), /exactly one build-time test/u);
+	await writeSoundscaperProfessionalMacosHandoff(compilerRoot, evidence);
+	const file = await readFile(join(compilerRoot, 'macos-handoff.json'));
+	await writeFile(join(verificationRoot, 'macos-handoff.json'), file);
+	assert.deepEqual(await readSoundscaperProfessionalMacosHandoff(verificationRoot, SOURCE_REVISION), evidence);
+	await assert.rejects(readSoundscaperProfessionalMacosHandoff(verificationRoot, '56'.repeat(20)), /checkout revision/u);
+});
+
 async function stagingRepository(context, prefix) {
 	const root = await mkdtemp(join(tmpdir(), prefix));
 	context.after(() => rm(root, { recursive: true, force: true }));
@@ -440,7 +462,7 @@ async function candidateFixture(context, target = 'linux-x64', sourceRevision = 
 				run: () => ({ status: 0, signal: null, stdout: '', stderr: '' }),
 			},
 		) : null;
-	const toolchainReceipt = fixtureToolchainReceipt(target);
+	const toolchainReceipt = soundscaperProfessionalNativeToolchainFixture(target);
 	return {
 		candidateRoot,
 		options: {
@@ -460,27 +482,6 @@ async function candidateFixture(context, target = 'linux-x64', sourceRevision = 
 			macCodeSealResult,
 		},
 	};
-}
-
-function fixtureToolchainReceipt(target) {
-	const [platform, architecture] = target.split('-');
-	const systemName = platform === 'linux' ? 'Linux' : platform === 'mac' ? 'Darwin' : 'Windows';
-	const systemProcessor = architecture === 'x64' ? 'x86_64' : 'arm64';
-	const generator = platform === 'win' ? 'Visual Studio 17 2022' : 'Ninja';
-	const generatorPlatform = platform === 'win' ? architecture === 'x64' ? 'x64' : 'ARM64' : '';
-	const identity = {
-		cmakeVersion: '4.2.1', generator, generatorPlatform, systemName, systemProcessor,
-		osxArchitectures: platform === 'mac' ? 'arm64' : '',
-		cCompiler: { id: platform === 'win' ? 'MSVC' : 'Clang', version: '19.44.1' },
-		cxxCompiler: { id: platform === 'win' ? 'MSVC' : 'Clang', version: '19.44.1' },
-	};
-	return createSoundscaperProfessionalNativeToolchainReceipt({
-		target, professional: identity, isolation: structuredClone(identity),
-		osAudioCodec: platform === 'linux' ? null : {
-			cmake: '4.2.1', cxxCompilerId: platform === 'win' ? 'MSVC' : 'Clang',
-			cxxCompilerVersion: '19.44.1', generator, systemName, systemProcessor,
-		},
-	});
 }
 
 function dependencyInspection(path, imports, target = 'linux-x64') {

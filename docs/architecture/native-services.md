@@ -121,7 +121,12 @@ and must report that fact.
 
 The macOS ARM64 professional host and bundled plug-in builds run one compiler
 job at a time to leave memory for the hosted runner. This includes the nested
-LuaJIT build for Surge XT.
+LuaJIT build for Surge XT. A separate ARM64 runner verifies the SHA-256 of the
+sealed build and Electron harness archive before running the native self-tests.
+Only the verifier can publish the final macOS build result. Retrying that job
+reuses the archive from its compile job. Both phases sample RAM, process-tree
+RSS, swap, load, and disk space every five seconds, including during blocking
+native work.
 
 The optional native source cache is uncommitted build input. Provisioning verifies
 each archive and extracted tree against the [acquisitions register](../../config/milestone-5-native-source-acquisitions.json).

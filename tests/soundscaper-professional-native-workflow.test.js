@@ -12,11 +12,11 @@ test('reusable professional-native workflow produces five verified build results
 	const source = await readFile(new URL(
 		'.github/workflows/soundscaper-professional-native-build.yml', ROOT,
 	), 'utf8');
+	const harness = await readFile(new URL('.github/actions/prepare-soundscaper-native-harness/action.yml', ROOT), 'utf8');
 	assert.match(source, /workflow_call:/u);
 	for (const [target, runner, platform, arch] of [
 		['linux-x64', 'ubuntu-22.04', 'linux', 'x64'],
 		['linux-arm64', 'ubuntu-24.04-arm', 'linux', 'arm64'],
-		['mac-arm64', 'macos-15', 'mac', 'arm64'],
 		['win-x64', 'windows-2025', 'win', 'x64'],
 		['win-arm64', 'windows-11-arm', 'win', 'arm64'],
 	]) {
@@ -24,7 +24,9 @@ test('reusable professional-native workflow produces five verified build results
 			.join('\\n\\s+');
 		assert.equal([...source.matchAll(new RegExp(row, 'gu'))].length, 1);
 	}
-	assert.match(source, /SOUNDSCAPER_NATIVE_HARNESS_PREPARATION: 'true'/u);
+	assert.match(harness, /SOUNDSCAPER_NATIVE_HARNESS_PREPARATION: 'true'/u);
+	assert.match(harness, /bash scripts\/ci-electron-builder\.sh[\s\S]*--publish never/u);
+	assert.match(source, /name: soundscaper-professional-native-build-result-mac-arm64/u);
 	assert.match(source, /build-soundscaper-professional-native\.mjs/u);
 	assert.match(source, /stage-soundscaper-professional-native-build-result\.mjs/u);
 	assert.match(source, /soundscaper-professional-native-build-result-\$\{\{ matrix\.target \}\}/u);
@@ -37,7 +39,7 @@ test('reusable professional-native workflow produces five verified build results
 	assert.match(source, /kernel\.apparmor_restrict_unprivileged_userns=0/u);
 	assert.match(source, /Install authenticated CMake for the Ubuntu 22\.04 baseline\n\s+if: matrix\.target == 'linux-x64'\n\s+run: bash scripts\/ci-install-professional-cmake\.sh/u);
 	assert.match(source, /Allow unprivileged user namespaces for the native isolation launcher\n\s+if: matrix\.target == 'linux-arm64'/u);
-	assert.doesNotMatch(source, /uses:\s+actions\/[a-z-]+@v\d+/u);
+	assert.doesNotMatch(`${source}\n${harness}`, /uses:\s+actions\/[a-z-]+@v\d+/u);
 });
 
 test('Windows checks the GPU CMake recipes before the expensive desktop harness build', async () => {
@@ -50,6 +52,23 @@ test('Windows checks the GPU CMake recipes before the expensive desktop harness 
 	assert.match(check, /tests\/desktop-assistance-sherpa-cmake\.test\.ts/u);
 	assert.match(check, /tests\/desktop-assistance-vulkan-cmake\.test\.ts/u);
 	assert.ok(start < source.indexOf('- name: Build a non-publishable Electron self-test harness'));
+});
+
+test('macOS verification consumes the sealed handoff on an independent runner before publishing a result', async () => {
+	const workflow = await readWorkflow('soundscaper-professional-native-build.yml');
+	const build = extractJob(workflow, 'build-macos');
+	const verify = extractJob(workflow, 'verify-macos');
+	assert.match(build, /runs-on: macos-15/u);
+	assert.match(build, /--phase=prepare-macos/u);
+	assert.match(build, /tar -cf[\s\S]*?shasum -a 256/u);
+	assert.match(build, /name=soundscaper-professional-macos-handoff-%s/u);
+	assert.doesNotMatch(build, /name: soundscaper-professional-native-build-result/u);
+	assert.match(verify, /needs: build-macos/u);
+	assert.match(verify, /runs-on: macos-15/u);
+	assert.match(verify, /needs\.build-macos\.outputs\.handoff-sha256/u);
+	assert.match(verify, /needs\.build-macos\.outputs\.handoff-name/u);
+	assert.match(verify, /shasum -a 256[\s\S]*?tar -xf[\s\S]*?--phase=verify-macos/u);
+	assert.match(verify, /stage-soundscaper-professional-native-build-result\.mjs[\s\S]*?name: soundscaper-professional-native-build-result-mac-arm64/u);
 });
 
 test('regular quality checks run the GPU CMake preflight on both Windows architectures', async () => {

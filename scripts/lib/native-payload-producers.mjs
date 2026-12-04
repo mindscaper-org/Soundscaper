@@ -101,6 +101,10 @@ function auditCiProducer(root, producer, findings) {
 	}
 	if (workflow !== null) {
 		for (const [target, runner] of Object.entries(producer.runners)) {
+			if (producer.id === 'soundscaper-professional-native' && target === 'mac-arm64') {
+				auditProfessionalMacosHandoff(workflow, producer, runner, findings);
+				continue;
+			}
 			const row = new RegExp(`-\\s+target:\\s*${escapePattern(target)}\\s+runner:\\s*${escapePattern(runner)}(?:\\s|$)`, 'u');
 			if (!row.test(workflow)) {
 				findings.push(`${producer.id} workflow omits the ${target}/${runner} build row.`);
@@ -137,6 +141,26 @@ function auditCiProducer(root, producer, findings) {
 	}
 	if (dispatch !== null && !/workflow_dispatch\s*:/u.test(dispatch)) {
 		findings.push(`${producer.id} has no dispatchable repository CI entry point.`);
+	}
+}
+
+function auditProfessionalMacosHandoff(workflow, producer, runner, findings) {
+	const build = yamlJobContaining(workflow, '--phase=prepare-macos') ?? '';
+	const verify = yamlJobContaining(workflow, '--phase=verify-macos') ?? '';
+	const runnerLine = new RegExp(`^ {4}runs-on: ${escapePattern(runner)}$`, 'mu');
+	const artifactName = `name: ${producer.artifactPrefix}mac-arm64`;
+	const verifyCommand = verify.indexOf(producer.buildCommand);
+	const stage = verify.indexOf(producer.stageCommand);
+	const publication = verify.indexOf(artifactName);
+	const upload = verify.lastIndexOf('uses: actions/upload-artifact@', publication);
+	if (!/^ {2}build-macos:$/mu.test(build) || !/^ {2}verify-macos:$/mu.test(verify)
+		|| !runnerLine.test(build) || !runnerLine.test(verify)
+		|| !build.includes(producer.buildCommand) || !verify.includes('needs: build-macos')
+		|| !verify.includes('needs.build-macos.outputs.handoff-name')
+		|| !verify.includes('needs.build-macos.outputs.handoff-sha256')
+		|| build.includes(artifactName) || verifyCommand < 0 || stage <= verifyCommand
+		|| upload <= stage || publication <= upload) {
+		findings.push(`${producer.id} workflow has an incomplete mac-arm64/${runner} build and verification handoff.`);
 	}
 }
 
