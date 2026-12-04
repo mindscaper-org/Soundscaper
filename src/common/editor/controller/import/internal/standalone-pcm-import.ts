@@ -11,7 +11,7 @@ export async function prepareStandalonePcm(
 	let descriptor = wavDescriptor;
 	let inspectionFailure: { cause: unknown } | undefined;
 	if (!descriptor && maintainedAiffMimeType(file)) {
-		try { descriptor = await inspectAiffBlobPcm(file); }
+		try { descriptor = await inspectAiffBlobPcm(file, { signal }); }
 		catch (cause) { inspectionFailure = { cause }; }
 	}
 	signal?.throwIfAborted();

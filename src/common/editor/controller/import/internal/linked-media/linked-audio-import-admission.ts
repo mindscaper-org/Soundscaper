@@ -17,7 +17,7 @@ export interface LinkedAudioImportAdmissionOptions {
 		importOptions: ImportOptions,
 		metadata: unknown,
 	) => PromiseLike<unknown> | unknown;
-	readonly inspectWavBlobPcm: (file: unknown) => Promise<unknown>;
+	readonly inspectWavBlobPcm: (file: unknown, options?: Readonly<{ signal?: AbortSignal }>) => Promise<unknown>;
 	readonly isWavFile: (file: unknown) => boolean;
 	readonly prepareWavImportMetadata: (
 		descriptor: unknown,
@@ -69,7 +69,8 @@ async function inspectLinkedAiff(
 	file: unknown,
 	importOptions: ImportOptions,
 ): Promise<Readonly<{ descriptor: unknown; metadata: unknown }>> {
-	const descriptor = await inspectAiffBlobPcm(file);
+	const signal = importOptions.signal instanceof AbortSignal ? importOptions.signal : undefined;
+	const descriptor = await inspectAiffBlobPcm(file, { signal });
 	return Object.freeze({
 		descriptor,
 		metadata: Object.freeze({
@@ -92,12 +93,14 @@ async function inspectLinkedWav(
 	importOptions: ImportOptions,
 	options: LinkedAudioImportAdmissionOptions,
 ): Promise<Readonly<{ descriptor: unknown; metadata: unknown }>> {
-	const signature = await inspectWavContainerSignature(file);
+	const signal = importOptions.signal instanceof AbortSignal ? importOptions.signal : undefined;
+	const signature = await inspectWavContainerSignature(file, signal);
 	const descriptor = await inspectWavForImport(
 		file,
 		options.isWavFile,
 		options.inspectWavBlobPcm,
 		signature,
+		signal,
 	);
 	if (!signature || !descriptor) {
 		throw new TypeError(

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { raceAbortableRead } from '../../../../foundation/abort-race.ts';
 import { isRexImportFile } from '../../../import-file-extensions.ts';
 import { isDesktopMainAudioCodecRuntime } from '../../../desktop-main-audio-codec-runtime-marker.ts';
 import { publishedCopyFor } from '../../shared/presentation-localization.ts'; import { inspectWavContainerSignature, inspectWavForImport } from './wav-import-routing.ts'; import { createLocalizedError, setLocalizedStatus } from '../../../../i18n/presentation-message.ts'; import { publishImportCompletionStatus, publishImportFailureStatus, type LocalizedImportFailure, type LocalizedImportNotice } from './import-status-localization.ts';
@@ -349,7 +350,9 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		if (linkedOriginalLocator?.kind === 'audio' && videoFile) {
 			return rejectLinkedOriginalLocator(linkedOriginalLocator);
 		}
-		await runtime.captureExternalMediaFile?.(file); const { prepareAttributedImportOptions } = await import('./imported-source-provenance.ts'); const attributedImportOptions = await prepareAttributedImportOptions(file, normalizedImportOptions, () => createStableId('attribution')); assertRequestedProjectCurrent?.();
+		await raceAbortableRead(() => runtime.captureExternalMediaFile?.(file), normalizedImportOptions.signal);
+		const { prepareAttributedImportOptions } = await import('./imported-source-provenance.ts');
+		const attributedImportOptions = await prepareAttributedImportOptions(file, normalizedImportOptions, () => createStableId('attribution')); assertRequestedProjectCurrent?.();
 		if (videoFile) return importVideoFile(file, attributedImportOptions);
 		if (linkedOriginalLocator?.kind === 'audio') {
 			return importLinkedAudio(file, attributedImportOptions, linkedOriginalLocator);
@@ -365,10 +368,10 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		};
 		const importOwnership = { assertCurrent: assertImportProjectCurrent, projectToken: startingProjectToken ?? undefined, reportProgress };
 		assertImportProjectCurrent(); validateImportTimelineTrack(attributedImportOptions);
-		const wavSignature = await inspectWavContainerSignature(file);
+		const wavSignature = await inspectWavContainerSignature(file, attributedImportOptions.signal);
 		assertImportProjectCurrent();
 		const wavDescriptor: RuntimeValue = await inspectWavForImport(
-			file, isWavFile, inspectWavBlobPcm, wavSignature,
+			file, isWavFile, inspectWavBlobPcm, wavSignature, attributedImportOptions.signal,
 		);
 		assertImportProjectCurrent();
 		if (wavDescriptor) admitAudioImportChannelCount(wavDescriptor.channelCount);

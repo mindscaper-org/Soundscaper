@@ -2,6 +2,8 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { prepareStandalonePcm } from '../src/common/editor/controller/import/internal/standalone-pcm-import.ts';
+import { inspectWavContainerSignature, inspectWavForImport } from '../src/common/editor/controller/import/internal/wav-import-routing.ts';
 import { createFixture } from './audio-editor-project-import-service-fixture.ts';
 import { createProjectImportService } from './helpers/project-import-runtime-fixture.ts';
 
@@ -36,6 +38,47 @@ test('cancelling a project PCM import can finish before native scratch deletion'
 		},
 	} });
 	await assert.rejects(service.importFile(new File(['caff', new Uint8Array(64)], 'interview.caf'), {
+		signal: controller.signal,
+	}), { name: 'AbortError' });
+	assert.equal(fixture.commands.length, 0);
+});
+
+test('cancelling WAV admission releases a pending container signature read', { timeout: 500 }, async () => {
+	const controller = new AbortController();
+	const source = { slice: () => ({ arrayBuffer: () => new Promise<ArrayBuffer>(() => controller.abort()) }) };
+	await assert.rejects(inspectWavContainerSignature(source, controller.signal), { name: 'AbortError' });
+});
+
+test('cancelling WAV admission releases a pending descriptor inspection without falling through', { timeout: 500 }, async () => {
+	const controller = new AbortController();
+	const source = new File(['RIFF\x04\0\0\0WAVE'], 'recording.wav');
+	const inspecting = inspectWavForImport(source, () => true,
+		() => new Promise(() => controller.abort()), 'RIFF', controller.signal);
+	await assert.rejects(inspecting, { name: 'AbortError' });
+});
+
+test('cancelling AIFF admission releases a pending maintained-reader range without opening libsndfile', { timeout: 500 }, async () => {
+	const controller = new AbortController();
+	class DelayedAiff extends File {
+		override slice(): Blob {
+			const part = new Blob();
+			part.arrayBuffer = () => new Promise<ArrayBuffer>(() => controller.abort());
+			return part;
+		}
+	}
+	const file = new DelayedAiff([new Uint8Array(64)], 'interview.aiff');
+	await assert.rejects(prepareStandalonePcm(file, {
+		openSndfileImport() { assert.fail('A cancelled AIFF cannot open another decoder.'); },
+	}, null, controller.signal), { name: 'AbortError' });
+});
+
+test('cancelling a desktop import releases a pending original-file capture', { timeout: 500 }, async () => {
+	const fixture = createFixture();
+	const controller = new AbortController();
+	const service = createProjectImportService({ ...fixture.runtime,
+		captureExternalMediaFile: () => new Promise<void>(() => controller.abort()),
+	});
+	await assert.rejects(service.importFile(new File(['RIFF\x04\0\0\0WAVE'], 'recording.wav'), {
 		signal: controller.signal,
 	}), { name: 'AbortError' });
 	assert.equal(fixture.commands.length, 0);
