@@ -242,19 +242,10 @@ test('track resampling stages its source editor selection in the rewritten nativ
 	assert.equal(stages, 1);
 });
 
-test('resampling a track keeps REX slice guides on the same transients', async () => {
-	const loop = { tempoBpm: 120, previewTempoBpm: 120, format: 'rex2', sliceFrames: [0, 2, 3] };
-	const source = sourceFixture('source', { sampleRate: 24_000, frameCount: 4, opaqueExtensions: { 'soundscaper.rex-loop': loop } });
-	const clip = clipFixture('clip', source.id, { durationFrames: 8, sourceDurationFrames: 4 });
-	const fixture = createTransformFixture(projectFixture({ sources: [source], clips: [clip], tracks: [trackFixture({ clipIds: [clip.id] })] }));
-	await fixture.service.resampleTrack('track', 48_000);
-	assert.deepEqual(fixture.calls.persisted[0]?.template.opaqueExtensions, {
-		'soundscaper.rex-loop': { ...loop, sliceFrames: [0, 4, 6] },
-	});
-});
-
-test('resampling persists one derived source and atomically rewrites clip geometry', async () => {
-	const source = sourceFixture('source', { sampleRate: 24_000, originalSampleRate: 0, frameCount: 100 });
+test('resampling rewrites clip geometry and REX slice guides in one derived source', async () => {
+	const loop = { tempoBpm: 120, previewTempoBpm: 120, format: 'rex2', sliceFrames: [0, 12, 39] };
+	const source = sourceFixture('source', { sampleRate: 24_000, originalSampleRate: 0, frameCount: 100,
+		opaqueExtensions: { 'soundscaper.rex-loop': loop } });
 	const clip = clipFixture('clip', source.id, {
 		sourceStartFrame: 10,
 		sourceDurationFrames: 30,
@@ -271,6 +262,9 @@ test('resampling persists one derived source and atomically rewrites clip geomet
 	assert.deepEqual(fixture.calls.statuses, [['Resampling', undefined, { key: 'resamplingTrack' }], ['Done', 'success', { key: 'done' }]]);
 	assert.equal(fixture.calls.persisted[0]?.template.sampleRate, 48_000);
 	assert.equal(fixture.calls.persisted[0]?.template.originalSampleRate, 24_000);
+	assert.deepEqual(fixture.calls.persisted[0]?.template.opaqueExtensions, {
+		'soundscaper.rex-loop': { ...loop, sliceFrames: [0, 24, 78] },
+	});
 	const batch = fixture.calls.commits[0]?.command;
 	assert.equal(batch?.type, 'batch');
 	if (batch?.type !== 'batch') assert.fail('Expected a resample batch.');
