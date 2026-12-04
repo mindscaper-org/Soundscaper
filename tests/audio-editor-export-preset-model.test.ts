@@ -89,6 +89,28 @@ test('a stale preset matches the supported options shown immediately after apply
 	assert.deepEqual(previewPresetSettingsFromPreset(preset, options), presetSettingsFromDialog(applied, 'audio'));
 });
 
+test('a desktop FLAC preset shows its nearest supported browser encoding as already applied', () => {
+	const preset = validateDeliveryPreset({
+		schemaVersion: 1, id: 'flac-int16', label: '16-bit FLAC', kind: 'audio', format: 'flac',
+		settings: { sampleFormat: 'int16' },
+	});
+	assert.equal(dialogSettingsFromPreset(preset, { desktop: true }).sampleFormat, 'int16');
+	assert.equal(dialogSettingsFromPreset(preset, { desktop: false }).sampleFormat, 'int24');
+	assert.equal(previewPresetSettingsFromPreset(preset, { desktop: false })?.sampleFormat, 'int24');
+});
+
+test('legacy codec presets ignore an old non-string PCM setting that does not apply to their codec', () => {
+	const preset = validateDeliveryPreset({
+		schemaVersion: 1, id: 'alaw', label: 'G.711 A-law', kind: 'audio', format: 'g711-alaw',
+		settings: { sampleFormat: 16 },
+	});
+	const applied = applyAudioPreset(preset, createExportDialogInitialSettings({ sampleRate: 48_000 }));
+	const request = createExportDialogRequest(applied, { channelMapping: applied.channelMapping });
+	assert.equal(request.format, 'g711-alaw');
+	assert.equal(request.sampleRate, 8_000);
+	assert.equal(request.channelMapping, 'mono');
+});
+
 test('applying a BW64 preset carries its mandatory channel order and single-file mode into the dialog', () => {
 	const preset = validateDeliveryPreset({
 		schemaVersion: 1, id: 'bw64', label: 'Broadcast', kind: 'audio', format: 'bw64',

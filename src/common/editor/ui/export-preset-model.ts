@@ -16,7 +16,7 @@ import {
 import { DEFAULT_VIDEO_DELIVERY_QUALITY } from '../video-delivery-quality.ts';
 import { DEFAULT_VIDEO_DELIVERY_AUDIO_LAYOUT } from '../video-delivery-audio-layout.ts';
 import { getMediaExportFormat } from '../media-export.js';
-import { exportDialogDefaultSampleFormat, normalizeExportDialogAudioSettings } from './export-dialog-audio-codec-options.ts';
+import { exportDialogDefaultSampleFormat, exportDialogSampleFormats, normalizeExportDialogAudioSettings } from './export-dialog-audio-codec-options.ts';
 import {
 	findPlatformDeliveryPreset,
 	resolvePlatformDeliveryAvailability,
@@ -409,6 +409,11 @@ export function dialogSettingsFromPreset(
 		patch.bitRateMode = impliedBitRateMode(preset.settings);
 	}
 	for (const [key, value] of Object.entries(preset.settings ?? {})) {
+		if (key === 'sampleFormat' && preset.kind === 'audio') {
+			const supported = exportDialogSampleFormats(preset.format, context.desktop === true);
+			if (typeof value === 'string' && (supported.length === 0 || supported.includes(value))) patch.sampleFormat = value;
+			continue;
+		}
 		if (Object.hasOwn(VIDEO_CANVAS_LIMIT_KEYS, key)) {
 			patch[VIDEO_CANVAS_LIMIT_KEYS[key]!] = value;
 			continue;
