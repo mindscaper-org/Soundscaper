@@ -287,6 +287,17 @@
 			"evidence": ["package-lock.json", "THIRD_PARTY_LICENSES.md", "src/common/editor/browser-webcodecs-aac.ts", "src/common/editor/video-mediabunny-muxer.ts"]
 		},
 		{
+			"lockPath": "node_modules/midi-file",
+			"name": "midi-file",
+			"version": "1.2.4",
+			"license": "MIT",
+			"direct": true,
+			"role": "application-runtime",
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
+			"noticeMarker": "`midi-file` 1.2.4",
+			"evidence": ["package-lock.json", "THIRD_PARTY_LICENSES.md", "LICENSES/midi-file/LICENSE.md", "patches/npm/midi-file+1.2.4.patch"]
+		},
+		{
 			"lockPath": "node_modules/react",
 			"name": "react",
 			"version": "19.2.9",
