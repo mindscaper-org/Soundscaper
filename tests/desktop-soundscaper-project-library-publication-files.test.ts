@@ -58,7 +58,9 @@ test('a project-library body can be reopened through filesystem reads shorter th
 	const bytes = new TextEncoder().encode('{"title":"Recorded session"}');
 	await writeFile(path, bytes);
 	const handle = await open(path, 'r');
-	const prototype = Object.getPrototypeOf(handle) as FileHandle;
+	const prototype = Object.getPrototypeOf(handle) as {
+		read(buffer: Uint8Array, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
+	};
 	const read = prototype.read;
 	await handle.close();
 	context.mock.method(prototype, 'read', function (this: FileHandle,
