@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { raceAbortableRead } from '../../../foundation/abort-race.ts';
 import {
 	EDITOR_PROJECT_TASK_SCOPE,
 	isCurrentAssertion,
@@ -10,6 +11,7 @@ import {
 import { changedContentRelinkClassification } from './internal/linked-media/changed-content-relink-attribution.ts';
 import { PROJECT_BIN_LINKED_ORIGINAL_RELINK_TASK } from './internal/project-bin/project-bin-linked-original-relink-task.ts';
 export const PROJECT_BIN_LINKED_VIDEO_RELINK_TASK = PROJECT_BIN_LINKED_ORIGINAL_RELINK_TASK;
+const CLASSIFY_VIDEO_RELINK_TASK = 'project-bin-classify-linked-video';
 type MaybePromise<Value> = PromiseLike<Value> | Value;
 
 export interface ProjectBinLinkedVideoRelinkLocator {
@@ -142,23 +144,20 @@ export function createProjectBinLinkedVideoRelinkService(
 		file: Blob,
 	): Promise<ProjectBinLinkedVideoRelinkClassification> {
 		assertNotDisposed(disposed);
-		dependencies.lifetime.assertActive();
-		const project = dependencies.getProject();
-		const projectToken = dependencies.captureProject();
-		const source = compoundVideoSource(project, clipId, true) as VideoSource;
-		const binding = await dependencies.getLinkedVideoOriginalBinding(project.id, source.id);
-		assertNotDisposed(disposed);
-		dependencies.lifetime.assertActive();
-		dependencies.assertProject(projectToken);
-		if (!binding) {
-			throw new Error('The Project Bin video is not currently bound to a linked original.');
-		}
-		if (file.size !== binding.byteLength) return changedContentRelinkClassification(source);
-		const digest = await dependencies.digestContent(file, {});
-		assertNotDisposed(disposed);
-		dependencies.lifetime.assertActive();
-		dependencies.assertProject(projectToken);
-		return digest === binding.sha256 ? 'exact-content' : changedContentRelinkClassification(source);
+		const task = dependencies.lifetime.startTask(CLASSIFY_VIDEO_RELINK_TASK, { scope: EDITOR_PROJECT_TASK_SCOPE });
+		const { signal } = task;
+		try {
+			const project = dependencies.getProject();
+			const projectToken = dependencies.captureProject();
+			const source = compoundVideoSource(project, clipId, true) as VideoSource;
+			const binding = await raceAbortableRead(() => dependencies.getLinkedVideoOriginalBinding(project.id, source.id), signal);
+			assertCurrent(dependencies, task, projectToken);
+			if (!binding) throw new Error('The Project Bin video is not currently bound to a linked original.');
+			if (file.size !== binding.byteLength) return changedContentRelinkClassification(source);
+			const digest = await raceAbortableRead(() => dependencies.digestContent(file, { signal }), signal);
+			assertCurrent(dependencies, task, projectToken);
+			return digest === binding.sha256 ? 'exact-content' : changedContentRelinkClassification(source);
+		} finally { task.finish(); }
 	}
 
 	async function canRelinkLinkedVideo(clipId: string): Promise<boolean> {
@@ -437,6 +436,7 @@ export function createProjectBinLinkedVideoRelinkService(
 	function dispose(): Promise<void> {
 		if (disposal) return disposal;
 		disposed = true;
+		dependencies.lifetime.cancelTask(CLASSIFY_VIDEO_RELINK_TASK);
 		dependencies.lifetime.cancelTask(PROJECT_BIN_LINKED_VIDEO_RELINK_TASK);
 		disposal = Promise.all([...settlements]).then(() => {
 			if (cleanupFailures.length) {

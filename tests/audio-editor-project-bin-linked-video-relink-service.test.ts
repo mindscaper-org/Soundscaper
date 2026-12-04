@@ -471,6 +471,31 @@ test('classifyLinkedVideoRelink distinguishes exact from changed content', async
 	);
 });
 
+test('disposing the project bin retires the pending linked-video identity classification', async () => {
+	const readStarted = deferred<void>();
+	const read = deferred<string>();
+	const selected = new class extends File {
+		override text(): Promise<string> {
+			readStarted.resolve();
+			return read.promise;
+		}
+	}(['same video'], 'moved.mp4');
+	const { service } = createHarness();
+	const classification = service.classifyLinkedVideoRelink('bin-video', selected);
+	try {
+		await readStarted.promise;
+		await service.dispose();
+		const rejected = await Promise.race([
+			classification.then(() => false, (error: unknown) => error instanceof Error && error.name === 'AbortError'),
+			new Promise<boolean>(resolve => { setImmediate(() => resolve(false)); }),
+		]);
+		assert.equal(rejected, true);
+	} finally {
+		read.resolve('same video');
+		await classification.catch(() => undefined);
+	}
+});
+
 test('relink eligibility reports only a bound single-video item', async () => {
 	const bound = createHarness({ missing: false });
 	assert.equal(await bound.service.canRelinkLinkedVideo('bin-video'), true);
