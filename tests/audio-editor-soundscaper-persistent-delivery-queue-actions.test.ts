@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import type { DeliveryBatch, DeliveryBatchMember } from '../src/common/editor/delivery-batch.ts';
 import {
@@ -27,6 +28,8 @@ test('enqueue returns the admitted jobs and wakes the worker with the exact deri
 	assert.ok(composition);
 	t.after(() => composition.dispose());
 	await composition.ready;
+	// Let the startup scan finish so this test observes the action's own wake.
+	await setImmediate();
 	await composition.queue.selectDestination();
 
 	assert.deepEqual(await composition.queue.enqueueBatch(batch()), ['11'.repeat(24)]);
@@ -46,6 +49,9 @@ test('enqueue returns the admitted jobs and wakes the worker with the exact deri
 		},
 	});
 	assert.deepEqual(composition.queue.list().entries.map(({ jobId }) => jobId), ['11'.repeat(24)]);
+	// Actions acknowledge the queue change before the background scan. The fake
+	// bridge and worker advance through promises without external I/O.
+	await setImmediate();
 	assert.deepEqual(fixture.claims, [{
 		jobId: '11'.repeat(24), currentAuthority: {
 			projectIdentity: IDENTITY,
@@ -61,11 +67,13 @@ test('retry publishes the queued state and wakes the worker for the requested jo
 	assert.ok(composition);
 	t.after(() => composition.dispose());
 	await composition.ready;
+	await setImmediate();
 	assert.equal(fixture.claims.length, 0);
 
 	await composition.queue.retry(failed.jobId);
 	assert.deepEqual(fixture.controls, [['retry', { jobId: failed.jobId }]]);
 	assert.equal(composition.queue.list().entries[0]!.state, 'queued');
+	await setImmediate();
 	assert.deepEqual(fixture.claims.map(({ jobId }) => jobId), [failed.jobId]);
 });
 
@@ -79,12 +87,14 @@ test('batch retry returns and wakes only failed members of that batch', async (t
 	assert.ok(composition);
 	t.after(() => composition.dispose());
 	await composition.ready;
+	await setImmediate();
 
 	assert.deepEqual(await composition.queue.retryBatchFailures('masters'), [failed.jobId]);
 	assert.deepEqual(fixture.controls, [['retry', { jobId: failed.jobId }]]);
 	assert.deepEqual(composition.queue.list().entries.map(({ state }) => state), [
 		'queued', 'completed', 'cancelled', 'failed',
 	]);
+	await setImmediate();
 	assert.deepEqual(fixture.claims.map(({ jobId }) => jobId), [failed.jobId]);
 });
 
@@ -95,10 +105,12 @@ test('reauthorizing a destination returns the grant and restarts its waiting job
 	assert.ok(composition);
 	t.after(() => composition.dispose());
 	await composition.ready;
+	await setImmediate();
 
 	assert.deepEqual(await composition.queue.reauthorizeDestination(GRANT_ID), { grantId: GRANT_ID });
 	assert.deepEqual(fixture.controls, [['reauthorizeDestination', { grantId: GRANT_ID }]]);
 	assert.equal(composition.queue.list().entries[0]!.state, 'queued');
+	await setImmediate();
 	assert.deepEqual(fixture.claims.map(({ jobId }) => jobId), [waiting.jobId]);
 });
 
@@ -111,9 +123,11 @@ test('a rejected retry preserves its failure and does not wake the worker', asyn
 	assert.ok(composition);
 	t.after(() => composition.dispose());
 	await composition.ready;
+	await setImmediate(); // Finish the initial background scan before counting reads.
 	const readsBefore = fixture.listReads();
 
 	await assert.rejects(composition.queue.retry(failed.jobId), (error) => error === failure);
+	await setImmediate();
 	assert.equal(fixture.listReads(), readsBefore);
 	assert.equal(composition.queue.list().entries[0]!.state, 'failed');
 	assert.deepEqual(fixture.claims, []);
