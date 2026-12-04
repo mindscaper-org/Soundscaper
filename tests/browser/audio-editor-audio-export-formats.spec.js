@@ -184,6 +184,23 @@ test.describe('audio exporter round trips', () => {
 		expect(peaks.channels[1].maximum).toBeGreaterThan(0.05);
 	});
 
+	test('selecting AC-3 keeps an already supported output sample rate', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'ac3-source.wav' })]);
+		const dialog = await openExportDialog(page, editor);
+		const rate = dialog.getByRole('spinbutton');
+		await rate.fill('44100');
+		await rate.blur();
+		await chooseExportFormat(page, dialog, 'AC-3');
+		await expect(rate).toHaveValue('44100');
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.ac3$/u);
+		const bytes = await readDownloadBytes(page, link);
+		expect(bytes[4] >> 6).toBe(1);
+	});
+
 	test('AMR-WB exports with the built-in mono speech codec', async ({ page }) => {
 		await disableNativeSavePicker(page);
 		const editor = await bootEditor(page, '/embed/en/');

@@ -233,7 +233,7 @@ export function ExportDialog({
 			telephonyG711: fromCodecMode && exportDialogFormatValue(format) === UNCOMPRESSED_AUDIO_FORMAT,
 			deliveryTarget: '',
 			sampleFormat: exportDialogSampleFormatForHeader(format, current, desktop),
-			sampleRate: format === 'ac3' ? '48000' : constrainExportDialogSampleRate(current.sampleRate, format, desktop),
+			sampleRate: constrainExportDialogSampleRate(current.sampleRate, format, desktop),
 			bitRate: String(MEDIA_EXPORT_FORMATS[format]?.defaults.bitRate ?? current.bitRate),
 			compressionLevel: format === 'flac' ? '5' : format === 'wavpack' ? '2' : current.compressionLevel,
 			channelMapping: format === 'bwf' ? 'stereo' : current.channelMapping,
