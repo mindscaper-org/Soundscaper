@@ -44,7 +44,7 @@ test('every export-dialog hook the packaged smoke drives exists in the dialog so
 });
 
 test('every option label the packaged smoke chooses is copy the dialog offers', () => {
-	const labels = [...SMOKE.matchAll(/choose\(dialog, '\[data-export-field="[a-zA-Z]+"\]', \d+, '([^']+)'\)/gu)]
+	const labels = [...SMOKE.matchAll(/choose\(dialog, '[^']+', \d+, '([^']+)'\)/gu)]
 		.map((match) => match[1]);
 	assert.ok(labels.length >= 4, 'the smoke chooses dialog options by label');
 	for (const label of labels) {

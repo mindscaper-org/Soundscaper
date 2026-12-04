@@ -45,7 +45,7 @@ for (const disabledAttribute of ['disabled', 'aria-disabled'] as const) {
 					if (property !== 'querySelector') return Reflect.get(target, property, receiver);
 					return (controlSelector: string) => {
 						const control = target.querySelector(controlSelector);
-						if (controlSelector !== '[data-export-field="format"] button' || !control) return control;
+						if (controlSelector !== '[role="group"][aria-label="Header"] button' || !control) return control;
 						if (!armed && scope.document.fixture.cancelledRuns === 1) {
 							armed = true;
 							remainingTicks = 3;
@@ -58,7 +58,7 @@ for (const disabledAttribute of ['disabled', 'aria-disabled'] as const) {
 								if (key === 'click') return () => {
 									if (remainingTicks > 0) {
 										blockedClicks += 1;
-										throw new Error('Export format clicked before submission settled');
+										throw new Error('Export header clicked before submission settled');
 									}
 									enabledClicks += 1;
 									button.click();
@@ -75,7 +75,7 @@ for (const disabledAttribute of ['disabled', 'aria-disabled'] as const) {
 		assert.ok('aiffCompleted' in result);
 		assert.equal(armed, true);
 		assert.equal(blockedClicks, 0);
-		assert.ok(enabledClicks >= 2);
+		assert.equal(enabledClicks, 3);
 		assert.equal(result.aiffCompleted, true);
 		assert.equal(result.bwfCompleted, true);
 		assert.equal(result.bw64Completed, true);
