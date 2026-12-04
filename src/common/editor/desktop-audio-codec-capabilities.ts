@@ -3,6 +3,7 @@
 /** Renderer-side presentation of sanitized, exact main-process codec status. */
 
 import { desktopCodecMessage, type DesktopCodecCopy } from './desktop-codec-presentation.ts';
+import { raceAbortableRead } from '../foundation/abort-race.ts';
 import {
 	DESKTOP_AUDIO_CODEC_CAPABILITY_SCHEMA_VERSION,
 	normalizeDesktopAudioCodecCapabilityQuery,
@@ -88,10 +89,11 @@ export function createDesktopAudioCodecSingleCapabilityQuery(
 export async function queryDesktopAudioCodecCapability(
 	port: DesktopAudioCodecCapabilityQueryPort,
 	tuple: DesktopAudioCodecCapabilityTuple,
+	signal?: AbortSignal,
 ): Promise<DesktopAudioCodecCapabilityEntry> {
 	if (typeof port !== 'function') throw new TypeError('The desktop audio codec capability port is unavailable.');
 	const query = createDesktopAudioCodecSingleCapabilityQuery(tuple);
-	const result = normalizeDesktopAudioCodecCapabilityResult(await port(query), query);
+	const result = normalizeDesktopAudioCodecCapabilityResult(await raceAbortableRead(() => port(query), signal, 'immediate'), query);
 	return result.capabilities[0]!;
 }
 

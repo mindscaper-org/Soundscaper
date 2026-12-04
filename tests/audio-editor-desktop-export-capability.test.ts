@@ -35,6 +35,25 @@ test('desktop export gate requires the exact planned encode tuple before renderi
 	]);
 });
 
+test('cancelling an export while the desktop provider is preparing releases the export operation', async () => {
+	const controller = new AbortController();
+	const cancelled = new DOMException('The user cancelled the audio export.', 'AbortError');
+	const lateProviderError = new Error('The previous codec query eventually failed.');
+	let failProvider: (error: Error) => void = () => undefined;
+	const pending = new Promise<never>((_resolve, reject) => { failProvider = reject; });
+	const runtime = {
+		[DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER]: true as const,
+		desktopAudioCodecCapabilities: () => pending,
+	};
+	const checking = assertDesktopAudioExportCapability(runtime, {
+		format: 'opus', sampleRate: 48_000, channelCount: 2, encoding: { bitRate: 128 },
+	}, controller.signal);
+	const observed = assert.rejects(checking, cancelled);
+	controller.abort(cancelled);
+	failProvider(lateProviderError);
+	await observed;
+});
+
 test('desktop export queries the fractional speech rate from each AMR plan', async () => {
 	const observed: unknown[] = [];
 	const runtime = {

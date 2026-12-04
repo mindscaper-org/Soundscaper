@@ -22,7 +22,7 @@ export async function buildDesktopAudioStreamRequest(file: Blob, format: Desktop
 		sampleRate: media.sampleRate, channelCount: media.channelCount,
 		settings: encodeDesktopAudioSettings(format, media) };
 	if (queryCapability) {
-		const { provider } = await queryDesktopAudioCodecCapability(queryCapability, tuple);
+		const { provider } = await queryDesktopAudioCodecCapability(queryCapability, tuple, settings.signal);
 		if (provider !== 'bundled' && !(format === 'aac-m4a' && provider === 'operating-system')) return null;
 	}
 	if (media.sampleRate !== descriptor.sampleRate || (settings.inputChannelCount !== undefined && settings.inputChannelCount !== descriptor.channelCount)) {

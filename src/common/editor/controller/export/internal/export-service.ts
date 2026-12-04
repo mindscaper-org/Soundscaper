@@ -214,7 +214,7 @@ export function createEditorExportService(runtime: ExportServiceRuntime) {
 			if (expectedPersistentExportPlan !== null) {
 				assertExactPersistentExportPlan(plan, expectedPersistentExportPlan);
 			}
-			await assertDesktopAudioExportCapability(ffmpeg, plan);
+			await assertDesktopAudioExportCapability(ffmpeg, plan, abort.signal);
 			if (typeof ffmpeg.preflightEncodeFile === 'function') {
 				await ffmpeg.preflightEncodeFile(plan.format, {
 					...plan.encoding,

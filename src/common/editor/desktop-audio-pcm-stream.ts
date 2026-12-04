@@ -48,7 +48,7 @@ export async function prepareDesktopPcmStream(geometry: DesktopPcmStreamGeometry
 	const tuple: DesktopAudioCodecCapabilityTuple = { operation: 'audio-encode', format,
 		sampleRate: media.sampleRate, channelCount: media.channelCount,
 		settings: encodeDesktopAudioSettings(format, media) };
-	const capability = await queryDesktopAudioCodecCapability(ports.queryCapability, tuple);
+	const capability = await queryDesktopAudioCodecCapability(ports.queryCapability, tuple, settings.signal);
 	assertFfmpegOutputReady(settings); ports.assertActive();
 	if (!capability.available || (capability.provider !== 'bundled' && !(bundledAac && capability.provider === 'operating-system'))) return null;
 	const threshold = settings.maximumOutputBytes ?? LARGE_AUDIO_FILE_BYTES;

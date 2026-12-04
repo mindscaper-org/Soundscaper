@@ -34,6 +34,7 @@ const FORMATS = new Set<string>(DESKTOP_AUDIO_CODEC_FORMATS);
 export async function assertDesktopAudioExportCapability(
 	runtime: unknown,
 	planValue: DesktopAudioExportPlan,
+	signal?: AbortSignal,
 ): Promise<void> {
 	if (!isDesktopMainAudioCodecRuntime(runtime)) return;
 	const { format, sampleRate, channelCount, encoding } = planValue ?? {};
@@ -52,7 +53,7 @@ export async function assertDesktopAudioExportCapability(
 			operation: 'audio-encode', format: codecFormat,
 			sampleRate: Number(sampleRate), channelCount: Number(channelCount),
 			settings: encodeDesktopAudioSettings(codecFormat, encoding ?? {}),
-		},
+		}, signal,
 	);
 	if (!capability.available) throw new Error(desktopAudioCodecCapabilityReason(capability.reason));
 }

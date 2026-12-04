@@ -366,7 +366,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 	async function assertCapability(tuple: DesktopAudioCodecCapabilityTuple, signal?: AbortSignal): Promise<void> {
 		throwIfAborted(signal);
 		const capability = await queryDesktopAudioCodecCapability(
-			(query) => bridge.capabilities(query), tuple,
+			(query) => bridge.capabilities(query), tuple, signal,
 		);
 		throwIfAborted(signal);
 		if (!capability.available) {
