@@ -269,6 +269,7 @@ export function createBrowserCoverageCollector({
 
 	async function startRecording(page) {
 		const session = await page.context().newCDPSession(page);
+		const pendingSources = new Set();
 		const recorder = {
 			cdpState: createCdpJavaScriptCoverageState({ authenticateWebAssembly }),
 			navigationCheckpoints: null,
@@ -284,21 +285,21 @@ export function createBrowserCoverageCollector({
 		});
 		session.on('Debugger.scriptParsed', (event) => {
 			const { scriptId, url } = event;
-			const webAssembly = observeCdpScript({ event, session, state: recorder.cdpState });
-			if (webAssembly !== null) {
-				pending.push(webAssembly);
-				return;
+			let sourceRead = observeCdpScript({ event, session, state: recorder.cdpState });
+			if (sourceRead === null) {
+				if (isBrowserInternalCdpScript(event)) {
+					excludeCdpJavaScriptCoverage(recorder.cdpState, scriptId);
+					return;
+				}
+				if (!needsCapturedBrowserSource(url, directoriesByOrigin)) return;
+				sourceRead = readCdpScriptSourceUntilTeardown({
+					isActive: () => !page.isClosed(), scriptId, session,
+				}).then((response) => {
+					if (response !== null) retainCapturedBrowserSource(recorder.sources, url, response.scriptSource);
+				});
 			}
-			if (isBrowserInternalCdpScript(event)) {
-				excludeCdpJavaScriptCoverage(recorder.cdpState, scriptId);
-				return;
-			}
-			if (!needsCapturedBrowserSource(url, directoriesByOrigin)) return;
-			const work = readCdpScriptSourceUntilTeardown({
-				isActive: () => !page.isClosed(), scriptId, session,
-			}).then((response) => {
-				if (response !== null) retainCapturedBrowserSource(recorder.sources, url, response.scriptSource);
-			});
+			const work = sourceRead.finally(() => { pendingSources.delete(work); });
+			pendingSources.add(work);
 			pending.push(work);
 		});
 		// Counted block coverage preserves the parent/child execution relation that
@@ -316,7 +317,11 @@ export function createBrowserCoverageCollector({
 			session,
 		});
 		recorder.pageOperationCheckpoints = installPageOperationCoverageCheckpoints({
-			checkpoint: () => checkpointRecorder(recorder),
+			checkpoint: async () => {
+				await checkpointRecorder(recorder);
+				// Navigation and close can invalidate script IDs before source reads finish.
+				while (pendingSources.size > 0) await Promise.all(pendingSources);
+			},
 			page,
 		});
 	}

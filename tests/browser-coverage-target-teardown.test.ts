@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { createBrowserCoverageCollector } from '../scripts/lib/browser-coverage-profile.mjs';
 
@@ -31,6 +32,25 @@ test('a live page source-read rejection still fails coverage closed', async () =
 	const collection = collector.collect('live page source read', new Set());
 	source.reject(new Error('live source capture failed'));
 	await assert.rejects(collection, /live source capture failed/u);
+});
+
+test('a coverage checkpoint drains the current page source reads before closing it', async () => {
+	const source = deferred();
+	const target = fakeTarget('soundscaper-transient://page.js', source.promise);
+	const collector = coverageCollector();
+	assert.ok(collector);
+	collector.attach(target.context);
+	await target.sourceRequested;
+	await setImmediate(); // Let the fake session finish installing the page-operation hook.
+	const closing = target.page.close();
+	await target.checkpointRequested;
+	await setImmediate();
+	const closedBeforeSourceRead = target.page.isClosed();
+	source.resolve({ scriptSource: 'popup fixture' });
+	await closing;
+	await collector.settle();
+	assert.equal(closedBeforeSourceRead, false);
+	assert.equal(target.page.isClosed(), true);
 });
 
 test('portable collection excludes browser-internal profiles before dynamic admission', async () => {
@@ -92,6 +112,7 @@ function fakeTarget(
 	let resolveSourceRequested!: () => void;
 	let sourceReads = 0;
 	const sourceRequested = new Promise<void>((resolve) => { resolveSourceRequested = resolve; });
+	const checkpoint = deferred();
 	const session = Object.assign(new EventEmitter(), {
 		async detach() {},
 		async send(method: string) {
@@ -103,7 +124,10 @@ function fakeTarget(
 				resolveSourceRequested();
 				return sourceReply;
 			}
-			if (method === 'Profiler.takePreciseCoverage') return { result: finalCoverage };
+			if (method === 'Profiler.takePreciseCoverage') {
+				checkpoint.resolve(undefined);
+				return { result: finalCoverage };
+			}
 			return {};
 		},
 	});
@@ -115,7 +139,7 @@ function fakeTarget(
 		_connection: { toImpl: () => browserImplementation },
 		async newBrowserCDPSession() {},
 	};
-	const page = { context: () => context, isClosed: () => closed };
+	const page = { context: () => context, isClosed: () => closed, async close() { closed = true; } };
 	const context = {
 		browser: () => browser,
 		newCDPSession: async () => session,
@@ -125,6 +149,8 @@ function fakeTarget(
 	return {
 		close: () => { closed = true; },
 		context,
+		page,
+		checkpointRequested: checkpoint.promise,
 		sourceReadCount: () => sourceReads,
 		sourceRequested,
 	};
