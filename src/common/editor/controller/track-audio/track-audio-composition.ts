@@ -113,7 +113,14 @@ export function createTrackAudioComposition(dependencies: TrackAudioCompositionD
 		setProcessing,
 		setStatus: dependencies.setStatus,
 		publish: dependencies.publishDocumentSnapshot,
-		resampleChannels: resampleChannelsWindowedSinc,
+		async resampleChannels(channels, inputRate, outputRate, outputFrames) {
+			const ratio = outputRate / inputRate;
+			if (Number.isSafeInteger(inputRate) && ratio >= 1 / 256 && ratio <= 256) {
+				const { convertSourceSampleRate } = await import('../../sample-rate/convert-source.ts');
+				return convertSourceSampleRate(channels, inputRate, outputRate, outputFrames);
+			}
+			return resampleChannelsWindowedSinc(channels, inputRate, outputRate, outputFrames);
+		},
 		renderDryTrackRange: dependencies.renderDryTrackRange,
 	});
 	const track = createEditorTrackService({

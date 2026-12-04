@@ -535,14 +535,14 @@
 			"evidence": ["src/common/editor/opus/source-manifest.json", "src/common/editor/opus/NOTICE.md", "scripts/audit-opus-wasm.mjs", "scripts/lib/wasm-binary-inspection.mjs", "scripts/lib/desktop-bundled-opus-runtime.mjs", "desktop/bundled-opus-audio-codec-runtime.ts", "desktop/bundled-opus-stream.ts", "tests/desktop-bundled-opus-audio-codec-runtime.test.ts", "tests/desktop-bundled-opus-stream.test.ts", "tests/desktop-bundled-opus-wasm.test.js", "tests/desktop-audio-codec-runtime-staging.test.js", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
-			"id": "libsamplerate-0-2-2-video-delivery-wasm",
+			"id": "libsamplerate-0-2-2-sample-rate-wasm",
 			"status": "documented",
 			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
 			"upstream": "libsamplerate 0.2.2",
 			"license": "BSD-2-Clause",
 			"byteLength": 34308,
 			"sha256": "3afd83ea315cd58dcf2bde0d137ddc37180776a5176b27571218edcfe1bf2db9",
-			"providerRole": "video-audio-sample-rate-conversion",
+			"providerRole": "clip-track-and-video-delivery-sample-rate-conversion",
 			"evidence": ["src/common/editor/sample-rate/native/source-manifest.json", "LICENSES/libsamplerate/COPYING", "scripts/audit-sample-rate-wasm.mjs", "THIRD_PARTY_LICENSES.md"]
 		},
 		{

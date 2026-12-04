@@ -73,7 +73,7 @@ export interface ClipResampleServiceDependencies {
 		inputSampleRate: number,
 		outputSampleRate: number,
 		outputFrames: number,
-	): Float32Array[];
+	): Float32Array[] | Promise<Float32Array[]>;
 }
 
 export interface ClipResampleService {
@@ -214,7 +214,8 @@ export function createClipResampleService(
 			const input = await dependencies.derivedSources.sourceChannelsForEdit(source);
 			assertOwned(ownership);
 			const converted = reinterpret ? reinterpretPcmChannels(input, source.sampleFormat, sampleFormat)
-				: sampleRate === source.sampleRate ? input : dependencies.resampleChannels(input, source.sampleRate, sampleRate, outputFrames);
+				: sampleRate === source.sampleRate ? input : await dependencies.resampleChannels(input, source.sampleRate, sampleRate, outputFrames);
+			assertOwned(ownership);
 			const channels = !reinterpret && convertPrecision ? convertPcmPrecision(converted, clipPcmFormat(sampleFormat)) : converted;
 			const loopExtensions = remappedRexLoopExtensions(source, reinterpret ? source.frameCount : source.sampleRate,
 				reinterpret ? outputFrames : sampleRate, outputFrames);

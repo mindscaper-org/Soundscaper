@@ -426,9 +426,9 @@ disclosures from Xiph.Org, Microsoft, and Broadcom. Those disclosures, the
 BSD-style copyright licenses, and this technical review do not establish patent
 clearance or non-infringement for any use or territory.
 
-## libsamplerate 0.2.2 video delivery WebAssembly
+## libsamplerate 0.2.2 sample-rate conversion WebAssembly
 
-The Web and Electron renderers use libsamplerate's streaming sinc converter for video audio delivery. The BSD-2-Clause [license](LICENSES/libsamplerate/COPYING) and [source manifest](src/common/editor/sample-rate/native/source-manifest.json) identify the exact upstream archive, compiler image, wrapper and embedded module. Run `npm run audit:sample-rate -- --rebuild` to reproduce the module.
+The Web and Electron renderers use libsamplerate's streaming sinc converter for clip and track format rewrites and video audio delivery. The BSD-2-Clause [license](LICENSES/libsamplerate/COPYING) and [source manifest](src/common/editor/sample-rate/native/source-manifest.json) identify the exact upstream archive, compiler image, wrapper and embedded module. Run `npm run audit:sample-rate -- --rebuild` to reproduce the module.
 
 ## libebur128 1.2.6 K-weighting WebAssembly
 

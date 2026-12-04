@@ -3,7 +3,7 @@
 import { sampleRateWasmBase64 } from './native/resample-wasm.mjs';
 
 export const SAMPLE_RATE_CONVERTER_BLOCK_FRAMES = 8_192;
-const MAXIMUM_CHANNELS = 32;
+const MAXIMUM_CHANNELS = 64;
 
 interface LibsamplerateExports {
 	readonly memory: WebAssembly.Memory;
@@ -24,14 +24,16 @@ interface SampleRateConverter {
 let compiled: WebAssembly.Module | undefined;
 
 /** Convert sequential PCM at a fixed ratio, keeping the owner's exact delivery extent. */
-export function createSampleRateConverter(inputRate: number, outputRate: number, channels: number): SampleRateConverter {
+export function createSampleRateConverter(inputRate: number, outputRate: number, channels: number,
+	blockFrames = SAMPLE_RATE_CONVERTER_BLOCK_FRAMES): SampleRateConverter {
 	const ratio = outputRate / inputRate;
 	if (!Number.isSafeInteger(inputRate) || !Number.isSafeInteger(outputRate) || inputRate <= 0 || outputRate <= 0
-		|| !Number.isSafeInteger(channels) || channels < 1 || channels > MAXIMUM_CHANNELS || ratio < 1 / 256 || ratio > 256) {
+		|| !Number.isSafeInteger(channels) || channels < 1 || channels > MAXIMUM_CHANNELS || ratio < 1 / 256 || ratio > 256
+		|| !Number.isInteger(blockFrames) || blockFrames < 1 || blockFrames > SAMPLE_RATE_CONVERTER_BLOCK_FRAMES) {
 		throw new RangeError('The sample-rate conversion geometry is outside its bound.');
 	}
-	const outputCapacity = Math.ceil((SAMPLE_RATE_CONVERTER_BLOCK_FRAMES + 128) * ratio) + 128;
-	const capacity = SAMPLE_RATE_CONVERTER_BLOCK_FRAMES * channels;
+	const outputCapacity = Math.ceil((blockFrames + 128) * ratio) + 128;
+	const capacity = blockFrames * channels;
 	const native = inputRate === outputRate ? null : open(channels, ratio, capacity, outputCapacity);
 	let pendingFrames = 0;
 	let written = 0;
@@ -40,7 +42,7 @@ export function createSampleRateConverter(inputRate: number, outputRate: number,
 	function push(source: readonly Float32Array[]): readonly Float32Array[] {
 		if (closed) throw new Error('The sample-rate converter is closed.');
 		const frames = source[0]?.length ?? 0;
-		if (frames > SAMPLE_RATE_CONVERTER_BLOCK_FRAMES || source.length !== channels
+		if (frames > blockFrames || source.length !== channels
 			|| source.some(plane => !(plane instanceof Float32Array) || plane.length !== frames)) {
 			throw new RangeError('The sample-rate conversion block has invalid channel geometry.');
 		}
