@@ -92,3 +92,19 @@ test('a single Matroska track can fall back to the native decoder at the source 
 	});
 	assert.deepEqual(result, { native: 48_000 });
 });
+
+test('a single-track Matroska file still admits native decoding when its track table follows container padding', async () => {
+	const { ac3 } = await matroskaAudioImportFixtures();
+	const bytes = Buffer.from(await ac3.arrayBuffer());
+	const segment = bytes.indexOf(Buffer.from([0x18, 0x53, 0x80, 0x67]));
+	assert.ok(segment >= 0);
+	const segmentBody = segment + 12;
+	const header = Buffer.from(bytes.subarray(0, segmentBody));
+	header.set([0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff], segment + 4);
+	const padding = Buffer.alloc(1024 * 1024 + 4);
+	padding[0] = 0xec;
+	padding.writeUIntBE(0x30_0000, 1, 3);
+	const recording = new File([header, padding, bytes.subarray(segmentBody)], ac3.name);
+	const result = await decodeBrowserMatroskaAudio(recording, { decodeNative: (_encoded, rate) => Promise.resolve(rate) });
+	assert.deepEqual(result, { native: 48_000 });
+});

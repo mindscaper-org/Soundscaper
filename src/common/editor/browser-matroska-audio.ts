@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { raceAbortableRead } from '../foundation/abort-race.ts';
-import { MATROSKA_TRACK_HEADER_PREFIX_BYTES, inspectMatroskaAudioTracks, primaryMatroskaAudioTrack } from './matroska-audio-tracks.ts';
+import { readMatroskaAudioTracks, primaryMatroskaAudioTrack } from './matroska-audio-tracks.ts';
 import type { BrowserContainerAudioSample } from './browser-container-audio-decode.ts';
 
 const MAXIMUM_PCM_BYTES = 128 * 1024 * 1024;
@@ -34,10 +34,12 @@ export async function decodeBrowserMatroskaAudio<Native = never>(file: Blob, opt
 			if (error instanceof UnsupportedInputFormatError) return null;
 			throw error;
 		}
-		const [tracks, header] = await Promise.all([
-			input.getAudioTracks(), raceAbortableRead(() => file.slice(0, MATROSKA_TRACK_HEADER_PREFIX_BYTES).arrayBuffer(), signal),
+		const [tracks, headers] = await Promise.all([
+			input.getAudioTracks(),
+			readMatroskaAudioTracks(file.size, async (start, end) => new Uint8Array(
+				await raceAbortableRead(() => file.slice(start, end).arrayBuffer(), signal),
+			)),
 		]);
-		const headers = inspectMatroskaAudioTracks(new Uint8Array(header));
 		const selected = headers ? primaryMatroskaAudioTrack(headers) : null;
 		const track = headers ? tracks.find(item => item.id === selected?.number) : await input.getPrimaryAudioTrack();
 		if (!track) throw new Error('The Matroska file has no enabled audio track.');
