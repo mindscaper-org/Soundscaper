@@ -426,6 +426,10 @@ disclosures from Xiph.Org, Microsoft, and Broadcom. Those disclosures, the
 BSD-style copyright licenses, and this technical review do not establish patent
 clearance or non-infringement for any use or territory.
 
+## libsamplerate 0.2.2 video delivery WebAssembly
+
+The Web and Electron renderers use libsamplerate's streaming sinc converter for video audio delivery. The BSD-2-Clause [license](LICENSES/libsamplerate/COPYING) and [source manifest](src/common/editor/sample-rate/native/source-manifest.json) identify the exact upstream archive, compiler image, wrapper and embedded module. Run `npm run audit:sample-rate -- --rebuild` to reproduce the module.
+
 ## libogg 1.3.6 export metadata WebAssembly
 
 The Web and Electron renderers use a separate libogg slice for Ogg comment pagination, page validation and checksums when adding export metadata. It uses the same pinned upstream source and [BSD-3-Clause license](src/common/editor/opus/licenses/OGG.txt) as the audio codec payloads. The [source manifest](src/common/editor/ogg/native/source-manifest.json) pins the build inputs, compiler image and embedded module. Run `npm run audit:ogg-metadata -- --rebuild` to reproduce the module.
