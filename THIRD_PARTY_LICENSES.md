@@ -426,6 +426,10 @@ disclosures from Xiph.Org, Microsoft, and Broadcom. Those disclosures, the
 BSD-style copyright licenses, and this technical review do not establish patent
 clearance or non-infringement for any use or territory.
 
+## libogg 1.3.6 export metadata WebAssembly
+
+The Web and Electron renderers use a separate libogg slice for Ogg comment pagination, page validation and checksums when adding export metadata. It uses the same pinned upstream source and [BSD-3-Clause license](src/common/editor/opus/licenses/OGG.txt) as the audio codec payloads. The [source manifest](src/common/editor/ogg/native/source-manifest.json) pins the build inputs, compiler image and embedded module. Run `npm run audit:ogg-metadata -- --rebuild` to reproduce the module.
+
 ## libvorbis 1.3.7 and libogg 1.3.6 WebAssembly
 
 Soundscaper distributes one exact memory-only Emscripten build of libvorbis
