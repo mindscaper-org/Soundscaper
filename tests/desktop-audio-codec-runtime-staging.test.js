@@ -137,6 +137,7 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/unicode-scalar-text.js',
 	'desktop/desktop-audio-stream-service.js',
 	'desktop/desktop-audio-stream-job-runner.js',
+	'desktop/sndfile-runtime.js',
 ]);
 
 test('desktop codec runtime inventory closes over both main audio entry points', async () => {
