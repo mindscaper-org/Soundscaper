@@ -32,8 +32,9 @@ test.describe('audio editor task progress', () => {
 			};
 		});
 		const editor = await bootEditor(page, '/embed/en/');
+		const first = createWavFixture({ name: 'first.wav', frequency: 220, duration: 0.25, channelCount: 1 });
 		await editor.locator('[data-import-input]').setInputFiles([
-			{ ...longTone, name: 'first.wav' }, { ...longTone, name: 'second.wav' },
+			first, { ...first, name: 'second.wav' },
 		]);
 		const dialog = editor.getByRole('dialog', { name: 'Importing audio', exact: true });
 		const progress = dialog.getByRole('progressbar', { name: 'Importing audio' });
