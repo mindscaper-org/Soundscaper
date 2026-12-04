@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { normalizeDesktopAudioStreamCommand, audioStreamRecord, audioStreamInteger,
+import { normalizeDesktopAudioStreamCommand, audioStreamRecord, audioStreamInteger, audioStreamOperationId,
 	DESKTOP_AUDIO_STREAM_MAXIMUM_PACKET_FRAMES, DESKTOP_AUDIO_STREAM_MAXIMUM_PACKET_BYTES,
 	type DesktopAudioStreamCommand, type DesktopAudioStreamPlan } from '../../../desktop/desktop-audio-stream-contract.ts';
+import { raceAbortablePromise } from '../foundation/abort-race.ts';
 import { registerRangeBackedAudioExport } from './file-backed-audio-export.ts';
 import { inspectWavBlobPcm, streamWavBlobPcm } from './wav-import.js';
 import type { WavPcmDescriptor } from './wav-pcm-chunk-reader.ts';
@@ -57,13 +58,20 @@ export async function encodeDesktopAudioStreamFile(requestValue: DesktopAudioStr
 	const request = { ...requestValue, settings: { ...requestValue.settings,
 		...embeddedChapterEncodingFields(requestValue.plan.tuple.format, requestValue.settings.embeddedChapters, requestValue.plan.tuple.sampleRate) } };
 	assertFfmpegOutputReady(request.settings);
-	const begun = audioStreamRecord(await bridge(normalizeDesktopAudioStreamCommand({ type: 'begin', plan: request.plan })), ['operationId']);
-	const operationId = String(begun.operationId);
+	const beginning = Promise.resolve(bridge(normalizeDesktopAudioStreamCommand({ type: 'begin', plan: request.plan })))
+		.then(value => audioStreamOperationId(audioStreamRecord(value, ['operationId']).operationId));
+	const deleteScratch = async (id: string): Promise<void> => { await bridge({ type: 'delete', operationId: id }); };
+	let operationId: string;
+	try { operationId = await raceAbortablePromise(beginning, request.settings.signal); }
+	catch (error) {
+		if (request.settings.signal?.aborted) void beginning.then(deleteScratch).catch(() => undefined);
+		throw error;
+	}
 	let released = false;
 	let cleaning: Promise<void> | null = null;
 	const cleanup = (): Promise<void> => {
 		if (cleaning) return cleaning; released = true;
-		cleaning = Promise.resolve().then(async () => { await bridge(normalizeDesktopAudioStreamCommand({ type: 'delete', operationId })); })
+		cleaning = Promise.resolve().then(() => deleteScratch(operationId))
 			.catch((error: unknown) => { cleaning = null; throw error; });
 		return cleaning;
 	};

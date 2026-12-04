@@ -48,6 +48,35 @@ test('desktop encoder refuses truncated codec output and deletes owned native sp
 	assert.equal(deletes, 1);
 });
 
+test('cancelling while native scratch opens returns promptly and releases a late lease', async () => {
+	const controller = new AbortController();
+	const cancelled = new DOMException('Export cancelled', 'AbortError');
+	let grant: (value: { operationId: string }) => void = () => undefined;
+	const lease = new Promise<{ operationId: string }>(resolve => { grant = resolve; });
+	let acknowledgeDelete: () => void = () => undefined;
+	const deleted = new Promise<void>(resolve => { acknowledgeDelete = resolve; });
+	const exporting = encodeDesktopAudioStreamFile({ file,
+		plan: { schemaVersion: 1, frameCount: frames, maximumOutputBytes: encoded.length,
+			tuple: { operation: 'audio-encode', format: 'mp2', sampleRate: 48_000, channelCount: 2, settings: { bitrateKbps: 192 } } },
+		channelMapping: 'preserve', extension: '.mp2', mimeType: 'audio/mpeg', settings: { signal: controller.signal },
+	}, command => {
+		if (command.type === 'begin') return lease;
+		assert.equal(command.type, 'delete');
+		assert.equal(command.operationId, operationId);
+		acknowledgeDelete();
+		return true;
+	});
+	const observed = assert.rejects(exporting, cancelled);
+	controller.abort(cancelled);
+	const settledBeforeLease = await Promise.race([
+		observed.then(() => true), new Promise<false>(resolve => { setImmediate(() => resolve(false)); }),
+	]);
+	grant({ operationId });
+	await observed;
+	await deleted;
+	assert.equal(settledBeforeLease, true);
+});
+
 test('desktop streaming asks from final output metadata before reading it and deletes rejected output', async () => {
 	for (const accept of [true, false]) {
 		let warnings = 0; let reads = 0; let deletes = 0;
