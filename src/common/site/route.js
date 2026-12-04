@@ -48,7 +48,7 @@ export function resolveWebRoute(pathname, builtProductId = BUILT_PRODUCT_ID) {
 export async function resolveApplicationRoute(scope = globalThis) {
 	const desktop = scope.scapeDesktop?.v1;
 	if (desktop) {
-		const environment = await desktop.getEnvironment();
+		const environment = await desktop.getEnvironment().catch(() => undefined);
 		return createRoute(BUILT_PRODUCT_ID, environment?.locale, true, true);
 	}
 	if (isTransferRoutePath(scope.location?.pathname)) return mountTransferDocument(scope);

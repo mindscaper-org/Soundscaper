@@ -57,6 +57,13 @@ test('the built product decides the desktop route', async () => {
 	});
 });
 
+test('a failed desktop locale query still opens the editor with the bundled language', async () => {
+	const route = await resolveApplicationRoute({
+		scapeDesktop: { v1: { getEnvironment: async () => { throw new Error('Desktop settings are unavailable'); } } },
+	});
+	assert.deepEqual(route, { productId: 'soundscaper', locale: 'en', direction: 'ltr', embedded: true, desktop: true });
+});
+
 test('the web route resolves through the built product', async () => {
 	const route = await resolveApplicationRoute({ location: { pathname: '/framescaper/embed/de/' } });
 	assert.deepEqual(route, {
