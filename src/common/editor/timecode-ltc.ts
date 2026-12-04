@@ -1,20 +1,27 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { timecodeFromFrames, timecodeRate, timecodeToFrames, type TimecodeRate } from './timecode-sync-format.ts';
+import { instantiateLtc } from './ltc/runtime.ts';
+export { LtcDecoder, type LtcReading } from './ltc/decoder.ts';
 
 // SMPTE ST 12-1, tables 2, 3 and 5. Bits are stored in transmission order.
 const SYNC = [0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1];
 const DIGITS = [[0, 4], [8, 2], [16, 4], [24, 3], [32, 4], [40, 3], [48, 4], [56, 2]];
 
-export function encodeLtcFrame(frame: number, rate: TimecodeRate): Uint8Array {
-	const fields = timecodeFromFrames(frame, rate);
-	const values = [fields.frames, fields.seconds, fields.minutes, fields.hours].flatMap(value => [value % 10, Math.floor(value / 10)]);
+let wireEncoder: ReturnType<typeof instantiateLtc> | undefined;
+
+export function encodeLtcFrame(frame: number, rate: TimecodeRate, module?: WebAssembly.Module): Uint8Array {
+	const { hours, minutes, seconds, frames } = timecodeFromFrames(frame, rate);
+	wireEncoder ??= instantiateLtc(module);
+	const word = wireEncoder.scltc_pack(hours << 24 | minutes << 16 | seconds << 8 | frames,
+		rate === '25' ? 1 : rate === '24' ? 3 : 0, Number(rate === '29.97df'));
 	const bits = new Uint8Array(80);
-	DIGITS.forEach(([start, width], index) => {
-		for (let bit = 0; bit < width; bit += 1) bits[start + bit] = (values[index] >> bit) & 1;
-	});
-	bits[10] = rate === '29.97df' ? 1 : 0;
+	const view = new DataView(new ArrayBuffer(8));
+	view.setBigUint64(0, word, true);
+	for (let byte = 0; byte < 8; byte++) {
+		const value = view.getUint8(byte);
+		for (let bit = 0; bit < 8; bit++) bits[byte * 8 + bit] = (value >> bit) & 1;
+	}
 	bits.set(SYNC, 64);
-	bits[rate === '25' ? 59 : 27] = bits.reduce((parity, bit) => parity ^ bit, 0);
 	return bits;
 }
 
@@ -40,7 +47,8 @@ export class LtcEncoder {
 	private previousHalf = -1;
 	private polarity = 0.25;
 	private bits: Uint8Array = new Uint8Array(80);
-	constructor(private readonly sampleRate: number, private readonly rate: TimecodeRate, private readonly speed = 1) {}
+	constructor(private readonly sampleRate: number, private readonly rate: TimecodeRate, private readonly speed = 1,
+		private readonly module?: WebAssembly.Module) {}
 	seek(frame: number, offsetSamples = 0): void {
 		this.origin = frame; this.sample = offsetSamples; this.previousHalf = -1; this.polarity = 0.25;
 	}
@@ -49,59 +57,11 @@ export class LtcEncoder {
 		for (let index = 0; index < output.length; index += 1) {
 			const half = Math.floor(this.sample++ * halfBitsPerSample);
 			if (half !== this.previousHalf) {
-				if (half % 160 === 0 || this.previousHalf < 0) this.bits = encodeLtcFrame(this.origin + Math.floor(half / 160), this.rate);
+				if (half % 160 === 0 || this.previousHalf < 0) this.bits = encodeLtcFrame(this.origin + Math.floor(half / 160), this.rate, this.module);
 				if (half % 2 === 0 || this.bits[Math.floor(half / 2) % 80]) this.polarity = -this.polarity;
 				this.previousHalf = half;
 			}
 			output[index] = this.polarity;
 		}
-	}
-}
-
-export interface LtcReading { readonly frame: number; readonly direction: -1 | 1; readonly sample: number }
-
-/** Schmitt edge detector and biphase decoder, retaining only one 80-bit window. */
-export class LtcDecoder {
-	private sample = 0;
-	private lastEdge = -1;
-	private polarity = 0;
-	private short = false;
-	private count = 0;
-	private bits = new Uint8Array(80);
-	private halfPeriod: number;
-	constructor(sampleRate: number, private readonly rate: TimecodeRate) {
-		this.halfPeriod = sampleRate / (timecodeRate(rate) * 160);
-	}
-	push(input: Float32Array): LtcReading[] {
-		const readings: LtcReading[] = [];
-		for (const amplitude of input) {
-			const sample = this.sample++;
-			const polarity = amplitude > 0.005 ? 1 : amplitude < -0.005 ? -1 : this.polarity;
-			if (!polarity || polarity === this.polarity) continue;
-			this.polarity = polarity;
-			const duration = sample - this.lastEdge;
-			const hadEdge = this.lastEdge >= 0;
-			this.lastEdge = sample;
-			if (!hadEdge) continue;
-			if (duration < this.halfPeriod * 0.5 || duration > this.halfPeriod * 2.6) {
-				this.short = false; this.count = 0; continue;
-			}
-			let bit: number;
-			if (duration < this.halfPeriod * 1.5) {
-				this.short = !this.short;
-				if (this.short) continue;
-				bit = 1;
-			} else { this.short = false; bit = 0; }
-			this.bits.copyWithin(0, 1); this.bits[79] = bit;
-			this.count = Math.min(80, this.count + 1);
-			if (this.count !== 80) continue;
-			let frame = decodeLtcFrame(this.bits, this.rate);
-			if (frame !== null) { readings.push({ frame, direction: 1, sample }); continue; }
-			if (SYNC.every((value, index) => this.bits[15 - index] === value)) {
-				frame = decodeLtcFrame(this.bits.slice().reverse(), this.rate);
-				if (frame !== null) readings.push({ frame, direction: -1, sample });
-			}
-		}
-		return readings;
 	}
 }

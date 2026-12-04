@@ -1,0 +1,21 @@
+{
+	"schemaVersion": 1,
+	"library": "libltc",
+	"version": "1.3.2",
+	"license": "LGPL-3.0-or-later",
+	"archiveUrl": "https://codeload.github.com/x42/libltc/tar.gz/refs/tags/v1.3.2",
+	"archiveSha256": "78ba31f784792b60be8ff407286f609f0c139b4fe885c714a9c4b580226fe0c8",
+	"toolchain": "emscripten/emsdk@sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5b2e68834c14dc1ba2b2962e125cc",
+	"localFiles": {
+		"LICENSES/libltc/COPYING": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
+		"LICENSES/libltc/GPL-3.0.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+		"LICENSES/libltc/README.md": "6140002cefd6c78b5cf36e9376371ccf8b3545a7f93c74248c84f3fe769ea17d",
+		"LICENSES/libltc/libltc-1.3.2-source.zip": "abe5694c61f94c5412d3e09b50ad9717416948799d7667919046815dd5cc03cf",
+		"src/common/editor/ltc/native/build.sh": "8453bc0f6e3cf0b5ddaba3e1ba1be8f2336f736bbbdcde6e4bf87d4ba6543f9e",
+		"src/common/editor/ltc/native/ltc-adapter.c": "c6663405d3acf60945a549333e73444ad8389b2c69aa5068455a355dcd929ab7"
+	},
+	"wasm": {
+		"byteLength": 7232,
+		"sha256": "13ac5ed11c04499f5227927b48cb2210f8424c0ae26ded5235976a91a34802f1"
+	}
+}

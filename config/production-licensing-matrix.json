@@ -546,6 +546,17 @@
 			"evidence": ["src/common/editor/sample-rate/native/source-manifest.json", "LICENSES/libsamplerate/COPYING", "scripts/audit-sample-rate-wasm.mjs", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
+			"id": "libltc-1-3-2-timecode-wasm",
+			"status": "documented",
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
+			"upstream": "libltc 1.3.2",
+			"license": "LGPL-3.0-or-later",
+			"byteLength": 7232,
+			"sha256": "13ac5ed11c04499f5227927b48cb2210f8424c0ae26ded5235976a91a34802f1",
+			"providerRole": "linear-timecode-frame-packing-and-audio-decode",
+			"evidence": ["src/common/editor/ltc/native/source-manifest.json", "LICENSES/libltc/libltc-1.3.2-source.zip", "scripts/audit-ltc-wasm.mjs", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
 			"id": "libogg-1-3-6-export-metadata-wasm",
 			"status": "documented",
 			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
