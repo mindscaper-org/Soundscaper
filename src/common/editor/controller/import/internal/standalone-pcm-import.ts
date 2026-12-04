@@ -2,6 +2,7 @@
 
 import { inspectAiffBlobPcm } from '../../../aiff-pcm-chunk-reader.ts';
 import type { SndfilePcmImport } from '../../../sndfile-pcm-input.ts';
+import { raceAbortablePromise } from '../../../../foundation/abort-race.ts';
 import { maintainedAiffMimeType } from './aiff-file-identity.ts';
 
 export async function prepareStandalonePcm(
@@ -23,7 +24,7 @@ export async function prepareStandalonePcm(
 		const geometry = descriptor as Partial<SndfilePcmImport>;
 		if (decoder.sampleRate === geometry.sampleRate && decoder.channelCount === geometry.channelCount
 			&& decoder.frameCount === geometry.frameCount) return { descriptor, decoder };
-		await decoder.dispose();
+		await disposeStandalonePcm(decoder, signal);
 		return { descriptor, decoder: null };
 	}
 	try {
@@ -33,7 +34,22 @@ export async function prepareStandalonePcm(
 			return { descriptor: markers ? { ...decoder, markers: markers.markers, metadataWarnings: markers.metadataWarnings } : decoder, decoder };
 		}
 		return { descriptor: decoder, decoder };
-	} catch (error) { await decoder.dispose(); throw error; }
+	} catch (error) { return await discardFailedStandalonePcm(decoder, error, signal); }
+}
+
+export async function disposeStandalonePcm(decoder: SndfilePcmImport, signal?: AbortSignal): Promise<void> {
+	await raceAbortablePromise(decoder.dispose(), signal);
+}
+
+export async function discardFailedStandalonePcm(decoder: SndfilePcmImport | null, error: unknown,
+	signal?: AbortSignal): Promise<never> {
+	if (!decoder) throw error;
+	const [cleanup] = await Promise.allSettled([disposeStandalonePcm(decoder, signal)]);
+	if (cleanup?.status === 'rejected' && !signal?.aborted
+		&& cleanup.reason !== error && !(error instanceof AggregateError && error.errors.includes(cleanup.reason))) {
+		throw new AggregateError([error, cleanup.reason], 'The audio import and PCM cleanup failed.', { cause: error });
+	}
+	throw error;
 }
 
 function openSndfile(file: unknown, runtime: unknown, signal?: AbortSignal): Promise<SndfilePcmImport | null> {

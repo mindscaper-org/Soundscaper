@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { isRexImportFileName } from '../../../import-file-extensions.ts';
+import { isRexImportFile } from '../../../import-file-extensions.ts';
 import { isDesktopMainAudioCodecRuntime } from '../../../desktop-main-audio-codec-runtime-marker.ts';
 import { publishedCopyFor } from '../../shared/presentation-localization.ts'; import { inspectWavContainerSignature, inspectWavForImport } from './wav-import-routing.ts'; import { createLocalizedError, setLocalizedStatus } from '../../../../i18n/presentation-message.ts'; import { publishImportCompletionStatus, publishImportFailureStatus, type LocalizedImportFailure, type LocalizedImportNotice } from './import-status-localization.ts';
 import { loadImportAdmissionExecution } from './import-admission-loader.ts'; import { attachExternalMedia } from '../../../desktop-external-media.ts'; import { createDesktopOriginalImportRecorder } from '../../../desktop-overwrite-original.ts';
@@ -24,7 +24,7 @@ import {
 import { createImportResultWithWarnings } from './import-result-warnings.ts';
 import { inspectDecodedAudioSampleRate } from '../../../audio-file-metadata.js';
 import { streamAiffBlobPcm } from '../../../aiff-pcm-chunk-reader.ts';
-import { prepareStandalonePcm } from './standalone-pcm-import.ts';
+import { discardFailedStandalonePcm, prepareStandalonePcm } from './standalone-pcm-import.ts';
 import { createIncrementalPcmImporter } from './incremental-wav-import-service.ts';
 import { persistDecodedAudioImport } from './decoded-audio-import-persistence.ts';
 import { createLegacyAudacityProjectImport } from './legacy-audacity-project-import.ts';
@@ -373,7 +373,7 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 		assertImportProjectCurrent();
 		if (wavDescriptor) admitAudioImportChannelCount(wavDescriptor.channelCount);
 		const wavMetadata = prepareWavImportMetadata(wavDescriptor, attributedImportOptions);
-		if (isRexImportFileName(file.name)) {
+		if (!wavSignature && isRexImportFile(file)) {
 			const { prepareRexAudioImport } = await import('../../../rex/rex-import.ts');
 			const rex = await prepareRexAudioImport(file, attributedImportOptions.signal);
 			try {
@@ -395,7 +395,7 @@ export function createProjectImportServiceRuntime(runtime: ProjectImportRuntime)
 				return await importIncrementalPcm(file, descriptor, metadata.importOptions, metadata, {
 					requireChunkStream: Boolean(descriptor !== wavDescriptor || requireChunkStream || isDesktopMainAudioCodecRuntime(ffmpeg)),
 				}, importOwnership, decoder ?? undefined);
-			} finally { await decoder?.dispose(); }
+			} catch (error) { return await discardFailedStandalonePcm(decoder, error, attributedImportOptions.signal); }
 		}
 		if (wavSignature === 'RF64') throw new Error('The RF64 WAV file could not be inspected incrementally.');
 		const { inspectStreamedAudioImportFile, inspectLegacyAudioImportFormat, scanEncodedAudioMarkers, decodeStandaloneAudioForImport } = await loadImportAdmissionExecution();

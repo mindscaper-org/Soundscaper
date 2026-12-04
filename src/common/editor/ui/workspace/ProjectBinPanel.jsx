@@ -7,7 +7,7 @@ import { ContextMenu } from '@soundscaper/design-system/ContextMenu';
 import { ContextMenuItem } from '@soundscaper/design-system/ContextMenuItem';
 
 import { AUDIO_EDITOR_TRACK_COLORS } from '../../project-audio-factory.js';
-import { LEGACY_AUDIO_IMPORT_FILE_TYPES, REX_AUDIO_IMPORT_FILE_EXTENSIONS } from '../../import-file-extensions.ts';
+import { LEGACY_AUDIO_IMPORT_FILE_TYPES, REX_AUDIO_IMPORT_FILE_EXTENSIONS, SNDFILE_PCM_IMPORT_FILE_EXTENSIONS } from '../../import-file-extensions.ts';
 import { selectAudioEditorEditBlock } from '../edit-blocking.ts';
 import { createFramescaperVideoProxyApplicationMenuItems } from '../framescaper-video-proxy-application-menu.ts';
 import ProjectBinCard from './ProjectBinCard.jsx';
@@ -33,6 +33,7 @@ const AUDIO_EDITOR_AUDIO_FILE_ACCEPT = [
 	'audio/*,video/mp4,video/webm,application/ogg,application/x-ogg,.aac,.aif,.aifc,.aiff,.bw64,.bwf,.dts,.flac,.m4a,.m4v,.mka,.mp2,.mp3,.mp4,.oga,.ogg,.opus,.rf64,.wav,.wave,.wavpack,.webm,.wma,.wv',
 	...Object.keys(LEGACY_AUDIO_IMPORT_FILE_TYPES),
 	...REX_AUDIO_IMPORT_FILE_EXTENSIONS,
+	...SNDFILE_PCM_IMPORT_FILE_EXTENSIONS,
 ].join(',');
 export default function ProjectBinPanel({ controller, snapshot, copy: providedCopy, locale, fileService, run, blocked, confirmFileSizeWarning = /** @type {import('../../controller/shared/file-size-warning.ts').FileSizeWarningConfirmation | undefined} */ (undefined), importRoutedFiles = /** @type {import('./import-workspace-routed-files.ts').ImportFilesToProjectBin | undefined} */ (undefined) }) {
 	const copy = useMemo(() => snapshot.productId === 'framescaper' ? { ...providedCopy, projectBinImport: providedCopy['ui.framescaperInputs.addMedia'] ?? FRAMESCAPER_INPUTS_COPY.addMedia, projectBinDropTitle: providedCopy['ui.framescaperInputs.dropFiles'] ?? FRAMESCAPER_INPUTS_COPY.dropFiles } : providedCopy, [providedCopy, snapshot.productId]);

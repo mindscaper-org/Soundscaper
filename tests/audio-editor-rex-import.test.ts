@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { acceptsFile, mimeTypeForPath } from '../desktop/validation.js';
-import { isImportFileName } from '../src/common/editor/import-file-extensions.ts';
+import { isImportFileName, isRexImportFile } from '../src/common/editor/import-file-extensions.ts';
 import { openRexDecoder } from '../src/common/editor/rex/rex-decoder.ts';
 import { legacyRexFixture } from './helpers/rex-import-fixture.ts';
 
@@ -17,6 +17,12 @@ test('workspace and desktop audio pickers admit ReCycle loops case-insensitively
 		for (const purpose of ['project', 'media', 'audio', 'audio-video']) assert.equal(acceptsFile(purpose, name), true);
 		assert.equal(mimeTypeForPath(name), 'audio/x-rex');
 	}
+});
+
+test('a ReCycle download keeps its decoder when only its MIME type identifies it', async () => {
+	const downloaded = new File([await stereo()], 'download.bin', { type: 'audio/x-rex' });
+	assert.equal(isRexImportFile(downloaded), true);
+	assert.equal(isRexImportFile(new File([downloaded], 'download.bin', { type: 'audio/wav' })), false);
 });
 
 test('legacy REX places packed PCM slices at their authored beat positions', async () => {

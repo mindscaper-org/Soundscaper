@@ -10,6 +10,7 @@ import { admitAudioImportChannelCount } from './audio-import-channel-admission.t
 import type { SndfilePcmImport } from '../../../sndfile-pcm-input.ts';
 import type { EditorProjectToken } from '../../shared/lifecycle.ts';
 import type { AudioImportDerivativeRequest } from './audio-import-derivatives.ts';
+import { disposeStandalonePcm } from './standalone-pcm-import.ts';
 import {
 	createImportedAudioContentIdentityWriter,
 	rollbackImportedAudioContentIdentityWriter,
@@ -108,7 +109,7 @@ export function createIncrementalPcmImporter(runtime: IncrementalPcmImportRuntim
 			const streamPcm = sndfilePcm
 				? async (_file: unknown, settings: Parameters<SndfilePcmImport['stream']>[0]) => {
 					await sndfilePcm.stream(settings);
-					await sndfilePcm.dispose();
+					await disposeStandalonePcm(sndfilePcm, settings.signal);
 				}
 				: descriptor.container === 'compressed-audio'
 				? (_file: unknown, settings: Parameters<SndfilePcmImport['stream']>[0]) => descriptor.stream(settings)

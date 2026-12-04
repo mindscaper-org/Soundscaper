@@ -19,8 +19,9 @@ test('File Import and Save preserve ReCycle audio, clip slice guides and loop te
 	await (await choosing).setFiles([
 		{ name: 'Packed slices.rex', mimeType: 'application/octet-stream', buffer: legacyRexFixture() },
 		{ name: 'Stereo slices.rx2', mimeType: '', buffer: await readFile(new URL('../fixtures/rex/stereo-24.rx2', import.meta.url)) },
+		{ name: 'ReCycle download.bin', mimeType: 'audio/x-rex', buffer: legacyRexFixture() },
 	]);
-	await expect(editor).toHaveAttribute('data-clip-count', '2', { timeout: 30_000 });
+	await expect(editor).toHaveAttribute('data-clip-count', '3', { timeout: 30_000 });
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
 	const monitor = await openSourceMonitor(page, editor, clipByName(editor, 'Stereo slices.rx2'));
 	const waveform = monitor.getByRole('region', { name: 'Source waveform' });
@@ -33,8 +34,8 @@ test('File Import and Save preserve ReCycle audio, clip slice guides and loop te
 	await chooseExportProjectFileAction(page, editor);
 	const archive = unzipSync(await downloadBytes(await saving));
 	const project = JSON.parse(strFromU8(archive['project.json']));
-	expect(project.sources).toHaveLength(2);
-	for (const [name, format, channels] of [['Packed slices.rex', 'rex', 1], ['Stereo slices.rx2', 'rex2', 2]]) {
+	expect(project.sources).toHaveLength(3);
+	for (const [name, format, channels] of [['Packed slices.rex', 'rex', 1], ['Stereo slices.rx2', 'rex2', 2], ['ReCycle download.bin', 'rex', 1]]) {
 		const source = project.sources.find(source => source.name === name);
 		expect(source).toMatchObject({ sampleRate: 8_000, frameCount: 4_000, channelCount: channels, mimeType: 'audio/x-rex',
 			opaqueExtensions: { 'soundscaper.rex-loop': { format, tempoBpm: 120, previewTempoBpm: 120, sliceFrames: [0, 2_000] } },

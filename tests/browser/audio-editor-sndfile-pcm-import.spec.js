@@ -57,3 +57,14 @@ test('File Import decodes WAV and CAF with libsndfile and keeps BW64 on the main
 	}
 	expect(project.timelineAnnotations.map(annotation => annotation.name).sort()).toEqual(['BW64 cue', 'WAV cue']);
 });
+
+test('the Project Bin chooser exposes PCM files even if the operating system reports a generic MIME type', async ({ page }) => {
+	const editor = await bootEditor(page, '/embed/en/');
+	const picker = editor.locator('[data-project-bin-input]');
+	const accepted = (await picker.getAttribute('accept')).split(',');
+	for (const suffix of ['.au', '.caf', '.iff', '.paf', '.sds', '.sf', '.snd', '.sph', '.voc', '.w64']) {
+		expect(accepted).toContain(suffix);
+	}
+	await picker.setInputFiles({ name: 'A field recording.caf', mimeType: 'application/octet-stream', buffer: caf() });
+	await expect(editor.getByRole('listitem', { name: 'Project bin: A field recording' })).toBeVisible();
+});
