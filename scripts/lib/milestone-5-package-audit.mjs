@@ -36,7 +36,7 @@ export const MILESTONE_5_PACKAGE_AUDIT_INPUT_PATHS = Object.freeze({
 
 const TARGET_IDS = Object.freeze(['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']);
 const SOURCE_REVISION = /^(?:[a-f\d]{40}|[a-f\d]{64})$/u;
-const ASSEMBLED_PACKAGE_AUDIT_INPUTS = new WeakSet();
+const ASSEMBLED_PACKAGE_AUDIT_INPUTS = new WeakMap();
 const ASSEMBLED_PACKAGE_AUDITS = new WeakSet();
 const ASSEMBLED_PACKAGE_AUDIT_SOURCE_REVISIONS = new WeakMap();
 
@@ -63,6 +63,7 @@ export function assessMilestone5PackageAudit(inputs, productIdsValue = MILESTONE
 	if (packageContentAudited && payloadsVerified) {
 		validateMilestone5PackagePayloadBinding(
 			inputs.packageAudit, inputs.payloadAudit, MILESTONE_5_PACKAGE_AUDIT_INPUT_PATHS, engineeringScope,
+			ASSEMBLED_PACKAGE_AUDIT_INPUTS.get(inputs)?.[inputs.packageAudit.targetId],
 		);
 	}
 	const result = assessMilestone5PackageAuditResult({
@@ -200,7 +201,7 @@ async function assembleMilestone5PackageAuditScope(options, dependencies) {
 	}
 	verifyMilestone5PackageAuditInputs({ inputs, inputBytes, inputDigests });
 	Object.assign(inputDigests, inputs.sourceAcquisitions.inputDigests, inputs.payloadAudit.inputDigests);
-	ASSEMBLED_PACKAGE_AUDIT_INPUTS.add(inputs);
+	ASSEMBLED_PACKAGE_AUDIT_INPUTS.set(inputs, overlay?.packageManifestDigests ?? null);
 	ASSEMBLED_PACKAGE_AUDIT_SOURCE_REVISIONS.set(
 		inputs, sourceRevisionVerified,
 	);

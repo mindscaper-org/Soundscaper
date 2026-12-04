@@ -832,8 +832,8 @@ jobs:
 
   release-inventory:
     name: Assemble the release inventory
-    # The selected release scope is exact: a product tag assembles ten packages
-    # and five runtime manifests for that product only, plus its Flatpaks.
+    # A product tag assembles the audited installers and runtime manifest from
+    # each of that product's five package targets, plus its Flatpaks.
     # Both channels verify the packages before assembling the release inventory.
     needs: [quality, package, package-linux, flatpak, milestone-5-native-audit-source]
     runs-on: ubuntu-24.04

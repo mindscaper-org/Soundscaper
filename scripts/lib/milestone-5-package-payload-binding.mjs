@@ -8,6 +8,7 @@ import { isSoundscaperOnlyBundledPluginArtifactPath } from '../../desktop/bundle
  * @param {*} payloadAudit
  * @param {*} inputPaths
  * @param {{ payloadProducts: readonly string[] } | null} engineeringScope
+ * @param {{ byteLength: number, sha256: string }} [packageManifestDigest]
  */
 
 export function validateMilestone5PackagePayloadBinding(
@@ -15,9 +16,12 @@ export function validateMilestone5PackagePayloadBinding(
 	payloadAudit,
 	inputPaths,
 	engineeringScope = null,
+	packageManifestDigest,
 ) {
 	const targetId = packageAudit.targetId;
 	const runtime = packageAudit.runtimeManifest.value;
+	const professionalManifestDescriptor = packageManifestDigest
+		?? payloadAudit.inputDigests[inputPaths.soundscaperProfessionalPayload];
 	if (engineeringScope?.payloadProducts?.includes('soundscaper') !== false) {
 		const nativeManifest = payloadAudit.manifests.nativeAddon;
 		const nativeTarget = exactTarget(nativeManifest, targetId, 'native addon');
@@ -40,9 +44,6 @@ export function validateMilestone5PackagePayloadBinding(
 		const professionalManifest = payloadAudit.manifests.soundscaperProfessional;
 		const professionalTarget = exactTarget(professionalManifest, targetId, 'professional native addon');
 		const professional = runtime.soundscaperProfessionalNative;
-		const professionalManifestDescriptor = payloadAudit.inputDigests[
-			inputPaths.soundscaperProfessionalPayload
-		];
 		assert(professional?.payloadManifest?.id === professionalManifest.id
 			&& professional.payloadManifest.byteLength === professionalManifestDescriptor?.byteLength
 			&& professional.payloadManifest.sha256 === professionalManifestDescriptor?.sha256,
@@ -66,7 +67,7 @@ export function validateMilestone5PackagePayloadBinding(
 	if (runtime.soundscaperProfessionalNative != null || engineeringScope?.payloadProducts.includes('soundscaper-professional')) {
 		assert(runtime.soundscaperProfessionalNative != null,
 			'Milestone 5 Framescaper package is missing the professional native peer.');
-		bindFramescaperProfessionalPeer(runtime.soundscaperProfessionalNative, payloadAudit, inputPaths, targetId);
+		bindFramescaperProfessionalPeer(runtime.soundscaperProfessionalNative, payloadAudit, professionalManifestDescriptor, targetId);
 	}
 	assert(runtime.framescaperNativeHosts?.target === targetId,
 		'Milestone 5 Framescaper package native-host target is inconsistent.');
@@ -86,10 +87,9 @@ export function validateMilestone5PackagePayloadBinding(
 	}
 }
 
-function bindFramescaperProfessionalPeer(professional, payloadAudit, inputPaths, targetId) {
+function bindFramescaperProfessionalPeer(professional, payloadAudit, descriptor, targetId) {
 	const manifest = payloadAudit.manifests.soundscaperProfessional;
 	const target = exactTarget(manifest, targetId, 'professional audio plug-in host');
-	const descriptor = payloadAudit.inputDigests[inputPaths.soundscaperProfessionalPayload];
 	const isolation = target.isolation === null ? null : {
 		...target.isolation,
 		runtimeClosure: target.isolation.runtimeClosure.filter(({ path }) => !isSoundscaperOnlyBundledPluginArtifactPath(path)),

@@ -36,9 +36,11 @@ export async function authenticateProfessionalNativeBuildOverlay({ repositoryRoo
 	assertSoundscaperProfessionalNativeBuildSourceRevision(repositoryRoot, sourceRevision);
 	const results = await verifiedResults(resultsRoot);
 	const templateBytes = gitBlob(repositoryRoot, sourceRevision, MANIFEST_PATH);
-	const expected = JSON.parse(String(templateBytes));
+	const template = JSON.parse(String(templateBytes));
+	const expected = { ...template, targets: [...template.targets] };
 	const sources = JSON.parse(String(gitBlob(repositoryRoot, sourceRevision, SOURCES_PATH)));
 	const generatedPaths = new Set([MANIFEST_PATH]);
+	const packageManifestDigests = Object.create(null);
 	for (const result of results) {
 		if (result.receipt.sourceRevision !== sourceRevision) throw new Error('A native build overlay receipt has another source revision.');
 		const target = result.receipt.target;
@@ -52,6 +54,9 @@ export async function authenticateProfessionalNativeBuildOverlay({ repositoryRoo
 		expected.targets[index] = stagedManifestRow(result.receipt, prefix, {
 			path: receiptPath, byteLength: result.receiptBytes.byteLength, sha256: result.receiptSha256,
 		});
+		// Packaging starts from the committed template and stages only this target.
+		const packageManifest = canonicalJson({ ...template, targets: template.targets.with(index, expected.targets[index]) });
+		packageManifestDigests[target] = Object.freeze({ byteLength: packageManifest.byteLength, sha256: sha256(packageManifest) });
 		await verifyStagedBuildResultDirectory(resolve(repositoryRoot, prefix), result);
 		const expectedFiles = [STAGED_BUILD_RESULT_RECEIPT_NAME,
 			...buildResultDescriptors(result.receipt).map(({ path }) => path.slice('payload/'.length))].sort();
@@ -65,6 +70,7 @@ export async function authenticateProfessionalNativeBuildOverlay({ repositoryRoo
 	assertGeneratedWorktree(repositoryRoot, generatedPaths);
 	return {
 		manifestBytes,
+		packageManifestDigests: Object.freeze(packageManifestDigests),
 		sourceBinding: Object.freeze({ status: 'verified-head-native-build-overlay', sourceRevision,
 			buildResultOverlay: Object.freeze({ manifestPath: MANIFEST_PATH,
 				committedManifestSha256: sha256(templateBytes), manifestSha256: sha256(manifestBytes),

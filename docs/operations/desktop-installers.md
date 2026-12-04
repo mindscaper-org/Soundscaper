@@ -133,7 +133,9 @@ Desktop preview audits each installer on its build runner. Release inventory
 assembly uses the same download for verification and gathering the release
 files. Nightlies check every installer and runtime manifest against the target
 audit's SHA-256 and byte length. Tagged previews independently extract and audit
-the downloaded installers before assembling the release inventory.
+the downloaded installers before assembling the release inventory. The tag audit
+verifies all downloaded native build receipts and reconstructs the exact
+single-target native manifest that each installer recorded at packaging time.
 
 Portable script and package-plan tests do not establish that native installers
 or online package-manager bootstraps work on a particular user's machine.

@@ -25,6 +25,20 @@ test('Soundscaper package audit binds the native payload closure', () => {
 	), /professional native target/iu);
 });
 
+test('tagged re-audits bind the installer to its exact single-target native manifest', () => {
+	const { packageAudit, payloadAudit } = soundscaperFixture();
+	const runtime = packageAudit.runtimeManifest.value.soundscaperProfessionalNative;
+	const packagePin = { byteLength: runtime.payloadManifest.byteLength, sha256: runtime.payloadManifest.sha256 };
+	payloadAudit.inputDigests[INPUT_PATHS.soundscaperProfessionalPayload] = { byteLength: 22, sha256: 'b'.repeat(64) };
+	const validate = () => validateMilestone5PackagePayloadBinding(packageAudit, payloadAudit, INPUT_PATHS, null, packagePin);
+	assert.doesNotThrow(validate);
+	runtime.payloadManifest.sha256 = 'b'.repeat(64);
+	assert.throws(validate, /professional native manifest pin/u);
+	runtime.payloadManifest.sha256 = packagePin.sha256;
+	runtime.payload.sha256 = 'c'.repeat(64);
+	assert.throws(validate, /professional native target/u);
+});
+
 test('Framescaper package audit binds media, OpenFX and isolation payload closures', () => {
 	const fixture = framescaperFixture();
 	assert.doesNotThrow(() => validateMilestone5PackagePayloadBinding(

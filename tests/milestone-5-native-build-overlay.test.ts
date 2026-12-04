@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -87,6 +88,19 @@ test('CI native overlays bind exact HEAD receipts and allow only generated manif
 	await writeFile(join(repositoryRoot, MANIFEST), JSON.stringify(changed));
 	await assert.rejects(authenticate(), /exact generated/u);
 	await writeFile(join(repositoryRoot, MANIFEST), generated);
+
+	const armResult = join(resultsRoot, 'soundscaper-professional-native-build-result-linux-arm64');
+	await createCandidate(root, armResult, sourceRevision, 'linux-arm64');
+	await stageSoundscaperProfessionalNativeBuildResult({ buildResultRoot: armResult, repositoryRoot });
+	const aggregate = await authenticate();
+	assert.deepEqual(aggregate.packageManifestDigests['linux-x64'], {
+		byteLength: generated.byteLength, sha256: createHash('sha256').update(generated).digest('hex'),
+	});
+	assert.notEqual(aggregate.packageManifestDigests['linux-x64'].sha256,
+		aggregate.sourceBinding.buildResultOverlay.manifestSha256);
+	assert.notEqual(aggregate.packageManifestDigests['linux-x64'].sha256,
+		aggregate.packageManifestDigests['linux-arm64'].sha256);
+
 	const stagedRoot = join(repositoryRoot, 'native/soundscaper-professional-host/prebuilt/linux-x64');
 	await writeFile(join(stagedRoot, 'ambient.so'), 'foreign');
 	await assert.rejects(authenticate(), /inventory/u);
@@ -97,14 +111,16 @@ test('CI native overlays bind exact HEAD receipts and allow only generated manif
 	await assert.rejects(authenticateProfessionalNativeBuildOverlay({ repositoryRoot, sourceRevision: 'f'.repeat(40), resultsRoot }), /revision/u);
 });
 
-async function createCandidate(root: string, resultRoot: string, sourceRevision: string) {
-	const professionalInstallRoot = join(root, 'professional');
-	const isolationInstallRoot = join(root, 'isolation');
+async function createCandidate(root: string, resultRoot: string, sourceRevision: string,
+	target: 'linux-x64' | 'linux-arm64' = 'linux-x64') {
+	const arm = target === 'linux-arm64';
+	const professionalInstallRoot = join(root, target, 'professional');
+	const isolationInstallRoot = join(root, target, 'isolation');
 	for (const [path, bytes] of [
 		[join(professionalInstallRoot, 'soundscaper_professional.node'), 'addon'],
 		[join(professionalInstallRoot, 'soundscaper_professional_peer'), 'peer'],
 		[join(professionalInstallRoot, 'soundscaper_delivery_fs'), 'delivery'],
-		...bundledNativePlugins('linux-x64')
+		...bundledNativePlugins(target)
 			.map(plugin => [join(professionalInstallRoot, 'runtime', plugin.binaryPath), plugin.id] as const),
 		[join(professionalInstallRoot, 'runtime', BUNDLED_ORBITAMP_FACTORY_PATH, 'sets/OrbitAmp.txt'), 'factory-set'],
 		[join(professionalInstallRoot, 'runtime/instrument-data/surge-xt/wavetables/Fixture.wt'), 'factory-table'],
@@ -117,14 +133,14 @@ async function createCandidate(root: string, resultRoot: string, sourceRevision:
 	}
 	const identity = {
 		cmakeVersion: '4.2.1', generator: 'Ninja', generatorPlatform: '', systemName: 'Linux',
-		systemProcessor: 'x86_64', osxArchitectures: '',
+		systemProcessor: arm ? 'aarch64' : 'x86_64', osxArchitectures: '',
 		cCompiler: { id: 'Clang', version: '19.1.0' }, cxxCompiler: { id: 'Clang', version: '19.1.0' },
 	};
 	const toolchainReceipt = createSoundscaperProfessionalNativeToolchainReceipt({
-		target: 'linux-x64', professional: identity, isolation: identity, osAudioCodec: null,
+		target, professional: identity, isolation: identity, osAudioCodec: null,
 	});
 	await createSoundscaperProfessionalNativeBuildResult({
-		target: 'linux-x64', professionalInstallRoot, isolationInstallRoot, runtimeRoot: null,
+		target, professionalInstallRoot, isolationInstallRoot, runtimeRoot: null,
 		buildResultRoot: resultRoot, sourceRevision, buildPlanSha256: 'a'.repeat(64),
 		toolchainReceipt, toolchainIdentity: soundscaperProfessionalNativeToolchainIdentity(toolchainReceipt),
 		sourceAuthentication: { schemaVersion: 1, status: 'authenticated', sources: sourceRegister.sources
@@ -132,15 +148,15 @@ async function createCandidate(root: string, resultRoot: string, sourceRevision:
 			.map((source) => ({ id: source.id, authenticationStatus: 'authenticated',
 				archiveEvidence: { byteLength: source.archive.byteLength, sha256: source.archive.sha256 },
 				extractedTreeEvidence: source.extractedTree })) },
-		buildSelfTests: soundscaperProfessionalNativeBuildSelfTestsFixture('linux-x64'),
+		buildSelfTests: soundscaperProfessionalNativeBuildSelfTestsFixture(target),
 		packagedAppAuthority: { schemaVersion: 1, kind: 'soundscaper-professional-packaged-electron-authority',
-			target: 'linux-x64', sourceRevision, contentManifest: {
+			target, sourceRevision, contentManifest: {
 				path: 'package/resources/milestone-5-package-content.json', byteLength: 1,
 				sha256: '5'.repeat(64), closureSha256: '6'.repeat(64),
 			}, executable: { path: 'package/Soundscaper', byteLength: 1, sha256: '7'.repeat(64) },
 			rootFileCount: 2, rootTotalBytes: 2, rootClosureSha256: '8'.repeat(64) },
-		inspectDependencies: ({ path }: { path: string }) => ({ architecture: { schemaVersion: 1, target: 'linux-x64', architecture: 'x64',
-			format: 'elf64-le', machine: 'EM_X86_64' }, imports: [],
+		inspectDependencies: ({ path }: { path: string }) => ({ architecture: { schemaVersion: 1, target,
+			architecture: arm ? 'arm64' : 'x64', format: 'elf64-le', machine: arm ? 'EM_AARCH64' : 'EM_X86_64' }, imports: [],
 			rpaths: path.includes('soundscaper_professional_peer') ? ['$ORIGIN/runtime'] : [] }),
 		runSelfTest: ({ expectedStatus }: { expectedStatus: number }) => ({ status: expectedStatus, stdout: 'passed', stderr: '' }),
 	});
