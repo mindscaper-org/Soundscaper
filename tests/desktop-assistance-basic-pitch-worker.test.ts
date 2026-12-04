@@ -35,7 +35,7 @@ function predictions() {
 	return { [outputNames[0]!]: tensor(onsets, [1, 172, 88]), [outputNames[1]!]: tensor(notes, [1, 172, 88]),
 		[outputNames[2]!]: tensor(new Float32Array(172 * 264), [1, 172, 264]) };
 }
-async function fixture(context: TestContext, sampleCount = 22_050) {
+async function fixture(context: TestContext, sampleCount = 22_050, mediaType = 'application/vnd.soundscaper.midi-notes+json') {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-basic-pitch-'));
 	context.after(() => rm(root, { recursive: true, force: true }));
 	const input = join(root, 'audio.wav'), output = join(root, 'notes.json'), model = join(root, 'nmp.onnx');
@@ -50,7 +50,7 @@ async function fixture(context: TestContext, sampleCount = 22_050) {
 		inputs: [{ path: input, claim: { claimVersion: 1, claimId: '2'.repeat(40), jobId, role: 'audio', mediaType: 'audio/wav', byteLength: wave.byteLength, sha256: sha(wave) } }],
 		models: [{ modelId: 'basic-pitch', version: '1.0.0', artifactRole: 'nmp', path: model, byteLength: bytes.length, sha256: sha(bytes) }],
 		outputs: [{ path: output, reservation: { claimVersion: 1, claimId: '3'.repeat(40), jobId, role: 'midi-notes',
-			mediaType: 'application/vnd.soundscaper.midi-notes+json', maximumByteLength: 8 * 1024 ** 2 } }],
+			mediaType, maximumByteLength: 8 * 1024 ** 2 } }],
 	});
 	const job = { protocolVersion: 1 as const, jobId, familyId: 'onnxruntime-node' as const, task: 'music-transcription' as const,
 		maximumRssBytes: 1024 ** 3, maximumDurationMs: 60_000, grant,
@@ -84,6 +84,14 @@ test('a corrupt Basic Pitch tensor is rejected without publishing an output', as
 	await assert.rejects(() => runAssistanceRuntimeFamilyWorkerJobV1({ job: value.job,
 		execute: createAssistanceBasicPitchWorkerAdapterV1(async () => module) }), /tensor/iu);
 	assert.equal((await readFile(value.output)).length, 0);
+});
+
+test('Basic Pitch publishes into the generic JSON reservation made by Advanced Local Processing', async context => {
+	const value = await fixture(context, 22_050, 'application/json');
+	await runAssistanceRuntimeFamilyWorkerJobV1({ job: value.job,
+		execute: createAssistanceBasicPitchWorkerAdapterV1(async () => runtime(async () => predictions())) });
+	const result = JSON.parse(await readFile(value.output, 'utf8')) as { notes: readonly unknown[] };
+	assert.equal(result.notes.length, 3);
 });
 
 test('Basic Pitch dispatch preserves the authenticated GPU preference on every desktop target', async context => {
