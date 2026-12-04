@@ -233,7 +233,7 @@ jobs:
         uses: ./.github/actions/verified-node-dependencies
         with:
           scope: desktop-native
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8a5461e7c # v8.0.1
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: ${{ needs.build-macos.outputs.handoff-name }}
           path: ${{ runner.temp }}/macos-native-transfer

@@ -39,7 +39,9 @@ test('reusable professional-native workflow produces five verified build results
 	assert.match(source, /kernel\.apparmor_restrict_unprivileged_userns=0/u);
 	assert.match(source, /Install authenticated CMake for the Ubuntu 22\.04 baseline\n\s+if: matrix\.target == 'linux-x64'\n\s+run: bash scripts\/ci-install-professional-cmake\.sh/u);
 	assert.match(source, /Allow unprivileged user namespaces for the native isolation launcher\n\s+if: matrix\.target == 'linux-arm64'/u);
-	assert.doesNotMatch(`${source}\n${harness}`, /uses:\s+actions\/[a-z-]+@v\d+/u);
+	for (const [, ref] of `${source}\n${harness}`.matchAll(/uses:\s+actions\/[a-z-]+@(\S+)/gu)) {
+		assert.match(ref, /^[a-f\d]{40}$/u);
+	}
 });
 
 test('Windows checks the GPU CMake recipes before the expensive desktop harness build', async () => {
