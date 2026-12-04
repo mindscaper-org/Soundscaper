@@ -25,7 +25,7 @@ import {
 	VIDEO_TIMING_ASSET_MAXIMUM_TIMESCALE,
 } from './video-timing-asset-reference.ts';
 import type { VideoTimingProbePort, VideoTimingProbeResult } from './video-timing-probe.ts';
-import type { VideoSourceCharacteristics } from './video-source-characteristics.ts';
+import { createUnreportedVideoSourceCharacteristics, type VideoSourceCharacteristics } from './video-source-characteristics.ts';
 
 const ISOBMFF_BRANDS = new Set(['ftyp', 'styp', 'moov', 'mdat', 'free', 'skip', 'wide']);
 const MATROSKA_MAGIC = Object.freeze([0x1a, 0x45, 0xdf, 0xa3]);
@@ -34,6 +34,7 @@ const MAXIMUM_EDIT_INSPECTION_BYTES = 256 * 1024;
 
 interface ContainerVideoTiming extends VideoTimingProbeResult {
 	readonly hasDeclaredPictureTiming: boolean;
+	readonly hasTimecodeTrack: boolean;
 	readonly characteristics: VideoSourceCharacteristics;
 }
 
@@ -66,6 +67,10 @@ export async function demuxVideoTiming(
 	}
 	const characteristics = await readContainerVideoSourceCharacteristics(input, {
 		...(options.signal ? { signal: options.signal } : {}),
+	}).catch(() => {
+		options.signal?.throwIfAborted();
+		// The separate metadata reader does not own the verified presentation index.
+		return createUnreportedVideoSourceCharacteristics();
 	});
 	return timingResult(track, characteristics);
 }
@@ -142,6 +147,7 @@ function timingResult(
 		presentationTicks: track.presentationTicks,
 		finalFrameDurationTicks: track.finalFrameDurationTicks,
 		hasDeclaredPictureTiming: track.hasDeclaredPictureTiming ?? true,
+		hasTimecodeTrack: track.hasTimecodeTrack === true,
 		nominalRate: nominalRate(track),
 		characteristics,
 	});

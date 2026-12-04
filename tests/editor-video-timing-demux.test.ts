@@ -147,6 +147,20 @@ test('the container demuxer reads the pinned CFR MP4 timing exactly', async () =
 	assert.equal(decodeVideoTimingAsset(asset).frameCount, CFR.presentationTicks.length);
 });
 
+test('a failed characteristics scan leaves the independently read pictures and timestamps available', async () => {
+	const file = new class extends Blob {
+		override slice(start = 0, end = this.size, type = ''): Blob {
+			// Timing needs only the box header at zero, then seeks to the movie index.
+			// The separate characteristics reader asks for a full-page sniff.
+			if (start === 0 && end > 16) throw new Error('The characteristic read failed.');
+			return super.slice(start, end, type);
+		}
+	}([Uint8Array.from(CFR.file.buffer)], { type: 'video/mp4' });
+	const result = await demuxVideoTiming(file);
+	assert.deepEqual(result.presentationTicks, CFR.presentationTicks);
+	assert.equal(result.characteristics.videoCodec, null);
+});
+
 test('the container demuxer reads the pinned irregular WebM timing exactly', async () => {
 	// The blocks were written live, so the segment and its clusters declare no
 	// size at all and the walk has to scan forward through them.

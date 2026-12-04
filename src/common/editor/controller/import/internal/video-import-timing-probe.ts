@@ -17,7 +17,9 @@ export async function probeImportedVideoTiming(
 	if (decoderProbes.length > 0) {
 		const direct = await readContainer().catch(() => null);
 		signal?.throwIfAborted();
-		if (direct?.hasDeclaredPictureTiming) {
+		// The ISO timing parser can identify a QuickTime timecode track, but
+		// the codec-backed probes still own its authored source timecode.
+		if (direct?.hasDeclaredPictureTiming && !direct.hasTimecodeTrack) {
 			const { videoCodec, codedWidth, codedHeight } = direct.characteristics;
 			// The demuxer withholds these facts when more than one picture track is present.
 			if (videoCodec && codedWidth && codedHeight && BROWSER_VIDEO_CODECS.has(videoCodec)) {

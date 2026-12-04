@@ -33,6 +33,7 @@ export interface VideoTimingDemuxTrack {
 	readonly presentationTicks: readonly bigint[];
 	readonly finalFrameDurationTicks: bigint;
 	readonly compositionShiftTicks?: bigint;
+	readonly hasTimecodeTrack?: true;
 }
 
 type VideoTimingDemuxOptions = Readonly<{ signal?: AbortSignal; includeCompositionShift?: boolean }>;
@@ -130,9 +131,14 @@ export async function demuxIsobmffVideoTiming(
 	throwIfAborted(options.signal);
 	const movieTimescale = readHeaderValueAfterDates(bytes, firstChild(bytes, 0, bytes.byteLength, 'mvhd'));
 	const extensions = firstChild(bytes, 0, bytes.byteLength, 'mvex');
-	for (const trak of children(bytes, 0, bytes.byteLength, 'trak')) {
+	const tracks = [...children(bytes, 0, bytes.byteLength, 'trak')];
+	const hasTimecodeTrack = tracks.some(trak => {
+		const handler = find(bytes, trak, ['mdia', 'hdlr']);
+		return handler !== null && handler.end - handler.body >= 12 && boxType(bytes, handler.body + 8) === 'tmcd';
+	});
+	for (const trak of tracks) {
 		const track = await readTrack(bytes, trak, movieTimescale, extensions, reader, movie.end, options);
-		if (track !== null) return track;
+		if (track !== null) return hasTimecodeTrack ? Object.freeze({ ...track, hasTimecodeTrack: true as const }) : track;
 	}
 	return null;
 }
