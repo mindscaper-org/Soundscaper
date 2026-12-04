@@ -44,7 +44,8 @@ export async function openDesktopSndfileImport(
 	const dispose = async () => {
 		signal.removeEventListener('abort', onAbort);
 		lifetime.abort(new DOMException('The native PCM session is closed.', 'AbortError'));
-		await (cleanup ??= Promise.resolve().then(async () => { await send({ type: 'delete', operationId: id }); }));
+		await (cleanup ??= Promise.resolve().then(async () => { await send({ type: 'delete', operationId: id }); })
+			.catch((error: unknown) => { cleanup = undefined; throw error; }));
 	};
 	const onAbort = () => { void dispose().catch(() => undefined); };
 	signal.addEventListener('abort', onAbort, { once: true });

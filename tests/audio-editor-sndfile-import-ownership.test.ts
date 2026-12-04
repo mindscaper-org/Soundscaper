@@ -69,3 +69,17 @@ test('a native scratch cleanup error retains the original decode failure', async
 		return true;
 	});
 });
+
+test('a transient native scratch deletion failure leaves disposal retryable', async () => {
+	let attempts = 0;
+	const busy = new Error('The scratch files are briefly in use.');
+	const { send } = bridgeFixture({ delete() {
+		if (++attempts === 1) throw busy;
+		return true;
+	} });
+	const session = await openDesktopSndfileImport(file, send, new AbortController().signal);
+	assert.ok(session);
+	await assert.rejects(session.dispose(), error => error === busy);
+	await session.dispose();
+	assert.equal(attempts, 2);
+});
