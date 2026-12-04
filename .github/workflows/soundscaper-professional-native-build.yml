@@ -199,7 +199,9 @@ jobs:
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/macos-native-handoff.tar"
-          tar -cf "$archive" -C "$RUNNER_TEMP" soundscaper-packaged-app \
+          # Keep the original UTF-8 path bytes when bsdtar extracts the payload on macOS.
+          tar --format pax --options pax:hdrcharset=BINARY -cf "$archive" \
+            -C "$RUNNER_TEMP" soundscaper-packaged-app \
             -C "$RUNNER_TEMP/soundscaper-professional-work" \
             professional-install isolation-install os-codec-install runtime macos-handoff.json
           digest="$(shasum -a 256 "$archive" | cut -d ' ' -f 1)"
@@ -251,20 +253,33 @@ jobs:
           tar -xf "$archive" -C "$work_root"
           node -e 'if (process.arch !== "arm64") process.exit(1)'
           test "$(npm --version)" = "12.0.1"
+          results_root="$RUNNER_TEMP/soundscaper-professional-native-build-results"
+          mkdir -m 700 "$results_root"
           node scripts/build-soundscaper-professional-native.mjs \
             --phase=verify-macos --target=mac-arm64 --runner-os=macOS --runner-arch=ARM64 \
             --work-root="$work_root" \
-            --output="$RUNNER_TEMP/soundscaper-professional-native-build-result" \
+            --output="$results_root/soundscaper-professional-native-build-result-mac-arm64" \
             --packaged-app="$work_root/soundscaper-packaged-app"
       - name: Prove the result stages as package authority
         shell: bash
-        run: >-
-          node scripts/stage-soundscaper-professional-native-build-result.mjs
-          --result="$RUNNER_TEMP/soundscaper-professional-native-build-result"
-          --root="$GITHUB_WORKSPACE"
+        run: |
+          set -euo pipefail
+          results_root="$RUNNER_TEMP/soundscaper-professional-native-build-results"
+          node scripts/stage-soundscaper-professional-native-build-result.mjs \
+            --result="$results_root/soundscaper-professional-native-build-result-mac-arm64" \
+            --root="$GITHUB_WORKSPACE"
+          node --input-type=module - "$results_root" <<'JS'
+          import { authenticateProfessionalNativeBuildOverlay } from './scripts/lib/milestone-5-native-build-overlay.mjs';
+          const overlay = await authenticateProfessionalNativeBuildOverlay({
+            repositoryRoot: process.env.GITHUB_WORKSPACE,
+            sourceRevision: process.env.GITHUB_SHA,
+            resultsRoot: process.argv[2],
+          });
+          console.log(overlay.sourceBinding.status);
+          JS
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: soundscaper-professional-native-build-result-mac-arm64
-          path: ${{ runner.temp }}/soundscaper-professional-native-build-result
+          path: ${{ runner.temp }}/soundscaper-professional-native-build-results/soundscaper-professional-native-build-result-mac-arm64
           if-no-files-found: error
           retention-days: 14
