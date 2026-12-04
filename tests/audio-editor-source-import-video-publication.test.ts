@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { publishImportedVideo } from '../src/common/editor/controller/import/internal/source-import-video-publication.ts';
+import { deferred } from './helpers/async-test-control.ts';
 
 interface PublicationFixtureOptions {
 	readonly onWrite?: (writeNumber: number) => void;
@@ -75,8 +76,8 @@ const VIDEO_BYTES = Uint8Array.of(0, 1, 2, 3, 4, 5, 6, 7, 8);
 test('cancel during a slow video identity read returns without waiting for the file system', async () => {
 	const fixture = createPublicationFixture();
 	const cancellation = new AbortController();
-	const readStarted = Promise.withResolvers<void>();
-	const read = Promise.withResolvers<ArrayBuffer>();
+	const readStarted = deferred<void>();
+	const read = deferred<ArrayBuffer>();
 	const source = new class extends Blob {
 		override slice(): Blob {
 			readStarted.resolve();
