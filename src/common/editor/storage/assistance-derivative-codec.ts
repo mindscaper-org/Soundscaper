@@ -50,6 +50,7 @@ export interface AssistanceDerivativePayloadV1 {
 	readonly mediaType: string;
 	readonly bytes: Uint8Array;
 	readonly projectSha256?: string;
+	readonly timelineSampleRate?: number;
 }
 
 export interface AssistanceDerivativeBatchEntryV1 {
@@ -106,6 +107,7 @@ export function createAssistanceDerivativeIdentityV1(
 	workflowValue: unknown,
 	kindValue: unknown,
 	projectSha256?: string,
+	timelineSampleRate?: number,
 ): AssistanceDerivativeIdentityV1 {
 	const workflow = validateAssistanceWorkflow(workflowValue);
 	const kind = assistanceDerivativeKind(kindValue);
@@ -114,7 +116,11 @@ export function createAssistanceDerivativeIdentityV1(
 		|| typeof projectSha256 !== 'string' || !SHA256.test(projectSha256))) {
 		throw new TypeError('An assistance derivative project digest requires a semantic index.');
 	}
-	const descriptor = identityDescriptor(workflow, kind, projectSha256);
+	if (timelineSampleRate !== undefined && (kind !== 'embeddings' || !Number.isSafeInteger(timelineSampleRate)
+		|| timelineSampleRate < 8_000 || timelineSampleRate > 768_000)) {
+		throw new TypeError('An assistance derivative timeline rate requires a transcript index.');
+	}
+	const descriptor = identityDescriptor(workflow, kind, projectSha256, timelineSampleRate);
 	const identitySha256 = digestBytes(UTF8.encode(JSON.stringify(descriptor)));
 	return Object.freeze({
 		derivativeVersion: ASSISTANCE_DERIVATIVE_SCHEMA_VERSION,
@@ -150,7 +156,7 @@ export function createAssistanceDerivativeRecord(
 	now: number,
 ): AssistanceDerivativeRecordV1 {
 	if (!payloadValue || typeof payloadValue !== 'object' || Array.isArray(payloadValue)
-		|| Object.keys(payloadValue).length !== (Object.hasOwn(payloadValue, 'projectSha256') ? 3 : 2)
+		|| Object.keys(payloadValue).some(key => !['mediaType', 'bytes', 'projectSha256', 'timelineSampleRate'].includes(key))
 		|| !Object.hasOwn(payloadValue, 'mediaType') || !Object.hasOwn(payloadValue, 'bytes')) {
 		throw new TypeError('An assistance derivative payload must use its exact schema.');
 	}
@@ -366,7 +372,9 @@ export function assistanceDerivativeTimestamp(value: unknown): number {
 	return timestamp;
 }
 
-function identityDescriptor(workflow: AssistanceWorkflowV1, kind: AssistanceDerivativeKind, projectSha256?: string): unknown {
+function identityDescriptor(
+	workflow: AssistanceWorkflowV1, kind: AssistanceDerivativeKind, projectSha256?: string, timelineSampleRate?: number,
+): unknown {
 	const fence = workflow.fence;
 	return {
 		derivativeVersion: ASSISTANCE_DERIVATIVE_SCHEMA_VERSION,
@@ -375,6 +383,7 @@ function identityDescriptor(workflow: AssistanceWorkflowV1, kind: AssistanceDeri
 		projectId: fence.projectId,
 		...(kind === 'reframe-path' ? { projectRevision: fence.revision } : {}),
 		...(projectSha256 === undefined ? {} : { projectSha256, indexRevision: fence.revision }),
+		...(timelineSampleRate === undefined ? {} : { timelineSampleRate }),
 		sequenceId: fence.sequenceId,
 		workflowId: workflow.workflowId,
 		kind,

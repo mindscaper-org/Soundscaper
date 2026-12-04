@@ -57,6 +57,19 @@ test('accepting a transcript index atomically publishes its reviewed matrix and 
 		assert.deepEqual(bundle.matrix.vector(0), new Float32Array([1, 0]));
 	});
 
+test('transcript search rows use the project timeline clock for imported audio at another rate', async () => {
+	const workflow = transcriptWorkflow(-150);
+	const result = await publishLocalAssistanceGuidedIndex({
+		workflow, project: { schemaFamily: workflow.fence.schemaFamily, schemaVersion: 1,
+			id: workflow.fence.projectId, revision: workflow.fence.revision, sampleRate: 96_000 },
+		review: transcriptReview(workflow), selectedChoiceIds: ['transcript-index'],
+		readOutput: async () => new Blob([MATRIX], { type: 'application/vnd.soundscaper.embedding-matrix-v1' }),
+		repository: derivativeRepository(), resolveCurrentFence: () => workflow.fence,
+	});
+	assert.equal(result.outcome, 'published');
+	assert.equal(reviewAssistanceSemanticDerivativeBundleV1(result.record.bytes).rows[0]?.timelineFrame, 50);
+});
+
 test('index publication is explicit and rejects stale authority or an altered intermediate matrix', async () => {
 	const workflow = transcriptWorkflow();
 	const repository = derivativeRepository();

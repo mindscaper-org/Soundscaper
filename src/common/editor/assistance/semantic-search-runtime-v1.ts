@@ -66,6 +66,7 @@ export interface AssistanceAuthenticatedSemanticIndexCustodyPortV1 {
 		authority: AssistanceSemanticSearchProjectAuthorityV1,
 		signal: AbortSignal,
 		projectSha256?: string,
+		project?: unknown,
 	): Promise<unknown>;
 }
 
@@ -78,6 +79,7 @@ export interface AssistanceSemanticSearchMenuSourceV1 {
 	open(
 		authority: AssistanceSemanticSearchProjectAuthorityV1,
 		project?: unknown,
+		signal?: AbortSignal,
 	): Promise<AssistanceSemanticSearchMenuSessionV1>;
 }
 
@@ -111,11 +113,13 @@ export function createAssistanceSemanticSearchMenuSourceV1(options: Readonly<{
 		throw new TypeError('Semantic-search menu activation requires exact session, custody, and model ports.');
 	}
 	const now = options.now ?? Date.now;
-	return Object.freeze({ async open(authorityValue: AssistanceSemanticSearchProjectAuthorityV1, project?: unknown) {
+	return Object.freeze({ async open(authorityValue: AssistanceSemanticSearchProjectAuthorityV1, project?: unknown, signal?: AbortSignal) {
 		const authority = projectAuthority(authorityValue);
-		const opening = new AbortController();
+		const openingSignal = signal ?? new AbortController().signal;
+		openingSignal.throwIfAborted();
 		const projectSha256 = project === undefined ? undefined : options.projectSha256?.(project);
-		const custodyValue = await options.custody.loadAuthenticated(authority, opening.signal, projectSha256);
+		const custodyValue = await options.custody.loadAuthenticated(authority, openingSignal, projectSha256, project);
+		openingSignal.throwIfAborted();
 		if (custodyValue === null) {
 			throw new AssistanceSemanticSearchUnavailableError(
 				'index-unavailable',
@@ -128,6 +132,7 @@ export function createAssistanceSemanticSearchMenuSourceV1(options: Readonly<{
 			session = validateAssistanceSemanticSearchSession(
 				await options.sessions.open(authority), now(),
 			);
+			openingSignal.throwIfAborted();
 			assertSessionAuthority(session, authority);
 			const provider = createAssistanceSemanticIndexSearchProviderV1({
 				index: custody.index,
@@ -158,12 +163,10 @@ export function createAssistanceSemanticSearchMenuSourceV1(options: Readonly<{
 			return Object.freeze({ coordinator, async dispose(): Promise<void> {
 				if (disposed) return;
 				disposed = true;
-				opening.abort(new DOMException('Semantic-search menu session closed.', 'AbortError'));
 				coordinator.dispose();
 				await options.sessions.revoke(session!.sessionId);
 			} });
 		} catch (error) {
-			opening.abort(new DOMException('Semantic-search menu opening failed.', 'AbortError'));
 			if (session) await options.sessions.revoke(session.sessionId).catch(() => false);
 			throw error;
 		}

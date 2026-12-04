@@ -150,8 +150,9 @@ export class AssistanceDerivativeRepository {
 	listProject(
 		projectIdValue: string,
 		kindsValue: readonly AssistanceDerivativeKind[] = ASSISTANCE_DERIVATIVE_KINDS,
+		signal?: AbortSignal,
 	): Promise<readonly AssistanceDerivativeRecordV1[]> {
-		return this.#serialize(() => this.#listProject(projectIdValue, kindsValue));
+		return this.#serialize(() => this.#listProject(projectIdValue, kindsValue, signal));
 	}
 
 	purgeProject(projectIdValue: string): Promise<number> {
@@ -174,7 +175,7 @@ export class AssistanceDerivativeRepository {
 			throw new TypeError('An assistance derivative batch guard must be callable.');
 		}
 		const records = entries.map(({ kind, payload }) => createAssistanceDerivativeRecord(
-			createAssistanceDerivativeIdentityV1(workflow, kind, payload?.projectSha256), payload, this.#timestamp(),
+			createAssistanceDerivativeIdentityV1(workflow, kind, payload?.projectSha256, payload?.timelineSampleRate), payload, this.#timestamp(),
 		));
 		for (const record of records) assertFits(record.payloadByteLength, this.#limits);
 		const protectedKeys = new Set(records.map(({ key }) => key));
@@ -296,7 +297,9 @@ export class AssistanceDerivativeRepository {
 	async #listProject(
 		projectIdValue: string,
 		kindsValue: readonly AssistanceDerivativeKind[],
+		signal?: AbortSignal,
 	): Promise<readonly AssistanceDerivativeRecordV1[]> {
+		signal?.throwIfAborted();
 		const prefix = assistanceDerivativeProjectKeyPrefix(projectIdValue);
 		const kinds = assistanceDerivativeKinds(kindsValue);
 		await this.#maintain();
@@ -306,7 +309,9 @@ export class AssistanceDerivativeRepository {
 		);
 		const records: AssistanceDerivativeRecordV1[] = [];
 		for (const entry of entries) {
+			signal?.throwIfAborted();
 			const value = await this.#values.get(entry.key);
+			signal?.throwIfAborted();
 			if (value === undefined) {
 				await this.#retireKey(entry.key);
 				continue;

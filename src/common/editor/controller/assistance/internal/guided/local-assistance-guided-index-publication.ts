@@ -24,6 +24,7 @@ import {
 	createAssistanceShotTableDerivativeV1,
 } from '../../../../assistance/reusable-derivatives-v1.ts';
 import { createAssistanceVisualImageEmbeddingMatrixV1 } from '../../../../assistance/visual-tag-classification-v1.ts';
+import { scaleSampleFrame } from '../../../../timeline-time.ts';
 import {
 	validateAssistanceWorkflow,
 	validateAssistanceWorkflowFenceV1,
@@ -119,8 +120,15 @@ export async function publishLocalAssistanceGuidedIndex(
 	if (!sourceRange) {
 		throw new Error('The Guided index source changed after aggregate-fence review.');
 	}
+	const sourceSampleRate = Number(semantic.sampleRate);
+	const projectSampleRate = request.project === undefined ? sourceSampleRate
+		: Number(record(request.project, 'Guided index project').sampleRate ?? sourceSampleRate);
+	const timelineClock = workflow.workflowId === 'index-transcript' && projectSampleRate !== sourceSampleRate
+		? { timelineSampleRate: projectSampleRate } : {};
 	const rows = workflow.workflowId === 'index-transcript'
-		? searchRows(semantic.rows, 'transcript', sourceRange.timelinePlacementOffsetFrames ?? 0)
+		? searchRows(semantic.rows, 'transcript', sourceFrame => Number(scaleSampleFrame(
+			sourceFrame, sourceSampleRate, projectSampleRate, 'point',
+		)) + (sourceRange.timelinePlacementOffsetFrames ?? 0))
 		: searchRows(record(semantic.rows, 'video index rows').visual, 'visual');
 	const ocr = workflow.workflowId === 'index-video'
 		? searchRows(record(semantic.rows, 'video index rows').ocr, 'OCR') : Object.freeze([]);
@@ -129,7 +137,7 @@ export async function publishLocalAssistanceGuidedIndex(
 		provider: workflow.workflowId === 'index-transcript' ? 'transcript' : 'visual',
 		schemaFamily: workflow.fence.schemaFamily, schemaVersion: workflow.fence.schemaVersion,
 		projectId: workflow.fence.projectId, projectRevision: workflow.fence.revision,
-		sequenceId: workflow.fence.sequenceId, sourceId, matrix: matrixBytes, rows, ocr, ...projectScope,
+		sequenceId: workflow.fence.sequenceId, sourceId, matrix: matrixBytes, rows, ocr, ...projectScope, ...timelineClock,
 	});
 	const shotTable = workflow.workflowId === 'index-video'
 		? await loadVideoShotTable(workflow, request.readOutput, signal) : null;
@@ -139,7 +147,7 @@ export async function publishLocalAssistanceGuidedIndex(
 		...(shotTable === null ? [] : [{ kind: 'shot-table' as const,
 			payload: { mediaType: ASSISTANCE_SHOT_TABLE_DERIVATIVE_MEDIA_TYPE, bytes: shotTable } }]),
 		{ kind: workflow.workflowId === 'index-transcript' ? 'embeddings' : 'visual-index',
-			payload: { mediaType: ASSISTANCE_SEMANTIC_DERIVATIVE_MEDIA_TYPE, bytes, ...projectScope } },
+			payload: { mediaType: ASSISTANCE_SEMANTIC_DERIVATIVE_MEDIA_TYPE, bytes, ...projectScope, ...timelineClock } },
 	], () => assertCurrentFence(request.resolveCurrentFence, workflow, signal));
 	const recordValue = records.at(-1);
 	if (!recordValue) throw new Error('The Guided index batch omitted its terminal derivative.');
@@ -248,11 +256,11 @@ async function assertCurrentFence(
 	}
 }
 
-function searchRows(value: unknown, label: string, timelineOffset = 0) {
+function searchRows(value: unknown, label: string, projectFrame = (frame: number) => frame) {
 	if (!Array.isArray(value)) throw new TypeError(`The ${label} search rows are invalid.`);
 	return Object.freeze(value.map((candidate) => {
 		const row = record(candidate, `${label} search row`);
-		const timelineFrame = Number(row.timelineFrame) + timelineOffset;
+		const timelineFrame = projectFrame(Number(row.timelineFrame));
 		if (!Number.isSafeInteger(timelineFrame) || timelineFrame < 0) {
 			throw new RangeError(`The ${label} search row timeline frame is invalid.`);
 		}

@@ -42,15 +42,16 @@ export function createLocalAssistanceSemanticIndexCustodyV1(
 		authorityValue: AssistanceSemanticSearchProjectAuthorityV1,
 		signal: AbortSignal,
 		projectSha256?: string,
+		project?: unknown,
 	) {
 		const authority = projectAuthority(authorityValue);
 		if (!signal || typeof signal.throwIfAborted !== 'function') {
 			throw new TypeError('Semantic-index custody requires cancellation authority.');
 		}
 		signal.throwIfAborted();
-		const records = await repository.listProject(authority.projectId, KINDS);
+		const records = await repository.listProject(authority.projectId, KINDS, signal);
 		signal.throwIfAborted();
-		const candidates = records.flatMap((record) => candidate(record, authority, projectSha256));
+		const candidates = records.flatMap((record) => candidate(record, authority, projectSha256, project));
 		if (candidates.length === 0) return null;
 		candidates.sort(newestFirst);
 		const sequenceId = candidates[0]!.bundle.sequenceId;
@@ -95,6 +96,7 @@ function candidate(
 	record: AssistanceDerivativeRecordV1,
 	authority: AssistanceSemanticSearchProjectAuthorityV1,
 	projectSha256?: string,
+	project?: unknown,
 ): readonly Candidate[] {
 	try {
 		if (record.schemaFamily !== authority.schemaFamily
@@ -107,12 +109,25 @@ function candidate(
 			|| bundle.schemaVersion !== authority.schemaVersion
 			|| bundle.projectId !== authority.projectId
 			|| !currentProject
+			|| !usesProjectTimelineClock(bundle, project)
 			|| record.kind === 'embeddings' && bundle.provider !== 'transcript'
 			|| record.kind === 'visual-index' && bundle.provider !== 'visual') return [];
 		return [Object.freeze({ record, bundle })];
 	} catch {
 		return [];
 	}
+}
+
+function usesProjectTimelineClock(bundle: ReviewedAssistanceSemanticDerivativeBundleV1, project: unknown): boolean {
+	if (bundle.provider !== 'transcript' || !project || typeof project !== 'object') return true;
+	const { sampleRate, sources } = project as Readonly<{ sampleRate?: unknown; sources?: unknown }>;
+	if (typeof sampleRate !== 'number' || !Number.isSafeInteger(sampleRate)) return true;
+	if (bundle.timelineSampleRate !== undefined) return bundle.timelineSampleRate === sampleRate;
+	if (!Array.isArray(sources)) return true;
+	const source = (sources as readonly Readonly<{ id?: unknown; sampleRate?: unknown }>[])
+		.find(candidate => candidate?.id === bundle.sourceId);
+	// Legacy indexes were built from source frames plus a project-frame offset.
+	return source?.sampleRate === undefined || source.sampleRate === sampleRate;
 }
 
 function newestFirst(left: Candidate, right: Candidate): number {

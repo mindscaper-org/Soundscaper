@@ -100,6 +100,26 @@ test('a project content digest reopens an index across desktop revision renumber
 	assert.equal(await custody.loadAuthenticated({ ...authority, projectRevision: 8 }, signal, changedSha256), null);
 });
 
+test('opening a transcript index rejects cached source-clock rows for resampled timeline audio', async () => {
+	const repository = derivativeRepository();
+	const project = { ...PROJECT_IDENTITY, id: 'project-a', revision: 8, sampleRate: 96_000,
+		sources: [{ id: 'source-a', sampleRate: 48_000 }] };
+	const hash = semanticIndexProjectSha256(project);
+	const workflow = assistanceWorkflowFixture();
+	const rows = [{ resultId: 'chunk:0', timelineFrame: 100, label: 'hello' }];
+	await repository.save(workflow, 'embeddings', payload('transcript', [[1, 0]], rows, [], 'source-a', hash));
+	const custody = createLocalAssistanceSemanticIndexCustodyV1(repository);
+	const authority = { ...PROJECT_IDENTITY, projectId: 'project-a', projectRevision: 8 };
+	const signal = new AbortController().signal;
+	assert.equal(await custody.loadAuthenticated(authority, signal, hash, project), null);
+	const corrected = [{ ...rows[0]!, timelineFrame: 200 }];
+	await repository.save(workflow, 'embeddings', payload('transcript', [[1, 0]], corrected, [], 'source-a', hash, 96_000));
+	const reopened = await custody.loadAuthenticated(authority, signal, hash, project) as {
+		index: { transcript: { rows: readonly { timelineFrame: number }[] } };
+	};
+	assert.equal(reopened.index.transcript.rows[0]?.timelineFrame, 200);
+});
+
 function payload(
 	provider: 'transcript' | 'visual',
 	vectors: readonly (readonly number[])[],
@@ -107,13 +127,15 @@ function payload(
 	ocr: readonly Readonly<{ resultId: string; timelineFrame: number; label: string }>[],
 	sourceId = 'source-a',
 	projectSha256?: string,
+	timelineSampleRate?: number,
 ) {
-	return { mediaType: ASSISTANCE_SEMANTIC_DERIVATIVE_MEDIA_TYPE,
+	const clock = timelineSampleRate === undefined ? {} : { timelineSampleRate };
+	return { mediaType: ASSISTANCE_SEMANTIC_DERIVATIVE_MEDIA_TYPE, ...clock,
 		...(projectSha256 === undefined ? {} : { projectSha256 }),
 		bytes: createAssistanceSemanticDerivativeBundleV1({
 			provider, ...PROJECT_IDENTITY,
 			projectId: 'project-a', projectRevision: 8, sequenceId: 'sequence-a',
-			...(projectSha256 === undefined ? {} : { projectSha256 }),
+			...(projectSha256 === undefined ? {} : { projectSha256 }), ...clock,
 			sourceId, matrix: createAssistanceEmbeddingMatrixV1({ dimensions: 2, vectors }),
 			rows, ocr,
 		}) };

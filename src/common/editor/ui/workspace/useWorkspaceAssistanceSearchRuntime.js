@@ -10,11 +10,14 @@ const IDLE = Object.freeze({
 export function useWorkspaceAssistanceSearchRuntime({ project, source }) {
 	const [state, setState] = useState(IDLE);
 	const openingRef = useRef(0);
+	const openingAbortRef = useRef(null);
 	const menuRevisionRef = useRef(0);
 	const sessionRef = useRef(null);
 
 	const retire = useCallback(() => {
 		openingRef.current += 1;
+		openingAbortRef.current?.abort();
+		openingAbortRef.current = null;
 		const session = sessionRef.current;
 		sessionRef.current = null;
 		session?.coordinator.cancel();
@@ -43,14 +46,17 @@ export function useWorkspaceAssistanceSearchRuntime({ project, source }) {
 			return;
 		}
 		const ownedOpening = openingRef.current;
+		const opening = new AbortController();
+		openingAbortRef.current = opening;
 		void Promise.resolve().then(() => source.open({
 			schemaFamily: project.schemaFamily, schemaVersion: project.schemaVersion,
 			projectId: project.id, projectRevision: project.revision,
-		}, project)).then((session) => {
+		}, project, opening.signal)).then((session) => {
 			if (openingRef.current !== ownedOpening) {
 				void session.dispose().catch(() => undefined);
 				return undefined;
 			}
+			openingAbortRef.current = null;
 			sessionRef.current = session;
 			setState(Object.freeze({
 				status: 'ready', revision, coordinator: session.coordinator, message: null,
@@ -58,6 +64,7 @@ export function useWorkspaceAssistanceSearchRuntime({ project, source }) {
 			return undefined;
 		}).catch((error) => {
 			if (openingRef.current !== ownedOpening) return;
+			openingAbortRef.current = null;
 			setState(Object.freeze({
 				status: 'unavailable', revision, coordinator: null,
 				message: null, reason: semanticSearchReason(error), cause: error,

@@ -27,6 +27,7 @@ export interface AssistanceDerivativeRepositoryPort {
 	listProject(
 		projectIdValue: string,
 		kindsValue?: readonly AssistanceDerivativeKind[],
+		signal?: AbortSignal,
 	): Promise<readonly AssistanceDerivativeRecordV1[]>;
 	purgeProject(projectIdValue: string): Promise<number>;
 	purge(): Promise<number>;

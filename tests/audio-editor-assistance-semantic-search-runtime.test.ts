@@ -143,3 +143,28 @@ test('a superseded query aborts installed embedding work and cannot publish stal
 	assert.equal((await second).disposition, 'accepted');
 	await opened.dispose();
 });
+
+for (const stage of ['custody', 'main session'] as const) {
+	test(`closing the search menu during ${stage} retires the in-flight opening`, async () => {
+		const controller = new AbortController();
+		let custodySignal: AbortSignal | undefined;
+		const calls: string[] = [];
+		const source = createAssistanceSemanticSearchMenuSourceV1({
+			now: () => NOW,
+			custody: { loadAuthenticated: async (_authority, signal) => {
+				custodySignal = signal;
+				if (stage === 'custody') controller.abort();
+				return custody();
+			} },
+			sessions: { open: async () => {
+				calls.push('open');
+				if (stage === 'main session') controller.abort();
+				return SESSION;
+			}, authorize: async () => SESSION, revoke: async () => { calls.push('revoke'); return true; },
+			embedInstalledQuery: async () => [1, 0] },
+		});
+		await assert.rejects(source.open(AUTHORITY, undefined, controller.signal), { name: 'AbortError' });
+		assert.equal(custodySignal?.aborted, true);
+		assert.deepEqual(calls, stage === 'custody' ? [] : ['open', 'revoke']);
+	});
+}

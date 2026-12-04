@@ -29,7 +29,7 @@ const HEADER_FIELDS = Object.freeze([
 	'sequenceId', 'sourceId',
 	'matrixByteLength', 'matrixSha256', 'rows', 'ocr',
 ]);
-const CONTENT_BOUND_HEADER_FIELDS = Object.freeze([...HEADER_FIELDS, 'projectSha256']);
+const OPTIONAL_HEADER_FIELDS = Object.freeze(['projectSha256', 'timelineSampleRate']);
 const ROW_FIELDS = Object.freeze(['resultId', 'timelineFrame', 'label']);
 const ID = /^[A-Za-z\d][A-Za-z\d._:-]{0,255}$/u;
 const SHA256 = /^[a-f\d]{64}$/u;
@@ -49,6 +49,7 @@ export interface AssistanceSemanticDerivativeBundleDraftV1 {
 	readonly projectId: string;
 	readonly projectRevision: number;
 	readonly projectSha256?: string;
+	readonly timelineSampleRate?: number;
 	readonly sequenceId: string;
 	readonly sourceId: string;
 	readonly matrix: ArrayBuffer | ArrayBufferView;
@@ -64,6 +65,7 @@ export interface ReviewedAssistanceSemanticDerivativeBundleV1 {
 	readonly projectId: string;
 	readonly projectRevision: number;
 	readonly projectSha256?: string;
+	readonly timelineSampleRate?: number;
 	readonly sequenceId: string;
 	readonly sourceId: string;
 	readonly matrixBytes: Uint8Array;
@@ -121,8 +123,9 @@ export function reviewAssistanceSemanticDerivativeBundleV1(
 		throw new TypeError('The semantic derivative header is not valid UTF-8 JSON.');
 	}
 	const matrixBytes = Uint8Array.from(bytes.subarray(PREFIX_BYTES + headerLength));
-	const fields = headerValue && typeof headerValue === 'object' && Object.hasOwn(headerValue, 'projectSha256')
-		? CONTENT_BOUND_HEADER_FIELDS : HEADER_FIELDS;
+	const optional = headerValue && typeof headerValue === 'object'
+		? OPTIONAL_HEADER_FIELDS.filter(field => Object.hasOwn(headerValue, field)) : [];
+	const fields = [...HEADER_FIELDS, ...optional];
 	const header = exactRecord(headerValue, fields, 'semantic derivative header');
 	const identity = currentIdentity(header, 'semantic derivative header');
 	const reviewed = reviewParts({
@@ -131,6 +134,7 @@ export function reviewAssistanceSemanticDerivativeBundleV1(
 		projectId: header.projectId,
 		projectRevision: header.projectRevision,
 		projectSha256: header.projectSha256,
+		timelineSampleRate: header.timelineSampleRate,
 		sequenceId: header.sequenceId,
 		sourceId: header.sourceId,
 		matrixBytes,
@@ -164,6 +168,11 @@ function reviewParts(value: Readonly<Record<string, unknown>> & Readonly<{
 	if (provider === 'transcript' && ocr.length !== 0) {
 		throw new TypeError('A transcript semantic derivative cannot carry OCR rows.');
 	}
+	const timelineSampleRate = value.timelineSampleRate;
+	if (timelineSampleRate !== undefined && (provider !== 'transcript' || typeof timelineSampleRate !== 'number'
+		|| !Number.isSafeInteger(timelineSampleRate) || timelineSampleRate < 8_000 || timelineSampleRate > 768_000)) {
+		throw new RangeError('The semantic derivative timeline sample rate is invalid.');
+	}
 	const matrixSha256 = stringValue(value.matrixSha256, SHA256,
 		'semantic derivative matrix SHA-256');
 	if (matrixSha256 !== digest(value.matrixBytes)) {
@@ -177,6 +186,7 @@ function reviewParts(value: Readonly<Record<string, unknown>> & Readonly<{
 		projectRevision: integer(value.projectRevision, 'semantic derivative project revision'),
 		...(value.projectSha256 === undefined ? {} : { projectSha256: stringValue(value.projectSha256, SHA256,
 			'semantic derivative project SHA-256') }),
+		...(timelineSampleRate === undefined ? {} : { timelineSampleRate }),
 		sequenceId: id(value.sequenceId, 'semantic derivative sequence ID'),
 		sourceId: id(value.sourceId, 'semantic derivative source ID'),
 		matrixBytes: Uint8Array.from(value.matrixBytes), matrixSha256, matrix: value.matrix, rows, ocr,
@@ -189,6 +199,7 @@ function headerOf(value: ReviewedAssistanceSemanticDerivativeBundleV1): unknown 
 		schemaFamily: value.schemaFamily, schemaVersion: value.schemaVersion, projectId: value.projectId,
 		projectRevision: value.projectRevision, sequenceId: value.sequenceId, sourceId: value.sourceId,
 		...(value.projectSha256 === undefined ? {} : { projectSha256: value.projectSha256 }),
+		...(value.timelineSampleRate === undefined ? {} : { timelineSampleRate: value.timelineSampleRate }),
 		matrixByteLength: value.matrixBytes.byteLength, matrixSha256: value.matrixSha256,
 		rows: value.rows, ocr: value.ocr,
 	};
