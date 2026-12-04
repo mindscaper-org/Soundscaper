@@ -21,6 +21,7 @@ export class EbuR128MeterProcessor extends ProcessorBase {
 			sampleRate: Number(settings.sampleRate || globalThis.sampleRate || 48_000),
 			channelCount: this.channelCount,
 			channelWeights: settings.channelWeights,
+			weightingModule: settings.weightingModule,
 			running: settings.running,
 		});
 		this.port.onmessage = (event) => this.#handleMessage(event.data || {});

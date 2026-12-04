@@ -430,6 +430,10 @@ clearance or non-infringement for any use or territory.
 
 The Web and Electron renderers use libsamplerate's streaming sinc converter for video audio delivery. The BSD-2-Clause [license](LICENSES/libsamplerate/COPYING) and [source manifest](src/common/editor/sample-rate/native/source-manifest.json) identify the exact upstream archive, compiler image, wrapper and embedded module. Run `npm run audit:sample-rate -- --rebuild` to reproduce the module.
 
+## libebur128 1.2.6 K-weighting WebAssembly
+
+The Web and Electron renderers use libebur128's K-weighting filter for live and programme metering. The source retains libebur128's [MIT license](LICENSES/libebur128/COPYING) and the bundled [BSD queue notice](LICENSES/libebur128/queue.txt). The [source manifest](src/common/editor/ebu-r128/native/source-manifest.json) pins the archive, wrapper, compiler image and embedded module. Run `npm run audit:ebu-weighting -- --rebuild` to reproduce the module.
+
 ## libltc 1.3.2 timecode WebAssembly
 
 Soundscaper uses libltc to pack LTC frames and decode incoming LTC audio. The [license texts and exact corresponding source](LICENSES/libltc/) ship with the desktop notices. The web build publishes the same source archive at `/source/ltc/libltc-1.3.2-source.zip`. [The source manifest](src/common/editor/ltc/native/source-manifest.json) pins the archive, wrapper, compiler image and embedded module. Run `npm run audit:ltc -- --rebuild` to reproduce the module.

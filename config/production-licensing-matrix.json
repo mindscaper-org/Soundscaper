@@ -546,6 +546,17 @@
 			"evidence": ["src/common/editor/sample-rate/native/source-manifest.json", "LICENSES/libsamplerate/COPYING", "scripts/audit-sample-rate-wasm.mjs", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
+			"id": "libebur128-1-2-6-k-weighting-wasm",
+			"status": "documented",
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
+			"upstream": "libebur128 1.2.6",
+			"license": "MIT AND BSD-3-Clause",
+			"byteLength": 15529,
+			"sha256": "f3042f4790073f01f6dbe702824dc3f1bcfc620ce004a50e39378a24bfe7a4af",
+			"providerRole": "ebu-r128-k-weighting-filter",
+			"evidence": ["src/common/editor/ebu-r128/native/source-manifest.json", "LICENSES/libebur128/COPYING", "LICENSES/libebur128/queue.txt", "scripts/audit-ebu-weighting-wasm.mjs", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
 			"id": "libltc-1-3-2-timecode-wasm",
 			"status": "documented",
 			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
