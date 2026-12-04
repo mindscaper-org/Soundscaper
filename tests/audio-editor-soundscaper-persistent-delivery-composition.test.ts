@@ -146,6 +146,38 @@ test('cancelling a running row aborts its ordinary export before main settles th
 	await composition.dispose();
 });
 
+test('resuming during cancellation cannot reclaim the row before main cancels it', async () => {
+	const fixture = compositionFixture({ entries: [queuedEntry()], deferCancellation: true });
+	const composition = createSoundscaperPersistentDeliveryControllerComposition(fixture.runtime);
+	assert.ok(composition);
+	await fixture.executing;
+	const cancelling = composition.queue.cancel(JOB_ID);
+	await composition.queue.resume();
+	fixture.releaseCancellation();
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	const executions = fixture.calls.executions;
+	fixture.stopExecution();
+	await cancelling;
+	await composition.dispose();
+	assert.equal(executions, 1);
+});
+
+test('successfully retried rows begin delivery when another batch retry is refused', async () => {
+	const first = queuedEntry();
+	const fixture = compositionFixture({ entries: [{ ...first, state: 'failed' }, {
+		...first, jobId: 'aa'.repeat(24), state: 'failed', batchMember: { ...first.batchMember!, memberId: 'member-2' },
+	}] });
+	const composition = createSoundscaperPersistentDeliveryControllerComposition(fixture.runtime);
+	assert.ok(composition);
+	await composition.ready;
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	await assert.rejects(composition.queue.retryBatchFailures('batch-1'), /row already changed/u);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	const executions = fixture.calls.executions;
+	await composition.dispose();
+	assert.equal(executions, 1);
+});
+
 test('cancellation while the first progress update is pending does not start rendering', async () => {
 	const fixture = compositionFixture({ entries: [queuedEntry()], deferProgress: 0 });
 	const composition = createSoundscaperPersistentDeliveryControllerComposition(fixture.runtime);
@@ -205,6 +237,7 @@ function compositionFixture(options: Readonly<{
 	entries: readonly SoundscaperPersistentDeliverySummary[];
 	deferInitialAuthority?: boolean;
 	deferProgress?: number;
+	deferCancellation?: boolean;
 	startWithoutSavedProject?: boolean;
 }>) {
 	let entries = [...options.entries];
@@ -217,6 +250,9 @@ function compositionFixture(options: Readonly<{
 	let authorityClearFailure: Error | null = null;
 	let releaseInitialAuthority: () => void = () => undefined;
 	let releaseInitialProgress: () => void = () => undefined;
+	let releaseCancellation: () => void = () => undefined;
+	const cancellation = options.deferCancellation
+		? new Promise<void>((resolve) => { releaseCancellation = resolve; }) : Promise.resolve();
 	let signalProgressStarted!: () => void;
 	const progressStarted = new Promise<void>((resolve) => { signalProgressStarted = resolve; });
 	const initialProgress = options.deferProgress !== undefined
@@ -263,7 +299,10 @@ function compositionFixture(options: Readonly<{
 			entries = entries.map((entry) => entry.jobId === jobId
 				? { ...entry, state: 'cancelled' as const } : entry);
 		},
-		retry: async () => undefined,
+		retry: async ({ jobId }: { jobId: string }) => {
+			if (jobId !== JOB_ID) throw new Error('row already changed');
+			entries = entries.map(entry => entry.jobId === jobId ? { ...entry, state: 'queued' } : entry);
+		},
 	};
 	const workerTransport = {
 		claimNext: async ({ jobId }: { jobId: string }) => {
@@ -301,6 +340,7 @@ function compositionFixture(options: Readonly<{
 		project,
 		progressStarted,
 		publish: () => listener?.(),
+		releaseCancellation,
 		releaseInitialAuthority,
 		releaseInitialProgress,
 		released,
@@ -331,8 +371,9 @@ function compositionFixture(options: Readonly<{
 				},
 			},
 			deliveryReport: () => deliveryReport(),
-			cancelExport: () => {
+			cancelExport: async () => {
 				calls.cancelExport += 1;
+				await cancellation;
 				rejectExecution?.(new DOMException('Project changed.', 'AbortError'));
 			},
 			publishDocumentSnapshot: () => listener?.(),

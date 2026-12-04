@@ -280,8 +280,14 @@ export function createSoundscaperPersistentDeliveryUiService(
 			const retryable = view.entries.filter((entry) => entry.batchId === batchId
 				&& entry.batchMember !== null && memberIds.has(entry.batchMember.memberId)
 				&& entry.state === 'failed').map(({ jobId }) => jobId);
-			for (const jobId of retryable) await runtime.bridge.retry({ jobId });
-			await refreshAfterMutation();
+			const failures: unknown[] = [];
+			for (const jobId of retryable) {
+				try { await runtime.bridge.retry({ jobId }); }
+				catch (error) { failures.push(error); }
+			}
+			try { await refreshAfterMutation(); } catch (error) { failures.push(error); }
+			if (failures.length === 1) throw failures[0];
+			if (failures.length > 1) throw new AggregateError(failures, 'Some delivery jobs could not be retried.', { cause: failures[0] });
 			return Object.freeze(retryable);
 		},
 		report(jobId: string): DeliveryReport | null {

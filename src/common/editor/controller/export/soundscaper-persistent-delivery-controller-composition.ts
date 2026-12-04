@@ -101,12 +101,13 @@ export function createSoundscaperPersistentDeliveryControllerComposition(
 	});
 	let projectToken = openProjectToken(runtime);
 	let disposed = false;
+	let cancellations = 0;
 	let authorityTransition: Promise<void> = Promise.resolve();
 	const background = (operation: PromiseLike<unknown>): void => {
 		void Promise.resolve(operation).catch((error: unknown) => runtime.onBackgroundError?.(error));
 	};
 	const wakeWorker = (): void => {
-		if (!disposed) background(worker.wake());
+		if (!disposed && cancellations === 0) background(worker.wake());
 	};
 	const transitionProjectAuthority = async (): Promise<void> => {
 		if (disposed) return;
@@ -162,9 +163,8 @@ export function createSoundscaperPersistentDeliveryControllerComposition(
 		async resume() { await ui.resume(); wakeWorker(); },
 		async retry(...args: Parameters<typeof ui.retry>) { await ui.retry(...args); wakeWorker(); },
 		async retryBatchFailures(...args: Parameters<typeof ui.retryBatchFailures>) {
-			const result = await ui.retryBatchFailures(...args);
-			wakeWorker();
-			return result;
+			try { return await ui.retryBatchFailures(...args); }
+			finally { wakeWorker(); }
 		},
 		async reauthorizeDestination(...args: Parameters<typeof ui.reauthorizeDestination>) {
 			const result = await ui.reauthorizeDestination(...args);
@@ -172,9 +172,14 @@ export function createSoundscaperPersistentDeliveryControllerComposition(
 			return result;
 		},
 		async cancel(...args: Parameters<typeof ui.cancel>) {
-			await worker.cancelJob(args[0]);
-			await ui.cancel(...args);
-			wakeWorker();
+			cancellations += 1;
+			try {
+				await worker.cancelJob(args[0]);
+				await ui.cancel(...args);
+			} finally {
+				cancellations -= 1;
+				wakeWorker();
+			}
 		},
 	});
 

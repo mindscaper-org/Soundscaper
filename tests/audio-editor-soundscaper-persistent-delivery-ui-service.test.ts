@@ -153,6 +153,18 @@ test('a transient queue refresh failure does not poison every later refresh', as
 	assert.deepEqual(fixture.service.list().entries.map(({ jobId }) => jobId), [queued.jobId]);
 });
 
+test('batch retry still retries later failed jobs if an earlier row has already changed', async () => {
+	const first = '11'.repeat(24);
+	const second = '22'.repeat(24);
+	const fixture = persistentFixture({ refuseRetry: first, entries: [first, second].map(jobId => summary({
+		jobId, state: 'failed', batchId: 'batch-retry', batchMember: member(jobId),
+	})) });
+	await fixture.service.refresh();
+	await assert.rejects(fixture.service.retryBatchFailures('batch-retry'), /row changed/u);
+	assert.deepEqual(fixture.calls.controls, [['retry', { jobId: first }], ['retry', { jobId: second }]]);
+	assert.equal(fixture.service.list().entries[1]?.state, 'queued');
+});
+
 test('a committed batch remains queued when its subsequent mirror refresh fails', async () => {
 	const fixture = persistentFixture({ failFirstList: true });
 	await fixture.service.selectDestination();
@@ -219,7 +231,11 @@ function persistentFixture(overrides: Record<string, unknown> = {}) {
 		resume: async () => { paused = false; recordControl('resume', undefined); },
 		reorder: async (request) => { recordControl('reorder', request); },
 		cancel: async (request) => { recordControl('cancel', request); },
-		retry: async (request) => { recordControl('retry', request); },
+		retry: async (request) => {
+			recordControl('retry', request);
+			if (request.jobId === overrides.refuseRetry) throw new Error('row changed');
+			entries = entries.map((entry) => entry.jobId === request.jobId ? { ...entry, state: 'queued' } : entry);
+		},
 	};
 	function recordControl(name: string, request: unknown): void {
 		calls.controls.push([name, request]);
