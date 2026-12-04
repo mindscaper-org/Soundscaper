@@ -437,11 +437,6 @@
       "count": 1
     }
   },
-  "src/common/editor/controller/import/internal/linked-media/video-relink-probe.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/common/editor/controller/preferences/internal/preferences-service.ts": {
     "preserve-caught-error": {
       "count": 1

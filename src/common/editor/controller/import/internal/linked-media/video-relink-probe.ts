@@ -1,5 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { inspectEncodedAudioSampleRate } from '../../../../audio-file-metadata.js';
+import {
+	decodeImportedVideoAudio,
+	type ImportedVideoAudioBuffer,
+	type ImportedVideoDecodedAudio,
+	type ImportedVideoPlanarAudio,
+} from '../video-import-audio-decode.ts';
+
 interface ProbeMetadata {
 	readonly width: number;
 	readonly height: number;
@@ -11,18 +19,13 @@ interface ProbeExtractor {
 	dispose(): void;
 }
 
-interface DecodedAudioCandidate {
-	readonly channels?: readonly unknown[];
-	readonly numberOfChannels?: number;
-}
-
 export interface ChangedContentVideoCandidateRuntime {
-	createAudioEditorVideoFrameExtractor(file: Blob): PromiseLike<ProbeExtractor> | ProbeExtractor;
+	createAudioEditorVideoFrameExtractor(file: Blob, options?: Readonly<{ signal?: AbortSignal }>): PromiseLike<ProbeExtractor> | ProbeExtractor;
 	readonly engine: Readonly<{
-		decodeAudioData(bytes: ArrayBuffer): PromiseLike<unknown>;
+		decodeAudioData(bytes: ArrayBuffer, options: Readonly<{ sampleRate: number; signal?: AbortSignal }>): PromiseLike<ImportedVideoAudioBuffer>;
 	}>;
 	readonly ffmpeg: Readonly<{
-		decode(file: Blob, options: Readonly<{ sampleRate: number }>): PromiseLike<unknown>;
+		decode(file: Blob, options: Readonly<{ sampleRate: number; signal?: AbortSignal }>): PromiseLike<ImportedVideoPlanarAudio>;
 	}>;
 }
 
@@ -44,10 +47,11 @@ export async function admitChangedContentVideoCandidate(
 	runtime: ChangedContentVideoCandidateRuntime,
 	options: Readonly<{ signal?: AbortSignal }> = {},
 ): Promise<void> {
-	throwIfAborted(options.signal);
-	const extractor = await runtime.createAudioEditorVideoFrameExtractor(file);
+	const { signal } = options;
+	signal?.throwIfAborted();
+	const extractor = await runtime.createAudioEditorVideoFrameExtractor(file, { signal });
 	try {
-		throwIfAborted(options.signal);
+		signal?.throwIfAborted();
 		const { width, height, durationSeconds } = extractor.metadata;
 		if (width !== source.width || height !== source.height) {
 			throw new Error('The selected video does not match the linked source frame size.');
@@ -59,34 +63,29 @@ export async function admitChangedContentVideoCandidate(
 	} finally {
 		try { extractor.dispose(); } catch { /* Disposable probe helper. */ }
 	}
-	throwIfAborted(options.signal);
-	if (await decodesAudio(file, source.sampleRate, runtime)) {
+	signal?.throwIfAborted();
+	if (await decodesAudio(file, source, runtime, signal)) {
 		throw new Error('The selected video decodes audio; changed-content relink requires a silent video.');
 	}
-	throwIfAborted(options.signal);
+	signal?.throwIfAborted();
 }
 
 async function decodesAudio(
 	file: Blob,
-	sampleRate: number,
+	{ sampleRate, sampleFrameCount }: ChangedContentVideoCandidateSource,
 	runtime: ChangedContentVideoCandidateRuntime,
+	signal?: AbortSignal,
 ): Promise<boolean> {
-	let decoded: unknown = null;
+	let decoded: ImportedVideoDecodedAudio | null = null;
 	try {
-		decoded = await runtime.engine.decodeAudioData(await file.arrayBuffer());
-	} catch {
-		try {
-			decoded = await runtime.ffmpeg.decode(file, { sampleRate });
-		} catch {
-			decoded = null;
-		}
-	}
-	const candidate = decoded as DecodedAudioCandidate | null;
-	return Boolean(candidate && (candidate.channels?.length || candidate.numberOfChannels));
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-	if (signal?.aborted) throw (signal.reason instanceof Error
-		? signal.reason
-		: new DOMException('The changed-content video probe was aborted.', 'AbortError'));
+		({ decodedAudio: decoded } = await decodeImportedVideoAudio({
+			file, projectSampleRate: sampleRate, durationSeconds: sampleFrameCount / sampleRate, signal,
+			inspectEncodedSampleRate: inspectEncodedAudioSampleRate,
+			decodeNative: (encoded, rate = sampleRate) => Promise.resolve(
+				runtime.engine.decodeAudioData(encoded, { sampleRate: rate, signal }),
+			),
+			decodeFfmpeg: (encoded, settings) => Promise.resolve(runtime.ffmpeg.decode(encoded, settings)),
+		}));
+	} catch { signal?.throwIfAborted(); }
+	return Boolean(decoded && (decoded.channels?.length || decoded.numberOfChannels));
 }
