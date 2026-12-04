@@ -30,12 +30,12 @@ interface Workflow {
 }
 
 const require = createRequire(import.meta.url);
-const { load } = require('js-yaml') as { load: (source: string) => Workflow };
+const { load } = require('js-yaml') as { load: (source: string) => unknown };
 const handoffRoot = '${{ github.workspace }}/.native-build/assistance-runtime-handoff';
 const archiveCache = '${{ github.workspace }}/.native-build/assistance-runtime-handoff-cache';
 
 async function readWorkflow(name: string): Promise<Workflow> {
-	return load(await readFile(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8'));
+	return load(await readFile(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8')) as Workflow;
 }
 
 function getJob(workflow: Workflow, id: string): WorkflowJob {
@@ -130,20 +130,27 @@ test('preview professional harnesses use committed snapshots independently of fr
 	assert.ok(input);
 	assert.notEqual(input.required, true, 'standalone builds still support the committed test snapshot');
 	assert.equal(input.default, '');
-	const build = getJob(reusable, 'build');
-	assertOfflineInputs(build, 'inputs.assistance-runtime-handoff-artifact-prefix');
-	const metadata = artifactStep(build, 'download', 'inputs.assistance-runtime-handoff-artifact-prefix');
-	const archives = artifactStep(build, 'download', 'assistance-runtime-archives');
+	const actionPath = './.github/actions/prepare-soundscaper-native-harness';
+	for (const id of ['build', 'build-macos']) {
+		const harness = getJob(reusable, id).steps?.find(step => step.uses === actionPath);
+		assert.ok(harness, `${id} must use the shared harness preparation`);
+		assert.equal(harness.with?.['assistance-runtime-handoff-artifact-prefix'], '${{ inputs.assistance-runtime-handoff-artifact-prefix }}');
+	}
+	const source = await readFile(new URL(`../${actionPath}/action.yml`, import.meta.url), 'utf8');
+	const { runs: harness } = load(source) as { runs: WorkflowJob };
+	assertOfflineInputs(harness, 'inputs.assistance-runtime-handoff-artifact-prefix');
+	const metadata = artifactStep(harness, 'download', 'inputs.assistance-runtime-handoff-artifact-prefix');
+	const archives = artifactStep(harness, 'download', 'assistance-runtime-archives');
 	assert.match(metadata.if ?? '', /inputs\.assistance-runtime-handoff-artifact-prefix/u);
 	assert.equal(archives.if, metadata.if, 'metadata and archives are selected together');
-	const snapshot = build.steps?.find(step => step.run?.includes('scripts/stage-desktop-test-runtime-snapshot.mjs'));
+	const snapshot = harness.steps?.find(step => step.run?.includes('scripts/stage-desktop-test-runtime-snapshot.mjs'));
 	assert.ok(snapshot, 'standalone self-tests reuse the committed runtime snapshot');
 	assert.match(snapshot.if ?? '', /inputs\.assistance-runtime-handoff-artifact-prefix\s*==\s*''/u);
 	assert.notEqual(snapshot.if, metadata.if, 'fresh runtime authority must never use a stale snapshot fallback');
-	assert.ok((build.steps ?? []).indexOf(snapshot) < (build.steps ?? []).indexOf(preparationStep(build)));
-	const prepare = preparationStep(build);
-	assert.equal({ ...build.env, ...prepare.env }.SOUNDSCAPER_SOURCE_REVISION, '${{ github.sha }}');
-	assert.equal({ ...build.env, ...prepare.env }.SOUNDSCAPER_TEST_RUNTIME_SNAPSHOT, undefined,
+	const prepare = preparationStep(harness);
+	assert.ok((harness.steps ?? []).indexOf(snapshot) < (harness.steps ?? []).indexOf(prepare));
+	assert.equal(prepare.env?.SOUNDSCAPER_SOURCE_REVISION, '${{ github.sha }}');
+	assert.equal(prepare.env?.SOUNDSCAPER_TEST_RUNTIME_SNAPSHOT, undefined,
 		'only the conditional snapshot stage may select an older pinned runtime revision');
 });
 
