@@ -77,10 +77,10 @@ test('CI native overlays bind exact HEAD receipts and allow only generated manif
 	}
 
 	await writeFile(join(repositoryRoot, 'source.ts'), 'export const source = false;\n');
-	await assert.rejects(authenticate(), /worktree or index/u);
+	await assert.rejects(authenticate(), /worktree or index changes.*" M".*"source\.ts"/u);
 	await writeFile(join(repositoryRoot, 'source.ts'), 'export const source = true;\n');
 	git(['add', MANIFEST]);
-	await assert.rejects(authenticate(), /worktree or index/u);
+	await assert.rejects(authenticate(), /worktree or index changes.*"M ".*"config\/soundscaper-professional-native-payload-manifest\.json"/u);
 	git(['reset', '--quiet', 'HEAD', '--', MANIFEST]);
 	const changed = JSON.parse(String(generated)) as { addon: { version: string } };
 	changed.addon.version = 'foreign';

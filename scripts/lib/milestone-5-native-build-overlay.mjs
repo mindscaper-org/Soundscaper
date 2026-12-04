@@ -96,9 +96,10 @@ function assertGeneratedWorktree(root, allowed) {
 	const status = execFileSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'],
 		{ cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 	for (const record of status.split('\0').filter(Boolean)) {
+		const change = record.slice(0, 2);
 		const path = record.slice(3);
-		if (!allowed.has(path) || (path === MANIFEST_PATH ? record.slice(0, 2) !== ' M' : record.slice(0, 2) !== '??')) {
-			throw new Error('A native build overlay cannot authorize other worktree or index changes.');
+		if (!allowed.has(path) || change !== (path === MANIFEST_PATH ? ' M' : '??')) {
+			throw new Error(`A native build overlay cannot authorize other worktree or index changes: ${JSON.stringify(change)} ${JSON.stringify(path)}.`);
 		}
 	}
 }
