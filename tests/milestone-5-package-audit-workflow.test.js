@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import test from 'node:test';
+import { minimatch } from 'minimatch';
+import { extractJob, readWorkflow } from './helpers/workflow-jobs.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -62,4 +64,21 @@ test('desktop packaging audits ten nightly product targets while tags select one
 	assert.match(aggregateJob, /name: desktop-package-audit-summary[\s\S]*?milestone-5-package-audit-summary\.json/u);
 	assert.doesNotMatch(`${packageJob}\n${aggregateJob}`, /milestone5:handoff|evidenceAuthenticated|evidenceSha256/iu);
 	assert.doesNotMatch(packageJob, /--require-ready/u);
+});
+
+test('a release inventory retry downloads only per-target audit receipts', async () => {
+	const release = extractJob(await readWorkflow('desktop-preview.yml'), 'release-inventory');
+	const receiptPattern = release.match(/\n\s+pattern: (desktop-package-audit-\S+)\n/u)?.[1];
+	assert.ok(receiptPattern);
+	for (const product of ['soundscaper', 'framescaper']) {
+		for (const target of ['linux-arm64', 'linux-x64', 'mac-arm64', 'win-arm64', 'win-x64']) {
+			assert.ok(minimatch(`desktop-package-audit-${product}-${target}`, receiptPattern));
+		}
+	}
+	assert.equal(minimatch('desktop-package-audit-summary', receiptPattern), false);
+	assert.equal(minimatch('desktop-package-audit-summary-2', receiptPattern), false);
+	for (const name of ['desktop-package-audit-summary', 'release-build-evidence']) {
+		const retrySuffix = "${{ github.run_attempt > 1 && format('-{0}', github.run_attempt) || '' }}";
+		assert.ok(release.includes(`name: ${name}${retrySuffix}\n`));
+	}
 });
