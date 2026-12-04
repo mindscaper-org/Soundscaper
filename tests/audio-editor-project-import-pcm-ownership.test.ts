@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prepareStandalonePcm } from '../src/common/editor/controller/import/internal/standalone-pcm-import.ts';
 import { inspectWavContainerSignature, inspectWavForImport } from '../src/common/editor/controller/import/internal/wav-import-routing.ts';
-import { createFixture } from './audio-editor-project-import-service-fixture.ts';
+import { createFixture, deferred } from './audio-editor-project-import-service-fixture.ts';
+import type { SndfilePcmImport } from '../src/common/editor/sndfile-pcm-input.ts';
 import { createProjectImportService } from './helpers/project-import-runtime-fixture.ts';
 
 test('a project import retains the native PCM stream failure when scratch deletion also fails', async () => {
@@ -82,4 +83,22 @@ test('cancelling a desktop import releases a pending original-file capture', { t
 		signal: controller.signal,
 	}), { name: 'AbortError' });
 	assert.equal(fixture.commands.length, 0);
+});
+
+test('cancelling PCM admission abandons a pending codec load and retires a late decoder', { timeout: 500 }, async () => {
+	const controller = new AbortController();
+	const opening = deferred<SndfilePcmImport>();
+	const started = deferred<void>();
+	const released = deferred<void>();
+	const operation = prepareStandalonePcm(new File(['caff', new Uint8Array(64)], 'interview.caf'), {
+		openSndfileImport() { started.resolve(); return opening.promise; },
+	}, null, controller.signal);
+	await started.promise;
+	controller.abort();
+	await assert.rejects(operation, { name: 'AbortError' });
+	opening.resolve({ sampleRate: 48_000, channelCount: 1, frameCount: 4, mimeType: 'audio/x-caf',
+		async stream() { assert.fail('A late session cannot publish PCM.'); },
+		async dispose() { released.resolve(); },
+	});
+	await released.promise;
 });

@@ -16,6 +16,7 @@ export async function prepareStandalonePcm(
 	}
 	signal?.throwIfAborted();
 	const decoder = await openSndfile(file, codecRuntime, signal);
+	if (signal?.aborted) return await discardFailedStandalonePcm(decoder, signal.reason, signal);
 	if (!decoder) {
 		if (inspectionFailure) throw inspectionFailure.cause;
 		return { descriptor, decoder };
@@ -52,8 +53,13 @@ export async function discardFailedStandalonePcm(decoder: SndfilePcmImport | nul
 	throw error;
 }
 
-function openSndfile(file: unknown, runtime: unknown, signal?: AbortSignal): Promise<SndfilePcmImport | null> {
+async function openSndfile(file: unknown, runtime: unknown, signal?: AbortSignal): Promise<SndfilePcmImport | null> {
 	if (!(file instanceof Blob) || !runtime || typeof runtime !== 'object'
-		|| !('openSndfileImport' in runtime) || typeof runtime.openSndfileImport !== 'function') return Promise.resolve(null);
-	return runtime.openSndfileImport(file, signal) as Promise<SndfilePcmImport | null>;
+		|| !('openSndfileImport' in runtime) || typeof runtime.openSndfileImport !== 'function') return null;
+	const opening = Promise.resolve(runtime.openSndfileImport(file, signal) as Promise<SndfilePcmImport | null>);
+	try { return await raceAbortablePromise(opening, signal); }
+	catch (error) {
+		if (signal?.aborted) void opening.then(async (session) => { await session?.dispose(); }).catch(() => undefined);
+		throw error;
+	}
 }
