@@ -30,6 +30,7 @@ test('export format dropdown permits wheel scrolling to its final audio format',
 	const tone = page.getByRole('dialog', { name: 'Tone', exact: true });
 	await tone.getByRole('button', { name: 'Generate', exact: true }).click();
 	await expect(tone).toBeHidden();
+	await page.setViewportSize({ width: 1280, height: 420 });
 	const dialog = await openExportDialog(page, editor);
 	const format = dialog.getByRole('group', { name: 'Format', exact: true }).getByRole('button');
 	await format.click();
@@ -37,7 +38,10 @@ test('export format dropdown permits wheel scrolling to its final audio format',
 	const wma = menu.getByRole('option', { name: 'WMAv2', exact: true });
 	await expect(wma).not.toBeInViewport({ ratio: 1 });
 	await menu.hover({ position: { x: 12, y: 20 } });
-	await page.mouse.wheel(0, 1000);
+	await expect.poll(async () => {
+		await page.mouse.wheel(0, 300);
+		return menu.evaluate(list => Math.ceil(list.scrollTop + list.clientHeight) >= list.scrollHeight);
+	}).toBe(true);
 	await expect(wma).toBeInViewport({ ratio: 1 });
 	await wma.click();
 	await expect(format).toContainText('WMAv2');
