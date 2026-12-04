@@ -1,8 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import { downloadCiBytes } from '../scripts/lib/ci-download-retry.mjs';
+import { stageWmvCorrespondingSource } from '../scripts/lib/wmv-corresponding-source.mjs';
 
 test('CI downloads discard transient responses and retry the complete bounded body', async () => {
 	let requests = 0;
@@ -62,4 +66,25 @@ test('a transient stream failure discards the incomplete archive', async () => {
 	});
 	assert.equal(bytes.toString(), 'good');
 	assert.equal(requests, 2);
+});
+
+test('Framescaper source staging retries connection timeouts and still rejects mismatched bytes', async (context) => {
+	const repositoryRoot = resolve(import.meta.dirname, '..');
+	const rendererRoot = await mkdtemp(resolve(tmpdir(), 'scape-wmv-source-'));
+	context.after(() => rm(rendererRoot, { recursive: true, force: true }));
+	context.mock.property(process, 'env', { ...process.env, SOUNDSCAPER_CODEC_SOURCE_DIRECTORY: '' });
+	const assets = resolve(rendererRoot, 'assets');
+	await mkdir(assets);
+	await copyFile(resolve(repositoryRoot, 'src/common/editor/wmv/wmv.wasm'), resolve(assets, 'wmv-test.wasm'));
+	const attempts = new Map<string, number>();
+	context.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+		assert.equal(init?.redirect, 'error');
+		const url = String(input);
+		const count = (attempts.get(url) ?? 0) + 1;
+		attempts.set(url, count);
+		if (count === 1) throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } });
+		return new Response('incorrect archive bytes');
+	});
+	await assert.rejects(stageWmvCorrespondingSource({ repositoryRoot, rendererRoot }), /source input does not match its pin/u);
+	assert.deepEqual([...attempts.values()], [2, 2, 2, 2]);
 });

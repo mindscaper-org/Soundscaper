@@ -9,7 +9,8 @@ import {
 	assertDesktopCodecPolicy,
 	isForbiddenDesktopFfmpegPath,
 } from './lib/desktop-codec-policy.mjs';
-import { stageDesktopBundledCodecCorrespondingSource } from './lib/desktop-bundled-codec-corresponding-source.mjs';
+import { retryCiDownload } from './lib/ci-download-retry.mjs';
+import { fetchVerifiedDesktopBundledCodecSource, stageDesktopBundledCodecCorrespondingSource } from './lib/desktop-bundled-codec-corresponding-source.mjs';
 import { stageDesktopReleaseSources } from './lib/desktop-release-sources.mjs';
 import { finalizeDesktopReleaseAssets } from './lib/desktop-release-evidence.mjs';
 import { desktopAssistanceNativeManifest } from './lib/desktop-assistance-speech-runtime.mjs';
@@ -109,6 +110,7 @@ export async function main(args = process.argv.slice(2)) {
 			repositoryRoot: ROOT,
 			outputRoot: sourceInputsRoot,
 			applicationVersion,
+			fetchSource: (descriptor) => retryCiDownload(() => fetchVerifiedDesktopBundledCodecSource(descriptor)),
 		});
 		sourceInputs.push({
 			name: archive.fileName, bundlePath: `bundled-codecs/${archive.fileName}`,

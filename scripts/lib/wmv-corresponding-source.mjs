@@ -3,6 +3,7 @@
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
+import { retryCiDownload } from './ci-download-retry.mjs';
 import { readWmvPayload, readWmvSourceManifest, readWmvUpstream, sha256, WMV_SOURCE_PATH } from './wmv-source.mjs';
 
 
@@ -39,7 +40,7 @@ export async function stageWmvCorrespondingSource({ repositoryRoot, rendererRoot
 		|| sha256(await readFile(payload)) !== manifest.wasm.sha256) {
 		throw new Error('The Framescaper renderer WMV payload differs from the admitted artifact.');
 	}
-	const upstream = await readWmvUpstream(manifest);
+	const upstream = await retryCiDownload(() => readWmvUpstream(manifest));
 	const files = Object.fromEntries([
 		['README.md', strToU8(README)],
 		[`${WMV_SOURCE_PATH}/source-manifest.json`, manifestBytes],
