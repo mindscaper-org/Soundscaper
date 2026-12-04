@@ -28,6 +28,8 @@ import {
 } from './video-timing-demux-reader.ts';
 import { VIDEO_TIMING_ASSET_MAXIMUM_FRAMES } from './video-timing-asset-reference.ts';
 
+import { boundedTimingRuns, readProgressiveIsoSampleTiming } from './video-progressive-iso-timing.ts';
+
 export interface VideoTimingDemuxTrack {
 	readonly timescale: number;
 	readonly presentationTicks: readonly bigint[];
@@ -191,10 +193,26 @@ async function readTrack(
 	const edit = readEditWindow(bytes, trak, movieTimescale, timescale);
 	if (edit === null) return null;
 
-	const decodeDurations = readTimeToSample(bytes, find(bytes, trak, ['mdia', 'minf', 'stbl', 'stts']));
+	const compositionBox = find(bytes, trak, ['mdia', 'minf', 'stbl', 'ctts']);
+	const timeBox = find(bytes, trak, ['mdia', 'minf', 'stbl', 'stts']);
+	if (!extensions && !compositionBox) {
+		const id = readHeaderValueAfterDates(bytes, find(bytes, trak, ['tkhd']));
+		const sizeBox = find(bytes, trak, ['mdia', 'minf', 'stbl', 'stsz']);
+		const sampleCount = sizeBox && sizeBox.end - sizeBox.body >= 12
+			? Number(bigEndianUnsigned(bytes, sizeBox.body + 8, sizeBox.body + 12)) : 0;
+		if (id !== null && timeBox && boundedTimingRuns(bytes.subarray(timeBox.body, timeBox.end), sampleCount)) {
+			const timing = await readProgressiveIsoSampleTiming(reader, {
+				trackId: id, timescale, sampleCount, mediaStart: edit.startTicks ?? 0n, leadingDelay: edit.shiftTicks,
+			}, options.signal).catch(() => null);
+			throwIfAborted(options.signal);
+			if (timing) return resolvePresentation(timescale, edit, timing.durations, timing.composition);
+		}
+	}
+
+	const decodeDurations = readTimeToSample(bytes, timeBox);
 	if (decodeDurations === null) return null;
 	const compositionOffsets = readCompositionOffsets(
-		bytes, find(bytes, trak, ['mdia', 'minf', 'stbl', 'ctts']), decodeDurations.length,
+		bytes, compositionBox, decodeDurations.length,
 	);
 	if (compositionOffsets === null) return null;
 
