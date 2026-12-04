@@ -14,7 +14,11 @@ export function createCheckAllPlan(root: string, npmCli: string, scripts: Record
 	// The complete selection includes OTIO/EDL/FCPXML readers and DAWproject
 	// schema validation. Verify their pinned packages before test shards start.
 	const interchangePreparation = 'prepare/interchange';
-	const tasks: CheckTask[] = [npm(interchangePreparation, 'provision:interchange-conformance')];
+	const electronPreparation = 'prepare/electron';
+	const tasks: CheckTask[] = [npm(interchangePreparation, 'provision:interchange-conformance'), {
+		id: electronPreparation, dependsOn: [],
+		args: ['--import', resolve(root, 'scripts/ci-github-release-fetch.mjs'), resolve(root, 'node_modules/electron/install.js')],
+	}];
 	for (const script of npmSteps(scripts['check:static'], 'check:static')) {
 		if (script === 'lint') {
 			tasks.push(...PRODUCT_LINT_SHARD_IDS.map((shard: string) => ({
@@ -29,7 +33,7 @@ export function createCheckAllPlan(root: string, npmCli: string, scripts: Record
 	if (!tasks.some(task => task.id === 'build')) throw new Error('check:static must include the browser prerequisite build.');
 	for (const shard of NODE_TEST_SHARD_IDS) {
 		tasks.push({
-			id: `node/${shard}`, dependsOn: [interchangePreparation],
+			id: `node/${shard}`, dependsOn: [interchangePreparation, electronPreparation],
 			args: [resolve(root, 'scripts/run-node-tests.mjs'), `--module-shard=${shard}`, `--coverage-directory=${CHECK_ALL_NODE_DIRECTORY}/raw/${shard}`],
 			env: { SCAPE_CHECK_ALL_PROGRESS: '1' },
 		}, {

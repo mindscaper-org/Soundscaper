@@ -271,6 +271,11 @@ test shards and coverage report while independent static checks can finish;
 its diagnostics appear in `test-results/check-all/logs/prepare-interchange.log`.
 Direct focused conformance runs still need the provisioning command first.
 
+Before any Node shard starts, `check-all` also runs the pinned Electron
+installer once. This supplies the binary on npm installations that defer the
+download until first use. A failed install blocks the Node shards and is
+recorded in `test-results/check-all/logs/prepare-electron.log`.
+
 The command requires Linux booted with systemd and cgroup v2 memory accounting.
 It first verifies a capped scope. If that fails, it reconnects using the current
 UID's `/run/user/<uid>` directory and session bus. When necessary, it starts

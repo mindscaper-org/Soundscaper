@@ -50,6 +50,21 @@ test('check-all provisions independent readers before any Node or browser test s
 	}
 });
 
+test('check-all installs Electron once before any Node shard can launch it', async () => {
+	const plan = createCheckAllPlan(root, '/npm-cli.js', scripts);
+	const [preparation] = plan.filter(task => task.id === 'prepare/electron');
+	assert.ok(preparation);
+	assert.deepEqual(preparation.args, [
+		'--import', `${root}/scripts/ci-github-release-fetch.mjs`, `${root}/node_modules/electron/install.js`,
+	]);
+	const states = await runCheckTasks(plan, task => Promise.resolve(task.id === preparation.id ? 1 : 0));
+	for (const task of plan.filter(task => task.id.startsWith('node/'))) {
+		assert.ok(task.dependsOn.includes(preparation.id), `${task.id} must wait for Electron`);
+		assert.equal(states.get(task.id), 'blocked');
+	}
+	assert.equal(states.get('browser/1'), 'passed');
+});
+
 test('reader preparation failure blocks dependent suites without executing their test commands', async () => {
 	const plan = createCheckAllPlan(root, '/npm-cli.js', scripts);
 	const started: string[] = [];
