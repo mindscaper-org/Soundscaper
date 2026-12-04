@@ -341,14 +341,14 @@ test('renderer smoke is self-contained and drives import, completed export, and 
 			assert.equal(bw64Input.getInt16(44 + (frame * 6 + channel) * 2, true), sample);
 		}
 	}
-	assert.equal(scope.document.fixture.settings.format, 2);
+	assert.equal(scope.document.fixture.settings.header, 2);
 	assert.equal(scope.document.fixture.settings.bitDepth, 0);
 	assert.equal(scope.document.fixture.settings.sampleRate, '384000');
 	assert.equal(scope.document.fixture.settings.channelMapping, 2);
 	assert.equal(scope.document.fixture.settings.dither, 0);
 	assert.deepEqual(scope.document.fixture.selectionHistory, [
-		['bitDepth', 0], ['channelMapping', 'custom'], ['dither', 0], ['format', 3], ['bitDepth', 0],
-		['format', 1], ['bitDepth', 0], ['channelMapping', 'custom'], ['format', 2], ['bitDepth', 0], ['dither', 0],
+		['bitDepth', 0], ['channelMapping', 'custom'], ['dither', 0], ['header', 3], ['bitDepth', 0],
+		['header', 1], ['bitDepth', 0], ['channelMapping', 'custom'], ['header', 2], ['bitDepth', 0], ['dither', 0],
 	]);
 	// WAV and BWF each author sixteen outputs fed by input 0 in the editor,
 	// the mapping the retired JSON `[0, 0, ...]` meant.

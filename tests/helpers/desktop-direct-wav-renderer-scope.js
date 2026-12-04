@@ -383,12 +383,12 @@ export function createRendererScope({ admLayoutDelayMs = 0, aiffExportFailure = 
 				textContent: label,
 				click: () => {
 					fixture.settings[name] = index;
-					if (name === 'format' && label === 'AIFF') fixture.settings.bitDepth = 1;
-					if (name === 'format' && label === 'Broadcast WAV (BWF)') {
+					if (name === 'header' && label === 'AIFF') fixture.settings.bitDepth = 1;
+					if (name === 'header' && label === 'Broadcast WAV (BWF)') {
 						fixture.settings.bitDepth = 1;
 						fixture.settings.channelMapping = 1;
 					}
-					if (name === 'format' && label === 'BW64 / ADM') {
+					if (name === 'header' && label === 'BW64 / ADM') {
 						fixture.settings.bitDepth = 1;
 						fixture.settings.channelMapping = 2;
 					}
@@ -401,7 +401,7 @@ export function createRendererScope({ admLayoutDelayMs = 0, aiffExportFailure = 
 		return element({ query: (selector) => selector === 'button' ? trigger : null });
 	};
 	const fields = {
-		'[data-export-field="format"]': dropdown('format', ['WAV', 'Broadcast WAV (BWF)', 'BW64 / ADM', 'AIFF']),
+		'[role="group"][aria-label="Header"]': dropdown('header', ['WAV', 'Broadcast WAV (BWF)', 'BW64 / ADM', 'AIFF']),
 		'[data-export-field="bitDepth"]': dropdown('bitDepth', ['16-bit PCM', '24-bit PCM', '32-bit PCM', '32-bit float']),
 		'[data-export-field="sampleRate"] input': sampleRateInput,
 		'[data-export-field="channelMapping"]': dropdown('channelMapping', ['Mono', 'Stereo', 'Preserve input channels', 'Custom channel mapping']),

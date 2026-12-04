@@ -335,7 +335,7 @@ export async function runDirectWavRendererSmoke(scope, plan) {
 		await waitFor(() => dialog.querySelector('[data-export-action="start"] button'), 'cancelled export');
 		cancelled = true;
 
-		await choose(dialog, '[data-export-field="format"]', 3, 'AIFF');
+		await choose(dialog, '[role="group"][aria-label="Header"]', 3, 'AIFF');
 		await choose(dialog, '[data-export-field="bitDepth"]', 0, '16-bit PCM');
 		const aiffSampleRate = await waitFor(
 			() => dialog.querySelector('[data-export-field="sampleRate"] input'),
@@ -355,7 +355,7 @@ export async function runDirectWavRendererSmoke(scope, plan) {
 		}
 		aiffCompleted = true;
 
-		await choose(dialog, '[data-export-field="format"]', 1, 'Broadcast WAV (BWF)');
+		await choose(dialog, '[role="group"][aria-label="Header"]', 1, 'Broadcast WAV (BWF)');
 		await choose(dialog, '[data-export-field="bitDepth"]', 0, '16-bit PCM');
 		const bwfSampleRate = await waitFor(
 			() => dialog.querySelector('[data-export-field="sampleRate"] input'),
@@ -427,7 +427,7 @@ export async function runDirectWavRendererSmoke(scope, plan) {
 
 		exportButton.click();
 		dialog = await waitFor(() => document.querySelector('[data-export-dialog]'), 'BW64 export dialog');
-		await choose(dialog, '[data-export-field="format"]', 2, 'BW64 / ADM');
+		await choose(dialog, '[role="group"][aria-label="Header"]', 2, 'BW64 / ADM');
 		await choose(dialog, '[data-export-field="bitDepth"]', 0, '16-bit PCM');
 		const bw64SampleRate = await waitFor(
 			() => dialog.querySelector('[data-export-field="sampleRate"] input'),
