@@ -107,6 +107,8 @@ export function createTextToSpeechProjectPort(
 			throw new Error('The project changed while speech was being reviewed.');
 		}
 		assertCurrent(project);
+		const selected = target;
+		const playheadFrame = selected === null ? dependencies.getPlayheadFrame() : null;
 		if (!(reviewed.audio instanceof Blob) || reviewed.audio.size < 1
 			|| reviewed.audio.size > MAXIMUM_OUTPUT_BYTES) {
 			throw new TypeError('Reviewed speech audio has an invalid size.');
@@ -124,7 +126,6 @@ export function createTextToSpeechProjectPort(
 		const sourceId = dependencies.createId('tts-source');
 		const waveSha256 = await digestMediaContentInWorker(audio);
 		assertCurrent(project);
-		const selected = target;
 		const sourceHasPeerClip = selected !== null && (project.clips.some(({ id, sourceId: clipSourceId }) =>
 			id !== selected.clipId && clipSourceId === selected.reference.sourceId)
 			|| Boolean(project.projectBin?.clips.some(clip => clip.sourceId === selected.reference.sourceId)));
@@ -139,7 +140,7 @@ export function createTextToSpeechProjectPort(
 				artifactSha256s: [...reviewed.artifactSha256s].sort() },
 			recipe: { id: 'kokoro-text-to-speech', version: 1 },
 		});
-		const placement = placementCommands(project, selected, sourceId, descriptor.frameCount);
+		const placement = placementCommands(project, selected, sourceId, descriptor.frameCount, playheadFrame);
 		let sourcePublished = false;
 		let ownedBody: OwnedMediaAssetPublication | null = null;
 		try {
@@ -199,12 +200,12 @@ export function createTextToSpeechProjectPort(
 		selected: typeof target,
 		sourceId: string,
 		frameCount: number,
+		start: number | null,
 	): readonly AudioEditorCommand[] {
 		if (selected) return [createRegenerateTtsClipCommand(selected.clipId, sourceId)];
 		const trackId = dependencies.createId('tts-track');
 		const clipId = dependencies.createId('tts-clip');
-		const start = dependencies.getPlayheadFrame();
-		if (!Number.isSafeInteger(start) || start < 0) throw new RangeError('The playhead is invalid.');
+		if (start === null || !Number.isSafeInteger(start) || start < 0) throw new RangeError('The playhead is invalid.');
 		return [
 			{ ...createAddTrackCommand(createAudioTrack({ id: trackId,
 				name: 'Generated Speech' }, project.sampleRate)),

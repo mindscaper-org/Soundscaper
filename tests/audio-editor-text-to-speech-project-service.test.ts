@@ -38,6 +38,7 @@ function fixture(options: Readonly<{
 	bodyDiscardFailure?: Error;
 	preflightChangesProject?: boolean;
 	playheadFrame?: number;
+	playheadFrameAfterPreflight?: number;
 	bodyWriterMissingOwned?: boolean;
 	existingBodyMetadata?: unknown;
 	existingBodyBytes?: Uint8Array;
@@ -55,11 +56,12 @@ function fixture(options: Readonly<{
 	let bodyAborts = 0;
 	let sourceMetadata: Readonly<Record<string, unknown>> | undefined;
 	let id = 0;
+	let playheadFrame = options.playheadFrame ?? 960;
 	let project = options.project ?? { id: 'project-1', revision: 1, sampleRate: 48_000,
 		primarySequenceId: 'sequence-1', sources: [], clips: [], tracks: [], assistanceAssets: [] };
 	const port = createTextToSpeechProjectPort({
 		getProject: () => project, getSelectedClipId: () => options.selectedClipId ?? null,
-	getPlayheadFrame: () => options.playheadFrame ?? 960,
+	getPlayheadFrame: () => playheadFrame,
 		createId: (prefix) => `${prefix}-${++id}`,
 		commit: (command) => {
 			if (options.commitFailure) throw new Error('commit refused');
@@ -67,6 +69,7 @@ function fixture(options: Readonly<{
 		},
 		preflightStorage: async () => {
 			if (options.preflightChangesProject) project = { ...project, revision: project.revision + 1 };
+			playheadFrame = options.playheadFrameAfterPreflight ?? playheadFrame;
 		},
 		store: {
 			beginSourceWrite: async () => ({
@@ -119,6 +122,14 @@ test('reviewed speech publishes a new track at the playhead with script only in 
 	assert.equal((edits[2]!.clip as { durationFrames: number }).durationFrames, 8);
 	assert.equal(state.bytesWritten, 16);
 	assert.equal(JSON.stringify(command).includes('Hello'), false);
+});
+
+test('adding reviewed speech uses the playhead when the user confirms', async () => {
+	const state = fixture({ playheadFrame: 960, playheadFrameAfterPreflight: 48_960 });
+	await state.port.loadInitial();
+	await state.port.accept(REVIEWED);
+	const commands = state.commands[0]!.commands as readonly { clip?: { timelineStartFrame: number } }[];
+	assert.equal(commands.at(-1)?.clip?.timelineStartFrame, 960);
 });
 
 test('new speech binds the committed PCM digest and keeps the reviewed WAV identity in provenance', async () => {
