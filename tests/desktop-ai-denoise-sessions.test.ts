@@ -6,11 +6,11 @@ import { AiDenoiseSessions, type AiDenoisePort } from '../desktop/ai-denoise-ses
 
 const request = (id = 0) => ({ sessionId: id.toString(16).padStart(40, '0'), sampleRate: 48000, channelCount: 1 });
 class Owner extends EventEmitter { isDestroyed() { return false; } }
-class Port implements AiDenoisePort {
+class Port extends EventEmitter implements AiDenoisePort {
 	readonly messages: unknown[] = [];
 	closed = false;
 	postMessage(value: unknown) { this.messages.push(value); }
-	close() { this.closed = true; }
+	close() { if (!this.closed) { this.closed = true; this.emit('close'); } }
 }
 class Child extends EventEmitter {
 	readonly pid = 1;
@@ -48,6 +48,40 @@ test('shutdown during authentication revokes the pending request without spawnin
 	const opening = sessions.open(request(), port, owner);
 	sessions.dispose(); settle({}); await opening;
 	assert.equal(spawned, false); assert.ok(port.closed); assert.equal(owner.listenerCount('destroyed'), 0);
+});
+
+test('closing a denoise rack port during model preparation returns its session slot', async () => {
+	let settle!: (value: Record<string, unknown>) => void;
+	let spawned = 0;
+	const sessions = new AiDenoiseSessions({ prepare: () => new Promise(resolve => { settle = resolve; }),
+		spawn: () => { spawned += 1; return new Child(); }, sampleRss: () => null, onError: () => undefined });
+	const owner = new Owner(), port = new Port();
+	const opening = sessions.open(request(), port, owner);
+	port.close();
+	const listenersAfterClose = owner.listenerCount('destroyed');
+	settle({});
+	await opening;
+	sessions.dispose();
+	assert.equal(listenersAfterClose, 0);
+	assert.equal(spawned, 0);
+});
+
+test('CoreML can start denoising without staging a model for unused WebGPU fallback', async () => {
+	const child = new Child();
+	let stageCalls = 0;
+	const sessions = new AiDenoiseSessions({
+		prepare: async () => ({ modelPath: '/private/pinned.onnx', executionProviders: ['coreml', 'webgpu', 'cpu'] }),
+		prepareWebGpuModel: async () => { stageCalls += 1; throw new Error('WebGPU model storage is full'); },
+		spawn: () => child, sampleRss: () => null, onError: () => undefined,
+	});
+	const port = new Port();
+	await sessions.open(request(), port, new Owner());
+	child.emit('message', { type: 'ready' });
+	const posts = [...child.posts];
+	sessions.dispose();
+	assert.equal(stageCalls, 0);
+	assert.equal((posts[0]?.value as { provider: string }).provider, 'coreml');
+	assert.deepEqual(posts[1]?.ports, [port]);
 });
 
 test('failed GPU preparation retires its process before CPU retry and never transfers the port twice', async () => {
