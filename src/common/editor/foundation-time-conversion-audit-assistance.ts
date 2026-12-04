@@ -88,6 +88,12 @@ const ASSISTANCE_SITES: readonly FoundationTimeConversionSite[] = [
 		conversions: [{ helper: 'scaleSampleFrame', policies: ['point', 'enclosingStart', 'enclosingEnd'] }],
 	},
 	{
+		id: 'local-assistance-guided-transcript-index-clock',
+		file: 'src/common/editor/controller/assistance/internal/guided/local-assistance-guided-index-publication.ts',
+		behavior: 'Transcript search rows round source sample positions to the nearest project sample before adding the reviewed timeline placement offset.',
+		conversions: [{ helper: 'scaleSampleFrame', policies: ['point'] }],
+	},
+	{
 		id: 'local-assistance-reaction-conversion',
 		file: 'src/common/editor/controller/assistance/internal/local-assistance-reaction-acceptance.ts',
 		behavior: 'Reviewed reactions point-resolve the selected source extent at the tagging rate, then outward-enclose each accepted reaction span before it is clamped to the timeline duration.',

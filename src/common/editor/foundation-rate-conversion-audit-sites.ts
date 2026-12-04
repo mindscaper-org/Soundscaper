@@ -147,6 +147,12 @@ export const FOUNDATION_RATE_CONVERSION_AUDIT_SITES: readonly FoundationTimeConv
 		conversions: [{ helper: 'scaleSampleFrame', policies: ['point'] }],
 	},
 	{
+		id: 'rex-slice-source-clock',
+		file: 'src/common/editor/rex/rex-source-clock.ts',
+		behavior: 'REX slice markers round to the nearest sample on the rewritten source clock before clamping to the new source extent.',
+		conversions: [{ helper: 'scaleSampleFrame', policies: ['point'] }],
+	},
+	{
 		id: 'offline-context-rate-projection',
 		file: 'src/common/editor/engine/rendering.ts',
 		behavior: 'Offline rendering changes requested and warmup project extents into the actual audio-context rate under point rounding before scheduling capture.',
