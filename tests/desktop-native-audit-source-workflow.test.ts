@@ -23,5 +23,5 @@ test('desktop audit transfers additional Framescaper archives without duplicatin
 	assert.match(build, /source-cache-artifact: desktop-professional-native-source-cache/u);
 	const release = extractJob(workflow, 'release-inventory');
 	assert.match(release, /name: desktop-professional-native-source-cache[\s\S]*?--restore-archives --soundscaper-professional/u);
-	assert.match(release, /if: github\.ref_type == 'tag' && contains\(fromJSON\(needs\.quality\.outputs\.release-products\), 'framescaper'\)[\s\S]*?name: desktop-framescaper-audit-source-archives[\s\S]*?--restore-archives --framescaper-audit-extra/u);
+	assert.doesNotMatch(release, /desktop-framescaper-audit-source-archives|--framescaper-audit-extra/u);
 });
