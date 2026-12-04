@@ -161,11 +161,14 @@ test('Programme presents the new picture at its exact classic VFR boundary', asy
 	await expectProgrammeLabels(page, classicProgrammeBoundaryFixture(), [[24, 24], [25, 25], [24, 24], [25, 25]]);
 });
 
-test('File Import preserves H.264 and VP8 Matroska originals and presents their pictures', async ({ page }) => {
+test('File Import preserves H.264 and VP8 Matroska originals with different file picker MIME hints', async ({ page }) => {
 	const editor = await bootEditor(page, '/framescaper/embed/en/');
 	const preview = editor.locator('[data-video-preview]');
 	for (const [index, fixture] of videoTimingProbeMedia.entries()) {
-		const file = await matroskaFixture(fixture.file);
+		const original = await matroskaFixture(fixture.file);
+		const file = index === 0
+			? { ...original, name: 'Matroska camera recording', mimeType: 'video/matroska' }
+			: { ...original, mimeType: 'application/octet-stream' };
 		const chooser = page.waitForEvent('filechooser');
 		await chooseFileAction(page, editor, 'Import');
 		await (await chooser).setFiles(file);
@@ -173,7 +176,7 @@ test('File Import preserves H.264 and VP8 Matroska originals and presents their 
 		const [{ source, timingBytes }] = await persistedTimingEvidence(page, [file.name]);
 		const timing = validateVideoTimingAssetBytes(source.timingAsset, Uint8Array.from(timingBytes));
 		expect(source).toMatchObject({
-			mimeType: file.mimeType, contentSha256: createHash('sha256').update(file.buffer).digest('hex'),
+			mimeType: 'video/x-matroska', contentSha256: createHash('sha256').update(file.buffer).digest('hex'),
 			videoCodec: fixture.file.mimeType === 'video/mp4' ? 'h264' : 'vp8',
 		});
 		expect(timing.frameCount).toBe(fixture.presentationTicks.length);
