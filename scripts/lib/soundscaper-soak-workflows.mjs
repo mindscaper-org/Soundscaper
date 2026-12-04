@@ -206,7 +206,7 @@ async function renderWav(page, target, outputDirectory) {
 	await chooseMenu(page, editor, 'File', 'Export audio');
 	const dialog = page.getByRole('dialog', { name: 'Export audio', exact: true });
 	await dialog.waitFor({ state: 'visible' });
-	await chooseDropdown(page, dialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseWav(page, dialog);
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click({ timeout: 30_000 });
 	let signature;
 	if (target === 'browser') {
@@ -304,7 +304,7 @@ async function persistentDeliveryRecovery(page, target, outputDirectory, variant
 	await chooseMenu(page, editor, 'File', 'Export audio');
 	const exportDialog = page.getByRole('dialog', { name: 'Export audio', exact: true });
 	await exportDialog.waitFor({ state: 'visible' });
-	await chooseDropdown(page, exportDialog.locator('[data-export-field="format"]'), 'WAV');
+	await chooseWav(page, exportDialog);
 	await exportDialog.getByRole('button', { name: 'Save preset', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'Save as new preset', exact: true }).click();
 	const presetDialog = page.getByRole('dialog', { name: 'Save as new preset', exact: true });
@@ -533,9 +533,11 @@ async function chooseNestedMenu(page, editor, menuName, itemNames) {
 	}
 }
 
-async function chooseDropdown(page, group, optionName) {
-	await group.getByRole('button').click();
-	await page.getByRole('option', { name: optionName, exact: true }).click();
+async function chooseWav(page, dialog) {
+	await dialog.getByRole('group', { name: 'Format', exact: true }).getByRole('button').click();
+	await page.getByRole('option', { name: 'Uncompressed audio', exact: true }).click();
+	await dialog.getByRole('group', { name: 'Header', exact: true }).getByRole('button').click();
+	await page.getByRole('option', { name: 'WAV', exact: true }).click();
 }
 
 function escapeRegExp(value) {
