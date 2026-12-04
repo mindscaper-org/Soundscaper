@@ -28,7 +28,7 @@ test('a selected audio preset loses its reset/export authority when the dialog c
 });
 
 for (const [format, family, field, mode, sampleRate] of [
-	['g711-mulaw', 'WAV', 'bitDepth', 'Sample format: G.711 μ-law', 8_000],
+	['g711-mulaw', 'Uncompressed audio', 'bitDepth', 'Encoding: G.711 μ-law', 8_000],
 	['mp2-lsf', 'MP2', 'codecMode', 'MPEG version: MPEG-2', 22_050],
 	['aac-adts', 'AAC', 'codecMode', 'AAC mode: AAC-LC / ADTS', 44_100],
 	['g726le', 'Telephony', 'codecMode', 'Telephony codec: G.726 (little-endian)', 8_000],
@@ -47,6 +47,7 @@ for (const [format, family, field, mode, sampleRate] of [
 			assert.ok(option);
 			await fixture.click(option);
 			assert.ok(button(fixture.dom.one('[data-export-field="format"]'), `Format: ${family}`));
+			if (format === 'g711-mulaw') assert.ok(button(fixture.dom.one('[aria-label="Header"]'), 'Header: WAV'));
 			assert.ok(button(fixture.dom.one(`[data-export-field="${field}"]`), mode));
 			await fixture.startExport();
 			assert.equal(fixture.requests[0]?.format, format);

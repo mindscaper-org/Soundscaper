@@ -90,7 +90,8 @@ test('Telephony offers the G-series codecs and keeps G.711 reachable under WAV',
 		await fixture.chooseField('codecMode', 'G.726 (little-endian)');
 		await fixture.startExport();
 		assert.equal(fixture.requests[1]?.format, 'g726le');
-		await fixture.chooseFormat('WAV');
+		await fixture.chooseFormat('Uncompressed audio');
+		await fixture.chooseField('audioHeader', 'WAV');
 		await fixture.chooseField('bitDepth', 'G.711 μ-law');
 		assert.equal(fixture.dom.find('[data-export-field="codecMode"]'), null);
 		await fixture.startExport();
@@ -220,7 +221,8 @@ test('a single-file delivery does not blame the labels for refusing a chapter sp
 	try {
 		assert.equal(fixture.noLabelsHint(), null, 'the project already carries a label');
 
-		await fixture.chooseFormat('BW64 / ADM');
+		await fixture.chooseFormat('Uncompressed audio');
+		await fixture.chooseField('audioHeader', 'BW64 / ADM');
 		assert.deepEqual(
 			await fixture.outputOptionLabels(),
 			[ENGLISH_COPY.entireProject, ENGLISH_COPY.exportOutputLoop],

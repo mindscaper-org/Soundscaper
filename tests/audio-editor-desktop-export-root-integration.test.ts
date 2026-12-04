@@ -142,7 +142,7 @@ test('real desktop audio choices remain visible and AAC installation is opt in',
 	const value = await fixture(context, 'missing');
 	await value.dom.click(value.dom.element('button', value.dom.element('[data-export-field="format"]', value.dialog)));
 	const labels = [...value.dom.document.querySelectorAll('[role="option"]')].map(node => node.textContent?.trim());
-	for (const format of ['WAV', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC']) assert.ok(labels.includes(format), format);
+	for (const format of ['Uncompressed audio', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC']) assert.ok(labels.includes(format), format);
 	await value.dom.click(value.dom.byText('[role="option"]', 'AAC'));
 	const problem = await value.problem('FFmpeg is not installed');
 	assert.match(problem.textContent ?? '', /AAC \/ M4A export requires FFmpeg/u); assert.equal(value.state.installations, 0);
@@ -166,7 +166,9 @@ test('real desktop probe failures preserve their actual cause and recover on nat
 	assert.match(problem.textContent ?? '', /Invalid desktop audio codec capability response/u);
 	assert.equal([...problem.querySelectorAll('button')].some(node => node.textContent?.includes('Install FFmpeg')), false);
 	await value.dom.click(value.button('Close', problem));
-	await value.choose('format', 'WAV'); await value.available(); value.healthy();
+	await value.choose('format', 'Uncompressed audio');
+	assert.ok(value.button('Header: WAV', value.dialog));
+	await value.available(); value.healthy();
 });
 
 test('real sample-rate drafts suppress capability interruptions until blur and admit a corrected tuple', async context => {

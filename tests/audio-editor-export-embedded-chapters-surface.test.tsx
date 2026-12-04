@@ -28,7 +28,8 @@ test('embedded chapters are opt-in for supported mixed files and hidden for othe
 		await fixture.startExport();
 		assert.equal(Object.hasOwn(fixture.requests[2] ?? {}, 'embedChapters'), false);
 		await fixture.chooseOutput(ENGLISH_COPY.entireProject);
-		await fixture.chooseFormat('WAV');
+		await fixture.chooseFormat('Uncompressed audio');
+		await fixture.chooseField('audioHeader', 'WAV');
 		assert.equal(fixture.chapterCheckbox().getAttribute('aria-checked'), 'true');
 		await fixture.startExport();
 		assert.equal(fixture.requests[3]?.embedChapters, true);

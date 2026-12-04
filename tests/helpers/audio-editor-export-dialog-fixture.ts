@@ -5,6 +5,7 @@ import React, { act } from 'react';
 
 import { ExportDialog } from '../../src/common/editor/ui/inspector/ExportDialog.jsx';
 import { ENGLISH_COPY } from '../../src/common/i18n/catalogs.js';
+import { EXPORT_CODEC_OPTION_COPY } from '../../src/common/i18n/export-codec-option-copy.ts';
 import type { DeliveryPreset, DeliveryPresetKind } from '../../src/common/editor/delivery-preset.ts';
 import {
 	installReactTestDom, reactProps, type ReactTestElement,
@@ -67,9 +68,11 @@ export async function mountedExportDialog(options: ExportDialogFixtureOptions = 
 			await Promise.resolve();
 		});
 	};
+	const dropdownTrigger = (field: string) => elementByTag(dom.one(field === 'audioHeader'
+		? `[aria-label="${EXPORT_CODEC_OPTION_COPY.exportAudioHeader}"]`
+		: `[data-export-field="${field}"]`), 'button');
 	const dropdownOptions = async (field: string) => {
-		const trigger = elementByTag(dom.one(`[data-export-field="${field}"]`), 'button');
-		await click(trigger);
+		await click(dropdownTrigger(field));
 		const body = document.body as unknown as ReactTestElement;
 		return descendants(body).filter((candidate) => candidate.getAttribute('role') === 'option');
 	};
@@ -106,7 +109,7 @@ export async function mountedExportDialog(options: ExportDialogFixtureOptions = 
 		async fieldOptionLabels(field: string) {
 			const options = await dropdownOptions(field);
 			const labels = options.map((option) => option.textContent);
-			await click(elementByTag(dom.one(`[data-export-field="${field}"]`), 'button'));
+			await click(dropdownTrigger(field));
 			return labels;
 		},
 		async chooseField(field: string, label: string) {
