@@ -11,7 +11,11 @@ interface RoutingFixture {
 }
 
 function signedFile(name: string, signature: 'RIFF' | 'RF64' | 'BW64') {
-	const bytes = new TextEncoder().encode(`${signature} placeholder`);
+	const bytes = new Uint8Array(12);
+	const encoder = new TextEncoder();
+	bytes.set(encoder.encode(signature));
+	bytes.fill(0xff, 4, 8);
+	bytes.set(encoder.encode('WAVE'), 8);
 	return {
 		name,
 		type: 'audio/wav',
