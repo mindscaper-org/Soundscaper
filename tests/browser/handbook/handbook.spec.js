@@ -341,11 +341,15 @@ test('keeps comparison sources collapsed and reveals cell details on hover, focu
 	await page.goto(`${BASE}start/how-soundscaper-compares/`);
 	const sources = page.getByText('Where these claims come from', { exact: true });
 	const releaseNotes = page.getByRole('link', { name: 'release notes', exact: true });
+	const formatSource = page.getByRole('link', { name: 'Audacity’s FFmpeg guide', exact: true });
 	await expect(releaseNotes).toBeHidden();
+	await expect(formatSource).toBeHidden();
 	await sources.click();
 	await expect(releaseNotes).toBeVisible();
+	await expect(formatSource).toBeVisible();
 	await sources.click();
 	await expect(releaseNotes).toBeHidden();
+	await expect(formatSource).toBeHidden();
 
 	const note = page.getByRole('table').getByRole('button').first();
 	const detail = page.getByRole('tooltip', { includeHidden: true }).first();
