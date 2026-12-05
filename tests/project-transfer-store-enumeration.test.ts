@@ -19,6 +19,7 @@ import {
 import { listTransferProjects } from '../src/common/transfer/transfer-project-selection.ts';
 import {
 	buildTransferStoreInventory,
+	createTransferStoreFederation,
 	transferStoreForProject,
 	transferStoreInventory,
 } from '../src/common/transfer/transfer-store-federation.ts';
@@ -215,6 +216,61 @@ test('a baseline store that cannot open is reported without hiding the other fam
 	assert.deepEqual(source.unreadable.map(({ storeId }) => storeId), ['soundscaper-v1']);
 	assert.equal((await (source.store as { listProjects(): Promise<unknown[]> }).listProjects()).length, 1);
 	await source.close();
+});
+
+test('a connection blocked by a version upgrade still identifies a present baseline', async () => {
+	const present = await probeTransferStoreDatabases({
+		open: () => {
+			const request = { onblocked: null as (() => void) | null };
+			queueMicrotask(() => request.onblocked?.());
+			return request;
+		},
+	});
+	assert.deepEqual([...present ?? []].sort(), TRANSFER_STORE_BASELINES.map(({ databaseName }) => databaseName).sort());
+});
+
+test('a failed baseline probe preserves every possible home for fallback opening', async () => {
+	const factories = [
+		{ open: () => { throw new DOMException('Storage is unavailable', 'SecurityError'); } },
+		{
+			open: () => {
+				const request = { onerror: null as (() => void) | null, error: new DOMException('Store is busy', 'UnknownError') };
+				queueMicrotask(() => request.onerror?.());
+				return request;
+			},
+		},
+	];
+	for (const factory of factories) {
+		const present = await probeTransferStoreDatabases(factory);
+		assert.equal(present, null);
+		assert.deepEqual(transferStoreBaselinesPresent(present), TRANSFER_STORE_BASELINES);
+	}
+});
+
+test('an open family that stops listing or closing does not hide the healthy family', async () => {
+	const project = { id: 'video-1', schemaFamily: FRAMESCAPER_PROJECT_SCHEMA_FAMILY, schemaVersion: 1 };
+	const healthy = fakeStore([project]);
+	const offline = {
+		listProjects: async () => { throw new Error('library became unavailable'); },
+		close: async () => { throw new Error('connection already closed'); },
+	};
+	const federation = createTransferStoreFederation({
+		writer: healthy,
+		sources: [
+			{ id: 'soundscaper-v1', label: 'Soundscaper storage', store: offline },
+			{ id: 'framescaper-v1', label: 'Framescaper storage', store: healthy },
+		],
+	});
+	const store = federation.store as { listProjects(): Promise<readonly unknown[]> };
+	try {
+		assert.deepEqual(await store.listProjects(), [project]);
+		assert.deepEqual(transferStoreInventory(store)?.unreadable, [{
+			storeId: 'soundscaper-v1', storeLabel: 'Soundscaper storage', reason: 'library became unavailable',
+		}]);
+	} finally {
+		await federation.close();
+	}
+	assert.equal(healthy.closed, true);
 });
 
 test('inventory keeps same project ids in different families separate', async () => {

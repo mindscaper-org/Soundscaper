@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { importProjectTransferBundle } from '../src/common/transfer/project-transfer-bundle.ts';
+import type { ProjectTransferImportRequest } from '../src/common/transfer/project-transfer-bundle-admission.ts';
 import {
 	PROJECT_TRANSFER_PROTOCOL_ID,
 	PROJECT_TRANSFER_PROTOCOL_VERSION,
@@ -21,6 +23,7 @@ import {
 	openTransferPopup,
 	type TransferMessageEventLike,
 } from '../src/common/transfer/transfer-window-port.ts';
+import { archiveBytes, createFakeArchive, FakeStore } from './project-transfer-bundle-fixture.ts';
 
 const PEER_ORIGIN = 'https://framescaper.org';
 
@@ -189,6 +192,51 @@ test('manual import observes an abort that happens while a file read is pending'
 		(error: unknown) => error === reason,
 	);
 	assert.deepEqual(seen, []);
+});
+
+test('bundle import refuses a broken destination contract before reading the offered archives', async () => {
+	const archive = createFakeArchive();
+	let read = 0;
+	const request: ProjectTransferImportRequest = {
+		store: new FakeStore(), inspectProject: archive.inspectProject, importProject: archive.importProject,
+		entries: {
+			*[Symbol.iterator]() {
+				read++;
+				yield { bytes: archiveBytes({ id: 'First', title: 'First' }) };
+			},
+		},
+	};
+	const cases = [
+		{ changes: { store: {} }, reason: /store that loads projects/u },
+		{ changes: { inspectProject: null }, reason: /archive inspect and import functions/u },
+		{ changes: { entries: null }, reason: /iterable of entries/u },
+		{ changes: { toArchiveInput: 'blob' }, reason: /archive input factory must be a function/u },
+	];
+	for (const { changes, reason } of cases) {
+		await assert.rejects(importProjectTransferBundle({ ...request, ...changes } as ProjectTransferImportRequest), reason);
+	}
+	assert.equal(read, 0);
+	assert.deepEqual(archive.inspectCalls, []);
+});
+
+test('a report companion must identify its project and pass admission before an archive is inspected', async () => {
+	const archive = createFakeArchive();
+	const store = new FakeStore();
+	const bytes = archiveBytes({ id: 'First', title: 'First' });
+	const request = { store, inspectProject: archive.inspectProject, importProject: archive.importProject };
+	for (const { projectId, reason } of [
+		{ projectId: undefined, reason: /cannot bind a conversion report without a projectId/u },
+		{ projectId: 'First', reason: /invalid conversion report sidecar/u },
+	]) {
+		const result = await importProjectTransferBundle({
+			...request,
+			entries: [{ projectId, bytes, conversionReportSidecar: { version: 0 } }],
+		});
+		assert.equal(result.stopped?.code, 'malformed-entry');
+		assert.match(result.stopped.reason, reason);
+	}
+	assert.deepEqual(archive.inspectCalls, []);
+	assert.deepEqual(archive.importCalls, []);
 });
 
 function manualRuntime(seen: unknown[]): TransferRuntime {
