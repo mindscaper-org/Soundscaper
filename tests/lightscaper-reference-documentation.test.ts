@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 
 import { loadReferenceSources, renderReferenceDocuments } from '../scripts/lib/docs-reference-generator.mjs';
+import * as products from '../src/common/products.js';
 
 test('Lightscaper generated references describe pre-release photo export and conditional RAW without publishing assets', async () => {
 	const documents = renderReferenceDocuments(await loadReferenceSources(resolve(import.meta.dirname, '..')));
@@ -36,7 +37,6 @@ test('Lightscaper generated references describe pre-release photo export and con
 
 test('enabling a photo catalog does not inherit shared timeline command inventories', async () => {
 	const sources = await loadReferenceSources(resolve(import.meta.dirname, '..'));
-	const { products } = sources;
 	const lightscaper = products.PRODUCT_PROFILES.lightscaper;
 	const documents = renderReferenceDocuments({ ...sources, products: {
 		...products,
