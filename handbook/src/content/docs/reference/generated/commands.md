@@ -530,6 +530,7 @@ Product availability follows each product profile’s command filters and each l
 | Spectrogram | `action://trackedit/track-view-spectrogram` | — | Track context > Track visualization | Soundscaper, Framescaper | Audacity |
 | Spectrogram settings | `track-spectrogram-settings` | — | Track context > Spectrogram | Soundscaper, Framescaper | Audacity |
 | Split | `split` | Ctrl+I | Edit > Clip; Clip context | Soundscaper, Framescaper | Audacity |
+| Split by Speaker | `split-by-speaker` | — | Edit | Soundscaper, Framescaper | Soundscaper local |
 | Split clips at silences | `disjoin` | Ctrl+Alt+J | Edit > Clip | Soundscaper, Framescaper | Audacity |
 | Split folder contents | `folder-split` | — | Edit > Edit folder contents; Folder context | Soundscaper | Soundscaper local |
 | Split into new track | `split-into-new-track` | Ctrl+Alt+I | Edit > Clip | Soundscaper, Framescaper | Audacity |

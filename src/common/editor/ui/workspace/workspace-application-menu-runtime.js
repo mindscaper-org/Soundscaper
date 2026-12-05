@@ -226,6 +226,7 @@ export function createWorkspaceApplicationMenus({
 				openVideoProxy: () => openSurface('video-proxy'),
 				openTakeComp: () => openSurface('take-comp'),
 				openDialogueAlignment: () => openSurface('align-dialogue'),
+				splitBySpeaker: (trackId, clipId) => trackId && run(() => controller.actions.transcript.splitBySpeaker(project.id, project.revision, trackId, clipId)),
 				newProject: () => run(() => controller.actions.project.create()),
 				openProjects,
 				openProjectRecovery: desktopProjectFiles ? () => run(() => openDesktopFiles('scape', false, { recoverScape: true })) : () => openSurface('project-recovery'),

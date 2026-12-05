@@ -504,7 +504,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | + — :: Existing transcripts. Select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. Generating new transcripts requires desktop models; no general text cut/copy/paste editor. |
 | Transcribe and search unimported media | / | / |
 | Preserve transcripts through audio rendering | + — :: Mix & Render carries existing timed transcripts to the resulting project clips. | + — :: Mix & Render carries existing timed transcripts to the resulting project clips. |
-| Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | / |
+| Split transcribed speakers onto separate tracks | + — Split by Speaker :: Places attributed transcript segments on editable speaker tracks at their original timeline positions. | ~ — Split by Speaker :: Requires an existing speaker-attributed transcript. |
 | Direct podcast-host publishing | / | / |
 
 ## Machine assistance

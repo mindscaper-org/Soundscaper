@@ -405,6 +405,13 @@ retained if a later job fails or is cancelled; cancellation releases active
 native custody. Model installation remains explicit and inference remains
 desktop-only.
 
+`Edit > Split by Speaker` reuses accepted speaker-attributed transcript bodies.
+It projects whole segments onto the selected audio track or clip, then places
+editable copies at the resulting timeline positions. Speaker labels are local
+to each analysis. One history batch creates the muted tracks using the existing
+media sources and clip timing. The original recording retains the unattributed
+audio.
+
 Mix & Render projects accepted transcripts from the selected tracks into each
 output's source-frame range. Overlapping passages keep separate bodies so they
 can remain editable on the same resulting clip. The render commits the verified

@@ -504,7 +504,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | + — :: Transcript window. Selecting words or phrases selects their underlying audio for editing. |
 | Transcribe and search unimported media | / | + — Workspace :: Batch-transcribe files or folders and search their spoken text, even with no session open. |
 | Preserve transcripts through audio rendering | + — :: Mix & Render carries existing timed transcripts to the resulting project clips. | + — :: AudioSuite, Consolidate, Commit, and Track Bounce carry transcript data to the resulting audio. |
-| Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | ~ — :: Separate Clip by Speaker splits source clips at speaker changes. |
+| Split transcribed speakers onto separate tracks | + — Split by Speaker :: Places attributed transcript segments on editable speaker tracks at their original timeline positions. | ~ — :: Separate Clip by Speaker splits source clips at speaker changes. |
 | Direct podcast-host publishing | / | / |
 
 ## Machine assistance

@@ -45,7 +45,7 @@ import { resolveTimecodeSyncCopy } from '../../i18n/editor-timecode-sync-copy.ts
 import { isMidiClip } from '../midi-model.ts';
 import { resolveInterchangeCopy } from '../../i18n/editor-interchange-copy.ts';
 import { dialogueAlignmentMenuItem } from './dialogue-alignment-menu.ts';
-import { transcriptEditingMenuItem } from './transcript-editing-menu.ts';
+import { splitBySpeakerMenuItem, transcriptEditingMenuItem } from './transcript-editing-menu.ts';
 import { createFolderEditMenu } from './folder-edit-menu.ts';
 
 /**
@@ -373,6 +373,9 @@ export default function createApplicationMenus({
 				...labeledAudioItems,
 				...(capabilities.trackFolders && project ? [createFolderEditMenu({ project, folderId: actionRuntime?.trackFolders?.selectedFolderId?.() ?? null, copy, blocked: editBlocked, hasClipboard: Boolean(snapshot.history?.hasClipboard) }, (_id, method) => actions.executeEdit(method))] : []),
 				transcriptEditingMenuItem(copy, viewMenu.togglePanel),
+				splitBySpeakerMenuItem(copy, editBlocked || !selectedAudioTrack?.clipIds.length || selectedAudioTrack.locked,
+					() => actions.splitBySpeaker(selectedAudioTrack?.id,
+						selectedAudioTrack?.clipIds.includes(selectedClip?.id) ? selectedClip.id : undefined)),
 				{ id: 'label-add', label: copy.addLabel, shortcut: 'Ctrl+B', disabled: selectAudioEditorLabelEditBlock(snapshot).blocked, onClick: actions.addLabel },
 				divider(),
 				{ id: AUDIO_EDITOR_APPLICATION_MENU_ACTION_IDS.openLabelEditor, label: copy.editLabels, onClick: actions.openLabels },

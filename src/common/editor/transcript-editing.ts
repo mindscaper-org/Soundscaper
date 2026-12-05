@@ -44,6 +44,7 @@ export interface TranscriptGenerationTarget {
 
 type RecordValue = Readonly<Record<string, unknown>>;
 interface TranscriptCoverageRange { readonly start: number; end: number }
+interface ProjectedTranscriptWord extends TranscriptEditingWord { readonly assetId?: string }
 
 /** Selection and transport revisions do not invalidate authenticated source text. */
 export function transcriptEditingGeometryKey(value: unknown): string {
@@ -97,6 +98,15 @@ export function projectTranscriptContents(project: EditingProject, bodies: reado
 	};
 }
 
+export function projectTranscriptSpeakerSegments(project: EditingProject, bodies: readonly TranscriptEditingBody[],
+	track: RecordValue, clips: readonly RuntimeClipProjection[]) {
+	const sources = new Map(project.sources.map(source => [source.id, source]));
+	const attributed = bodies.filter(({ transcript }) => transcript.segments.some(segment => segment.speaker !== null));
+	return projectWords(project, sources, new Map([[track, clips]]), attributed, true)
+		.filter((segment): segment is ProjectedTranscriptWord & { readonly speaker: string; readonly assetId: string } =>
+			segment.speaker !== null && segment.assetId !== undefined);
+}
+
 export interface ProjectedTranscriptRenderToken {
 	readonly body: TranscriptEditingBody;
 	readonly clipId: string;
@@ -118,14 +128,14 @@ export function projectTranscriptRenderTokens(
 	const project = transcriptEditingProject(value);
 	const sources = new Map(project.sources.map(source => [source.id, source]));
 	const occurrences = indexAudioOccurrences(project, trackIds);
-	projectWords(project, sources, occurrences, bodies, visit);
+	projectWords(project, sources, occurrences, bodies, false, visit);
 }
 
 function projectWords(project: EditingProject, sources: ReadonlyMap<unknown, RecordValue>,
 	audioClipsByTrack: ReadonlyMap<RecordValue, readonly RuntimeClipProjection[]>,
-	bodies: readonly TranscriptEditingBody[],
-	visit?: (token: ProjectedTranscriptRenderToken) => void): readonly TranscriptEditingWord[] {
-	const words: TranscriptEditingWord[] = [];
+	bodies: readonly TranscriptEditingBody[], wholeSegments = false,
+	visit?: (token: ProjectedTranscriptRenderToken) => void): readonly ProjectedTranscriptWord[] {
+	const words: ProjectedTranscriptWord[] = [];
 	if (!bodies.length) return words;
 	const bodiesBySource = new Map<string, TranscriptEditingBody[]>();
 	for (const body of bodies) {
@@ -164,7 +174,7 @@ function projectWords(project: EditingProject, sources: ReadonlyMap<unknown, Rec
 					const start = Math.max(segment.startFrame, clip.sourceStartFrame);
 					const end = Math.min(segment.endFrame, clip.sourceEndFrame);
 					if (end <= start) continue;
-					const timed = segment.words.length > 0 && segment.words.every(word => word.endFrame > word.startFrame);
+					const timed = !wholeSegments && segment.words.length > 0 && segment.words.every(word => word.endFrame > word.startFrame);
 					const tokens = timed ? segment.words : [segment];
 					for (const [wordIndex, word] of tokens.entries()) {
 						const from = Math.max(word.startFrame, clip.sourceStartFrame);
@@ -191,6 +201,7 @@ function projectWords(project: EditingProject, sources: ReadonlyMap<unknown, Rec
 							}
 							words.push({ id: JSON.stringify([clip.id, body.assetId, segmentIndex, wordIndex, cycle]),
 								text: word.text, speaker: segment.speaker, trackId, trackName, clipId: clip.id,
+								...(wholeSegments ? { assetId: body.assetId } : {}),
 								startFrame, endFrame, granularity: timed ? 'word' : 'segment', locked });
 						}
 					}

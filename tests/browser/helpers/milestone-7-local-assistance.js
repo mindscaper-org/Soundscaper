@@ -258,6 +258,7 @@ export async function installMilestone7LocalAssistanceFixture(page, additionalMo
 			const sampleFrame = Math.min(videoEnd - 1, videoStart + 10);
 			const timelineFrame = 12_000;
 			const captionEnd = Math.min(sourceEnd, sourceStart + 24_000);
+			const speakerSpan = Math.floor((sourceEnd - sourceStart) / 8);
 			const values = {
 				'midi-notes': { schemaVersion: 1, sampleRate: 22_050,
 					sampleCount: Math.round((sourceEnd - sourceStart) * 22_050 / (audio?.sourceSampleRate ?? 48_000)),
@@ -269,6 +270,13 @@ export async function installMilestone7LocalAssistanceFixture(page, additionalMo
 							text, startFrame: sourceStart + Math.floor((captionEnd - sourceStart) * index / 5),
 							endFrame: sourceStart + Math.floor((captionEnd - sourceStart) * (index + 1) / 5), confidence: 0.95,
 						})) : [] }] },
+				'attributed-transcript': { schemaVersion: 1, sourceId: audio?.sourceId,
+					sampleRate: audio?.sourceSampleRate ?? 48_000, language: 'en', modelId: 'parakeet-tdt-0.6b-v3',
+					segments: ['Speaker 1', 'Speaker 2', 'Speaker 1'].map((speaker, index) => ({
+						startFrame: sourceStart + index * 2 * speakerSpan,
+						endFrame: sourceStart + (index * 2 + 1) * speakerSpan,
+						text: `Line ${String(index + 1)}.`, speaker, words: [],
+					})) },
 				'beat-labels': { schemaVersion: 1, kind: 'beat-labels',
 					publicationRequested: request.settings.publishBeatLabels,
 					points: [{ id: 'beat-grid:downbeat:0', kind: 'downbeat', label: 'Downbeat',

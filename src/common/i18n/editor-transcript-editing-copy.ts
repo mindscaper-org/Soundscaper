@@ -12,4 +12,7 @@ export const TRANSCRIPT_EDITING_COPY_BY_LOCALE = Object.freeze({ en: Object.free
 	generating: 'Generating transcripts: {completed} of {total}',
 	cancel: 'Cancel',
 	failed: 'The transcript could not be loaded.',
+	splitBySpeaker: 'Split by Speaker',
+	speakerSplitEmpty: 'Use Identify Speakers in the desktop app for this audio first.',
+	speakerSplitReady: 'Created speaker tracks. Unmute them to listen.',
 }) });

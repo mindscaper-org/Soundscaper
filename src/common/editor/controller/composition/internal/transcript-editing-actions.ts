@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { TRANSCRIPT_EDITING_COPY_BY_LOCALE } from '../../../../i18n/editor-transcript-editing-copy.ts';
+import { setLocalizedStatus } from '../../../../i18n/presentation-message.ts';
 import { readTranscriptSourceBodies, visibleTranscriptReferences } from '../../../assistance/transcript-source-bodies.ts';
 import { prepareDisjointRangeDeleteCommand } from '../../../commands/range-runtime.js';
 import { createEditorCommandMutationTransaction } from '../../../commands/mutation-transaction.ts';
@@ -10,6 +12,7 @@ import { projectTranscriptContents, transcriptEditingProject, transcriptTextSele
 	transcriptEditingGeometryKey } from '../../../transcript-editing.ts';
 import type { AudioEditorCommand } from '../../../commands/protocol.ts';
 import type { TranscriptEditingDependencies, TranscriptEditingDocument } from '../transcript-editing-actions.ts';
+import { prepareTranscriptSpeakerSplit } from './transcript-speaker-split.ts';
 
 export function createTranscriptEditingActions(dependencies: TranscriptEditingDependencies) {
 	function current(projectId: string, revision?: number) {
@@ -21,6 +24,11 @@ export function createTranscriptEditingActions(dependencies: TranscriptEditingDe
 	}
 
 	async function read(projectId: string): Promise<TranscriptEditingDocument> {
+		const { project, bodies, revision } = await loadTranscriptBodies(projectId);
+		return { projectId, revision, ...projectTranscriptContents(project, bodies, dependencies.state.missingSourceIds) };
+	}
+
+	async function loadTranscriptBodies(projectId: string, sourceIds?: ReadonlySet<unknown>) {
 		const authored = dependencies.getProject();
 		const project = transcriptEditingProject(authored);
 		if (project.id !== projectId) throw new Error('The transcript no longer matches the current project.');
@@ -33,10 +41,9 @@ export function createTranscriptEditingActions(dependencies: TranscriptEditingDe
 			if (transcriptEditingGeometryKey(latest) !== geometry) throw new Error('The transcript audio changed while it was loading.');
 			return Number(latest.revision);
 		};
-		const references = visibleTranscriptReferences(project);
+		const references = visibleTranscriptReferences(project, sourceIds);
 		const bodies = await readTranscriptSourceBodies(references, dependencies.store, assertGeometry);
-		const revision = assertGeometry();
-		return { projectId, revision, ...projectTranscriptContents(project, bodies, dependencies.state.missingSourceIds) };
+		return { project, bodies, revision: assertGeometry() };
 	}
 
 	async function remove(projectId: string, revision: number, wordIds: readonly string[]): Promise<void> {
@@ -74,5 +81,35 @@ export function createTranscriptEditingActions(dependencies: TranscriptEditingDe
 			startFrame: selection.startFrame, endFrame: selection.startFrame, trackIds: selection.trackIds,
 			clipIds: [], frequencyRange: null }] }));
 	}
-	return Object.freeze({ read, remove });
+
+	async function splitBySpeaker(projectId: string, revision: number, trackId: string, clipId?: string): Promise<number> {
+		const project = current(projectId, revision);
+		assertSpeakerSplitAvailable();
+		const track = project.tracks.find(track => track.id === trackId);
+		if (track?.type !== 'audio' || track.locked === true || !Array.isArray(track.clipIds)) {
+			throw new Error('The selected audio track is unavailable or locked.');
+		}
+		const clipIds = new Set<unknown>(clipId === undefined ? track.clipIds : track.clipIds.filter(id => id === clipId));
+		const clips = project.clips.filter(clip => clip.kind === 'audio' && clipIds.has(clip.id)
+			&& typeof clip.sourceId === 'string' && !dependencies.state.missingSourceIds?.has(clip.sourceId));
+		const { bodies } = await loadTranscriptBodies(projectId, new Set(clips.map(clip => clip.sourceId)));
+		current(projectId, revision);
+		assertSpeakerSplitAvailable();
+		const availableClips = clips.filter(clip => !dependencies.state.missingSourceIds?.has(String(clip.sourceId)));
+		const split = prepareTranscriptSpeakerSplit(project, track, availableClips, bodies);
+		if (split) await dependencies.commit(split.command);
+		if (dependencies.setStatus) {
+			const key = split ? 'speakerSplitReady' : 'speakerSplitEmpty';
+			setLocalizedStatus(dependencies.setStatus, dependencies.copy ?? {}, `ui.transcriptEditing.${key}`,
+				undefined, 'info', { fallback: TRANSCRIPT_EDITING_COPY_BY_LOCALE.en[key] });
+		}
+		return split?.count ?? 0;
+	}
+
+	function assertSpeakerSplitAvailable(): void {
+		if (selectAudioEditorControllerEditBlock(dependencies.state).blocked) {
+			throw new Error('Splitting by speaker is unavailable while the project is busy or read-only.');
+		}
+	}
+	return Object.freeze({ read, remove, splitBySpeaker });
 }

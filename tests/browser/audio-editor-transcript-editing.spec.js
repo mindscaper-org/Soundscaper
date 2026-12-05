@@ -3,10 +3,58 @@ import { expect, test, createWavFixture } from './audio-editor-test-fixtures.js'
 import { addRackEffect, bootEditor, chooseCommandAction, chooseNestedCommandAction, collectClientErrors, clipByName, closeDialog, closeEffectsPanel, importFiles, openEffectsForTrack, registerAudioEditorHooks, closeWorkspacePanel, waitForEditor } from './audio-editor-test-helpers.js';
 import { persistedProject, selectClipRange } from './helpers/complex-editing-workflows.js';
 import { installMilestone7LocalAssistanceFixture, milestone7FixtureSnapshot, completeMilestone7Run } from './helpers/milestone-7-local-assistance.js';
+import { openAssistanceTask } from './helpers/assistance-task-menu.js';
 
 test.describe('Transcript-based editing', () => {
 	test.use({ viewport: { width: 1440, height: 1000 } });
 	registerAudioEditorHooks();
+
+	test('splits an accepted attributed transcript into muted speaker tracks from Edit', async ({ page }) => {
+		test.setTimeout(120_000);
+		await installMilestone7LocalAssistanceFixture(page, [
+			['pyannote-segmentation-3.0', '3.0.0', 'speaker-segmentation', '24'.repeat(32)],
+			['speech-3d-speaker-eres2net', '1.0.0', 'speaker-embedding', '35'.repeat(32)],
+		]);
+		const errors = collectClientErrors(page);
+		const editor = await bootEditor(page, '/en/');
+		await importFiles(editor, [createWavFixture({ name: 'Conversation.wav', duration: 4, channelCount: 1 })]);
+		const recording = () => clipByName(editor, 'Conversation.wav').first().getByText('Conversation.wav', { exact: true });
+		page.on('dialog', dialog => { void dialog.accept(); });
+		await recording().click();
+		for (const [index, task, choice] of [
+			[1, 'Transcribe & Captions', '1 caption cue'], [2, 'Identify Speakers', 'Attributed transcript'],
+		]) {
+			const dialog = await openAssistanceTask(page, editor, task);
+			await dialog.getByRole('button', { name: 'Analyze', exact: true }).click();
+			await expect.poll(async () => (await milestone7FixtureSnapshot(page)).progressEvents).toBe(index);
+			await completeMilestone7Run(page);
+			await dialog.getByRole('button', { name: 'Review result', exact: true }).click();
+			await dialog.getByRole('checkbox', { name: choice, exact: true }).check();
+			await dialog.getByRole('button', { name: 'Apply selected', exact: true }).click();
+			await expect(dialog.getByRole('status', { name: 'Processing status' })).toHaveText('The proposal was accepted.');
+			await dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: /^Close$/u }).click();
+			await expect(dialog).toBeHidden();
+			await recording().click();
+		}
+		const projectId = await editor.getAttribute('data-project-id');
+		await chooseCommandAction(page, editor, 'Edit', 'Split by Speaker');
+		await expect(editor.getByText('Created speaker tracks. Unmute them to listen.', { exact: true })).toBeVisible();
+		await expect.poll(async () => {
+			const project = await persistedProject(page, projectId);
+			return project.tracks.filter(track => track.type === 'audio' && track.name.startsWith('Speaker '))
+				.map(track => [track.name, track.mute, track.clipIds.map(id => {
+					const clip = project.clips.find(clip => clip.id === id);
+					return [clip.timelineStartFrame, clip.durationFrames, clip.sourceId === project.clips[0].sourceId];
+				})]);
+		}).toEqual([
+			['Speaker 1', true, [[0, 24_000, true], [96_000, 24_000, true]]],
+			['Speaker 2', true, [[48_000, 24_000, true]]],
+		]);
+		await editor.getByRole('button', { name: 'Undo', exact: true }).click();
+		await expect.poll(async () => (await persistedProject(page, projectId)).clips.length).toBe(1);
+		expect((await milestone7FixtureSnapshot(page)).progressEvents).toBe(2);
+		expect(errors).toEqual([]);
+	});
 
 	test('opens hidden at the bottom and generates timed transcripts for all audio tracks', async ({ page }) => {
 		test.setTimeout(120_000);
