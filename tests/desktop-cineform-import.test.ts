@@ -40,7 +40,7 @@ test('a converted desktop import is readable only for the lifetime of its tempor
 	const owner = {};
 	try {
 		await writeFile(path, Uint8Array.of(1, 2, 3));
-		const descriptor = await reads.registerOwnedVideoRange({
+		const descriptor = await reads.registerOwnedSelectedRange({
 			path, displayName: 'Imported movie.mp4', dispose: () => rm(path),
 		}, { owner });
 		assert.equal(descriptor.name, 'Imported movie.mp4');

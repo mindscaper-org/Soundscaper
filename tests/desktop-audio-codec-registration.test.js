@@ -63,6 +63,8 @@ test('registration composes main-owned runtime and bounded IPC from one private 
 	const ipcOptions = [];
 	const isolatedLoads = [];
 	const operatingSystemLoads = [];
+	const sndfileLoads = [];
+	const sd2 = Object.freeze({});
 	const payloadLocations = [];
 	const spawnOptions = [];
 	const bundledPayloadLocations = [];
@@ -91,6 +93,10 @@ test('registration composes main-owned runtime and bounded IPC from one private 
 			createLazyDesktopAudioCodecService,
 			createDesktopAudioStreamService: emptyStream,
 			createDesktopAudioStreamJobRunner: () => async () => 1,
+			async loadSndfileRuntime(options) {
+				sndfileLoads.push(options);
+				return { sd2 };
+			},
 			createBundledAudioCodecRuntimeVerifier(options) {
 				bundledPayloadLocations.push(options);
 				return async () => ({});
@@ -184,8 +190,14 @@ test('registration composes main-owned runtime and bounded IPC from one private 
 	assert.equal(ipcOptions[0].removeHandler, removeHandler);
 	assert.equal(ipcOptions[0].ownerFor, ownerFor);
 	assert.notStrictEqual(ipcOptions[0].service, service);
-	assert.deepEqual(Reflect.ownKeys(registration), ['wbPlusImportEnabled', 'revokeOwner', 'receiptSnapshot', 'dispose']);
+	assert.deepEqual(Reflect.ownKeys(registration), ['wbPlusImportEnabled', 'sd2Files', 'revokeOwner', 'receiptSnapshot', 'dispose']);
 	assert.equal(registration.wbPlusImportEnabled, false);
+	assert.deepEqual(sndfileLoads, []);
+	assert.equal(await registration.sd2Files(), sd2);
+	assert.equal(await registration.sd2Files(), sd2);
+	assert.deepEqual(sndfileLoads, [{
+		target: 'mac-arm64', scratchRoot: '/user-data/desktop-audio-codecs', desktopRoot: '/app/desktop', runtimeRoot: '/runtime',
+	}]);
 	assert.equal(Object.isFrozen(registration), true);
 	assert.deepEqual(registration.receiptSnapshot(), [observation]);
 	const owner = { id: 'owner' };

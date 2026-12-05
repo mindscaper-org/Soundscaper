@@ -22,11 +22,12 @@ export function readProfileForSelectedPath(purpose, filePath, wbPlusImportEnable
 	return acceptsFile(purpose, filePath, wbPlusImportEnabled) ? READ_PROFILE_SELECTED_RANGE_V1 : READ_PROFILE_MATERIALIZED_V1;
 }
 
-/** @param {{owner?: object, purpose?: string, originalFiles?: {registerRead(id: string, options: {owner: object}): unknown}, wbPlusImportEnabled?: boolean}} [options] */
+/** @param {{owner?: object, purpose?: string, originalFiles?: {registerRead(id: string, options: {owner: object}): unknown}, wbPlusImportEnabled?: boolean, sd2Files?: () => Promise<ReturnType<typeof import('./desktop-sd2-files.ts').createDesktopSd2Files>>, assertCurrent?: () => void}} [options] */
 export function registerSelectedReadCapability(store, filePath, options = {}) {
-	const { owner, purpose, originalFiles, wbPlusImportEnabled = false } = options;
+	const { owner, purpose, originalFiles, wbPlusImportEnabled = false, sd2Files, assertCurrent } = options;
 	if (!store || typeof store !== 'object') throw new TypeError('A desktop read capability store is required');
 	if (!acceptsFile(purpose, filePath, wbPlusImportEnabled)) throw new TypeError('The selected file type is not allowed');
+	if (/\.sd2$/iu.test(filePath)) return registerSd2(store, filePath, owner, sd2Files, assertCurrent);
 	const profile = readProfileForSelectedPath(purpose, filePath, wbPlusImportEnabled);
 	const registered = profile === READ_PROFILE_SELECTED_RANGE_V1
 		? store.registerSelectedRangePath(filePath, { owner }, wbPlusImportEnabled) : profile === READ_PROFILE_SCAPE_RANGE_V1
@@ -36,6 +37,18 @@ export function registerSelectedReadCapability(store, filePath, options = {}) {
 		const originalFile = await originalFiles.registerRead(descriptor.id, { owner });
 		return originalFile ? Object.freeze({ ...descriptor, originalFile }) : descriptor;
 	}) : registered;
+}
+
+async function registerSd2(store, path, owner, sd2Files, assertCurrent) {
+	if (!sd2Files || !assertCurrent) throw new Error('The native Sound Designer II codec is unavailable.');
+	const snapshot = await (await sd2Files()).import(path, assertCurrent);
+	try {
+		assertCurrent();
+		return await store.registerOwnedSelectedRange(snapshot, { owner });
+	} catch (error) {
+		await snapshot.dispose();
+		throw error;
+	}
 }
 
 /** Fence a remembered project to the exact generation admitted by the registry. */

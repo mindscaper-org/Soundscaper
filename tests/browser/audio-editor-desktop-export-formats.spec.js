@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, chooseDropdown, importFiles, openExportDialog } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, chooseDropdown, chooseFileAction, importFiles, openExportDialog } from './audio-editor-test-helpers.js';
 import { chooseExportFormat } from './helpers/export-format-selection.js';
 import { installDesktopSpeedWarmupManifest } from './helpers/desktop-speed-warmup-fixture.js';
 import { nativeVideoAudioTailFixture } from '../helpers/native-video-audio-tail-fixture.ts';
+import { encodeWav } from '../../src/common/editor/wav.js';
 import { videoRetimePreviewMedia } from './fixtures/video-retime-preview-media.js';
 
 async function installCodecBridge(page, mode, convertedMovieBytes = 0) {
@@ -165,7 +166,7 @@ test('desktop CineForm menu imports the converted copy and exposes the MOV deliv
 	await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 });
 
-test('the browser export dialog keeps desktop MOV formats out of its supported video choices', async ({ page }) => {
+test('the browser export dialog hides the desktop MOV and SD2 choices', async ({ page }) => {
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await importFiles(editor, [videoRetimePreviewMedia.file]);
 	const dialog = await openExportDialog(page, editor);
@@ -174,6 +175,10 @@ test('the browser export dialog keeps desktop MOV formats out of its supported v
 	await expect(page.getByRole('option', { name: 'MOV video', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('option', { name: 'CFHD (MOV)', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('option', { name: 'HE-AAC v1 / M4A', exact: true })).toHaveCount(0);
+	await page.getByRole('option', { name: 'Uncompressed audio', exact: true }).click();
+	await dialog.getByRole('group', { name: 'Header', exact: true }).getByRole('button').click();
+	await expect(page.getByRole('option', { name: 'WAV', exact: true })).toBeVisible();
+	await expect(page.getByRole('option', { name: 'Sound Designer II (SD2)', exact: true })).toHaveCount(0);
 });
 
 test("all audio formats remain visible and missing FFmpeg can be installed from selection", async ({ page }) => {
@@ -279,4 +284,53 @@ test('desktop AMR export uses mono, native clocks and exact fractional speech bi
 		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
 	}
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test('desktop imports an SD2 selection and sends its mix to the SD2 save target', async ({ page }) => {
+	const pcm = Buffer.from(encodeWav([new Float32Array(4800).fill(0.25)], { sampleRate: 48_000, bitDepth: 16, dither: 'none' }));
+	await page.route('**/__sd2-converted.wav', route => route.fulfill({ contentType: 'audio/wav', body: pcm }));
+	await installDesktopSpeedWarmupManifest(page);
+	await page.addInitScript(size => {
+		const state = { imports: [], save: null, signature: '', size: null, bytes: 0, committed: false };
+		globalThis.__sd2Fixture = state;
+		Object.defineProperty(globalThis, 'soundscaperDesktop', { value: { v1: {
+			chooseFiles: async request => {
+				state.imports.push(request.purpose);
+				return [{ id: 'a'.repeat(64), name: 'Source.sd2', mimeType: 'audio/wav', size, lastModified: 1,
+					url: `${location.origin}/__sd2-converted.wav`, readProfile: 'materialized-v1' }];
+			},
+			releaseRead: async () => true,
+			chooseSaveTarget: async request => {
+				state.save = request;
+				return { id: 'b'.repeat(48), name: request.suggestedName };
+			},
+			beginWrite: async ({ size: length }) => {
+				state.size = length;
+				return { writeId: 'c'.repeat(32), chunkSize: 1024 * 1024 };
+			},
+			writeChunk: async ({ offset, bytes }) => {
+				if (offset === 0) state.signature = String.fromCharCode(...bytes.slice(0, 4));
+				state.bytes = offset + bytes.byteLength;
+				return { nextOffset: state.bytes };
+			},
+			finishWrite: async () => {
+				state.committed = true;
+				return { byteLength: state.bytes };
+			},
+			abortWrite: async () => true,
+		} } });
+	}, pcm.length);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await chooseFileAction(page, editor, 'Import');
+	await expect(editor).toHaveAttribute('data-clip-count', '1');
+	const dialog = await openExportDialog(page, editor);
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Header', exact: true }), 'Sound Designer II (SD2)');
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Encoding', exact: true }), '16-bit PCM');
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__sd2Fixture.committed)).toBe(true);
+	const result = await page.evaluate(() => globalThis.__sd2Fixture);
+	expect(result.save).toMatchObject({ purpose: 'audio-sd2', suggestedName: /\.sd2$/u });
+	expect(result.imports).toHaveLength(1);
+	expect(result.signature).toBe('RIFF');
+	expect(result.bytes).toBe(result.size);
 });

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { isSd2ExportSampleFormat, SD2_EXPORT_PROFILE } from '../sd2-export-profile.ts';
 import { WMA_EXPORT_BITRATES, WMA_EXPORT_SAMPLE_RATES } from '../wma/wma-export-profile.ts';
 import { amrProfile, isAmrFormat } from '../amr/amr-profile.ts';
 import { isLegacyAudioFileFormat, legacyAudioFileDefaultMapping, legacyAudioFileProfile } from '../legacy-audio/legacy-audio-export.ts';
@@ -220,6 +221,7 @@ export function exportDialogSampleRateSuggestions(
 }
 
 export function exportDialogSampleFormats(format: unknown, desktop: boolean): readonly string[] {
+	if (format === 'sd2') return desktop ? SD2_EXPORT_PROFILE.sampleFormats : [];
 	if (desktop && String(format) === 'flac') return desktopExportFlacSampleFormats();
 	if (!desktop && String(format) === 'flac') return Object.freeze(['int24']);
 	if (String(format) === 'wavpack') return Object.freeze(['float32']);
@@ -232,6 +234,7 @@ export function exportDialogDefaultSampleFormat(
 	desktop: boolean,
 	fallback: unknown,
 ): string {
+	if (format === 'sd2') return SD2_EXPORT_PROFILE.defaults.sampleFormat;
 	let descriptor: Readonly<{ defaults?: Readonly<{ sampleFormat?: unknown }> }>;
 	try {
 		descriptor = getMediaExportFormat(String(format)) as Readonly<{
@@ -289,6 +292,10 @@ export function normalizeExportDialogAudioSettings(
 	inputChannelCount: unknown = 2,
 ): Readonly<Record<string, unknown>> {
 	if (settings.format === 'bw64') settings = normalizeBw64DialogSettings(settings);
+	if (settings.format === 'sd2') settings = {
+		...settings, mode: 'mix', embedChapters: false,
+		sampleFormat: isSd2ExportSampleFormat(settings.sampleFormat) ? settings.sampleFormat : SD2_EXPORT_PROFILE.defaults.sampleFormat,
+	};
 	if (settings.earLayout && (settings.mode !== 'mix' || settings.format === 'bw64' || String(settings.format).startsWith('video-'))) {
 		settings = Object.freeze({ ...settings, earLayout: '' });
 	}
@@ -315,7 +322,7 @@ export function normalizeExportDialogAudioSettings(
 			sampleRate: String(fixedRate ?? sndfileRepresentableRate(format, rate, sampleFormat, outputChannels)),
 		});
 	}
-	if (format === 'wav' || format === 'bwf' || format === 'bw64' || format === 'aiff') {
+	if (['wav', 'bwf', 'bw64', 'aiff', 'sd2'].includes(format)) {
 		const sampleRate = constrainExportDialogSampleRate(settings.sampleRate, format, desktop);
 		return settings.sampleRate === sampleRate ? settings : Object.freeze({ ...settings, sampleRate });
 	}
@@ -441,7 +448,7 @@ function normalizeExportDialogChannelMatrix(settings: Readonly<Record<string, un
 
 /** Expose only formats with an admitted metadata writer. */
 export function exportDialogMetadataAvailable(format: unknown, desktop: boolean): boolean {
-	return format !== 'wma' && !isAmrFormat(String(format)) && !isSndfileExportFormat(format) && !exportDialogLegacyAudioProfile(format)
+	return format !== 'sd2' && format !== 'wma' && !isAmrFormat(String(format)) && !isSndfileExportFormat(format) && !exportDialogLegacyAudioProfile(format)
 		&& (desktop || String(format) !== 'custom-ffmpeg');
 }
 

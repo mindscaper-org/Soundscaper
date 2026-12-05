@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { SD2_EXPORT_PROFILE } from './sd2-export-profile.ts';
 import {
 	type LoudnessNormalizationDecision,
 	loudnessDeliveryError,
@@ -387,6 +388,7 @@ function formatDescriptor(format: unknown): {
 	codec: string | null;
 	lossless: boolean | null;
 } | null {
+	if (format === 'sd2') return SD2_EXPORT_PROFILE;
 	if (typeof format !== 'string') return null;
 	const descriptor = (MEDIA_EXPORT_FORMATS as Record<string, unknown>)[format];
 	if (!isRecord(descriptor)) return null;

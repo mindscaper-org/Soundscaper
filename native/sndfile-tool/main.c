@@ -3,6 +3,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "codec.h"
+#include "sd2.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -265,7 +266,7 @@ static sf_count_t integer(const char *text, sf_count_t maximum)
 int main(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "version") == 0) {
-        printf("soundscaper-sndfile-tool 2 %s\n", sf_version_string());
+        printf("soundscaper-sndfile-tool 3 %s\n", sf_version_string());
         return 0;
     }
     if (argc == 5 && strcmp(argv[1], "vox") == 0) {
@@ -292,5 +293,5 @@ int main(int argc, char **argv)
             || frames < 1 || cap < 1) return failed;
         return encode(profile, rate, channels, bit_depth, frames, cap);
     }
-    return failed;
+    return scsnd_sd2_command(argc, argv);
 }

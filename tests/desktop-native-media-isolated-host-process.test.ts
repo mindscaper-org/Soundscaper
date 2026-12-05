@@ -192,7 +192,7 @@ test('native legacy ingest publishes one temporary range and releases the privat
 	const reads = new ReadCapabilityStore();
 	context.after(async () => { await importer.dispose(); await reads.dispose(); });
 	const owner = {};
-	const selected = await importer.ingest(input, owner, (media) => reads.registerOwnedVideoRange(media, { owner }));
+	const selected = await importer.ingest(input, owner, (media) => reads.registerOwnedSelectedRange(media, { owner }));
 	assert.equal(selected.name, 'interlaced.webm');
 	assert.equal(selected.mimeType, 'video/webm');
 	assert.equal(selected.readProfile, 'selected-range-v1');

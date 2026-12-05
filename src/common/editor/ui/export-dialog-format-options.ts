@@ -3,6 +3,7 @@
 import { isBrowserAudioExportFormat, isBrowserAudioFileFormat } from '../browser-audio-export-capabilities.ts';
 import { EXPORT_FORMAT_TOOLTIP_COPY } from '../../i18n/export-format-tooltip-copy.ts';
 import type { G711WaveFormat } from '../legacy-audio/legacy-audio-profile.ts';
+import { SD2_EXPORT_PROFILE } from '../sd2-export-profile.ts';
 import { MEDIA_EXPORT_FORMATS } from '../media-export.js';
 import { isSndfileExportFormat, SNDFILE_EXPORT_IDS } from '../sndfile-formats.ts';
 import { sndfileSampleFormatLabel } from './sndfile-sample-format-label.ts';
@@ -25,7 +26,7 @@ type SampleFormatCopy = Readonly<{
 
 export const UNCOMPRESSED_AUDIO_FORMAT = 'uncompressed-audio';
 export const OTHER_SNDFILE_FORMAT = 'other-audio-formats';
-const UNCOMPRESSED_AUDIO_HEADERS = ['wav', 'bwf', 'bw64', 'aiff'] as const;
+const UNCOMPRESSED_AUDIO_HEADERS = ['wav', 'bwf', 'bw64', 'aiff', 'sd2'] as const;
 const COMMON_AUDIO_FORMATS: readonly string[] = ['wav', 'mp3', 'flac', 'opus'];
 const AUDIO_FORMAT_LABEL_KEYS: Readonly<Record<string, string>> = {
 	raw: 'exportFormatRaw',
@@ -91,8 +92,12 @@ export function exportDialogInitialFormat(format: string): string {
 	return format === OTHER_SNDFILE_FORMAT ? 'au' : format;
 }
 
+export function exportDialogAudioFormatDescriptor(format: string) {
+	return format === 'sd2' ? SD2_EXPORT_PROFILE : MEDIA_EXPORT_FORMATS[format as keyof typeof MEDIA_EXPORT_FORMATS];
+}
+
 export function exportDialogAudioHeaderOptions(copy: Readonly<Record<string, string>>, desktop: boolean, descriptions = EXPORT_FORMAT_TOOLTIP_COPY) {
-	return UNCOMPRESSED_AUDIO_HEADERS.map(id => MEDIA_EXPORT_FORMATS[id])
+	return UNCOMPRESSED_AUDIO_HEADERS.map(exportDialogAudioFormatDescriptor)
 		.filter(descriptor => desktop || isBrowserAudioExportFormat(descriptor))
 		.map(descriptor => audioFormatOption(descriptor, copy, descriptions));
 }

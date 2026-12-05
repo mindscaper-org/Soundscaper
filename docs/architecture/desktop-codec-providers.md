@@ -156,6 +156,17 @@ incremental reader on both surfaces. The project importer owns original-file
 attribution, WAV and AIFF markers, and broadcast or ADM metadata. The dedicated
 decoders still handle FLAC, Opus, Vorbis, and G.711 in ordinary WAV files.
 
+Desktop File Import also admits `.sd2` audio. Main reads the original
+resource fork, a sibling `._<name>.sd2`, or a companion in `.AppleDouble/`
+and passes the validated sample geometry to libsndfile's big-endian PCM
+reader. The renderer receives an owned WAV range with the original display
+name. Desktop mixed export uses the normal PCM render stream and libsndfile's
+SD2 writer for 16- and 24-bit output. Main publishes a native resource fork
+where available, or an AppleDouble pair with a fresh name on a filesystem
+that supports hard links. The staged data and resource forks are complete
+before publication. Keep the two files together when moving an AppleDouble
+export.
+
 Open **Tools > Import raw data**, select **Dialogic VOX ADPCM**, and set the
 recording's sample rate. The default is 8 kHz. Set 6 kHz explicitly for a 6 kHz
 recording. Desktop can use the native Dialogic decoder. The shared WASM
@@ -163,8 +174,8 @@ conversion handles the additional encodings in the raw import dialog and
 hands PCM to the ordinary importer with the original file attribution.
 
 In the audio exporter, **Uncompressed audio** groups the WAV,
-Broadcast WAV (BWF), BW64 / ADM, and AIFF headers. **Encoding** shows the sample
-encodings for the chosen header. Large offline stereo or mono 16- and 24-bit
+Broadcast WAV (BWF), BW64 / ADM, and AIFF headers, plus SD2 on desktop.
+**Encoding** shows the sample encodings for the chosen header. Large offline stereo or mono 16- and 24-bit
 WAV and AIFF exports can use the native helper for plain PCM. The application
 handles dither, container metadata, and the remaining PCM export profiles.
 Desktop authenticates the native helper and ships its rebuild inputs in

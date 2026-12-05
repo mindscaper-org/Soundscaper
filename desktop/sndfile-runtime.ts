@@ -6,6 +6,7 @@ import { createReadStream } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { createDesktopSd2Files } from './desktop-sd2-files.ts';
 import { readBoundedRegularFile } from './bounded-regular-file.ts';
 import { desktopAudioStreamInputBytes, normalizeDesktopAudioTransferPlan,
 	type DesktopAudioTransferPlan } from './desktop-audio-stream-contract.ts';
@@ -14,7 +15,7 @@ import type { DesktopAudioStreamJob } from './desktop-audio-stream-service.ts';
 export const SNDFILE_RUNTIME_DIR = 'sndfile';
 export const SNDFILE_VERSION = '1.2.2';
 export const SNDFILE_MANIFEST = 'sndfile-manifest.json';
-export const SNDFILE_TOOL_PROTOCOL = 2;
+export const SNDFILE_TOOL_PROTOCOL = 3;
 const run = promisify(execFile);
 type Identity = Readonly<{ executable: string; sha256: string; byteLength: number }>;
 
@@ -58,10 +59,11 @@ function command(plan: DesktopAudioTransferPlan): readonly string[] | null {
 
 type SndfileRuntime = Readonly<{
 	execute(job: DesktopAudioStreamJob, signal: AbortSignal): Promise<number | null>;
+	readonly sd2: ReturnType<typeof createDesktopSd2Files>;
 }>;
 
 export async function loadSndfileRuntime(options: Readonly<{
-	target: string; desktopRoot: string; runtimeRoot: string;
+	target: string; desktopRoot: string; runtimeRoot: string; scratchRoot?: string;
 }>): Promise<SndfileRuntime | null> {
 	const manifest = await readBoundedRegularFile(join(options.desktopRoot, SNDFILE_MANIFEST), 1024);
 	if (manifest.status === 'unavailable' && manifest.reason === 'missing') return null;
@@ -69,6 +71,13 @@ export async function loadSndfileRuntime(options: Readonly<{
 	const identity = readSndfileIdentity(manifest.bytes, options.runtimeRoot, options.target);
 	await verifySndfileExecutable(identity);
 	return Object.freeze({
+		sd2: createDesktopSd2Files({
+			scratchRoot: options.scratchRoot ?? options.desktopRoot,
+			async getExecutable() {
+				await verifySndfileExecutable(identity);
+				return identity.executable;
+			},
+		}),
 		async execute(job: DesktopAudioStreamJob, signal: AbortSignal): Promise<number | null> {
 			const plan = normalizeDesktopAudioTransferPlan(job.plan);
 			const argumentsForTool = command(plan);

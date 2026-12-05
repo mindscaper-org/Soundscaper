@@ -387,6 +387,16 @@ delay, into the beginning while keeping the file exactly as long as the loop.
 Tails up to ten seconds are wrapped, including multiple turns for short loops.
 The option starts disabled and replaces appended effect tails while enabled.
 
+### Sound Designer II on desktop
+
+Use **File → Import** and select the `.sd2` data file. If it has a
+`._<name>.sd2` resource-fork companion, keep that file beside it.
+
+To export a mix, choose **File → Export audio**, select **Uncompressed audio**,
+and set **Header** to **Sound Designer II (SD2)**. Choose 16-bit or 24-bit PCM.
+If the destination uses a resource-fork companion, choose a fresh name and
+keep the `.sd2` file and its `._` companion together when copying or sharing them.
+
 ### Export clips as separate files {#export-clips}
 
 Choose **File → Export audio** and set **Output** to **Individual clips (split

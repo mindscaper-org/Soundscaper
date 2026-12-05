@@ -7,11 +7,12 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { prepareSndfileSource, SNDFILE_ARCHIVE_NAME, SNDFILE_CUE_PATCH } from './sndfile-source.mjs';
+import { createDesktopSd2Files } from '../../desktop/desktop-sd2-files.ts';
 import { SNDFILE_MANIFEST, SNDFILE_RUNTIME_DIR, SNDFILE_TOOL_PROTOCOL, SNDFILE_VERSION, readSndfileIdentity,
 	verifySndfileExecutable } from '../../desktop/sndfile-runtime.ts';
 
 const run = promisify(execFile);
-export const SNDFILE_CORRESPONDING_SOURCE_FILES = Object.freeze([SNDFILE_ARCHIVE_NAME, 'CMakeLists.txt', SNDFILE_CUE_PATCH, 'codec.c', 'codec.h', 'main.c', 'COPYING', 'NOTICE']);
+export const SNDFILE_CORRESPONDING_SOURCE_FILES = Object.freeze([SNDFILE_ARCHIVE_NAME, 'CMakeLists.txt', SNDFILE_CUE_PATCH, 'codec.c', 'codec.h', 'main.c', 'sd2.c', 'sd2.h', 'COPYING', 'NOTICE']);
 const describe = (bytes) => ({ byteLength: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') });
 
 export async function buildDesktopSndfile({ repositoryRoot, target, scratch, sourceArchiveRoot, payload }) {
@@ -71,6 +72,18 @@ async function smokeSndfile(executable, scratch) {
 			await writeFile(join(scratch, 'input.pcm'), Buffer.alloc(512));
 		}
 	}
+	await run(executable, ['encode', '1', '48000', '2', '16', '64', '300'], { cwd: scratch, timeout: 5000 });
+	const staged = join(scratch, 'output.audio');
+	const sd2 = join(scratch, 'canary.sd2');
+	const files = createDesktopSd2Files({ scratchRoot: scratch, getExecutable: async () => executable });
+	await files.publish(staged, sd2, () => undefined);
+	const imported = await files.import(sd2, () => undefined);
+	try {
+		const wave = await readFile(imported.path);
+		if (wave.toString('ascii', 0, 4) !== 'RIFF' || wave.readUInt16LE(22) !== 2
+			|| wave.readUInt32LE(24) !== 48_000 || wave.readUInt16LE(34) !== 16
+			|| !(await readFile(sd2)).equals(Buffer.alloc(256))) throw new Error('The native SD2 codec canary failed.');
+	} finally { await imported.dispose(); }
 }
 
 export async function stageDesktopSndfile({ repositoryRoot, runtimeRoot, desktopRoot, licenseRoot, target, sourceArchiveRoot }) {

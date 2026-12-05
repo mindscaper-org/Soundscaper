@@ -1,4 +1,4 @@
-import { extname } from 'node:path';
+import { basename, extname } from 'node:path';
 
 import {
 	ACCEPTED_PROJECT_FILE_EXTENSIONS,
@@ -41,12 +41,12 @@ const SNDFILE_EXPORT_EXTENSIONS = ['aifc', 'au', 'avr', 'caf', 'htk', 'iff', 'ma
 const REX_IMPORT_EXTENSIONS = Object.freeze(['rcy', 'rex', 'rex2', 'rx2']);
 const AUDIO_IMPORT_EXTENSIONS = Object.freeze([
 	...LEGACY_AUDIO_IMPORT_EXTENSIONS, ...REX_IMPORT_EXTENSIONS, ...SNDFILE_PCM_IMPORT_EXTENSIONS,
-	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'dts', 'dtshd', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
+	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'dts', 'dtshd', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'sd2', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
 ]);
 const MEDIA_IMPORT_EXTENSIONS = Object.freeze([
 	...LEGACY_AUDIO_IMPORT_EXTENSIONS, ...REX_IMPORT_EXTENSIONS, ...SNDFILE_PCM_IMPORT_EXTENSIONS,
 	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'cue', 'dts', 'dtshd', 'edl', 'otio', 'fcpxml', 'omf', 'omfi', 'aaf', 'adl', 'zip', 'flac', 'gro', 'm4a', 'm4v', 'mid', 'midi', 'mka', 'mkv', 'mov', 'mp2', 'mp3', 'mp4',
-	'oga', 'ogg', 'opus', 'rf64', 'snd', 'srt', 'txt', 'vtt', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
+	'oga', 'ogg', 'opus', 'rf64', 'sd2', 'snd', 'srt', 'txt', 'vtt', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
 	'ardour', 'scraft', 'scraftz',
 	'ptx', 'ptf', 'pts', 'nhsx', 'rpp',
 ]);
@@ -133,6 +133,7 @@ const SAVE_PURPOSES = Object.freeze({
 		defaultExtension: 'wav',
 		filters: [{ name: 'WAV and AIFF audio mix', extensions: ['wav', 'aif', 'aiff'] }],
 	}),
+	'audio-sd2': Object.freeze({ defaultExtension: 'sd2', filters: [{ name: 'Sound Designer II audio', extensions: ['sd2'] }] }),
 	audio: Object.freeze({
 		defaultExtension: 'wav',
 		filters: [
@@ -309,6 +310,7 @@ export function acceptsFile(purpose, filePath, wbPlusImportEnabled = false) {
 	if (!Object.hasOwn(FILE_PURPOSES, purpose)) return false;
 	const definition = FILE_PURPOSES[purpose];
 	const extension = extname(String(filePath || '')).slice(1).toLowerCase();
+	if (extension === 'sd2' && basename(filePath).startsWith('._')) return false;
 	if (extension === 'wb+') return wbPlusImportEnabled && WBPLUS_IMPORT_PURPOSES.has(purpose);
 	if (extension === 'zip' && ['project', 'media'].includes(purpose)) return /\.adl\.zip$/iu.test(String(filePath));
 	return definition.extensions.includes(extension);

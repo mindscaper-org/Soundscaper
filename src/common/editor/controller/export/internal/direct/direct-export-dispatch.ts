@@ -4,6 +4,7 @@ import { prepareDirectAiffDestination } from './direct-aiff-export.ts';
 import { prepareDirectBw64Destination } from './direct-bw64-export.ts';
 import { prepareDirectBwfDestination } from './direct-bwf-export.ts';
 import type { DirectPcmPreparation } from './direct-pcm-export.ts';
+import { prepareDirectSd2Destination } from './direct-sd2-export.ts';
 import { prepareDirectWavDestination } from './direct-wav-export.ts';
 
 interface DirectExportPlan {
@@ -22,6 +23,7 @@ export function prepareDirectPcmExportDestination(
 	signal: AbortSignal,
 ): Promise<DirectPcmPreparation> {
 	if (typeof requestedSettings?.saveToFile === 'function') return Promise.resolve({ cancelled: null, destination: null });
+	if (requestedSettings?.format === 'sd2') return prepareDirectSd2Destination(fileService, plan, requestedSettings, signal);
 	if (plan.format === 'aiff') {
 		return prepareDirectAiffDestination(fileService, plan, requestedSettings, signal);
 	}

@@ -40,7 +40,7 @@ test('automatic PCM decode reserves at most four output bytes per source byte pl
 });
 
 test('native sndfile manifest admits only the exact target and reviewed build version', () => {
-	const pin = { version: '1.2.2', protocol: 2, target: 'linux-x64', byteLength: 1024, sha256: 'a'.repeat(64) };
+	const pin = { version: '1.2.2', protocol: 3, target: 'linux-x64', byteLength: 1024, sha256: 'a'.repeat(64) };
 	const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 	assert.equal(readSndfileIdentity(bytes(pin), '/runtime', pin.target).executable, join('/runtime', 'sndfile', 'sndfile-tool'));
 	assert.throws(() => readSndfileIdentity(bytes(pin), '/runtime', 'linux-arm64'));
@@ -164,7 +164,7 @@ test('native scratch decodes VOX and linear PCM and declines compressed audio', 
 		await copyFile(executable, pinnedPath);
 		const binary = await readFile(pinnedPath);
 		await writeFile(join(root, 'sndfile-manifest.json'), JSON.stringify({
-			version: '1.2.2', protocol: 2, target,
+			version: '1.2.2', protocol: 3, target,
 			byteLength: binary.byteLength, sha256: createHash('sha256').update(binary).digest('hex'),
 		}));
 		const runtime = await loadSndfileRuntime({ target, desktopRoot: root, runtimeRoot });

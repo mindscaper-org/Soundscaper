@@ -28,7 +28,7 @@ import {
 	videoExportDialogCanvas,
 } from '../export-dialog-model.js';
 import {
-	changeExportDialogSampleFormat, exportDialogAudioFormatOptions, exportDialogAudioHeader, exportDialogAudioHeaderOptions,
+	changeExportDialogSampleFormat, exportDialogAudioFormatDescriptor, exportDialogAudioFormatOptions, exportDialogAudioHeader, exportDialogAudioHeaderOptions,
 	exportDialogCodecMode, exportDialogInitialFormat, UNCOMPRESSED_AUDIO_FORMAT,
 	exportDialogFormatTooltip, exportDialogFormatValue, exportDialogSampleFormatForHeader, exportDialogSampleFormatOptions, restoreExportDialogWavePcm,
 } from '../export-dialog-format-options.ts';
@@ -200,7 +200,7 @@ export function ExportDialog({
 			setSettings((current) => ({ ...current, format: 'wav', deliveryTarget: '' }));
 			return;
 		}
-		const descriptor = MEDIA_EXPORT_FORMATS[settings.format];
+		const descriptor = exportDialogAudioFormatDescriptor(settings.format);
 		const sampleFormats = descriptor ? exportDialogSampleFormats(settings.format, desktop) : [];
 		if (sampleFormats?.length && !sampleFormats.includes(settings.sampleFormat)) {
 			setSettings((current) => ({ ...current, sampleFormat: settings.format === 'wav' ? 'int16' : sampleFormats[0] }));
@@ -280,7 +280,7 @@ export function ExportDialog({
 		)
 		: exportDialogBitRateOptions(settings.format, desktop, settings.sampleRate, qualityChannelCount);
 	const maximumAudioSampleRate = exportDialogMaximumAudioSampleRate(settings.format, desktop);
-	const formatDescriptor = MEDIA_EXPORT_FORMATS[settings.format];
+	const formatDescriptor = exportDialogAudioFormatDescriptor(settings.format);
 	const formatValue = exportDialogFormatValue(settings.format, settings.telephonyG711);
 	const codecMode = exportDialogCodecMode(settings.format, desktop, copy, settings.telephonyG711);
 	const uncompressedAudio = formatValue === UNCOMPRESSED_AUDIO_FORMAT;
@@ -392,7 +392,7 @@ export function ExportDialog({
 						})) : []),
 					]} />
 					<LabeledDropdown label={copy.exportMode} hook="output" value={outputValue} onChange={chooseOutput} disabled={settingsDisabled || admPassthrough} options={outputOptions} />
-					<ExportOutputHints copy={copy} project={snapshot.project} noLabelsHint={outputNoLabelsHint} singleFileOnly={videoFormat || settings.format === 'bw64'} />
+					<ExportOutputHints copy={copy} project={snapshot.project} noLabelsHint={outputNoLabelsHint} singleFileOnly={videoFormat || ['bw64', 'sd2'].includes(settings.format)} />
 				</section>
 				<Separator />
 				<section className="audio-editor-export-section">
