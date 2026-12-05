@@ -63,6 +63,17 @@ test('an invalid declared length is rejected and its unread body is cancelled', 
 	assert.match(String(cancelled[0]), /invalid Content-Length/u);
 });
 
+test('declarations and decoded streams independently respect the response byte limit', async () => {
+	const options = { label: 'Runtime pointer', maximumBytes: 3 };
+	await assert.rejects(readBoundedResponse(bytesResponse(Uint8Array.of(1), {
+		'content-length': '4',
+	}), options), /Content-Length is outside its byte limit/u);
+	await assert.rejects(readBoundedResponse(bytesResponse(new Uint8Array(4), {
+		'content-encoding': 'br',
+		'content-length': '2',
+	}), options), /Runtime pointer exceeds its byte limit/u);
+});
+
 test('encoded wire length is not mistaken for the decoded body length', async () => {
 	const response = bytesResponse(new TextEncoder().encode('abc'), {
 		'content-encoding': 'br',
