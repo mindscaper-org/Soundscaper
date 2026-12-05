@@ -19,8 +19,11 @@ export async function seekFramescaperTimecode(page, editor, label) {
 	const display = editor.locator('[data-time-display] .timecode');
 	await expect(display.locator('.timecode__format-button')).toBeVisible();
 	await expect(display.locator('.timecode-digit')).toHaveCount(8);
-	await display.locator('.timecode-digit').first().click();
-	await page.keyboard.type(digits);
+	// Commit one exact seek while the preview is rendering.
+	await display.locator('.timecode__display').dblclick();
+	const input = display.getByRole('textbox');
+	await expect(input).toBeFocused();
+	await input.fill(label);
 	await page.keyboard.press('Enter');
 	await expect(editor.locator('[data-sequence-timecode]')).toHaveAttribute('data-sequence-timecode', label);
 }
