@@ -88,6 +88,47 @@ test('Soundscaper v1 `.scape` round-trips authenticated transcript and native pl
 	assert.deepEqual(assetAuthority(returned.manifest), assetAuthority(exported.manifest));
 });
 
+test('Soundscaper .scape rejects lost or changed native state authority at each handoff', async (context) => {
+	const bytes = Uint8Array.of(7, 13, 61);
+	const sha256 = digestScapeBytes(bytes);
+	const bodyId = `native-plugin-state:${sha256}`;
+	const project = createSoundscaperProject({
+		id: 'native-state-custody', title: 'Native state custody', now: NOW,
+		nativePluginStates: [{
+			instanceId: 'native-delay', format: 'clap', stablePluginId: 'org.example.delay',
+			binarySha256: 'ef'.repeat(32),
+			stateBody: { kind: 'native-plugin-state', bodyId, byteLength: bytes.byteLength, sha256 },
+			enabled: true, bypassed: false, continuity: 'live', latencySamples: 32,
+		}],
+	});
+	const bodies = new Map([[bodyId, bytes]]);
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const noAuthority = memoryStore(context, 'missing-native-state-authority');
+	await assert.rejects(runtime.exportScapeProject(project, noAuthority), /metadata authority/u);
+	const missing = soundscaperStore(context, 'missing-native-state', new Map());
+	await assert.rejects(runtime.exportScapeProject(project, missing), /unavailable or changed/u);
+
+	for (const [label, returned, error] of [
+		['short', bytes.slice(0, -1), /changed since archive admission/u],
+		['changed', Uint8Array.of(8, 13, 61), /SHA-256/u],
+	] as const) {
+		const store = soundscaperStore(context, `native-state-${label}-read`, bodies, {
+			loadNativePluginStateBody: () => returned,
+		});
+		await assert.rejects(runtime.exportScapeProject(project, store), error);
+	}
+	const exported = await runtime.exportScapeProject(project, soundscaperStore(context, 'valid-native-state', bodies));
+	assert.ok(exported.blob);
+	await assert.rejects(runtime.importScapeProject(exported.blob, noAuthority, { recover: false }), /persistence authority/u);
+	assert.equal(await noAuthority.loadProject(project.id), null);
+
+	const changedReceipt = soundscaperStore(context, 'changed-native-state-receipt', new Map(), {
+		persistNativePluginStateBody: (_body, expected) => ({ ...expected, byteLength: expected.byteLength + 1 }),
+	});
+	await assert.rejects(runtime.importScapeProject(exported.blob, changedReceipt, { recover: false }), /changed during persistence/u);
+	assert.equal(await changedReceipt.loadProject(project.id), null);
+});
+
 test('Framescaper v1 `.scape` collision import rebinds transcript JSON and its immutable reference together', async (context) => {
 	const transcript = publication('framescaper');
 	const sender = memoryStore(context, 'f31-collision-sender');
@@ -293,6 +334,7 @@ function soundscaperStore(
 	context: TestContext,
 	label: string,
 	bodies: Map<string, Uint8Array>,
+	overrides: SoundscaperScapeNativeStore = {},
 ): AudioEditorProjectStore & SoundscaperScapeNativeStore {
 	const base = memoryStore(context, label);
 	const extensions: SoundscaperScapeNativeStore = {
@@ -312,6 +354,7 @@ function soundscaperStore(
 			bodies.set(expected.bodyId, copy);
 			return expected;
 		},
+		...overrides,
 	};
 	return new Proxy(base as AudioEditorProjectStore & SoundscaperScapeNativeStore, {
 		get(target, property) {
