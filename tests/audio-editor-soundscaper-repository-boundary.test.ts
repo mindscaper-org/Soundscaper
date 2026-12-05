@@ -9,6 +9,8 @@ import type { ProjectDocument, ProjectRepositoryPort } from
 	'../src/common/editor/storage/project-repository.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { SoundscaperProjectRepository } from '../src/soundscaper/editor-project-repository.ts';
+import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 
 const NOW = '2026-09-29T12:00:00.000Z';
 
@@ -141,4 +143,29 @@ test('a compare-and-swap miss remains null without inventing a saved project', a
 		saveIfCurrent: () => Promise.resolve(null),
 	}));
 	assert.equal(await repository.saveIfCurrent(value, value), null);
+});
+
+test('an IndexedDB rollback restores exactly the captured revision chain under its current fence', async context => {
+	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false });
+	context.after(() => store.close());
+	const repository = store.projectRepository;
+	assert.ok(repository.createIfAbsent && repository.saveIfCurrent);
+	assert.ok(repository.restoreIfCurrent && repository.restoreIfCurrentAndFenced && repository.claimWriteFence);
+	const created = await repository.createIfAbsent(project());
+	assert.ok(created);
+	const next = { ...created, title: 'Advanced', revision: 1, updatedAt: '2026-09-29T12:01:00.000Z' };
+	const original = { current: created, revisions: await repository.listRevisions(created.id) };
+	assert.deepEqual(await repository.saveIfCurrent(created, next), next);
+	const advanced = await repository.listRevisions(created.id);
+	assert.deepEqual(advanced.map(({ revision }) => revision), [1, 0]);
+	const staleFence = await repository.claimWriteFence(created.id);
+	const fence = await repository.claimWriteFence(created.id);
+
+	assert.equal(await repository.restoreIfCurrent(created.id, created, original), false);
+	assert.equal(await repository.restoreIfCurrentAndFenced(created.id, next, original, staleFence), false);
+	assert.deepEqual(await repository.load(created.id), next);
+	assert.deepEqual(await repository.listRevisions(created.id), advanced);
+	assert.equal(await repository.restoreIfCurrentAndFenced(created.id, next, original, fence), true);
+	assert.deepEqual(await repository.load(created.id), created);
+	assert.deepEqual(await repository.listRevisions(created.id), original.revisions);
 });
