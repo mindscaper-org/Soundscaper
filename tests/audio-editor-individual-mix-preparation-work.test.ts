@@ -74,7 +74,10 @@ test('individual service jobs and commit share one authored pre-fader routing pr
 		store: { beginSourceWrite: () => assert.fail('Offline only') }, sourceBuffers: new Map(), sourceChunkFrames: 65_536, memoryLimitBytes: Number.MAX_SAFE_INTEGER,
 		getProject: () => project as unknown as ControllerProject, getSelectedTrackId: () => null, getSelectedClipId: () => null, editingBlocked: () => false,
 		captureProject: () => ({ generation: 1, projectId: project.id }), assertProject() {}, createId: prefix => `${prefix}-${++ids}`,
-		commit: command => { committed = command; }, preflightStorage: async () => undefined, setProcessing() {}, setStatus() {}, publish() {}, handleError() {},
+		commit: command => {
+			assert.ok(command.type !== 'assistance-asset/upsert');
+			committed = command;
+		}, preflightStorage: async () => undefined, setProcessing() {}, setStatus() {}, publish() {}, handleError() {},
 		rackTailFrames: () => 0, isFixedStereoEffect: () => false,
 		renderSnapshot: async snapshot => {
 			assert.equal(snapshot.tracks[0]!.id, `track-${rendered++}`);

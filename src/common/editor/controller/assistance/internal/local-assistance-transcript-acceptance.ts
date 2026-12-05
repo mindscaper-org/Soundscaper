@@ -34,25 +34,18 @@ import {
 	type NormalizedLocalAssistanceAudioAcceptanceAuthority,
 } from './local-assistance-audio-acceptance-authority.ts';
 import type { AudioEditorCommand } from '../../../commands/protocol.ts';
-import type {
-	MediaAssetWriter,
-	OwnedMediaAssetPublication,
-} from '../../../storage/media-asset-write-contract.ts';
+import type { OwnedMediaAssetPublication } from '../../../storage/media-asset-write-contract.ts';
+import { publishTranscriptBody, type TranscriptBodyStore } from '../../../assistance/transcript-body-storage.ts';
 
 const RECIPE_ID = 'speech-transcript';
 const RECIPE_VERSION = 1;
 const ASSET_ID_PREFIX = 'assistance-transcript:';
 const TRACK_ID_PREFIX = 'assistance-transcript-track:';
 const TRACK_EXTENSION_KEY = 'org.soundscaper.assistance-transcript-v1';
-const BODY_KIND = 'assistance-transcript';
-const BODY_ENCODING = 'canonical-json-v1';
-const MAXIMUM_WRITER_CHUNK_BYTES = 4 * 1024 * 1024;
 const UTF8 = new TextEncoder();
 const SHA256 = /^[a-f0-9]{64}$/u;
 const JOB_ID = /^[a-f0-9]{40}$/u;
 const MODEL_ID = /^[a-z\d](?:[a-z\d.-]{0,62}[a-z\d])?$/u;
-
-type Awaitable<Value> = PromiseLike<Value> | Value;
 
 export interface LocalAssistanceTranscriptAcceptanceAuthority {
 	readonly project: Readonly<{
@@ -71,24 +64,13 @@ export interface LocalAssistanceTranscriptAcceptanceAuthority {
 	readonly fence: AssistanceSelectionFence;
 }
 
-export interface LocalAssistanceTranscriptAcceptanceStore {
-	getMediaAssetMetadata(storageKey: string): Awaitable<unknown>;
-	loadMediaAsset(storageKey: string): Awaitable<unknown>;
-	beginMediaAssetWrite(
-		storageKey: string,
-		metadata: Readonly<Record<string, unknown>>,
-		options: Readonly<{
-			expectedBytes: number;
-			expectedSha256: string;
-		}>,
-	): Awaitable<MediaAssetWriter>;
-}
+export type LocalAssistanceTranscriptAcceptanceStore = TranscriptBodyStore;
 
 export interface LocalAssistanceTranscriptAcceptanceDependencies {
 	readonly currentAuthority: () => LocalAssistanceTranscriptAcceptanceAuthority;
 	readonly captureProject: () => unknown;
 	readonly assertProject: (token: unknown) => void;
-	readonly store: LocalAssistanceTranscriptAcceptanceStore;
+	readonly store: TranscriptBodyStore;
 	readonly commit: (command: Readonly<Record<string, unknown>>) => void;
 }
 
@@ -347,95 +329,6 @@ function ownedTranscriptTrack(track: Readonly<Record<string, unknown>>, assetId:
 	const extension = dataRecord(extensions?.[TRACK_EXTENSION_KEY]);
 	return extension?.schemaVersion === 1 && extension.assetId === assetId
 		&& Object.keys(extension).length === 2;
-}
-
-async function publishTranscriptBody(
-	store: LocalAssistanceTranscriptAcceptanceStore,
-	publication: ReturnType<typeof createAssistanceTranscriptBodyPublicationV1>,
-): Promise<OwnedMediaAssetPublication | null> {
-	const { body } = publication.reference;
-	const existing = await store.getMediaAssetMetadata(body.storageKey);
-	if (existing !== null && existing !== undefined) {
-		await verifyStoredBody(store, publication, existing);
-		return null;
-	}
-	let writer: MediaAssetWriter;
-	try {
-		writer = await store.beginMediaAssetWrite(body.storageKey, {
-			name: `Transcript ${publication.reference.id}`,
-			kind: BODY_KIND,
-			encoding: BODY_ENCODING,
-			mimeType: body.mimeType,
-		}, { expectedBytes: body.byteLength, expectedSha256: body.sha256 });
-	} catch (error) {
-		const raced = await store.getMediaAssetMetadata(body.storageKey);
-		if (raced === null || raced === undefined) throw error;
-		await verifyStoredBody(store, publication, raced);
-		return null;
-	}
-	if (!writer || typeof writer.write !== 'function' || typeof writer.abort !== 'function'
-		|| typeof writer.commitOwned !== 'function'
-		|| !Number.isSafeInteger(writer.maximumChunkBytes) || writer.maximumChunkBytes < 1
-		|| writer.maximumChunkBytes > MAXIMUM_WRITER_CHUNK_BYTES) {
-		await writer?.abort?.().catch(() => undefined);
-		throw new TypeError('Transcript publication requires a bounded owned media writer.');
-	}
-	let owned: OwnedMediaAssetPublication | null = null;
-	try {
-		for (let offset = 0; offset < publication.bytes.byteLength; offset += writer.maximumChunkBytes) {
-			await writer.write(publication.bytes.subarray(offset, offset + writer.maximumChunkBytes));
-		}
-		owned = await writer.commitOwned();
-		if (!owned || typeof owned.discardIfCurrent !== 'function') {
-			throw new TypeError('Transcript publication did not return owned rollback authority.');
-		}
-		assertStoredMetadata(owned.metadata, publication);
-		return owned;
-	} catch (error) {
-		try {
-			if (owned) await owned.discardIfCurrent();
-			else await writer.abort();
-		} catch (cleanupError) {
-			throw new AggregateError([error, cleanupError], 'Transcript publication and cleanup both failed.');
-		}
-		throw error;
-	}
-}
-
-async function verifyStoredBody(
-	store: LocalAssistanceTranscriptAcceptanceStore,
-	publication: ReturnType<typeof createAssistanceTranscriptBodyPublicationV1>,
-	metadata: unknown,
-): Promise<void> {
-	assertStoredMetadata(metadata, publication);
-	const loaded = await store.loadMediaAsset(publication.reference.body.storageKey);
-	const bytes = await storedBytes(loaded);
-	if (bytes.byteLength !== publication.bytes.byteLength
-		|| bytes.some((byte, index) => byte !== publication.bytes[index])) {
-		throw new Error('The stored assistance transcript body conflicts with its content address.');
-	}
-}
-
-function assertStoredMetadata(
-	value: unknown,
-	publication: ReturnType<typeof createAssistanceTranscriptBodyPublicationV1>,
-): void {
-	const metadata = dataRecord(value);
-	const body = publication.reference.body;
-	if (!metadata || metadata.sourceId !== body.storageKey
-		|| metadata.size !== body.byteLength || metadata.sha256 !== body.sha256
-		|| metadata.mimeType !== body.mimeType || metadata.kind !== BODY_KIND
-		|| metadata.encoding !== BODY_ENCODING) {
-		throw new Error('The stored assistance transcript metadata conflicts with its reference.');
-	}
-}
-
-async function storedBytes(value: unknown): Promise<Uint8Array> {
-	if (value instanceof Blob) return new Uint8Array(await value.arrayBuffer());
-	if (value instanceof Uint8Array && !(value.buffer instanceof SharedArrayBuffer)) {
-		return Uint8Array.from(value);
-	}
-	throw new TypeError('Assistance transcript storage returned no immutable body.');
 }
 
 function transcriptIdentityDigest(fence: AssistanceSelectionFence): string {

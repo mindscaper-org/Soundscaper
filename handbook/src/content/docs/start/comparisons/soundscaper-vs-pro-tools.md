@@ -503,7 +503,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / — :: Requires an external automixing or dialogue-processing plug-in. |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | + — :: Transcript window. Selecting words or phrases selects their underlying audio for editing. |
 | Transcribe and search unimported media | / | + — Workspace :: Batch-transcribe files or folders and search their spoken text, even with no session open. |
-| Preserve transcripts through audio rendering | / — :: The transcript is attached to the original source. Mix and Render creates a new source. | + — :: AudioSuite, Consolidate, Commit, and Track Bounce carry transcript data to the resulting audio. |
+| Preserve transcripts through audio rendering | + — :: Mix & Render carries existing timed transcripts to the resulting project clips. | + — :: AudioSuite, Consolidate, Commit, and Track Bounce carry transcript data to the resulting audio. |
 | Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | ~ — :: Separate Clip by Speaker splits source clips at speaker changes. |
 | Direct podcast-host publishing | / | / |
 

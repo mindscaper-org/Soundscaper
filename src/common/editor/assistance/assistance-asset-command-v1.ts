@@ -27,11 +27,13 @@ export interface AssistanceAssetUpsertCommandV1 extends AssistanceAssetUpsertCom
 	/** Null asserts that the identity is not already present. */
 	readonly expectedReference: Readonly<AssistanceAssetReferenceV1> | null;
 	readonly reference: Readonly<AssistanceAssetReferenceV1>;
+	/** Additional new references published by the same compound edit. */
+	readonly additionalReferences?: readonly Readonly<AssistanceAssetReferenceV1>[];
 	/** Ordinary inherited edits published atomically with the reference. */
 	readonly commands: readonly AudioEditorCommand[];
 }
 
-const COMMAND_FIELDS = Object.freeze(['type', 'expectedReference', 'reference', 'commands'] as const);
+const COMMAND_FIELDS = Object.freeze(['type', 'expectedReference', 'reference', 'additionalReferences', 'commands'] as const);
 const REQUIRED_COMMAND_FIELDS = Object.freeze(['type', 'expectedReference', 'reference'] as const);
 
 /** Identify the product-owned command without invoking caller-owned properties. */
@@ -75,11 +77,18 @@ export function snapshotAssistanceAssetUpsertCommandV1(
 	if (same(expectedReference, reference)) {
 		throw new RangeError('An assistance asset upsert command must mutate its reference.');
 	}
+	const additionalReferences = Object.hasOwn(command, 'additionalReferences')
+		? normalizeAssistanceAssetReferencesV1(readClosedDomainField(command, 'additionalReferences', 'assistance asset upsert command'))
+		: [];
+	if (additionalReferences.some(candidate => candidate.id === reference.id)) {
+		throw new RangeError('An assistance asset upsert command contains duplicate reference identities.');
+	}
 	const commands = snapshotOrdinaryCommands(command);
 	return Object.freeze({
 		type: ASSISTANCE_ASSET_UPSERT_COMMAND_TYPE_V1,
 		expectedReference,
 		reference,
+		...(additionalReferences.length ? { additionalReferences } : {}),
 		commands,
 	});
 }
@@ -99,7 +108,7 @@ export function applyAssistanceAssetUpsertCommandV1(
 	const next = [...assets];
 	if (index < 0) next.push(command.reference);
 	else next[index] = command.reference;
-	return normalizeAssistanceAssetReferencesV1(next);
+	return normalizeAssistanceAssetReferencesV1([...next, ...(command.additionalReferences ?? [])]);
 }
 
 function same(left: unknown, right: unknown): boolean {

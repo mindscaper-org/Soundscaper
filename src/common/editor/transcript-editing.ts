@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { AssistanceTranscript } from './assistance/transcript.ts';
+import type { AssistanceTranscript, TranscriptSegment, TranscriptWord } from './assistance/transcript.ts';
 import { hasAssistanceIdentityTiming } from './assistance/selected-media-identity-timing.ts';
 import { resolveRuntimeProjectProjection, type RuntimeClipProject, type RuntimeClipProjection } from './runtime-clip-projection.ts';
 import { evaluateAudioWarpMapAtSource } from './audio-warp-domain.ts';
@@ -11,6 +11,8 @@ export interface TranscriptEditingBody {
 	readonly assetId: string;
 	readonly transcript: AssistanceTranscript;
 	readonly sourceRange?: Readonly<TranscriptCoverageRange>;
+	/** Overlapping bodies can describe independent voices in a rendered mix. */
+	readonly rendered?: boolean;
 }
 
 export interface TranscriptEditingWord {
@@ -95,9 +97,34 @@ export function projectTranscriptContents(project: EditingProject, bodies: reado
 	};
 }
 
+export interface ProjectedTranscriptRenderToken {
+	readonly body: TranscriptEditingBody;
+	readonly clipId: string;
+	readonly cycle: number;
+	readonly segment: TranscriptSegment;
+	readonly word: TranscriptWord | null;
+	readonly startFrame: number;
+	readonly endFrame: number;
+	readonly segmentRange: TranscriptCoverageRange;
+	readonly sourceRange: TranscriptCoverageRange;
+}
+
+export function projectTranscriptRenderTokens(
+	value: unknown,
+	bodies: readonly TranscriptEditingBody[],
+	trackIds: ReadonlySet<unknown>,
+	visit: (token: ProjectedTranscriptRenderToken) => void,
+): void {
+	const project = transcriptEditingProject(value);
+	const sources = new Map(project.sources.map(source => [source.id, source]));
+	const occurrences = indexAudioOccurrences(project, trackIds);
+	projectWords(project, sources, occurrences, bodies, visit);
+}
+
 function projectWords(project: EditingProject, sources: ReadonlyMap<unknown, RecordValue>,
 	audioClipsByTrack: ReadonlyMap<RecordValue, readonly RuntimeClipProjection[]>,
-	bodies: readonly TranscriptEditingBody[]): readonly TranscriptEditingWord[] {
+	bodies: readonly TranscriptEditingBody[],
+	visit?: (token: ProjectedTranscriptRenderToken) => void): readonly TranscriptEditingWord[] {
 	const words: TranscriptEditingWord[] = [];
 	if (!bodies.length) return words;
 	const bodiesBySource = new Map<string, TranscriptEditingBody[]>();
@@ -128,7 +155,8 @@ function projectWords(project: EditingProject, sources: ReadonlyMap<unknown, Rec
 					clip.sourceDurationFrames, loop?.periodFrames ?? clip.durationFrames, policy === 'enclosingStart' ? 'enclosingStart' : 'enclosingEnd');
 			};
 			let covered: readonly TranscriptCoverageRange[] = [];
-			for (const body of matchingBodies) {
+			// A newly recognized passage can supersede inherited text. Inherited voices coexist.
+			for (const body of matchingBodies.filter(body => !body.rendered).concat(matchingBodies.filter(body => body.rendered).reverse())) {
 				if (body.transcript.sampleRate !== sourceRate) continue;
 				// Admitted segments are disjoint within one body. Only higher-priority bodies can mask its words.
 				const bodyCoverage: TranscriptCoverageRange[] = [];
@@ -149,12 +177,24 @@ function projectWords(project: EditingProject, sources: ReadonlyMap<unknown, Rec
 							const startFrame = clip.timelineStartFrame + Math.max(0, Math.floor(localStart + offset));
 							const endFrame = clip.timelineStartFrame + Math.min(clip.durationFrames, Math.ceil(localEnd + offset));
 							if (endFrame <= startFrame) continue;
+							if (visit) {
+								const projectRange = (start: number, end: number): TranscriptCoverageRange => ({
+									start: clip.timelineStartFrame + Math.max(0, map(reversed ? end : start, 'enclosingStart') + offset),
+									end: clip.timelineStartFrame + Math.min(clip.durationFrames, map(reversed ? start : end, 'enclosingEnd') + offset),
+								});
+								const range = body.sourceRange ?? { start: clip.sourceStartFrame, end: clip.sourceEndFrame };
+								visit({ body, clipId: clip.id, cycle, segment, word: timed ? segment.words[wordIndex]! : null,
+									startFrame, endFrame, segmentRange: projectRange(start, end),
+									sourceRange: projectRange(Math.max(range.start, clip.sourceStartFrame), Math.min(range.end, clip.sourceEndFrame)),
+								});
+								continue;
+							}
 							words.push({ id: JSON.stringify([clip.id, body.assetId, segmentIndex, wordIndex, cycle]),
 								text: word.text, speaker: segment.speaker, trackId, trackName, clipId: clip.id,
 								startFrame, endFrame, granularity: timed ? 'word' : 'segment', locked });
 						}
 					}
-					bodyCoverage.push({ start, end });
+					if (!body.rendered) bodyCoverage.push({ start, end });
 				}
 				covered = mergeTranscriptCoverage(covered, bodyCoverage);
 			}
@@ -251,11 +291,12 @@ function generationTargets(sampleRate: number, sources: ReadonlyMap<unknown, Rec
 	return targets;
 }
 
-function indexAudioOccurrences(project: EditingProject): ReadonlyMap<RecordValue, readonly RuntimeClipProjection[]> {
+function indexAudioOccurrences(project: EditingProject, trackIds?: ReadonlySet<unknown>): ReadonlyMap<RecordValue, readonly RuntimeClipProjection[]> {
 	const byId = new Map<unknown, RuntimeClipProjection[][]>();
 	const byTrack = new Map<RecordValue, RuntimeClipProjection[]>();
 	for (const track of project.tracks) {
-		if (track.type !== 'audio' || !Array.isArray(track.clipIds) || !track.clipIds.length) continue;
+		if (track.type !== 'audio' || (trackIds && !trackIds.has(track.id))
+			|| !Array.isArray(track.clipIds) || !track.clipIds.length) continue;
 		const clips: RuntimeClipProjection[] = [];
 		byTrack.set(track, clips);
 		for (const id of new Set<unknown>(track.clipIds)) {

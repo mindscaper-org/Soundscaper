@@ -39,7 +39,10 @@ test('individual Mix and Render skips empty targets and stages project-ordered o
 			return record;
 		},
 		preflightStorage: async (bytes) => { preflightBytes = bytes; },
-		commit: (command) => { commits.push(command); },
+		commit: (command) => {
+			assert.ok(command.type !== 'assistance-asset/upsert');
+			commits.push(command);
+		},
 	});
 	const service = createMixRenderService(dependencies);
 
@@ -112,7 +115,10 @@ test('a dry combined keep-original render has no effect tail and creates a mono 
 			persisted = derived('dry-mix', rendered, name);
 			return persisted;
 		},
-		commit: (command) => { committed = command; },
+		commit: (command) => {
+			assert.ok(command.type !== 'assistance-asset/upsert');
+			committed = command;
+		},
 	});
 	const service = createMixRenderService(dependencies);
 

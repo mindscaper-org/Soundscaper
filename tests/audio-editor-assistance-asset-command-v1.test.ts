@@ -64,3 +64,17 @@ test('transcript reference command replaces by exact expected value and refuses 
 		reference: after,
 	}), /cannot change.*identity/iu);
 });
+
+test('an upsert publishes additional references atomically and refuses identity collisions', () => {
+	const retained = reference('transcript-retained', 'ab'.repeat(32));
+	const first = reference('rendered-transcript-first', 'cd'.repeat(32));
+	const second = reference('rendered-transcript-second', 'ef'.repeat(32));
+	const command = {
+		type: 'assistance-asset/upsert', expectedReference: null, reference: first, additionalReferences: [second],
+	};
+	assert.deepEqual(applyAssistanceAssetUpsertCommandV1([retained], command), [retained, first, second]);
+	assert.throws(() => applyAssistanceAssetUpsertCommandV1([retained, second], command), /duplicate assistance asset ID/iu);
+	assert.throws(() => snapshotAssistanceAssetUpsertCommandV1({
+		...command, additionalReferences: [first],
+	}), /duplicate reference identities/iu);
+});

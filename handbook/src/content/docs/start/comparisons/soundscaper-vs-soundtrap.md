@@ -503,7 +503,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | + — Interactive Transcript :: On Vocals & Songwriting or Production & Vocals, edit transcript words to edit the underlying audio. |
 | Transcribe and search unimported media | / | / — :: Transcription starts by selecting voice tracks already in the Studio. |
-| Preserve transcripts through audio rendering | / — :: The transcript is attached to the original source. Mix and Render creates a new source. | / — :: Transcript text can be copied separately. The audio export workflow does not document transcripts embedded in audio. |
+| Preserve transcripts through audio rendering | + — :: Mix & Render carries existing timed transcripts to the resulting project clips. | / — :: Transcript text can be copied separately. The audio export workflow does not document transcripts embedded in audio. |
 | Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | / — :: Transcripts are derived from selected voice tracks. There is no documented command to turn detected speakers into tracks. |
 | Direct podcast-host publishing | / | + — Spotify :: Publish episodes and transcripts through the Soundtrap profile on the supported podcast plans. |
 

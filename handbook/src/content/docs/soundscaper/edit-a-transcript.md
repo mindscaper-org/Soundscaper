@@ -21,6 +21,10 @@ Open a project containing speech. New transcript generation requires the desktop
 
 The transcript and audio edit together, and the selected passage becomes visible without changing your zoom. Save, close, and reopen the panel to continue working on the retained transcript.
 
+## Render audio with its transcript {#render-audio-with-its-transcript}
+
+Choose **Tracks > Mix & Render** to render tracks with their existing transcripts. The rendered clips show the timed text in **Edit > Transcript-based editing**, including overlapping speech in a mix. The transcripts stay with the rendered clips when you save and reopen the project.
+
 ## Limits and recovery
 
 Transcription and word timing can be wrong: listen before deleting. The web editor explains that generation is desktop-only rather than downloading or running a model. A transcript is an editing aid, not a guaranteed verbatim record. Keep a [snapshot](/soundscaper/save-session-snapshots/) before substantial dialogue cuts.

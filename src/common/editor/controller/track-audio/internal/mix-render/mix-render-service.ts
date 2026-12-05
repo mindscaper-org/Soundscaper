@@ -2,15 +2,17 @@
 
 import { publishedCopyFor } from '../../../shared/presentation-localization.ts'; import { findStereoLimitedMultichannelRenderEffects } from '../../../../adm-render-safety.ts'; import { createLocalizedError, setLocalizedStatus } from '../../../../../i18n/presentation-message.ts';
 import { loadSourceProvenanceDerivation } from '../../../../source-provenance-derivation-loader.ts';
-import type { SourceProvenanceV1 } from '../../../../source-provenance.ts';
 import {
 	hasCoreEditingProjectAuthority,
 	isSoundscaperProductionProject,
 } from '../../../../project-schema-version.ts';
 
-import type { EngineSourceBufferInput } from '../../../../engine/public-api.ts';
 import type { AudioEditorCommand } from '../../../../commands/protocol.ts';
-import type { DerivedSourceService } from '../derived-audio/derived-source-service.ts';
+import type { AssistanceAssetUpsertCommandV1 } from '../../../../assistance/assistance-asset-command-v1.ts';
+import type { AssistanceTranscriptAssetReferenceV1 } from '../../../../assistance/assistance-asset-reference-v1.ts';
+import type { TranscriptBodyStore } from '../../../../assistance/transcript-body-storage.ts';
+import type { OwnedMediaAssetPublication } from '../../../../storage/media-asset-write-contract.ts';
+import { persistStreamedMixSource, type MixRenderStreamingDependencies } from './mix-render-streaming.ts';
 import {
 	isCurrentAssertion,
 	type EditorControllerLifetime,
@@ -28,10 +30,7 @@ import {
 	type MixRenderRenderedOutput,
 	type MixRenderResult,
 } from './mix-render-commit.ts';
-import {
-	createNormalizingMixRenderPacketSink,
-	normalizeMixRenderChannels,
-} from './mix-render-channel-normalizer.ts';
+import { normalizeMixRenderChannels } from './mix-render-channel-normalizer.ts';
 import { prepareMixRenderSnapshotsV21 } from './mix-render-snapshot-v21.ts';
 import { authoredMixRenderAdm } from './mix-render-adm.ts';
 import { assertMixRenderPreflight } from './mix-render-operation-model.ts';
@@ -52,12 +51,9 @@ import type { AudioBufferLike } from '../../../source/source-audio.ts';
 import type {
 	ControllerEffect,
 	ControllerProject,
-	ControllerSource,
 	ControllerTrack,
 	DerivedSourceRecord,
 	MutableControllerProject,
-	SourceStoragePort,
-	SourceWriter,
 } from '../../track-domain-types.ts';
 
 const MIX_RENDER_TASK = 'mix-render';
@@ -75,36 +71,15 @@ interface MixRenderCopy {
 	readonly done: string;
 }
 
-interface StreamingSourceWriter {
-	readonly channelCount: number;
-	readonly framesWritten: number;
-	write(channels: Float32Array[]): Promise<unknown> | unknown;
-	commit(metadata?: Readonly<Record<string, unknown>>): Promise<unknown>;
-	abort(reason?: unknown): Promise<unknown> | unknown;
-}
-
-interface MixRenderEngine {
-	loadProject(project: ControllerProject, sourceBuffers: EngineSourceBufferInput): void;
-	renderMixToSink(options: Readonly<Record<string, unknown>>): Promise<Readonly<{
-		sampleRate?: unknown;
-		channelCount?: unknown;
-		frameCount?: unknown;
-	}>>;
-	dispose(): Promise<unknown> | unknown;
-}
-
 interface CommitSelection {
 	readonly selectTrackId?: string | null;
 	readonly selectClipId?: string | null;
 }
 
-export interface MixRenderServiceDependencies {
+export interface MixRenderServiceDependencies extends MixRenderStreamingDependencies {
 	readonly lifetime: Pick<EditorControllerLifetime, 'assertActive' | 'startTask'>;
 	readonly copy: MixRenderCopy;
-	readonly derivedSources: DerivedSourceService;
-	readonly store: Pick<SourceStoragePort, 'beginSourceWrite'>;
-	readonly sourceBuffers: EngineSourceBufferInput;
-	readonly sourceChunkFrames: number;
+	readonly store: MixRenderStreamingDependencies['store'] & Partial<TranscriptBodyStore>;
 	readonly memoryLimitBytes: number;
 	getProject(): ControllerProject;
 	getSelectedTrackId(): string | null;
@@ -113,7 +88,7 @@ export interface MixRenderServiceDependencies {
 	captureProject(): EditorProjectToken;
 	assertProject(token: EditorProjectToken): void;
 	createId(prefix: string): string;
-	commit(command: AudioEditorCommand, selection?: CommitSelection, behavior?: Readonly<{ microfadeNewClips: boolean }>): unknown;
+	commit(command: AudioEditorCommand | AssistanceAssetUpsertCommandV1, selection?: CommitSelection, behavior?: Readonly<{ microfadeNewClips: boolean }>): unknown;
 	preflightStorage(bytes: number, category: 'effect'): Promise<unknown>;
 	setProcessing(processing: boolean): void;
 	setStatus(message: string, state?: string, localization?: import('../../../../../i18n/presentation-message.ts').LocalizedPresentationMessage): void;
@@ -133,10 +108,6 @@ export interface MixRenderServiceDependencies {
 		sampleRate: number,
 		context: unknown,
 	): Promise<AudioBufferLike>;
-	createRenderEngine(): MixRenderEngine;
-	createStreamingWriter(writer: SourceWriter): StreamingSourceWriter;
-	prepareCommittedTimePitchCaches(project: ControllerProject): Promise<unknown>;
-	activateStoredSource(source: ControllerSource, metadata: unknown): Promise<unknown>;
 	previewCommand?: MixRenderCommandPreview;
 }
 
@@ -192,18 +163,26 @@ export function createMixRenderService(
 		setLocalizedStatus(dependencies.setStatus, dependencies.copy, "rendering");
 		dependencies.publish();
 		const renderedSources: DerivedSourceRecord[] = [];
+		const stagedTranscripts: OwnedMediaAssetPublication[] = [];
+		const references: AssistanceTranscriptAssetReferenceV1[] = [];
 		let published = false;
 		try {
 			await dependencies.preflightStorage(outputBytes, 'effect');
 			assertOwned(ownership);
 			const { deriveSourceProvenance } = await loadSourceProvenanceDerivation();
+			const transcripts = Array.isArray(project.assistanceAssets) && project.assistanceAssets.length
+				? await (await import('./mix-render-transcripts.ts')).prepareMixRenderTranscripts(
+					project, jobs, dependencies.store, () => assertOwned(ownership),
+				) : null;
 			assertOwned(ownership);
-			for (const job of jobs) {
+			for (const [index, job] of jobs.entries()) {
 				const provenance = deriveSourceProvenance(job.renderProject.sources);
 				let renderedSource: DerivedSourceRecord;
 				if (job.plan.streamToStorage) {
 					renderedSource = await persistStreamedMixSource(
-						job.renderProject, job.sourceName, job.plan, ownership, job.includeTrackPan, provenance,
+						dependencies, job.renderProject, job.sourceName, job.plan,
+						{ includeTrackPan: job.includeTrackPan, provenance, authenticate: transcripts?.hasTranscripts(index) ?? false },
+						() => assertOwned(ownership), () => createLocalizedError(Error, dependencies.copy, 'effectInvalidAudio'),
 					);
 				} else {
 					const rendered = await dependencies.renderSnapshot(job.renderProject, {
@@ -226,6 +205,9 @@ export function createMixRenderService(
 				}
 				renderedSources.push(renderedSource);
 				assertOwned(ownership);
+				if (transcripts) references.push(...await transcripts.publish(
+					index, renderedSource.source, dependencies.createId, stagedTranscripts,
+				));
 			}
 			const outputs: MixRenderRenderedOutput[] = jobs.map((job, index) => ({
 				targetTracks: job.targetTracks,
@@ -248,7 +230,12 @@ export function createMixRenderService(
 			assertOwned(ownership);
 			dependencies.previewCommand?.(project, prepared.command);
 			const primary = prepared.results[0]!;
-			dependencies.commit(prepared.command, {
+			const [reference, ...additionalReferences] = references;
+			const command: AudioEditorCommand | AssistanceAssetUpsertCommandV1 = reference ? {
+				type: 'assistance-asset/upsert', expectedReference: null, reference, additionalReferences,
+				commands: prepared.command.commands,
+			} : prepared.command;
+			dependencies.commit(command, {
 				selectTrackId: primary.trackId,
 				selectClipId: primary.clipId,
 			}, { microfadeNewClips: false });
@@ -257,9 +244,7 @@ export function createMixRenderService(
 			return primary;
 		} catch (error) {
 			let failure = error;
-			if (renderedSources.length && !published) {
-				failure = await rollbackStagedSources(renderedSources, error);
-			}
+			if (!published) failure = await rollbackStagedMedia(renderedSources, stagedTranscripts, error);
 			if (isOwned(ownership)) dependencies.handleError(failure);
 			throw failure;
 		} finally {
@@ -348,110 +333,6 @@ export function createMixRenderService(
 		return output;
 	}
 
-	async function persistStreamedMixSource(
-		project: MutableControllerProject,
-		name: string,
-		plan: Readonly<{
-			startFrame: number;
-			endFrame: number;
-			tailFrames: number;
-			preRollFrames: number;
-			outputFrames: number;
-			outputChannelCount: number;
-		}>,
-		ownership: MixOwnership,
-		includeTrackPan: boolean,
-		provenance?: SourceProvenanceV1,
-	): Promise<DerivedSourceRecord> {
-		const sampleRate = project.sampleRate;
-		const sourceId = dependencies.createId('mixed-source');
-		const renderEngine = dependencies.createRenderEngine();
-		let rawWriter: SourceWriter | null = null;
-		let writer: StreamingSourceWriter | null = null;
-		let committed = false;
-		try {
-			await dependencies.prepareCommittedTimePitchCaches(project);
-			assertOwned(ownership);
-			rawWriter = await dependencies.store.beginSourceWrite(sourceId, {
-				name,
-				mimeType: 'audio/wav',
-				sampleRate,
-				channelCount: plan.outputChannelCount,
-				chunkFrames: dependencies.sourceChunkFrames,
-			});
-			assertOwned(ownership);
-			writer = dependencies.createStreamingWriter(rawWriter);
-			rawWriter = null;
-			const sink = createNormalizingMixRenderPacketSink(
-				writer,
-				plan.outputChannelCount,
-				() => createLocalizedError(Error, dependencies.copy, 'effectInvalidAudio'),
-			);
-			renderEngine.loadProject(project, dependencies.sourceBuffers);
-			const result = await renderEngine.renderMixToSink({
-				sink,
-				startFrame: plan.startFrame,
-				endFrame: plan.endFrame,
-				includeTail: plan.tailFrames ? plan.tailFrames / sampleRate : false,
-				includeMaster: false,
-				includeTrackPan,
-				respectMuteSolo: isSoundscaperProductionProject(project),
-				preRollFrames: plan.preRollFrames,
-				outputFrames: plan.outputFrames,
-				sampleRate,
-			});
-			assertOwned(ownership);
-			if (Number(result.sampleRate) !== sampleRate
-				|| Number(result.channelCount) !== sink.inputChannelCount
-				|| Number(result.frameCount) !== plan.outputFrames
-				|| writer.channelCount !== plan.outputChannelCount
-				|| writer.framesWritten !== plan.outputFrames) {
-				throw createLocalizedError(Error, dependencies.copy, 'effectInvalidAudio');
-			}
-			const metadata = await writer.commit({
-				sampleRate,
-				channelCount: plan.outputChannelCount,
-				chunkFrames: dependencies.sourceChunkFrames,
-			});
-			committed = true;
-			assertOwned(ownership);
-			const source: ControllerSource = Object.freeze({
-				id: sourceId,
-				storageKey: sourceId,
-				name,
-				mimeType: 'audio/wav',
-				frameCount: plan.outputFrames,
-				channelCount: plan.outputChannelCount,
-				sampleRate,
-				originalSampleRate: sampleRate,
-				sampleFormat: 'float32',
-				chunkFrames: dependencies.sourceChunkFrames,
-				opaqueExtensions: {},
-				...(provenance ? { provenance } : {}),
-			});
-			await dependencies.activateStoredSource(source, metadata);
-			assertOwned(ownership);
-			return Object.freeze({ source, buffer: null, channels: null });
-		} catch (error) {
-			if (committed) {
-				await dependencies.derivedSources.rollbackDerivedSources([{
-					source: streamedSourcePlaceholder(
-						sourceId,
-						name,
-						plan.outputFrames,
-						plan.outputChannelCount,
-						sampleRate,
-					),
-				}]);
-			} else {
-				await Promise.resolve((writer ?? rawWriter)?.abort(error)).catch(() => undefined);
-			}
-			throw error;
-		} finally {
-			await Promise.resolve(renderEngine.dispose()).catch(() => undefined);
-		}
-	}
-
 	function assertOwned(ownership: MixOwnership): void {
 		ownership.task.assertCurrent();
 		dependencies.assertProject(ownership.project);
@@ -469,11 +350,19 @@ export function createMixRenderService(
 		return isCurrentAssertion(() => dependencies.assertProject(token));
 	}
 
-	async function rollbackStagedSources(
+	async function rollbackStagedMedia(
 		records: readonly DerivedSourceRecord[],
+		transcripts: readonly OwnedMediaAssetPublication[],
 		primaryError: unknown,
 	): Promise<unknown> {
 		const cleanupErrors: unknown[] = [];
+		for (const transcript of [...transcripts].reverse()) {
+			try {
+				await transcript.discardIfCurrent();
+			} catch (cleanupError) {
+				cleanupErrors.push(cleanupError);
+			}
+		}
 		for (const record of [...records].reverse()) {
 			try {
 				await dependencies.derivedSources.rollbackDerivedSources([record]);
@@ -484,7 +373,7 @@ export function createMixRenderService(
 		if (!cleanupErrors.length) return primaryError;
 		return new AggregateError(
 			[primaryError, ...cleanupErrors],
-			'Mix and Render failed and staged source cleanup was incomplete.',
+			'Mix and Render failed and staged media cleanup was incomplete.',
 			{ cause: primaryError },
 		);
 	}
@@ -507,23 +396,4 @@ function assertMixRenderEffectChannelSafety(project: ControllerProject): void {
 
 function bufferChannels(buffer: AudioBufferLike): Float32Array[] {
 	return Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
-}
-
-function streamedSourcePlaceholder(
-	id: string,
-	name: string,
-	frameCount: number,
-	channelCount: number,
-	sampleRate: number,
-): ControllerSource {
-	return {
-		id,
-		storageKey: id,
-		name,
-		mimeType: 'audio/wav',
-		frameCount,
-		channelCount,
-		sampleRate,
-		originalSampleRate: sampleRate,
-	};
 }

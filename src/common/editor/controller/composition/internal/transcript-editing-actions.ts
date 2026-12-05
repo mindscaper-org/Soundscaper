@@ -1,17 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
-import { normalizeAssistanceAssetReferencesV1 } from '../../../assistance/assistance-asset-reference-v1.ts';
-import { createAssistanceTranscript, type TranscriptDraft } from '../../../assistance/transcript.ts';
+import { readTranscriptSourceBodies, visibleTranscriptReferences } from '../../../assistance/transcript-source-bodies.ts';
 import { prepareDisjointRangeDeleteCommand } from '../../../commands/range-runtime.js';
 import { createEditorCommandMutationTransaction } from '../../../commands/mutation-transaction.ts';
 import { projectForCommandConsumers } from '../../../project-current-runtime.ts';
 import { prepareFrozenTrackEditCommand } from '../../shared/frozen-track-edit-command.ts';
 import { selectAudioEditorControllerEditBlock } from '../../../edit-blocking.ts';
 import { projectTranscriptContents, transcriptEditingProject, transcriptTextSelection,
-	transcriptEditingGeometryKey,
-	type TranscriptEditingBody } from '../../../transcript-editing.ts';
+	transcriptEditingGeometryKey } from '../../../transcript-editing.ts';
 import type { AudioEditorCommand } from '../../../commands/protocol.ts';
 import type { TranscriptEditingDependencies, TranscriptEditingDocument } from '../transcript-editing-actions.ts';
 
@@ -37,38 +33,8 @@ export function createTranscriptEditingActions(dependencies: TranscriptEditingDe
 			if (transcriptEditingGeometryKey(latest) !== geometry) throw new Error('The transcript audio changed while it was loading.');
 			return Number(latest.revision);
 		};
-		const trackAssets = new Set<string>();
-		for (const track of project.tracks) {
-			if (track.type !== 'label') continue;
-			const extensions = track.opaqueExtensions as Readonly<Record<string, unknown>> | undefined;
-			const transcript = extensions?.['org.soundscaper.assistance-transcript-v1'] as { assetId?: unknown } | undefined;
-			if (typeof transcript?.assetId === 'string') trackAssets.add(transcript.assetId);
-		}
-		const references = normalizeAssistanceAssetReferencesV1(project.assistanceAssets);
-		const sources = new Map(project.sources.map(source => [source.id, source]));
-		const bodies: TranscriptEditingBody[] = [];
-		const decoder = new TextDecoder('utf-8', { fatal: true });
-		for (let index = references.length - 1; index >= 0; index -= 1) {
-			const reference = references[index]!;
-			if (reference.kind !== 'transcript-v1' || !trackAssets.has(reference.id)) continue;
-			const source = sources.get(reference.sourceId);
-			if (!source || source.contentSha256 !== reference.sourceSha256) continue;
-			const stored = await dependencies.store.loadMediaAsset(reference.body.storageKey);
-			assertGeometry();
-			if (stored === null || stored === undefined) continue;
-			const bytes = stored instanceof Blob ? new Uint8Array(await stored.arrayBuffer())
-				: stored instanceof Uint8Array ? stored : stored instanceof ArrayBuffer ? new Uint8Array(stored) : null;
-			if (!bytes || bytes.byteLength !== reference.body.byteLength || bytesToHex(sha256(bytes)) !== reference.body.sha256) {
-				throw new Error('The stored transcript failed its integrity check.');
-			}
-			const transcript = createAssistanceTranscript(JSON.parse(decoder.decode(bytes)) as TranscriptDraft);
-			if (transcript.sourceId !== reference.sourceId || transcript.segments.some(segment =>
-				segment.startFrame < reference.sourceStartFrame || segment.endFrame > reference.sourceEndFrame)) {
-				throw new Error('The stored transcript does not match its audio source.');
-			}
-			bodies.push({ assetId: reference.id, transcript,
-				sourceRange: { start: reference.sourceStartFrame, end: reference.sourceEndFrame } });
-		}
+		const references = visibleTranscriptReferences(project);
+		const bodies = await readTranscriptSourceBodies(references, dependencies.store, assertGeometry);
 		const revision = assertGeometry();
 		return { projectId, revision, ...projectTranscriptContents(project, bodies, dependencies.state.missingSourceIds) };
 	}

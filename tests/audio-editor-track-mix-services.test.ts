@@ -463,7 +463,10 @@ test('mix render service publishes one prepared atomic command after source pers
 		captureProject: () => ({ generation: 1, projectId: project.id }),
 		assertProject: (token) => { assert.equal(token.projectId, project.id); },
 		createId: (prefix) => `${prefix}-${++sequence}`,
-		commit: (command) => { mixCommits.push(command); },
+		commit: (command) => {
+			assert.ok(command.type !== 'assistance-asset/upsert');
+			mixCommits.push(command);
+		},
 		preflightStorage: async () => undefined,
 		setProcessing: (value) => { processing = value; },
 		setStatus() {},
