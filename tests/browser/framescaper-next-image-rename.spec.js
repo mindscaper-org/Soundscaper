@@ -16,9 +16,12 @@ test('an imported image can be renamed from its existing timeline header', async
 	await clip.press('Enter');
 	await expect(clip.locator('.clip-display')).toHaveClass(/clip-display--selected/u);
 	await expect(clip.getByRole('button', { name: 'Trim left edge', exact: true })).toBeVisible();
-	await clip.locator('.clip-header__name').dblclick();
-	const field = clip.getByRole('textbox'); await expect(field).toBeVisible();
-	await field.fill('Renamed poster'); await field.press('Enter');
+	await clip.getByText('poster', { exact: true }).dblclick();
+	const field = clip.getByRole('textbox', { name: 'Clip name', exact: true });
+	await expect(field).toBeFocused();
+	await field.fill('Renamed poster');
+	await expect(field).toHaveValue('Renamed poster');
+	await field.press('Enter');
 	await expect(editor.getByRole('group', { name: 'Image clip: Renamed poster', exact: true })).toBeVisible();
 	await chooseNestedCommandAction(page, editor, 'Edit', ['Undo']); await expect(clip).toBeVisible();
 	await chooseNestedCommandAction(page, editor, 'Edit', ['Redo']);
