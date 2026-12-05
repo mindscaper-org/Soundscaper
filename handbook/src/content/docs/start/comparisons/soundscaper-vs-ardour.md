@@ -117,7 +117,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Preview a cut before applying it | + — Cut Preview | ~ — :: Define a skip range and enable skipping to audition the join. |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | ~ — :: Select and edit separate whole regions. |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — :: Sections move or copy audio, MIDI, automation, and markers. |
-| Marker-range playback playlists | ? | ? |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | ~ — :: [Range markers](https://manual.ardour.org/working-with-markers/creating-range-markers/) can name and audition individual ranges. The loop transport provides one active loop range. |
 | Split, join, and split at silences | + | + — :: Split and combine/uncombine audio regions, plus Strip Silence. |
 | Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | + — :: Splitting a region assigns sequential suffixes to the new regions. |
 | Batch rename source files on disk | / | / — :: Sources List edits the displayed title and shows the backing path separately. |
@@ -148,7 +148,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Spectral brush | + | / |
 | Delete or amplify a spectral region | + | / |
 | Repair short damage | + | / — :: Requires an external restoration plug-in or editor. |
-| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | ? |
+| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | / — :: The [bundled processors](https://manual.ardour.org/bundled-plugins/) include dynamics and gain tools. Clipping prevention and gain reduction do not reconstruct clipped samples. |
 | Broadband noise reduction | + | / — :: Requires an external noise-reduction plug-in. |
 | Real-time adaptive denoising | + — :: Local model | / — :: Requires an external noise-reduction plug-in. |
 | Learned sound removal | ~ — :: Finds repeated events and marks them for editing. | / |
@@ -161,8 +161,8 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Separate harmonic and nonharmonic components | / | / |
 | Separate transient and sustained components | / | / |
 | Separate loud and quiet spectral components | / | / |
-| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ? |
-| Stereo-position extraction | / | ? |
+| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ~ — :: Duplicate a region, use the included [EQ filters](https://manual.ardour.org/bundled-plugins/) for each band, and export each track separately. |
+| Stereo-position extraction | / | ~ — :: Use the [per-input polarity controls](https://manual.ardour.org/ardours-interface/audio-midi-mixer-strips/#polarity) and sum the two channels to a mono bus for center cancellation. |
 | Live spectral freeze | / | / |
 
 
@@ -194,7 +194,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Multiband compression | + | / |
 | Guitar amp and cabinet models | + — :: OrbitAmp | / |
 | Automatic pitch correction | + — :: Corrects solo voice and melody in real-time racks or on a selection, with formant preservation. | / |
-| Visual manual pitch correction | / | ? |
+| Visual manual pitch correction | / | / — :: The [region Pitch Shift command](https://manual.ardour.org/ardours-interface/main-menu/Region-menu/) retunes a whole region by an offset. A detected-note editor is not part of that workflow. |
 | Drum-hit sample replacement | / | / |
 | Native plug-in process isolation | + — :: Separate host processes per renderer owner and plug-in binary digest; instances of the same binary can share a host. | / |
 | 32-bit VST2 in a 64-bit host | + — :: The Windows x64 build includes a bridge for 32-bit VST2 effects. | / |
@@ -395,12 +395,12 @@ Hover for the direction, codec limits, and any extra software required.
 | BWF | + | + — :: Official binaries read BWF and can write broadcast metadata in WAV exports. |
 | RF64 | + | ~ — Import :: The reviewed audio export registry offers WAV and W64. Ardour can also record to RF64. |
 | Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | + — :: Ardour reads Wave64 and offers it in the export format profile. |
-| BW64 | + | ? — :: The FFmpeg import path is documented. BW64 remains unverified. |
+| BW64 | + | ~ — :: Import through the [FFmpeg fallback](https://github.com/Ardour/ardour/blob/9.11/libs/ardour/ffmpegfileimportable.cc#L53-L101) when the helper recognizes BW64 and supplies a stream duration. The dedicated .bw64 extension is absent from the file picker. |
 | ADM BWF | + | / |
 | FLAC | + | + |
-| WavPack | + | ? — :: WavPack through the FFmpeg import path remains unverified. |
-| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? — :: APE is absent from the file picker’s native and FFmpeg extension lists. Other import paths remain unverified. |
-| MP2 | + | ? — :: MP2 through the FFmpeg import path remains unverified. |
+| WavPack | + | ~ — :: Import through the [FFmpeg fallback](https://github.com/Ardour/ardour/blob/9.11/libs/ardour/ffmpegfileimportable.cc#L53-L101) on a build with a WavPack-capable helper. Drag the file into the session because the file picker omits .wv. |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ~ — :: Import by dragging a file into the session. The [FFmpeg fallback](https://github.com/Ardour/ardour/blob/9.11/libs/ardour/ffmpegfileimportable.cc#L53-L101) can decode APE when the installed helper supports it and reports a stream duration. The file picker does not list APE. |
+| MP2 | + | ~ — :: The [9.11 source-type registry](https://github.com/Ardour/ardour/blob/9.11/libs/ardour/audiofilesource.cc#L333-L350) accepts .mp2 and identifies the bundled minimp3 reader for MPEG Layer II. The export profile has no MP2 encoder. |
 | MP3 | + | + — :: Official binaries include encoding support; source/distribution builds depend on their libsndfile or FFmpeg configuration. |
 | Opus | + | + — :: Ogg Opus export is enabled in official binaries; other builds require a suitable libsndfile version. |
 | Ogg Vorbis | + | + |
@@ -414,7 +414,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Dolby AC-4 L4 (MP4) | / | / |
 | DTS Core | + | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | DTS-HD | ~ — Import :: Import only. Requires a compatible external FFmpeg installation. | ~ — Import :: Import only. Supported containers include MP4. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
-| Meridian Lossless Packing (MLP) | + | ? — :: MLP in a supported container through FFmpeg remains unverified. |
+| Meridian Lossless Packing (MLP) | + | ? — :: The [FFmpeg import adapter](https://github.com/Ardour/ardour/blob/9.11/libs/ardour/ffmpegfileimportable.cc#L53-L101) requires a stream duration. Raw MLP or MLP in a supported container still needs an Ardour import check. |
 | Dolby TrueHD | + | ~ — Import :: Import only. Supported containers include MP4. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | WMA Standard | + | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | WMA Lossless / Voice / Professional | ~ — Import :: Unprotected files only. | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
@@ -472,8 +472,8 @@ See [export formats](/reference/generated/formats/), [clip delivery](/soundscape
 | Round-trip with a video editor | + — :: Dedicated Framescaper handoff in both directions. Each transfer creates an editable copy with a conversion report. The copy back to Soundscaper carries supported audio and label tracks. | ~ — :: AAF in / stems out. Native AAF import and audio/video or stem delivery; no editable video-editor round-trip integration. |
 | Blender track export and live sync | + — :: WAV track bundle and one-way edit updates through the bundled Blender 4.2+ add-on | / |
 | Labels and markers exchange | + | ~ — :: Sidecar export. CUE, TOC and chapter mark files; not a general marker-list round trip. |
-| Media asset management integration | / | ? |
-| Extract audio from a physical CD | / | ? |
+| Media asset management integration | / | / — :: The [import dialog](https://manual.ardour.org/adding-pre-existing-material/) browses local files and Freesound samples. It does not connect to a production asset-management catalogue. |
+| Extract audio from a physical CD | / | / — :: [Ardour’s import dialog](https://manual.ardour.org/adding-pre-existing-material/) opens existing media files. CD track markers and disc-layout export do not extract audio from an optical disc. |
 | AES31 ADL | + — :: Import / export. AES31-3 audio cuts, source trims, linear fades, and static clip gain with BWF media; unsupported processing, automation, and authoring are reported. | / |
 
 Review omissions in the exchange report. See [project formats](/projects-and-data/project-files/).
@@ -496,7 +496,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | Ardour<br>9.11 |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | / |
-| Automatic dialogue levelling within a recording | ? | ? |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | ~ — :: The [included dynamics processors](https://manual.ardour.org/bundled-plugins/) can narrow dialogue dynamics with compression. They are general-purpose processors. |
 | In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | ~ — :: Region normalization adjusts gain by peak with an optional RMS limit. |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | / |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |

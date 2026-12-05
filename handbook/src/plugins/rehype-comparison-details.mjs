@@ -1,12 +1,17 @@
-// In a verdict cell, `summary :: explanation` keeps the explanation in a
-// tooltip. Splitting text nodes preserves code and other inline formatting.
+// The verdict remains visible. Both parts of `summary :: explanation` move
+// into the tooltip along with any inline formatting.
 function addDetail(cell, id) {
-	const index = cell.children.findIndex((node) => node.type === 'text' && node.value.includes(' :: '));
-	if (index < 0) return;
-	const node = cell.children[index];
-	const split = node.value.indexOf(' :: ');
-	const summary = [...cell.children.slice(0, index), { type: 'text', value: node.value.slice(0, split) }];
-	const detail = [{ type: 'text', value: node.value.slice(split + 4) }, ...cell.children.slice(index + 1)];
+	const [verdict, ...detail] = cell.children;
+	if (!detail.length) return;
+	const index = detail.findIndex((node) => node.type === 'text' && node.value.includes(' :: '));
+	if (index >= 0) {
+		const node = detail[index];
+		const split = node.value.indexOf(' :: ');
+		const summary = node.value.slice(0, split).trimEnd();
+		const separator = index === 0 && !summary ? '' : /[.!?:]$/u.test(summary) ? ' ' : '. ';
+		detail[index] = { ...node, value: summary + separator + node.value.slice(split + 4) };
+	}
+	if (detail[0].type === 'text') detail[0] = { ...detail[0], value: detail[0].value.trimStart() };
 	cell.children = [{
 		type: 'element',
 		tagName: 'comparison-note',
@@ -16,7 +21,7 @@ function addDetail(cell, id) {
 			tagName: 'button',
 			properties: { type: 'button', className: ['comparison-note-trigger'], ariaDescribedBy: id,
 				popoverTarget: id, popoverTargetAction: 'show' },
-			children: summary,
+			children: [verdict],
 		}, {
 			type: 'element',
 			tagName: 'span',

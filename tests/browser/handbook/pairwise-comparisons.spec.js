@@ -88,6 +88,11 @@ test('readers can compare BandLab and Soundtrap with Desktop and inspect their q
 	]) {
 		await page.getByRole('main').getByRole('link', { name: `Soundscaper vs ${product}`, exact: true }).click();
 		await expect(page.getByRole('heading', { level: 1, name: `Soundscaper vs ${product}`, exact: true })).toBeVisible();
+		const platforms = page.getByRole('region', { name: 'Platform and terms', exact: true });
+		const bsd = platforms.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Runs on BSD', exact: true }) });
+		const bsdVerdict = bsd.getByRole('cell').nth(1).getByRole('button', { name: 'Supported', exact: true });
+		await expect(bsdVerdict).toHaveText('+');
+		await expect(bsdVerdict).toHaveAccessibleDescription(/compatible browser/u);
 		const row = page.getByRole('region', { name: section, exact: true }).getByRole('row')
 			.filter({ has: page.getByRole('rowheader', { name: capability, exact: true }) });
 		await expect(row.getByRole('cell')).toHaveCount(2);

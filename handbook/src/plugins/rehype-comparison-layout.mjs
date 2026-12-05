@@ -80,6 +80,10 @@ function groupColumns(table, groups, path) {
 		const breakIndex = product.children.findIndex(isLineBreak);
 		const name = product.children.slice(0, breakIndex === -1 ? undefined : breakIndex).map(textOf).join('').trim();
 		const src = productLogos.get(name);
+		product.children = [element('span', {
+			className: ['comparison-product-label'],
+			title: textOf(product).trim(),
+		}, product.children)];
 		if (src) product.children.unshift(element('img', { src, alt: '', className: ['comparison-product-logo'] }));
 		if (columns[index].related) addClasses(product, 'comparison-family-related');
 	}

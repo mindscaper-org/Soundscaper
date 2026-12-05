@@ -23,7 +23,7 @@ sidebar:
 | Runs on Windows | + — :: Windows x64 and arm64 packages include a per-machine MSI option and Group Policy templates for updates, online features, and launch preferences. | + — :: Through a supported browser. |
 | Runs on Linux | + | + — :: Through a supported browser. |
 | Runs on macOS | + | + — :: Through a supported browser. |
-| Runs on BSD | / | ~ — FreeBSD browsers :: Firefox and Chromium are available on FreeBSD and satisfy BandLab’s browser requirement. Studio workflows on BSD remain unverified. |
+| Runs on BSD | / | + — :: Studio Web runs through a compatible browser. [FreeBSD provides Chromium and Firefox](https://docs.freebsd.org/en/books/handbook/desktop/#desktop-browsers). |
 | Works with no account | + — :: Local editing needs no account; optional sharing has its own sign-in | / — :: The Studio uses a BandLab account and requires internet access. |
 | Cloud project storage | ~ — :: Manual archives. Manual AUP3/AUP4 archive storage on a configured Audiocity server; no automatic sync | + — :: Cloud projects and saved revisions appear in the account's Library. |
 | Cloud track collaboration | / — :: Manual project archives can use a configured storage server. | ~ — :: Invite collaborators to work on a shared project through saved revisions. BandLab retired real-time Live Sessions in 2025. |
@@ -36,7 +36,7 @@ sidebar:
 | --- | --- | --- |
 | Non-destructive clip timeline | + | + — :: Audio and MIDI regions can be trimmed, sliced, and rearranged. |
 | Dedicated source waveform editor | + — :: Source monitor | ~ — :: The Audio Editor zooms and adjusts timeline regions. The Sampler has its own sample waveform editor. |
-| Mono and stereo content on one track | + | ? — :: Mono and stereo inputs are documented. Mixing both region types on one track is unverified. |
+| Mono and stereo content on one track | + | ? — :: The [region editing guide](https://help.bandlab.com/hc/en-us/articles/900003878046-Editing-Audio-Regions) covers both imported and recorded regions but does not say whether mono and stereo regions keep their channel layouts on the same Voice/Audio track. |
 | Nested track folders | + — :: Collapsed editing. Folder overview selection, split, gap-preserving delete, and folder-scoped ripple cut/delete/clipboard insert include nested children. | / |
 | Pin tracks while scrolling | / | / |
 | Project bin | + | / |
@@ -117,7 +117,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Preview a cut before applying it | + — Cut Preview | / |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | / |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | / |
-| Marker-range playback playlists | ? | / |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | / |
 | Split, join, and split at silences | + | ~ — :: Slice and Merge work on regions. Automatic silence splitting was not found. |
 | Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | / |
 | Batch rename source files on disk | / | / |
@@ -243,7 +243,7 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Built-in instruments | + — :: Surge XT / Dexed. Bundled VST3 instruments on MIDI tracks, alongside the shared oscillators and reference banks. | + — :: Virtual instruments include synths, keys, guitars, orchestral sounds, and drums. |
 | Instrument plug-in hosting | + — :: VST2/VST3 instruments and Linux LV2 instruments on MIDI beta tracks, through Plugin Manager. | / |
 | Melody audio to MIDI | + — :: Local model | + — :: Membership converts solo vocals or instrumental recordings to editable notes. |
-| Polyphonic audio to MIDI | + — :: Local model | ? — :: Membership Audio-to-MIDI supports solo instruments, but simultaneous pitched notes are unverified. |
+| Polyphonic audio to MIDI | + — :: Local model | ? — :: [Audio-to-MIDI](https://help.bandlab.com/hc/en-us/articles/37575596722329-Converting-Audio-to-MIDI) recommends a single voice or solo instrument. It does not specify whether the converter separates simultaneous pitched notes. |
 | Audio slicing to playable notes | / | + — AutoSlice :: Membership maps audio slices to Sampler pads. |
 | MIDI output to hardware | / | / |
 | MIDI routing between tracks | / | / |
@@ -277,8 +277,8 @@ Plugin Manager to scan and enable additional desktop instruments.
 | User-sample playback instrument | / — :: FluidSynth uses a bundled reference SoundFont; user-sample instruments require an external plug-in. | + — Sampler :: Sixteen pads accept recorded or imported audio, library samples, and rendered regions. |
 | Multisample key and velocity zones | / | ~ — :: Sampler maps individual samples to pads. |
 | Editable subtractive synthesis | + — :: Surge XT. Bundled instrument with editable oscillators, filters, and envelopes. | ~ — :: Membership instrument controls include tone, attack, release, and glide on selected instruments. |
-| Wavetable synthesis | + — :: Surge XT | ? — :: The instrument catalog lists synthesizer sounds without specifying the synthesis engine. |
-| FM synthesis | + — :: Dexed. Bundled six-operator FM synth with an editable patch interface, alongside the shared libADLMIDI engine. | ? — :: The instrument catalog lists synthesizer sounds without specifying the synthesis engine. |
+| Wavetable synthesis | + — :: Surge XT | ? — :: The [virtual instrument guide](https://help.bandlab.com/hc/en-us/articles/46380376077593-Using-BandLab-Virtual-Instruments) shows preset selection and effects. It does not identify a wavetable engine or give oscillator controls. |
+| FM synthesis | + — :: Dexed. Bundled six-operator FM synth with an editable patch interface, alongside the shared libADLMIDI engine. | ? — :: The [virtual instrument guide](https://help.bandlab.com/hc/en-us/articles/46380376077593-Using-BandLab-Virtual-Instruments) shows preset selection and effects. It does not identify an FM engine or give operator controls. |
 | Physical-modelling instruments | / | / |
 | Granular sampling | / | / |
 | Dedicated drum instrument | / | + — Drum Machine |
@@ -331,7 +331,7 @@ A looping timeline clip does not count as a clip launcher.
 | Cue and control-room mixes | + | / |
 | Hardware insert effects | / | / |
 | Hardware control surfaces | / | ~ — :: Studio Web maps generic MIDI knobs, faders, and buttons. |
-| Plug-in delay compensation | + | ? — :: The documented Latency Fix aligns recordings. Compensation across effect chains is unverified. |
+| Plug-in delay compensation | + | ? — :: [Latency Fix](https://help.bandlab.com/hc/en-us/articles/115002959414-Fixing-Latency) measures and corrects recording delay. Automatic timing alignment across effect chains remains unverified. |
 | Track automation lanes | + | + — :: Draw or record breakpoints for volume, pan, and supported effect controls. |
 | Reusable automation clips | / | / |
 | Automation modes | + | ~ — :: Manually draw automation or arm recording from mapped MIDI controls. |
@@ -392,7 +392,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | / |
 | Sound Designer II (SD2) | + — :: Reads SD2 with a native resource fork or AppleDouble companion. Exports mixed audio as 16-bit or 24-bit PCM. | / |
 | Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | / |
-| BWF | + | ? — :: WAV import is listed. BWF metadata handling is unverified. |
+| BWF | + | ~ — :: The [Studio format list](https://help.bandlab.com/hc/en-us/articles/360036010533-Supported-Import-and-Export-File-Formats) accepts WAV audio. Preservation of the BWF time reference and broadcast fields has not been verified. |
 | RF64 | + | / |
 | Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | / |
 | BW64 | + | / |
@@ -496,7 +496,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | BandLab |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | / |
-| Automatic dialogue levelling within a recording | ? | ~ — Leveller :: The Membership One Knob effect uses compression to even out vocal dynamics. |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | ~ — Leveller :: The Membership One Knob effect uses compression to even out vocal dynamics. |
 | In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | ~ — :: Normalize matches selected regions to a peak level. |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | ~ — Reference Mastering :: Max can analyze an uploaded reference to adjust mastering EQ and intensity. |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |

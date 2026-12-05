@@ -116,12 +116,17 @@ test('generated pairwise tables keep accessible verdicts, details, row headings,
 		'Soundscaper Desktop', 'Other Editor 2.0',
 	]);
 	const trigger = document.querySelector('.comparison-note-trigger')!;
-	assert.equal(document.getElementById(trigger.getAttribute('aria-describedby')!)?.textContent, 'Optional engine with a guide.');
+	assert.equal(trigger.textContent, '+');
+	const note = document.getElementById(trigger.getAttribute('aria-describedby')!);
+	assert.equal(note?.textContent, 'VST3. Optional engine with a guide.');
+	assert.equal(note?.querySelector('a')?.textContent, 'guide');
+	assert.equal(document.querySelector('[role="tooltip"] code')?.textContent, 'archive');
 	assert.ok(document.querySelector('[aria-label="Supported"]'));
 });
 
 test('the committed derivative pages match the main table, including both cloud studios', async () => {
 	const source = await readFile(COMPARISON_SOURCE, 'utf8');
+	assert.doesNotMatch(source, /^\|.*\| \? \|/mu, 'Every unverified verdict needs a tooltip explaining what is unverified.');
 	const pages = renderComparisonDocuments(source);
 	assert.equal(pages.size, 16);
 	assert.ok(pages.has('soundscaper-vs-reaper.md'));

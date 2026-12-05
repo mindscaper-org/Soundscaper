@@ -54,7 +54,7 @@ sidebar:
 | Whole-session templates | / — :: A saved project can be duplicated as a starting point. | + — :: Session templates can include audio, breaks, tracks, and effects. |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | / |
 | Branching undo history | / | / |
-| Undo after reopening a session | + — :: The project retains its edit history. | ? |
+| Undo after reopening a session | + — :: The project retains its edit history. | ? — :: The [PRO guide](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) documents Undo and reopening sessions separately. The guide does not say whether edit history is saved with the session. |
 | Selection and view memories | ~ — :: Macro programs. Saved programs can remember selections and timeline views in their own source; no dedicated memory-location manager. | / |
 | Nested subprojects with automatic proxy updates | + — :: Audio proxies. File → Subprojects links saved local projects and refreshes their audio after child saves. Updates keep the published range; portable parents carry proxy audio and editable children travel separately. Active native plug-ins in a child must first be committed to audio. | / |
 | Synchronised playback across open projects | / | / |
@@ -104,7 +104,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Print input effects while recording | / | / |
 | Alternate track playlists | + — :: Tracks → Track playlists creates empty or duplicate arrangements, recalls each track independently, and preserves the current mix. | / |
 | Punch-and-roll narration | + — :: Adjustable playback lead-in and Punch again restart recording at the previous punch point. | + — :: Pre-Roll Recording starts the take automatically at the in point. |
-| Mark recording dropouts | / | ? |
+| Mark recording dropouts | / | ? — :: Hindenburg [documents possible missing audio during recording](https://hindenburg.uservoice.com/knowledgebase/articles/1967379-missing-audio-recording-on-external-disk). It does not describe marking the location of dropped samples. |
 | Varispeed recording | / — :: Play at Speed changes playback speed. | / — :: Vari-speed changes playback speed. |
 
 [Recording, monitoring, and recovery](/soundscaper/recording/)
@@ -117,7 +117,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Preview a cut before applying it | + — Cut Preview | + — Rehearse |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | ~ — :: Select and edit separate whole regions. |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | / |
-| Marker-range playback playlists | ? | ? |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | / — :: [Play Selection and Loop Selection](https://hindenburg.com/academy/shortcuts/shortcuts-hindenburg-2-pro/) play or repeat one selected range. |
 | Split, join, and split at silences | + | ~ — :: No silence split. Split and region assembly; no automatic split-at-silence tool documented. |
 | Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | / — :: Split regions keep their original names. |
 | Batch rename source files on disk | / | / — :: Rename changes the region name. |
@@ -148,7 +148,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Spectral brush | + | / |
 | Delete or amplify a spectral region | + | / |
 | Repair short damage | + | / |
-| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | ? |
+| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | ? — :: The [PRO restoration features](https://hindenburg.com/products/radio-podcast/features/) describe noise reduction and automatic leveling. Reconstruction of flattened peaks remains unverified. |
 | Broadband noise reduction | + | + |
 | Real-time adaptive denoising | + — :: Local model | / |
 | Learned sound removal | ~ — :: Finds repeated events and marks them for editing. | / |
@@ -161,8 +161,8 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Separate harmonic and nonharmonic components | / | / |
 | Separate transient and sustained components | / | / |
 | Separate loud and quiet spectral components | / | / |
-| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ? |
-| Stereo-position extraction | / | ? |
+| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ? — :: The [PRO guides](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) describe track EQ and selection export. Independently editable crossover bands remain unverified. |
+| Stereo-position extraction | / | ? — :: The [PRO effects guide](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) covers track processing. A native center or side extraction route remains unverified. |
 | Live spectral freeze | / | / |
 
 
@@ -173,7 +173,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | --- | --- | --- |
 | Built-in effect suite | + — :: Audacity-derived effects, bundled Nyquist and first-party effects, plus the desktop JUCE catalogue including convolution, reverbs, dynamics, modulation, and filters; native effects require the matching staged runtime. | + — :: Includes EQ, compression, noise reduction, voice profiling, and meters. |
 | Real-time effect rack per track | + — :: A wider real-time set than upstream; optional parallel processing for eligible built-in stacks | + |
-| Multiband parametric EQ | + | ? — :: Built-in EQ is documented. Multiple fully adjustable bands are unverified. |
+| Multiband parametric EQ | + | ? — :: Hindenburg documents its [built-in EQ and voice profiling](https://hindenburg.uservoice.com/knowledgebase/articles/820623-help-how-do-i-make-my-voice-track-sound-good). The current guides do not establish independently adjustable frequency, gain, and bandwidth on multiple bands. |
 | Effect presets | + | + |
 | Macros and batch chains | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. | / |
 | Project editing scripts | + — :: JavaScript macro programs inspect the open project and invoke supported edits. | / |
@@ -194,7 +194,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Multiband compression | + | / |
 | Guitar amp and cabinet models | + — :: OrbitAmp | / |
 | Automatic pitch correction | + — :: Corrects solo voice and melody in real-time racks or on a selection, with formant preservation. | / |
-| Visual manual pitch correction | / | ? |
+| Visual manual pitch correction | / | ? — :: The [PRO effects and editing guides](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) cover voice profiles and track effects. A pitch graph with manually editable note segments remains unverified. |
 | Drum-hit sample replacement | / | / |
 | Native plug-in process isolation | + — :: Separate host processes per renderer owner and plug-in binary digest; instances of the same binary can share a host. | / |
 | 32-bit VST2 in a 64-bit host | + — :: The Windows x64 build includes a bridge for 32-bit VST2 effects. | / |
@@ -315,7 +315,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | / |
 | Browser remote control | / | / |
-| External assistant control via MCP | / | ? |
+| External assistant control via MCP | / | ? — :: The [PRO command reference](https://hindenburg.com/academy/shortcuts/shortcuts-hindenburg-2-pro/) covers in-app actions. It leaves external assistant control and an MCP endpoint unverified. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation
@@ -336,14 +336,14 @@ A looping timeline clip does not count as a clip launcher.
 | Reusable automation clips | / | / |
 | Automation modes | + | / |
 | Automation curve shapes | + | ~ — :: Fades |
-| Convert between clip gain and track volume automation | / | ? — :: Region gain and track processing are documented. Direct conversion remains unverified. |
+| Convert between clip gain and track volume automation | / | ? — :: The [PRO editing command list](https://hindenburg.com/academy/shortcuts/shortcuts-hindenburg-2-pro/) describes region- and track-level edits separately. A direct command to convert between their gain automation remains unverified. |
 | Thin automation points | ~ — :: Captured automation is automatically simplified. | / — :: Automation Reset clears a region’s automation as a whole. |
 | Track freeze | + | / |
-| Render audio through a selected insert | / — :: Freeze and track print render all enabled inserts. | ? — :: The editor can export a selection. Rendering through a chosen plug-in remains unverified. |
+| Render audio through a selected insert | / — :: Freeze and track print render all enabled inserts. | ? — :: The [Export Selection command](https://hindenburg.com/academy/shortcuts/shortcuts-hindenburg-2-pro/) renders a time range. It does not document stopping the render at an insert while retaining downstream inserts. |
 | Place inserts before or after the fader | / — :: The effect rack runs before the channel fader; pre/post-fader sends do not move insert effects. | / |
 | Dedicated PFL / AFL listen bus | / | / |
 | Recall mixer scenes | / | / |
-| Import mixer settings onto existing tracks | / | ? |
+| Import mixer settings onto existing tracks | / | ? — :: The [PRO guides](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) cover templates and track processing. Applying selected mixer settings from another session to existing tracks remains unverified. |
 | Measure hardware-insert round-trip latency | / | / |
 | Retrospective automation capture | / | / |
 
@@ -389,17 +389,17 @@ Hover for the direction, codec limits, and any extra software required.
 | --- | --- | --- |
 | WAV | + | + |
 | AIFF | + | + |
-| Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | ? |
+| Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | ? — :: The [Import and Export guides](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) leave whether a headerless file can be opened by supplying its sample format, rate, and channel count unspecified. |
 | Sound Designer II (SD2) | + — :: Reads SD2 with a native resource fork or AppleDouble companion. Exports mixed audio as 16-bit or 24-bit PCM. | / |
-| Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | ? |
+| Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | ? — :: The [Import and Export guides](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) leave whether the macOS and Windows import paths accept CAF containers unspecified. |
 | BWF | + | + — :: Imports Broadcast Wave via drag-and-drop and can include Broadcast Wave metadata in WAV export. |
 | RF64 | + | / |
-| Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | ? |
+| Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | ? — :: The [Import and Export guides](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) leave whether the Sony Wave64 container is accepted alongside ordinary RIFF WAV files unspecified. |
 | BW64 | + | / |
 | ADM BWF | + | / |
 | FLAC | + | + |
 | WavPack | + | / |
-| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? — :: The [Import and Export guides](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) leave Monkey’s Audio decoding across the desktop builds unspecified. |
 | MP2 | + | + |
 | MP3 | + | + |
 | Opus | + | + |
@@ -452,7 +452,7 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 | Dry-run render analysis | ~ — :: Measure loudness analyses the master selection without writing audio. | / |
 | Selectable real-time export | / — :: The exporter can fall back to real-time streaming automatically. | / |
 | Custom export filename templates | / | / |
-| Post-export command hooks | / | ? |
+| Post-export command hooks | / | / — :: The [Publish presets](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) handle file and service destinations. They do not execute arbitrary commands. |
 | Render queue survives a restart | + | / |
 | Wrap effect tails into loop exports | + — :: Render as loop. Opt-in In/Out mix export wraps rendered effect remainders into the exact loop duration; native effects remain subject to their tail-discovery limits. | / |
 | Music-usage / copyright cue reports | + — :: Edit → Metadata editor → Attribution → Export CSV lists imported source uses with start and end timecodes and available credits. The report also includes other imported media and untimed Project Bin entries. | + — :: Music Report. Exports CSV music-usage information for copyright reporting; distinct from a general session or delivery report. |
@@ -473,7 +473,7 @@ See [export formats](/reference/generated/formats/), [clip delivery](/soundscape
 | Blender track export and live sync | + — :: WAV track bundle and one-way edit updates through the bundled Blender 4.2+ add-on | / |
 | Labels and markers exchange | + | ~ — :: Chapters / subtitles |
 | Media asset management integration | / | + — Mimir :: Imports from and publishes to the Mimir media asset management service. |
-| Extract audio from a physical CD | / | ? |
+| Extract audio from a physical CD | / | / — :: The [Import guide](https://hindenburg.com/academy/guides/guides-hindenburg-pro/) opens existing audio files. A separate disc ripper is needed to produce those files. |
 | AES31 ADL | + — :: Import / export. AES31-3 audio cuts, source trims, linear fades, and static clip gain with BWF media; unsupported processing, automation, and authoring are reported. | ~ — :: Export only. Exports an AES31 session for tools such as WaveLab. |
 
 Review omissions in the exchange report. See [project formats](/projects-and-data/project-files/).
@@ -496,7 +496,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | Hindenburg<br>Pro 2 |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | + — :: Auto Level. Detects speech and music and sets their initial levels automatically; manual normalization and export targets are different workflows. |
-| Automatic dialogue levelling within a recording | ? | + — Magic Levels :: Adds loudness-based gain riding during dialogue mixing. |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | + — Magic Levels :: Adds loudness-based gain riding during dialogue mixing. |
 | In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | ~ — :: Auto Level can adjust selected clips to Hindenburg's own targets. |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | + — :: Voice Profiler. Learns a tonal reference and applies it to later recordings. |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | + — :: Magic Levels. Reduces spill between microphones in a multitrack conversation. |

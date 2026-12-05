@@ -54,7 +54,7 @@ sidebar:
 | Whole-session templates | / — :: A saved project can be duplicated as a starting point. | + — Save as template |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | / |
 | Branching undo history | / | / |
-| Undo after reopening a session | + — :: The project retains its edit history. | ? |
+| Undo after reopening a session | + — :: The project retains its edit history. | ? — :: The [Browser guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/browser.htm) documents the Current Project History list. It does not specify whether FLP files restore previous undo entries. |
 | Selection and view memories | ~ — :: Macro programs. Saved programs can remember selections and timeline views in their own source; no dedicated memory-location manager. | / |
 | Nested subprojects with automatic proxy updates | + — :: Audio proxies. File → Subprojects links saved local projects and refreshes their audio after child saves. Updates keep the published range; portable parents carry proxy audio and editable children travel separately. Active native plug-ins in a child must first be committed to audio. | / |
 | Synchronised playback across open projects | / | / |
@@ -104,8 +104,8 @@ Hover for limits. Include any referenced media when sharing projects.
 | Print input effects while recording | / | + — :: Recording Pickup can capture after effects or mixer processing. |
 | Alternate track playlists | + — :: Tracks → Track playlists creates empty or duplicate arrangements, recalls each track independently, and preserves the current mix. | / |
 | Punch-and-roll narration | + — :: Adjustable playback lead-in and Punch again restart recording at the previous punch point. | / |
-| Mark recording dropouts | / | ? |
-| Varispeed recording | / — :: Play at Speed changes playback speed. | ? |
+| Mark recording dropouts | / | ~ — :: The [underrun counter](https://cluster.image-line.com/fl-studio-learning/fl-studio-online-manual/html/envsettings_audio.htm) counts audio buffer underruns. [Edison recording markers](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_2.htm) identify transport and loop boundaries, and do not locate audio dropouts. |
+| Varispeed recording | / — :: Play at Speed changes playback speed. | ~ — :: Tempo-synced [audio clips in Resample mode](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/chansettings_sampler.htm) follow tempo changes with linked speed and pitch. Use clip and tempo settings to reproduce a varispeed take. |
 
 [Recording, monitoring, and recovery](/soundscaper/recording/)
 
@@ -117,7 +117,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Preview a cut before applying it | + — Cut Preview | ~ — :: Playlist markers can skip to the next marker during playback. |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | ~ — :: Select and edit separate whole clips. |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — :: Time markers can move content relative to neighbouring song sections. |
-| Marker-range playback playlists | ? | ~ — :: Playlist markers can loop or skip to the next marker. |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | ~ — :: Playlist markers can loop or skip to the next marker. |
 | Split, join, and split at silences | + | ~ — :: Playlist slices and consolidates. Edison trims quiet edges or slices at beats. |
 | Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | / — :: Split clips share the original clip data. Make Unique is a separate action. |
 | Batch rename source files on disk | / | / — :: Edison can change a sample name while existing projects retain the original file. |
@@ -128,7 +128,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Follow tempo changes | + | + — :: Stretch mode |
 | Audio quantisation and groove | + — :: Audio warp and transients. Quantises detected attacks toward a grid or groove using editable warp anchors. | + — :: Newtime / groove |
 | Snap to zero crossings | + | + — :: Edison |
-| Sample-level drawing | + | ? — :: Edison documents freehand envelope edits. Direct sample drawing remains unverified. |
+| Sample-level drawing | + | ? — :: [Edison's editing and tool menus](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Edison_3.htm) describe waveform operations and freehand envelopes. Those envelopes modify processing and do not establish direct waveform sample drawing. |
 | Keyboard-driven timeline editing | + | ~ — :: Main Menu, Toolbar, and Channel Rack shortcuts are customizable. Some edits still need a pointer. |
 | Spreadsheet-based editing | + — :: Clip spreadsheet. Window → Clip spreadsheet edits clip names, tracks, sources, timing, pitch, speed, gain, fades, and polarity; supports multi-cell tabular copy/paste and row insertion. | / |
 | Linked-track edit groups | ~ — :: Folder edits. Explicit edits can target all folder descendants; ordinary edits on one child do not propagate to siblings. No persistent linked-track groups. | ~ — :: Clip groups |
@@ -315,7 +315,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | / |
 | Browser remote control | / | / |
-| External assistant control via MCP | / | ? |
+| External assistant control via MCP | / | / — :: [Image-Line's Python API](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/midi_scripting.htm) is for MIDI scripting. External MCP access requires a separate bridge. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation
@@ -389,17 +389,17 @@ Hover for the direction, codec limits, and any extra software required.
 | --- | --- | --- |
 | WAV | + | + |
 | AIFF | + | ~ — Import |
-| Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | ? |
+| Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | ? — :: The [Edison file menu](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Edison_3.htm) documents ordinary sample loading. It does not specify a headerless import command or manual sample-format settings. |
 | Sound Designer II (SD2) | + — :: Reads SD2 with a native resource fork or AppleDouble companion. Exports mixed audio as 16-bit or 24-bit PCM. | / |
-| Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | ? |
+| Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | ? — :: The [Edison file menu](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Edison_3.htm) documents ordinary sample loading. It does not specify direct CAF import on either platform. |
 | BWF | + | / |
 | RF64 | + | / |
-| Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | ? |
+| Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | ? — :: The [Edison file menu](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Edison_3.htm) documents ordinary sample loading. It does not specify Sony Wave64. The [WAV guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/fformats_sample_wav.htm) lists encodings for ordinary RIFF WAV. |
 | BW64 | + | / |
 | ADM BWF | + | / |
 | FLAC | + | + |
 | WavPack | + | + — :: Edison. FL Studio reads WavPack and exports it from the included Edison editor. |
-| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? — :: The [Edison file menu](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Edison_3.htm) documents ordinary sample loading. It does not specify Monkey’s Audio decoding. |
 | MP2 | + | / |
 | MP3 | + | + |
 | Opus | + | / |
@@ -452,7 +452,7 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 | Dry-run render analysis | ~ — :: Measure loudness analyses the master selection without writing audio. | / |
 | Selectable real-time export | / — :: The exporter can fall back to real-time streaming automatically. | ~ — :: Mixer disk recording captures in real time. File export runs offline. |
 | Custom export filename templates | / | / |
-| Post-export command hooks | / | ? |
+| Post-export command hooks | / | / — :: The [export settings](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/fformats_save_export.htm) cover file rendering and stems. They have no command hook. |
 | Render queue survives a restart | + | / |
 | Wrap effect tails into loop exports | + — :: Render as loop. Opt-in In/Out mix export wraps rendered effect remainders into the exact loop duration; native effects remain subject to their tail-discovery limits. | + — :: Wrap Remainder |
 | Music-usage / copyright cue reports | + — :: Edit → Metadata editor → Attribution → Export CSV lists imported source uses with start and end timecodes and available credits. The report also includes other imported media and untimed Project Bin entries. | / |
@@ -472,8 +472,8 @@ See [export formats](/reference/generated/formats/), [clip delivery](/soundscape
 | Round-trip with a video editor | + — :: Dedicated Framescaper handoff in both directions. Each transfer creates an editable copy with a conversion report. The copy back to Soundscaper carries supported audio and label tracks. | / |
 | Blender track export and live sync | + — :: WAV track bundle and one-way edit updates through the bundled Blender 4.2+ add-on | / |
 | Labels and markers exchange | + | ~ — :: WAV markers |
-| Media asset management integration | / | ? |
-| Extract audio from a physical CD | / | ? |
+| Media asset management integration | / | / — :: The [Browser](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/browser.htm) indexes local material and FL Cloud sample packs. They do not provide a production asset-management connector. |
+| Extract audio from a physical CD | / | / — :: The [Edison file menu](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Edison_3.htm) loads sample files. Its CD audio option refers to 16-bit export, not extracting tracks from a disc. |
 | AES31 ADL | + — :: Import / export. AES31-3 audio cuts, source trims, linear fades, and static clip gain with BWF media; unsupported processing, automation, and authoring are reported. | / |
 
 Review omissions in the exchange report. See [project formats](/projects-and-data/project-files/).
@@ -496,7 +496,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | FL Studio<br>2026.2 |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | / |
-| Automatic dialogue levelling within a recording | ? | ? |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | ~ — :: The bundled [Maximus](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/plugins/Maximus.htm) uses compression and limiting to even out levels. It requires setting up the dynamics processing. |
 | In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | ~ — :: The audio-clip Normalize switch targets peak level. |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | / |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |

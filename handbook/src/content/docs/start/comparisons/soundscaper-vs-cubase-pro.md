@@ -41,12 +41,12 @@ sidebar:
 | Pin tracks while scrolling | / | + — Divide Track List :: Keep chosen tracks visible in the upper pane as the lower pane scrolls. |
 | Project bin | + | + — :: Pool / MediaBay |
 | In-app sound library search and import | + — Freesound :: Search, preview, and insert sounds from the editor. | + — MediaBay |
-| Reusable clip library across projects | / | ? |
+| Reusable clip library across projects | / | + — :: [Stand-alone Pool libraries](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/pool/pool_files_importing_and_exporting_c.html) can be reopened and imported into other projects. The media they reference must remain available. |
 | Tempo-matched sample preview | ~ — :: The Project Bin preserves an existing clip warp. | + — :: MediaBay can align preview beats to the project. |
 | Project recording notes | + — :: Markdown | + — :: Notepad |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + — :: Position / cycle markers |
-| Clip-attached markers | / | ? |
+| Clip-attached markers | / | ~ — :: An event has one [snap point](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/sample_editor_window/sample_editor_snap_point_c.html). Additional [named audio regions](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/sample_editor_window/sample_editor_regions_c.html) live in the source clip and are edited in the Sample Editor. |
 | Track-local markers | / — :: The editor uses separate label tracks. | / — :: The project can have multiple dedicated marker tracks. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | + — Process Tempo :: Scale the selected tempo span to a new length or end time. |
@@ -54,7 +54,7 @@ sidebar:
 | Whole-session templates | / — :: A saved project can be duplicated as a starting point. | + — Save as Template |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | ~ — :: Versions. Save New Version makes separate project files; MixConsole snapshots cover mixer states. |
 | Branching undo history | / | / |
-| Undo after reopening a session | + — :: The project retains its edit history. | ? |
+| Undo after reopening a session | + — :: The project retains its edit history. | ~ — :: [Direct Offline Processing](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/direct_offline_processing/direct_offline_processing_c.html) saves editable effect and process steps with the project. Persistence of the general timeline undo queue is unverified. |
 | Selection and view memories | ~ — :: Macro programs. Saved programs can remember selections and timeline views in their own source; no dedicated memory-location manager. | + — :: Workspaces / zoom presets |
 | Nested subprojects with automatic proxy updates | + — :: Audio proxies. File → Subprojects links saved local projects and refreshes their audio after child saves. Updates keep the published range; portable parents carry proxy audio and editable children travel separately. Active native plug-ins in a child must first be committed to audio. | / |
 | Synchronised playback across open projects | / | / |
@@ -105,7 +105,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Alternate track playlists | + — :: Tracks → Track playlists creates empty or duplicate arrangements, recalls each track independently, and preserves the current mix. | + — :: Track versions |
 | Punch-and-roll narration | + — :: Adjustable playback lead-in and Punch again restart recording at the previous punch point. | ~ — :: Pre-roll / punch. General recording controls, rather than a dedicated narration workflow. |
 | Mark recording dropouts | / | ~ — :: Audio Performance Monitor identifies and locates playback dropouts. |
-| Varispeed recording | / — :: Play at Speed changes playback speed. | ? |
+| Varispeed recording | / — :: Play at Speed changes playback speed. | ~ — :: The [Tape algorithm](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/time_stretch_and_pitch_shift_algorithms/time_stretch_and_pitch_shift_algorithms_elastique_r.html) links pitch to clip time-stretch. The recording transport does not provide a matching speed control. |
 
 [Recording, monitoring, and recovery](/soundscaper/recording/)
 
@@ -114,10 +114,10 @@ Hover for limits. Include any referenced media when sharing projects.
 | Capability | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
 | --- | --- | --- |
 | Ripple edit variants | + | ~ — :: Shuffle / delete time. Shuffle edits and global time operations; no persistent all-track ripple mode. |
-| Preview a cut before applying it | + — Cut Preview | ? |
+| Preview a cut before applying it | + — Cut Preview | + — :: [Enable Cycle with the right locator set before the left locator](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/playback/playback_left_and_right_locator_c.html) to skip the selected passage during playback. |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | ~ — :: Range Selection can use non-adjacent tracks with one common time span. |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — :: Arranger chains reorder named sections and can be flattened into the timeline. |
-| Marker-range playback playlists | ? | + — :: Arranger Chains sequence named events with individual repeat counts. |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | + — :: Arranger Chains sequence named events with individual repeat counts. |
 | Split, join, and split at silences | + | + — :: Detect Silence |
 | Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | / — :: Split events inherit their original clip name. |
 | Batch rename source files on disk | / | / — :: The Pool renames referenced files one clip or region at a time. |
@@ -161,8 +161,8 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Separate harmonic and nonharmonic components | / | / |
 | Separate transient and sustained components | / | / |
 | Separate loud and quiet spectral components | / | / |
-| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ? |
-| Stereo-position extraction | / | ? |
+| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ~ — :: Duplicate the track, set [low-cut and high-cut filters](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/mixconsole/mixconsole_making_filter_settings_t.html) for each band, and render each copy separately. |
+| Stereo-position extraction | / | ~ — :: [Split the stereo channels](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/track_handling/track_handling_splitting_multi_channel_audio_tracks_t.html), invert one resulting mono channel, and sum them for center cancellation. |
 | Live spectral freeze | / | / |
 
 
@@ -178,7 +178,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Macros and batch chains | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. | + — :: Macros / batch processing. Command macros, FX-chain presets, and Direct Offline Processing batches. |
 | Project editing scripts | + — :: JavaScript macro programs inspect the open project and invoke supported edits. | ~ — :: MIDI Remote scripts map controllers to project commands and parameters. |
 | Headless project editing and rendering | / | / — :: Export job queues run in the Audio Mixdown dialog. |
-| User-authored real-time processor scripts | / — :: User Nyquist effects process selections offline. | ? |
+| User-authored real-time processor scripts | / — :: User Nyquist effects process selections offline. | / — :: The [MIDI Remote API](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/midi_remote/midi_remote_api_c.html) maps MIDI hardware to controls. User audio processing is supplied through VST plug-ins. |
 | VST2 plug-ins | + | ~ — :: Opt-in VST2. 64-bit plug-ins only; platform and processor compatibility still apply. |
 | VST3 plug-ins | + — :: Native / Wine. Native VST3 hosting; Linux x64 also supports Windows x64 VST3 effects and instruments through bundled yabridge, with an opt-in bridge and separately installed Wine. Requires the matching staged runtime. | + — :: 64-bit |
 | AAX plug-ins | / | / |
@@ -315,7 +315,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | / |
 | Browser remote control | / | / |
-| External assistant control via MCP | / | ? |
+| External assistant control via MCP | / | / — :: The [MIDI Remote API](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/midi_remote/midi_remote_api_c.html) maps hardware and software controls. An MCP bridge is separate software. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation
@@ -472,7 +472,7 @@ See [export formats](/reference/generated/formats/), [clip delivery](/soundscape
 | Round-trip with a video editor | + — :: Dedicated Framescaper handoff in both directions. Each transfer creates an editable copy with a conversion report. The copy back to Soundscaper carries supported audio and label tracks. | ~ — :: AAF / OMF. Interchange with supporting editors; not a linked live timeline. |
 | Blender track export and live sync | + — :: WAV track bundle and one-way edit updates through the bundled Blender 4.2+ add-on | / |
 | Labels and markers exchange | + | ~ — :: Exchanges markers through WAV, MIDI, or track archives. |
-| Media asset management integration | / | ? |
+| Media asset management integration | / | / — :: The [MediaBay database](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/mediabay/mediabay_r.html) organizes local and attached-volume media. Its documented features do not connect to a separate media asset management service. |
 | Extract audio from a physical CD | / | + — Import Audio CD |
 | AES31 ADL | + — :: Import / export. AES31-3 audio cuts, source trims, linear fades, and static clip gain with BWF media; unsupported processing, automation, and authoring are reported. | / |
 
@@ -496,7 +496,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | / |
-| Automatic dialogue levelling within a recording | ? | ~ — VocalChain :: VoxComp is a voice-specific compressor. |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | ~ — VocalChain :: VoxComp is a voice-specific compressor. |
 | In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | + — :: Direct Offline Processing normalizes events to integrated LUFS or peak. |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | / |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |

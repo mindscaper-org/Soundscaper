@@ -104,8 +104,8 @@ Hover for limits. Include any referenced media when sharing projects.
 | Print input effects while recording | / | / |
 | Alternate track playlists | + — :: Tracks → Track playlists creates empty or duplicate arrangements, recalls each track independently, and preserves the current mix. | + — :: Playlists |
 | Punch-and-roll narration | + — :: Adjustable playback lead-in and Punch again restart recording at the previous punch point. | / |
-| Mark recording dropouts | / | ? |
-| Varispeed recording | / — :: Play at Speed changes playback speed. | ? |
+| Mark recording dropouts | / | ~ — :: The [recording status](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/ui-egui/src/app/audio.rs#L89-L114) reports accumulated missing input and stops on a device or disk failure. It does not mark the positions of the missing input. |
+| Varispeed recording | / — :: Play at Speed changes playback speed. | / — :: The [desktop transport](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/ui-egui/src/app/playback.rs#L470-L507) has half-speed playback. The take plan records the input device rate without transport-rate compensation. |
 
 [Recording, monitoring, and recovery](/soundscaper/recording/)
 
@@ -114,10 +114,10 @@ Hover for limits. Include any referenced media when sharing projects.
 | Capability | Soundscaper<br>Desktop | SoundCraft<br>0.21.0 |
 | --- | --- | --- |
 | Ripple edit variants | + | ~ — :: Shuffle |
-| Preview a cut before applying it | + — Cut Preview | ? |
+| Preview a cut before applying it | + — Cut Preview | / — :: [Play Edit](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/ui-egui/src/app/playback.rs#L498-L506) auditions the selection itself. The transport does not skip it to audition a join. |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | / |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | / |
-| Marker-range playback playlists | ? | ? |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | ~ — :: [Selection Memory Locations](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/engine/src/cmd/event.rs#L404-L417) recall individual ranges for Play Edit. Its main transport plays one range per command. |
 | Split, join, and split at silences | + | + |
 | Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | + — Auto Rename :: Assign a shared sequence with padding and a suffix to clips created by cutting selected clips. |
 | Batch rename source files on disk | / | / — :: Batch renaming source files is listed as a gap. |
@@ -148,7 +148,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Spectral brush | + | / |
 | Delete or amplify a spectral region | + | / |
 | Repair short damage | + | / — :: Requires a third-party repair plug-in on desktop. |
-| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | ? |
+| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | / — :: The [0.21.0 built-in registry](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/dsp/src/plugins.rs) includes dynamics and gain processors without a clipped-sample reconstruction effect. |
 | Broadband noise reduction | + | / — :: Requires a third-party noise-reduction plug-in on desktop. |
 | Real-time adaptive denoising | + — :: Local model | / |
 | Learned sound removal | ~ — :: Finds repeated events and marks them for editing. | / |
@@ -161,8 +161,8 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Separate harmonic and nonharmonic components | / | / |
 | Separate transient and sustained components | / | / |
 | Separate loud and quiet spectral components | / | / |
-| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ? |
-| Stereo-position extraction | / | ? |
+| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ~ — :: Duplicate the audio and isolate bands with [the built-in high-pass and low-pass filters](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/dsp/src/plugins/eq.rs), then render the tracks separately. |
+| Stereo-position extraction | / | ? — :: The [phase invert command](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/engine/src/cmd/mix.rs) operates on a track. A separate left/right polarity path for center cancellation remains unverified. |
 | Live spectral freeze | / | / |
 
 
@@ -178,7 +178,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Macros and batch chains | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. | ~ — :: CLI scripting |
 | Project editing scripts | + — :: JavaScript macro programs inspect the open project and invoke supported edits. | ~ — :: The control protocol exposes editor commands to external clients and the web app. |
 | Headless project editing and rendering | / | + — :: The included CLI opens a session, applies editor commands, saves the result, and bounces a mix. |
-| User-authored real-time processor scripts | / — :: User Nyquist effects process selections offline. | ? |
+| User-authored real-time processor scripts | / — :: User Nyquist effects process selections offline. | / — :: The [control protocol](https://github.com/storytold/soundcraft/blob/v0.21.0/docs/control-protocol.md) invokes editing and mixer commands. Real-time DSP uses the built-in processor registry or a compiled plug-in. |
 | VST2 plug-ins | + | / |
 | VST3 plug-ins | + — :: Native / Wine. Native VST3 hosting; Linux x64 also supports Windows x64 VST3 effects and instruments through bundled yabridge, with an opt-in bridge and separately installed Wine. Requires the matching staged runtime. | + — :: Desktop hosting on Windows, macOS, and Linux. Editor support varies by platform. |
 | AAX plug-ins | / | / |
@@ -194,7 +194,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Multiband compression | + | / |
 | Guitar amp and cabinet models | + — :: OrbitAmp | / — :: Saturation and distortion are present; amp/cabinet modelling is a documented gap. |
 | Automatic pitch correction | + — :: Corrects solo voice and melody in real-time racks or on a selection, with formant preservation. | / — :: The pinned processor assessment lists pitch correction as missing. |
-| Visual manual pitch correction | / | ? |
+| Visual manual pitch correction | / | / — :: The [bundled Pitch Shifter](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/dsp/src/plugins/pitch.rs) transposes audio by an offset. The built-in device does not offer a detected-note editor. |
 | Drum-hit sample replacement | / | / |
 | Native plug-in process isolation | + — :: Separate host processes per renderer owner and plug-in binary digest; instances of the same binary can share a host. | / |
 | 32-bit VST2 in a 64-bit host | + — :: The Windows x64 build includes a bridge for 32-bit VST2 effects. | / |
@@ -389,17 +389,17 @@ Hover for the direction, codec limits, and any extra software required.
 | --- | --- | --- |
 | WAV | + | + |
 | AIFF | + | + |
-| Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | ? |
+| Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | / — :: The [pinned decoder](https://github.com/storytold/craft-libs/blob/8fa4db64a9bb943520259ea95331a303ba788f21/crates/audio/src/read/mod.rs#L96-L144) has no headerless PCM input path. |
 | Sound Designer II (SD2) | + — :: Reads SD2 with a native resource fork or AppleDouble companion. Exports mixed audio as 16-bit or 24-bit PCM. | / |
 | Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | ~ — Import :: Uses the Symphonia decoder. |
 | BWF | + | + — :: Reads BWF and writes a Broadcast Wave time reference with WAV bounces. |
 | RF64 | + | + |
-| Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | ? |
+| Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | / — :: The [pinned decoder](https://github.com/storytold/craft-libs/blob/8fa4db64a9bb943520259ea95331a303ba788f21/crates/audio/src/read/mod.rs#L96-L144) has no Sony Wave64 input path. |
 | BW64 | + | ~ — Import :: Large-file output uses RF64. |
 | ADM BWF | + | / |
 | FLAC | + | + |
 | WavPack | + | / |
-| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | / — :: The [pinned decoder](https://github.com/storytold/craft-libs/blob/8fa4db64a9bb943520259ea95331a303ba788f21/crates/audio/src/read/mod.rs#L96-L144) has no Monkey’s Audio input path. |
 | MP2 | + | ~ — Import |
 | MP3 | + | ~ — Import |
 | Opus | + | ~ — Import |
@@ -452,7 +452,7 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 | Dry-run render analysis | ~ — :: Measure loudness analyses the master selection without writing audio. | / |
 | Selectable real-time export | / — :: The exporter can fall back to real-time streaming automatically. | / — :: The bounce engine renders offline. |
 | Custom export filename templates | / | / |
-| Post-export command hooks | / | ? |
+| Post-export command hooks | / | / — :: The [bounce command schema](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/engine/src/cmd/file.rs) has output, source, range, and rendering options. It takes no completion command. |
 | Render queue survives a restart | + | / |
 | Wrap effect tails into loop exports | + — :: Render as loop. Opt-in In/Out mix export wraps rendered effect remainders into the exact loop duration; native effects remain subject to their tail-discovery limits. | / |
 | Music-usage / copyright cue reports | + — :: Edit → Metadata editor → Attribution → Export CSV lists imported source uses with start and end timecodes and available credits. The report also includes other imported media and untimed Project Bin entries. | / |
@@ -472,8 +472,8 @@ See [export formats](/reference/generated/formats/), [clip delivery](/soundscape
 | Round-trip with a video editor | + — :: Dedicated Framescaper handoff in both directions. Each transfer creates an editable copy with a conversion report. The copy back to Soundscaper carries supported audio and label tracks. | / |
 | Blender track export and live sync | + — :: WAV track bundle and one-way edit updates through the bundled Blender 4.2+ add-on | / |
 | Labels and markers exchange | + | ~ — :: Text / MIDI |
-| Media asset management integration | / | ? |
-| Extract audio from a physical CD | / | ? |
+| Media asset management integration | / | / — :: The [file commands](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/engine/src/cmd/file.rs) open and import local assets. They provide no media asset service connection. |
+| Extract audio from a physical CD | / | / — :: The [audio import command](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/engine/src/cmd/file.rs) takes a file path and passes it to the audio decoder. There is no disc-extraction command. |
 | AES31 ADL | + — :: Import / export. AES31-3 audio cuts, source trims, linear fades, and static clip gain with BWF media; unsupported processing, automation, and authoring are reported. | / |
 
 Review omissions in the exchange report. See [project formats](/projects-and-data/project-files/).
@@ -496,8 +496,8 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | SoundCraft<br>0.21.0 |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | / |
-| Automatic dialogue levelling within a recording | ? | ? |
-| In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | ? |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | ~ — :: The [channel-strip compressor](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/dsp/src/plugins/strip.rs) can narrow dynamics within a dialogue recording with threshold, ratio and make-up gain. |
+| In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | ~ — :: [AudioSuite Normalize](https://github.com/storytold/soundcraft/blob/v0.21.0/crates/engine/src/cmd/audiosuite.rs#L132-L136) processes the selected material to a peak target. It does not measure programme loudness. |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | / |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | / |

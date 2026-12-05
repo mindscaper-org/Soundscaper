@@ -104,7 +104,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Print input effects while recording | / | + — :: Input FX print into the take. Record Output can capture a processed track or mix. |
 | Alternate track playlists | + — :: Tracks → Track playlists creates empty or duplicate arrangements, recalls each track independently, and preserves the current mix. | ~ — :: Fixed item lanes. Alternate material and comp lanes on a track, rather than named Pro Tools-style playlists. |
 | Punch-and-roll narration | + — :: Adjustable playback lead-in and Punch again restart recording at the previous punch point. | ~ — :: Auto-punch / pre-roll. Provides contextual punch recording; no dedicated narration mode is documented. |
-| Mark recording dropouts | / | ? |
+| Mark recording dropouts | / | ? — :: The [REAPER 7.86 guide](https://dlx.reaper.fm/userguide/ReaperUserGuide786c.pdf) covers buffering, overloads, and manual markers. Automatic timeline markers for missing inputs remain unverified. |
 | Varispeed recording | / — :: Play at Speed changes playback speed. | + — :: Record a take at the transport's current playrate. |
 
 [Recording, monitoring, and recovery](/soundscaper/recording/)
@@ -117,7 +117,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Preview a cut before applying it | + — Cut Preview | + — :: Play while skipping the time selection. |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | + — :: Razor Edits can cut, copy, move, or delete separate areas of media or automation. |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — :: Drag or copy regions with the underlying items, markers, and tempo changes. |
-| Marker-range playback playlists | ? | / — :: The Region Playlist requires the SWS extension. |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | / — :: The Region Playlist requires the SWS extension. |
 | Split, join, and split at silences | + | + — :: Split / glue / dynamic split |
 | Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | / — :: Split items keep their original names. |
 | Batch rename source files on disk | / | / — :: Item Properties renames a single take’s source file. |
@@ -148,7 +148,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Spectral brush | + | ~ — :: Draw the upper and lower frequency boundaries of a spectral edit region freehand. |
 | Delete or amplify a spectral region | + | + — :: Spectral edit gain |
 | Repair short damage | + | + — :: Spectral repair reconstructs a damaged selection from surrounding audio. |
-| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | ? |
+| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | / — :: The documented [REAPER effects](https://www.reaper.fm/about.php) and the bundled 7.86 JSFX inventory lack a dedicated clipped-sample reconstruction processor. |
 | Broadband noise reduction | + | + — :: ReaFIR subtract |
 | Real-time adaptive denoising | + — :: Local model | / — :: ReaFIR uses a captured noise profile; automatic profile capture is not continuous speech-aware noise estimation. |
 | Learned sound removal | ~ — :: Finds repeated events and marks them for editing. | / — :: ReaFIR subtracts a noise profile. |
@@ -315,7 +315,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | + |
 | Browser remote control | / | + — :: A browser controls transport, recording, and track controls in an open desktop project. |
-| External assistant control via MCP | / | ? |
+| External assistant control via MCP | / | / — :: [Cockos documents ReaScript](https://www.reaper.fm/sdk/reascript/reascript.php) as its scripting interface. An MCP bridge requires separate software. |
 | Interval-synchronised network jamming | / | + — :: ReaNINJAM. The included client streams musical intervals through a NINJAM server; participants play against the preceding interval, not zero-latency audio. |
 
 ## Mixing, routing, and automation
@@ -399,7 +399,7 @@ Hover for the direction, codec limits, and any extra software required.
 | ADM BWF | + | / — :: External plug-ins |
 | FLAC | + | + |
 | WavPack | + | + |
-| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? — :: APE did not open in the audited REAPER 7.86 Linux setup. Other configurations remain unverified. |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? — :: The audited REAPER 7.86 Linux build did not open the APE sample. The current published format list does not establish a Windows or macOS route. |
 | MP2 | + | ~ — Import :: The reviewed format list documents MP2 reading. |
 | MP3 | + | + |
 | Opus | + | + |
@@ -472,7 +472,7 @@ See [export formats](/reference/generated/formats/), [clip delivery](/soundscape
 | Round-trip with a video editor | + — :: Dedicated Framescaper handoff in both directions. Each transfer creates an editable copy with a conversion report. The copy back to Soundscaper carries supported audio and label tracks. | ~ — :: EDL. Vegas-style cut-list interchange; no full-fidelity NLE round-trip is documented. |
 | Blender track export and live sync | + — :: WAV track bundle and one-way edit updates through the bundled Blender 4.2+ add-on | / — :: External add-on |
 | Labels and markers exchange | + | + — :: Region/Marker Manager |
-| Media asset management integration | / | ? |
+| Media asset management integration | / | / — :: Media Explorer maintains local databases and metadata searches in the [user guide](https://dlx.reaper.fm/userguide/html/). This is an in-app library with no media asset service connection. |
 | Extract audio from a physical CD | / | + — :: Media Explorer reads audio CD tracks on Windows. |
 | AES31 ADL | + — :: Import / export. AES31-3 audio cuts, source trims, linear fades, and static clip gain with BWF media; unsupported processing, automation, and authoring are reported. | ~ — :: Import. AES31 import is documented; no matching ADL export is listed. |
 
@@ -496,7 +496,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | REAPER<br>7.86 |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | / |
-| Automatic dialogue levelling within a recording | ? | ? |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | ~ — :: The bundled [ReaComp](https://www.reaper.fm/reaplugs/) can reduce level differences within speech with threshold, ratio and detector timing. |
 | In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | + — :: Normalizes individual items to peak, RMS, or LUFS targets. |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | / |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |

@@ -23,7 +23,7 @@ sidebar:
 | Runs on Windows | + — :: Windows x64 and arm64 packages include a per-machine MSI option and Group Policy templates for updates, online features, and launch preferences. | + — :: Browser and downloadable desktop app. |
 | Runs on Linux | + | + — :: Chrome supports audio input and MIDI on Linux. Input monitoring is supported on Windows and macOS. |
 | Runs on macOS | + | + — :: Browser and downloadable desktop app. |
-| Runs on BSD | / | / — :: The vendor's browser and desktop support lists omit BSD. |
+| Runs on BSD | / | + — :: The web studio runs through a [compatible browser](https://support.soundtrap.com/hc/en-us/articles/205664381-What-Browsers-Does-Soundtrap-Support). The downloadable desktop app is for Windows and macOS. |
 | Works with no account | + — :: Local editing needs no account; optional sharing has its own sign-in | / — :: Saving and reopening projects requires a Soundtrap account. |
 | Cloud project storage | ~ — :: Manual archives. Manual AUP3/AUP4 archive storage on a configured Audiocity server; no automatic sync | + — :: Projects are saved to the Soundtrap account and shared across supported devices. |
 | Cloud track collaboration | / — :: Manual project archives can use a configured storage server. | + — :: Collaborators can edit a shared project together and use in-Studio video, chat, and comments. |
@@ -36,7 +36,7 @@ sidebar:
 | --- | --- | --- |
 | Non-destructive clip timeline | + | + — :: Audio and MIDI regions can move, trim, split, and loop in the composition area. |
 | Dedicated source waveform editor | + — :: Source monitor | ~ — Sampler :: The Sampler edits and loops an imported sample up to 30 seconds. Timeline regions have separate trim and stretch controls. |
-| Mono and stereo content on one track | + | ? — :: The Studio supports stereo playback and mono mic input. Mixed-channel audio regions on a single track are unverified. |
+| Mono and stereo content on one track | + | ? — :: The [input guide](https://support.soundtrap.com/hc/en-us/articles/360010330033-How-to-Change-Your-Audio-Input-Channel-in-Soundtrap) describes a mono input mix, and [the Studio can merge regions on one track](https://support.soundtrap.com/hc/en-us/articles/4407148319122-How-to-Merge-Audio-Regions-in-Soundtrap). Neither establishes whether separate mono and stereo regions retain their channel layouts on that track. |
 | Nested track folders | + — :: Collapsed editing. Folder overview selection, split, gap-preserving delete, and folder-scoped ripple cut/delete/clipboard insert include nested children. | / |
 | Pin tracks while scrolling | / | / |
 | Project bin | + | / — :: The loop library holds stock and explicitly saved loops. A session-wide list of the current project's source files is undocumented. |
@@ -97,7 +97,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Timed recording | + | / |
 | Sound-activated recording | + | / |
 | Musical count-in before recording | + | + — :: Change the count-in under the metronome settings. |
-| Punch recording | + | ? — :: Cycle playback and the restart-recording shortcut are documented. Automatic punch-in and punch-out are unverified. |
+| Punch recording | + | ? — :: The [Studio shortcuts](https://support.soundtrap.com/hc/en-us/articles/205507412-Soundtrap-Keyboard-Shortcuts-Complete-Guide) document recording and restarting a take. The [recording guides](https://support.soundtrap.com/hc/en-us/categories/200918062-The-Studio) do not specify an automatic punch-in and punch-out range. |
 | Loop recording into takes | + | / — :: Cycle mode loops playback of a selected span. The Studio guide does not document separate loop takes. |
 | Take comping | + — :: Audition, promote, edit comp regions, flatten as one undoable edit | / |
 | Input monitoring and metering | + | + — :: Input calibration and real-time monitoring on supported desktop/browser setups. |
@@ -117,7 +117,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Preview a cut before applying it | + — Cut Preview | / |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | ~ — :: Select and copy or remove multiple regions. The selection applies to whole regions. |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — Song Sections :: Drag a section label to move that section of the arrangement. |
-| Marker-range playback playlists | ? | / — :: Cycle mode loops one range. |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | / — :: Cycle mode loops one range. |
 | Split, join, and split at silences | + | ~ — :: Split and Merge Regions are available. Silence-based splitting is undocumented. |
 | Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | / |
 | Batch rename source files on disk | / | / |
@@ -190,13 +190,13 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | ARA clip editing | + — :: One mono or stereo clip through an allowed ARA-capable VST3 plug-in and matching native runtime | / |
 | Nyquist scripting | + | / |
 | Reviewed WebAssembly effect packages | + — :: The reviewed Utility Gain package ships with the editor. | / |
-| Convolution reverb | + — :: JUCE. Bundled native convolution with mono/stereo WAV or AIFF impulse responses embedded in effect state; requires the matching staged desktop runtime. | ? — :: Built-in reverb is documented, but its algorithm and impulse-response support are unverified. |
+| Convolution reverb | + — :: JUCE. Bundled native convolution with mono/stereo WAV or AIFF impulse responses embedded in effect state; requires the matching staged desktop runtime. | ? — :: [Soundtrap's reverb controls](https://support.soundtrap.com/hc/en-us/articles/205659701-How-to-Remove-Echo-or-Reverb-from-Your-Soundtrap-Recording) establish a built-in reverb. The documentation leaves its algorithm and impulse-response loading unspecified. |
 | Multiband compression | + | / |
 | Guitar amp and cabinet models | + — :: OrbitAmp | ~ — :: Built-in Electric Guitar Amp and guitar-tone presets. Independently selectable cabinet models are unverified. |
 | Automatic pitch correction | + — :: Corrects solo voice and melody in real-time racks or on a selection, with formant preservation. | + — Vocal Tuner :: Standard processing on paid plans. Real-time tuning on Vocals & Songwriting and Production & Vocals. |
 | Visual manual pitch correction | / | / — :: Vocal Tuner provides automatic correction with key, scale, and amount controls. |
 | Drum-hit sample replacement | / | / |
-| Native plug-in process isolation | + — :: Separate host processes per renderer owner and plug-in binary digest; instances of the same binary can share a host. | ? — :: The desktop host documentation does not specify whether plug-ins run in isolated processes. |
+| Native plug-in process isolation | + — :: Separate host processes per renderer owner and plug-in binary digest; instances of the same binary can share a host. | ? — :: The [desktop VST guide](https://support.soundtrap.com/hc/en-us/articles/38552795853202-How-to-use-VST-Plugins-in-Soundtrap) covers scanning, inserting, and rendering plug-ins. It does not specify whether they run in an isolated process. |
 | 32-bit VST2 in a 64-bit host | + — :: The Windows x64 build includes a bridge for 32-bit VST2 effects. | / |
 | Suspend idle plug-in processing | + — :: Built-ins + native. Supported built-ins preserve tail reserves; native effects use five seconds of silence detection. Per-plug-in Auto-idle choices override the global preference; excluded built-ins keep running. | / — :: Track freeze caches a render for playback. |
 | Real-time true-peak limiting | + — :: Limiter. Optional True Peak mode in the built-in Limiter, available for real-time racks and selection processing. | / |
@@ -231,7 +231,7 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Per-note playback probability | / | / |
 | Conditional note recurrence | / | / |
 | MIDI CC and pitch-bend editing | / — :: Imported controller events are retained for playback and interchange; no controller-lane editor. | / — Note editor :: The documented Piano Roll edits notes and velocity. The plug-in lanes edit instrument parameters. |
-| Chase held MIDI notes after seeking | + — :: Instruments reconstruct sounding notes when starting inside them. | ? — :: The MIDI documentation does not specify playback of notes that begin before the playhead. |
+| Chase held MIDI notes after seeking | + — :: Instruments reconstruct sounding notes when starting inside them. | ? — :: The [Piano Roll guide](https://support.soundtrap.com/hc/en-us/articles/115001655225-How-do-I-quantize-a-recording) describes note placement and quantization. It does not specify playback of notes that begin before the playhead. |
 | MPE recording and editing | / | / |
 | Per-note expression curves | / | / |
 | Note-driven modulation curves | / | / |
@@ -331,7 +331,7 @@ A looping timeline clip does not count as a clip launcher.
 | Cue and control-room mixes | + | / |
 | Hardware insert effects | / | / |
 | Hardware control surfaces | / | / |
-| Plug-in delay compensation | + | ? — :: Recording latency calibration is documented. Automatic compensation for third-party effect delays is unverified. |
+| Plug-in delay compensation | + | ? — :: The [desktop plug-in guide](https://support.soundtrap.com/hc/en-us/articles/38552795853202-How-to-use-VST-Plugins-in-Soundtrap) documents third-party effects and rendered tracks. It does not specify compensation for reported plug-in delay. |
 | Track automation lanes | + | + — :: Edit pan, sweep, volume, and supported effect or plug-in parameters by track. |
 | Reusable automation clips | / | / |
 | Automation modes | + | / |
@@ -392,7 +392,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | / |
 | Sound Designer II (SD2) | + — :: Reads SD2 with a native resource fork or AppleDouble companion. Exports mixed audio as 16-bit or 24-bit PCM. | / |
 | Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | / |
-| BWF | + | ? — :: WAV import is documented. Broadcast Wave metadata support is unverified. |
+| BWF | + | ~ — :: The [Studio format list](https://support.soundtrap.com/hc/en-us/articles/205664281-What-Audio-File-Types-Does-Soundtrap-Support) accepts WAV audio. Preservation of the BWF time reference and broadcast fields has not been verified. |
 | RF64 | + | / |
 | Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | / |
 | BW64 | + | / |
@@ -496,7 +496,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | Soundtrap |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | / |
-| Automatic dialogue levelling within a recording | ? | ~ — :: Compressor and voice presets can reduce level differences. Dedicated dialogue gain riding is undocumented. |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | ~ — :: Compressor and voice presets can reduce level differences. Dedicated dialogue gain riding is undocumented. |
 | In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | / |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | / |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |

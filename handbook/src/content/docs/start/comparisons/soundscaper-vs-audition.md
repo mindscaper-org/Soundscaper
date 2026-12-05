@@ -41,7 +41,7 @@ sidebar:
 | Pin tracks while scrolling | / | / — :: The multitrack editor scrolls all tracks together. |
 | Project bin | + | ~ — :: Files panel |
 | In-app sound library search and import | + — Freesound :: Search, preview, and insert sounds from the editor. | ~ — :: Adobe supplies downloadable sound packs. |
-| Reusable clip library across projects | / | ? |
+| Reusable clip library across projects | / | ~ — :: [Save Selection As](https://helpx.adobe.com/audition/desktop/saving-and-exporting/saving-exporting-files1.html) saves selected source audio for import into another session. Edited multitrack clips can be mixed down to audio files. This is file reuse. |
 | Tempo-matched sample preview | ~ — :: The Project Bin preserves an existing clip warp. | / |
 | Project recording notes | + — :: Markdown | ~ — :: Markers. Marker names and file metadata, no Markdown notebook in the audited documentation |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
@@ -104,8 +104,8 @@ Hover for limits. Include any referenced media when sharing projects.
 | Print input effects while recording | / | / |
 | Alternate track playlists | + — :: Tracks → Track playlists creates empty or duplicate arrangements, recalls each track independently, and preserves the current mix. | / |
 | Punch-and-roll narration | + — :: Adjustable playback lead-in and Punch again restart recording at the previous punch point. | + — :: Dedicated Punch and Roll mode plays pre-roll and replaces the next narrated passage. |
-| Mark recording dropouts | / | ? |
-| Varispeed recording | / — :: Play at Speed changes playback speed. | ? |
+| Mark recording dropouts | / | ~ — :: [Detect Dropped Samples](https://helpx.adobe.com/ph_en/audition/desktop/workspace-and-setup/customizing-workspaces.html) flags missing samples in the status bar during recording or playback. The indicator does not locate them on the timeline. |
+| Varispeed recording | / — :: Play at Speed changes playback speed. | ~ — :: [Varispeed clip stretching](https://helpx.adobe.com/audition/desktop/mixing-multitrack-sessions/multitrack-clip-stretching.html) changes recorded clips' speed and pitch together. The adjustment is per clip. |
 
 [Recording, monitoring, and recovery](/soundscaper/recording/)
 
@@ -117,9 +117,9 @@ Hover for limits. Include any referenced media when sharing projects.
 | Preview a cut before applying it | + — Cut Preview | + — Skip Selection |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | ~ — :: Select and edit separate whole clips. |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | / |
-| Marker-range playback playlists | ? | + — :: Waveform Playlists reorder and repeat named ranges for playback. WAV files can store the playlist. |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | + — :: Waveform Playlists reorder and repeat named ranges for playback. WAV files can store the playlist. |
 | Split, join, and split at silences | + | ~ — :: Bounces clips into a new clip. Waveform Diagnostics can mark audio between silences or produce separate files. |
-| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | ? — :: Adobe documents splitting and manual naming. The names produced by Split remain unverified. |
+| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | ? — :: Adobe's [clip editing guide](https://helpx.adobe.com/audition/desktop/mixing-multitrack-sessions/arranging-editing-multitrack-clips.html) covers Split and editing clip names manually. It does not specify the names assigned by Split. |
 | Batch rename source files on disk | / | / — :: Batch Process names exported copies. |
 | Clip groups | + | + |
 | Clip gain | + | + |
@@ -128,7 +128,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Follow tempo changes | + | / |
 | Audio quantisation and groove | + — :: Audio warp and transients. Quantises detected attacks toward a grid or groove using editable warp anchors. | / |
 | Snap to zero crossings | + | + |
-| Sample-level drawing | + | ? — :: The reviewed Waveform Editor guide documents spectral painting but leaves direct sample drawing unresolved. |
+| Sample-level drawing | + | ? — :: Adobe's [Waveform Editor selection and editing guide](https://helpx.adobe.com/audition/desktop/editing-audio-files/selecting-audio.html) describes spectral brushes and waveform selections. Direct replacement of individual waveform samples with a drawing tool remains unverified. |
 | Keyboard-driven timeline editing | + | + — :: Shortcuts navigate, select, and edit audio. |
 | Spreadsheet-based editing | + — :: Clip spreadsheet. Window → Clip spreadsheet edits clip names, tracks, sources, timing, pitch, speed, gain, fades, and polarity; supports multi-cell tabular copy/paste and row insertion. | / |
 | Linked-track edit groups | ~ — :: Folder edits. Explicit edits can target all folder descendants; ordinary edits on one child do not propagate to siblings. No persistent linked-track groups. | ~ — :: Clip groups |
@@ -315,7 +315,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | / |
 | Browser remote control | / | / |
-| External assistant control via MCP | / | ? |
+| External assistant control via MCP | / | / — :: Adobe documents [CEP extensions](https://helpx.adobe.com/audition/desktop/applying-effects/enabling-cep-extensions.html) running in the editor. They are an extension API rather than a supplied MCP host. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation
@@ -343,7 +343,7 @@ A looping timeline clip does not count as a clip launcher.
 | Place inserts before or after the fader | / — :: The effect rack runs before the channel fader; pre/post-fader sends do not move insert effects. | + — :: Pre/Post-Fader |
 | Dedicated PFL / AFL listen bus | / | / |
 | Recall mixer scenes | / | / |
-| Import mixer settings onto existing tracks | / | ? |
+| Import mixer settings onto existing tracks | / | ~ — :: [Effects Rack presets](https://helpx.adobe.com/nz/audition/desktop/applying-effects/effects-controls.html) can be recalled on an existing track. This transfers processing without a route to map the full mixer strip from another session. |
 | Measure hardware-insert round-trip latency | / | / |
 | Retrospective automation capture | / | / |
 
@@ -372,8 +372,8 @@ Display options: **Track visualization** and **Preferences → Track display**.
 | Surround mixing | + — :: 7.1.4 / EAR export. Surround mixing plus optional offline EBU EAR speaker export of authored ADM beds and static point objects, from stereo through 7.1.4. Moving/diffuse objects and arbitrary imported ADM timelines are outside the EAR adapter. | + — :: 5.1 buses, panners, and mixdown. |
 | Object-based audio | + | / |
 | ADM authoring and export | + | / |
-| Binaural render | + | ? — :: Current Audition documentation establishes multichannel editing. Built-in binaural rendering remains unverified. |
-| Ambisonics | / | ? — :: Adobe documents Ambisonics in Premiere Pro. A current Audition workflow remains unverified. |
+| Binaural render | + | ? — :: Adobe documents [5.1 channel routing and export](https://helpx.adobe.com/au/audition/desktop/video-and-surround-sound/5-1-surround-sound.html) and discrete multichannel editing. An included binaural render path remains unverified. |
+| Ambisonics | / | ? — :: Audition's [multichannel workflow](https://helpx.adobe.com/uk/audition/desktop/importing-recording-and-playing/multichannel-audio-workflow.html) covers discrete channels. That documentation does not establish Ambisonic encoding, decoding, or rotational controls. |
 | Integrated Dolby Atmos renderer | / — :: ADM/BWF handling and binaural tools do not include Dolby's licensed Atmos renderer. | / |
 | MPEG-H master authoring and interchange | / | / — :: The multitrack export guide covers conventional channel mixes. |
 
@@ -404,7 +404,7 @@ Hover for the direction, codec limits, and any extra software required.
 | MP3 | + | + |
 | Opus | + | / |
 | Ogg Vorbis | + | + |
-| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | ? — :: MPC. Adobe lists MPC. Its older format guide associates the extension with libsndfile, which reads Akai MPC sampler audio. |
+| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | ? — :: [Adobe](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) lists an MPC extension. The older guide describes it as a libsndfile format, which refers to Akai MPC sampler data. A Musepack SV7 or SV8 test file is needed to tell whether Audition also decodes that codec. |
 | AAC (M4A) | + | ~ — Import :: Standalone export requires a separate Adobe Media Encoder handoff. |
 | Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ? — :: Adobe lists M4A input without naming the supported lossless codecs. |
 | AAC-LC (ADTS) | + | ~ — Import |
@@ -452,7 +452,7 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 | Dry-run render analysis | ~ — :: Measure loudness analyses the master selection without writing audio. | / |
 | Selectable real-time export | / — :: The exporter can fall back to real-time streaming automatically. | / |
 | Custom export filename templates | / | / |
-| Post-export command hooks | / | ? |
+| Post-export command hooks | / | / — :: [Audition exports](https://helpx.adobe.com/audition/desktop/saving-and-exporting/saving-exporting-files1.html) provide file output, batch processing, and Media Encoder handoff. The export options have no external command field. |
 | Render queue survives a restart | + | / |
 | Wrap effect tails into loop exports | + — :: Render as loop. Opt-in In/Out mix export wraps rendered effect remainders into the exact loop duration; native effects remain subject to their tail-discovery limits. | / |
 | Music-usage / copyright cue reports | + — :: Edit → Metadata editor → Attribution → Export CSV lists imported source uses with start and end timecodes and available credits. The report also includes other imported media and untimed Project Bin entries. | / |
@@ -472,7 +472,7 @@ See [export formats](/reference/generated/formats/), [clip delivery](/soundscape
 | Round-trip with a video editor | + — :: Dedicated Framescaper handoff in both directions. Each transfer creates an editable copy with a conversion report. The copy back to Soundscaper carries supported audio and label tracks. | + — :: Saving a clip in Audition updates it in Premiere Pro. Multitrack audio can return as new tracks in the active Premiere sequence. |
 | Blender track export and live sync | + — :: WAV track bundle and one-way edit updates through the bundled Blender 4.2+ add-on | / |
 | Labels and markers exchange | + | + |
-| Media asset management integration | / | ? |
+| Media asset management integration | / | ~ — :: Audition and Adobe Bridge share [XMP asset metadata](https://helpx.adobe.com/audition/desktop/saving-and-exporting/viewing-editing-xmp-metadata.html). This exchanges tags and descriptions at the file level. |
 | Extract audio from a physical CD | / | + — :: Extract Audio from CD rips selected tracks. Adobe retired CD authoring in 26.3. |
 | AES31 ADL | + — :: Import / export. AES31-3 audio cuts, source trims, linear fades, and static clip gain with BWF media; unsupported processing, automation, and authoring are reported. | / |
 
@@ -496,7 +496,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | Audition<br>27.0 |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | / |
-| Automatic dialogue levelling within a recording | ? | + — Speech Volume Leveler :: Levels quiet and loud speech with separate controls for target volume and dynamic range. |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | + — Speech Volume Leveler :: Levels quiet and loud speech with separate controls for target volume and dynamic range. |
 | In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | + — :: Match Clip Volume adjusts selected multitrack clips nondestructively to a loudness, peak, or RMS target. |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | + — :: Match EQ |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |

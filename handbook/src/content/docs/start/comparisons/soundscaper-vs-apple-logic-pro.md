@@ -46,7 +46,7 @@ sidebar:
 | Project recording notes | + — :: Markdown | + — :: Notepad |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + — :: Markers / arrangement |
-| Clip-attached markers | / | ? |
+| Clip-attached markers | / | ~ — :: The [Audio File Editor](https://support.apple.com/guide/logicpro/lgcp21586c87/mac) allows editable transient markers on the source file for selection and Flex editing. General markers use the project timeline. |
 | Track-local markers | / — :: The editor uses separate label tracks. | / — :: The Marker track is global. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | + — Tempo Operations :: Scale existing tempo changes by a percentage or fit them to an SMPTE end time. |
@@ -117,9 +117,9 @@ Hover for limits. Include any referenced media when sharing projects.
 | Preview a cut before applying it | + — Cut Preview | + — Skip Cycle :: Reversed locators allow playback to skip the proposed cut. |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | ~ — :: Edit separate whole regions. Marquee editing uses one time span. |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — :: Move or copy Arrangement markers with their regions. |
-| Marker-range playback playlists | ? | ? |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | ~ — :: [Arrangement markers](https://support.apple.com/guide/logicpro/edit-arrangement-markers-lgcpf7c0a3d7/mac) organise named sections and move their underlying timeline regions. This workflow changes the arrangement itself. |
 | Split, join, and split at silences | + | + — :: Remove Silence |
-| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | ? — :: Apple documents suffixes in earlier releases. The exact naming behaviour in Logic Pro 13 remains unverified. |
+| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | ? — :: [Current Mac split instructions](https://help.apple.com/pdf/logicpromac/en_US/logic-pro-mac-user-guide.pdf#page=352) do not specify the names of new audio regions. Apple's older Mac and current iPad guides describe numbered suffixes. |
 | Batch rename source files on disk | / | / — :: The Project Audio Browser renames one backing file at a time. |
 | Clip groups | + | + |
 | Clip gain | + | + |
@@ -148,7 +148,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Spectral brush | + | / |
 | Delete or amplify a spectral region | + | / |
 | Repair short damage | + | ~ — :: Pencil tool. Manual waveform repair, rather than a spectral healing process. |
-| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | ? |
+| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | ~ — :: The [Audio File Editor Pencil](https://support.apple.com/en-mide/guide/logicpro/lgcp2158572a/10.7/mac/11.0) can redraw individual samples by hand. This is a manual workaround for short damage. |
 | Broadband noise reduction | + | + — :: Legacy Denoiser uses FFT-based noise reduction. |
 | Real-time adaptive denoising | + — :: Local model | / |
 | Learned sound removal | ~ — :: Finds repeated events and marks them for editing. | / |
@@ -161,7 +161,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Separate harmonic and nonharmonic components | / | / |
 | Separate transient and sustained components | / | / |
 | Separate loud and quiet spectral components | / | / |
-| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ? |
+| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ~ — :: Solo individual [Multipressor bands](https://support.apple.com/en-mide/guide/logicpro/lgce46e42e1e/10.7/mac/11.0) and bounce each pass to separate audio. |
 | Stereo-position extraction | / | ~ — Gain :: Invert one stereo channel and sum to mono for centre cancellation. |
 | Live spectral freeze | / | / |
 
@@ -428,7 +428,7 @@ Hover for the direction, codec limits, and any extra software required.
 | G.729 | ~ — Import | / |
 | ATRAC | ~ — Import :: ATRAC1 in AEA and ATRAC3 or ATRAC3plus in WAV and OMA. | / |
 | Matroska audio | ~ — Import :: Import only. Standalone `.mka` requires compatible external FFmpeg. | / |
-| REX / REX2 | ~ — Import :: Mono and stereo imports (`.rex`, `.rcy`, `.rx2`, `.rex2`) preserve source tempo. **Source monitor** shows read-only slice guides on the clip’s waveform. | ? — :: REX. Older Logic versions documented ReCycle import. Support in Logic Pro 13 remains unverified. |
+| REX / REX2 | ~ — Import :: Mono and stereo imports (`.rex`, `.rcy`, `.rx2`, `.rex2`) preserve source tempo. **Source monitor** shows read-only slice guides on the clip’s waveform. | ? — :: The [older Logic manual](https://help.apple.com/logicpro/mac/9.1.6/en/logicpro/usermanual/chapter_11_section_4.html) describes ReCycle import. The current file-import chapter does not confirm whether Logic Pro 13 still opens .rex or .rx2 files. |
 
 **Soundscaper Web (M4A).** AAC-LC encoding requires browser WebCodecs support.
 
@@ -452,7 +452,7 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 | Dry-run render analysis | ~ — :: Measure loudness analyses the master selection without writing audio. | / |
 | Selectable real-time export | / — :: The exporter can fall back to real-time streaming automatically. | + — :: Bounce offers real-time mode. |
 | Custom export filename templates | / | + — :: Arrange filename elements for track and region exports. |
-| Post-export command hooks | / | ? |
+| Post-export command hooks | / | / — :: The [Bounce dialog](https://support.apple.com/guide/logicpro/bounce-a-project-to-an-audio-file-lgcp785a41c3/mac) can add a result to Music or the project. Its completion options contain no external command. |
 | Render queue survives a restart | + | / |
 | Wrap effect tails into loop exports | + — :: Render as loop. Opt-in In/Out mix export wraps rendered effect remainders into the exact loop duration; native effects remain subject to their tail-discovery limits. | + — :: Bounce 2nd Cycle Pass |
 | Music-usage / copyright cue reports | + — :: Edit → Metadata editor → Attribution → Export CSV lists imported source uses with start and end timecodes and available credits. The report also includes other imported media and untimed Project Bin entries. | / |
@@ -472,8 +472,8 @@ See [export formats](/reference/generated/formats/), [clip delivery](/soundscape
 | Round-trip with a video editor | + — :: Dedicated Framescaper handoff in both directions. Each transfer creates an editable copy with a conversion report. The copy back to Soundscaper carries supported audio and label tracks. | ~ — :: Final Cut Pro XML / AAF. Transfers supported timeline data; effects and unsupported edit types do not round-trip exactly. |
 | Blender track export and live sync | + — :: WAV track bundle and one-way edit updates through the bundled Blender 4.2+ add-on | / |
 | Labels and markers exchange | + | ~ — :: MIDI / interchange. Markers travel through supported interchange; no Audacity label-text workflow. |
-| Media asset management integration | / | ? |
-| Extract audio from a physical CD | / | ? |
+| Media asset management integration | / | / — :: The [Unified Browser](https://support.apple.com/guide/logicpro/whats-new-in-logic-pro-13-lgcp4a62a494/mac) searches local and Splice sample libraries. It has no documented production asset-management connection. |
+| Extract audio from a physical CD | / | / — :: [Logic imports existing audio files](https://support.apple.com/guide/logicpro/add-delete-audio-files-project-browser-lgcp1bb0ad7d/mac). Apple documents optical-disc extraction [in the Music app](https://support.apple.com/guide/music/import-songs-from-cds-mus2935/mac). |
 | AES31 ADL | + — :: Import / export. AES31-3 audio cuts, source trims, linear fades, and static clip gain with BWF media; unsupported processing, automation, and authoring are reported. | / |
 
 Review omissions in the exchange report. See [project formats](/projects-and-data/project-files/).
@@ -496,7 +496,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | Apple Logic Pro<br>13.0 for Mac |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | / |
-| Automatic dialogue levelling within a recording | ? | ? |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | ~ — :: The included [Compressor](https://support.apple.com/en-il/guide/logicpro/lgcef1bec9f3/mac) reduces speech dynamics and provides automatic make-up gain. |
 | In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | + — :: Normalize Region Gain matches selected regions to a LUFS or peak target. |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | + — :: Match EQ |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |
@@ -522,7 +522,7 @@ Storage, downloads, and licence checks do not affect this rating.
 | Music remix to target duration | / | / |
 | Automatic dialogue alignment | + — :: Same local workflow as Web; no model download. | / |
 | Beat and shot detection | ~ — :: Beat Finder / Beat This. Beat Finder places labels at strong attacks. The optional Beat This model adds beat and downbeat tracking and can propose a tempo map. Framescaper provides shot detection. | ~ — :: Beat / tempo only. Smart Tempo and transient detection; no video shot-boundary analysis. |
-| Exclusively local media processing | + — :: Local editing and offline inference after model installation; optional sharing. | ? — :: Stem Splitter and sound classification run on-device. The optional assistant’s access to cloud media processing remains unverified. |
+| Exclusively local media processing | + — :: Local editing and offline inference after model installation; optional sharing. | / — :: Stem Splitter and sound classification run on-device. Apple’s [Logic Pro privacy notice](https://www.apple.com/legal/privacy/data/en/logic-pro/) says the integrated assistant can send requests and project attachments to a third-party model. |
 | Models are optional and removable | + | / — :: Sound Library packs are optional. |
 
 Install models in **Tools → Model Manager**. See [local assistance](/reference/generated/local-assistance/) and [requirements](/help/local-processing/).
