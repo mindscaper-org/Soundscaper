@@ -15,7 +15,9 @@ interface InstrumentedLoudness {
 
 async function instrument(): Promise<InstrumentedLoudness> {
 	const source = await readFile(new URL('../src/common/editor/ebu-r128.js', import.meta.url), 'utf8');
-	const counted = source.replace('interpolated += state.history[index]', 'work.taps++; interpolated += state.history[index]')
+	const weighting = new URL('../src/common/editor/ebu-r128/k-weighting.ts', import.meta.url);
+	const counted = source.replace('./ebu-r128/k-weighting.ts', weighting.href)
+		.replace('interpolated += state.history[index]', 'work.taps++; interpolated += state.history[index]')
 		.replace('function binLoudness(index) {', 'function binLoudness(index) { work.bins++;')
 		.replaceAll('visited += counts[index];', 'work.ranks++; visited += counts[index];');
 	return await import(`data:text/javascript,${encodeURIComponent(`const work = { taps: 0, bins: 0, ranks: 0 };\n${counted}\nexport { work, createLoudnessHistogram, createTruePeakState, pushTruePeak };`)}`) as InstrumentedLoudness;

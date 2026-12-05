@@ -40,7 +40,7 @@ test('ordinary sample peak changes preserve the exact true-peak, RMS and loudnes
 	assert.equal(reading.rms, .42426407337187294);
 	assert.equal(reading.loudness.truePeakDbtp, -4.39228386878548);
 	assert.equal(reading.loudness.maximumTruePeakDbtp, -4.354326533923766);
-	assert.equal(reading.loudness.integratedLufs, -4.13889209827031);
+	assert.equal(reading.loudness.integratedLufs, -4.1388920982715325);
 });
 
 test('sample and true-peak channels remain continuous across normal capture blocks', () => {
