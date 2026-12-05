@@ -8,9 +8,10 @@ import type { ClipTransformProject } from '../src/common/editor/controller/clip-
 import { analyzeClipNormalizationChannels } from '../src/common/editor/controller/clip-video/internal/clip-normalization-analysis.ts';
 import { EditorControllerLifetime, EditorProjectGeneration } from '../src/common/editor/controller/shared/lifecycle.ts';
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
+import { loadEbuWeightingModule } from '../src/common/editor/ebu-r128/k-weighting.ts';
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 
-test('actual Normalize Peak emits the exact gain without constructing K-weighting or true-peak meters', async () => {
+test('actual Normalize Peak emits the exact gain without instantiating the K-weighting module', async context => {
 	const frames = 48_000, lifetime = new EditorControllerLifetime(); lifetime.markReady();
 	const project = createSoundscaperProject({ id: 'sample-peak-work',
 		sources: [{ id: 'source', storageKey: 'source', sampleRate: 48_000, channelCount: 2, frameCount: frames }],
@@ -24,14 +25,11 @@ test('actual Normalize Peak emits the exact gain without constructing K-weightin
 		getProject: () => view as unknown as ClipTransformProject, getSelectedClipId: () => 'clip', editingBlocked: () => false,
 		captureProject: () => generation.capture(project.id), assertProject: token => generation.assertCurrent(token), createId: prefix => prefix,
 		commit: command => { commits.push(command); }, analyzeChannels: (pcm, rate, signal, peakOnly) => analyzeClipNormalizationChannels(pcm, rate, ENGLISH_COPY, signal, peakOnly) });
-	const tan = Math.tan;
-	let meters = 0;
-	Math.tan = value => { meters++; return tan(value); };
-	try {
-		await service.handleClipAction('normalize-peak');
-		assert.deepEqual(commits, [{ type: 'clip/update', clipId: 'clip', changes: { gain: 10 ** (-1 / 20) / 0.75 } }]);
-		assert.equal(meters, 0, `${meters} K-weighting coefficient preparations`);
-	} finally { Math.tan = tan; }
+	const weightingModule = loadEbuWeightingModule();
+	const instantiate = context.mock.method(WebAssembly, 'Instance');
+	await service.handleClipAction('normalize-peak');
+	assert.deepEqual(commits, [{ type: 'clip/update', clipId: 'clip', changes: { gain: 10 ** (-1 / 20) / 0.75 } }]);
+	assert.equal(instantiate.mock.calls.some(call => call.arguments[0] === weightingModule), false);
 	assert.equal(project.clips[0]!.gain, 0.4);
 });
 
@@ -46,15 +44,12 @@ test('peak-only analysis preserves silence, mono and multichannel finite-sample 
 });
 
 
-test('full loudness normalization retains its actual EBU path', async () => {
+test('full loudness normalization retains its actual EBU path', async context => {
 	const channels = [new Float32Array(16_000).fill(0.25)];
-	const tan = Math.tan;
-	let meters = 0;
-	Math.tan = value => { meters++; return tan(value); };
-	try {
-		const result = await analyzeClipNormalizationChannels(channels, 8_000, ENGLISH_COPY, new AbortController().signal, false);
-		assert.equal(result.peakAmplitude, 0.25);
-		assert.equal(typeof result.integratedLufs, 'number');
-		assert.ok(meters > 0);
-	} finally { Math.tan = tan; }
+	const weightingModule = loadEbuWeightingModule();
+	const instantiate = context.mock.method(WebAssembly, 'Instance');
+	const result = await analyzeClipNormalizationChannels(channels, 8_000, ENGLISH_COPY, new AbortController().signal, false);
+	assert.equal(result.peakAmplitude, 0.25);
+	assert.equal(typeof result.integratedLufs, 'number');
+	assert.ok(instantiate.mock.calls.some(call => call.arguments[0] === weightingModule));
 });
