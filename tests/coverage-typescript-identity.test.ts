@@ -103,15 +103,16 @@ for (const variant of ['native first', 'tsx first', 'one process', 'separate sha
 	});
 }
 
-for (const callEveryFunction of [false, true]) {
-	test(`CommonJS export getters preserve actual source execution (all called: ${String(callEveryFunction)})`, () => {
+for (const [extension, callEveryFunction] of [['ts', false], ['ts', true], ['js', false], ['js', true]] as const) {
+	test(`CommonJS export getters preserve actual ${extension} source execution (all called: ${String(callEveryFunction)})`, () => {
 		const workspace = mkdtempSync(join(tmpdir(), 'soundscaper-commonjs-coverage-'));
 		try {
 			writeFileSync(join(workspace, 'package.json'), '{"type":"module"}');
 			mkdirSync(join(workspace, 'src'));
-			const source = join(workspace, 'src/measured.ts');
-			writeFileSync(source, '/* SPDX-License-Identifier: AGPL-3.0-only */\n' + TYPESCRIPT
-				+ 'export function nativeOnly(): number { return 3; }\n');
+			const source = join(workspace, `src/measured.${extension}`);
+			const typedSource = '/* SPDX-License-Identifier: AGPL-3.0-only */\n' + TYPESCRIPT
+				+ 'export function nativeOnly(): number { return 3; }\n';
+			writeFileSync(source, extension === 'ts' ? typedSource : typedSource.replaceAll(': number', '').replaceAll(': string', ''));
 			const raw = join(workspace, 'raw');
 			const shards = join(workspace, 'shards');
 			mkdirSync(shards);
@@ -128,7 +129,7 @@ for (const callEveryFunction of [false, true]) {
 			const report = join(workspace, 'report');
 			execFileSync(resolve(ROOT, 'node_modules/.bin/c8'), ['report', '--exclude-after-remap',
 				`--temp-directory=${shards}`, `--reports-dir=${report}`,
-				'--reporter=json-summary', '--reporter=json', '--include=src/**/*.ts',
+				'--reporter=json-summary', '--reporter=json', `--include=src/**/*.${extension}`,
 			], { cwd: workspace });
 			const summary = JSON.parse(readFileSync(join(report, 'coverage-summary.json'), 'utf8')) as Record<
 				string, { functions: { total: number; covered: number; pct: number } }

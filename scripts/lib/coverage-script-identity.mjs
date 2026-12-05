@@ -2,14 +2,17 @@
 
 import { createHash } from 'node:crypto';
 
-// Native Node type stripping and tsx can load the same .ts URL with different
-// executable offsets. A V8 merge identifies scripts only by URL; keep the
-// transformed version separate until c8 remaps both onto their original source.
+// Node and tsx can load the same source URL with different executable offsets.
+// A V8 merge identifies scripts only by URL, so keep transformed layouts
+// separate until c8 remaps both onto the original source.
 // A sibling pathname preserves relative map sources. A URL query would not:
 // c8's fileURLToPath removes it before looking up the source-map cache.
 export function coverageScriptIdentity(script, sourceMap) {
-	if (!/^file:.*\.(?:[cm]?ts|tsx)$/u.test(script.url)
-		|| !sourceMap?.data || !Array.isArray(sourceMap.lineLengths)) return { url: script.url, sourceMap };
+	if (!sourceMap?.data || !Array.isArray(sourceMap.lineLengths)) return { url: script.url, sourceMap };
+	const typescript = /^file:.*\.(?:[cm]?ts|tsx)$/u.test(script.url);
+	const transformedJavaScript = /^file:.*\.(?:[cm]?js|jsx)$/u.test(script.url)
+		&& sourceMap.data.sources?.length === 1 && sourceMap.data.sources[0] === script.url;
+	if (!typescript && !transformedJavaScript) return { url: script.url, sourceMap };
 	const generatedLength = sourceMap.lineLengths.reduce((sum, length) => sum + length, 0)
 		+ sourceMap.lineLengths.length - 1;
 	if (!script.functions.some(({ functionName, ranges }) => functionName === ''
