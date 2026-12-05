@@ -1,7 +1,7 @@
 import { useEditorSkin } from '../skins/EditorSkinProvider.tsx';
 import { appearancePreview } from '../skins/appearance-previews.ts';
-import classicPreview from '../skins/previews/Classic.svg';
-import colorfulPreview from '../skins/previews/Colorful.svg';
+import classicPreview from '../skins/previews/Classic.svg?inline';
+import colorfulPreview from '../skins/previews/Colorful.svg?inline';
 import { PreferencePanel } from '@soundscaper/design-system/PreferencePanel';
 import PreferenceChoice from './PreferenceChoice.tsx';
 import { Separator } from '@soundscaper/design-system/Separator';

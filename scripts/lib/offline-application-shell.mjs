@@ -58,7 +58,7 @@ const PRODUCT_INSTALL_ARTIFACTS = Object.freeze({
 	motionscaper: Object.freeze({
 		name: 'Motionscaper',
 		description: 'Local-first motion graphics and compositing editor',
-		logos: Object.freeze(['/logo/motionscaper.svg', '/logo/framescaper.svg', '/logo/soundscaper.svg', '/logo/mindscaper.svg']),
+		logos: Object.freeze(['/logo/motionscaper.svg', '/logo/framescaper.svg', '/logo/soundscaper.svg', '/logo/lightscaper.svg', '/logo/mindscaper.svg']),
 		source: 'public/logo/motionscaper.svg',
 		categories: Object.freeze(['photo', 'productivity', 'utilities']),
 		media: Object.freeze([]),
@@ -78,7 +78,7 @@ const PRODUCT_INSTALL_ARTIFACTS = Object.freeze({
 	lightscaper: Object.freeze({
 		name: 'Lightscaper',
 		description: 'Local-first photo library and develop editor',
-		logos: Object.freeze(['/logo/lightscaper.svg', '/logo/soundscaper.svg', '/logo/framescaper.svg', '/logo/mindscaper.svg']),
+		logos: Object.freeze(['/logo/lightscaper.svg', '/logo/soundscaper.svg', '/logo/framescaper.svg', '/logo/motionscaper.svg', '/logo/mindscaper.svg']),
 		source: 'public/logo/lightscaper.svg',
 		categories: Object.freeze(['photo', 'productivity', 'utilities']),
 		media: Object.freeze([]),

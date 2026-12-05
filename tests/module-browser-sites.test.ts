@@ -42,7 +42,7 @@ test('browser product selection rejects unknown and repeated products, empty fie
 	assert.throws(() => assertPlan({ sites: [] }), /nonempty/iu);
 	assert.throws(() => assertPlan({ sites: [both.sites[0], both.sites[0]] }), /unique|duplicate/iu);
 	assert.throws(() => assertPlan({ sites: [both.sites[0], { ...both.sites[1], origin: both.sites[0]!.origin }] }), /origin|different/iu);
-	assert.throws(() => assertPlan({ sites: [...both.sites.slice(0, 2), { ...both.sites[2], peerOrigin: both.sites[0]!.origin }] }), /peer/iu);
+	assert.throws(() => assertPlan({ sites: [...both.sites.slice(0, 3), { ...both.sites[3], peerOrigin: both.sites[0]!.origin }] }), /peer/iu);
 });
 
 test('Motionscaper-only preparation authenticates its build and rejects changed served bytes', async context => {

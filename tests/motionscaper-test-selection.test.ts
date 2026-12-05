@@ -34,7 +34,7 @@ test('Motionscaper tests have a selectable owner and retain cross-product owners
 test('Motionscaper browser fixtures use a separate configurable loopback origin', () => {
 	const plan = ordinaryBrowserProductSitePlan({ PLAYWRIGHT_PORT: '4322' });
 	const motion = siteFor(plan, 'motionscaper');
-	assert.equal(motion.origin, 'http://127.0.0.1:4324');
+	assert.equal(motion.origin, 'http://127.0.0.1:4325');
 	assert.equal(motion.peerOrigin, 'http://127.0.0.1:4323');
 	assert.equal(motion.outputDirectory, '.wrangler/browser-products/motionscaper');
 	assert.equal(siteFor(ordinaryBrowserProductSitePlan({

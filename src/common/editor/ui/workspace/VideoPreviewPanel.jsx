@@ -266,7 +266,7 @@ export default function VideoPreviewPanel({ controller, snapshot, copy, run }) {
 				onPublished: () => { if (previewRootRef.current) previewRootRef.current.dataset.videoPreviewEvaluatedTimelineSample = String(timelineFrame); if (playhead.transportState === 'playing') requestProductVisualFrameRef.current(); },
 			}); return;
 		}
-		const failProductFrame = (error) => {
+		const failProductFrame = () => {
 			composedLayersRef.current = [];
 			updateVisualPreviewFrame(null, copy.videoPreviewUnavailable);
 			updateCompositorState('fallback');
@@ -380,42 +380,6 @@ export default function VideoPreviewPanel({ controller, snapshot, copy, run }) {
 		});
 	}, [copy.videoPreviewUnavailable, project, referenceCanvas, snapshot.preferences?.view?.videoPreviewResolution,
 		videoEffectBypass, updateVisualPreviewFrame]);
-	useEffect(() => {
-		const canvas = canvasRef.current;
-		if (!canvas) return undefined;
-		const redraw = () => requestProductVisualFrameRef.current();
-		try {
-			compositorRef.current = createVideoPreviewCompositor(canvas, {
-				onContextLost: () => {
-					updateRenderIssue(createVideoPreviewCompositorFallbackReport(composedLayersRef.current));
-					updateCompositorState('fallback');
-					redraw();
-				},
-				onContextRestored: () => {
-					updateCompositorState('webgl');
-					redraw();
-				},
-			});
-			updateCompositorState('webgl');
-		} catch {
-			compositorRef.current = null;
-			updateCompositorState('fallback');
-			redraw();
-		}
-		const retiredVideoElements = retiredVideoElementsRef.current;
-		const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(redraw) : null;
-		resizeObserver?.observe(canvas);
-		if (!resizeObserver) window.addEventListener('resize', redraw);
-		return () => {
-			resizeObserver?.disconnect();
-			if (!resizeObserver) window.removeEventListener('resize', redraw);
-			if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-			animationFrameRef.current = 0;
-			compositorRef.current?.dispose();
-			compositorRef.current = null;
-			retiredVideoElements.length = 0;
-		};
-	}, [updateCompositorState, updateRenderIssue]);
 	useEffect(() => {
 		if (!isCurrentProjectSchemaIdentity(
 			canonicalProject, FRAMESCAPER_PROJECT_SCHEMA_FAMILY,

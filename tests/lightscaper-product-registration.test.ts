@@ -9,7 +9,7 @@ import { productProfile } from '../src/common/products.js';
 import { productHref, productWebOrigin } from '../src/common/product-web-links.js';
 
 test('Lightscaper enables its menu-backed photo catalog, Develop, export and conditional RAW workflows', () => {
-	assert.deepEqual(PRODUCT_IDS, ['soundscaper', 'framescaper', 'lightscaper']);
+	assert.deepEqual(PRODUCT_IDS, ['soundscaper', 'framescaper', 'lightscaper', 'motionscaper']);
 	const identity = productIdentity('lightscaper');
 	assert.equal(identity.name, 'Lightscaper');
 	assert.equal(identity.defaultWorkspace, 'photo-library');

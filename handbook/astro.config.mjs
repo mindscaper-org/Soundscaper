@@ -17,7 +17,7 @@ import rehypeComparisonSummary from './src/plugins/rehype-comparison-summary.mjs
 
 const routing = webBuildRouting();
 const { productId } = routing;
-const isSoundscaper = productId === 'soundscaper';
+const usesSharedHandbook = productId === 'soundscaper' || productId === 'lightscaper';
 const productName = { soundscaper: 'Soundscaper', framescaper: 'Framescaper', lightscaper: 'Lightscaper', motionscaper: 'Motionscaper' }[productId];
 
 const soundscaperSidebar = [
@@ -93,11 +93,11 @@ export default defineConfig({
 			// The site's own copy and the sidebar headings are the only navigation
 			// a page title does not translate on its own, so they come from
 			// `scripts/lib/handbook-chrome.mjs` with whatever each language has.
-			title: chromeRecord(isSoundscaper ? 'site.title' : `site.title.${productId}`),
+			title: chromeRecord(usesSharedHandbook ? 'site.title' : `site.title.${productId}`),
 			// Starlight takes one site description rather than one per language;
 			// the description a reader sees is the page's own frontmatter.
 			description: `Guides and reference documentation for ${productName}.`,
-			favicon: isSoundscaper ? '/favicon.svg' : `/favicon-${productId}.svg`,
+			favicon: usesSharedHandbook ? '/favicon.svg' : `/favicon-${productId}.svg`,
 			editLink: {
 				baseUrl: 'https://github.com/LeoWattenberg/Soundscaper/edit/main/handbook/',
 			},

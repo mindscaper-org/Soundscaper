@@ -149,7 +149,7 @@ async function browserFixtureDirectory() {
 }
 
 function browserSite(productId, port, outputDirectory) {
-	const peerPort = productId === 'framescaper' ? '4540' : '4541';
+	const peerPort = { soundscaper: '4541', framescaper: '4540', lightscaper: '4540', motionscaper: '4541' }[productId];
 	return Object.freeze({
 		productId,
 		origin: `http://127.0.0.1:${port}`,

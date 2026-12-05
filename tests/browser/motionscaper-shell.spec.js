@@ -48,6 +48,7 @@ test('Motionscaper keeps peer editors inside the Other editors menu', async ({ p
 	await peers.getByText('Other editors', { exact: true }).click();
 	await expect(peers.getByRole('link', { name: 'Audio editor', exact: true })).toHaveAttribute('href', 'https://soundscaper.org/en/');
 	await expect(peers.getByRole('link', { name: 'Video editor', exact: true })).toHaveAttribute('href', 'https://framescaper.org/en/');
+	await expect(peers.getByRole('link', { name: 'Photo editor', exact: true })).toHaveAttribute('href', 'https://lightscaper.org/en/');
 });
 
 motionOfflineTest.describe('Motionscaper offline shell', () => {

@@ -69,7 +69,7 @@ import {
 } from './build-chunk-tests.mjs';
 import { motionChunkGroups, motionChunkGroupsForBuild } from './build-motion-chunks.mjs';
 import { withUiPreparationChunkTest } from './build-chunk-ui-preparation.mjs';
-import { editorUiChunkGroups, HDR_MERGE_COPY_CHUNK_TEST } from './build-chunk-editor-ui.mjs';
+import { editorUiChunkGroups, chunkGroupsForProduct } from './build-chunk-editor-ui.mjs';
 
 // The membership patterns keep their long-standing import site.
 export {
@@ -521,7 +521,7 @@ export { workerChunkGroups, WORKER_EFFECT_CONTRACT_CHUNK_TEST, WORKER_XML_VENDOR
 	WORKER_VIDEO_CONTRACT_CHUNK_TEST } from './build-worker-chunk-groups.mjs';
 
 export function chunkGroupsForBuild({ compositionLinkEntry, productId }) {
-	return motionChunkGroupsForBuild(chunkGroupsForProduct(productId), { compositionLinkEntry, productId });
+	return motionChunkGroupsForBuild(chunkGroupsForProduct(chunkGroups, productId), { compositionLinkEntry, productId });
 }
 
 /**
@@ -537,15 +537,4 @@ export function chunkGroupForModulePath(path) {
 		.sort((left, right) => right.priority - left.priority);
 	const name = candidates[0]?.name;
 	return typeof name === 'function' ? name(path) : name ?? null;
-}
-
-/** @param {string} productId */
-export function chunkGroupsForProduct(productId) {
-	if (productId !== 'framescaper') return chunkGroups;
-	// The timeline editor already starts its shared dialog foundations. Its
-	// HDR menu labels can use that owner without pulling in the editor catalog.
-	return chunkGroups.filter(({ name }) => name !== 'editor-hdr-merge-copy').map(group => {
-		if (group.name !== 'editor-dialog-foundations' || !(group.test instanceof RegExp)) return group;
-		return { ...group, test: new RegExp(`${group.test.source}|${HDR_MERGE_COPY_CHUNK_TEST.source}`) };
-	});
 }

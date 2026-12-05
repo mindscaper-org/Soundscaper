@@ -38,7 +38,7 @@ function browserProductSites() {
 /**
  * Own an additional isolated recipient and its independent coverage recorder.
  * @template Result
- * @param {{ browser: import('@playwright/test').Browser, launchOptions?: import('@playwright/test').LaunchOptions, options: import('@playwright/test').BrowserContextOptions, browserCoverage?: boolean, browserCoverageSites?: Array<{origin: string, outputDirectory: string, productId: 'soundscaper' | 'framescaper' | 'motionscaper'}> | null, title: string }} options
+ * @param {{ browser: import('@playwright/test').Browser, launchOptions?: import('@playwright/test').LaunchOptions, options: import('@playwright/test').BrowserContextOptions, browserCoverage?: boolean, browserCoverageSites?: Array<{origin: string, outputDirectory: string, productId: 'soundscaper' | 'framescaper' | 'lightscaper' | 'motionscaper'}> | null, title: string }} options
  * @param {(tracked: {context: import('@playwright/test').BrowserContext, newPage(): Promise<import('@playwright/test').Page>}) => Promise<Result>} work
  */
 export function withBrowserCoverageContext({ browser, launchOptions, options, browserCoverage = true, browserCoverageSites = null, title }, work) {
@@ -62,7 +62,7 @@ export function withBrowserCoverageContext({ browser, launchOptions, options, br
 	}, work);
 }
 
-/** @typedef {{browserCoverage: boolean, browserCoverageSites: Array<{origin: string, outputDirectory: string, productId: 'soundscaper' | 'framescaper' | 'motionscaper'}> | null}} BrowserCoverageOptions */
+/** @typedef {{browserCoverage: boolean, browserCoverageSites: Array<{origin: string, outputDirectory: string, productId: 'soundscaper' | 'framescaper' | 'lightscaper' | 'motionscaper'}> | null}} BrowserCoverageOptions */
 /** @type {import('@playwright/test').TestType<import('@playwright/test').PlaywrightTestArgs & import('@playwright/test').PlaywrightTestOptions & BrowserCoverageOptions, import('@playwright/test').PlaywrightWorkerArgs & import('@playwright/test').PlaywrightWorkerOptions>} */
 export const test = base.extend({
 	// A spec whose budget is bound by realtime work can switch collection off

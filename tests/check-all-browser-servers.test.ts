@@ -139,6 +139,6 @@ test('check-all preview children select each product independently of their pare
 		assert.equal(launch.options.env?.PATH, environment.PATH, 'unrelated environment remains available to Vite');
 		assert.notEqual(launch.options.env, process.env);
 	}
-	assert.deepEqual(requests, ['http://127.0.0.1:4530/en/', 'http://127.0.0.1:4531/en/', 'http://127.0.0.1:4532/en/']);
+	assert.deepEqual(requests, ['http://127.0.0.1:4530/en/', 'http://127.0.0.1:4531/en/', 'http://127.0.0.1:4532/en/', 'http://127.0.0.1:4533/en/']);
 	assert.match(output, /"id":"servers-ready"/u);
 });

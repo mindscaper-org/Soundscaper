@@ -37,7 +37,7 @@ const EditorBootstrap = __SCAPE_PRODUCT__ === 'lightscaper'
 const PrivacyPolicyRoute = lazyEditorModule(() => import('../editor/ui/PrivacyPolicyRoute.tsx'));
 
 export default function App({ route }) {
-	const { desktop, direction, embedded, productId } = route;
+	const { desktop, embedded, productId } = route;
 	const [motionLocale, setMotionLocale] = useState(null);
 	const locale = desktop && productId === 'motionscaper' ? motionLocale ?? route.locale : route.locale;
 	const changeMotionLocale = desktop && productId === 'motionscaper' ? (value) => {

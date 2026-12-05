@@ -172,9 +172,23 @@ export const editorUiChunkGroups = [
 	},
 	{
 		name: 'editor-shell',
-		test: new RegExp(`(?:${editorPath}(?!${editorOptionalSurfaceModule}$)ui[\\\\/](?!(?:lightscaper[\\\\/]|dialogs[\\\\/](?!(?:editor-dialog-model\\.js|AssistanceLoadingDialog\\.tsx|AssistanceModelGate\\.css|timed-recording-dialog-model\\.ts)$)|inspector[\\\\/]))|src[\\\\/]common[\\\\/](?:products\\.js|url\\.ts)$|src[\\\\/]common[\\\\/]offline[\\\\/](?:file-handler-launch|install-prompt|share-target-launch)\\.ts$|src[\\\\/]soundscaper[\\\\/](?:editor-capture-toolbar-control|editor-framescaper-overlay-model|editor-video-preview-product-runtime|editor-application-menu-product-runtime|editor-web-desktop-command-menus|editor-workspace-application-menu-runtime|editor-workspace-panel-runtime)\\.(?:js|tsx?)$|src[\\\\/]framescaper[\\\\/]editor-soundscaper-workflow-product-runtime\\.tsx$)`),
+		test: new RegExp(`(?:src[\\\\/]motionscaper[\\\\/]desktop-locale-contract\\.ts$|${editorPath}(?!${editorOptionalSurfaceModule}$)ui[\\\\/](?!(?:lightscaper[\\\\/]|motionscaper[\\\\/](?!(?:MotionscaperShell\\.tsx|shell-menu\\.ts|motionscaper-copy\\.ts|motionscaper-documentation\\.ts|motionscaper-locale\\.ts|motionscaper-updates\\.ts|motionscaper-shell\\.css)$)|dialogs[\\\\/](?!(?:editor-dialog-model\\.js|AssistanceLoadingDialog\\.tsx|AssistanceModelGate\\.css|timed-recording-dialog-model\\.ts)$)|inspector[\\\\/]))|src[\\\\/]common[\\\\/](?:products\\.js|url\\.ts)$|src[\\\\/]common[\\\\/]offline[\\\\/](?:file-handler-launch|install-prompt|share-target-launch)\\.ts$|src[\\\\/]soundscaper[\\\\/](?:editor-capture-toolbar-control|editor-framescaper-overlay-model|editor-video-preview-product-runtime|editor-application-menu-product-runtime|editor-web-desktop-command-menus|editor-workspace-application-menu-runtime|editor-workspace-panel-runtime)\\.(?:js|tsx?)$|src[\\\\/]framescaper[\\\\/]editor-soundscaper-workflow-product-runtime\\.tsx$)`),
 		priority: 70,
 		maxSize: 400_000,
 		includeDependenciesRecursively: false,
 	},
 ];
+
+/** @param {import('rolldown').CodeSplittingGroup[]} chunkGroups @param {string} productId */
+export function chunkGroupsForProduct(chunkGroups, productId) {
+	if (productId !== 'soundscaper' && productId !== 'framescaper') return chunkGroups;
+	// These editors already import the photo and visual effect copy in their general catalog.
+	const copyGroups = chunkGroups.filter(({ name }) => name !== 'lightscaper-editor-copy' && name !== 'editor-visual-effect-copy');
+	if (productId === 'soundscaper') return copyGroups;
+	// The timeline editor already starts its shared dialog foundations. Its
+	// HDR menu labels can use that owner without pulling in the editor catalog.
+	return copyGroups.filter(({ name }) => name !== 'editor-hdr-merge-copy').map(group => {
+		if (group.name !== 'editor-dialog-foundations' || !(group.test instanceof RegExp)) return group;
+		return { ...group, test: new RegExp(`${group.test.source}|${HDR_MERGE_COPY_CHUNK_TEST.source}`) };
+	});
+}

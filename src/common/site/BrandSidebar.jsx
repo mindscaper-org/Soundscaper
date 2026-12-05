@@ -106,7 +106,7 @@ export default function BrandSidebar({ locale, productId = 'soundscaper' }) {
 				<nav className="website-sidebar-nav" aria-label={copy.label}>
 						<a className="website-sidebar-link website-is-active" href={productHref(productId, locale)} aria-current="page"><img src={productMark} alt="" width="24" height="24" />{editorLabel}</a>
 						<details data-product-menu>
-							<summary className={SIDEBAR_LINK_CLASS}>{copy.editors}</summary>
+							<summary className={SIDEBAR_LINK_CLASS}>{productId === 'motionscaper' ? catalog.otherEditors : copy.editors}</summary>
 							{otherProducts.map((id) => <a key={id} className={SIDEBAR_LINK_CLASS} href={productHref(id, locale)}>
 								<img src={`/logo/${id}.svg`} alt="" width="24" height="24" />{editorLabels[id]}
 							</a>)}

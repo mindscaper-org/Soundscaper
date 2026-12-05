@@ -243,11 +243,11 @@ test('a Framescaper rail names its own workspace and links across to the other o
 test('the rail reserves product names for its brand and gives all editor links their product logos', async () => {
 	for (const [productId, name, locale, parentSite, editorIds, editorLabels] of [
 		['soundscaper', 'Soundscaper', 'en', 'https://mindscaper.org/',
-			['soundscaper', 'framescaper', 'motionscaper'], ['Audio editor', 'Video editor', 'Motion Workspace']],
+			['soundscaper', 'framescaper', 'lightscaper', 'motionscaper'], ['Audio editor', 'Video editor', 'Photo editor', 'Motion Workspace']],
 		['framescaper', 'Framescaper', 'de', 'https://mindscaper.org/de/',
-			['framescaper', 'soundscaper', 'motionscaper'], ['Video-Editor', 'Audio-Editor', 'Motion-Arbeitsbereich']],
+			['framescaper', 'soundscaper', 'lightscaper', 'motionscaper'], ['Video-Editor', 'Audio-Editor', 'Photo editor', 'Motion-Arbeitsbereich']],
 		['motionscaper', 'Motionscaper', 'en', 'https://mindscaper.org/',
-			['motionscaper', 'soundscaper', 'framescaper'], ['Motion Workspace', 'Audio editor', 'Video editor']],
+			['motionscaper', 'soundscaper', 'framescaper', 'lightscaper'], ['Motion Workspace', 'Audio editor', 'Video editor', 'Photo editor']],
 	] as const) {
 		const context = harness();
 		try {
@@ -262,7 +262,7 @@ test('the rail reserves product names for its brand and gives all editor links t
 			const peers = navigation.querySelector('details');
 			assert.ok(peers);
 			assert.equal(peers.hasAttribute('open'), false, 'peer editors are offered through the closed menu');
-			assert.equal(peers.querySelectorAll('a').length, 2);
+			assert.equal(peers.querySelectorAll('a').length, editorIds.length - 1);
 			for (const [index, editorId] of editorIds.entries()) {
 				assert.equal(links[index]?.querySelector('img')?.getAttribute('src'), `/logo/${editorId}.svg`);
 				assert.equal(links[index]?.querySelector('img')?.getAttribute('alt'), '');
