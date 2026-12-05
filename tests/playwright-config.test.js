@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { fullQualityMatrices } from './helpers/full-quality-matrices.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -245,7 +246,7 @@ test('each site-verifying workflow runs the dual-origin proof exactly once', asy
 			`${workflowName} must invoke the dual-origin proof once`,
 		);
 		assert.match(browserJob,
-			/if: matrix\.project == 'chromium' && matrix\.shard == 1\n\s+run: npm run test:browser:dual-origin/u);
+			/if: matrix\.project == 'chromium' && matrix\.shard == 1 && needs\.build\.outputs\.dualOrigin == 'true'\n\s+run: npm run test:browser:dual-origin/u);
 	}
 });
 
@@ -282,7 +283,7 @@ test('desktop verification gates Electron packaging on static checks and Node te
 });
 
 test('quality verification keeps Chromium and WebKit in the pinned container and gives Firefox real audio', async () => {
-	const workflow = await readFile(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8');
+	const workflow = fullQualityMatrices(await readFile(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8'));
 	assertBrowserCoverage(workflow, 'quality', SITE_WORKFLOWS.get('quality.yml'));
 	const browserJob = extractJob(workflow, 'browser');
 	assert.doesNotMatch(browserJob, /^\s+exclude:/mu, 'both engines must run every container shard');

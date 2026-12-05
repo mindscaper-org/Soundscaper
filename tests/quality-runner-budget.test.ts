@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { fullQualityMatrices } from './helpers/full-quality-matrices.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -14,7 +15,7 @@ interface WorkflowJob {
 
 const require = createRequire(import.meta.url);
 const { load } = require('js-yaml') as { load: (source: string) => { jobs: Record<string, WorkflowJob> } };
-const { jobs } = load(await readFile(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8'));
+const { jobs } = load(fullQualityMatrices(await readFile(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8')));
 
 function jobCount(job: WorkflowJob): number {
 	const matrix = job.strategy?.matrix ?? {};

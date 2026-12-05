@@ -4,8 +4,10 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseModulePolicy } from './module-policy.ts';
+import { matchesModulePattern, parseModulePolicy } from './module-policy.ts';
 import { planModuleTests } from './module-test-plan.ts';
+import { PRODUCT_IDS } from '../../src/common/product-identities.js';
+import { MOTION_LINK_SPECS } from './motion-link-browser-specs.mjs';
 import { PRODUCT_STAND_IN_ALIASES } from './product-aliases.mjs';
 import { buildModuleTestSuites, modulePolicyWithTestSuites } from './module-test-suites.ts';
 
@@ -25,6 +27,7 @@ export interface RepositoryModuleOptions {
 	readonly base?: string;
 	readonly modules?: readonly string[];
 	readonly full?: boolean;
+	readonly productChecks?: boolean;
 }
 
 function git(root: string, args: string[]): string {
@@ -124,15 +127,22 @@ export function collectRepositoryModulePlan(root: string, options: RepositoryMod
 	if (!options.modules && !options.full) {
 		try {
 			comparisonRevision = git(root, ['merge-base', options.base ?? 'main', 'HEAD']).trim();
-			base = revisionModuleSnapshot(root, comparisonRevision);
 			changedPaths = [...new Set([
 				...paths(git(root, ['diff', '--name-only', '--no-renames', '-z', comparisonRevision, '--'])),
 				...paths(git(root, ['ls-files', '--others', '--exclude-standard', '-z'])),
 			])].sort();
+			const global = changedPaths.find(file => policy.globalInputs.some(rule => matchesModulePattern(file, rule)));
+			if (global) failure = `Global input changed: ${global}.`;
+			else base = revisionModuleSnapshot(root, comparisonRevision);
 		} catch {
 			comparisonRevision = null;
 			failure = `Comparison revision ${options.base ?? 'main'} is unavailable; running the complete gate.`;
 		}
+	}
+	if (failure || options.full) {
+		return { mode: 'full', modules: policy.modules.map(module => module.id), nodeTests, browserTests,
+			products: [...new Set(policy.modules.flatMap(module => module.products))].sort(),
+			reasons: [failure ?? 'The complete gate was explicitly requested.'], schemaVersion: 1, revision, comparisonRevision, sourceFingerprint };
 	}
 	// The conservative union includes the default implementation and every
 	// browser/desktop product replacement, using the build's canonical table.
@@ -144,12 +154,13 @@ export function collectRepositoryModulePlan(root: string, options: RepositoryMod
 	const planningPolicy = { ...policy, runtimeInputs: [...policy.runtimeInputs ?? [], ...PRODUCT_STAND_IN_ALIASES.flatMap(row => (
 		row.sourcePaths.filter(source => source !== row.standIn).map(source => ({ files: [source], dependencies: [row.standIn] }))
 	))] };
-	const planned = planModuleTests({ policy: planningPolicy, current, ...(base ? { base } : {}), changedPaths, nodeTests, browserTests,
+	const unownedNodeTests = options.productChecks ? new Set(suites.filter(suite => suite.runtime === 'node' && !suite.modules.length).flatMap(suite => suite.files)) : undefined;
+	const planned = planModuleTests({ unownedNodeTests, productChecks: options.productChecks, policy: planningPolicy, current, ...(base ? { base } : {}), changedPaths, nodeTests, browserTests,
 		...(options.modules ? { modules: options.modules } : {}) });
 	return { ...planned,
-		...((failure || options.full) ? { mode: 'full' as const, modules: policy.modules.map(module => module.id), nodeTests, browserTests,
-			products: [...new Set(policy.modules.flatMap(module => module.products))].sort(),
-			reasons: [failure ?? 'The complete gate was explicitly requested.'] } : {}),
+		...(options.productChecks && planned.mode === 'focused' ? {
+			browserTests: planned.browserTests.filter(file => !MOTION_LINK_SPECS.some(name => file === `tests/browser/${name}`)),
+		} : {}),
 		schemaVersion: 1, revision, comparisonRevision, sourceFingerprint };
 }
 
@@ -168,6 +179,10 @@ export function readModuleExecutionPlan(root: string, file: string): RepositoryM
 		}
 	}
 	const policy = parseModulePolicy(JSON.parse(readFileSync(resolve(root, 'config/module-policy.json'), 'utf8')));
+	if (!Array.isArray(value.products) || value.products.some(id => !PRODUCT_IDS.includes(id))
+		|| (value.productGate !== undefined && (value.productGate !== true || value.mode !== 'focused'))) {
+		throw new Error('The module plan names an invalid product target.');
+	}
 	if (!Array.isArray(value.modules) || value.modules.some(id => !policy.modules.some(module => module.id === id))) {
 		throw new Error('The module plan names an unknown module.');
 	}

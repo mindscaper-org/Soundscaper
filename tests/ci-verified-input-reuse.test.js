@@ -29,7 +29,7 @@ test('Firefox shards reuse verified engine bytes and run with live audio and a W
 		assert.match(job, /GALLIUM_DRIVER: llvmpipe/u);
 		assert.match(job, /run: node scripts\/ci-firefox-audio-clock\.mjs/u);
 		// The complete partition is enforced by playwright-config.test.js.
-		assert.match(job, /run: npm run test:browser:built -- --project=firefox --suite-shard=\$\{\{ matrix\.shard \}\}\/\d+ --workers=\$\{\{ steps\.browser-run-shape\.outputs\.workers \}\}/u);
+		assert.match(job, /run: npm run test:browser:built -- --project=firefox --suite-shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.build\.outputs\.firefoxCount \}\} --workers=\$\{\{ steps\.browser-run-shape\.outputs\.workers \}\}/u);
 	}
 	const action = await readFile(new URL('../.github/actions/verified-firefox/action.yml', import.meta.url), 'utf8');
 	assert.match(action, /run: node scripts\/ci-firefox-host-dependencies\.ts/u);

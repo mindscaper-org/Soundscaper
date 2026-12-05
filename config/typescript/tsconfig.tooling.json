@@ -34,6 +34,7 @@
 		"../../scripts/lib/qualified-node-*.ts",
 		"../../scripts/lightscaper-desktop-native-qualification-current-v1.ts",
 		"../../scripts/ci-browser-shard-policy.ts",
+		"../../scripts/quality-push-base.ts",
 		"../../scripts/ci-firefox-host-dependencies.ts",
 		"../../native/framescaper-media-host/build/windows-svt-pkg-config.ts",
 		"../../native/framescaper-media-host/build/windows-zlib-header.ts"

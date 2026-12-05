@@ -235,6 +235,7 @@
 			"id": "motionscaper",
 			"sourcePrefixes": [
 				"src/motionscaper/",
+				"src/common/editor/ui/motionscaper/",
 				"desktop/motionscaper-",
 				"native/motionscaper-"
 			],
@@ -346,6 +347,7 @@
 			]
 		},
 		{
+			"fallbackOrigins": true,
 			"files": [
 				"tests/browser/framescaper-*.spec.js",
 				"tests/browser/audio-editor-*video*.spec.js"
@@ -359,6 +361,7 @@
 			]
 		},
 		{
+			"fallbackOrigins": true,
 			"files": [
 				"tests/browser/*scape*.spec.js",
 				"tests/browser/*storage*.spec.js",
@@ -546,6 +549,49 @@
 				"soundscaper",
 				"framescaper",
 				"motionscaper"
+			]
+		},
+		{
+			"files": [
+				"tests/browser/accessibility-wcag-sweep.spec.js",
+				"tests/browser/audacity-download.spec.js",
+				"tests/browser/audio-editor-amplify-selection-intent.spec.ts",
+				"tests/browser/audio-editor-effect-dialog-loading.spec.ts",
+				"tests/browser/audio-editor-round6-parametric-eq-raster-peak.spec.ts",
+				"tests/browser/command-menu-test-helpers.spec.js",
+				"tests/browser/desktop-packaged-delivery-restart.spec.ts",
+				"tests/browser/desktop-packaged-web-vcr.spec.ts",
+				"tests/browser/editor-products.spec.js",
+				"tests/browser/editor-startup-progress.spec.js",
+				"tests/browser/guide-effect-settings.spec.js",
+				"tests/browser/handbook-macro-program-examples.spec.js",
+				"tests/browser/media-catalog-original-repair.spec.js",
+				"tests/browser/nyquist-get-effects.smoke.spec.js",
+				"tests/browser/offline-application-shell.spec.js",
+				"tests/browser/offline-ffmpeg-runtime-download.spec.js",
+				"tests/browser/privacy-policy-dialog.spec.js",
+				"tests/browser/service-worker-coverage.spec.js",
+				"tests/browser/website-style-isolation.spec.js"
+			],
+			"modules": [
+				"platform"
+			],
+			"products": [
+				"soundscaper",
+				"framescaper"
+			]
+		},
+		{
+			"files": [
+				"tests/browser/image-export-text-watermark.spec.js"
+			],
+			"modules": [
+				"lightscaper",
+				"framescaper"
+			],
+			"products": [
+				"lightscaper",
+				"framescaper"
 			]
 		}
 	]

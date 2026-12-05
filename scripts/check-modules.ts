@@ -103,12 +103,18 @@ async function execute(root: string, plan: RepositoryModulePlan): Promise<void> 
 
 export async function main(args: readonly string[]): Promise<void> {
 	const options = parseModuleCommandArguments(args, resolve(import.meta.dirname, '..'));
+	const event = process.env.GITHUB_EVENT_NAME;
+	const canFocus = event === 'pull_request' || (event === 'push' && ['refs/heads/main', 'refs/heads/next'].includes(process.env.GITHUB_REF ?? ''));
 	const plan = collectRepositoryModulePlan(options.root, { ...(options.base ? { base: options.base } : {}),
-		...(options.modules ? { modules: options.modules } : {}), full: options.ci && process.env.GITHUB_EVENT_NAME !== 'pull_request' });
+		...(options.modules ? { modules: options.modules } : {}), productChecks: options.ci, full: options.ci && (!canFocus || !options.base || options.base === 'full') });
 	if (options.output) {
 		const file = resolve(options.root, options.output);
 		mkdirSync(dirname(file), { recursive: true });
 		writeFileSync(file, JSON.stringify(plan, null, '\t') + '\n');
+	}
+	if (options.ci && process.env.GITHUB_OUTPUT) {
+		const { writeQualityJobOutputs } = await import('./quality-job-outputs.ts');
+		writeQualityJobOutputs(plan, process.env.GITHUB_OUTPUT, process.env.GITHUB_STEP_SUMMARY);
 	}
 	process.stdout.write(options.json ? JSON.stringify(plan, null, '\t') + '\n' : summary(plan) + '\n');
 	if (options.list || options.json || options.ci) return;

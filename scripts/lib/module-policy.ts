@@ -19,6 +19,7 @@ export interface ModuleRuntimeInput {
 }
 
 export interface ModuleBrowserTarget {
+	readonly fallbackOrigins?: boolean;
 	readonly files: readonly string[];
 	readonly modules: readonly string[];
 	readonly products: readonly string[];
@@ -103,10 +104,12 @@ export function parseModulePolicy(value: unknown): ModulePolicy {
 	});
 	const browserTests = (row.browserTests as unknown[] | undefined)?.map(value => {
 		const target = object(value, 'Browser target');
-		fields(target, ['files', 'modules', 'products'], 'browser target');
+		fields(target, ['files', 'modules', 'products', 'fallbackOrigins'], 'browser target');
+		if (target.fallbackOrigins !== undefined && typeof target.fallbackOrigins !== 'boolean') throw new TypeError('Invalid fallbackOrigins.');
 		const targetModules = strings(target.modules, 'browser target modules');
 		assertIds(targetModules);
-		return Object.freeze({ files: strings(target.files, 'browser target files', true), modules: targetModules, products: strings(target.products, 'browser target products') });
+		return Object.freeze({ ...(target.fallbackOrigins === true ? { fallbackOrigins: true } : {}),
+			files: strings(target.files, 'browser target files', true), modules: targetModules, products: strings(target.products, 'browser target products') });
 	});
 	return Object.freeze({ schemaVersion: 1, modules, globalInputs: strings(row.globalInputs ?? [], 'globalInputs', true),
 		...(runtimeInputs === undefined ? {} : { runtimeInputs: Object.freeze(runtimeInputs) }),
@@ -118,6 +121,7 @@ export function matchesModulePattern(file: string, pattern: string): boolean {
 	file = normalizeModulePath(file);
 	pattern = normalizeModulePath(pattern);
 	if (pattern.endsWith('/')) return file.startsWith(pattern);
+	if (!pattern.includes('*')) return file === pattern;
 	const escaped = pattern.replace(/[.+?^${}()|[\]\\]/gu, '\\$&').replace(/\*\*\//gu, '\u0000').replace(/\*\*/gu, '\u0001').replace(/\*/gu, '[^/]*')
 		.replaceAll('\u0000', '(?:.*/)?').replaceAll('\u0001', '.*');
 	return new RegExp(`^${escaped}$`, 'u').test(file);

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { fullQualityMatrices } from './helpers/full-quality-matrices.ts';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -105,10 +106,7 @@ test('quality starts browser and Node checks after build and keeps static checks
 			`coverage must wait for ${jobName} before reporting the union`);
 	}
 	const deploy = extractJob(workflow, 'deploy');
-	for (const jobName of ['coverage', 'browser', 'firefox', 'native-platform-compile']) {
-		assert.match(deploy, new RegExp(`^\\s+needs: \\[[^\\]\\n]*\\b${jobName}\\b[^\\]\\n]*\\]$`, 'mu'),
-			`deployment must wait for ${jobName}`);
-	}
+	assert.match(deploy, /^\s+needs: coverage$/mu, 'deployment must wait for the aggregate of every planned check');
 });
 
 test('quality gives both architecture ratchets the same event base revision', async () => {
@@ -147,9 +145,9 @@ for (const [workflowName, { staticJobs, buildJob, historyJobs, coverageGate }] o
 
 	test(`${workflowName} balances module suites across Node execution slots with coverage collected only for its union gate`, async () => {
 		const workflow = await readWorkflow(workflowName);
-		const tests = extractJob(workflow, 'tests');
+		const tests = extractJob(fullQualityMatrices(workflow), 'tests');
 
-		for (const shard of NODE_TEST_SHARD_IDS) {
+		for (const shard of coverageGate ? NODE_TEST_SHARD_IDS.slice(0, 5) : NODE_TEST_SHARD_IDS) {
 			assert.ok(tests.includes(shard), `the test matrix must name the ${shard} shard`);
 		}
 		if (coverageGate) {

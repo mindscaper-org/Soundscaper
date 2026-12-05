@@ -32,12 +32,12 @@ execute a plan that requires full suites.
 The module manifest, dependency rules and inherited coverage requirements are
 described in [architecture](docs/architecture/overview.md#shared-module-ownership)
 and [testing](docs/development/testing.md#module-and-affected-checks).
-PR CI consumes the same affected plan within its existing job slots. Main and
-release checks retain the complete gate. Module unit suites and explicit
-integration suites are balanced across five execution slots. The artifact IDs
-`common-1`, `common-2`, `framescaper`, `soundscaper` and `lightscaper` remain
-stable; slot names do not determine test ownership. Complete coverage is checked over the required
-union, never per execution slot.
+Quality plans direct pushes to `main` and `next` against a verified ancestor.
+Product-owned renderer changes run the affected owner and integration suites.
+The Build summary records the comparison SHA, selected sites and test counts.
+CI balances the selected Node tests across up to five slots and checks coverage
+over their union with the planned Chromium profiles. Nightly, manual and release
+runs retain the complete gate.
 
 Inspect or run the Node portion of a module, including its integration consumers:
 

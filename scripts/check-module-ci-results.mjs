@@ -4,16 +4,27 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** Required checks must not become green because a failed dependency skipped work. */
-export function assertModuleCIResults(results) {
+/**
+ * @param {Record<string, {result?: string}>} results
+ * @param {Pick<ReturnType<typeof import('./lib/quality-execution.ts').qualityExecution>, 'node'|'browser'|'firefox'|'native'|'gpu'>} [run]
+ */
+export function assertModuleCIResults(results, run) {
 	if (!results || typeof results !== 'object' || Array.isArray(results) || Object.keys(results).length === 0) {
 		throw new Error('The Quality aggregate requires explicit prerequisite results.');
 	}
 	for (const id of ['build', 'tests', 'native-platform-compile', 'browser', 'firefox', 'browser-lightscaper-gpu', 'lint', 'typecheck', 'audits']) {
-		if (results[id]?.result !== 'success') throw new Error(`Required Quality job ${id} did not succeed (${results[id]?.result ?? 'missing'}).`);
+		const planned = !run || ({
+			tests: run.node.length > 0, browser: run.browser.length > 0, firefox: run.firefox.length > 0,
+			'native-platform-compile': run.native, 'browser-lightscaper-gpu': run.gpu,
+		}[id] ?? true);
+		const expected = planned ? 'success' : 'skipped';
+		if (results[id]?.result !== expected) throw new Error(`Quality job ${id} expected ${expected}, received ${results[id]?.result ?? 'missing'}.`);
 	}
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-	assertModuleCIResults(JSON.parse(process.env.SCAPE_QUALITY_RESULTS ?? 'null'));
+	const { readModuleExecutionPlan } = await import('./lib/check-module-repository.ts');
+	const { qualityExecution } = await import('./lib/quality-execution.ts');
+	const run = qualityExecution(readModuleExecutionPlan(process.cwd(), process.env.SCAPE_MODULE_PLAN));
+	assertModuleCIResults(JSON.parse(process.env.SCAPE_QUALITY_RESULTS ?? 'null'), run);
 }

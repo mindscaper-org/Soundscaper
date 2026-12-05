@@ -3,7 +3,11 @@
 import { buildModuleGraph, forwardModuleClosure, reverseModuleClosure, type ModuleDependencyGraph, type ModuleSnapshot, type ModuleSpecifierResolver } from './module-dependency-graph.ts';
 import { matchesModulePattern, normalizeModulePath, ownerOfModulePath, type ModulePolicy } from './module-policy.ts';
 
+import { productQualityPlan } from './product-quality-plan.ts';
+
 export interface ModuleTestPlanOptions {
+	readonly productChecks?: boolean;
+	readonly unownedNodeTests?: ReadonlySet<string>;
 	readonly policy: ModulePolicy;
 	readonly current: ModuleSnapshot;
 	readonly base?: ModuleSnapshot;
@@ -17,6 +21,7 @@ export interface ModuleTestPlanOptions {
 
 export interface ModuleTestPlan {
 	readonly mode: 'focused' | 'full';
+	readonly productGate?: true;
 	readonly modules: readonly string[];
 	readonly nodeTests: readonly string[];
 	readonly browserTests: readonly string[];
@@ -42,6 +47,10 @@ export function planModuleTests(options: ModuleTestPlanOptions): ModuleTestPlan 
 	// Explicit module targets need no dependency inference: every declared test
 	// runs, including tests whose implementation launches another runtime.
 	const graphs = explicit ? [] : [buildModuleGraph(options.current, graphOptions), ...(options.base ? [buildModuleGraph(options.base, graphOptions)] : [])];
+	if (options.productChecks && !explicit) {
+		const productPlan = productQualityPlan(options, graphs);
+		if (productPlan) return productPlan;
+	}
 	const testInventory = new Set([...nodeTests, ...browserTests,
 		...[...options.current.keys(), ...options.base?.keys() ?? []].filter(file => /^tests\/.*\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/u.test(file)),
 	]);

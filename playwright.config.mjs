@@ -1,4 +1,5 @@
 // @ts-check
+import { MOTION_LINK_SPECS } from './scripts/lib/motion-link-browser-specs.mjs';
 import { defineConfig, devices } from '@playwright/test';
 import { resolve } from 'node:path';
 import { browserSuiteTestMatch } from './scripts/lib/module-browser-suites.ts';
@@ -22,7 +23,7 @@ process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS = JSON.stringify(Object.fromEntries
 
 export default defineConfig({
 	testDir: './tests/browser',
-	testIgnore: ['handbook/**', 'dual-origin/**', 'audiocity/**', '**/motionscaper-linked-editors.spec.ts', '**/motionscaper-linked-native-menu.spec.ts', '**/motionscaper-linked-mixed-preview.spec.ts', '**/motionscaper-successor-native-cleanup.spec.ts', '**/motionscaper-successor-shell.spec.ts', '**/motionscaper-successor-opaque-archive.spec.ts'],
+	testIgnore: ['handbook/**', 'dual-origin/**', 'audiocity/**', ...MOTION_LINK_SPECS.map(file => `**/${file}`)],
 	...(suiteTestMatch ? { testMatch: suiteTestMatch } : {}),
 	...(!suiteTestMatch && modulePlan?.mode === 'focused' ? { testMatch: modulePlan.browserTests.map(file => resolve(import.meta.dirname, file).replaceAll('\\', '/')) } : {}),
 	timeout: 30000,

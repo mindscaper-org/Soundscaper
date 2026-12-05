@@ -42,10 +42,10 @@ test('neutral imaging changes select declared photo integration alongside Frame 
 	assert.ok(plan.products.includes('lightscaper'));
 });
 
-test('photo-owned changes retain the complete coverage union until independently qualified', () => {
+test('the legacy module gate for photo-owned changes retains the complete product union', () => {
 	const plan = planModuleTests({ policy, current, changedPaths: ['src/lightscaper/catalog/photo-document.ts'],
 		nodeTests: [photoTest], browserTests: [photoBrowser] });
 	assert.equal(plan.mode, 'full');
 	assert.ok(plan.reasons.includes('Module lightscaper still requires the complete coverage union.'));
-	assert.deepEqual(plan.products, ['framescaper', 'lightscaper', 'soundscaper']);
+	assert.deepEqual(plan.products, ['framescaper', 'lightscaper', 'motionscaper', 'soundscaper']);
 });

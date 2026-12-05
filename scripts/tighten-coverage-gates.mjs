@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,7 +16,8 @@ import {
 	analyzeCoverageSummary,
 	formatCoverageScopes,
 } from './lib/coverage-gates.mjs';
-import { NODE_TEST_SHARD_IDS } from './lib/node-test-shards.mjs';
+import { requireCoverageProfiles } from './lib/quality-coverage-profiles.ts';
+import { readModuleExecutionPlan } from './lib/check-module-repository.ts';
 
 /**
  * Raise the committed coverage floors to the coverage the shards just recorded.
@@ -31,7 +32,9 @@ function main(argv) {
 	if (argv.length > 1) throw new RangeError(`Unknown coverage tighten arguments: ${argv.slice(1).join(' ')}`);
 	const repositoryRoot = resolve(import.meta.dirname, '..');
 	const shardDirectory = argv[0] ?? 'coverage/shards';
-	assertShardProfilesRecorded(repositoryRoot, shardDirectory);
+	const plan = process.env.SCAPE_MODULE_PLAN ? readModuleExecutionPlan(repositoryRoot, process.env.SCAPE_MODULE_PLAN) : null;
+	if (plan?.mode === 'focused') throw new Error('Tightening repository coverage floors requires a complete Quality run.');
+	requireCoverageProfiles(resolve(repositoryRoot, shardDirectory), plan);
 
 	const summary = reportCoverageSummary(repositoryRoot, shardDirectory);
 	const analysis = analyzeCoverageSummary(summary, repositoryRoot);
@@ -52,27 +55,6 @@ function main(argv) {
 	writeFileSync(configurationPath, `${JSON.stringify(tightened, null, '\t')}\n`);
 	console.log(`Tightened ${changes.length} coverage floor(s) against ${shardDirectory}:`);
 	for (const change of changes) console.log(`  ${describeCoverageFloorChange(change)}`);
-}
-
-/**
- * A shard that never handed its profile over reads as a catastrophic
- * regression to the gate; to the ratchet it would read as coverage nobody has,
- * so say plainly which artifact is missing before any floor moves.
- *
- * @param {string} repositoryRoot
- * @param {string} shardDirectory
- */
-function assertShardProfilesRecorded(repositoryRoot, shardDirectory) {
-	const missing = NODE_TEST_SHARD_IDS.filter((shard) => {
-		const file = resolve(repositoryRoot, shardDirectory, `${shard}.json`);
-		return !existsSync(file) || statSync(file).size === 0;
-	});
-	if (missing.length > 0) {
-		throw new Error(
-			`${shardDirectory} is missing usable coverage for: ${missing.join(', ')}. `
-			+ 'Every test shard must record its compacted profile before the floors can follow the measurement up.',
-		);
-	}
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

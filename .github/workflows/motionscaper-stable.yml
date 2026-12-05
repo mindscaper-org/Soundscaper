@@ -33,7 +33,7 @@ jobs:
   # Its main-branch-only deployment condition is false for this own stable tag.
   quality:
     needs: admit
-    permissions: { contents: read, packages: read }
+    permissions: { contents: read, packages: read, actions: read }
     uses: ./.github/workflows/quality.yml
 
   package:

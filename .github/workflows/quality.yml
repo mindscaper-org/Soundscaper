@@ -7,11 +7,13 @@ on:
       - 'docs/**'
       - 'tests/browser/handbook/**'
   push:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'handbook/**'
       - 'docs/**'
       - 'tests/browser/handbook/**'
+  schedule:
+    - cron: '17 2 * * *'
   workflow_dispatch:
     inputs:
       deploy_translations:
@@ -35,11 +37,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Four independent static checks, six Node shards, the three native legs,
-  # three shards each for Chromium/WebKit, four for Firefox and one GPU proof
-  # schedule 26 jobs in total and occupy at most 20 runner slots.
+  # Five Node slots, three native targets, ten browser slots and one GPU job
+  # can overlap. Smaller selections allocate fewer slots.
   build:
     name: Build
+    permissions:
+      contents: read
+      packages: read
+      actions: read
+    outputs:
+      node: ${{ steps.execution.outputs.node }}
+      browser: ${{ steps.execution.outputs.browser }}
+      browserCount: ${{ steps.execution.outputs.browserCount }}
+      firefox: ${{ steps.execution.outputs.firefox }}
+      firefoxCount: ${{ steps.execution.outputs.firefoxCount }}
+      native: ${{ steps.execution.outputs.native }}
+      gpu: ${{ steps.execution.outputs.gpu }}
+      links: ${{ steps.execution.outputs.links }}
+      dualOrigin: ${{ steps.execution.outputs.dualOrigin }}
+      sites: ${{ steps.execution.outputs.sites }}
+      products: ${{ steps.execution.outputs.products }}
+      profiles: ${{ steps.execution.outputs.profiles }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -69,10 +87,19 @@ jobs:
         with:
           scope: ubuntu-24.04
 
+      - name: Find the verified Quality baseline for this push
+        id: baseline
+        if: github.event_name == 'push' && github.ref_type == 'branch' && !github.event.forced
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCAPE_PUSH_BEFORE: ${{ github.event.before }}
+        run: node scripts/quality-push-base.ts
+
       - name: Plan affected module checks
+        id: execution
         run: npm run check:affected -- --ci --base="$SCAPE_MODULE_BASE" --list --output=.wrangler/module-plan.json
         env:
-          SCAPE_MODULE_BASE: ${{ github.event.pull_request.base.sha || github.sha }}
+          SCAPE_MODULE_BASE: ${{ github.event.pull_request.base.sha || steps.baseline.outputs.base || 'full' }}
 
       - name: Upload the revision-bound module plan
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -84,6 +111,7 @@ jobs:
           retention-days: 1
 
       - name: Build the site
+        if: contains(fromJSON(steps.execution.outputs.sites), 'soundscaper')
         run: npm run build
         env:
           NODE_OPTIONS: --max-old-space-size=8192
@@ -96,6 +124,7 @@ jobs:
           SCAPE_BUILD_SOURCE_MAPS: '1'
 
       - name: Measure the built transfer documents against the build just made
+        if: contains(fromJSON(steps.execution.outputs.sites), 'soundscaper')
         # The `tests` shards below never build, so the three assertions in this
         # file that read `dist/` skipped in every CI run - and they are the only
         # ones that can see the edge that matters: rolldown injects
@@ -110,19 +139,25 @@ jobs:
           SOUNDSCAPER_TRANSFER_BUILD_REQUIRED: '1'
 
       - name: Build and verify the Framescaper browser site
+        if: contains(fromJSON(steps.execution.outputs.sites), 'framescaper')
         run: npm run build:browser:framescaper
 
       - name: Build and verify the Lightscaper browser site
+        if: contains(fromJSON(steps.execution.outputs.sites), 'lightscaper')
         run: npm run build:browser:lightscaper
 
       - name: Build and verify the Motionscaper browser site
+        if: contains(fromJSON(steps.execution.outputs.sites), 'motionscaper')
         run: npm run build:browser:motionscaper
       - name: Prepare and verify the ordinary Soundscaper browser site once
+        if: steps.execution.outputs.sites != '[]'
         run: npm run prepare:browser:products
         env:
           SCAPE_BROWSER_COVERAGE: '1'
+          SCAPE_BROWSER_PRODUCTS: ${{ steps.execution.outputs.products }}
 
       - name: Upload the prepared Soundscaper browser site
+        if: contains(fromJSON(steps.execution.outputs.sites), 'soundscaper')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: verified-soundscaper-browser-site-build
@@ -132,6 +167,7 @@ jobs:
           retention-days: 1
 
       - name: Upload the verified Framescaper website build
+        if: contains(fromJSON(steps.execution.outputs.sites), 'framescaper')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: verified-framescaper-site-build
@@ -141,6 +177,7 @@ jobs:
           retention-days: 1
 
       - name: Upload the verified Lightscaper website build
+        if: contains(fromJSON(steps.execution.outputs.sites), 'lightscaper')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: verified-lightscaper-site-build
@@ -150,6 +187,7 @@ jobs:
           retention-days: 1
 
       - name: Upload the verified Motionscaper website build
+        if: contains(fromJSON(steps.execution.outputs.sites), 'motionscaper')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: verified-motionscaper-site-build
@@ -159,6 +197,7 @@ jobs:
           retention-days: 1
 
       - name: Upload the website build's source maps
+        if: contains(fromJSON(steps.execution.outputs.sites), 'soundscaper')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: verified-site-source-maps
@@ -167,6 +206,7 @@ jobs:
           retention-days: 1
 
       - name: Upload the Framescaper website build's source maps
+        if: contains(fromJSON(steps.execution.outputs.sites), 'framescaper')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: verified-framescaper-site-source-maps
@@ -175,6 +215,7 @@ jobs:
           retention-days: 1
 
       - name: Upload the Lightscaper website build's source maps
+        if: contains(fromJSON(steps.execution.outputs.sites), 'lightscaper')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: verified-lightscaper-site-source-maps
@@ -182,6 +223,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Upload the Motionscaper website build's source maps
+        if: contains(fromJSON(steps.execution.outputs.sites), 'motionscaper')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: verified-motionscaper-site-source-maps
@@ -189,6 +231,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Prepare one fresh desktop test runtime for consuming suites
+        if: steps.execution.outputs.node != '[]'
         uses: ./.github/actions/prepare-desktop-runtime-test-fixture
 
   lint:
@@ -321,6 +364,7 @@ jobs:
   native-platform-compile:
     name: Native compile / ${{ matrix.target.platform }} / ${{ matrix.target.arch }}
     needs: [build, lint, typecheck, audits]
+    if: needs.build.outputs.native == 'true'
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -411,17 +455,17 @@ jobs:
           --target milestone5-native-isolation-launcher
 
   tests:
+    if: needs.build.outputs.node != '[]'
     name: Tests / ${{ matrix.shard }}
     needs: build
     strategy:
       fail-fast: false
-      # Module and integration suite batches are balanced across five slots.
-      # Keep the artifact IDs stable; these names no longer assign product ownership.
-      # Coverage is checked only after all five slots upload their profiles.
+      # Balanced slots and their required coverage artifacts come from the same plan.
       matrix:
-        shard: [common-1, common-2, framescaper, soundscaper, lightscaper, motionscaper]
+        shard: ${{ fromJSON(needs.build.outputs.node) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Five full-run slots retain the former six slots’ aggregate test allowance.
+    timeout-minutes: 54
     env:
       SCAPE_MODULE_PLAN: .wrangler/module-plan.json
     steps:
@@ -619,6 +663,7 @@ jobs:
           SCAPE_QUALITY_RESULTS: ${{ toJSON(needs) }}
 
       - name: Download every shard's coverage
+        if: needs.build.outputs.profiles != '[]'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: coverage-shard-*
@@ -644,7 +689,8 @@ jobs:
           retention-days: 7
 
   browser:
-    name: Browser / ${{ matrix.project }} ${{ matrix.shard }}/3
+    if: needs.build.outputs.browser != '[]'
+    name: Browser / ${{ matrix.project }} ${{ matrix.shard }}/${{ needs.build.outputs.browserCount }}
     needs: build
     strategy:
       fail-fast: false
@@ -652,7 +698,7 @@ jobs:
       # Each receives four former one-hour allocations; test bounds stay intact.
       matrix:
         project: [chromium, webkit]
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(needs.build.outputs.browser) }}
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
@@ -662,6 +708,7 @@ jobs:
     env:
       SCAPE_MODULE_PLAN: .wrangler/module-plan.json
       SCAPE_BROWSER_PRODUCTS_PREPARED: '1'
+      SCAPE_BROWSER_PRODUCTS: ${{ needs.build.outputs.products }}
     steps:
       - name: Check out source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -704,26 +751,71 @@ jobs:
 
       # Playwright --list evaluates spec imports that read production assets.
       - name: Download the verified website build
+        if: contains(fromJSON(needs.build.outputs.sites), 'soundscaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: verified-soundscaper-browser-site-build
           path: .wrangler/browser-products/soundscaper
 
       - name: Download the verified Framescaper website build
+        if: contains(fromJSON(needs.build.outputs.sites), 'framescaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: verified-framescaper-site-build
           path: .wrangler/browser-products/framescaper
 
       - name: Download the verified Lightscaper website build
+        if: contains(fromJSON(needs.build.outputs.sites), 'lightscaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: verified-lightscaper-site-build
           path: .wrangler/browser-products/lightscaper
 
+      - name: Download the verified Motionscaper website build
+        if: contains(fromJSON(needs.build.outputs.sites), 'motionscaper')
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: verified-motionscaper-site-build
+          path: .wrangler/browser-products/motionscaper
+
+      # Beside each site rather than inside it: the sites are digest-verified
+      # file by file, so nothing may be added within them. Every engine authenticates
+      # served bytes; Chromium additionally authenticates and consumes the
+      # sibling maps for coverage. Motion offline rehosting authenticates and
+      # copies its recorded maps in every engine.
+      - name: Download the website build's source maps
+        if: matrix.project == 'chromium' && contains(fromJSON(needs.build.outputs.sites), 'soundscaper')
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: verified-site-source-maps
+          path: .wrangler/browser-products/soundscaper-source-maps
+
+      - name: Download the Framescaper website build's source maps
+        if: matrix.project == 'chromium' && contains(fromJSON(needs.build.outputs.sites), 'framescaper')
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: verified-framescaper-site-source-maps
+          path: .wrangler/browser-products/framescaper-source-maps
+
+      - name: Download the Lightscaper website build's source maps
+        if: matrix.project == 'chromium' && contains(fromJSON(needs.build.outputs.sites), 'lightscaper')
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: verified-lightscaper-site-source-maps
+          path: .wrangler/browser-products/lightscaper-source-maps
+
+      - name: Download the Motionscaper website build's source maps
+        if: contains(fromJSON(needs.build.outputs.sites), 'motionscaper')
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: verified-motionscaper-site-source-maps
+          path: .wrangler/browser-products/motionscaper-source-maps
+
+
+
       - name: Resolve the selected test prerequisites
         id: test-prerequisites
-        run: node scripts/ci-test-prerequisites.mjs --project=${{ matrix.project }} --shard=${{ matrix.shard }}/3 >> "$GITHUB_OUTPUT"
+        run: node scripts/ci-test-prerequisites.mjs --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ needs.build.outputs.browserCount }} >> "$GITHUB_OUTPUT"
 
       - name: Set up the interchange reference Python
         if: steps.test-prerequisites.outputs.interchange == 'true'
@@ -752,57 +844,17 @@ jobs:
         timeout-minutes: 2
         run: node scripts/provision-lightscaper-raw-fixtures.mjs
 
-      - name: Download the verified Motionscaper website build
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: verified-motionscaper-site-build
-          path: .wrangler/browser-products/motionscaper
-
-      # Beside each site rather than inside it: the sites are digest-verified
-      # file by file, so nothing may be added within them. Every engine authenticates
-      # served bytes; Chromium additionally authenticates and consumes the
-      # sibling maps for coverage. Motion offline rehosting authenticates and
-      # copies its recorded maps in every engine.
-      - name: Download the website build's source maps
-        if: matrix.project == 'chromium'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: verified-site-source-maps
-          path: .wrangler/browser-products/soundscaper-source-maps
-
-      - name: Download the Framescaper website build's source maps
-        if: matrix.project == 'chromium'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: verified-framescaper-site-source-maps
-          path: .wrangler/browser-products/framescaper-source-maps
-
-      - name: Download the Lightscaper website build's source maps
-        if: matrix.project == 'chromium'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: verified-lightscaper-site-source-maps
-          path: .wrangler/browser-products/lightscaper-source-maps
-
-      - name: Download the Motionscaper website build's source maps
-        if: matrix.project == 'chromium'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: verified-motionscaper-site-source-maps
-          path: .wrangler/browser-products/motionscaper-source-maps
-
-
       - name: Collect browser shard run shape
         id: browser-run-shape
         run: |
-          node --import tsx scripts/run-module-browser-tests.ts --config=playwright.config.mjs --project=${{ matrix.project }} --suite-shard=${{ matrix.shard }}/3 --workers=${{ matrix.project == 'webkit' && 1 || 2 }} --retries=1 --list --reporter=json > "$RUNNER_TEMP/browser-shard-collection.json"
-          node scripts/ci-browser-shard-policy.ts "$RUNNER_TEMP/browser-shard-collection.json" "${{ matrix.project }}" "${{ matrix.shard }}/3" "${{ matrix.project == 'webkit' && 1 || 2 }}" >> "$GITHUB_OUTPUT"
+          node --import tsx scripts/run-module-browser-tests.ts --config=playwright.config.mjs --project=${{ matrix.project }} --suite-shard=${{ matrix.shard }}/${{ needs.build.outputs.browserCount }} --workers=${{ matrix.project == 'webkit' && 1 || 2 }} --retries=1 --list --reporter=json > "$RUNNER_TEMP/browser-shard-collection.json"
+          node scripts/ci-browser-shard-policy.ts "$RUNNER_TEMP/browser-shard-collection.json" "${{ matrix.project }}" "${{ matrix.shard }}/${{ needs.build.outputs.browserCount }}" "${{ matrix.project == 'webkit' && 1 || 2 }}" >> "$GITHUB_OUTPUT"
         env:
           SCAPE_BROWSER_COVERAGE: ${{ matrix.project == 'chromium' && '1' || '' }}
 
       - name: Run browser workflows against the existing build
         timeout-minutes: 240
-        run: npm run test:browser:built -- --project=${{ matrix.project }} --suite-shard=${{ matrix.shard }}/3 --workers=${{ steps.browser-run-shape.outputs.workers }} --retries=${{ steps.browser-run-shape.outputs.retries }}
+        run: npm run test:browser:built -- --project=${{ matrix.project }} --suite-shard=${{ matrix.shard }}/${{ needs.build.outputs.browserCount }} --workers=${{ steps.browser-run-shape.outputs.workers }} --retries=${{ steps.browser-run-shape.outputs.retries }}
         env:
           # Chromium is the only engine whose V8 coverage Playwright can read, so
           # it is the only one that records. Every other project runs exactly as
@@ -810,11 +862,11 @@ jobs:
           SCAPE_BROWSER_COVERAGE: ${{ matrix.project == 'chromium' && '1' || '' }}
 
       - name: Run the reciprocal-origin editable-copy workflow
-        if: matrix.project == 'chromium' && matrix.shard == 1
+        if: matrix.project == 'chromium' && matrix.shard == 1 && needs.build.outputs.dualOrigin == 'true'
         run: npm run test:browser:dual-origin
 
       - name: Run saved composition links between real editors
-        if: matrix.project == 'chromium' && matrix.shard == 1
+        if: matrix.project == 'chromium' && matrix.shard == 1 && needs.build.outputs.links == 'true'
         run: npm run test:browser:motion-links
         env:
           SCAPE_BROWSER_COVERAGE: '1'
@@ -851,6 +903,7 @@ jobs:
   # A finite native-Float32 corpus, isolated from ordinary host GPU capability.
   # This does not claim completion of the remaining Develop GPU families.
   browser-lightscaper-gpu:
+    if: needs.build.outputs.gpu == 'true'
     name: Browser / Lightscaper software GPU
     needs: build
     runs-on: ubuntu-24.04
@@ -948,13 +1001,14 @@ jobs:
           retention-days: 7
 
   firefox:
-    name: Browser / firefox ${{ matrix.shard }}/4
+    if: needs.build.outputs.firefox != '[]'
+    name: Browser / firefox ${{ matrix.shard }}/${{ needs.build.outputs.firefoxCount }}
     needs: build
     strategy:
       fail-fast: false
       # Four shards retain the full suite and its live single-worker audio clock.
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(needs.build.outputs.firefox) }}
     runs-on: ubuntu-24.04
     # Run 40315820118 spent 28 minutes installing Firefox and PulseAudio.
     # Keep setup separate from the three-hour consolidated test deadline.
@@ -964,6 +1018,7 @@ jobs:
     env:
       SCAPE_MODULE_PLAN: .wrangler/module-plan.json
       SCAPE_BROWSER_PRODUCTS_PREPARED: '1'
+      SCAPE_BROWSER_PRODUCTS: ${{ needs.build.outputs.products }}
       # A private X11 display gives each worker WebGL2 and independent keyboard focus.
       SCAPE_FIREFOX_XVFB: '1'
       LIBGL_ALWAYS_SOFTWARE: '1'
@@ -1022,32 +1077,43 @@ jobs:
 
       # Playwright --list evaluates spec imports that read production assets.
       - name: Download the verified website build
+        if: contains(fromJSON(needs.build.outputs.sites), 'soundscaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: verified-soundscaper-browser-site-build
           path: .wrangler/browser-products/soundscaper
 
       - name: Download the verified Framescaper website build
+        if: contains(fromJSON(needs.build.outputs.sites), 'framescaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: verified-framescaper-site-build
           path: .wrangler/browser-products/framescaper
 
       - name: Download the verified Lightscaper website build
+        if: contains(fromJSON(needs.build.outputs.sites), 'lightscaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: verified-lightscaper-site-build
           path: .wrangler/browser-products/lightscaper
 
       - name: Download the verified Motionscaper website build
+        if: contains(fromJSON(needs.build.outputs.sites), 'motionscaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: verified-motionscaper-site-build
           path: .wrangler/browser-products/motionscaper
 
+      - name: Download the Motionscaper website build's source maps
+        if: contains(fromJSON(needs.build.outputs.sites), 'motionscaper')
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: verified-motionscaper-site-source-maps
+          path: .wrangler/browser-products/motionscaper-source-maps
+
       - name: Resolve the selected test prerequisites
         id: test-prerequisites
-        run: node scripts/ci-test-prerequisites.mjs --project=firefox --shard=${{ matrix.shard }}/4 >> "$GITHUB_OUTPUT"
+        run: node scripts/ci-test-prerequisites.mjs --project=firefox --shard=${{ matrix.shard }}/${{ needs.build.outputs.firefoxCount }} >> "$GITHUB_OUTPUT"
 
       - name: Set up the interchange reference Python
         if: steps.test-prerequisites.outputs.interchange == 'true'
@@ -1079,15 +1145,15 @@ jobs:
       - name: Collect Firefox shard run shape
         id: browser-run-shape
         run: |
-          node --import tsx scripts/run-module-browser-tests.ts --config=playwright.config.mjs --project=firefox --suite-shard=${{ matrix.shard }}/4 --workers=1 --retries=1 --list --reporter=json > "$RUNNER_TEMP/browser-shard-collection.json"
-          node scripts/ci-browser-shard-policy.ts "$RUNNER_TEMP/browser-shard-collection.json" firefox "${{ matrix.shard }}/4" 1 >> "$GITHUB_OUTPUT"
+          node --import tsx scripts/run-module-browser-tests.ts --config=playwright.config.mjs --project=firefox --suite-shard=${{ matrix.shard }}/${{ needs.build.outputs.firefoxCount }} --workers=1 --retries=1 --list --reporter=json > "$RUNNER_TEMP/browser-shard-collection.json"
+          node scripts/ci-browser-shard-policy.ts "$RUNNER_TEMP/browser-shard-collection.json" firefox "${{ matrix.shard }}/${{ needs.build.outputs.firefoxCount }}" 1 >> "$GITHUB_OUTPUT"
 
       - name: Run Firefox workflows against the existing build
         timeout-minutes: 180
         # A second Firefox content process can starve the live AudioContext even
         # after the PulseAudio clock probe passes. The four shard runners still
         # keep the suite parallel without competing for one runner's audio clock.
-        run: npm run test:browser:built -- --project=firefox --suite-shard=${{ matrix.shard }}/4 --workers=${{ steps.browser-run-shape.outputs.workers }} --retries=${{ steps.browser-run-shape.outputs.retries }}
+        run: npm run test:browser:built -- --project=firefox --suite-shard=${{ matrix.shard }}/${{ needs.build.outputs.firefoxCount }} --workers=${{ steps.browser-run-shape.outputs.workers }} --retries=${{ steps.browser-run-shape.outputs.retries }}
 
       - name: Upload Firefox diagnostics
         if: always()
@@ -1108,11 +1174,11 @@ jobs:
     # the browser matrices are the proof the built site actually runs.
     # Cloudflare's own git integration builds on push with no knowledge of any
     # of this, so it must be turned off in both projects or it will race us.
-    needs: [coverage, browser, firefox, native-platform-compile]
+    needs: coverage
     # Dispatch is authenticated by repository write access; publication additionally
     # requires explicit opt-in and the exact commit that all of these gates checked.
     if: >-
-      github.ref == 'refs/heads/main' &&
+      !cancelled() && needs.coverage.result == 'success' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.deploy_translations == true &&
       inputs.translation_sync_sha == github.sha))

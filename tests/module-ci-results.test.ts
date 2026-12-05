@@ -17,3 +17,12 @@ test('Quality aggregate rejects failed, skipped, cancelled, and missing prerequi
 	const { firefox: _firefox, ...missing } = completed;
 	assert.throws(() => assertModuleCIResults(missing), /firefox/u);
 });
+
+test('only jobs deliberately excluded by this revision’s plan may be skipped', () => {
+	const run = { node: ['common-1'], browser: [1], firefox: [1], gpu: false, native: false };
+	const complete = Object.fromEntries(['build', 'tests', 'browser', 'firefox', 'lint', 'typecheck', 'audits'].map(id => [id, { result: 'success' }]));
+	const results = { ...complete, 'native-platform-compile': { result: 'skipped' }, 'browser-lightscaper-gpu': { result: 'skipped' } };
+	assert.doesNotThrow(() => assertModuleCIResults(results, run));
+	assert.throws(() => assertModuleCIResults({ ...results, tests: { result: 'skipped' } }, run), /tests/u);
+	assert.throws(() => assertModuleCIResults({ ...results, 'native-platform-compile': { result: 'failure' } }, run), /native/u);
+});

@@ -247,7 +247,8 @@ test('pull-request quality compiles every supported Windows and macOS native tar
 	assert.equal(jobs.coverage.if, 'always()', 'the aggregate must observe native failures even after dependencies fail');
 	assert.ok(jobs.coverage.steps.some(({ run }) => run === 'node scripts/check-module-ci-results.mjs'),
 		'the always-running aggregate must reject failed native prerequisites');
-	assertJobDependencies(jobs.deploy, ['native-platform-compile']);
+	assertJobDependencies(jobs.deploy, ['coverage']);
+	assert.equal(jobs['native-platform-compile'].if, "needs.build.outputs.native == 'true'");
 });
 
 test('the macOS SDK alias resolves to the versioned directory it names', async (context) => {

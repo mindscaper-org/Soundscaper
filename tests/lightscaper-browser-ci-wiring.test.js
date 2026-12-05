@@ -59,8 +59,8 @@ test('ordinary browser CI executes the exact collected shard with its required r
 	assert.match(extractJob(source, 'browser'), /^ {4}timeout-minutes: 240$/mu,
 		'consolidated Chromium and WebKit shards retain four former one-hour allocations');
 	for (const [jobName, collectName, runName, project, shard, normalWorkers] of [
-		['browser', 'Collect browser shard run shape', 'Run browser workflows against the existing build', '${{ matrix.project }}', '${{ matrix.shard }}/3', "${{ matrix.project == 'webkit' && 1 || 2 }}"],
-		['firefox', 'Collect Firefox shard run shape', 'Run Firefox workflows against the existing build', 'firefox', '${{ matrix.shard }}/4', '1'],
+		['browser', 'Collect browser shard run shape', 'Run browser workflows against the existing build', '${{ matrix.project }}', '${{ matrix.shard }}/${{ needs.build.outputs.browserCount }}', "${{ matrix.project == 'webkit' && 1 || 2 }}"],
+		['firefox', 'Collect Firefox shard run shape', 'Run Firefox workflows against the existing build', 'firefox', '${{ matrix.shard }}/${{ needs.build.outputs.firefoxCount }}', '1'],
 	]) {
 		const job = extractJob(source, jobName), collect = step(job, collectName), run = step(job, runName);
 		const prerequisites = step(job, 'Resolve the selected test prerequisites');

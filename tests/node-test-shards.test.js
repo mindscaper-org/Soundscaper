@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { fullQualityMatrices } from './helpers/full-quality-matrices.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -249,12 +250,12 @@ test('the Electron CPU profiling test runs alone before the parallel Node batch'
 
 for (const workflowName of SHARDED_WORKFLOWS) {
 	test(`${workflowName} runs one job per shard and no more`, async () => {
-		const job = extractJob(await readWorkflow(workflowName), 'tests');
+		const job = extractJob(fullQualityMatrices(await readWorkflow(workflowName)), 'tests');
 		const matrix = /shard: \[([^\]]+)\]/u.exec(job)?.[1];
 		assert.ok(matrix, `${workflowName} must drive its test jobs from a shard matrix`);
 		assert.deepEqual(
 			matrix.split(',').map((entry) => entry.trim()).sort(),
-			[...NODE_TEST_SHARD_IDS].sort(),
+			(workflowName === 'quality.yml' ? NODE_TEST_SHARD_IDS.slice(0, 5) : [...NODE_TEST_SHARD_IDS]).sort(),
 			`${workflowName} must run every shard the classifier can produce, and only those`,
 		);
 		assert.match(

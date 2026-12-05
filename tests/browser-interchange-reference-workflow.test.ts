@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { fullQualityMatrices } from './helpers/full-quality-matrices.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { extractJob, readWorkflow } from './helpers/workflow-jobs.js';
@@ -8,7 +9,7 @@ const REQUIRED = "if: steps.test-prerequisites.outputs.interchange == 'true'";
 
 for (const jobName of ['browser', 'firefox']) {
 	test(`Quality ${jobName} provisions readers for the exact Playwright selection`, async () => {
-		const job = extractJob(await readWorkflow('quality.yml'), jobName);
+		const job = extractJob(fullQualityMatrices(await readWorkflow('quality.yml')), jobName);
 		const selection = job.indexOf('node scripts/ci-test-prerequisites.mjs');
 		const provision = job.indexOf('run: npm run provision:interchange-conformance');
 		assert.ok(selection >= 0 && provision > selection);
@@ -20,7 +21,7 @@ for (const jobName of ['browser', 'firefox']) {
 			const download = job.split(/\n {6}- /u).find((step: string) => step.includes(`name: ${artifact}\n`));
 			assert.ok(download?.includes('uses: actions/download-artifact@'));
 			assert.ok(download.includes(`path: .wrangler/browser-products/${product}\n`));
-			assert.doesNotMatch(download, /^ +if:/mu, 'every selected spec may import a production artifact during collection');
+			assert.ok(download.includes(`if: contains(fromJSON(needs.build.outputs.sites), '${product}')`));
 			assert.ok(job.indexOf(download) < selection, `${product} assets must exist before Playwright imports the selected specs`);
 		}
 		assert.ok(job.includes(jobName === 'browser' ? '--project=${{ matrix.project }}' : '--project=firefox'));

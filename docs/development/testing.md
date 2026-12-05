@@ -159,12 +159,44 @@ Leaving it unset preserves preparation of all four products. Lightscaper
 workflows declare the additional product origins needed for editable handoff
 and product switching.
 
-PR CI records the affected plan in the existing Build job and passes it to the
-existing Node, browser and Coverage jobs. It does not allocate a job per module.
-Full main, manual full and release runs retain the complete gates. The Coverage
-aggregate verifies the planned results and checks independent module coverage
-for a partial plan; legacy owners continue to require the complete coverage
-union. See [coverage floors](end-to-end-coverage.md#node-and-chromium-coverage-floors).
+### Direct pushes and pull requests
+
+On a push to `main` or `next`, Quality finds a successful push, scheduled or
+manual run of the same workflow on the same repository and branch. Its SHA must
+be an ancestor of the branch tip immediately before the push. CI compares that
+verified revision with the checked-out SHA, including earlier pushes whose
+checks failed, were cancelled or are still running. A force push, unavailable
+history or missing verified ancestor requires a full run. PRs use their base
+revision. Scheduled Quality runs on the default branch at 02:17 UTC. Scheduled,
+manual and release checks always run the full suite.
+
+For product-owned renderer JavaScript, TypeScript and product-owned tests, the planner selects
+the affected products' complete owner suites and Node tests with unknown
+ownership. It follows consumers in both
+revisions, includes integration tests and prepares the origins those tests
+use. A product-specific origin declaration overrides shared-module rules marked
+`fallbackOrigins`. Unknown browser workflows run with all origins. Shared inputs outside the
+product boundary use the ordinary module planner and its complete-gate
+fallback. Changes to native code, shared build tooling, lockfiles or workflow
+policy run the full gate.
+
+Build publishes one revision-bound plan. Node prerequisites, test slots,
+browser downloads and coverage validation consume that selection. Lint,
+typechecking and audits run on every Quality invocation. The Coverage job
+requires success from every scheduled job and a fresh profile from every
+scheduled Node and Chromium shard. A product run must meet the existing
+coverage floors over the affected products' entire owned source inventories.
+Production deployment on `main` waits for this aggregate.
+
+Inspect a direct-push plan locally using the same verified ancestor shown
+in the GitHub Build summary:
+
+```sh
+GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/next npm run check:affected -- --ci --base="$VERIFIED_SHA" --list
+```
+
+See [coverage floors](end-to-end-coverage.md#node-and-chromium-coverage-floors)
+for the measurement policy.
 
 ## Full gates and CI shards
 
@@ -330,12 +362,12 @@ gates; focused regressions and fixture-only runner tests remain allowed.
 
 `npm test` runs JavaScript and TypeScript Node tests through the repository
 runner. CI balances batches of up to 16 files from the same semantic suite
-across five slots, using registered test calls and source size as deterministic
+across up to five slots, using registered test calls and source size as deterministic
 cost estimates. Browser batches contain up to four files from the same suite.
 The same inventory drives browser assignment, which partitions only files
 actually collected by the requested Playwright project.
-Every file runs in exactly one slot. The six artifact names remain
-stable, but no longer constrain module placement. Inspect one assigned slot:
+Every selected file runs in exactly one slot. Distribution and local commands
+retain their six slot names. Inspect one assigned slot:
 
 ```sh
 npm test -- --module-shard=common-1 --list

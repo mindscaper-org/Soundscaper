@@ -27,9 +27,8 @@ targets, browser/product requirements and runtime inputs. The most specific
 source prefix or explicit source file owns a path. Semantic owners are separate
 from the Node runner's execution shards. Product applications remain under
 `src/soundscaper/`, `src/framescaper/`, `src/lightscaper/`, and `src/motionscaper/`; the Lightscaper
-owner also includes its photo presentation and native services. Photo consumers
-participate in shared-module plans, while its catalog and application still
-require the complete coverage union until independently qualified.
+owner also includes its photo presentation and native services. The Motionscaper owner includes its product presentation. Photo consumers
+participate in both product and shared-module plans.
 
 `scripts/lib/module-test-suites.ts` derives a complete test inventory from those
 owners, declared test rules and helper dependencies. One-owner Node suites and
@@ -38,8 +37,9 @@ CI prerequisite discovery and balanced execution consume the same inventory;
 execution slots never change source ownership or coverage cohorts. Browser
 workflows remain integration suites and are partitioned only after their project
 has collected them. The four neutral modules have independent coverage at their
-inherited editor floors. Legacy product and platform owners retain the complete
-coverage fallback until independently qualified.
+inherited editor floors. CI scores a product-scoped renderer change over the complete affected product
+inventories at their inherited floors. Unclassified and shared platform changes
+retain the complete coverage fallback.
 
 Extracted neutral modules may depend only on their declared neutral owners.
 They must not import editor implementation, product applications, React UI or

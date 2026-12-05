@@ -21,7 +21,8 @@ test('Chromium coverage and every Motion offline consumer receive authenticated 
 		assert.equal(matching.length, 1, `Chromium must download ${name} exactly once`);
 		assert.ok(matching[0].includes(`path: ${path}\n`), `${name} must land at its consumed path`);
 		if (name === 'verified-motionscaper-site-source-maps') {
-			assert.doesNotMatch(matching[0], /if:/u, 'WebKit offline rehosting authenticates the Motion maps too');
+			assert.ok(matching[0].includes("if: contains(fromJSON(needs.build.outputs.sites), 'motionscaper')"),
+				'WebKit offline rehosting authenticates the selected Motion maps too');
 			assert.match(extractJob(workflow, 'firefox'), new RegExp(`name: ${name}\\n\\s+path: ${path}\\n`, 'u'));
 		} else {
 			assert.match(matching[0], /if: matrix\.project == 'chromium'/u);

@@ -31,7 +31,7 @@ export function parseModuleNodeSelection(args: readonly string[], slots: readonl
 	return { modules: [...new Set(modules)], suites: [...new Set(suites)], shard, list, json, remaining };
 }
 
-export function selectModuleNodeFiles(root: string, selection: ModuleNodeSelection, slots: readonly string[]): {
+export function selectModuleNodeFiles(root: string, selection: ModuleNodeSelection, slots: readonly string[], planned?: ReadonlySet<string>): {
 	files: string[]; suites: ModuleTestSuite[];
 } {
 	const inventory = repositoryModuleTestSuites(root).filter(suite => suite.runtime === 'node');
@@ -39,7 +39,8 @@ export function selectModuleNodeFiles(root: string, selection: ModuleNodeSelecti
 	for (const id of selection.suites) if (!inventory.some(suite => suite.id === id)) throw new TypeError(`Unknown Node suite: ${id}.`);
 	const suites = inventory.filter(suite => (!selection.modules.length || selection.modules.some(id => suite.modules.includes(id)))
 		&& (!selection.suites.length || selection.suites.includes(suite.id)));
-	const files = selection.shard === null ? suites.flatMap(suite => suite.files)
-		: partitionModuleTestSuites(suites, slots).get(selection.shard)!;
+	const selectedSuites = planned ? suites.map(suite => ({ ...suite, files: suite.files.filter(file => planned.has(file)) })) : suites;
+	const files = selection.shard === null ? selectedSuites.flatMap(suite => suite.files)
+		: partitionModuleTestSuites(selectedSuites, slots).get(selection.shard)!;
 	return { files: files.map(file => resolve(root, file)).sort(), suites };
 }
