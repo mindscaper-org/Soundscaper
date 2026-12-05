@@ -26,6 +26,7 @@ sidebar:
 | Runs on BSD | / | / |
 | Works with no account | + — :: Local editing needs no account; optional sharing has its own sign-in | + — :: No account is needed to run the editor; obtaining official binaries is a separate download/payment workflow. |
 | Cloud project storage | ~ — :: Manual archives. Manual AUP3/AUP4 archive storage on a configured Audiocity server; no automatic sync | / |
+| Cloud track collaboration | / — :: Manual project archives can use a configured storage server. | ? |
 
 [Platform limits](/start/web-or-desktop/) · [Storage and backups](/projects-and-data/storage-backups-and-privacy/)
 
@@ -37,6 +38,7 @@ sidebar:
 | Dedicated source waveform editor | + — :: Source monitor | / |
 | Mono and stereo content on one track | + | + — :: Multichannel tracks accept regions with fewer channels; missing channels can be replicated or left silent. |
 | Nested track folders | + — :: Collapsed editing. Folder overview selection, split, gap-preserving delete, and folder-scoped ripple cut/delete/clipboard insert include nested children. | / |
+| Pin tracks while scrolling | / | ? |
 | Project bin | + | + — :: Sources / regions |
 | In-app sound library search and import | + — Freesound :: Search, preview, and insert sounds from the editor. | + — Freesound :: Search, filter by licence, preview, and import with a Freesound account. |
 | Reusable clip library across projects | / | + — Clip Library :: Saves edited regions and cue clips across sessions. |
@@ -45,7 +47,9 @@ sidebar:
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + |
 | Clip-attached markers | / | + — Region Cue Markers |
+| Track-local markers | / — :: The editor uses separate label tracks. | ? |
 | Tempo and time-signature maps | + | + |
+| Stretch a tempo map to a target duration | ? | ? |
 | Track templates with routing | / | + — :: Track templates |
 | Whole-session templates | / — :: A saved project can be duplicated as a starting point. | + — :: Session templates retain tracks, buses, plug-ins, and I/O. |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | + — :: Stores alternate named session states sharing the same media, accessible from the snapshot list; ordinary Save As copies are not counted here. |
@@ -88,6 +92,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | --- | --- | --- |
 | Multitrack recording | + | + |
 | Simultaneous recording to primary and backup paths | / | / |
+| Per-track recording destinations | / | ? |
 | Microphone and desktop audio together | + — :: Captures microphone and system audio on Windows. Other systems can use a loopback input. | ~ — :: OS routing. Requires suitable system loopback, JACK or PipeWire routing, rather than a built-in desktop-audio capture picker. |
 | Timed recording | + | / |
 | Sound-activated recording | + | + — :: Lua processor. The bundled Voice/Level Activate processor starts transport above a level threshold; armed tracks then record. |
@@ -114,8 +119,11 @@ Hover for limits. Include any referenced media when sharing projects.
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — :: Sections move or copy audio, MIDI, automation, and markers. |
 | Marker-range playback playlists | ? | ? |
 | Split, join, and split at silences | + | + — :: Split and combine/uncombine audio regions, plus Strip Silence. |
+| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | + — :: Splitting a region assigns sequential suffixes to the new regions. |
+| Batch rename source files on disk | / | ? |
 | Clip groups | + | + — :: Groups selected regions, including across tracks. |
 | Clip gain | + | + |
+| Batch fades and crossfades | ~ — :: Apply fades to selected clips. Crossfades can be adjusted on individual overlaps. | ~ — :: Adjust fades across selected regions. Overlapping regions crossfade as part of layered playback. |
 | Per-clip pitch and speed | + | + — :: Region pitch shifting and stretching retain the original audio. Stretching can use source and target BPM. |
 | Follow tempo changes | + | ~ — :: Cue stretching. Cue clips can follow tempo with time-stretching. Timeline audio regions can move with musical time but do not automatically stretch with the tempo map. |
 | Audio quantisation and groove | + — :: Audio warp and transients. Quantises detected attacks toward a grid or groove using editable warp anchors. | ~ — :: Rhythm Ferret. Audio onset detection and slicing; no continuous groove warp map. |
@@ -169,6 +177,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Effect presets | + | + |
 | Macros and batch chains | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. | + — :: Lua scripting |
 | Project editing scripts | + — :: JavaScript macro programs inspect the open project and invoke supported edits. | + — :: Lua editor actions can inspect and edit the session. |
+| Headless project editing and rendering | / | + — :: Standalone Lua tools can open, edit, save, and export a session. |
 | User-authored real-time processor scripts | / — :: User Nyquist effects process selections offline. | + — Lua DSP :: Lua audio and MIDI processors run as track or bus inserts and can expose automatable parameters. |
 | VST2 plug-ins | + | + |
 | VST3 plug-ins | + — :: Native / Wine. Native VST3 hosting; Linux x64 also supports Windows x64 VST3 effects and instruments through bundled yabridge, with an opt-in bridge and separately installed Wine. Requires the matching staged runtime. | + |
@@ -206,9 +215,12 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Note velocity editing | + — :: Drag a note’s velocity handle or enter a value. | + |
 | Layered / multi-clip note editing | / | + — :: Edits multiple regions together in the separate pianoroll; selected regions must start at the same timeline position. |
 | Drum-oriented note view | / | + — :: Percussive |
+| Split MIDI notes onto new tracks by pitch | ? | ? |
 | Step note entry | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. | + |
 | Note transposition | + — :: Drag / fields | + |
 | Note quantisation | / — :: Grid snapping is available while editing; no batch note-quantisation command. | + — :: Strength / ends |
+| MIDI input quantisation | / | ? |
+| Restore and flatten MIDI performances | ? | ? |
 | MIDI swing and groove | / | + — :: Swing |
 | Timing and velocity humanisation | / | + — :: Transform. Mathematical rules can randomise note timing, length, pitch, or velocity. |
 | Automatic legato lengths | / | / — :: Transform can change durations; an automatic next-note legato tool is absent from the reviewed sources. |
@@ -219,6 +231,7 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Per-note playback probability | / | / |
 | Conditional note recurrence | / | / |
 | MIDI CC and pitch-bend editing | / — :: Imported controller events are retained for playback and interchange; no controller-lane editor. | + |
+| Chase held MIDI notes after seeking | + — :: Instruments reconstruct sounding notes when starting inside them. | + — Note Chase :: Triggers held notes at the new playhead position. Settings apply globally or per track. |
 | MPE recording and editing | / | / — :: Conventional per-channel controllers are supported; a dedicated MPE record/edit workflow is absent from the reviewed sources. |
 | Per-note expression curves | / | / |
 | Note-driven modulation curves | / | / |
@@ -323,7 +336,10 @@ A looping timeline clip does not count as a clip launcher.
 | Reusable automation clips | / | / |
 | Automation modes | + | + — :: Manual/read/write, touch and latch, with separate trim automation. |
 | Automation curve shapes | + | ~ — :: Linear / step |
+| Convert between clip gain and track volume automation | / | ? |
+| Thin automation points | ~ — :: Captured automation is automatically simplified. | ~ — :: Configurable automatic thinning reduces newly written automation points. |
 | Track freeze | + | ~ — :: Audio tracks. Audio tracks support freeze/unfreeze; MIDI instrument tracks use other bounce/export workflows. |
+| Render audio through a selected insert | / — :: Freeze and track print render all enabled inserts. | ~ — :: Place the recording tap inside the processor chain to capture earlier effects in real time. |
 | Place inserts before or after the fader | / — :: The effect rack runs before the channel fader; pre/post-fader sends do not move insert effects. | + — :: Move the fader |
 | Dedicated PFL / AFL listen bus | / | + — :: Monitor section |
 | Recall mixer scenes | / | + — :: Eight scenes. Recalls alternate mixer states within the same session, without recalling timeline edits. |
@@ -359,6 +375,7 @@ Display options: **Track visualization** and **Preferences → Track display**.
 | Binaural render | + | / — :: Requires an external binaural decoder or renderer. |
 | Ambisonics | / | / — :: Multichannel routing is available, but Ambisonic encoding/decoding requires external plug-ins. |
 | Integrated Dolby Atmos renderer | / — :: ADM/BWF handling and binaural tools do not include Dolby's licensed Atmos renderer. | / |
+| MPEG-H master authoring and interchange | / | ? |
 
 
 
@@ -389,6 +406,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | + |
 | Musepack (MPC) | / | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | AAC (M4A) | + | ~ — Import :: FFmpeg. Import only. |
+| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ~ — Import :: FFmpeg handles supported M4A audio streams. |
 | AAC-LC (ADTS) | + | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | HE-AAC v1 (M4A) | + | ~ — Import :: FFmpeg. Import only. |
 | AC-3 | + | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
@@ -426,6 +444,7 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 | Mix and stems in one pass | + | + — :: Export multiple channel configurations, time spans and formats in one batch. |
 | Region-by-region delivery | + — :: Mastering sequences with per-region metadata, gaps, and fades | + — :: Ranges / regions |
 | Individual clip delivery | + — :: Single-clip export or one rendered file per audio clip in an archive | + — :: Exports a selected audio region. |
+| Export selected tracks or time range as an editable session | / — :: Selected audio exports as a render. | ? |
 | Embedded podcast chapters | + — :: MP3 / M4A. Label chapters in a single MP3 or M4A mix; M4A requires an available desktop encoder | / — :: Creates chapter sidecar files; embedding them into a container is a separate operation. |
 | Loudness normalisation on export | + | + |
 | Dither and channel mapping | + | + |
@@ -482,6 +501,8 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | / |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | / |
+| Transcribe and search unimported media | / | / |
+| Preserve transcripts through audio rendering | ? | / |
 | Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | / |
 | Direct podcast-host publishing | / | / |
 
