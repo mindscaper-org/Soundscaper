@@ -4,9 +4,11 @@ import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { resolveBrowserProductBaseURL, scopedBrowserCoverageEnvironment } from './browser/helpers/browser-product-base-url.ts';
 
+const MOTIONSCAPER_ORIGIN = 'http://127.0.0.1:4325';
+
 test('ordinary Motion UI files navigate their own product without changing other specs', () => {
 	for (const file of ['motionscaper-shell.spec.js', 'motionscaper-opaque-archive.spec.ts', 'motionscaper-documents.spec.js']) {
-		assert.equal(resolveBrowserProductBaseURL({ file: `/repo/tests/browser/${file}`, baseURL: 'http://127.0.0.1:4322', environment: {} }), 'http://127.0.0.1:4324');
+		assert.equal(resolveBrowserProductBaseURL({ file: `/repo/tests/browser/${file}`, baseURL: 'http://127.0.0.1:4322', environment: {} }), MOTIONSCAPER_ORIGIN);
 	}
 	assert.equal(resolveBrowserProductBaseURL({ file: 'audio-editor-project.spec.js', baseURL: 'http://127.0.0.1:4322', environment: {} }), 'http://127.0.0.1:4322');
 	assert.equal(resolveBrowserProductBaseURL({ file: 'motionscaper-shell.spec.js', baseURL: 'http://127.0.0.1:4500', environment: { PLAYWRIGHT_PORT: '4500', PLAYWRIGHT_MOTIONSCAPER_PORT: '4508' } }), 'http://127.0.0.1:4508');
@@ -14,10 +16,10 @@ test('ordinary Motion UI files navigate their own product without changing other
 
 test('focused Motion navigation accepts its selected origin and routes from a selected Framescaper default', () => {
 	const file = 'motionscaper-opaque-archive.spec.ts';
-	assert.equal(resolveBrowserProductBaseURL({ file, baseURL: 'http://127.0.0.1:4324',
-		environment: { SCAPE_BROWSER_PRODUCTS: 'motionscaper' } }), 'http://127.0.0.1:4324');
+	assert.equal(resolveBrowserProductBaseURL({ file, baseURL: MOTIONSCAPER_ORIGIN,
+		environment: { SCAPE_BROWSER_PRODUCTS: 'motionscaper' } }), MOTIONSCAPER_ORIGIN);
 	assert.equal(resolveBrowserProductBaseURL({ file, baseURL: 'http://127.0.0.1:4323',
-		environment: { SCAPE_BROWSER_PRODUCTS: 'framescaper,motionscaper' } }), 'http://127.0.0.1:4324');
+		environment: { SCAPE_BROWSER_PRODUCTS: 'framescaper,motionscaper' } }), MOTIONSCAPER_ORIGIN);
 	assert.throws(() => resolveBrowserProductBaseURL({ file, baseURL: 'http://127.0.0.1:4323',
 		environment: { SCAPE_BROWSER_PRODUCTS: 'framescaper' } }), /Motionscaper.*not selected/u);
 });
@@ -57,10 +59,10 @@ test('dedicated successor suites stay out of ordinary selection and retain authe
 	assert.ok(ordinary.projects); assert.ok(Array.isArray(ordinary.webServer));
 	assert.ok(Array.isArray(ordinary.testIgnore)); assert.ok(Array.isArray(links.testMatch)); assert.ok(links.use);
 	assert.deepEqual(ordinary.projects.map(project => project.name), ['chromium', 'firefox', 'webkit']);
-	assert.equal(ordinary.webServer.length, 3);
+	assert.deepEqual(ordinary.webServer.map(server => server.env?.SCAPE_PRODUCT), ['soundscaper', 'framescaper', 'lightscaper', 'motionscaper']);
 	for (const pattern of links.testMatch) assert.ok(ordinary.testIgnore.includes(pattern), String(pattern));
-	assert.deepEqual(links.testMatch, [
-		'**/motionscaper-linked-editors.spec.ts', '**/motionscaper-linked-native-menu.spec.ts', '**/motionscaper-linked-mixed-preview.spec.ts',
+	assert.deepEqual([...links.testMatch].sort(), [
+		'**/motionscaper-linked-editors.spec.ts', '**/motionscaper-linked-mixed-preview.spec.ts', '**/motionscaper-linked-native-menu.spec.ts',
 		'**/motionscaper-successor-native-cleanup.spec.ts', '**/motionscaper-successor-opaque-archive.spec.ts', '**/motionscaper-successor-shell.spec.ts',
 	]);
 	assert.deepEqual(links.use.browserCoverageSites.map((site: { productId: string; origin: string }) => site.productId), ['framescaper', 'motionscaper']);
