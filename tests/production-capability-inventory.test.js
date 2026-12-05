@@ -159,7 +159,7 @@ test('MIDI instruments remain separate from frozen product profiles and Framesca
 	]) assert.equal(inventory.products.soundscaper.projectFeatures[capability], false, capability);
 	assert.equal(inventory.products.framescaper.projectFeatures.ofxEffects, true);
 	assert.equal(inventory.products.framescaper.platforms['electron-only'].status, 'partial');
-	assert.deepEqual(dependencyNames.filter((name) => /midi/u.test(name)), ['libadlmidi-js']);
+	assert.deepEqual(dependencyNames.filter((name) => /midi/u.test(name)), ['libadlmidi-js', 'midi-file']);
 });
 
 test('Electron Enhanced inventory records product-owned current desktop boundaries', async () => {
