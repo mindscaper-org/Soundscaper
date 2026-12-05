@@ -20,13 +20,21 @@ test('Freeze captures the ordinary switched multicamera programme picture', asyn
 	await properties.getByRole('tab', { name: 'Sequence timing', exact: true }).click();
 	await properties.getByRole('combobox', { name: 'Frame rate', exact: true }).selectOption('25/1');
 	await closeWorkspacePanel(editor, 'metadata');
-	const media = [videoTimingProbeMedia.find(({ id }) => id === 'cfr-25fps-mp4-v1'),
-		videoSourceGeometryMedia.find(({ id }) => id === 'geometry-anamorphic-mp4-v1')];
-	for (const [index, fixture] of media.entries()) await importFiles(editor, [{
-		name: `camera-${index ? 'b' : 'a'}.mp4`, mimeType: fixture.file.mimeType, buffer: Buffer.from(fixture.file.buffer),
-	}]);
-	await editor.getByRole('button', { name: 'Hide video', exact: true }).last().click();
-	const camera = editor.getByRole('group', { name: 'Video clip: camera-a', exact: true });
+	const media = [
+		['camera-a', videoTimingProbeMedia.find(({ id }) => id === 'cfr-25fps-mp4-v1')],
+		['camera-b', videoSourceGeometryMedia.find(({ id }) => id === 'geometry-anamorphic-mp4-v1')],
+	];
+	const cameraClip = name => page.getByRole('group', { name: `Video clip: ${name}`, exact: true });
+	for (const [name, fixture] of media) {
+		await importFiles(editor, [{
+			name: `${name}.mp4`, mimeType: fixture.file.mimeType, buffer: Buffer.from(fixture.file.buffer),
+		}]);
+		await expect(cameraClip(name)).toBeVisible({ timeout: 20_000 });
+	}
+	const alternateTrack = editor.locator('[data-video-track]').filter({ has: cameraClip('camera-b') });
+	await alternateTrack.getByRole('button', { name: 'Hide video', exact: true }).click();
+	await expect(alternateTrack.getByRole('button', { name: 'Show video', exact: true })).toBeVisible();
+	const camera = cameraClip('camera-a');
 	await camera.press('Enter');
 	await seekFramescaperTimecode(page, editor, '00:00:00:10');
 	const freeze = async () => {
