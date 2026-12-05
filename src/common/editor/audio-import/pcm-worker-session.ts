@@ -12,7 +12,7 @@ export type PcmWorkerResponse =
 /** Pull one owned PCM block per request and retire the worker with its iterator. */
 export async function openPcmWorkerSession(
 	createWorker: () => Worker, open: object, mimeType: string,
-	options: Readonly<{ signal?: AbortSignal; transfer?: Transferable[]; onMetadata?: (metadata: unknown) => void }> = {},
+	options: Readonly<{ signal?: AbortSignal; transfer?: Transferable[]; onMetadata?: (metadata: unknown) => void; onDispose?: () => void }> = {},
 ): Promise<StreamedAudioImportSession> {
 	const { signal } = options;
 	signal?.throwIfAborted();
@@ -94,6 +94,7 @@ export async function openPcmWorkerSession(
 		pending?.reject(failure.signal.reason);
 		pending = null;
 		worker.terminate();
+		options.onDispose?.();
 	}
 }
 

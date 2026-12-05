@@ -1,36 +1,18 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 import { LARGE_AUDIO_PCM_CHUNK_FRAMES } from '../src/common/editor/large-audio-policy.ts';
 import { openLegacyAudioImport } from '../src/common/editor/legacy-audio/legacy-audio-import.ts';
-import type { LegacyAudioImportRequest } from '../src/common/editor/legacy-audio/legacy-audio-import-protocol.ts';
 import { prepareMeasuredPcmDecoder } from '../src/common/editor/audio-import/measured-pcm-decoder.ts';
 import { openBrowserWmaImport } from '../src/common/editor/wma/wma-browser-import.ts';
 import { readPcmWorkerInput } from '../src/common/editor/audio-import/pcm-worker-input.ts';
-
-function installWorker(context: TestContext, receive: (request: LegacyAudioImportRequest) => unknown) {
-	const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
-	let terminations = 0;
-	class ImportWorker extends EventTarget {
-		postMessage(request: LegacyAudioImportRequest, transfer: Transferable[]): void {
-			const response = receive(structuredClone(request, { transfer }));
-			if (response) this.dispatchEvent(new MessageEvent('message', { data: response }));
-		}
-		terminate(): void { terminations++; }
-	}
-	Object.defineProperty(globalThis, 'Worker', { configurable: true, value: ImportWorker });
-	context.after(() => {
-		if (descriptor) Object.defineProperty(globalThis, 'Worker', descriptor);
-		else Reflect.deleteProperty(globalThis, 'Worker');
-	});
-	return () => terminations;
-}
+import { installLegacyAudioTestWorker } from './helpers/legacy-audio-test-worker.ts';
 
 test('ordinary files reach the worker as Blobs, with exact PCM extent and channel order', async context => {
 	const file = new File([Uint8Array.of(1, 2, 3)], 'Voice.g722');
 	Object.defineProperty(file, 'arrayBuffer', { value: () => assert.fail('Ordinary files must not be copied on the renderer.') });
 	let read = false;
-	const terminations = installWorker(context, (request) => {
+	const terminations = installLegacyAudioTestWorker(context, (request) => {
 		if (request.type === 'open') {
 			assert.ok(request.input instanceof Blob);
 			assert.equal(request.input.size, file.size);
@@ -60,7 +42,7 @@ test('ordinary files reach the worker as Blobs, with exact PCM extent and channe
 });
 
 test('invalid ordinary worker packets retire the session with the original protocol error', async context => {
-	const terminations = installWorker(context, (request) => request.type === 'open'
+	const terminations = installLegacyAudioTestWorker(context, (request) => request.type === 'open'
 		? { type: 'opened', sampleRate: 16_000, channelCount: 1, frameCount: 1 }
 		: { type: 'pcm', pcm: Float32Array.of(NaN) });
 	const session = await openLegacyAudioImport(new Blob([Uint8Array.of(1)]), 'g722');
@@ -70,7 +52,7 @@ test('invalid ordinary worker packets retire the session with the original proto
 });
 
 test('returning early retires source ownership and partial reads do not exceed the PCM plane', async context => {
-	const terminations = installWorker(context, (request) => request.type === 'open'
+	const terminations = installLegacyAudioTestWorker(context, (request) => request.type === 'open'
 		? { type: 'opened', sampleRate: 16_000, channelCount: 2, frameCount: 2 }
 		: { type: 'pcm', pcm: Float32Array.of(1, .5, -1, -.5) });
 	const session = await openLegacyAudioImport(new Blob([Uint8Array.of(1)]), 'g722');
@@ -93,7 +75,7 @@ test('custom range-backed selection transfers its bytes and cancels an outstandi
 		override get size(): number { return 3; }
 		override arrayBuffer(): Promise<ArrayBuffer> { return Promise.resolve(Uint8Array.of(1, 2, 3).buffer); }
 	}
-	const terminations = installWorker(context, (request) => {
+	const terminations = installLegacyAudioTestWorker(context, (request) => {
 		if (request.type === 'read') return undefined;
 		assert.ok(request.input instanceof ArrayBuffer);
 		assert.deepEqual([...new Uint8Array(request.input)], [1, 2, 3]);
@@ -171,7 +153,7 @@ test('WMA import transfers a custom source and rejects a replay shorter than its
 		override arrayBuffer(): Promise<ArrayBuffer> { return Promise.resolve(new ArrayBuffer(12)); }
 	}
 	let reads = 0;
-	const terminations = installWorker(context, (request) => {
+	const terminations = installLegacyAudioTestWorker(context, (request) => {
 		if (request.type === 'open') {
 			assert.ok(request.input instanceof ArrayBuffer);
 			assert.equal(request.input.byteLength, 12);

@@ -38,9 +38,9 @@
 		"--disable-swscale",
 		"--disable-swresample",
 		"--disable-iconv",
-		"--enable-decoder=aac,amrnb,amrwb,ac3,eac3,dca,mlp,truehd,mp1float,mp2float,mp3float,atrac1,atrac3,atrac3p,aptx,aptx_hd,adpcm_g722,g723_1,adpcm_g726,adpcm_g726le,g729,wmapro,pcm_alaw,pcm_mulaw",
+		"--enable-decoder=aac,amrnb,amrwb,ac3,eac3,dca,mlp,truehd,mp1float,mp2float,mp3float,atrac1,atrac3,atrac3p,aptx,aptx_hd,adpcm_g722,g723_1,adpcm_g726,adpcm_g726le,g729,wmapro,pcm_alaw,pcm_mulaw,ape",
 		"--enable-encoder=eac3,mlp,truehd,dca,aptx,aptx_hd,adpcm_g722,g723_1,adpcm_g726,adpcm_g726le,mp2,ac3,aac",
-		"--enable-demuxer=aac,amr,ac3,eac3,dts,mlp,truehd,mp3,aea,wav,oma,aptx,aptx_hd,g722,g723_1,g726,g726le,g729,asf",
+		"--enable-demuxer=aac,amr,ac3,eac3,dts,mlp,truehd,mp3,aea,wav,oma,aptx,aptx_hd,g722,g723_1,g726,g726le,g729,asf,ape",
 		"--extra-cflags=-O2 -flto",
 		"--extra-ldflags=-flto"
 	],
@@ -83,7 +83,7 @@
 		},
 		{
 			"path": "src/common/editor/legacy-audio/NOTICE.md",
-			"sha256": "946905921f45e59621dc91bd4a45ff49dc9e54651ec5340b077d1c8fd23235e2"
+			"sha256": "878f5dea5232eef73f1739c8a2901ea8fad5cd8463f76eea72b8dc3b39b0d724"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/licenses/FFMPEG-LGPL-2.1.txt",
@@ -95,7 +95,7 @@
 		},
 		{
 			"path": "src/common/editor/legacy-audio/native/legacy_audio_decode.c",
-			"sha256": "cde46144003b8eeee6a629e366409b062f4187ce19dd5dc3257891d2853f2647"
+			"sha256": "4c8453882c131ef5229266e3788b4339fd263ec879ae359ee1f3af4c293cbbd9"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/native/legacy_audio_encode.c",
@@ -115,21 +115,25 @@
 		},
 		{
 			"path": "src/common/editor/legacy-audio/legacy-audio-profile.ts",
-			"sha256": "ddbbcf30e080165d12161947bee4198bb290e14af793ad073be039adc807442a"
+			"sha256": "bb4501f5b8cc93ec47e1fc627845f7697cdaa77c683977d6e6d292d5227bd11a"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/legacy-audio-codec.ts",
-			"sha256": "b9180f27fa0dce1b441723479e0efcebf2925596d44fbf99be0508143d57b3e9"
+			"sha256": "63a648bc8482d46fd789a77aee854637f4f56175cd2dd2d0e2bf1f34e2cbe86b"
+		},
+		{
+			"path": "src/common/editor/legacy-audio/legacy-audio-id3-prefix.ts",
+			"sha256": "860c5ca7f3700964a9ec78f6066c6a142e81e7b026a894fd652249046cf409fc"
 		},
 		{
 			"path": "src/common/editor/legacy-audio/legacy-audio-payload-evidence.ts",
-			"sha256": "9f1c4b6ef19d643a8d677059c10a5b9a1c1a72a58897216f6e964872621b2f4d"
+			"sha256": "c6fffb5ff994d2ad94cdf258339f9b22842ed08182a96a126d68ca40e69e6576"
 		}
 	],
 	"wasm": {
 		"path": "legacy-audio.wasm",
-		"byteLength": 1862280,
-		"sha256": "b10ced693a9dc04d4704ae72e167a1e6dd753e9f23ffc06520f262017722c750",
+		"byteLength": 1888608,
+		"sha256": "081d64303ce9f6502e1b752f58fd64c0f18e2121f4f4e8464aabe1963b2d8c65",
 		"exports": [
 			"memory",
 			"_initialize",

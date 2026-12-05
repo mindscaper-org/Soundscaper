@@ -51,8 +51,16 @@ admitted WAV voice tags. The additional browser import path covers raw
 AC-3, AMR, and MPEG audio. MPEG-2 Layer II export uses 16, 22.05 or 24 kHz.
 The browser can also export the existing standalone AC-3 profile.
 
+**File > Open** and **File > Import** accept Monkey’s Audio (`.ape`) on web
+and desktop through the bundled FFmpeg demuxer and decoder. They preserve the
+source rate, mono or stereo channels, and APEv2 metadata. Desktop selections
+above 32 MiB stage through bounded reads into temporary file storage before
+decoding. The legacy worker limits imports to 1 GB and one hour of audio.
+It rejects checksum failures, including those seen with some 24-bit files
+made at maximum compression by older encoders.
+
 The worker reads regular files of up to 1 GB in bounded ranges. Desktop
-picker capabilities use an owned copy of up to 32 MiB. Imports measure the
+picker capabilities of up to 32 MiB use an owned copy. Imports measure the
 decoded extent before project publication. Exports keep one encoder active
 and transfer each block to the existing temporary export sink. The adapters
 authenticate the WebAssembly before use. Browser and desktop packaging

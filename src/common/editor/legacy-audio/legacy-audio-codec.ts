@@ -2,6 +2,7 @@
 
 import { LARGE_AUDIO_DURATION_SECONDS, LARGE_AUDIO_FILE_BYTES, LARGE_AUDIO_PCM_CHUNK_FRAMES } from '../large-audio-policy.ts';
 import { LEGACY_AUDIO_PAYLOAD_BYTES, LEGACY_AUDIO_PAYLOAD_SHA256 } from './legacy-audio-payload-evidence.ts';
+import { readAfterLeadingId3Tags } from './legacy-audio-id3-prefix.ts';
 import {
 	legacyAudioExportFormatId, legacyAudioImportFormatId, validateLegacyAudioExportProfile,
 	type LegacyAudioExportFormat, type LegacyAudioImportFormat,
@@ -36,10 +37,18 @@ export async function createLegacyAudioDecoderOpener(
 	}
 	const formatId = legacyAudioImportFormatId(format);
 	if (formatId < 1) throw new RangeError('The built-in audio decoder received an unsupported profile.');
+	let start = 0;
+	if (format === 'ape') {
+		// The forced APE demuxer expects its signature at the input origin.
+		const source = await readAfterLeadingId3Tags(readInput(0, Math.min(fileBytes, 10)), fileBytes, readInput);
+		if (!source) throw new Error('The Monkey’s Audio ID3 prefix is invalid.');
+		start = source.offset;
+	}
 	const module = await compileLegacyAudioPayload(loadPayload);
-	return () => openCompiledDecoder(module, fileBytes, formatId, (offset, length) => {
-		if (offset > fileBytes || length > fileBytes - offset) throw new RangeError('The audio decoder requested an out-of-range read.');
-		return readInput(offset, length);
+	const size = fileBytes - start;
+	return () => openCompiledDecoder(module, size, formatId, (offset, length) => {
+		if (offset > size || length > size - offset) throw new RangeError('The audio decoder requested an out-of-range read.');
+		return readInput(start + offset, length);
 	});
 }
 

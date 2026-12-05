@@ -2,9 +2,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { acceptsFile, mimeTypeForPath, validateFileChoice } from '../desktop/validation.js';
+import { stageSelectedApeAudio } from '../src/common/editor/legacy-audio/ape-audio-staging.ts';
 import { inspectLegacyAudioImportFormat } from '../src/common/editor/legacy-audio/legacy-audio-import-admission.ts';
 import { isImportFileName, LEGACY_AUDIO_IMPORT_FILE_TYPES } from '../src/common/editor/import-file-extensions.ts';
+import { DESKTOP_LINKED_ORIGINAL_RANGE_MAXIMUM_BYTES } from '../src/common/editor/storage/desktop-linked-original-range-reader.ts';
 import { nativeDtsFixture } from './helpers/dts-native-audio-fixture.ts';
+import { nativeApeFixture } from './helpers/native-ape-fixture.ts';
 
 const encode = (name: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(name);
 const file = (name: string, ...parts: BlobPart[]): File => new File(parts, name);
@@ -45,6 +48,46 @@ test('self-identifying legacy formats use their header and retain established de
 	assert.equal(await inspectLegacyAudioImportFormat(file('Unknown.eac3', encode('unrelated'))), null);
 	assert.equal(await inspectLegacyAudioImportFormat(file('Audio.dts', Uint8Array.of(0x64, 0x58, 0x20, 0x25))), null);
 	assert.equal(await inspectLegacyAudioImportFormat(nativeDtsFixture(), { desktop: true }), 'dts');
+});
+
+test('Monkey’s Audio qualifies by signature through desktop and web import', async () => {
+	const { file: original } = nativeApeFixture();
+	const id3 = Uint8Array.of(73, 68, 51, 3, 0, 0, 0, 0, 0, 0);
+	for (const desktop of [false, true]) {
+		assert.equal(await inspectLegacyAudioImportFormat(original, { desktop }), 'ape');
+		assert.equal(await inspectLegacyAudioImportFormat(file('recording.bin', original), { desktop }), 'ape');
+		assert.equal(await inspectLegacyAudioImportFormat(file('tagged.ape', id3, original), { desktop }), 'ape');
+		assert.equal(await inspectLegacyAudioImportFormat(file('invalid.ape', encode('MAC ')), { desktop }), null);
+	}
+});
+
+test('desktop APE staging copies bounded ranges and retires the temporary file once', async () => {
+	const rangeBytes = DESKTOP_LINKED_ORIGINAL_RANGE_MAXIMUM_BYTES;
+	const source = new Blob([new Uint8Array(rangeBytes), Uint8Array.of(42)]);
+	const writes: ArrayBuffer[] = [];
+	let removed = 0, aborted = 0;
+	const createSink: NonNullable<Parameters<typeof stageSelectedApeAudio>[2]> = () => Promise.resolve({
+		persistent: true,
+		write(input) {
+			assert.ok(input instanceof ArrayBuffer);
+			writes.push(input);
+			return Promise.resolve();
+		},
+		close: mimeType => Promise.resolve(new Blob(writes, { type: mimeType })),
+		remove() { removed++; return Promise.resolve(); },
+		abort() { aborted++; return Promise.resolve(); },
+	});
+	const staged = await stageSelectedApeAudio(source, undefined, createSink);
+	assert.deepEqual(writes.map(input => input.byteLength), [rangeBytes, 1]);
+	assert.deepEqual(await staged.blob.slice(-1).bytes(), Uint8Array.of(42));
+	await Promise.all([staged.remove(), staged.remove()]);
+	assert.equal(removed, 1);
+	const stop = new AbortController();
+	await assert.rejects(stageSelectedApeAudio(source, stop.signal, async () => {
+		const sink = await createSink();
+		return { ...sink, write(input) { stop.abort(); return sink.write(input); } };
+	}), { name: 'AbortError' });
+	assert.equal(aborted, 1);
 });
 
 test('voice and ATRAC WAV admission checks the fmt tag and does not claim ordinary WAV', async () => {

@@ -4,7 +4,7 @@ import { nativeApeFixture } from '../helpers/native-ape-fixture.ts';
 import { encodeWav } from '../../src/common/editor/wav.js';
 import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseDropdown, chooseExportProjectFileAction, disableNativeSavePicker, downloadBytes, waitForProjectActivation,
+import { bootEditor, chooseDropdown, chooseExportProjectFileAction, chooseFileAction, disableNativeSavePicker, downloadBytes,
 	openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
 
 async function exportFloatWave(page, editor) {
@@ -17,13 +17,16 @@ async function exportFloatWave(page, editor) {
 	return readDownloadBytes(page, link);
 }
 
-// Shared PCM controls run in audio-editor-pcm-source-clock-render.test.ts and
-// audio-editor-pcm-source-clock.spec.js; retain each codec and native fallback.
-for (const format of ['ape', 'ape-open', 'opaque']) test(`native Monkey’s Audio ${format} retains authored32k PCM and extent through File Import, Save and WAV export`, async ({ page, browser }) => {
+for (const format of ['ape', 'ape-open', 'opaque']) test(`Monkey’s Audio ${format} retains 32 kHz PCM through import, save and WAV export`, async ({ page, browser }) => {
 	test.setTimeout(60_000);
 	await page.addInitScript(() => {
 		const Native = globalThis.AudioContext;
 		globalThis.AudioContext = class extends Native { constructor(options) { super({ ...options, sampleRate: options?.sampleRate ?? 44_100 }); } };
+		const decode = BaseAudioContext.prototype.decodeAudioData;
+		BaseAudioContext.prototype.decodeAudioData = function (bytes, ...callbacks) {
+			if (new DataView(bytes).getUint32(0) === 0x4d414320) throw new Error('No native APE decoder');
+			return decode.call(this, bytes, ...callbacks);
+		};
 		const property = Object.getOwnPropertyDescriptor(AudioBufferSourceNode.prototype, 'buffer');
 		globalThis.__apeNativeBuffers = [];
 		Object.defineProperty(AudioBufferSourceNode.prototype, 'buffer', { ...property, set(buffer) {
@@ -34,35 +37,16 @@ for (const format of ['ape', 'ape-open', 'opaque']) test(`native Monkey’s Audi
 	const { file: original, channels } = nativeApeFixture();
 	const file = format === 'opaque' ? new File([original], 'Reference.bin', { type: 'application/octet-stream' }) : original;
 	await disableNativeSavePicker(page); const editor = await bootEditor(page, '/embed/en/');
-	const originalProjectId = await editor.getAttribute('data-project-id');
-	const native = await page.evaluate(async bytes => {
-		try { const buffer = await new OfflineAudioContext(1, 1, 32_000).decodeAudioData(Uint8Array.from(bytes).buffer);
-			return [0, 1].map(channel => [...buffer.getChannelData(channel)]); } catch { return null; }
-	}, [...new Uint8Array(await file.arrayBuffer())]);
-	if (native === null) {
-		await editor.locator(format === 'ape-open' ? '[data-aup4-input]' : '[data-import-input]').setInputFiles({ name: file.name, mimeType: format === 'ape-open' ? 'application/octet-stream' : file.type, buffer: Buffer.from(await file.arrayBuffer()) });
-		await expect(editor.locator('[data-editor-toast="workspace-status-error"]')).toContainText('0 file(s) imported, 1 failed', { timeout: 20_000 });
-		await expect(editor).toHaveAttribute('data-clip-count', '0');
-		await expect(editor).toHaveAttribute('data-project-id', originalProjectId);
-		await waitForProjectActivation(editor);
-		const fresh = encodeWav(channels, { sampleRate: 32_000, bitDepth: 32, float: true });
-		await editor.locator('[data-import-input]').setInputFiles({ name: 'Fresh.wav', mimeType: 'audio/wav', buffer: Buffer.from(fresh) });
-		await expect(editor).toHaveAttribute('data-clip-count', '1'); return;
-	}
-	expect(native).toHaveLength(2); expect(native[0]).toHaveLength(4800); expect(native[1]).toHaveLength(4800);
-	let error = 0;
-	for (let channel = 0; channel < 2; channel++) {
-		for (let frame = 0; frame < 4800; frame++) error = Math.max(error, Math.abs(native[channel][frame] - channels[channel][frame]));
-	}
-	expect(error).toBeLessThan(1e-7);
-	await editor.locator(format === 'ape-open' ? '[data-aup4-input]' : '[data-import-input]').setInputFiles({ name: file.name, mimeType: format === 'ape-open' ? 'application/octet-stream' : file.type, buffer: Buffer.from(await file.arrayBuffer()) });
+	const choosing = page.waitForEvent('filechooser');
+	await chooseFileAction(page, editor, format === 'ape-open' ? 'Open' : 'Import');
+	await (await choosing).setFiles({ name: file.name, mimeType: file.type, buffer: Buffer.from(await file.arrayBuffer()) });
 	await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 10_000 });
 	const saving = page.waitForEvent('download'); await chooseExportProjectFileAction(page, editor);
 	const entries = unzipSync(await downloadBytes(await saving)), project = JSON.parse(strFromU8(entries['project.json']));
 	expect(project.sources[0]).toMatchObject({ sampleRate: 32_000, frameCount: 4800, channelCount: 2 });
-	const pcm = Buffer.from(entries[`audio/${project.sources[0].id}.f32c`]); error = 0;
+	const pcm = Buffer.from(entries[`audio/${project.sources[0].id}.f32c`]); let error = 0;
 	for (let channel = 0; channel < 2; channel++) for (let frame = 0; frame < 4800; frame++) {
-		error = Math.max(error, Math.abs(pcm.readFloatLE(4 + (channel * 4800 + frame) * 4) - native[channel][frame]));
+		error = Math.max(error, Math.abs(pcm.readFloatLE(4 + (channel * 4800 + frame) * 4) - channels[channel][frame]));
 	}
 	expect(error).toBeLessThan(1e-7);
 	await page.evaluate(() => { globalThis.__apeNativeBuffers = []; });
@@ -70,14 +54,15 @@ for (const format of ['ape', 'ape-open', 'opaque']) test(`native Monkey’s Audi
 	expect(await inspectWavBlobPcm(new Blob([wave]))).toMatchObject({ sampleRate: 32_000, frameCount: 4800, channelCount: 2 });
 	const playedBuffers = await page.evaluate(() => globalThis.__apeNativeBuffers);
 	expect(playedBuffers.length).toBeGreaterThan(0); expect(playedBuffers.every(buffer => buffer.native)).toBe(true);
-	// A separate floatWAV import of identical native PCM is the delivery control,
-	// including the existing32k->48k project->32k export resampling.
+	// An independent float WAV import provides a control for export resampling.
 	const referencePage = await browser.newPage();
 	try {
 		await disableNativeSavePicker(referencePage);
 		const referenceEditor = await bootEditor(referencePage, '/embed/en/');
-		const control = encodeWav(native.map(channel => Float32Array.from(channel.slice(0, 4800))), { sampleRate: 32_000, bitDepth: 32, float: true });
-		await referenceEditor.locator('[data-import-input]').setInputFiles({ name: 'Native PCM.wav', mimeType: 'audio/wav', buffer: Buffer.from(control) });
+		const control = encodeWav(channels, { sampleRate: 32_000, bitDepth: 32, float: true });
+		const choosingControl = referencePage.waitForEvent('filechooser');
+		await chooseFileAction(referencePage, referenceEditor, 'Import');
+		await (await choosingControl).setFiles({ name: 'Reference PCM.wav', mimeType: 'audio/wav', buffer: Buffer.from(control) });
 		await expect(referenceEditor).toHaveAttribute('data-clip-count', '1');
 		const controlWave = await exportFloatWave(referencePage, referenceEditor);
 		const samples = await page.evaluate(async files => Promise.all(files.map(async bytes => {
