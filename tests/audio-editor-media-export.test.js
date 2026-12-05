@@ -27,9 +27,11 @@ import { encodeWav, inspectWavLayout } from '../src/common/editor/wav.js';
 
 test('media export registry classifies native and compressed-file formats', () => {
 	assert.deepEqual(Object.keys(MEDIA_EXPORT_FORMATS), [
-		'wav', 'bwf', 'bw64', 'aiff', 'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'amr-nb', 'amr-wb',
+		'wav', 'bwf', 'bw64', 'aiff', 'flac', 'mp3', 'ogg-vorbis', 'opus', 'wavpack', 'mp2', 'musepack', 'amr-nb', 'amr-wb',
 		'eac3', 'mlp', 'truehd', 'dts', 'aptx', 'aptx-hd', 'g722', 'g723-1', 'g726', 'g726le', 'aac-adts',
-		'g711-alaw', 'g711-mulaw', 'mp2-lsf',
+		'g711-alaw', 'g711-mulaw', 'mp2-lsf', 'ape',
+		'raw', 'caf', 'au', 'w64', 'rf64', 'wavex', 'wav-legacy', 'aifc', 'paf', 'svx', 'nist', 'voc',
+		'ircam', 'mat4', 'mat5', 'pvf', 'xi', 'htk', 'sds', 'avr', 'wve', 'mpc',
 		'ac3', 'aac-m4a', 'he-aac-m4a', 'wma', 'custom-ffmpeg',
 	]);
 	const bundled = createMediaExportCapabilities();
