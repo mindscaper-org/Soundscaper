@@ -29,7 +29,7 @@ test.describe('audio exporter round trips', () => {
 		await expect(list.locator(':scope > [role="option"], :scope > [role="separator"]')).toHaveText([
 			'Uncompressed audio', 'MP3', 'FLAC', 'Opus',
 			'', 'WavPack', 'MLP', 'TrueHD', 'Monkey’s Audio (APE)',
-			'', 'Ogg Vorbis', 'MP2', 'AMR', 'E-AC-3', 'DCA (Core)', 'Subband ADPCM (16-bit)',
+			'', 'Ogg Vorbis', 'MP2', 'Musepack (MPC)', 'AMR', 'E-AC-3', 'DCA (Core)', 'Subband ADPCM (16-bit)',
 			'Subband ADPCM (24-bit)', 'Telephony', 'Raw (headerless)', 'Core Audio Format (CAF)', 'Other audio formats',
 			'AC-3', 'AAC', 'WMAv2',
 		]);
