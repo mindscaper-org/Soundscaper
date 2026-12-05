@@ -426,6 +426,22 @@ disclosures from Xiph.Org, Microsoft, and Broadcom. Those disclosures, the
 BSD-style copyright licenses, and this technical review do not establish patent
 clearance or non-infringement for any use or territory.
 
+## libsamplerate 0.2.2 sample-rate conversion WebAssembly
+
+The Web and Electron renderers use libsamplerate's streaming sinc converter for clip and track format rewrites and video audio delivery. The BSD-2-Clause [license](LICENSES/libsamplerate/COPYING) and [source manifest](src/common/editor/sample-rate/native/source-manifest.json) identify the exact upstream archive, compiler image, wrapper and embedded module. Run `npm run audit:sample-rate -- --rebuild` to reproduce the module.
+
+## libebur128 1.2.6 K-weighting WebAssembly
+
+The Web and Electron renderers use libebur128's K-weighting filter for live and programme metering. The source retains libebur128's [MIT license](LICENSES/libebur128/COPYING) and the bundled [BSD queue notice](LICENSES/libebur128/queue.txt). The [source manifest](src/common/editor/ebu-r128/native/source-manifest.json) pins the archive, wrapper, compiler image and embedded module. Run `npm run audit:ebu-weighting -- --rebuild` to reproduce the module.
+
+## libltc 1.3.2 timecode WebAssembly
+
+Soundscaper uses libltc to pack LTC frames and decode incoming LTC audio. The [license texts and exact corresponding source](LICENSES/libltc/) ship with the desktop notices. The web build publishes the same source archive at `/source/ltc/libltc-1.3.2-source.zip`. [The source manifest](src/common/editor/ltc/native/source-manifest.json) pins the archive, wrapper, compiler image and embedded module. Run `npm run audit:ltc -- --rebuild` to reproduce the module.
+
+## libogg 1.3.6 export metadata WebAssembly
+
+The Web and Electron renderers use a separate libogg slice for Ogg comment pagination, page validation and checksums when adding export metadata. It uses the same pinned upstream source and [BSD-3-Clause license](src/common/editor/opus/licenses/OGG.txt) as the audio codec payloads. The [source manifest](src/common/editor/ogg/native/source-manifest.json) pins the build inputs, compiler image and embedded module. Run `npm run audit:ogg-metadata -- --rebuild` to reproduce the module.
+
 ## libvorbis 1.3.7 and libogg 1.3.6 WebAssembly
 
 Soundscaper distributes one exact memory-only Emscripten build of libvorbis
@@ -1024,6 +1040,7 @@ The browser tools can distribute the following pinned browser-side packages as p
 - `@zip.js/zip.js` 2.24.0 — BSD-3-Clause; Copyright © 2023 Gildas Lormeau; source and license: <https://github.com/gildas-lormeau/zip.js/tree/v2.24.0>
 - `@noble/hashes` 2.4.0 — MIT; Copyright © 2022 Paul Miller; source and license: <https://github.com/paulmillr/noble-hashes/tree/2.4.0>
 - `fflate` 0.8.3 — MIT; source: <https://github.com/101arrowz/fflate>
+- `midi-file` 1.2.4 — MIT; source and license: <https://github.com/carter-thaxton/midi-file/tree/f97a02956bdf09b2b72b9f900a82393973681f02>; exact npm archive: <https://registry.npmjs.org/midi-file/-/midi-file-1.2.4.tgz> (`sha512-B5SnBC6i2bwJIXTY9MElIydJwAmnKx+r5eJ1jknTLetzLflEl0GWveuBB6ACrQpecSRkOB6fhTx1PwXk2BVxnA==`). [Upstream MIT license](LICENSES/midi-file/LICENSE.md). The [local patch](patches/npm/midi-file+1.2.4.patch) preserves opaque meta events and enforces the editor's size and format limits.
 - `gettext-parser` 10.0.0 — MIT; Copyright (c) 2014-2015 Andris Reinman; source: <https://github.com/smhg/gettext-parser>; development-only PO parsing for reviewed community translation imports, excluded from the browser application
 - `@types/gettext-parser` 9.0.0 — MIT; Copyright (c) Microsoft Corporation; source: <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/gettext-parser>; development-only TypeScript declarations for the PO importer
 - `@echogarden/pffft-wasm` 0.4.2 — UCAR/NCAR permissive license; SIMD WebAssembly build of PFFFT used by spectrograms, spectral editing, and FFT-based effects; source: <https://github.com/echogarden-project/pffft-wasm>

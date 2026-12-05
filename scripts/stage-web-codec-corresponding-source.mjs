@@ -53,6 +53,18 @@ const amrOutput = await stageAmrCorrespondingSource({ repositoryRoot, rendererRo
 process.stdout.write(`Staged AMR corresponding source in ${amrOutput}.\n`);
 const sndfileOutput = await stageSndfileWasmCorrespondingSource({ repositoryRoot, rendererRoot });
 process.stdout.write(`Staged libsndfile WASM corresponding source in ${sndfileOutput}.\n`);
+if (productId === 'soundscaper') {
+	const name = 'libltc-1.3.2-source.zip';
+	const sourcePath = `LICENSES/libltc/${name}`;
+	const contents = await readFile(join(repositoryRoot, sourcePath));
+	const manifest = JSON.parse(await readFile(join(repositoryRoot, 'src/common/editor/ltc/native/source-manifest.json'), 'utf8'));
+	if (createHash('sha256').update(contents).digest('hex') !== manifest.localFiles[sourcePath]) {
+		throw new Error('The libltc corresponding source archive failed authentication.');
+	}
+	const destination = join(rendererRoot, 'source', 'ltc');
+	await mkdir(destination, { recursive: true });
+	await writeFile(join(destination, name), contents);
+}
 if (productId === 'framescaper') {
 	const wmvOutput = await stageWmvCorrespondingSource({ repositoryRoot, rendererRoot });
 	process.stdout.write(`Staged WMV corresponding source in ${wmvOutput}.\n`);

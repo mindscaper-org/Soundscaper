@@ -287,6 +287,17 @@
 			"evidence": ["package-lock.json", "THIRD_PARTY_LICENSES.md", "src/common/editor/browser-webcodecs-aac.ts", "src/common/editor/video-mediabunny-muxer.ts"]
 		},
 		{
+			"lockPath": "node_modules/midi-file",
+			"name": "midi-file",
+			"version": "1.2.4",
+			"license": "MIT",
+			"direct": true,
+			"role": "application-runtime",
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
+			"noticeMarker": "`midi-file` 1.2.4",
+			"evidence": ["package-lock.json", "THIRD_PARTY_LICENSES.md", "LICENSES/midi-file/LICENSE.md", "patches/npm/midi-file+1.2.4.patch"]
+		},
+		{
 			"lockPath": "node_modules/react",
 			"name": "react",
 			"version": "19.2.9",
@@ -522,6 +533,50 @@
 			"targets": ["linux-x64", "linux-arm64", "mac-arm64", "win-x64", "win-arm64"],
 			"verification": "Exact reviewed memory-only libopus/libogg slice with bounded Ogg parsing and startup canary. No patent-clearance or non-infringement claim is made.",
 			"evidence": ["src/common/editor/opus/source-manifest.json", "src/common/editor/opus/NOTICE.md", "scripts/audit-opus-wasm.mjs", "scripts/lib/wasm-binary-inspection.mjs", "scripts/lib/desktop-bundled-opus-runtime.mjs", "desktop/bundled-opus-audio-codec-runtime.ts", "desktop/bundled-opus-stream.ts", "tests/desktop-bundled-opus-audio-codec-runtime.test.ts", "tests/desktop-bundled-opus-stream.test.ts", "tests/desktop-bundled-opus-wasm.test.js", "tests/desktop-audio-codec-runtime-staging.test.js", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
+			"id": "libsamplerate-0-2-2-sample-rate-wasm",
+			"status": "documented",
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
+			"upstream": "libsamplerate 0.2.2",
+			"license": "BSD-2-Clause",
+			"byteLength": 34308,
+			"sha256": "3afd83ea315cd58dcf2bde0d137ddc37180776a5176b27571218edcfe1bf2db9",
+			"providerRole": "clip-track-and-video-delivery-sample-rate-conversion",
+			"evidence": ["src/common/editor/sample-rate/native/source-manifest.json", "LICENSES/libsamplerate/COPYING", "scripts/audit-sample-rate-wasm.mjs", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
+			"id": "libebur128-1-2-6-k-weighting-wasm",
+			"status": "documented",
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
+			"upstream": "libebur128 1.2.6",
+			"license": "MIT AND BSD-3-Clause",
+			"byteLength": 15529,
+			"sha256": "f3042f4790073f01f6dbe702824dc3f1bcfc620ce004a50e39378a24bfe7a4af",
+			"providerRole": "ebu-r128-k-weighting-filter",
+			"evidence": ["src/common/editor/ebu-r128/native/source-manifest.json", "LICENSES/libebur128/COPYING", "LICENSES/libebur128/queue.txt", "scripts/audit-ebu-weighting-wasm.mjs", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
+			"id": "libltc-1-3-2-timecode-wasm",
+			"status": "documented",
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
+			"upstream": "libltc 1.3.2",
+			"license": "LGPL-3.0-or-later",
+			"byteLength": 7232,
+			"sha256": "13ac5ed11c04499f5227927b48cb2210f8424c0ae26ded5235976a91a34802f1",
+			"providerRole": "linear-timecode-frame-packing-and-audio-decode",
+			"evidence": ["src/common/editor/ltc/native/source-manifest.json", "LICENSES/libltc/libltc-1.3.2-source.zip", "scripts/audit-ltc-wasm.mjs", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
+			"id": "libogg-1-3-6-export-metadata-wasm",
+			"status": "documented",
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
+			"upstream": "libogg 1.3.6",
+			"license": "BSD-3-Clause",
+			"byteLength": 15178,
+			"sha256": "7e183027fd8b75ef955ab2609f9b72c644050fbdd39bcb6e07fa8b94cd98aa57",
+			"providerRole": "ogg-comment-pagination-and-page-validation",
+			"evidence": ["src/common/editor/ogg/native/source-manifest.json", "src/common/editor/opus/licenses/OGG.txt", "scripts/audit-ogg-metadata-wasm.mjs", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
 			"id": "vorbis-1-3-7-ogg-1-3-6-desktop-wasm",

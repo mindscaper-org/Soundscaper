@@ -21,9 +21,9 @@ and applies the two-frame directional correction. Full-frame input locates
 without starting playback. Output sends full-frame locates on start, stop and
 discontinuity, then timestamps quarter frames against the transport clock.
 
-`timecode-ltc.ts` implements SMPTE ST 12-1 BCD fields, sync word, polarity
-correction and biphase mark audio. Fractional half-bit boundaries derive from
-an absolute sample clock. The worklet sends only decoded positions to main;
+The LTC worklet uses libltc to pack SMPTE frames and decode incoming audio.
+The encoder schedules fractional half-bit boundaries against the transport's
+absolute sample clock. The worklet sends only decoded positions to main;
 the microphone never enters the program graph. LTC output has its own discrete
 audio context and selected output channel, independently of program gain,
 effects, rendering and export. Other output channels remain silent.

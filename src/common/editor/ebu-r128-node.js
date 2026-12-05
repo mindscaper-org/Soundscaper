@@ -1,4 +1,5 @@
 import { EBU_R128_WORKLET_NAME } from './ebu-r128-worklet.js';
+import { loadEbuWeightingModule } from './ebu-r128/k-weighting.ts';
 import { createAudioWorkletLoadOnce } from './audio-worklet-load-once.ts';
 
 const ebuR128Worklet = createAudioWorkletLoadOnce((context) => Promise.resolve()
@@ -29,6 +30,7 @@ export async function createEbuR128MeterNode(context, options = {}) {
 			sampleRate: context.sampleRate || 48_000,
 			channelCount,
 			channelWeights: options.channelWeights,
+			weightingModule: loadEbuWeightingModule(),
 			passthrough: options.passthrough !== false,
 			inputGain: options.inputGain ?? 1,
 			running: options.running,

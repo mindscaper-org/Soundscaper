@@ -1,0 +1,19 @@
+{
+	"schemaVersion": 1,
+	"library": "libebur128",
+	"version": "1.2.6",
+	"license": "MIT AND BSD-3-Clause",
+	"archiveUrl": "https://codeload.github.com/jiixyj/libebur128/tar.gz/refs/tags/v1.2.6",
+	"archiveSha256": "baa7fc293a3d4651e244d8022ad03ab797ca3c2ad8442c43199afe8059faa613",
+	"toolchain": "emscripten/emsdk@sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5b2e68834c14dc1ba2b2962e125cc",
+	"localFiles": {
+		"LICENSES/libebur128/COPYING": "d6b4754bb67bdd08b97d5d11b2d7434997a371585a78fe77007149df3af8d09c",
+		"LICENSES/libebur128/queue.txt": "70cf9b4c1aabf50c12a0bba3d352459d05fb379a047dac5ecc6a9f74e38ed5ef",
+		"src/common/editor/ebu-r128/native/build.sh": "8ab2c263ff217f7bc7f5f92b69fff9f9a902b7056c009074801c759239a1d1d8",
+		"src/common/editor/ebu-r128/native/k-weighting.c": "e774a78076b15b8db839c176f0c06cea7f578096bccb9e4e2193890b5c84c5b5"
+	},
+	"wasm": {
+		"byteLength": 15529,
+		"sha256": "f3042f4790073f01f6dbe702824dc3f1bcfc620ce004a50e39378a24bfe7a4af"
+	}
+}

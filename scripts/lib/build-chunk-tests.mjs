@@ -435,6 +435,7 @@ export const PROJECT_INTERCHANGE_FOUNDATION_CHUNK_TEST = new RegExp(
 
 /** Flat editor modules and `assistance/` domain modules shared by the shell and dialogs. */
 export const EDITOR_DOMAIN_CHUNK_TEST = new RegExp([
+	String.raw`${editorPath}ebu-r128[\\/](?:k-weighting\.ts|native[\\/]k-weighting-wasm\.mjs)$`,
 	String.raw`${editorPath}rex[\\/](?:rex-loop-metadata|rex-source-clock)\.ts$`,
 	String.raw`${editorPath}wma[\\/]wma-export-profile\.ts$`,
 	`${editorPath}streamed-effects[\\/]admission\\.ts$`,
