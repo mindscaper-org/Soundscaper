@@ -98,6 +98,7 @@ test('the product composition groups the bootstraps import are classified eager'
 	// Calling them lazy said the boot graph held no Soundscaper project foundations and no
 	// Framescaper command, clipboard or timeline-image code at all.
 	for (const name of [
+		'framescaper-native-scape',
 		'framescaper-project-commands',
 		'framescaper-project-foundations',
 		'framescaper-session-clipboard',
@@ -105,6 +106,7 @@ test('the product composition groups the bootstraps import are classified eager'
 		'soundscaper-project-foundations',
 	]) assert.ok(EAGER_CHUNK_GROUPS.has(name), name);
 	for (const [path, owner] of [
+		['src/framescaper/editor-scape-durable-asset-plan-core.ts', 'framescaper-native-scape'],
 		['src/framescaper/editor-session-clipboard-v13.ts', 'framescaper-session-clipboard'],
 		['src/framescaper/editor-project-assistance-commands.ts', 'framescaper-project-commands'],
 		['src/framescaper/editor-project-assistance-runtime.ts', 'framescaper-timeline-images'],

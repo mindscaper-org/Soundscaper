@@ -428,6 +428,12 @@ export const chunkGroups = [
 		includeDependenciesRecursively: false,
 	},
 	{
+		// The native Scape runtime rebinds sources and validates their shared asset plans.
+		name: 'framescaper-native-scape',
+		test: /src[\\\\/]framescaper[\\\\/]editor-(?:project-(?:[^\\\\/]*-)?source-rebind|multicamera-source-rebind-sequence|scape-(?:native|assets(?:-finishing)?|asset-(?:plan|import)-finishing|durable-asset-plan-core))\.ts$/u,
+		priority: 98, minSize: 0, maxSize: 400_000, includeDependenciesRecursively: false,
+	},
+	{
 		name: 'framescaper-project-commands',
 		test: FRAMESCAPER_PROJECT_COMMAND_CHUNK_TEST,
 		priority: 98,

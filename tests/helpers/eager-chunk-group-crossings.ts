@@ -53,6 +53,7 @@ export const EAGER_CHUNK_GROUPS: ReadonlySet<string> = new Set([
 	'editor-web-bootstrap',
 	'editor-storage-model',
 	'editor-timeline',
+	'framescaper-native-scape',
 	'framescaper-project-foundations',
 	// The four groups below are the rest of the two products' boot-time composition, split
 	// off their foundations for chunk size rather than to defer them. Each is reached
@@ -189,23 +190,6 @@ export const REACHABILITY_PLACED_TARGETS: ReadonlyMap<string, string> = new Map(
 		'desktop/bundled-vorbis-stream.ts',
 		'Bundled desktop Vorbis stream parser reached only through `browser-dedicated-audio-codec.ts` inside the dedicated audio worker entry.',
 	],
-	// The leaves below became visible when the Framescaper command, clipboard and
-	// timeline-image groups were classified eager, which is what they are. Each is a shared
-	// leaf of the Framescaper bootstrap's own composition: `FRAMESCAPER_BOOTSTRAP_COMPOSITION_LEAVES`
-	// pins the property that makes their placement safe, so these reasons are measured
-	// rather than asserted.
-	[
-		'src/framescaper/editor-project-finishing-source-rebind.ts',
-		'Finishing half of the source rebind the timeline-image rebind extends, reached only from that eagerly composed module.',
-	],
-	[
-		'src/framescaper/editor-scape-asset-import-finishing.ts',
-		'Finishing asset import the eagerly composed timeline-image asset import extends, reached only from it and its finishing sibling.',
-	],
-	[
-		'src/framescaper/editor-scape-assets-finishing.ts',
-		'Finishing asset inventory the eagerly composed timeline-image asset inventory extends, reached only from it.',
-	],
 	[
 		'src/framescaper/selected-finishing-exact-frame-support.ts',
 		'Exact-frame support shared by the finishing execution and the eagerly composed timeline-image export execution; no dynamic import reaches it.',
@@ -222,9 +206,6 @@ export const REACHABILITY_PLACED_TARGETS: ReadonlyMap<string, string> = new Map(
  * a comment that used to be true.
  */
 export const FRAMESCAPER_BOOTSTRAP_COMPOSITION_LEAVES: readonly string[] = [
-	'src/framescaper/editor-project-finishing-source-rebind.ts',
-	'src/framescaper/editor-scape-asset-import-finishing.ts',
-	'src/framescaper/editor-scape-assets-finishing.ts',
 	'src/framescaper/selected-finishing-exact-frame-support.ts',
 ];
 

@@ -169,6 +169,9 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 		['src/framescaper/editor-project-native-media-validation.ts', 'framescaper-project-foundations'],
 		['src/framescaper/editor-project-timeline-image-validation.ts', 'framescaper-project-foundations'],
 		['src/framescaper/editor-project-assistance-validation.ts', 'framescaper-project-foundations'],
+		['src/framescaper/editor-scape-native.ts', 'framescaper-native-scape'],
+		['src/framescaper/editor-scape-durable-asset-plan-core.ts', 'framescaper-native-scape'],
+		['src/framescaper/editor-project-source-rebind.ts', 'framescaper-native-scape'],
 	] as const) {
 		assert.equal(chunkGroupForModulePath(path), owner, path);
 	}
@@ -188,6 +191,7 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 		'editor-effect-contracts',
 		'soundscaper-project-foundations',
 		'framescaper-project-foundations',
+		'framescaper-native-scape',
 	]) {
 		const group = chunkGroups.find((candidate) => candidate.name === name);
 		assert.ok(group);
