@@ -3,7 +3,7 @@ title: "Gesproken audio bewerken via het transcript"
 description: "Selecteer woorden in een getimed transcript om de bijbehorende audio te vinden en te bewerken."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","targetLocale":"nl"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-6-luna","modelProvider":"codex-subagent"},"factPacketSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","targetLocale":"nl"} -->
 
 Selecteer woorden in een getimed transcript om de bijbehorende audio te vinden en te bewerken.
 
@@ -21,6 +21,18 @@ Open een project met spraak. Voor het genereren van een nieuw transcript heb je 
 ## Het resultaat controleren
 
 Het transcript en de audio worden samen bewerkt. De geselecteerde passage wordt zichtbaar zonder dat het zoomniveau verandert. Sla op, sluit het paneel en open het opnieuw om verder te werken met het bewaarde transcript.
+
+## Splits de opname per spreker
+
+1. Selecteer in de desktop-app de opname waarvan een transcript bestaat. Open **Analyse > Spraak > Sprekers identificeren**, analyseer de opname en pas **Transcript met toeschrijving** toe in de resultaatcontrole.
+2. Selecteer de audioclip of het bijbehorende spoor en kies **Bewerken > Split by Speaker**. Voor iedere gedetecteerde spreker verschijnt een bewerkbaar spoor met clips op hun oorspronkelijke tijdlijnposities.
+3. Hef de demping op van de sprekersporen die je wilt horen. Demp het oorspronkelijke spoor om alleen het resultaat van de splitsing te beluisteren. Gebruik **Ongedaan maken** om alle nieuwe sporen tegelijk te verwijderen.
+
+De webeditor kan een opname splitsen als het transcript al sprekerstoewijzingen bevat. Elke clip bevat de opname zoals die in dat segment klinkt, inclusief stemmen die elkaar overlappen.
+
+## Render audio met het transcript {#render-audio-with-its-transcript}
+
+Kies **Tracks > Mixen & renderen** om sporen samen met hun bestaande transcripties te renderen. De gerenderde clips tonen de tekst met tijdcodes in **Bewerken > Transcript-based editing**, ook bij overlappende spraak in een mix. De transcripties blijven aan de gerenderde clips gekoppeld wanneer je het project opslaat en opnieuw opent.
 
 ## Beperkingen en herstel
 

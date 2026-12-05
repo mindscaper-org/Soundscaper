@@ -3,7 +3,7 @@ title: "트랜스크립트에서 말소리 잘라내기"
 description: "시간이 지정된 트랜스크립트에서 단어를 선택해 이동하고 오디오를 편집합니다."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","targetLocale":"ko"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-6-luna","modelProvider":"codex-subagent"},"factPacketSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","targetLocale":"ko"} -->
 
 시간이 지정된 트랜스크립트에서 단어를 선택해 이동하고 오디오를 편집합니다.
 
@@ -21,6 +21,18 @@ diataxis: how-to
 ## 결과 확인
 
 트랜스크립트와 오디오가 함께 편집되고 확대율을 바꾸지 않아도 선택 구간이 보입니다. 저장한 뒤 패널을 닫고 다시 열어 보존된 트랜스크립트로 작업을 이어갑니다.
+
+## 녹음을 화자별로 나누기
+
+1. 데스크톱 앱에서 전사한 녹음을 선택합니다. **분석 > 음성 > 발화자 식별**를 열어 녹음을 분석한 뒤 결과 검토에서 **화자 정보가 포함된 전사문**을 적용합니다.
+2. 오디오 클립이나 해당 트랙을 선택한 다음 **편집 > Split by Speaker**를 선택합니다. 감지된 화자마다 편집 가능한 트랙이 만들어지며 클립은 타임라인의 원래 위치에 놓입니다.
+3. 듣고 싶은 화자의 트랙에서 음소거를 해제합니다. 나눈 결과만 들으려면 원본 트랙을 음소거합니다. 새 트랙을 한꺼번에 제거하려면 **되돌리기**를 사용합니다.
+
+웹 편집기에서는 화자 정보가 포함된 전사문이 이미 있는 녹음을 나눌 수 있습니다. 각 클립에는 해당 구간에서 들리는 녹음이 그대로 들어가며, 목소리가 겹치는 부분도 포함됩니다.
+
+## 전사문과 함께 오디오 렌더링하기 {#render-audio-with-its-transcript}
+
+기존 전사문과 함께 트랙을 렌더링하려면 **트랙 메뉴 > 믹스 및 렌더링**을 선택합니다. 렌더링된 클립은 믹스에서 발화가 겹치는 부분까지 포함해 시간 정보가 있는 텍스트를 **편집 > Transcript-based editing**에 표시합니다. 프로젝트를 저장하고 다시 열어도 전사문은 렌더링된 클립에 남아 있습니다.
 
 ## 제한 및 복구
 

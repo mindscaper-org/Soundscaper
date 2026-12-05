@@ -3,7 +3,7 @@ title: "Cut spoken audio through its transcript"
 description: "Select words in a timed transcript to navigate and edit their audio."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","targetLocale":"en-GB"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-6-luna","modelProvider":"codex-subagent"},"factPacketSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","targetLocale":"en-GB"} -->
 
 Select words in a timed transcript to navigate and edit their audio.
 
@@ -21,6 +21,18 @@ Open a project containing speech. New transcript generation requires the desktop
 ## Check the result
 
 The transcript and audio edit together, and the selected passage becomes visible without changing your zoom. Save, close, and reopen the panel to continue working on the retained transcript.
+
+## Split the recording by speaker
+
+1. Select the transcribed recording in the desktop app. Open **Analyze > Speech > Identify Speakers**, analyse the recording, and apply **Attributed transcript** from the result review.
+2. Select the audio clip or its track, then choose **Edit > Split by Speaker**. Each detected speaker gets an editable track with clips at their original timeline positions.
+3. Unmute the speaker tracks you want to hear. Mute the original track when listening to the split on its own. Use **Undo** to remove all the new tracks together.
+
+The web editor can split a recording with an existing attributed transcript. Each clip contains the recording as heard during that segment, including any voices that overlap.
+
+## Render audio with its transcript {#render-audio-with-its-transcript}
+
+Choose **Tracks > Mix & Render** to render tracks with their existing transcripts. The rendered clips show the timed text in **Edit > Transcript-based editing**, including overlapping speech in a mix. The transcripts stay with the rendered clips when you save and reopen the project.
 
 ## Limits and recovery
 

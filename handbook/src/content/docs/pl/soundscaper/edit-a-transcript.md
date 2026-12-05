@@ -3,7 +3,7 @@ title: "Edytuj mowę za pomocą transkrypcji"
 description: "Zaznaczaj słowa w transkrypcji z oznaczeniami czasu, aby przechodzić do audio i je edytować."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","targetLocale":"pl"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-6-luna","modelProvider":"codex-subagent"},"factPacketSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","targetLocale":"pl"} -->
 
 Zaznaczaj słowa w transkrypcji z oznaczeniami czasu, aby przechodzić do audio i je edytować.
 
@@ -21,6 +21,18 @@ Otwórz projekt zawierający mowę. Generowanie nowej transkrypcji wymaga aplika
 ## Sprawdź wynik
 
 Transkrypcja i edycja audio są ze sobą powiązane; zaznaczony fragment staje się widoczny bez zmiany powiększenia. Zapisz projekt, zamknij panel i otwórz go ponownie, aby kontynuować pracę z zachowaną transkrypcją.
+
+## Podziel nagranie według mówców
+
+1. W aplikacji komputerowej wybierz nagranie z transkrypcją. Otwórz **Analiza > Mowa > Identyfikuj mówców**, przeanalizuj nagranie i podczas przeglądania wyniku zastosuj **Transkrypcja z przypisaniem mówców**.
+2. Wybierz klip audio lub jego ścieżkę, a następnie użyj **Edytuj > Split by Speaker**. Każdy wykryty mówca otrzyma edytowalną ścieżkę z klipami w ich pierwotnych pozycjach na osi czasu.
+3. Wyłącz wyciszenie ścieżek mówców, których chcesz usłyszeć. Wycisz pierwotną ścieżkę, aby odsłuchać sam wynik podziału. Użyj **Cofnij**, aby usunąć wszystkie nowe ścieżki naraz.
+
+Edytor internetowy może podzielić nagranie z istniejącą transkrypcją z przypisanymi mówcami. Każdy klip zachowuje dźwięk danego fragmentu, w tym nakładające się głosy.
+
+## Renderuj dźwięk razem z transkrypcją {#render-audio-with-its-transcript}
+
+Wybierz **Menu ścieżek > Mieszanie i renderowanie**, aby wyrenderować ścieżki wraz z istniejącymi transkrypcjami. Wyrenderowane klipy wyświetlają tekst zsynchronizowany z dźwiękiem w **Edytuj > Transcript-based editing**, również gdy wypowiedzi nakładają się w miksie. Po zapisaniu i ponownym otwarciu projektu transkrypcje pozostają związane z wyrenderowanymi klipami.
 
 ## Ograniczenia i odzyskiwanie
 

@@ -3,7 +3,7 @@ title: "透過逐字稿剪輯語音"
 description: "選取具有時間資訊的逐字稿文字，以定位並編輯對應音訊。"
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","targetLocale":"zh-TW"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-6-luna","modelProvider":"codex-subagent"},"factPacketSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","targetLocale":"zh-TW"} -->
 
 選取具有時間資訊的逐字稿文字，以定位並編輯對應音訊。
 
@@ -21,6 +21,18 @@ diataxis: how-to
 ## 檢查結果
 
 逐字稿和音訊會一起編輯，選取的片段也會顯示出來，不會改變縮放比例。儲存、關閉並重新開啟面板，即可繼續使用保留的逐字稿。
+
+## 依講者拆分錄音
+
+1. 在桌面應用程式中選取已轉錄的錄音。開啟 **分析 > 語音 > 識別講者**、分析錄音，然後在檢閱結果時套用 **帶說話人歸屬的轉錄文字**。
+2. 選取音訊片段或所在音軌，然後選擇 **編輯 > Split by Speaker**。每個辨識出的講者都會有一條可編輯的音軌，片段仍位於時間軸上的原始位置。
+3. 取消想聽的講者音軌的靜音。若只想聽拆分結果，請將原始音軌靜音。使用 **復原** 可一次移除所有新增音軌。
+
+如果錄音已有標明講者的轉錄文字，網頁編輯器也可以拆分錄音。每個片段都保留對應區段原有的聲音，包括同時說話的聲音。
+
+## 算繪音訊時保留轉錄文字 {#render-audio-with-its-transcript}
+
+選擇 **音軌 > 混音與渲染**，將現有的轉錄文字一併保留在算繪後的音軌中。算繪後的片段會在 **編輯 > Transcript-based editing** 顯示帶有時間資訊的文字，包括混音中重疊的發言。儲存並重新開啟專案後，轉錄文字仍會與算繪後的片段連結。
 
 ## 限制與復原
 

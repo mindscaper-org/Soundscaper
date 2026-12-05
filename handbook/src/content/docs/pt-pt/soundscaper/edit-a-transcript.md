@@ -3,7 +3,7 @@ title: "Editar áudio falado através da transcrição"
 description: "Seleccione palavras numa transcrição temporizada para navegar até ao áudio e editá-lo."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","targetLocale":"pt-PT"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-6-luna","modelProvider":"codex-subagent"},"factPacketSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","targetLocale":"pt-PT"} -->
 
 Seleccione palavras numa transcrição temporizada para navegar até ao áudio e editá-lo.
 
@@ -21,6 +21,18 @@ Abra um projecto com fala. A geração de uma nova transcrição requer a aplica
 ## Verificar o resultado
 
 A transcrição e a edição de áudio são feitas em conjunto, e o trecho seleccionado fica visível sem alterar a ampliação. Guarde, feche e volte a abrir o painel para continuar a trabalhar com a transcrição mantida.
+
+## Separar a gravação por orador
+
+1. Seleccione a gravação transcrita na aplicação de computador. Abra **Analisar > Fala > Identificar oradores**, analise a gravação e aplique **Transcrição com atribuição** na revisão do resultado.
+2. Seleccione o clipe de áudio ou a respectiva faixa e escolha **Editar > Split by Speaker**. Cada orador detectado recebe uma faixa editável com clipes nas posições originais da linha temporal.
+3. Reactive o som das faixas dos oradores que quer ouvir. Silencie a faixa original para ouvir apenas o resultado da separação. Utilize **Desfazer** para remover todas as novas faixas de uma só vez.
+
+O editor Web pode separar uma gravação que já tenha uma transcrição com atribuição de oradores. Cada clipe mantém o som tal como foi ouvido nesse segmento, incluindo as vozes sobrepostas.
+
+## Renderizar o áudio com a transcrição {#render-audio-with-its-transcript}
+
+Escolha **Faixas > Misturar e Renderizar** para renderizar as faixas com as transcrições existentes. Os clipes renderizados mostram o texto sincronizado em **Editar > Transcript-based editing**, incluindo as falas que se sobrepõem na mistura. As transcrições mantêm-se associadas aos clipes renderizados quando guarda e volta a abrir o projecto.
 
 ## Limites e recuperação
 
