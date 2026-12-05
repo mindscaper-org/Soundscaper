@@ -43,3 +43,8 @@ test('an empty product or locale falls back rather than producing an empty segme
 	assert.equal(otherProductId('framescaper'), 'soundscaper');
 });
 
+test('an explicit handoff destination must name a different product', () => {
+	assert.equal(otherProductId('Framescaper', 'Soundscaper'), 'soundscaper');
+	assert.throws(() => otherProductId('Framescaper', 'framescaper'), /Destination must differ/u);
+});
+
