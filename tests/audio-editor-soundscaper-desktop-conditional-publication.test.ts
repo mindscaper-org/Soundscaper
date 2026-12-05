@@ -11,8 +11,11 @@ import {
 } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from
 	'../desktop/soundscaper-project-library-main.ts';
+import { ProjectDuplicationIndeterminateError } from
+	'../src/common/editor/storage/project-duplication.ts';
 import {
 	connectSoundscaperDesktopProjectLibraryRenderer,
+	SoundscaperDesktopProjectLibraryCommittedError,
 	type SoundscaperDesktopProjectLibraryShadowStore,
 } from '../src/soundscaper/desktop-project-library-renderer.ts';
 import { createSoundscaperDesktopProjectStoreAdapter } from
@@ -42,8 +45,9 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 		testControl: null,
 	});
 	const session = main.openSession(handshake);
+	const indexedDB = createInstrumentedIndexedDB();
 	const store = createSoundscaperProjectStore({
-		indexedDB: createInstrumentedIndexedDB(),
+		indexedDB,
 		preferOpfs: false,
 		storageManager: persistentStorage(),
 	});
@@ -208,6 +212,44 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 			replyFaults.deleteProject = 'after';
 			await adapter.deleteProject(copyId);
 			assert.equal(await session.readProjectBundle(copyId), null);
+			assert.equal(await store.loadProject(copyId), null);
+			assert.deepEqual(await authoritativeProject(session, sourceId), source);
+		});
+
+		await context.test('committed main writes and deletion survive a failed renderer shadow', async child => {
+			const sourceId = `${PROJECT_ID}-shadow`;
+			const copyId = `${sourceId}-copy`;
+			const source = createSoundscaperProject({
+				id: sourceId, title: 'Main-owned source', now: '2026-08-30T10:09:00.000Z',
+			});
+			indexedDB.failNextPutForStore('projects');
+			await assert.rejects(adapter.createScapeProjectIfAbsent(source), (error: unknown) =>
+				error instanceof SoundscaperDesktopProjectLibraryCommittedError
+				&& error.operation === 'publication' && error.projectId === sourceId);
+			assert.deepEqual(await authoritativeProject(session, sourceId), source);
+			assert.equal(await store.loadProject(sourceId), null);
+			assert.deepEqual(await adapter.loadProject(sourceId), source);
+			assert.deepEqual(await store.loadProject(sourceId), source);
+
+			indexedDB.failNextPutForStore('projects');
+			await assert.rejects(adapter.duplicateProject(sourceId, { id: copyId, title: 'Main-owned copy' }),
+				(error: unknown) => error instanceof ProjectDuplicationIndeterminateError && error.projectId === copyId);
+			assert.equal(await store.loadProject(copyId), null);
+			const copied = await adapter.loadProject(copyId);
+			assert.ok(copied);
+			assert.equal(copied.title, 'Main-owned copy');
+			assert.deepEqual(copied, await authoritativeProject(session, copyId));
+			assert.deepEqual(copied, await store.loadProject(copyId));
+
+			const report = child.mock.method(console, 'error', () => undefined);
+			indexedDB.failNextDeleteForStore('projects');
+			await adapter.deleteProject(copyId);
+			assert.equal(await session.readProjectBundle(copyId), null);
+			assert.deepEqual(await store.loadProject(copyId), copied);
+			assert.deepEqual(report.mock.calls.map(({ arguments: args }) => args), [
+				['A deleted desktop project could not be removed from this product local cache.'],
+			]);
+			assert.equal(await adapter.loadProject(copyId), null);
 			assert.equal(await store.loadProject(copyId), null);
 			assert.deepEqual(await authoritativeProject(session, sourceId), source);
 		});
