@@ -92,8 +92,8 @@
 		},
 		{
 			"path": "build/media-build-commands.mjs",
-			"byteLength": 21316,
-			"sha256": "d665f5646fd3f9266b1b66af6fd3bdaf3419e805a41fe943501d4ed447f433b0"
+			"byteLength": 22936,
+			"sha256": "f0b51fdb88a0d6fd2ea71194bd120b4e11e08c2170a7927cc60b4a0fe1b8d101"
 		},
 		{
 			"path": "build/recipe-cli.mjs",
@@ -102,8 +102,8 @@
 		},
 		{
 			"path": "build/recipe-driver.mjs",
-			"byteLength": 22569,
-			"sha256": "edd765fb0d79a82e4170cb1026e1b2068489409bdc5b0a2dda1e9e030755979f"
+			"byteLength": 22717,
+			"sha256": "28d7e74607b165257308e3524a0f7851a54198124fcf59884c48c94e5c123ea5"
 		},
 		{
 			"path": "build/source-authentication.mjs",
@@ -141,6 +141,21 @@
 			"sha256": "9c4970be569da491d10dcc73d86c731e1c90bdd55ef517c7699fbb7fba2c7879"
 		},
 		{
+			"path": "build/windows-ffmpeg-dependencies.sh",
+			"byteLength": 1031,
+			"sha256": "986361b37219dd0cb868f968f6efb7866e47fc77dd6667d6b360e208933c8d0d"
+		},
+		{
+			"path": "build/windows-installed-codec-text.ts",
+			"byteLength": 3997,
+			"sha256": "47124aff3903e23d3aa7d81eb74bf3387b1304fd22f87e8ad5e14a2d9897c7c1"
+		},
+		{
+			"path": "build/windows-svt-pkg-config.ts",
+			"byteLength": 2075,
+			"sha256": "a1d42f1d34d2b0db85c186cd8094a5efadd355c9c74a2a51706baed67ba708ec"
+		},
+		{
 			"path": "build/windows-vpx-project.sh",
 			"byteLength": 949,
 			"sha256": "452a5f803f3f1b60d9d483de8ebfb32a357e3d59788db45a7c27a5e7cef8418f"
@@ -149,6 +164,11 @@
 			"path": "build/windows-vpx.pc",
 			"byteLength": 244,
 			"sha256": "6fee3eb6c3e8b129b19174ca7e3f01222b57690c197183012ba0ce07f443f670"
+		},
+		{
+			"path": "build/windows-zlib-header.ts",
+			"byteLength": 2116,
+			"sha256": "b88cd90dd6945271ee6abe0906d4f36b9faa679b9bacde83fbfec8c4e8eafce9"
 		},
 		{
 			"path": "src/exact_retime_ordinal.hpp",

@@ -22,7 +22,7 @@ import { assertLegacyVideoDeliveryGeometry, LEGACY_VIDEO_DELIVERIES, LEGACY_VIDE
 import { assertBundledVideoFrameCount } from './wmv/bundled-video-delivery.ts';
 
 interface UnifiedOutputAdmission {
-	readonly version: 9 | 10 | 11 | 12 | 13 | 14 | 15;
+	readonly version: 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16;
 	readonly deliveryProfile?: NativeMediaV14EncodeProfileId;
 	readonly format: Pick<UnifiedExactRenderFormat, 'container'>;
 	readonly codecs: Readonly<{

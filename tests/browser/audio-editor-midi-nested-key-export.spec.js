@@ -15,13 +15,14 @@ test('nested same-key notes refuse misleading MIDI and remain exportable as Alle
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
 	const fields = editor.getByRole('group', { name: 'Note editor', exact: true });
 	const select = fields.getByRole('combobox', { name: 'Selected note', exact: true });
+	const pitch = fields.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
 	await addMidiNote(panel);
+	await expect(pitch).toHaveValue('60');
 	await expectMidiOptionCount(page, select, 2);
 	const duration = fields.getByRole('spinbutton', { name: 'Note duration (seconds)', exact: true });
 	await commitInput(duration, '0.5');
 	await expect(duration).toHaveValue('0.5');
 	await addMidiNote(panel, 14, 40);
-	const pitch = fields.getByRole('spinbutton', { name: 'Pitch (MIDI number)', exact: true });
 	await expect(pitch).toHaveValue('61');
 	await commitInput(pitch, '60');
 	await expect(pitch).toHaveValue('60');

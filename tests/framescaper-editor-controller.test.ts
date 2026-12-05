@@ -28,8 +28,8 @@ type Sequences = Record<string, (...args: never[]) => unknown>;
 let opened: Promise<Readonly<FramescaperEditorProjectEnvironment>> | null = null;
 const controllers: Data[] = [];
 
-function environment(): Promise<Readonly<FramescaperEditorProjectEnvironment>> {
-	const value = opened ?? createFramescaperEditorProjectEnvironment({
+function createEnvironment(): Promise<Readonly<FramescaperEditorProjectEnvironment>> {
+	return createFramescaperEditorProjectEnvironment({
 		storeOptions: {
 			indexedDB: createInstrumentedIndexedDB() as unknown as IDBFactory,
 			preferOpfs: false,
@@ -40,8 +40,10 @@ function environment(): Promise<Readonly<FramescaperEditorProjectEnvironment>> {
 			} as unknown as StorageManager,
 		},
 	} as never);
-	opened = value;
-	return value;
+}
+
+function environment(): Promise<Readonly<FramescaperEditorProjectEnvironment>> {
+	return opened ??= createEnvironment();
 }
 
 after(async () => {
@@ -120,7 +122,8 @@ test('the controller is composed headless with no project until one is opened', 
 });
 
 test('controller teardown retires its native OpenFX window listener', async (context) => {
-	await environment();
+	const owningEnvironment = await createEnvironment();
+	context.after(() => owningEnvironment.close());
 	const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
 	const scope = new EventTarget();
 	const add = context.mock.method(scope, 'addEventListener');
@@ -131,7 +134,7 @@ test('controller teardown retires its native OpenFX window listener', async (con
 		else Reflect.deleteProperty(globalThis, 'window');
 	});
 	installBridge(context, { ...desktopBridge(), openOpenFxFrameSession: async () => null });
-	const controller = await controllerWith();
+	const controller = createFramescaperAudioEditorController(owningEnvironment) as unknown as Data;
 	const offer = add.mock.calls.find(({ arguments: [name] }) => name === 'message')?.arguments[1];
 	assert.ok(offer);
 	(controller.blockStoreClose as () => void)();

@@ -320,7 +320,7 @@ function createFreezeImpulse() {
 async function disableOpfsForRawPcmEvidence(page) {
 	await page.addInitScript(() => {
 		if (!globalThis.navigator?.storage) return;
-		Object.defineProperty(globalThis.navigator.storage, 'getDirectory', {
+		Object.defineProperty(Object.getPrototypeOf(globalThis.navigator.storage), 'getDirectory', {
 			configurable: true,
 			value: undefined,
 		});

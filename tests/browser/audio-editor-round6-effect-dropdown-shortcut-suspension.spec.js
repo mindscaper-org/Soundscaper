@@ -14,13 +14,13 @@ test('an ordinary effect choice popup retains its window shortcut suspension', a
 	await expect(editor.locator('[data-label-track]')).toHaveCount(0);
 	await trigger.press('Enter');
 	const menu = page.locator('.dropdown__menu');
-	await expect(menu).toBeVisible();
+	await expect(menu).toBeFocused();
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('Enter');
 	await expect(menu).toBeHidden();
 	await expect(trigger).toContainText('Triangle');
 	await trigger.press('Enter');
-	await expect(menu).toBeVisible();
+	await expect(menu).toBeFocused();
 	await page.keyboard.press('Control+b');
 	await expect(editor.locator('[data-label-track]')).toHaveCount(0);
 	await expect(dialog).toBeVisible();

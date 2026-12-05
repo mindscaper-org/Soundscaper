@@ -53,6 +53,31 @@ test('a coverage checkpoint drains the current page source reads before closing 
 	assert.equal(target.page.isClosed(), true);
 });
 
+test('a live page can retire a script before CDP reads it if no coverage entry remains', async () => {
+	const source = deferred();
+	const target = fakeTarget('soundscaper-retired://page.js', source.promise);
+	const collector = coverageCollector({ portable: true });
+	assert.ok(collector);
+	collector.attach(target.context);
+	await target.sourceRequested;
+	const collection = collector.collect('retired page script', new Set());
+	source.reject(new Error('Protocol error (Debugger.getScriptSource): No script for id: script'));
+	assert.equal(await collection, null);
+});
+
+test('coverage for a retired dynamic script still requires authenticated source bytes', async () => {
+	const url = 'soundscaper-retired://page.js';
+	const source = deferred();
+	const target = fakeTarget(url, source.promise, [coverage(url)]);
+	const collector = coverageCollector({ portable: true });
+	assert.ok(collector);
+	collector.attach(target.context);
+	await target.sourceRequested;
+	const collection = collector.collect('retired script with coverage', new Set());
+	source.reject(new Error('Protocol error (Debugger.getScriptSource): No script for id: script'));
+	await assert.rejects(collection, /unapproved dynamic script soundscaper-retired:/u);
+});
+
 test('portable collection excludes browser-internal profiles before dynamic admission', async () => {
 	const url = 'chrome-error://chromewebdata/';
 	const target = fakeTarget(url, Promise.resolve({ scriptSource: 'browser-owned' }), [coverage(url)]);

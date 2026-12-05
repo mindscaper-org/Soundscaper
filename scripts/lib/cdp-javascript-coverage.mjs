@@ -78,12 +78,15 @@ export function bankRejectedCdpCoverageWork(pending, error) {
 	pending.push(failure);
 }
 
-/** Read text while a target lives; a target teardown makes only its rejected read irrelevant. */
+/** Read text while its CDP script and target are available. */
 export async function readCdpScriptSourceUntilTeardown({ isActive, scriptId, session }) {
 	try { return await session.send('Debugger.getScriptSource', { scriptId }); }
 	catch (error) {
-		if (isActive()) throw error;
-		return null;
+		if (!isActive()) return null;
+		// Chromium can retire an individual script before closing the target.
+		// The collectors still authenticate source for every retained coverage entry.
+		if (error instanceof Error && error.message.endsWith(`No script for id: ${scriptId}`)) return null;
+		throw error;
 	}
 }
 

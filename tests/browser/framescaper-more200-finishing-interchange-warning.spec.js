@@ -7,8 +7,8 @@ import { createDeterministicAvFixture } from './fixtures/deterministic-av-media.
 for (const masked of [false, true]) test(`cut-only delivery discloses native mask=${masked}`, async ({ page }) => {
 	await disableNativeSavePicker(page);
 	const editor = await bootEditor(page, '/framescaper/embed/en/');
-	await importFiles(editor, [createDeterministicAvFixture('Mask delivery.webm')]);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Video preview']);
+	await importFiles(editor, [createDeterministicAvFixture('Mask delivery.webm')]);
 	await expect(editor.getByRole('heading', { name: 'Video preview', exact: true })).toHaveCount(0);
 	const clip = editor.getByRole('group', { name: /^Video clip:/u }); await clip.press('Enter');
 	if (masked) {

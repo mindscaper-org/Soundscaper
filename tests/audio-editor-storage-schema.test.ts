@@ -34,7 +34,12 @@ import {
 	MEDIA_ASSET_STAGING_STORE_NAME,
 	MEDIA_ASSET_STAGING_TOKEN_INDEX_NAME,
 } from '../src/common/editor/storage/media-asset-staging-schema.ts';
+import { applyEditorStorageMigrations } from '../src/common/editor/storage/indexeddb-schema.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import {
+	CATALOG_ORIGINAL_ASSET_INDEX_NAME, CATALOG_ORIGINAL_ROOT_STORE_NAME,
+	CATALOG_ORIGINAL_SCOPE_INDEX_NAME, MEDIA_ASSET_SHA256_INDEX_NAME,
+} from '../src/common/editor/storage/media-catalog-original-schema.ts';
 
 interface InstrumentedIndexedDB {
 	readonly stats: { readonly activeTransactions: number };
@@ -51,7 +56,7 @@ test('a fresh open creates the complete current schema', async () => {
 
 	const database = await openDatabase(indexedDB as unknown as IDBFactory, databaseName);
 
-	assert.equal(EDITOR_STORAGE_DATABASE_VERSION, 2);
+	assert.equal(EDITOR_STORAGE_DATABASE_VERSION, 3);
 	assertCurrentSchema(database, indexedDB, databaseName);
 	database.close();
 });
@@ -123,30 +128,37 @@ test('a failed v1 initialization rolls back before a clean retry', async () => {
 	retried.close();
 });
 
-test('v2 MIDI recipe admission preserves all existing v1 project, history and PCM bytes', async () => {
-	const indexedDB = instrumentedIndexedDB(), name = uniqueDatabaseName('midi-v2-upgrade');
-	const baseline = await new Promise<IDBDatabase>((resolve, reject) => {
-		const opening = indexedDB.open(name, 1);
-		opening.onupgradeneeded = () => {
-			for (const store of ['projects', 'revisions', 'sources', 'sourceChunks']) opening.result.createObjectStore(store, { keyPath: 'id' });
-		};
-		opening.onsuccess = () => resolve(opening.result);
-		opening.onerror = () => reject(opening.error);
+for (const [label, previousVersion, layoutVersion] of [
+	['v1', 1, 1],
+	['v2 with MIDI recipes', 2, 1],
+	['v2 with catalog Original custody', 2, 2],
+] as const) {
+	test(`storage from ${label} upgrades without losing project, history or PCM rows`, async () => {
+		const indexedDB = instrumentedIndexedDB(), name = uniqueDatabaseName('media-custody-upgrade');
+		const baseline = await new Promise<IDBDatabase>((resolve, reject) => {
+			const opening = indexedDB.open(name, previousVersion);
+			opening.onupgradeneeded = () => applyEditorStorageMigrations(
+				opening.result, 0, layoutVersion, opening.transaction, error => { throw error; },
+			);
+			opening.onsuccess = () => resolve(opening.result);
+			opening.onerror = () => reject(opening.error);
+		});
+		const rows = [
+			['projects', { id: 'project', clips: [{ id: 'clip', sourceId: 'pcm' }] }],
+			['revisions', { key: 'history', projectId: 'project', project: { id: 'project', revision: 1 } }],
+			['sources', { id: 'pcm', storage: 'indexeddb', sourceToken: 'original', frameCount: 2 }],
+			['sourceChunks', { key: 'samples', sourceToken: 'original', payload: new Float32Array([0.125, -0.5]).buffer }],
+			['mediaAssets', { sourceId: 'original', sha256: 'a'.repeat(64), size: 2 }],
+			...(layoutVersion === 2 ? [[CATALOG_ORIGINAL_ROOT_STORE_NAME, { key: 'root', assetId: 'original' }]] as const : []),
+		] as const;
+		for (const [store, row] of rows) indexedDB.seedRecord(name, store, row);
+		baseline.close();
+		const upgraded = await openDatabase(indexedDB as unknown as IDBFactory, name);
+		assertCurrentSchema(upgraded, indexedDB, name, false);
+		for (const [store, row] of rows) assert.deepEqual(indexedDB.records(name, store), [row]);
+		upgraded.close();
 	});
-	const values = [
-		{ id: 'project', clips: [{ id: 'clip', sourceId: 'pcm' }] },
-		{ id: 'history', project: { id: 'project', revision: 1 } },
-		{ id: 'pcm', storage: 'indexeddb', sourceToken: 'original', frameCount: 2 },
-		{ id: 'samples', payload: new Float32Array([0.125, -0.5]).buffer },
-	];
-	const stores = ['projects', 'revisions', 'sources', 'sourceChunks'];
-	for (let index = 0; index < stores.length; index++) indexedDB.seedRecord(name, stores[index]!, values[index]);
-	baseline.close();
-	const upgraded = await openDatabase(indexedDB as unknown as IDBFactory, name);
-	assert.equal(upgraded.version, 2);
-	for (let index = 0; index < stores.length; index++) assert.deepEqual(indexedDB.records(name, stores[index]!), [values[index]]);
-	upgraded.close();
-});
+}
 
 const LEGACY_DATABASE_VERSION = 2;
 
@@ -154,6 +166,7 @@ function assertCurrentSchema(
 	database: IDBDatabase,
 	indexedDB: InstrumentedIndexedDB,
 	databaseName: string,
+	expectEmpty = true,
 ): void {
 	assert.equal(database.version, EDITOR_STORAGE_DATABASE_VERSION);
 	const expectations: Record<string, { keyPath: string; indexes: string[] }> = {
@@ -165,7 +178,10 @@ function assertCurrentSchema(
 		sourceChunks: { keyPath: 'key', indexes: ['sourceToken'] },
 		mediaAssets: {
 			keyPath: 'sourceId',
-			indexes: [MEDIA_ASSET_TOKEN_REFERENCE_INDEX_NAME, BINARY_PATH_REFERENCE_INDEX_NAME],
+			indexes: [MEDIA_ASSET_TOKEN_REFERENCE_INDEX_NAME, BINARY_PATH_REFERENCE_INDEX_NAME, MEDIA_ASSET_SHA256_INDEX_NAME],
+		},
+		[CATALOG_ORIGINAL_ROOT_STORE_NAME]: {
+			keyPath: 'key', indexes: [CATALOG_ORIGINAL_ASSET_INDEX_NAME, CATALOG_ORIGINAL_SCOPE_INDEX_NAME],
 		},
 		[MEDIA_ASSET_CHUNK_STORE_NAME]: { keyPath: 'key', indexes: [MEDIA_ASSET_CHUNK_TOKEN_INDEX_NAME] },
 		[MEDIA_ASSET_STAGING_STORE_NAME]: {
@@ -201,7 +217,7 @@ function assertCurrentSchema(
 		for (const indexName of expected.indexes) {
 			assert.equal(store.indexNames.contains(indexName), true, `${storeName} index ${indexName}`);
 		}
-		if (storeName !== MEDIA_ASSET_STAGING_STORE_NAME) {
+		if (expectEmpty && storeName !== MEDIA_ASSET_STAGING_STORE_NAME) {
 			assert.equal(indexedDB.recordCount(databaseName, storeName), 0, `${storeName} starts empty`);
 		}
 	}

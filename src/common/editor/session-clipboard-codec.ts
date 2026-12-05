@@ -116,7 +116,7 @@ function clone<Value>(value: Value): Value {
 }
 
 /** Keep the captured clipboard private until a caller reads the snapshot's value. */
-export function deferSessionClipboardSnapshot<Snapshot extends { clipboard: AudioEditorSessionClipboard | null }>(snapshot: Snapshot): Snapshot {
+export function deferSessionClipboardSnapshot<Snapshot extends { clipboard: unknown }>(snapshot: Snapshot): Snapshot {
 	let clipboard = snapshot.clipboard;
 	let detached = false;
 	Object.defineProperty(snapshot, 'clipboard', {
@@ -129,7 +129,7 @@ export function deferSessionClipboardSnapshot<Snapshot extends { clipboard: Audi
 			}
 			return clipboard;
 		},
-		set(value: AudioEditorSessionClipboard | null) {
+		set(value: Snapshot['clipboard']) {
 			clipboard = value;
 			detached = true;
 		},
