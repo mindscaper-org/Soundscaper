@@ -51,6 +51,7 @@ export async function mountedExportDialog(options: ExportDialogFixtureOptions = 
 				missingSourceIds: [],
 				exporting: false,
 				export: { progress: 0, output },
+				locale: 'en',
 				selection: project.selection,
 				masteringSequences: { sequences: options.masteringSequences ?? [] },
 				project,
