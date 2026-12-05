@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from './audio-editor-test-fixtures.js';
+import { closeWorkspacePanel } from './audio-editor-test-helpers.js';
 
 import { videoTimingProbeMedia } from './fixtures/video-timing-probe-media.js';
 import { resolveBrowserProductTestUrl } from './helpers/browser-product-test-url.js';
@@ -21,6 +22,7 @@ test.describe('3B-4a shuttle and edit-point navigation', () => {
 			!await page.evaluate(hasDurableMediaStorageCapability),
 			DURABLE_MEDIA_STORAGE_REQUIRED,
 		);
+		await closeWorkspacePanel(editor, 'video-preview');
 		await editor.locator('[data-project-bin-input]').setInputFiles([CFR.file]);
 		await expect.poll(() => binVideoClips(page), { timeout: 60_000 }).not.toHaveLength(0);
 		await addToTimeline(editor);
