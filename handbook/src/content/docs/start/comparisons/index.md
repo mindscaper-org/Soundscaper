@@ -22,3 +22,5 @@ Choose an editor to compare with Soundscaper Desktop. Every row comes from [How 
 - [Soundscaper vs Bitwig Studio 6.1.10](/start/comparisons/soundscaper-vs-bitwig-studio/)
 - [Soundscaper vs Apple Logic Pro 13.0 for Mac](/start/comparisons/soundscaper-vs-apple-logic-pro/)
 - [Soundscaper vs Cubase Pro 16.0.5](/start/comparisons/soundscaper-vs-cubase-pro/)
+- [Soundscaper vs BandLab](/start/comparisons/soundscaper-vs-bandlab/)
+- [Soundscaper vs Soundtrap](/start/comparisons/soundscaper-vs-soundtrap/)

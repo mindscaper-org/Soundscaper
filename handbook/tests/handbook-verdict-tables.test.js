@@ -227,6 +227,28 @@ test('comparison grouping rejects headers that no longer match its layout config
 	assert.throws(() => layout({ type: 'root', children: [comparison] }), /headers do not match/u);
 });
 
+test('a localized comparison can keep an earlier set of product columns', () => {
+	const header = element('tr', ['Format', 'Recorder 1.0', 'Composer 2.0'].map((name) => element('th', [text(name)])));
+	const comparison = element('table', [element('thead', [header]), element('tbody', [row(['WAV', '+', '+'])])]);
+	comparison.properties.className = ['verdict-table'];
+	const tree = { type: 'root', children: [comparison] };
+	const layout = rehypeComparisonLayout({ groups: [
+		{ label: 'Recording', families: [['Recorder']] },
+		{ label: 'Composition', families: [['Composer', 'Performer'], ['Sequencer']] },
+		{ label: 'Delivery', families: [['Encoder']] },
+	] });
+	assert.throws(() => layout(tree, { path: COMPARISON_PAGE }), /headers do not match/u);
+	layout(tree, { path: 'handbook/src/content/docs/en-gb/start/how-soundscaper-compares.md' });
+	const grouped = tree.children[0].children[0];
+	const head = grouped.children.find((child) => child.tagName === 'thead');
+	const [categories, columns] = head.children;
+	assert.deepEqual(categories.children.slice(1).map((cell) => [textOf(cell), cell.properties.colSpan]), [
+		['Recording', 1], ['Composition', 1],
+	]);
+	assert.deepEqual(columns.children.map(textOf), ['Recorder 1.0', 'Composer 2.0']);
+	assert.match(grouped.properties.style, /--comparison-product-count: 2/u);
+});
+
 test('a verdict whose detail opens with markup keeps the word space the em dash held', () => {
 	const tree = transform(table([
 		['Native project format', [text('+ — '), element('code', [text('.sscape')]), text(', a portable archive')]],

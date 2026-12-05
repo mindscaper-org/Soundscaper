@@ -79,7 +79,9 @@ export default defineConfig({
 						['Soundscaper Web', 'Soundscaper Desktop', 'Audacity'],
 						['Audition'], ['Ardour'], ['REAPER'], ['Hindenburg Pro'], ['Pro Tools Studio', 'SoundCraft'],
 					] },
-					{ label: 'MIDI focus', families: [['FL Studio'], ['Ableton Live', 'Bitwig Studio'], ['Apple Logic Pro'], ['Cubase Pro']] },
+					{ label: 'MIDI focus', families: [
+						['FL Studio'], ['Ableton Live', 'Bitwig Studio'], ['Apple Logic Pro'], ['Cubase Pro'], ['BandLab'], ['Soundtrap'],
+					] },
 				] }],
 				rehypeComparisonSummary,
 				[rehypeHandbookBase, { productId }],
