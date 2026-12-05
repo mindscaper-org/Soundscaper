@@ -407,7 +407,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | + |
 | Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | ~ — Import :: Cubase reads M4A. The bundled extension documents AAC output without specifying the container. |
-| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | / — :: The compressed audio import guide lists AAC profiles for M4A. |
+| Apple Lossless (ALAC in M4A) | + — :: Imports and exports ALAC in M4A with the bundled codec. | / — :: The compressed audio import guide lists AAC profiles for M4A. |
 | AAC-LC (ADTS) | + | ? — :: ADTS. SpectraLayers Go lists AAC. ADTS framing and AAC profiles are unspecified. |
 | HE-AAC v1 (M4A) | + | ~ — Import |
 | AC-3 | + | + — :: SpectraLayers Go. The included standalone edition imports and exports AC-3. |

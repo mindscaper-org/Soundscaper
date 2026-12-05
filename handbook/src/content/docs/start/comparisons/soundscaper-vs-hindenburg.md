@@ -407,7 +407,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | / |
 | Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | + |
-| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ~ — Export :: Apple Lossless is a separate export format. |
+| Apple Lossless (ALAC in M4A) | + — :: Imports and exports ALAC in M4A with the bundled codec. | ~ — Export :: Apple Lossless is a separate export format. |
 | AAC-LC (ADTS) | + | ? — :: ADTS. Hindenburg confirms AAC import. Its documentation leaves ADTS framing unspecified. |
 | HE-AAC v1 (M4A) | + | ~ — Export :: The M4A AAC export options include HE-AAC. |
 | AC-3 | + | / |

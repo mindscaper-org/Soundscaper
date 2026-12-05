@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { readFile } from 'node:fs/promises';
+import { referenceAlacPcm16 } from '../helpers/alac-reference.ts';
 import { openLegacyAudioDecoder } from '../../src/common/editor/legacy-audio/legacy-audio-codec.ts';
 import { expect, test, createWavFixture } from './audio-editor-test-fixtures.js';
 import {
@@ -28,7 +29,7 @@ test.describe('audio exporter round trips', () => {
 		await expect(list.getByRole('separator')).toHaveCount(2);
 		await expect(list.locator(':scope > [role="option"], :scope > [role="separator"]')).toHaveText([
 			'Uncompressed audio', 'MP3', 'FLAC', 'Opus',
-			'', 'WavPack', 'MLP', 'TrueHD', 'Monkey’s Audio (APE)',
+			'', 'WavPack', 'MLP', 'TrueHD', 'Monkey’s Audio (APE)', 'Apple Lossless (ALAC / M4A)',
 			'', 'Ogg Vorbis', 'MP2', 'Musepack (MPC)', 'AMR', 'E-AC-3', 'DCA (Core)', 'Subband ADPCM (16-bit)',
 			'Subband ADPCM (24-bit)', 'Telephony', 'Raw (headerless)', 'Core Audio Format (CAF)', 'Other audio formats',
 			'AC-3', 'AAC', 'WMAv2',
@@ -91,6 +92,36 @@ test.describe('audio exporter round trips', () => {
 		const pending = page.waitForEvent('filechooser');
 		await chooseFileAction(page, editor, 'Import');
 		await (await pending).setFiles({ name: 'lossless.caf', mimeType: 'audio/x-caf', buffer });
+		await expect(editor).toHaveAttribute('data-clip-count', '2');
+	});
+
+	test('M4A with eight-channel Apple Lossless exports and imports from File', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'alac-source.wav', frequency: 330, channelAmplitudes: [0.3, 0.1] })]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseExportFormat(page, dialog, 'Apple Lossless (ALAC / M4A)');
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Sample format', exact: true }), '16-bit Apple Lossless');
+		await chooseCustomChannelMapping(page, dialog, { outputs: 8, routes: (input, output) => input === 0 && output === 0 || input === 1 && output === 7 });
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.m4a$/u);
+		const buffer = Buffer.from(await readDownloadBytes(page, link));
+		expect(buffer.toString('ascii', 4, 12)).toBe('ftypM4A ');
+		expect(buffer.includes('alac')).toBe(true);
+		const pcm = Buffer.from(await referenceAlacPcm16(buffer));
+		const peaks = Array(8).fill(0);
+		for (let offset = 0; offset < pcm.length; offset += 2) {
+			const channel = offset / 2 % peaks.length;
+			peaks[channel] = Math.max(peaks[channel], Math.abs(pcm.readInt16LE(offset)));
+		}
+		expect(peaks[0]).toBeGreaterThan(6553);
+		expect(peaks[7]).toBeGreaterThan(2000);
+		expect(peaks.slice(1, 7)).toEqual([0, 0, 0, 0, 0, 0]);
+		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+		const pending = page.waitForEvent('filechooser');
+		await chooseFileAction(page, editor, 'Import');
+		await (await pending).setFiles({ name: 'lossless.m4a', mimeType: 'audio/mp4', buffer });
 		await expect(editor).toHaveAttribute('data-clip-count', '2');
 	});
 

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { referenceAlacPcm16 } from '../helpers/alac-reference.ts';
 import { alacM4a48_000Fixture } from '../helpers/os-audio-codec-fixtures.ts';
 import { inspectWavBlobPcm, streamWavBlobPcm } from '../../src/common/editor/wav-import.js';
 import { expect, test } from './audio-editor-test-fixtures.js';
@@ -10,6 +11,7 @@ test('Freesound lossless ALAC conversion preserves the source clock on a 44.1 kH
 		const NativeContext = globalThis.AudioContext;
 		globalThis.AudioContext = class extends NativeContext {
 			constructor(options) { super({ ...options, sampleRate: options?.sampleRate ?? 44_100 }); }
+			decodeAudioData() { return Promise.reject(new Error('Native decoding is unavailable')); }
 		};
 		globalThis.__alacUploadBodies = [];
 		const nativeFetch = globalThis.fetch;
@@ -32,13 +34,7 @@ test('Freesound lossless ALAC conversion preserves the source clock on a 44.1 kH
 	});
 	const editor = await bootEditor(page, '/embed/en/');
 	const bytes = alacM4a48_000Fixture();
-	const reference = await page.evaluate(async data => {
-		const context = new AudioContext({ sampleRate: 48_000 });
-		try {
-			const decoded = await context.decodeAudioData(Uint8Array.from(data).buffer);
-			return Array.from({ length: decoded.numberOfChannels }, (_, channel) => [...decoded.getChannelData(channel)]);
-		} catch { return null; } finally { await context.close(); }
-	}, [...bytes]);
+	const reference = Buffer.from(await referenceAlacPcm16(bytes));
 	await chooseCommandAction(page, editor, 'Window', 'Freesound');
 	const panel = editor.locator('[data-workspace-panel="freesound"]');
 	await expect(panel.getByText('Connected as browser-tester', { exact: true })).toBeVisible();
@@ -47,11 +43,6 @@ test('Freesound lossless ALAC conversion preserves the source clock on a 44.1 kH
 	const choosing = page.waitForEvent('filechooser');
 	await area.getByRole('button', { name: 'Choose audio files', exact: true }).click();
 	await (await choosing).setFiles({ name: 'lossless.m4a', mimeType: 'audio/mp4', buffer: Buffer.from(bytes) });
-	if (!reference) {
-		await expect(area.getByRole('button', { name: /^Retry\s*:/u })).toHaveCount(1);
-		expect(await page.evaluate(() => globalThis.__alacUploadBodies)).toEqual([]);
-		return;
-	}
 	await expect(area.getByRole('button', { name: /^Ready to publish\s*:/u })).toHaveCount(1);
 	const uploaded = await page.evaluate(() => globalThis.__alacUploadBodies);
 	expect(uploaded).toHaveLength(1);
@@ -64,7 +55,7 @@ test('Freesound lossless ALAC conversion preserves the source clock on a 44.1 kH
 	await streamWavBlobPcm(blob, { onChunk: channels => channels.forEach((channel, index) => actual[index].push(...channel)) });
 	for (let channel = 0; channel < 2; channel++) {
 		let error = 0;
-		for (let frame = 0; frame < 4800; frame++) error = Math.max(error, Math.abs(actual[channel][frame] - reference[channel][frame]));
+		for (let frame = 0; frame < 4800; frame++) error = Math.max(error, Math.abs(actual[channel][frame] - reference.readInt16LE((frame * 2 + channel) * 2) / 32768));
 		expect(error).toBeLessThan(.000001);
 	}
 });

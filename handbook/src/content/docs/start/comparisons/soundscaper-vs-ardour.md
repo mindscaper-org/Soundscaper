@@ -407,7 +407,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | + |
 | Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | AAC (M4A) | + | ~ — Import :: FFmpeg. Import only. |
-| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ~ — Import :: FFmpeg handles supported M4A audio streams. |
+| Apple Lossless (ALAC in M4A) | + — :: Imports and exports ALAC in M4A with the bundled codec. | ~ — Import :: FFmpeg handles supported M4A audio streams. |
 | AAC-LC (ADTS) | + | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | HE-AAC v1 (M4A) | + | ~ — Import :: FFmpeg. Import only. |
 | AC-3 | + | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |

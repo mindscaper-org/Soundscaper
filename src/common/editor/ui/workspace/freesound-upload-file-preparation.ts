@@ -21,7 +21,7 @@ export interface FreesoundUploadFilePreparationRuntime {
 	readonly maximumBytes?: number;
 }
 
-/** Convert browser-decodable audio that Freesound cannot ingest directly into 24-bit PCM WAV. */
+/** Convert supported audio that Freesound cannot ingest directly into 24-bit PCM WAV. */
 export async function prepareFreesoundUploadFile(
 	file: File,
 	signal?: AbortSignal,
@@ -35,6 +35,45 @@ export async function prepareFreesoundUploadFile(
 	if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > maximumBytes) {
 		throw new RangeError('The input audio exceeds the 100 MB Freesound upload limit.');
 	}
+	const decoded = await decodeBundledUploadAudio(file, signal, maximumBytes) ?? await decodeBrowserUploadAudio(file, signal, maximumBytes, runtime);
+	signal?.throwIfAborted();
+	assertConvertedExtent(decoded.length, decoded.numberOfChannels, maximumBytes);
+	const channels = Array.from(
+		{ length: decoded.numberOfChannels },
+		(_, channel) => decoded.getChannelData(channel),
+	);
+	const bytes = (runtime.encode ?? encodeWav)(channels, {
+		sampleRate: decoded.sampleRate,
+		bitDepth: 24,
+		float: false,
+		dither: 'triangular',
+	});
+	if (!(bytes instanceof Uint8Array) || bytes.byteLength > maximumBytes) {
+		throw new RangeError('The converted audio exceeds the 100 MB Freesound upload limit.');
+	}
+	signal?.throwIfAborted();
+	return new File([Uint8Array.from(bytes).buffer], `${fileStem(file.name)}.wav`, {
+		type: 'audio/wav',
+		lastModified: file.lastModified,
+	});
+}
+
+async function decodeBundledUploadAudio(file: File, signal: AbortSignal | undefined, maximumBytes: number): Promise<DecodedAudio | null> {
+	if (typeof Worker !== 'function' || file.size < 12) return null;
+	const header = new DataView(await file.slice(0, 8).arrayBuffer());
+	signal?.throwIfAborted();
+	if (header.byteLength !== 8 || header.getUint32(4) !== 0x66747970) return null; // ftyp
+	const { openFileSndfileImport } = await import('../../sndfile/open-file-sndfile-import.ts');
+	const opened = await openFileSndfileImport(file, signal ?? new AbortController().signal);
+	if (!opened) return null;
+	try {
+		return await collectUploadPcm(opened, maximumBytes, onChunk => opened.stream({ chunkFrames: 65_536, signal, onChunk }));
+	} finally { await opened.dispose(); }
+}
+
+async function decodeBrowserUploadAudio(file: File, signal: AbortSignal | undefined, maximumBytes: number,
+	runtime: FreesoundUploadFilePreparationRuntime,
+): Promise<DecodedAudio> {
 	const inputBytes = await file.arrayBuffer();
 	signal?.throwIfAborted();
 	const presentation = await uploadPresentation(file, inputBytes, signal);
@@ -68,29 +107,8 @@ export async function prepareFreesoundUploadFile(
 		}
 	}
 	signal?.throwIfAborted();
-	if (!decoded?.length || presentationDuration !== null && decoded.length !== Math.round(presentationDuration * decoded.sampleRate)) {
-		decoded = await recoverUploadAudio(file, signal, maximumBytes);
-	}
-	signal?.throwIfAborted();
-	assertConvertedExtent(decoded.length, decoded.numberOfChannels, maximumBytes);
-	const channels = Array.from(
-		{ length: decoded.numberOfChannels },
-		(_, channel) => decoded.getChannelData(channel),
-	);
-	const bytes = (runtime.encode ?? encodeWav)(channels, {
-		sampleRate: decoded.sampleRate,
-		bitDepth: 24,
-		float: false,
-		dither: 'triangular',
-	});
-	if (!(bytes instanceof Uint8Array) || bytes.byteLength > maximumBytes) {
-		throw new RangeError('The converted audio exceeds the 100 MB Freesound upload limit.');
-	}
-	signal?.throwIfAborted();
-	return new File([Uint8Array.from(bytes).buffer], `${fileStem(file.name)}.wav`, {
-		type: 'audio/wav',
-		lastModified: file.lastModified,
-	});
+	return !decoded?.length || presentationDuration !== null && decoded.length !== Math.round(presentationDuration * decoded.sampleRate)
+		? recoverUploadAudio(file, signal, maximumBytes) : decoded;
 }
 
 /** Native decoders may retain samples outside an MP4's authored presentation. */

@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { registerFileBackedExport } from '../file-backed-audio-export.ts';
+import { isFileBackedAudioExport, registerFileBackedExport } from '../file-backed-audio-export.ts';
 import { runOneShotWorkerTask } from '../one-shot-worker-task.ts';
 import { acquireTemporaryExportLease, openTemporaryExportDirectory, temporaryExportStorageName } from '../storage/temporary-export-sink.ts';
 import { SNDFILE_EXPORT_FORMATS, sndfileExportWord, type SndfileExportFormat } from '../sndfile-formats.ts';
+import { ALAC_CAF_MIME_TYPE } from './alac-caf.ts';
 
 const ALAC_STAGING_LIMIT_BYTES = 256 * 1024 ** 2;
 const DELIVERY_CONTAINER_LIMITS: Readonly<Partial<Record<SndfileExportFormat, number>>> = {
@@ -13,6 +14,7 @@ const DELIVERY_CONTAINER_LIMITS: Readonly<Partial<Record<SndfileExportFormat, nu
 export interface SndfileTranscodeRequest {
 	readonly input: Blob;
 	readonly inputFormat?: Readonly<{ word: number; sampleRate: number; channelCount: number }>;
+	readonly inputChannelOrder?: readonly number[];
 	readonly outputWord: number;
 	readonly mimeType: string;
 	readonly maximumBytes: number;
@@ -30,14 +32,29 @@ export async function encodeSndfileDelivery(input: Blob, format: SndfileExportFo
 }>, signal?: AbortSignal): Promise<SndfileTranscodedAudio> {
 	const outputWord = sndfileExportWord(format, settings.sampleFormat, settings.byteOrder);
 	// libsndfile retains Apple Lossless packets in the WASM filesystem while it builds the CAF packet table.
-	if (format === 'caf' && String(settings.sampleFormat).startsWith('alac') && input.size > ALAC_STAGING_LIMIT_BYTES) {
-		throw new RangeError('Apple Lossless CAF export supports up to 256 MiB of staged PCM.');
+	if (String(settings.sampleFormat).startsWith('alac') && input.size > ALAC_STAGING_LIMIT_BYTES) {
+		throw new RangeError('Apple Lossless export supports up to 256 MiB of staged PCM.');
 	}
-	return await transcodeSndfile({ input,
+	const m4a = format === 'alac-m4a';
+	const staging = m4a ? await (await import('./alac-delivery-input.ts')).prepareAlacDeliveryInput(input, signal) : { input };
+	const encoded = await transcodeSndfile({ ...staging,
 		outputWord,
-		mimeType: SNDFILE_EXPORT_FORMATS[format].mimeType,
+		mimeType: m4a ? ALAC_CAF_MIME_TYPE : SNDFILE_EXPORT_FORMATS[format].mimeType,
 		maximumBytes: Math.min(input.size * 4 + 128 * 1024, DELIVERY_CONTAINER_LIMITS[format] ?? Number.MAX_SAFE_INTEGER),
 	}, signal);
+	if (!m4a) return encoded;
+	try {
+		const { muxAlacM4a } = await import('./alac-m4a-writer.ts');
+		const blob = await muxAlacM4a(encoded.blob, signal);
+		if (isFileBackedAudioExport(encoded.blob)) registerFileBackedExport(blob);
+		return { ...encoded, blob, mimeType: blob.type };
+	} catch (error) {
+		const [retired] = await Promise.allSettled([encoded.cleanup()]);
+		if (retired?.status === 'rejected' && !signal?.aborted) {
+			throw new AggregateError([error, retired.reason], 'The Apple Lossless export and cleanup failed.', { cause: error });
+		}
+		throw error;
+	}
 }
 
 export async function transcodeSndfile(request: SndfileTranscodeRequest, signal?: AbortSignal): Promise<SndfileTranscodedAudio> {

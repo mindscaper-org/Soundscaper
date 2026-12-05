@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { reorderAlacPcmWords } from './alac-channel-order.ts';
 import createSndfileModule from './native/sndfile-codec.mjs';
 import type { SndfileTranscodeRequest } from './sndfile-transcode.ts';
 import { verifiedSndfileWasm } from './verified-sndfile-wasm.ts';
@@ -43,13 +44,17 @@ async function transcode(job: Job): Promise<number | Blob> {
 		const pages: Uint8Array<ArrayBuffer>[] = [];
 		let sourcePage = new Uint8Array(0);
 		let sourcePageOffset = -1;
+		const { inputChannelOrder } = job;
+		const frameBytes = inputChannelOrder ? inputChannelOrder.length * Float32Array.BYTES_PER_ELEMENT : 1;
+		const sourcePageBytes = PAGE_BYTES - PAGE_BYTES % frameBytes;
 		const module = await createSndfileModule({ wasmBinary: bytes, readSource(destination, offset) {
 			const end = Math.min(job.input.size, offset + destination.length);
 			for (let cursor = offset; cursor < end;) {
-				const start = Math.floor(cursor / PAGE_BYTES) * PAGE_BYTES;
+				const start = Math.floor(cursor / sourcePageBytes) * sourcePageBytes;
 				if (sourcePageOffset !== start) {
 					sourcePageOffset = start;
-					sourcePage = new Uint8Array(reader.readAsArrayBuffer(job.input.slice(start, start + PAGE_BYTES)));
+					sourcePage = new Uint8Array(reader.readAsArrayBuffer(job.input.slice(start, start + sourcePageBytes)));
+					if (inputChannelOrder) reorderAlacPcmWords(sourcePage, inputChannelOrder);
 				}
 				const length = Math.min(end - cursor, sourcePage.length - (cursor - start));
 				if (length <= 0) throw new Error('A libsndfile input range was incomplete.');
