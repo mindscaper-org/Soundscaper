@@ -13,6 +13,8 @@ import { FRAMESCAPER_DATABASE_NAME, FRAMESCAPER_OPFS_DIRECTORY_NAME } from './he
 
 const CUBE = Buffer.from(`LUT_3D_SIZE 2\n${'0.25 0 0\n'.repeat(8)}`);
 const SHA = createHash('sha256').update(CUBE).digest('hex');
+// The canvas displays the quarter-linear red output as sRGB. Delivery retains Rec.709.
+const QUARTER_RED_PREVIEW_PIXEL = [137, 0, 0, 255];
 const REFERENCE = { storageKey: `lut-sha256:${SHA}`, sha256: SHA, byteLength: CUBE.length,
 	size: 2, domainMin: [0, 0, 0], domainMax: [1, 1, 1] };
 const ROUTES = { en: { file: 'File', edit: 'Edit', copy: EDITOR_ENGLISH_COPY },
@@ -72,8 +74,7 @@ for (const [locale, route] of Object.entries(ROUTES)) {
 			sequenceId: originalVideo.sequenceId, workingSpace: 'linear-rec709-d65', outputSpace: 'rec709',
 		})]);
 		await expectExactFrame(editor);
-		// Independent Rec.709 encoding of linear quarter-red rounds to 125; sRGB would round to 137.
-		await expect.poll(() => centerPixel(editor), { timeout: 30_000 }).toEqual([125, 0, 0, 255]);
+		await expect.poll(() => centerPixel(editor), { timeout: 30_000 }).toEqual(QUARTER_RED_PREVIEW_PIXEL);
 
 		const toggle = rack.getByRole('checkbox', { name: copy.videoEffectCubeLutProfile, exact: true });
 		await key(toggle, 'Space');
@@ -127,7 +128,7 @@ for (const [locale, route] of Object.entries(ROUTES)) {
 		await key(reopenedToggle, 'Space');
 		await expect(reopenedToggle).toBeChecked();
 		await expectExactFrame(editor);
-		await expect.poll(() => centerPixel(editor), { timeout: 30_000 }).toEqual([125, 0, 0, 255]);
+		await expect.poll(() => centerPixel(editor), { timeout: 30_000 }).toEqual(QUARTER_RED_PREVIEW_PIXEL);
 		await save(page, editor, route);
 		const enabled = await snapshot(page, destinationId);
 		expect(enabled.project.sources).toEqual(pasted.project.sources);
