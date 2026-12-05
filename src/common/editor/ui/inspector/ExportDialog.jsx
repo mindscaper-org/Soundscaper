@@ -18,7 +18,7 @@ import GraphicWatermarkFields, { useGraphicWatermarkSelection } from '../Graphic
 import PhotoTextWatermarkFields, { DEFAULT_IMAGE_EXPORT_TEXT_SELECTION } from '../PhotoTextWatermarkFields.tsx';
 import {
 	previewPresetSettingsFromDialog, previewPresetSettingsFromPreset,
-	statedVideoCanvas, statedVideoDeliveryTarget, statedVideoTextWatermark,
+	statedVideoTextWatermark,
 } from '../export-preset-model.ts';
 import { changeVideoDeliveryDialogSetting } from './video-delivery-setting-change.ts';
 import {
