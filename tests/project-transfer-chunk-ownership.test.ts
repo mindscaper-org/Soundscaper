@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 /**
- * The transfer protocol must stay outside every eagerly-loaded chunk group.
+ * The transfer protocol must stay outside eagerly loaded editor groups.
  *
  * The five protocol modules were first written under
  * `src/common/editor/controller/`. The `editor-controller-core` group in
@@ -14,8 +14,9 @@
  * transfer chunk alone.
  *
  * The directory is the claim. These modules are transfer concerns, so they live
- * under `src/common/transfer/`, which matches no chunk group rule and is
- * therefore placed by dynamic reachability behind the transfer page entry.
+ * under `src/common/transfer/` and are placed by dynamic reachability behind
+ * the transfer page entry. Only the route vocabulary is shared with the site
+ * before the editor starts, in its dedicated routing chunk.
  */
 
 import assert from 'node:assert/strict';
@@ -59,11 +60,11 @@ test('no transfer protocol module is left under the editor', () => {
 	assert.deepEqual(editorModulesNamed('project-transfer-'), []);
 });
 
-test('no module under src/common/transfer/ is claimed by an eager chunk group', () => {
+test('only the route vocabulary can be placed in a path-matched transfer chunk', () => {
 	const owned = readdirSync(TRANSFER_DIRECTORY, { withFileTypes: true })
 		.filter((entry) => entry.isFile() && /\.(?:[cm]?[jt]s)$/u.test(entry.name))
 		.map((entry) => `src/common/transfer/${entry.name}`)
-		.filter((path) => chunkGroupForModulePath(path) !== null)
-		.sort();
-	assert.deepEqual(owned, [], 'these would be emitted into a path-matched startup chunk');
+		.map((path) => [path, chunkGroupForModulePath(path)] as const)
+		.filter(([, owner]) => owner !== null);
+	assert.deepEqual(owned, [['src/common/transfer/transfer-routes.js', 'site-routing-runtime']]);
 });
