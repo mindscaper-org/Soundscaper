@@ -126,6 +126,8 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 		['src/common/editor/controller/document/deferred-archive-runtime.ts', 'project-interchange-foundations'],
 		['src/common/editor/controller/shared/file-size-warning.ts', 'project-interchange-foundations'],
 		['src/common/editor/controller/shared/file-size-warning-confirmation.ts', 'project-interchange-foundations'],
+		['src/common/editor/bundled-standalone-audio-format.ts', 'editor-codec-foundations'],
+		['src/common/editor/musepack/musepack-profile.ts', 'editor-codec-foundations'],
 		['src/common/editor/wavpack/pcm.js', 'editor-codec-foundations'],
 		['src/common/editor/staffpad/parameters.js', 'editor-codec-foundations'],
 		['src/common/editor/parametric-eq/wasm-loader.js', 'editor-codec-foundations'],

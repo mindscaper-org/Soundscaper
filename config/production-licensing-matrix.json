@@ -1237,6 +1237,13 @@
 			"evidence": ["src/common/editor/legacy-audio/source-manifest.json", "src/common/editor/legacy-audio/NOTICE.md", "scripts/audit-legacy-audio-wasm.mjs", "scripts/lib/legacy-audio-corresponding-source.mjs", "tests/audio-editor-legacy-audio-codec.test.ts", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
+			"id": "musepack-wasm-corresponding-source",
+			"status": "implemented",
+			"scope": "exact-musepack-r475-webassembly-payload",
+			"verification": "The web and desktop renderers stage the corresponding-source ZIP at the payload digest route. It carries the verified upstream archive, adapters, patch, build recipe and license notices.",
+			"evidence": ["src/common/editor/musepack/source-manifest.json", "src/common/editor/musepack/NOTICE.md", "scripts/audit-musepack-wasm.mjs", "scripts/lib/musepack-corresponding-source.mjs", "tests/audio-editor-musepack.test.ts", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
 			"id": "wma-web-corresponding-source",
 			"status": "implemented",
 			"scope": "exact-ffmpeg-9.0.3-wma-only-webassembly-payload",

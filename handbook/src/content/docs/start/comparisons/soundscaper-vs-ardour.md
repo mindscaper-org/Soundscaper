@@ -404,7 +404,7 @@ Hover for the direction, codec limits, and any extra software required.
 | MP3 | + | + — :: Official binaries include encoding support; source/distribution builds depend on their libsndfile or FFmpeg configuration. |
 | Opus | + | + — :: Ogg Opus export is enabled in official binaries; other builds require a suitable libsndfile version. |
 | Ogg Vorbis | + | + |
-| Musepack (MPC) | / | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
+| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | AAC (M4A) | + | ~ — Import :: FFmpeg. Import only. |
 | Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ~ — Import :: FFmpeg handles supported M4A audio streams. |
 | AAC-LC (ADTS) | + | ~ — Import :: Import only. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |

@@ -404,7 +404,7 @@ Hover for the direction, codec limits, and any extra software required.
 | MP3 | + | + |
 | Opus | + | / |
 | Ogg Vorbis | + | / |
-| Musepack (MPC) | / | / |
+| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | + — :: Mac. M4A export is documented on macOS; AAC in a MOV file is a separate video-bounce option. |
 | Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ~ — Import :: Reads ALAC in supported M4A files and converts it to the session audio format. |
 | AAC-LC (ADTS) | + | ~ — Import |

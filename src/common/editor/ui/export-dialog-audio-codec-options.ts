@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { isSd2ExportSampleFormat, SD2_EXPORT_PROFILE } from '../sd2-export-profile.ts';
 import { WMA_EXPORT_BITRATES, WMA_EXPORT_SAMPLE_RATES } from '../wma/wma-export-profile.ts';
+import { MUSEPACK_PROFILE } from '../musepack/musepack-profile.ts';
 import { amrProfile, isAmrFormat } from '../amr/amr-profile.ts';
 import { isLegacyAudioFileFormat, legacyAudioFileDefaultMapping, legacyAudioFileProfile } from '../legacy-audio/legacy-audio-export.ts';
 import { legacyAudioExportProfile } from '../legacy-audio/legacy-audio-profile.ts';
@@ -472,6 +473,7 @@ function exactSampleRates(format: unknown, desktop: boolean): readonly number[] 
 
 export function exportDialogLegacyAudioProfile(format: unknown) {
 	if (typeof format !== 'string') return null;
+	if (format === 'musepack') return MUSEPACK_PROFILE;
 	if (isLegacyAudioFileFormat(format)) return legacyAudioFileProfile(format);
 	return format === 'ac3' ? legacyAudioExportProfile(format) : null;
 }

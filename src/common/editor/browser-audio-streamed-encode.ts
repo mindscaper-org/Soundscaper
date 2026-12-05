@@ -7,6 +7,7 @@ import { LARGE_AUDIO_DURATION_SECONDS, LARGE_AUDIO_FILE_BYTES, LARGE_AUDIO_PCM_C
 import { openBrowserAudioEncodeStreamSession, type BrowserAudioEncodeStreamSession } from './browser-audio-encode-stream-client.ts';
 import { createTemporaryFileSink, type TemporaryFileSink } from './controller/export/temporary-export.ts';
 import type { BrowserAudioFileFormat } from './browser-audio-export-capabilities.ts';
+import { assertMusepackGeometry } from './musepack/musepack-profile.ts';
 import { isAmrFormat } from './amr/amr-profile.ts';
 import { normalizeAmrExportBitrate } from './amr/amr-export.ts';
 import { isLegacyAudioFileFormat, legacyAudioFileEncoderFormat } from './legacy-audio/legacy-audio-export.ts';
@@ -43,6 +44,7 @@ export function assertStreamedBrowserCodecInput(format: BrowserAudioFileFormat, 
 		throw new RangeError('The streamed audio export exceeds the one-hour duration limit.');
 	}
 	if (format === 'wma') validateWmaExportProfile(media.sampleRate, media.channelCount, media.bitRate!);
+	else if (format === 'musepack') assertMusepackGeometry(media.sampleRate, media.channelCount);
 	else if (isAmrFormat(format)) {
 		if (media.channelCount !== 1) throw new RangeError('AMR export requires a single channel.');
 		normalizeAmrExportBitrate(format, media.sampleRate, media.bitRate);
@@ -176,6 +178,7 @@ export async function encodeBrowserAudioFileStreamed(
 }
 
 function codecSettings(format: Exclude<BrowserAudioFileFormat, 'aac-m4a'>, media: StreamMedia): Readonly<Record<string, number>> {
+	if (format === 'musepack') return {};
 	if (format === 'mp3') return mp3CodecRateSettings(media);
 	if (format === 'opus') return opusCodecRateSettings(media);
 	if (format === 'flac' || format === 'wavpack') return { compressionLevel: media.compressionLevel! };

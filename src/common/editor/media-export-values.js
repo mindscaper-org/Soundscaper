@@ -66,3 +66,12 @@ export function allowedNumber(value, allowed, name) {
 	if (!allowed.includes(number)) throw new RangeError(`${name} must be one of ${allowed.join(', ')} kbps.`);
 	return number;
 }
+
+export function requestedMediaChannelMapping(mapping, channelCount, inputChannelCount) {
+	if (mapping != null || channelCount == null) return mapping;
+	const requestedChannelCount = Number(channelCount);
+	if (requestedChannelCount === inputChannelCount) return 'preserve';
+	if (requestedChannelCount === 1) return 'mono';
+	if (requestedChannelCount === 2) return 'stereo';
+	throw new RangeError('A custom channel mapping is required for this output channel count.');
+}

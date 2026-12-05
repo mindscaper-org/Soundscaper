@@ -51,6 +51,15 @@ admitted WAV voice tags. The additional browser import path covers raw
 AC-3, AMR, and MPEG audio. MPEG-2 Layer II export uses 16, 22.05 or 24 kHz.
 The browser can also export the existing standalone AC-3 profile.
 
+File > Open and File > Import accept Musepack SV7 and SV8 on web and desktop.
+File > Export Audio writes SV8 `.mpc` at Musepack quality 5 for mono or stereo
+at 32, 37.8, 44.1 or 48 kHz. Both platforms use the pinned r475 Musepack
+libraries in workers. Import reports the source sample rate and gapless frame
+count and rejects incomplete PCM. Export sends bounded PCM blocks to the encoder
+and checks the SV8 stream header and packet sequence before publication. The
+corresponding-source archive stages alongside each renderer at
+`source/musepack/<WASM SHA-256>.zip`.
+
 The worker reads regular files of up to 1 GB in bounded ranges. Desktop
 picker capabilities use an owned copy of up to 32 MiB. Imports measure the
 decoded extent before project publication. Exports keep one encoder active
