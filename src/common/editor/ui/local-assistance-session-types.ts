@@ -6,23 +6,21 @@
 
 import type { AssistanceOperation } from '../assistance/operation.ts';
 import type { LocalAssistanceShotDetectionMode } from '../assistance/shot-detection-mode.ts';
-import {
-	type LocalAssistanceBridge,
-	type LocalAssistanceModel,
-	type LocalAssistanceOutputClaim,
-	type LocalAssistanceProgress,
-	type LocalAssistanceUnavailableReason,
+import type {
+	LocalAssistanceBridge,
+	LocalAssistanceModel,
+	LocalAssistanceOutputClaim,
+	LocalAssistanceProgress,
+	LocalAssistanceUnavailableReason,
 } from '../assistance/local-assistance-bridge.ts';
-import {
-	type LocalAssistanceSelectedMediaPreparationPort,
-	type LocalAssistanceSelectedMediaSource,
+import type {
+	LocalAssistanceSelectedMediaPreparationPort,
+	LocalAssistanceSelectedMediaSource,
 } from '../assistance/local-assistance-preparation.ts';
-import {
-	type LocalAssistanceOutputReview,
-} from '../assistance/local-assistance-result-review.ts';
-import {
-	type LocalAssistanceTranscriptCleanupState,
-	type LocalAssistanceTranscriptCleanupPreset,
+import type { LocalAssistanceOutputReview } from '../assistance/local-assistance-result-review.ts';
+import type {
+	LocalAssistanceTranscriptCleanupState,
+	LocalAssistanceTranscriptCleanupPreset,
 } from '../assistance/local-assistance-cleanup.ts';
 
 /**
