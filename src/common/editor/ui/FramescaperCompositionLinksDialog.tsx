@@ -42,7 +42,13 @@ function LinksDialog({ controller, context, connection, native, close }: { contr
 	function run(action: () => Promise<unknown> | void) { setBusy(true); setError(null); void Promise.resolve().then(action).catch((failure: unknown) => setError(message(failure))).finally(() => setBusy(false)); }
 	function closeReview() { setReview(null); if (reviewInvoker.current?.isConnected) reviewInvoker.current.focus(); }
 	const status = { idle: copy.connectionIdle, pending: copy.connectionPending, ready: copy.connectionReady, received: copy.connectionReceived }[state.status];
-	return <dialog ref={dialog} data-framescaper-composition-links="true" aria-labelledby="frame-links-title" style={{ maxWidth: 'min(54rem,90vw)', maxHeight: '80vh', overflow: 'auto', padding: '1.5rem' }} onClose={close}>
+	return <dialog ref={dialog} data-framescaper-composition-links="true" aria-labelledby="frame-links-title" style={{ maxWidth: 'min(54rem,90vw)', maxHeight: '80vh', overflow: 'auto', padding: '1.5rem' }} onClose={close}
+		onKeyDownCapture={event => {
+			if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+			event.preventDefault();
+			event.stopPropagation();
+			close();
+		}}>
 		<h2 id="frame-links-title">{copy.linksTitle}</h2><p>{native ? copy.nativeDescription : copy.linksDescription}</p>
 		{(error ?? state.error) && <p role="alert">{error ?? state.error}</p>}
 		{native && nativeState ? <>
