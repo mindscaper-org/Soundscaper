@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor } from './audio-editor-test-helpers.js';
+import { bootEditor, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { installOscillatorMicrophone } from './helpers/complex-editing-workflows.js';
 
 test('disabled Open recent owns no actionable child menu during recording', async ({ page }) => {
@@ -10,6 +10,7 @@ test('disabled Open recent owns no actionable child menu during recording', asyn
 	const first = await editor.getAttribute('data-project-id');
 	await editor.getByRole('button', { name: 'New project', exact: true }).click();
 	await expect(editor).not.toHaveAttribute('data-project-id', first);
+	await waitForProjectActivation(editor);
 	const record = editor.locator('[data-transport="record"] .kw-audio-editor__split-button-main button');
 	await record.click();
 	await expect(record).toHaveAttribute('aria-label', 'Pause recording');
