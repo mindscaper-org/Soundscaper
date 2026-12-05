@@ -61,8 +61,8 @@ Hover for limits. Include any referenced media when sharing projects.
 | --- | --- | --- |
 | Soundscaper (`.sscape`) | + — :: Original media is referenced by default; consolidation bundles it for portability. | / |
 | Audacity (`.aup`) | ~ — Import :: Imports the legacy project and its companion media; no AUP export. | / |
-| Audacity (`.aup3`) | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. | / |
-| Audacity (`.aup4`) | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. | / |
+| Audacity (`.aup3`) | + — :: Opens editable projects and exports for Audacity 3.7.9. Import drops cut lines used to restore deleted audio. Export reports unsupported effect state. | / |
+| Audacity (`.aup4`) | + — :: Opens and writes editable projects. Unavailable plug-ins are bypassed locally and their saved state can be retained on export. Buses, sends, and per-clip effect racks are omitted. | / |
 | Cool Edit / Audition (`.ses`) | ~ — Import :: Recognized legacy binary layouts only; unsupported state and missing media are reported. No export. | / — :: Current Audition does not open binary SES; conversion requires an older Audition version or an external converter. |
 | Audition (`.sesx`) | ~ — Import :: Imports audio tracks, clip placement, trims, simple fades, and static mixer settings. Effects, automation, routing, and other unsupported state are reported; no SESX export. | + |
 | Ardour (`.ardour`) | ~ — Import :: Audio edits and editable MIDI from supported modern sessions, clip envelopes, gain/pan/mute/send automation, bus routing, markers, and supported stepped tempo/meter maps. Locates nearby media or requests a folder. Foreign plug-ins retain available state as bypassed placeholders; MIDI uses a replacement instrument. No export. | / |

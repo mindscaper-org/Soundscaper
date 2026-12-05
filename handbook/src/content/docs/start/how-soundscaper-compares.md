@@ -481,10 +481,11 @@ for browsing presets across instruments. Other examples include
 
 - Cloud project storage covers access to an editable cloud project. Archive
   backups count as partial. Point and range labels satisfy the markers row,
-  and discrete tempo changes are assessed separately. Audio-only AUP interchange
-  qualifies as partial project support. [Audacity project saving](https://www.audacityteam.org/manual/getting-started/save-your-project/) ·
+  and discrete tempo changes are assessed separately.
+  [Audacity project saving](https://www.audacityteam.org/manual/getting-started/save-your-project/) ·
   [Audacity label tracks](https://www.audacityteam.org/manual/track-control-panel/label-track-item/) ·
-  [Soundscaper project files](/projects-and-data/project-files/) ·
+  [Soundscaper AUP3 and AUP4 export](/projects-and-data/project-files/) ·
+  [Opening Audacity projects in Soundscaper](/guides/projects/open-an-audacity-project/) ·
   [Soundscaper archives](/projects-and-data/storage-backups-and-privacy/#audiocity-storage-servers) ·
   [FL Cloud project backups](https://support.image-line.com/action/knowledgebase?ans=1013) ·
   [Avid Cloud Collaboration](https://kb.avid.com/pkb/articles/en_US/Knowledge/What-can-I-do-with-Avid-Cloud-Collaboration-for-Pro-Tools) ·
@@ -679,8 +680,8 @@ Hover for limits. Include any referenced media when sharing projects.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Soundscaper (`.sscape`) | + — :: Browser saves bundle media. Consolidate desktop projects before opening them in a browser. | + — :: Original media is referenced by default; consolidation bundles it for portability. | / | / | / | / | / | / | / | / | / | / | / | / |
 | Audacity (`.aup`) | ~ — Import :: Imports the legacy project and its companion media; no AUP export. | ~ — Import :: Imports the legacy project and its companion media; no AUP export. | ~ — Import :: Opens legacy AUP projects; saves as AUP4. | / | / | / | / | / | / | / | / | / | / | / |
-| Audacity (`.aup3`) | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. | ~ — Import :: Opens AUP3 projects; saves as AUP4, with no AUP3 export. | / | / | / | / | / | / | / | / | / | / | / |
-| Audacity (`.aup4`) | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. | + | / | / | / | / | / | / | / | / | / | / | / |
+| Audacity (`.aup3`) | + — :: Opens editable projects and exports for Audacity 3.7.9. Import drops cut lines used to restore deleted audio. Export reports unsupported effect state. | + — :: Opens editable projects and exports for Audacity 3.7.9. Import drops cut lines used to restore deleted audio. Export reports unsupported effect state. | ~ — Import :: Opens AUP3 projects; saves as AUP4, with no AUP3 export. | / | / | / | / | / | / | / | / | / | / | / |
+| Audacity (`.aup4`) | + — :: Opens and writes editable projects. Unavailable plug-ins are bypassed locally and their saved state can be retained on export. Buses, sends, and per-clip effect racks are omitted. | + — :: Opens and writes editable projects. Unavailable plug-ins are bypassed locally and their saved state can be retained on export. Buses, sends, and per-clip effect racks are omitted. | + | / | / | / | / | / | / | / | / | / | / | / |
 | Cool Edit / Audition (`.ses`) | / | ~ — Import :: Recognized legacy binary layouts only; unsupported state and missing media are reported. No export. | / | / — :: Current Audition does not open binary SES; conversion requires an older Audition version or an external converter. | / | / | / | / | / | / | / | / | / | / |
 | Audition (`.sesx`) | / | ~ — Import :: Imports audio tracks, clip placement, trims, simple fades, and static mixer settings. Effects, automation, routing, and other unsupported state are reported; no SESX export. | / | + | / | / | ~ — Import | / | / | / | / | / | / | / |
 | Ardour (`.ardour`) | ~ — Import :: Audio edits and editable MIDI from supported modern sessions, clip envelopes, gain/pan/mute/send automation, bus routing, markers, and supported stepped tempo/meter maps. Select referenced audio and MIDI together. Foreign plug-ins retain available state as bypassed placeholders; MIDI uses a replacement instrument. No export. | ~ — Import :: Audio edits and editable MIDI from supported modern sessions, clip envelopes, gain/pan/mute/send automation, bus routing, markers, and supported stepped tempo/meter maps. Locates nearby media or requests a folder. Foreign plug-ins retain available state as bypassed placeholders; MIDI uses a replacement instrument. No export. | / | / | + — :: Session XML with referenced audio/MIDI in the session folder. | / | / | / | / | / | / | / | / | / |
