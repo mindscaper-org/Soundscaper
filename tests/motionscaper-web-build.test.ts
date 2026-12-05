@@ -45,7 +45,9 @@ test('Motionscaper shell install metadata advertises its identity without unimpl
 	assert.equal(manifest.id, '/motionscaper');
 	assert.equal(manifest.start_url, '/en/');
 	assert.ok(manifest.icons.every(({ src }: { src: string }) => src.includes('motionscaper')));
-	assert.deepEqual(manifest.screenshots, []);
+	assert.equal(manifest.screenshots, undefined);
+	assert.ok(manifest.file_handlers);
+	assert.ok(manifest.shortcuts);
 	assert.equal(manifest.file_handlers.length, 1);
 	assert.ok(manifest.file_handlers[0].accept['application/vnd.soundscaper.scape+zip'].includes('.mscape'));
 	assert.ok(manifest.file_handlers[0].icons.every(({ src }: { src: string }) => src.includes('motionscaper')));

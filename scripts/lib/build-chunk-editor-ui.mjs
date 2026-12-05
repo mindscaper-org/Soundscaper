@@ -179,7 +179,7 @@ export const editorUiChunkGroups = [
 	},
 ];
 
-/** @param {import('rolldown').CodeSplittingGroup[]} chunkGroups @param {string} productId */
+/** @param {import('rolldown').CodeSplittingGroup[]} chunkGroups @param {string | undefined} productId */
 export function chunkGroupsForProduct(chunkGroups, productId) {
 	if (productId !== 'soundscaper' && productId !== 'framescaper') return chunkGroups;
 	// These editors already import the photo and visual effect copy in their general catalog.

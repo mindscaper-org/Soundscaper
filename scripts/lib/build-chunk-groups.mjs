@@ -520,6 +520,7 @@ export const chunkGroups = [
 export { workerChunkGroups, WORKER_EFFECT_CONTRACT_CHUNK_TEST, WORKER_XML_VENDOR_CHUNK_TEST,
 	WORKER_VIDEO_CONTRACT_CHUNK_TEST } from './build-worker-chunk-groups.mjs';
 
+/** @param {{ compositionLinkEntry: boolean, productId?: string }} composition */
 export function chunkGroupsForBuild({ compositionLinkEntry, productId }) {
 	return motionChunkGroupsForBuild(chunkGroupsForProduct(chunkGroups, productId), { compositionLinkEntry, productId });
 }

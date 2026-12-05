@@ -110,6 +110,12 @@ export function motionChunkGroupsForBuild(chunkGroups, { compositionLinkEntry, p
 	return chunkGroups.filter(group => !sharedGroups.has(group.name)
 		&& (compositionLinkEntry || group.name !== 'motion-link-copy')
 		&& (!baselineFramescaper || !baselineExcludedGroups.has(group.name))).map(group => {
+		if (productId === 'framescaper' && compositionLinkEntry
+			&& group.name === 'editor-scape-archive-bytes' && group.test instanceof RegExp) {
+			// The successor reads the shared archive envelope and byte adapters at startup.
+			const archiveInputs = /src[\\/]common[\\/]scape[\\/](?:archive-byte-source|archive-envelope|asset-bytes|expanded-byte-budget)\.ts$/u;
+			return { ...group, test: new RegExp(`${group.test.source}|${archiveInputs.source}`) };
+		}
 		if (baselineFramescaper && group.name === 'site-entry') return { ...group, test: undefined, priority: 110 };
 		if (baselineFramescaper && group.name === 'framescaper-source-rebind' && group.test instanceof RegExp) return {
 			...group,
