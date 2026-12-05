@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { posix } from 'node:path';
+
 export const PRODUCT_LINT_SHARD_IDS = Object.freeze([
 	'source-common-1',
 	'source-common-2',
@@ -11,6 +13,9 @@ export const PRODUCT_LINT_SHARD_IDS = Object.freeze([
 	'tooling',
 ]);
 export const LINT_SHARD_IDS = Object.freeze([...PRODUCT_LINT_SHARD_IDS, 'handbook']);
+
+export const AUDIO_TEST_LINT_GLOBS = ['tests/**/audio-*.test.{ts,tsx}', 'tests/**/audio-*.typecheck.ts'];
+export const TEST_FIXTURE_LINT_GLOBS = ['tests/{helpers,fixtures}/**/*.{cts,mts,ts,tsx}', 'tests/audio-*-fixture.ts'];
 
 const LINT_FILE_PATTERN = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const HANDBOOK_LINT_PATHS = [
@@ -66,9 +71,20 @@ export function partitionLintFiles(files) {
 
 /** Release type-aware ESLint state regularly as the repository grows. */
 export function partitionLintExecutionBatches(files) {
+	const audioTests = [];
+	const testFixtures = [];
+	const otherFiles = [];
+	for (const file of files) {
+		if (AUDIO_TEST_LINT_GLOBS.some(glob => posix.matchesGlob(file, glob))) audioTests.push(file);
+		else if (TEST_FIXTURE_LINT_GLOBS.some(glob => posix.matchesGlob(file, glob))) testFixtures.push(file);
+		else otherFiles.push(file);
+	}
+	// An ESLint process retains every TypeScript program it loads for a batch.
 	const batches = [];
-	for (let offset = 0; offset < files.length; offset += 256) {
-		batches.push(files.slice(offset, offset + 256));
+	for (const group of [audioTests, testFixtures, otherFiles]) {
+		for (let offset = 0; offset < group.length; offset += 256) {
+			batches.push(group.slice(offset, offset + 256));
+		}
 	}
 	return batches;
 }

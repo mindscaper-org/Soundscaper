@@ -36,6 +36,39 @@ test('TypeScript receives the core recommended ESLint rules and the typed unused
 	assert.equal(config.rules?.['@typescript-eslint/no-unused-vars']?.[0], 2);
 });
 
+test('typed lint uses the split test projects and preserves promise checks', async () => {
+	const eslint = new ESLint({ cwd: ROOT });
+	const audioProject = './config/typescript/tsconfig.tests.audio.json';
+	const fixtureProject = './config/typescript/tsconfig.lint-test-fixtures.json';
+	const remainingProject = './config/typescript/tsconfig.tests.remaining.json';
+	for (const file of [
+		'tests/audio-editor-project-media-factory.test.ts',
+		'tests/audio-editor-round6-clip-name-composition.test.tsx',
+		'tests/audio-editor-controller-store-contract.typecheck.ts',
+	]) {
+		const config = await eslint.calculateConfigForFile(file);
+		assert.deepEqual(config.languageOptions.parserOptions.project, [audioProject], file);
+		assert.equal(config.rules['@typescript-eslint/no-floating-promises'][0], 2, file);
+		assert.equal(config.rules['@typescript-eslint/no-misused-promises'][0], 2, file);
+	}
+	for (const file of [
+		'tests/audio-editor-project-import-service-fixture.ts',
+		'tests/fixtures/parallel-stack-late-start-worker.ts',
+		'tests/helpers/aaf-midi-reference.ts',
+	]) {
+		const config = await eslint.calculateConfigForFile(file);
+		assert.deepEqual(config.languageOptions.parserOptions.project, [fixtureProject], file);
+		assert.equal(config.rules['@typescript-eslint/no-floating-promises'][0], 2, file);
+		assert.equal(config.rules['@typescript-eslint/no-misused-promises'][0], 2, file);
+	}
+	for (const file of ['tests/lightscaper-reference-documentation.test.ts', 'scripts/check-all.ts']) {
+		const config = await eslint.calculateConfigForFile(file);
+		const projects = config.languageOptions.parserOptions.project;
+		assert.ok(projects.includes(remainingProject), file);
+		assert.ok(!projects.includes('./config/typescript/tsconfig.tests.json'), file);
+	}
+});
+
 test('JavaScript UI components receive localization and DOM-adaptation restrictions', async () => {
 	const eslint = new ESLint({ cwd: ROOT });
 	const config = await eslint.calculateConfigForFile(

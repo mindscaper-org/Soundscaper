@@ -5,6 +5,8 @@ import tseslint from 'typescript-eslint';
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 
+import { AUDIO_TEST_LINT_GLOBS, TEST_FIXTURE_LINT_GLOBS } from './scripts/lib/lint-shards.mjs';
+
 const checkedJavascriptProject = './config/typescript/tsconfig.javascript.json';
 const checkedJavascriptFiles = JSON.parse(
 	readFileSync(new URL(checkedJavascriptProject, import.meta.url), 'utf8'),
@@ -92,7 +94,7 @@ export default tseslint.config(
 				ecmaFeatures: { jsx: true },
 				project: [
 					'./tsconfig.json',
-					'./config/typescript/tsconfig.tests.json',
+					'./config/typescript/tsconfig.tests.remaining.json',
 					'./tsconfig.browser-tests.json',
 					'./config/typescript/tsconfig.tooling.json',
 					'./handbook/tsconfig.json',
@@ -102,6 +104,20 @@ export default tseslint.config(
 			},
 		},
 	})),
+	{
+		// Use fixtures as TypeScript roots when lint checks them directly.
+		files: TEST_FIXTURE_LINT_GLOBS,
+		languageOptions: {
+			parserOptions: { project: ['./config/typescript/tsconfig.lint-test-fixtures.json'] },
+		},
+	},
+	{
+		// Match the audio roots in the TypeScript CLI split.
+		files: AUDIO_TEST_LINT_GLOBS,
+		languageOptions: {
+			parserOptions: { project: ['./config/typescript/tsconfig.tests.audio.json'] },
+		},
+	},
 	{
 		files: ['**/*.{cts,mts,ts,tsx}'],
 		rules: {

@@ -70,11 +70,33 @@ test('lint processes bound their file inventory while checking every shard membe
 	for (const [shard, files] of partitionLintFiles(repositoryFiles())) {
 		const original = [...files];
 		const batches = partitionLintExecutionBatches(files);
-		assert.deepEqual(batches.flat(), original, `${shard} lost or repeated lint files`);
+		assert.deepEqual(batches.flat().sort(), original, `${shard} lost or repeated lint files`);
 		assert.deepEqual(files, original, `${shard} mutated the inventory`);
 		assert.ok(batches.every(batch => batch.length > 0 && batch.length <= 256), shard);
 	}
 	assert.deepEqual(partitionLintExecutionBatches([]), []);
+});
+
+test('lint processes keep audio tests and typed fixtures in their own batches', () => {
+	const audioTests = [
+		'tests/audio-editor.test.ts',
+		'tests/nested/audio-view.test.tsx',
+		'tests/audio-controller.typecheck.ts',
+	];
+	const testFixtures = [
+		'tests/audio-editor-fixture.ts',
+		'tests/fixtures/worker.ts',
+		'tests/helpers/nested/view.tsx',
+	];
+	const remaining = [
+		'tests/framescaper.test.ts',
+		'tests/browser/audio-editor.spec.ts',
+		'src/common/audio-controller.typecheck.ts',
+	];
+	assert.deepEqual(partitionLintExecutionBatches([
+		audioTests[0], remaining[0], testFixtures[0], audioTests[1], remaining[1],
+		testFixtures[1], audioTests[2], remaining[2], testFixtures[2],
+	]), [audioTests, testFixtures, remaining]);
 });
 
 test('lint file discovery follows the extensions and ignores in the ESLint config', () => {
