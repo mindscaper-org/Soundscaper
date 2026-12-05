@@ -16,6 +16,13 @@
 			"evidence": ["vite.config.mjs", "src/common/editor/browser-dedicated-audio-codec.ts", "public/_headers"]
 		},
 		{
+			"id": "web-handbook-bundle",
+			"description": "The static Astro handbook and its fonts published on the product documentation routes by the Handbook Worker.",
+			"artifactStatus": "distributed",
+			"noticeDeliveryStatus": "implemented",
+			"evidence": ["wrangler.handbook.jsonc", ".github/workflows/handbook.yml", "handbook/public/licenses/roboto-condensed.txt"]
+		},
+		{
 			"id": "web-runtime-assets",
 			"description": "Versioned optional non-codec assets fetched from assets.soundscaper.org rather than bundled into Pages. The checked-in FFmpeg WebAssembly publication manifests and audit scripts are retained legacy tooling only; the production browser does not import, package, publish, or fetch that runtime.",
 			"artifactStatus": "distributed",
@@ -84,6 +91,17 @@
 			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
 			"noticeMarker": "`@fontsource-variable/jost` 5.3.0",
 			"evidence": ["package-lock.json", "THIRD_PARTY_LICENSES.md", "LICENSES/jost-variable.txt", "src/common/site/fonts.css"]
+		},
+		{
+			"lockPath": "node_modules/@fontsource-variable/roboto-condensed",
+			"name": "@fontsource-variable/roboto-condensed",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"direct": false,
+			"role": "font-runtime",
+			"artifactSurfaces": ["web-handbook-bundle"],
+			"noticeMarker": "`@fontsource-variable/roboto-condensed` 5.3.0",
+			"evidence": ["package-lock.json", "THIRD_PARTY_LICENSES.md", "handbook/src/styles/custom.css", "handbook/public/licenses/roboto-condensed.txt"]
 		},
 		{
 			"lockPath": "node_modules/@fontsource/inter",
