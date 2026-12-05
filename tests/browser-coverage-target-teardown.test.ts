@@ -9,6 +9,60 @@ import { createBrowserCoverageCollector } from '../scripts/lib/browser-coverage-
 
 const ORIGIN = 'http://127.0.0.1:4322';
 
+test('a failed page startup still releases browser interception and preserves the failure after settlement', async () => {
+	const target = fakeTarget('', Promise.resolve({}));
+	const failure = new Error('page profiler startup');
+	target.failures.set('Profiler.enable', failure);
+	const original = target.browserRoot.createChildSession;
+	const collector = coverageCollector();
+	assert.ok(collector);
+	collector.attach(target.context);
+	await assert.rejects(collector.settle(), error => error === failure);
+	await assert.rejects(collector.collect('failed page startup', new Set()), error => error === failure);
+	assert.equal(target.detached(), true);
+	assert.deepEqual(target.session.eventNames(), []);
+	assert.equal(target.context.listenerCount('page'), 0);
+	assert.equal(target.browserRoot.createChildSession, original);
+	assert.equal(target.browserImplementation.listenerCount('disconnected'), 0);
+});
+
+test('a failed worker startup removes only the owned target listeners', async () => {
+	const target = fakeTarget('', Promise.resolve({}));
+	const worker = fakeTarget('', Promise.resolve({}));
+	const failure = new Error('worker debugger startup');
+	worker.failures.set('Debugger.enable', failure);
+	const playwrightListener = () => undefined;
+	worker.session.on('Debugger.scriptParsed', playwrightListener);
+	target.browserImplementation._serviceWorkers.set('worker-target', { _session: worker.session });
+	const original = target.browserRoot.createChildSession;
+	const collector = coverageCollector();
+	assert.ok(collector);
+	collector.attach(target.context);
+	await assert.rejects(collector.collect('failed worker startup', new Set()), error => error === failure);
+	assert.deepEqual(worker.session.listeners('Debugger.scriptParsed'), [playwrightListener]);
+	assert.equal(target.browserRoot.createChildSession, original);
+	assert.equal(target.detached(), true);
+});
+
+test('startup and detach errors are both returned after releasing browser interception', async () => {
+	const target = fakeTarget('', Promise.resolve({}));
+	const primary = new Error('page profiler startup');
+	const cleanup = new Error('page detach');
+	target.failures.set('Profiler.enable', primary);
+	target.failures.set('detach', cleanup);
+	const original = target.browserRoot.createChildSession;
+	const collector = coverageCollector();
+	assert.ok(collector);
+	collector.attach(target.context);
+	await assert.rejects(collector.collect('startup and detach failures', new Set()), error => {
+		assert.ok(error instanceof AggregateError);
+		assert.deepEqual(error.errors, [primary, cleanup]);
+		return true;
+	});
+	assert.equal(target.browserRoot.createChildSession, original);
+	assert.deepEqual(target.session.eventNames(), []);
+});
+
 test('a closed page makes only its rejected pending source read irrelevant', async () => {
 	const source = deferred();
 	const target = fakeTarget('soundscaper-transient://page.js', source.promise);
@@ -109,13 +163,22 @@ function fakeTarget(
 	hasSourceURL = false,
 ) {
 	let closed = false;
+	let detached = false;
+	const failures = new Map<string, Error>();
 	let resolveSourceRequested!: () => void;
 	let sourceReads = 0;
 	const sourceRequested = new Promise<void>((resolve) => { resolveSourceRequested = resolve; });
 	const checkpoint = deferred();
 	const session = Object.assign(new EventEmitter(), {
-		async detach() {},
+		_sessionId: 'target-session',
+		async detach() {
+			detached = true;
+			const failure = failures.get('detach');
+			if (failure) throw failure;
+		},
 		async send(method: string) {
+			const failure = failures.get(method);
+			if (failure) throw failure;
 			if (method === 'Debugger.enable') queueMicrotask(() => {
 				session.emit('Debugger.scriptParsed', { hasSourceURL, scriptId: 'script', url });
 			});
@@ -134,23 +197,30 @@ function fakeTarget(
 	const browserRoot = Object.assign(new EventEmitter(), {
 		createChildSession() { throw new Error('No worker target expected.'); },
 	});
-	const browserImplementation = Object.assign(new EventEmitter(), { _session: browserRoot });
+	const browserImplementation = Object.assign(new EventEmitter(), {
+		_session: browserRoot,
+		_serviceWorkers: new Map<string, { _session: typeof session }>(),
+	});
 	const browser = {
 		_connection: { toImpl: () => browserImplementation },
 		async newBrowserCDPSession() {},
 	};
 	const page = { context: () => context, isClosed: () => closed, async close() { closed = true; } };
-	const context = {
+	const context = Object.assign(new EventEmitter(), {
 		browser: () => browser,
 		newCDPSession: async () => session,
-		on() {},
 		pages: () => [page],
-	};
+	});
 	return {
+		browserImplementation,
+		browserRoot,
 		close: () => { closed = true; },
 		context,
+		detached: () => detached,
+		failures,
 		page,
 		checkpointRequested: checkpoint.promise,
+		session,
 		sourceReadCount: () => sourceReads,
 		sourceRequested,
 	};
