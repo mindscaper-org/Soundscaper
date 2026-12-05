@@ -68,6 +68,7 @@ patches/**/*.patch text eol=lf
 /src/common/editor/legacy-audio/native/** text eol=lf
 /src/common/editor/legacy-audio/native/*.patch whitespace=-blank-at-eol
 /src/common/editor/legacy-audio/legacy-audio-codec.ts text eol=lf
+/src/common/editor/legacy-audio/legacy-audio-id3-prefix.ts text eol=lf
 /src/common/editor/legacy-audio/legacy-audio-payload-evidence.ts text eol=lf
 /src/common/editor/legacy-audio/legacy-audio-profile.ts text eol=lf
 /scripts/build-legacy-audio-wasm.mjs text eol=lf
