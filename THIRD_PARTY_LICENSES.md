@@ -713,9 +713,10 @@ LGPL-2.1-or-later. Each desktop package includes the pinned upstream archive,
 frontend source, the WAV cue label patch, and rebuild instructions in
 `licenses/sndfile/`. [Native libsndfile notice](native/sndfile-tool/NOTICE)
 
-The browser PCM decoder uses the same upstream source and license. The published
-browser's About dialog links to the archive with upstream sources, license
-texts, and the WebAssembly rebuild recipe. [Browser libsndfile notice](src/common/editor/sndfile/NOTICE.md)
+The WebAssembly codec uses the same upstream source and license for audio
+import and export on Web and Desktop. The About dialog links to the archive
+with upstream sources, license texts, and the WebAssembly rebuild recipe.
+[libsndfile WebAssembly notice](src/common/editor/sndfile/NOTICE.md)
 
 ## Standalone FDK AAC 2.0.3 desktop codec
 

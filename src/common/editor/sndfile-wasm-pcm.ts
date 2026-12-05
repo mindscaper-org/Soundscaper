@@ -28,7 +28,7 @@ export interface SndfileWasmPcmSession {
 }
 
 export class UnsupportedSndfilePcmError extends Error {
-	constructor() { super('libsndfile could not open this source as linear PCM.'); this.name = 'UnsupportedSndfilePcmError'; }
+	constructor() { super('libsndfile could not decode this audio source.'); this.name = 'UnsupportedSndfilePcmError'; }
 }
 
 /** Bind a WASM instance to one worker and allow sequential, bounded file sessions. */

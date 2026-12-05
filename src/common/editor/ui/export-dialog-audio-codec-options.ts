@@ -20,6 +20,7 @@ import { isBrowserAudioFileFormat } from '../browser-audio-export-capabilities.t
 import { getMediaExportFormat, mediaExportDefaultBitRate } from '../media-export.js';
 import { browserDedicatedAudioEncodeBitRates } from '../browser-dedicated-audio-profiles.ts';
 import { exportDialogSupportsLoudnessNormalization } from './export-dialog-loudness.ts';
+import { isSndfileExportFormat, sndfileFixedSampleRate, sndfileMaximumChannels, sndfileMaximumSampleRate, sndfileRepresentableRate } from '../sndfile-formats.ts';
 
 interface DialogOption {
 	readonly value: string;
@@ -180,6 +181,7 @@ export function exportDialogVorbisQualityOptions(desktop: boolean): readonly Dia
 }
 
 export function exportDialogMaximumAudioSampleRate(format: unknown, desktop: boolean): number {
+	if (isSndfileExportFormat(format)) return sndfileMaximumSampleRate(format);
 	const profile = exportDialogLegacyAudioProfile(format);
 	if (profile) return Math.max(...profile.sampleRates);
 	const audioFormat = String(format);
@@ -299,6 +301,20 @@ export function normalizeExportDialogAudioSettings(
 		settings = Object.freeze({ ...settings, loudnessNormalization: '' });
 	}
 	const format = String(settings.format ?? '');
+	if (isSndfileExportFormat(format)) {
+		const sampleFormat = String(settings.sampleFormat);
+		const fixedRate = sndfileFixedSampleRate(format, sampleFormat);
+		const maximumChannels = sndfileMaximumChannels(format, sampleFormat);
+		const projected = normalizeExportDialogChannelMatrix(settings);
+		const channels = exportDialogOutputChannelCount(projected, inputChannelCount);
+		const mapping = channels !== null && channels > maximumChannels ? (maximumChannels === 1 ? 'mono' : 'stereo') : projected.channelMapping;
+		const outputChannels = mapping === 'mono' ? 1 : mapping === 'stereo' ? 2 : channels ?? 2;
+		const rate = Number(constrainExportDialogSampleRate(projected.sampleRate, format, desktop));
+		return Object.freeze({ ...projected, channelMapping: mapping, dither: 'none',
+			...(channels !== null && channels > maximumChannels ? { binaural: false, earLayout: '' } : {}),
+			sampleRate: String(fixedRate ?? sndfileRepresentableRate(format, rate, sampleFormat, outputChannels)),
+		});
+	}
 	if (format === 'wav' || format === 'bwf' || format === 'bw64' || format === 'aiff') {
 		const sampleRate = constrainExportDialogSampleRate(settings.sampleRate, format, desktop);
 		return settings.sampleRate === sampleRate ? settings : Object.freeze({ ...settings, sampleRate });
@@ -425,7 +441,7 @@ function normalizeExportDialogChannelMatrix(settings: Readonly<Record<string, un
 
 /** Expose only formats with an admitted metadata writer. */
 export function exportDialogMetadataAvailable(format: unknown, desktop: boolean): boolean {
-	return format !== 'wma' && !isAmrFormat(String(format)) && !exportDialogLegacyAudioProfile(format)
+	return format !== 'wma' && !isAmrFormat(String(format)) && !isSndfileExportFormat(format) && !exportDialogLegacyAudioProfile(format)
 		&& (desktop || String(format) !== 'custom-ffmpeg');
 }
 

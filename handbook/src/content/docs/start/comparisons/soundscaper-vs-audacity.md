@@ -389,12 +389,12 @@ Hover for the direction, codec limits, and any extra software required.
 | --- | --- | --- |
 | WAV | + | + |
 | AIFF | + | + |
-| Headerless PCM | ~ — Import :: Import raw data accepts explicit sample rate, encoding, channel count, byte order, and offset. | ~ — Export :: Other uncompressed files writes RAW. The Raw Data import command is disabled in this release. |
+| Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | ~ — Export :: Other uncompressed files writes RAW. The Raw Data import command is disabled in this release. |
 | Sound Designer II (SD2) | / | / |
-| Core Audio Format (CAF) | ~ — Import :: The native libsndfile helper accepts linear PCM and floating-point CAF. | + — :: Other uncompressed files supports CAF. |
+| Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | + — :: Other uncompressed files supports CAF. |
 | BWF | + | ~ — Import :: Reads BWF audio. Generic WAV export does not write broadcast metadata. |
 | RF64 | + | + — :: Available through Other uncompressed files. |
-| Sony Wave64 (W64) | ~ — Import :: Linear PCM and floating-point files use the native libsndfile helper. | + — :: Other uncompressed files supports Wave64. |
+| Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | + — :: Other uncompressed files supports Wave64. |
 | BW64 | + | ~ — Import :: Import only. Requires the optional FFmpeg library. |
 | ADM BWF | + | / |
 | FLAC | + | + |
@@ -422,7 +422,7 @@ Hover for the direction, codec limits, and any extra software required.
 | AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | / |
 | aptX Classic / aptX HD | + | + — :: FFmpeg |
 | G.711 A-law / μ-law (WAV) | + | + — :: Available through Other uncompressed files. |
-| Dialogic VOX | / | + — :: Import as raw data or export RAW with VOX ADPCM encoding. |
+| Dialogic VOX | + — :: Import raw data and Raw (headerless) export both offer mono Dialogic VOX ADPCM. | + — :: Import as raw data or export RAW with VOX ADPCM encoding. |
 | G.722 / G.723.1 | + | + — :: FFmpeg |
 | G.726 | + | + — :: WAV import and export use the optional FFmpeg library. |
 | G.729 | ~ — Import | ~ — Import :: Import only. Requires the optional FFmpeg library. |

@@ -5,7 +5,6 @@ import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
 
 import { lazyEditorModule } from '../../../offline/lazy-module.tsx';
-import { createPlatformCapabilitiesSnapshot } from '../../platform-capabilities.ts';
 import sndfileManifest from '../../sndfile/source-manifest.json';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { resolveAboutDialogCopy } from '../about-dialog-copy.ts';
@@ -116,9 +115,9 @@ export default function AboutDialog({ title, productId, copy: editorCopy, onClos
 					<React.Suspense fallback={null}><AboutLicenseText /></React.Suspense>
 				</details>}
 				<p><a href={ABOUT_NOTICES_URL} target="_blank" rel="noreferrer">{copy.thirdPartyNotices}</a></p>
-				{createPlatformCapabilitiesSnapshot().runtime === 'web' && <p>
+				<p>
 					<a href={`/source/sndfile/${sndfileManifest.files['sndfile-codec.wasm'].sha256}.zip`}>{copy.libsndfileSource}</a>
-				</p>}
+				</p>
 			</>}
 			{tab === 'enabledModules' && <>
 				<p>{copy.modulesDescription}</p>

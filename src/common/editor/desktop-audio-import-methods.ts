@@ -15,7 +15,12 @@ export function createDesktopAudioImportMethods(options: Readonly<{
 		async openSndfileImport(file: Blob, signal?: AbortSignal) {
 			assertActive();
 			const { openDesktopSndfileImport } = await import('./desktop-sndfile-import.ts');
-			const { session, release } = await ownImport(signal, operationSignal => openDesktopSndfileImport(file, stream, operationSignal));
+			const { session, release } = await ownImport(signal, async operationSignal => {
+				const native = await openDesktopSndfileImport(file, stream, operationSignal);
+				if (native) return native;
+				const { openFileSndfileImport } = await import('./sndfile/open-file-sndfile-import.ts');
+				return await openFileSndfileImport(file, operationSignal, true);
+			});
 			return session && Object.freeze({ ...session, async dispose() { release(); await session.dispose(); } });
 		},
 		async openWmaImport(file: Blob, signal?: AbortSignal) {

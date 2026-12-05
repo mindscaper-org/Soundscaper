@@ -55,6 +55,40 @@ async function setCodecFixtureMode(page, mode) {
 	await page.evaluate(mode => { globalThis.__exportCodecFixture.mode = mode; }, mode);
 }
 
+test('desktop saves Raw (headerless) through the native file chooser without FFmpeg', async ({ page }) => {
+	await installDesktopSpeedWarmupManifest(page);
+	await page.addInitScript(() => {
+		const fixture = { name: '', bytes: [], finished: false };
+		globalThis.__rawDesktopSave = fixture;
+		Object.defineProperty(globalThis, 'soundscaperDesktop', { configurable: true, value: { v1: {
+			chooseFiles: async () => [],
+			chooseSaveTarget: async ({ suggestedName }) => {
+				fixture.name = suggestedName;
+				return { id: 'a'.repeat(64), name: suggestedName };
+			},
+			beginWrite: async () => ({ writeId: 'b'.repeat(64), chunkSize: 64 * 1024 }),
+			writeChunk: async ({ offset, bytes }) => {
+				fixture.bytes.push(...new Uint8Array(bytes));
+				return { nextOffset: offset + bytes.byteLength };
+			},
+			finishWrite: async () => {
+				fixture.finished = true;
+				return { byteLength: fixture.bytes.length };
+			},
+		} } });
+	});
+	const editor = await bootEditor(page, '/embed/en/');
+	await importFiles(editor, [toneA]);
+	const dialog = await openExportDialog(page, editor);
+	await chooseExportFormat(page, dialog, 'Raw (headerless)');
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => globalThis.__rawDesktopSave.finished)).toBe(true);
+	const saved = await page.evaluate(() => globalThis.__rawDesktopSave);
+	expect(saved.name).toMatch(/\.raw$/u);
+	expect(saved.bytes.some(value => value > 0)).toBe(true);
+	expect(Buffer.from(saved.bytes.slice(0, 4)).toString('ascii')).not.toBe('RIFF');
+});
+
 test("MP4 picture fallback enables MOV with bundled audio after explicit installation", async ({ page }) => {
 	const caseTimeout = test.info().timeout;
 	await installCodecBridge(page, 'missing');

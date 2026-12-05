@@ -34,7 +34,7 @@ export async function openBrowserSndfileImport(file: Blob, mimeType: string, sig
 	}
 	const { sampleRate, channelCount, frameCount } = info;
 	if (!Number.isSafeInteger(sampleRate) || sampleRate < 1 || !Number.isSafeInteger(channelCount) || channelCount < 1 || channelCount > 32
-		|| !Number.isSafeInteger(frameCount) || frameCount < 1 || frameCount > file.size / channelCount) {
+		|| !Number.isSafeInteger(frameCount) || frameCount < 1) {
 		close();
 		throw new RangeError('libsndfile returned invalid audio geometry.');
 	}

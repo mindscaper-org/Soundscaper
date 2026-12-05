@@ -13,7 +13,8 @@ export const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
 
 export const REX_AUDIO_IMPORT_FILE_EXTENSIONS = Object.freeze(['.rcy', '.rex', '.rex2', '.rx2']);
 export const SNDFILE_PCM_IMPORT_FILE_EXTENSIONS = Object.freeze([
-	'.au', '.caf', '.iff', '.paf', '.sds', '.sf', '.snd', '.sph', '.voc', '.w64',
+	'.au', '.avr', '.caf', '.dwd', '.htk', '.iff', '.mat', '.mpc', '.paf', '.pvf', '.sds',
+	'.sf', '.snd', '.sph', '.svx', '.txw', '.voc', '.w64', '.wve', '.xi',
 ]);
 const REX_SUFFIXES: ReadonlySet<string> = new Set(REX_AUDIO_IMPORT_FILE_EXTENSIONS);
 

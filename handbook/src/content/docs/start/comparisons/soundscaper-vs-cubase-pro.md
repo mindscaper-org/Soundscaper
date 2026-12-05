@@ -389,12 +389,12 @@ Hover for the direction, codec limits, and any extra software required.
 | --- | --- | --- |
 | WAV | + | + |
 | AIFF | + | + |
-| Headerless PCM | ~ — Import :: Import raw data accepts explicit sample rate, encoding, channel count, byte order, and offset. | / |
+| Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | / |
 | Sound Designer II (SD2) | / | / |
-| Core Audio Format (CAF) | ~ — Import :: The native libsndfile helper accepts linear PCM and floating-point CAF. | / |
+| Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | / |
 | BWF | + | + |
 | RF64 | + | + |
-| Sony Wave64 (W64) | ~ — Import :: Linear PCM and floating-point files use the native libsndfile helper. | + — :: Imports Wave64 and can write it through the Pool's Convert Files command. |
+| Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | + — :: Imports Wave64 and can write it through the Pool's Convert Files command. |
 | BW64 | + | / — :: ADM BWF is covered separately. |
 | ADM BWF | + | ~ — Export :: ADM Authoring writes a Dolby Atmos BWF master. |
 | FLAC | + | + |
@@ -422,7 +422,7 @@ Hover for the direction, codec limits, and any extra software required.
 | AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | / |
 | aptX Classic / aptX HD | + | / |
 | G.711 A-law / μ-law (WAV) | + | / |
-| Dialogic VOX | / | / |
+| Dialogic VOX | + — :: Import raw data and Raw (headerless) export both offer mono Dialogic VOX ADPCM. | / |
 | G.722 / G.723.1 | + | / |
 | G.726 | + | / |
 | G.729 | ~ — Import | / |

@@ -25,6 +25,7 @@ import type {
 } from './direct/direct-pcm-export.ts';
 
 import type { FileSizeWarningConfirmation } from '../../shared/file-size-warning.ts';
+import { isSndfileExportFormat } from '../../../sndfile-formats.ts';
 
 type Awaitable<Value> = PromiseLike<Value> | Value;
 
@@ -41,6 +42,7 @@ interface RenderedAudioFormatSettings extends Readonly<Record<string, unknown>> 
 	readonly bitDepth?: number;
 	readonly floatingPoint?: boolean;
 	readonly sampleFormat?: string;
+	readonly byteOrder?: string;
 }
 
 export interface RenderedAudioEncodingPlan {
@@ -179,12 +181,13 @@ export async function encodeRenderedAudio(
 		: binaural ? binaural.channels : programmeChannels;
 	if (plan.ear) assertActive();
 	const native = isNativePcmFormat(plan.format);
+	const mappedInEditor = native || isSndfileExportFormat(plan.format);
 	const broadcast = plan.format === 'bwf' || plan.format === 'bw64';
 	// The one neutral point every delivery passes through: no encoder has been
 	// chosen yet, and these are the samples that get written. Normalizing here is
 	// what makes the gain a plan step rather than a per-format encoder flag, so
 	// every format normalizes identically or not at all.
-	const encodeChannels = native
+	const encodeChannels = mappedInEditor
 		? applyMediaChannelMapping(renderedChannels, plan.channelMapping)
 		: renderedChannels;
 	const captureLoudness = broadcast && settings.measureLoudness === true;
@@ -196,7 +199,7 @@ export async function encodeRenderedAudio(
 	// it. The decision is measured from what the delivery will contain; applying
 	// the gain to the staged channels is still exact, because a scalar gain
 	// commutes with the linear mix the encoder performs.
-	const measurementChannels = native || !plan.loudnessNormalization
+	const measurementChannels = mappedInEditor || !plan.loudnessNormalization
 		? encodeChannels
 		: applyMediaChannelMapping(renderedChannels, plan.channelMapping);
 	const normalized = normalizeRenderedLoudness({
@@ -294,6 +297,10 @@ export async function encodeRenderedAudio(
 	});
 	assertActive();
 	setLocalizedStatus(setStatus, copy, "encoding");
+	if (isSndfileExportFormat(plan.format)) {
+		const { encodeSndfileDelivery } = await import('../../../sndfile/sndfile-transcode.ts');
+		return withLoudness(await encodeSndfileDelivery(new Blob([Uint8Array.from(wav)], { type: 'audio/wav' }), plan.format, plan.encoding, signal));
+	}
 	return withLoudness(await ffmpeg.encode(wav, plan.format, {
 		...plan.encoding,
 		onProgress: options.onProgress, confirmFileSizeWarning: runtime.confirmFileSizeWarning, assertCurrent: options.assertCurrent,

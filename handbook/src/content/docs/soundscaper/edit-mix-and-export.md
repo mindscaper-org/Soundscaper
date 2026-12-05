@@ -373,6 +373,13 @@ Choose **File → Export audio** for a mixed delivery or **Export selected audio
 when only a selection should be rendered. Soundscaper can also export stems and
 labels.
 
+Choose **Raw (headerless)** under **Format** to write a `.raw` file. Set the
+**Sample format** and, where applicable, the **Byte order**. Keep the sample
+rate, channel count, encoding, and byte order with the file so it can be read
+again through **Tools → Import raw data**. Choose **Core Audio Format (CAF)**
+for CAF with PCM, G.711, or Apple Lossless audio. **Other audio formats** opens
+the additional file types, including Wave64 and Sun/NeXT AU.
+
 Dither and **Include effect tails up to 10 seconds** start disabled. To export
 a repeating loop, choose **In/Out (looping region)** under **Output**, then enable
 **Render as loop** in **Rendering**. This wraps effect tails, such as reverb or

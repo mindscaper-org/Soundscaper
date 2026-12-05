@@ -3,5 +3,9 @@ import type { SndfileWasmFactory, SndfileWasmModule } from '../../sndfile-wasm-p
 
 declare function createSndfileModule(options: Parameters<SndfileWasmFactory>[0] & {
 	wasmBinary: Uint8Array<ArrayBuffer>;
-}): Promise<SndfileWasmModule>;
+	writeOutput?(source: Uint8Array, offset: number): number;
+}): Promise<SndfileWasmModule & Readonly<{
+	_scsnd_transcode(size: number, inputFormat: number, inputRate: number, inputChannels: number,
+		outputFormat: number, maximumOutput: number): number;
+}>>;
 export default createSndfileModule;

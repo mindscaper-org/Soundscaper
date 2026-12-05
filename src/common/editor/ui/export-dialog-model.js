@@ -114,6 +114,7 @@ export function createExportDialogRequest(settings, options = {}) {
 		...(['bwf', 'bw64'].includes(settings.format) ? { bext: options.bext ?? settings.bext } : {}),
 		...(settings.format === 'bw64' || settings.earLayout ? { adm: options.adm ?? settings.adm } : {}),
 		sampleFormat: settings.sampleFormat,
+		...(settings.format === 'raw' ? { byteOrder: settings.byteOrder } : {}),
 		bitDepth: Number(settings.sampleFormat.replace(/\D/g, '')) || undefined,
 		floatingPoint,
 		bitRate: mediaExportDefaultBitRate(settings.format) !== undefined ? Number(settings.bitRate) : undefined,

@@ -147,21 +147,20 @@ second audio option. The picture path produces H.264 with WebCodecs or with a
 verified picture-only external FFmpeg operation. Mediabunny muxes the picture
 and exact audio packets and records the presented audio interval in an edit list.
 
-File Import decodes linear PCM and floating-point files through libsndfile.
-Desktop runs the standalone helper and the browser starts a dedicated WASM
-worker on demand. The worker verifies its WASM payload and reads the selected
-file in bounded ranges. Both providers admit the sample encoding from the
-container before returning PCM. BW64 reads through the maintained incremental
-reader on both platforms. The project importer owns original-file attribution,
-WAV and AIFF markers, and broadcast or ADM metadata. Existing readers also
-cover PCM inputs that libsndfile declines. Compressed audio keeps its dedicated
-backends, including libFLAC, libopus, libvorbis, and G.711.
+File Import uses libsndfile for PCM, floating-point, and supported legacy
+encodings in self-identifying audio containers. Desktop tries the standalone
+PCM helper first. Both surfaces can use the dedicated WASM worker for inputs
+the helper does not cover, including Apple Lossless in CAF. The worker verifies
+its WASM payload and reads the selected file in bounded ranges. BW64 uses the
+incremental reader on both surfaces. The project importer owns original-file
+attribution, WAV and AIFF markers, and broadcast or ADM metadata. The dedicated
+decoders still handle FLAC, Opus, Vorbis, and G.711 in ordinary WAV files.
 
 Open **Tools > Import raw data**, select **Dialogic VOX ADPCM**, and set the
 recording's sample rate. The default is 8 kHz. Set 6 kHz explicitly for a 6 kHz
-recording. The native helper decodes headerless mono Dialogic ADPCM from the
-selected offset and passes signed 16-bit WAV to the ordinary importer with the
-original file attribution.
+recording. Desktop can use the native Dialogic decoder. The shared WASM
+conversion handles the additional encodings in the raw import dialog and
+hands PCM to the ordinary importer with the original file attribution.
 
 In the audio exporter, **Uncompressed audio** groups the WAV,
 Broadcast WAV (BWF), BW64 / ADM, and AIFF headers. **Encoding** shows the sample
@@ -170,6 +169,16 @@ WAV and AIFF exports can use the native helper for plain PCM. The application
 handles dither, container metadata, and the remaining PCM export profiles.
 Desktop authenticates the native helper and ships its rebuild inputs in
 `licenses/sndfile/`.
+
+**Raw (headerless)** and **Core Audio Format (CAF)** appear in the export format
+list on both surfaces. **Other audio formats** contains the other bundled
+libsndfile writers. The sample formats and applicable geometry constraints are
+defined in `sndfile-formats.ts`. The export worker converts a mapped PCM
+render with bounded reads and stages the seekable output in OPFS when available.
+Apple Lossless CAF export accepts up to 256 MiB of staged PCM because libsndfile
+retains the encoded packets in the worker while it builds the CAF packet table.
+These writers deliver audio samples. Application-level tags and cue delivery
+remain in the existing format-specific writers.
 
 Every bundled payload has a pinned upstream archive or revision, license and
 notice closure, Emscripten 3.1.64 recipe, exact-byte staging audit, first-use

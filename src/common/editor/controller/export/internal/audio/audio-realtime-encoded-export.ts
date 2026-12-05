@@ -30,6 +30,7 @@ import type { AudioEncodingProgressRange } from './audio-export-progress.ts';
 import { tryRenderRealtimeDesktopPcmExport } from './realtime-desktop-pcm-export.ts';
 import { confirmFileSizeWarning } from '../../../shared/file-size-warning.ts';
 import { ownStatelessOfflineProject } from '../../../../engine/stateless-offline-stream.ts';
+import { isSndfileExportFormat } from '../../../../sndfile-formats.ts';
 
 export interface RealtimeEncodedExportRuntime {
 	// Legacy JavaScript ports are narrowed as their owning services migrate.
@@ -236,7 +237,9 @@ export function createRealtimeEncodedAudioExport(runtime: RealtimeEncodedExportR
 						cleanupStagedFile: () => sink.remove(), abortStagedFile: () => sink.abort(),
 					});
 				} else {
-					ownedOutput = await ffmpeg.encodeFile(stagingFile, plan.format, transcodeSettings);
+					ownedOutput = isSndfileExportFormat(plan.format)
+						? await (await import('../../../../sndfile/sndfile-transcode.ts')).encodeSndfileDelivery(stagingFile, plan.format, plan.encoding, signal)
+						: await ffmpeg.encodeFile(stagingFile, plan.format, transcodeSettings);
 					await sink.remove();
 				}
 			}

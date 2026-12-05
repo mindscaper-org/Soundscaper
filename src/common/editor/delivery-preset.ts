@@ -31,7 +31,7 @@ export type DeliveryPresetKind = (typeof DELIVERY_PRESET_KINDS)[number];
  */
 export const DELIVERY_PRESET_SETTINGS: Readonly<Record<DeliveryPresetKind, readonly string[]>> = Object.freeze({
 	audio: Object.freeze([
-		'sampleRate', 'channelMapping', 'sampleFormat', 'dither',
+		'sampleRate', 'channelMapping', 'sampleFormat', 'dither', 'byteOrder',
 		'bitRate', 'quality', 'compressionLevel', 'mode', 'chapterSource', 'includeTail', 'renderAsLoop', 'binaural', 'earLayout',
 		'loudnessNormalization', 'embedLabelChapters', 'embedChapters', 'embeddedChapterTrack',
 		/* MP3 carries Audacity's bit-rate mode plus the value each mode keeps. */

@@ -20,7 +20,8 @@ export function isBrowserOnlyStreamedAudioFormat(format: string): format is Brow
 }
 
 export function isBrowserAudioExportFormat(descriptor: Readonly<{ id: string; backend: string }>): boolean {
-	return descriptor.backend === 'native-wav' || descriptor.backend === 'native-aiff' || isBrowserAudioFileFormat(descriptor.id);
+	return descriptor.backend === 'native-wav' || descriptor.backend === 'native-aiff'
+		|| descriptor.backend === 'sndfile' || isBrowserAudioFileFormat(descriptor.id);
 }
 
 export interface BrowserAudioCapabilities {

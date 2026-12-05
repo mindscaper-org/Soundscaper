@@ -389,12 +389,12 @@ Hover for the direction, codec limits, and any extra software required.
 | --- | --- | --- |
 | WAV | + | + |
 | AIFF | + | + |
-| Headerless PCM | ~ — Import :: Import raw data accepts explicit sample rate, encoding, channel count, byte order, and offset. | ~ — Export :: The export format profile writes headerless PCM. |
+| Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | ~ — Export :: The export format profile writes headerless PCM. |
 | Sound Designer II (SD2) | / | ~ — Import :: Import on macOS |
-| Core Audio Format (CAF) | ~ — Import :: The native libsndfile helper accepts linear PCM and floating-point CAF. | + — :: Reads CAF and writes it through the export format profile. |
+| Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | + — :: Reads CAF and writes it through the export format profile. |
 | BWF | + | + — :: Official binaries read BWF and can write broadcast metadata in WAV exports. |
 | RF64 | + | ~ — Import :: The reviewed audio export registry offers WAV and W64. Ardour can also record to RF64. |
-| Sony Wave64 (W64) | ~ — Import :: Linear PCM and floating-point files use the native libsndfile helper. | + — :: Ardour reads Wave64 and offers it in the export format profile. |
+| Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | + — :: Ardour reads Wave64 and offers it in the export format profile. |
 | BW64 | + | ? — :: The FFmpeg import path is documented. BW64 remains unverified. |
 | ADM BWF | + | / |
 | FLAC | + | + |
@@ -422,7 +422,7 @@ Hover for the direction, codec limits, and any extra software required.
 | AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | / |
 | aptX Classic / aptX HD | + | / |
 | G.711 A-law / μ-law (WAV) | + | ~ — Import :: Import · libsndfile |
-| Dialogic VOX | / | / |
+| Dialogic VOX | + — :: Import raw data and Raw (headerless) export both offer mono Dialogic VOX ADPCM. | / |
 | G.722 / G.723.1 | + | ~ — Import :: Import only. Supported containers include WAV. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | G.726 | + | ~ — Import :: Import only. Supported containers include WAV. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |
 | G.729 | ~ — Import | ~ — Import :: Import only. Supported containers include WAV. Copy the file into the project by dragging it from the file manager. This route uses FFmpeg. |

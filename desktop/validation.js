@@ -30,10 +30,14 @@ const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
 });
 const LEGACY_AUDIO_IMPORT_EXTENSIONS = Object.keys(LEGACY_AUDIO_IMPORT_FILE_TYPES).map(extension => extension.slice(1));
 const SNDFILE_PCM_IMPORT_TYPES = Object.freeze({
+	'.avr': 'audio/x-avr', '.dwd': 'audio/x-dwd', '.htk': 'audio/x-htk', '.mat': 'application/x-matlab-data',
+	'.mpc': 'audio/x-mpc2k', '.pvf': 'audio/x-pvf', '.svx': 'audio/x-svx', '.txw': 'audio/x-txw',
+	'.wve': 'audio/x-wve', '.xi': 'audio/x-xi',
 	'.caf': 'audio/x-caf', '.iff': 'audio/x-svx', '.paf': 'audio/x-paris', '.sds': 'audio/x-midi-sample-dump',
 	'.sf': 'audio/x-ircam', '.sph': 'audio/x-nist', '.voc': 'audio/x-voc', '.w64': 'audio/x-wave64',
 });
 const SNDFILE_PCM_IMPORT_EXTENSIONS = Object.keys(SNDFILE_PCM_IMPORT_TYPES).map(extension => extension.slice(1));
+const SNDFILE_EXPORT_EXTENSIONS = ['aifc', 'au', 'avr', 'caf', 'htk', 'iff', 'mat', 'mpc', 'paf', 'pvf', 'raw', 'rf64', 'sds', 'sf', 'sph', 'voc', 'w64', 'wve', 'xi'];
 const REX_IMPORT_EXTENSIONS = Object.freeze(['rcy', 'rex', 'rex2', 'rx2']);
 const AUDIO_IMPORT_EXTENSIONS = Object.freeze([
 	...LEGACY_AUDIO_IMPORT_EXTENSIONS, ...REX_IMPORT_EXTENSIONS, ...SNDFILE_PCM_IMPORT_EXTENSIONS,
@@ -132,7 +136,7 @@ const SAVE_PURPOSES = Object.freeze({
 	audio: Object.freeze({
 		defaultExtension: 'wav',
 		filters: [
-			{ name: 'Audio and stem archives', extensions: ['7z', 'aac', 'aif', 'aiff', 'flac', 'm4a', 'mp2', 'mp3', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip'] },
+			{ name: 'Audio and stem archives', extensions: ['7z', 'aac', 'aif', 'aiff', 'flac', 'm4a', 'mp2', 'mp3', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip', ...SNDFILE_EXPORT_EXTENSIONS] },
 			{ name: 'All files', extensions: ['*'] },
 		],
 	}),
