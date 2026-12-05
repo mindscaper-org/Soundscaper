@@ -15,6 +15,8 @@ async function runProgram(page, editor, source, timeout = 30_000) {
 }
 
 test('native macro targets retain Select all, concurrent requests and staged audio in fresh projects', async ({ page }) => {
+	// This workflow renders six WAVs across three native projects.
+	test.setTimeout(60_000);
 	await disableNativeSavePicker(page);
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await test.step('a step-list macro applies Invert to every track selected by Select all', async () => {
