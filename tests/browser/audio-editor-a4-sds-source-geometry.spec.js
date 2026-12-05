@@ -7,7 +7,7 @@ import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { probeNativeAudio } from './helpers/native-audio-decode-probe.js';
 import { bootEditor, chooseDropdown, chooseExportProjectFileAction, chooseFileAction, commitInput, disableNativeSavePicker,
-	downloadBytes, importFiles, openExportDialog, readDownloadBytes, waitForProjectActivation } from './audio-editor-test-helpers.js';
+	downloadBytes, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
 
 async function exportFloatWave(page, editor) {
 	const dialog = await openExportDialog(page, editor);
