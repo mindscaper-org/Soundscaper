@@ -7,7 +7,7 @@ import { resolveBrowserProductBaseURL, scopedBrowserCoverageEnvironment } from '
 const MOTIONSCAPER_ORIGIN = 'http://127.0.0.1:4325';
 
 test('ordinary Motion UI files navigate their own product without changing other specs', () => {
-	for (const file of ['motionscaper-shell.spec.js', 'motionscaper-opaque-archive.spec.ts', 'motionscaper-documents.spec.js']) {
+	for (const file of ['motionscaper-shell.spec.js', 'motionscaper-opaque-archive.spec.ts', 'motionscaper-documents.spec.js', 'motionscaper-tracking.spec.ts']) {
 		assert.equal(resolveBrowserProductBaseURL({ file: `/repo/tests/browser/${file}`, baseURL: 'http://127.0.0.1:4322', environment: {} }), MOTIONSCAPER_ORIGIN);
 	}
 	assert.equal(resolveBrowserProductBaseURL({ file: 'audio-editor-project.spec.js', baseURL: 'http://127.0.0.1:4322', environment: {} }), 'http://127.0.0.1:4322');
