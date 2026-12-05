@@ -8,7 +8,7 @@ import { inspectNistPcmSourceGeometry } from '../../../nist-pcm-source-geometry.
 import { inspectIrcamPcmSourceGeometry } from '../../../ircam-pcm-source-geometry.ts';
 import { inspectPafPcmSourceGeometry } from '../../../paf-pcm-source-geometry.ts';
 import { inspectIff16svPcmSourceGeometry } from '../../../iff16sv-pcm-source-geometry.ts';
-import { inspectWavAdpcmSourceGeometry } from '../../../wav-adpcm-source-geometry.ts';
+import { inspectWavAdpcmSourceGeometry, wavAdpcmDecodedGeometryMatches } from '../../../wav-adpcm-source-geometry.ts';
 import { inspectSdsPcmSourceGeometry } from '../../../sds-pcm-source-geometry.ts';
 
 const MAXIMUM_ENCODED_BYTES = 32 * 1024 ** 2;
@@ -109,8 +109,9 @@ export function normalizeNativeContainerAudio(decoded: AudioBuffer, admission: N
 		}
 		const adpcm = inspectWavAdpcmSourceGeometry(bytes);
 		if (adpcm) {
-			if (decoded.sampleRate !== adpcm.sampleRate || decoded.numberOfChannels !== adpcm.channelCount
-				|| decoded.length !== adpcm.frameCount && decoded.length !== adpcm.decodedFrameCount) throw new RangeError('The native ADPCM decoder returned different source geometry.');
+			if (!wavAdpcmDecodedGeometryMatches(adpcm, decoded.sampleRate, decoded.numberOfChannels, decoded.length)) {
+				throw new RangeError('The native ADPCM decoder returned different source geometry.');
+			}
 			if (decoded.length > adpcm.frameCount) decoded = nativePcmExtentView(decoded, adpcm.frameCount);
 		}
 		const normalized = canonicalNativeVorbisBuffer(decoded, encoded);
