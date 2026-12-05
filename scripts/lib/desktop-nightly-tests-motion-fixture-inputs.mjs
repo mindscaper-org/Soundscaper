@@ -80,7 +80,6 @@ export const NIGHTLY_MOTION_FIXTURE_INPUTS = Object.freeze([
 	'vendor/audacity-design-system/core/src/index.ts',
 	'vendor/audacity-design-system/components/src/contexts/AccessibilityProfileContext.tsx',
 	'vendor/audacity-design-system/components/src/contexts/ComponentCopyContext.tsx',
-	'vendor/audacity-design-system/components/src/TimeCode/time-code-musical-context.ts',
 	'vendor/audacity-design-system/components/src/Track/Track.css',
 	'vendor/audacity-design-system/components/src/Track/TrackFadeHandle.tsx',
 	'vendor/audacity-design-system/components/src/Track/track-fade-handle-geometry.ts',

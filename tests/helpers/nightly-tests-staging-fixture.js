@@ -149,6 +149,7 @@ export async function createFixture(context) {
 		['scripts/lib/m4b2-keyframe-parity-metrics.mjs', 'export const keyframeMetrics = true;\n'],
 		['scripts/lib/strict-json-snapshot.mjs', 'export const snapshot = true;\n'],
 		['scripts/lib/browser-coverage-profile.mjs', 'export const browserCoverage = true;\n'],
+		['scripts/lib/browser-coverage-sites.mjs', await readFile(new URL('../../scripts/lib/browser-coverage-sites.mjs', import.meta.url), 'utf8')],
 		['scripts/lib/browser-coverage-cleanup.ts', await readFile(new URL('../../scripts/lib/browser-coverage-cleanup.ts', import.meta.url), 'utf8')],
 		['scripts/lib/browser-webassembly-coverage.mjs', 'export const browserWebAssemblyCoverage = true;\n'],
 		['scripts/lib/cdp-javascript-coverage.mjs', 'export const cdpJavaScriptCoverage = true;\n'],
@@ -294,6 +295,7 @@ export async function createFixture(context) {
 		['mediabunny', { dependencies: {
 			'@types/dom-mediacapture-transform': '0.1.12', '@types/dom-webcodecs': '0.1.13',
 		}, licenses: ['LICENSE'] }],
+		['midi-file', { licenses: ['LICENSE.md'] }],
 		['saxes', { dependencies: { xmlchars: '2.2.0' } }],
 		['sql.js', { licenses: ['LICENSE'] }],
 		['typescript', { licenses: ['LICENSE.txt', 'ThirdPartyNoticeText.txt'] }],

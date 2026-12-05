@@ -103,18 +103,20 @@ void test('manual non-tag nightly feature dispatch admits only the separate inte
 	assert.equal(photo.uses, './' + workflowPath);
 	assert.deepEqual(Object.keys(photo).sort(), ['if', 'uses']);
 	assert.deepEqual(Object.keys(on).sort(), ['push', 'workflow_dispatch']);
-	assert.deepEqual(on.push, { branches: ['main'], 'paths-ignore': ['handbook/**', 'docs/**'] });
+	assert.deepEqual(on.push, { branches: ['main'], 'paths-ignore': ['handbook/**', 'docs/**', 'tests/browser/handbook/**'] });
 	assert.deepEqual(value.permissions, { contents: 'read', packages: 'read' });
-	assert.deepEqual(Object.keys(jobs).sort(), ['browser-sites', 'lightscaper-internal-desktop', 'nightly-test-targets', 'package-with-tests', 'professional-native-build', 'professional-native-source']);
+	assert.deepEqual(Object.keys(jobs).sort(), ['browser-sites', 'lightscaper-internal-desktop', 'motionscaper-native-build', 'nightly-test-targets', 'package-with-tests', 'professional-native-build', 'professional-native-source']);
 	assert.equal(record(jobs['nightly-test-targets']).if, "github.ref == 'refs/heads/main'");
 	const browser = record(jobs['browser-sites']), packaged = record(jobs['package-with-tests']);
 	assert.equal(browser.needs, 'nightly-test-targets');
 	assert.equal(String(browser.if).replace(/\s+/gu, ' ').trim(), "!cancelled() && needs.nightly-test-targets.result == 'success'");
 	assert.equal(record(jobs['professional-native-source']).needs, 'nightly-test-targets');
 	assert.equal(record(jobs['professional-native-build']).needs, 'professional-native-source');
-	assert.deepEqual(packaged.needs, ['nightly-test-targets', 'browser-sites', 'professional-native-source', 'professional-native-build']);
+	assert.equal(record(jobs['motionscaper-native-build']).needs, 'nightly-test-targets');
+	assert.equal(record(jobs['motionscaper-native-build']).uses, './.github/workflows/motionscaper-media-host-native-build.yml');
+	assert.deepEqual(packaged.needs, ['nightly-test-targets', 'browser-sites', 'professional-native-source', 'professional-native-build', 'motionscaper-native-build']);
 	assert.equal(String(packaged.if).replace(/\s+/gu, ' ').trim(),
-		"!cancelled() && needs.nightly-test-targets.result == 'success' && needs.browser-sites.result == 'success' && needs.professional-native-source.result == 'success' && needs.professional-native-build.result == 'success'");
+		"!cancelled() && needs.nightly-test-targets.result == 'success' && needs.motionscaper-native-build.result == 'success' && needs.browser-sites.result == 'success' && needs.professional-native-source.result == 'success' && needs.professional-native-build.result == 'success'");
 	assert.doesNotMatch(source, /desktop:publish:assistance-runtimes|R2_MODELS_ACCESS_KEY_ID|contents: write|secrets: inherit/u);
 });
 
