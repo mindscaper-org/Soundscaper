@@ -141,7 +141,7 @@ test('the registered workload compiles a Soundscaper-v1 sidechain, send, and nes
 test('the browser collector delegates audio to the production graph and scheduler harness', async () => {
 	const [harness, collector, identity] = await Promise.all([
 		readFile(new URL(
-			'../src/common/editor/quality/m4-production-parity-browser-harness.ts',
+			'./browser/helpers/m4-production-parity-browser-harness.ts',
 			import.meta.url,
 		), 'utf8'),
 		readFile(new URL('./browser/audio-editor-m4-production-parity.spec.js', import.meta.url), 'utf8'),

@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { scheduleProjectClips } from '../engine/clip-scheduler.ts';
-import { ensureProjectWorklets } from '../engine/effect-worklets.ts';
-import { buildProjectGraph } from '../engine/project-graph.ts';
-import { disposeGraph } from '../engine/transport-scheduler.ts';
-import { createM4ProductionParityEngineProject } from './m4-production-parity-workload.ts';
+import { scheduleProjectClips } from '../../../src/common/editor/engine/clip-scheduler.ts';
+import { ensureProjectWorklets } from '../../../src/common/editor/engine/effect-worklets.ts';
+import { buildProjectGraph } from '../../../src/common/editor/engine/project-graph.ts';
+import { disposeGraph } from '../../../src/common/editor/engine/transport-scheduler.ts';
+import { createM4ProductionParityEngineProject } from '../../../src/common/editor/quality/m4-production-parity-workload.ts';
 
 export type M4ProductionParityRenderMode = 'preview' | 'export';
 

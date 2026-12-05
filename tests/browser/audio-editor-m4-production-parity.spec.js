@@ -192,7 +192,7 @@ function route(relativePath, contentType) {
 function bundleAudioEngineHarness(dynamicsWorkletPath) {
 	const result = buildSync({
 		entryPoints: [fileURLToPath(new URL(
-			'../../src/common/editor/quality/m4-production-parity-browser-harness.ts',
+			'./helpers/m4-production-parity-browser-harness.ts',
 			import.meta.url,
 		))],
 		bundle: true,
