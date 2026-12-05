@@ -59,9 +59,12 @@ test('volume and pan offer numeric entry without leaking edits into track select
 	await volume.click({ button: 'right' });
 	await page.getByRole('menuitem', { name: COMPONENT_COPY.enterValue, exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Volume', exact: true });
-	await expect(dialog).toBeVisible();
-	await dialog.getByRole('textbox', { name: 'Value', exact: true }).fill('37.5');
-	await dialog.getByRole('textbox', { name: 'Value', exact: true }).press('Enter');
+	const value = dialog.getByRole('textbox', { name: 'Value', exact: true });
+	await expect(value).toBeFocused();
+	await value.press('ControlOrMeta+a');
+	await value.pressSequentially('37.5');
+	await expect(value).toHaveValue('37.5');
+	await value.press('Enter');
 	await expect(dialog).toBeHidden();
 	await expect(volume).toHaveValue('37.5');
 	await expect(volume).toBeFocused();
