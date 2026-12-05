@@ -17,15 +17,15 @@ sidebar:
 
 | Capability | Soundscaper<br>Desktop | FL Studio<br>2026.2 |
 | --- | --- | --- |
-| Licence | + — AGPL-3.0-only | / — Proprietary |
-| Cost | + — Free | / — Paid, perpetual |
+| Open-source licence | + — AGPL-3.0-only | / — Proprietary |
+| Free for ongoing use | + — Free | / — Paid, perpetual |
 | Runs in a browser | / | / |
 | Runs on Windows | + — :: Windows x64 and arm64 packages include a per-machine MSI option and Group Policy templates for updates, online features, and launch preferences. | + |
 | Runs on Linux | + | / |
 | Runs on macOS | + | + |
 | Runs on BSD | / | / |
 | Works with no account | + — :: Local editing needs no account; optional sharing has its own sign-in | / |
-| Cloud project storage | ~ — :: Manual archives. Manual AUP3/AUP4 archive storage on a configured Audiocity server; no automatic sync | + — :: FL Cloud. Project ZIP backups on save; not continuous background sync. |
+| Cloud project storage | ~ — :: Manual archives. Manual AUP3/AUP4 archive storage on a configured Audiocity server; no automatic sync | ~ — :: FL Cloud backs up project ZIPs on save. |
 
 [Platform limits](/start/web-or-desktop/) · [Storage and backups](/projects-and-data/storage-backups-and-privacy/)
 
@@ -34,14 +34,14 @@ sidebar:
 | Capability | Soundscaper<br>Desktop | FL Studio<br>2026.2 |
 | --- | --- | --- |
 | Non-destructive clip timeline | + | + |
-| Dedicated single-file editor | + — :: Source monitor | + — :: Edison |
+| Dedicated source waveform editor | + — :: Source monitor | + — :: Edison |
 | Mono and stereo content on one track | + | + |
 | Nested track folders | + — :: Collapsed editing. Folder overview selection, split, gap-preserving delete, and folder-scoped ripple cut/delete/clipboard insert include nested children. | ~ — :: Track groups. Playlist parent/sub-track grouping; no multi-level folder hierarchy documented. |
 | Project bin | + | + — :: Browser / Picker |
 | Tempo-matched sample preview | ~ — :: The Project Bin preserves an existing clip warp. | + — :: Browser tempo sync previews tempo-tagged samples in time. |
 | Project recording notes | + — :: Markdown | + — :: Project info |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
-| Markers and named regions | + | + |
+| Markers and named regions | + | ~ — :: Time markers label points and can delimit adjacent sections. |
 | Tempo and time-signature maps | + | + |
 | Track templates with routing | / | ~ — :: Mixer states. Saves mixer strip and effect-chain state; does not package a complete instrument/Playlist track setup. |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | / |
@@ -61,8 +61,8 @@ Hover for limits. Include any referenced media when sharing projects.
 | --- | --- | --- |
 | Soundscaper (`.sscape`) | + — :: Original media is referenced by default; consolidation bundles it for portability. | / |
 | Audacity (`.aup`) | ~ — Import :: Imports the legacy project and its companion media; no AUP export. | / |
-| Audacity (`.aup3`) | + — :: Audio-only import/export, with a compatibility report; Soundscaper-only state can be omitted. | / |
-| Audacity (`.aup4`) | + — :: Audio-only import/export, with a compatibility report; Soundscaper-only state can be omitted. | / |
+| Audacity (`.aup3`) | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. | / |
+| Audacity (`.aup4`) | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. | / |
 | Cool Edit / Audition (`.ses`) | ~ — Import :: Recognized legacy binary layouts only; unsupported state and missing media are reported. No export. | / |
 | Audition (`.sesx`) | ~ — Import :: Imports audio tracks, clip placement, trims, simple fades, and static mixer settings. Effects, automation, routing, and other unsupported state are reported; no SESX export. | / |
 | Ardour (`.ardour`) | ~ — Import :: Audio edits and editable MIDI from supported modern sessions, clip envelopes, gain/pan/mute/send automation, bus routing, markers, and supported stepped tempo/meter maps. Locates nearby media or requests a folder. Foreign plug-ins retain available state as bypassed placeholders; MIDI uses a replacement instrument. No export. | / |
@@ -83,10 +83,10 @@ Hover for limits. Include any referenced media when sharing projects.
 | --- | --- | --- |
 | Multitrack recording | + | + |
 | Simultaneous recording to primary and backup paths | / | / |
-| Microphone and desktop audio together | + — :: OS-dependent. Microphone plus Windows desktop loopback; other systems use a loopback input | ~ — :: Device routing. Requires system audio presented by a loopback or aggregate audio device. |
+| Microphone and desktop audio together | + — :: Captures microphone and system audio on Windows. Other systems can use a loopback input. | ~ — :: Device routing. Requires system audio presented by a loopback or aggregate audio device. |
 | Timed recording | + | / |
 | Sound-activated recording | + | + — :: Edison |
-| Count-in before the take | + | + |
+| Musical count-in before recording | + | + |
 | Punch recording | + | + — :: Record markers. Playlist start/stop recording markers automate punch-in and punch-out. |
 | Loop recording into takes | + | + — :: Playlist / Edison |
 | Take comping | + — :: Audition, promote, edit comp regions, flatten as one undoable edit | / — :: Takes can be assembled and consolidated manually; no dedicated comp lanes in the reviewed manual. |
@@ -102,17 +102,17 @@ Hover for limits. Include any referenced media when sharing projects.
 | Capability | Soundscaper<br>Desktop | FL Studio<br>2026.2 |
 | --- | --- | --- |
 | Ripple edit variants | + | ~ — :: Clip slip trim. The documented ripple tool changes clip bounds; it does not provide full multitrack ripple insertion/deletion. |
-| Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | / |
+| Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | ~ — :: Select and edit separate whole clips. |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — :: Time markers can move content relative to neighbouring song sections. |
-| Split, join, and split at silences | + | + — :: Playlist / Edison |
+| Split, join, and split at silences | + | ~ — :: Playlist slices and consolidates. Edison trims quiet edges or slices at beats. |
 | Clip groups | + | + |
 | Clip gain | + | + |
 | Per-clip pitch and speed | + | + |
 | Follow tempo changes | + | + — :: Stretch mode |
 | Audio quantisation and groove | + — :: Audio warp and transients. Quantises detected attacks toward a grid or groove using editable warp anchors. | + — :: Newtime / groove |
 | Snap to zero crossings | + | + — :: Edison |
-| Sample-level drawing | + | + — :: Edison |
-| Keyboard-only editing | + | ~ — :: Main Menu, Toolbar, and Channel Rack shortcuts are customizable. Some edits still need a pointer. |
+| Sample-level drawing | + | ? — :: Edison documents freehand envelope edits. Direct sample drawing remains unverified. |
+| Keyboard-driven timeline editing | + | ~ — :: Main Menu, Toolbar, and Channel Rack shortcuts are customizable. Some edits still need a pointer. |
 | Spreadsheet-based editing | + — :: Clip spreadsheet. Window → Clip spreadsheet edits clip names, tracks, sources, timing, pitch, speed, gain, fades, and polarity; supports multi-cell tabular copy/paste and row insertion. | / |
 | Linked-track edit groups | ~ — :: Folder edits. Explicit edits can target all folder descendants; ordinary edits on one child do not propagate to siblings. No persistent linked-track groups. | ~ — :: Clip groups |
 | Beat slicing and gap smoothing | ~ — :: Split at beat labels. Create labels with Beat Finder or the optional Beat This model, then use Edit → Labeled audio → Split labeled audio. Automatic slice placement and gap smoothing are planned. | ~ — :: Edison / Slicex. Detects and slices beats; not a multitrack gap-smoothing workflow. |
@@ -130,14 +130,14 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Frequency-bounded selection | + | / |
 | Spectral brush | + | / |
 | Delete or amplify a spectral region | + | / |
-| Repair short damage | + | + — :: Edison. Denoise, declick, and declip tools. |
+| Repair short damage | + | ~ — :: Edison can declick and declip selected audio. |
 | Broadband noise reduction | + | + — :: Edison |
 | Real-time adaptive denoising | + — :: Local model | / — :: Edison's denoisers are offline processors. |
-| Learned sound removal | + | / |
-| Automatic phase correction | + — :: Fixed stereo timing alignment from Analyze, with confidence and preview controls. | / |
+| Learned sound removal | ~ — :: Finds repeated events and marks them for editing. | / |
+| Automatic timing-based phase correction | + — :: Aligns stereo timing with confidence scoring and preview. | / |
 | De-reverb | + — :: Local model | + — :: Edison AI. General or vocal models; optimized for samples shorter than 30 seconds. |
 | Click removal | + | + — :: Edison |
-| Hum removal | + — :: Harmonic notch bank for realtime racks and selections. | / |
+| Hum removal | + — :: Harmonic notch bank for realtime racks and selections. | ~ — :: Parametric EQ 2 provides adjustable notch bands. |
 | De-essing | + | + — :: Maximus |
 | Diagnostics panel | ~ — :: Clipping only | / |
 | Separate harmonic and nonharmonic components | / | / |
@@ -153,7 +153,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | --- | --- | --- |
 | Built-in effect suite | + — :: Audacity-derived effects, bundled Nyquist and first-party effects, plus the desktop JUCE catalogue including convolution, reverbs, dynamics, modulation, and filters; native effects require the matching staged runtime. | + — :: All Plugins Edition includes the PitchHiker tuner and Pressure compressor. |
 | Real-time effect rack per track | + — :: A wider real-time set than upstream; optional parallel processing for eligible built-in stacks | + — :: Up to 25 effect slots per Mixer track. Patcher and chained tracks can extend the rack. |
-| Parametric EQ | + | + — :: Parametric EQ 2 |
+| Multiband parametric EQ | + | + — :: Parametric EQ 2 |
 | Effect presets | + | + |
 | Macros and batch chains | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. | ~ — :: Scripts / CLI. Edison processing scripts and command-line batch rendering; no general effect-chain macro editor. |
 | Project editing scripts | + — :: JavaScript macro programs inspect the open project and invoke supported edits. | ~ — :: Python scripts can edit notes in the Piano Roll or drive controller mappings. |
@@ -167,14 +167,14 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Vamp analysers | + | / |
 | ARA clip editing | + — :: One mono or stereo clip through an allowed ARA-capable VST3 plug-in and matching native runtime | / |
 | Nyquist scripting | + | / |
-| Sandboxed effect packages | ~ — :: WebAssembly. Reviewed WebAssembly packages, one ships and external ones are fenced | / |
+| Reviewed WebAssembly effect packages | + — :: The reviewed Utility Gain package ships with the editor. | / |
 | Convolution reverb | + — :: JUCE. Bundled native convolution with mono/stereo WAV or AIFF impulse responses embedded in effect state; requires the matching staged desktop runtime. | + — :: Fruity Convolver |
 | Multiband compression | + | + — :: Maximus |
 | Guitar amp and cabinet models | + — :: OrbitAmp | + — :: Hardcore |
 | Automatic pitch correction | + — :: Corrects solo voice and melody in real-time racks or on a selection, with formant preservation. | + — :: PitchHiker adds real-time tuning, formant control, and harmonies. Pitcher is also included. |
-| Drum-hit sample replacement | / | / |
-| Native plug-in process isolation | + — :: Separate host processes per renderer owner and plug-in binary digest; instances of the same binary can share a host. | ~ — :: Windows VST bridge. Optional bridged VST hosting isolates plug-ins from FL Studio; not available in the Mac host. |
-| 32-bit plug-ins in a 64-bit host | ~ — :: Windows x64 / VST2. Built-in x86 bridge for 32-bit VST2 effects, enabled by default. Other platforms and plug-in formats retain native-architecture requirements. | ~ — :: Windows VST bridge |
+| Drum-hit sample replacement | / | ~ — :: Edison can map detected events to notes for a separate sampler. |
+| Native plug-in process isolation | + — :: Separate host processes per renderer owner and plug-in binary digest; instances of the same binary can share a host. | ~ — :: Windows VST bridging and Intel VSTs hosted in Apple silicon mode use separate processes. |
+| 32-bit VST2 in a 64-bit host | + — :: The Windows x64 build includes a bridge for 32-bit VST2 effects. | + — :: Windows VST bridge. |
 | Suspend idle plug-in processing | + — :: Built-ins + native. Supported built-ins preserve tail reserves; native effects use five seconds of silence detection. Per-plug-in Auto-idle choices override the global preference; excluded built-ins keep running. | + — :: Smart Disable |
 | Real-time true-peak limiting | + — :: Limiter. Optional True Peak mode in the built-in Limiter, available for real-time racks and selection processing. | + — :: Emphasis |
 
@@ -189,7 +189,7 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | --- | --- | --- |
 | Piano roll: draw, move, resize | + — :: Beta | + |
 | Note-grid snap and triplets | + | + |
-| Note velocity editing | + — :: Numeric | + |
+| Note velocity editing | + — :: Drag a note’s velocity handle or enter a value. | + |
 | Layered / multi-clip note editing | / | + — :: Ghost notes. Editable ghost channels show the other parts in the current pattern. |
 | Drum-oriented note view | / | + — :: Key labels / steps |
 | Step note entry | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. | + — :: Step sequencer |
@@ -249,7 +249,7 @@ Plugin Manager to scan and enable additional desktop instruments.
 | User-sample playback instrument | / — :: FluidSynth uses a bundled reference SoundFont; user-sample instruments require an external plug-in. | + — :: Sampler / DirectWave |
 | Multisample key and velocity zones | / | + — :: DirectWave |
 | Editable subtractive synthesis | + — :: Surge XT. Bundled instrument with editable oscillators, filters, and envelopes. | + — :: 3x Osc / Sytrus |
-| Wavetable synthesis | + — :: Surge XT | ~ — :: Harmor. Additive image/audio resynthesis scans evolving spectra; not a conventional editable wavetable oscillator. |
+| Wavetable synthesis | + — :: Surge XT | + — :: FLEX plays wavetable patches through its macro controls. |
 | FM synthesis | + — :: Dexed. Bundled six-operator FM synth with an editable patch interface, alongside the shared libADLMIDI engine. | + — :: Sytrus |
 | Physical-modelling instruments | / | + — :: Sakura |
 | Granular sampling | / | + — :: Fruity Granulizer |
@@ -259,7 +259,7 @@ Plugin Manager to scan and enable additional desktop instruments.
 | On-screen parameter macros | / | + — :: Control Surface. Patcher controls can map multiple instrument/effect parameters. |
 | LFO mapping to device parameters | / | + — :: Peak / Formula Controller |
 | Envelope-following parameter modulation | / | + — :: Peak Controller |
-| Audio-rate parameter modulation | / | / |
+| Audio-rate modulation of device parameters | / | / |
 | Visual DSP patching | / | / — :: Patcher wires existing devices; it is not a DSP-level module editor. |
 | Round-robin sample or instrument layers | / | + — :: DirectWave |
 | Automatic multisampling of instruments | / | + — :: DirectWave robot. Automatically plays and records a key/velocity grid from a native or VST instrument into a multisample patch. |
@@ -281,7 +281,7 @@ A looping timeline clip does not count as a clip launcher.
 | Ableton Link tempo sync | / | / |
 | Link arrangement-position sync | / | / |
 | MIDI clock send / receive | / | + |
-| MIDI timecode send / chase | + — :: MTC / LTC. Opt-in send and receive through Tools → Timecode synchronization, with MIDI/SysEx permission and suitable audio devices. Software transport chase, not sample-clock sync. | / |
+| MIDI timecode send / chase | + — :: Send and receive MTC through Tools → Timecode synchronization. | / |
 | Audio timecode (LTC) send / chase | + — :: Sends and follows LTC through audio devices. | / |
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | / |
@@ -302,10 +302,10 @@ A looping timeline clip does not count as a clip launcher.
 | Hardware insert effects | / | / — :: Mixer outputs and returns can be routed manually; no integrated hardware-insert workflow is documented. |
 | Hardware control surfaces | / | + — :: Supports MIDI and Mackie Control. Gamepads can control transport, Performance Mode, and plug-in parameters. |
 | Plug-in delay compensation | + | + |
-| Automation lanes | + | + — :: Automation clips |
+| Track automation lanes | + | + — :: Automation clips |
 | Reusable automation clips | / | + — :: Playlist Automation Clips can be copied, reused, or made unique. |
 | Automation modes | + | ~ — :: Record / edit. Live event recording and automation clips; no standard touch/latch/trim mode set. |
-| Curve shapes | + | + |
+| Automation curve shapes | + | + |
 | Track freeze | + | ~ — :: Consolidate. Render mixer/Playlist tracks and disable sources; no reversible Freeze/Unfreeze command. |
 | Place inserts before or after the fader | / — :: The effect rack runs before the channel fader; pre/post-fader sends do not move insert effects. | / |
 | Dedicated PFL / AFL listen bus | / | / |
@@ -337,7 +337,7 @@ Display options: **Track visualization** and **Preferences → Track display**.
 | Channels per file | + — 32 | ~ — Mono / stereo |
 | Surround mixing | + — :: 7.1.4 / EAR export. Surround mixing plus optional offline EBU EAR speaker export of authored ADM beds and static point objects, from stereo through 7.1.4. Moving/diffuse objects and arbitrary imported ADM timelines are outside the EAR adapter. | ~ — :: Hardware routing. Separate stereo mixer outputs can feed 5.1/7.1 speakers; native mix-file export is mono/stereo. |
 | Object-based audio | + | / |
-| ADM authoring and passthrough | + | / |
+| ADM authoring and export | + | / |
 | Binaural render | + | / |
 | Ambisonics | / | / |
 | Integrated Dolby Atmos renderer | / — :: ADM/BWF handling and binaural tools do not include Dolby's licensed Atmos renderer. | / |
@@ -398,12 +398,12 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 
 | Capability | Soundscaper<br>Desktop | FL Studio<br>2026.2 |
 | --- | --- | --- |
-| Custom encoder settings | + — :: FFmpeg. Format controls (CLI) | ~ — :: Format controls |
-| Descriptive metadata | + | ~ — :: Title / genre / author. Project Info writes title, genre and author to rendered audio; no artwork, lyrics, or podcast chapter authoring is documented. |
+| Custom encoder settings | + — :: Format settings and FFmpeg options. | + — :: Format controls |
+| Descriptive metadata | + | + — :: Title, author, genre, and other song information. |
 | Export queue | + | ~ — :: CLI batch. Batch rendering via command line; no interactive export queue. |
-| Stems and alternates in one pass | + | ~ — :: Stems + master. Split mixer tracks includes the master; arbitrary alternate mixes need separate renders. |
+| Mix and stems in one pass | + | + — :: Split mixer tracks can include the master. |
 | Region-by-region delivery | + — :: Mastering sequences with per-region metadata, gaps, and fades | + — :: Edison regions |
-| Individual clip delivery | + — :: Single-clip export or one rendered file per audio clip in an archive | ~ — :: Edison files. Save an individual sample, selection, or region; no rendered clip archive is documented. |
+| Individual clip delivery | + — :: Single-clip export or one rendered file per audio clip in an archive | + — :: Edison saves a sample or selected region as a file. |
 | Embedded podcast chapters | + — :: MP3 / M4A. Label chapters in a single MP3 or M4A mix; M4A requires an available desktop encoder | / |
 | Loudness normalisation on export | + | / — :: Local render offers peak processing; FL Cloud mastering is a separate online service. |
 | Dither and channel mapping | + | ~ — :: Dither / mono. Dither plus stereo, merged mono, left-only, and right-only exports; no surround channel map. |
@@ -412,7 +412,7 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 | Custom export filename templates | / | / |
 | Render queue survives a restart | + | / |
 | Wrap effect tails into loop exports | + — :: Render as loop. Opt-in In/Out mix export wraps rendered effect remainders into the exact loop duration; native effects remain subject to their tail-discovery limits. | + — :: Wrap Remainder |
-| Music-usage / copyright cue reports | + — :: Attribution. Metadata of imported files is automatically added to Metadata editor → Attribution | / |
+| Music-usage / copyright cue reports | ~ — :: The metadata editor records source credits. | / |
 
 See [export formats](/reference/generated/formats/), [clip delivery](/soundscaper/edit-mix-and-export/#export-clips), [metadata](/soundscaper/edit-mix-and-export/#project-metadata), and [podcast chapters](/soundscaper/edit-mix-and-export/#embedded-chapters).
 
@@ -442,7 +442,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | MP4 video export | + | + — :: ZGameEditor |
 | WebM video export | + | / |
 | MOV video export | + — :: Requires an execution-verified external FFmpeg installation with H.264, AAC and MOV support. | / |
-| Compositing, grading, and effects | ~ — :: Framescaper copy | ~ — :: ZGameEditor. Layered visualizations, image/video sources, and visual effects; not a full video editor. |
+| Compositing, grading, and effects | / — :: Send an editable copy to Framescaper for these tools. | ~ — :: ZGameEditor. Layered visualizations, image/video sources, and visual effects; not a full video editor. |
 
 
 
@@ -464,11 +464,11 @@ Storage, downloads, and licence checks do not affect this rating.
 
 | Capability | Soundscaper<br>Desktop | FL Studio<br>2026.2 |
 | --- | --- | --- |
-| Speech enhancement | + — :: Local model | + — :: Edison vocal denoise |
+| Speech enhancement | + — :: Local model | ~ — :: Edison can denoise vocals. |
 | Transcription and diarisation | + — :: Local models | / |
 | Source separation into stems | + — :: Local model | + — :: All Plugins Edition separates vocals, drums, bass, guitar, piano, and other instruments locally. |
-| Text to speech | + — :: Kokoro. Kokoro voices with optional model, engine, and offline pronunciation helper | ~ — :: Windows. Included Speech Synthesizer is Windows-only. |
-| Automatic ducking | + | + — :: Maximus / sidechain |
+| Text to speech | + — :: Kokoro. Kokoro voices with optional model, engine, and offline pronunciation helper | + — :: Included Speech Synthesizer is available on Windows. |
+| Automatic ducking | + | ~ — :: Configure a sidechain or Peak Controller. |
 | Music remix to target duration | / | / |
 | Automatic dialogue alignment | + — :: Same local workflow as Web; no model download. | / |
 | Beat and shot detection | ~ — :: Beat Finder / Beat This. Beat Finder places labels at strong attacks. The optional Beat This model adds beat and downbeat tracking and can propose a tempo map. Framescaper provides shot detection. | ~ — :: Beats only |

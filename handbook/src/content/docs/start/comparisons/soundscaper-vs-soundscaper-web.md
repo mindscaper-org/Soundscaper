@@ -17,8 +17,8 @@ sidebar:
 
 | Capability | Soundscaper<br>Desktop | Soundscaper<br>Web |
 | --- | --- | --- |
-| Licence | + — AGPL-3.0-only | + — AGPL-3.0-only |
-| Cost | + — Free | + — Free |
+| Open-source licence | + — AGPL-3.0-only | + — AGPL-3.0-only |
+| Free for ongoing use | + — Free | + — Free |
 | Runs in a browser | / | + |
 | Runs on Windows | + — :: Windows x64 and arm64 packages include a per-machine MSI option and Group Policy templates for updates, online features, and launch preferences. | + |
 | Runs on Linux | + | + |
@@ -34,7 +34,7 @@ sidebar:
 | Capability | Soundscaper<br>Desktop | Soundscaper<br>Web |
 | --- | --- | --- |
 | Non-destructive clip timeline | + | + |
-| Dedicated single-file editor | + — :: Source monitor | + — :: Source monitor |
+| Dedicated source waveform editor | + — :: Source monitor | + — :: Source monitor |
 | Mono and stereo content on one track | + | + |
 | Nested track folders | + — :: Collapsed editing. Folder overview selection, split, gap-preserving delete, and folder-scoped ripple cut/delete/clipboard insert include nested children. | + — :: Collapsed editing. Folder overview selection, split, gap-preserving delete, and folder-scoped ripple cut/delete/clipboard insert include nested children. |
 | Project bin | + | + |
@@ -61,8 +61,8 @@ Hover for limits. Include any referenced media when sharing projects.
 | --- | --- | --- |
 | Soundscaper (`.sscape`) | + — :: Original media is referenced by default; consolidation bundles it for portability. | + — :: Browser saves bundle media. Consolidate desktop projects before opening them in a browser. |
 | Audacity (`.aup`) | ~ — Import :: Imports the legacy project and its companion media; no AUP export. | ~ — Import :: Imports the legacy project and its companion media; no AUP export. |
-| Audacity (`.aup3`) | + — :: Audio-only import/export, with a compatibility report; Soundscaper-only state can be omitted. | + — :: Audio-only import/export, with a compatibility report; Soundscaper-only state can be omitted. |
-| Audacity (`.aup4`) | + — :: Audio-only import/export, with a compatibility report; Soundscaper-only state can be omitted. | + — :: Audio-only import/export, with a compatibility report; Soundscaper-only state can be omitted. |
+| Audacity (`.aup3`) | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. |
+| Audacity (`.aup4`) | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. | ~ — :: Reads and writes an audio interchange copy. Unsupported project state is reported. |
 | Cool Edit / Audition (`.ses`) | ~ — Import :: Recognized legacy binary layouts only; unsupported state and missing media are reported. No export. | / |
 | Audition (`.sesx`) | ~ — Import :: Imports audio tracks, clip placement, trims, simple fades, and static mixer settings. Effects, automation, routing, and other unsupported state are reported; no SESX export. | / |
 | Ardour (`.ardour`) | ~ — Import :: Audio edits and editable MIDI from supported modern sessions, clip envelopes, gain/pan/mute/send automation, bus routing, markers, and supported stepped tempo/meter maps. Locates nearby media or requests a folder. Foreign plug-ins retain available state as bypassed placeholders; MIDI uses a replacement instrument. No export. | ~ — Import :: Audio edits and editable MIDI from supported modern sessions, clip envelopes, gain/pan/mute/send automation, bus routing, markers, and supported stepped tempo/meter maps. Select referenced audio and MIDI together. Foreign plug-ins retain available state as bypassed placeholders; MIDI uses a replacement instrument. No export. |
@@ -83,10 +83,10 @@ Hover for limits. Include any referenced media when sharing projects.
 | --- | --- | --- |
 | Multitrack recording | + | + |
 | Simultaneous recording to primary and backup paths | / | / |
-| Microphone and desktop audio together | + — :: OS-dependent. Microphone plus Windows desktop loopback; other systems use a loopback input | ~ — :: Browser-dependent. Built in where the browser and operating system expose display audio |
+| Microphone and desktop audio together | + — :: Captures microphone and system audio on Windows. Other systems can use a loopback input. | + — :: Captures microphone and display audio together where the browser and OS expose display audio. |
 | Timed recording | + | + |
 | Sound-activated recording | + | + |
-| Count-in before the take | + | + |
+| Musical count-in before recording | + | + |
 | Punch recording | + | + |
 | Loop recording into takes | + | + |
 | Take comping | + — :: Audition, promote, edit comp regions, flatten as one undoable edit | + — :: Audition, promote, edit comp regions, flatten as one undoable edit |
@@ -112,7 +112,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Audio quantisation and groove | + — :: Audio warp and transients. Quantises detected attacks toward a grid or groove using editable warp anchors. | + — :: Audio warp and transients. Quantises detected attacks toward a grid or groove using editable warp anchors. |
 | Snap to zero crossings | + | + |
 | Sample-level drawing | + | + |
-| Keyboard-only editing | + | + |
+| Keyboard-driven timeline editing | + | + |
 | Spreadsheet-based editing | + — :: Clip spreadsheet. Window → Clip spreadsheet edits clip names, tracks, sources, timing, pitch, speed, gain, fades, and polarity; supports multi-cell tabular copy/paste and row insertion. | + — :: Clip spreadsheet. Window → Clip spreadsheet edits clip names, tracks, sources, timing, pitch, speed, gain, fades, and polarity; supports multi-cell tabular copy/paste and row insertion. |
 | Linked-track edit groups | ~ — :: Folder edits. Explicit edits can target all folder descendants; ordinary edits on one child do not propagate to siblings. No persistent linked-track groups. | ~ — :: Folder edits. Explicit edits can target all folder descendants; ordinary edits on one child do not propagate to siblings. No persistent linked-track groups. |
 | Beat slicing and gap smoothing | ~ — :: Split at beat labels. Create labels with Beat Finder or the optional Beat This model, then use Edit → Labeled audio → Split labeled audio. Automatic slice placement and gap smoothing are planned. | ~ — :: Split at beat labels. Create labels with Analyze → Nyquist → Beat Finder, then use Edit → Labeled audio → Split labeled audio. Automatic slice placement and gap smoothing are planned. |
@@ -133,8 +133,8 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Repair short damage | + | + |
 | Broadband noise reduction | + | + |
 | Real-time adaptive denoising | + — :: Local model | / — :: Noise Reduction uses a captured noise profile. |
-| Learned sound removal | + | + |
-| Automatic phase correction | + — :: Fixed stereo timing alignment from Analyze, with confidence and preview controls. | + — :: Fixed stereo timing alignment from Analyze, with confidence and preview controls. |
+| Learned sound removal | ~ — :: Finds repeated events and marks them for editing. | ~ — :: Finds repeated events and marks them for editing. |
+| Automatic timing-based phase correction | + — :: Aligns stereo timing with confidence scoring and preview. | + — :: Aligns stereo timing with confidence scoring and preview. |
 | De-reverb | + — :: Local model | / |
 | Click removal | + | + |
 | Hum removal | + — :: Harmonic notch bank for realtime racks and selections. | + — :: Harmonic notch bank for realtime racks and selections. |
@@ -153,7 +153,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | --- | --- | --- |
 | Built-in effect suite | + — :: Audacity-derived effects, bundled Nyquist and first-party effects, plus the desktop JUCE catalogue including convolution, reverbs, dynamics, modulation, and filters; native effects require the matching staged runtime. | + — :: Audacity-derived effects, bundled Nyquist plug-ins, and first-party effects such as Bitcrusher and De-esser |
 | Real-time effect rack per track | + — :: A wider real-time set than upstream; optional parallel processing for eligible built-in stacks | + — :: A wider real-time set than upstream; optional parallel processing for eligible built-in stacks |
-| Parametric EQ | + | + |
+| Multiband parametric EQ | + | + |
 | Effect presets | + | + |
 | Macros and batch chains | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. |
 | Project editing scripts | + — :: JavaScript macro programs inspect the open project and invoke supported edits. | + — :: JavaScript macro programs inspect the open project and invoke supported edits. |
@@ -167,14 +167,14 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Vamp analysers | + | / |
 | ARA clip editing | + — :: One mono or stereo clip through an allowed ARA-capable VST3 plug-in and matching native runtime | / |
 | Nyquist scripting | + | + |
-| Sandboxed effect packages | ~ — :: WebAssembly. Reviewed WebAssembly packages, one ships and external ones are fenced | ~ — :: WebAssembly. Reviewed WebAssembly packages, one ships and external ones are fenced |
+| Reviewed WebAssembly effect packages | + — :: The reviewed Utility Gain package ships with the editor. | + — :: The reviewed Utility Gain package ships with the editor. |
 | Convolution reverb | + — :: JUCE. Bundled native convolution with mono/stereo WAV or AIFF impulse responses embedded in effect state; requires the matching staged desktop runtime. | / |
 | Multiband compression | + | + |
 | Guitar amp and cabinet models | + — :: OrbitAmp | / |
 | Automatic pitch correction | + — :: Corrects solo voice and melody in real-time racks or on a selection, with formant preservation. | + — :: Corrects solo voice and melody in real-time racks or on a selection, with formant preservation. |
 | Drum-hit sample replacement | / | / |
 | Native plug-in process isolation | + — :: Separate host processes per renderer owner and plug-in binary digest; instances of the same binary can share a host. | / |
-| 32-bit plug-ins in a 64-bit host | ~ — :: Windows x64 / VST2. Built-in x86 bridge for 32-bit VST2 effects, enabled by default. Other platforms and plug-in formats retain native-architecture requirements. | / |
+| 32-bit VST2 in a 64-bit host | + — :: The Windows x64 build includes a bridge for 32-bit VST2 effects. | / |
 | Suspend idle plug-in processing | + — :: Built-ins + native. Supported built-ins preserve tail reserves; native effects use five seconds of silence detection. Per-plug-in Auto-idle choices override the global preference; excluded built-ins keep running. | + — :: Eligible built-ins. Suspends supported worklet/worker effects after silence and tail reserves; excluded processors keep running. |
 | Real-time true-peak limiting | + — :: Limiter. Optional True Peak mode in the built-in Limiter, available for real-time racks and selection processing. | + — :: Limiter. Optional True Peak mode in the built-in Limiter, available for real-time racks and selection processing. |
 
@@ -189,7 +189,7 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | --- | --- | --- |
 | Piano roll: draw, move, resize | + — :: Beta | + — :: Beta |
 | Note-grid snap and triplets | + | + |
-| Note velocity editing | + — :: Numeric | + — :: Numeric |
+| Note velocity editing | + — :: Drag a note’s velocity handle or enter a value. | + — :: Drag a note’s velocity handle or enter a value. |
 | Layered / multi-clip note editing | / | / |
 | Drum-oriented note view | / | / |
 | Step note entry | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. |
@@ -259,7 +259,7 @@ Plugin Manager to scan and enable additional desktop instruments.
 | On-screen parameter macros | / | / |
 | LFO mapping to device parameters | / | / |
 | Envelope-following parameter modulation | / | / |
-| Audio-rate parameter modulation | / | / |
+| Audio-rate modulation of device parameters | / | / |
 | Visual DSP patching | / | / |
 | Round-robin sample or instrument layers | / | / |
 | Automatic multisampling of instruments | / | / |
@@ -281,7 +281,7 @@ A looping timeline clip does not count as a clip launcher.
 | Ableton Link tempo sync | / | / |
 | Link arrangement-position sync | / | / |
 | MIDI clock send / receive | / | / |
-| MIDI timecode send / chase | + — :: MTC / LTC. Opt-in send and receive through Tools → Timecode synchronization, with MIDI/SysEx permission and suitable audio devices. Software transport chase, not sample-clock sync. | ~ — :: Browser-dependent. Sends and receives MTC where Web MIDI and SysEx permission are available; also supports audio LTC. Software transport chase, not sample-clock sync. |
+| MIDI timecode send / chase | + — :: Send and receive MTC through Tools → Timecode synchronization. | + — :: Sends and receives MTC in browsers with Web MIDI and SysEx permission. |
 | Audio timecode (LTC) send / chase | + — :: Sends and follows LTC through audio devices. | + — :: Sends and follows LTC through audio devices when the browser supports the selected routing. |
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | / |
@@ -302,10 +302,10 @@ A looping timeline clip does not count as a clip launcher.
 | Hardware insert effects | / | / |
 | Hardware control surfaces | / | / |
 | Plug-in delay compensation | + | + |
-| Automation lanes | + | + |
+| Track automation lanes | + | + |
 | Reusable automation clips | / | / |
 | Automation modes | + | + |
-| Curve shapes | + | + |
+| Automation curve shapes | + | + |
 | Track freeze | + | + |
 | Place inserts before or after the fader | / — :: The effect rack runs before the channel fader; pre/post-fader sends do not move insert effects. | / — :: The effect rack runs before the channel fader; pre/post-fader sends do not move insert effects. |
 | Dedicated PFL / AFL listen bus | / | / |
@@ -337,7 +337,7 @@ Display options: **Track visualization** and **Preferences → Track display**.
 | Channels per file | + — 32 | + — 32 |
 | Surround mixing | + — :: 7.1.4 / EAR export. Surround mixing plus optional offline EBU EAR speaker export of authored ADM beds and static point objects, from stereo through 7.1.4. Moving/diffuse objects and arbitrary imported ADM timelines are outside the EAR adapter. | + — :: 7.1.4 / EAR export. Surround mixing plus optional offline EBU EAR speaker export of authored ADM beds and static point objects, from stereo through 7.1.4. Moving/diffuse objects and arbitrary imported ADM timelines are outside the EAR adapter. |
 | Object-based audio | + | + |
-| ADM authoring and passthrough | + | + |
+| ADM authoring and export | + | + |
 | Binaural render | + | + |
 | Ambisonics | / | / |
 | Integrated Dolby Atmos renderer | / — :: ADM/BWF handling and binaural tools do not include Dolby's licensed Atmos renderer. | / — :: ADM/BWF handling and binaural tools do not include Dolby's licensed Atmos renderer. |
@@ -398,10 +398,10 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 
 | Capability | Soundscaper<br>Desktop | Soundscaper<br>Web |
 | --- | --- | --- |
-| Custom encoder settings | + — :: FFmpeg. Format controls (CLI) | + — :: FFmpeg. Format controls (CLI) |
+| Custom encoder settings | + — :: Format settings and FFmpeg options. | + — :: Format settings and FFmpeg options. |
 | Descriptive metadata | + | + — :: Project ID3 fields, artwork, lyrics, credits, and format-specific export tags |
 | Export queue | + | + |
-| Stems and alternates in one pass | + | + |
+| Mix and stems in one pass | + | + |
 | Region-by-region delivery | + — :: Mastering sequences with per-region metadata, gaps, and fades | + — :: Mastering sequences with per-region metadata, gaps, and fades |
 | Individual clip delivery | + — :: Single-clip export or one rendered file per audio clip in an archive | + — :: Single-clip export or one rendered file per audio clip in an archive |
 | Embedded podcast chapters | + — :: MP3 / M4A. Label chapters in a single MP3 or M4A mix; M4A requires an available desktop encoder | + — :: MP3 / M4A. Label chapters in a single MP3 or M4A mix; M4A depends on browser codec support |
@@ -412,7 +412,7 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 | Custom export filename templates | / | / |
 | Render queue survives a restart | + | / |
 | Wrap effect tails into loop exports | + — :: Render as loop. Opt-in In/Out mix export wraps rendered effect remainders into the exact loop duration; native effects remain subject to their tail-discovery limits. | + — :: Render as loop. Opt-in In/Out mix export wraps rendered effect remainders into the exact loop duration; native effects remain subject to their tail-discovery limits. |
-| Music-usage / copyright cue reports | + — :: Attribution. Metadata of imported files is automatically added to Metadata editor → Attribution | + — :: Attribution. Metadata of imported files is automatically added to Metadata editor → Attribution |
+| Music-usage / copyright cue reports | ~ — :: The metadata editor records source credits. | ~ — :: The metadata editor records source credits. |
 
 See [export formats](/reference/generated/formats/), [clip delivery](/soundscaper/edit-mix-and-export/#export-clips), [metadata](/soundscaper/edit-mix-and-export/#project-metadata), and [podcast chapters](/soundscaper/edit-mix-and-export/#embedded-chapters).
 
@@ -439,10 +439,10 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | --- | --- | --- |
 | Import video for reference | + | + |
 | Video timeline editing | + — :: Basic edits. Advanced editing in Framescaper | + — :: Basic edits. Advanced editing in Framescaper |
-| MP4 video export | + | ~ — :: Codec-dependent. Requires browser WebCodecs support for the selected video and audio encoders. |
+| MP4 video export | + | + — :: Requires browser WebCodecs support for the selected video and audio encoders. |
 | WebM video export | + | + — :: Requires browser WebCodecs support for the selected video and audio encoders. |
 | MOV video export | + — :: Requires an execution-verified external FFmpeg installation with H.264, AAC and MOV support. | / |
-| Compositing, grading, and effects | ~ — :: Framescaper copy | ~ — :: Framescaper copy |
+| Compositing, grading, and effects | / — :: Send an editable copy to Framescaper for these tools. | / — :: Send an editable copy to Framescaper for these tools. |
 
 
 
