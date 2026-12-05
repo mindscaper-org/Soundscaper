@@ -233,11 +233,12 @@ test.describe('audio editor React/design-system workflows', () => {
 		await expect(editor).toHaveAttribute('data-clip-count', '0');
 		await closeWorkspacePanel(editor, 'project-bin');
 
-		await trigger.click();
+		await trigger.press('Enter');
+		await expect(search).toBeFocused();
 		await search.fill(toneA.name);
-		const binResult = editor.locator('[data-editor-search-option][data-editor-search-kind="project-bin"]');
-		await expect(binResult).toHaveCount(1);
-		await expect(binResult).toContainText(toneA.name);
+		const binResult = editor.getByRole('option', { name: toneA.name });
+		await expect(binResult).toHaveAttribute('data-editor-search-kind', 'project-bin');
+		await expect(binResult).toHaveAttribute('aria-selected', 'true');
 		await search.press('Enter');
 
 		await expect(projectBinPanel).toBeVisible();
