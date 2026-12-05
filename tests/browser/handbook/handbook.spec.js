@@ -286,10 +286,11 @@ test('uses compact product headers and condensed table text with regular tooltip
 	const section = page.getByRole('region', { name: 'Platform and terms', exact: true });
 	const headers = section.getByRole('columnheader');
 	const audacity = headers.filter({ hasText: /^Audacity/u });
-	const audition = headers.filter({ hasText: /^Audition/u });
 	await expect(audacity).toHaveAccessibleName(/^Audacity\s+\d/u);
-	await expect(audition).toHaveAccessibleName(/^Audition\s+\d/u);
-	await expect(audition.locator('img')).toHaveCount(0);
+	await expect(audacity.locator('img')).toHaveAttribute('src', `${BASE}comparison-logos/audacity-4.png`);
+	for (const product of [/^Audition\s+\d/u, /^Pro Tools Studio\s+\d/u, /^Ableton Live\s+\d/u, /^BandLab\b/u, /^Soundtrap\b/u]) {
+		await expect(section.getByRole('columnheader', { name: product }).locator('img')).toBeAttached();
+	}
 	const logos = headers.locator('img');
 	await expect(audacity.locator('img')).toBeVisible();
 	await expect(headers.filter({ hasText: /^Cubase Pro/u }).locator('img')).toBeAttached();

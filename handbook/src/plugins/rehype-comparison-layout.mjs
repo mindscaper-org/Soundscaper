@@ -2,15 +2,20 @@ import { isLocalizedComparisonPath, isPairwiseComparisonPath } from '../comparis
 
 const productLogos = new Map([
 	['Soundscaper', '/favicon.svg'],
-	['Audacity', '/comparison-logos/audacity.svg'],
+	['Audacity', '/comparison-logos/audacity-4.png'],
+	['Audition', '/comparison-logos/audition.svg'],
 	['Ardour', '/comparison-logos/ardour.svg'],
 	['REAPER', '/comparison-logos/reaper.png'],
 	['Hindenburg', '/comparison-logos/hindenburg.png'],
+	['Pro Tools', '/comparison-logos/pro-tools.png'],
 	['SoundCraft', '/comparison-logos/soundcraft.svg'],
 	['FL Studio', '/comparison-logos/fl-studio.png'],
+	['Ableton Live', '/comparison-logos/ableton.png'],
 	['Bitwig Studio', '/comparison-logos/bitwig-studio.png'],
 	['Apple Logic Pro', '/comparison-logos/logic-pro.png'],
 	['Cubase Pro', '/comparison-logos/cubase.svg'],
+	['BandLab', '/comparison-logos/bandlab.png'],
+	['Soundtrap', '/comparison-logos/soundtrap.svg'],
 ]);
 
 // Markdown HTML is still raw when Astro runs the configured plugins.

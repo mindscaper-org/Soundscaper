@@ -1078,13 +1078,17 @@ The browser tools can distribute the following pinned browser-side packages as p
 ## Handbook comparison assets
 
 - `@fontsource-variable/roboto-condensed` 5.3.0 — SIL Open Font License 1.1. Copyright 2011 Google Inc. [Upstream font source](https://github.com/google/fonts/tree/main/ofl/robotocondensed) and [full license](handbook/public/licenses/roboto-condensed.txt).
-- Audacity — the app mark already vendored in the Audacity design system above, copied from `vendor/audacity-design-system/components/src/ApplicationHeader/audacity_logo.svg`.
+- Audacity — the [Audacity 4.0.2 application icon](https://github.com/audacity/audacity/blob/7472497768314bcd4c641ef6dc91e366d92b2fcc/share/icons/AppIcon/AU4_AppIcon_64x64.png), with [GPLv3 terms](LICENSES/GPL-3.0.txt).
+- Audition — Adobe's [2026 product icon](https://www.adobe.com/cc-shared/assets/img/product-icons/svg/audition.svg), sourced from the [Wikimedia Commons copy](https://commons.wikimedia.org/wiki/File:Adobe_Audition_CC_2026_icon.svg).
 - Ardour — Thorsten Wilms's SVG from the [Ardour source tree](https://github.com/Ardour/ardour/blob/b38ef9be00ffaaf297ea3cb72b84bbfb39d8904c/tools/misc_resources/ardour_logo_reloaded.svg), with its [upstream GPL terms](handbook/public/licenses/ardour.txt).
 - SoundCraft — [editing app icon](https://github.com/storytold/soundcraft/blob/8e700934fd37f74377b21d8625329ac517012e54/assets/app-icon/icon.svg) from v0.21.0. Copyright 2026 ArtCraft Team and the SoundCraft contributors, distributed under the [MIT license](handbook/public/licenses/soundcraft.txt).
 - REAPER and FL Studio — the [Cockos](https://www.reaper.fm/favicon.ico) and [Image-Line](https://www.image-line.com/favicon.ico) product icons, converted to PNG.
 - Hindenburg — the [Hindenburg Systems favicon](https://hindenburg.com/Favicons/hindy-favicon-64x64.png).
+- Pro Tools — a reduced-size copy of the [Avid product badge](https://kb.avid.com/pkb/articles/Knowledge/How-to-Acquire-Pro-Tools).
+- Ableton Live — a reduced-size copy of the Ableton website's [brand icon](https://cdn-resources.ableton.com/80bA26cPQ1hEJDFjpUKntxfqdmG3ZykO/static/images/apple-touch-icon.fb3597184cb0.png).
 - Bitwig Studio and Logic Pro — reduced-size product marks from the [Bitwig press room](https://www.bitwig.com/press-room/) (`Bitwig_Studio_Logo_RGB.png`) and [Apple Support](https://support.apple.com/en-us/127131) (one-time purchase app icon).
 - Cubase — the red symbol from [Steinberg's Cubase wordmark asset](https://ocl-steinberg-live.steinberg.net/_storage/asset/66148/storage/master/Cubase-generic-500px-color.svg).
+- BandLab and Soundtrap — the [BandLab Studio favicon](https://www.bandlab.com/web-app/images/favicons/favicon-48x48-53ec365b4b.png) and the [Soundtrap favicon](https://static.soundtrap.com/public/favicon/favicon.svg).
 
 Product marks identify the editors in the handbook comparison. They belong to
 their respective owners.
