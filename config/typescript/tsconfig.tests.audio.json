@@ -1,0 +1,14 @@
+{
+	"extends": "./tsconfig.tests.json",
+	"compilerOptions": {
+		"tsBuildInfoFile": "../../node_modules/.cache/typescript/tests-audio.tsbuildinfo"
+	},
+	"include": [
+		"../../src/**/*.d.ts",
+		"../../desktop/**/*.d.ts",
+		"../../tests/**/audio-*.test.ts",
+		"../../tests/**/audio-*.test.tsx",
+		"../../tests/**/audio-*.typecheck.ts"
+	],
+	"files": []
+}
