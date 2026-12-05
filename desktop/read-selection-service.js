@@ -22,7 +22,7 @@ export function readProfileForSelectedPath(purpose, filePath, wbPlusImportEnable
 	return acceptsFile(purpose, filePath, wbPlusImportEnabled) ? READ_PROFILE_SELECTED_RANGE_V1 : READ_PROFILE_MATERIALIZED_V1;
 }
 
-/** @param {{owner?: object, purpose?: string, originalFiles?: {registerRead(id: string, options: {owner: object}): unknown}, wbPlusImportEnabled?: boolean, sd2Files?: () => Promise<ReturnType<typeof import('./desktop-sd2-files.ts').createDesktopSd2Files>>, assertCurrent?: () => void}} [options] */
+/** @param {{owner?: object, purpose?: string, originalFiles?: {registerRead(id: string, options: {owner: object}): unknown}, wbPlusImportEnabled?: boolean, sd2Files?: () => Promise<ReturnType<typeof import('./desktop-sd2-files.js').createDesktopSd2Files>>, assertCurrent?: () => void}} [options] */
 export function registerSelectedReadCapability(store, filePath, options = {}) {
 	const { owner, purpose, originalFiles, wbPlusImportEnabled = false, sd2Files, assertCurrent } = options;
 	if (!store || typeof store !== 'object') throw new TypeError('A desktop read capability store is required');

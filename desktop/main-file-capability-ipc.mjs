@@ -48,7 +48,7 @@ export function registerFileCapabilityIpc({
 	readCapabilities, saves, saveTargets, originalFiles = /** @type {OriginalFileCapabilityService | null} */ (null), sesxMediaSessions = null, windowFor,
 	legacyVideoImport = /** @type {OwnedVideoImport | null} */ (null), importCineForm = /** @type {OwnedVideoImport | null} */ (null),
 	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null), wbPlusImportEnabled = false,
-	sd2Files = /** @type {(() => Promise<ReturnType<typeof import('./desktop-sd2-files.ts').createDesktopSd2Files>>) | undefined} */ (undefined),
+	sd2Files = /** @type {(() => Promise<ReturnType<typeof import('./desktop-sd2-files.js').createDesktopSd2Files>>) | undefined} */ (undefined),
 }) {
 	const macroBatchSave = createMacroBatchSaveRequestHandler({ targets: saveTargets, chooseDirectory: async () => {
 		const result = await dialog.showOpenDialog(windowFor(), { title: 'Macro output folder', properties: ['openDirectory', 'createDirectory'] });
