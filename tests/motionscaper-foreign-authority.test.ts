@@ -17,8 +17,9 @@ test('motion identity never inherits editorial assistance or copy conversion aut
 		sourceSha256: '0'.repeat(64), sourceStartFrame: 0, sourceEndFrame: 10,
 		linkMembershipSha256: '0'.repeat(64), timingAuthoritySha256: '0'.repeat(64),
 	};
-	assert.throws(() => validateAssistanceSelectionFence(fence), /family/u);
-	assert.throws(() => primitiveFence(fence), /family/u);
+	const refusal = { name: 'RangeError', message: /current timeline project schema/u };
+	assert.throws(() => validateAssistanceSelectionFence(fence), refusal);
+	assert.throws(() => primitiveFence(fence), refusal);
 	for (const preflight of [crossProductHandoffSourceAuthorityRefusals, crossProductHandoffDestinationAuthorityRefusals]) {
 		assert.equal(preflight('motionscaper', {}).length, 1);
 		assert.match(preflight('motionscaper', {})[0].reason, /composition link/u);
