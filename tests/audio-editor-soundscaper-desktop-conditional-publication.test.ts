@@ -13,6 +13,9 @@ import { SoundscaperDesktopProjectLibraryMain } from
 	'../desktop/soundscaper-project-library-main.ts';
 import { ProjectDuplicationIndeterminateError } from
 	'../src/common/editor/storage/project-duplication.ts';
+import { createAudioClip, createAudioSource, createAudioTrack } from
+	'../src/common/editor/project-media-factory.ts';
+import { digestBytes } from '../src/common/media/bytes.ts';
 import {
 	connectSoundscaperDesktopProjectLibraryRenderer,
 	SoundscaperDesktopProjectLibraryCommittedError,
@@ -252,6 +255,66 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 			assert.equal(await adapter.loadProject(copyId), null);
 			assert.equal(await store.loadProject(copyId), null);
 			assert.deepEqual(await authoritativeProject(session, sourceId), source);
+		});
+
+		await context.test('renderer uploads frozen PCM and a reopened shadow reacquires the exact body', async child => {
+			const pcm = Float32Array.of(0.25, -0.5);
+			const bytes = new Uint8Array(4 + pcm.byteLength);
+			const encoded = new DataView(bytes.buffer);
+			encoded.setUint32(0, pcm.length, true);
+			pcm.forEach((value, frame) => { encoded.setFloat32(4 + frame * Float32Array.BYTES_PER_ELEMENT, value, true); });
+			const sha256 = digestBytes(bytes);
+			const source = createAudioSource({
+				id: 'freeze-input', storageKey: 'freeze-input', name: 'Input', frameCount: pcm.length,
+				channelCount: 1, sampleRate: 48_000, originalSampleRate: 48_000, chunkFrames: pcm.length,
+				mimeType: 'audio/wav', sampleFormat: 'float32', contentSha256: sha256,
+			});
+			const frozen = createAudioSource({ ...source, id: 'freeze-output', storageKey: 'derived:freeze-output' });
+			for (const part of [source, frozen]) {
+				const writer = await store.beginSourceWrite(String(part.storageKey), {
+					name: part.name, mimeType: 'audio/wav', sampleRate: 48_000, channelCount: 1, chunkFrames: pcm.length,
+				});
+				await writer.write([pcm]);
+				await writer.commit();
+			}
+			const clip = createAudioClip({ id: 'freeze-clip', sourceId: source.id, durationFrames: pcm.length });
+			const voice = createAudioTrack({ id: 'frozen-voice', clipIds: [clip.id], audioFreeze: {
+				schemaVersion: 1, derivedSourceId: frozen.id, inputDigestSha256: sha256,
+				rackDigestSha256: sha256, automationDigestSha256: sha256, freshnessDigestSha256: sha256,
+				renderStartFrame: 0, renderFrameCount: pcm.length, capturePosition: 'post-insert-pre-strip',
+			} });
+			const project = createSoundscaperProject({
+				id: `${PROJECT_ID}-frozen`, title: 'Frozen voice', now: '2026-08-30T10:10:00.000Z',
+				sources: [source, frozen], clips: [clip], tracks: [voice],
+			});
+			assert.deepEqual(await adapter.createScapeProjectIfAbsent(project), project);
+			const visible = await session.readProjectBundle(project.id);
+			assert.ok(visible);
+			assert.equal(visible.bodies.length, 1);
+			const [body] = visible.bodies;
+			assert.ok(body);
+			assert.equal(body.sourceId, frozen.id);
+			assert.equal(body.sha256, sha256);
+			assert.deepEqual(await session.readBodyChunk({
+				projectId: project.id, metadataRevision: visible.metadataRevision,
+				projectRevision: visible.project.projectRevision, projectSha256: visible.project.sha256,
+				body, offset: 0, length: bytes.byteLength,
+			}), bytes);
+
+			const reopenedStore = createSoundscaperProjectStore({
+				indexedDB: createInstrumentedIndexedDB(), preferOpfs: false, storageManager: persistentStorage(),
+			});
+			child.after(() => reopenedStore.close());
+			await reopenedStore.projectRepository.createForScapeImportIfAbsent(project);
+			const reopened = await connectSoundscaperDesktopProjectLibraryRenderer(
+				SOUNDSCAPER_PROJECT_RUNTIME_PROFILE,
+				{ store: reopenedStore as unknown as SoundscaperDesktopProjectLibraryShadowStore },
+			);
+			assert.ok(reopened);
+			assert.deepEqual(await reopened.readProject(project.id), project);
+			const chunks: Array<Readonly<{ index: number; frames: number; channels: readonly Float32Array[] }>> = [];
+			for await (const chunk of reopenedStore.readSourceChunks(String(frozen.storageKey))) chunks.push(chunk);
+			assert.deepEqual(chunks, [{ index: 0, frames: pcm.length, channels: [pcm] }]);
 		});
 	} finally {
 		if (priorDesktop) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', priorDesktop);
