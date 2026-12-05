@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { normalizeDuplicateFunctionCoverage } from '../scripts/lib/coverage-function-normalization.mjs';
+import { normalizeDuplicateFunctionCoverage, normalizeSourceCoverage } from '../scripts/lib/coverage-function-normalization.mjs';
 
 const span = (startColumn, endColumn = 1) => ({
 	start: { line: 12, column: startColumn },
@@ -97,4 +97,38 @@ test('comment-mapped coverage without a matching exported source declaration sta
 		'/* License */\nexport function missing() {}\n', 'export function missing() {}\n']) {
 		assert.deepEqual(normalizeDuplicateFunctionCoverage(summary, detailed, () => source), summary);
 	}
+});
+
+test('c8 empty-file placeholders do not score erased declarations as runtime code', () => {
+	const path = '/repo/src/model.ts';
+	const untested = { total: 1, covered: 0, skipped: 0, pct: 0 };
+	const summary = { [path]: { lines: untested, statements: untested, branches: untested, functions: untested } };
+	const detail = { all: true, fnMap: { 0: { name: '(empty-report)', loc: span(0) } }, f: { 0: 0 } };
+	const typeOnly = 'import type { Other } from "./other.js";\nexport interface Model { data: Other }\n';
+	const normalized = normalizeSourceCoverage(summary, { [path]: detail }, () => typeOnly);
+	for (const metric of ['lines', 'statements', 'branches', 'functions']) {
+		assert.deepEqual(normalized[path][metric], { total: 0, covered: 0, skipped: 0, pct: 100 });
+	}
+	for (const source of [undefined, `${typeOnly}export const mode = "read";`, `${typeOnly}import "./setup.js";`]) {
+		assert.deepEqual(normalizeSourceCoverage(summary, { [path]: detail }, () => source), summary);
+	}
+	assert.deepEqual(normalizeSourceCoverage(summary, { [path]: { ...detail, all: false } }, () => typeOnly), summary);
+});
+
+test('a bundled module initializer leaves authored functions and runtime line coverage intact', () => {
+	const path = '/repo/src/common/transfer/admission.ts';
+	const moduleName = 'src/common/transfer/admission.ts';
+	const lines = { total: 20, covered: 13, pct: 65 };
+	const summary = { [path]: { lines, functions: { total: 3, covered: 1, pct: 33.33 } } };
+	const detailed = { [path]: {
+		fnMap: {
+			0: { name: moduleName, loc: { start: { line: 1, column: 0 }, end: { line: 8, column: 22 } } },
+			1: { name: 'admit', loc: span(7) },
+			2: { name: moduleName, loc: span(7, 14) },
+		},
+		f: { 0: 0, 1: 1, 2: 0 },
+	} };
+	assert.deepEqual(normalizeSourceCoverage(summary, detailed)[path], {
+		lines, functions: { total: 2, covered: 1, pct: 50 },
+	});
 });

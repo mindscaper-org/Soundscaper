@@ -3,6 +3,30 @@
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 
+export function normalizeSourceCoverage(summary, detailed, sourceForPath = readSource) {
+	const normalized = normalizeDuplicateFunctionCoverage(summary, detailed, sourceForPath);
+	for (const [path, file] of Object.entries(detailed)) {
+		if (!summary[path] || file?.all !== true || !/\.(?:[cm]?ts|tsx)$/u.test(path)) continue;
+		const [entry, ...others] = Object.entries(file.fnMap ?? {});
+		if (others.length || entry?.[1].name !== '(empty-report)' || file.f?.[entry[0]] !== 0) continue;
+		const source = sourceForPath(path);
+		if (typeof source !== 'string') continue;
+		const syntax = ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
+		if (syntax.statements.length === 0 || !syntax.statements.every(isErasedTypeStatement)) continue;
+		// c8 retains the file even when TypeScript erases its entire body. Its
+		// synthetic empty range contributes no executable code to the scope.
+		const empty = { total: 0, covered: 0, skipped: 0, pct: 100 };
+		normalized[path] = { ...summary[path], lines: empty, statements: empty, branches: empty, functions: empty };
+	}
+	return normalized;
+}
+
+function isErasedTypeStatement(statement) {
+	return ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)
+		|| (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly)
+		|| (ts.isExportDeclaration(statement) && statement.isTypeOnly);
+}
+
 /**
  * c8 can map the same source function twice when Node loads its TypeScript
  * source and Chromium loads a minified chunk. The two mappings have the same
@@ -13,18 +37,23 @@ export function normalizeDuplicateFunctionCoverage(summary, detailed, sourceForP
 	const normalized = { ...summary };
 	for (const [path, file] of Object.entries(detailed)) {
 		if (!summary[path] || !file?.fnMap || !file?.f) continue;
-		const exportGetters = commentMappedExportGetters(path, file, sourceForPath);
+		const generated = commentMappedExportGetters(path, file, sourceForPath);
+		const portablePath = path.replaceAll('\\', '/');
 		const groups = new Map();
 		for (const [id, functionInfo] of Object.entries(file.fnMap)) {
-			if (exportGetters.has(id)) continue;
 			const { start, end } = functionInfo.loc;
+			// Bundlers name their top-level initializer after its source path.
+			// Its runtime lines still count, but it does not declare a function.
+			if (start.line === 1 && start.column === 0 && /^(?:src|desktop)\//u.test(functionInfo.name)
+				&& (portablePath === functionInfo.name || portablePath.endsWith(`/${functionInfo.name}`))) generated.add(id);
+			if (generated.has(id)) continue;
 			const key = `${start.line}:${end.line}:${end.column}`;
 			const group = groups.get(key) ?? [];
 			group.push({ id, name: functionInfo.name, column: start.column });
 			groups.set(key, group);
 		}
-		let removed = exportGetters.size;
-		let removedCovered = [...exportGetters].filter(id => file.f[id] > 0).length;
+		let removed = generated.size;
+		let removedCovered = [...generated].filter(id => file.f[id] > 0).length;
 		for (const group of groups.values()) {
 			if (group.length !== 2) continue;
 			const alias = group.find(({ name, column }) =>

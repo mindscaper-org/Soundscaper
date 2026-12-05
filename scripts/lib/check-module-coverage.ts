@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { COVERAGE_SCOPES, classifyProductionCoveragePath, loadCoverageScopes } from './coverage-gates.mjs';
-import { normalizeDuplicateFunctionCoverage } from './coverage-function-normalization.mjs';
+import { normalizeSourceCoverage } from './coverage-function-normalization.mjs';
 import { matchesModulePattern, normalizeModulePath, ownerOfModulePath, type ModuleDefinition, type ModulePolicy } from './module-policy.ts';
 
 const METRICS = ['lines', 'branches', 'functions'] as const;
@@ -184,7 +184,7 @@ export function runModuleCoverageGate(root: string, rawDirectory: string, module
 	if (result.signal || result.status !== 0) throw new Error(`Module coverage reporting failed: ${result.signal ?? String(result.status)}.`);
 	const summary = JSON.parse(readFileSync(join(reportDirectory, 'coverage-summary.json'), 'utf8')) as unknown;
 	const detailed = JSON.parse(readFileSync(join(reportDirectory, 'coverage-final.json'), 'utf8')) as unknown;
-	const normalized: unknown = normalizeDuplicateFunctionCoverage(summary, detailed);
+	const normalized: unknown = normalizeSourceCoverage(summary, detailed);
 	const analysis = analyzeModuleCoverage(normalized, root, policy, moduleIds, inventory,
 		loadCoverageScopes(resolve(root, 'config/coverage-gates.json')));
 	for (const scope of analysis.scopes) process.stdout.write(`${scope.moduleId}/${scope.scopeId}: `

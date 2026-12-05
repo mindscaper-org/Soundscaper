@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { analyzeCoverageSummary, formatCoverageScopes } from './coverage-gates.mjs';
-import { normalizeDuplicateFunctionCoverage } from './coverage-function-normalization.mjs';
+import { normalizeSourceCoverage } from './coverage-function-normalization.mjs';
 
 /**
  * Merge the recorded shards into one report and hand back its summary.
@@ -50,7 +50,7 @@ export function reportCoverageSummary(repositoryRoot, temporaryDirectory) {
 
 		const summary = JSON.parse(readFileSync(resolve(reportDirectory, 'coverage-summary.json'), 'utf8'));
 		const detailed = JSON.parse(readFileSync(resolve(reportDirectory, 'coverage-final.json'), 'utf8'));
-		return normalizeDuplicateFunctionCoverage(summary, detailed);
+		return normalizeSourceCoverage(summary, detailed);
 	} finally {
 		rmSync(preparedDirectory, { recursive: true, force: true });
 	}
