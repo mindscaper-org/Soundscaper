@@ -13,7 +13,10 @@ test('Project Bin Insert opens the generated Title lane with the camera lanes', 
 	const card = editor.getByRole('listitem', { name: 'Project bin: camera', exact: true });
 	await expect(card).toHaveAttribute('data-unavailable', 'false');
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', /.+/u);
-	await card.getByRole('button', { name: /Add to timeline/u }).click();
+	const addToTimeline = card.getByRole('button', { name: 'Add to timeline: camera', exact: true });
+	await addToTimeline.focus();
+	await expect(addToTimeline).toBeFocused();
+	await addToTimeline.press('Enter');
 	const camera = editor.getByRole('group', { name: 'Video clip: camera', exact: true });
 	await expect(camera).toHaveCount(1);
 	await chooseNestedCommandAction(page, editor, 'Generate', ['Video Generators', 'Add Title/Text']);
