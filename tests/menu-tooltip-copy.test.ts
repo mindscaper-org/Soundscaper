@@ -6,7 +6,7 @@ import { EDITOR_ENGLISH_COPY } from '../src/common/i18n/editor-copy-inventory.ts
 import { timeCodeFormatOptionsForDomain } from '../vendor/audacity-design-system/components/src/TimeCode/time-code-formats.ts';
 import { createTrackSelectionContextMenuItems } from '../src/common/editor/ui/timeline/track-selection-context-menu.ts';
 import { createTrackHeightMenu } from '../src/common/editor/ui/timeline/track-height-menu.ts';
-import { exportDialogAudioFormatOptions, exportDialogFormatTooltip } from '../src/common/editor/ui/export-dialog-format-options.ts';
+import { exportDialogAudioFormatOptions, exportDialogAudioHeaderOptions, exportDialogFormatTooltip } from '../src/common/editor/ui/export-dialog-format-options.ts';
 import { VIDEO_EXPORT_DIALOG_FORMATS } from '../src/common/editor/ui/export-dialog-model.js';
 import { EDITOR_COPY_AUDIT_INVENTORY } from '../scripts/lib/editor-copy-audit-inventory.mjs';
 
@@ -28,7 +28,10 @@ test('translated labels and independently translated explanations resolve throug
 });
 
 test('every selectable audio and video format has a description resolved by its format ID', () => {
-	for (const option of exportDialogAudioFormatOptions(EDITOR_ENGLISH_COPY, true)) {
+	for (const option of [
+		...exportDialogAudioFormatOptions(EDITOR_ENGLISH_COPY, true),
+		...exportDialogAudioHeaderOptions(EDITOR_ENGLISH_COPY, true),
+	]) {
 		if ('disabled' in option) continue;
 		assert.ok(option.tooltip.description, option.label);
 		assert.equal(EDITOR_COPY_AUDIT_INVENTORY[`ui.menuTooltips.${option.tooltip.id}`], option.tooltip.description);
