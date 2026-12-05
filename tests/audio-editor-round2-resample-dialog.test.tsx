@@ -19,7 +19,15 @@ function Properties({ f }: Readonly<{ f: Fixture }>) {
 }
 
 test('an omitted inline clip rate cannot rewrite the real resampled source, history or archive PCM', async context => {
-	const f = await selectionControllerCustody(context, selectionWav('browser-tone-a.wav', 38_400, 2, 48_000, 330));
+	const inputFrames = 38_400;
+	// Taper both channels to zero at the source boundaries so the tone oracle
+	// stays accurate through libsamplerate's zero-padded edge windows.
+	const gainAtFrame = (frame: number) => {
+		const fade = Math.min(1, Math.min(frame, inputFrames - frame) / 96);
+		return (1 - Math.cos(Math.PI * fade)) / 2;
+	};
+	const f = await selectionControllerCustody(context,
+		selectionWav('browser-tone-a.wav', inputFrames, 2, 48_000, 330, gainAtFrame));
 	const { controller, fixture, store } = f;
 	const rate = () => fixture.dom.one('[data-clip-properties-field="format-rate"]').querySelector('input');
 	const action = (name: string) => fixture.dom.one(`[data-clip-properties-action="${name}"]`);
@@ -40,9 +48,9 @@ test('an omitted inline clip rate cannot rewrite the real resampled source, hist
 		assert.equal(fixture.dom.one('[data-clip-source-sample-rate]').getAttribute('data-clip-source-sample-rate'), '24000');
 		const derived = await readCustodyPcm(store, source);
 		for (const [channel, samples] of derived.entries()) for (let frame = 0; frame < samples.length; frame++) {
-			const expected = Math.sin(2 * Math.PI * 330 * frame / 24_000 + (channel ? Math.PI / 3 : 0)) * .35;
-			// The independent tone oracle permits the bounded filter's clipped edge window, but tightly checks its complete windows.
-			assert.ok(Math.abs(samples[frame]! - expected) < (frame < 48 || frame >= samples.length - 48 ? .02 : .0002), `resampled channel ${channel}, frame ${frame}`);
+			const expected = Math.sin(2 * Math.PI * 330 * frame / 24_000 + (channel ? Math.PI / 3 : 0)) * .35 * gainAtFrame(frame * 2);
+			assert.ok(Math.abs(samples[frame]! - expected) < .0002,
+				`resampled channel ${channel}, frame ${frame}: ${String(samples[frame])} vs ${expected}`);
 		}
 		const history = structuredClone(controller.getSnapshot().history), blank = rate(); assert.ok(blank);
 		await act(async () => { reactProps(blank).onChange({ currentTarget: { value: '' } }); });

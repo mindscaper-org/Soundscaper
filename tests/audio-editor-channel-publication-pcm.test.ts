@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { convertSourceSampleRate } from '../src/common/editor/sample-rate/convert-source.ts';
 import { createProjectStore, type AudioEditorProjectStore } from '../src/common/editor/storage.js';
 import { createSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
@@ -27,6 +28,7 @@ for (const operation of ['split', 'track-resample', 'clip-resample'] as const) {
 		const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: context.name });
 		const writer = await store.beginSourceWrite(source.storageKey, source);
 		const originalPcm = Array.from({ length: source.channelCount }, (_, channel) => new Float32Array(4_800).fill(channel ? -.125 : .25));
+		const expectedPcm = operation === 'split' ? originalPcm : convertSourceSampleRate(originalPcm, 48_000, 24_000, 2_400);
 		await writer.write(originalPcm); await writer.commit();
 		const runtime = createSoundscaperProjectRuntimeSelection();
 		const controller = createAudioEditorController(null, { headless: true, locale: 'en', copy: COPY,
@@ -51,7 +53,7 @@ for (const operation of ['split', 'track-resample', 'clip-resample'] as const) {
 		else await controller.actions.clip.resample('left-clip', { sampleRate: 24_000 });
 		const after = structuredClone(controller.project);
 		assert.ok(validateSoundscaperProject(after));
-		await assertPublishedPcm(after, store, operation);
+		await assertPublishedPcm(after, store, operation, expectedPcm);
 
 		controller.actions.edit.undo();
 		assert.deepEqual(controller.project?.clips, before.clips);
@@ -59,7 +61,7 @@ for (const operation of ['split', 'track-resample', 'clip-resample'] as const) {
 		assert.deepEqual(await readPcm(store, source.storageKey), originalPcm.map(channel => Array.from(channel)));
 		controller.actions.edit.redo();
 		assert.deepEqual(controller.project?.clips, after.clips);
-		await assertPublishedPcm(after, store, operation);
+		await assertPublishedPcm(after, store, operation, expectedPcm);
 
 		const archives = createSoundscaperScapeNativeRuntime();
 		const exported = await archives.exportScapeProject(controller.project, store);
@@ -68,11 +70,13 @@ for (const operation of ['split', 'track-resample', 'clip-resample'] as const) {
 		const reopened = await archives.importScapeProject(exported.blob, recipient);
 		assert.equal(reopened.readOnly, false);
 		assert.ok(validateSoundscaperProject(reopened.project));
-		await assertPublishedPcm(reopened.project, recipient, operation);
+		await assertPublishedPcm(reopened.project, recipient, operation, expectedPcm);
 	});
 }
 
-async function assertPublishedPcm(project: SoundscaperProject, store: AudioEditorProjectStore, operation: Operation): Promise<void> {
+async function assertPublishedPcm(
+	project: SoundscaperProject, store: AudioEditorProjectStore, operation: Operation, expectedPcm: readonly Float32Array[],
+): Promise<void> {
 	const split = operation === 'split';
 	assert.equal(project.sampleRate, 48_000, 'the project clock remains independent from resampled source clocks');
 	assert.equal(project.clips.length, split ? 2 : 1);
@@ -99,9 +103,6 @@ async function assertPublishedPcm(project: SoundscaperProject, store: AudioEdito
 		const channels = await readPcm(store, source.storageKey);
 		assert.equal(channels.length, 1);
 		assert.equal(channels[0]!.length, split ? 4_800 : 2_400);
-		const expected = split && index === 1 ? -.125 : .25;
-		for (const [frame, sample] of channels[0]!.entries()) {
-			assert.ok(Math.abs(sample - expected) < 1e-7, `channel ${index} frame ${frame}: ${sample} must preserve ${expected}`);
-		}
+		assert.deepEqual(channels[0], Array.from(expectedPcm[index]!), `channel ${index} must preserve the authored PCM`);
 	}
 }

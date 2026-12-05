@@ -17,14 +17,19 @@ import { assertPcmChannelsEqual } from './assert-pcm-samples.ts';
 import type { TimelineAudioBuffer, TimelineClipVisualData } from '../../src/common/editor/ui/timeline/waveform-view-model.ts';
 
 /** Exact browser RIFF16 source tuples, including its omitted-frequency silent recordings. */
-export function selectionWav(name: string, frames: number, channels: number, sampleRate: number, frequency?: number) {
+export function selectionWav(
+	name: string, frames: number, channels: number, sampleRate: number, frequency?: number, gainAtFrame?: (frame: number) => number,
+) {
 	const bytes = Buffer.alloc(44 + frames * channels * 2), pcm = Array.from({ length: channels }, () => new Float32Array(frames));
 	bytes.write('RIFF', 0); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVEfmt ', 8);
 	bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(channels, 22);
 	bytes.writeUInt32LE(sampleRate, 24); bytes.writeUInt32LE(sampleRate * channels * 2, 28); bytes.writeUInt16LE(channels * 2, 32);
 	bytes.writeUInt16LE(16, 34); bytes.write('data', 36); bytes.writeUInt32LE(bytes.length - 44, 40);
 	for (let frame = 0; frame < frames; frame += 1) for (let channel = 0; channel < channels; channel += 1) {
-		const sample = frequency === undefined ? 0 : Math.round(Math.sin(2 * Math.PI * frequency * frame / sampleRate + (channel ? Math.PI / 3 : 0)) * .35 * 32_767);
+		const gain = gainAtFrame?.(frame) ?? 1;
+		const sample = frequency === undefined ? 0 : Math.round(
+			Math.sin(2 * Math.PI * frequency * frame / sampleRate + (channel ? Math.PI / 3 : 0)) * .35 * gain * 32_767,
+		);
 		bytes.writeInt16LE(sample, 44 + (frame * channels + channel) * 2); pcm[channel]![frame] = (sample || 0) / 32_768;
 	}
 	return { file: new File([bytes], name, { type: 'audio/wav' }), pcm, sampleRate };

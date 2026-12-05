@@ -5,8 +5,10 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { loadNyquistWasm } from '../src/common/editor/nyquist/runtime.js';
+import { convertSourceSampleRate } from '../src/common/editor/sample-rate/convert-source.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { assertAudioProjectArchivePcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioProject, assertSine, optionalPcmCacheSession } from './helpers/optional-pcm-cache-custody.ts';
 
 for (const operation of ['tone', 'nyquist'] as const) test(`${operation} preserves actual authored PCM through waveform-cache failure, history and fresh Scape`, async context => {
@@ -47,8 +49,10 @@ for (const operation of ['tone', 'nyquist'] as const) test(`${operation} preserv
 test('clip resampling publishes every 96 kHz source sample despite optional waveform-cache failure', async context => {
 	const { controller, store, cacheFailures } = await optionalPcmCacheSession(context);
 	const source = createAudioSource({ id: 'original', name: 'Healthy recording', sampleRate: 48_000, frameCount: 24_000, channelCount: 1 });
+	const originalPcm = [new Float32Array(24_000).fill(.25)];
+	const resampledPcm = convertSourceSampleRate(originalPcm, 48_000, 96_000, 48_000);
 	const writer = await store.beginSourceWrite(source.storageKey, source);
-	await writer.write([new Float32Array(24_000).fill(.25)]); await writer.commit();
+	await writer.write(originalPcm); await writer.commit();
 	await controller.actions.project.open(createSoundscaperProject({ id: `${context.name}:recording`, sources: [source],
 		tracks: [createAudioTrack({ id: 'voice', clipIds: ['clip'] })],
 		clips: [createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: 24_000, sourceDurationFrames: 24_000 })] }));
@@ -64,9 +68,11 @@ test('clip resampling publishes every 96 kHz source sample despite optional wave
 	controller.actions.edit.undo(); assert.deepEqual(controller.project?.clips, before.clips);
 	controller.actions.edit.redo(); assert.deepEqual(controller.project?.clips, after.clips);
 	await controller.actions.project.flush();
-	await assertAudioProjectArchivePcm(context, store, controller.project, (_name, channels) => {
-		assert.equal(channels.length, 1);
-		assert.ok(channels[0]?.length === 24_000 || channels[0]?.length === 48_000);
-		for (const sample of channels[0]!) assert.ok(Math.abs(sample - .25) < 1e-7);
+	await assertAudioProjectArchivePcm(context, store, controller.project, (name, channels) => {
+		if (name === source.name) assertPcmChannelsEqual(channels, originalPcm, 'the original recording');
+		else {
+			assert.equal(name, derived.name);
+			assertPcmChannelsEqual(channels, resampledPcm, 'the resampled recording');
+		}
 	});
 });

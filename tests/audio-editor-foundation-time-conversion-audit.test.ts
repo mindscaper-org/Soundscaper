@@ -91,6 +91,11 @@ test('raw sample-rate changes of basis cannot bypass shared timeline policy', as
 			'Math.round(totalInputFrames * outputRate / inputRate)',
 			'Math.round((totalInputFrames - initialInputPosition) * outputRate / inputRate)',
 		]],
+		// Bounds the converter's interleaved buffer capacity. The caller supplies
+		// the output extent separately using the shared timeline policy.
+		['src/common/editor/sample-rate/convert-source.ts', [
+			'Math.floor(1_048_576 / (channels.length * Math.max(1, outputRate / inputRate)))',
+		]],
 	]));
 });
 
